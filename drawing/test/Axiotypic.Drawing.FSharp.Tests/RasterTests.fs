@@ -94,16 +94,14 @@ let ``A failure is told apart by its reason`` () =
     Assert.NotEmpty(encodePng crowded 2.)
 
 [<Fact>]
-let ``A reason that a lower scale cannot help is not tried again`` () =
-    let inside = PictureBuilder(SizeD(4., 4.))
-    inside.FillRectangle(RectD(0., 0., 1., 1.), Colors.Black)
-    let mutable picture = inside.Build()
+let ``A reason outside the filter is not tried again`` () =
+    let page = PictureBuilder(SizeD(4., 4.))
+    page.DrawLine(PointD(0., 1.), PointD(4., 1.), Pen(Colors.Black, 20_000_000., Cap = LineCap.Round))
+    let picture = page.Build()
 
-    for _ in 1..257 do
-        let page = PictureBuilder(SizeD(4., 4.))
-        page.DrawPicture(picture, Affine2D.Identity)
-        picture <- page.Build()
+    // Scale 1 works, so a failure shows that the example did not try it.
+    Assert.NotEmpty(encodePng picture 1.)
 
     let error = Assert.Throws<RasterizationException>(fun () -> encodePng picture 2. |> ignore)
 
-    Assert.Equal(RasterizationFailureReason.NestingTooDeep, error.Reason)
+    Assert.Equal(RasterizationFailureReason.PenTooWide, error.Reason)

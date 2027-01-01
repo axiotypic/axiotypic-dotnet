@@ -292,7 +292,10 @@ Use `Rasterizer.RenderInto` to draw directly into an existing buffer. Both that 
 `stride >= 4 * width` and at least `(height - 1) * stride + 4 * width` bytes. `Rasterizer.GetPixelSize` calculates both
 before you allocate the buffer. Both methods leave padding untouched. A bitmap owns its buffer until disposal. Finish
 reading any row spans before disposing it. Both writers leave streams open. Discard partial output after an error or
-cancellation. A picture that exceeds a limit throws `RasterizationException`, whose `Reason`
+cancellation.
+
+An image with too many pixels throws `ArgumentOutOfRangeException`. A picture that needs too much geometry or work, or that
+cannot be drawn, throws `RasterizationException`. Its `Reason`
 [says what to change](../drawing/src/Axiotypic.Drawing.Raster/README.md#handle-a-picture-that-cannot-be-rendered).
 
 ### Geometry and pixels

@@ -18,7 +18,8 @@ public class RasterizationExceptionTests
     [InlineData(RasterizationFailureReason.NestingTooDeep, 256L)]
     [InlineData(RasterizationFailureReason.CurveTooLarge, 16L)]
     [InlineData(RasterizationFailureReason.PenTooWide, 65_536L)]
-    [InlineData(RasterizationFailureReason.DashesTooShort, 1_000_000L)]
+    [InlineData(RasterizationFailureReason.TooManyDashBoundaries, 1_000_000L)]
+    [InlineData(RasterizationFailureReason.DashesTooShort, null)]
     [InlineData(RasterizationFailureReason.DashPatternTooLong, null)]
     [InlineData(RasterizationFailureReason.ClipNotInvertible, null)]
     public void EachFailureNamesItsReasonAndLimit(RasterizationFailureReason reason, long? limit)
@@ -30,15 +31,29 @@ public class RasterizationExceptionTests
     }
 
     [Fact]
-    public void ADashTooShortToAdvanceHasNoFixedLimit()
+    public void AnEquivalentPhaseCloserToZeroPassesFewerDashes()
     {
-        var pen = new Pen(Colors.Black, 1) { Dashes = [1, double.Epsilon] };
-        var picture = Page(page => page.DrawLine(new(0, 1), new(4, 1), pen));
+        // Every dash is longer than the line. Only the search for the start of the pattern passes so many of them.
+        var far = new Pen(Colors.Black, 1) { Dashes = [.. Enumerable.Repeat(10.0, 1_000_002)], DashPhase = 10_000_010 };
+        var near = new Pen(far) { DashPhase = -10 };
 
-        var error = Assert.Throws<RasterizationException>(() => Rasterizer.Render(picture, cancellationToken: Token));
+        var error = Assert.Throws<RasterizationException>(() => Render(far));
 
-        Assert.Equal(RasterizationFailureReason.DashesTooShort, error.Reason);
-        Assert.Null(error.Limit);
+        Assert.Equal(RasterizationFailureReason.TooManyDashBoundaries, error.Reason);
+        Render(near);
+
+        static void Render(Pen pen)
+        {
+            Rasterizer.Render(Page(page => page.DrawLine(new(0, 1), new(4, 1), pen)), cancellationToken: Token).Dispose();
+        }
+    }
+
+    [Fact]
+    public void AnImageWithTooManyPixelsIsAnInvalidArgument()
+    {
+        var wide = new PictureBuilder(new(65_537, 1)).Build();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => PngWriter.Write(wide, Stream.Null, cancellationToken: Token));
     }
 
     [Theory]
@@ -93,6 +108,7 @@ public class RasterizationExceptionTests
     [InlineData(RasterizationFailureReason.CurveTooLarge, 1e-6, true)]
     [InlineData(RasterizationFailureReason.PenTooWide, 1e-6, true)]
     [InlineData(RasterizationFailureReason.NestingTooDeep, 1e-6, false)]
+    [InlineData(RasterizationFailureReason.TooManyDashBoundaries, 1e-6, false)]
     [InlineData(RasterizationFailureReason.DashesTooShort, 1e-6, false)]
     [InlineData(RasterizationFailureReason.DashPatternTooLong, 1e-6, false)]
     public void ALowerScaleHelpsOnlySomeReasons(RasterizationFailureReason reason, double scale, bool helps)
@@ -103,6 +119,39 @@ public class RasterizationExceptionTests
 
         Assert.Equal(helps ? null : reason, (error as RasterizationException)?.Reason);
         Assert.Equal(helps, error is null);
+    }
+
+    [Fact]
+    public void ASmallChangeOfScaleCanBeEnough()
+    {
+        // At scale 1 the curve becomes one straight piece, and the first dash ends exactly where it does.
+        var curve = new PathBuilder();
+        curve.MoveTo(new(0, 0));
+        curve.QuadraticTo(new(0.015, 0.5), new(0, 1));
+        var dashed = Page(page => page.DrawPath(curve.Build(), new(Colors.Black, 1) { Dashes = [1, double.Epsilon] }));
+
+        // One curve after many straight segments takes the last free vertex at scale 1 and needs more at scale 2.
+        var line = new PathBuilder();
+        line.MoveTo(new(0, -499_998));
+        for (var i = -499_997; i <= 0; i++)
+        {
+            line.LineTo(new(0, i));
+        }
+
+        line.QuadraticTo(new(0.015, 0.5), new(0, 1));
+        var large = Page(page => page.DrawPath(line.Build(), new(Colors.Black, 1)));
+        var wide = Page(page => page.DrawLine(new(0, 1), new(4, 1), new(Colors.Black, 34_800_000) { Cap = LineCap.Round }));
+
+        AssertFailsOnlyAbove(dashed, 2, RasterizationFailureReason.DashesTooShort);
+        AssertFailsOnlyAbove(large, 2, RasterizationFailureReason.TooManyVertices);
+        AssertFailsOnlyAbove(wide, 1.01, RasterizationFailureReason.PenTooWide);
+
+        static void AssertFailsOnlyAbove(Picture picture, double scale, RasterizationFailureReason reason)
+        {
+            var error = Assert.Throws<RasterizationException>(() => Rasterizer.Render(picture, scale, cancellationToken: Token));
+            Assert.Equal(reason, error.Reason);
+            Rasterizer.Render(picture, cancellationToken: Token).Dispose();
+        }
     }
 
     [Fact]
@@ -167,8 +216,10 @@ public class RasterizationExceptionTests
             RasterizationFailureReason.PenTooWide =>
                 Page(page => page.DrawLine(new(0, 1), new(4, 1), new(Colors.Black, 1e9) { Cap = LineCap.Round })),
             // An upright dash has two edges. A level one has four, so many of them reach the limit on edges first.
-            RasterizationFailureReason.DashesTooShort =>
+            RasterizationFailureReason.TooManyDashBoundaries =>
                 Page(page => page.DrawLine(new(1, 0), new(1, 4), new(Colors.Black, 1) { Dashes = [1e-6] })),
+            RasterizationFailureReason.DashesTooShort => Page(page =>
+                page.DrawLine(new(0, 1), new(4, 1), new(Colors.Black, 1) { Dashes = [1, double.Epsilon] })),
             RasterizationFailureReason.DashPatternTooLong =>
                 Page(page => page.DrawLine(new(0, 1), new(4, 1), new(Colors.Black, 1) { Dashes = [1e308] })),
             RasterizationFailureReason.ClipNotInvertible => Flattened(),

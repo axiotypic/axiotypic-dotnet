@@ -16,8 +16,8 @@ public enum RasterizationFailureReason
     TooManySteps,
 
     /// <summary>
-    /// The outlines have too many edges in total. Draw fewer points, or use longer dashes. A lower scale helps only if curves
-    /// or rounded corners make most of the edges.
+    /// The outlines have too many edges in total. Draw fewer points, or use longer dashes. A lower scale can help if the
+    /// outlines have curves or rounded corners.
     /// </summary>
     TooManyEdges,
 
@@ -31,8 +31,8 @@ public enum RasterizationFailureReason
     TooManyMarks,
 
     /// <summary>
-    /// One contour of a stroke has too many vertices. Draw it as several contours or with fewer points. A lower scale helps
-    /// only if curves make most of the vertices.
+    /// One contour of a stroke has too many vertices. Draw it as several contours or with fewer points. A lower scale can
+    /// help if the contour has curves.
     /// </summary>
     TooManyVertices,
 
@@ -40,18 +40,27 @@ public enum RasterizationFailureReason
     NestingTooDeep,
 
     /// <summary>
-    /// A curve is too large in pixels to follow closely. Look for a control point far outside the page. A much lower scale
-    /// can help.
+    /// A curve is too large in pixels to follow closely. Look for a control point far outside the page. A lower scale helps
+    /// once the curve is small enough in pixels.
     /// </summary>
     CurveTooLarge,
 
     /// <summary>
-    /// A pen is too wide in pixels to draw its rounded corners or caps. Use a narrower pen. A much lower scale can help.
+    /// A pen is too wide in pixels to draw its rounded corners or caps. Use a narrower pen. A lower scale helps once the
+    /// pen is narrow enough in pixels.
     /// </summary>
     PenTooWide,
 
     /// <summary>
-    /// The dashes are too short for the length of the line. Use longer dashes or a solid pen. A lower scale does not help.
+    /// One contour has too many ends of dashes and gaps, counting those passed to find where the pattern starts. Use longer
+    /// dashes or a solid pen. If the pattern itself has very many entries, use an equivalent
+    /// <see cref="Pen.DashPhase"/> closer to zero or a shorter pattern that repeats the same way. A lower scale rarely helps.
+    /// </summary>
+    TooManyDashBoundaries,
+
+    /// <summary>
+    /// A dash or gap is so short that adding it to the distance along the line changes nothing. Use longer dashes and gaps or
+    /// a solid pen. A lower scale rarely helps. It can on a curve, because the length of the curve's pieces can change.
     /// </summary>
     DashesTooShort,
 

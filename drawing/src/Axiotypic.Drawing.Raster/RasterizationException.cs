@@ -11,7 +11,7 @@ namespace Axiotypic.Drawing.Raster;
 /// </para>
 /// <para>
 /// An invalid argument, cancellation, a calculation that overflows and a stream that fails each throw their own exception
-/// and not this one.
+/// and not this one. An image with too many pixels counts as an invalid argument.
 /// </para>
 /// </remarks>
 public sealed class RasterizationException : InvalidOperationException

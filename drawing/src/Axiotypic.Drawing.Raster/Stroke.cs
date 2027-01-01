@@ -394,7 +394,7 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
             if (++boundaries > MaximumDashBoundaries)
             {
                 throw new RasterizationException(
-                    RasterizationFailureReason.DashesTooShort, MaximumDashBoundaries, "A contour has more than one million dash boundaries.");
+                    RasterizationFailureReason.TooManyDashBoundaries, MaximumDashBoundaries, "A contour has more than one million dash boundaries.");
             }
 
             // An odd pattern swaps dashes and gaps on each pass.

@@ -141,9 +141,10 @@ and rounds only after applying the background, which defaults to transparent.
 
 ## Handle a picture that cannot be rendered
 
-`Render`, `RenderInto`, `PngWriter.Write` and `MixedSvgWriter.Write` throw `RasterizationException` if a picture exceeds
-a limit or has geometry that they cannot draw. Its `Reason` says which, and its `Limit` gives the number if there is a
-fixed one. Test the reason and never the message.
+`Render`, `RenderInto`, `PngWriter.Write` and `MixedSvgWriter.Write` throw `RasterizationException` if a picture needs
+too much geometry or work, or has geometry that they cannot draw. Its `Reason` says which, and its `Limit` gives the
+number if there is a fixed one. Test the reason and never the message. An image with too many pixels is different. It
+throws `ArgumentOutOfRangeException`.
 
 This example tries again at scale 1, but only for two reasons where fewer pixels can help. The second attempt can fail too.
 Each attempt writes to its own stream, so no partial file is left behind.
@@ -189,17 +190,24 @@ let encodePng (picture: Picture) scale =
 | Reason | Limit | What to change | Can a lower scale help? |
 | --- | --- | --- | --- |
 | `TooManySteps` | 16 million steps | Draw fewer points or marks | Sometimes |
-| `TooManyEdges` | 2 million nonhorizontal edges | Draw fewer points, or use longer dashes | Only if curves or rounded corners make most of the edges |
+| `TooManyEdges` | 2 million nonhorizontal edges | Draw fewer points, or use longer dashes | Sometimes, if there are curves or rounded corners |
 | `TooMuchScanlineWork` | 1 billion edges, clips, scanlines and pixels | Draw fewer marks over each other, or use simpler outlines | Often |
 | `TooManyMarks` | 1 million marks, counting each copy | Draw fewer marks | No |
-| `TooManyVertices` | 500,000 vertices in one contour of a stroke | Draw the line as several contours, which adds caps where they meet | Only if curves make most of the vertices |
+| `TooManyVertices` | 500,000 vertices in one contour of a stroke | Draw the line as several contours, which adds caps where they meet | Sometimes, if the contour has curves |
 | `NestingTooDeep` | 256 levels of pictures | Nest fewer pictures inside each other | No |
-| `CurveTooLarge` | 16 levels of subdivision | Look for a control point far outside the page | Only if it is much lower |
-| `PenTooWide` | 65,536 edges in one rounded corner or cap | Use a narrower pen | Only if it is much lower |
-| `DashesTooShort` | 1 million ends of dashes and gaps in one contour, or none if a dash is too short to add to the distance | Use longer dashes or a solid pen | No |
+| `CurveTooLarge` | 16 levels of subdivision | Look for a control point far outside the page | Yes, once the curve is small enough in pixels |
+| `PenTooWide` | 65,536 edges in one rounded corner or cap | Use a narrower pen | Yes, once the pen is narrow enough in pixels |
+| `TooManyDashBoundaries` | 1 million ends of dashes and gaps in one contour | Use longer dashes or a solid pen, or shorten a long pattern | Rarely |
+| `DashesTooShort` | None | Use longer dashes and gaps or a solid pen | Rarely, for example on a curve |
 | `DashPatternTooLong` | None | Use shorter dashes and gaps or a solid pen | No |
-| `ClipNotInvertible` | None | Look for nested pictures made extremely small, large or flat | Only if they are made extremely large |
+| `ClipNotInvertible` | None | Look for nested pictures made extremely small, large or flat | Sometimes, if they are made extremely large |
 
+- **Long dash patterns.** `TooManyDashBoundaries` also counts the ends passed to find where the pattern starts. A pattern
+  with very many entries can reach the limit there, however long its dashes are. To keep the same drawing, add or subtract
+  the length of the whole pattern to bring `DashPhase` closer to zero. An odd pattern repeats after two passes, so use twice
+  its length. If the entries repeat themselves, list them once.
+- **Dashes and scale.** The lengths of dashes do not depend on the scale. The renderer measures a curve along the straight
+  pieces that it draws, and those do depend on it, so a dashed curve can fail at one scale and not at another.
 - **Retry.** The same picture fails again at the same scale. After a failure, dispose the stream and start with a new one,
   or set its length to zero if it can seek. A new scale gives an image of another size, so ask `GetPixelSize` again and
   allocate a new buffer for `RenderInto`.
@@ -236,7 +244,7 @@ For each clip, the combined transform from the child picture to pixels must pass
 each step has an inverse, their product can be too large or small to invert, which throws `RasterizationException`.
 
 The renderer limits preparation and band replay to 16 million steps. The scanline budget counts up to one billion
-edges, clips, scanlines and pixels in total. Exceeding a limit throws `RasterizationException`, and
+edges, clips, scanlines and pixels in total. Exceeding a geometry or work limit throws `RasterizationException`, and
 [its reason](#handle-a-picture-that-cannot-be-rendered) says which one.
 
 Run the [scatter benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/benchmarks/Scatter.cs)
