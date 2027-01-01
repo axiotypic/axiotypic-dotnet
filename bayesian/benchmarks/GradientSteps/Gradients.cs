@@ -168,6 +168,14 @@ static bool Compare(string before, string after)
         }
 
         var (x, y) = (Values(first), Values(second));
+        if (!x.Concat(y).All(double.IsFinite))
+        {
+            // Two builds that reject the same position agree on nothing that this could compare.
+            all = false;
+            Console.WriteLine($"{name}: a density or a derivative is not finite");
+            continue;
+        }
+
         double[] differences = [.. x.Zip(y, (a, b) => a == b ? 0 : Math.Abs(a - b) / Math.Abs(a))];
         var worst = Array.IndexOf(differences, differences.Max());
         all &= differences[worst] <= Tolerance;
