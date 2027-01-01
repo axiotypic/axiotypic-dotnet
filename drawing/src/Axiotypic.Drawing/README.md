@@ -45,8 +45,10 @@ let place = Affine2D.CreateRotationDegrees(90.).Then(Affine2D.CreateTranslation(
 let start = place.Transform path.Points[0] // the rightmost point, (10, 0), lands at (50, 30)
 ```
 
-Up to version 0.27.0, the methods that create a transform had other names. Rename each call in C# and F#, and rebuild code
-that was compiled with the old names. The arguments and results are the same.
+Up to version 0.27.0, the methods that create a transform had other names. Update all Axiotypic packages to the same
+version, even if your code never calls these methods. Some of the other packages call the old names in version 0.27.0, so
+they fail with a newer version of this one. Then rename each call in C# and F#, and rebuild your code. The arguments and
+results are the same.
 
 | Up to 0.27.0 | Now |
 | --- | --- |
