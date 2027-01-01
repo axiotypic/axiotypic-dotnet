@@ -14,6 +14,7 @@
     <Compile Include="OptimizationTests.fs" />
     <Compile Include="SignalProcessingTests.fs" />
     <Compile Include="SobolSequenceTests.fs" />
+    <Compile Include="SpecialFunctionsTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
