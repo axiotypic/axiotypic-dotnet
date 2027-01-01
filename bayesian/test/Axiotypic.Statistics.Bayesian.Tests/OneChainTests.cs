@@ -138,6 +138,7 @@ public sealed class OneChainTests
         Assert.Equal(chains > 1, report.IsComplete);
         Assert.All(report.Attempts, attempt => AssertGate(chains, attempt.Status, attempt.Check, attempt.Elpd));
         Assert.Equal(chains == 1, ReferenceEquals(score, report.Score));
+        AssertReportNamesTheCause(chains, report);
     }
 
     [Theory]
@@ -149,6 +150,7 @@ public sealed class OneChainTests
         Assert.Equal(chains > 1, report.Elpd is not null);
         Assert.Equal(2, report.Attempts.Count);
         Assert.All(report.Attempts, attempt => Assert.All(attempt.Units, unit => AssertGate(chains, attempt.Status, attempt.Check, unit.Elpd)));
+        AssertReportNamesTheCause(chains, report);
     }
 
     [Theory]
@@ -160,6 +162,7 @@ public sealed class OneChainTests
         Assert.Equal(chains > 1, report.Elpd is not null);
         Assert.Equal(2, report.Attempts.Count);
         Assert.All(report.Attempts, attempt => AssertGate(chains, attempt.Status, attempt.Check, attempt.Elpd));
+        AssertReportNamesTheCause(chains, report);
     }
 
     [Fact]
@@ -178,6 +181,7 @@ public sealed class OneChainTests
             var report = model.LogLikelihood(full, "y", Token).Loo(Token)
                 .Influence(full, target, ["a", "b"], Short(chains) with { Seed = 200 }, model.LeaveOut, checks: s_loose, cancellationToken: Token);
             Assert.All(report.Rows, row => AssertGate(chains, row.Attempt.Status, row.Attempt.Check, row.Change));
+            AssertReportNamesTheCause(chains, report);
         }
     }
 
@@ -189,6 +193,17 @@ public sealed class OneChainTests
         if (chains == 1)
         {
             AssertOnlyTheChainsAreMissing(check);
+        }
+    }
+
+    // The checks have no finding, so the report is the only text that says what to change. It says so once.
+    private static void AssertReportNamesTheCause(int chains, IContentSource report)
+    {
+        foreach (var options in new[] { ContentOptions.Default, new ContentOptions { MaxRows = 1 } })
+        {
+            var text = TextContentWriter.Render(report, options);
+            Assert.Equal(chains == 1 ? 2 : 1, text.Split("Set Chains to at least two.").Length);
+            Assert.Equal(chains == 1, text.Contains("CheckFailed accounts for", StringComparison.Ordinal));
         }
     }
 

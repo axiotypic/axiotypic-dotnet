@@ -93,8 +93,8 @@ Up to version 0.27, `Passed` gave this answer for one chain. Run several chains 
 
 **Work that needs a pass needs at least two chains.** Each of these uses `Passed`, and with one chain it gives no result:
 
-- [Refits, cross-validation, influence and forecasts](Held-out-data.md). Each fit ends as `CheckFailed`. `Influence` throws
-  if the full fit has one chain.
+- [Refits, cross-validation, influence and forecasts](Held-out-data.md). Each fit ends as `CheckFailed`, and the
+  printed report says why. `Influence` throws if the full fit has one chain.
 - [Comparisons of studies, and of models in analysis plans](Analysis-plans.md). The estimates of each study remain.
 
 ## Choose what to change after a warning

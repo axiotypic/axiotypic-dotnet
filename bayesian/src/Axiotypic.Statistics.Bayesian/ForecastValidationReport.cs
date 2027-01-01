@@ -127,7 +127,7 @@ public sealed class ForecastValidationReport : IContentSource
             : SeparateOrigins == Attempts.Count
                 ? "There is no standard error. The training histories overlap."
                 : "There is no standard error. The training histories overlap and some forecast windows share observations.";
-        return AttemptContent.Describe(options, Attempts, attempt => attempt.Status,
+        return AttemptContent.Describe(options, Attempts, attempt => attempt.Status, attempt => attempt.Options,
             options.Text($"Forecast horizon of {Horizon} {(Horizon == 1 ? "period" : "periods")}"),
             new("Origin", attempt => attempt.Origin),
             new("Status", attempt => AttemptContent.Status(attempt.Status, attempt.Failure)),
