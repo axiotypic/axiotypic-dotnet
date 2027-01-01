@@ -349,9 +349,10 @@ and the number of positions along each.
 | Function | Given | `Mark.Contours(f, xRange, yRange, 101, 81, levels)` | `Mark.functionContoursAt levels xRange yRange 101 81 f` |
 
 One layer draws all the levels, so it has one style and one legend entry. Separate line layers for each level would
-differ only in color, and the layout would report `IndistinctSeries`. The lines have no labels yet. The table gives the
-level of each point, and `EmptyLevels` lists the levels without a line. The
-[contour rules](plotting-rendering.md#statistical-recipes) say how the lines are found.
+differ only in color, and the layout would report `IndistinctSeries`. Each line has its level as a label. If a line has
+no room for one, the layout says so with a `NotEnoughSpace` warning and still draws the figure. The table gives the
+level of each point, and `EmptyLevels` lists the levels without a line. The [contour
+rules](plotting-rendering.md#statistical-recipes) say how the lines are found and labeled.
 
 ### An empirical cumulative distribution
 
