@@ -36,8 +36,8 @@ let mean = Stats.Mean<float>(ReadOnlySpan before) // 12.2
 ```
 
 In C#, the first form works on an array, a `Span<T>`, a `ReadOnlySpan<T>` or a `ReadOnlyTensorSpan<T>`. For a `List<T>`,
-call `Sequence.Mean(list)`. In F#, call the methods by name and pass a `ReadOnlySpan`. The overloads of `Median` that take
-a comparer sort your values in place, so you can call them only by name.
+call `Sequence.Mean(list)`. In F#, call the methods by name and pass a `ReadOnlySpan`. `Stats.MedianInPlace` sorts your
+values, so you can call it only by name.
 
 A method writes to a caller's span or returns a value. Median, quantiles, `Describe`, the correlation ratio and every
 correlation except Pearson's rent scratch buffers. Mode builds a frequency table, and the correlation ratio builds a
@@ -126,8 +126,8 @@ NormalDistribution.Standard.Sample(output.AsTensorSpan([100, 6]), new Philox(42)
   `NaNumberPrimitives` take rank-one samples. Pass a `ReadOnlyTensorSpan<T>` for generic type inference. On a writable
   view, call `view.AsReadOnlyTensorSpan()`. Contiguous samples use the span kernels directly. Strided samples
   can use a pooled copy in logical order so that rounding, ties and missing-value rules stay the same.
-- `Quantiles` writes to a span or a rank-one tensor. A writable tensor passed to the in-place median
-  overload is sorted only at its logical positions. NA addition permits an exact input view as the destination.
+- `Quantiles` and `WriteCutPoints` write to a span or a rank-one tensor. `MedianInPlace` sorts a writable tensor only at
+  its logical positions. NA addition permits an exact input view as the destination.
 - `ChiSquaredTest.Independence` and `ContingencyTableStatistics` read a rank-two table. `LinearRegression.Fit` takes two
   rank-one samples or a single tensor with one row per pair and columns X and Y, as returned by `points.ToTensorSpan()`.
 - `Fill` and distribution `Sample` write any rank in logical row-major order, with the last index changing
@@ -271,6 +271,59 @@ When a quantile falls between a negative and a positive integer or decimal, roun
 first can erase the result. When computing in `double`, `Quantile`, `Quantiles` and `Describe` keep the original
 pair if conversion could lose digits. `Median` does the same for a midpoint. For example,
 `Stats.Median<long, double>([long.MinValue, long.MaxValue])` gives −0.5. Converting the two values first would give zero.
+
+### Ask for your own probabilities or for equal cuts
+
+On arrays, spans and tensors, name both arguments of `Quantiles` to ask for your own probabilities. Call `WriteCutPoints`
+for equally spaced cuts. The length of its destination sets how many.
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+
+double[] x = [0, 10, 20, 30];
+double[] p = [0.1, 0.9];
+var q = new double[2];
+
+x.Quantiles(probabilities: p, destination: q);    // q is about [3, 27]
+var same = new Series<double>(x).Quantiles(p);    // a new array, about [3, 27]
+x.WriteCutPoints(q);                              // q is about [10, 20]
+
+int[] doses = [3, 1, 2];
+int median = doses.Median();                      // 2, and doses is unchanged
+int sorted = Stats.MedianInPlace<int, int, Comparer<int>>(
+    doses, Comparer<int>.Default);                // 2, and doses is now [1, 2, 3]
+```
+
+```fsharp
+open System
+open System.Collections.Generic
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let x = [| 0.0; 10.0; 20.0; 30.0 |]
+let p = [| 0.1; 0.9 |]
+let q = Array.zeroCreate<float> 2
+
+Stats.Quantiles<float>(ReadOnlySpan x, probabilities = ReadOnlySpan p, destination = Span q) // about 3 and 27
+let same = (Series.Wrap x).Quantiles<float>(ReadOnlySpan p)                                  // about 3 and 27
+Stats.WriteCutPoints<float>(ReadOnlySpan x, Span q)                                          // about 10 and 20
+
+let doses = [| 3; 1; 2 |]
+let median = Stats.Median<int>(ReadOnlySpan doses)                                           // 2
+let sorted = Stats.MedianInPlace<int, int, Comparer<int>>(Span doses, Comparer<int>.Default) // 2, and sorts doses
+```
+
+| Task | C# | NumPy | R |
+| --- | --- | --- | --- |
+| Your own probabilities | `x.Quantiles(probabilities: p, destination: q)` | `np.quantile(x, p)` | `quantile(x, p)` |
+| Two equally spaced cuts | `x.WriteCutPoints(q)`, where `q` has length 2 | `np.quantile(x, [1/3, 2/3])` | `quantile(x, c(1, 2) / 3)` |
+
+**A single array after the sample is a destination.** In NumPy and R the second argument holds probabilities. On an
+array, span or tensor, `x.Quantiles(p)` writes equally spaced cuts over `p`. On a series it reads `p`.
+
+`MedianInPlace` avoids the copy that `Median` makes. Its comparer sets the order of the sort. If a value is missing, the
+median is missing and the values keep their order.
 
 ### Groups of about equal size
 

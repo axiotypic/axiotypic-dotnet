@@ -13,6 +13,56 @@ public static partial class Stats
     // Prefer spans to tensors for implicit conversions, then prefer the same-type overload within
     // each pair. This keeps calls with arrays, collection expressions and default literals unambiguous.
 
+    /// <inheritdoc cref="WriteCutPoints{T}(ReadOnlySpan{T}, Span{T}, QuantileMethod)"/>
+    /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static void WriteCutPoints<T>(
+        this ReadOnlyTensorSpan<T> span,
+        Span<T> destination,
+        QuantileMethod method = QuantileMethod.Linear)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        Quantiles<T, T>(span, destination, method);
+    }
+
+    /// <inheritdoc cref="WriteCutPoints{T, TResult}(ReadOnlySpan{T}, Span{TResult}, QuantileMethod)"/>
+    /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-2)]
+    public static void WriteCutPoints<T, TResult>(
+        this ReadOnlyTensorSpan<T> span,
+        Span<TResult> destination,
+        QuantileMethod method = QuantileMethod.Linear)
+        where T : struct, INumberBase<T>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        Quantiles<T, TResult>(span, destination, method);
+    }
+
+    /// <inheritdoc cref="WriteCutPoints{T}(ReadOnlySpan{T}, Span{T}, QuantileMethod)"/>
+    /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-3)]
+    public static void WriteCutPoints<T>(
+        this ReadOnlyTensorSpan<T> span,
+        TensorSpan<T> destination,
+        QuantileMethod method = QuantileMethod.Linear)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        Quantiles<T, T>(span, destination, method);
+    }
+
+    /// <inheritdoc cref="WriteCutPoints{T, TResult}(ReadOnlySpan{T}, Span{TResult}, QuantileMethod)"/>
+    /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-4)]
+    public static void WriteCutPoints<T, TResult>(
+        this ReadOnlyTensorSpan<T> span,
+        TensorSpan<TResult> destination,
+        QuantileMethod method = QuantileMethod.Linear)
+        where T : struct, INumberBase<T>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        Quantiles<T, TResult>(span, destination, method);
+    }
+
     /// <inheritdoc cref="Quantiles{T}(ReadOnlySpan{T}, Span{T}, QuantileMethod)"/>
     /// <exception cref="NumericsArgumentException">Each tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
@@ -153,7 +203,31 @@ public static partial class Stats
         Quantiles<T, TResult>(span, levels.Values, destination, method);
     }
 
-    /// <summary>Sorts a rank-one tensor in place to compute its median.</summary>
+    /// <summary>
+    /// Sorts a rank-one tensor in place with <paramref name="comparer"/> and returns the median in that order. Elements
+    /// that the view skips stay where they are. If a value is missing, the median is missing and the values keep their
+    /// order.
+    /// </summary>
+    /// <inheritdoc cref="MedianInPlace{T, TResult, TComparer}(Span{T}, TComparer, MedianMethod)"/>
+    /// <exception cref="NumericsArgumentException">The tensor does not have rank one, or repeats an
+    /// element.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static TResult MedianInPlace<T, TResult, TComparer>(
+        TensorSpan<T> span,
+        TComparer comparer,
+        MedianMethod median = MedianMethod.MeanOfMiddleTwo)
+        where T : struct, INumber<T>
+        where TResult : struct, INumberBase<TResult>
+        where TComparer : IComparer<T>
+    {
+        return Median<T, TResult, TComparer>(span, comparer, median);
+    }
+
+    /// <summary>
+    /// Sorts a rank-one tensor in place to compute its median. Prefer
+    /// <see cref="MedianInPlace{T, TResult, TComparer}(TensorSpan{T}, TComparer, MedianMethod)"/>, which does the same and
+    /// says so in its name.
+    /// </summary>
     /// <inheritdoc cref="Median{T, TResult, TComparer}(Span{T}, TComparer, MedianMethod)"/>
     /// <exception cref="NumericsArgumentException">The tensor does not have rank one, or repeats an
     /// element.</exception>

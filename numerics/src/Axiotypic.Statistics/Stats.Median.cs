@@ -16,8 +16,8 @@ public static partial class Stats
     /// With an even count, the default is the mean of the two middle values. Use <c>Median&lt;int, double&gt;</c> to
     /// keep the fraction for integer data. A missing value makes the median missing.
     /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>, without sorting all of it. Use
-    /// the <see cref="Median{T, TResult, TComparer}(Span{T}, TComparer, MedianMethod)"/> overload to sort
-    /// in place and avoid the copy.
+    /// <see cref="MedianInPlace{T, TResult, TComparer}(Span{T}, TComparer, MedianMethod)"/> to sort in place and
+    /// avoid the copy.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="median"/> is unknown.</exception>
@@ -67,8 +67,44 @@ public static partial class Stats
     }
 
     /// <summary>
+    /// Sorts <paramref name="span"/> in place with <paramref name="comparer"/> and returns the median in that order.
+    /// If a value is missing, the median is missing and the values keep their order.
+    /// </summary>
+    /// <remarks>
+    /// The comparer also decides which middle value is the smaller. With a descending comparer,
+    /// <see cref="MedianMethod.SmallerOfMiddleTwo"/> gives the larger number.
+    /// To leave the values as they are, call <see cref="Median{T, TResult}(ReadOnlySpan{T}, MedianMethod)"/>, which
+    /// rounds and converts in the same way.
+    /// </remarks>
+    /// <inheritdoc cref="Median{T, TResult}(ReadOnlySpan{T}, MedianMethod)" path="/exception"/>
+    /// <exception cref="ArgumentNullException"><paramref name="comparer"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The comparer throws an exception. <paramref name="span"/> may then no
+    /// longer hold all its original values.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics;
+    ///
+    /// int[] values = [3, 1, 2];
+    /// int median = Stats.MedianInPlace&lt;int, int, Comparer&lt;int&gt;&gt;(values, Comparer&lt;int&gt;.Default); // 2
+    /// // values is now [1, 2, 3].
+    /// </code>
+    /// </example>
+    public static TResult MedianInPlace<T, TResult, TComparer>(
+        Span<T> span,
+        TComparer comparer,
+        MedianMethod median = MedianMethod.MeanOfMiddleTwo)
+        where T : struct, INumber<T>
+        where TResult : struct, INumberBase<TResult>
+        where TComparer : IComparer<T>
+    {
+        return Median<T, TResult, TComparer>(span, comparer, median);
+    }
+
+    /// <summary>
     /// Returns the median in the supplied order. A missing value is detected before sorting. Otherwise this overload
-    /// sorts <paramref name="span"/> in place.
+    /// sorts <paramref name="span"/> in place. Prefer
+    /// <see cref="MedianInPlace{T, TResult, TComparer}(Span{T}, TComparer, MedianMethod)"/>, which does the same and says
+    /// so in its name.
     /// </summary>
     /// <inheritdoc cref="Median{T, TResult}(ReadOnlySpan{T}, MedianMethod)"/>
     /// <exception cref="ArgumentNullException"><paramref name="comparer"/> is <see langword="null"/>.</exception>

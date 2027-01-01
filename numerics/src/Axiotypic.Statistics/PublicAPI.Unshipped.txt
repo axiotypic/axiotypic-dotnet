@@ -232,3 +232,11 @@ static Axiotypic.Statistics.StandardizedRate.Direct(System.ReadOnlySpan<int> cou
 ~override Axiotypic.Statistics.PooledEstimateResult.ToString() -> string
 ~override Axiotypic.Statistics.SimulatedMean.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.SimulatedMean.ToString() -> string
+static Axiotypic.Statistics.Stats.MedianInPlace<T, TResult, TComparer>(System.Numerics.Tensors.TensorSpan<T> span, TComparer comparer, Axiotypic.Statistics.MedianMethod median = Axiotypic.Statistics.MedianMethod.MeanOfMiddleTwo) -> TResult
+static Axiotypic.Statistics.Stats.MedianInPlace<T, TResult, TComparer>(System.Span<T> span, TComparer comparer, Axiotypic.Statistics.MedianMethod median = Axiotypic.Statistics.MedianMethod.MeanOfMiddleTwo) -> TResult
+static Axiotypic.Statistics.Stats.WriteCutPoints<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Numerics.Tensors.TensorSpan<TResult> destination, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear) -> void
+static Axiotypic.Statistics.Stats.WriteCutPoints<T, TResult>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Span<TResult> destination, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear) -> void
+static Axiotypic.Statistics.Stats.WriteCutPoints<T, TResult>(this System.ReadOnlySpan<T> span, System.Span<TResult> destination, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear) -> void
+static Axiotypic.Statistics.Stats.WriteCutPoints<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Numerics.Tensors.TensorSpan<T> destination, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear) -> void
+static Axiotypic.Statistics.Stats.WriteCutPoints<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Span<T> destination, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear) -> void
+static Axiotypic.Statistics.Stats.WriteCutPoints<T>(this System.ReadOnlySpan<T> span, System.Span<T> destination, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear) -> void
