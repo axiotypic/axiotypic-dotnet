@@ -827,6 +827,14 @@ internal sealed partial class FigureLayout
                 ArrayPool<Projection>.Shared.Return(buffer, clearArray: true);
             }
 
+            if (panel.Layers.FirstOrDefault(layer => layer.Source is ContourSource contours
+                && ContourLines.HaveLevelsSharingAPosition(contours.Grid, contours.Levels, name == "x", scale, cancellationToken)) is { } close)
+            {
+                problems.Add(new(PlotDiagnosticCode.PrecisionLoss, "Lines of different levels share a position on the page.",
+                    panel.Key, close.Key, name));
+                return;
+            }
+
             if (name == "y" && panel.Layers.FirstOrDefault(layer => HasFlatShape(layer, scale)) is { } flat)
             {
                 problems.Add(new(PlotDiagnosticCode.PrecisionLoss, "The shape of a violin has no height on the page.",

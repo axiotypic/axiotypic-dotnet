@@ -1122,13 +1122,15 @@ that falls between its positions.
   levels, and `Mark.contoursAt` and `Mark.functionContoursAt` take yours.
 - **Labels.** The lines have no labels yet, and all levels share one style. Read the levels from the table, or name them
   in the title of the figure.
-- **Values at a level.** A value equal to a level counts as above it.
+- **Values at a level.** A value equal to a level counts as above it. A ridge at the level, with lower values on both
+  sides, is one line.
 - **Missing values.** NaN and infinite values are missing. A line stops at the edge of a cell that has a missing corner.
 - **Axes.** The grid sets the automatic limits, even where it has no line. Another kind of axis moves the lines on the
   page and leaves the table as it is.
 - **Table.** It has a row for each point, with the level, the number of the line, x and y. A line that returns to its
-  start repeats its first point. `EmptyLevels` lists the levels without a line. `OmittedRows` lists the missing
-  positions, counted along the first row of the grid, then the second and so on.
+  start repeats its first point. Two crossings that are very close can round to the same x and y. `EmptyLevels` lists
+  the levels without a line. `OmittedRows` lists the missing positions, counted along the first row of the grid, then
+  the second and so on.
 - **Summary.** It gives the lowest and the highest value on the grid and their positions. If several positions share the
   value, it gives the first. The true lowest or highest value can lie between two positions.
 

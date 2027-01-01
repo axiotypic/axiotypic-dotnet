@@ -19,10 +19,13 @@ internal sealed partial class PanelPreparation
             layer.Key!,
             MarkKind.Line,
             layer.Title,
-            [new PreparedColumn<double>("x", Column.Share(lines.X)), new PreparedColumn<double>("y", Column.Share(lines.Y))],
+            [Place("x", lines.X, lines.ExactX), Place("y", lines.Y, lines.ExactY)],
             [.. lines.Lines.Select(line => line.Points)],
             new ContourSource(grid, levels, [x, y]),
             lines.CreateTable(grid));
+
+        static PreparedColumn Place(string name, ImmutableArray<double> rounded, ImmutableArray<ExactNumber>? exact) =>
+            exact is { } values ? new FractionColumn(name, values) : new PreparedColumn<double>(name, Column.Share(rounded));
     }
 }
 

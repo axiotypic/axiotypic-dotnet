@@ -9,8 +9,9 @@ namespace Axiotypic.Plot;
 /// <remarks>
 /// <para>
 /// A line goes from one side of a grid cell to another. It crosses a side where linear interpolation between the two values gives
-/// the level. The values to the left of a line, in the direction of its points, are at or above its level. A line that
-/// returns to its start ends with the same point again.
+/// the level. The values to the left of a line, in the direction of its points, are at or above its level. The exception is a
+/// ridge at the level, which has lower values on both sides and is drawn once. A line that returns to its start ends with the same
+/// point again. Two crossings that are very close can round to the same doubles, and both are kept.
 /// </para>
 /// <para>
 /// The lines of a level follow those of the level before it. Within a level, the lines that start at the edge of the grid or
@@ -24,6 +25,12 @@ namespace Axiotypic.Plot;
 internal sealed record ContourLines(
     ImmutableArray<double> X, ImmutableArray<double> Y, ImmutableArray<ContourLine> Lines, ImmutableArray<double> EmptyLevels)
 {
+    /// <summary>Gets the x positions without rounding, or null when doubles are fine enough for every cell.</summary>
+    public ImmutableArray<ExactNumber>? ExactX { get; private init; }
+
+    /// <summary>Gets the y positions without rounding, or null when doubles are fine enough for every cell.</summary>
+    public ImmutableArray<ExactNumber>? ExactY { get; private init; }
+
     /// <summary>Finds the lines of each level.</summary>
     /// <param name="grid">The values. A cell with a missing corner has no line.</param>
     /// <param name="levels">The levels from <see cref="ContourLevels"/>.</param>
@@ -68,8 +75,8 @@ internal sealed record ContourLines(
 
     /// <summary>Finds where the value reaches a level on the way from one grid position to the next.</summary>
     /// <remarks>
-    /// The error is at most 2⁻⁵⁰ times the larger absolute value of the two positions, plus the smallest subnormal number. A level
-    /// equal to the value at an end gives that end without rounding.
+    /// The error is at most 2⁻⁴⁹ times the absolute value of the result, plus the smallest subnormal number. A level equal to the
+    /// value at an end gives that end without rounding.
     /// </remarks>
     /// <param name="level">A level between the two values, or equal to one.</param>
     /// <param name="start">The first position.</param>
@@ -78,22 +85,120 @@ internal sealed record ContourLines(
     /// <param name="endValue">The value at the next position, which is different.</param>
     internal static double Interpolate(double level, double start, double end, double startValue, double endValue)
     {
-        // The difference of two finite numbers can be too large for a double. The difference of their halves cannot.
-        if (!double.IsFinite(endValue - startValue))
-        {
-            (level, startValue, endValue) = (level / 2, startValue / 2, endValue / 2);
-        }
-
-        // Measure from the end with the nearer value, so that the rounding stays small at both ends.
+        // Measure from the end with the nearer value, so that the share is at most a half.
         if (Math.Abs(level - endValue) < Math.Abs(level - startValue))
         {
             (start, end, startValue, endValue) = (end, start, endValue, startValue);
         }
 
-        // The share is at most a half.
+        // Three differences, a division and a product each round once, so the distance is off by about five roundings. That is small
+        // beside the result unless the two terms of the sum nearly cancel. A share that underflows, or a difference that is too large
+        // for a double, loses more.
         var share = (level - startValue) / (endValue - startValue);
-        var width = end - start;
-        return double.IsFinite(width) ? start + (width * share) : start + (((end / 2) - (start / 2)) * (2 * share));
+        var distance = (end - start) * share;
+        var result = start + distance;
+        return double.IsNormal(share) && double.IsFinite(distance) && Math.Abs(distance) <= 2 * Math.Abs(result)
+            ? result
+            : InterpolateExactly(level, start, end, startValue, endValue).ToDouble();
+    }
+
+    /// <summary>Finds the same position as <see cref="Interpolate"/>, without rounding.</summary>
+    internal static ExactNumber InterpolateExactly(double level, double start, double end, double startValue, double endValue)
+    {
+        var (from, low) = (ExactNumber.FromDouble(start), ExactNumber.FromDouble(startValue));
+        var share = (ExactNumber.FromDouble(level) - low) / (ExactNumber.FromDouble(endValue) - low);
+        return from + ((ExactNumber.FromDouble(end) - from) * share);
+    }
+
+    /// <summary>Says whether two levels cross a side of a cell at different places that share a position on the page.</summary>
+    /// <remarks>
+    /// Crossings of one side are in the order of their levels, so it compares neighboring levels. Crossings of different sides can
+    /// agree for a good reason, as on a vertical line, and can then differ by a rounding error.
+    /// </remarks>
+    /// <param name="grid">The values.</param>
+    /// <param name="levels">The levels, in increasing order.</param>
+    /// <param name="across">True for the sides along x, and false for those along y.</param>
+    /// <param name="scale">The axis of the same direction.</param>
+    /// <param name="cancellationToken">Stops the search.</param>
+    internal static bool HaveLevelsSharingAPosition(
+        ContourGrid grid, ImmutableArray<double> levels, bool across, PlotScale scale, CancellationToken cancellationToken)
+    {
+        var (positions, values, columns) = ((across ? grid.X : grid.Y).Values, grid.Values.Values, grid.X.Values.Length);
+        var isNarrow = HasNarrowCell(positions);
+        for (var from = 0; levels.Length > 1 && from < values.Length; from++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var (row, column) = (from / columns, from % columns);
+            var to = from + (across ? 1 : columns);
+            if (across ? column == columns - 1 : to >= values.Length)
+            {
+                continue;
+            }
+
+            // A level crosses the side when it is above the lower value and not above the higher one. A missing value fails both.
+            var (low, high) = values[from] < values[to] ? (values[from], values[to]) : (values[to], values[from]);
+            var k = 0;
+            while (k < levels.Length && !(levels[k] > low))
+            {
+                k++;
+            }
+
+            if (k + 1 >= levels.Length || !(levels[k + 1] <= high)
+                || !(HasCompleteCell(from) || HasCompleteCell(across ? from - columns : from - 1)))
+            {
+                continue;
+            }
+
+            var (start, end) = across ? (positions[column], positions[column + 1]) : (positions[row], positions[row + 1]);
+            for (; k + 1 < levels.Length && levels[k + 1] <= high; k++)
+            {
+                if (Share(levels[k], levels[k + 1]))
+                {
+                    return true;
+                }
+            }
+
+            bool Share(double first, double second)
+            {
+                // Almost every pair is far apart, and doubles are enough to see that.
+                if (!isNarrow
+                    && scale.TryToShare(new(Interpolate(first, start, end, values[from], values[to]), null), out var left, out _)
+                    && scale.TryToShare(new(Interpolate(second, start, end, values[from], values[to]), null), out var right, out _)
+                    && Math.Abs(left - right) > 1e-9)
+                {
+                    return false;
+                }
+
+                var x = InterpolateExactly(first, start, end, values[from], values[to]);
+                var y = InterpolateExactly(second, start, end, values[from], values[to]);
+                return IsInside(x) && IsInside(y) && scale.ToPosition(x) == scale.ToPosition(y);
+            }
+        }
+
+        return false;
+
+        bool IsInside(ExactNumber value) => value.CompareTo(scale.Domain.Start) >= 0 && value.CompareTo(scale.Domain.End) <= 0;
+
+        // Takes the corner with the lowest row and column, which can be outside the grid.
+        bool HasCompleteCell(int corner) =>
+            corner >= 0 && corner < values.Length - columns && corner % columns != columns - 1
+            && !double.IsNaN(values[corner] + values[corner + 1]) && !double.IsNaN(values[corner + columns] + values[corner + columns + 1]);
+    }
+
+    /// <summary>Says whether a cell is so narrow that a crossing rounded to a double can visibly move inside it.</summary>
+    private static bool HasNarrowCell(ImmutableArray<double> positions)
+    {
+        for (var i = 1; i < positions.Length; i++)
+        {
+            // Interpolate is off by at most 2^-49 of the larger position. In a wider cell that is below a millionth of its width.
+            var size = Math.Max(Math.Abs(positions[i - 1]), Math.Abs(positions[i]));
+            if (positions[i] - positions[i - 1] < (1 << 24) * (size - Math.BitDecrement(size)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Joins the crossings of each level into lines, and collects the lines of all levels.</summary>
@@ -116,10 +221,21 @@ internal sealed record ContourLines(
 
         private readonly ImmutableArray<double>.Builder _x = ImmutableArray.CreateBuilder<double>();
         private readonly ImmutableArray<double>.Builder _y = ImmutableArray.CreateBuilder<double>();
+        private readonly ImmutableArray<ExactNumber>.Builder? _exactX =
+            HasNarrowCell(grid.X.Values) ? ImmutableArray.CreateBuilder<ExactNumber>() : null;
+        private readonly ImmutableArray<ExactNumber>.Builder? _exactY =
+            HasNarrowCell(grid.Y.Values) ? ImmutableArray.CreateBuilder<ExactNumber>() : null;
         private readonly ImmutableArray<ContourLine>.Builder _lines = ImmutableArray.CreateBuilder<ContourLine>();
 
+        // The pieces of line between two grid positions so far. A position has only one value, so no two levels share a piece.
+        private readonly HashSet<(int, int)> _drawn = [];
+
         public ContourLines Finish(ImmutableArray<double> emptyLevels) =>
-            new(_x.DrainToImmutable(), _y.DrainToImmutable(), _lines.DrainToImmutable(), emptyLevels);
+            new(_x.DrainToImmutable(), _y.DrainToImmutable(), _lines.DrainToImmutable(), emptyLevels)
+            {
+                ExactX = _exactX?.DrainToImmutable(),
+                ExactY = _exactY?.DrainToImmutable(),
+            };
 
         /// <summary>Adds the lines of a level, and says whether there is one.</summary>
         public bool Trace(double level)
@@ -221,37 +337,69 @@ internal sealed record ContourLines(
         private void Follow(double level, int side)
         {
             var start = _x.Count;
+            int? previous = null;
             while (side != None)
             {
-                var (x, y) = FindCrossing(level, side);
-
                 // A line through a grid position with the value of the level crosses several sides at that one point.
-                if (_x.Count == start || x != _x[^1] || y != _y[^1])
+                var point = FindPoint(level, side);
+                if (point != previous)
                 {
-                    _x.Add(x);
-                    _y.Add(y);
+                    // Along a ridge at the level both cells have lower values, and each gives the same piece of line. Leave out the
+                    // second one. The line then ends here, and another starts on the far side.
+                    if (previous < 0 && point < 0 && !_drawn.Add((Math.Min(previous.Value, point), Math.Max(previous.Value, point))))
+                    {
+                        EndLine(level, start);
+                        start = _x.Count;
+                    }
+
+                    AddPoint(level, point);
+                    previous = point;
                 }
 
                 (side, _next[side]) = (_next[side], None);
             }
 
+            EndLine(level, start);
+        }
+
+        private void EndLine(double level, int start)
+        {
             // A single highest value that equals the level gives one point, which is no line.
             if (_x.Count - start == 1)
             {
                 _x.Count = _y.Count = start;
+                _exactX?.Count = start;
+                _exactY?.Count = start;
                 return;
             }
 
             _lines.Add(new(level, new(start, _x.Count - start)));
         }
 
-        private (double X, double Y) FindCrossing(double level, int side)
+        // Two crossings can round to the same doubles, so tell them apart by where they are on the grid. The result is the side, or
+        // the complement of a position when the crossing is at that position. Of the two ends, only the higher one can equal the level.
+        private int FindPoint(double level, int side)
         {
-            var position = side / 2;
-            var (row, column) = (position / _columns, position % _columns);
-            return side % 2 == 0
-                ? (Interpolate(level, _across[column], _across[column + 1], _values[position], _values[position + 1]), _up[row])
-                : (_across[column], Interpolate(level, _up[row], _up[row + 1], _values[position], _values[position + _columns]));
+            var (from, to) = FindEnds(side);
+            return _values[from] == level ? ~from : _values[to] == level ? ~to : side;
+        }
+
+        private (int From, int To) FindEnds(int side) => (side / 2, (side / 2) + (side % 2 == 0 ? 1 : _columns));
+
+        private void AddPoint(double level, int point)
+        {
+            var (from, to) = point < 0 ? (~point, ~point) : FindEnds(point);
+            Add(_x, _exactX, _across[from % _columns], _across[to % _columns]);
+            Add(_y, _exactY, _up[from / _columns], _up[to / _columns]);
+
+            void Add(
+                ImmutableArray<double>.Builder rounded, ImmutableArray<ExactNumber>.Builder? exact, double start, double end)
+            {
+                rounded.Add(start == end ? start : Interpolate(level, start, end, _values[from], _values[to]));
+                exact?.Add(start == end
+                    ? ExactNumber.FromDouble(start)
+                    : InterpolateExactly(level, start, end, _values[from], _values[to]));
+            }
         }
     }
 }

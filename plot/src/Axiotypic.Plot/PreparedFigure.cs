@@ -18,6 +18,8 @@ namespace Axiotypic.Plot;
 /// </remarks>
 public sealed class PreparedFigure
 {
+    private const int MostLevelsInText = 10;
+
     internal PreparedFigure(string? title, ImmutableArray<PreparedPanel> panels, GridShape shape, string? description, PlotTheme theme)
     {
         Title = title;
@@ -142,20 +144,41 @@ public sealed class PreparedFigure
     }
 
     /// <summary>Writes two numbers with four digits, or with more if they differ and would look the same.</summary>
-    private static (string First, string Second) Shorten(double first, double second)
+    /// <param name="first">The first number.</param>
+    /// <param name="second">The second number.</param>
+    /// <param name="marks">Other numbers in the same text. Each shortened number stays on the same side of them, or equal to them.</param>
+    private static (string First, string Second) Shorten(double first, double second, params ReadOnlySpan<double> marks)
     {
         // 17 digits tell any two doubles apart.
         var digits = 4;
-        while (first != second && digits < 17 && Round(first) == Round(second))
+        while (digits < 17 && ((first != second && Round(first) == Round(second)) || Moves(first, marks) || Moves(second, marks)))
         {
             digits++;
         }
 
         return (Round(first), Round(second));
 
+        bool Moves(double value, ReadOnlySpan<double> marks)
+        {
+            var rounded = double.Parse(Round(value), CultureInfo.InvariantCulture);
+            foreach (var mark in marks)
+            {
+                if (rounded.CompareTo(mark) != value.CompareTo(mark))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         string Round(double value) =>
             value.ToString(string.Create(CultureInfo.InvariantCulture, $"G{digits}"), CultureInfo.InvariantCulture);
     }
+
+    // The levels that DescribeLevels writes.
+    private static ImmutableArray<double> ShownLevels(ImmutableArray<double> levels) =>
+        levels.Length <= MostLevelsInText ? levels : [levels[0], levels[^1]];
 
     /// <summary>Lists levels, such as "levels 1, 1.5". Above ten it gives only their number and their range.</summary>
     internal static string DescribeLevels(ImmutableArray<double> levels, IFormatProvider format)
@@ -166,7 +189,7 @@ public sealed class PreparedFigure
         {
             0 => "no levels",
             1 => string.Create(format, $"level {levels[0]:R}"),
-            <= 10 => $"levels {string.Join($"{separator} ", levels.Select(level => level.ToString("R", format)))}",
+            <= MostLevelsInText => $"levels {string.Join($"{separator} ", levels.Select(level => level.ToString("R", format)))}",
             _ => string.Create(format, $"{levels.Length:N0} levels from {levels[0]:R} to {levels[^1]:R}"),
         };
     }
@@ -183,7 +206,9 @@ public sealed class PreparedFigure
 
         if (grid.Lowest is { } lowest && grid.Highest is { } highest)
         {
-            var (low, high) = Shorten(grid.Values.Values[lowest], grid.Values.Values[highest]);
+            // A level above the highest value that the text gives would look like a mistake.
+            var (low, high) = Shorten(
+                grid.Values.Values[lowest], grid.Values.Values[highest], [.. ShownLevels(source.Levels), .. ShownLevels(table.EmptyLevels)]);
             text += $" Lowest value {low} at {Place(lowest)}. Highest value {high} at {Place(highest)}.";
         }
 

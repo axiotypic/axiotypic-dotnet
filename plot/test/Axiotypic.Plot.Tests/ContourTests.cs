@@ -156,6 +156,108 @@ public class ContourTests
     }
 
     [Fact]
+    public void ARidgeAtTheLevelIsOneLine()
+    {
+        // The cells on both sides of each ridge have lower values beyond it. This one goes from side to side.
+        Assert.Equal(["(0, 1) (1, 1)"], Describe(Grid([0, 1], [0, 1, 2], [0, 0, 1, 1, 0, 0]), 1));
+
+        // These two end inside the grid.
+        Assert.Equal(
+            ["(1, 1) (2, 1) (3, 1)"],
+            Describe(Grid([0, 1, 2, 3, 4], [0, 1, 2], [0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0]), 1));
+        Assert.Equal(
+            ["(1, 1) (1, 2) (1, 3)"],
+            Describe(Grid([0, 1, 2], [0, 1, 2, 3, 4], [0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0]), 1));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void RandomGridsHaveEachPieceOfLineOnce(int seed)
+    {
+        // The level is one of the three values, so there are ridges and flat parts.
+#pragma warning disable CA5394 // These numbers protect nothing. A fixed seed repeats the test.
+        var random = new Random(seed);
+        const int Columns = 41, Rows = 31;
+        double[] choices = [0, 0, 0, 0, 1, 1, 2];
+        var values = new double[Rows * Columns];
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = random.Next(12) == 0 ? Missing : choices[random.Next(choices.Length)];
+        }
+#pragma warning restore CA5394
+
+        var grid = Grid([.. Enumerable.Range(0, Columns).Select(i => (double)i)], [.. Enumerable.Range(0, Rows).Select(i => (double)i)], values);
+        var lines = ContourLines.Trace(grid, [1]);
+        var found = new HashSet<((double, double), (double, double))>();
+        foreach (var line in lines.Lines)
+        {
+            Assert.True(line.Points.Length >= 2);
+            for (var i = line.Points.Start; i < line.Points.Start + line.Points.Length - 1; i++)
+            {
+                var (first, second) = ((lines.X[i], lines.Y[i]), (lines.X[i + 1], lines.Y[i + 1]));
+                Assert.NotEqual(first, second);
+                Assert.True(found.Add(first.CompareTo(second) < 0 ? (first, second) : (second, first)), $"Seed {seed} gives {first} to {second} twice.");
+            }
+        }
+
+        // A side between two values at the level is a piece of line when a complete cell beside it has lower values beyond it.
+        var (single, ridges) = (0, 0);
+        for (var row = 0; row < Rows; row++)
+        {
+            for (var column = 0; column < Columns; column++)
+            {
+                Check((row, column), (row, column + 1), (1, 0));
+                Check((row, column), (row + 1, column), (0, 1));
+            }
+        }
+
+        Assert.True(single > 3 && ridges > 3, $"Seed {seed} gives {single} edges and {ridges} ridges.");
+
+        void Check((int Row, int Column) from, (int Row, int Column) to, (int Row, int Column) beyond)
+        {
+            if (Value(from) != 1 || Value(to) != 1)
+            {
+                return;
+            }
+
+            var cells = new[] { 1, -1 }.Count(sign =>
+                Value((from.Row + (sign * beyond.Row), from.Column + (sign * beyond.Column))) < 1
+                && Value((to.Row + (sign * beyond.Row), to.Column + (sign * beyond.Column))) < 1);
+            Assert.Equal(cells > 0, found.Contains(((from.Column, from.Row), (to.Column, to.Row))));
+            single += cells == 1 ? 1 : 0;
+            ridges += cells == 2 ? 1 : 0;
+        }
+
+        double Value((int Row, int Column) at) =>
+            at.Row is >= 0 and < Rows && at.Column is >= 0 and < Columns ? values[(at.Row * Columns) + at.Column] : Missing;
+    }
+
+    [Fact]
+    public void CrossingsThatRoundToOnePointStillMakeALine()
+    {
+        // No double lies between the two positions. The crossings are a quarter of the way along the lower side and the left one.
+        double[] axis = [1, Math.BitIncrement(1)];
+        var lines = ContourLines.Trace(Grid(axis, axis, [1, 0, 0, 0]), [0.75]);
+
+        Assert.Empty(lines.EmptyLevels);
+        Assert.Equal(new(0, 2), Assert.Single(lines.Lines).Points);
+        Assert.Equal([1.0, 1], lines.X);
+        Assert.Equal([1.0, 1], lines.Y);
+        var one = ExactNumber.FromInteger(1);
+        var quarter = one + ExactNumber.FromDouble(Math.ScaleB(1, -54));
+        Assert.Equal([quarter, one], lines.ExactX!.Value);
+        Assert.Equal([one, quarter], lines.ExactY!.Value);
+
+        // The line cuts off a corner by far less than the spacing of doubles there. The cells themselves are wide.
+        var corner = ContourLines.Trace(Grid([1, 2], [1, 2], [1, 0, 0, 0]), [Math.BitDecrement(1)]);
+        Assert.Empty(corner.EmptyLevels);
+        Assert.Equal(2, Assert.Single(corner.Lines).Points.Length);
+        Assert.Null(corner.ExactX);
+    }
+
+    [Fact]
     public void LinesAreNumberedAcrossLevelsWithOpenOnesFirst()
     {
         // A peak of 2 in the second column, and a side of 2 at the right.
@@ -278,6 +380,12 @@ public class ContourTests
     [InlineData(5e-324, 1, 2, 0, 1e-323)]
     [InlineData(3, 1e15, 1e15 + 1, 2, 9)]
     [InlineData(1, -5e-324, 1e-322, 0, 3)]
+    // The start and the distance from it nearly cancel.
+    [InlineData(1, -1e16, 1e16, -1e16, 1e16)]
+    [InlineData(0.49999999, -1, 1, 0, 1)]
+    // The distance is far too small a share of the cell for a double.
+    [InlineData(1e-150, 1e-200, 1e200, 1e-200, 1e200)]
+    [InlineData(1e-320, 0, 1e300, 0, 1e300)]
     public void InterpolationIsWithinItsDocumentedError(double level, double start, double end, double startValue, double endValue)
     {
         // The exact position, as a fraction.
@@ -293,8 +401,8 @@ public class ContourTests
         {
             Assert.InRange(found, start, end);
             var error = ExactNumber.FromDouble(found) - expected;
-            var size = ExactNumber.FromDouble(Math.Max(Math.Abs(start), Math.Abs(end)));
-            var allowed = (size * ExactNumber.FromDouble(Math.ScaleB(1, -50))) + ExactNumber.FromDouble(double.Epsilon);
+            var size = ExactNumber.FromDouble(Math.Abs(found));
+            var allowed = (size * ExactNumber.FromDouble(Math.ScaleB(1, -49))) + ExactNumber.FromDouble(double.Epsilon);
             Assert.True((error.Sign < 0 ? ExactNumber.FromInteger(0) - error : error).CompareTo(allowed) <= 0);
         }
     }
