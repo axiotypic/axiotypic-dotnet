@@ -568,7 +568,8 @@ The page in `report.html` has `Findings` and then `Checks`, each with one headin
 - **Headings.** The title has level 1 and a section has level 2. Start your own headings in a section at level 3.
 - **A value describes itself once,** with the options of the live writer. The document then has the same numbers and the
   same rows. A formatter that you give only to the writer of the document does not change them. That writer still
-  [decides the layout and the limit on columns](#choose-when-a-value-becomes-text).
+  [decides the layout and the limit on columns](#choose-when-a-value-becomes-text). It also adds counts of its own, such
+  as `(2,980 rows not shown)`, so give it the same `FormatProvider` as the live writer.
 - **You can save more than once.** Save after each long step, and an error in a later one leaves you the last report.
 - **If the live writer throws an error for a block,** the document does not get that block either.
 - **After you dispose of `live`,** the sections still take content, and only the document gets it.
@@ -954,7 +955,7 @@ Each call here takes the same value, such as a data frame, a fit or [a type of y
 | Save a complete web page | [`HtmlContentWriter.Save`](#save-a-page-to-a-file) with an `HtmlPage` |
 | Look at its parts, in a debugger or a test | `ContentOptions.Default.GetContent(value).Blocks` |
 | See each value that you enter in F# Interactive | [`fsi.AddPrinter`](#show-content-in-f-interactive) |
-| Change how a type looks | [A formatter](#describe-a-type-that-you-do-not-own) in the options of any of these calls |
+| Change how a type looks | [A formatter](#describe-a-type-that-you-do-not-own) in the options of any of these calls. F# Interactive can [also need a printer](#show-a-type-that-you-do-not-own) |
 
 ### Return HTML to a notebook or another host
 
@@ -1048,6 +1049,29 @@ val it: int list = [1; 2; 3]
   `dotnet fsi --use:content.fsx`.
 - **A script that you run with `dotnet fsi script.fsx`** prints no values by itself. Use a writer there.
 
+### Show a type that you do not own
+
+The function above applies only to an `IContentSource`. So for a type from .NET or from another package, a formatter in
+its options changes nothing here. Add a printer for that type as well:
+
+```fsharp
+open System
+
+let formatters =
+    ContentFormatters.Empty.With<TimeSpan>(fun time inner ->
+        RichContent.Create(ParagraphBlock(inner.Format $"{time.TotalMinutes:F1} min")))
+
+let options = ContentOptions(Formatters = formatters)
+
+fsi.AddPrinter(fun (value: TimeSpan) -> TextContentWriter.Render(value, options));;
+
+TimeSpan.FromSeconds 750L;;
+```
+
+```text
+val it: TimeSpan = 12.5 min
+```
+
 ## Choose the culture and the limits
 
 Every writer takes a `ContentOptions` after its output. `Render` takes one after the value.
@@ -1140,10 +1164,11 @@ So to change the culture or the rows, write the original value again. The option
 
 - **Give the writer the `FormatProvider` that made the content.** Otherwise one table can mix two cultures. The
   `3.000 rows` of a German data frame are in the content, but an American writer adds `(2,980 rows not shown)`.
-- **Do not give the writer the same formatters.** It does not ask them about the values in the content, but it does ask
-  them about the `RichContent` itself. So a formatter for `object` or `RichContent` that adds a note adds it twice. To keep
-  the other options, write `options with { Formatters = ContentFormatters.Empty }` in C#. In F#, make a new
-  `ContentOptions` with the same `FormatProvider` and `MaxColumns`.
+- **Do not give the writer the same formatter for `object` or `RichContent`.** The writer asks its formatters about the
+  `RichContent` itself, so one that adds a note adds it twice. Any other formatter can stay. It does not see the values
+  in the content, but it still applies to other values that you give to the writer. To remove all the formatters, write
+  `options with { Formatters = ContentFormatters.Empty }` in C#. In F#, make a new `ContentOptions` with the same
+  `FormatProvider` and `MaxColumns`.
 - **`MaxColumns` waits for the writer.** The content holds every column, so a writer with a larger limit shows more of
   them. The limit is only for a table with `CanDropColumns`, such as that of a data frame.
 - **`ToString` on a `RichContent` or a `Block`** gives what a `TextContentWriter` with the default options writes. Its
@@ -1152,7 +1177,9 @@ So to change the culture or the rows, write the original value again. The option
 - **An image is not captured.** An `ImageBlock` holds the function that makes the image, and a writer that needs the image
   calls it each time. If its data changes, so does the image. The title and the description stay as they were.
 - **A `ContentReport` keeps content, not values.** The [live writer](#show-a-report-while-the-program-runs) decides the
-  culture, the digits, the rows and the formatters for every document that you save from it.
+  culture, the digits, the rows and the formatters for each value in it. The writer of a document adds its counts in its
+  own culture, so give it the `FormatProvider` of the live writer. Its formatters do not see the values, but one for
+  `object` runs on the whole report. If that one adds a note, the document has another note at its end.
 
 ### Keep the styles and links of text
 

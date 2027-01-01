@@ -190,6 +190,23 @@ public sealed class ContentReportTests : IDisposable
     }
 
     [Fact]
+    public void TheWriterOfTheDocumentAddsItsOwnCountsAndItsFormattersSeeOnlyTheReport()
+    {
+        var german = new ContentOptions
+        {
+            FormatProvider = CultureInfo.GetCultureInfo("de-DE"),
+            Formatters = ContentFormatters.Empty.With<object>((value, inner) => inner.GetContent(value).Add(new ParagraphBlock("note"))),
+        };
+        using var live = new TextContentWriter(TextWriter.Null, german);
+        var report = new ContentReport("Report", live);
+        report.AddSection("Rows").Write(new TableBlock([new TableHeading("a")], [[german.Text($"{1.5:F1}")]]) { Omitted = new OmittedRows(1, 2980) });
+
+        const string Start = "Report\n======\n\nRows\n----\n\na\n---\n1,5\n";
+        Assert.Equal(Start + "(2,980 rows not shown)\n\nnote\n", TextContentWriter.Render(report));
+        Assert.Equal(Start + "(2.980 rows not shown)\n\nnote\n\nnote\n", TextContentWriter.Render(report, german));
+    }
+
+    [Fact]
     public void WhatTheProgramWritesToTheLiveViewIsNotInTheDocument()
     {
         var a = _report.AddSection("A");
