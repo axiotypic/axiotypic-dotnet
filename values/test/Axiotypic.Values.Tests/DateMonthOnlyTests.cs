@@ -17,6 +17,67 @@ public class DateMonthOnlyTests
         Assert.Equal(2, month.Month);
     }
 
+    [Theory]
+    [InlineData(1, 1, "0001-01")]
+    [InlineData(1, 12, "0001-12")]
+    [InlineData(2, 1, "0002-01")]
+    [InlineData(2023, 2, "2023-02")]
+    [InlineData(2024, 2, "2024-02")]
+    [InlineData(2024, 12, "2024-12")]
+    [InlineData(9999, 1, "9999-01")]
+    [InlineData(9999, 12, "9999-12")]
+    public void Constructor_takes_a_year_and_month(int year, int month, string expected)
+    {
+        var value = new DateMonthOnly(year, month);
+
+        Assert.Equal(year, value.Year);
+        Assert.Equal(month, value.Month);
+        Assert.Equal(new DateOnly(year, month, 1), value.StartOfMonth);
+        Assert.Equal(expected, value.ToString());
+        Assert.Equal(new DateMonthOnly(new DateOnly(year, month, DateTime.DaysInMonth(year, month))), value);
+    }
+
+    [Fact]
+    public void Constructor_reaches_the_minimum_and_maximum()
+    {
+        Assert.Equal(DateMonthOnly.MinValue, new DateMonthOnly(1, 1));
+        Assert.Equal(default, new DateMonthOnly(1, 1));
+        Assert.Equal(DateMonthOnly.MaxValue, new DateMonthOnly(9999, 12));
+    }
+
+    [Theory]
+    [InlineData(0, 1, "year")]
+    [InlineData(-1, 1, "year")]
+    [InlineData(int.MinValue, 1, "year")]
+    [InlineData(10000, 1, "year")]
+    [InlineData(int.MaxValue, 1, "year")]
+    [InlineData(2024, 0, "month")]
+    [InlineData(2024, -1, "month")]
+    [InlineData(2024, int.MinValue, "month")]
+    [InlineData(2024, 13, "month")]
+    [InlineData(2024, int.MaxValue, "month")]
+    [InlineData(0, 0, "year")]
+    public void Constructor_names_the_part_that_is_out_of_range(int year, int month, string parameter)
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>(parameter, () => new DateMonthOnly(year, month));
+    }
+
+    [Theory]
+    [InlineData(1, 1, 13, 0)]
+    [InlineData(1, 12, 24, 11)]
+    [InlineData(2, 1, 25, 12)]
+    [InlineData(2024, 2, 24290, 24277)]
+    [InlineData(9999, 12, 120000, 119987)]
+    public void TotalMonths_starts_at_13_and_the_months_since_the_minimum_at_zero(
+        int year, int month, int totalMonths, int monthsSinceMinimum)
+    {
+        var value = new DateMonthOnly(year, month);
+
+        Assert.Equal(totalMonths, value.TotalMonths);
+        Assert.Equal(monthsSinceMinimum, (value - DateMonthOnly.MinValue).TotalMonths);
+        Assert.Equal(value, DateMonthOnly.MinValue.AddMonths(monthsSinceMinimum));
+    }
+
     [Fact]
     public void Parse_empty_span_fails()
     {

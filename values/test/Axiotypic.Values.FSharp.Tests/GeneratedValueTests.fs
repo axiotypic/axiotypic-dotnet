@@ -5,6 +5,7 @@ module Axiotypic.Values.FSharp.Tests.GeneratedValueTests
 
 open System
 open System.Collections.Generic
+open System.Globalization
 open System.Numerics
 open System.Text.Json
 open Axiotypic
@@ -57,6 +58,31 @@ let ``addition works for either sign and negation works for a signed change`` ()
     Assert.Equal<AddableInt32Value>(AddableInt32Value.FromValue(-5), negate five)
     Assert.Equal<AddableInt32Value>(AddableInt32Value.FromValue(0), add five (negate five))
     Assert.Equal<UInt16Value>(UInt16Value.FromValue(7us), add (UInt16Value.FromValue(5us)) (UInt16Value.FromValue(2us)))
+
+let private parse<'T when 'T :> IParsable<'T>> (text: string) = 'T.Parse(text, CultureInfo.InvariantCulture)
+
+let private format<'T when 'T :> IFormattable> (value: 'T) = value.ToString(null, CultureInfo.InvariantCulture)
+
+let private areEqual<'T when 'T :> IEquatable<'T>> (left: 'T) (right: 'T) = left.Equals right
+
+[<Fact>]
+let ``generic code can require one capability of a wrapper`` () =
+    Assert.Equal("-7", format (parse<AddableInt32Value> "-7"))
+    Assert.Equal("USD", format (parse<GuardedCode> "usd"))
+    Assert.Throws<FormatException>(fun () -> parse<UInt16Value> "-7" |> ignore) |> ignore
+    Assert.True(areEqual (parse<UInt16Value> "7") (UInt16Value.FromValue 7us))
+    Assert.False(areEqual (parse<AddableInt32Value> "7") (AddableInt32Value.FromValue -7))
+
+[<Fact>]
+let ``a sum is checked and keeps the type of the wrapper`` () =
+    let signed = [ AddableInt32Value.FromValue 5; AddableInt32Value.FromValue -7 ]
+    Assert.Equal<AddableInt32Value>(
+        AddableInt32Value.FromValue -2,
+        ValueCollectionExtensions.Sum<AddableInt32Value, int> signed
+    )
+
+    let unsigned = [| UInt16Value.FromValue UInt16.MaxValue; UInt16Value.FromValue 1us |]
+    Assert.Throws<OverflowException>(fun () -> unsigned.Sum<UInt16Value, uint16>() |> ignore) |> ignore
 
 [<Fact>]
 let ``a wrapper around a number is a JSON dictionary key`` () =

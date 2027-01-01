@@ -50,6 +50,15 @@ public class CharSequenceTests
     }
 
     [Fact]
+    public void Slice_SharesTheMemoryOfTheSequence()
+    {
+        var text = new CharSequence("abcdef".ToCharArray());
+
+        Assert.True(text.Span.Overlaps(text.Slice(2, 3).Span, out var offset));
+        Assert.Equal(2, offset);
+    }
+
+    [Fact]
     public void Parse_AcceptsAnyTextButNull()
     {
         Assert.Equal("", CharSequence.Parse("", null).ToString());

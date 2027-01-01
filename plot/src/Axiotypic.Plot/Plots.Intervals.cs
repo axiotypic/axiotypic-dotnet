@@ -7,6 +7,20 @@ namespace Axiotypic.Plot;
 
 public static partial class Plots
 {
+    /// <inheritdoc cref="Mark.Counts{T}(T[])"/>
+    public static Panel Counts<T>(T[] values)
+        where T : notnull
+    {
+        return Panel.Create(Mark.Counts(values));
+    }
+
+    /// <inheritdoc cref="Mark.Counts{T}(Column{T}, MissingValues)"/>
+    public static Panel Counts<T>(Column<T> values, MissingValues missing = MissingValues.Reject)
+        where T : notnull
+    {
+        return Panel.Create(Mark.Counts(values, missing));
+    }
+
     /// <summary>Copies a series and counts its categories. Missing rows fail preparation.</summary>
     public static Panel Counts<T>(IReadOnlySeries<T> values)
         where T : IEquatable<T>
@@ -22,5 +36,28 @@ public static partial class Plots
         where THeight : notnull
     {
         return Panel.Create(Mark.Bars(categories, heights));
+    }
+
+    /// <inheritdoc cref="Mark.Bars{T, THeight}(Column{T}, Column{THeight})"/>
+    public static Panel Bars<T, THeight>(Column<T> categories, Column<THeight> heights)
+        where T : notnull
+        where THeight : notnull
+    {
+        return Panel.Create(Mark.Bars(categories, heights));
+    }
+
+    /// <inheritdoc cref="Mark.Histogram{T}(T[], Bins, HistogramScale)"/>
+    public static Panel Histogram<T>(T[] values, Bins bins, HistogramScale scale)
+        where T : notnull
+    {
+        return Panel.Create(Mark.Histogram(values, bins, scale));
+    }
+
+    /// <inheritdoc cref="Mark.Histogram{T}(Column{T}, Bins, HistogramScale, MissingValues)"/>
+    public static Panel Histogram<T>(
+        Column<T> values, Bins bins, HistogramScale scale, MissingValues missing = MissingValues.Reject)
+        where T : notnull
+    {
+        return Panel.Create(Mark.Histogram(values, bins, scale, missing));
     }
 }

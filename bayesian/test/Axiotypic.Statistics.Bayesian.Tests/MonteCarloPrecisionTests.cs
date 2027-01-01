@@ -92,7 +92,7 @@ public sealed class MonteCarloPrecisionTests
         }
 
         var scalar = Pattern(Value);
-        Missing(PrecisionFailure.NoVariation, vector.StandardDeviationPrecision());
+        Missing(PrecisionFailure.NoVariation, vector.StandardDeviationPrecision(0));
         Same(scalar.StandardDeviationPrecision(), vector.StandardDeviationPrecision(1));
         Same(scalar.ProbabilityPrecision(x => x > 100), vector.ProbabilityPrecision(x => x > 100, 1));
         Same(scalar.QuantilePrecision(0.5), vector.QuantilePrecision(0.5, 1));

@@ -11,7 +11,10 @@ namespace Axiotypic.Numerics.LinearAlgebra;
 public static partial class Matrix
 {
     /// <summary>Writes the matrix product of two rank-two tensors.</summary>
-    /// <remarks>The destination must have the exact result shape and must not overlap either input.</remarks>
+    /// <remarks>
+    /// The destination must have the exact result shape and must not overlap either input. To multiply elements in the
+    /// same position instead, use <see cref="MultiplyElementwise"/>.
+    /// </remarks>
     /// <exception cref="NumericsArgumentException">The shapes do not agree, a dimension exceeds
     /// <see cref="int.MaxValue"/>, or an output overlaps an input or another output.</exception>
     public static void Multiply<T>(in ReadOnlyTensorSpan<T> left, in ReadOnlyTensorSpan<T> right,

@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="ArrayBuilderTests.fs" />
+    <Compile Include="ConstructorTests.fs" />
     <Compile Include="ReadOnlyKeyedValueCollectionTests.fs" />
   </ItemGroup>
   <ItemGroup>

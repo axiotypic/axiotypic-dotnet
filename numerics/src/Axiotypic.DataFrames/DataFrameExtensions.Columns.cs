@@ -150,7 +150,7 @@ public static partial class DataFrameExtensions
     private static bool NeedsColumnValidation(IReadOnlyDataFrame frame) =>
         frame is not (ReadOnlyDataFrame or DataFrame { SharesColumnList: false });
 
-    private static IReadOnlySeries<T> RequireColumn<T>(IReadOnlySeries series, int index, string parameter)
+    internal static IReadOnlySeries<T> RequireColumn<T>(IReadOnlySeries series, int index, string parameter)
         where T : IEquatable<T>
     {
         return series.ItemType == typeof(T) && series is IReadOnlySeries<T> typed

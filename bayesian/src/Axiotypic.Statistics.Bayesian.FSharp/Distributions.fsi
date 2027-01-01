@@ -101,8 +101,8 @@ module ModelDistributions =
     /// <summary>A gamma distribution with positive shape and rate.</summary>
     /// <remarks>
     /// The mean is shape / rate and the variance is shape / rate². For example, <c>gamma 6. 2.</c> has mean 3
-    /// and variance 1.5. The rate is the reciprocal of the scale. Shape 1 gives an exponential distribution.
-    /// Use strictly positive observations.
+    /// and variance 1.5. The rate is the reciprocal of the scale. If you have a scale, use
+    /// <c>Gamma.FromShapeAndScale</c>. Shape 1 gives an exponential distribution. Use strictly positive observations.
     /// </remarks>
     val inline gamma:
         shape: ^Shape -> rate: ^Rate -> Gamma

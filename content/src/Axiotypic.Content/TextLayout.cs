@@ -127,17 +127,20 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
 
     /// <summary>
     /// Writes the path of a saved file on one line, also if the line is too long. A line break would become part of a copy of the
-    /// path. The path is the text of the link, because a program cannot find out whether the terminal shows links.
+    /// path. The path is the text of the link, because a program cannot find out whether the terminal shows links. Without a link,
+    /// a path that the output cannot show as it is gives way to its address, which still leads to the file.
     /// </summary>
     private void WritePath(string path)
     {
         var shown = Show(path);
+        var address = LinkAddress.OfSavedFile(path, OperatingSystem.IsWindows());
 
         // The sequence for a link: https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda. The address is ASCII and
         // has no control character.
-        output.WriteLine(terminal.UsesEscapes && LinkAddress.OfSavedFile(path, OperatingSystem.IsWindows()) is { } address
-            ? $"\e]8;;{address}\e\\{shown}\e]8;;\e\\"
-            : shown);
+        output.WriteLine(
+            address is null ? shown
+            : terminal.UsesEscapes ? $"\e]8;;{address}\e\\{shown}\e]8;;\e\\"
+            : shown == path ? shown : address);
     }
 
     private void WriteList(ListBlock list)

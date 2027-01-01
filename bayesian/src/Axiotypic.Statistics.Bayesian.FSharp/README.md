@@ -554,14 +554,15 @@ let detections (strength: Expr) (counts: PoissonResponse) =
 ```
 
 For counts that vary more than a Poisson model allows, use `NegativeBinomial(mean, precision)` with the same
-counts. Its variance is `mean + mean² / precision`.
+counts. Its variance is `mean + mean² / precision`. `Gamma` takes a rate. For a scale, use `Gamma.FromShapeAndScale`. See
+[how the names compare with PyMC, R and SciPy][core-rate-or-scale].
 
 ```fsharp
 let visits (events: PoissonResponse) =
     bayes {
-        let! mean = parameter "mean" (Gamma(2., 1.))
+        let! mean = parameter "mean" (Gamma(shape = 2., rate = 1.))
         let! precision = parameter "precision" (Exponential(rate = 0.5))
-        do! observeCounts "events" (NegativeBinomial(mean, precision)) events
+        do! observeCounts "events" (NegativeBinomial(mean = mean, precision = precision)) events
     }
 ```
 
@@ -731,9 +732,10 @@ For reliable fits, compare bulk and tail ESS per second for the quantities you n
 differ from the target.
 
 If warnings persist or estimates shift, rescale predictors with very different units. For weakly informed groups,
-try noncentered effects, multiplying standard normal deviations by the group scale. The [C# guide][core-target]
-links to the experiments. Pin the target for an existing analysis, for example `TargetAcceptance = 0.8` for the
-former default. Changing the target can change the draws even with the same seed. Saved fits record the setting.
+try noncentered effects. `parameterOnWith` and `parameterByWith` [take this choice][core-form] as
+`ParameterCoordinates.Standardized`. The [C# guide][core-target] links to the experiments. Pin the target for an
+existing analysis, for example `TargetAcceptance = 0.8` for the former default. Changing the target can change the draws
+even with the same seed. Saved fits record the setting.
 
 ## Check the sampler
 
@@ -946,6 +948,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [core]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md
 [core-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#predict-the-next-nine-tosses
 [core-warning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#choose-what-to-change-after-a-warning
+[core-form]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior
 [core-target]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md#choose-a-target-acceptance
 [core-update]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Updates.md
 [core-convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md
@@ -975,6 +978,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [core-custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md#define-a-distribution
 [core-custom-counts]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md#define-a-distribution-of-counts
 [core-priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#use-log-normal-and-beta-priors
+[core-rate-or-scale]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#choose-a-rate-or-a-scale
 [core-beta-binomial]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-that-vary-more-than-a-binomial
 [core-categories]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#divide-a-total-among-categories
 [core-probability]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-with-any-probability

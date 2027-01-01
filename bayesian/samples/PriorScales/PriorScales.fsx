@@ -263,7 +263,7 @@ let measureSensitivity folder (main: RunRecord) =
                 ContentColumn("Power", (fun (_, power, _) -> power), Format = "F2"),
                 ContentColumn("Prior scale", (fun (part, power, _) -> priorScale part power), Format = "F3"),
                 ContentColumn("Weight check", fun (_, _, draws) -> check draws),
-                ContentColumn("Estimate", (fun (_, _, draws) -> draws["estimands"].Summary().Mean), Format = "F3")
+                ContentColumn("Estimate", (fun (_, _, draws) -> draws["estimands"].Summary(0).Mean), Format = "F3")
             )
 
             let found = sensitivity.Quantities |> Seq.find (fun quantity -> quantity.Variable.Name = "estimands")

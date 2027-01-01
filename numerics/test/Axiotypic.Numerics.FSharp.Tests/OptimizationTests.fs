@@ -18,7 +18,7 @@ let ``a span callback can return the objective and write the gradient together``
             gradient[1] <- 4.0 * y
             x * x + 2.0 * y * y)
     let initial = [| 0.0; 0.0 |]
-    let options = LbfgsOptions(HistorySize = 3, GradientTolerance = 1e-8)
+    let options = LbfgsOptions(HistorySize = 3, GradientTolerance = 1e-8, InitialStep = Nullable 0.5)
     let fit = Lbfgs.Minimize(objective, ReadOnlySpan<float>(initial), options)
     Assert.Equal(SolverStatus.Converged, fit.Status)
     Assert.Equal(2.0, fit.Point.Span[0], 1e-8)

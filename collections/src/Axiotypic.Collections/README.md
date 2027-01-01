@@ -165,15 +165,18 @@ compiled against an earlier version fails to load.
 1. Move the rule to an `IEqualityComparer<T>`, and delete the overrides. A subclass that only repeated the rule of its
    base class needs no comparer.
 2. Pass the comparer to each `Dictionary`, `HashSet`, `Distinct` or `GroupBy` that relied on the rule.
-3. Replace each comparison that needs the old rule. The compiler does not find them. They still compile, and compare by
-   the rule of the base class.
+3. Replace each comparison and each hash that needs the old rule. The compiler does not find them. They still compile,
+   and use the rule of the base class. If a type that holds the collection replaces only one of the two, its equal
+   values can have different hashes, and a `HashSet` or `Dictionary` then fails to find them.
 
 | Language | Old code | New code |
 | --- | --- | --- |
 | C# | `x == y` or `x.Equals(y)` | `comparer.Equals(x, y)` |
 | C# | `x != y` | `!comparer.Equals(x, y)` |
+| C# | `x.GetHashCode()` | `comparer.GetHashCode(x)` |
 | F# | `x = y` or `x.Equals y` | `comparer.Equals(x, y)` |
 | F# | `x <> y` | `not (comparer.Equals(x, y))` |
+| F# | `hash x` or `x.GetHashCode()` | `comparer.GetHashCode x` |
 
 ## Views and copies
 
@@ -251,6 +254,70 @@ To correct a subclass that has this fault, add the selector to its call of the b
 collection needs no change. A class that derives from your subclass and overrides `GetKeyForItem` does. Its override no
 longer sets the keys, so add a constructor to your subclass that takes a selector, and pass one from the derived class.
 Keep `base(source)` in a copy constructor that takes over the keys of a source of the same type.
+
+## Give a subclass a list or set that you already have
+
+A class that derives from `ReadOnlyValueCollection<T>`, `ReadOnlyValueSet<T>` or `ValueSet<T>` can pass its own
+`List<T>` or `HashSet<T>` to the base constructor. A `CollectionOwnership` value says what happens to it:
+
+- **`Copy`** copies the items. You can go on using the original. A copied set keeps its comparer.
+- **`Transfer`** stores the items in that list or set, without a copy. Do not use the original again. A later change to
+  it would also change the collection, and its hash code.
+
+```csharp
+using Axiotypic.Collections.Generic;
+
+// The set is new and nothing else refers to it, so the collection can take it over.
+sealed class Names(IEnumerable<string> names)
+    : ReadOnlyValueSet<string>(new HashSet<string>(names, StringComparer.OrdinalIgnoreCase), CollectionOwnership.Transfer);
+
+// The caller keeps the list, so the collection copies it.
+sealed class Scores(List<int> scores) : ReadOnlyValueCollection<int>(scores, CollectionOwnership.Copy);
+```
+
+```fsharp
+open System
+open System.Collections.Generic
+open Axiotypic.Collections.Generic
+
+// The set is new and nothing else refers to it, so the collection can take it over.
+type Names(names: seq<string>) =
+    inherit ReadOnlyValueSet<string>(HashSet<string>(names, StringComparer.OrdinalIgnoreCase), CollectionOwnership.Transfer)
+
+// The caller keeps the list, so the collection copies it.
+type Scores(scores: List<int>) =
+    inherit ReadOnlyValueCollection<int>(scores, CollectionOwnership.Copy)
+```
+
+A class that derives from `ListCollection<T>` and passes a `List<T>` always shares it. A change to either shows in both.
+To copy the items instead, cast the list to `IEnumerable<T>`.
+
+### Update constructor calls from 0.27.0
+
+| Call in 0.27.0 | Call now |
+| --- | --- |
+| `new ListCollection<int>(count: 10)` | `new ListCollection<int>(capacity: 10)` |
+| `: ReadOnlyValueCollection<int>(items, noCopy: true)` | `: ReadOnlyValueCollection<int>(items, CollectionOwnership.Transfer)` |
+| `: ReadOnlyValueSet<int>(set, noCopy: true)` | `: ReadOnlyValueSet<int>(set, CollectionOwnership.Transfer)` |
+| `: ValueSet<int>(set, noCopy: true)` | `: ValueSet<int>(set, CollectionOwnership.Transfer)` |
+| `: base(isReadOnly)` in a class that derives from `ReadOnlyKeyedValueCollection<TKey, TValue>` | `: base()` |
+
+In F#, make the same changes:
+
+| Call in 0.27.0 | Call now |
+| --- | --- |
+| `ListCollection<int>(count = 10)` | `ListCollection<int>(capacity = 10)` |
+| `inherit ReadOnlyValueCollection<int>(items, noCopy = true)` | `inherit ReadOnlyValueCollection<int>(items, CollectionOwnership.Transfer)` |
+| `inherit ReadOnlyValueSet<int>(set, noCopy = true)` | `inherit ReadOnlyValueSet<int>(set, CollectionOwnership.Transfer)` |
+| `inherit ValueSet<int>(set, noCopy = true)` | `inherit ValueSet<int>(set, CollectionOwnership.Transfer)` |
+| `inherit ReadOnlyKeyedValueCollection<string, int>(true)` | `inherit ReadOnlyKeyedValueCollection<string, int>()` |
+
+- **Capacity.** The constructor still creates an empty list. A negative capacity now names `capacity` in
+  `ArgumentOutOfRangeException.ParamName`.
+- **Ownership.** `noCopy` accepted only `true`. Use `CollectionOwnership.Copy` if your class does not own the list or set.
+- **Keyed collections.** Both values of `isReadOnly` created the same read-only collection.
+- **Rebuild.** Rebuild each subclass that called a constructor with `noCopy` or `isReadOnly`. A compiled call to one of
+  them throws `MissingMethodException`.
 
 ## Migrate writes to a mutable collection
 
@@ -354,6 +421,9 @@ let noCounts = ReadOnlyValueDictionary<string, int>.Empty
   comparison to a read-only type, change the other side too. For dictionaries, you can use
   `DictionaryEqualityComparer<TKey, TValue>.Default` instead.
 - **Identity.** If code compares a reference with `Empty` to find out whether there are items, test `Count == 0`.
+- **JSON.** System.Text.Json can read a `ListCollection<T>` but not a `ReadOnlyListCollection<T>`. If a property is read
+  from JSON, use `ReadOnlyValueCollection<T>`, which compares its contents, or keep `ListCollection<T>` and call its
+  constructor. The other read-only types in the table can be read.
 - **Compiled programs.** A program built against an earlier version throws `MissingFieldException` when it reads one of
   these fields. Rebuild it.
 - **`IsReadOnly`.** It is now always `false` on these four types. `ValueSet<T>` has it as a public property, as the
@@ -426,12 +496,23 @@ Read-only value collections report `IsReadOnly` through `ICollection<T>`. Attemp
 interface, `IList`, `ISet<T>` or `IDictionary<TKey, TValue>` throw `NotSupportedException`. The dictionary extension
 `TryAdd` returns `false` for an existing key and throws for a new one.
 
-System.Text.Json reads value lists and sets from arrays and both kinds of value dictionary from objects.
-The converters build the collection before returning it. For a keyed collection, register the converter described
-above or supply your own. If you use a generated `JsonSerializerContext`, include a `[JsonSerializable]` entry for
-each custom key, value or item type. A converter on a collection hides those types from the source generator.
-Built-in types such as `string`, `int` and `int?` need no entry. If a collection holds a nullable custom type such as
-`Grade?`, name that type in the entry: `[JsonSerializable(typeof(Grade?))]`.
+System.Text.Json reads value lists and sets from arrays and both kinds of value dictionary from objects. The converters
+build the collection before returning it. For a keyed collection, register the converter described above or supply your
+own. If you use a generated `JsonSerializerContext`, include a `[JsonSerializable]` entry for each custom key, value or
+item type. A converter on a collection hides those types from the source generator. If a collection holds a nullable
+custom type such as `Grade?`, name that type in the entry: `[JsonSerializable(typeof(Grade?))]`.
+
+These types, and the nullable form of each value type, need no entry:
+
+- **Integers:** `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `Int128` and `UInt128`.
+- **Other numbers:** `Half`, `BFloat16`, `float`, `double`, `decimal`, `Decimal32`, `Decimal64` and `Decimal128`.
+- **Dates and times:** `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` and `TimeSpan`.
+- **Others:** `string`, `char`, `bool`, `Guid`, `Uri`, `Version`, `byte[]` and `JsonElement`.
+
+If a collection holds `object`, add an entry for `object` to read it, and one for the type of each value to write it. The
+value types above need no entry for writing if you call
+[`WithValueCollections()`](#describe-the-contents-to-systemtextjson). By default, non-null values read as `object` become
+`JsonElement`. The analyzer below does not report these entries.
 
 If an entry is missing, reading and writing throw `NotSupportedException`. The package has an analyzer that finds this
 when you build a C# project:

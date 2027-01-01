@@ -47,7 +47,7 @@ let private bits (draws: DrawSet) =
     let intervals =
         draws.Variables
         |> Seq.collect (fun variable ->
-            let interval = variable.ShortestInterval(0.5)
+            let interval = variable.ShortestInterval(0.5, 0)
             [| interval.Lower; interval.Upper; interval.CoveredMass |])
         |> Seq.toArray
 

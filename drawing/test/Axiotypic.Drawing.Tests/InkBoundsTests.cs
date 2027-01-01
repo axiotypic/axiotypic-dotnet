@@ -60,7 +60,7 @@ public class InkBoundsTests
     {
         // Even half the smallest step on either side of zero needs a full step to enclose it.
         var child = Build(builder => builder.FillRectangle(new(-double.Epsilon, 0, 2 * double.Epsilon, 1), Colors.Red));
-        var bounds = Of(builder => builder.DrawPicture(child, Affine2D.Scaling(scale, 1)));
+        var bounds = Of(builder => builder.DrawPicture(child, Affine2D.CreateScale(scale, 1)));
 
         Assert.Equal(-expected * double.Epsilon, bounds.X);
         Assert.Equal(expected * double.Epsilon, bounds.Right);
@@ -143,11 +143,11 @@ public class InkBoundsTests
             new RectD(100, 20, 80, 30),
             Of(builder => builder.DrawPicture(
                 child,
-                Affine2D.Scaling(2).Then(Affine2D.Translation(100, 0)),
+                Affine2D.CreateScale(2).Then(Affine2D.CreateTranslation(100, 0)),
                 new(0, 0, 200, 25))));
         Assert.Equal(
             new RectD(-25, 0, 15, 40),
-            Of(builder => builder.DrawPicture(child, Affine2D.RotationDegrees(90), new(0, 0, 200, 25))));
+            Of(builder => builder.DrawPicture(child, Affine2D.CreateRotationDegrees(90), new(0, 0, 200, 25))));
     }
 
     [Fact]
@@ -159,14 +159,14 @@ public class InkBoundsTests
         Assert.Equal(new RectD(-5, -5, 30, 30), child.Build().InkBounds);
         Assert.Equal(
             new RectD(-4, -5, 30, 30),
-            Of(builder => builder.DrawPicture(child.Build(), Affine2D.Translation(1, 0))));
+            Of(builder => builder.DrawPicture(child.Build(), Affine2D.CreateTranslation(1, 0))));
     }
 
     [Fact]
     public void ATurnedPictureCountsAsTheRectangleAroundItsBounds()
     {
         var child = Build(builder => builder.FillRectangle(new(0, 0, 10, 10), Colors.Red));
-        var bounds = Of(builder => builder.DrawPicture(child, Affine2D.RotationDegrees(45)));
+        var bounds = Of(builder => builder.DrawPicture(child, Affine2D.CreateRotationDegrees(45)));
 
         var diagonal = 10 * Math.Sqrt(2);
         Assert.Equal(-diagonal / 2, bounds.X, Tolerance);
@@ -190,7 +190,7 @@ public class InkBoundsTests
         [
             builder => builder.DrawLine(new(far, 0), new(far, 10), pen),
             builder => builder.DrawSymbols(dot.Build(), [new(far, 0.5), new(far, 9.5)], Colors.Red),
-            builder => builder.DrawPicture(bar, Affine2D.Translation(far, 0)),
+            builder => builder.DrawPicture(bar, Affine2D.CreateTranslation(far, 0)),
         ];
         var step = Math.BitIncrement(Math.Abs(far)) - Math.Abs(far);
         var clip = RectD.FromCorners(new(far - (2 * step), 0), new(far + (2 * step), 10));
@@ -198,7 +198,7 @@ public class InkBoundsTests
         Assert.All(marks, mark =>
         {
             // Bring the mark back to the origin, where it is one unit wide again.
-            var bounds = Of(builder => builder.DrawPicture(Build(mark), Affine2D.Translation(-far, 0), clip));
+            var bounds = Of(builder => builder.DrawPicture(Build(mark), Affine2D.CreateTranslation(-far, 0), clip));
 
             AssertInside(bounds, new(-0.5, 0));
             AssertInside(bounds, new(0.5, 10));
@@ -273,9 +273,9 @@ public class InkBoundsTests
                 MiterLimit = numbers.Next(1, 10),
             };
             var child = Build(builder => builder.DrawPath(isClosed ? Closed(points) : Line(points), pen));
-            var transform = Affine2D.Scaling(numbers.Next(0.1, 3), numbers.Next(-3, -0.1))
-                .Then(Affine2D.RotationDegrees(Next(180)))
-                .Then(Affine2D.Translation(Next(50), Next(50)));
+            var transform = Affine2D.CreateScale(numbers.Next(0.1, 3), numbers.Next(-3, -0.1))
+                .Then(Affine2D.CreateRotationDegrees(Next(180)))
+                .Then(Affine2D.CreateTranslation(Next(50), Next(50)));
             RectD? clip = Pick(2) == 0
                 ? null
                 : RectD.FromCorners(new(numbers.Next(-150, 0), numbers.Next(-150, 0)), new(Next(150), Next(150)));

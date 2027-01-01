@@ -21,7 +21,7 @@ internal sealed partial class PanelPreparation
             layer.Title,
             [Place("x", lines.X, lines.ExactX), Place("y", lines.Y, lines.ExactY)],
             [.. lines.Lines.Select(line => line.Points)],
-            new ContourSource(grid, levels, [x, y]),
+            new ContourSource(grid, levels, lines.Lines, [x, y]),
             lines.CreateTable(grid));
 
         static PreparedColumn Place(string name, ImmutableArray<double> rounded, ImmutableArray<ExactNumber>? exact) =>
@@ -32,6 +32,7 @@ internal sealed partial class PanelPreparation
 /// <summary>The rows are points on lines of equal value, which are calculated. There are no input rows.</summary>
 /// <param name="Grid">The values that the lines come from.</param>
 /// <param name="Levels">Every level, including those without a line.</param>
+/// <param name="Lines">The level and the rows of each line.</param>
 /// <param name="Positions">The x and y positions of the grid, which set the limits of the axes.</param>
 internal sealed record ContourSource(
-    ContourGrid Grid, ImmutableArray<double> Levels, ImmutableArray<PreparedColumn> Positions) : SourceMap;
+    ContourGrid Grid, ImmutableArray<double> Levels, ImmutableArray<ContourLine> Lines, ImmutableArray<PreparedColumn> Positions) : SourceMap;
