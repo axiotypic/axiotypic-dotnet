@@ -188,8 +188,13 @@ A result answers three separate questions. No check includes another.
   may have stopped before it wrote everything, even if the result has all that it wrote.
 - **To use partial output,** leave out `EnsureCompleteOutput`. You can also catch its exception and read `Result`, which
   is the result that you checked.
-- **To reuse what the program used,** such as a file, a port or a database, check `IsStopIncomplete` too. It can be
-  `true` when the program succeeded and its output is complete. The other two checks then pass.
+- **To reuse what the program used,** such as a file, a port or a database, check `IsStopIncomplete` too. If it is `true`,
+  the run could not confirm that it stopped everything. That can happen when the program succeeded and its output is
+  complete, so the other two checks pass.
+
+If `IsStopIncomplete` is `false`, a file or a port can still be in use. A run that ends by itself stops nothing and does
+not look for what is still running. A program can leave another one behind that writes its output elsewhere, and that one
+can still use the file. If you need the file or the port to yourself, wait until the other program has released it.
 
 `RunInTerminalAsync` captures nothing, so its result lacks nothing. `IsOutputComplete` is always `true` and
 `EnsureCompleteOutput` never throws. Neither says what reached the terminal.

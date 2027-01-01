@@ -27,8 +27,8 @@ public class ProcessResult
     public int ExitCode { get; }
 
     /// <summary>
-    /// Whether the exit code is 0. It does not say whether the result has all of the output, which is
-    /// <see cref="IsOutputComplete"/>, or whether something may still be running, which is <see cref="IsStopIncomplete"/>.
+    /// Whether the exit code is 0. It does not say whether the result has all of the output, as
+    /// <see cref="IsOutputComplete"/> does, or whether the run could stop everything, as <see cref="IsStopIncomplete"/> does.
     /// </summary>
     public bool IsSuccess => ExitCode is 0;
 
@@ -40,8 +40,14 @@ public class ProcessResult
     /// something could not be stopped within 10 seconds and may have started another program.
     /// </summary>
     /// <remarks>
+    /// <para>
+    /// <see langword="false"/> does not show that nothing is running. A run that ends by itself stops nothing and does not look.
+    /// The program can have left another one running that writes its output elsewhere.
+    /// </para>
+    /// <para>
     /// On Linux and macOS, a run in the terminal does not see a program whose parent had already ended. Any other run sees one
     /// unless it has moved to another session and no longer holds the output open.
+    /// </para>
     /// </remarks>
     public bool IsStopIncomplete { get; init; }
 
@@ -77,8 +83,8 @@ public class ProcessResult
     /// <summary>Throws unless the exit code is 0. It checks nothing else.</summary>
     /// <remarks>
     /// A run with a timeout or a cancellation can return the exit code 0 and only part of the output. Call
-    /// <see cref="EnsureCompleteOutput"/> too before you rely on the output. Check <see cref="IsStopIncomplete"/> if it matters
-    /// that nothing is still running.
+    /// <see cref="EnsureCompleteOutput"/> too before you rely on the output. Check <see cref="IsStopIncomplete"/> to learn
+    /// whether the run could not confirm that it stopped everything.
     /// </remarks>
     /// <exception cref="ProcessFailedException">The exit code is not 0. The message names the program, the exit code and
     /// any captured standard error. The output can repeat arguments or secrets. Only a run that reads lines can apply

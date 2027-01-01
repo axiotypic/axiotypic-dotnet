@@ -58,8 +58,8 @@ public sealed class ProcessResultTests
 
     private static ProcessResult Create(string kind, int exitCode, bool isOutputIncomplete, bool isStopIncomplete) => kind switch
     {
-        "text" => new ProcessTextResult("git", exitCode, [new ProcessOutputLine("s3cret", standardError: false)]) { IsOutputIncomplete = isOutputIncomplete, IsStopIncomplete = isStopIncomplete },
-        "bytes" => new ProcessBytesResult("git", exitCode, "s3cret"u8.ToArray(), default) { IsOutputIncomplete = isOutputIncomplete, IsStopIncomplete = isStopIncomplete },
+        "text" => new ProcessTextResult("git", exitCode, [new ProcessOutputLine("s3cret", standardError: false), new ProcessOutputLine("s3cret error", standardError: true)]) { IsOutputIncomplete = isOutputIncomplete, IsStopIncomplete = isStopIncomplete },
+        "bytes" => new ProcessBytesResult("git", exitCode, "s3cret"u8.ToArray(), "s3cret error"u8.ToArray()) { IsOutputIncomplete = isOutputIncomplete, IsStopIncomplete = isStopIncomplete },
         _ => new ProcessResult("git", exitCode) { IsOutputIncomplete = isOutputIncomplete, IsStopIncomplete = isStopIncomplete },
     };
 }
