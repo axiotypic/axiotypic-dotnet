@@ -147,6 +147,33 @@ public class CausalGraphTests
         Assert.All(two.Arrange().Variables, variable => Assert.InRange(variable.Y, 0, 1));
     }
 
+    // W is a wide letter. Accents pile up on an a, which makes a high name. The font of the diagram has no Chinese letters.
+    [Theory]
+    [InlineData('W')]
+    [InlineData('\u0301')]
+    [InlineData('\u6F22')]
+    public void Arrange_HasSpaceForTheWidestLayer(char letter)
+    {
+        var graph = CausalGraph.Create(GetLongNames(letter), []).Arrange();
+
+        // The names have one size, so the places are evenly spaced.
+        Assert.All(graph.Variables, variable => Assert.Equal(variable.Id / 14.0, variable.X, 1e-9));
+        Assert.All(graph.Variables, variable => Assert.Equal(0.5, variable.Y));
+    }
+
+    [Theory]
+    [InlineData('W')]
+    [InlineData('\u0301')]
+    [InlineData('\u6F22')]
+    public void Arrange_HasSpaceForTheLongestChain(char letter)
+    {
+        var graph = CausalGraph.Create(
+            GetLongNames(letter), Enumerable.Range(1, 14).Select(id => new GraphArrow(id - 1, id, 0.1))).Arrange();
+
+        Assert.All(graph.Variables, variable => Assert.Equal(0.5, variable.X));
+        Assert.All(graph.Variables, variable => Assert.Equal(variable.Id / 14.0, variable.Y, 1e-9));
+    }
+
     [Fact]
     public void Create_RefusesPartsThatDoNotFit()
     {
@@ -159,4 +186,8 @@ public class CausalGraphTests
         Assert.Throws<ArgumentException>("arrows", () => CausalGraph.Create(pair, [new(0, 2, 0.1)]));
         Assert.Throws<ArgumentException>("to", () => CausalGraph.Create(pair, [new(0, 1, 0.1), new(1, 0, 0.1)]));
     }
+
+    // Fifteen names of 40 characters, the most that a graph can have.
+    private static IEnumerable<GraphVariable> GetLongNames(char letter) => Enumerable.Range(0, CausalGraph.MostVariables)
+        .Select(id => new GraphVariable(id, $"{id:00}a" + new string(letter, CausalGraph.LongestName - 3), true, 0.5, 0.5));
 }

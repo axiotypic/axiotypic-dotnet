@@ -119,4 +119,20 @@ public class GraphFileTests
         Assert.Equal(["a", "b", "c"], graph.Variables.OrderBy(variable => variable.Y).Select(variable => variable.Name));
         Assert.Equal(0.5, graph.Variables.Single(variable => variable.Name == "b").Y, 1e-12);
     }
+
+    [Theory]
+    [InlineData("""
+        "Socioeconomic status 1" -> Y "Socioeconomic status 2" -> Y "Socioeconomic status 3" -> Y "Socioeconomic status 4" -> Y
+        """, 5)]
+    [InlineData("v1 v2 v3 v4 v5 v6 v7 v8 v9 v10 v11 v12 v13 v14", 14)]
+    [InlineData("WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW1 WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW2", 2)]
+    [InlineData("\"\u5E74\u9F61\" -> Y", 2)]
+    public void Dagitty_WithWideOrForeignNames_IsArranged(string variables, int count)
+    {
+        var graph = GraphFile.Read($"dag {{ {variables} }}").Inputs.Graph;
+
+        Assert.Equal(count, graph.Variables.Length);
+        Assert.Equal(count, graph.Variables.Select(variable => (variable.X, variable.Y)).Distinct().Count());
+        Assert.All(graph.Arrows, arrow => Assert.True(graph[arrow.From].Y < graph[arrow.To].Y));
+    }
 }

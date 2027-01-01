@@ -4,7 +4,9 @@
 using System.Collections.Immutable;
 using Axiotypic.Causal;
 using Axiotypic.Causal.Plot;
+using Axiotypic.Drawing;
 using Axiotypic.Plot;
+using Axiotypic.Typography;
 using static StudyDesigner.Core.Causal.GraphText;
 
 namespace StudyDesigner.Core.Causal;
@@ -232,10 +234,7 @@ public sealed class CausalGraph
             return this;
         }
 
-        var graph = ToDag();
-        var places = CausalPlot.Diagram(graph)
-            .WithLayout(DagLayout.Layered(graph).WithDirection(DiagramDirection.TopToBottom))
-            .Layout(new(800, 800), Figure.DefaultTextStyle(14)).Positions;
+        var places = GetPlaces(ToDag());
 
         // The diagram keeps the variables close together. Here they get the whole space, which leaves room for the effects.
         var (left, right) = (places.Values.Min(place => place.X), places.Values.Max(place => place.X));
@@ -299,6 +298,28 @@ public sealed class CausalGraph
     /// <param name="to">The second variable.</param>
     internal IEnumerable<GraphVariable> GetBetween(int from, int to) =>
         Variables.Where(variable => Follows(variable.Id, from) && Follows(to, variable.Id));
+
+    private static IReadOnlyDictionary<string, PointD> GetPlaces(Dag graph)
+    {
+        // The app draws the names with its own fonts. Here they only need a size, so a box can stand in for a letter that is missing.
+        var usual = Figure.DefaultTextStyle(14);
+        var style = new TextStyle(usual.Face, usual.Size)
+        {
+            FallbackFaces = usual.FallbackFaces,
+            UnsupportedText = UnsupportedText.Replace,
+        };
+        var diagram = CausalPlot.Diagram(graph).WithLayout(DagLayout.Layered(graph).WithDirection(DiagramDirection.TopToBottom));
+        try
+        {
+            return diagram.Layout(new(800, 800), style).Positions;
+        }
+        catch (InvalidOperationException)
+        {
+            // Only the library knows how much space long names need. Without a size, it chooses the smallest page that it finds.
+            // A graph that fits on the usual page looks better there, because its layers have space to spread out.
+            return diagram.Layout(style).Positions;
+        }
+    }
 
     private static GraphVariable At(GraphVariable variable, double x, double y) =>
         variable with { X = Inside(x), Y = Inside(y) };
