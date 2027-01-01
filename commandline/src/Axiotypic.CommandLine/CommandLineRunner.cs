@@ -21,7 +21,8 @@ namespace Axiotypic.CommandLine;
 /// <para>
 /// After a cancellation, an error writer that blocks cannot hold up the result. The last message has one second to be
 /// written once the command has ended or <see cref="CancellationTimeout"/> has passed. The run then returns without it and
-/// starts no other write. A write that the writer has already begun cannot be stopped, so it can still end after the run.
+/// starts no other write. The second begins when the runner's thread for its messages runs, so a busy computer does not
+/// lose the message. A write that the writer has already begun cannot be stopped, so it can still end after the run.
 /// Without a cancellation the run waits for the writer.
 /// </para>
 /// <para>
@@ -120,6 +121,9 @@ public sealed class CommandLineRunner
 
     internal TimeProvider Clock { get; init; } = TimeProvider.System;
 
+    /// <summary>Starts the thread that writes the runner's own messages after a cancellation.</summary>
+    internal Action<Thread> StartThread { get; init; } = static thread => thread.UnsafeStart();
+
     /// <summary>
     /// Whether an argument such as <c>@file</c> stands for the arguments in that file. The default is
     /// <see langword="false"/>, so an argument that starts with <c>@</c> stays as it is.
@@ -215,6 +219,7 @@ public sealed class CommandLineRunner
             ProcessTerminationTimeout = Timeout.InfiniteTimeSpan,
             CancellationTimeout = CancellationTimeout,
             Clock = Clock,
+            StartThread = StartThread,
             CallerToken = cancellationToken,
         };
         ParseResult? parsed = null;

@@ -78,6 +78,30 @@ let private name (model: Model) =
     | _ -> "empty"
 
 [<Fact>]
+let ``The searches start at values on the scales of the model`` () =
+    let days = [| 0.; 1.; 3.; 7.; 14. |]
+    let free = Model()
+    let share = free.Parameter("start", Uniform(0., 1.)) * Exp(-free.FreeParameter("rate") * days)
+    free.Observe("recalled", Binomial share, Response.Binomial([| 51; 44; 35; 22; 12 |], 60))
+
+    let first = readOnlyDict [ "rate", [| 0.1 |] ]
+    let fit = free.FindBestFit(BestFitOptions 1UL, [| first |]).GetFitOrThrow()
+    let rate = fit["rate"]
+    Assert.Equal("0.110 ± 0.016", $"{rate.Value:F3} ± {rate.StandardError:F3}")
+    Assert.Equal((32, 32), (fit.SearchesThatAgree, fit.Searches))
+
+    let own = [| for value in [ 0.05; 0.2 ] -> readOnlyDict [ "rate", [| value |] ] |]
+    let again = free.Compile().FindBestFit(BestFitOptions(1UL, Searches = 2), own).GetFitOrThrow()
+    Assert.Equal(rate.Value, again["rate"].Value, 1e-5)
+
+    // A null by position still means no starting positions, and then a parameter without a prior has nowhere to start.
+    let error =
+        Assert.Throws<System.InvalidOperationException>(fun () ->
+            free.FindBestFit(BestFitOptions 1UL, null, TestContext.Current.CancellationToken) |> ignore)
+
+    Assert.StartsWith("'rate' has no prior", error.Message)
+
+[<Fact>]
 let ``FindBestFit gives each case of the result`` () =
     let hits (count: int) =
         bayes {

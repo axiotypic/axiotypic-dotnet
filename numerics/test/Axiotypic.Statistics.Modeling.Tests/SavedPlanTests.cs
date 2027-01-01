@@ -299,7 +299,7 @@ public sealed class SavedPlanTests
     [Theory]
     [InlineData("UnknownFormat", "axiotypic.analysis-plan", "axiotypic.design-schema")]
     [InlineData("MissingField", "\"version\": 2", "\"version\": 3")]
-    [InlineData("UnknownVersion", "\"version\": 2", "\"version\": 4")]
+    [InlineData("UnknownVersion", "\"version\": 2", "\"version\": 5")]
     [InlineData("UnknownVersion", "\"version\": 2", "\"version\": 0")]
     [InlineData("UnknownField", "\"id\": \"task-success-v1\"", "\"id\": \"p\", \"seed\": 1")]
     [InlineData("RepeatedField", "\"id\": \"task-success-v1\"", "\"id\": \"p\", \"id\": \"p\"")]

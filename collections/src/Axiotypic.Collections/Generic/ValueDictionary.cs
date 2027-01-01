@@ -21,27 +21,16 @@ public sealed class ValueDictionary<TKey, TValue>
       IEquatable<ValueDictionary<TKey, TValue>>
     where TKey : notnull
 {
-    /// <summary>
-    /// An empty <see cref="ValueDictionary{TKey, TValue}"/> that every caller shares and that rejects changes.
-    /// </summary>
-    public static readonly ValueDictionary<TKey, TValue> Empty = new(isReadOnly: true);
-
     private readonly Dictionary<TKey, TValue> _inner;
-    private readonly bool _isReadOnly;
 
     internal Dictionary<TKey, TValue> InnerDictionary => _inner;
-
-    private ValueDictionary(bool isReadOnly)
-    {
-        _inner = [];
-        _isReadOnly = isReadOnly;
-    }
 
     /// <summary>
     /// Initializes a new, empty <see cref="ValueDictionary{TKey, TValue}"/>.
     /// </summary>
-    public ValueDictionary() : this(isReadOnly: false)
+    public ValueDictionary()
     {
+        _inner = [];
     }
 
     /// <summary>
@@ -69,19 +58,14 @@ public sealed class ValueDictionary<TKey, TValue>
     public TValue this[TKey key]
     {
         get => _inner[key];
-        set
-        {
-            ReadOnlyGuard.ThrowIf(_isReadOnly);
-            _inner[key] = value;
-        }
+        set => _inner[key] = value;
     }
 
-    // A dictionary view exposes its backing dictionary as ICollection.SyncRoot. Keep Empty isolated.
     /// <inheritdoc/>
-    public ICollection<TKey> Keys => _isReadOnly ? Array.Empty<TKey>() : _inner.Keys;
+    public ICollection<TKey> Keys => _inner.Keys;
 
     /// <inheritdoc/>
-    public ICollection<TValue> Values => _isReadOnly ? Array.Empty<TValue>() : _inner.Values;
+    public ICollection<TValue> Values => _inner.Values;
 
     IEnumerable<TKey> IReadOnlyDictionary<TKey, TValue>.Keys => Keys;
 
@@ -91,25 +75,22 @@ public sealed class ValueDictionary<TKey, TValue>
     public int Count => _inner.Count;
 
     /// <inheritdoc/>
-    public bool IsReadOnly => _isReadOnly;
+    public bool IsReadOnly => false;
 
     /// <inheritdoc/>
     public void Add(TKey key, TValue value)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _inner.Add(key, value);
     }
 
     void ICollection<KeyValuePair<TKey, TValue>>.Add(KeyValuePair<TKey, TValue> item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         ((IDictionary<TKey, TValue>)_inner).Add(item);
     }
 
     /// <inheritdoc/>
     public void Clear()
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         _inner.Clear();
     }
 
@@ -179,13 +160,11 @@ public sealed class ValueDictionary<TKey, TValue>
     /// <inheritdoc/>
     public bool Remove(TKey key)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return _inner.Remove(key);
     }
 
     bool ICollection<KeyValuePair<TKey, TValue>>.Remove(KeyValuePair<TKey, TValue> item)
     {
-        ReadOnlyGuard.ThrowIf(_isReadOnly);
         return ((ICollection<KeyValuePair<TKey, TValue>>)_inner).Remove(item);
     }
 

@@ -1,6 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
+using Axiotypic.Language.Annotations.Serialization;
+
 namespace Axiotypic.Language.Annotations;
 
 public class TokenIndexTests
@@ -203,5 +206,49 @@ public class TokenIndexTests
         Assert.False(typeof(TokenIndex).GetProperty(nameof(TokenIndex.Start))!.CanWrite);
         Assert.False(typeof(TokenIndex).GetProperty(nameof(TokenIndex.End))!.CanWrite);
         Assert.False(typeof(TokenIndex).GetProperty(nameof(TokenIndex.EmptyId))!.CanWrite);
+    }
+
+    [Fact]
+    public void Json_RefusesADefaultThatCouldNotBeRead()
+    {
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<TokenIndex>("\"0\""));
+        Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(default(TokenIndex)));
+        Assert.Throws<InvalidOperationException>(
+            () => JsonSerializer.Serialize(new Dictionary<TokenIndex, int> { [default] = 1 }));
+        Assert.Equal("null", JsonSerializer.Serialize<TokenIndex?>(null));
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("3-5")]
+    [InlineData("0.1")]
+    public void Json_ReadsBackAValueAndAKey(string text)
+    {
+        var index = TokenIndex.ParseInvariant(text);
+
+        var json = JsonSerializer.Serialize(index);
+        Assert.Equal($"\"{text}\"", json);
+        Assert.Equal(index, JsonSerializer.Deserialize<TokenIndex>(json));
+
+        json = JsonSerializer.Serialize(new Dictionary<TokenIndex, int> { [index] = 1 });
+        Assert.Equal(index, Assert.Single(JsonSerializer.Deserialize<Dictionary<TokenIndex, int>>(json)!).Key);
+    }
+
+    [Fact]
+    public void Json_ADerivedConverterCanReadAndWriteTheDefault()
+    {
+        var options = new JsonSerializerOptions { Converters = { new ZeroIndexConverter() } };
+
+        Assert.Equal("\"0\"", JsonSerializer.Serialize(default(TokenIndex), options));
+        Assert.Equal(default, JsonSerializer.Deserialize<TokenIndex>("\"0\"", options));
+    }
+
+    private sealed class ZeroIndexConverter : JsonStringTokenIdentifierConverter
+    {
+        protected override bool TryParse(ReadOnlySpan<char> data, out TokenIndex value)
+        {
+            value = default;
+            return data is "0" || base.TryParse(data, out value);
+        }
     }
 }

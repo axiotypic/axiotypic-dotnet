@@ -83,6 +83,61 @@ let ``Each kind of value can be written without a cast`` () =
     Assert.Equal<string>([| "text"; "1.5"; "strong"; "x is 2026-12-08"; ""; "1. one"; "2. two"; "" |], written)
 
 [<Fact>]
+let ``Characters, arrays and spans are text, as a string is`` () =
+    let letters = [| 'a'; '\r'; '\n'; 'b' |]
+    let missing: string | null = null
+
+    let written =
+        write (fun page ->
+            for letter in letters do
+                page.Write letter
+
+            page.Write letters
+            page.Write(letters.AsSpan(1, 2))
+            page.Write("(c)".AsSpan(1, 1))
+            page.Write(ArraySegment<char>(letters, 3, 1))
+            page.Write missing
+            page.Write $"{1.5}"
+            page.WriteLine 'd'
+            page.WriteLine letters
+            page.WriteLine(letters.AsSpan(3)))
+
+    Assert.Equal<string>([| "a"; "ba"; "b"; "cb1.5d"; "a"; "b"; "b"; "" |], written)
+
+[<Fact>]
+let ``A line feed in an interpolated string ends the line only if F# makes the string first`` () =
+    let feed = '\n'
+    Assert.Equal<string>([| "a"; "b"; "" |], write (fun page -> page.Write $"a{feed}b"))
+    Assert.Equal<string>([| "a\\nb"; "" |], write (fun page -> page.WriteFormat $"a{feed}b"))
+
+[<Fact>]
+let ``A method that takes an array can be the writer`` () =
+    let written =
+        write (fun page ->
+            let write = Action<char[]> page.Write
+            write.Invoke [| 'a' |]
+            [| [| 'b' |]; [| 'c' |] |] |> Array.iter page.WriteLine)
+
+    Assert.Equal<string>([| "ab"; "c"; "" |], written)
+
+[<Fact>]
+let ``A formatter gets a character or an array only if the caller boxes it`` () =
+    let text (content: string) = RichContent.Create(ParagraphBlock content)
+
+    let formatters = ContentFormatters.Empty.With<char>(fun _ _ -> text "one").With<char[]>(fun _ _ -> text "many")
+
+    use output = new StringWriter(NewLine = "\n")
+
+    do
+        use page = new TextContentWriter(output, ContentOptions(Formatters = formatters))
+        page.Write 'a'
+        page.WriteLine [| 'b'; 'c' |]
+        page.Write(box 'a')
+        page.Write(box [| 'b'; 'c' |])
+
+    Assert.Equal("abc\n\none\n\nmany\n", output.ToString())
+
+[<Fact>]
 let ``An equation with a number and a name is the same in F# as in C#, on a machine set to German`` () =
     inGerman (fun () ->
         let slope, name = -0.25, Equation.Text "hours_slept"
@@ -131,6 +186,27 @@ let ``A table takes functions, and a copy adds a title and notes`` () =
     )
 
 [<Fact>]
+let ``A table speaks of rounding only for a column that it shows`` () =
+    let render (most: int) rounded =
+        let options = ContentOptions(MaxColumns = Nullable most)
+
+        let columns =
+            [|
+                for column in 0..2 ->
+                    ContentColumn<int>($"c{column}", (fun row -> if column = rounded then box 1.23456789 else box row))
+            |]
+
+        let table = TableBlock(TableBlock.Create(options, [ 1 ], columns), CanDropColumns = true)
+        Assert.Equal(Nullable 6, table.RoundedDigits)
+        TextContentWriter.Render(table, options)
+
+    let note = "Some numbers are rounded"
+    Assert.DoesNotContain(note, render 2 1)
+    Assert.Contains("1 of 3 columns is not shown.", render 2 1)
+    Assert.Contains(note, render 2 0)
+    Assert.Contains(note, render 3 1)
+
+[<Fact>]
 let ``A formatter can add to the usual content of its value`` () =
     let formatters =
         ContentFormatters.Empty.With<DoseSummary>(fun summary options ->
@@ -161,6 +237,40 @@ let ``The output stays open unless the caller hands it over`` () =
         page.WriteLine "closed"
 
     Assert.False closedStream.CanWrite
+
+/// A writer from outside the library. It says when it releases what it owns.
+type private OwningWriter(steps: ResizeArray<string>, fails: string) =
+    inherit ContentWriter(TextWriter.Null, null)
+
+    let step name =
+        steps.Add name
+
+        if name = fails then raise (IOException name)
+
+    override _.WriteCore _ = step "block"
+    override _.WriteEnd() = step "end"
+
+    override _.Dispose(disposing: bool) =
+        if disposing then step "release"
+
+        base.Dispose disposing
+
+[<Theory>]
+[<InlineData("", "block end release")>]
+[<InlineData("block", "block release")>]
+[<InlineData("end", "block end release")>]
+let ``A writer releases what it owns once, also if the end of the document fails`` (fails: string) (expected: string) =
+    let steps = ResizeArray()
+    let writer = new OwningWriter(steps, fails)
+    writer.WriteLine "pending"
+
+    if fails = "" then
+        writer.Dispose()
+    else
+        Assert.Equal(fails, Assert.Throws<IOException>(fun () -> writer.Dispose()).Message)
+
+    writer.Dispose()
+    Assert.Equal(expected, String.Join(' ', steps))
 
 [<Fact>]
 let ``The settings of a terminal give styles and a width`` () =

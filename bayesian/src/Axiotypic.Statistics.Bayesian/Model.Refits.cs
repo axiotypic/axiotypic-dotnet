@@ -178,7 +178,10 @@ public sealed partial class Model
 
     /// <summary>Refits each warned LOO unit, with a choice for the priors and inputs. Each fit uses one worker.</summary>
     /// <param name="score">The LOO score of the full fit of this model.</param>
-    /// <param name="options">The settings of each fit. Its seed is options.Seed plus the zero-based score position.</param>
+    /// <param name="options">
+    /// The settings of each fit. Its seed is options.Seed plus the zero-based score position. Use at least two chains, because a
+    /// fit with one chain never passes its check.
+    /// </param>
     /// <param name="inputs">What to do with the declared priors and inputs, which can have one value per row.</param>
     /// <param name="workers">The most refits at the same time. Each one runs its chains on one worker.</param>
     /// <param name="checks">Sampling limits, or null for the default limits.</param>

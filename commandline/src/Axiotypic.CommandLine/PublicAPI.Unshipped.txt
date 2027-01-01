@@ -4,4 +4,13 @@ Axiotypic.CommandLine.NonInteractiveConfirmation
 Axiotypic.CommandLine.NonInteractiveConfirmation.AssumeYes = 2 -> Axiotypic.CommandLine.NonInteractiveConfirmation
 Axiotypic.CommandLine.NonInteractiveConfirmation.Decline = 1 -> Axiotypic.CommandLine.NonInteractiveConfirmation
 Axiotypic.CommandLine.NonInteractiveConfirmation.RequireExplicitYes = 0 -> Axiotypic.CommandLine.NonInteractiveConfirmation
+Axiotypic.CommandLine.ProgressCounter
+Axiotypic.CommandLine.ProgressCounter.Increment(long count = 1) -> void
+Axiotypic.CommandLine.ProgressCounter.ProgressCounter(string! name, long? total = null) -> void
+Axiotypic.CommandLine.ProgressCounter.Read() -> Axiotypic.CommandLine.ProgressStep
+Axiotypic.CommandLine.ProgressCounter.Report(long value) -> void
+Axiotypic.CommandLine.ProgressCounter.Total.get -> long?
+Axiotypic.CommandLine.ProgressCounter.Total.set -> void
+Axiotypic.CommandLine.ProgressDisplay.Dispose() -> void
 static Axiotypic.CommandLine.Confirmation.AskAsync(System.CommandLine.ParseResult! parsed, string! question, System.CommandLine.Option<bool>! yes, Axiotypic.CommandLine.NonInteractiveConfirmation nonInteractive, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+static Axiotypic.CommandLine.ProgressDisplay.StartCounter(System.CommandLine.ParseResult! parsed, Axiotypic.CommandLine.ProgressCounter! counter, bool writeToLog = true) -> Axiotypic.CommandLine.ProgressDisplay!

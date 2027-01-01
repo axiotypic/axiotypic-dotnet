@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Axiotypic.Typography.Internal.Fonts;
@@ -712,6 +713,69 @@ public class FontFaceTests
         Assert.Equal(0, huge.Position);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(32 * 1024 * 1024)]
+    [InlineData((32 * 1024 * 1024) + 1)]
+    public void AStreamThatCannotBeReadIsRefusedWhateverItsLength(long length)
+    {
+        using var stream = new FailingStream(length, new NotSupportedException()) { Readable = false };
+
+        AssertUnreadable(stream);
+
+        Assert.Equal(0, stream.Reads);
+        Assert.False(stream.Closed);
+    }
+
+    [Fact]
+    public void AClosedStreamIsRefusedAsUnreadable()
+    {
+        var memory = new MemoryStream(new TrueTypeFile(s_triangle).ToBytes());
+        memory.Dispose();
+        AssertUnreadable(memory);
+
+        var file = File.OpenRead(PathOf("NotoSansHebrew-Regular.ttf"));
+        file.Dispose();
+        AssertUnreadable(file);
+    }
+
+    [Fact]
+    public void AnOpenWriteOnlyStreamIsRefusedAsUnreadable()
+    {
+        using var stream = new GZipStream(Stream.Null, CompressionMode.Compress);
+
+        AssertUnreadable(stream);
+
+        Assert.True(stream.CanWrite);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    public void AnErrorFromAReadableStreamReachesTheCallerUnchanged(int bytesFirst)
+    {
+        Exception[] errors = [new IOException(), new NotSupportedException(), new ObjectDisposedException("source")];
+        foreach (var error in errors)
+        {
+            using var stream = new FailingStream(100, error) { BytesFirst = bytesFirst };
+
+            Assert.Same(error, Record.Exception(() => FontFace.Load(stream)));
+            Assert.False(stream.Closed);
+        }
+    }
+
+    [Fact]
+    public void AReadableStreamOverTheSizeLimitIsRefusedBeforeItIsRead()
+    {
+        using var stream = new FailingStream((32 * 1024 * 1024) + 1, new IOException());
+
+        AssertFails(TextDiagnosticCode.LimitExceeded, "larger than", () => FontFace.Load(stream));
+
+        Assert.Equal(0, stream.Reads);
+        Assert.False(stream.Closed);
+    }
+
     [Fact]
     public async Task ThreadsCanShareANewFace()
     {
@@ -789,6 +853,14 @@ public class FontFaceTests
         return string.Join(' ', outline.Segments.Select(segment => segment.Kind == OutlineSegmentKind.Quadratic
             ? FormattableString.Invariant($"Q{segment.Control1X},{segment.Control1Y},{segment.X},{segment.Y}")
             : FormattableString.Invariant($"{(segment.Kind == OutlineSegmentKind.Close ? 'Z' : segment.Kind.ToString()[0])}{segment.X},{segment.Y}")));
+    }
+
+    private static void AssertUnreadable(Stream source)
+    {
+        // The exact type, so that an unreadable stream is not reported as a null one.
+        var error = Assert.Throws<ArgumentException>("stream", () => FontFace.Load(source));
+
+        Assert.Contains("cannot be read", error.Message, StringComparison.Ordinal);
     }
 
     private static FontFace LoadBytes(byte[] bytes)
@@ -881,6 +953,67 @@ public class FontFaceTests
         public override void Write(byte[] buffer, int offset, int count)
         {
             throw new NotSupportedException();
+        }
+    }
+
+    /// <summary>A stream that knows its length, and whose reads fail at the start or after a few bytes.</summary>
+    private sealed class FailingStream(long length, Exception error) : Stream
+    {
+        public bool Readable { get; init; } = true;
+
+        public int BytesFirst { get; init; }
+
+        public int Reads { get; private set; }
+
+        public bool Closed { get; private set; }
+
+        public override bool CanRead => Readable;
+
+        public override bool CanSeek => true;
+
+        public override bool CanWrite => false;
+
+        public override long Length => length;
+
+        public override long Position { get; set; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            Reads++;
+            if (Position >= BytesFirst)
+            {
+                throw error;
+            }
+
+            count = Math.Min(count, BytesFirst - (int)Position);
+            Array.Clear(buffer, offset, count);
+            Position += count;
+            return count;
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void SetLength(long value)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            throw new NotSupportedException();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            Closed = true;
+            base.Dispose(disposing);
         }
     }
 }
