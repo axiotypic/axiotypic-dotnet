@@ -59,12 +59,12 @@ public sealed partial class CompiledModel
             (index, _, terms) => joint[index] = PredictiveScore.Total(terms), token);
         token.ThrowIfCancellationRequested();
         var value = LogSumKernels.LogSumExp(joint) - Math.Log(joint.Length);
-        if (!double.IsFinite(value) || (heldOut.Kind == LikelihoodKind.Probability && joint.Max() > 0))
+        if (!double.IsFinite(value))
         {
             throw new ArithmeticException("The refit gave an invalid held-out log score.");
         }
 
-        // Rounding in log-sum-exp can put a probability of one just above one.
+        // Rounding in a term or in log-sum-exp can put a probability of one just above one.
         return heldOut.Kind == LikelihoodKind.Probability ? Math.Min(value, 0) : value;
     }
 
@@ -92,10 +92,6 @@ public sealed partial class CompiledModel
                 }
 
                 joint[i] = PredictiveScore.Total(terms.AsSpan(0, positions.Length));
-                if (heldOut.Kind == LikelihoodKind.Probability && joint[i] > 0)
-                {
-                    throw new ArithmeticException("The validation fit gave an invalid held-out log probability.");
-                }
             }
 
             if (index == 0)

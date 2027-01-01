@@ -55,7 +55,8 @@ an official code. The package does not supply display names or choose a language
 
 A country, language or currency code created with `default` holds no code. Formatting, serializing or converting
 it throws an `InvalidOperationException`. Compare a value with `default` to test for one. A `LanguageTag` created with
-`default` is empty instead. It formats and serializes as empty text, which cannot be read back.
+`default` is empty instead. It formats as empty text. Writing it to JSON throws `InvalidOperationException`, because the
+text could not be read back.
 
 ## Read a country field that can be missing
 

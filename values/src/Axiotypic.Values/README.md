@@ -14,11 +14,63 @@ if (EmailAddress.TryParse("reader@example.org", out var address))
 
 `EmailAddress` accepts ASCII addresses with a dotted domain. It rejects quoted local parts, domain literals and domain
 labels longer than 63 characters. Parsing checks syntax only. `TryParse` trims whitespace and maps blank input to
-`EmailAddress.Empty`. The constructors reject blank input. For a required address, check that parsing succeeded and the
-result differs from `EmailAddress.Empty`. Equality is case-sensitive even in the domain.
+`EmailAddress.Empty`. The constructors reject blank input. For a required address, check that parsing succeeded and that
+`IsEmpty` is `false`. Equality is case-sensitive even in the domain.
 
 To define your own wrapper, add `Axiotypic.Values.Generators` as an analyzer. This package supplies the runtime
 converters and references `Axiotypic.Values.Abstractions` and `Axiotypic.Core`.
+
+## Parse any value type
+
+Generic code can parse a value type through `IParsable<TSelf>` for strings, `ISpanParsable<TSelf>` for spans of
+characters or `IUtf8SpanParsable<TSelf>` for UTF-8. `ValueParser.Parse` and `ValueParser.TryParse` with one type
+argument do the same. Both call the type's own `TryParse`, so they accept the same text and return the same value. They
+also reach an explicit implementation, which you cannot call on the type directly.
+
+```csharp
+static TValue? ReadOrNull<TValue>(string text) where TValue : struct, IParsable<TValue>
+    => TValue.TryParse(text, CultureInfo.InvariantCulture, out var value) ? value : null;
+
+var address = ReadOrNull<EmailAddress>(" reader@example.org "); // reader@example.org
+
+// The same value
+var same = ValueParser.Parse<EmailAddress>(" reader@example.org ", CultureInfo.InvariantCulture);
+```
+
+```fsharp
+let address = ValueParser.Parse<EmailAddress>(" reader@example.org ", CultureInfo.InvariantCulture)
+
+match ValueParser.TryParse<EmailAddress>("not an address", CultureInfo.InvariantCulture) with
+| true, value -> printfn "%O" value
+| false, _ -> printfn "invalid"
+```
+
+When you write a type's own `TryParse`, call `ValueParser.TryParseUnderlying`. It parses the underlying type and checks
+the result, and never calls the type's own parsers. `ValueParser.TryParse` would call your method again without end.
+
+```csharp
+public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out ProductName result)
+    => ValueParser.TryParseUnderlying<ProductName, CharSequence>(s.Trim(), provider, out result);
+```
+
+### Update calls written for version 0.27.0
+
+Up to version 0.27.0, `ValueParser.TryParse` and `TryParseString` took two type arguments and ignored the type's own
+parser, so they could disagree with `Parse`. They still work that way, because assemblies built with those versions call
+them, but they are obsolete. So is the UTF-8 `Parse` with two type arguments. Choose the new call by where the old one is:
+
+| Where the call is | New call |
+| --- | --- |
+| Code that uses a value type | `TryParse<TValue>(text, provider, out result)` or `Parse<TValue>(text, provider)` |
+| The value type's own `TryParse` | `TryParseUnderlying<TValue, T>(text, provider, out result)` |
+| UTF-8 text, for a value type that does not implement `IUtf8SpanParsable<TSelf>` | `TryParseUnderlying<TValue, T>(utf8Text, provider, out result)` |
+
+The new methods always take a provider. Pass `null` where the old call had none. In the last case, code that called `Parse`
+can throw `FormatException` when the method returns `false`.
+
+`Parse<TValue>` took only UTF-8 up to version 0.27.0, and now also takes strings and characters. An argument with no type
+of its own, such as `[]` or `default` in C#, no longer compiles. Write `ReadOnlySpan<byte>.Empty`. In F#, annotate a
+parameter whose type the compiler would have to infer from this call.
 
 ## JSON strings and dictionary keys
 
@@ -27,8 +79,118 @@ The string converters for wrappers check the length **after** decoding JSON esca
 code units. The converters reject malformed Unicode with `JsonException` on input and output. Replacing a malformed
 character could turn two dictionary keys into the same property name.
 
-Use a nullable type for an optional value that rejects empty text. For example, `Tag.Empty`, `Identifier.Empty` and
-`Label.Empty` write `""`, which their parsers reject. A nullable property can store `null` and read it back.
+A wrapper written as a JSON number can be a dictionary key too. `AgreementLevel` below stands for your own wrapper around
+an `int`. In C# use
+
+```csharp
+var counts = new Dictionary<AgreementLevel, int> { [AgreementLevel.Agree] = 1 };
+var json = JsonSerializer.Serialize(counts); // {"1":1}
+```
+
+In F# use
+
+```fsharp
+let counts = Dictionary<AgreementLevel, int>()
+counts[AgreementLevel.Agree] <- 1
+let json = JsonSerializer.Serialize counts // {"1":1}
+```
+
+The key is the number in quotes, in any culture. A key is read only if it is spelled as a JSON number that the wrapper
+accepts. So `"007"`, `"+7"` and `" 7"` throw `JsonException`, although System.Text.Json reads the first two as keys of
+type `int`. NaN and infinity cannot be keys. If you derive a converter that writes values in another form, override
+`ReadAsPropertyName` and `WriteAsPropertyName` too, or its keys stay numbers.
+
+Two names can still be the same key, such as `"1"` and `"1.0"` for a `double` or `decimal`, or `"0"` and `"-0"` for a
+signed type. The last value then replaces the earlier ones, as it does for the plain types. To refuse such input, set
+`JsonSerializerOptions.AllowDuplicateProperties` to `false`. `YearDate`, `Length`, `Mass` and `Volume` cannot be keys.
+
+A converter does not write a value or key that it could not read back. See [the next section](#missing-empty-and-uninitialized-values).
+
+## Missing, empty and uninitialized values
+
+Every type here is a struct, so a property that nobody set holds the type's default value. The default means something
+different for each type:
+
+| Type | Empty text | Default value | Default in JSON | Test for the default |
+| --- | --- | --- | --- | --- |
+| `Tag`, `Identifier`, `Label` | Rejected | Uninitialized, also called `Empty` | Throws | `!value.IsInitialized` |
+| `AlphaCode`, `AlphaNumericCode`, `Etag`, `ContainsPattern` | Rejected | Uninitialized | Throws | `!value.IsInitialized` |
+| `Code`, `EmailAddress` | Valid, and so is blank text | `Empty` | `""` | `value.IsEmpty` |
+| `LikePattern`, `UriSlug`, `UriAsciiPath` | Valid | `Empty` | `""` | `value.IsEmpty` |
+| `YearDate` | Valid | `Empty` | `""` | `value.IsEmpty` |
+| `DateMonthOnly` | Rejected | January of year 1 | `"0001-01"` | None, because it is a valid month |
+| `AgeInMonths` | Rejected | Zero months | `"0:0"` | None, because zero is a valid age |
+| `Length`, `Mass` | Rejected | Zero | `"0 mm"`, `"0g"` | None, because zero is a valid amount |
+| `Volume` | Valid in JSON only | No unit, which differs from zero | `""` | `value.Units is null` |
+| `UnitCode` | Rejected | Uninitialized | No converter | `value.Text.Length == 0` |
+
+Blank text is text with only whitespace. `Code` and `EmailAddress` read it as `Empty`. `ContainsPattern` and
+`LikePattern` keep the spaces. The other text types reject it.
+
+Use a nullable type for a value that can be missing. Parsing checks only the syntax, so check separately that a required
+value is present.
+
+```csharp
+using System.Text.Json;
+using Axiotypic.Values;
+
+var card = new Card(new Label("Writing card"), null, new EmailAddress("ada@example.org"));
+Console.WriteLine(JsonSerializer.Serialize(card));
+// {"Title":"Writing card","Category":null,"Contact":"ada@example.org"}
+
+var hasRequiredValues = card.Title.IsInitialized && !card.Contact.IsEmpty;
+Console.WriteLine(hasRequiredValues); // True
+
+record Card(Label Title, Tag? Category, EmailAddress Contact);
+```
+
+```fsharp
+open System.Text.Json
+open Axiotypic.Values
+
+type Card =
+    { Title: Label
+      Category: Tag option
+      Contact: EmailAddress }
+
+let card =
+    { Title = Label "Writing card"
+      Category = None
+      Contact = EmailAddress "ada@example.org" }
+
+printfn "%s" (JsonSerializer.Serialize card)
+// {"Title":"Writing card","Category":null,"Contact":"ada@example.org"}
+
+let hasRequiredValues = card.Title.IsInitialized && not card.Contact.IsEmpty
+printfn "%b" hasRequiredValues // true
+```
+
+### Upgrade from 0.27.0 or earlier
+
+Up to version 0.27.0, an uninitialized `Tag`, `Identifier`, `Label`, `AlphaCode`, `AlphaNumericCode`, `Etag` or
+`ContainsPattern` was written to JSON as `""`, as a value or a dictionary key. The same converter then refused to read
+it. Writing one now throws `InvalidOperationException`. So does writing the default of your own wrapper if
+its text or number cannot be read back. All JSON that could be read before can still be read.
+
+Change an optional `Tag` property to `Tag?`, and set it to `null` in place of `Tag.Empty`. If you must exchange `""` with
+another program, or read old JSON that contains it, derive a converter that accepts it. It then writes `""` too:
+
+```csharp
+using Axiotypic.Values;
+using Axiotypic.Values.Text.Json.Serialization;
+
+public sealed class EmptyTagConverter : JsonStringTagConverter
+{
+    protected override bool TryParse(ReadOnlySpan<char> data, out Tag value)
+    {
+        value = Tag.Empty;
+        return data.IsEmpty || base.TryParse(data, out value);
+    }
+}
+```
+
+Add it to `JsonSerializerOptions.Converters`, or name it in `[JsonConverter]` on one property. `JsonStringIdentifierConverter`
+and `JsonStringLabelConverter` work the same way.
 
 ## Dates and ages
 
@@ -95,5 +257,33 @@ and Celsius readings support same-unit operations only. Use `Code.Text` for exch
 double-based `Length`, `Mass` and `Volume` types have their own abbreviations. All three can be parsed and are written
 to JSON as text, such as `"2 L"`. `Length` is stored in millimeters and `Mass` in grams. `Volume` keeps the unit it was
 given. The default `Volume` has no unit and is written as `""` in JSON. It differs from a volume of zero.
+
+Because of that default, `Volume.Units` and `IQuantity<TAmount, TUnits>.Units` can be null. `Length.Units` and
+`Mass.Units` never are. In C#, check the units before you use them.
+
+```csharp
+using System;
+using Axiotypic.Values.Units;
+
+Volume[] volumes = [default, Volume.Liter(0)];
+foreach (var volume in volumes)
+{
+    Console.WriteLine(volume.Units is { } units ? units.Abbreviation : "not set"); // not set, then L
+}
+```
+
+In F#, match the units with `null`.
+
+```fsharp
+open Axiotypic.Values.Units
+
+for volume in [ Unchecked.defaultof<Volume>; Volume.Liter 0.0 ] do
+    match volume.Units with
+    | null -> printfn "not set"
+    | units -> printfn $"{units.Abbreviation}"
+```
+
+In JSON, the decimal separator is always a point, and digits cannot be grouped. Reading `"2,5 L"` or `"1,250.5 L"` throws
+`JsonException`. Write `"2.5 L"` or `"1250.5 L"`. To read text that a person typed, call `TryParse` with their culture.
 
 F# callers can use this API directly or add `Axiotypic.Values.FSharp` for typed bindings.

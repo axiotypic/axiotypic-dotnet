@@ -66,4 +66,4 @@ It uses `CategoryLookup<T>.Extend` and leaves the training lookup unchanged. Mis
 `Without` removes a population term. `SelectRows` also selects the local designs and group codes, preserving the
 training transforms and group levels. A plain `PredictMean` call and ordinary fixed-effect GLM fitting reject a
 specification with varying effects. Pass it to the [mixed-effects
-solver](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#fit-a-mixed-effects-model).
+solver](../regression/fit-a-mixed-model.qmd).

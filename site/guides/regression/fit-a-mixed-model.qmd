@@ -1,0 +1,101 @@
+---
+title: Fit a mixed-effects model
+description: Let each school, site or person have its own level or slope.
+---
+
+Pupils in the same school share features that can make their scores similar. A random intercept lets each school have a
+different starting level. The model estimates an overall mean, the variation between schools and the variation between
+pupils within schools. To separate those two sources of variation, the Gaussian random-intercept model requires at least
+two schools and at least one school with more than one pupil.
+
+{{< include _examples.qmd >}}
+
+## Fit a starting level for each school
+
+Pass a [varying specification](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/hierarchical-formulas.md) to
+`GeneralizedLinearMixedModel.Fit`. Each block describes a local design, a group lookup and a diagonal or unstructured
+covariance. Blocks can be crossed. For nested groups, use a key that identifies each nested group uniquely. This example
+fits a random intercept.
+
+Each school has three pupils. The test of the population intercept uses information from four independent schools, even
+though there are twelve rows.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/SchoolScores/SchoolScores.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/SchoolScores/SchoolScores.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/SchoolScores/SchoolScores.txt >}}
+```
+
+The first school's scores average 1. Its fitted mean is 4 − 2.85 = 1.15. Sharing information across schools moves the
+estimate toward the overall mean of 4. This is called *partial pooling*.
+
+## The error of a group effect
+
+`ModeErrors` says how sure the model is about each deviation in `Modes`. It gives the standard deviation of a group's
+deviation given the responses.
+
+- **What lowers it.** The deviation of the first school has an error of 0.56, from three pupils. With 30 pupils and the
+  same variances it would be 0.18. More rows do not always help. For example, rows with an age of 0 say nothing about
+  how a slope for age deviates. A group without rows has the standard deviation between the groups, here 2.52, because
+  the data say nothing about it.
+- **What it leaves out.** It takes the estimated coefficients and variances as known, as `lme4` does. The true
+  uncertainty is larger, above all with few groups. In a Poisson fit with 16 groups, one error was 0.126. The R package
+  `glmmTMB` includes that uncertainty and gave 0.203. If a group variance is estimated as zero, the errors are zero too.
+- **Counts.** The error comes from the curvature, at the mode, of the log density of the deviations given the responses.
+  That density is the likelihood times the normal density of the deviations, so the variance between groups counts too.
+  Take one varying intercept with the variance v, and let p be the probability of each yes or no answer in the group.
+  The error is then `1/√(1/v + Σ p(1 − p))`. This differs from the standard deviation of all plausible values if a group
+  has few observations. In a test of four questions, a person with two right answers had an error of 0.848, and that
+  standard deviation was 0.874.
+- **Older files.** `HasModeErrors` is false for a fit from a file of version 0.26.0 or earlier, and `ModeErrors` then
+  throws. Fit the model again to get them.
+
+## Choose what varies and how to fit it
+
+Use `var line = Intercept + Effect(age);` and `line + Varying(line, school)` to fit a correlated intercept and slope.
+Supply `Covariance.Diagonal` as the third argument for independent deviations. Use a local slope without an intercept
+for slope-only variation. The same solver accepts specifications built with `WithVarying` or a named formula.
+
+| Response | Default method | Alternative |
+| --- | --- | --- |
+| Gaussian, identity | Restricted maximum likelihood (REML) | `MixedModelMethod.MaximumLikelihood` |
+| Binomial, logit, with Bernoulli and grouped counts | Laplace approximation | `MixedModelMethod.AdaptiveQuadrature` for one effect per group |
+| Poisson, log, with an optional log exposure | Laplace approximation | `MixedModelMethod.AdaptiveQuadrature` for one effect per group |
+
+`LogLikelihood` includes normalizing constants. Use ML when comparing Gaussian models with different fixed effects. REML
+integrates out the population coefficients and depends on the population design. `Dispersion` is the fitted Gaussian
+residual variance and is one for counts. `Covariance` describes the uncertainty of the population coefficients. For
+Gaussian data it takes the variances of the fit as known. For counts it [includes their
+uncertainty](mixed-models-of-counts.qmd#standard-errors-for-counts).
+
+## Predict for fitted groups
+
+`PredictPopulationMean(rows, offset)` applies the inverse link with all group deviations set to zero. With a nonlinear
+link this generally differs from the mean integrated over new groups. For a known group, transform the population and
+local designs with their respective training schemas and supply one mapping per fitted block. The example reorders three
+of its rows.
+
+Row 9 belongs to school 4, and rows 1 and 0 belong to school 1. The conditional means are about 6.85, 1.15 and 1.15. The
+shared mean is 4 in all three rows.
+
+For fresh keys use the original `GroupIndex<T>.Map` lookup. Unknown keys fail. Declared levels absent from training have
+zero conditional mode. Supply fresh offsets when the specification has an offset. Binomial means and residuals use
+proportions. `FittedValues` and `Residuals` condition on the group modes.
+
+A [predictor](save-a-fit.qmd#make-a-small-file-for-predictions) does all of this from one data frame.

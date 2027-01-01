@@ -86,5 +86,9 @@ module MeasuredPlot =
     /// keeps them. Raises ArgumentOutOfRangeException for NaN or a number outside 0 to 1.
     val withMargins: x: float -> y: float -> panel: MeasuredPanel<'X, 'Y> -> MeasuredPanel<'X, 'Y>
 
+    /// Gives one unit of each axis the same length on the page, as Panel.withEqualUnits does. Both axes must have the same F#
+    /// unit. Pass false to let each axis fill the space again.
+    val withEqualUnits: equal: bool -> panel: MeasuredPanel<'U, 'U> -> MeasuredPanel<'U, 'U>
+
     /// The finished panel. Its values and limits have no units.
     val toPanel: panel: MeasuredPanel<'X, 'Y> -> Panel

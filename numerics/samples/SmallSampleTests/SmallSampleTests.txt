@@ -1,0 +1,7 @@
+Gain from the lesson: 3.06, 95% interval -0.13 to 6.24
+Is the gain 1? p = 0.147
+Are both coefficients 0? 4.01 denominator degrees of freedom
+Satterthwaite: 4.01 degrees of freedom, p = 0.056
+Kenward-Roger: 3.96 degrees of freedom, p = 0.057
+Kenward-Roger, both: scaling 1.00, singular fit: False
+Bootstrap: p = 0.06, 0 failed repeats

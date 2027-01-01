@@ -21,15 +21,8 @@ On macOS and Linux, you can also run `./numerics/samples/StandardErrors/Standard
 Each program fits the line once. `WithErrors` changes how the program estimates the uncertainty of the slope.
 The standard error estimates how much the fitted slope would vary across repeated samples.
 
-```text
-Method    Slope  Std. error  df  Lower 95%  Upper 95%
-------  -------  ----------  --  ---------  ---------
-Usual   2.26061    0.217761   8    1.75845    2.76276
-HC3     2.26061    0.279899   8    1.61516    2.90605
-Groups  2.26061    0.273099   4    1.50236    3.01885
-
-Some numbers are rounded to 6 significant digits or to a whole number.
-```
+Both programs print the text in [StandardErrors.txt](StandardErrors.txt), which a test compares. The
+[guide](../../../site/guides/regression/choose-standard-errors.qmd) includes it.
 
 - **Usual** assumes independent errors with the same variance for every student.
 - **HC3** allows the variance to differ between students. It still assumes independence.

@@ -29,6 +29,47 @@ public sealed class ValueRangeTests
         Assert.Equal([0, 0], Density.Evaluate(model, 2));
     }
 
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(double.PositiveInfinity)]
+    public void AnInvalidLimitNamesTheArgumentOfItsFactory(double limit)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>("lower", () => ValueRange.Above(limit));
+        Assert.Throws<ArgumentOutOfRangeException>("upper", () => ValueRange.Below(limit));
+        Assert.Throws<ArgumentOutOfRangeException>("value", () => ValueRange.Exactly(limit));
+        Assert.Throws<ArgumentOutOfRangeException>("value", () => new ValueRange(limit));
+    }
+
+    [Theory]
+    [InlineData(double.NaN, 1, "lower")]
+    [InlineData(double.PositiveInfinity, double.PositiveInfinity, "lower")]
+    [InlineData(double.NaN, double.NaN, "lower")]
+    [InlineData(1, double.NaN, "upper")]
+    [InlineData(2, 1, "upper")]
+    [InlineData(1, double.NegativeInfinity, "upper")]
+    [InlineData(double.NegativeInfinity, double.NegativeInfinity, "upper")]
+    [InlineData(double.NegativeInfinity, double.PositiveInfinity, "upper")]
+    public void AnInvalidPairNamesTheLimitAtFault(double lower, double upper, string name) =>
+        Assert.Throws<ArgumentOutOfRangeException>(name, () => new ValueRange(lower, upper));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(double.Epsilon)]
+    [InlineData(double.MaxValue)]
+    [InlineData(double.MinValue)]
+    public void EveryFiniteLimitCanHaveAnOpenEnd(double limit)
+    {
+        var above = ValueRange.Above(limit);
+        Assert.Equal((limit, double.PositiveInfinity), (above.Lower, above.Upper));
+        Assert.Equal(new ValueRange(limit, double.PositiveInfinity), above);
+        var below = ValueRange.Below(limit);
+        Assert.Equal((double.NegativeInfinity, limit), (below.Lower, below.Upper));
+        Assert.Equal(new ValueRange(double.NegativeInfinity, limit), below);
+        var exact = new ValueRange(limit, limit);
+        Assert.Equal((limit, limit), (exact.Lower, exact.Upper));
+    }
+
     [Fact]
     public void EachCensoredTimeAddsExposureWithoutAnEvent()
     {

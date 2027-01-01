@@ -113,10 +113,10 @@ internal sealed partial class Logistic
         return error < 1e-6 ? error : throw new InvalidOperationException("Incorrect group curvature.");
     }
 
-    private Prediction PredictGroups(ReadOnlySpan<double> draws, Philox random, out long means)
+    private Prediction PredictGroups(ReadOnlySpan<double> draws, Philox random, out long means, bool newGroup = true)
     {
         var count = draws.Length / _columns;
-        var rows = s_trials.Length + 1;
+        var rows = s_trials.Length + (newGroup ? 1 : 0);
         var result = new Prediction(rows);
         var values = new double[rows * count];
         var tail = 0;
@@ -132,7 +132,7 @@ internal sealed partial class Logistic
                 values[g * count + i] = p;
             }
 
-            if (values[s_trials.Length * count + i] < 0.2)
+            if (newGroup && values[s_trials.Length * count + i] < 0.2)
             {
                 tail++;
             }

@@ -1,0 +1,4 @@
+One start: log likelihood -22.79, slope 0.35
+  Standard deviation between schools: 0.00
+Several starts: log likelihood -21.72, slope -0.04
+  Standard deviation between schools: 1.96

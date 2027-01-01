@@ -25,4 +25,23 @@ public class JsonStringIdentifierConverter : SpanParsableCharWritingJsonConverte
     {
         return Identifier.MaxLength;
     }
+
+    /// <inheritdoc/>
+    /// <exception cref="InvalidOperationException"><paramref name="value"/> is uninitialized, and
+    /// <see cref="CharWritingJsonConverter{TValue}.TryParse"/> does not accept its text.</exception>
+    protected override bool TryFormat(Identifier value, Span<char> data, out int charsWritten)
+    {
+        if (!base.TryFormat(value, data, out charsWritten))
+        {
+            return false;
+        }
+
+        // A derived converter can accept empty text.
+        if (!value.IsInitialized && !TryParse(data[..charsWritten], out _))
+        {
+            UninitializedValue.ThrowCannotWrite<Identifier>();
+        }
+
+        return true;
+    }
 }

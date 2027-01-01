@@ -56,7 +56,7 @@ overrides:
       - /\$[^$\n]+\$/g
       - /\{[#.\w][^}\n]*\}/g
   # The letters of failed checks, often after the number of a fold, such as 3RB.
-  - filename: 'bayesian/benchmarks/TuningReuse/results.csv'
+  - filename: 'bayesian/benchmarks/{TuningReuse,WholeCurve}/results.csv'
     ignoreRegExpList:
       - /\b\d?[A-Z]+\b/g
 words:
@@ -64,6 +64,7 @@ words:
   - ADATE
   - addoption
   - Adrain
+  - ageadjust
   - agresti
   - Aitkin
   - Akima
@@ -96,6 +97,7 @@ words:
   - Balakrishnan
   - barycenters
   - Bateman
+  - Bateson
   - baydin
   - bcaboot
   - bdiag
@@ -175,6 +177,7 @@ words:
   - Cramér
   - cramer
   - cramers
+  - CRAN
   - cressie
   - Crombie
   - Cronbach
@@ -241,6 +244,7 @@ words:
   - enso
   - entrywise
   - EOBERT
+  - epitools
   - epsabs
   - epsrel
   - equipartition
@@ -264,6 +268,7 @@ words:
   - fcluster
   - feedz
   - Fellingham
+  - Feuer
   - fftconvolve
   - fftfreq
   - fftshift
@@ -305,6 +310,7 @@ words:
   - geyer
   - Giesbrecht
   - Gilby
+  - Gini
   - givens
   - glmer
   - glmm
@@ -333,6 +339,7 @@ words:
   - harfbuzz
   - harfbuzzjs
   - Harter
+  - Hartung
   - Harville
   - Hauck
   - hazen
@@ -355,6 +362,7 @@ words:
   - Hoenig
   - hormann
   - Hotelling
+  - Hoyert
   - hybr
   - hypergeom
   - hypergeometric
@@ -394,6 +402,7 @@ words:
   - isposinf
   - isready
   - itemsize
+  - itemtype
   - IVXLCDM
   - jacobians
   - Jarratt
@@ -417,6 +426,8 @@ words:
   - Kingma
   - Kleene
   - Kleiber
+  - Knapp
+  - knha
   - Koehler
   - Kolmogorov
   - Kotz
@@ -515,6 +526,7 @@ words:
   - McNemar
   - mcse
   - Menten
+  - metafor
   - meziantou
   - mgcv
   - Michaelis
@@ -550,6 +562,7 @@ words:
   - Narasimhan
   - nbinom
   - ncdf
+  - ncycles
   - ndraws
   - ndtr
   - ndtri
@@ -697,6 +710,7 @@ words:
   - pᵀaᵀr
   - qcut
   - quadpack
+  - quadpts
   - Rabee
   - Radau
   - Raftery
@@ -804,6 +818,7 @@ words:
   - Shrier
   - significands
   - Silverman
+  - Simonian
   - skia
   - slnf
   - slnx
@@ -823,6 +838,7 @@ words:
   - statespace
   - stationarity
   - statsforecast
+  - stdpop
   - strang
   - strd
   - subinterval
@@ -847,6 +863,7 @@ words:
   - temme
   - Tesso
   - tetrachoric
+  - Thissen
   - tfidf
   - Thoemmes
   - tibshirani

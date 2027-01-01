@@ -41,6 +41,7 @@ public sealed class SparseRegressionPipeline<TModel> : ISparseRegressor<FittedSp
         var scaled = scaler.TransformValidated(features);
         cancellationToken.ThrowIfCancellationRequested();
         var model = _regressor.Fit(scaled, targets, run, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         return new FittedSparsePipeline<TModel>(scaler, model);
     }
 }

@@ -49,6 +49,11 @@ internal static class AbilityEstimator
             return (prior.Mean, prior.StandardDeviation);
         }
 
+        if (prior.Bend is { } bend)
+        {
+            return IntegrateBent(likelihood, bend, prior.Means[0], prior.Deviations[0], nodesPerError, cancellationToken);
+        }
+
         var curves = new (double LogWeight, double Mean, double Variance)[prior.Weights.Length];
         var largest = double.NegativeInfinity;
         for (var i = 0; i < curves.Length; i++)
@@ -81,6 +86,11 @@ internal static class AbilityEstimator
     internal static (double Value, double Error) GetPosteriorMode(
         AbilityLikelihood likelihood, AbilityPrior prior, CancellationToken cancellationToken)
     {
+        if (prior.Bend is { } bend)
+        {
+            return GetBentMode(likelihood, bend, prior.Means[0], prior.Deviations[0], cancellationToken);
+        }
+
         var modes = new double[prior.Weights.Length];
         if (modes.Length == 1)
         {
@@ -182,6 +192,39 @@ internal static class AbilityEstimator
             Math.Max(likelihood.GetInformation(ability) - GetPrior(ability).Curvature, 0);
     }
 
+    /// <summary>Gets the highest point of the posterior for a bent curve, which can have two peaks.</summary>
+    private static (double Value, double Error) GetBentMode(AbilityLikelihood likelihood, BentNormal bend, double location,
+        double scale, CancellationToken cancellationToken)
+    {
+        var sharpest = bend.LargestCurvature / (scale * scale);
+        var thirdDerivative = bend.LargestThirdDerivative / (scale * scale * scale);
+        var step = 0.5 / Math.Sqrt(likelihood.SumOfSquares / 4 + sharpest);
+        var search = new PeakSearch(Evaluate, cancellationToken);
+        var start = GetCurveMode(likelihood, location, scale);
+        search.Walk(start, direction: -1, (ability, best) => IsFinished(ability, best, -1));
+        search.Walk(start, direction: 1, (ability, best) => IsFinished(ability, best, 1));
+        var peak = search.GetHighest();
+
+        // The curve can be flat at its highest point, where rounding could give a negative value.
+        return (peak, 1 / Math.Sqrt(Math.Max(-Evaluate(peak).SecondDerivative, 0)));
+
+        PeakSearch.Point Evaluate(double ability)
+        {
+            var distance = (ability - location) / scale;
+            var (value, slope, curvature) = bend.GetBendDerivatives(distance);
+            var information = likelihood.GetInformation(ability);
+            return new(likelihood.GetLogLikelihood(ability) + value - distance * distance / 2,
+                likelihood.GetSlope(ability) + (slope - distance) / scale,
+                (curvature - 1) / (scale * scale) - information,
+                Math.Max(step, likelihood.GetStep(information, 1, sharpest)),
+                likelihood.GetLargestThirdDerivative(information) + thirdDerivative);
+        }
+
+        bool IsFinished(double ability, double best, int direction) =>
+            GetBentLogDensity(likelihood, bend, location, scale, ability) < best - PeakSearch.Rise &&
+            OnlyFalls(likelihood, bend, location, scale, ability, direction);
+    }
+
     /// <summary>
     /// Gets the highest point of the likelihood times the square root of the information, and an error from the
     /// information there.
@@ -270,6 +313,64 @@ internal static class AbilityEstimator
         var end = mean + variance * likelihood.GetSlope(mean);
         return PeakSearch.SolveFalling(ability => likelihood.GetSlope(ability) - (ability - mean) / variance,
             Math.Min(mean, end), Math.Max(mean, end));
+    }
+
+    /// <summary>Gets the logarithm of a bent curve times the likelihood, without a constant.</summary>
+    private static double GetBentLogDensity(AbilityLikelihood likelihood, BentNormal bend, double location, double scale,
+        double ability)
+    {
+        var distance = (ability - location) / scale;
+        return likelihood.GetLogLikelihood(ability) + bend.GetBend(distance) - distance * distance / 2;
+    }
+
+    /// <summary>
+    /// Says whether a bent curve times the likelihood only falls from here on. The part without the bend is concave, so its
+    /// slope only gets steeper. It is enough that it already falls faster than the bend can rise.
+    /// </summary>
+    private static bool OnlyFalls(AbilityLikelihood likelihood, BentNormal bend, double location, double scale, double ability,
+        int direction) =>
+        direction * (likelihood.GetSlope(ability) - (ability - location) / (scale * scale)) + bend.LargestSlope / scale <= 0;
+
+    /// <summary>Adds up a bent curve times the likelihood, and returns its mean and standard deviation.</summary>
+    private static (double Value, double Error) IntegrateBent(AbilityLikelihood likelihood, BentNormal bend, double location,
+        double scale, int nodesPerError, CancellationToken cancellationToken)
+    {
+        // Neither the curve, a single steep item nor the bend can change faster than this step can follow. The bend has its
+        // nearest pole at π / 2 from the real line, like an item with a discrimination of 2.
+        var sharpest = Math.Max(Math.Sqrt(likelihood.SumOfSquares / 4 + bend.LargestCurvature / (scale * scale)),
+            Math.Max(likelihood.Steepest, 2 / scale));
+        var step = 1 / (nodesPerError * sharpest);
+        var start = GetCurveMode(likelihood, location, scale);
+        var highest = GetBentLogDensity(likelihood, bend, location, scale, start);
+        var nodes = new List<(double Offset, double Log)> { (0, highest) };
+        foreach (var direction in (ReadOnlySpan<int>)[-1, 1])
+        {
+            for (var i = 1L; ; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var offset = direction * (i * step);
+                var log = GetBentLogDensity(likelihood, bend, location, scale, start + offset);
+                if (highest - log > LogDensityRange && OnlyFalls(likelihood, bend, location, scale, start + offset, direction))
+                {
+                    break;
+                }
+
+                highest = Math.Max(highest, log);
+                nodes.Add((offset, log));
+            }
+        }
+
+        var (total, first, second) = (0.0, 0.0, 0.0);
+        foreach (var (offset, log) in nodes)
+        {
+            var density = Math.Exp(log - highest);
+            total += density;
+            first += density * offset;
+            second += density * offset * offset;
+        }
+
+        var center = first / total;
+        return (start + center, Math.Sqrt(second / total - center * center));
     }
 
     private static double GetCurveInformation(AbilityLikelihood likelihood, double deviation, double ability) =>

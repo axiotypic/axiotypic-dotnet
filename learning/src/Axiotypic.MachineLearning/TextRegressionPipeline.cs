@@ -31,6 +31,7 @@ public sealed class TextRegressionPipeline<TModel> where TModel : ISparseRegress
         TextPipeline.CheckTraining(documents.Count, targets);
         var (words, weighter, scaler, features) = _pipeline.FitFeatures(documents, cancellationToken);
         var model = _regressor.Fit(features, targets, run, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         return new FittedTextPipeline<TModel>(words, scaler, model, weighter);
     }
 }

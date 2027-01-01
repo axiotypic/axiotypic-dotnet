@@ -1,0 +1,4 @@
+Status: Success
+Status in the file: Success
+Slope: 0.324
+The fit was canceled
