@@ -181,18 +181,27 @@ public static class CollectionWriter
         void Write(ref DefaultInterpolatedStringHandler output, T item);
     }
 
-    private readonly struct ValueWriter<T>(CollectionOutputOptions options) : IItemWriter<T>
+    private readonly struct ValueWriter<T> : IItemWriter<T>
     {
-        private readonly bool _quote = options.QuoteNonNumericValues && !IsNumericType(typeof(T), options.RecognizeAllNumericTypes);
-        private readonly bool _escape = options.EscapeText && !IsNumericType(typeof(T), options.RecognizeAllNumericTypes);
-        private readonly string? _nullText = options.NullText;
-        private readonly IFormatProvider? _provider = options.FormatProvider;
+        private readonly bool _quote;
+        private readonly bool _escape;
+
+        // Null unless an option changes more than the quotes, so that the default output pays for only one check.
+        private readonly CollectionOutputOptions? _options;
+
+        public ValueWriter(CollectionOutputOptions options)
+        {
+            var isNumeric = IsNumericType(typeof(T), options.RecognizeAllNumericTypes);
+            _quote = options.QuoteNonNumericValues && !isNumeric;
+            _escape = options.EscapeText && !isNumeric;
+            _options = _escape || options.NullText is not null ? options : null;
+        }
 
         public void Write(ref DefaultInterpolatedStringHandler output, T item)
         {
-            if (_nullText is not null && item is null)
+            if (_options is not null)
             {
-                output.AppendLiteral(_nullText);
+                WriteWithOptions(ref output, item, _options, _quote, _escape);
                 return;
             }
 
@@ -201,19 +210,46 @@ public static class CollectionWriter
                 output.AppendLiteral("\"");
             }
 
-            if (_escape)
-            {
-                AppendEscaped(ref output, string.Create(_provider, $"{item}"));
-            }
-            else
-            {
-                output.AppendFormatted(item);
-            }
+            output.AppendFormatted(item);
 
             if (_quote)
             {
                 output.AppendLiteral("\"");
             }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void WriteWithOptions<T>(
+        ref DefaultInterpolatedStringHandler output,
+        T item,
+        CollectionOutputOptions options,
+        bool quote,
+        bool escape)
+    {
+        if (item is null && options.NullText is { } nullText)
+        {
+            output.AppendLiteral(nullText);
+            return;
+        }
+
+        if (quote)
+        {
+            output.AppendLiteral("\"");
+        }
+
+        if (escape)
+        {
+            AppendEscaped(ref output, string.Create(options.FormatProvider, $"{item}"));
+        }
+        else
+        {
+            output.AppendFormatted(item);
+        }
+
+        if (quote)
+        {
+            output.AppendLiteral("\"");
         }
     }
 
