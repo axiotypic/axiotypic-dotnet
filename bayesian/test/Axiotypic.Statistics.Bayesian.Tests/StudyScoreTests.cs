@@ -91,6 +91,17 @@ public sealed class StudyScoreTests
     }
 
     [Fact]
+    public void AModelOfTheCallerCannotRefitAPlannedScoreItself()
+    {
+        var bound = Bind(PlanWith(hasInteraction: true, heldOut: HeldOutUnit.Group("group")));
+        var score = Run(bound).Score!;
+        var model = new Model();
+        model.Observe(Successes, bound.Specification, model.Coefficients("beta", bound.Specification.Design.Schema, new Normal(0, 1)));
+        Assert.Throws<ArgumentException>("target",
+            () => model.RefitFlagged(score, new NutsOptions(7150), HeldOutInputs.KeepAsFitted, cancellationToken: Token));
+    }
+
+    [Fact]
     public void APlannedScoreThatDoesNotExistIsSavedAsText()
     {
         // One draw has estimates and no weights. One group has a score and no standard error.
@@ -175,18 +186,15 @@ public sealed class StudyScoreTests
         Assert.NotEqual(0, groups.WarningCount);
 
         // A fit without such a group gives its exact score, which can still be compared.
-        var design = Bind(PlanWith(hasInteraction)).Specification.Design;
+        // Analysis-plans.md shows this code.
+        var spec = Bind(PlanWith(hasInteraction)).Specification;
         var report = groups.RefitFlagged(new NutsOptions(7150), split =>
         {
             var model = new Model();
-            var coefficients = model.Parameter("coefficients", new Normal(0, 1), new Dimension("column", design.ColumnCount));
+            var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
             return split.Prepare(model, Chance(split.TrainingRows), Chance(split.HeldOutRows));
 
-            Binomial Chance(IReadOnlyList<int> rows)
-            {
-                var values = rows.SelectMany(row => Enumerable.Range(0, design.ColumnCount).Select(column => design[row, column])).ToArray();
-                return new(Functions.Logistic(Functions.Dot(new ReadOnlyTensorSpan<double>(values, [rows.Count, design.ColumnCount]), coefficients)));
-            }
+            Binomial Chance(IReadOnlyList<int> rows) => new(Functions.Logistic(Functions.Dot(spec.SelectRows([.. rows]).Design, beta)));
         }, cancellationToken: Token);
         Assert.True(report.IsComplete, report.ToString());
         Assert.Equal(groups.WarningCount, report.Score.ExactRefitCount);

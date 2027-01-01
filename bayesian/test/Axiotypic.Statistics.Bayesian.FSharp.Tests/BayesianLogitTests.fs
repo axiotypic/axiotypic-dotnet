@@ -313,6 +313,26 @@ let ``A plan says what its score leaves out and another attempt can change it`` 
 
     Assert.Throws<System.ArgumentException>(fun () -> ModelComparison.Compare(byRow, byGroup) |> ignore) |> ignore
 
+    // A whole group changed the fit a lot, so each one is fitted again. Analysis-plans.md shows this code.
+    let spec = bound.Specification
+
+    let rebuild (split: RefitSplit) =
+        let model = Model()
+        let beta = model.Coefficients("beta", spec.Design.Schema, Normal(0.0, 1.0))
+
+        let chance (rows: int seq) =
+            let design = spec.SelectRows(System.ReadOnlySpan(Seq.toArray rows)).Design
+            Binomial(Functions.Logistic(Functions.Dot(design, beta)))
+
+        split.Prepare(model, chance split.TrainingRows, chance split.HeldOutRows)
+
+    let settings = NutsOptions(7150UL, Warmup = 100, Draws = 100)
+    let report = byGroup.RefitFlagged(settings, rebuild, checks = recipe.Checks)
+    Assert.True(report.IsComplete, string report)
+    Assert.NotEqual(0, byGroup.WarningCount)
+    Assert.Equal(byGroup.WarningCount, report.Score.ExactRefitCount)
+    Assert.True(ModelComparison.Compare(byGroup, report.Score).HasExactRefits)
+
 [<Fact>]
 let ``A small change to the prior has a sensitivity for each estimand`` () =
     let recipe = NutsRecipe(Warmup = 100, Draws = 100, Checks = SamplingCheckOptions(2.0, 0, 0.0, 100, 100))

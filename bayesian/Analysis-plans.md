@@ -160,7 +160,7 @@ If `Change` is null, an item of `Issues` with `IsBlocking` says why. The two est
 | --- | --- |
 | `NotAReplication` | The second record names no earlier run, or names another run than the first record. |
 | `SuspectedReuse` | The two studies have the same counts. One can be a copy of the other. |
-| `PlanChanged` | The two plans differ in something that can change this estimate or its meaning, such as the prior. |
+| `PlanChanged` | The two plans differ in something that can change this estimate or its meaning, such as the prior. Any other setting of the method counts too, such as [its score](#record-a-score-and-what-it-left-out). |
 | `EstimateUnavailable` | The method gave no estimate for one of the studies. Its draws are then ignored. |
 | `EstimateNotComparable` | The draws of a study did not pass their check, its recorded estimate is not the one that they give, or the numbers are too large. |
 | `StreamOverlap` | The two samplers have some of the same random numbers. Run the replication again with another seed. |
@@ -286,16 +286,64 @@ random numbers.
 
 - **Read the warnings first.** The method fits all the rows once, and then gives the draws new weights as if some rows
   were not there. That fails if the rows changed the fit a lot, as a whole group does. Every group here has a warning,
-  and every total for the groups is too high. [Fit again without each of them](Held-out-data.md#refit-warned-loo-units),
-  with the model that you build from `bound.Specification`. You can still compare that score.
+  and every total for the groups is too high. [Fit again without each of them](#fit-again-without-the-flagged-units).
+- **Ask for the same score in a study and in its replication.** The score is a setting of the method. If only one plan
+  has it, [`BayesianComparison`](#compare-a-study-with-its-replication) gives no change, although the score changes no
+  draw. If the first study has no score, put the new one in a second method of the replication's plan, and compare the
+  first method. The sampler then runs once for each method.
 - **Do not subtract the score of a row from that of a group.** They answer different questions.
   `ModelComparison.Compare` refuses the scores of two results that leave out different rows.
 - **You cannot compare two saved records.** A record has the total and not the score of each unit, so nothing gives the
   standard error of a difference. Bind each record to its rows again, and compare the two values of `Score`.
-- **A row is the smallest unit.** A row with 3 successes in 10 trials is left out as a whole.
+- **A row is the smallest unit.** A row with 3 successes in 10 trials is left out as a whole. A row with no trials is a
+  unit too. Its score is always 0, so it leaves `elpd` as it is, but it makes `elpdStandardError` larger.
 - **If you change the unit later, the history shows it.** It is a setting of the plan, so
   [`StudyHistory`](../site/guides/modeling/record-a-run.qmd#analyze-the-same-study-again) lists the change with its
   reason. An older version of this library refuses a plan that asks for a score.
+
+### Fit again without the flagged units
+
+`RefitFlagged` of the score fits the model again without each unit that has a warning. It asks you for a function that
+builds the model for one set of training rows. Give that model the formula and the prior of the plan. The design keeps
+the centers and scales of the whole study. Those come from the inputs and not from the successes.
+
+```csharp
+var spec = bound.Specification;
+var report = result.Score!.RefitFlagged(new NutsOptions(7150), split =>
+{
+    var model = new Model();
+    var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1)); // the prior of the plan
+    return split.Prepare(model, Chance(split.TrainingRows), Chance(split.HeldOutRows));
+
+    Binomial Chance(IReadOnlyList<int> rows) =>
+        new(Functions.Logistic(Functions.Dot(spec.SelectRows([.. rows]).Design, beta)));
+});
+Console.WriteLine(report);
+```
+
+```fsharp
+let spec = bound.Specification
+
+let rebuild (split: RefitSplit) =
+    let model = Model()
+    let beta = model.Coefficients("beta", spec.Design.Schema, Normal(0.0, 1.0)) // the prior of the plan
+
+    let chance (rows: int seq) =
+        let design = spec.SelectRows(System.ReadOnlySpan(Seq.toArray rows)).Design
+        Binomial(Functions.Logistic(Functions.Dot(design, beta)))
+
+    split.Prepare(model, chance split.TrainingRows, chance split.HeldOutRows)
+
+let report = (nonNull result.Score).RefitFlagged(NutsOptions 7150UL, rebuild)
+printfn $"{report}"
+```
+
+With seed 4101 the totals for the groups become −17.45 without the product and −20.22 with it. The exact values are
+−17.36 and −20.24.
+
+Use the method of the score and not [`Model.RefitFlagged`](Held-out-data.md#refit-warned-loo-units). That one takes only
+a score of the same `Model`, and the model of a planned score is inside `BayesianLogit`. The new score is not in the
+record. You can compare it with the score of another model of the study.
 
 ## See how much the prior matters
 
