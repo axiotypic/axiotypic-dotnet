@@ -52,7 +52,7 @@ A layer is one set of shapes in a panel. For example, points and a fitted line a
 | `fill_between` | Direct | `Mark.Area` fills to a baseline. `Mark.Band` takes ordered bounds at increasing positions. Matplotlib can [fill selected regions][fill] and interpolate where curves cross. |
 | `stackplot` | Combine | For nonnegative series, keep a running total at each x position. Fill between the total before and after adding each series. Plot stacks bars automatically. |
 | `stairs` | Combine | For heights 1 and 4 between edges 0, 1 and 4, pass heights 1, 4, 4 to `Mark.Step` with `StepPosition.End`. Add two end ranges to zero. [Matplotlib][stairs] takes the original edges and heights. |
-| `hist` | Direct | `Mark.Histogram` takes explicit edges. The prepared table gives counts and densities. [Matplotlib][hist] also accepts bin rules and weights and can calculate cumulative counts. |
+| `hist` | Direct | `Plots.Histogram` takes explicit edges. The prepared table gives counts and densities. [Matplotlib][hist] also accepts bin rules and weights and can calculate cumulative counts. |
 | `boxplot` | Direct | `Plots.BoxPlot` draws vertical boxes by group, with whiskers and outliers. [Matplotlib][box] offers horizontal boxes, notches and a choice of whisker rules. |
 | `errorbar` | Direct | `Mark.RangeX` and `Mark.RangeY` take endpoints and optional caps. Add points for estimates. [Matplotlib][errors] takes distances from estimates and also handles one-sided limits. |
 | `violinplot` | Combine | Estimate a [density curve][density], scale the heights, then fill between their negatives and positives with `Mark.Band`. This draws a horizontal violin. Choose the smoothing and width explicitly before comparing shapes with [Matplotlib][violin]. |
