@@ -122,26 +122,45 @@ public static partial class Selection
             : $"{message} The support search needs {support.Requested}, exceeding {limit} of {support.Limit} ({support.Error}).";
     }
 
-    // Compare ordinary probabilities directly. Taking logs can make adjacent values equal.
-    // When the upper tail rounds to one, a smaller lower tail means a larger probability.
-    private static (double Probability, double Tail) ProbabilityRank(double p, ChiSquaredTestResult? test = null)
+    // Compare the probabilities first. Even adjacent subnormal values can have the same logarithm.
+    // When both round to one, the smaller lower tail wins. Use logs to separate tails that round alike.
+    private static (double Probability, double Tail, double LogTail) ProbabilityRank(double p, ChiSquaredTestResult? test = null)
     {
-        if (p == 1 && test is { Statistic: > 0 } nearOne)
+        if (p == 1)
         {
-            var lower = new ChiSquaredDistribution(nearOne.DegreesOfFreedom).CumulativeProbability(nearOne.Statistic);
-            return (1, -lower);
+            if (test is not { Statistic: > 0 } nearOne)
+                return (1, 0, double.PositiveInfinity);
+
+            var distribution = new ChiSquaredDistribution(nearOne.DegreesOfFreedom);
+            var lower = distribution.CumulativeProbability(nearOne.Statistic);
+            return (1, -lower, double.IsNormal(lower) ? 0 : -LogLowerTail(distribution, nearOne.Statistic));
         }
 
-        if (p != 0 && !double.IsSubnormal(p))
-            return (p, 0);
+        if (double.IsNormal(p))
+            return (p, 0, 0);
 
-        // Near zero compare log tails, including a cutoff of zero. For a = df/2 and z = x/2,
-        // the upper incomplete gamma fraction gives survival / density = x times the fraction.
+        // For a = df/2 and z = x/2, survival / density = x times the upper incomplete gamma fraction.
         if (test is not { } tiny || !double.IsFinite(tiny.Statistic))
-            return (0, Math.Log(p));
+            return (p, 0, Math.Log(p));
         var x = tiny.Statistic;
-        var distribution = new ChiSquaredDistribution(tiny.DegreesOfFreedom);
-        return (0, distribution.LogDensity(x) + Math.Log(x * GammaFunctions.Fraction(tiny.DegreesOfFreedom / 2.0, x / 2)));
+        var logDensity = new ChiSquaredDistribution(tiny.DegreesOfFreedom).LogDensity(x);
+        return (p, 0, logDensity + Math.Log(x * GammaFunctions.Fraction(tiny.DegreesOfFreedom / 2.0, x / 2)));
+    }
+
+    private static double LogLowerTail(ChiSquaredDistribution distribution, double x)
+    {
+        // The lower incomplete gamma series gives CDF / density = (x/a) (1 + (x/2)/(a+1) + ...).
+        // Keep x and the density separate because their product can round to zero.
+        var a = distribution.DegreesOfFreedom / 2;
+        var sum = 1.0;
+        var term = 1.0;
+        for (var n = 1; term > sum * GammaFunctions.Negligible; n++)
+        {
+            term *= (x / 2) / (a + n);
+            sum += term;
+        }
+
+        return distribution.LogDensity(x) + Math.Log(x) + Math.Log(sum / a);
     }
 
     /// <summary>Starts at a specified hierarchy, by default the required terms for additions or the largest model for removal.</summary>
@@ -202,7 +221,7 @@ public static partial class Selection
             }
 
             leaders.Clear();
-            var best = (double.PositiveInfinity, 0.0);
+            var best = (double.PositiveInfinity, 0.0, 0.0);
             var cutoff = byTest ? (add ? options.Entry : options.Removal) : 0;
             var threshold = byTest ? ProbabilityRank(cutoff) : default;
             var next = mask;
@@ -246,19 +265,19 @@ public static partial class Selection
                     continue;
                 }
 
-                (double Value, double Tail) score;
+                (double Value, double Tail, double LogTail) score;
                 bool eligible;
                 if (byTest)
                 {
                     var rank = ProbabilityRank(test.Value.PValue, test);
                     eligible = add ? rank.CompareTo(threshold) <= 0 : rank.CompareTo(threshold) > 0;
-                    score = add ? rank : (-rank.Probability, -rank.Tail);
+                    score = add ? rank : (-rank.Probability, -rank.Tail, -rank.LogTail);
                 }
                 else
                 {
                     var delta = (fit.Deviance - current.Deviance) / dispersion + 2.0 * (fit.Rank - current.Rank);
                     eligible = delta < 0;
-                    score = (delta, 0);
+                    score = (delta, 0, 0);
                 }
 
                 move = move with

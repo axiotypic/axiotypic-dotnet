@@ -94,6 +94,55 @@ public sealed class SelectionPathTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
+    public void C23AnUnderflowedLowerTailLosesToAnExactlyZeroRemovalCost()
+    {
+        var a = TableAxis.Create<int>("A", [.. Enumerable.Range(0, 129)]);
+        var b = TableAxis.Create<int>("B", [0, 1]);
+        var counts = Enumerable.Repeat(10_000L, 258).ToArray();
+        counts[0] = counts[1] = 10_001;
+        counts[2] = counts[3] = 9_999;
+        var table = CountTable.Create([a, b], counts);
+        var lower = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.FixedTotal);
+        var upper = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b)), SamplingPlan.FixedTotal);
+        var trace = Selection.Stepwise(CandidateSet.Create(lower, upper), SearchDirection.Backward, cancellationToken: Token);
+        Assert.True(trace.Complete, trace.StoppingReason);
+
+        // B has identical columns. Removing A replaces the four changed counts by 10,000.
+        var first = trace.Moves.Where(move => move.Parent == -1).ToArray();
+        Assert.Equal(2, first.Length);
+        var row = first[0].Test!.Value;
+        var column = first[1].Test!.Value;
+        Assert.Equal(128, row.DegreesOfFreedom);
+        Assert.Equal(0.000400000000666667, row.Statistic, 1e-10);
+        Assert.Equal(0, column.Statistic);
+        Assert.Equal((1.0, 1.0), (row.PValue, column.PValue));
+        var accepted = Assert.Single(first, move => move.Accepted);
+        Assert.Same(b, Assert.Single(accepted.Term.Axes));
+    }
+
+    [Fact]
+    public void C23AdjacentSubnormalCutoffsRemainDistinct()
+    {
+        var a = TableAxis.Create<int>("A", [0, 1, 2]);
+        var table = CountTable.Create([a], [802, 25, 25]);
+        var lower = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.FixedTotal);
+        var upper = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a)), SamplingPlan.FixedTotal);
+        var family = CandidateSet.Create(lower, upper);
+        var test = Selection.TestOrder(family, 1, cancellationToken: Token);
+        Assert.Equal(2, test.DegreesOfFreedom);
+        Assert.True(double.IsSubnormal(test.PValue));
+        var cutoff = Math.BitDecrement(test.PValue);
+        // With two degrees of freedom the survival probability is exp(−x/2).
+        Assert.True(Math.Exp(-test.Statistic / 2) > cutoff);
+        var options = new SelectionOptions { Entry = cutoff, Removal = cutoff };
+        var forward = Selection.Stepwise(family, SearchDirection.Forward, options, cancellationToken: Token);
+        var backward = Selection.Stepwise(family, SearchDirection.Backward, options, cancellationToken: Token);
+        Assert.False(Assert.Single(forward.Moves).Accepted);
+        Assert.True(Assert.Single(backward.Moves).Accepted);
+    }
+
+    [Fact]
     public void C23AdjacentProbabilityCutoffsKeepTheirStrictAndInclusiveMeanings()
     {
         var a = TableAxis.Create<int>("A", [0, 1]);

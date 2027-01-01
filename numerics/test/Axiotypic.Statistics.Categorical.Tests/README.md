@@ -174,6 +174,13 @@ present, RS adds nothing. Removing RO while RS remains therefore costs the RO ga
 holds for SO. Forward and alternating searches add OA, RO and SO at .10. Backward removes RS at .05. Counting
 the start, forced terms and repeat visits gives 11, 29 and 16 visits respectively, with 11, 12 and 8 distinct fits.
 
+[SelectionPathTests](SelectionPathTests.cs) also checks both ends of the probability scale. In a 129 × 2 table
+the columns match, so removing the column effect costs zero. Removing the row effect changes four fitted counts
+by one each. The deviance is 4 × (10,001 log(1.0001) + 9,999 log(0.9999)), about 0.0004 on 128 degrees of
+freedom. Allow 10⁻¹⁰ for the deviance. Both removal probabilities round to one. At the other end, the counts
+(802, 25, 25) give two degrees of freedom, so the probability is exp(−deviance/2). The next smaller `double`
+must exclude the term on entry and allow its removal.
+
 The matrix examples match the row and column totals of (4, 8, 6, 12), first with a repeated indicator and then
 with signed columns. The C30 split nests three levels in four positions with one impossible pair. The C31 example
 separates a sampling zero, a structural zero and a forced zero. In C32 the two opposite corners disappear together.

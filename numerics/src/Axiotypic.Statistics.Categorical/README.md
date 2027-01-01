@@ -316,10 +316,11 @@ if path.StepwiseDirection.HasValue then
 ```
 
 With significance tests, a term can enter at or below `Entry` and leave only above `Removal`. The smallest
-entry probability or the largest removal probability wins. Two probabilities can both round to one. In that
-case the search compares the probabilities below the test statistics. Near zero it uses log probabilities
-if the upper tail loses precision. With AIC or Cₚ, the largest decrease wins. Exact ties favor the first term
-by interaction order and then by axis position in the table.
+entry probability or the largest removal probability wins. The search compares distinct probabilities directly.
+If both round to one, it compares the probabilities below the test statistics. If either tail is too small to
+distinguish two values, the search compares their logarithms. A zero statistic still ranks above a positive
+statistic for removal. With AIC or Cₚ, the largest decrease wins. Exact ties favor the first term by interaction
+order and then by axis position in the table.
 
 Each move's `Parent` indexes the last accepted move, or is −1 for a proposal at the start. A pass that runs out
 of visits or cache space accepts no move. The trace keeps the last model reached by a full pass. Check
