@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Axiotypic.DataFrames;
 
@@ -39,6 +40,7 @@ public readonly record struct ReadOnlyDataFrameRow : IReadOnlyList<SeriesValue>
     /// its wrapper, such as <see cref="NaValue{T}"/> over <see cref="DateTime"/>.
     /// </typeparam>
     /// <param name="columnIndex">The zero-based position of the column.</param>
+    /// <returns>The stored value. It is null if <typeparamref name="T"/> is <see cref="string"/> and no text was stored.</returns>
     /// <remarks>
     /// This returns the same value as the typed column, so a <see cref="DateTime"/> keeps its <see cref="DateTime.Kind"/>
     /// and a <see cref="DateTimeOffset"/> keeps its offset. A read-only frame keeps its columns, so the row
@@ -46,6 +48,7 @@ public readonly record struct ReadOnlyDataFrameRow : IReadOnlyList<SeriesValue>
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The frame has no column at <paramref name="columnIndex"/>.</exception>
     /// <exception cref="ArgumentException">The column does not hold elements of type <typeparamref name="T"/>.</exception>
+    [return: MaybeNull]
     public T GetValue<T>(int columnIndex) where T : IEquatable<T>
     {
         ArgumentOutOfRangeException.ThrowIfNegative(columnIndex);

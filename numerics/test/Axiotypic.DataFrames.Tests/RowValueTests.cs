@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Collections.Generic;
+
 namespace Axiotypic.DataFrames;
 
 public sealed class RowValueTests
@@ -133,7 +135,10 @@ public sealed class RowValueTests
         _ = Assert.Throws<ArgumentException>("columnIndex", () => row.GetValue<int>(0));
         Assert.Equal("c", row.GetValue<string>(0));
 
+        // Only the rows that the shorter column lacks stop working.
+        var first = frame.Rows[0];
         frame[0] = Series.Create([7, 8], "count");
+        Assert.Equal(7, first.GetValue<int>(0));
         _ = Assert.Throws<IndexOutOfRangeException>(() => row.GetValue<int>(0));
         _ = Assert.Throws<IndexOutOfRangeException>(() => row[0]);
 
@@ -142,6 +147,31 @@ public sealed class RowValueTests
 
         // The read-only frame kept the column that it was made with.
         Assert.Equal(3, readOnlyRow.GetValue<int>(0));
+    }
+
+    [Fact]
+    public void ATypedCellChecksOnlyItsOwnColumnWhenACallerSharesTheList()
+    {
+        ListCollection<Series> columns = [Series.Create([1, 2, 3], "id"), Series.Create([1.0, 2.0, 3.0], "hours")];
+        var row = DataFrame.Create(columns).Rows[2];
+
+        columns[0] = Series.Create([4, 5], "id");
+        _ = Assert.Throws<IndexOutOfRangeException>(() => row.GetValue<int>(0));
+        Assert.Equal(3.0, row.GetValue<double>(1));
+
+        columns[0] = null!;
+        var exception = Assert.Throws<ArgumentNullException>("columnIndex", () => row.GetValue<int>(0));
+        Assert.StartsWith("Column 0 is null.", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(3.0, row.GetValue<double>(1));
+    }
+
+    [Fact]
+    public void ATypedCellOfTextCanBeNull()
+    {
+        var frame = DataFrame.Create(new Series<string>(1));
+
+        Assert.Null(frame.Rows[0].GetValue<string>(0));
+        Assert.Null(frame.AsReadOnly().Rows[0].GetValue<string>(0));
     }
 
     [Fact]

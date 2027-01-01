@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Axiotypic.DataFrames;
 
@@ -43,19 +44,27 @@ public readonly record struct DataFrameRow : IReadOnlyList<SeriesValue>
     /// its wrapper, such as <see cref="NaValue{T}"/> over <see cref="DateTime"/>.
     /// </typeparam>
     /// <param name="columnIndex">The zero-based position of the column.</param>
+    /// <returns>The stored value. It is null if <typeparamref name="T"/> is <see cref="string"/> and no text was stored.</returns>
     /// <remarks>
     /// This returns the same value as the typed column, so a <see cref="DateTime"/> keeps its <see cref="DateTime.Kind"/>
     /// and a <see cref="DateTimeOffset"/> keeps its offset. It reads the column that is at this position now,
-    /// even if the frame has replaced the one that was there when the row was made.
+    /// even if the frame has replaced the one that was there when the row was made. It checks only this column, so it does
+    /// not matter whether another column still has this row.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The frame has no column at <paramref name="columnIndex"/>.</exception>
     /// <exception cref="ArgumentException">The column does not hold elements of type <typeparamref name="T"/>.</exception>
-    /// <exception cref="IndexOutOfRangeException">Shorter columns have replaced the ones that held the row.</exception>
+    /// <exception cref="ArgumentNullException">A caller that shares the frame's list of columns has set the column to
+    /// <see langword="null"/>.</exception>
+    /// <exception cref="IndexOutOfRangeException">The column has the right type but is now too short to hold this row.</exception>
+    [return: MaybeNull]
     public T GetValue<T>(int columnIndex) where T : IEquatable<T>
     {
         ArgumentOutOfRangeException.ThrowIfNegative(columnIndex);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(columnIndex, Count);
-        return DataFrameExtensions.RequireColumn<T>(_df[columnIndex], columnIndex, nameof(columnIndex))[_rowIndex];
+        // A caller that shares the list of columns can put null in it without the frame's checks.
+        var column = _df[columnIndex]
+            ?? throw new ArgumentNullException(nameof(columnIndex), $"Column {columnIndex} is null.");
+        return DataFrameExtensions.RequireColumn<T>(column, columnIndex, nameof(columnIndex))[_rowIndex];
     }
 
     /// <summary>Gets the number of cells (columns) in the row.</summary>

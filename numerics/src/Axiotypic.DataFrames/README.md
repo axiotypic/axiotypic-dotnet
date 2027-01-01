@@ -215,8 +215,11 @@ let shifted = row[1].ToDateTimeOffset() // April 30, 23:30 +00:00
 
 `GetValue` works for every element type and converts nothing. The type must be the column's own, so a column of
 `NaValue<DateTime>` needs `GetValue<NaValue<DateTime>>`. Another type throws `ArgumentException`, and a position outside
-the row throws `ArgumentOutOfRangeException`. A row of a `DataFrame` reads the columns that the frame holds now. If
-shorter columns have replaced them, it throws `IndexOutOfRangeException`.
+the row throws `ArgumentOutOfRangeException`. A `string` cell can be null, and the C# compiler warns if you do not check.
+
+A saved row of a `DataFrame` reads the columns that the frame holds now. `GetValue` checks only the column that you ask
+for. If that column has the right type but no longer contains the row, it throws `IndexOutOfRangeException`. For example,
+after a column of two values replaces one of three, rows 0 and 1 still work and row 2 throws.
 
 ## Data frames
 
