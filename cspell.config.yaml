@@ -741,6 +741,7 @@ words:
   - rescored
   - restext
   - resumable
+  - retstep
   - resvg
   - reweight
   - reweighted

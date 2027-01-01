@@ -115,7 +115,7 @@ jobs:
         run: |
           read -ra options <<< "$TEST_FILTER"
           if [[ "$ITEM_RESPONSE_SIMULATIONS" != true ]]; then
-            for name in ItemCheck ItemFit ItemPairCheck; do
+            for name in AbilityCheck ItemCheck ItemFit ItemPairCheck; do
               options+=(--filter-not-class "Axiotypic.Statistics.ItemResponse.${name}SimulationTests")
             done
           fi

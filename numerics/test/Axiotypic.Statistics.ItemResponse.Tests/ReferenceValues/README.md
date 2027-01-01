@@ -2,7 +2,8 @@
 
 [ScoreReferenceTests.cs](../ScoreReferenceTests.cs) compares the scores with two files in this directory.
 [ItemCheckTests.cs](../ItemCheckTests.cs) compares the checks of the items with `checks.json` and `Mirt/gaps.json`.
-[ItemPairCheckTests.cs](../ItemPairCheckTests.cs) compares the checks of the pairs with `pairs.json`, and
+[ItemPairCheckTests.cs](../ItemPairCheckTests.cs) compares the checks of the pairs with `pairs.json`.
+[AbilityCheckTests.cs](../AbilityCheckTests.cs) compares the checks of ability with `ability.json`, and
 [ItemFitReferenceTests.cs](../ItemFitReferenceTests.cs) compares the fits with the others. The .NET build and tests only
 read the files, so they need neither Python nor R. All items and answers are invented.
 
@@ -17,6 +18,7 @@ read the files, so they need neither Python nor R. All items and answers are inv
 | `shape.py` | `shape.json` | Rasch and two-parameter fits to people with exponential ability, together with the two numbers that bend the normal curve, and the scores of the first 12 people. SciPy finds the values. The file also holds the answers |
 | `checks.py` | `checks.json` | The p-value, the gap and the shares by range of ability for each item of the fits from `fits.py`, `groups.py` and `shape.py`, and of the fits to the answers from `shape.py` after every second person loses three. SciPy finds the curve that describes each item best |
 | `pairs.py` | `pairs.json` | The p-value and the extra correlation of each pair of items of the fits in `checks.json`, and the number of people who answered both. SciPy finds the best two curves if the size needs them |
+| `ability.py` | `ability.json` | The evidence against a normal curve in the fits to the four items, to the six items and to the groups: the derivatives for the two numbers that bend the curve, their variances and the p-value. Also the gap and the shares by range of ability for the fits in `shape.json` |
 | `Mirt/gaps.R` | `Mirt/gaps.json` | The gap of each item after a Rasch and a two-parameter fit with normal ability to the answers from `shape.py`. mirt finds the best curve, with the other items fixed |
 
 The scripts share no code with the library and use other methods. The library adds up equal steps that go outward from
@@ -40,6 +42,10 @@ No package that we know of offers the same test for a pair of items either. mirt
 in other ways. `pairs.py` moves the odds ratio of two answers with complex steps, and finds the best curves from the
 derivatives of the likelihood alone. The library uses algebra and Fisher's scoring steps.
 
+The same is true of the check of ability. `ability.py` goes through every pattern of answers, and finds the derivatives
+for the two numbers that bend the curve with complex steps. The library draws answers from the fit instead, because a
+long test has too many patterns. So its variances differ from the exact ones by chance.
+
 catR, ltm and mirt use the GPL. The scripts run them, and this directory holds none of their code or data.
 
 ## Tolerances
@@ -56,6 +62,7 @@ and its values are then up to 2e-6 from those of SciPy. The first limit of 1e-6 
 | `groups.json` and `shape.json` | 1e-7 |
 | `checks.json` | 1e-7, and 1e-5 for the shares by range of ability |
 | `pairs.json` | 1e-7 |
+| `ability.json` | 1e-7 for the derivatives, 5% for the variances, 0.02 for the p-values, and 1e-5 for the gaps and shares |
 | `Mirt/mirt.json` and `Mirt/gaps.json` | 1e-4 |
 | The [table in the plan](../../../../docs/item-response-plan.md#reference-values), which has eight decimals | 1e-7 |
 
@@ -80,7 +87,7 @@ uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked groups.
 uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked shape.py
 ```
 
-Run these two last, because they read the files of the three before them:
+Run these three last, because they read the files of the three before them:
 
 ```shell
 uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked checks.py
@@ -88,6 +95,10 @@ uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked checks.
 
 ```shell
 uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked pairs.py
+```
+
+```shell
+uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked ability.py
 ```
 
 For the others, [install R and

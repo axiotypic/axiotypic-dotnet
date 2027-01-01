@@ -146,6 +146,32 @@ public sealed class ReadmeTests
     }
 
     [Fact]
+    public void TheCheckOfAbilityMatches()
+    {
+        var twoAges = AbilityPrior.Mixture(weights: [0.3, 0.7], means: [1.4, -0.6], standardDeviations: [0.4, 0.4]);
+        var mixed = s_bank.WithPrior(twoAges).Simulate(people: 2_000, seed: 42, cancellationToken: Token);
+
+        var normalFit = ItemResponseModel.Fit(mixed, ItemModel.TwoParameter, cancellationToken: Token).GetFitOrThrow();
+        var bentFit = ItemResponseModel.Fit(mixed, ItemModel.TwoParameter, AbilityShape.Estimated, cancellationToken: Token)
+            .GetFitOrThrow();
+
+        Assert.Equal("""
+            Ability       Assumed share  Estimated share
+            ------------  -------------  ---------------
+            below -1.5            0.067             0.01
+            -1.5 to -0.5          0.242            0.411
+            -0.5 to 0.5           0.383            0.273
+            0.5 to 1.5            0.242            0.192
+            above 1.5             0.067            0.115
+
+            2000 people. The gap is 0.152. The p-value is 9.9E-15.
+            """.ReplaceLineEndings(),
+            normalFit.CheckAbility(mixed, cancellationToken: Token).ToString().ReplaceLineEndings().TrimEnd());
+        Assert.Equal(5, normalFit.CheckItems(mixed, cancellationToken: Token).Count(check => check.PValue < 0.05));
+        Assert.Equal(1, bentFit.CheckItems(mixed, cancellationToken: Token).Count(check => check.PValue < 0.05));
+    }
+
+    [Fact]
     public void TheSavedBankMatches()
     {
         var sample = s_bank.Simulate(people: 1_000, seed: 42, cancellationToken: Token);
