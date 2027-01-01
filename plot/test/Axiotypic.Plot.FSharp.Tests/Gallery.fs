@@ -15,6 +15,18 @@ open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 
+let equalUnits () =
+    let east = Column.ofArray [| 0.; 3.; 11. |]
+    let north = Column.ofArray [| 0.; 4.; -2. |]
+
+    Plots.lineColumns east north
+    |> Panel.add (Mark.pointsColumns east north)
+    |> Panel.withX (Axis.linear |> Axis.withTitle "East (km)")
+    |> Panel.withY (Axis.linear |> Axis.withTitle "North (km)")
+    |> Panel.withEqualUnits true
+    |> Figure.single
+    |> Figure.withTitle "Two legs of a route"
+
 let grid () =
     let height =
         Mark.rangeY false [| 1; 2 |] [| 10; 20 |] [| 15; 25 |]

@@ -10,6 +10,10 @@ both accuracy limits on 136 sets, and on 89 of the 90 sets without a warning. Ev
 row whose mean was off by 0.2 percentage points or more. Every set missed the limits for tail probabilities. Through
 mean prediction it was at least four times as fast as NUTS in every timed pair, including the checks.
 
+Weighting the draws by the density of the model does not change the recommendation. In a [later
+comparison](bayesian-laplace/reweight.md) it repaired most means and 90% intervals. It did not repair the 1% tail with very
+rare events, or the model with groups.
+
 The rest of this page is the earlier case for [#476](https://github.com/axiotypic/axiotypic-dotnet/issues/476), which
 led to the trial.
 

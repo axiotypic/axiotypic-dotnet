@@ -131,12 +131,12 @@ internal sealed partial class FigureLayout
 
         var size = new SizeD(bounds.Width, bounds.Height);
         var layout = aligned?.Layout ?? new FigureLayout(place, title, panel, size, text, legend, FindEdge([panel]));
-        var margins = aligned?.Margins ?? layout.ChooseMargins();
+        var margins = aligned?.Margins ?? layout.ChooseOwnMargins();
         // A new tick step can introduce a taller glyph or a fallback font. The measured height can only grow.
         while (aligned is null && layout._lineHeight < text.Ascent + text.Descent)
         {
             layout = new FigureLayout(place, title, panel, size, text, legend, FindEdge([panel]));
-            margins = layout.ChooseMargins();
+            margins = layout.ChooseOwnMargins();
         }
 
         foreach (var tick in margins.X.Ticks)
@@ -192,17 +192,19 @@ internal sealed partial class FigureLayout
 
     private double BelowAxis => HasXTicks ? TickLength + Gap : 0;
 
-    private Margins ChooseMargins(SharedSpace? space = null)
+    private Margins ChooseMargins(SharedSpace? space = null, AxisRequest? request = null)
     {
+        var (mostX, mostY) = (request?.MostX ?? double.PositiveInfinity, request?.MostY ?? double.PositiveInfinity);
+
         // The labels of the vertical axis are all one line high, so its ticks can be settled first.
         var highest = Padding + _titleStrip;
         var top = Math.Max(highest, _edge);
         var strip = space?.Bottom ?? BottomStrip;
         var bottom = _size.Height - Padding - strip;
         var below = Math.Max(space?.Below ?? BelowAxis, _edge - Padding - strip);
-        var y = Fit(
+        var y = request?.Y is { } settled ? FitY(settled) : Fit(
             _panel.Y,
-            bottom - below - top,
+            Math.Min(bottom - below - top, mostY),
             FitY,
             domain => Sparse(domain, _panel.Y).MinBy(ticks => PageFor(HalvesY(ticks), RoomY(ticks), highest, top, below)));
 
@@ -212,12 +214,12 @@ internal sealed partial class FigureLayout
         }
 
         var first = Padding + (space?.YTitle ?? _yTitleStrip);
-        var x = FitX(first, StartX(y));
+        var x = FitX(first, StartX(y), most: mostX, settled: request?.X);
         if (!x.Fits && space is null)
         {
             // Shorter vertical labels also help category axes and axes without ticks.
             y = FindNarrowest(y);
-            x = FitX(first, StartX(y), x.Ticks);
+            x = FitX(first, StartX(y), x.Ticks, mostX, request?.X);
         }
 
         // A low label of the vertical axis can reach past the plot area. The horizontal labels go below it.
@@ -226,7 +228,7 @@ internal sealed partial class FigureLayout
 
         AxisFit FitY(ImmutableArray<Tick> ticks)
         {
-            return Stretch(ticks, HalvesY(ticks), RoomY(ticks), highest, top, bottom, below);
+            return Stretch(ticks, HalvesY(ticks), RoomY(ticks), highest, top, bottom, below, mostY);
         }
 
         double StartX(AxisFit axis)
@@ -237,17 +239,24 @@ internal sealed partial class FigureLayout
         // Of the ticks that fit, this keeps the present ones if no others have shorter labels, and then prefers more ticks.
         AxisFit FindNarrowest(AxisFit axis)
         {
-            return _panel.Y.Domain is not { } domain || !_panel.Y.Categories.IsEmpty || _panel.Y.RequestedTicks is not null
+            return _panel.Y.Domain is not { } domain || !_panel.Y.Categories.IsEmpty || _panel.Y.RequestedTicks is not null || request?.Y is not null
                 ? axis
                 : Sparse(domain, _panel.Y).Reverse().Select(FitY).Where(other => other.Fits || !axis.Fits)
                     .Prepend(axis).MinBy(other => WidthY(other.Ticks))!;
         }
     }
 
-    private AxisFit FitX(double first, double left, ImmutableArray<Tick>? retry = null)
+    private AxisFit FitX(
+        double first, double left, ImmutableArray<Tick>? retry = null, double most = double.PositiveInfinity,
+        ImmutableArray<Tick>? settled = null)
     {
         var right = _size.Width - Padding;
         var after = _edge - Padding;
+        if (settled is { } same)
+        {
+            return Arrange(same);
+        }
+
         if (retry is { } ticks)
         {
             // A retry can change automatic ticks only.
@@ -256,10 +265,10 @@ internal sealed partial class FigureLayout
                 : ticks);
         }
 
-        return Fit(_panel.X, right - after - left, Arrange, ChooseLeastX);
+        return Fit(_panel.X, Math.Min(right - after - left, most), Arrange, ChooseLeastX);
 
         AxisFit Arrange(ImmutableArray<Tick> values) =>
-            Stretch(values, HalvesX(values), RoomX(values), first, left, right, after);
+            Stretch(values, HalvesX(values), RoomX(values), first, left, right, after, most);
 
         // The fewest ticks do not always need the least room, because the labels of a step of 2.5 are longer than those of 2.
         ImmutableArray<Tick> ChooseLeastX(PreparedDomain domain) =>
@@ -435,9 +444,10 @@ internal sealed partial class FigureLayout
     /// <param name="start">Where the axis can start. It is not before <paramref name="first"/>.</param>
     /// <param name="end">Where a label must end.</param>
     /// <param name="after">How far before that the axis must end.</param>
+    /// <param name="most">The greatest length that the axis may have. A shorter axis goes in the middle of the longest one.</param>
     private static AxisFit Stretch(
         ImmutableArray<Tick> ticks, (double Share, double Half)[] labels, double required,
-        double first, double start, double end, double after)
+        double first, double start, double end, double after, double most)
     {
         // A single tick has no neighbor to constrain the span of its label.
         if (labels.Length == 1 && (2 * labels[0].Half) > end - first + Slack)
@@ -458,7 +468,16 @@ internal sealed partial class FigureLayout
             Limit(end - first - labels[0].Half - labels[^1].Half, Math.Abs(labels[0].Share - labels[^1].Share));
         }
 
-        return new(ticks, FindStart(labels, first, start, length), length, required);
+        var from = FindStart(labels, first, start, length);
+        if (length > most)
+        {
+            // The labels keep their size, so the middle can leave too little room for one. Then move the axis just far enough.
+            var latest = end - labels.Select(label => (label.Share * most) + label.Half).Append(most + after).Max();
+            var middle = from + ((length - most) / 2);
+            return new(ticks, Math.Max(FindStart(labels, first, start, most), Math.Min(middle, latest)), most, required) { IsShortened = true };
+        }
+
+        return new(ticks, from, length, required);
 
         // At an endpoint, shortening the axis cannot make up for missing room beside its label.
         void Limit(double room, double share)
@@ -584,7 +603,8 @@ internal sealed partial class FigureLayout
             if (!axis.Fits)
             {
                 var reason = axis.Ticks.IsEmpty ? "" : $" to show {axis.Ticks.Length} tick labels";
-                Report(channel, $"The {channel} axis of panel '{_panel.Key}'", axis.Room, $"{direction}{reason}", axis.Length);
+                var advice = axis.IsShortened ? " Equal units shorten this axis to match the other one." : "";
+                Report(channel, $"The {channel} axis of panel '{_panel.Key}'", axis.Room, $"{direction}{reason}", axis.Length, advice);
             }
         }
 
@@ -884,14 +904,15 @@ internal sealed partial class FigureLayout
         var labels = ImmutableArray.CreateBuilder<PlacedLabel>();
         AddLines(LabelRole.FigureTitle, _titleLines, TitleRow, Padding);
         AddLines(
-            LabelRole.XTitle, _xTitleLines, XTitleRow, _size.Height - Padding - _legendStrip - _xTitleLines.Height(_lineHeight));
+            LabelRole.XTitle, _xTitleLines, XTitleRow,
+            _size.Height - Padding - _legendStrip - _xTitleLines.Height(_lineHeight) - margins.XTitleRise);
         for (var i = 0; i < _yTitleLines.Lines.Length; i++)
         {
             // It reads upward, so its baseline starts at the bottom of the box and its ascent is on the left. The next line is to the right.
             var line = _yTitleLines.Lines[i];
             var length = _text.Measure(line);
             var start = Center(line, area.Y + (area.Height / 2), YTitleColumn);
-            var left = Padding + (i * _lineHeight);
+            var left = Padding + margins.YTitleShift + (i * _lineHeight);
             labels.Add(new(LabelRole.YTitle, line, new(left + _text.Ascent, start + length), new(left, start, _lineHeight, length)));
         }
 
@@ -929,13 +950,13 @@ internal sealed partial class FigureLayout
                 AddLevel(role, title.Lines[i], Center(title.Lines[i], area.X + (area.Width / 2), strip), top + (i * _lineHeight));
             }
         }
+    }
 
-        // Centers a line of a title on the plot area, but keeps it inside its strip.
-        double Center(string text, double center, (double Start, double Length) strip)
-        {
-            var length = _text.Measure(text);
-            return Math.Max(strip.Start, Math.Min(center - (length / 2), strip.Start + strip.Length - length));
-        }
+    /// <summary>Centers a line of a title on the plot area, but keeps it inside its strip.</summary>
+    private double Center(string text, double center, (double Start, double Length) strip)
+    {
+        var length = _text.Measure(text);
+        return Math.Max(strip.Start, Math.Min(center - (length / 2), strip.Start + strip.Length - length));
     }
 
     /// <summary>One axis with its ticks.</summary>
@@ -947,7 +968,19 @@ internal sealed partial class FigureLayout
     {
         // Written so that NaN, which huge text can give, does not fit.
         public bool Fits => Length + Slack >= Room;
+
+        /// <summary>Gets whether equal units make the axis shorter than the space allows.</summary>
+        public bool IsShortened { get; init; }
     }
 
-    private sealed record Margins(double XLabelOffset, AxisFit X, AxisFit Y);
+    private sealed record Margins(double XLabelOffset, AxisFit X, AxisFit Y)
+    {
+        public bool Fits => X.Fits && Y.Fits;
+
+        /// <summary>Gets how far the title of the horizontal axis moves up from its place at the bottom.</summary>
+        public double XTitleRise { get; init; }
+
+        /// <summary>Gets how far the title of the vertical axis moves right from its place at the left edge.</summary>
+        public double YTitleShift { get; init; }
+    }
 }
