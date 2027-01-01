@@ -65,8 +65,13 @@ public sealed class ContentReport : IContentSource
     /// </para>
     /// <para>
     /// Some live writers, such as an <see cref="HtmlContentWriter"/>, keep a paragraph until it ends. The error then comes from the
-    /// call that ends the paragraph, which can be a call to another section. That call writes nothing of its own. If the live view
-    /// already has the start of the paragraph, before the content of another section, the document keeps that part.
+    /// call that ends the paragraph, which can be a call to another section or a save. If the live view already has the start of the
+    /// paragraph, before the content of another section, the document keeps that part.
+    /// </para>
+    /// <para>
+    /// A call to another section that gets the error writes nothing of its own. The open line of that section is lost too, so write
+    /// the whole line again, with the text from each earlier call to <c>Write</c>. A save ends the open line of each section, so the
+    /// same applies to the section whose line it was ending.
     /// </para>
     /// <para>
     /// If the live writer fails to write its last paragraph while you dispose of it, the document keeps the paragraph.
@@ -124,6 +129,9 @@ public sealed class ContentReport : IContentSource
         // to another section or to the live writer, and can then fail. It is null if the live view had ended.
         private readonly List<(RichText Text, KeptParagraph? Shown)> _lines = [];
 
+        // The paragraph that failed while this section ended, if any.
+        private KeptParagraph? _failedAtEnd;
+
         public RichText Heading => heading;
 
         /// <summary>Whether the live view has shown the heading.</summary>
@@ -131,6 +139,9 @@ public sealed class ContentReport : IContentSource
 
         /// <summary>That of the live view, which decides what becomes of the lines if this section is itself a live view.</summary>
         internal override KeptParagraph OpenParagraph => report._live.OpenParagraph;
+
+        /// <summary>A report that this section shows goes on without it, so it keeps what fails while the section ends.</summary>
+        internal override bool Rejected(KeptParagraph paragraph) => paragraph != _failedAtEnd && report._live.Rejected(paragraph);
 
         /// <summary>Adds the heading and the content, if there is any. An open paragraph stays open.</summary>
         public void AddTo(List<Block> blocks)
@@ -170,10 +181,12 @@ public sealed class ContentReport : IContentSource
         private protected override void WriteParagraphLine(RichText line, bool isFirst)
         {
             KeptParagraph? shown = null;
-            if (report.Show(this))
+            var isShown = report.Show(this);
+
+            // If the live view rejected the lines before this one, this one is the first.
+            RemoveRejectedLines();
+            if (isShown)
             {
-                // If the live view rejected the lines before this one, this one is the first.
-                RemoveRejectedLines();
                 if (_lines.Count is 0)
                 {
                     // The program can also write to the live view itself. Its paragraph is not part of this one.
@@ -198,6 +211,11 @@ public sealed class ContentReport : IContentSource
                     report._live.EndParagraph();
                 }
             }
+            catch when (IsEnding)
+            {
+                _failedAtEnd = _lines is [.., var last] ? last.Shown : null;
+                throw;
+            }
             finally
             {
                 // The paragraph has ended here, also after an error. The document keeps the lines that the live view has.
@@ -210,7 +228,17 @@ public sealed class ContentReport : IContentSource
             }
         }
 
-        private void RemoveRejectedLines() => _lines.RemoveAll(line => line.Shown is { IsRejected: true });
+        /// <summary>
+        /// Removes the lines that the live view failed to write. They are always the last ones, because this runs before each new
+        /// line. So it need not look at the others, and a long paragraph takes no longer for each line.
+        /// </summary>
+        private void RemoveRejectedLines()
+        {
+            while (_lines is [.., { Shown: { } shown }] && report._live.Rejected(shown))
+            {
+                _lines.RemoveAt(_lines.Count - 1);
+            }
+        }
 
         private ParagraphBlock ToParagraph() => new([.. _lines.Select(line => line.Text)]);
 

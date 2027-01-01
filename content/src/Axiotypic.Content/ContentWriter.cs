@@ -70,8 +70,15 @@ public abstract class ContentWriter : IDisposable
     /// <summary>Whether the document has ended.</summary>
     internal bool IsDisposed => _isDisposed;
 
+    /// <summary>Whether <see cref="Dispose()"/> has started.</summary>
+    private protected bool IsEnding => _isEnding;
+
     /// <summary>What the writer keeps of the open paragraph. A writer that writes each line at once keeps nothing and never rejects it.</summary>
     internal virtual KeptParagraph OpenParagraph => _paragraph;
+
+    /// <summary>Whether a report with this live writer must leave out the lines of a paragraph, because it could not be written.</summary>
+    /// <param name="paragraph">The <see cref="OpenParagraph"/> when the writer got the lines.</param>
+    internal virtual bool Rejected(KeptParagraph paragraph) => paragraph.IsRejected;
 
     /// <summary>Gets the text.</summary>
     protected TextWriter Output { get; }

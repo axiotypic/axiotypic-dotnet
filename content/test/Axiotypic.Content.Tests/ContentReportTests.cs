@@ -406,6 +406,75 @@ public sealed class ContentReportTests : IDisposable
         Assert.DoesNotContain("rejected", MarkdownContentWriter.Render(outer), StringComparison.Ordinal);
     }
 
+    /// <summary>A section that is a live view ends here, and the report that it shows goes on without it.</summary>
+    [Fact]
+    public void AReportKeepsTheParagraphThatFailsWhileTheSectionThatShowsItEnds()
+    {
+        using var output = new FailingOutput();
+        using var live = new HtmlContentWriter(output);
+        var outer = new ContentReport("All studies", live);
+        var a = outer.AddSection("A");
+        var inner = new ContentReport("Study", a);
+        var part = inner.AddSection("Part");
+
+        // A report at a third level does not depend on the section that ends either.
+        var innermost = new ContentReport("Detail", part);
+        var detail = innermost.AddSection("Values");
+        detail.WriteLine("rejected");
+        output.FailsOnceAt = "<p>";
+        Assert.Throws<IOException>(() => part.WriteHeading(3, "lost"));
+
+        detail.WriteLine("kept");
+        output.FailsOnceAt = "<p>";
+        Assert.Throws<IOException>(a.Dispose);
+        detail.WriteLine("after");
+
+        Assert.Equal("# Detail\n\n## Values\n\nkept\\\nafter\n", MarkdownContentWriter.Render(innermost));
+        Assert.EndsWith("\n\nkept\\\nafter\n", MarkdownContentWriter.Render(inner), StringComparison.Ordinal);
+        Assert.DoesNotContain("kept", MarkdownContentWriter.Render(outer), StringComparison.Ordinal);
+        Assert.DoesNotContain("rejected", MarkdownContentWriter.Render(inner), StringComparison.Ordinal);
+    }
+
+    /// <summary>A line that only the document gets must not hide the rejected one before it.</summary>
+    [Fact]
+    public void ARejectedParagraphStaysOutAfterTheLiveViewEnds()
+    {
+        using var output = new FailingOutput();
+        var live = new HtmlContentWriter(output);
+        var report = new ContentReport("Study", live);
+        var a = report.AddSection("A");
+        a.WriteLine("rejected");
+        output.FailsOnceAt = "<p>";
+        Assert.Throws<IOException>(() => report.AddSection("B").WriteLine("lost"));
+        live.Dispose();
+        a.WriteLine("a1");
+
+        Assert.Equal("# Study\n\n## A\n\na1\n", MarkdownContentWriter.Render(report));
+    }
+
+    /// <summary>The documentation says to write the whole line again after an error, and not only the last call.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnErrorAlsoLosesTheOpenLineOfTheSectionThatGetsIt(bool endsInASave)
+    {
+        using var output = new FailingOutput();
+        using var live = new HtmlContentWriter(output);
+        var report = new ContentReport("Study", live);
+        var a = report.AddSection("A");
+        var b = report.AddSection("B");
+        a.WriteLine("rejected");
+        b.Write("one ");
+        output.FailsOnceAt = "<p>";
+        Assert.Throws<IOException>(endsInASave ? () => MarkdownContentWriter.Render(report) : () => b.WriteLine("two"));
+
+        b.Write("one ");
+        b.WriteLine("two");
+        b.WriteLine();
+        Assert.Equal("<h1>Study</h1>\n<h2>A</h2>\n<h2>B</h2>\n<p>one two</p>\n", output.ToString());
+        Assert.Equal("# Study\n\n## B\n\none two\n", MarkdownContentWriter.Render(report));
+    }
+
     /// <summary>Plain text does not make the image, so it first fails in the document.</summary>
     [Fact]
     public void ABlockThatFailsWhileADocumentIsSavedKeepsTheOldFiles()
