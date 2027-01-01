@@ -16,6 +16,27 @@ The [guide](src/Axiotypic.CommandLine/README.md#ask-before-an-action) explains w
 If the command cannot ask, it throws a `ConfirmationRequiredException`. The runner shows only the message, which names
 the option to pass.
 
+### A named choice for a command that cannot ask
+
+`Confirmation.AskAsync` has an overload that takes a `NonInteractiveConfirmation`: `RequireExplicitYes`, `Decline` or
+`AssumeYes`. It says what happens if the user did not pass the option and the command cannot ask. `Decline` is new.
+The overload with `allowNonInteractive` stays and keeps its meaning. To name the choice in an existing call:
+
+| Old call | New call |
+| --- | --- |
+| `AskAsync(parsed, question, yes)` | No change, or add `NonInteractiveConfirmation.RequireExplicitYes` |
+| `AskAsync(parsed, question, yes, allowNonInteractive: true)` | `AskAsync(parsed, question, yes, NonInteractiveConfirmation.AssumeYes)` |
+
+Existing calls compile as before, in C# and F#. Code that stores the method without giving its type, such as
+`var ask = Confirmation.AskAsync;`, now has to give the type, because there are two overloads. Reflection that looks up
+`AskAsync` or `RunAsync` by name alone has to give the parameter types too.
+
+### Answers from your own code
+
+`CommandLineRunner.RunAsync` has an overload that takes a `TextReader` before the writers. A command then asks its
+questions and reads the answers there, so a test needs no console. See
+[the guide](src/Axiotypic.CommandLine/README.md#answer-the-questions-from-your-own-code).
+
 ### Time for a program to clean up
 
 A run that is canceled or times out now asks the program to end before it kills it. Set `ProcessCommand.GracePeriod` to

@@ -154,6 +154,42 @@ let clean =
 
     command
 
+// Each call form of the two overloads, from the package.
+let asks =
+    let ask name (question: ParseResult -> Option<bool> -> CancellationToken -> Task<bool>) =
+        let yes = Option<bool>("--yes")
+        let command = Command name
+        command.Add yes
+
+        command.SetAction(
+            Func<ParseResult, CancellationToken, Task<int>>(fun parsed token ->
+                task {
+                    let! agreed = question parsed yes token
+                    return if agreed then 0 else 2
+                })
+        )
+
+        command
+
+    [
+        ask "ask" (fun parsed yes _ -> Confirmation.AskAsync(parsed, "Proceed?", yes))
+        ask "ask-false" (fun parsed yes token -> Confirmation.AskAsync(parsed, "Proceed?", yes, false, token))
+        ask "ask-true" (fun parsed yes token ->
+            Confirmation.AskAsync(parsed, "Proceed?", yes, allowNonInteractive = true, cancellationToken = token))
+        ask "ask-require" (fun parsed yes _ ->
+            Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmation.RequireExplicitYes))
+        ask "ask-decline" (fun parsed yes token ->
+            Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmation.Decline, token))
+        ask "ask-assume" (fun parsed yes token ->
+            Confirmation.AskAsync(
+                parsed,
+                "Proceed?",
+                yes,
+                nonInteractive = NonInteractiveConfirmation.AssumeYes,
+                cancellationToken = token
+            ))
+    ]
+
 let tool =
     let root = RootCommand("Counts what is in files.", HelpName = "counter")
     root.Add count
@@ -161,6 +197,7 @@ let tool =
     root.Add wait
     root.Add progress
     root.Add clean
+    asks |> List.iter root.Add
 
     let trace =
         Option<bool>(
@@ -195,6 +232,28 @@ let require arguments exitCode output error =
 
 require [| "progress" |] 0 "" "One file left."
 require [| "clean"; "--yes" |] 0 "" ""
+
+let cannotAsk = "Cannot ask for confirmation without a terminal. Pass --yes to proceed."
+require [| "ask" |] 3 "" cannotAsk
+require [| "ask-false" |] 3 "" cannotAsk
+require [| "ask-true" |] 0 "" ""
+require [| "ask-require" |] 3 "" cannotAsk
+require [| "ask-decline" |] 2 "" ""
+require [| "ask-assume" |] 0 "" ""
+
+let requireAnswer (answer: string) exitCode =
+    use input = new StringReader(answer)
+    use output = new StringWriter()
+    use error = new StringWriter()
+    let actual = tool.RunAsync([| "clean" |], input, output, error).GetAwaiter().GetResult()
+    let result = actual, string output, string error
+
+    if result <> (exitCode, "", "Delete the cache? [y/N] ") then
+        failwith $"The answer %A{answer} gave %A{result}. Expected %d{exitCode}."
+
+requireAnswer "yes\n" 0
+requireAnswer "no\n" 2
+requireAnswer "" 2
 
 let path = Path.GetTempFileName()
 

@@ -558,11 +558,49 @@ With no option and both standard input and standard error connected to a termina
 Only `y` and `yes`, ignoring case, mean yes. An empty line, any other text and the end of input mean no. Ctrl+C
 stops the wait. End the command then, because the console can still be reading that line.
 
-If either stream is redirected, `AskAsync` throws a `ConfirmationRequiredException` by default. The runner shows only
-its message, such as `Cannot ask for confirmation without a terminal. Pass --yes to proceed.`, and returns
-`FailureExitCode`. You need not list the exception in `IsExpected`. To preserve existing scripts, a tool can pass
-`allowNonInteractive: true` in C# or `allowNonInteractive = true` in F#. This permits the action without a question or
-an option whenever input or error is redirected. Redirecting just the result still leaves the question in place.
+### When the command cannot ask
+
+If you omit the option and either stream is redirected, nobody can see the question or answer it. An error writer of
+your own counts as redirected. Redirecting just the result still leaves the question in place. Pass a
+`NonInteractiveConfirmation` to choose what happens:
+
+| Value | Without the option or a terminal |
+| --- | --- |
+| `RequireExplicitYes`, the default | `AskAsync` throws a `ConfirmationRequiredException` |
+| `Decline` | `AskAsync` returns `false` and writes nothing |
+| `AssumeYes` | `AskAsync` returns `true` and writes nothing |
+
+```csharp
+var agreed = await Confirmation.AskAsync(parsed, "Delete the cache?", yes, NonInteractiveConfirmation.Decline, token);
+```
+
+```fsharp
+let! agreed = Confirmation.AskAsync(parsed, "Delete the cache?", yes, NonInteractiveConfirmation.Decline, token)
+```
+
+For the exception, the runner shows only its message, such as
+`Cannot ask for confirmation without a terminal. Pass --yes to proceed.`, and returns `FailureExitCode`. You need not
+list the exception in `IsExpected`. With `Decline`, say what the command skipped, because the user sees no question. Choose
+`AssumeYes` only for an action that is safe without consent, or to keep existing scripts working.
+
+An explicit option always comes first, so `--yes=false` declines even with `AssumeYes`.
+
+An overload takes a Boolean, `allowNonInteractive`, in place of the value. `false` means `RequireExplicitYes` and `true`
+means `AssumeYes`. A call that leaves out both, or passes a bare `default` in C#, uses the Boolean.
+
+### Answer the questions from your own code
+
+Pass a reader to `RunAsync`, before the writers. It tells the runner that someone can answer, so the command asks whatever
+the writers are and even if the console is redirected. This lets a [test](#test-a-command-line) or a program with its own
+window answer.
+
+- Each question takes one line. The end of the input means no.
+- `NonInteractiveConfirmation` does not apply, because the command can ask.
+- `Console.In` is the exception. If you pass it, the command asks only when standard input and standard error are both a
+  terminal, as without a reader. Text from a pipe then cannot give consent.
+- The runner does not dispose the reader. After a cancellation, a read can still be in progress when the run returns. Do
+  not use the reader again then.
+- A command that reads `Console.In` itself does not get the reader.
 
 ## How a run ends
 
@@ -768,6 +806,33 @@ var exitCode = await Tool.Create().RunAsync(["count", "missing.txt"], output, er
 Assert.Equal(3, exitCode);
 Assert.Empty(output.ToString());
 Assert.StartsWith("Could not find file", error.ToString());
+```
+
+To test a command that [asks](#ask-before-an-action), pass the answers in a reader before the writers. This runs the `clean`
+command from that section:
+
+```csharp
+using var input = new StringReader("no\n");
+using var output = new StringWriter();
+using var error = new StringWriter();
+
+var exitCode = await Tool.Create().RunAsync(["clean"], input, output, error);
+
+Assert.Equal(2, exitCode);
+Assert.Empty(output.ToString());
+Assert.Equal("Delete the cache? [y/N] ", error.ToString());
+```
+
+```fsharp
+use input = new StringReader "no\n"
+use output = new StringWriter()
+use error = new StringWriter()
+
+let exitCode = Tool.create().RunAsync([| "clean" |], input, output, error).GetAwaiter().GetResult()
+
+Assert.Equal(2, exitCode)
+Assert.Empty(output.ToString())
+Assert.Equal("Delete the cache? [y/N] ", error.ToString())
 ```
 
 ## Divide a large tool into groups

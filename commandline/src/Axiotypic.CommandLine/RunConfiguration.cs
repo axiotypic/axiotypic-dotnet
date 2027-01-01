@@ -38,6 +38,9 @@ internal sealed class RunConfiguration : InvocationConfiguration
         }
     }
 
+    /// <summary>The reader that the host gave for the user's answers, or <see langword="null"/> to use the console.</summary>
+    public TextReader? Input { get; init; }
+
     /// <summary>How long the command has to end after a cancellation.</summary>
     public required TimeSpan CancellationTimeout { get; init; }
 

@@ -162,9 +162,10 @@ progress.SetAction(async (parsed, cancellationToken) =>
 });
 
 var yes = new Option<bool>("--yes");
-var ask = new Command("ask", "Asks before it goes on.") { yes };
+var policy = new Option<NonInteractiveConfirmation>("--policy");
+var ask = new Command("ask", "Asks before it goes on.") { yes, policy };
 ask.SetAction(async (parsed, cancellationToken) =>
-    await Confirmation.AskAsync(parsed, "Proceed?", yes, cancellationToken: cancellationToken).ConfigureAwait(false) ? 3 : 1);
+    await Confirmation.AskAsync(parsed, "Proceed?", yes, parsed.GetValue(policy), cancellationToken).ConfigureAwait(false) ? 3 : 1);
 
 var root = new RootCommand("Ends in many ways.")
 {

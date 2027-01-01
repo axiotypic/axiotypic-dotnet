@@ -201,9 +201,37 @@ public sealed class ProcessTests
         Assert.Contains("Proceed? [y/N] ", await output, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task A_command_that_cannot_ask_names_the_option() =>
-        Assert.Equal((70, "", "Cannot ask for confirmation without a terminal. Pass --yes to proceed."), await RunAsync("ask"));
+    [Theory]
+    [InlineData("RequireExplicitYes", 70, "Cannot ask for confirmation without a terminal. Pass --yes to proceed.")]
+    [InlineData("Decline", 1, "")]
+    [InlineData("AssumeYes", 3, "")]
+    public async Task A_command_that_cannot_ask_follows_its_policy(string policy, int exitCode, string error) =>
+        Assert.Equal((exitCode, "", error), await RunAsync("ask", "--policy", policy));
+
+    // Only one of the two streams is redirected, so a pipe cannot answer and a question cannot end up in a log.
+    [Theory]
+    [InlineData("RequireExplicitYes", "echo yes |", "", 70)]
+    [InlineData("Decline", "echo yes |", "", 1)]
+    [InlineData("AssumeYes", "echo no |", "", 3)]
+    [InlineData("RequireExplicitYes", "", "2> /dev/null", 70)]
+    [InlineData("Decline", "", "2> /dev/null", 1)]
+    [InlineData("AssumeYes", "", "2> /dev/null", 3)]
+    public async Task One_redirected_stream_at_a_terminal_is_enough_for_the_policy(string policy, string before, string after, int exitCode)
+    {
+        const string Script = "/usr/bin/script";
+        Assert.SkipUnless(OperatingSystem.IsLinux() && File.Exists(Script), "This needs the script command of Linux.");
+        using var terminal = Process.Start(new ProcessStartInfo(Script, ["-qec", $"{before} \"$TEST_TOOL\" ask --policy {policy} {after}", "/dev/null"])
+        {
+            Environment = { ["TEST_TOOL"] = Path.Combine(AppContext.BaseDirectory, Name) },
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        })!;
+        var output = terminal.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((exitCode, ""), await EndAsync(terminal));
+        Assert.DoesNotContain("Proceed?", await output, StringComparison.Ordinal);
+    }
 
     // The value is 449 columns wide. In lines of at most 39 columns it takes 13, and the heading and the dashes come first.
     [Theory]
