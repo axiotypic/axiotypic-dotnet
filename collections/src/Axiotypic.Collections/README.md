@@ -478,8 +478,10 @@ The builder clears pooled arrays that contain references. It does not erase byte
 | 0.27.0 | Now |
 | --- | --- |
 | `Buffer` | `WrittenSpan` |
-| `BufferAllocated` | Removed. To see whether the items are still in your span, use `builder.WrittenSpan.Overlaps(span)`. |
+| `BufferAllocated` | Removed. For a builder that started in your span, use `builder.Count > 0 && !builder.WrittenSpan.Overlaps(span)`. It is true once the items have moved to an array. |
 | `ToMemory()` or `ToReadOnlyMemory()` on the last use of a local builder or a `ref` parameter | `DrainToMemory()`, which avoids a copy |
 | `ToMemory()` or `ToReadOnlyMemory()` anywhere else, including an `in` or `ref readonly` parameter | `ToArray()`, which copies. Do not use `DrainToMemory()` there. |
 | `ToMemory()` to edit the builder's items | No replacement. Edit your own copy from `ToArray()`. |
+| C#: `AddRange` with a sequence that also converts to an array, such as `StringValues` | C# now converts it. An empty `StringValues` becomes a null array, which throws. To add nothing instead, use `AddRange((IEnumerable<string?>)values)`. |
+| F#: `AddRange` with a literal whose items need a conversion, such as `[ 1; "a" ]` for an `ArrayBuilder<obj>` | Give the literal a type, as in `AddRange([ 1; "a" ]: obj list)`. Without one it no longer compiles. |
 | The static class `ArrayBuilder` | Removed. It had no public members. |

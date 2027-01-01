@@ -42,3 +42,15 @@ let ``AddRange checks an array of a more derived type for null`` () =
     let error = Assert.Throws<ArgumentNullException>(fun () -> build (Unchecked.defaultof<string[]>) |> ignore)
 
     Assert.Equal("items", error.ParamName)
+
+[<Fact>]
+let ``AddRange converts the items of a literal that has a type`` () =
+    // Without the type, F# finds no overload that matches.
+    let mutable objects = new ArrayBuilder<obj>(1)
+    objects.AddRange([ 1; "a" ]: obj list)
+    objects.AddRange([| "b"; 2 |]: obj[])
+    Assert.Equal<obj>([| box 1; box "a"; box "b"; box 2 |], objects.ToArray())
+
+    let mutable numbers = new ArrayBuilder<float>(1)
+    numbers.AddRange([| 1; 2 |]: float[])
+    Assert.Equal<float>([| 1.0; 2.0 |], numbers.ToArray())

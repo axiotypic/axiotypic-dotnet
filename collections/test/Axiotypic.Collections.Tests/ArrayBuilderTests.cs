@@ -3,6 +3,7 @@
 
 using System.Runtime.CompilerServices;
 using Axiotypic.Testing;
+using Microsoft.Extensions.Primitives;
 
 namespace Axiotypic.Collections.Memory;
 
@@ -432,6 +433,48 @@ public class ArrayBuilderTests
         builder.AddRange(new ArraySegment<string>(array, 1, 1));
 
         Assert.Equal(["a", "b", "c", "d", "e", "d", 1, "a", "b", "b"], builder.ToArray());
+    }
+
+    [Fact]
+    public void AddRange_AddsNothingForAnEmptySequenceThatConvertsToANullArray()
+    {
+        using var builder = new ArrayBuilder<string?>(capacity: 1);
+        StringValues missing = default;
+        StringValues two = new(["a", "b"]);
+
+        // Without the cast, C# converts the values to an array, which is null when there are none.
+        builder.AddRange((IEnumerable<string?>)missing);
+        builder.AddRange((IEnumerable<string?>)two);
+        Assert.Equal(["a", "b"], builder.ToArray());
+
+        static void AddWithoutCast()
+        {
+            using var builder = new ArrayBuilder<string?>(capacity: 1);
+#pragma warning disable CS8604 // The test checks what this null does.
+            builder.AddRange(default(StringValues));
+#pragma warning restore CS8604
+        }
+
+        _ = Assert.Throws<ArgumentNullException>("items", AddWithoutCast);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheReplacementForBufferAllocated_TellsWhetherTheItemsLeftTheCallersSpan(bool rentFromPool)
+    {
+        // The README gives this expression to callers of the property that 0.27.0 had.
+        static bool LeftSpan(in ArrayBuilder<int> builder, ReadOnlySpan<int> span) =>
+            builder.Count > 0 && !builder.WrittenSpan.Overlaps(span);
+
+        int[] initial = [0, 0];
+        var builder = new ArrayBuilder<int>(initial.AsSpan(), rentFromPool);
+        Assert.False(LeftSpan(in builder, initial));
+        builder.AddRange([1, 2]);
+        Assert.False(LeftSpan(in builder, initial));
+        builder.Add(3);
+        Assert.True(LeftSpan(in builder, initial));
+        builder.Dispose();
     }
 
     [Fact]

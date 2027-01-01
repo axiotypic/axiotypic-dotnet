@@ -161,6 +161,10 @@ public ref struct ArrayBuilder<T>
     /// <summary>
     /// Copies every item in <paramref name="items"/> to the backing array, resizing it at most once.
     /// </summary>
+    /// <remarks>
+    /// C# also calls this for a sequence of a type that converts to an array, such as <c>StringValues</c>. An empty
+    /// <c>StringValues</c> converts to null. Cast it to <see cref="IEnumerable{T}"/> to add nothing instead.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="items"/> is null.</exception>
     public void AddRange(T[] items)
     {
