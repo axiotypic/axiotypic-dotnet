@@ -95,8 +95,9 @@ let note = RectD(panel.Center - VectorD(20., 10.), SizeD(40., 20.)) // x 60, y 3
   which is `null` in C#. It never returns a rectangle without an area.
 - **No width or no height.** Such a rectangle contains no point and overlaps nothing, even inside another. `Union` still
   reaches out to it, and `default(RectD)` is a point at the origin.
-- **Rounding.** All comparisons are exact. A union or an overlap never loses an edge, but rounding can make its width or
-  height one step of a double too long. That step depends on the length. If a rectangle starts far from zero and ends
+- **Rounding.** All comparisons are exact. A union or an overlap never loses an edge. Where its edges are those of one
+  input, it takes that input's width or height unchanged. Otherwise it finds a new length from two edges, and rounding can
+  make that one step of a double too long. The step depends on the length. If a rectangle starts far from zero and ends
   near it, its right or bottom edge can move by a whole unit or more. The result of `Intersect(a, b)` can then reach past
   `a`, so `a` may not contain it, and it can overlap a rectangle that `a` only touches.
 

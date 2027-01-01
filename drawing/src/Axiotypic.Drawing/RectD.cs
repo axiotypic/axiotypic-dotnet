@@ -97,7 +97,7 @@ public readonly record struct RectD
     /// or height unchanged. If both have these edges, it takes the smaller. The order of the rectangles does not matter.
     /// </para>
     /// <para>
-    /// The result covers the whole overlap, but rounding can make its width or height one step of a double too long, as for
+    /// The result covers the whole overlap, but rounding can make a new width or height one step of a double too long, as for
     /// <see cref="FromCorners"/>. It can then reach past the right or bottom edge of a rectangle that it came from. So that
     /// rectangle may not contain it, and it can overlap a neighbor that the rectangle only touches.
     /// </para>
@@ -128,8 +128,8 @@ public readonly record struct RectD
     /// these edges, it takes the larger. The order of the rectangles does not matter.
     /// </para>
     /// <para>
-    /// The result always contains both rectangles. Rounding can make its width or height one step of a double too long, as for
-    /// <see cref="FromCorners"/>. It can then overlap a neighbor that both rectangles only touch.
+    /// The result always contains both rectangles. Rounding can make a new width or height one step of a double too long, as
+    /// for <see cref="FromCorners"/>. The result can then overlap a neighbor that the exact bounding box would only touch.
     /// </para>
     /// </remarks>
     /// <exception cref="OverflowException">The rectangles are too far apart.</exception>

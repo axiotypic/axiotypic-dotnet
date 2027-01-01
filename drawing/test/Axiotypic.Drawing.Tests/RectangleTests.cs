@@ -329,6 +329,33 @@ public class RectangleTests
     }
 
     [Fact]
+    public void AUnionThatStartsFarFromZeroCanReachPastTheExactBoundingBox()
+    {
+        // The exact width is far + 1, and the next double that covers it is far + 2.
+        var far = Math.ScaleB(1, 53);
+        var first = new RectD(-far, 0, far, 1);
+        var second = new RectD(0, 0, 1, 1);
+        var neighbor = new RectD(1, 0, 1, 1);
+
+        var union = RectD.Union(first, second);
+
+        Assert.Equal(2, union.Right);
+        Assert.False(first.IntersectsWith(neighbor) || second.IntersectsWith(neighbor));
+        Assert.True(union.IntersectsWith(neighbor));
+    }
+
+    [Fact]
+    public void AWidthThatDiffersFromItsRoundedEdgesIsKept()
+    {
+        // Doubles near 1e16 are 2 apart.
+        var box = new RectD(1e16, 0, 2.5, 1);
+        Assert.Equal(2, box.Right - box.Left);
+
+        Assert.Equal(box, RectD.Union(box, box));
+        Assert.Equal(box, RectD.Intersect(box, box));
+    }
+
+    [Fact]
     public void LargeRectanglesCanBeComparedAndShared()
     {
         var left = new RectD(-Large, -Large, Large, Large);
