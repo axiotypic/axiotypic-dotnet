@@ -9,7 +9,7 @@ public sealed partial class Model
     /// <remarks>
     /// These are the maximum likelihood estimates. The method searches from several starting points for the highest
     /// log likelihood of the observations. A prior sets the range of its parameter and supplies the starting points. It has no
-    /// other effect. To let the priors count, use <see cref="Sample"/>.
+    /// other effect. To let the priors count, use <see cref="Sample(NutsOptions, IReadOnlyList{double[]}, CancellationToken)"/>.
     /// <para>
     /// The method checks that the log likelihood falls in every direction from the best point, so it does not report estimates
     /// that the data leave open. It cannot tell whether every search missed a higher peak. Neither can

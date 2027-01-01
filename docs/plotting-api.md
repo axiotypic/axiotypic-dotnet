@@ -5,7 +5,7 @@ figure](../plot/src/Axiotypic.Plot/README.md#compose-a-figure), [check
 it](../plot/src/Axiotypic.Plot/README.md#check-a-figure-before-drawing-it) and [draw it with outlined
 labels](../plot/src/Axiotypic.Plot/README.md#draw-a-figure). The [paired gallery](../plot/README.md) runs the C# and F#
 examples for the first release. The [contract signatures](plotting-contracts/README.md) hold the approved types that it
-still lacks, for grouping, color by group and facets. The [C#](plotting-reference.cs) and
+still lacks, for grouping, color by group, facets and [surfaces](#surfaces). The [C#](plotting-reference.cs) and
 [F#](plotting-reference.fsx) reference programs run today and use only existing numerical operations.
 
 ## One fit in two languages
@@ -139,7 +139,7 @@ line. Keep this choice on the export request so the same figure can still produc
 | `Column<T>` | An owned snapshot of typed values, validity and metadata | Select once from a frame and reuse in several layers |
 | `Layer` | A mark and its input channels, title and styling | `Mark.Points(x, y)`, `Mark.RuleY(0.0)` |
 | `Panel` | Ordered layers with shared coordinate scales and guides | `Panel.Create(points, line)` or `Plots.Points(x, y).Add(line)` |
-| `Figure` | One or more panels, page title, description, layout and theme | `Figure.Single(panel)`, `Figure.Grid(1, 2, left, right)` |
+| `Figure` | One or more panels, page title, description, layout, theme, background and choice of legend | `Figure.Single(panel)`, `Figure.Grid(1, 2, left, right)` |
 | `PreparedFigure` | Validated domains, resolved layers, accessible data and diagnostics | Inspect counts, render repeatedly or bind to a host |
 | `PlotLayout` | Drawing picture and the transforms between values and positions, for one logical size, with the labels that show a replacement glyph. Hit regions arrive with hover and selection, their first users. | Write the same picture to SVG and PNG |
 | `ViewState` (proposed) | Per-view selection, visibility and viewport | Reset zoom without changing the figure |
@@ -159,6 +159,12 @@ By default the panels have separate axes and legends. Choose `WithSharedX` and `
 `WithSharedLegend` matches titled layers across the page by explicit key, falling back to the title for layers with
 generated keys. A series needs one title and one set of style overrides. Compare a line width, a marker, dashes or a
 pattern only between layers that can use it.
+
+An app that embeds a figure can supply [the page and the
+legend](../plot/src/Axiotypic.Plot/README.md#fit-a-figure-into-an-app). `WithBackground` takes one color, which can be
+transparent, and leaves the ink to the theme. `WithLegend(false)` hides every legend of the figure. The two are choices
+of the figure and not of a writer, so SVG and bitmaps agree. Keep the title of a layer apart from its place in a legend.
+It also names the series in the summary, the tables and the warnings.
 
 Use IDs for matching data, layers, axes and panels. Generate deterministic local defaults for a single snapshot.
 Let callers provide keys across refreshes. Validate uniqueness within the parent. A layer with no key gets one from
@@ -329,6 +335,24 @@ The count includes both endpoints. The layer samples once, in ascending order, b
 one row per grid position. Read `x` and `y` as doubles. Nonfinite results are NaN in the table and gaps on the page.
 The [sampling rules](plotting-rendering.md#statistical-recipes) explain the limits of a fixed grid.
 
+### Lines of equal value
+
+Use `Mark.Contours` to draw [lines of equal value](../plot/samples/Contours/) over two inputs. It takes x positions, y
+positions and a tensor with a row for each y and a column for each x. It also takes a function, a range for each input
+and the number of positions along each.
+
+| Input | Levels | C# | F# |
+| --- | --- | --- | --- |
+| Tensor | Chosen by Plot | `Mark.Contours(x, y, values)` | `Mark.contours x y &values` |
+| Tensor | Given | `Mark.Contours(x, y, values, levels)` | `Mark.contoursAt levels x y &values` |
+| Function | Chosen by Plot | `Mark.Contours(f, xRange, yRange, 101, 81)` | `Mark.functionContours xRange yRange 101 81 f` |
+| Function | Given | `Mark.Contours(f, xRange, yRange, 101, 81, levels)` | `Mark.functionContoursAt levels xRange yRange 101 81 f` |
+
+One layer draws all the levels, so it has one style and one legend entry. Separate line layers for each level would
+differ only in color, and the layout would report `IndistinctSeries`. The lines have no labels yet. The table gives the
+level of each point, and `EmptyLevels` lists the levels without a line. The
+[contour rules](plotting-rendering.md#statistical-recipes) say how the lines are found.
+
 ### An empirical cumulative distribution
 
 ```csharp
@@ -390,6 +414,13 @@ fixed value. For a layer, use `Mark.Area` or `Mark.area`. The [filled area examp
 crosses the target twice. Supply the baseline in the numeric type of y. Each complete pair contributes
 one row to the table, with columns `x`, `y` and `baseline`. The summary reports the baseline even for empty input.
 
+### Text
+
+Use `Mark.Text(x, y, labels)` or `Mark.text x y labels` to [name positions](../plot/src/Axiotypic.Plot/README.md#name-positions-with-text).
+Choose the side and the distance with `WithTextPlacement(TextPlacement.Right, 8)` or `Mark.withTextPlacement`. This is a
+setting of the layer, like a marker, so both languages have the same default and other marks reject it. Text is no
+series, so it has no legend entry. A problem with a label has the channel `label` and its source row.
+
 ### Bands
 
 Call [`Mark.Band`](../plot/src/Axiotypic.Plot/README.md#fill-a-band) with numeric or UTC x positions and the two y bounds.
@@ -439,9 +470,9 @@ Boolean arguments in C# and an enumeration in F# would be two vocabularies for o
 
 Grouping partitions paths. Style mapping chooses colors. A constant `WithColor` sets paint and adds no category to the
 legend. The [layer settings](../plot/src/Axiotypic.Plot/README.md#style-a-layer) also include `WithOpacity` for all
-marks and `WithLineWidth` and `WithDashes` for lines, step lines, sampled functions, ECDFs, ranges, box plots and rules.
-`WithMarker` and `WithMarkerSize` set the points of scatter, residual and Q–Q plots and the outliers of box plots.
-`WithFillPattern` sets the pattern of bars, counts, histograms and rectangles. F# has the same settings, such as
+marks and `WithLineWidth` and `WithDashes` for lines, step lines, sampled functions, contours, ECDFs, ranges, box plots
+and rules. `WithMarker` and `WithMarkerSize` set the points of scatter, residual and Q–Q plots and the outliers of box
+plots. `WithFillPattern` sets the pattern of bars, counts, histograms and rectangles. F# has the same settings, such as
 `Mark.withColor` and `Mark.withDashes`. A mark rejects a setting that it cannot use. Each setting leaves the source
 columns, exact tables and description unchanged. Reject a varying line color within one path until segment styles are
 defined. Give matching instruments the same color and dash across sites, even when a site lacks a series. Preserve row
@@ -514,6 +545,119 @@ before projecting the data and accept fixed ranges and reversed directions. See 
 Keep statistics, tables, ticks and summaries in data units. Reject an invalid coordinate on a complete row
 with `InvalidData`, even outside fixed limits. A log axis cannot place the baseline of a bar. A two-point
 fitted line on either transformed axis gives `AxisTypeMismatch`. Sample the function explicitly in data space.
+
+## Surfaces
+
+**The approved design for [#1817](https://github.com/axiotypic/axiotypic-dotnet/issues/1817).** A surface shows the
+shape of a value over two inputs in one picture. It hides part of itself, so it explains better than it measures. The
+guide sends readers who need values to the lines of equal value in
+[#1816](https://github.com/axiotypic/axiotypic-dotnet/issues/1816).
+
+Fit a line to the points (−1, −1), (0, 1) and (1, 0). These examples draw the root mean squared error for each slope and
+intercept, with lines of equal error on the floor.
+
+```csharp
+static double Error(double slope, double intercept) =>
+    Math.Sqrt(0.5 + 2 * Math.Pow(slope - 0.5, 2) / 3 + intercept * intercept);
+
+var surface = Plots.Surface(Error, new Range<double>(-2, 3), new Range<double>(-1.5, 1.5), 51, 31)
+    .WithX(Axis.Linear().WithTitle("Slope"))
+    .WithY(Axis.Linear().WithTitle("Intercept"))
+    .WithZ(Axis.Linear(new Range<double>(0, 3)).WithTitle("Error"))
+    .WithFloorLines([1, 1.5, 2, 2.5])
+    .WithView(turn: 30, elevation: 30);
+
+var bowl = Figure.Single(surface).WithTitle("Error by slope and intercept");
+var errors = bowl.Prepare().GetTable("surface");
+```
+
+```fsharp
+let error slope intercept =
+    sqrt (0.5 + 2. * (slope - 0.5) ** 2. / 3. + intercept * intercept)
+
+let bowl =
+    Plots.surfaceFunction (Range<float>(-2., 3.)) (Range<float>(-1.5, 1.5)) 51 31 error
+    |> SurfacePanel.withX (Axis.linear |> Axis.withTitle "Slope")
+    |> SurfacePanel.withY (Axis.linear |> Axis.withTitle "Intercept")
+    |> SurfacePanel.withZ (Axis.linearBetween (Range<float>(0., 3.)) |> Axis.withTitle "Error")
+    |> SurfacePanel.withFloorLines [| 1.; 1.5; 2.; 2.5 |]
+    |> SurfacePanel.withView 30. 30.
+    |> Figure.ofSurface
+    |> Figure.withTitle "Error by slope and intercept"
+
+let errors = bowl.Prepare().GetTable("surface")
+```
+
+For values that already exist, call `Plots.Surface(x, y, values)` or `Plots.surface x y &values`. The tensor has a row
+for each y and a column for each x. #1816 settles the types of these arguments, the order of the samples and the rules
+for missing values. If it changes them, the surface takes the same change. A surface needs at least two positions along
+each axis, because a single row has no cells. Fewer throw an argument error.
+
+### Where a surface lives
+
+**A panel of its own.** `SurfacePanel` holds one surface and three axes. It has no `Add`, so a 2D layer cannot enter it
+and the compiler says so. With a third axis on `Panel`, every kind of mark would have to handle or refuse that axis. So
+would bar layouts, equal units, shared axes and `PanelLayout`. In other ways it works as a `Panel` does. It is an
+`IContentSource`, so a report shows its picture and tables. `ToString` gives its summary, and two surfaces with equal
+data and settings are equal.
+
+**A figure of its own.** `Figure.Single(surface)` is the only way to draw one. `Figure.Grid` keeps taking `Panel`
+values. Title, description, theme, tables, SVG and PNG work as for any figure. A later change can add a common base type
+and an overload of `Grid` that takes it. That change first has to settle what a shared axis or legend means beside a
+surface.
+
+**What the overloads break.** In C#, `Figure.Single(null!)` no longer compiles, because both overloads accept a bare
+null. Cast it to `Panel`. One test needs this change. Code that stores the method without a type also stops compiling,
+in both languages. Give the type, as in `Func<Panel, Figure> make = Figure.Single;` or
+`let make: Panel -> Figure = Figure.Single`. The [stub](plotting-contracts/README.md) is an extension, so the check of
+the examples does not show these errors. The later overload of `Grid` has a similar effect on a call with no cells, such
+as `Figure.Grid(1, 1)`. That call always throws today.
+
+**What the lists hold.** `Figure.Surface` returns the surface, or null for a figure with 2D panels. `Figure.Panels`,
+`Figure.PanelKeys` and `PlotLayout.Panels` are empty for a surface. A `PanelLayout` turns a page position back into an x
+and a y. A position on a surface has no single answer.
+
+**Members that read the lists.** These must not take an empty list to mean an empty figure. `PreparedFigure.IsEmpty` is
+true only if no cell has all four values. Two figures are equal only if their surfaces are equal too. `Rows` and
+`Columns` are 1. `WithSharedX`, `WithSharedY` and `WithSharedLegend` return the same figure, as they do for one panel.
+`ReplaceLayer` throws `ArgumentException`, because a surface has no layers. So does `GetTable` with a panel key.
+
+### The view
+
+`WithView` takes two angles in degrees. At a turn of 0, x runs to the right and y runs away from the reader. A positive
+turn moves the box clockwise, seen from above. Any finite turn is valid. The elevation is the height of the eye above
+the floor, from 0 up to but not including 90. Other values throw `ArgumentOutOfRangeException`.
+
+**The default is a turn of 30 and an elevation of 30.** The floor is square and the box is half as high as it is wide.
+Both floor axes then increase to the right. The choice comes from the surface above, drawn at this turn with automatic
+limits. Its lowest point stays in view at any elevation from 29° up. In a box 0.7 as high as it is wide, it takes 38°.
+An elevation of 20.5° hides the point in both boxes. A deeper bowl or another turn can still hide it, so the summary
+gives its position.
+
+### Axes, limits and tables
+
+* **Axes.** Use linear, logarithmic or square-root axes, in either direction. Report `AxisTypeMismatch` for the others.
+  The grid sets the x and y limits with no margin. The z axis includes every value and adds the usual 5%.
+* **Grid lines.** Always draw them at each tick, on the floor and the two far walls. `Axis.WithGridLines` has no effect
+  on a surface. An axis does not record whether the caller asked for no lines or never set them.
+* **Fixed limits.** Preparation first rejects a value that the axis cannot place, such as 0 on a log axis, with
+  `InvalidData`. This applies even outside fixed limits, as in 2D. Then cut the surface where it leaves the box, as a
+  line is cut in 2D. If fixed z limits leave out a value that the axis can place, the layout succeeds with one
+  `OutsideLimits` warning. It names the position farthest outside, taking the first in row order from a tie, and counts
+  the others. `OutsideLimits` is a new code.
+* **Floor lines.** `WithFloorLines()` chooses the levels and `WithFloorLines(levels)` takes them. Both draw the lines of
+  #1816 under the surface. They have no labels, because the surface could cover one. The table `floor` is the table of
+  #1816 for the same grid and levels. It has a row for each point, with its level, line number, x and y.
+* **Table.** `surface` has a row for each grid position, with columns `x`, `y` and `z`. All x positions for the first y
+  come first. `OmittedRows` lists the missing positions. The row of a diagnostic is a row of this table.
+* **Summary.** State the ranges, the size of the grid, the missing positions and both angles. Give the lowest and
+  highest values to four significant digits, including final zeros, with their positions. The example gives 0.7071 and
+  2.630. #1817 writes the second as 2.6300, with one digit more. List up to ten equal values, then count the rest.
+* **Color.** `WithColor` sets the fill. The lines on the surface take a darker shade of it. Throw `ArgumentException`
+  for a color that is not opaque, because hidden cells would show through it.
+
+The [rendering page](plotting-rendering.md#a-surface-in-a-box) gives the projection, the paint order and the label
+rules.
 
 ## Units and measurement scales
 
