@@ -6,8 +6,7 @@ namespace Axiotypic.DataFrames.Import;
 /// <summary>Limits for a single import. Row and column limits apply to the input, including rejected rows and unused fields.</summary>
 public sealed class FrameImportOptions
 {
-    /// <summary>Gets the caller's diagnostic label. Use a short name without secrets.
-    /// The default is "records", "reader", "csv" or "spss", depending on the source.</summary>
+    /// <summary>Gets the caller's diagnostic label. Use a short name without secrets. The default names the kind of source, such as "records" or "csv".</summary>
     public string? Source { get; init; }
 
     /// <summary>Gets the maximum number of input records. Exceeding it stops the read.</summary>

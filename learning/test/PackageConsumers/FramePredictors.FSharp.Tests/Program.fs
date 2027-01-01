@@ -295,6 +295,43 @@ let peopleVisits =
 let person = Col.Named<int>("person")
 let plans = [ classifierPlan (1. / log 3.); classifierPlan 2. ]
 
+// No argument has a type here, so F# must choose the plan for two labels. The person is not a predictor.
+let validateClassifier classifierPlan data target =
+    FrameValidation.CrossValidate(
+        ValidationScores ValidationScore.BrierScore,
+        classifierPlan,
+        data,
+        target,
+        Splits.GroupKFold(3, people)
+    )
+
+let heldOut = (validateClassifier plans[0] peopleVisits missed).Predictions
+
+// With options, F# 11 needs the type of the plan or the target.
+let validateWithoutPerson (classifierPlan: FrameLogisticPlan) data target =
+    FrameValidation.CrossValidate(
+        ValidationScores ValidationScore.BrierScore,
+        classifierPlan,
+        data,
+        target,
+        Splits.GroupKFold(3, people),
+        splitKey = person
+    )
+
+require
+    ((validateWithoutPerson plans[0] peopleVisits missed).Predictions = heldOut)
+    "A split key that is no predictor changed the predictions."
+
+// The name of the argument is enough for F# to choose the classifier for two labels.
+let chainClassifier (inputs: FeaturePlan) named = inputs.Then(classifier = named)
+
+require
+    ((chainClassifier plans[0].Features (Classifiers.Logistic 1.)).Classifier.Penalty = 1.)
+    "The plan has another classifier."
+
+near "held-out chance to miss, one hour" (1. - heldOut[0]) heldOut[1]
+near "held-out chance to miss, hours missing" 0.5 heldOut[2]
+
 // A false alarm costs 4 and a miss costs 1, so it is best to flag only the first visit of each person and miss the last
 // one. Both penalties cost the same, so the first one wins.
 let search =

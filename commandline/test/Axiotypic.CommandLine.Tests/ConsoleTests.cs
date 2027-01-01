@@ -39,6 +39,11 @@ public sealed class ConsoleTests
     public Task A_cancellation_before_the_run_gives_the_same_on_the_console_as_with_writers() =>
         AssertSameAsync(["wait"], Cancellation.BeforeTheRun, 75, "", "Canceled.");
 
+    // This command is synchronous and gets no token, so only the runner can stop it.
+    [Fact]
+    public Task A_synchronous_command_does_not_start_on_the_console_after_a_cancellation() =>
+        AssertSameAsync(["save"], Cancellation.BeforeTheRun, 75, "", "Canceled.");
+
     [Fact]
     public Task A_cancellation_of_a_command_gives_the_same_on_the_console_as_with_writers() =>
         AssertSameAsync(["wait"], Cancellation.DuringTheAction, 75, "The command started", "Canceled.");
@@ -116,7 +121,10 @@ public sealed class ConsoleTests
         var log = new Command("log") { new Option<bool>("--first") { Action = new WaitingOption(hasStarted) } };
         log.SetAction(parsed => parsed.InvocationConfiguration.Output.WriteLine("The command started"));
 
-        return new(new RootCommand("A tool for these tests.") { greet, wait, log })
+        var save = new Command("save");
+        save.SetAction(parsed => parsed.InvocationConfiguration.Output.WriteLine("The command started"));
+
+        return new(new RootCommand("A tool for these tests.") { greet, wait, log, save })
         {
             ParseErrorExitCode = 64,
             FailureExitCode = 70,

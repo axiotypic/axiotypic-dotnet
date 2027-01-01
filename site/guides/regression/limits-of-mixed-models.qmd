@@ -1,0 +1,261 @@
+---
+title: Estimation and limits of mixed models
+description: How the solver works, how it stores large models, and what stops it.
+---
+
+Most models need nothing from this page. Read it if a fit returns `NotConverged`, or if your numbers or your data are
+very large.
+
+{{< include _examples.qmd >}}
+
+## Very large offsets
+
+A Gaussian fit subtracts its offsets from the response. Next to an offset of 1e16, a `double` has no room for a response
+such as 4.5. So if an offset is more than about a million times the residual standard deviation, a mixed model does not
+subtract it on its own. It first fits the same model without groups. Then it subtracts the offsets and the means of that
+model together, and rounds only what is left. It fits the groups to that, and adds the means again at the end. It does
+the same if a smaller offset follows a predictor that is far from zero, because the coefficients are then very large
+too.
+
+The groups can explain most of the variation. The fit then needs a first search to find out that the offsets are too
+large, and a second search to give the result. `Iterations` counts both, and `maxIterations` limits both together.
+
+If you add a number to every offset of a model with an intercept, only the intercept changes. The other coefficients,
+`FittedValues`, `Residuals`, `Dispersion`, `LogLikelihood` and the group effects stay the same, apart from their last
+digits. The same is true if a predictor can cancel what you add.
+
+Some results still need smaller offsets:
+
+- **Predictions.** `Coefficients` has one `double` for each coefficient. If the terms of a row almost cancel, with its
+  offset or with each other, the rounding of the coefficients is left in the mean. In a model with offsets, a row gives
+  `InvalidOperationException` if this error could be more than 0.01 residual standard deviations and the mean would also
+  have fewer than about ten correct digits. For most models that starts at offsets of about 1e14 residual standard
+  deviations. `PredictMean` and `PredictPopulationMean` do this, and a loaded fit and a predictor refuse the same rows.
+- **Tests.** The [small-sample tests](test-a-mixed-model.qmd) throw earlier if there are many rows. With 100 rows, they
+  start at offsets of about 1e13 residual standard deviations.
+- **Models without an intercept.** If the offsets are more than about 1e26 residual standard deviations, the rounding of
+  the means of the first model can be too large. The fit then returns `NotConverged`. This starts at smaller offsets if
+  two predictors nearly repeat each other, or if one is far from zero.
+- **Responses that the model fits exactly.** The residuals are then only rounding, so any offset is large next to them.
+  If the offsets are no more than about a million times the smallest difference between two responses, the fit takes
+  their rounding for noise. With larger offsets, the result is the one without offsets, which is often `NotConverged`.
+
+To get these results, subtract a common number from every offset and fit the model again. With an intercept, that
+changes only the intercept. Without one, subtract a multiple of a predictor.
+
+Smaller offsets do not help if the groups differ by very much. The responses then have few digits left for the
+residuals, and the fit can return `NotConverged`. With one grouping, this starts when the groups differ by about 1e13
+residual standard deviations, or by about 1e10 if each group also has its own slope. With two groupings, it starts at
+about 1e6, and `LogLikelihood` can have an error of a few tenths. This happens without offsets too.
+
+## Estimation
+
+The Gaussian solver uses [profiled penalized least squares](https://doi.org/10.18637/jss.v067.i01). It writes the group
+deviations as a repeated lower triangular factor times spherical coordinates. It profiles out those coordinates, the
+population coefficients and the residual variance. For counts a damped Newton iteration finds the conditional mode at
+each outer trial. The Laplace criterion includes the log determinant of the conditional curvature. Its analytic gradient
+accounts for changes in the mode. This approximation can be inaccurate with few observations per group, especially for
+binary data. [Adaptive quadrature](mixed-models-of-counts.qmd#counts-with-few-observations-per-group) adds the
+correction of [Pinheiro and Bates (1995)](https://doi.org/10.1080/10618600.1995.10474663) to it, with nodes that follow
+the mode and the curvature of each group. Its gradient includes the movement of the nodes.
+
+The solver factors the population design as `X = QR`, works with the [orthonormal
+columns](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/PopulationColumns.cs)
+of `Q` and transforms the estimates and their covariance back. This preserves precision when predictors lie far from
+zero, such as a calendar year and its square, or are strongly correlated.
+
+Both paths use L-BFGS-B to search over a triangular factor `L` of each group covariance `S = LL'`, with nonnegative
+diagonals. The solver also factors the local design of an unstructured block as `Z = QR` and searches for the covariance
+`RSR'` of the effects of `Q`. This is the same model, so you need not center a predictor to fit an intercept and a slope
+that vary together. The estimates and the group modes use the original columns.
+
+For each local column, the optimizer multiplies the corresponding row of the covariance factor by the column's largest
+absolute value. For count models it also searches over the coefficients of the population `Q`, each multiplied by the
+largest absolute value in its column. This keeps a change of measurement units from shrinking the gradient enough to
+trigger early convergence.
+
+## Restarts of the search
+
+The likelihood depends on relative changes of a very large factor, so its gradient can meet an absolute tolerance too
+early. When a search converges, the solver multiplies each derivative by the scaled diagonal of its row. If a product
+exceeds 0.1, it measures the factor in units of its own size and searches again. This limits the error in a standard
+error to about 5% for two groups and less for more. `ProjectedGradientNorm` and `tolerance` use these scaled
+coordinates. Estimates, covariance matrices and group modes use the original units.
+
+A search also stops when a factor is within the tolerance of zero, whatever its derivative. The solver applies the same
+check there and searches again in smaller units if the product exceeds 0.1. Those units work only for tolerances up to
+0.2, so `Fit` treats a larger `tolerance` as 0.2.
+
+A search can also stop at a singular covariance that is not a maximum. A zero column of `L` has a zero derivative, even
+if a larger variance in some direction would improve the fit. So when a scaled diagonal is below `1e-4`, the solver
+takes the derivative `G` of the negative log likelihood with respect to `S`. At a maximum of the likelihood, this matrix
+has no negative eigenvalue. If it has one, the solver adds variance in the direction of its eigenvector. If the
+likelihood improves, it searches again from there.
+
+A search can stop too early for a second reason, often where a correlation is 1 or -1. The derivative with respect to
+all entries of `L` is `2GL`, which is zero at a maximum. The search sees only its lower triangle, because `L` has no
+entries above the diagonal. If the first column of `L` is zero, for example, the likelihood may still improve if the
+other columns rotate into the first row. The result would then depend on the order of the varying columns. So the solver
+also calculates the rest of `2GL`. If an entry exceeds 100 times the tolerance in the scaled coordinates, it moves `L`
+against `2GL` and makes the result triangular again. If the likelihood improves by more than about `1e-10`, it searches
+again from there. The factor of 100 leaves ordinary fits alone. Only a singular or nearly singular `S` can hide a
+derivative that large.
+
+Each of these restarts counts as an iteration. They find a better value near the point where a search stopped. If the
+likelihood has more than one maximum, the result can still depend on the order of the columns.
+
+## More than one maximum
+
+The likelihood of a Gaussian model can have several maxima. This is most likely with few groups, or if a predictor
+differs more between the groups than within them. At a lower maximum, the residuals can hold most of the variation
+between the groups, and `Dispersion` is then far too large. So after the first search, the solver compares the residual
+variance with the variance within the groups. That takes one more evaluation of the likelihood. The solver searches
+again if the residual variance is the larger one. It also does this if fewer than 10 rows are left after subtracting
+the numbers of coefficients and group deviations, because the variance within the groups is then too uncertain.
+
+To search again, it evaluates the likelihood and its slope for group deviations of 12 sizes, from 0.03 to 10,000
+residual standard deviations. It starts a search from each size that is better than the sizes next to it. If the slopes
+show a maximum between two other sizes, it starts one from the better of them. With several varying terms, it also does
+this for each term while the others stay small. Each column of `Covariance.Diagonal` is a term of its own.
+
+The first step of a search can be long. It can cross a low point to a maximum that is only a little higher than the
+start, and miss a better one nearby. So if a search ends beyond the sizes next to its start, the solver starts there
+again and stays between those sizes until it finds a maximum. It then continues without these limits.
+
+At these sizes, the columns of a term have no correlations. A maximum with a strong correlation may not show there. So
+for each `Covariance.Unstructured` term with two or more columns, the solver also searches from points with correlations
+close to 1 or -1. The group deviations there are 10 or 100 residual standard deviations, and the other terms stay small.
+A term with two or three columns has a point for each size and each combination of signs. This adds four searches for an
+intercept and a slope, and eight for an intercept and two slopes. More columns have too many combinations. The solver
+then uses only the one with equal signs, and those where one column after the first has the opposite sign. This adds two
+searches for each column, and the result can depend on the order of the rows.
+
+The searches from correlated points take long with many rows. There, the residual variance is often slightly larger than
+the variance within the groups by chance. So the solver skips these searches if it is not more than 5% larger. It never
+skips them if fewer than 10 rows are left as above, or with `UseSeveralStarts`. In 20,920 simulated fits, many of them
+difficult, 94 results were too low with this rule and 87 without it.
+
+A new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits each attempt,
+and `Iterations` counts the steps of the attempt that gave the result. With
+[`UseSeveralStarts`](mixed-models-of-counts.qmd#search-from-several-starting-points), the solver always does this for a
+Gaussian model.
+
+This does not find the highest maximum in every case. We fitted 132,000 random models with one varying intercept, many
+of them chosen to be difficult, and compared them with a fine grid of group variances. One log likelihood was 0.04 too
+low, and no other was more than 0.01 too low. We also fitted 22,600 small random models with several group variances,
+again with many difficult ones. We compared each with more than 100 other searches, 40 of them from random points. 35
+results were too low, by up to 5.4. An intercept and a slope vary in all 35. With `UseSeveralStarts`, 19 were too low,
+by up to 4.0.
+
+The likelihood of counts can also have several maxima, but these models have no residual variance that suggests a higher
+one. Their coefficients are part of the search, so the likelihood at a starting point says little about where a search
+from there ends. The solver therefore searches once, unless you set `UseSeveralStarts`. It then adds one start with
+standard deviations of 0.03 for all columns. It also adds two for each varying column, with 10 and 30 for that column and
+0.03 for the others. All searches start from the coefficients of the fit without groups.
+
+A likelihood can also have no maximum. If the coefficients and the group deviations can match every response, it can
+grow without limit as the residual variance goes to zero. Maximum likelihood is more prone to this than REML. The
+searches usually find it, and the fit then returns `NotConverged`.
+
+## Derivatives and rounding
+
+For the [standard errors of counts](mixed-models-of-counts.qmd#standard-errors-for-counts), the solver takes central
+differences of the exact gradient at the estimates, as in section 3.3 of [Stringer
+(2024)](https://doi.org/10.48550/arXiv.2310.01589). It first turns the local columns to the principal axes of each `S`,
+and holds each axis without variance at zero. The result then does not depend on the order or the origin of the local
+columns. A step is `1e-4` of a standard error for a coefficient, and `1e-4` of the size of an axis for a factor. The
+solver compares the two estimates of each second derivative, one from each of its parameters. It rejects the matrix if
+their disagreement could matter, or if the other parameters leave less than `1e-6` of the information about one of them.
+
+Rounding error in the likelihood can hide its last improvements and stop the line search. The solver then continues from
+the same point and [takes the change in value from the
+gradient](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Optimization.md#l-bfgs), which is more
+accurate.
+
+## Sparse factorization
+
+`GeneralizedLinearMixedModel.Fit` selects a sparse Cholesky factor when there are more observed group coordinates than
+population coefficients, and the dense factor otherwise. A group with an intercept and a slope contributes two
+coordinates. Override this choice to compare fits or account for the structure of a crossed design. With more than
+46,340 coordinates the dense matrix does not fit in an array, and the fit returns `NotConverged` with zero iterations.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/SparseAndDense/SparseAndDense.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/SparseAndDense/SparseAndDense.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/SparseAndDense/SparseAndDense.txt >}}
+```
+
+`Factorization` reports the resolved choice. Both strategies support every method and preserve the fitted group order.
+Bootstrap refits use each original fit's strategy.
+
+Both strategies factor the system of the group coordinates alone and then project the population columns off the group
+effects. The sparse path orders group coordinates by minimum degree, breaking ties by fitted coordinate. It reuses the
+symbolic pattern throughout optimization. The [selected
+inverse](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/SparseMixedSystem.cs)
+supplies the entries needed for each active row's gradient and leverage. Storage follows the nonzeros in the factor,
+including fill introduced by elimination. A single random intercept with a fixed population width uses linear storage in
+the number of groups. Densely crossed designs can still require quadratic storage. The optional Kenward-Roger adjustment
+separately forms dense group projections.
+
+## Numerical limits
+
+Extremely large or small values can still overflow or underflow when forming cross products or expressing variances in
+the original units. If a group mode or covariance overflows, the fit returns `NotConverged`.
+
+It does the same when rounding error in nearly collinear predictors could dominate a standard error. With n
+observations, predictors that differ by less than about `n * 2e-16` of their size are rank deficient. You need not
+center a year before adding its square. Center a timestamp first if the values cover less than about a day, because its
+square has more digits than a `double` can hold. In tests with Unix times that covered 11 minutes, the F statistic of a
+linear model was wrong by up to 19%, and a mixed model could fail to converge. Higher powers can also lose their
+information to rounding when you compute them, so center the predictor first.
+
+Large group effects alone do not prevent a fit. In tests, models with one varying intercept converged with residuals
+1e-8 times as large as the group effects.
+
+For crossed groups, rounding error grows with the number of observations per group and the square of the ratio between
+the standard deviations of the group effects and the residuals. In tests, fits with 60 crossed with 16 groups converged
+at a ratio of 100,000. More than half returned `NotConverged` at a ratio of a million.
+
+The same ratio limits `ModeErrors` for a group whose rows cannot separate its deviations, such as an intercept and a
+slope from one row. In a test with nine groups, the relative error from rounding was at most 1e-7 at a ratio of 40,000
+and 0.002 at a ratio of 4 million. At 40 million the fit returned `NotConverged`.
+
+## Check a fit
+
+- Missing rows, rank failures, separation and non-convergence give [a reason instead of a fit](handle-a-failed-fit.qmd).
+  The solver requires at least two observed groups per block.
+- Check `Iterations` and `ProjectedGradientNorm` against the chosen work limit and tolerance. Convergence is a local
+  criterion. It cannot establish that all variance components are identifiable, or that the likelihood has no higher
+  maximum elsewhere.
+- `IsSingular` flags a factor diagonal whose product with the largest absolute value in its local column is below
+  `1e-4`, relative to residual scale for Gaussian models. For an unstructured block these are the columns of `Q`, so the
+  flag does not depend on the origin of a predictor. Zero variance is a valid boundary estimate.
+- `IsSeparated` flags a binomial fit whose [groups separate the
+  answers](mixed-models-of-counts.qmd#groups-that-separate-the-answers). The data may then set no upper limit on a
+  variance.
+- `IsVariationOverestimated` flags a [Laplace
+  fit](mixed-models-of-counts.qmd#standard-deviations-that-laplace-overestimates) whose variance is too large. It covers
+  models with one deviation for each row.
+- The
+  [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedModelTests.cs)
+  include closed-form balanced designs and independent [R
+  fixtures](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/mixed_models.R)
+  from [lmer](https://lme4.github.io/lme4/reference/lmer.html) and
+  [glmer](https://lme4.github.io/lme4/reference/glmer.html) with one quadrature point. Running the .NET tests requires
+  no R installation.

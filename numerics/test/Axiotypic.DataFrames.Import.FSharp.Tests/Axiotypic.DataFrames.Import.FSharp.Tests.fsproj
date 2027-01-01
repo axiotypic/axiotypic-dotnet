@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="ImportTests.fs" />
+    <Compile Include="FixedWidthTests.fs" />
     <Compile Include="SqliteTests.fs" />
     <PackageReference Include="FSharp.Core" />
     <PackageReference Include="Microsoft.Data.Sqlite" />

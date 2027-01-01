@@ -129,7 +129,8 @@ to `SparsePipeline.Start` unambiguous when the caller passes a parameter without
   has no options, because in the
   [trial](https://github.com/axiotypic/axiotypic-dotnet/issues/1499#issuecomment-8231513176) neither the weights nor the
   length of 1 did as well alone. `FittedWordWeighter` refuses a value that is not a count, because 1 + ln k is negative
-  for a small k. A pipeline has word weights or column scales and not both. A saved file has no form for weights yet.
+  for a small k. A pipeline has word weights or column scales and not both. A saved file
+  [holds the weight of each word](saved-files.md#word-weights).
 
 Dense plans declare support for row weights through `IWeightedRegressor<TModel>` or
 `IWeightedBinaryClassifier<TModel>`. Sparse plans use `IWeightedSparseRegressor<TModel>` or
@@ -302,6 +303,13 @@ public interface IMulticlassClassificationModel
   kinds of features. With options, such a function must name the type of its features in F# 11.
 * **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
   classifier. The training rows of each fold decide the means and scales.
+* **Named columns.** `Features.Combine(...).Then(classifier)` gives a `FrameMultinomialLogisticPlan`. Its target is a
+  text column and its probabilities are a matrix, so it has methods of its own on `FrameValidation`. The fitted type does
+  not implement `IFramePredictor`, whose predictions are one number per row. `CrossValidateRepeated` does not take this
+  kind of plan. `CrossValidate` for two labels has an overload without options. With it, an F# function that gives no
+  type for its plan, data or target still infers the ones for two labels. If the call also passes options, a split key or
+  a cancellation token, F# 11 needs the type of the plan or the target. The type of the data does not help, because both
+  methods take the same one.
 * **Saved files.** A model alone and a pipeline have [a format of their
   own](saved-files.md#the-fields-of-a-classifier-for-several-classes). It holds the classes in order and names the rule
   for ties. The format for two labels did not change.
@@ -1241,7 +1249,7 @@ Each addition needs something that ridge does not.
 
 | Addition | Implementation choice | Test that matters |
 | --- | --- | --- |
-| Binary logistic regression | Reuse the [statistical fitter](../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression) for unpenalized inference. For penalized prediction, `Classifiers.Logistic` minimizes [log loss plus a penalty](#numerical-choices-that-change-the-answer) with L-BFGS. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
+| Binary logistic regression | Reuse the [statistical fitter](../site/guides/regression/fit-logistic-regression.qmd) for unpenalized inference. For penalized prediction, `Classifiers.Logistic` minimizes [log loss plus a penalty](#numerical-choices-that-change-the-answer) with L-BFGS. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
 | Multiclass classification | Build on the [declared class axis](#classifiers-for-several-classes). `Classifiers.MultinomialLogistic` minimizes the [softmax loss plus a penalty](#numerical-choices-that-change-the-answer). Add one-vs-rest composition for compatible estimators. | Reordering the classes moves only the columns. A training fold that lacks a class fails before the first fit. Reference fits, extreme scores and rare classes. |
 | Neighbors and k-means | Block `Distances.Cross`. Retain a bounded top-k set per query or just the closest center. Snapshot neighbor training rows. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of inertia and assignments up to label permutation |
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |

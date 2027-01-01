@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.CommandLine;
+using System.CommandLine.Completions;
 using System.CommandLine.Invocation;
 using System.Diagnostics.CodeAnalysis;
 
@@ -19,6 +20,7 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
 
     /// <summary>Puts this type around each asynchronous action of a command and of everything below it.</summary>
     /// <remarks>
+    /// A synchronous action needs a type of its own only if it runs before the command or completes a command line.
     /// It stays there, because runs can overlap. What it notes goes to the run, so it has no state of its own.
     /// </remarks>
     public static void Observe(Command root)
@@ -42,13 +44,30 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
             {
                 option.Action = new ObservedAction(optionsOwn);
             }
+            else if (option.Action is SynchronousCommandLineAction { Terminating: false } first and not PrecedingAction)
+            {
+                option.Action = new PrecedingAction(first);
+            }
         }
 
-        foreach (var directive in (command as RootCommand)?.Directives ?? [])
+        if (command is not RootCommand root)
+        {
+            return;
+        }
+
+        foreach (var directive in root.Directives)
         {
             if (IsNew(directive.Action, out var directivesOwn))
             {
                 directive.Action = new ObservedAction(directivesOwn);
+            }
+            else if (directive.Action is SynchronousCommandLineAction { Terminating: false } first and not PrecedingAction)
+            {
+                directive.Action = new PrecedingAction(first);
+            }
+            else if (directive is SuggestDirective suggest && suggest.Action is SynchronousCommandLineAction complete && CompletingAction.CanReplace(complete))
+            {
+                suggest.Action = new CompletingAction(suggest, complete);
             }
         }
     }
@@ -58,6 +77,11 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
         if (parseResult.InvocationConfiguration is not RunConfiguration run)
         {
             return action.InvokeAsync(parseResult, cancellationToken);
+        }
+
+        if (!Terminating && run.SkipsPrecedingActions)
+        {
+            return Task.FromResult(0);
         }
 
         run.Token = cancellationToken;
@@ -135,19 +159,18 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
             return true;
         }
 
-        // Decide which ends first even while writing the notice. Neither the delay nor the write extends the limit.
+        // Decide which ends first even while writing the notice. Neither the delay nor the write extends the limit. A write can
+        // block, so do not wait for one here.
         var timeout = run.CancellationTimeout;
         var end = WaitForEndAsync(action, run);
-        run.StopProgress(finished: true);
+        run.RequestStop();
         var delay = TimeSpan.FromSeconds(1);
         if (timeout == Timeout.InfiniteTimeSpan || timeout > delay)
         {
             await ((Task)end).WaitAsync(delay, run.Clock, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             if (!end.IsCompleted && !action.IsCompleted)
             {
-                // A caller's writer can reject a write. The notice must never prevent the signal to IsOver.
-                await CommandLineRunner.WriteErrorAsync(run.Error, Canceling(timeout))
-                    .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                run.RequestNotice(Canceling(timeout), () => end.IsCompleted || action.IsCompleted);
             }
         }
 

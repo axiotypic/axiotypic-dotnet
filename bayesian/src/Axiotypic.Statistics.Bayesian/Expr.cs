@@ -27,6 +27,7 @@ internal enum Operation
     ValueRange,
     ZeroSum,
     Categorical,
+    LogProbability,
 }
 
 /// <summary>A calculation that produces one number or a vector when the model supplies parameter values.</summary>
@@ -77,6 +78,7 @@ public sealed class Expr
         Categorical = value.Categorical;
         Weights = value.Weights;
         Function = value.Function;
+        Check = value.Check;
         Length = value.Length;
         Left = value.Left;
         Right = value.Right;
@@ -170,7 +172,7 @@ public sealed class Expr
         Operation.Min or Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp or Operation.CumulativeSum or
         Operation.BetaShapeFromLogit or Operation.Phi or Operation.LogPhi or Operation.InverseCloglog or
         Operation.LogInverseCloglog or Operation.CloglogSurvival or Operation.LogCloglogSurvival or
-        Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival
+        Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival or Operation.LogProbability
         ? (_left, _right) : default;
 
     /// <summary>Returns this value with element names, and leaves this expression as it is.</summary>
@@ -189,6 +191,7 @@ public sealed class Expr
     internal MultivariateNormalNode? Multivariate { get; init; }
     internal SpectralWeightsNode? Weights { get; init; }
     internal CustomFunctionNode? Function { get; init; }
+    internal LogProbabilityCheck? Check { get; init; }
 
     /// <summary>Gets whether these are group effects that add up to zero. Every one depends on all the sampled values, so a
     /// copy for some rows keeps them all.</summary>

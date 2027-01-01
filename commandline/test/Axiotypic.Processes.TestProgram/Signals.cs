@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 /// <summary>Holds back signals on Linux.</summary>
@@ -31,6 +32,24 @@ internal static partial class Signals
         {
             SetMask(Set, before, all);
         }
+    }
+
+    /// <summary>
+    /// Waits for a value without a moment of sleep, as a thread that starts a process does not sleep either. So this is compiled
+    /// once and for all before it runs, because .NET can sleep when it compiles a loop again.
+    /// </summary>
+    /// <param name="value">What to wait for.</param>
+    /// <param name="hasBegun">Is set at the start.</param>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static bool SpinUntil(ref bool value, ref bool hasBegun)
+    {
+        Volatile.Write(ref hasBegun, true);
+        while (!Volatile.Read(ref value))
+        {
+            Thread.SpinWait(1);
+        }
+
+        return true;
     }
 
     private static void SetMask(int how, byte[] signals, byte[] before)

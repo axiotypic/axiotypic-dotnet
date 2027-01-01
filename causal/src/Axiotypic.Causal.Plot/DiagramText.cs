@@ -12,7 +12,10 @@ internal static class DiagramText
 {
     internal static string Decision(AdjustmentCheck check)
     {
-        var text = new StringBuilder(check.Rule).Append(check.Report.Passed ? " passed\n" : " failed\n");
+        // A report passes without a formula only if there was no optimal set to check.
+        var text = check.Report.Passed && !check.HasFormula
+            ? new StringBuilder("Optimal adjustment set unavailable\n")
+            : new StringBuilder(check.Rule).Append(check.Report.Passed ? " passed\n" : " failed\n");
         foreach (var finding in check.Report.Diagnostics)
         {
             text.Append(finding.IsAdvisory ? "Advisory " : "Failure ").Append(finding.Code);
@@ -95,14 +98,19 @@ internal static class DiagramText
         var path = view.Path;
         if (path.Count > 0)
         {
+            text.Append(view.PathCode is null ? "Highlighted trail" : "Highlighted path");
+            if (view.PathUsesHiddenArrow())
+            {
+                // The finding is about the original graph. It need not hold once the arrow is gone.
+                text.Append(" of the original graph, using hidden arrows");
+            }
+
             if (view.PathCode is { } code)
             {
-                text.Append("Highlighted path (").Append(code).Append(")\n");
+                text.Append(" (").Append(code).Append(')');
             }
-            else
-            {
-                text.Append("Highlighted trail\n");
-            }
+
+            text.Append('\n');
 
             text.Append(ids[path[0]]);
             for (int i = 1; i < path.Count; i++)

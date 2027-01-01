@@ -3,6 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace Axiotypic.Cosmos.SessionTokens;
 
@@ -27,8 +28,14 @@ public static class CosmosSessionTokens
     /// LSN of each region that is in both.
     /// </para>
     /// <para>
-    /// It fails if either token is malformed or in a format that it does not know, or if the two entries for a
+    /// It fails if either token is malformed or in a format that it does not know, or if two entries for a
     /// range cannot be compared: they have different formats, or the same version with different regions.
+    /// </para>
+    /// <para>
+    /// A token can have several entries for one range, such as <c>0:1#10,00:1#12</c>. All entries for a range, from
+    /// both tokens, follow these rules together. The newest version decides the regions, and each region keeps its
+    /// greatest LSN from any entry. If any two of the entries cannot be compared, the method fails, even if a third
+    /// has a newer version. The order of the entries and of the two tokens does not matter.
     /// </para>
     /// <para>
     /// A token does not say which container it came from, so this method cannot check that both came from the
@@ -42,9 +49,9 @@ public static class CosmosSessionTokens
     /// <returns><see langword="true"/> if the tokens were merged.</returns>
     public static bool TryMerge(string? first, string? second, [NotNullWhen(true)] out string? merged)
     {
-        var ranges = new SortedDictionary<uint, RangeProgress>();
+        var entries = new List<(uint Range, RangeProgress Progress)>();
 
-        if (!TryAdd(first, ranges) || !TryAdd(second, ranges))
+        if (!TryAdd(first, entries) || !TryAdd(second, entries) || !TryMergeRanges(entries))
         {
             merged = null;
             return false;
@@ -52,12 +59,12 @@ public static class CosmosSessionTokens
 
         merged = string.Join(
             ',',
-            ranges.Select(range => string.Create(CultureInfo.InvariantCulture, $"{range.Key}:{range.Value}")));
+            entries.Select(entry => string.Create(CultureInfo.InvariantCulture, $"{entry.Range}:{entry.Progress}")));
 
         return true;
     }
 
-    private static bool TryAdd(string? token, SortedDictionary<uint, RangeProgress> ranges)
+    private static bool TryAdd(string? token, List<(uint Range, RangeProgress Progress)> entries)
     {
         if (string.IsNullOrEmpty(token))
         {
@@ -70,20 +77,51 @@ public static class CosmosSessionTokens
             var separator = entry.IndexOf(':');
 
             if (separator < 0
-                || !RangeProgress.TryParseId(entry[..separator], out var id)
+                || !RangeProgress.TryParseId(entry[..separator], out var range)
                 || !RangeProgress.TryParse(entry[(separator + 1)..], out var progress))
             {
                 return false;
             }
 
-            if (ranges.TryGetValue(id, out var existing) && !existing.TryMerge(progress, out progress))
+            entries.Add((range, progress));
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Leaves one entry for each range, in numerical order. Returns false if two entries cannot be compared.
+    /// </summary>
+    private static bool TryMergeRanges(List<(uint Range, RangeProgress Progress)> entries)
+    {
+        // Puts the entries of a range together, newest version first. Entries of the same version are then neighbors, so
+        // a newer version cannot hide that two of them have different regions.
+        entries.Sort(static (left, right) => left.Range != right.Range
+            ? left.Range.CompareTo(right.Range)
+            : right.Progress.CompareVersion(left.Progress));
+
+        var count = 0;
+        RangeProgress? previous = null;
+
+        foreach (var (range, progress) in CollectionsMarshal.AsSpan(entries))
+        {
+            if (previous is null || entries[count - 1].Range != range)
+            {
+                entries[count++] = (range, progress);
+            }
+            else if (!progress.IsComparableTo(previous))
             {
                 return false;
             }
+            else
+            {
+                entries[count - 1].Progress.Add(progress);
+            }
 
-            ranges[id] = progress;
+            previous = progress;
         }
 
+        entries.RemoveRange(count, entries.Count - count);
         return true;
     }
 }

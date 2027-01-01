@@ -198,3 +198,22 @@ let ``a null array is refused under the name of the argument`` () =
     refuses "inputs" (fun () -> gaussianProcess "f" absent one one)
     refuses "observed" (fun () -> observeGaussianProcess "y" [| 0. |] absent one one one)
     refuses "inputs" (fun () -> approximateGaussianProcess "f" absent absent one one)
+
+[<Fact>]
+let ``an invalid chain, weight or limit names the argument at fault`` () =
+    let none = Array.empty<float array>
+    let chains = [| [| 1.; 2.; 3.; 4. |] |]
+
+    let outOfRange name (action: unit -> unit) = Assert.Throws<ArgumentOutOfRangeException>(name, action) |> ignore
+
+    outOfRange "chains" (fun () -> ChainDiagnostics.SplitRHat none |> ignore)
+    outOfRange "chains" (fun () -> ChainDiagnostics.EffectiveSampleSize none |> ignore)
+    outOfRange "chains" (fun () -> ChainDiagnostics.EffectiveSampleSize(none, chains) |> ignore)
+    outOfRange "weights" (fun () -> ChainDiagnostics.EffectiveSampleSize(chains, none) |> ignore)
+    outOfRange "chains" (fun () -> ChainDiagnostics.EvaluateRanks none |> ignore)
+    outOfRange "chains" (fun () -> ChainDiagnostics.RankNormalizedRHat none |> ignore)
+    outOfRange "chains" (fun () -> ChainDiagnostics.BulkEffectiveSampleSize none |> ignore)
+    outOfRange "chains" (fun () -> ChainDiagnostics.TailEffectiveSampleSize none |> ignore)
+    outOfRange "lower" (fun () -> ValueRange.Above Double.NegativeInfinity |> ignore)
+    outOfRange "upper" (fun () -> ValueRange.Below Double.PositiveInfinity |> ignore)
+    outOfRange "upper" (fun () -> ValueRange(Double.NegativeInfinity, Double.PositiveInfinity) |> ignore)

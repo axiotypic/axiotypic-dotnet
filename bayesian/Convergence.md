@@ -14,9 +14,9 @@ let check = posterior.CheckSampling()
 printfn "%O" check
 ```
 
-The first line says whether the check passed. A warning follows for each problem and for each check that could not run,
-so a missing record does not look like a clean run. With more than 20 problems, the text shows the first 20 and counts
-the others. `Findings` and `Unavailable` hold them all. To show them all,
+The first line says whether the check passed. A warning follows for each problem and for each check that could not run
+or was incomplete, so a missing record does not look like a clean run. With more than 20 problems, the text shows the
+first 20 and counts the others. `Findings` and `Unavailable` hold them all. To show them all,
 [write the result](Posterior-draws.md#write-results-with-other-options) with `MaxRows` set to `null`.
 
 `Passed` is true only when every check ran and found no problem. **A pass does not prove that the sampler reached
@@ -26,8 +26,8 @@ A pass also says nothing about what the check did not compare:
 
 - **Other chains, if you ran only one.** R-hat then compares the two halves of that chain. This can show drift, but not
   whether a chain from another start would agree.
-- **Variables that you dropped.** After `Keep`, and in a file saved after it, the check reads R-hat and ESS only for the
-  variables that remain. Check the whole fit before you call `Keep`.
+- **A `Deterministic` output that you dropped.** After `Keep`, the check cannot read R-hat and ESS for it, and does not
+  say so. A parameter that you dropped does prevent a pass.
 - **The log density.** The check reads the energy of each chain, but not the R-hat or ESS of the log density. You can
   [calculate them](#check-the-log-density).
 
@@ -53,6 +53,12 @@ Each check that lacks data appears in `Unavailable` with its `Reason`. For examp
 but omits energies and the reason each trajectory stopped. Reloading those draws cannot restore the missing checks.
 Check the original fit before an importance update. Weights change the target, and selection by importance loses the
 time order of the draws. Both make the checks unavailable.
+
+**Check the fit before you call `Keep`.** If you drop a parameter, R-hat and ESS cannot cover it. If that parameter did
+not converge, the draws of the others can be wrong too. `Unavailable` then lists the three measures as incomplete and
+names the parameter, so `Passed` is false. `Findings` still has the problems of the variables that remain. This also
+holds for draws that you save after `Keep` and load again. You can drop a `Deterministic` output, because the parameters
+determine it.
 
 ## Choose what to change after a warning
 
@@ -179,7 +185,7 @@ let precise = first.Variable.Summary(first.Element).MeetsMeanTolerance 0.03
 ```
 
 `trace[0, 0]` is the first **retained** value. For a native fit, each row uses the corresponding
-`fit.Statistics(chain)[draw]`, including energy, depth and termination. Keep [starts and warm-up](Sampling.md#record-starts-and-tuning)
+`fit.Statistics(chain)[draw]`, including energy, depth and termination. Keep [starts](Sampling.md#record-starts-and-tuning)
 separate. A NetMC import has a divergence flag but lacks energy and termination. Those fields are null.
 The missing checks appear in `trace.Check.Unavailable` and prevent a pass.
 
@@ -362,8 +368,8 @@ If a value is low:
   way.
 - **Look for very long tails.** If a prior allows values that make no sense, choose one with shorter tails, such as a
   normal or half-normal prior.
-- **Use more warm-up** if the step size or the mass had too little time to adapt. More draws make every estimate more
-  precise, but they do not remove the cause.
+- **Use more warm-up** if the [step size or the scales][learned] had too little time to adapt. More draws make every
+  estimate more precise, but they do not remove the cause.
 
 After an update or a resampling step, `Sampler.Ebfmi(chain)` still describes the original run. The new rows have no
 energies. `Sampler` is null for draws that began with the prior. A [saved file](Saved-draws.md) keeps the energies.
@@ -372,6 +378,7 @@ energies. `Sampler` is null for draws that began with the prior. A [saved file](
 [trial]: ../docs/bayesian-diagnosis/README.md
 [repairs]: ../docs/bayesian-diagnosis/README.md#which-change-repairs-a-hierarchy
 [compare-chains]: Sampling.md#find-out-why-chains-disagree
+[learned]: Sampling.md#see-what-warm-up-learned
 [rhat-study]: ../docs/bayesian-rhat/README.md
 [stan-global]: https://mc-stan.org/docs/2_40/reference-manual/analysis.html#convergence-is-global
 [rhat-decision]: https://github.com/axiotypic/axiotypic-dotnet/issues/949

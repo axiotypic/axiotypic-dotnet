@@ -17,4 +17,8 @@ internal static class ShownRows
         int[] rows = [.. Enumerable.Range(0, first), .. Enumerable.Range(count - last, last)];
         return (rows, shown < count ? new OmittedRows(first, count - shown) : null);
     }
+
+    /// <summary>Says how many small p-values chance alone gives in a search of this many.</summary>
+    public static RichText DescribeChance(ContentOptions options, int tested, string plural) => options.Text(
+        $"{tested} {plural} have a p-value. If the model is right for all of them, about {0.05 * tested:0.#} fall below 0.05 by chance.");
 }
