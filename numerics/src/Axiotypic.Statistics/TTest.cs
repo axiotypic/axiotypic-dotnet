@@ -22,7 +22,9 @@ namespace Axiotypic.Statistics;
 /// standard errors. Its sign tells you which side of the target the estimate falls on.
 /// </para>
 /// <para>The arithmetic is in <see cref="double"/>. Large integers and decimals are subtracted before they are converted,
-/// so that the differences between close values are kept.</para>
+/// so that the differences between close values are kept. Differences between <see cref="Decimal64"/> or
+/// <see cref="Decimal128"/> values can be too small for a <see cref="double"/>. The statistic and the p-value keep them, but
+/// the estimate and the standard error round, and can be zero.</para>
 /// <para>Two samples are subtracted from each other before they are converted, so their values can even be too large
 /// for a <see cref="double"/>. The exception is two samples of different types, where one is your own type and is not an
 /// integer type that converts to <see cref="BigInteger"/>. Convert one sample to the type of the other first.</para>
@@ -61,14 +63,33 @@ public static class TTest
         // Values too large for a double have no magnitude here, but their standard deviation can be finite. In any
         // other sample half of it is smaller than the largest magnitude, and so leaves the scale as it is.
         var variance = SampleVariance.Create(sample, sample.Length - 1);
+        if (NumericsNumberHelper.HasValuesBelowDouble<T>()
+            && !variance.IsZero
+            && variance.GetStandardDeviation() < DoubleConstants.SmallestPreciseScale
+            && TryGetMeanDifference<T, double>(sample, [0.0], populationMean, out var close))
+        {
+            // The mean below would lose the digits that decide the test.
+            var errorExponent = SampleVariance.GetExponent(variance);
+            return CreateResult(
+                close.Distance,
+                close.Exponent,
+                variance.GetStandardDeviation(errorExponent) / Math.Sqrt(sample.Length),
+                errorExponent,
+                sample.Length - 1,
+                close.Estimate,
+                alternative);
+        }
+
         var exponent = GetExponent(double.MaxNumber(GetMagnitude(sample), variance.GetStandardDeviation(1)));
         var scale = double.ScaleB(1.0, -exponent);
         var deviation = variance.GetStandardDeviation(exponent);
         var (mean, rest) = GetMean(sample, scale, deviation == 0.0);
 
         // The value tested is a double, so compare a sample without any spread with it in that type. Then only the sign
-        // of the distance matters. Scaling could overflow, and so could a sample mean that is infinite itself.
+        // of the distance matters. Scaling could overflow, and so could a sample mean that is infinite itself. A value too
+        // small for a double still differs from zero.
         var distance = deviation != 0.0 ? Sum(mean * scale, -populationMean * scale, rest)
+            : mean == 0.0 && populationMean == 0.0 && !T.IsZero(sample[0]) ? (T.IsNegative(sample[0]) ? -1.0 : 1.0)
             : double.IsFinite(populationMean) ? mean - populationMean
             : -populationMean;
 
@@ -149,6 +170,16 @@ public static class TTest
 
         if (TryGetDifferences(x, y, 1.0, differences))
         {
+            if (TryScaleSmallDifferences(x, y, differences, out var exponent))
+            {
+                var scaled = OneSample<double>(differences, double.ScaleB(difference, -exponent), alternative);
+                return scaled with
+                {
+                    Estimate = double.ScaleB(scaled.Estimate, exponent),
+                    StandardError = double.ScaleB(scaled.StandardError, exponent),
+                };
+            }
+
             return OneSample<double>(differences, difference, alternative);
         }
 
@@ -227,12 +258,11 @@ public static class TTest
         var pooled = (double)x.Length + y.Length - 2.0;
 
         // With equal variances, each sample adds its share of the one variance. Otherwise these are standard errors.
-        // They can be far smaller than the values, so they have a scale of their own. A quarter cannot overflow.
+        // They can be far smaller than the values, so they have a scale of their own.
         var sizeFactor = Math.Sqrt((1.0 / x.Length) + (1.0 / y.Length));
         var varianceX = SampleVariance.Create(x, equalVariances ? pooled : x.Length - 1);
         var varianceY = SampleVariance.Create(y, equalVariances ? pooled : y.Length - 1);
-        var errorExponent = 2 + GetExponent(
-            double.MaxNumber(varianceX.GetStandardDeviation(2), varianceY.GetStandardDeviation(2)));
+        var errorExponent = SampleVariance.GetExponent(varianceX, varianceY);
         var partX = varianceX.GetStandardDeviation(errorExponent)
             * (equalVariances ? sizeFactor : 1.0 / Math.Sqrt(x.Length));
         var partY = varianceY.GetStandardDeviation(errorExponent)
@@ -328,7 +358,8 @@ public static class TTest
             : (Sum(meanX * scale, -meanY * scale, -difference * scale, scaledRestX, -scaledRestY), exponent);
         var scaledError = double.ScaleB(standardError, errorExponent - exponent);
 
-        if ((LosesDigits<TX>(scaledRestX, scaledRestY, scaledError)
+        if ((IsTooSmall()
+                || LosesDigits<TX>(scaledRestX, scaledRestY, scaledError)
                 || LosesDigits<TY>(scaledRestX, scaledRestY, scaledError))
             && ((ExactUnits<TX>.IsExact && ExactUnits<TY>.IsExact) || double.IsNaN(distance))
             && TryGetMeanDifference(x, y, difference, out var close))
@@ -337,6 +368,11 @@ public static class TTest
         }
 
         return (estimate, distance, distanceExponent);
+
+        // Gets whether rounding differences between values to a double could matter for the size of the standard error.
+        bool IsTooSmall() =>
+            (NumericsNumberHelper.HasValuesBelowDouble<TX>() || NumericsNumberHelper.HasValuesBelowDouble<TY>())
+            && double.ScaleB(standardError, errorExponent) < DoubleConstants.SmallestPreciseScale;
     }
 
     private static (double Distance, int Exponent) TestedDistance(double difference)
@@ -434,7 +470,7 @@ public static class TTest
     /// <summary>
     /// Gets the power of two to divide values by, so that no distance overflows and the smallest keep their digits.
     /// </summary>
-    internal static int GetExponent(double magnitude)
+    private static int GetExponent(double magnitude)
     {
         // The reciprocal must stay finite. Use the smallest scale also for an error that rounded to zero.
         return Math.Max(Math.ILogB(magnitude), -1022);
@@ -603,10 +639,14 @@ public static class TTest
         var restX = GetRemainder(x, centerX);
         var restY = GetRemainder(y, centerY);
 
-        // A sample whose offsets are zero has no scale. Its exponent could scale the offsets of the other down to zero.
-        var offsetExponent = centerX.MeanOffset == 0.0 && restX == 0.0 ? centerY.Exponent
-            : centerY.MeanOffset == 0.0 && restY == 0.0 ? centerX.Exponent
-            : Math.Max(centerX.Exponent, centerY.Exponent);
+        // A sample whose offsets are zero has no scale. Its exponent could scale the offsets of the other, or the distance
+        // between the origins, down to zero.
+        var hasOffsetX = centerX.MeanOffset != 0.0 || restX != 0.0;
+        var hasOffsetY = centerY.MeanOffset != 0.0 || restY != 0.0;
+        int? offsetExponent = hasOffsetX && hasOffsetY ? Math.Max(centerX.Exponent, centerY.Exponent)
+            : hasOffsetX ? centerX.Exponent
+            : hasOffsetY ? centerY.Exponent
+            : null;
         var (estimate, estimateExponent) = AddOffsets(gap);
         var (distance, exponent) = double.IsFinite(difference) ? AddOffsets(fromTested) : (-difference, 0);
         result = (double.ScaleB(estimate, estimateExponent), distance, exponent);
@@ -614,9 +654,10 @@ public static class TTest
 
         (double Sum, int Exponent) AddOffsets((double Value, int Exponent) distance)
         {
+            var distanceExponent = Math.ILogB(distance.Value) + distance.Exponent;
             var exponent = distance.Value == 0.0
-                ? offsetExponent
-                : Math.Max(Math.ILogB(distance.Value) + distance.Exponent, offsetExponent);
+                ? offsetExponent ?? 0
+                : Math.Max(distanceExponent, offsetExponent ?? distanceExponent);
 
             var sum = Sum(
                 double.ScaleB(distance.Value, distance.Exponent - exponent),
@@ -640,6 +681,52 @@ public static class TTest
 
             return rest.GetSum() / values.Length;
         }
+    }
+
+    /// <summary>
+    /// Subtracts each pair again if a type is decimal and every difference is so small that converting it to
+    /// <see cref="double"/> could round it. The new differences are divided by a power of two that brings the largest
+    /// between one and two.
+    /// </summary>
+    /// <returns><see langword="false"/> if the differences stay as they were.</returns>
+    private static bool TryScaleSmallDifferences<TX, TY>(
+        ReadOnlySpan<TX> x, ReadOnlySpan<TY> y, Span<double> differences, out int exponent)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        exponent = 0;
+
+        if (!(NumericsNumberHelper.HasValuesBelowDouble<TX>() || NumericsNumberHelper.HasValuesBelowDouble<TY>())
+            || !ExactUnits<TX>.IsExact
+            || !ExactUnits<TY>.IsExact
+            || !(Math.Abs(TensorPrimitives.MaxMagnitude<double>(differences)) < DoubleConstants.SmallestPreciseScale))
+        {
+            return false;
+        }
+
+        using var buffer = new PooledBuffer<int>(differences.Length);
+        var exponents = buffer.Values;
+        int? largest = null;
+
+        for (var i = 0; i < differences.Length; i++)
+        {
+            (differences[i], exponents[i]) = ExactUnits.GetDistance(x[i], y[i], 0.0);
+
+            if (differences[i] != 0.0)
+            {
+                var size = Math.ILogB(differences[i]) + exponents[i];
+                largest = Math.Max(largest ?? size, size);
+            }
+        }
+
+        exponent = largest ?? 0;
+
+        for (var i = 0; i < differences.Length; i++)
+        {
+            differences[i] = double.ScaleB(differences[i], exponents[i] - exponent);
+        }
+
+        return true;
     }
 
     /// <summary>Gets the scaled difference of each pair, and whether they are all finite.</summary>

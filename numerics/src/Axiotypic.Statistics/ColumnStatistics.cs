@@ -433,11 +433,11 @@ public static partial class ColumnStatistics
         {
             if (method != CorrelationMethod.Spearman)
             {
-                Center(column, source);
+                var center = Center(column, source);
 
                 if (measureRoundings)
                 {
-                    Roundings[column] = GetRounding(column, source, GetStep<T>());
+                    Roundings[column] = GetRounding(column, source, GetStep<T>(), center);
                 }
 
                 return;
@@ -455,7 +455,7 @@ public static partial class ColumnStatistics
             }
         }
 
-        private void Center<T>(int column, ReadOnlySpan<T> source)
+        private SampleCenter<T, double> Center<T>(int column, ReadOnlySpan<T> source)
             where T : struct, INumber<T>
         {
             var center = new SampleCenter<T, double>(source);
@@ -482,7 +482,8 @@ public static partial class ColumnStatistics
                 }
             }
 
-            if (saveOffsets)
+            // Offsets below the range of a double lose more digits without their scale.
+            if (saveOffsets && !center.IsBelowResult)
             {
                 var offsets = new double[length];
                 if (ExactOffsets.TryRead(source, center.Origin, offsets))
@@ -490,9 +491,12 @@ public static partial class ColumnStatistics
                     Unscaled[column] = offsets;
                 }
             }
+
+            return center;
         }
 
-        private double GetRounding<T>(int column, ReadOnlySpan<T> source, double step)
+        private double GetRounding<T>(
+            int column, ReadOnlySpan<T> source, double step, SampleCenter<T, double>? center = null)
             where T : struct, INumber<T>
         {
             if (step == 0.0)
@@ -507,7 +511,9 @@ public static partial class ColumnStatistics
             foreach (var value in source)
             {
                 var size = Math.Abs(NumericsNumberHelper.ConvertInputChecked<T, double>(value));
-                var scaled = double.ScaleB(size, -Exponents[column]);
+                var scaled = center is { IsBelowResult: true } small
+                    ? small.GetSmallDistance(value, T.Zero)
+                    : double.ScaleB(size, -Exponents[column]);
                 largest = Math.Max(largest, size);
                 squares += scaled * scaled;
                 isWhole &= T.IsInteger(value);

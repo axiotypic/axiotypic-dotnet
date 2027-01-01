@@ -1084,17 +1084,131 @@ public sealed class HypothesisTestExactTests
     [Fact]
     public void Paired_OfTwoTypes_KeepsTheSmallestDifference()
     {
-        // The first difference is just over half of the smallest double, so it rounds up to it. The other is zero.
-        Decimal128[] x = [ParseDecimal<Decimal128>(24_703_282_292_062_328, -340), 1];
-        double[] y = [0.0, 1.0];
+        // The first difference is just over half of the smallest double, or just under, or far less. The other is zero. A
+        // double would hold only the first, rounded up.
+        foreach (var exponent in new[] { -340, -341, -400, -6170 })
+        {
+            foreach (var digits in new[] { 24_703_282_292_062_328, 24_703_282_292_062_327 })
+            {
+                Decimal128[] x = [ParseDecimal<Decimal128>(digits, exponent), 1];
+                double[] y = [0.0, 1.0];
 
-        Assert.Equal(1.0, TTest.Paired(x, y).Statistic, 1e-15);
-        Assert.Equal(-1.0, TTest.Paired(y, x).Statistic, 1e-15);
+                Assert.Equal(1.0, TTest.Paired(x, y).Statistic, 1e-15);
+                Assert.Equal(-1.0, TTest.Paired(y, x).Statistic, 1e-15);
+            }
+        }
+    }
 
-        // This one rounds down, which leaves no spread.
-        x[0] = ParseDecimal<Decimal128>(24_703_282_292_062_327, -340);
-        Assert.Equal(double.NaN, TTest.Paired(x, y).Statistic);
-        Assert.Equal(double.NaN, TTest.Paired(y, x).Statistic);
+    [Theory]
+    // The digits and the power of ten from which each sample starts. A double holds fewer digits below about 1e-308, and
+    // nothing below about 5e-324.
+    [InlineData(0, -285, 0, -285)]
+    [InlineData(0, -292, 0, -292)]
+    [InlineData(0, -308, 0, -308)]
+    [InlineData(0, -321, 12, -321)]
+    [InlineData(-4, -324, 3, -324)]
+    [InlineData(0, -326, 0, -326)]
+    [InlineData(0, -398, 5, -398)]
+    // The values themselves are larger, but not the distances between them.
+    [InlineData(1_234_567_890_123_450, -330, 1_234_567_890_123_470, -330)]
+    [InlineData(1_234_567_890_123_450, -330, -2_345_678_901_234_560, -330)]
+    [InlineData(1_234_567_890_123_450, -398, 1_234_567_890_123_450, -398)]
+    // The samples differ in size.
+    [InlineData(0, -330, 0, -310)]
+    [InlineData(0, -390, 5_000, -295)]
+    public void TTests_OfDecimalsTooSmallForADouble_MatchTheExactAnswer(
+        long startX, int exponentX, long startY, int exponentY)
+    {
+        Check<Decimal64, Decimal64>();
+        Check<Decimal128, Decimal128>();
+        Check<NaFloat<Decimal64>, NaFloat<Decimal64>>();
+        Check<NaFloat<Decimal128>, NaFloat<Decimal128>>();
+        Check<Decimal64, Decimal128>();
+        Check<Decimal64, double>();
+        Check<double, Decimal128>();
+
+        void Check<TX, TY>()
+            where TX : struct, INumber<TX>
+            where TY : struct, INumber<TY>
+        {
+            for (var seed = 0; seed < 8; seed++)
+            {
+                var limit = seed % 2 == 0 ? 10 : 1_000;
+                var (x, exactX) = Create<TX>(startX, exponentX, 2 * seed, 3 + (seed % 4), limit);
+                var (y, exactY) = Create<TY>(startY, exponentY, (2 * seed) + 1, 5, limit);
+                CheckSmall(x, y, exactX, exactY, $"{typeof(TX).Name} and {typeof(TY).Name}, seed {seed}");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 7, -700)]
+    [InlineData(0, 7, -6_170)]
+    [InlineData(-1_234_567_890_123_450, 1_234_567_890_123_450, -6_170)]
+    public void TTests_OfTheSmallestDecimal128Values_MatchTheExactAnswer(long startX, long startY, int exponent)
+    {
+        for (var seed = 0; seed < 4; seed++)
+        {
+            var (x, exactX) = Create<Decimal128>(startX, exponent, 2 * seed, 3 + seed, 10);
+            var (y, exactY) = Create<Decimal128>(startY, exponent, (2 * seed) + 1, 5, 10);
+            CheckSmall(x, y, exactX, exactY, $"Seed {seed}");
+        }
+    }
+
+    [Fact]
+    public void TTests_OfSmallDecimalsAndIntegers_MatchTheExactAnswer()
+    {
+        // Only the decimals have any spread.
+        var (x, exactX) = Create<Decimal64>(4, -330, 1, 5, 10);
+        var zeros = Fractions(new double[4]);
+        CheckSmall(x, new int[4], exactX, zeros, "Decimal64 and int");
+        CheckSmall(x, new BigInteger[4], exactX, zeros, "Decimal64 and BigInteger");
+    }
+
+    [Fact]
+    public void TTests_OfEqualDecimalsTooSmallForADouble_FindTheirDistance()
+    {
+        Check<Decimal64>(-330);
+        Check<Decimal64>(-398);
+        Check<Decimal128>(-330);
+        Check<Decimal128>(-6_176);
+
+        static void Check<T>(int exponent)
+            where T : struct, INumber<T>
+        {
+            var one = ParseDecimal<T>(1, exponent);
+            T[] x = [one, one, one];
+            T[] y = [one + one, one + one, one + one];
+            T[] zeros = new T[3];
+
+            Assert.Equal((double.PositiveInfinity, 0.0), GetResult(TTest.OneSample<T>(x, 0.0)));
+            Assert.Equal((double.NegativeInfinity, 0.0), GetResult(TTest.OneSample<T>(Array.ConvertAll(x, v => -v), 0.0)));
+            Assert.Equal((double.NaN, double.NaN), GetResult(TTest.OneSample<T>(zeros, 0.0)));
+            Assert.Equal((double.PositiveInfinity, 0.0), GetResult(TTest.Paired(y, x)));
+            Assert.Equal((double.NegativeInfinity, 0.0), GetResult(TTest.Paired(x, y)));
+            Assert.Equal((double.NaN, double.NaN), GetResult(TTest.Paired(x, x)));
+            Assert.Equal((double.PositiveInfinity, 0.0), GetResult(TTest.TwoSample(y, x)));
+            Assert.Equal((double.NaN, double.NaN), GetResult(TTest.TwoSample(x, x)));
+        }
+
+        static (double Statistic, double PValue) GetResult(TTestResult result) => (result.Statistic, result.PValue);
+    }
+
+    [Theory]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    [InlineData(double.NaN)]
+    public void TTests_OfSmallDecimalsAgainstAValueThatIsNotFinite_MatchThoseOfDoubles(double tested)
+    {
+        double[] x = [3, 1, 8];
+        double[] y = [2, 5, 1];
+        var unit = ParseDecimal<Decimal64>(1, -330);
+        var smallX = Array.ConvertAll(x, v => (Decimal64)v * unit);
+        var smallY = Array.ConvertAll(y, v => (Decimal64)v * unit);
+
+        Assert.Equal(TTest.OneSample(x, tested).Statistic, TTest.OneSample(smallX, tested).Statistic);
+        Assert.Equal(TTest.Paired(x, y, tested).Statistic, TTest.Paired(smallX, smallY, tested).Statistic);
+        Assert.Equal(TTest.TwoSample(x, y, tested).Statistic, TTest.TwoSample(smallX, smallY, tested).Statistic);
     }
 
     [Fact]
@@ -1402,6 +1516,32 @@ public sealed class HypothesisTestExactTests
                 TTest.Paired<TY, TX>(y.AsSpan(0, count), x.AsSpan(0, count), -difference),
                 $"{name}, exchanged");
         }
+    }
+
+    /// <summary>Checks every t-test, against values that a double can hold.</summary>
+    private static void CheckSmall<TX, TY>(
+        TX[] x, TY[] y, ExactFraction[] exactX, ExactFraction[] exactY, string name)
+        where TX : struct, INumber<TX>
+        where TY : struct, INumber<TY>
+    {
+        foreach (var mean in new[] { 0.0, exactX[0].ToDouble(), 1e-300 })
+        {
+            CheckOneSample(exactX, mean, TTest.OneSample<TX>(x, mean), 1L, $"{name}, mean {mean:R}");
+        }
+
+        CheckBothOrders(x, y, exactX, exactY, name);
+    }
+
+    /// <summary>Makes decimals near a starting point. A double gets the value nearest to each.</summary>
+    private static (T[] Values, ExactFraction[] Exact) Create<T>(
+        BigInteger start, int exponent, int seed, int count, int limit)
+        where T : struct, INumber<T>
+    {
+        var digits = CreateNear(start, seed, count, limit);
+        var values = Array.ConvertAll(digits, v => ParseDecimal<T>(v, exponent));
+        return (values, typeof(T) == typeof(double)
+            ? Array.ConvertAll(values, v => (ExactFraction)double.CreateChecked(v))
+            : Array.ConvertAll(digits, v => Exact(v) * PowerOfTen(exponent)));
     }
 
     private static T Parse<T>(string text)

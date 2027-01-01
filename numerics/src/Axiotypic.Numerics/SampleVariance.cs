@@ -165,6 +165,29 @@ internal readonly struct SampleVariance
         return squares;
     }
 
+    /// <summary>Gets whether the values have no spread. Their standard deviation can also round to zero if they do.</summary>
+    public bool IsZero => _scaled == 0.0;
+
+    /// <summary>
+    /// Gets the power of two that brings the largest of the standard deviations between one and two, or zero if none of
+    /// them is a positive number. It can be too small for a <see cref="double"/>.
+    /// </summary>
+    public static int GetExponent(params ReadOnlySpan<SampleVariance> variances)
+    {
+        int? largest = null;
+
+        foreach (var variance in variances)
+        {
+            if (variance._scaled is > 0.0 and < double.PositiveInfinity)
+            {
+                var exponent = Math.ILogB(Math.Sqrt(variance._scaled)) + variance._exponent;
+                largest = Math.Max(largest ?? exponent, exponent);
+            }
+        }
+
+        return largest ?? 0;
+    }
+
     public double GetVariance()
     {
         return double.ScaleB(_scaled, 2 * _exponent);
