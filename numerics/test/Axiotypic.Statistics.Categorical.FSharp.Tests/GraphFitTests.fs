@@ -145,6 +145,25 @@ let ``term tests accept fit controls and positional cancellation tokens`` () =
     Assert.Equal(Selection.TestOrder(family, 2, statistic, token).Statistic, order.Statistic, 1e-9)
 
 [<Fact>]
+let ``a trace preserves the start and controls even if the cache cannot hold the first fit`` () =
+    let family = CandidateSet.Create(main, largest)
+    let start = family.AllOfOrder(2)
+    let token = TestContext.Current.CancellationToken
+    let options = SelectionOptions(Rule = SelectionRule.Aic, MaxCacheBytes = 1L)
+    let path = Selection.Stepwise(family, SearchDirection.Alternating, options, start, token)
+    Assert.False(path.Complete)
+    Assert.Null(path.Start)
+    Assert.Equal(start.Terms.Count, path.StartSpec.Terms.Count)
+    Assert.Equal(1L, path.Options.MaxCacheBytes)
+    Assert.Equal(SelectionRule.Aic, path.Options.Rule)
+    Assert.Equal(SearchDirection.Alternating, path.StepwiseDirection.Value)
+    Assert.False(path.Dispersion.HasValue)
+    let retry = SelectionOptions(Rule = path.Options.Rule)
+    let result = Selection.Stepwise(path.Candidates, path.StepwiseDirection.Value, retry, path.StartSpec, token)
+    Assert.True(result.Complete, result.StoppingReason)
+    Assert.Equal(3, Assert.Single(result.Models).DegreesOfFreedom)
+
+[<Fact>]
 let ``a boundary estimate requires a certificate and a separate result`` () =
     let zero = CountTable.Create([| a; b |], [| 0L; 2L; 3L; 4L |])
     let spec = LogLinearSpec.Create(zero, GeneratorSet.Maximal(Generator.Of(a, b)), SamplingPlan.Poisson)
