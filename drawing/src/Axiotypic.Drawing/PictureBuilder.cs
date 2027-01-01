@@ -336,10 +336,10 @@ public sealed class PictureBuilder
         _inkBounds = Ink.Union(_inkBounds, picture.InkBounds);
         var start = _commands.Count;
         _commands.AddRange(picture.Commands);
-        _parts.Add(new(name, start, picture.Commands.Length, picture.InkBounds));
+        _parts.Add(new(name, start, picture.Commands.Length, picture.InkBounds, Depth: 0));
         foreach (var part in picture.Parts)
         {
-            _parts.Add(part with { Start = start + part.Start });
+            _parts.Add(part with { Start = start + part.Start, Depth = part.Depth + 1 });
         }
 
         _hidden.AddRange(picture.Hidden);

@@ -4,8 +4,10 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics;
+using System.Xml.Linq;
 using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
+using Axiotypic.Drawing.Raster;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics;
@@ -32,6 +34,73 @@ public class PlotLayoutTests
     /// title and the margin, 9 + 10 + 14 + 8.
     /// </summary>
     private static readonly SizeD _page = new(357, 263);
+
+    [Fact]
+    public void ADrawingNamesEachLayerInsideItsPanelEvenWhenItShowsNothing()
+    {
+        var bars = Panel.Create(
+            Mark.Bars(["A", "B"], [1, 2]).WithKey("first"), Mark.Bars(["A", "B"], [0, 0]).WithKey("none"), Mark.RuleY(1));
+        var hidden = Panel.Create(Mark.Bars(["A"], [1]).WithOpacity(0));
+        var figure = Figure.Grid(1, 2, bars, hidden);
+
+        // On a transparent page, only the axes and their labels are left of the second panel.
+        foreach (var shown in new[] { figure, figure.WithBackground(Colors.Transparent) })
+        {
+            var sink = new NameSink();
+            shown.Layout(cancellationToken: Token).Picture.Replay(sink);
+
+            Assert.Equal(
+                ["panel-1", "panel-1/first", "panel-1/none", "panel-1/layer-3", "panel-2", "panel-2/layer-1"], sink.Names);
+        }
+    }
+
+    [Fact]
+    public void ATextLayerHasItsLabelsInItsOwnPart()
+    {
+        var names = Mark.Text([1, 2, 3], [1, 2, 1], ["Ashby", null, "Brook"]);
+        var panel = Plots.Points([1, 2, 3], [1, 2, 1])
+            .Add(names.WithKey("names")).Add(names.WithKey("hidden").WithOpacity(0));
+
+        var sink = new NameSink();
+        Figure.Single(panel).Layout(cancellationToken: Token).Picture.Replay(sink);
+
+        Assert.Equal(["panel-1", "panel-1/layer-1", "panel-1/names", "panel-1/hidden"], sink.Names);
+        var labels = sink.Texts.ToLookup(text => text.Part, text => text.Text);
+        Assert.Equal(["Ashby", "Brook"], labels["panel-1/names"]);
+        Assert.Empty(labels["panel-1/hidden"]);
+
+        // The labels of the ticks belong to the panel.
+        Assert.Contains("2.00", labels["panel-1"]);
+    }
+
+    [Fact]
+    public void ALayerWithTheKeyOfAPanelHasAnotherNameInTheDrawing()
+    {
+        var bars = Mark.Bars(["A", "B"], [1, 2]);
+        var plain = Panel.Create(bars.WithKey("bars"));
+        var misleading = Panel.Create(bars.WithKey("panel-1"));
+        var axes = Paths(plain, "panel-1/bars");
+
+        // Only the bars turn into a bitmap, and only those of the panel that the name gives.
+        Assert.NotEqual(0, axes);
+        Assert.Equal(axes, Paths(misleading, "panel-1/panel-1"));
+        Assert.Equal(0, Paths(misleading, "panel-1"));
+        var pair = Figure.Grid(1, 2, plain, plain).Layout(cancellationToken: Token).Picture;
+        Assert.Single(Write(pair, "panel-2/bars").Descendants(), element => element.Name.LocalName == "image");
+
+        // The tick labels are paths inside groups or shared definitions. Count the paths that stand in the drawing itself.
+        static int Paths(Panel panel, string part) =>
+            Write(Figure.Single(panel).Layout(cancellationToken: Token).Picture, part).Root!.Elements()
+                .Count(element => element.Name.LocalName == "path");
+
+        static XDocument Write(Picture picture, string part)
+        {
+            using var stream = new MemoryStream();
+            MixedSvgWriter.Write(picture, stream, [part], scale: 1);
+            stream.Position = 0;
+            return XDocument.Load(stream);
+        }
+    }
 
     [Fact]
     public void ACategoryLabelMustFitEvenWhenItHasNoNeighbors()
@@ -1064,5 +1133,47 @@ public class PlotLayoutTests
         Assert.Equal(expected.Y, actual.Y, Tolerance);
         Assert.Equal(expected.Width, actual.Width, Tolerance);
         Assert.Equal(expected.Height, actual.Height, Tolerance);
+    }
+
+    /// <summary>Lists the names of the parts in the order that they start, and each text with the innermost part that holds it.</summary>
+    private sealed class NameSink : PictureSink
+    {
+        private readonly Stack<string> _open = [];
+
+        public List<string> Names { get; } = [];
+
+        public List<(string? Part, string Text)> Texts { get; } = [];
+
+        public override void FillPath(Path2D path, Rgba32 color)
+        {
+        }
+
+        public override void DrawPath(Path2D path, Pen pen)
+        {
+        }
+
+        public override void DrawSymbols(Path2D symbol, ReadOnlySpan<PointD> positions, Rgba32? fill, Pen? outline)
+        {
+        }
+
+        public override bool BeginPicture(Picture picture, Affine2D transform, RectD? clip) => true;
+
+        public override void EndPicture()
+        {
+        }
+
+        public override bool BeginText(string text, Picture outlines, PointD baseline)
+        {
+            Texts.Add((_open.TryPeek(out var part) ? part : null, text));
+            return base.BeginText(text, outlines, baseline);
+        }
+
+        public override void BeginPart(string name)
+        {
+            Names.Add(name);
+            _open.Push(name);
+        }
+
+        public override void EndPart() => _open.Pop();
     }
 }

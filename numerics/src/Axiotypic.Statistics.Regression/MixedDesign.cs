@@ -38,10 +38,16 @@ internal sealed partial class MixedDesign
     // but the likelihood there is more often close to that of the first peak. So it costs more searches.
     private const double AloneFactor = 3;
 
+    // The largest standard deviation at the points that cover all sizes, relative to the smallest one in a ladder.
+    private const double SpreadRange = 1e5;
+
     private readonly record struct Entry(VaryingBlock Block, int Row, int Column, int Slot)
     {
         // The local column that the row of L multiplies.
         public required double[] Values { get; init; }
+
+        // The sign that an entry of L changes by if the diagonal of R becomes positive.
+        public double Sign { get; init; } = 1;
     }
 
     private readonly Entry[] _entries;
@@ -112,7 +118,8 @@ internal sealed partial class MixedDesign
                 var first = block.Covariance == Covariance.Diagonal ? j : 0;
                 for (var k = first; k <= j; k++)
                 {
-                    entries.Add(new(block, j, k, slot + k) { Values = values });
+                    var sign = basis.R is { } r ? Math.CopySign(1, r[j * q + j]) * Math.CopySign(1, r[k * q + k]) : 1;
+                    entries.Add(new(block, j, k, slot + k) { Values = values, Sign = sign });
                 }
 
                 for (var i = 0; i < n; i++)
@@ -224,6 +231,34 @@ internal sealed partial class MixedDesign
                 yield return point;
             }
         }
+    }
+
+    // Points that cover the sizes of all entries of the factors evenly, on a log scale, and both signs of those off the diagonal. Each
+    // coordinate grows by a fixed step and keeps only its fraction. The steps are powers of 1 / g, where g solves
+    // g^(d + 1) = g + 1 for d coordinates. Martin Roberts, "The Unreasonable Effectiveness of Quasirandom Sequences" (2018).
+    // An entry and its opposite are not both there. So remove the signs of the orthonormal columns, which the order of the rows decides.
+    internal IEnumerable<double[]> Spread(int count)
+    {
+        var ratio = 2.0;
+        for (var k = 0; k < 50; k++)
+        {
+            ratio = Math.Pow(1 + ratio, 1.0 / (ParameterCount + 1));
+        }
+
+        for (var k = 1; k <= count; k++)
+        {
+            var point = new double[ParameterCount];
+            for (var j = 0; j < point.Length; j++)
+            {
+                var place = (0.5 + k * Math.Pow(ratio, -(j + 1))) % 1;
+                point[j] = _entries[j].Row == _entries[j].Column ? Size(place)
+                    : _entries[j].Sign * (place < 0.5 ? -Size(1 - 2 * place) : Size(2 * place - 1));
+            }
+
+            yield return point;
+        }
+
+        static double Size(double place) => s_rungs[0] * Math.Pow(SpreadRange, place);
     }
 
     // A point whose group effects all have this size, or only those of one term. The others are then small, unless they have a size.
