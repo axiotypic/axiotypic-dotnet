@@ -38,25 +38,52 @@ public class StudyPlannerTests
         Assert.Equal((8, 12), (plan.SmallerSpread, plan.LargerSpread));
     }
 
-    // The expected values come from SciPy 1.18.1 in the same way. The standard error is 7.969 divided by the square root of 145,
-    // which is 150 people less three coefficients and two. The t distribution has 146 degrees of freedom.
+    // The expected values come from SciPy 1.18.1. The sum of squares of the cause, after the two other variables, has a chi-squared
+    // distribution with 147 degrees of freedom, and the standard error is 7.969 divided by its root. The power is the integral of the
+    // noncentral t distribution over that root, with quad. The t distribution has 146 degrees of freedom. The limit in points uses
+    // the root of the mean squared standard error, 7.969 divided by the root of 145.
     [Fact]
     public void Regression_MatchesTheReference()
     {
         var plan = new StudyPlanner().Plan(Examples.Regression, TestContext.Current.CancellationToken);
 
-        Assert.Equal(0.8513043590237261, plan.Planned.Power, 1e-9);
+        Assert.Equal(0.8511812558921847, plan.Planned.Power, 1e-9);
         Assert.Equal((150, 146), (plan.Planned.Size, plan.Planned.DegreesOfFreedom));
         Assert.Equal(1.3079961657902501, plan.CriticalEstimate, 1e-9);
-        Assert.Equal(1.8664686547982496, plan.SmallestGain, 1e-9);
-        Assert.Equal(0.705997009223391, plan.PowerWithLargerSpread, 1e-9);
-        Assert.Equal(0.718061929219725, plan.ProbabilityOfSuccess!.Value, 1e-9);
+        Assert.Equal(1.864360336282287, plan.SmallestGain, 1e-9);
+        Assert.Equal(0.7084082817719691, plan.PowerWithLargerSpread, 1e-9);
+        Assert.Equal(0.7186470910392972, plan.ProbabilityOfSuccess!.Value, 1e-9);
         Assert.Equal(132, plan.SizeForPower.Size);
-        Assert.Equal(231, plan.SizeForSuccess!.Value.Size);
+        Assert.Equal(230, plan.SizeForSuccess!.Value.Size);
         Assert.Equal(0.9772498680518208, plan.SizeForSuccess.Value.Ceiling, 1e-12);
 
         // With two other variables, a study of fewer than six people has no t test.
         Assert.Equal(6, plan.BySize[0].Size);
+    }
+
+    // In a small study, the spread of the cause can be far from the usual one. The expected values come from SciPy in the same way,
+    // and the exaggeration from 4,000,000 simulated studies, with a standard error of at most 0.0003. With only the usual standard
+    // error, the power would be 0.228 for four people and 0.997 for ten.
+    [Theory]
+    [InlineData(4, 0, 0.9, 0.43588989435406736, 0.435577287309, 1.1285)]
+    [InlineData(10, 0, 0.9, 0.43588989435406736, 0.983292098343, 1.0067)]
+    [InlineData(6, 2, 2, 1, 0.419852530510, 1.1371)]
+    [InlineData(40, 1, 2, 3, 0.966793202138, 1.0182)]
+    public void SmallRegression_AllowsForTheSpreadOfTheCause(
+        int size, int others, double gain, double spread, double power, double exaggeration)
+    {
+        var inputs = Examples.Regression with
+        {
+            Regression = new("T", "Y", [.. Enumerable.Range(0, others).Select(id => "V" + id)], 1),
+            Gain = gain,
+            GainIsUncertain = false,
+            StandardDeviation = spread,
+            Size = size,
+        };
+        var planned = new StudyPlanner().Plan(inputs, TestContext.Current.CancellationToken).Planned;
+
+        Assert.Equal(power, planned.Power, 1e-6);
+        Assert.Equal(exaggeration, planned.Exaggeration, 1e-3);
     }
 
     [Fact]
@@ -121,6 +148,7 @@ public class StudyPlannerTests
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public void KeptResults_AreThoseOfANewPlanner()
     {
         // Each input differs from the one before it in one value, so a result that is kept for too long shows up.

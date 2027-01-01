@@ -10,16 +10,16 @@ namespace StudyDesigner.Core.Causal;
 public class CausalAnalystTests
 {
     // The expected values come from NumPy, which solves the regression from the covariance of all variables, and SciPy 1.18.1,
-    // which gives the power from the noncentral t distribution.
+    // which integrates the power of the noncentral t distribution over the spread of the cause.
     [Theory]
-    [InlineData(new[] { Grade, ExamVersion }, 0.2, 0.7969435661444589, 0.8513043590237261, 132)]
-    [InlineData(new[] { Grade, ExamVersion, Distance }, 0.2, 0.8857532520569212, 0.7677960258042575, 162)]
-    [InlineData(new[] { Grade }, 0.2, 0.9360504666899516, 0.7273590023377778, 178)]
-    [InlineData(new[] { Grade, Distance }, 0.2, 1.0403619279733716, 0.6329489917004224, 220)]
-    [InlineData(new int[0], 0.36, 0.932952303175248, 0.996405142873605, null)]
-    [InlineData(new[] { Grade, ExamVersion, Practice }, 0.12, 0.8308658707866723, 0.4058195941170669, null)]
-    [InlineData(new[] { Grade, ExamVersion, Reply }, 0.12826578188903345, 0.8234608902252759, 0.45891113805772155, null)]
-    [InlineData(new[] { ExamVersion, Distance, Practice, Reply }, 0.21903539196956323, 0.9591786106302447, 0.774136048011302, null)]
+    [InlineData(new[] { Grade, ExamVersion }, 0.2, 0.7969435661444589, 0.8511812558921847, 132)]
+    [InlineData(new[] { Grade, ExamVersion, Distance }, 0.2, 0.8857532520569212, 0.7692538872503307, 162)]
+    [InlineData(new[] { Grade }, 0.2, 0.9360504666899516, 0.7294464307485915, 178)]
+    [InlineData(new[] { Grade, Distance }, 0.2, 1.0403619279733716, 0.6362177360042688, 219)]
+    [InlineData(new int[0], 0.36, 0.932952303175248, 0.9955818008848838, null)]
+    [InlineData(new[] { Grade, ExamVersion, Practice }, 0.12, 0.8308658707866723, 0.4097439086867787, null)]
+    [InlineData(new[] { Grade, ExamVersion, Reply }, 0.12826578188903345, 0.8234608902252759, 0.4629576947928419, null)]
+    [InlineData(new[] { ExamVersion, Distance, Practice, Reply }, 0.21903539196956323, 0.9591786106302447, 0.7754925362474092, null)]
     public void Choice_MatchesTheReference(int[] adjusted, double finds, double spread, double power, int? people)
     {
         var analysis = Analyze(Tutored with { Adjusted = [.. adjusted] });
@@ -97,7 +97,7 @@ public class CausalAnalystTests
             {
                 Assert.Equal((Motivation, false), (measure.Measured, measure.IsRandom));
                 Assert.Equal([Grade, ExamVersion, Motivation], measure.Choice.Adjusted);
-                Assert.Equal(0.8987300842352287, measure.Choice.Power, 1e-9);
+                Assert.Equal(0.8976741015055, measure.Choice.Power, 1e-9);
                 Assert.Equal(115, measure.Choice.PeopleNeeded);
             },
             randomize =>
@@ -106,7 +106,7 @@ public class CausalAnalystTests
                 Assert.Equal([Grade, ExamVersion], randomize.Choice.Adjusted);
 
                 // NumPy and SciPy, and 40,000 simulated studies: 0.9229 with a standard error of 0.0013.
-                Assert.Equal(0.9239159375038744, randomize.Choice.Power, 1e-5);
+                Assert.Equal(0.9224321634240, randomize.Choice.Power, 1e-9);
                 Assert.Equal(105, randomize.Choice.PeopleNeeded);
             });
     }
@@ -115,8 +115,8 @@ public class CausalAnalystTests
     // lowers the score. The numbers are from NumPy and SciPy. In 40,000 simulated studies each, the power was 0.8248 and 0.7567,
     // with standard errors of 0.0019 and 0.0021.
     [Theory]
-    [InlineData(0.4, 0.8219787893824649, 142, 0.4134, 0.4651, 0.124, 0.2067)]
-    [InlineData(-0.4, 0.7545383097220896, 168, -0.3878, 0.4363, 0.1163, 0.1939)]
+    [InlineData(0.4, 0.8224288567683, 142, 0.4134, 0.4651, 0.124, 0.2067)]
+    [InlineData(-0.4, 0.7561985276757, 167, -0.3878, 0.4363, 0.1163, 0.1939)]
     public void RandomStudy_KeepsWhatChanceAddsToEachVariable(
         double effect, double power, int people, double grade, double version, double tutoring, double practice)
     {
@@ -124,7 +124,7 @@ public class CausalAnalystTests
         var random = Analyze(Tutored.WithGraph(graph)).Remedies.Single(remedy => remedy.IsRandom);
         var after = random.Inputs.Graph;
 
-        Assert.Equal(power, random.Choice.Power, 1e-5);
+        Assert.Equal(power, random.Choice.Power, 1e-9);
         Assert.Equal(people, random.Choice.PeopleNeeded);
         Assert.Equal([grade, version, tutoring, practice],
             new[] { Grade, ExamVersion, Tutoring, Practice }.Select(cause => double.Round(after.Find(cause, Score)!.Effect, 4)));
@@ -143,6 +143,44 @@ public class CausalAnalystTests
             Assert.Equal(remedy.Choice.Power, after.Current.Power, 1e-12);
             Assert.Equal(after.Best!.Adjusted, after.Current.Adjusted);
         }
+    }
+
+    // B affects only the outcome, so the smallest valid sets leave it out, but it saves people. The page compares every choice after
+    // the change, so the remedy has to do that too. The sizes come from NumPy and SciPy. Without B, they would be 198 and 184.
+    [Fact]
+    public void Remedy_PromisesTheBestChoiceAfterTheChange()
+    {
+        var inputs = WithEffects(Ask("U*>T, U*>Y, T>Y, B>Y, X>T, Z*>Y"), 0.4, 0.3, 0.2, 0.7, 0.8, 0.2);
+        var remedies = Analyze(inputs).Remedies;
+
+        Assert.Equal([("U B", 85), ("B", 89)], remedies.Select(remedy => (
+            string.Join(' ', remedy.Choice.Adjusted.Select(id => inputs.Graph[id].Name)), remedy.Choice.PeopleNeeded!.Value)));
+        Assert.All(remedies, remedy => Assert.Equal(remedy.Choice.PeopleNeeded, Analyze(remedy.Inputs).Best!.PeopleNeeded));
+    }
+
+    // At random, T and U are independent. They then explain 0.99 and 0.7 squared, and chance adds less than a thousandth of the whole,
+    // so the page has no numbers for that study. To measure U changes nothing about the data.
+    [Fact]
+    public void Remedy_IsNotOfferedWithoutNumbers()
+    {
+        var analysis = Analyze(WithEffects(Ask("U*>T, U*>Y, T>Y"), 0.34, -0.7, 0.99));
+
+        Assert.Null(analysis.Impossible);
+        Assert.Equal([(false, 5)], analysis.Remedies.Select(remedy => (remedy.IsRandom, remedy.Choice.PeopleNeeded!.Value)));
+        Assert.All(analysis.Remedies, remedy => Assert.Null(Analyze(remedy.Inputs).Impossible));
+    }
+
+    // The direct effect of -0.09 and the 0.3 times 0.3 through M cancel. They still do if chance decides T, although the variables
+    // then have other standard deviations.
+    [Fact]
+    public void Remedy_KeepsEffectsThatCancel()
+    {
+        var analysis = Analyze(WithEffects(Ask("U*>T, U*>Y, U*>M, T>M, M>Y, T>Y"), 0.4, 0.4, 0.3, 0.3, 0.3, -0.09));
+        var random = Analyze(analysis.Remedies.Single(remedy => remedy.IsRandom).Inputs);
+
+        Assert.Equal(0, random.Effect, 1e-15);
+        Assert.Null(random.Current.PeopleNeeded);
+        Assert.Null(CausalPage.Create(random).CreateStudy(new()));
     }
 
     [Fact]
@@ -175,6 +213,24 @@ public class CausalAnalystTests
         Assert.Equal(fix, fault.Fix is { } id ? inputs.Graph[id].Name : null);
         Assert.NotEmpty(fault.Arrows);
         Assert.All(fault.Arrows, arrow => Assert.NotNull(inputs.Graph.Find(arrow.From, arrow.To)));
+    }
+
+    // The path from T to Y goes through the colliders C and D. The variable and its sources have to be those of one collider, whichever
+    // order the graph lists them in.
+    [Theory]
+    [InlineData("A>T, A>C, B>C, B>D, E>D, E>Y, T>Y", "C D")]
+    [InlineData("B>D, E>D, B>C, A>C, A>T, E>Y, T>Y", "C D")]
+    [InlineData("F>G, B>D, E>D, D>F, B>C, A>C, A>T, E>Y, T>Y", "C G")]
+    public void FaultWithTwoColliders_NamesTheSourcesOfTheVariable(string arrows, string adjusted)
+    {
+        var inputs = Ask(arrows, adjusted);
+        var fault = Analyze(inputs).Current.Faults.Single();
+
+        Assert.Equal(ChoiceFaultKind.Collider, fault.Kind);
+        Assert.Contains((inputs.Graph[fault.Variable].Name, string.Join(' ', fault.Sources.Select(id => inputs.Graph[id].Name).Order())),
+            new[] { ("C", "A B"), (adjusted[^1..], "B E") });
+        Assert.DoesNotContain(Analyze(inputs with { Adjusted = inputs.Adjusted.Remove(fault.Fix!.Value) }).Current.Faults,
+            other => other.Kind == ChoiceFaultKind.Collider);
     }
 
     // To ignore C leaves the path through B open, and to adjust for C opens the one through A and B.
@@ -287,6 +343,19 @@ public class CausalAnalystTests
     [Fact]
     public void Analyst_RefusesInputsWithProblems() => Assert.Throws<ArgumentException>(
         "inputs", () => new CausalAnalyst().Analyze(Tutored with { Cause = null }, TestContext.Current.CancellationToken));
+
+    private static CausalInputs WithEffects(CausalInputs inputs, params ReadOnlySpan<double> effects)
+    {
+        var graph = inputs.Graph;
+        var arrows = graph.Arrows;
+        Assert.Equal(arrows.Length, effects.Length);
+        for (var i = 0; i < effects.Length; i++)
+        {
+            graph = graph.SetEffect(arrows[i].From, arrows[i].To, effects[i]);
+        }
+
+        return inputs.WithGraph(graph);
+    }
 
     private static CausalAnalysis Analyze(CausalInputs inputs) =>
         new CausalAnalyst().Analyze(inputs, TestContext.Current.CancellationToken);

@@ -51,6 +51,7 @@ public sealed class StudyPlanner
         {
             Inputs = inputs,
             Planned = planned,
+            Precisions = test.GetPrecisions(size),
             CriticalEstimate =
                 planned.StandardError * new StudentTDistribution(planned.DegreesOfFreedom).UpperQuantile(GainLevel(inputs)),
             SmallestGain = test.FindEffect(size, inputs.Target),
@@ -113,15 +114,12 @@ public sealed class StudyPlanner
         var key = inputs with { Size = 0, TargetPercent = 0 };
         if (_curve is not { } known || known.Inputs != key || known.LargestSize != largestSize)
         {
-            var points = ImmutableArray.CreateBuilder<SizePoint>();
-            foreach (var size in Grid.Sizes(inputs.SmallestSize, largestSize, CurvePoints))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                points.Add(new(size, test.GetPower(size, inputs.Gain),
-                    beliefs is null ? null : successTest.GetProbabilityOfSuccess(size, beliefs)));
-            }
-
-            known = (key, largestSize, points.ToImmutable());
+            // A point of a regression is an average of several integrals, so calculate the points at the same time.
+            ImmutableArray<SizePoint> points = [.. Grid.Sizes(inputs.SmallestSize, largestSize, CurvePoints)
+                .AsParallel().AsOrdered().WithCancellation(cancellationToken)
+                .Select(size => new SizePoint(size, test.GetPower(size, inputs.Gain),
+                    beliefs is null ? null : successTest.GetProbabilityOfSuccess(size, beliefs)))];
+            known = (key, largestSize, points);
             _curve = known;
         }
 

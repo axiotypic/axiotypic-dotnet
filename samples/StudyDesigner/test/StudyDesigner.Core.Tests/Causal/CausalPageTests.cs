@@ -56,9 +56,9 @@ public class CausalPageTests
         Assert.Equal("No choice works in this graph. Each of these changes gives one that does.", page.ChoicesSubtitle);
         Assert.Equal(
             [
-                ("Measure motivation", "Then adjust for prior grade, exam version and motivation.", "89.9%", "115"),
+                ("Measure motivation", "Then adjust for prior grade, exam version and motivation.", "89.8%", "115"),
                 ("Choose who gets tutoring at random", "Then adjust for prior grade and exam version. The effects are the same, but "
-                    + "count in the standard deviations of that study.", "92.4%", "105"),
+                    + "count in the standard deviations of that study.", "92.2%", "105"),
             ],
             page.Remedies.Select(row => (row.Title, row.Message, row.Power, row.People)));
         Assert.Equal(["Change", "Then", "Power with 150", "People for 80%"], page.ChoiceHeadings);
@@ -132,9 +132,9 @@ public class CausalPageTests
         Assert.Equal(
             [
                 new("Prior grade and exam version", false, "0.20", "85.1%", "132", null, true),
-                new("Prior grade, exam version and distance", false, "0.20", "76.8%", "162", null, true),
-                new("Prior grade", false, "0.20", "72.7%", "178", null, true),
-                new("Prior grade and distance", false, "0.20", "63.3%", "220", null, true),
+                new("Prior grade, exam version and distance", false, "0.20", "76.9%", "162", null, true),
+                new("Prior grade", false, "0.20", "72.9%", "178", null, true),
+                new("Prior grade and distance", false, "0.20", "63.6%", "219", null, true),
                 new("Nothing", false, "0.36", "", "", "Prior grade affects both", true),
                 new("Practice and survey reply", true, "0.16", "", "", "Prior grade affects both", true),
                 new("Prior grade, exam version and practice", false, "0.12", "", "", "Practice carries part of the effect", true),
@@ -278,5 +278,19 @@ public class CausalPageTests
         {
             Assert.Equal(people, plan.SizeForPower.Size);
         }
+    }
+
+    // With a standard deviation of 100,000 points, an effect above one gives a gain that the other page refuses.
+    [Theory]
+    [InlineData(1.5, 15, 10)]
+    [InlineData(0.9, 90_000, 100_000)]
+    public void LargeStudy_IsCompleteOnTheOtherPage(double effect, double gain, double points)
+    {
+        var inputs = Ask("U>T, U>Y, T>Y", "U");
+        var graph = inputs.Graph.SetEffect(0, 1, 0.8).SetEffect(0, 2, -1).SetEffect(1, 2, effect);
+        var study = GetPage(inputs.WithGraph(graph)).CreateStudy(new() { StandardDeviation = 100_000 })!;
+
+        Assert.Empty(study.GetProblems());
+        Assert.Equal((gain, points), (study.Gain, study.StandardDeviation));
     }
 }

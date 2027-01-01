@@ -139,10 +139,11 @@ public sealed record CausalPage
             return null;
         }
 
-        // A page with points that are too large for the effect gets the usual ones. The smallest effect is large enough for those.
+        // That page refuses a gain that is too small or too large. If its points would give one, it gets the usual points, which suit
+        // every effect.
         var effect = double.Abs(Analysis.Effect);
         var points = inputs.StandardDeviation is >= StudyInputs.SmallestAmount and <= StudyInputs.LargestAmount
-            && effect * inputs.StandardDeviation >= StudyInputs.SmallestRegressionAmount
+            && effect * inputs.StandardDeviation is >= StudyInputs.SmallestRegressionAmount and <= StudyInputs.LargestAmount
             ? inputs.StandardDeviation
             : new StudyInputs().StandardDeviation;
         var gain = Round(effect * points);

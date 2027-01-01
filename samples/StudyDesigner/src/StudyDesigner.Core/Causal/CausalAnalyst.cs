@@ -80,12 +80,7 @@ public sealed class CausalAnalyst
         {
             var current = Compare(_inputs.Adjusted);
             var hasAnswer = _question.HasAdjustmentSet();
-            var choices = Sort((_candidates.Length <= MostVariablesToCompare ? GetEverySet() : GetUsefulSets(cancellationToken))
-                .Select(set =>
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    return Compare(set);
-                }));
+            var choices = GetChoices(cancellationToken);
             var predictions = _dag.ImpliedIndependencies(MostPredictions, cancellationToken);
             return new()
             {
@@ -105,6 +100,14 @@ public sealed class CausalAnalyst
                 HasAllPredictions = predictions.IsComplete,
             };
         }
+
+        private ImmutableArray<Choice> GetChoices(CancellationToken cancellationToken) =>
+            Sort((_candidates.Length <= MostVariablesToCompare ? GetEverySet() : GetUsefulSets(cancellationToken))
+                .Select(set =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return Compare(set);
+                }));
 
         private IEnumerable<IEnumerable<int>> GetEverySet() => Enumerable.Range(0, 1 << _candidates.Length)
             .Select(set => _candidates.Where((_, i) => (set & (1 << i)) != 0));
@@ -161,8 +164,16 @@ public sealed class CausalAnalyst
             {
                 var inputs = _inputs.WithGraph(graph);
                 var study = new Study(inputs);
-                var best = Sort(study.GetValidSets(cancellationToken).Select(study.Compare)).First();
-                return best.IsValid ? new(measured, isRandom, inputs with { Adjusted = [.. best.Adjusted] }, best) : null;
+
+                // After the change, chance can add so little to a variable that no numbers are possible.
+                if (!study._question.HasAdjustmentSet() || (study._impossible is not null && _impossible is null))
+                {
+                    return null;
+                }
+
+                // The page compares the same choices after the change, so it then has the same best one.
+                var best = study.GetChoices(cancellationToken)[0];
+                return new(measured, isRandom, inputs with { Adjusted = [.. best.Adjusted] }, best);
             }
         }
 
@@ -214,7 +225,7 @@ public sealed class CausalAnalyst
                     AdjustmentCode.OutcomeDescendant => Remove(ChoiceFaultKind.Result,
                         _graph.Follows(GetId(found.Variables[0]), Cause, Outcome) ? [Cause, Outcome] : [Outcome]),
                     AdjustmentCode.MediatorDescendant => Remove(ChoiceFaultKind.MediatorResult, [GetId(found.Path[0])]),
-                    AdjustmentCode.OpenedCollider => Remove(ChoiceFaultKind.Collider, GetNeighbors(found.Trail!)),
+                    AdjustmentCode.OpenedCollider => DescribeCollider(found.Trail!, arrows),
                     _ => throw new InvalidOperationException($"The page does not explain {found.Code}."),
                 };
 
@@ -246,10 +257,15 @@ public sealed class CausalAnalyst
                 canBlock.Contains(source) ? source : canBlock.Count > 0 ? canBlock[0] : null);
         }
 
-        private ImmutableArray<int> GetNeighbors(OpenTrail trail)
+        // The path can have several colliders. To leave out what opens one of them closes it. That is the collider itself, or a
+        // variable that follows from it.
+        private ChoiceFault DescribeCollider(OpenTrail trail, ImmutableArray<(int From, int To)> arrows)
         {
-            var place = trail.Variables.ToList().IndexOf(trail.Colliders[0]);
-            return [GetId(trail.Variables[place - 1]), GetId(trail.Variables[place + 1])];
+            var collider = trail.Colliders[0];
+            var place = trail.Variables.ToList().IndexOf(collider);
+            var opening = GetId(trail.OpeningRoute(collider)[^1]);
+            return new(ChoiceFaultKind.Collider, opening,
+                [GetId(trail.Variables[place - 1]), GetId(trail.Variables[place + 1])], arrows, opening);
         }
 
         private bool Reaches(int from, int to) => from == to || _dag.CanReach(_variables[from], _variables[to]);
