@@ -407,9 +407,10 @@ a folded cell would leave part of it unpainted.
 **Gaps.** Fills that only touch let the background through at their shared edge. After each fill, draw a line one unit
 wide in the same color along the edges of the cell, then the grid line, 0.5 units wide. Draw only the far edges, and a
 near edge when no cell lies in front of it. The next cell draws the others after its own fill. This halves the strokes.
-With all four edges, a grid of 201 × 201 positions exceeds the limit of two million edges in Drawing.Raster. With the far
-edges alone, a trial drew 241 × 241 positions and failed at 251 × 251. The PNG writer then throws
-`InvalidOperationException`. The trial wrote both grids as SVG.
+A folded cell can hide part of its own far edge. Leave out the grid line where another triangle of the cell lies in
+front of the edge. With all four edges, a grid of 201 × 201 positions exceeds the limit of two million edges in
+Drawing.Raster. With the far edges alone, a trial drew 241 × 241 positions and failed at 251 × 251. The PNG writer then
+throws `InvalidOperationException`. The trial wrote both grids as SVG.
 
 **Holes and cuts.** Leave out a cell with a missing corner. At fixed limits, cut the triangles, the grid lines and the
 strokes that close the gaps before projecting them. Paint a cut cell from its triangles, even if its four corners form a
@@ -424,15 +425,20 @@ beyond its tick, on the outer side of the line through the edge. The whole box i
 touch it. Write the x and y titles upright beyond the labels, and turn the z title by 90°.
 
 Start with the most ticks and keep at least four units between labels. If two touch, move the floor labels out by up to
-a line, then try fewer ticks. Report `NotEnoughSpace` with the channel if an axis still has no room. This always happens
-to an axis seen end on, such as y at a turn and an elevation of 0, and to z just below 90°. It can happen at other steep
-views too. A trial drew the example at 640 × 480 and at 480 × 640, at every whole turn. All turns had room at 30°, and
-none had room at 85°. At 60° and 75° all turns had room with the z title "Error". With "Root mean squared error", 19
-turns failed at 60° and 25 at 75°, because the title is longer than the axis.
+a line, then try fewer automatic ticks. Keep every tick from `Axis.WithTicks`. Report `NotEnoughSpace` with the channel
+if an axis still has no room. This always happens to an axis seen end on, such as y at a turn and an elevation of 0, and
+to z just below 90°. It can happen at other steep views too. A trial drew the example at 640 × 480 and at 480 × 640, at
+every whole turn. All turns had room at 30°, and none had room at 85°. At 60° and 75° all turns had room with the z
+title "Error". With "Root mean squared error", 19 turns failed at 60° and 25 at 75°, because the title is longer than
+the axis.
 
 **Checks.** Compare the painted cell at sampled page positions with a direct search along the line of sight. Use a ridge
 that hides lower ground, and a rough surface with many folded cells. Check the labels at every whole turn, at an
 elevation of 30° and at 640 × 480 and 480 × 640.
+
+Also check the lines, because a test that compares only cells misses a line drawn over its own cell. Take one cell with
+limits from 0 to 1 on each axis. Its heights are 1 and 0 at the first y, then 0 and 1 at the second. At a turn of 0 and
+an elevation of arctan ¼, the cell hides its far edge at x = 0.3, so the page shows the fill there.
 
 ## Managed drawing
 

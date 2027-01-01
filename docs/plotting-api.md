@@ -576,8 +576,11 @@ and an overload of `Grid` that takes it. That change first has to settle what a 
 surface.
 
 **What the overloads break.** In C#, `Figure.Single(null!)` no longer compiles, because both overloads accept a bare
-null. Cast it to `Panel`. One test needs this change. The later overload of `Grid` has the same effect on a call with no
-cells, such as `Figure.Grid(1, 1)`. That call always throws today.
+null. Cast it to `Panel`. One test needs this change. Code that stores the method without a type also stops compiling,
+in both languages. Give the type, as in `Func<Panel, Figure> make = Figure.Single;` or
+`let make: Panel -> Figure = Figure.Single`. The [stub](plotting-contracts/README.md) is an extension, so the check of
+the examples does not show these errors. The later overload of `Grid` has a similar effect on a call with no cells, such
+as `Figure.Grid(1, 1)`. That call always throws today.
 
 **What the lists hold.** `Figure.Surface` returns the surface, or null for a figure with 2D panels. `Figure.Panels`,
 `Figure.PanelKeys` and `PlotLayout.Panels` are empty for a surface. A `PanelLayout` turns a page position back into an x
@@ -606,9 +609,11 @@ gives its position.
   The grid sets the x and y limits with no margin. The z axis includes every value and adds the usual 5%.
 * **Grid lines.** Always draw them at each tick, on the floor and the two far walls. `Axis.WithGridLines` has no effect
   on a surface. An axis does not record whether the caller asked for no lines or never set them.
-* **Fixed limits.** Cut the surface where it leaves the box, as a line is cut in 2D. If fixed z limits leave a value
-  out, the layout succeeds with one `OutsideLimits` warning. It names the position farthest outside, taking the first in
-  row order from a tie, and counts the others. `OutsideLimits` is a new code.
+* **Fixed limits.** Preparation first rejects a value that the axis cannot place, such as 0 on a log axis, with
+  `InvalidData`. This applies even outside fixed limits, as in 2D. Then cut the surface where it leaves the box, as a
+  line is cut in 2D. If fixed z limits leave out a value that the axis can place, the layout succeeds with one
+  `OutsideLimits` warning. It names the position farthest outside, taking the first in row order from a tie, and counts
+  the others. `OutsideLimits` is a new code.
 * **Floor lines.** `WithFloorLines()` chooses the levels and `WithFloorLines(levels)` takes them. Both draw the lines of
   #1816 under the surface. They have no labels, because the surface could cover one. The table `floor` is the table of
   #1816 for the same grid and levels. It has a row for each point, with its level, line number, x and y.
