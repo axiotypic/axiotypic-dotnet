@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Numerics.Tensors;
+using Axiotypic.Drawing;
 using Axiotypic.Plot.Raster;
 
 namespace Axiotypic.Plot.Tests;
@@ -27,13 +28,12 @@ public class ContourLayerTests
         var levels = table.Values<double>("level");
         var numbers = table.Values<int>("line");
         Assert.Equal([1, 1.5, 2, 2.5], levels.Distinct());
-        Assert.Equal(numbers.Distinct().Count(), lines.Length);
+        Assert.Equal(7, numbers.Distinct().Count());
 
         // The error is √(1/2 + 2/3 · (slope - 1/2)² + intercept²). Three levels fit inside the grid. The last one would reach an
-        // intercept of 2.4, so the grid cuts it into four lines.
-        Assert.Equal(7, lines.Length);
-        Assert.All(lines[..3], line => Assert.Equal(line[0], line[^1]));
-        Assert.All(lines[3..], line => Assert.NotEqual(line[0], line[^1]));
+        // intercept of 2.4, so the grid cuts it into four lines. A label leaves a closed line in one piece and cuts an open one in two.
+        Assert.Equal(3 + (2 * 4), lines.Length);
+        Assert.Equal(["1", "1.5", "2", "2.5", "2.5", "2.5", "2.5"], layout.Labels.Where(label => label.Role == LabelRole.Level).Select(label => label.Text));
         Assert.Equal(
             "Slope from -2.25 to 3.25. Intercept from -2.2 to 2.2. Error (lines of equal value), levels 1, 1.5, 2, 2.5, "
                 + "8181 grid positions, 0 missing. Lowest value 0.7071 at Slope 0.5 and Intercept 0. "
@@ -60,12 +60,16 @@ public class ContourLayerTests
         foreach (var prepared in (PreparedFigure[])[plain, log])
         {
             var layout = FixedTextLayout.Create(prepared);
-            var line = Assert.Single(SvgFile.Read(layout.Picture).Lines);
-            Assert.Equal(3, line.Length);
+            var line = ReadLabeledLine(layout);
             var (x, y) = (layout.Panels[0].X!, layout.Panels[0].Y!);
             FixedTextLayout.CheckPoint(new(x.ToPosition(1), y.ToPosition(100)), line[0]);
-            FixedTextLayout.CheckPoint(new(x.ToPosition(10), y.ToPosition(10)), line[1]);
-            FixedTextLayout.CheckPoint(new(x.ToPosition(100), y.ToPosition(1)), line[2]);
+            FixedTextLayout.CheckPoint(new(x.ToPosition(100), y.ToPosition(1)), line[^1]);
+
+            // The label hides the middle point on the second figure only.
+            var middle = new PointD(x.ToPosition(10), y.ToPosition(10));
+            Assert.Contains([.. line.Select(Distance), Distance(Center(Assert.Single(Levels(layout))))], distance => distance < 0.001);
+
+            double Distance(PointD point) => double.Hypot(point.X - middle.X, point.Y - middle.Y);
         }
     }
 
@@ -87,7 +91,7 @@ public class ContourLayerTests
         var axis = Axis.Linear(new Range<double>(0.5, 1.25));
         var layer = Mark.Contours(_three, _three, Tensor([0, 1, 2, 1, 2, 3, 2, 3, 4]), [2]);
         var layout = FixedTextLayout.Create(Figure.Single(Panel.Create(layer).WithX(axis).WithY(axis)).Prepare());
-        var line = Assert.Single(SvgFile.Read(layout.Picture).Lines);
+        var line = ReadLabeledLine(layout);
         var (x, y) = (layout.Panels[0].X!, layout.Panels[0].Y!);
         FixedTextLayout.CheckPoint(new(x.ToPosition(0.75), y.ToPosition(1.25)), line[0]);
         FixedTextLayout.CheckPoint(new(x.ToPosition(1.25), y.ToPosition(0.75)), line[^1]);
@@ -179,7 +183,7 @@ public class ContourLayerTests
         var x = layout.Panels[0].X!;
         Assert.Equal(
             [x.ToPosition(-1), x.ToPosition(0), x.ToPosition(1)],
-            SvgFile.Read(layout.Picture).Lines.Select(line => line[0].X), (a, b) => Math.Abs(a - b) < 0.001);
+            SvgFile.Read(layout.Picture).Lines.Select(line => line[0].X).Distinct(), (a, b) => Math.Abs(a - b) < 0.001);
 
         var tiny = Mark.Contours((x, _) => x, new(1e-200, 1e200), new(0, 1), 2, 2, [1e-150]);
         Assert.Equal([1e-150, 1e-150], Figure.Single(Panel.Create(tiny)).Prepare().GetTable("layer-1").Values<double>("x"));
@@ -216,7 +220,7 @@ public class ContourLayerTests
         double[] axis = [1, Math.BitIncrement(1)];
         var layer = Mark.Contours(axis, axis, new ReadOnlyTensorSpan<double>([1, 0, 0, 0], [2, 2]), [0.75]);
         var layout = FixedTextLayout.Create(Figure.Single(Panel.Create(layer)).Prepare());
-        var line = Assert.Single(SvgFile.Read(layout.Picture).Lines);
+        var line = ReadLabeledLine(layout);
         var (x, y) = (layout.Panels[0].X!, layout.Panels[0].Y!);
         var (left, right) = (x.ToPosition(axis[0]), x.ToPosition(axis[1]));
         var (bottom, top) = (y.ToPosition(axis[0]), y.ToPosition(axis[1]));
@@ -257,7 +261,7 @@ public class ContourLayerTests
 
             _ = FigureLayout.Create(
                 Figure.Single(panel).Prepare(), new(640, 480), new FixedTextMeasurer(), out var found, TestContext.Current.CancellationToken);
-            return found;
+            return WithoutLabels(found);
         }
     }
 
@@ -274,7 +278,7 @@ public class ContourLayerTests
             _ = FigureLayout.Create(
                 Figure.Single(Panel.Create(layer)).Prepare(), new(640, 480), new FixedTextMeasurer(), out var found,
                 TestContext.Current.CancellationToken);
-            return found;
+            return WithoutLabels(found);
         }
     }
 
@@ -372,6 +376,22 @@ public class ContourLayerTests
             return pixel[1] == 0;
         }
     }
+
+    // Lines that share a place have no room for labels either.
+    private static ImmutableArray<PlotDiagnostic> WithoutLabels(ImmutableArray<PlotDiagnostic> diagnostics) =>
+        [.. diagnostics.Where(diagnostic => diagnostic.Code != PlotDiagnosticCode.NotEnoughSpace)];
+
+    /// <summary>Reads the two pieces of the only line, which is open, without the gap for its label.</summary>
+    private static PointD[] ReadLabeledLine(PlotLayout layout)
+    {
+        var pieces = SvgFile.Read(layout.Picture).Lines;
+        Assert.Equal(2, pieces.Length);
+        return [.. pieces[0], .. pieces[1]];
+    }
+
+    private static IEnumerable<PlacedLabel> Levels(PlotLayout layout) => layout.Labels.Where(label => label.Role == LabelRole.Level);
+
+    private static PointD Center(PlacedLabel label) => new(label.Box.X + (label.Box.Width / 2), label.Box.Y + (label.Box.Height / 2));
 
     // As in ContourTests. The lowest value is at a slope of 1/2 and an intercept of 0.
     private static double FitError(double slope, double intercept)
