@@ -16,7 +16,7 @@ using Axiotypic.Numerics.Serialization;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
 
-// Fits the attendance plan in docs/data-frames-plan.md, exchanges the saved predictor with F#, fits a classifier and
+// Fits the attendance plan in docs/data-frames-plan.md, exchanges the saved predictor with F#, fits classifiers and
 // explains a fitted formula. The package checks also publish this program trimmed, with Native AOT and for the browser,
 // and every form must print the same lines. A calculated value is checked to a tolerance and printed with six decimals.
 // A loaded predictor must give the same bits as the original.
@@ -66,6 +66,7 @@ CheckInputs();
 CheckSkewedHours();
 CheckClassifier();
 CheckClassifierSearch();
+CheckSeveralClasses();
 CheckExplanation();
 
 void CheckExchange()
@@ -253,6 +254,64 @@ void CheckClassifierSearch()
     SameBits("the decisions of the loaded selection", [7, 2], loaded.PredictLabels(next));
     SameBits("the decisions of the plan's own rule", [2, 2], chosen.ProbabilityModel.PredictLabels(next));
     Console.WriteLine("classifier: the saved selection keeps its decisions");
+}
+
+void CheckSeveralClasses()
+{
+    // The visits mirror each other around two hours. The standardized hours are -r, 0 and r with r = √1.5. Only the slopes
+    // of "on time" and "missed" differ from zero, by -b and b. With u = exp(b r) and an intercept of ln 2 for "late", the
+    // visit at one hour has the powers u, 2 and 1/u. This penalty makes u + 1/u = 6, so they add up to 8.
+    var u = 3 + (2 * Math.Sqrt(2));
+    var penalty = 1.5 * (1 - Math.Sqrt(0.5)) / Math.Log(u);
+    var classes = new ClassLabels("on time", "late", "missed");
+    var arrival = Col.Named<string>("arrival");
+    FrameMultinomialLogisticPlan Plan(double strength) => Features.Combine(
+        hours.ImputeMean().Standardize(),
+        site.Trim().Treatment(reference: "A", levels: ["A", "B"], unknownLevel: "other"))
+        .Then(Classifiers.MultinomialLogistic(classes, strength, tolerance: 1e-13));
+
+    ReadOnlyDataFrame rows =
+    [
+        ReadOnlySeries.Create([1d, 2, 3], "hours"),
+        ReadOnlySeries.Create([" A ", "A", "A"], "site"),
+        ReadOnlySeries.Create(["on time", "late", "missed"], "arrival"),
+    ];
+    var model = Plan(penalty).Fit(rows, arrival);
+    ReadOnlyDataFrame next =
+    [
+        ReadOnlySeries.Create([" C ", "A", "A"], "site"),
+        ReadOnlySeries.Create([double.NaN, 3, 1], "hours"),
+    ];
+    var chances = Probabilities(model);
+    Near("chance to be late, unknown site, hours missing", 0.5, chances[1]);
+    Near("chance to miss, three hours", u / 8, chances[5]);
+    Near("chance to miss, one hour", 1 / (8 * u), chances[8]);
+
+    using var file = new MemoryStream();
+    model.Save(file);
+    file.Position = 0;
+    var loaded = FittedFrameMultinomialLogistic.Load(file);
+    Require(loaded.Classes == classes, "The loaded classifier has other classes.");
+    SameBits("the loaded classifier for several classes", chances, Probabilities(loaded));
+    Require(loaded.PredictLabels(next).SequenceEqual(["late", "missed", "on time"]), "The loaded labels are wrong.");
+    Rejects<ArgumentException>("several classes without the site", "site",
+        () => loaded.PredictLabels(next.DropColumns(site)));
+
+    // Three people made the same three visits. Two people have twice the loss, so twice the penalty gives the same fit.
+    int[] people = [0, 0, 0, 1, 1, 1, 2, 2, 2];
+    var all = rows.TakeRows([0, 1, 2, 0, 1, 2, 0, 1, 2]).WithColumn(ReadOnlySeries.Create(people, "person"));
+    var best = FrameValidation.SelectBest(new ValidationScores(ValidationScore.LogLoss), [Plan(1000), Plan(2 * penalty)],
+        all, arrival, Splits.GroupKFold(3, people, shuffle: false), splitKey: Col.Named<int>("person"));
+    Require(best.BestIndex == 1, "The larger penalty must score worse.");
+    Near("held-out chance to miss", u / 8, best.Best.Probabilities[8, 2]);
+    Near("held-out log loss of three classes", (Math.Log(2) - (2 * Math.Log(u / 8))) / 3, best.Best.PooledScore);
+
+    double[] Probabilities(FittedFrameMultinomialLogistic classifier)
+    {
+        var values = new double[9];
+        classifier.PredictProbabilitiesInto(next, values);
+        return values;
+    }
 }
 
 FrameLogisticPlan ClassifierPlan(double penalty) => Features.Combine(

@@ -16,13 +16,15 @@ internal sealed class FittedAnswers
     // changes the logarithm of the likelihood by more than this share.
     private const double MostDifference = 1e-9;
 
-    private FittedAnswers(FitData data, ItemValues values, AbilityCurves curves, MarginalLikelihood likelihood, int[] places)
+    private FittedAnswers(FitData data, ItemValues values, AbilityCurves curves, MarginalLikelihood likelihood, int[] places,
+        string[] names)
     {
         Data = data;
         Values = values;
         Curves = curves;
         Likelihood = likelihood;
         Places = places;
+        Names = names;
     }
 
     internal FitData Data { get; }
@@ -36,6 +38,9 @@ internal sealed class FittedAnswers
 
     /// <summary>The place in <see cref="ItemFit.Items"/> of each item of <see cref="Data"/>.</summary>
     internal int[] Places { get; }
+
+    /// <summary>The name of each item of <see cref="Data"/>.</summary>
+    internal string[] Names { get; }
 
     /// <summary>Moves an ability from the scale of the fit to the scale of the nodes.</summary>
     internal double ToGrid(double ability) =>
@@ -84,7 +89,7 @@ internal sealed class FittedAnswers
         }
 
         likelihood.CountAnswers(cancellationToken);
-        return new FittedAnswers(data, values, curves, likelihood, places);
+        return new FittedAnswers(data, values, curves, likelihood, places, [.. places.Select(place => fit.Items[place].Name)]);
     }
 
     /// <summary>Weighs the people on nodes half as far apart.</summary>
@@ -92,7 +97,7 @@ internal sealed class FittedAnswers
     {
         var likelihood = new MarginalLikelihood(Data, 2 * Likelihood.Density, Curves.Range, workers, Likelihood);
         likelihood.Evaluate(Values, Curves, cancellationToken);
-        return new FittedAnswers(Data, Values, Curves, likelihood, Places);
+        return new FittedAnswers(Data, Values, Curves, likelihood, Places, Names);
     }
 
     /// <summary>Finds the items of the fit among the answers, in the order of the answers.</summary>

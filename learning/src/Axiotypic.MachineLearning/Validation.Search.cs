@@ -140,6 +140,29 @@ public static partial class Validation
             Candidates(plans, documents, targets, scoring, cancellationToken)
                 .Select(split, run), cancellationToken);
 
+    /// <summary>Compares text pipelines from typed settings and refits the winner on all rows, with the default
+    /// options.</summary>
+    /// <remarks>This gives the same result as the overload with options. An F# function that passes on its plan and targets
+    /// can leave out their types, and F# then infers a regression.</remarks>
+    /// <typeparam name="TSettings">Type of the settings for one candidate.</typeparam>
+    /// <typeparam name="TModel">Model fitted to the word counts.</typeparam>
+    /// <param name="scores">Measures to report. Only the primary one selects the plan.</param>
+    /// <param name="space">Grid or sampler supplying the settings in candidate order.</param>
+    /// <param name="plan">Builds a fresh plan from one setting. Use only the setting and fixed configuration.</param>
+    /// <param name="documents">Source documents in the same order as the targets.</param>
+    /// <param name="targets">One finite target per document, in the same order.</param>
+    /// <param name="split">Rule that assigns the same held-out rows to every candidate.</param>
+    /// <returns>The drawn settings and the selection, including the winner refitted on all rows.</returns>
+    /// <exception cref="ArgumentException">The inputs, scores or split rules are invalid for these plans.</exception>
+    /// <exception cref="NotSupportedException">A plan cannot fit with the supplied weights.</exception>
+    /// <exception cref="InvalidOperationException">Drawing settings, building a plan, fitting or scoring failed.</exception>
+    public static SearchResult<TSettings, PlanSelection<FittedTextPipeline<TModel>>> SelectBest<TSettings, TModel>(
+        ValidationScores scores, SearchSpace<TSettings> space, Func<TSettings, TextRegressionPipeline<TModel>> plan,
+        IReadOnlyList<string> documents, double[] targets, ValidationSplit split)
+        where TSettings : notnull
+        where TModel : ISparseRegressionModel
+        => SelectBest(scores, space, plan, documents, targets, split, options: null, CancellationToken.None);
+
     /// <summary>Tests selection of dense regressors on rows outside each search.</summary>
     /// <remarks>Draws one candidate list for all outer folds. Each inner search uses only its outer training rows.</remarks>
     /// <typeparam name="TSettings">Type of the settings for one candidate.</typeparam>

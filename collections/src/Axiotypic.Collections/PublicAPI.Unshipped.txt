@@ -9,4 +9,9 @@
 [AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.AddRange<TItem>(TItem[]! items) -> void
 [AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.DrainToMemory() -> System.Memory<T>
 [AXIOTYPIC001]Axiotypic.Collections.Memory.ArrayBuilder<T>.WrittenSpan.get -> System.ReadOnlySpan<T>
+*REMOVED*static readonly Axiotypic.Collections.Generic.ListCollection<T>.Empty -> Axiotypic.Collections.Generic.ListCollection<T>!
+*REMOVED*static readonly Axiotypic.Collections.Generic.ValueCollection<T>.Empty -> Axiotypic.Collections.Generic.ValueCollection<T>!
+*REMOVED*static readonly Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.Empty -> Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>!
+*REMOVED*static readonly Axiotypic.Collections.Generic.ValueSet<T>.Empty -> Axiotypic.Collections.Generic.ValueSet<T>!
 Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.ReadOnlyKeyedValueCollection(System.Collections.Generic.IEnumerable<TValue>! items, System.Func<TValue, TKey>! keySelector) -> void
+Axiotypic.Collections.Generic.ValueSet<T>.IsReadOnly.get -> bool

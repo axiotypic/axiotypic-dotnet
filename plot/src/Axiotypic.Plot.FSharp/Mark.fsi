@@ -4,6 +4,7 @@
 namespace Axiotypic.Plot.FSharp
 
 open System.Numerics
+open System.Numerics.Tensors
 open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Statistics
@@ -32,6 +33,14 @@ module Mark =
     val stepColumns:
         position: StepPosition -> x: Column<'X> -> y: Column<'Y> -> Layer when 'X: not null and 'Y: not null
 
+    /// Writes a label at each position. A null or blank label leaves its row out. Raises ArgumentException for different lengths.
+    val text: x: 'X array -> y: 'Y array -> labels: (string | null) array -> Layer when 'X: not null and 'Y: not null
+
+    /// Writes a label at each position. A row with a missing value or a blank label is left out.
+    /// Raises ArgumentException for different lengths.
+    val textColumns:
+        x: Column<'X> -> y: Column<'Y> -> labels: Column<string> -> Layer when 'X: not null and 'Y: not null
+
     /// Copies the fitted values and signed residuals in observation order. Incomplete pairs are omitted.
     val residuals: fitted: float array -> residuals: float array -> Layer
 
@@ -40,6 +49,34 @@ module Mark =
 
     /// Samples f once at each grid position including the endpoints. Nonfinite results leave gaps.
     val functionCurve: domain: Axiotypic.Range<float> -> sampleCount: int -> f: (float -> float) -> Layer
+
+    /// Copies a grid of values and draws lines along which they equal round levels inside their range. The tensor has a
+    /// row for each y and a column for each x. Positions are finite and increase. Nonfinite values are missing.
+    val contours: x: float array -> y: float array -> values: inref<ReadOnlyTensorSpan<float>> -> Layer
+
+    /// Copies a grid of values and draws lines along which they equal the given levels, which are finite and increase.
+    val contoursAt:
+        levels: float array -> x: float array -> y: float array -> values: inref<ReadOnlyTensorSpan<float>> -> Layer
+
+    /// Samples f once at each position of a grid that includes both ends of each range, for each x at the first y, then at
+    /// the second y and so on. Draws lines along which the results equal round levels. Nonfinite results are missing.
+    val functionContours:
+        x: Axiotypic.Range<float> ->
+        y: Axiotypic.Range<float> ->
+        xCount: int ->
+        yCount: int ->
+        f: (float -> float -> float) ->
+            Layer
+
+    /// Samples f as functionContours does, and draws lines along which the results equal the given levels.
+    val functionContoursAt:
+        levels: float array ->
+        x: Axiotypic.Range<float> ->
+        y: Axiotypic.Range<float> ->
+        xCount: int ->
+        yCount: int ->
+        f: (float -> float -> float) ->
+            Layer
 
     /// Compares ordered observations with distribution quantiles at midpoint probabilities.
     val qqPlot: distribution: ContinuousDistribution -> values: 'T array -> Layer when 'T: not null
@@ -65,7 +102,8 @@ module Mark =
     val fittedLine:
         fit: LinearRegressionResult -> domain: Range<'T> -> Layer when 'T :> INumber<'T> and 'T :> IMinMaxValue<'T>
 
-    /// The layer with a title for the reader.
+    /// The layer with a title for the reader. Its place among the titled layers chooses its marker, dashes and pattern.
+    /// A layer without a title has discs, solid lines and plain fills, unless you set them.
     val withTitle: title: string -> layer: Layer -> Layer
 
     /// The layer with this sRGB stroke or fill color in both themes. The theme chooses the default, which for a
@@ -75,11 +113,11 @@ module Mark =
     /// The layer with its color's alpha multiplied by a factor from 0 to 1 inclusive. The default is 1.
     val withOpacity: opacity: float -> layer: Layer -> Layer
 
-    /// A line, step line, fitted line, sampled function, empirical distribution, range, box plot or rule with the given stroke width.
+    /// A line, step line, fitted line, sampled function, contour, empirical distribution, range, box plot or rule with the given stroke width.
     /// Use a width greater than 0 and at most 8 logical units. The default is 2.
     val withLineWidth: width: float -> layer: Layer -> Layer
 
-    /// A line, step line, fitted line, sampled function, empirical distribution, range, box plot or rule with the given dashes.
+    /// A line, step line, fitted line, sampled function, contour, empirical distribution, range, box plot or rule with the given dashes.
     /// LineDashes.Solid draws none. Raises InvalidOperationException for any other mark.
     val withDashes: dashes: LineDashes -> layer: Layer -> Layer
 
@@ -95,6 +133,11 @@ module Mark =
     /// Bars, counts, a histogram or rectangles with the given pattern over the fill. FillPattern.Plain draws none.
     /// Raises InvalidOperationException for any other mark.
     val withFillPattern: pattern: FillPattern -> layer: Layer -> Layer
+
+    /// Text on this side of its positions, at a distance in logical units from the nearest edge of the text. The default is
+    /// TextPlacement.Above and 6. TextPlacement.Center ignores the distance. Raises ArgumentOutOfRangeException for a negative or
+    /// infinite distance, and InvalidOperationException for any other mark.
+    val withTextPlacement: placement: TextPlacement -> distance: float -> layer: Layer -> Layer
 
     /// The layer with a key to find it by. Raises ArgumentException for a key with no text.
     val withKey: key: string -> layer: Layer -> Layer

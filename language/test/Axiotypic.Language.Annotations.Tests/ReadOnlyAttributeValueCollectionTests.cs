@@ -43,6 +43,17 @@ public class ReadOnlyAttributeValueCollectionTests
     }
 
     [Fact]
+    public void Parse_KeepsTheOrderOfTheText()
+    {
+        const string text = "SpaceAfter=No|Gloss=house|Translit=dom|Lang=en";
+        var col = ReadOnlyAttributeValueCollection.ParseInvariant(text);
+
+        Assert.Equal(text.Split('|'), col.Select(attribute => attribute.ToString()));
+        Assert.Equal(text, col.ToString());
+        Assert.NotEqual(col, ReadOnlyAttributeValueCollection.ParseInvariant("Gloss=house|SpaceAfter=No|Translit=dom|Lang=en"));
+    }
+
+    [Fact]
     public void Deserialize_ReadsTheAttributes()
     {
         var col = JsonSerializer.Deserialize<ReadOnlyAttributeValueCollection>("[\"Lang=en\",\"SpaceAfter=No\"]");
