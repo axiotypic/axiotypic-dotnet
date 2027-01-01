@@ -307,7 +307,8 @@ public interface IMulticlassClassificationModel
   so a row whose `pₖ` all round to 0 keeps their ratios. If every `sₖ` is negative infinity, each class gets `1 / K`.
   Dividing the odds `pₖ / (1 − pₖ)` by their total picks the same class, but changes probabilities that are already
   right. Nothing calibrates the result. A classifier with a threshold other than 0.5 is rejected, because the largest
-  probability decides. The fitted type exposes the separate models and their log odds, and has no saved form.
+  probability decides. If the fit for a class fails, an `InvalidOperationException` names the class and keeps the original
+  error as its inner exception. The fitted type exposes the separate models and their log odds, and has no saved form.
 * **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
   classifier. The training rows of each fold decide the means and scales.
 * **Documents.** A `TextPipeline` also ends in an `ISparseMulticlassClassifier<TModel>`. `CrossValidate` and

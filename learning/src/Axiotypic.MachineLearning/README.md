@@ -1189,6 +1189,14 @@ work if the classifier for two labels accepts them.
 it is an error. Its rule for a tie has no effect either. A class without a training row is an error before the first
 fit. You cannot save the combined model yet.
 
+**If a fit fails.** The call throws an `InvalidOperationException` that names the class. Its inner exception is the
+original error. That one can mention the labels in the first table above, where 1 is the class and 0 is all the others.
+For example, early stopping can hold out every row of a rare class:
+
+```text
+The fit for class 'above' failed: Every row to train on has the label 0, but a classifier needs rows with both labels. A stratified holdout keeps some of each. (Parameter 'targets')
+```
+
 [trees-classes]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Trees/README.md#predict-several-classes
 
 ### Score predictions of several classes
