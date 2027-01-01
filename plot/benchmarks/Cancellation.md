@@ -89,9 +89,8 @@ two runs of each build. Each time is the median of nine.
 | Empirical distribution | 116.03, 125.13 | 116.12, 115.54 | 125.74, 116.38 |
 | Contours | 4.93, 4.99 | 5.68, 5.51 | 6.03, 5.98 |
 
-The checks cost the largest share where the work for each row is smallest. Without a token, points, counts and
-contours took between 10 and 25 percent longer, which is less than 1 ms here. The times for points vary most between
-runs.
+The checks cost the largest share where the work for each row is smallest. Without a token, points, counts and contours
+took between 10 and 25 percent longer, which is less than 1 ms here. The times for points vary most between runs.
 
 These stop times describe a request early in the work, while it scans rows. A request during the density estimate of a
 violin plot waits for that category to finish, because `KernelDensity.Estimate` takes no token. The best of four calls
