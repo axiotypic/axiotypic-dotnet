@@ -11,9 +11,6 @@ internal static class Softmax
 {
     private const int Chunk = 256;
 
-    // Above this, the exponential of a move could overflow, and the difference of two losses keeps enough digits.
-    private const double LargeMove = 100;
-
     // Below this, an exponential has fewer digits than usual, or rounds to 0.
     private const double SmallestOrdinary = -708;
 
@@ -116,8 +113,9 @@ internal static class Softmax
 
     /// <summary>Returns how much the summed log loss changes when every score moves away from a starting value.</summary>
     /// <remarks>
-    /// Subtracting two sums would leave only their rounding error once the moves are small. Here every term comes from the
-    /// moves themselves. The result is not finite if a value becomes too large for a double.
+    /// For small relative moves, use the starting probabilities and the differences between moves. For large
+    /// relative moves, find the leading class before and after the step. Both formulas avoid subtracting two
+    /// rounded losses, which can hide a change.
     /// </remarks>
     /// <param name="starts">The finite starting scores, with all rows of the first class before those of the next.</param>
     /// <param name="probabilities">The probabilities that the starting scores give, in the same layout.</param>
@@ -162,8 +160,8 @@ internal static class Softmax
             for (var i = 0; i < length; i++)
             {
                 var row = first + i;
-                part += largest[i] > LargeMove
-                    ? Loss(starts, moves, row, labels[row], rows) - Loss(starts, [], row, labels[row], rows)
+                part += largest[i] > LogisticLoss.LargeMove
+                    ? LargeChange(starts, moves, row, labels[row], likeliest[row], rows)
                     : likeliestMoves[i] - moves[labels[row] * rows + row] + terms[i];
             }
 
@@ -173,23 +171,51 @@ internal static class Softmax
         return sum.GetSum();
     }
 
-    private static double Loss(ReadOnlySpan<double> starts, ReadOnlySpan<double> moves, int row, int label, int rows)
+    private static double LargeChange(ReadOnlySpan<double> starts, ReadOnlySpan<double> moves, int row,
+        int label, int likeliest, int rows)
     {
-        var largest = double.NegativeInfinity;
+        var before = likeliest * rows + row;
+        var after = before;
         for (var i = row; i < starts.Length; i += rows)
         {
-            largest = Math.Max(largest, Score(starts, moves, i));
+            if (DifferenceOfSums(starts[i], moves[i], starts[after], moves[after]) > 0)
+            {
+                after = i;
+            }
         }
 
-        var sum = 0.0;
+        // Set aside one term equal to 1 in each sum. Adding it now can round away every other class.
+        var oldTail = 0.0;
+        var newTail = 0.0;
         for (var i = row; i < starts.Length; i += rows)
         {
-            sum += Math.Exp(Score(starts, moves, i) - largest);
+            if (i != before)
+            {
+                oldTail += Math.Exp(starts[i] - starts[before]);
+            }
+
+            if (i != after)
+            {
+                newTail += Math.Exp(DifferenceOfSums(starts[i], moves[i], starts[after], moves[after]));
+            }
         }
 
-        return largest - Score(starts, moves, label * rows + row) + Math.Log(sum);
+        // The true class's starting score cancels. Subtract the old leader plus the true class's
+        // move from the new leader. Only the former can overflow when all moved scores are finite.
+        var own = label * rows + row;
+        var linear = double.IsFinite(starts[before] + moves[own])
+            ? DifferenceOfSums(starts[after], moves[after], starts[before], moves[own])
+            : 2 * DifferenceOfSums(starts[after] / 2, moves[after] / 2, starts[before] / 2, moves[own] / 2);
+        return linear + (GammaFunctions.LogOnePlus(newTail) - GammaFunctions.LogOnePlus(oldTail));
+    }
 
-        static double Score(ReadOnlySpan<double> starts, ReadOnlySpan<double> moves, int i) =>
-            moves.IsEmpty ? starts[i] : starts[i] + moves[i];
+    // A large common offset can round two different scores to the same value, hiding a change of leader.
+    private static double DifferenceOfSums(double a, double b, double c, double d)
+    {
+        var left = a + b;
+        var right = c + d;
+        var error = FloatingPointSummation<double>.RoundingError(a, b, left)
+            - FloatingPointSummation<double>.RoundingError(c, d, right);
+        return (left - right) + error;
     }
 }

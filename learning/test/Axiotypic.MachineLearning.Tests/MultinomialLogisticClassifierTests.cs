@@ -592,6 +592,46 @@ public sealed class MultinomialLogisticClassifierTests
     }
 
     [Fact]
+    public void ALargeMoveRetainsTheChangeInASmallLoss()
+    {
+        // The true class has score zero. The loss rounds to the sum of the other exponentials,
+        // which fall by a factor of exp(120) on this step.
+        var loss = Math.Exp(-40) + Math.Exp(-45);
+        Assert.Equal(-loss, LossChange([-40, 0, -45], [-120, 0, -120], [1]), loss * 1e-14);
+        Assert.Equal(loss, LossChange([-160, 0, -165], [120, 0, 120], [1]), loss * 1e-14);
+    }
+
+    [Fact]
+    public void ALargeMoveSurvivesRoundingOfALargeStartingLoss()
+    {
+        // The loss is the leading score less the score of the true class, to double precision.
+        Assert.Equal(120, LossChange([0, Math.ScaleB(1, 60), 0], [8, 128, 0], [0]));
+    }
+
+    [Fact]
+    public void ACommonOffsetCannotHideAChangeOfLeadingClass()
+    {
+        // Initially the three classes have equal probability. The move makes the true class
+        // nearly certain, even though adding it to the common offset rounds it away.
+        var offset = Math.ScaleB(1, 60);
+        Assert.Equal(-Math.Log(3), LossChange([offset, offset, offset], [0, 120, 0], [1]), 1e-14);
+
+        // With a distant true class, the two leading scores start tied. Their contribution
+        // changes from offset + log(2) to offset + 120.
+        Assert.Equal(120 - Math.Log(2), LossChange([offset, offset, 0], [0, 120, 0], [2]), 1e-13);
+    }
+
+    [Fact]
+    public void ALargeMoveCanChangeTheLeaderNearTheLimitOfDouble()
+    {
+        // The old leading score plus the move of the true class overflows, but each new score fits.
+        // In units of 2^1021 the initial scores are (5, 3, 0) and the final ones are (5, 7, 6).
+        var unit = Math.ScaleB(1, 1021);
+        Assert.Equal(-4 * unit, LossChange([5 * unit, 3 * unit, 0], [0, 4 * unit, 6 * unit], [2]));
+        Assert.False(double.IsFinite(LossChange([5 * unit, 3 * unit, 0], [4 * unit, 0, 0], [2])));
+    }
+
+    [Fact]
     public void AChangeInTheLossKeepsItsDigits()
     {
         foreach (var entry in LossChanges.EnumerateArray())
