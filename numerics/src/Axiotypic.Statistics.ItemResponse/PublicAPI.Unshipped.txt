@@ -64,6 +64,7 @@ Axiotypic.Statistics.ItemResponse.FittedItem.GetDiscriminationInterval(double le
 Axiotypic.Statistics.ItemResponse.FittedItem.Name.get -> string!
 Axiotypic.Statistics.ItemResponse.FittedItem.YesCount.get -> int
 Axiotypic.Statistics.ItemResponse.ItemBank
+Axiotypic.Statistics.ItemResponse.ItemBank.CheckPeople(Axiotypic.Statistics.ItemResponse.ItemResponses! responses, int maxDegreeOfParallelism = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.ItemResponse.PersonChecks!
 Axiotypic.Statistics.ItemResponse.ItemBank.Information(double ability) -> double
 Axiotypic.Statistics.ItemResponse.ItemBank.Items.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.ItemResponse.BankItem!>!
 Axiotypic.Statistics.ItemResponse.ItemBank.Prior.get -> Axiotypic.Statistics.ItemResponse.AbilityPrior!
@@ -154,6 +155,19 @@ Axiotypic.Statistics.ItemResponse.ItemResponses.Items.get -> System.Collections.
 Axiotypic.Statistics.ItemResponse.ItemResponses.People.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Axiotypic.Statistics.ItemResponse.ItemResponses.ToDataFrame() -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 Axiotypic.Statistics.ItemResponse.ItemResponses.TrueAbilities.get -> System.Collections.Generic.IReadOnlyList<double>?
+Axiotypic.Statistics.ItemResponse.PersonCheck
+Axiotypic.Statistics.ItemResponse.PersonCheck.Agreement.get -> double
+Axiotypic.Statistics.ItemResponse.PersonCheck.AnswerCount.get -> int
+Axiotypic.Statistics.ItemResponse.PersonCheck.Name.get -> string!
+Axiotypic.Statistics.ItemResponse.PersonCheck.PValue.get -> double
+Axiotypic.Statistics.ItemResponse.PersonChecks
+Axiotypic.Statistics.ItemResponse.PersonChecks.Count.get -> int
+Axiotypic.Statistics.ItemResponse.PersonChecks.GetEnumerator() -> System.Collections.Generic.IEnumerator<Axiotypic.Statistics.ItemResponse.PersonCheck!>!
+Axiotypic.Statistics.ItemResponse.PersonChecks.TestedCount.get -> int
+Axiotypic.Statistics.ItemResponse.PersonChecks.this[int index].get -> Axiotypic.Statistics.ItemResponse.PersonCheck!
+Axiotypic.Statistics.ItemResponse.PersonChecks.this[string! person].get -> Axiotypic.Statistics.ItemResponse.PersonCheck!
+Axiotypic.Statistics.ItemResponse.PersonChecks.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.ItemResponse.PersonChecks.ToDataFrame() -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 Axiotypic.Statistics.ItemResponse.ScoreMethod
 Axiotypic.Statistics.ItemResponse.ScoreMethod.MaximumLikelihood = 3 -> Axiotypic.Statistics.ItemResponse.ScoreMethod
 Axiotypic.Statistics.ItemResponse.ScoreMethod.PosteriorMean = 0 -> Axiotypic.Statistics.ItemResponse.ScoreMethod
@@ -185,6 +199,8 @@ override Axiotypic.Statistics.ItemResponse.ItemChecks.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.ItemFit.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.ItemPairCheck.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.ItemPairChecks.ToString() -> string!
+override Axiotypic.Statistics.ItemResponse.PersonCheck.ToString() -> string!
+override Axiotypic.Statistics.ItemResponse.PersonChecks.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.UnresolvedItem.ToString() -> string!
 static Axiotypic.Statistics.ItemResponse.AbilityPrior.Mixture(System.Collections.Generic.IEnumerable<double>! weights, System.Collections.Generic.IEnumerable<double>! means, System.Collections.Generic.IEnumerable<double>! standardDeviations) -> Axiotypic.Statistics.ItemResponse.AbilityPrior!
 static Axiotypic.Statistics.ItemResponse.AbilityPrior.Normal(double mean, double standardDeviation) -> Axiotypic.Statistics.ItemResponse.AbilityPrior!

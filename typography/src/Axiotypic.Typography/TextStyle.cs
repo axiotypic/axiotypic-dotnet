@@ -56,6 +56,26 @@ public sealed partial class TextStyle
         }
     } = [];
 
+    /// <summary>Makes the same style at another size. This style does not change.</summary>
+    /// <remarks>
+    /// The result has the same font, fallbacks, features, language and choice for unsupported text. If the size is the
+    /// size of this style, the result is this style.
+    /// </remarks>
+    /// <param name="size">The em size, in the units of the page. It is positive and finite.</param>
+    /// <returns>A style with the size.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is not positive and finite.</exception>
+    public TextStyle WithSize(double size)
+    {
+        // The styles in _alternates have the size of this one, so a copy must start without them. Do not use MemberwiseClone.
+        return size == Size ? this : new(Face, size)
+        {
+            FallbackFaces = FallbackFaces,
+            Features = Features,
+            Language = Language,
+            UnsupportedText = UnsupportedText,
+        };
+    }
+
     // Only the fallbacks reached by layout enter this cache. Each one keeps its own plans across lines.
     internal TextStyle ForFace(FontFace face)
     {

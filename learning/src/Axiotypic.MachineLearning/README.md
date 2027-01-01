@@ -132,6 +132,18 @@ A fit can need the same work if there are more columns than rows and the penalty
 200 columns, a fit took 0.2 seconds with a penalty of 10⁻¹⁰ and 17 seconds with 10⁻¹³. Pass a cancellation token if you
 try such penalties.
 
+**With thousands of columns, try `Regressors.ElasticNet(penalty, l1Ratio: 0)`.** Ridge is slow with many more columns
+than rows. In one test with 160 rows and 2,000 columns, a fit and prediction took about 9 seconds and allocated 246 MiB.
+That was seven times as long as with 1,000 columns. Fits with penalties from 0.01 to 100 took about as long as each
+other. The elastic net with a ratio of 0 has the [same solution](#set-some-slopes-to-zero), but it stops at a tolerance
+instead of solving exactly. It took less than 0.2 seconds. It does not support row weights, saving or a penalty on the
+intercept.
+
+**Check the difference on new rows.** In that test the targets had a standard deviation of about 1.7. The predictions of
+the two models for the training rows differed by less than 10⁻⁶. For 320 new rows they differed by up to 4 × 10⁻⁶ with a
+penalty of 100, and up to 2 × 10⁻⁴ with 0.01. `ErrorBound` limits the root mean square difference from the exact fit on
+the training rows only.
+
 Ordinary least squares needs linearly independent columns, including the intercept. If you supply the same feature
 twice, only the sum of its two slopes is determined. Ridge can handle such a pair because the penalty favors splitting
 the slope equally between the copies. A dense ridge fit can still fail if rounding makes the reduced system numerically
@@ -1167,6 +1179,9 @@ only if they are exactly equal. Apart from ties, another order of the classes on
 
 **Every class needs a training row.** `Fit` throws `ArgumentException` if a declared class has no row, and the message
 names the class. A row with weight 0 does not count. The model could only guess at such a class.
+
+**Long labels.** A message about a class shows at most 64 characters of its label. If it shortens the label, it adds the
+zero-based position of the class, as in `class 'xx...' at position 2`.
 
 **Weights.** `Classifiers.ClassShares` accepts [row weights](#weight-the-rows) through `FitWeighted`. The share of a
 class is then its part of the total weight. The score methods below accept weights as their last argument.
@@ -2535,8 +2550,9 @@ include every row. The calculations use the weight in each cell, such as `FalseP
 
 To learn the cutoff from data, use `Validation.SelectThreshold`. It compares rules on pooled held-out probabilities.
 For example, a fold with no predicted positives has undefined precision, but precision across all folds can still be
-defined. Call `PredictLabels` on the returned selection to use the chosen rule. Its `ProbabilityModel` still uses the
-original rule. To estimate performance on separate rows, see [Choose and test a decision threshold][threshold].
+defined. Call `PredictProbabilities` and `PredictLabels` on the returned selection. The labels use the chosen rule. Its
+`ProbabilityModel` gives the same probabilities but still uses the original rule. To estimate performance on separate
+rows, see [Choose and test a decision threshold][threshold].
 
 **Score decisions beside probabilities.** Here a classifier predicts the share of events in each training fold.
 Each fold has one event in two rows, so every prediction is 0.5. The rule at 0.35 raises four alarms. Two are false,
@@ -2598,7 +2614,9 @@ Console.WriteLine($"{errors.FalsePositives} false alarms, {errors.FalseNegatives
 // 6 false alarms, 1 miss, cost 10
 
 var final = Validation.SelectThreshold(plans, messages, urgent, folds, search);
-double[] alarms = final.PredictLabels(["my parcel is broken", "thanks"]); // 1 and 0
+string[] newMessages = ["my parcel is late", "thanks"];
+double[] alarmChances = final.PredictProbabilities(newMessages); // about 0.341 and 0.162
+double[] alarms = final.PredictLabels(newMessages); // 1 and 0
 ```
 
 ```fsharp
@@ -2624,7 +2642,9 @@ printfn $"{errors.FalsePositives} false alarms, {errors.FalseNegatives} miss, co
 // 6 false alarms, 1 miss, cost 10
 
 let final = Validation.SelectThreshold(plans, messages, urgent, folds, search)
-let alarms = final.PredictLabels [ "my parcel is broken"; "thanks" ] // 1 and 0
+let newMessages = [ "my parcel is late"; "thanks" ]
+let alarmChances = final.PredictProbabilities newMessages // about 0.341 and 0.162
+let alarms = final.PredictLabels newMessages // 1 and 0
 ```
 
 At a threshold of 0.5, the same outer probabilities would give three false alarms and four misses, for a cost of 19. But
@@ -2635,9 +2655,9 @@ For outer fold `i`, `test.Selections[i]` gives the winning `BestIndex`, its `Lab
 each plan tried. Here the three cutoffs are 0.403, 0.094 and 0.267. Trying another cutoff needs no new fit.
 
 `SelectThreshold` repeats the search on all twelve messages and refits the winner to all of them. Both penalties cost 6
-there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictLabels` and `Save`
-on `final` itself, because the probability model keeps the threshold of its plan. The file then holds the chosen
-threshold, here about 0.204. It leaves out the search, its scores and the held-out probabilities.
+there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictProbabilities`,
+`PredictLabels` and `Save` on `final` itself, because the probability model keeps the threshold of its plan. The file
+then holds the chosen threshold, here about 0.204. It leaves out the search, its scores and the held-out probabilities.
 
 ```csharp
 using (var file = File.Create("alarms.pipeline"))
@@ -2647,7 +2667,8 @@ using (var file = File.Create("alarms.pipeline"))
 
 using var savedAlarms = File.OpenRead("alarms.pipeline");
 var loadedAlarms = TextPipeline.LoadClassifier<LogisticClassificationModel>(savedAlarms);
-double[] laterAlarms = loadedAlarms.PredictLabels(["my parcel is late", "thanks"]); // 1 and 0
+double[] laterChances = loadedAlarms.PredictProbabilities(newMessages); // the same probabilities
+double[] laterAlarms = loadedAlarms.PredictLabels(newMessages); // 1 and 0
 ```
 
 ```fsharp
@@ -2663,7 +2684,8 @@ let loadAlarms path =
 
 saveAlarms final "alarms.pipeline"
 let loadedAlarms = loadAlarms "alarms.pipeline"
-let laterAlarms = loadedAlarms.PredictLabels [ "my parcel is late"; "thanks" ] // 1 and 0
+let laterChances = loadedAlarms.PredictProbabilities newMessages // the same probabilities
+let laterAlarms = loadedAlarms.PredictLabels newMessages // 1 and 0
 ```
 
 `final.ProbabilityModel.Save` also works, but [that file](#save-a-classifier-for-documents) holds the plan's threshold of

@@ -102,7 +102,7 @@ public static class TextDrawing
                 glyphs.DrawSymbols(shape, CollectionsMarshal.AsSpan(origins), color);
             }
 
-            label.DrawPicture(glyphs.Build(), Affine2D.Scaling(runs.Key));
+            label.DrawPicture(glyphs.Build(), Affine2D.CreateScale(runs.Key));
         }
 
         picture.DrawOutlinedText(label.Build(), baseline, line.Text);
@@ -110,7 +110,7 @@ public static class TextDrawing
         static double ScaleOf(GlyphRun run)
         {
             var scale = run.Size / run.Face.UnitsPerEm;
-            if (!Affine2D.Scaling(scale).TryInvert(out _))
+            if (!Affine2D.CreateScale(scale).TryInvert(out _))
             {
                 throw new ArgumentException("The size of the text is too large or too small to draw.", nameof(line));
             }

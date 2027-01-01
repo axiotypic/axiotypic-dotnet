@@ -165,7 +165,8 @@ plausible values of the unknown level given the data and model. Here the posteri
 near 0.96 ± 1.96 × 0.4, or 0.18 and 1.74. The sampled values will vary a little.
 
 The default is a central 90% interval. You can request the shortest interval instead. The summary respects the draw
-weights of each quantity. For many rows, increase the height as in the [gallery][gallery].
+weights of each quantity. The figure's description names the level, the kind and, for a central interval, the
+[quantile method][intervals]. For many rows, increase the height as in the [gallery][gallery].
 
 ## Can the model reproduce the data?
 
@@ -381,6 +382,7 @@ Read the refit report to see whether anyone attempted a refit. Check `IsExactRef
 [bayesian]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
+[intervals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md#compare-intervals-from-different-operations
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Gallery/README.md
 [trace]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChainPredictions/README.md
 [batches]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/BatchPlots/README.md

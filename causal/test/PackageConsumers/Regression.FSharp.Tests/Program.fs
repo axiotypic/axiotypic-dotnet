@@ -5,6 +5,7 @@ module Program
 
 open System
 open System.Globalization
+open System.Threading
 open Axiotypic.Causal
 open Axiotypic.Causal.Modeling
 open Axiotypic.Causal.Regression
@@ -20,7 +21,8 @@ let near (expected: float) (actual: Nullable<float>) tolerance =
     Console.WriteLine(value.ToString("F6", CultureInfo.InvariantCulture))
 
 // The four groups have proportions 4/20, 32/80, 56/80 and 16/20. The fractions follow from those counts, and R agrees.
-let tutoring = TutoringStudy.compareTutoring().FitGlm()
+let comparison = TutoringStudy.compareTutoring ()
+let tutoring = comparison.FitLogistic()
 tutoring.Fit.GetFitOrThrow() |> ignore
 near (9. / 20.) (Nullable tutoring.Summary[0].Value) 1e-12
 near (3. / 5.) (Nullable tutoring.Summary[1].Value) 1e-12
@@ -30,6 +32,17 @@ near error tutoring.StandardError 1e-12
 check (tutoring.Summary[2].Interval = EffectInterval.Confidence) "The difference has a confidence interval."
 near (0.15 - 1.959963984540054 * error) tutoring.Summary[2].Lower 1e-12
 near (0.15 + 1.959963984540054 * error) tutoring.Summary[2].Upper 1e-12
+
+// The original entry point gives the same estimate, and a canceled token stops the new one.
+check (comparison.FitGlm().StandardError = tutoring.StandardError) "Both entry points fit the same model."
+let canceled = CancellationToken(canceled = true)
+
+try
+    comparison.FitLogistic canceled |> ignore
+    failwith "The fit must stop."
+with :? OperationCanceledException as stopped ->
+    check (stopped.CancellationToken = canceled) "The exception holds the caller's token."
+    Console.WriteLine "Stopped a canceled fit"
 
 // Twelve scores. The means of the four groups are 40, 50, 70 and 66, and lm in R gives the same interval.
 let builder = DagBuilder()

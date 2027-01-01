@@ -11,7 +11,7 @@ namespace Axiotypic.Causal;
 /// <remarks>
 /// The role lists are read-only and follow the order in which variables first appear. Both .NET writers preserve
 /// variable declaration order and group arrows by source. Reading the text back can change the order of a variable's
-/// parents and which path <see cref="Dag.SimplePaths"/> returns first.
+/// parents and which path <see cref="Dag.SimplePaths(DagVariable, DagVariable, int)"/> returns first.
 /// DAGitty itself sorts variable names when it writes a graph. This can change the layout and how a search breaks ties.
 /// </remarks>
 public sealed class Dagitty

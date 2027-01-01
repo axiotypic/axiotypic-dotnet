@@ -30,10 +30,11 @@ Repeat with several seeds, matching the seed, starts, warm-up and draw counts wi
 Compare estimates and tail probabilities against a reference when available, allowing for Monte Carlo error.
 Compare bulk and tail ESS per second for the quantities you report on reliable fits.
 
-If chains disagree, tails move substantially or trajectories keep hitting the depth limit, check the model.
-Center and scale predictors with very different units. For weakly informed groups, try a standard normal deviation
-multiplied by the group scale. In the [comparison across datasets][acceptance-study], changing to this noncentered
-form helped more than raising the target. Even a fit with zero divergences can miss a tail.
+If chains disagree, tails move substantially or trajectories keep hitting the depth limit, check the model. Center and
+scale predictors with very different units. For weakly informed groups, [sample standardized
+values](Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior), which the group scale multiplies. In the
+[comparison across datasets][acceptance-study], changing to this noncentered form helped more than raising the target.
+Even a fit with zero divergences can miss a tail.
 
 Set the target yourself in an analysis that you will repeat. Changing it can change the draws for the same seed. Saved
 fits keep their recorded target.

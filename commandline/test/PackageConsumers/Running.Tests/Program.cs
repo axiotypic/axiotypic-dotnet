@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using System.Threading.Tasks;
 using Axiotypic.Processes;
 
 // The checks below start this program again as the one to stop.
@@ -26,6 +27,7 @@ IProcessRunner runner = new ProcessRunner();
 
 var version = await runner.RunAsync(new ProcessCommand("git", ["--version"]));
 version.EnsureSuccess();
+version.EnsureCompleteOutput();
 Require(version.StandardOutput.StartsWith("git version ", StringComparison.Ordinal), "the version that git wrote");
 
 // Git removes the spaces at the end of each line, and the empty lines at the end of the text.
@@ -50,6 +52,16 @@ catch (ProcessFailedException exception)
     Require(!exception.Message.Contains("s3cret", StringComparison.Ordinal), "a message without the arguments");
     Require(passed.SequenceEqual(failed.Lines.Select(line => line.Content)), "every line as it arrived");
 }
+
+var streamed = new List<string>();
+var counted = await runner.RunForEachLineAsync(
+    new ProcessCommand("git", ["stripspace"]) { Input = "one\ntwo\n" },
+    async (line, token) =>
+    {
+        await Task.Delay(1, token);
+        streamed.Add(line.Content);
+    });
+Require(counted.ExitCode is 0 && streamed.SequenceEqual(["one", "two"]), "each line without a copy in the result");
 
 const string missing = "axiotypic-no-such-program";
 Require(runner.Find(missing) is null && runner.Find("git") is { }, "git and no other program");

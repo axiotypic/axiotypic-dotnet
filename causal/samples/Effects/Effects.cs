@@ -16,7 +16,7 @@ using Axiotypic.Statistics.Bayesian;
 
 // Fit both models to the same comparison. Only draw estimates from completed fits.
 var comparison = TutoringStudy.Compare();
-var fit = comparison.FitGlm();
+var fit = comparison.FitLogistic();
 fit.Fit.GetFitOrThrow();
 var draws = comparison.SampleLogistic(new Normal(0, 2), new NutsOptions(8128));
 var posterior = draws.Posterior ?? throw new InvalidOperationException(draws.Report.ToString());

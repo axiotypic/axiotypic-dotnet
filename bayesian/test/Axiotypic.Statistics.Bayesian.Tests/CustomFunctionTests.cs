@@ -422,7 +422,8 @@ public sealed class CustomFunctionTests
         var options = new NutsOptions(43) { Chains = 4, Warmup = 100, Draws = 50 };
         var one = target.Sample(options with { MaxDegreeOfParallelism = 1 }, cancellationToken: Token);
         var four = target.Sample(options with { MaxDegreeOfParallelism = 4 }, cancellationToken: Token);
-        Assert.All(["start", "loss", "noise", "level"], name => Assert.Equal(one[name].ByChain(), four[name].ByChain()));
+        Assert.All(one.Quantities, quantity =>
+            Assert.Equal(quantity.ByChain(), four.GetQuantity(quantity.Variable.Name, quantity.Element).ByChain()));
     }
 
     [Fact]

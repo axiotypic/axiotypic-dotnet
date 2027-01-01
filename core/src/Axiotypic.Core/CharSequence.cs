@@ -34,7 +34,7 @@ public readonly struct CharSequence
     /// in the specified string.
     /// </summary>
     /// <remarks>The characters are not copied, because a <see cref="string"/> is immutable.</remarks>
-    public CharSequence(string value) : this(value.AsMemory(), false)
+    public CharSequence(string value) : this(value.AsMemory(), StorageMode.Share)
     {
     }
 
@@ -44,13 +44,13 @@ public readonly struct CharSequence
     /// </summary>
     /// <remarks>The characters are copied, to ensure immutability. To avoid this,
     /// use <see cref="CreateUnsafe(ReadOnlyMemory{char})"/>.</remarks>
-    public CharSequence(ReadOnlyMemory<char> value) : this(value, true)
+    public CharSequence(ReadOnlyMemory<char> value) : this(value, StorageMode.Copy)
     {
     }
 
-    private CharSequence(ReadOnlyMemory<char> value, bool copy)
+    private CharSequence(ReadOnlyMemory<char> value, StorageMode mode)
     {
-        _value = copy ? (ReadOnlyMemory<char>)value.ToArray() : value;
+        _value = mode == StorageMode.Share ? value : value.ToArray();
     }
 
     /// <summary>
@@ -60,7 +60,7 @@ public readonly struct CharSequence
     /// </summary>
     public static CharSequence CreateUnsafe(ReadOnlyMemory<char> value)
     {
-        return new(value, false);
+        return new(value, StorageMode.Share);
     }
 
     /// <summary>Gets the character at the specified zero-based position.</summary>
@@ -69,7 +69,7 @@ public readonly struct CharSequence
     /// <summary>Returns a slice that shares the original storage.</summary>
     public CharSequence Slice(int start, int length)
     {
-        return new(_value.Slice(start, length), false);
+        return new(_value.Slice(start, length), StorageMode.Share);
     }
 
     /// <summary>Gets a value indicating whether the sequence is empty.</summary>
@@ -110,7 +110,7 @@ public readonly struct CharSequence
     /// <inheritdoc/>
     public static CharSequence Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
-        return new(s.ToArray(), false);
+        return new(s.ToArray(), StorageMode.Share);
     }
 
     /// <summary>Parses the specified string as a <see cref="CharSequence"/>.</summary>
@@ -147,7 +147,7 @@ public readonly struct CharSequence
         IFormatProvider? provider,
         out CharSequence result)
     {
-        result = new(s.ToArray(), false);
+        result = new(s.ToArray(), StorageMode.Share);
         return true;
     }
 
@@ -418,7 +418,7 @@ public readonly struct CharSequence
     /// <returns>A new <see cref="CharSequence"/> instance.</returns>
     public static CharSequence FromAsciiString(AsciiString asciiString)
     {
-        return new(asciiString.ToCharArray(), false);
+        return new(asciiString.ToCharArray(), StorageMode.Share);
     }
 
     /// <inheritdoc/>

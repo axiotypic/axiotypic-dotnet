@@ -31,7 +31,11 @@
     <MSBuild Projects="@(SampleLibrary)" Targets="Publish"
              Properties="$(FromRelease);NoBuild=true;PublishDir=$(TargetDir)programs/samples/bin/" />
     <!-- The CLI reads file-based apps. Publish for the same runtime as dotnet run. The libraries are already built, so do
-         not build them again. The sample tests of other families can run at the same time and use the same files. -->
-    <Exec Command='dotnet publish "%(Sample.RelativeDir)%(Sample.Filename).cs" -c Release -p:PublishAot=false -p:BuildProjectReferences=false -p:RunAnalyzers=$(AnalyzeSamples) -o "$(TargetDir)programs/samples/%(Sample.Filename)"' />
+         not build them again. The sample tests of other families can run at the same time and use the same files.
+         If this build has its own artifacts path, the publish needs it to find the libraries. -->
+    <PropertyGroup Condition=" '$(ArtifactsPath)' != '' ">
+      <SampleArtifacts>--artifacts-path "$(ArtifactsPath)"</SampleArtifacts>
+    </PropertyGroup>
+    <Exec Command='dotnet publish "%(Sample.RelativeDir)%(Sample.Filename).cs" -c Release -p:PublishAot=false -p:BuildProjectReferences=false -p:RunAnalyzers=$(AnalyzeSamples) $(SampleArtifacts) -o "$(TargetDir)programs/samples/%(Sample.Filename)"' />
   </Target>
 </Project>
