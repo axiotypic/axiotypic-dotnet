@@ -79,10 +79,10 @@ let ``original labels and a rule give the same scores as encoded labels`` (posit
     Assert.Equal(0.5, Metrics.RankFromLabels(labels, probabilities, rule).Top(2).Recall)
     Assert.Equal(1., Metrics.RankFromLabels(labels, probabilities, rule, weights).Top(2).Recall)
 
+    let invalid = [| positive; 3.; negative; positive |]
     let error =
         Assert.Throws<ArgumentException>(fun () ->
-            Metrics.BrierScoreFromLabels([| positive; 3.; negative; positive |], probabilities, rule, weights)
-            |> ignore)
+            Metrics.BrierScoreFromLabels(invalid, probabilities, rule, weights) |> ignore)
     Assert.Equal("labels", error.ParamName)
     Assert.Contains("row 1", error.Message)
 
@@ -97,7 +97,8 @@ let ``a report without models still names the event`` () =
     Assert.Empty report.FoldModels
     Assert.Equal(Nullable 0., report.PositiveLabel)
     Assert.Equal(Nullable 7., report.NegativeLabel)
-    Assert.Equal(report.PooledScore, Metrics.BrierScoreFromLabels(labels, Seq.toArray report.Predictions, rule))
+    let probabilities = Seq.toArray report.Predictions
+    Assert.Equal(report.PooledScore, Metrics.BrierScoreFromLabels(labels, probabilities, rule))
 
     let regression = Validation.CrossValidate(Regressors.Mean(), features, labels, split)
     Assert.False regression.PositiveLabel.HasValue

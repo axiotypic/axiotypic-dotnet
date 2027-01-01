@@ -26,12 +26,14 @@ public static partial class Metrics
     /// var failure = new LabelRule(positiveLabel: 0, negativeLabel: 1);
     /// double score = Metrics.BrierScoreFromLabels([0, 1], [0.8, 0.3], failure); // (0.2² + 0.3²) / 2 = 0.065
     /// </code>
-    /// The same call in F#:
+    /// In F#, name each array before the call so that it converts to a span.
     /// <code language="fsharp">
     /// open Axiotypic.MachineLearning
     ///
     /// let failure = LabelRule(positiveLabel = 0., negativeLabel = 1.)
-    /// let score = Metrics.BrierScoreFromLabels([| 0.; 1. |], [| 0.8; 0.3 |], failure) // 0.065
+    /// let labels = [| 0.; 1. |]
+    /// let probabilities = [| 0.8; 0.3 |]
+    /// let score = Metrics.BrierScoreFromLabels(labels, probabilities, failure) // 0.065
     /// </code>
     /// </example>
     public static double BrierScoreFromLabels(ReadOnlySpan<double> labels, ReadOnlySpan<double> probabilities,
