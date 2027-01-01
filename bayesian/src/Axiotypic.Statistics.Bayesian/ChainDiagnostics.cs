@@ -170,7 +170,11 @@ public static partial class ChainDiagnostics
 
         var w = sumSquares / halves / (n - 1);
         var variance = sumSquares / data.Length + Stats.Variance<double>(means);
-        var rHat = Math.Sqrt(variance / w);
+        // Even after scaling, one half can vary very little while another stays far away. The squares can
+        // underflow or their ratio can overflow. In that case divide the standard deviations instead.
+        var rHat = sumSquares < DenseMatrix.SmallProductSum && variance > 0
+            ? Math.Sqrt(variance * halves * (n - 1)) / DenseMatrix.Norm(data)
+            : Math.Sqrt(variance / w);
         return (rHat, includeSize && variance > 0 ? Size(data, n, w, variance, truncation) : double.NaN);
     }
 

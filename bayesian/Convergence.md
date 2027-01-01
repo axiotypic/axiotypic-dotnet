@@ -363,10 +363,10 @@ estimates precision for a self-normalized weighted mean using
 [Owen's importance sampling analysis](https://artowen.su.domains/mc/), section 9.2. Equal positive weights give the
 ordinary split estimate when each chain has at least four draws.
 
-Fewer than four draws per chain, non-finite draws or no variation give undefined unweighted diagnostics. Chains stuck
-at different constants have infinite R-hat. A single split chain can show drift but cannot demonstrate agreement between
-independent starts, so [`CheckSampling` does not pass it](#explore-with-one-chain). Check divergences, depth limits and
-several parameters together.
+Fewer than four draws per chain, non-finite draws or no variation give undefined unweighted diagnostics. If each half
+is constant but the halves disagree, split R-hat is infinite. A single split chain can show drift but cannot demonstrate
+agreement between independent starts, so [`CheckSampling` does not pass it](#explore-with-one-chain). Check divergences,
+depth limits and several parameters together.
 
 [Rank diagnostics][rank-diagnostics] follow [Vehtari et al. (2021)](https://doi.org/10.1214/20-BA1221).
 Use `EvaluateRanks` for all three together, or request each by name. They also appear
