@@ -85,7 +85,11 @@ public class PathTests
         builder.MoveTo(new(1, 1));
         Assert.Empty(Segments(builder.Build()));
         Assert.Empty(default(PathSegmentEnumerator));
-        Assert.True(default(PathSegment).Points.IsEmpty);
+
+        // The default segment has the first command of the enum, Move, but no point.
+        var missing = builder.Build().EnumerateSegments().FirstOrDefault();
+        Assert.Equal(PathCommand.Move, missing.Command);
+        Assert.True(missing.Points.IsEmpty);
     }
 
     [Fact]

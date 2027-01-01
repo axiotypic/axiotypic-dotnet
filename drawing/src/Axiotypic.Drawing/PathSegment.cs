@@ -9,7 +9,10 @@ namespace Axiotypic.Drawing;
 /// A segment is a view of the path and copies no points. You can keep one for as long as you like. It never changes,
 /// and it keeps the points of its path in memory. Two segments are equal if they are the same step of the same path.
 /// </para>
-/// <para>Get segments from <see cref="Path2D.EnumerateSegments"/>. The default value has no points.</para>
+/// <para>
+/// Get segments from <see cref="Path2D.EnumerateSegments"/>. The default value, which LINQ's <c>FirstOrDefault</c> returns
+/// for an empty path, has the command <see cref="PathCommand.Move"/> but no points.
+/// </para>
 /// </remarks>
 public readonly record struct PathSegment
 {
@@ -31,9 +34,11 @@ public readonly record struct PathSegment
     /// <summary>Gets the points that the command uses, in drawing order.</summary>
     /// <remarks>
     /// <para>
-    /// <see cref="PathCommand.Move"/> and <see cref="PathCommand.Line"/> have one point, <see cref="PathCommand.Quadratic"/>
-    /// has two and <see cref="PathCommand.Cubic"/> has three. Control points come first and the end comes last.
-    /// <see cref="PathCommand.Close"/> has none.
+    /// In a segment from <see cref="Path2D.EnumerateSegments"/>, <see cref="PathCommand.Move"/> and
+    /// <see cref="PathCommand.Line"/> have one point, <see cref="PathCommand.Quadratic"/> has two and
+    /// <see cref="PathCommand.Cubic"/> has three. Control points come first and the end comes last.
+    /// <see cref="PathCommand.Close"/> has none. The default segment has none either, although its command is
+    /// <see cref="PathCommand.Move"/>.
     /// </para>
     /// <para>
     /// The point where a line or curve starts is not included. It is the last point of the segment before. A close

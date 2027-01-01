@@ -14,9 +14,9 @@ namespace Axiotypic.Drawing;
 /// joined its ends. A stroke does not draw that line. Threads can share a path.
 /// </para>
 /// <para>
-/// To read a path, use <see cref="EnumerateSegments"/>, which gives each command with its points. Do not use one index
-/// for both <see cref="Commands"/> and <see cref="Points"/>. The two can differ in length, and even when they do not, a
-/// command and a point at the same index need not belong together.
+/// To read a path, use <see cref="EnumerateSegments"/>, which gives each command with its points. Each command uses zero
+/// to three points. Even when the spans have the same length, <c>Points[i]</c> may belong to a different command than
+/// <c>Commands[i]</c>.
 /// </para>
 /// </remarks>
 public sealed class Path2D
@@ -45,8 +45,9 @@ public sealed class Path2D
     /// <summary>Gets the points that the commands use, in the same order.</summary>
     /// <remarks>
     /// <para>
-    /// A command uses between zero and three points, as <see cref="PathCommand"/> describes, so the point at an index
-    /// need not belong to the command at that index. <see cref="EnumerateSegments"/> pairs them.
+    /// Each command uses zero to three points, as <see cref="PathCommand"/> describes. Even when the spans have the same
+    /// length, <c>Points[i]</c> may belong to a different command than <c>Commands[i]</c>. <see cref="EnumerateSegments"/>
+    /// pairs them.
     /// </para>
     /// <para>The span is a view of the path, and lasts as long as the one from <see cref="Commands"/>.</para>
     /// </remarks>

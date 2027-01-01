@@ -271,9 +271,9 @@ let straightLength (path: Path2D) =
 
 - **The point before.** A segment leaves out the point where its line or curve starts. Keep the last point of the
   segment before, as `last` does here. `Close` returns to the point of the latest `Move`.
-- **Separate spans.** `Path2D.Commands` and `Path2D.Points` hold the same data without the pairing. Do not use one index
-  for both, even when their lengths are equal. A move, a quadratic curve and a close make three commands and three
-  points, but the third point belongs to the curve.
+- **Separate spans.** `Path2D.Commands` and `Path2D.Points` hold the same data without the pairing. Each command
+  uses zero to three points. Even when the spans have the same length, `Points[i]` may belong to a different command than
+  `Commands[i]`.
 - **How long the data lasts.** Segments and spans are views of the path and copy no points. They never change. You can
   store a segment in a list, and it keeps the points in memory. C# and F# do not let you store a span there, so call
   `ToArray` on it.
