@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Numerics;
 using Axiotypic.Statistics;
 
@@ -22,6 +23,25 @@ public static partial class Mark
         return Pair(MarkKind.Points, x, y);
     }
 
+    /// <summary>Draws a point for each record. Reads the records once, in order.</summary>
+    /// <remarks>
+    /// Calls <paramref name="x"/> and then <paramref name="y"/> once for each record. If the sequence or a selector throws,
+    /// reading stops and the caller gets the same exception.
+    /// </remarks>
+    /// <typeparam name="T">The type of a record.</typeparam>
+    /// <typeparam name="TX">The type of the horizontal positions.</typeparam>
+    /// <typeparam name="TY">The type of the vertical positions.</typeparam>
+    /// <param name="rows">The records.</param>
+    /// <param name="x">Selects the horizontal position of a record.</param>
+    /// <param name="y">Selects the vertical position of a record.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static Layer Points<T, TX, TY>(IEnumerable<T> rows, Func<T, TX> x, Func<T, TY> y)
+        where TX : notnull
+        where TY : notnull
+    {
+        return Pair(MarkKind.Points, rows, x, y);
+    }
+
     /// <summary>Joins the rows of two columns with a line, in row order.</summary>
     /// <typeparam name="TX">The type of the horizontal positions.</typeparam>
     /// <typeparam name="TY">The type of the vertical positions.</typeparam>
@@ -32,6 +52,25 @@ public static partial class Mark
         where TY : notnull
     {
         return Pair(MarkKind.Line, x, y);
+    }
+
+    /// <summary>Joins the records with a line, in order. Reads the records once.</summary>
+    /// <remarks>
+    /// Calls <paramref name="x"/> and then <paramref name="y"/> once for each record. If the sequence or a selector throws,
+    /// reading stops and the caller gets the same exception.
+    /// </remarks>
+    /// <typeparam name="T">The type of a record.</typeparam>
+    /// <typeparam name="TX">The type of the horizontal positions.</typeparam>
+    /// <typeparam name="TY">The type of the vertical positions.</typeparam>
+    /// <param name="rows">The records.</param>
+    /// <param name="x">Selects the horizontal position of a record.</param>
+    /// <param name="y">Selects the vertical position of a record.</param>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    public static Layer Line<T, TX, TY>(IEnumerable<T> rows, Func<T, TX> x, Func<T, TY> y)
+        where TX : notnull
+        where TY : notnull
+    {
+        return Pair(MarkKind.Line, rows, x, y);
     }
 
     /// <summary>Draws the straight line of a fit that the caller already has.</summary>
@@ -51,6 +90,24 @@ public static partial class Mark
     {
         CheckPair(x, y);
         return new(new PairData<TX, TY>(kind, x, y));
+    }
+
+    private static Layer Pair<T, TX, TY>(MarkKind kind, IEnumerable<T> rows, Func<T, TX> x, Func<T, TY> y)
+        where TX : notnull
+        where TY : notnull
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(x);
+        ArgumentNullException.ThrowIfNull(y);
+        var horizontal = ImmutableArray.CreateBuilder<TX>();
+        var vertical = ImmutableArray.CreateBuilder<TY>();
+        foreach (var row in rows)
+        {
+            horizontal.Add(x(row));
+            vertical.Add(y(row));
+        }
+
+        return Pair(kind, Column.Share(horizontal.DrainToImmutable()), Column.Share(vertical.DrainToImmutable()));
     }
 
     private static void CheckPair<TX, TY>(Column<TX> x, Column<TY> y)

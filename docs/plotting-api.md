@@ -202,11 +202,13 @@ numeric interface. A date and a decimal, a category and a count, and an integer 
 | Values with a flag for each | `Column.Copy(values, present)` | `Column.ofMasked present values` |
 | Existing numeric points | `Plots.Points(points)` | `Plots.ofPoints points` |
 | Application records | `Plots.Points(rows, r => r.Time, r => r.Value)` | `rows \|> Plots.pointsBy (fun r -> r.Time) (fun r -> r.Value)` |
+| Layer from records | `Mark.Line(rows, r => r.Time, r => r.Value)` | `rows \|> Mark.lineBy (fun r -> r.Time) (fun r -> r.Value)` |
 
 Plot pairs ordinary columns by position. The caller must supply the same rows in the same order. A factory rejects
-unequal lengths, but columns carry no row keys that would reveal a different order. For records, `Plots.Points` and
-`Plots.pointsBy` read both coordinates from each record in one pass. A missing coordinate excludes that pair and
-leaves the other pairs at their original row numbers.
+unequal lengths, but columns carry no row keys that would reveal a different order. For records, `Points` and `Line` on
+`Plots` and `Mark`, and `pointsBy` and `lineBy` in F#, read both coordinates from each record in one pass. They do not
+sort or combine records. A missing coordinate excludes that pair and leaves the other pairs at their original row
+numbers.
 
 For `IReadOnlyDataFrame`, create a source that resolves typed handles by name or position, checks `IReadOnlySeries<T>`
 once and snapshots each selected column on first use. Require the caller to keep the frame stable until all selected

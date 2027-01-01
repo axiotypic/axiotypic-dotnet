@@ -101,6 +101,9 @@ let ``Every short call equals its explicit composition`` () =
     Assert.Equal(line, Plots.line x y)
     Assert.Equal(line, Plots.lineColumns columnX columnY)
     Assert.Equal(line, Plots.lineSeries seriesX seriesY)
+    Assert.Equal(line, Seq.zip x y |> Plots.lineBy fst snd)
+    Assert.Equal(points, Seq.zip x y |> Mark.pointsBy fst snd |> Panel.single)
+    Assert.Equal(line, Seq.zip x y |> Mark.lineBy fst snd |> Panel.single)
     Assert.NotEqual(line, points)
 
     // F# also finds each C# method from the types of the arguments.
@@ -110,6 +113,12 @@ let ``Every short call equals its explicit composition`` () =
     Assert.Equal(line, Plots.Line(x, y))
     Assert.Equal(line, Plots.Line(columnX, columnY))
     Assert.Equal(line, Plots.Line(seriesX, seriesY))
+    Assert.Equal(points, Plots.Points(Seq.zip x y, fst, snd))
+    Assert.Equal(line, Plots.Line(Seq.zip x y, (fun (x, _) -> x), (fun (_, y) -> y)))
+    Assert.Equal(points, Mark.Points(columnX, columnY) |> Panel.single)
+    Assert.Equal(line, (columnX, columnY) |> Mark.Line |> Panel.single)
+    Assert.Equal(points, Mark.Points(Array.zip x y, fst, snd) |> Panel.single)
+    Assert.Equal(line, Mark.Line(List.zip (List.ofArray x) (List.ofArray y), fst, snd) |> Panel.single)
 
 [<Fact>]
 let ``A grid stops reading at the first excess cell`` () =
@@ -259,10 +268,41 @@ let ``Different lengths are rejected`` () =
     check (fun () -> Plots.lineColumns (Column.ofArray x) (Column.ofArray [| 1 |]))
 
 [<Fact>]
-let ``A missing selector is rejected even when there are no rows`` () =
+let ``A missing sequence or selector is rejected even when there are no rows`` () =
     let missing = Unchecked.defaultof<int -> int>
-    Assert.Throws<ArgumentNullException>("x", (fun () -> Plots.pointsBy missing id Seq.empty |> ignore)) |> ignore
-    Assert.Throws<ArgumentNullException>("y", (fun () -> Plots.pointsBy id missing Seq.empty |> ignore)) |> ignore
+
+    let check (create: (int -> int) -> (int -> int) -> int seq -> 'T) =
+        Assert.Throws<ArgumentNullException>("x", (fun () -> create missing id Seq.empty |> ignore)) |> ignore
+        Assert.Throws<ArgumentNullException>("y", (fun () -> create id missing Seq.empty |> ignore)) |> ignore
+        Assert.Throws<ArgumentNullException>("rows", (fun () -> create id id Unchecked.defaultof<int seq> |> ignore))
+        |> ignore
+
+    check Plots.pointsBy
+    check Plots.lineBy
+    check Mark.pointsBy
+    check Mark.lineBy
+
+[<Fact>]
+let ``An exception from a selector stops the read and reaches the caller`` () =
+    let check (create: (int -> int) -> (int -> int) -> int seq -> 'T) =
+        let reads = ref 0
+
+        let rows =
+            seq {
+                for row in 1..3 do
+                    reads.Value <- reads.Value + 1
+                    row
+            }
+
+        let error = InvalidOperationException "The second record is wrong."
+        let select row = if row = 2 then raise error else row
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(fun () -> create id select rows |> ignore))
+        Assert.Equal(2, reads.Value)
+
+    check Plots.pointsBy
+    check Plots.lineBy
+    check Mark.pointsBy
+    check Mark.lineBy
 
 [<Fact>]
 let ``A missing argument is rejected`` () =

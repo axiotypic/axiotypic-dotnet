@@ -51,12 +51,15 @@ override Axiotypic.Plot.TickFormat.GetHashCode() -> int
 override Axiotypic.Plot.ViolinOptions.Equals(object? obj) -> bool
 override Axiotypic.Plot.ViolinOptions.GetHashCode() -> int
 override Axiotypic.Plot.ViolinOptions.ToString() -> string!
+static Axiotypic.Plot.Mark.Line<T, TX, TY>(System.Collections.Generic.IEnumerable<T>! rows, System.Func<T, TX>! x, System.Func<T, TY>! y) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Points<T, TX, TY>(System.Collections.Generic.IEnumerable<T>! rows, System.Func<T, TX>! x, System.Func<T, TY>! y) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Text<TX, TY>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, Axiotypic.Plot.Column<string!>! labels) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Text<TX, TY>(TX[]! x, TY[]! y, string?[]! labels) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Violin<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Violin<T>(T[]! values, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Violin<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Violin<TKey, T>(TKey[]! categories, T[]! values, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Plots.Line<T, TX, TY>(System.Collections.Generic.IEnumerable<T>! rows, System.Func<T, TX>! x, System.Func<T, TY>! y) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Violin<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Violin<T>(T[]! values, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Violin<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Panel!

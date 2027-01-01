@@ -65,8 +65,16 @@ module Mark =
     /// A point for each row of two columns. Raises ArgumentException for different lengths.
     val pointsColumns: x: Column<'X> -> y: Column<'Y> -> Layer when 'X: not null and 'Y: not null
 
+    /// A point for each record, with a function to select each position. Reads the records once. Raises
+    /// ArgumentNullException for a null sequence or selector. Exceptions from the sequence or selectors propagate.
+    val pointsBy: x: ('T -> 'X) -> y: ('T -> 'Y) -> rows: 'T seq -> Layer when 'X: not null and 'Y: not null
+
     /// A line through the rows of two columns, in row order. Raises ArgumentException for different lengths.
     val lineColumns: x: Column<'X> -> y: Column<'Y> -> Layer when 'X: not null and 'Y: not null
+
+    /// A line through the records, in order, with a function to select each position. Reads the records once. Raises
+    /// ArgumentNullException for a null sequence or selector. Exceptions from the sequence or selectors propagate.
+    val lineBy: x: ('T -> 'X) -> y: ('T -> 'Y) -> rows: 'T seq -> Layer when 'X: not null and 'Y: not null
 
     /// The straight line of an existing fit, from one end of a horizontal range to the other. Raises ArgumentException for
     /// an empty range or an infinite limit.

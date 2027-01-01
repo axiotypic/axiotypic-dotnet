@@ -14,6 +14,9 @@ languages][compose-a-figure].
 `Panel.create` takes a list, an array or a sequence of layers, and `Panel.single` takes one. F# cannot pass layers one by
 one to the C# method `Panel.Create`.
 
+Use `rows |> Plots.pointsBy x y` or `Plots.lineBy` to [plot records][records] with a function for each position. To add
+a layer from records, use `Mark.pointsBy` or `Mark.lineBy`.
+
 Use `Plots.residuals fitted errors` or `Plots.residualsOfFit fit` for a [residual plot][residuals]. If at least one
 pair is complete, the panel includes a horizontal reference at zero.
 
@@ -149,6 +152,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [draw-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-figure
 [png]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#export-a-png
 [hold-the-data-in-columns]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#hold-the-data-in-columns
+[records]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-records
 [leave-out-missing-values]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#leave-out-missing-values
 [take-columns-from-a-data-frame]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#take-columns-from-a-data-frame
 [take-a-column-from-a-tensor]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#take-a-column-from-a-tensor

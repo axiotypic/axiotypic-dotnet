@@ -1594,7 +1594,7 @@ let panel = Plots.lineColumns x y |> Panel.withX Axis.category
 ```
 
 In C#, `Plots.Points` and `Plots.Line` each take two arrays, two columns or two series. F# has a function for each,
-such as `Plots.line`, `Plots.lineColumns` and `Plots.lineSeries`.
+such as `Plots.line`, `Plots.lineColumns` and `Plots.lineSeries`. Both can also [take records](#plot-records).
 
 `Share` is the only method that keeps the caller's storage. It takes an `ImmutableArray<T>`, which has no members that
 change it. To avoid copying a large array, wrap it with `ImmutableCollectionsMarshal.AsImmutableArray` and never write
@@ -1608,6 +1608,42 @@ A column keeps [missing values](#leave-out-missing-values) in place, so every va
 A series can have categories in a set that hides its comparer, such as a wrapper around a set that ignores case.
 `FromSeries` rejects the series if a copy would merge two categories or lose the category of a row. Pass the comparer to
 `ReadOnlyCategorySet.Create` with the set to avoid this.
+
+## Plot records
+
+To plot a list of records, give a function for each position. This draws the observations as points and adds the fitted
+values as a line.
+
+```csharp
+using Axiotypic.Plot;
+
+(double Time, double Observed, double Fitted)[] rows = [(0, 1.5, 1), (1, double.NaN, 3), (2, 4.5, 5)];
+
+var observed = Plots.Points(rows, r => r.Time, r => r.Observed);
+var fitted = Mark.Line(rows, r => r.Time, r => r.Fitted);
+var panel = observed.Add(fitted);
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let rows =
+    [ {| Time = 0.; Observed = 1.5; Fitted = 1. |}
+      {| Time = 1.; Observed = nan; Fitted = 3. |}
+      {| Time = 2.; Observed = 4.5; Fitted = 5. |} ]
+
+let observed = rows |> Plots.pointsBy (fun r -> r.Time) (fun r -> r.Observed)
+let fitted = rows |> Mark.lineBy (fun r -> r.Time) (fun r -> r.Fitted)
+let panel = observed |> Panel.add fitted
+```
+
+`Points` and `Line` on `Plots` and `Mark` take records, as do `pointsBy` and `lineBy` in F#. Each call reads the sequence
+once and calls both functions once for each record. Two calls read it twice, as above, so put the result of a slow query
+or a stream in a list first.
+
+Records stay in their original order, and a line joins them in that order. Plot does not sort them or combine records with
+the same position. A [missing value](#leave-out-missing-values) leaves out its record. If the sequence or a function throws,
+reading stops and your code gets the same exception.
 
 ## Leave out missing values
 
