@@ -841,6 +841,12 @@ by [Baydin et al.](https://jmlr.org/papers/v18/17-468.html). Each operation runs
 with `TensorPrimitives`. Exponentials and logarithms use its vector approximations, which are within a few
 units in the last place of `Math.Exp` and `Math.Log` and can vary with the processor's vector support.
 
+In the density, a sum with a value for each row joins its lookups, products and inner sums into one step if nothing else
+reads them. An example is `a + (b * x) + level[group] + (slope[group] * x)`. Each term then goes straight into the result
+and needs no storage. The additions keep the order of the expression. An operation keeps its own step if the derivatives
+of a parameter would otherwise add up in another order. The [measurements][row-sum-timings] compare this with a step for
+each operation.
+
 A sum of 4,096 or more rows that is added straight into the density, such as the likelihood of an `Observe` call, runs
 in [blocks][row-blocks] of 1,024 rows instead. Each block runs forward and then backward while its values are still in
 the processor's cache. The model alone decides the blocks and the order in which their results are added, so the number
@@ -878,3 +884,4 @@ rejects the position with negative infinity and a NaN gradient. The one exceptio
 [compiled-model]: src/Axiotypic.Statistics.Bayesian/CompiledModel.cs
 [row-blocks]: src/Axiotypic.Statistics.Bayesian/CompiledModel.RowBlocks.cs
 [row-block-timings]: benchmarks/Row-blocks-performance.md
+[row-sum-timings]: benchmarks/GradientSteps/README.md
