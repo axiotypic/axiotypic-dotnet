@@ -356,8 +356,14 @@ In F#, the old call was `ReadOnlyValueCollection<int>.op_Explicit items`.
 - **Empty sources.** For a list or a set, a cast of an empty source returned the shared `Empty`. `[.. items]` does too,
   but a constructor creates a new instance. The two are equal.
 - **Null sources.** The constructors also throw `ArgumentNullException`, but `ParamName` can differ.
-- **Subclasses of `HashSet<T>`.** If yours enumerates different items from those it stores, the list constructor can
-  copy the stored ones. To copy what it enumerates, pass `items.Select(item => item)`.
+- **Subclasses of `HashSet<T>`.** If yours enumerates different items from those it stores, the cast copied what it
+  enumerates. The set constructor does too, but the list constructor and `[.. items]` can copy the stored items. For
+  both lists and sets, `[.. items.Select(item => item)]` copies what it enumerates. In F#, pass `Seq.map id items` to
+  the list constructor.
+- **Casts that still compile.** The compiler cannot check a cast from `dynamic`, or one that an expression tree makes
+  with `Expression.Convert`. Your code still builds, and then the first throws `RuntimeBinderException` and the second
+  throws `InvalidOperationException`. Search for these casts. For a `dynamic` value that holds strings, write
+  `new ReadOnlyValueSet<string>((IEnumerable<string>)items)`.
 - **Casts to keep.** A cast from `object` or an interface only checks the type. It still works.
 - **Compiled programs.** A program built against an earlier version throws `MissingMethodException` at such a cast.
   Rebuild it.

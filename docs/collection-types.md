@@ -72,7 +72,10 @@ dictionaries. The constructors do the same work.
 - **No library here used them.** A search of the compiled assemblies of this repository found calls only in the tests of
   Collections.
 
-Each removed cast is a compile error. None can change its meaning without one.
+The compiler reports each removed cast whose source type it knows. It cannot check a cast from `dynamic`, or one that an
+expression tree makes, so those still compile and then throw at run time. The
+[README](../collections/src/Axiotypic.Collections/README.md#replace-casts-to-a-read-only-value-collection) says what to
+write instead.
 
 ## What the changes break
 
