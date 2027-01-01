@@ -405,11 +405,11 @@ var chain = Enumerable.Range(0, original.Chains)
     .MaxBy(c => original.Statistics(c).ToArray().Average(d => d.LogDensity));
 for (var i = 1; i <= 3; i++)
 {
-    var draw = (i * original.Draws / 3) - 1;
+    var draw = (i * original.DrawsPerChain / 3) - 1;
     var (dataSeed, fitSeed) = (100 + (ulong)i, 200 + (ulong)i);
-    var simulated = model.Simulate(original, dataSeed)["y"];
-    double[] y = [.. Enumerable.Range(0, simulated.Length)
-        .Select(e => simulated.Draws(e)[(chain * original.Draws) + draw])];
+    var simulated = model.Simulate(original, dataSeed);
+    var row = simulated.GetDraw(chain, draw);
+    double[] y = [.. Enumerable.Range(0, simulated["y"].ElementCount).Select(e => row["y", e])];
     var check = build(y).Sample(original.Options with { Seed = fitSeed }).CheckSampling();
     Console.WriteLine($"Chain {chain}, draw {draw}, seeds {dataSeed} and {fitSeed}: {check}");
 }
@@ -419,10 +419,11 @@ for (var i = 1; i <= 3; i++)
 let logDensity chain = original.Statistics(chain).ToArray() |> Array.averageBy _.LogDensity
 let chain = Seq.maxBy logDensity (seq { 0 .. original.Chains - 1 })
 for i in 1..3 do
-    let draw = i * original.Draws / 3 - 1
+    let draw = i * original.DrawsPerChain / 3 - 1
     let dataSeed, fitSeed = 100UL + uint64 i, 200UL + uint64 i
-    let simulated = model.Simulate(original, dataSeed)["y"]
-    let y = Array.init simulated.Length (fun e -> simulated.Draws(e)[chain * original.Draws + draw])
+    let simulated = model.Simulate(original, dataSeed)
+    let row = simulated.GetDraw(chain, draw)
+    let y = Array.init simulated["y"].ElementCount (fun e -> row["y", e])
     let check = (build y).Sample(optionsFor fitSeed).CheckSampling()
     printfn $"Chain {chain}, draw {draw}, seeds {dataSeed} and {fitSeed}: {check}"
 ```

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.ComponentModel;
 using System.Numerics.Tensors;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -35,7 +36,7 @@ public sealed class ElementDraws
     /// <remarks>
     /// The draws of a scalar are next to each other in memory, so <c>TryGetSpan</c> on the result gives them as one span.
     /// Those of a vector element are not, because each draw stores the whole vector. To get them in one piece, copy them
-    /// with <c>FlattenTo</c> or <see cref="Draws()"/>. After an update, the draws can have unequal weights, which
+    /// with <c>FlattenTo</c> or <see cref="ToArray"/>. After an update, the draws can have unequal weights, which
     /// <see cref="DrawSet.Weights"/> of <see cref="Source"/> gives. A draw with no weight can be NaN.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">There is no such chain.</exception>
@@ -46,10 +47,18 @@ public sealed class ElementDraws
     /// The array has the same order as <see cref="DrawSet.Weights"/> of <see cref="Source"/>. In a weighted sum, leave out
     /// each draw with no weight, because it can be NaN. <see cref="Mean"/> does this for you.
     /// </remarks>
-    public double[] Draws() => Variable.Draws(Element);
+    public double[] ToArray() => Variable.ToArray(Element);
 
-    /// <summary>Copies the draws of each chain to an array of its own, in order.</summary>
-    public IReadOnlyList<double[]> ByChain() => Variable.ByChain(Element);
+    /// <summary>Copies this element into a separate new array for each chain, preserving draw order.</summary>
+    public IReadOnlyList<double[]> ToChainArrays() => Variable.ToChainArrays(Element);
+
+    /// <summary>Copies this element into a new array. Use <see cref="ToArray"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public double[] Draws() => ToArray();
+
+    /// <inheritdoc cref="ToChainArrays"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public IReadOnlyList<double[]> ByChain() => ToChainArrays();
 
     /// <summary>Copies the draws to a [chain, draw] tensor, including strided destinations.</summary>
     /// <exception cref="ArgumentException">The destination has another shape, or its cells overlap.</exception>

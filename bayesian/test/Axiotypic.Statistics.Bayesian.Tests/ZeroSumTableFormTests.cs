@@ -395,15 +395,15 @@ public sealed class ZeroSumTableFormTests
         Assert.Throws<ArithmeticException>(() => model.SamplePrior(200, 1, Token));
 
         // A best fit leaves the priors out. The data settle x here, and an observation of -2 would put the scale at -1.
-        Assert.Equal(1, Assert.IsType<BestFit>(FindBestFit(1).Value)["x"].Value, 1e-6);
-        Assert.IsType<SearchStopped>(FindBestFit(-2).Value);
+        Assert.Equal(1, Assert.IsType<BestFit>(FitMaximumLikelihood(1).Value)["x"].Value, 1e-6);
+        Assert.IsType<SearchStopped>(FitMaximumLikelihood(-2).Value);
 
-        BestFitResult FindBestFit(double observed)
+        BestFitResult FitMaximumLikelihood(double observed)
         {
             var (fitted, x, effects) = Declare();
             fitted.Observe("measured", new Normal(x, 1), [observed]);
             fitted.Observe("y", new Normal(effects.Values, 1), [-1, 0, 1, 1, 0, -1]);
-            return fitted.FindBestFit(new BestFitOptions(1) { Searches = 1 }, [[0, 0, 0]], Token);
+            return fitted.FitMaximumLikelihood(new BestFitOptions(1) { Searches = 1 }, [[0, 0, 0]], Token);
         }
 
         (Model Model, Expr X, ZeroSumEffectTable Table) Declare()
