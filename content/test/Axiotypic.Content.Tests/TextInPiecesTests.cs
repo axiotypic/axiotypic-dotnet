@@ -160,6 +160,15 @@ public sealed class TextInPiecesTests
         }));
 
     [Fact]
+    public void AReturnAtTheEndOfAParagraphDoesNotJoinTheNextLine() =>
+        Assert.Equal("a\\r\n\nb\n", Written(s_formats[0], page =>
+        {
+            page.Write("a\r");
+            page.EndParagraph();
+            page.Write("\nb");
+        }));
+
+    [Fact]
     public void AReturnInALineFromAReportIsPartOfAValue()
     {
         using var live = new StringWriter { NewLine = "\n" };
