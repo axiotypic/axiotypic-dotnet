@@ -197,26 +197,33 @@ public sealed class ResultWriter<T>
         cancellationToken.ThrowIfCancellationRequested();
         using var writer = CreateWriter();
 
-        Write(content);
-
-        void Write(RichContent part)
+        foreach (var block in content.Blocks)
         {
-            foreach (var block in part.Blocks)
+            // At a terminal a figure can create a file before the buffer reaches the output.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (format == OutputFormat.Text && block is RawBlock raw)
             {
-                // At a terminal a figure can create a file before the buffer reaches the output.
-                cancellationToken.ThrowIfCancellationRequested();
-                if (format == OutputFormat.Text && block is RawBlock raw)
+                // Alternatives can be nested so deeply that recursion would overflow the stack.
+                foreach (var other in raw.Alternatives(cancellationToken: cancellationToken))
                 {
-                    Write(raw.Otherwise);
+                    Write(other);
                 }
-                else if (format == OutputFormat.Text && block is TableBlock table && (TableWriter is not null || TableWidth.HasValue))
-                {
-                    WriteTable(table);
-                }
-                else
-                {
-                    writer.WriteBlock(block);
-                }
+            }
+            else
+            {
+                Write(block);
+            }
+        }
+
+        void Write(Block block)
+        {
+            if (format == OutputFormat.Text && block is TableBlock table && (TableWriter is not null || TableWidth.HasValue))
+            {
+                WriteTable(table);
+            }
+            else
+            {
+                writer.WriteBlock(block);
             }
         }
 

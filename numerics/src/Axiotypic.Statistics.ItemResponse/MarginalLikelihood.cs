@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.ItemResponse;
 
@@ -34,6 +35,11 @@ internal sealed class MarginalLikelihood
     // A node counts only if its weight is more than e^−40, or 4e−18, times the largest one.
     private const double Negligible = 40;
     private const int BlockSize = 64;
+
+    // With nodes 0.75 standard errors apart, the sum over the nodes of a normal curve is wrong by about 1 in 1e15. The chance
+    // of a yes has a pole at a distance of π / slope from the real line, which makes the error about e^(−2π² / 0.8), or 2e−11.
+    private const double MostErrorsApart = 0.75;
+    private const double MostLogOddsApart = 0.8;
 
     private readonly FitData _data;
     private readonly int _workers;
@@ -140,7 +146,7 @@ internal sealed class MarginalLikelihood
         {
             var density = _logDensity.AsSpan(curve * NodeCount, NodeCount);
             curves.WriteLogDensity(curve, _abilities, density);
-            TensorPrimitives.Add(density, Math.Log(Spacing), density);
+            PinnedPrimitives.Add(density, Math.Log(Spacing), density);
         }
 
         for (var place = 0; place < curves.FreeCount; place++)
@@ -170,7 +176,7 @@ internal sealed class MarginalLikelihood
         for (var person = 0; person < _data.PersonCount; person++)
         {
             var counts = _curveCounts.AsSpan(_data.Groups[person] * NodeCount + _first[person], _counts[person]);
-            TensorPrimitives.Add(counts, GetWeights(person), counts);
+            PinnedPrimitives.Add(counts, GetWeights(person), counts);
         }
 
         ReplicateLoop.Run(_data.ItemCount, _workers, () => this, (item, _) =>
@@ -182,7 +188,7 @@ internal sealed class MarginalLikelihood
             {
                 var person = _data.ItemPeople[i];
                 var part = counts.Slice(_first[person], _counts[person]);
-                TensorPrimitives.Add(part, GetWeights(person), part);
+                PinnedPrimitives.Add(part, GetWeights(person), part);
                 if (_data.ItemAnswers[i])
                 {
                     abilitySum += Means[person];
@@ -191,6 +197,40 @@ internal sealed class MarginalLikelihood
 
             AbilitySums[item] = abilitySum;
         }, finish: null, progress: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Whether the nodes are too far apart for the narrowest range of abilities of a person or for the steepest item.
+    /// </summary>
+    internal bool IsTooCoarse(double largestSlope)
+    {
+        var smallest = double.PositiveInfinity;
+        foreach (var variance in Variances)
+        {
+            smallest = Math.Min(smallest, variance);
+        }
+
+        return Spacing > MostErrorsApart * Math.Sqrt(smallest) || IsTooCoarseFor(largestSlope);
+    }
+
+    /// <summary>Whether the nodes are too far apart for an item with a given slope.</summary>
+    internal bool IsTooCoarseFor(double slope) => Spacing * slope > MostLogOddsApart;
+
+    /// <summary>
+    /// Writes the weight of every node for a person without one of their answers, after <see cref="Evaluate"/>. The weights
+    /// add up to 1.
+    /// </summary>
+    /// <param name="person">The person.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="answer">The answer that the person gave.</param>
+    /// <param name="weights">Receives a weight for each node.</param>
+    internal void WriteWeightsWithout(int person, int item, bool answer, double[] weights)
+    {
+        AddLogs(person, weights, 0, NodeCount);
+        PinnedPrimitives.Subtract(weights, (answer ? _logYes : _logNo).AsSpan(item * NodeCount, NodeCount), weights);
+        PinnedPrimitives.Subtract(weights, TensorPrimitives.Max<double>(weights), weights);
+        PinnedPrimitives.Exp(weights, weights);
+        PinnedPrimitives.Divide(weights, PinnedPrimitives.Sum<double>(weights), weights);
     }
 
     /// <summary>Gets the expected number of people of a curve at each node, after <see cref="CountAnswers"/>.</summary>
@@ -297,7 +337,7 @@ internal sealed class MarginalLikelihood
         for (var i = _data.PersonStarts[person]; i < _data.PersonStarts[person + 1]; i++)
         {
             var table = _data.PersonAnswers[i] ? _logYes : _logNo;
-            TensorPrimitives.Add(part, table.AsSpan(_data.PersonItems[i] * NodeCount + from, part.Length), part);
+            PinnedPrimitives.Add(part, table.AsSpan(_data.PersonItems[i] * NodeCount + from, part.Length), part);
         }
     }
 

@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
@@ -31,7 +31,7 @@ public class CategoricalWlsFit
     internal CategoricalWlsFit(DesignRank columnRank, WlsRows rows, WeightedLeastSquares solution)
     {
         (ColumnRank, Rows, _solution) = (columnRank, rows, solution);
-        SumOfSquares = TensorPrimitives.SumOfSquares<double>(solution.Residuals);
+        SumOfSquares = PinnedPrimitives.SumOfSquares<double>(solution.Residuals);
         PValue = DegreesOfFreedom == 0 || !double.IsFinite(SumOfSquares) ? double.NaN
             : new ChiSquaredDistribution(DegreesOfFreedom).UpperProbability(SumOfSquares);
     }

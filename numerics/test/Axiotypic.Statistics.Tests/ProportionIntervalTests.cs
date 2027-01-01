@@ -1,11 +1,109 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
+using Axiotypic.Numerics;
+
 namespace Axiotypic.Statistics;
 
 public sealed class ProportionIntervalTests
 {
     private const double Critical = 1.959963984540054;
+
+    private static readonly JsonElement s_exact = ReferenceFile.Load("exact_intervals.json").GetProperty("cases");
+
+    public static TheoryData<string> ExactCases =>
+        [.. s_exact.EnumerateArray().Where(e => e.TryGetProperty("trials", out _)).Select(e => e.GetProperty("name").GetString()!)];
+
+    [Theory]
+    [MemberData(nameof(ExactCases))]
+    public void ClopperPearsonMatchesR(string name)
+    {
+        var entry = ReferenceFile.Find(s_exact, name);
+        var (lower, upper) = ProportionInterval.ClopperPearson(
+            entry.GetProperty("successes").GetInt32(), entry.GetProperty("trials").GetInt32(),
+            entry.GetProperty("level").GetDouble());
+        var expected = (Lower: entry.GetProperty("lower").GetDouble(), Upper: entry.GetProperty("upper").GetDouble());
+        Assert.Equal(expected.Lower, lower, 1e-12 * expected.Lower);
+        Assert.Equal(expected.Upper, upper, 1e-12 * expected.Upper);
+    }
+
+    [Fact]
+    public void ClopperPearsonMatchesThePublishedLimitWithNoSuccesses()
+    {
+        // The upper limit solves (1 - p)^10 = 0.025.
+        var (lower, upper) = ProportionInterval.ClopperPearson(0, 10);
+        Assert.Equal(0, lower);
+        Assert.Equal(0.3085, upper, 1e-4);
+        Assert.Equal(1 - Math.Pow(0.025, 0.1), upper, 1e-14);
+    }
+
+    // The README gives these percentages for a level of 95%.
+    [Theory]
+    [InlineData(10, 95.4, 83, 98.4, 96.1)]
+    [InlineData(50, 95.2, 84, 96.9, 95.1)]
+    public void OnlyClopperPearsonAlwaysContainsTheProbabilityAsOftenAsTheLevelSays(
+        int trials, double wilsonAverage, double wilsonLeast, double exactAverage, double exactLeast)
+    {
+        var wilson = Coverage(ProportionInterval.Wilson);
+        var exact = Coverage(ProportionInterval.ClopperPearson);
+        Assert.Equal(wilsonAverage, 100 * wilson.Average, 0.05);
+        Assert.Equal(wilsonLeast, 100 * wilson.Least, 0.5);
+        Assert.Equal(exactAverage, 100 * exact.Average, 0.05);
+        Assert.Equal(exactLeast, 100 * exact.Least, 0.05);
+
+        (double Average, double Least) Coverage(Func<int, int, double, (double Lower, double Upper)> method)
+        {
+            var intervals = Enumerable.Range(0, trials + 1).Select(count => method(count, trials, 0.95)).ToArray();
+
+            // Coverage falls suddenly where an interval ends, so look just beside each end for the smallest.
+            double[] ends = [.. intervals.SelectMany(static i => new[] { i.Lower, i.Upper }).Where(static p => p is > 1e-9 and < 1)];
+            var least = ends.Min(p => Math.Min(At(p * (1 - 1e-9)), At(p * (1 + 1e-9))));
+            return (Enumerable.Range(0, 1000).Average(step => At((step + 0.5) / 1000)), least);
+
+            double At(double p)
+            {
+                var probability = Math.Pow(1 - p, trials);
+                var coverage = 0.0;
+                for (var count = 0; count <= trials; count++)
+                {
+                    if (intervals[count].Lower <= p && p <= intervals[count].Upper)
+                        coverage += probability;
+                    probability *= (double)(trials - count) / (count + 1) * (p / (1 - p));
+                }
+
+                return coverage;
+            }
+        }
+    }
+
+    [Fact]
+    public void ClopperPearsonIsWiderThanWilsonForManyCounts()
+    {
+        for (var successes = 0; successes <= 40; successes++)
+        {
+            var exact = ProportionInterval.ClopperPearson(successes, 40);
+            var wilson = ProportionInterval.Wilson(successes, 40);
+            Assert.True(exact.Upper - exact.Lower > wilson.Upper - wilson.Lower);
+
+            // Exchanging success and failure reflects the interval.
+            var mirrored = ProportionInterval.ClopperPearson(40 - successes, 40);
+            Assert.Equal(1 - exact.Upper, mirrored.Lower, 1e-14);
+        }
+    }
+
+    [Fact]
+    public void ClopperPearsonHandlesTheLargestCountsAndLevels()
+    {
+        var level = Math.BitDecrement(1.0);
+        var (lower, upper) = ProportionInterval.ClopperPearson(1, int.MaxValue, level);
+        Assert.True(lower > 0 && lower < upper && upper < 1);
+        var all = ProportionInterval.ClopperPearson(int.MaxValue, int.MaxValue);
+        Assert.Equal(1, all.Upper);
+        Assert.Equal(Math.Log(0.025) / int.MaxValue, all.Lower - 1, 1e-15);
+        var narrow = ProportionInterval.ClopperPearson(3, 10, double.Epsilon);
+        Assert.True(narrow.Lower < 0.3 && 0.3 < narrow.Upper);
+    }
 
     [Theory]
     [InlineData(0, 10)]
@@ -89,11 +187,15 @@ public sealed class ProportionIntervalTests
         Assert.Throws<ArgumentOutOfRangeException>("trials", () => ProportionInterval.Wald(0, 0));
         Assert.Throws<ArgumentOutOfRangeException>("successes", () => ProportionInterval.Wilson(-1, 2));
         Assert.Throws<ArgumentOutOfRangeException>("successes", () => ProportionInterval.Logit(3, 2));
+        Assert.Throws<ArgumentOutOfRangeException>("trials", () => ProportionInterval.ClopperPearson(0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>("successes", () => ProportionInterval.ClopperPearson(-1, 2));
+        Assert.Throws<ArgumentOutOfRangeException>("successes", () => ProportionInterval.ClopperPearson(3, 2));
         foreach (var level in new[] { 0, 1, double.NaN, double.PositiveInfinity })
         {
             Assert.Throws<ArgumentOutOfRangeException>("level", () => ProportionInterval.Wald(1, 2, level));
             Assert.Throws<ArgumentOutOfRangeException>("level", () => ProportionInterval.Wilson(1, 2, level));
             Assert.Throws<ArgumentOutOfRangeException>("level", () => ProportionInterval.Logit(1, 2, level));
+            Assert.Throws<ArgumentOutOfRangeException>("level", () => ProportionInterval.ClopperPearson(1, 2, level));
         }
     }
 }

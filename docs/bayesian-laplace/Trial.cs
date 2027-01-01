@@ -136,20 +136,28 @@ internal sealed partial class Logistic
             "maximum_absolute_gap", "p95_endpoint_gap", "p95_tail_gap_5", "p95_tail_gap_1", "reference_halves",
             "skew", "width", "slope_rise", "skew_warning", "tail_warning", "divergences", "max_rank_rhat",
             "min_bulk_ess", "min_tail_ess", "target");
-        Accuracy("groups", "base", 0);
+        foreach (var (name, prior, rows) in Settings())
+        {
+            Accuracy(name, prior, rows);
+        }
+    }
+
+    private static IEnumerable<(string Case, string Prior, int Rows)> Settings()
+    {
+        yield return ("groups", "base", 0);
         foreach (var prior in s_priors)
         {
-            Accuracy("large", prior, 4096);
+            yield return ("large", prior, 4096);
             foreach (var name in s_trialCases)
             {
-                Accuracy(name, prior, TestRows);
+                yield return (name, prior, TestRows);
             }
         }
 
         // Four times the data, to see how much support the approximation needs.
         foreach (var name in s_largerCases)
         {
-            Accuracy(name, "base", 4 * TestRows);
+            yield return (name, "base", 4 * TestRows);
         }
     }
 
@@ -159,17 +167,23 @@ internal sealed partial class Logistic
 
     private static void Accuracy(string scenario, string prior, int rows)
     {
-        Directory.CreateDirectory(ReferenceFolder);
+        foreach (var (model, seed) in Datasets(scenario, prior, rows))
+        {
+            model.Score(scenario, prior, rows, seed);
+        }
+    }
+
+    private static IEnumerable<(Logistic Model, int Seed)> Datasets(string scenario, string prior, int rows)
+    {
         var seeds = scenario is "large" or "groups" ? [3] : s_dataSeeds;
         foreach (var seed in seeds)
         {
-            var model = scenario switch
+            yield return (scenario switch
             {
                 "groups" => new Logistic(),
                 "large" => new Logistic(rows, 11, "control", seed, Prior(prior)),
                 _ => new Logistic(rows, 6, scenario, seed, Prior(prior)),
-            };
-            model.Score(scenario, prior, rows, seed);
+            }, seed);
         }
     }
 
@@ -218,58 +232,92 @@ internal sealed partial class Logistic
                 });
         }
 
-        // Compare on the log odds scale where possible. The inverse logit keeps the order, so it keeps every tail mass.
-        void Line(string population, LaplaceCheck[] checks, int count, Func<int, int, double> logOdds,
-            Func<int, (double Mean, Func<double, double> Quantile)> gaussian)
+        void Line(string population, LaplaceCheck[] checks, int count, Func<int, int, double> logOdds, Answer gaussian)
         {
-            var result = new Prediction(count);
-            var means = new double[count];
-            var halves = new double[count];
-            var bounds = new double[2 * count];
-            var tails = new[] { new double[2 * count], new double[2 * count] };
-            Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = 4 }, row =>
-            {
-                var values = new double[4 * ReferenceDraws];
-                var sum = 0.0;
-                var first = 0.0;
-                for (var i = 0; i < values.Length; i++)
-                {
-                    values[i] = logOdds(row, i);
-                    sum += Sigmoid(values[i]);
-                    first = i == (values.Length / 2) - 1 ? sum : first;
-                }
+            var (result, halves, gaps) = Compare(count, 4 * ReferenceDraws, logOdds, gaussian);
+            SaveReference(result, scenario, prior, rows, seed, population);
+            Console.WriteLine($"{key},{population},,{gaps[0]},{halves:G6}," +
+                $"{string.Join(',', checks.Select(c => c.Value.ToString("G6", CultureInfo.InvariantCulture)))}," +
+                $"{(checks[0].Warns ? 1 : 0)},{(checks[1..].Any(c => c.Warns) ? 1 : 0)},{chains}");
+        }
+    }
 
-                Array.Sort(values);
-                var (mean, quantile) = gaussian(row);
-                result.Means[row] = sum / values.Length;
-                result.Bounds[2 * row] = Sigmoid(Quantile(values, 0.05));
-                result.Bounds[(2 * row) + 1] = Sigmoid(Quantile(values, 0.95));
-                means[row] = Math.Abs(mean - result.Means[row]);
-                halves[row] = Math.Abs(first - (sum - first)) / (values.Length / 2);
+    // One method's mean probability at a row and the quantiles of its log odds.
+    private delegate (double Mean, Func<double, double> Quantile) Answer(int row);
+
+    /// <summary>How far one method is from the reference, over the rows of one set.</summary>
+    /// <param name="Mean">The mean absolute gap in the mean probability.</param>
+    /// <param name="Maximum">The largest absolute gap in a mean probability.</param>
+    /// <param name="Endpoint">The 95th percentile of the gaps at both ends of the 90% intervals.</param>
+    /// <param name="Tails">For each nominal tail, the 95th percentile of the gaps in the mass beyond it.</param>
+    private sealed record Gaps(double Mean, double Maximum, double Endpoint, double[] Tails)
+    {
+        public override string ToString() => string.Create(CultureInfo.InvariantCulture,
+            $"{Mean:G6},{Maximum:G6},{Endpoint:G6},{Tails[0]:G6},{Tails[1]:G6}");
+    }
+
+    // Compare on the log odds scale where possible. The inverse logit keeps the order, so it keeps every tail mass.
+    private static (Prediction Reference, double Halves, Gaps[] Gaps) Compare(int count, int referenceDraws,
+        Func<int, int, double> logOdds, params Answer[] answers)
+    {
+        var result = new Prediction(count);
+        var halves = new double[count];
+        var means = Array.ConvertAll(answers, _ => new double[count]);
+        var bounds = Array.ConvertAll(answers, _ => new double[2 * count]);
+        var tails = Array.ConvertAll(answers, _ => Array.ConvertAll(s_tails, _ => new double[2 * count]));
+        Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = 4 }, row =>
+        {
+            var values = new double[referenceDraws];
+            var sum = 0.0;
+            var first = 0.0;
+            for (var i = 0; i < values.Length; i++)
+            {
+                values[i] = logOdds(row, i);
+                sum += Sigmoid(values[i]);
+                first = i == (values.Length / 2) - 1 ? sum : first;
+            }
+
+            Array.Sort(values);
+            result.Means[row] = sum / values.Length;
+            result.Bounds[2 * row] = Sigmoid(Quantile(values, 0.05));
+            result.Bounds[(2 * row) + 1] = Sigmoid(Quantile(values, 0.95));
+            halves[row] = Math.Abs(first - (sum - first)) / (values.Length / 2);
+            for (var a = 0; a < answers.Length; a++)
+            {
+                var (mean, quantile) = answers[a](row);
+                means[a][row] = Math.Abs(mean - result.Means[row]);
                 for (var side = 0; side < 2; side++)
                 {
                     var end = Sigmoid(quantile(side == 0 ? 0.05 : 0.95));
-                    bounds[(2 * row) + side] = Math.Abs(end - result.Bounds[(2 * row) + side]);
+                    bounds[a][(2 * row) + side] = Math.Abs(end - result.Bounds[(2 * row) + side]);
                     for (var t = 0; t < s_tails.Length; t++)
                     {
                         var below = CountBelow(values, quantile(side == 0 ? s_tails[t] : 1 - s_tails[t]))
                             / (double)values.Length;
-                        tails[t][(2 * row) + side] = Math.Abs((side == 0 ? below : 1 - below) - s_tails[t]);
+                        tails[a][t][(2 * row) + side] = Math.Abs((side == 0 ? below : 1 - below) - s_tails[t]);
                     }
                 }
-            });
-
-            if (prior == "base" && population == "same" && seed == 3 && rows is 512 or 4096 or 0)
-            {
-                File.WriteAllLines(ReferencePath(scenario, rows), Enumerable.Range(0, count).Select(i =>
-                    $"{result.Means[i]:R},{result.Bounds[2 * i]:R},{result.Bounds[(2 * i) + 1]:R}"));
             }
+        });
 
-            Array.ForEach([bounds, .. tails], Array.Sort);
-            Console.WriteLine($"{key},{population},,{means.Average():G6},{means.Max():G6},{Quantile(bounds, 0.95):G6}," +
-                $"{Quantile(tails[0], 0.95):G6},{Quantile(tails[1], 0.95):G6},{halves.Average():G6}," +
-                $"{string.Join(',', checks.Select(c => c.Value.ToString("G6", CultureInfo.InvariantCulture)))}," +
-                $"{(checks[0].Warns ? 1 : 0)},{(checks[1..].Any(c => c.Warns) ? 1 : 0)},{chains}");
+        double High(double[] gaps)
+        {
+            Array.Sort(gaps);
+            return Quantile(gaps, 0.95);
+        }
+
+        return (result, halves.Average(), [.. answers.Select((_, a) =>
+            new Gaps(means[a].Average(), means[a].Max(), High(bounds[a]), Array.ConvertAll(tails[a], High)))]);
+    }
+
+    // The timing commands read these, so that sampling a reference never overlaps with a timed run.
+    private static void SaveReference(Prediction reference, string scenario, string prior, int rows, int seed, string population)
+    {
+        if (prior == "base" && population == "same" && seed == 3 && rows is 512 or 4096 or 0)
+        {
+            Directory.CreateDirectory(ReferenceFolder);
+            File.WriteAllLines(ReferencePath(scenario, rows), Enumerable.Range(0, reference.Means.Length).Select(i =>
+                $"{reference.Means[i]:R},{reference.Bounds[2 * i]:R},{reference.Bounds[(2 * i) + 1]:R}"));
         }
     }
 
@@ -505,52 +553,61 @@ internal sealed partial class Logistic
         }
     }
 
-    // Exact answers for one probability or one mixture. Only the last columns use them.
-    private static void ExactCases()
+    // A model with a known posterior for one quantity, such as a probability or the diagonal of a mixture. Below gives the
+    // exact mass below a probability, and Quantile is its inverse.
+    private sealed record ExactCase(string Family, string Setting, int Dimensions, CompiledModel Model, double Mean,
+        Func<double, double> Below, Func<double, double> Quantile)
     {
-        Header("family", "setting", "dimensions", "failure", "skew", "width", "slope_rise", "skew_warning",
-            "tail_axes_warning", "tail_warning", "mean_gap", "endpoint_gap", "tail_gap_5", "tail_gap_1",
-            "mean_wrong", "endpoint_wrong", "tail_wrong");
+        internal double[] Axis { get; } = [.. Enumerable.Repeat(1 / Math.Sqrt(Dimensions), Dimensions)];
+
+        // The gaps in the mean and the interval, then in each tail. The last three take the worse of the two sides.
+        internal double[] Gaps(double mean, Func<double, double> quantile) =>
+            [Math.Abs(mean - Mean), Math.Max(Math.Abs(quantile(0.05) - Quantile(0.05)), Math.Abs(quantile(0.95) - Quantile(0.95))),
+                .. s_tails.Select(t => Math.Max(Math.Abs(Below(quantile(t)) - t), Math.Abs(1 - Below(quantile(1 - t)) - t)))];
+    }
+
+    private static ExactCase ExactProbability(string family, string setting, double a, double b)
+    {
+        var model = new Model();
+        model.Parameter("p", new Beta(a, b));
+        var exact = new BetaDistribution(a, b);
+        return new ExactCase(family, setting, 1, model.Compile(), a / (a + b), exact.CumulativeProbability, exact.Quantile);
+    }
+
+    private static IEnumerable<ExactCase> ExactModels()
+    {
         foreach (var a in new[] { 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256 })
         {
-            Probability("symmetric", $"{a}", a, a);
+            yield return ExactProbability("symmetric", $"{a}", a, a);
         }
 
         foreach (var (k, n) in new[] { (0, 9), (1, 9), (3, 9), (6, 9), (1, 50), (5, 50), (20, 50), (60, 90), (5, 500), (50, 500),
             (200, 500), (30, 2000), (600, 2000) })
         {
-            Probability("skewed", $"{k}/{n}", k + 1, n - k + 1);
+            yield return ExactProbability("skewed", $"{k}/{n}", k + 1, n - k + 1);
         }
 
-        Mix("normal", "standard", 1, (1, 0, 1));
+        yield return Mix("normal", "standard", 1, (1, 0, 1));
         foreach (var distance in new[] { 4, 6, 8, 12, 16, 20 })
         {
             foreach (var weight in new[] { 0.001, 0.1 })
             {
                 foreach (var d in new[] { 1, 6 })
                 {
-                    Mix("diagonal", $"{distance}/{weight}", d, (1 - weight, 0, 1), (weight / 2, -distance, 1),
+                    yield return Mix("diagonal", $"{distance}/{weight}", d, (1 - weight, 0, 1), (weight / 2, -distance, 1),
                         (weight / 2, distance, 1));
                 }
             }
 
-            Mix("one side", $"{distance}/0.1", 1, (0.9, 0, 1), (0.1, distance, 1));
+            yield return Mix("one side", $"{distance}/0.1", 1, (0.9, 0, 1), (0.1, distance, 1));
         }
 
         foreach (var distance in new[] { 3, 5, 6, 8, 10 })
         {
-            Mix("narrow", $"{distance}/0.1", 1, (0.9, 0, 1), (0.05, -distance, 0.1), (0.05, distance, 0.1));
+            yield return Mix("narrow", $"{distance}/0.1", 1, (0.9, 0, 1), (0.05, -distance, 0.1), (0.05, distance, 0.1));
         }
 
-        static void Probability(string family, string setting, double a, double b)
-        {
-            var model = new Model();
-            model.Parameter("p", new Beta(a, b));
-            var exact = new BetaDistribution(a, b);
-            Check(family, setting, 1, model.Compile(), a / (a + b), exact.CumulativeProbability, exact.Quantile);
-        }
-
-        static void Mix(string family, string setting, int d, params (double Weight, double Mean, double Sd)[] parts)
+        static ExactCase Mix(string family, string setting, int d, params (double Weight, double Mean, double Sd)[] parts)
         {
             // Integrate the logistic of the diagonal coordinate over each component.
             var mean = parts.Sum(c => c.Weight * LogisticPredictions.Mean(c.Mean, c.Sd));
@@ -570,33 +627,36 @@ internal sealed partial class Logistic
                 return Sigmoid(low);
             }
 
-            Check(family, setting, d, AnalyticCases.Mixture(d, parts), mean, Below, Point);
+            return new ExactCase(family, setting, d, AnalyticCases.Mixture(d, parts), mean, Below, Point);
         }
+    }
 
-        static void Check(string family, string setting, int d, CompiledModel model, double mean, Func<double, double> cdf,
-            Func<double, double> quantile)
+    // Only the last columns use the exact answers.
+    private static void ExactCases()
+    {
+        Header("family", "setting", "dimensions", "failure", "skew", "width", "slope_rise", "skew_warning",
+            "tail_axes_warning", "tail_warning", "mean_gap", "endpoint_gap", "tail_gap_5", "tail_gap_1",
+            "mean_wrong", "endpoint_wrong", "tail_wrong");
+        foreach (var exact in ExactModels())
         {
-            var attempt = LaplaceFit.TryFit(model);
+            var key = $"{exact.Family},{exact.Setting},{exact.Dimensions}";
+            var attempt = LaplaceFit.TryFit(exact.Model);
             if (attempt.Fit is not { } fit)
             {
-                Console.WriteLine($"{family},{setting},{d},{attempt.Failure},,,,,,,,,,,,,");
-                return;
+                Console.WriteLine($"{key},{attempt.Failure},,,,,,,,,,,,,");
+                continue;
             }
 
-            var axis = Enumerable.Repeat(1 / Math.Sqrt(d), d).ToArray();
-            void Predict(ReadOnlySpan<double> point, Span<double> result) => result[0] = Sigmoid(Dot(axis, point));
+            void Predict(ReadOnlySpan<double> point, Span<double> result) => result[0] = Sigmoid(Dot(exact.Axis, point));
             var skew = fit.CheckSkew(Predict, 1);
             var axes = fit.CheckTails();
-            var tails = fit.CheckTails(new LinearDirection("diagonal", axis));
-            var (center, sd) = fit.Project(axis);
-            double End(double p) => Sigmoid(center + (sd * NormalDistribution.Standard.Quantile(p)));
-            var meanGap = Math.Abs(LogisticPredictions.Mean(center, sd) - mean);
-            var endpoint = Math.Max(Math.Abs(End(0.05) - quantile(0.05)), Math.Abs(End(0.95) - quantile(0.95)));
-            var gaps = Array.ConvertAll(s_tails, t =>
-                Math.Max(Math.Abs(cdf(End(t)) - t), Math.Abs(1 - cdf(End(1 - t)) - t)));
-            Console.WriteLine($"{family},{setting},{d},,{skew.Value:G6},{tails[0].Value:G6},{tails[1].Value:G6}," +
-                $"{Bit(skew.Warns)},{Bit(axes.Any(c => c.Warns))},{Bit(tails.Any(c => c.Warns))},{meanGap:G6},{endpoint:G6}," +
-                $"{gaps[0]:G6},{gaps[1]:G6},{Bit(meanGap >= MeanLimit)},{Bit(endpoint >= EndpointLimit)},{Bit(TailWrong(gaps))}");
+            var tails = fit.CheckTails(new LinearDirection("diagonal", exact.Axis));
+            var (center, sd) = fit.Project(exact.Axis);
+            var gaps = exact.Gaps(LogisticPredictions.Mean(center, sd),
+                p => Sigmoid(center + (sd * NormalDistribution.Standard.Quantile(p))));
+            Console.WriteLine($"{key},,{skew.Value:G6},{tails[0].Value:G6},{tails[1].Value:G6}," +
+                $"{Bit(skew.Warns)},{Bit(axes.Any(c => c.Warns))},{Bit(tails.Any(c => c.Warns))},{gaps[0]:G6},{gaps[1]:G6}," +
+                $"{gaps[2]:G6},{gaps[3]:G6},{Bit(gaps[0] >= MeanLimit)},{Bit(gaps[1] >= EndpointLimit)},{Bit(TailWrong(gaps[2..]))}");
         }
     }
 

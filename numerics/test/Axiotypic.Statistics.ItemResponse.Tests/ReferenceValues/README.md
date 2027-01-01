@@ -1,6 +1,7 @@
 # Reference values
 
-[ScoreReferenceTests.cs](../ScoreReferenceTests.cs) compares the scores with two files in this directory, and
+[ScoreReferenceTests.cs](../ScoreReferenceTests.cs) compares the scores with two files in this directory.
+[ItemCheckTests.cs](../ItemCheckTests.cs) compares the checks of the items with `checks.json` and `Mirt/gaps.json`, and
 [ItemFitReferenceTests.cs](../ItemFitReferenceTests.cs) compares the fits with the others. The .NET build and tests only
 read the files, so they need neither Python nor R. All items and answers are invented.
 
@@ -12,6 +13,9 @@ read the files, so they need neither Python nor R. All items and answers are inv
 | `ltm.R` | `ltm.json` | The same four fits from [ltm](https://doi.org/10.18637/jss.v017.i05) |
 | `groups.py` | `groups.json` | Rasch and two-parameter fits to two groups of people with different averages, who share four of eight items. [SciPy](https://scipy.org/) finds the values. The file also holds the answers |
 | `Mirt/mirt.R` | `Mirt/mirt.json` | The same two fits from [mirt](https://doi.org/10.18637/jss.v048.i06) |
+| `shape.py` | `shape.json` | Rasch and two-parameter fits to people with exponential ability, together with the two numbers that bend the normal curve, and the scores of the first 12 people. SciPy finds the values. The file also holds the answers |
+| `checks.py` | `checks.json` | The p-value, the gap and the shares by range of ability for each item of the fits from `fits.py`, `groups.py` and `shape.py`, and of the fits to the answers from `shape.py` after every second person loses three. SciPy finds the curve that describes each item best |
+| `Mirt/gaps.R` | `Mirt/gaps.json` | The gap of each item after a Rasch and a two-parameter fit with normal ability to the answers from `shape.py`. mirt finds the best curve, with the other items fixed |
 
 The scripts share no code with the library and use other methods. The library adds up equal steps that go outward from
 the peak of the posterior, and `scores.py` uses Gauss-Legendre integration between fixed points. catR reports a
@@ -19,9 +23,15 @@ likelihood estimate to about four decimals, so `catr.R` solves the package's own
 checks that the result agrees with what the package reports.
 
 The library fits items with the EM algorithm, over equal steps in ability, and finds the errors with Louis's formula.
-`fits.py` and `groups.py` work on the likelihood itself. They use Gauss-Legendre integration, and take derivatives with
-complex steps. ltm uses Gauss-Hermite integration and differences. mirt also uses the EM algorithm, so SciPy is
-the more independent check of the groups.
+`fits.py`, `groups.py` and `shape.py` work on the likelihood itself. They use Gauss-Legendre integration, and take
+derivatives with complex steps. ltm uses Gauss-Hermite integration and differences. mirt also uses the EM algorithm, so
+SciPy is the more independent check of the groups.
+
+No package that we know of fits the same two numbers for the shape, so only SciPy checks them. The same is true of the
+p-values of the items. `checks.py` works out how the chance of each answer moves with the values of the item, given the
+person's other answers. It uses complex steps, and the library uses algebra. For people with few answers, both go through
+every pattern of answers. The script puts the information about all the values in one matrix and solves for each item. The
+library factors a matrix with only the values of the fit.
 
 catR, ltm and mirt use the GPL. The scripts run them, and this directory holds none of their code or data.
 
@@ -36,8 +46,9 @@ and its values are then up to 2e-6 from those of SciPy. The first limit of 1e-6 
 | `catr.json` | 1e-8 |
 | `fits.json` | 1e-7 |
 | `ltm.json` | 1e-5 |
-| `groups.json` | 1e-7 |
-| `Mirt/mirt.json` | 1e-4 |
+| `groups.json` and `shape.json` | 1e-7 |
+| `checks.json` | 1e-7, and 1e-5 for the shares by range of ability |
+| `Mirt/mirt.json` and `Mirt/gaps.json` | 1e-4 |
 | The [table in the plan](../../../../docs/item-response-plan.md#reference-values), which has eight decimals | 1e-7 |
 
 ## Make the values again
@@ -55,6 +66,16 @@ uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked fits.py
 
 ```shell
 uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked groups.py
+```
+
+```shell
+uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked shape.py
+```
+
+Run this one last, because it reads the files of the three before it:
+
+```shell
+uv run --project ../../Axiotypic.Numerics.Tests/ReferenceValues --locked checks.py
 ```
 
 For the others, [install R and
@@ -76,7 +97,7 @@ Rscript ltm.R --check
 The checks allow a difference of 1e-9 for catR and 1e-6 for ltm. Without `--check` a script writes its file again. To
 lock newer packages, name `catR`, `jsonlite`, `ltm` and `renv` in `renv::snapshot`.
 
-mirt needs about 70 other packages, so `Mirt` has a lock file of its own. Run these two commands from that directory:
+mirt needs about 70 other packages, so `Mirt` has a lock file of its own. Run these commands from that directory:
 
 ```shell
 Rscript -e 'renv::load()' -e 'renv::restore(prompt = FALSE)'
@@ -86,4 +107,9 @@ Rscript -e 'renv::load()' -e 'renv::restore(prompt = FALSE)'
 Rscript mirt.R --check
 ```
 
-This check allows a difference of 1e-6. To lock newer packages, name `jsonlite`, `mirt` and `renv` in `renv::snapshot`.
+```shell
+Rscript gaps.R --check
+```
+
+The second takes about two minutes. These checks allow a difference of 1e-6. To lock newer packages, name `jsonlite`,
+`mirt` and `renv` in `renv::snapshot`.

@@ -9,6 +9,7 @@ public sealed partial class CompiledModel
     /// <remarks>
     /// No row depends on two groups. One pass over the rows can therefore give every group a point of its own. A group whose
     /// average has settled needs no more points, and then the passes leave out the blocks of rows that only such groups use.
+    /// <see cref="PlaneMixtureIntegral"/> chooses the points, and says what it can miss.
     /// </remarks>
     private sealed class GroupPairAverage : DrawAverage
     {
@@ -20,23 +21,31 @@ public sealed partial class CompiledModel
         private readonly GroupSpread[] _spread;
         private readonly int[] _first;
         private readonly int[] _second;
-        private readonly PlaneIntegral[] _integrals;
+        private readonly GroupMixtures _mixtures;
+        private readonly double[] _shares;
+        private readonly double[] _logs;
+        private readonly PlaneMixtureIntegral[] _integrals;
+        private readonly bool _priorsDependOnEffects;
         private readonly double[] _values;
         private readonly int[] _active;
         private readonly int[] _activeInBlock;
 
-        internal GroupPairAverage(GroupPlan plan, GroupSpread[] spread, RowSchedule rows)
+        internal GroupPairAverage(GroupPlan plan, GroupSpread[] spread, RowSchedule rows, GroupMixtures mixtures)
         {
             _plan = plan;
             _spread = spread;
             _rows = rows;
+            _mixtures = mixtures;
+            _shares = new double[mixtures.Length];
+            _logs = new double[mixtures.Length];
+            _priorsDependOnEffects = plan.Roots.AsSpan(1).ContainsAny([.. plan.Dependent.Select(step => step.Node)]);
             _workspace = new double[plan.Size];
             _first = Array.ConvertAll(plan.Effects[0].Keys, key => plan.Offsets[0] + key);
             _second = Array.ConvertAll(plan.Effects[1].Keys, key => plan.Offsets[1] + key);
-            _integrals = new PlaneIntegral[_first.Length];
+            _integrals = new PlaneMixtureIntegral[_first.Length];
             for (var g = 0; g < _integrals.Length; g++)
             {
-                _integrals[g] = new PlaneIntegral();
+                _integrals[g] = mixtures.CreateIntegral(g);
             }
 
             _values = new double[_first.Length];
@@ -48,12 +57,13 @@ public sealed partial class CompiledModel
         {
             // The draw itself is a value that the answers of the group make plausible, so the search starts there.
             Run(_plan.Steps, position, _workspace);
+            var priors = FindPriors(position);
             for (var g = 0; g < _integrals.Length; g++)
             {
                 var (widthFirst, widthSecond, correlation) = _spread[g];
-                _integrals[g].Start(position[_first[g]], position[_second[g]],
+                _integrals[g].Start(PlaneFrame.Normal(position[_first[g]], position[_second[g]],
                     widthFirst > 0 ? widthFirst : Input(2, _plan.Effects[0].Keys[g]),
-                    widthSecond > 0 ? widthSecond : Input(4, _plan.Effects[1].Keys[g]), correlation);
+                    widthSecond > 0 ? widthSecond : Input(4, _plan.Effects[1].Keys[g]), correlation), priors[g]);
                 _active[g] = g;
             }
 
@@ -90,6 +100,64 @@ public sealed partial class CompiledModel
             return -1;
         }
 
+        // Finds the joint normal prior of the two effects of each group. If the mean of one effect depends on the other, two
+        // values of the other show how much.
+        private PlaneFrame[] FindPriors(double[] position)
+        {
+            var priors = new PlaneFrame[_first.Length];
+            for (var g = 0; g < priors.Length; g++)
+            {
+                var (first, second) = (_plan.Effects[0].Keys[g], _plan.Effects[1].Keys[g]);
+                priors[g] = new PlaneFrame(Input(1, first), Input(3, second), Input(2, first), 0, 0, Input(4, second));
+            }
+
+            if (!_priorsDependOnEffects)
+            {
+                return priors;
+            }
+
+            // No block is active, so these passes leave out all rows.
+            var means = priors.ToArray();
+            var draw = position.ToArray();
+            Array.Clear(_activeInBlock);
+            Move(_first, g => means[g].FirstX);
+            for (var g = 0; g < priors.Length; g++)
+            {
+                var change = Input(3, _plan.Effects[1].Keys[g]) - means[g].Y;
+                priors[g] = priors[g] with
+                {
+                    FirstY = change,
+                    Y = priors[g].Y + (change / means[g].FirstX * (means[g].X - draw[_first[g]])),
+                };
+            }
+
+            Move(_first, _ => 0);
+            Move(_second, g => means[g].SecondY);
+            for (var g = 0; g < priors.Length; g++)
+            {
+                var change = Input(1, _plan.Effects[0].Keys[g]) - means[g].X;
+                priors[g] = priors[g] with
+                {
+                    SecondX = change,
+                    X = priors[g].X + (change / means[g].SecondY * (means[g].Y - draw[_second[g]])),
+                };
+            }
+
+            Move(_second, _ => 0);
+            return priors;
+
+            // Moves one effect of every group away from the draw.
+            void Move(int[] effect, Func<int, double> distance)
+            {
+                for (var g = 0; g < effect.Length; g++)
+                {
+                    position[effect[g]] = draw[effect[g]] + distance(g);
+                }
+
+                _rows.Run(position, _workspace, _activeInBlock);
+            }
+        }
+
         // Gives each group its value and moves it to its next point. Returns the groups that need another one.
         private Span<int> TakeValues(double[] position, Span<int> active)
         {
@@ -97,7 +165,8 @@ public sealed partial class CompiledModel
             foreach (var g in active)
             {
                 var integral = _integrals[g];
-                integral.Add(_values[g]);
+                _mixtures.Read(g, _workspace, _shares, _logs);
+                integral.Add(_values[g], _shares, _logs);
                 if (integral.IsActive)
                 {
                     position[_first[g]] = integral.X;

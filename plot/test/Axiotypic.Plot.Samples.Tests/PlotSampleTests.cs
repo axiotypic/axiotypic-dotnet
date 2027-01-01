@@ -170,6 +170,10 @@ public sealed class PlotSampleTests
         CheckBothAsync("MarkersAndDashes", Gallery.marked(), "Plot", "Planned (Line), 3 rows. Measured (Line), 3 rows.");
 
     [Fact]
+    public Task EqualUnits() =>
+        CheckBothAsync("EqualUnits", Gallery.equalUnits(), "Two legs of a route", "One unit has the same length on both axes.");
+
+    [Fact]
     public Task SharedLegend() =>
         CheckBothAsync("SharedLegend", Gallery.shared(), "Plot", "Sales by region");
 

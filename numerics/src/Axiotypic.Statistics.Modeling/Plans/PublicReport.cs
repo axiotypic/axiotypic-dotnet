@@ -101,10 +101,17 @@ public sealed class PublicReport : IContentSource
     /// that an analysis was planned although its plan was changed after someone saw an outcome. Or a text that the report needs has
     /// a hash, and the disclosure does not allow one. Or a number is too large to round.
     /// </exception>
+    /// <exception cref="NotSupportedException">The record is a reanalysis. See <see cref="RunRequest.Reanalyze"/>.</exception>
     public static PublicReport Create(RunRecord record, Disclosure disclosure)
     {
         ArgumentNullException.ThrowIfNull(record);
         ArgumentNullException.ThrowIfNull(disclosure);
+        if (record.Request.Reanalyzed is not null)
+        {
+            // Without the earlier runs, a reader could take one of several analyses for the only one.
+            throw new NotSupportedException("A report cannot yet say that a run analyzes a study again. Report the first run of the study.");
+        }
+
         if (disclosure.Reasons.Concat(disclosure.Details.Keys).FirstOrDefault(id => record.Plan.FindMethod(id) is null) is { } unknown)
         {
             throw new ArgumentException($"The plan has no method {PlanText.Show(unknown)}.", nameof(disclosure));

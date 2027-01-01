@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
-using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
@@ -303,7 +303,7 @@ public static class LogLinear
 
             for (var row = 0; row < vector.Length; row++)
                 vector[row] = sample.StratumByCell[sample.ActiveCells[row]] == i ? 1 : 0;
-            var size = TensorPrimitives.Norm<double>(vector);
+            var size = PinnedPrimitives.Norm<double>(vector);
             if (!(ColumnSpace.PartOutside(basis, vector) <= ColumnSpace.LargestPartOutside * size))
                 return false;
         }

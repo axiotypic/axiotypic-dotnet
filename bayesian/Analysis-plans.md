@@ -197,6 +197,10 @@ let comparison = ModelComparison.Compare(small.LogLikelihood().Loo(), full.LogLi
 printfn $"{comparison}"
 ```
 
+To record why you tried the second model, bind it with the request that
+[`RunRequest.Reanalyze`](../site/guides/modeling/record-a-run.qmd#analyze-the-same-study-again) makes from the first
+record.
+
 `LogLikelihood` gives one term for each row, with the row keys of the study. A positive difference favors the second
 score. In this example the difference is -2.2, with a standard error of 0.6, so the smaller model predicts better. Treat
 that as rough. The score of the full model has a warning for two of the nine rows, and for five of them with another seed.
@@ -311,7 +315,7 @@ version or a setting that this library does not know.
 | `initialStepSize` | The first step size, left out if the sampler looks for one |
 | `maxRHat`, `minEssPerChain`, `minEbfmi`, `maxDivergencesPerChain`, `maxDepthHitsPerChain` | The limits of the check, as in `SamplingCheckOptions` |
 
-[frequentist-comparison]: ../numerics/src/Axiotypic.Statistics.Regression/README.md#compare-a-study-with-its-replication
+[frequentist-comparison]: ../site/guides/regression/run-an-analysis-plan.qmd#compare-a-study-with-its-replication
 [study-precision]: ../docs/statistical-replication.md#measure-monte-carlo-error-for-a-study-and-its-replication
 [replication-design]: ../docs/statistical-replication.md#2-the-worked-study
 [replication-reference]: test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#grouped-binomial-replication

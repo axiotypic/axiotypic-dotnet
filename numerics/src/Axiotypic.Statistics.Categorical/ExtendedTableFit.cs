@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
@@ -129,7 +129,7 @@ public sealed class ExtendedTableFit
             var fitted = face.FittedRow(row, 0);
             for (var j = 0; j < weights.Length; j++)
                 weights[j] = fitted[FaceBasis.BasisToCandidate[j]];
-            var value = TensorPrimitives.Dot<double>(weights, coefficients);
+            var value = PinnedPrimitives.Dot<double>(weights, coefficients);
             if (!double.IsFinite(value))
                 throw new OverflowException($"Estimate {i} is outside the range of a double.");
             estimates[i] = new BoundaryEstimate(BoundaryEstimateStatus.Finite, value);

@@ -11,9 +11,11 @@ public class ProcessStartException : Exception
     /// <param name="program">The program, as <see cref="ProcessCommand.Program"/> named it.</param>
     /// <param name="message">Why it could not be started.</param>
     /// <param name="innerException">The cause, if there is one.</param>
+    /// <exception cref="ArgumentException">The program is empty.</exception>
     public ProcessStartException(string program, string message, Exception? innerException = null)
         : base(message, innerException)
     {
+        ArgumentException.ThrowIfNullOrEmpty(program);
         Program = program;
     }
 

@@ -4,6 +4,7 @@
 module Axiotypic.Values.FSharp.Tests.GeneratedValueTests
 
 open System
+open System.Collections.Generic
 open System.Numerics
 open System.Text.Json
 open Axiotypic
@@ -56,3 +57,25 @@ let ``addition works for either sign and negation works for a signed change`` ()
     Assert.Equal<AddableInt32Value>(AddableInt32Value.FromValue(-5), negate five)
     Assert.Equal<AddableInt32Value>(AddableInt32Value.FromValue(0), add five (negate five))
     Assert.Equal<UInt16Value>(UInt16Value.FromValue(7us), add (UInt16Value.FromValue(5us)) (UInt16Value.FromValue(2us)))
+
+[<Fact>]
+let ``a wrapper around a number is a JSON dictionary key`` () =
+    let counts = Dictionary<AgreementLevel, int>()
+    counts[AgreementLevel.Agree] <- 1
+    counts[AgreementLevel.DisagreeStrongly] <- 2
+
+    let json = JsonSerializer.Serialize counts
+    Assert.Equal("""{"1":1,"-2":2}""", json)
+
+    let read = nonNull (JsonSerializer.Deserialize<Dictionary<AgreementLevel, int>> json)
+    Assert.Equal(1, read[AgreementLevel.Agree])
+    Assert.Equal(2, read[AgreementLevel.DisagreeStrongly])
+
+[<Fact>]
+let ``a zero that its type rejects is not written as a value or a key`` () =
+    let unset = Unchecked.defaultof<PositiveCount>
+    let counts = Dictionary<PositiveCount, int>()
+    counts[unset] <- 1
+
+    Assert.Throws<InvalidOperationException>(fun () -> JsonSerializer.Serialize unset |> ignore) |> ignore
+    Assert.Throws<InvalidOperationException>(fun () -> JsonSerializer.Serialize counts |> ignore) |> ignore

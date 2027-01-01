@@ -1,0 +1,67 @@
+---
+title: Fit Poisson regression
+description: Model how often events happen, when some counts cover more time than others.
+---
+
+Exposure is the amount of time or opportunity for events to occur. For example, a rate of three calls per hour gives an
+expected six calls in two hours. `Offset.LogExposure` takes the original exposures and logs them for you.
+
+{{< include _examples.qmd >}}
+
+## Compare two rates
+
+The example models the count of events in two groups, and tests in three ways whether their rates differ.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/EventRates/EventRates.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/EventRates/EventRates.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/EventRates/EventRates.txt >}}
+```
+
+The third coefficient compares group 1 with group 0 at the same x. Exponentiate it to compare rates.
+
+The mean count is exposure times exp(Xβ), where Xβ is the sum of predictor values times their coefficients. For a unit
+change in x at fixed g, exp(βₓ) is the rate ratio. Supply new positive exposures when predicting. The log link uses the
+same iteration controls as logistic regression. Separation can drive the fitted means for some zero counts toward zero
+while leaving the fitted means for all positive counts fixed. Poisson dispersion is fixed at one.
+
+## Residuals and leverage
+
+Both count fits expose `PearsonResiduals`, `DevianceResiduals` and `Leverage`. The first use count residuals divided by
+the fitted standard deviation. Squaring and summing the signed deviance residuals gives the deviance. The leverages are
+the diagonal of the final weighted projection matrix. Their sum equals the rank.
+
+## The score test
+
+Rao's score test evaluates the larger specification at the restricted maximum, so only the smaller fit must have finite
+estimates. The full weighted design must have independent columns. The reference is asymptotically chi-squared with
+degrees of freedom equal to the rank difference. For 3/10 and 7/10 successes, the binomial score test gives 3.2, the
+uncorrected Pearson statistic. The Poisson example gives score 3.57855 and likelihood ratio 3.74234 on one degree of
+freedom. The two-sided Wald p-value is 0.06422.
+
+The [C#
+tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/PoissonFitTests.cs)
+compare this example with R's [GLM](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html) and [analysis of
+deviance](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/anova.glm.html). [The same
+script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.R)
+makes these reference values.
+
+The [Poisson regression
+sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/PoissonRegression) fits the same data
+with the builder and with two formulas.
