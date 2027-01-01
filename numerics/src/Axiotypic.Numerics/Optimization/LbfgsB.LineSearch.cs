@@ -8,10 +8,11 @@ public static partial class LbfgsB
     private ref partial struct Search
     {
         private readonly SolverStatus LineSearch(ObjectiveGradient objective, LbfgsOptions options,
-            ReadOnlySpan<double> point, double value, double norm, ref int evaluations,
-            out double trialValue, out double trialNorm)
+            ReadOnlySpan<double> point, double value, ref int evaluations,
+            out double trialValue, out double trialNorm, out bool hidden)
         {
             trialValue = trialNorm = double.NaN;
+            hidden = false;
             var slope = PinnedPrimitives.Dot<double>(_gradient, _direction);
             var divisor = 1.0;
             if (!double.IsNormal(slope))
@@ -42,7 +43,7 @@ public static partial class LbfgsB
                 return SolverStatus.Stagnation;
             }
 
-            var bracket = new WolfeBracket(value, slope, norm, divisor, StepLimit(point), step: 1);
+            var bracket = new WolfeBracket(value, slope, divisor, StepLimit(point), step: 1);
             for (var i = 0; i < options.MaxLineSearchEvaluations; i++)
             {
                 if (evaluations == options.MaxEvaluations)
@@ -65,10 +66,36 @@ public static partial class LbfgsB
                     trialSlope = ScaledSlope(_trialGradient, divisor);
                 }
 
-                if (bracket.Advance(trialValue, trialSlope, trialNorm) is { } status)
+                if (bracket.Advance(trialValue, trialSlope, trialNorm) is not { } status)
                 {
-                    return status;
+                    continue;
                 }
+
+                if (status == SolverStatus.Converged && bracket.Hidden && trialValue > value)
+                {
+                    if (evaluations == options.MaxEvaluations)
+                    {
+                        return SolverStatus.EvaluationLimit;
+                    }
+
+                    // The model has finished with these two buffers for this iteration.
+                    var midpoint = _product;
+                    var midpointGradient = _residual;
+                    for (var j = 0; j < point.Length; j++)
+                    {
+                        midpoint[j] = Math.Clamp(0.5 * point[j] + 0.5 * _trial[j], _lower[j], _upper[j]);
+                    }
+
+                    var midpointValue = Lbfgs.Evaluate(objective, midpoint, midpointGradient);
+                    evaluations++;
+                    if (!bracket.Confirm(midpointValue, ScaledSlope(midpointGradient, divisor)))
+                    {
+                        continue;
+                    }
+                }
+
+                hidden = bracket.Hidden;
+                return status;
             }
 
             return evaluations == options.MaxEvaluations ? SolverStatus.EvaluationLimit : bracket.Failure;
