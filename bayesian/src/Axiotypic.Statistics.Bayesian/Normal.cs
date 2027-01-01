@@ -39,6 +39,9 @@ public sealed class Normal : RealDistribution
     internal Expr StandardDeviation => _standardDeviation;
     internal override string InputName => "scale";
 
+    internal override (RealDistribution Standard, Expr Location, Expr Scale)? Standardize() =>
+        (new Normal(0, 1), _mean, _standardDeviation);
+
     internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values)
     {
         var density = Functions.Sum(LogTerms(values));

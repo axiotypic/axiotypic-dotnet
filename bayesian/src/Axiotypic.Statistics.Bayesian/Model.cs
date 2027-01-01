@@ -109,7 +109,9 @@ public sealed partial class Model
     /// The name is blank or in use, or an input of the prior does not fit. It can belong to another model, have the wrong
     /// length or another group dimension, or have the same element names in another order.
     /// </exception>
+#pragma warning disable RS0027 // The overload with coordinates requires all four arguments, so no existing call can select it.
     public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
+#pragma warning restore RS0027
         DeclarePrior(name, prior, dimension, null);
 
     /// <summary>Declares one value per group, independent of the others given the prior inputs.</summary>
