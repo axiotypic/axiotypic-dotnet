@@ -45,18 +45,18 @@ public sealed class AdjustmentDiagnostic
     /// </summary>
     public IReadOnlyList<DagVariable> Path => Trail?.Variables ?? _path?.Invoke() ?? [];
 
-    /// <summary>Gets the arrows in path order. Each pair points from parent to child, even on a backward step.</summary>
-    public IReadOnlyList<(DagVariable From, DagVariable To)> Arrows
+    /// <summary>Gets the arrows in path order. Each arrow points from parent to child, even on a backward step.</summary>
+    public IReadOnlyList<DagArrow> Arrows
     {
         get
         {
             var path = Path;
-            List<(DagVariable, DagVariable)> arrows = [];
+            List<DagArrow> arrows = [];
             for (var i = 1; i < path.Count; i++)
             {
                 var a = path[i - 1];
                 var b = path[i];
-                arrows.Add(IsForward(a, b) ? (a, b) : (b, a));
+                arrows.Add(IsForward(a, b) ? new(a, b) : new(b, a));
             }
 
             return [.. arrows];

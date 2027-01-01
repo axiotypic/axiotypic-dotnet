@@ -30,9 +30,9 @@ public sealed class FrontDoorDiagnostic
     /// <summary>Gets one read-only path in traversal order for a failed condition, otherwise an empty list.</summary>
     public IReadOnlyList<DagVariable> Path { get; }
 
-    /// <summary>Gets the arrows in path order. Each pair points from parent to child, even on a backward step.</summary>
-    public IReadOnlyList<(DagVariable From, DagVariable To)> Arrows =>
-        [.. Path.Zip(Path.Skip(1), (a, b) => IsForward(a, b) ? (a, b) : (b, a))];
+    /// <summary>Gets the arrows in path order. Each arrow points from parent to child, even on a backward step.</summary>
+    public IReadOnlyList<DagArrow> Arrows =>
+        [.. Path.Zip(Path.Skip(1), (a, b) => IsForward(a, b) ? new DagArrow(a, b) : new DagArrow(b, a))];
 
     internal bool IsForward(DagVariable from, DagVariable to) => _graph.Parents(to).Contains(from);
 }

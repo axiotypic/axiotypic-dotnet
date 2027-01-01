@@ -530,6 +530,7 @@ The first lookup indexes every variable, and later ones take constant time on av
 ## Inspect the graph
 
 - `Variables` keeps declaration order. `TopologicalOrder` puts parents before children. Both include isolated variables.
+- `Arrows` lists each arrow once, in declaration order. [List the arrows](#list-the-arrows) shows how to read it.
 - `Parents` and `Children` give direct neighbors. `Ancestors`, `Descendants` and `CanReach` follow one or more arrows.
 - `IsDSeparated` requires distinct endpoints outside the conditioning set. Its queue visits each variable at most once
   per arrival direction. The search takes linear time and space in the size of the graph and conditioning set.
@@ -545,6 +546,30 @@ To benchmark separation on chains of 10, 100 and 1,000 variables, run this comma
 ```shell
 dotnet run --project causal/benchmarks/Axiotypic.Causal.Benchmarks -c Release -- --filter '*Separation*'
 ```
+
+### List the arrows
+
+Each `DagArrow` has the handles `From` and `To`. The `Arrows` of a diagnostic have the same type.
+
+```csharp
+foreach (var (from, to) in graph.Arrows)
+{
+    Console.WriteLine($"{from.Id} causes {to.Id}");
+}
+```
+
+F# does not use `Deconstruct` in a pattern, so read the properties.
+
+```fsharp
+for arrow in graph.Arrows do
+    printfn "%s causes %s" arrow.From.Id arrow.To.Id
+```
+
+- **The order can differ from the text.** Printing a graph groups its arrows by cause. `Arrows` keeps the order in which
+  the builder or the DAGitty reader declared them.
+- **Two arrows are equal** if they join the same handles in the same direction. To ask whether a graph has an arrow, use
+  `graph.Children(from).Contains(to)`.
+- **`ToString()`** returns text such as `interest (latent) -> reply`, with an escape for each control character in an ID.
 
 [adjustment]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/causal-modeling.md#paths-and-adjustment
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
