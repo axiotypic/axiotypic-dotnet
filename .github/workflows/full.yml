@@ -24,9 +24,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The same five builds as ci.yml, but each one runs every test and the F# scripts. As there, only Ubuntu Arm64 runs the
-  # analyzers, because they give the same result on every runner. The job is not called build, because the rules for main
-  # require checks with the names that ci.yml gives.
+  # The same five builds as ci.yml, but each one runs every test and the F# scripts. As there, only Ubuntu Arm64 runs
+  # the analyzers, because they give the same result on every runner. The job is not called build, because the rules for
+  # main require checks with the names that ci.yml gives.
   solution:
     strategy:
       fail-fast: false
