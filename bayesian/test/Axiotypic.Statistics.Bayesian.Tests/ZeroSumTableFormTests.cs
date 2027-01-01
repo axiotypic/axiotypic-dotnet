@@ -149,7 +149,7 @@ public sealed class ZeroSumTableFormTests
         var both = model.ZeroSumTable("both", 1.5, Dimension.ForGroups(years), Dimension.ForGroups(ages), coordinates);
         model.Observe("y", new Normal(average + yearEffect[years] + ageEffect[ages] + both[years, ages], 1.2), y);
         var fit = model.Sample(new NutsOptions(17), cancellationToken: Token);
-        var check = fit.CheckSampling();
+        var check = fit.CheckSampling(null, Token);
         Assert.True(check.Passed, check.ToString());
 
         // Two readings per cell give its mean the variance 0.72, against 2.25 for the scale.

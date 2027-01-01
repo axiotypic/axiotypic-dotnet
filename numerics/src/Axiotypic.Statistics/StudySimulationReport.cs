@@ -51,6 +51,9 @@ public sealed class StudySimulationReport<TResult>
     /// <summary>Gets what happened to each study, in the order of their numbers.</summary>
     public IReadOnlyList<StudyOutcome<TResult>> Outcomes { get; }
 
+    /// <summary>Gets the studies that started.</summary>
+    internal IEnumerable<StudyOutcome<TResult>> Started => _outcomes.OfType<StudyOutcome<TResult>>();
+
     /// <summary>Gets the number of studies that the simulation was asked for.</summary>
     public int Scheduled => _outcomes.Length;
 
@@ -318,7 +321,7 @@ public sealed class StudySimulationReport<TResult>
             $"Size {Size}, seed {Seed}: {Scheduled} studies, {Completed} completed, {Failed} failed, {Canceled + NotStarted} canceled");
         return _outcomes.FirstOrDefault(outcome => outcome?.Status == StudyStatus.Failed) is { Failure: { } failure } first
             ? string.Create(CultureInfo.InvariantCulture,
-                $"{text}. Study {first.Study.Index} failed first with {failure.GetType().Name}.")
+                $"{text}. Study {first.Study.Index} failed first with {(failure as SavedStudyException)?.TypeName ?? failure.GetType().Name}.")
             : text;
     }
 

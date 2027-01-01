@@ -98,12 +98,13 @@ public sealed class LogDensityStudyTests
         var model = new Model();
         model.Parameter("a", new Normal(0, 1));
         model.Parameter("b", new Normal(0, 1));
-        var fit = model.Sample(new NutsOptions(5) { Chains = chains, Draws = draws }, cancellationToken: TestContext.Current.CancellationToken);
+        var token = TestContext.Current.CancellationToken;
+        var fit = model.Sample(new NutsOptions(5) { Chains = chains, Draws = draws }, cancellationToken: token);
         var limits = new SamplingCheckOptions(maxRHat: 100, minEssPerChain: 0, minEbfmi: 0);
-        var check = (dropsParameter ? fit.Keep("a") : fit).CheckSampling(limits);
+        var check = (dropsParameter ? fit.Keep("a") : fit).CheckSampling(limits, token);
         Assert.Empty(check.Findings);
         Assert.Equal(passes, Fits.PassesBy027(check));
-        Assert.False(Fits.PassesBy027(fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 100_000))));
+        Assert.False(Fits.PassesBy027(fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 100_000), token)));
     }
 
     [Fact]

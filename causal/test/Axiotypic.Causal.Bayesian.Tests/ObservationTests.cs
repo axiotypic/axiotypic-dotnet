@@ -12,52 +12,70 @@ namespace Axiotypic.Causal.Bayesian;
 
 public sealed class ObservationTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AnExtraPredictorLeavesTheObservationUnverifiedAndTheGraphCheckIntact(bool canceled)
+    [Fact]
+    public void AnUncheckedPredictorChangesOnlyItsOwnReport()
     {
         var comparison = Compare();
         var report = comparison.Plan.Report;
-        var prior = new Normal(0, 2);
-        var extra = new Model().Parameter("extra", prior);
-        var token = canceled ? new CancellationToken(canceled: true) : TestContext.Current.CancellationToken;
+        var diagnostics = report.Diagnostics.ToArray();
 
-        // Neither predictor can be verified, so the call returns a report even with a canceled token.
-        foreach (var predictor in new[] { extra, Expr.Constant([1d, 0, 0, 1, 0, 1]) })
-        {
-            var result = comparison.SampleLogistic(prior, new NutsOptions(8128), additionalPredictor: predictor,
-                cancellationToken: token);
+        var unverified = report.WithUnverifiedInput("extra");
 
-            Assert.Equal(ModelResult.Unverified, result.Report.Result);
-            Assert.False(result.Report.Passed);
-            Assert.Null(result.Report.Formula);
-            Assert.Same(report.Specification, result.Report.Specification);
-            Assert.Equal(report.Diagnostics, result.Report.Diagnostics.SkipLast(1));
-            var diagnostic = Assert.Single(result.Report.Diagnostics, d => d.Code == ModelCode.UnverifiedInput);
-            Assert.Equal(ModelSeverity.Unverified, diagnostic.Severity);
-            Assert.Equal("additionalPredictor", diagnostic.SourceName);
-            Assert.Null(result.Posterior);
-            Assert.Null(result.SamplerDiagnostics);
-            Assert.Empty(result.Summary);
-            Assert.Same(comparison, result.Comparison);
-            Assert.Same(report, result.Comparison.Plan.Report);
-            Assert.True(report.Passed);
-            Assert.NotNull(report.Formula);
-            Assert.Contains(diagnostic.Message, result.ToString(), StringComparison.Ordinal);
-            Assert.Equal(result.Report.ToString(), result.ToString());
-            Assert.DoesNotContain("CheckSampling", result.ToString(), StringComparison.Ordinal);
-        }
+        Assert.Equal(ModelResult.Unverified, unverified.Result);
+        Assert.Null(unverified.Formula);
+        Assert.Same(report.Specification, unverified.Specification);
+        Assert.Equal(diagnostics, unverified.Diagnostics.SkipLast(1));
+        var diagnostic = unverified.Diagnostics[^1];
+        Assert.Equal(ModelCode.UnverifiedInput, diagnostic.Code);
+        Assert.Equal(ModelSeverity.Unverified, diagnostic.Severity);
+        Assert.Equal("extra", diagnostic.SourceName);
+
+        // The comparison still holds the original check, so a fit cannot seem to use the predictor.
+        Assert.Same(report, comparison.Plan.Report);
+        Assert.True(report.Passed);
+        Assert.NotNull(report.Formula);
+        Assert.Equal(diagnostics, report.Diagnostics);
     }
 
     [Fact]
     public void CancellationBeforeSamplingStopsTheFit()
     {
         var comparison = Compare();
+        var prior = new Normal(0, 2);
+        var options = new NutsOptions(8128);
         var token = new CancellationToken(canceled: true);
-        var error = Assert.Throws<OperationCanceledException>(() =>
-            comparison.SampleLogistic(new Normal(0, 2), new NutsOptions(8128), cancellationToken: token));
-        Assert.Equal(token, error.CancellationToken);
+
+        Func<LogisticResult>[] calls = [
+            () => comparison.SampleLogistic(prior, options, token),
+            () => comparison.SampleLogistic(prior, options, cancellationToken: token),
+            () => comparison.SampleLogistic(cancellationToken: token, options: options, prior: prior),
+        ];
+        foreach (var call in calls)
+        {
+            var error = Assert.Throws<OperationCanceledException>(call);
+            Assert.Equal(token, error.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public void OnlyNullArgumentsAndTheOutcomeAreCheckedBeforeACanceledToken()
+    {
+        var comparison = Compare();
+        var prior = new Normal(0, 2);
+        var options = new NutsOptions(8128);
+        var invalid = options with { Draws = 0 };
+        var misfit = new Normal(Expr.Constant([0d, 0]), 2); // The design has four columns.
+        var live = TestContext.Current.CancellationToken;
+        var canceled = new CancellationToken(canceled: true);
+
+        Assert.Throws<ArgumentNullException>("prior", () => comparison.SampleLogistic(null!, options, canceled));
+        Assert.Throws<ArgumentNullException>("options", () => comparison.SampleLogistic(prior, null!, canceled));
+
+        // The same calls report the argument with a live token.
+        Assert.Throws<ArgumentOutOfRangeException>(() => comparison.SampleLogistic(prior, invalid, live));
+        Assert.Throws<OperationCanceledException>(() => comparison.SampleLogistic(prior, invalid, canceled));
+        Assert.ThrowsAny<ArgumentException>(() => comparison.SampleLogistic(misfit, options, live));
+        Assert.Throws<OperationCanceledException>(() => comparison.SampleLogistic(misfit, options, canceled));
     }
 
     [Fact]
@@ -91,15 +109,15 @@ public sealed class ObservationTests
             }
 
             var error = Assert.Throws<OperationCanceledException>(() =>
-                LogisticEstimation.SampleLogisticCore(comparison, prior, options, null, Observe, stop.Token));
+                LogisticEstimation.SampleLogisticCore(comparison, prior, options, Observe, stop.Token));
             Assert.Equal(stop.Token, error.CancellationToken);
             // Cancellation at the start of the summary must prevent its completion.
             Assert.Equal(steps.Take(i + 1), visited);
         }
 
         var retry = comparison.SampleLogistic(prior, options, cancellationToken: token);
-        var expected = Assert.IsType<Posterior>(original.Posterior);
-        var actual = Assert.IsType<Posterior>(retry.Posterior);
+        var expected = original.Posterior;
+        var actual = retry.Posterior;
         Assert.Equal(expected.Statistics(0).ToArray(), actual.Statistics(0).ToArray());
         Assert.Equal(expected.Quantities.Select(q => q.Name), actual.Quantities.Select(q => q.Name));
         for (int i = 0; i < expected.Quantities.Count; i++)
@@ -123,7 +141,7 @@ public sealed class ObservationTests
         var options = new NutsOptions(8128) { Chains = 1, Warmup = 20, Draws = 8 };
         TestContext.Current.TestOutputHelper?.WriteLine($"Seed {options.Seed}.");
         var result = comparison.SampleLogistic(new Normal(0, 2), options, cancellationToken: TestContext.Current.CancellationToken);
-        var posterior = Assert.IsType<Posterior>(result.Posterior);
+        var posterior = result.Posterior;
         var schema = comparison.Plan.Specification.Design.Schema;
         for (int i = 0; i < options.Draws; i++)
         {
@@ -263,7 +281,7 @@ public sealed class ObservationTests
         var options = new NutsOptions(8128) { Chains = 1, Warmup = 20, Draws = 1 };
         TestContext.Current.TestOutputHelper?.WriteLine($"Seed {options.Seed}.");
         var result = comparison.SampleLogistic(prior, options, cancellationToken: TestContext.Current.CancellationToken);
-        var posterior = Assert.IsType<Posterior>(result.Posterior);
+        var posterior = result.Posterior;
         Assert.Equal(1, posterior["difference"].Length);
         Assert.Null(posterior["difference"].Dimension);
         return (result, posterior.GetDraw(0, 0));
