@@ -230,7 +230,7 @@ The type that the conversion returns sets the arithmetic, as it does in LINQ:
 
 An empty span or sequence throws `InvalidOperationException`. A `double` holds 15 to 17 significant digits, so convert to
 `decimal` if the mean of large integers needs more. Convert a wrapper around a `decimal` to `decimal` to stay in decimal
-arithmetic.
+arithmetic. A `decimal` holds 28 to 29 digits. Each addition and the division round if the exact result needs more.
 
 `AveragePrimitives` is different. It takes only wrappers that implement `IAddableValue<TSelf, T>`. It returns the type
 inside the wrapper, so for integers it drops the fraction:
@@ -240,8 +240,10 @@ scores.AveragePrimitives<Points, int, long>();   // 1
 scores.AveragePrimitives<Points, int, double>(); // 1
 ```
 
-The last type argument is the accumulator, the type used to add and divide. A wider one prevents overflow, but the result
-is still converted to `int`, toward zero. Use `AveragePrimitives` when you need a result of the underlying type.
+The last type argument is the accumulator, the type used to add and divide. The result is still converted to `int`, toward
+zero. A wider accumulator makes overflow less likely, but the sum can still be too large for it. For example, an `int`
+cannot hold the sum of 32,769 `ushort` values of 65,535. A `long` can hold the sum of any span of `int` values. Use
+`AveragePrimitives` when you need a result of the underlying type.
 
 ## Dates and ages
 

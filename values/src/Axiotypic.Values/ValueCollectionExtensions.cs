@@ -129,10 +129,14 @@ public static class ValueCollectionExtensions
     /// </para>
     /// <para>
     /// Each value is converted to <typeparamref name="TAccumulator"/>, added, and divided by the count in that type. The
-    /// quotient is then converted to <typeparamref name="T"/>. A wider accumulator, such as <see cref="long"/> for
-    /// <see cref="int"/>, prevents overflow. Every conversion to an integer and every integer division truncates toward
-    /// zero. So a <see cref="double"/> accumulator does not keep the fraction if <typeparamref name="T"/> is an integer,
-    /// and an integer accumulator drops the fraction of every value.
+    /// quotient is then converted to <typeparamref name="T"/>. A wider accumulator makes overflow less likely, but the sum
+    /// can still be too large for it. For <see cref="int"/> values, use <see cref="long"/>, which overflows only after more
+    /// than four billion values.
+    /// </para>
+    /// <para>
+    /// Every conversion to an integer and every integer division truncates toward zero. So a <see cref="double"/>
+    /// accumulator does not keep the fraction if <typeparamref name="T"/> is an integer, and an integer accumulator drops
+    /// the fraction of every value.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
@@ -192,10 +196,14 @@ public static class ValueCollectionExtensions
     /// </para>
     /// <para>
     /// Each value is converted to <typeparamref name="TAccumulator"/>, added, and divided by the count in that type. The
-    /// quotient is then converted to <typeparamref name="T"/>. A wider accumulator, such as <see cref="long"/> for
-    /// <see cref="int"/>, prevents overflow. Every conversion to an integer and every integer division truncates toward
-    /// zero. So a <see cref="double"/> accumulator does not keep the fraction if <typeparamref name="T"/> is an integer,
-    /// and an integer accumulator drops the fraction of every value.
+    /// quotient is then converted to <typeparamref name="T"/>. A wider accumulator makes overflow less likely, but the sum
+    /// can still be too large for it. The sum of <see cref="int"/> values in a span always fits in a <see cref="long"/>, because
+    /// the length of a span is limited.
+    /// </para>
+    /// <para>
+    /// Every conversion to an integer and every integer division truncates toward zero. So a <see cref="double"/>
+    /// accumulator does not keep the fraction if <typeparamref name="T"/> is an integer, and an integer accumulator drops
+    /// the fraction of every value.
     /// </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">The span is empty.</exception>
@@ -330,10 +338,11 @@ public static class ValueCollectionExtensions
     /// <typeparam name="TValue">The type of the values.</typeparam>
     /// <param name="span">The values.</param>
     /// <param name="selector">Gets the number from a value. Any exception it throws reaches the caller.</param>
-    /// <returns>The mean, rounded to the digits that a <see cref="decimal"/> holds.</returns>
+    /// <returns>The mean.</returns>
     /// <remarks>
     /// The span form of <see cref="Enumerable.Average{TSource}(IEnumerable{TSource}, Func{TSource, decimal})"/>, with the
-    /// same result.
+    /// same result. The numbers are added in order. Each addition and the division round if the exact result needs more
+    /// digits than a <see cref="decimal"/> holds. So a small number added to a very large one can be lost.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="selector"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The span is empty.</exception>

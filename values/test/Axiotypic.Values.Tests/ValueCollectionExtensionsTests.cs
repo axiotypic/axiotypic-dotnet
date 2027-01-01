@@ -58,6 +58,18 @@ public class ValueCollectionExtensionsTests
     }
 
     [Fact]
+    public void AveragePrimitives_WithAWiderAccumulator_CanStillOverflow()
+    {
+        // 32,769 * 65,535 is 2,147,516,415, which is more than an int holds.
+        UInt16Value[] values = [.. Enumerable.Repeat((UInt16Value)ushort.MaxValue, 32_769)];
+
+        Assert.Throws<OverflowException>(
+            () => ValueCollectionExtensions.AveragePrimitives<UInt16Value, ushort, int>(values.AsSpan()));
+        Assert.Throws<OverflowException>(() => values.Where(_ => true).AveragePrimitives<UInt16Value, ushort, int>());
+        Assert.Equal(ushort.MaxValue, values.AveragePrimitives<UInt16Value, ushort, long>());
+    }
+
+    [Fact]
     public void Average_OfAnEmptySource_ThrowsInvalidOperationException()
     {
         AddableInt32Value[] empty = [];
@@ -104,6 +116,10 @@ public class ValueCollectionExtensionsTests
         Assert.Equal(-9223372036854775808.0, ValueCollectionExtensions.Average(lowest.AsSpan(), static v => (long)v));
         Assert.Equal(9223372036854775807m, ValueCollectionExtensions.Average(highest.AsSpan(), static v => (decimal)(long)v));
         Assert.Throws<OverflowException>(() => highest.Average(static v => (long)v));
+
+        // The exact sum is -2. Adding in double would give zero.
+        NumericKeys.Int64Key[] mixed = [.. highest, .. lowest];
+        Assert.Equal(-0.5, ValueCollectionExtensions.Average(mixed.AsSpan(), static v => (long)v));
     }
 
     [Fact]
@@ -128,6 +144,9 @@ public class ValueCollectionExtensionsTests
         AssertMean(1.00000000000000000000000001m, [1.00000000000000000000000000m, 1.00000000000000000000000002m]);
         AssertMean(1.3333333333333333333333333333m, [1m, 1m, 2m]);
         AssertMean(0.15m, [0.1m, 0.2m]);
+
+        // The exact mean is 0.1, but the first addition has no digit left for 0.3.
+        AssertMean(0m, [1e28m, 0.3m, -1e28m]);
 
         NumericKeys.DecimalKey[] large = [(NumericKeys.DecimalKey)decimal.MaxValue, (NumericKeys.DecimalKey)decimal.MaxValue];
         Assert.Throws<OverflowException>(() => ValueCollectionExtensions.Average(large.AsSpan(), static v => (decimal)v));
