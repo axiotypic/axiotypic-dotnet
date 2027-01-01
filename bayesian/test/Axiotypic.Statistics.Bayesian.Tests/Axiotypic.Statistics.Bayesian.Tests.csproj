@@ -34,6 +34,7 @@
     <Compile Include="../../samples/Simulations/*.cs" Exclude="../../samples/Simulations/Simulations.cs"
              LinkBase="Simulations" />
     <Compile Include="../../../docs/bayesian-laplace/LaplaceFit.cs" Link="LaplaceFit.cs" />
+    <Compile Include="../../../docs/bayesian-laplace/LaplaceWeights.cs" Link="LaplaceWeights.cs" />
     <Compile Include="../../../docs/bayesian-laplace/AnalyticCases.cs" Link="AnalyticCases.cs" />
     <Compile Include="../../../docs/bayesian-diagnosis/Faults.cs" Link="Faults.cs" />
     <Compile Include="../../../docs/bayesian-diagnosis/UnseenFaults.cs" Link="UnseenFaults.cs" />
@@ -41,6 +42,9 @@
     <Compile Include="../../../docs/bayesian-diagnosis/Putts.cs" Link="Putts.cs" />
     <Compile Include="../../../docs/bayesian-diagnosis/Twin.cs" Link="Twin.cs" />
     <Compile Include="../../../docs/bayesian-diagnosis/KnownFaults.cs" Link="KnownFaults.cs" />
+    <Compile Include="../../../docs/bayesian-log-density/Cases.cs" Link="LogDensityCases.cs" />
+    <Compile Include="../../../docs/bayesian-log-density/Fits.cs" Link="LogDensityFits.cs" />
+    <Compile Include="../../../docs/bayesian-log-density/Report.cs" Link="LogDensityReport.cs" />
     <None Include="../Fixtures/*.axiotypic" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
     <!-- One test checks that the compiler refuses a count distribution as a prior. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />

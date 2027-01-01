@@ -87,6 +87,27 @@ let ``A sequence and a variable print the same summary table`` () =
     Assert.Equal(interval.Upper, shortest[1].Upper)
 
 [<Fact>]
+let ``A sampling check names a parameter that Keep dropped`` () =
+    let model = Model()
+    model.Parameter("mu", Normal(0., 1.)) |> ignore
+    model.Parameter("sigma", HalfNormal 1.) |> ignore
+    let fit = model.Sample(NutsOptions(682UL, Chains = 2, Warmup = 50, Draws = 20))
+    Assert.Empty(fit.CheckSampling().Unavailable)
+    let check = fit.Keep("mu").CheckSampling()
+    Assert.False(check.Passed)
+
+    Assert.Equal<SamplingDiagnostic>(
+        [
+            SamplingDiagnostic.RankNormalizedRHat
+            SamplingDiagnostic.BulkEffectiveSampleSize
+            SamplingDiagnostic.TailEffectiveSampleSize
+        ],
+        check.Unavailable |> Seq.map _.Diagnostic
+    )
+
+    Assert.All(check.Unavailable, fun missing -> Assert.Contains("'sigma'", missing.Reason))
+
+[<Fact>]
 let ``Sampler findings point to the quantity and use the pooled ESS limit`` () =
     let model = Model()
     model.Parameter("mu", Normal(0., 1.)) |> ignore

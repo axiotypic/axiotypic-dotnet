@@ -461,13 +461,23 @@ and [Hoffman and Gelman, Algorithm 3](https://jmlr.org/papers/v15/hoffman14a.htm
 | `Divergence` | Discard the proposed half on a failed step, non-finite energy change or increase above `maxEnergyIncrease` (default 1000). Stop immediately. |
 | `MaximumDepth` | Keep the selection after `maxDepth` complete doublings, at most 2^maxDepth − 1 steps. The default depth is 10. |
 
+We use Hoffman and Gelman's displacement test, but also stop when a dot product is zero and check across each join.
+[Stan][stan-turn] also does both, but replaces the displacement with the sum of the momenta at every state on the path,
+weighted by the inverse mass. Multiplied by the step size, that weighted sum is close to the displacement plus half a
+step at each end. The two rules therefore agree closely when steps are small. With larger steps they can stop at
+different points, so step counts can differ from Stan's even at the same step size and mass.
+
 Keep the default energy limit. It detects numerical failure and is measured from the start of each
 trajectory, so where a trajectory stops depends on where it starts. At 1000 the effect is negligible.
 A limit near one biases the draws, even for a standard normal target.
 
 `Depth` counts incorporated doublings. `LeapfrogSteps` and `MeanAcceptance` include attempts in discarded
-subtrees. A failed step contributes zero acceptance and an infinite `MaximumEnergyIncrease`.
-Warm-up uses this mean to adjust the next step size. There is no additional accept/reject draw.
+subtrees. A path of depth d therefore takes from 2^d − 1 to 2^(d + 1) − 1 steps. It takes the fewest when its last
+doubling was kept. The [Stan manual](https://mc-stan.org/docs/2_40/reference-manual/mcmc.html) gives 2^d − 1 as the
+most, which leaves out the steps of a discarded doubling.
+
+A failed step contributes zero acceptance and an infinite `MaximumEnergyIncrease`. Warm-up uses the mean acceptance to
+adjust the next step size. There is no additional accept/reject draw.
 
 ## Adapt the step size during warm-up
 
@@ -555,6 +565,8 @@ larger entry. The schedule follows the [Stan warm-up description](https://mc-sta
 - From 20 to 149 transitions, reserve 15% initially and 10% at the end, rounding down. Use one
   window in between. Shorter runs keep the initial mass. Use `AdaptMass = false` for fixed unit
   mass throughout the chain driver, or `NutsWarmup.Run` to keep a supplied diagonal mass.
+  Stan 2.40.0 plans the same three stages, but with its default settings it never ends the window, so its mass
+  stays fixed. Stan's [pull request 3441](https://github.com/stan-dev/stan/pull/3441) describes the fault and a fix.
 - Within each window, update the mean and sum of squared deviations online. For a window of n
   positions, shrink each sample variance v to `(n v + 0.005) / (n + 5)` as in
   [Stan's variance adaptation](https://github.com/stan-dev/stan/blob/develop/src/stan/mcmc/var_adaptation.hpp).
@@ -624,6 +636,7 @@ same tuple replays the words from the start. Reject unknown operations and indic
 [refit-test]: ../docs/bayesian-diagnosis/refit-test/README.md
 [leapfrog]: src/Axiotypic.Statistics.Bayesian/Sampling/LeapfrogIntegrator.cs
 [log-density]: src/Axiotypic.Statistics.Bayesian/Sampling/ILogDensity.cs
+[stan-turn]: https://github.com/stan-dev/stan/blob/v2.40.0/src/stan/mcmc/hmc/nuts/base_nuts.hpp
 [trajectory]: src/Axiotypic.Statistics.Bayesian/Sampling/NutsTrajectory.cs
 [warmup]: src/Axiotypic.Statistics.Bayesian/Sampling/NutsWarmup.cs
 [sample]: src/Axiotypic.Statistics.Bayesian/Sampling/NutsChain.cs

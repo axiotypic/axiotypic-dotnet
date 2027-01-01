@@ -224,11 +224,11 @@ reports each log odds ratio with the interval for logistic fits.
   $5 \times 10^{-324}$.
 
 The guide has examples for [Gaussian
-fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#test-coefficients-and-terms),
+fits](../../guides/regression/predict-and-test.qmd#test-coefficients-and-terms),
 [logistic
-fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression)
+fits](../../guides/regression/fit-logistic-regression.qmd)
 and [Poisson
-fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#fit-poisson-regression).
+fits](../../guides/regression/fit-poisson-regression.qmd).
 
 ## Validation
 

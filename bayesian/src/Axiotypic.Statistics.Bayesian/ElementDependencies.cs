@@ -600,7 +600,7 @@ internal static class ElementDependencies
                 Operation.BinomialOfProbit or Operation.InverseCloglog or Operation.LogInverseCloglog or
                 Operation.CloglogSurvival or Operation.LogCloglogSurvival or Operation.BinomialOfCloglog or
                 Operation.BetaShapeFromCloglog or Operation.BetaShapeFromCloglogSurvival or
-                Operation.NormalPrior or Operation.NormalData or Operation.ValueRange:
+                Operation.NormalPrior or Operation.NormalData or Operation.ValueRange or Operation.LogProbability:
                 yield return Row(node.Left!);
                 if (node.Right is { } right)
                 {

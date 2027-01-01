@@ -23,6 +23,7 @@ public sealed class ItemFitReferenceTests
     private static readonly JsonElement s_sets = ReferenceFile.Load("fits.json").GetProperty("sets");
     private static readonly JsonElement s_ltm = ReferenceFile.Load("ltm.json").GetProperty("cases");
     private static readonly JsonElement s_groups = ReferenceFile.Load("groups.json");
+    private static readonly JsonElement s_shape = ReferenceFile.Load("shape.json");
     private static readonly JsonElement s_mirt = ReferenceFile.Load("mirt.json").GetProperty("cases");
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -131,6 +132,30 @@ public sealed class ItemFitReferenceTests
                 ReferenceFile.Doubles(expected.GetProperty(property)).Zip(actual, (left, right) => (left, right)),
                 pair => Assert.Equal(pair.left, pair.right, tolerance));
         }
+    }
+
+    [Theory]
+    [InlineData(ItemModel.Rasch)]
+    [InlineData(ItemModel.TwoParameter)]
+    public void AFitWithAnEstimatedShapeMatchesSciPy(ItemModel model)
+    {
+        var expected = s_shape.GetProperty(model == ItemModel.Rasch ? "rasch" : "twoParameter");
+        var responses = AnswerRows.Read(s_shape.GetProperty("answers").EnumerateArray().Select(row => row.GetString()!))
+            .ToResponses();
+
+        var fit = ItemResponseModel.Fit(responses, model, AbilityShape.Estimated, cancellationToken: Token).GetFitOrThrow();
+        var scores = fit.Bank.Score(responses, cancellationToken: Token).Take(12).ToArray();
+
+        Assert.Equal(expected.GetProperty("logLikelihood").GetDouble(), fit.LogLikelihood, SciPyTolerance);
+        AssertEach("discrimination", fit.Items.Select(item => item.Discrimination));
+        AssertEach("difficulty", fit.Items.Select(item => item.Difficulty));
+        AssertEach("bends", [fit.Bank.Prior.Bend!.Tilt, fit.Bank.Prior.Bend.Split]);
+        AssertEach("scores", scores.Select(score => score.Value));
+        AssertEach("scoreErrors", scores.Select(score => score.StandardError));
+
+        void AssertEach(string property, IEnumerable<double> actual) => Assert.All(
+            ReferenceFile.Doubles(expected.GetProperty(property)).Zip(actual, (left, right) => (left, right)),
+            pair => Assert.Equal(pair.left, pair.right, SciPyTolerance));
     }
 
     [Fact]

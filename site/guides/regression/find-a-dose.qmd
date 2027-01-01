@@ -1,0 +1,64 @@
+---
+title: Find the dose for a response
+description: Estimate the dose at which a given share of subjects respond, and say how uncertain it is.
+---
+
+A dose-response model gives the probability of a response at each dose. `InverseResponse` answers the opposite question.
+At which dose do half of the subjects respond, and how uncertain is that dose?
+
+**This needs a version later than 0.27.0.**
+
+{{< include _examples.qmd >}}
+
+## Find a median dose
+
+In the example, 20 subjects were tested at each of five doses.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/MedianDose/MedianDose.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/MedianDose/MedianDose.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/MedianDose/MedianDose.txt >}}
+```
+
+## Choose an interval
+
+The dose is a ratio, the distance to the target divided by the slope. There are two ways to describe its uncertainty:
+
+- **`Fieller`** keeps each dose at which a test does not reject the target. If the slope could be zero, the ratio could
+  be almost any number, and the set shows that. It can have two separate ranges, or a limit on one side only, or contain
+  every dose. **Look at `Kind` before you report an interval.**
+- **`Delta`** puts the same distance on each side of the estimate. It is one range even if the slope could be zero, and
+  is then misleading. You must say on which scale the distances are equal, because `DoseScale.Transformed` and
+  `DoseScale.Original` give different limits. Here they are 1.65 to 2.81 and 1.58 to 2.73. On the original scale, a range
+  that would go below the lowest possible dose stops there, and `Kind` is `HalfLine`.
+
+## Check the result
+
+Four things to check:
+
+- **The transform.** `DoseTransform.Log` is the natural logarithm. For another predictor, such as a logarithm to base 10,
+  use `DoseTransform.Custom`.
+- **The target.** It is on the scale of the link, so get it from `GetPredictor`. A probability of 0 or 1 has no target.
+- **Extrapolation.** `IsExtrapolated` is true if the estimate is outside the doses in the data. The limits can also be
+  outside them. There the result depends on the shape of the curve, which the data cannot confirm.
+- **Other predictors.** Give two contrasts to `LinearEstimatePair.From` to say for which group you want the dose. The
+  constructor takes published estimates and variances instead of a fit.
+
+The [reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/InverseReferenceTests.cs)
+compare ten sets with a search for the doses at which the test changes its decision.

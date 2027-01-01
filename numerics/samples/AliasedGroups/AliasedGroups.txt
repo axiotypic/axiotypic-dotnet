@@ -1,0 +1,16 @@
+The design has 3 columns and rank 2.
+
+Coefficients of a Gaussian fit, on the scale of the response
+
+Term            Estimate
+---------  -------------
+Intercept  not estimable
+A          not estimable
+B          not estimable
+
+5 rows, 3 residual degrees of freedom.
+Not estimable means that the data do not give the coefficient a single value.
+
+Column that repeats others: B
+Does the coefficient of A have one value? False
+B less A: 4.00

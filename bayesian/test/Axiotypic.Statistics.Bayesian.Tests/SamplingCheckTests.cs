@@ -199,6 +199,104 @@ public sealed class SamplingCheckTests
         }
     }
 
+    // Before a check knew what Keep had dropped, it passed without b.
+    [Fact]
+    public void DroppingAParameterThatFailedCannotGiveAPass()
+    {
+        var fit = TwoPeaks();
+        Assert.Contains(fit.CheckSampling().Findings, item => item.Diagnostic == RankNormalizedRHat && item.Quantity!.Name == "b");
+
+        var kept = fit.Keep("a");
+        foreach (var draws in new[] { kept, SavedPosteriorFiles.Reload(kept), SavedPosteriorFiles.Reload(fit).Keep("a") })
+        {
+            AssertOmits(draws.CheckSampling(), "The draws omit the parameter 'b'. Check the fit before calling Keep.");
+        }
+
+        AssertOmits(kept.Trace(kept.Quantities[0]).Check, "The draws omit the parameter 'b'. Check the fit before calling Keep.");
+    }
+
+    // The checks ran for b and found its problems, so the report must not say that they could not run.
+    [Fact]
+    public void DroppingAnotherParameterKeepsTheFindingsOfTheOneThatFailed()
+    {
+        var fit = TwoPeaks();
+        var check = fit.Keep("b").CheckSampling();
+        AssertOmits(check, "The draws omit the parameter 'a'. Check the fit before calling Keep.");
+        var problems = fit.CheckSampling().Findings.Where(item => item.Quantity?.Name == "b").ToArray();
+        Assert.Contains(problems, item => item.Diagnostic == RankNormalizedRHat);
+        Assert.Equal(problems.Select(item => (item.Diagnostic, item.Value)), check.Findings.Select(item => (item.Diagnostic, item.Value)));
+        Assert.StartsWith($"The sampling check did not pass. It found {problems.Length} problems, and 3 checks were incomplete.\n",
+            check.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("could not run", check.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OnlyADroppedParameterPreventsAPass()
+    {
+        var model = new Model();
+        var a = model.Parameter("a", new Normal(0, 1));
+        var b = model.Parameter("b", new Normal(0, 1), new Dimension("site", 2));
+        model.Deterministic("sum", a + b);
+        var fit = model.Sample(new NutsOptions(2) { Warmup = 100, Draws = 100 }, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(fit.CheckSampling(s_loose).Passed);
+
+        // The parameters determine the output, so a check of them all can still pass without it, in any order.
+        Assert.True(fit.Keep("b", "a").CheckSampling(s_loose).Passed);
+        Assert.True(SavedPosteriorFiles.Reload(fit.Keep("b", "a")).CheckSampling(s_loose).Passed);
+        Assert.False(fit.Keep("b", "sum").CheckSampling(s_loose).Passed);
+        Assert.False(fit.Keep("b", "a").Keep("a").CheckSampling(s_loose).Passed);
+        AssertOmits(fit.Keep("sum").CheckSampling(s_loose), "The draws omit the parameters 'a', 'b'. Check the fit before calling Keep.");
+    }
+
+    [Fact]
+    public void ALongListOfDroppedParametersIsCutAndEachNameIsEscaped()
+    {
+        var model = new Model();
+        foreach (var name in new[] { "kept", "a|b\n\u202E", "c", "d", "e", "f", "g", "h" })
+        {
+            model.Parameter(name, new Normal(0, 1));
+        }
+
+        var fit = model.Sample(new NutsOptions(3) { Warmup = 50, Draws = 50 }, cancellationToken: TestContext.Current.CancellationToken);
+        const string Reason = @"The draws omit the parameters 'a|b\u000A\u202E', 'c', 'd', 'e', 'f' and 2 more. Check the fit before calling Keep.";
+        var check = fit.Keep("kept").CheckSampling(s_loose);
+        AssertOmits(check, Reason);
+        Assert.Equal(3, check.ToString().Split(Reason).Length - 1);
+    }
+
+    // Too few draws rule out a diagnostic for every variable. A longer run would still lack b, so each reason names it.
+    [Theory]
+    [InlineData(3, "It found no problem, and 3 checks could not run.")]
+    [InlineData(5, "It found no problem, 2 checks could not run, and 1 check was incomplete.")]
+    public void ShortChainsListADiagnosticOnceAndNameTheDroppedParameter(int draws, string summary)
+    {
+        var model = new Model();
+        model.Parameter("a", new Normal(0, 1));
+        model.Parameter("b", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(4) { Warmup = 50, Draws = draws }, cancellationToken: TestContext.Current.CancellationToken);
+        var check = fit.Keep("a").CheckSampling(s_loose);
+        Assert.Equal([RankNormalizedRHat, BulkEffectiveSampleSize, TailEffectiveSampleSize], check.Unavailable.Select(item => item.Diagnostic));
+        const string Omission = "The draws omit the parameter 'b'. Check the fit before calling Keep.";
+        Assert.Equal(draws < 4 ? $"Rank R-hat needs at least four draws per chain. {Omission}" : Omission, check.Unavailable[0].Reason);
+        Assert.All(check.Unavailable.Skip(1), item => Assert.Equal($"Rank ESS needs at least six draws per chain. {Omission}", item.Reason));
+        Assert.StartsWith($"The sampling check did not pass. {summary}\n", check.ToString(), StringComparison.Ordinal);
+    }
+
+    // A NetMC file does not say which variables are parameters. The records that it lacks prevent a pass in any case.
+    [Fact]
+    public void AnImportCannotPassAfterDroppingAVariable()
+    {
+        var imported = Assert.IsType<ImportedPosterior>(NetMCImportTests.Import("original"));
+        Assert.True(imported.Variables.Count > 1);
+        var kept = imported.Keep(imported.Variables[0].Name);
+        foreach (var fit in new[] { kept, SavedPosteriorFiles.Reload(kept) })
+        {
+            var result = fit.CheckSampling(s_loose);
+            Assert.False(result.Passed);
+            Assert.Equal([MaximumDepthHits, Ebfmi], result.Unavailable.Select(item => item.Diagnostic));
+        }
+    }
+
     [Theory]
     [InlineData("weighted", "weights")]
     [InlineData("moved", "selection")]
@@ -395,6 +493,29 @@ public sealed class SamplingCheckTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new SamplingCheckOptions(minEssPerChain: -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => new SamplingCheckOptions(maxDivergencesPerChain: -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => new SamplingCheckOptions(maxDepthHitsPerChain: -1));
+    }
+
+    // Only a missing record or a missing parameter can fail a check with these limits.
+    private static readonly SamplingCheckOptions s_loose =
+        new(maxRHat: 100, minEssPerChain: 0, minEbfmi: 0, maxDivergencesPerChain: int.MaxValue, maxDepthHitsPerChain: int.MaxValue);
+
+    private static void AssertOmits(SamplingCheck result, string reason)
+    {
+        Assert.False(result.Passed);
+        Assert.Equal([RankNormalizedRHat, BulkEffectiveSampleSize, TailEffectiveSampleSize], result.Unavailable.Select(item => item.Diagnostic));
+        Assert.All(result.Unavailable, item => Assert.Equal(reason, item.Reason));
+        Assert.Contains($"The check of rank R-hat is incomplete. {reason}", result.ToString(), StringComparison.Ordinal);
+        Assert.Equal($"rank R-hat incomplete. {reason}", result.Unavailable[0].ToString());
+    }
+
+    // The chains cannot cross between the two peaks of b, and a does not depend on b.
+    private static Posterior TwoPeaks()
+    {
+        var model = new Model();
+        model.Parameter("a", new Normal(0, 1));
+        var b = model.Parameter("b", new Normal(0, 100));
+        model.AddLogDensity(Functions.LogAddExp(-0.5 * (b + 10) * (b + 10), -0.5 * (b - 10) * (b - 10)));
+        return model.Sample(new NutsOptions(1), cancellationToken: TestContext.Current.CancellationToken);
     }
 
     private static SamplingFinding Only(SamplingCheck result, SamplingDiagnostic diagnostic)

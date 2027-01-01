@@ -14,9 +14,9 @@ let check = posterior.CheckSampling()
 printfn "%O" check
 ```
 
-The first line says whether the check passed. A warning follows for each problem and for each check that could not run,
-so a missing record does not look like a clean run. With more than 20 problems, the text shows the first 20 and counts
-the others. `Findings` and `Unavailable` hold them all. To show them all,
+The first line says whether the check passed. A warning follows for each problem and for each check that could not run
+or was incomplete, so a missing record does not look like a clean run. With more than 20 problems, the text shows the
+first 20 and counts the others. `Findings` and `Unavailable` hold them all. To show them all,
 [write the result](Posterior-draws.md#write-results-with-other-options) with `MaxRows` set to `null`.
 
 `Passed` is true only when every check ran and found no problem. **A pass does not prove that the sampler reached
@@ -26,8 +26,8 @@ A pass also says nothing about what the check did not compare:
 
 - **Other chains, if you ran only one.** R-hat then compares the two halves of that chain. This can show drift, but not
   whether a chain from another start would agree.
-- **Variables that you dropped.** After `Keep`, and in a file saved after it, the check reads R-hat and ESS only for the
-  variables that remain. Check the whole fit before you call `Keep`.
+- **A `Deterministic` output that you dropped.** After `Keep`, the check cannot read R-hat and ESS for it, and does not
+  say so. A parameter that you dropped does prevent a pass.
 - **The log density.** The check reads the energy of each chain, but not the R-hat or ESS of the log density. You can
   [calculate them](#check-the-log-density).
 
@@ -65,6 +65,12 @@ Each check that lacks data appears in `Unavailable` with its `Reason`. For examp
 but omits energies and the reason each trajectory stopped. Reloading those draws cannot restore the missing checks.
 Check the original fit before an importance update. Weights change the target, and selection by importance loses the
 time order of the draws. Both make the checks unavailable.
+
+**Check the fit before you call `Keep`.** If you drop a parameter, R-hat and ESS cannot cover it. If that parameter did
+not converge, the draws of the others can be wrong too. `Unavailable` then lists the three measures as incomplete and
+names the parameter, so `Passed` is false. `Findings` still has the problems of the variables that remain. This also
+holds for draws that you save after `Keep` and load again. You can drop a `Deterministic` output, because the parameters
+determine it.
 
 ## Choose what to change after a warning
 

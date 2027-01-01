@@ -1,0 +1,86 @@
+---
+title: Predict and test
+description: Predict a mean or a new observation, and test the coefficients of a Gaussian model.
+---
+
+A fit answers two kinds of question. What do you expect at new values of the predictors, and how sure are you of a
+coefficient?
+
+{{< include _examples.qmd >}}
+
+## Use one fit for both
+
+The example uses the line from [the first guide](fit-a-gaussian-model.qmd). With only three observations, its intervals
+are very wide.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/GaussianInference/GaussianInference.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/GaussianInference/GaussianInference.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/GaussianInference/GaussianInference.txt >}}
+```
+
+## Predict on new rows
+
+Transform with the training schema to reuse its centers, scales, factor levels and interactions. An offset model needs
+one new known contribution per row, including an explicit zero when appropriate.
+
+The confidence interval describes uncertainty about the *average* score at x = 2. The prediction interval describes one
+*new* score at that value of x. Both are centered at 6, but an individual score also varies around its mean. Pointwise
+coverage applies separately at each x. For example, over repeated samples under the model, about 95% of the 95%
+confidence intervals at a fixed x would cover the true mean there.
+
+Both use the residual degrees of freedom and a Student t quantile. At x = 2 the variance of the estimated mean is 3.5.
+An independent future observation adds the residual variance, giving 5. Fixed offsets shift both bounds equally.
+Interval calculations apply the prediction row to the covariance factor in scaled QR coordinates. This preserves
+precision when predictors have large origins.
+
+## Test coefficients and terms
+
+The classical Gaussian tests and intervals assume independent normal errors with the same variance. For unequal
+variances or related rows, see [other standard errors](choose-standard-errors.qmd). A *contrast* is a weighted sum of
+coefficients. For example, weights [0, 1] select the slope in the example. Add any offset difference separately when
+comparing response means.
+
+In F#, `let struct (lower, upper)` unpacks the two limits returned as a .NET value tuple.
+
+The t test asks whether the slope could be 1. The joint and nested tests ask whether it could be zero. A p-value is the
+probability, assuming the tested hypothesis and the model, of a statistic as extreme as the observed one or more
+extreme. A large p-value alone cannot establish that the hypothesis is true.
+
+- `Estimate` returns all linear functions and their joint covariance. Each indexed row provides a marginal two-sided t
+  test against zero. `TTest` accepts one nonzero row and a chosen target. Its interval refers to the original estimate.
+- `WaldTest` tests independent rows jointly with an F reference distribution. One restriction gives the square of the
+  corresponding t statistic. The example gives F = 3 for the zero slope test and the same result for the nested
+  comparison.
+- `WaldTest` throws an `ArgumentException` if a row is a combination of the others. An example is each of four groups
+  against the mean of the four, where any three rows give the fourth. If a predictor is far from zero, such as a year or
+  a Unix time, rounding can hide whether rows are independent. Subtract an origin from it first, for example with
+  `Center.At(2018)`, and compute the contrast weights from the new values. The same is true of mixed-effects fits, with
+  or without the Kenward-Roger adjustment, and of the errors that `WithErrors` gives.
+- `CompareNested` accepts a strict reduction with the same response and offset objects. It verifies the retained column
+  map and encoded row values. Use `Without` to preserve the training rows and transformations. The numerator uses the
+  rank difference and the squared norm of the residual difference. `OverallTest` tests all slopes against zero.
+- An exact fit with positive residual degrees of freedom has zero estimated error variance. `OverallTest` is absent and
+  `WaldTest` and `CompareNested` throw `InvalidOperationException`, including for one restriction. Marginal t statistics
+  follow the Statistics convention for zero standard error. They are infinite for a nonzero difference and NaN for zero
+  divided by zero.
+
+The solver retains residual and predictor scales through likelihoods, tests and intervals. `ResidualStandardDeviation`
+and marginal standard errors can remain finite when squaring them produces infinity or zero in double precision. Read
+these errors directly for inference.

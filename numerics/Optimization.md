@@ -210,7 +210,7 @@ to the minimum. First look for cancellation in the loss, for example between cor
 remove it. If the gradient is still more accurate than the loss, search again from the last point x₀ with
 gradient g₀, and return `(g₀ + g)·(x − x₀) / 2` in place of the loss. This is the change in a quadratic, so
 it is only valid near the minimum. Reject a trial if its true loss rises by more than the rounding error. The
-[mixed-model solver](src/Axiotypic.Statistics.Regression/README.md#estimation-and-limits) does this.
+[mixed-model solver](../site/guides/regression/limits-of-mixed-models.qmd#derivatives-and-rounding) does this.
 
 After a trial overshoots, interpolation chooses the next step between the best step so far and the overshoot. The search
 bisects that bracket instead if the overshoot gave a non-finite value or the bracket has barely shrunk. Until a trial
