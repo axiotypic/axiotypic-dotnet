@@ -98,6 +98,9 @@ a patient still in remission agreed. That file calls the times months. The issue
 [University of Iowa](https://iowabiostat.github.io/data-sets/Freireich1963/Freireich1963.html) call them weeks. No one
 has yet compared the times with the paper itself.
 
+The trial put patients into 21 matched pairs and chose the treatment at random within each pair. The log-rank reference
+treats the two groups as independent and ignores the pairs. So it checks the arithmetic, and is not an analysis to copy.
+
 These relative tolerances were set before the library had any code to compare:
 
 | Value | Tolerance | Reason |

@@ -15,7 +15,8 @@ public sealed partial class CompiledModel
     /// <param name="cancellationToken">Cancels the simulation between draws.</param>
     /// <remarks>
     /// A simulation draws the underlying time of everyone, so its curve has nobody who leaves early. Both kinds of curve
-    /// estimate the same chances only if people who left early had the same prospects as those who stayed. If predictors
+    /// estimate the same chances only if people who left early had the same prospects as those who stayed. Even then, the
+    /// observed curve varies more, because it rests on fewer people once some have left. If predictors
     /// affect both the times and how long people were followed, such as the arm of a trial, give each group a response of
     /// its own and check each one.
     /// </remarks>

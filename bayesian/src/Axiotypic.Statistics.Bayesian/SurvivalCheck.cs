@@ -8,6 +8,10 @@ namespace Axiotypic.Statistics.Bayesian;
 /// Compare the curves only up to <see cref="SurvivalCurve.LastTime"/> of <see cref="Observed"/>. The simulated curves go
 /// on to the last simulated event, but nobody was followed for so long. A check with posterior draws uses the
 /// observations twice, for fitting and for checking.
+/// <para>
+/// The simulated curves show the spread for complete data. The observed curve rests on fewer people once some have left,
+/// so it varies more, and can lie outside that spread although the model is right.
+/// </para>
 /// </remarks>
 public sealed class SurvivalCheck
 {

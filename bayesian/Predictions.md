@@ -397,7 +397,8 @@ foreach (var week in new double[] { 6, 12, 18 })
 
     simulated.Sort();
     var tail = simulated.Count / 20;
-    Console.WriteLine($"{week}: {check.Observed.SurvivalProbability(week):F2} in [{simulated[tail]:F2}, {simulated[^(tail + 1)]:F2}]?");
+    Console.WriteLine($"{week}: observed {check.Observed.SurvivalProbability(week):F2}, " +
+        $"middle 90% of simulations that follow everyone {simulated[tail]:F2} to {simulated[^(tail + 1)]:F2}");
 }
 ```
 
@@ -423,9 +424,14 @@ for week in [ 6.; 12.; 18. ] do
         |> Array.sort
 
     let tail = simulated.Length / 20
-    printfn "%g: %.2f in [%.2f, %.2f]?" week (check.Observed.SurvivalProbability week) simulated[tail] simulated[simulated.Length - 1 - tail]
+    let observed = check.Observed.SurvivalProbability week
+    printfn "%g: observed %.2f, middle 90%% of simulations that follow everyone %.2f to %.2f" week observed simulated[tail] simulated[simulated.Length - 1 - tail]
 ```
 
+- **What the range means.** It is the spread of curves from complete data, in which everyone is followed until the event.
+  The observed curve rests on fewer people once some have left, so it varies more. People leaving early can alone put
+  it outside the range although the model is right. To judge how unusual the observed curve is, a simulation must also
+  follow the study's rule for how long it watched each person.
 - **Which times to compare.** Stop at `check.Observed.LastTime`. Nobody was followed for longer, but the simulated curves
   go on until the last simulated event.
 - **Simulated data.** Everyone has the event, because `Simulate` draws the underlying time. Draws with zero weight have
