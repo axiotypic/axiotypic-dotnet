@@ -37,13 +37,15 @@ type Sum() =
 
 let require condition (message: string) = if not condition then failwith message
 let fixedText (format: string) (value: float) = value.ToString(format, CultureInfo.InvariantCulture)
-let signed = fixedText "+0.00;-0.00"
+
+// Writes a probability in percent, or a change in percentage points.
+let percent value = fixedText "+0.00;-0.00" (100. * value)
 
 let same expected actual =
-    // The unit tests allow 5e-13 for a mean of the values from R and 1e-12 for a change. Here both are 100 times larger,
-    // and a level adds a change to a mean. The comparison is false for NaN, so NaN fails too.
+    // The unit tests allow 5e-13 for a mean of the values from R and 1e-12 for a change. A level adds a change to a mean.
+    // The comparison is false for NaN, so NaN fails too.
     require
-        (abs (actual - expected) <= 2e-10)
+        (abs (actual - expected) <= 2e-12)
         ("Expected " + fixedText "R" expected + ", found " + fixedText "R" actual + ".")
 
 let checkPicture (labels: string array) (chart: ShapChart) =
@@ -81,20 +83,15 @@ let probabilities =
 
         [| for value in binomial.GetProperty("fittedValues").EnumerateArray() -> value.GetDouble() |]
 
-// The starting value, the contributions of age and group, and the prediction, in percent and percentage points. R lists
-// ages 8, 10 and 12 within each group.
+// The starting value, the contributions of age and group, and the prediction, as probabilities. R lists ages 8, 10 and
+// 12 within each group.
 let expected age group =
     let neither = Array.average probabilities
     let ageOnly = (probabilities[age] + probabilities[age + 3] + probabilities[age + 6]) / 3.
     let groupOnly = Array.average probabilities[3 * group .. 3 * group + 2]
     let both = probabilities[3 * group + age]
 
-    [|
-        100. * neither
-        50. * (ageOnly - neither + both - groupOnly)
-        50. * (groupOnly - neither + both - ageOnly)
-        100. * both
-    |]
+    [| neither; (ageOnly - neither + both - groupOnly) / 2.; (groupOnly - neither + both - ageOnly) / 2.; both |]
 
 let reference =
     ReadOnlyDataFrame.Create(
@@ -119,19 +116,19 @@ let result = FormulaShap.Exact(fit, reference, queries, PredictionScale.Probabil
 let plots = ShapPlot.FromFormula(result, "Training rows")
 
 let checkWaterfall row (expected: float array) (bars: string) =
-    // The levels are percentages and the changes are percentage points.
+    // The chart returns the probabilities and contributions of the result. Only its drawing multiplies them by 100.
     let waterfall = plots.Waterfall row
     let steps = waterfall.Steps |> Seq.toArray
     same expected[0] waterfall.BaseValue
     same expected[3] waterfall.Prediction
-    require (waterfall.BaseValue = 100. * result.BaseValues[row]) "The figure must start at the mean of the result."
-    require (waterfall.Prediction = 100. * result.Predictions[row]) "The figure must end at the prediction."
+    require (waterfall.BaseValue = result.BaseValues[row]) "The figure must start at the mean of the result."
+    require (waterfall.Prediction = result.Predictions[row]) "The figure must end at the prediction."
     require (steps.Length = 2) "Each input has one step."
 
     for i in 0..1 do
         require (steps[i].Name = result.InputNames[i]) "Age has the larger change for both queries."
         same expected[i + 1] steps[i].Change
-        require (steps[i].Change = 100. * result.GetValues(row)[i]) "The figure must show the change in the result."
+        require (steps[i].Change = result.GetValues(row)[i]) "The step must keep the change in the result."
 
     require (steps[0].Start = waterfall.BaseValue) "The first step must start at the mean."
     require (steps[1].Start = steps[0].End) "The second step must start where the first one ended."
@@ -141,29 +138,29 @@ let checkWaterfall row (expected: float array) (bars: string) =
     same waterfall.Prediction steps[1].End
 
     Console.WriteLine(
-        signed waterfall.BaseValue
+        percent waterfall.BaseValue
         + " "
-        + signed steps[0].Change
+        + percent steps[0].Change
         + " "
-        + signed steps[1].Change
+        + percent steps[1].Change
         + " = "
-        + signed waterfall.Prediction
+        + percent waterfall.Prediction
     )
 
     // Both bars have the same direction, so one layer holds them.
     let table = waterfall.Figure.Prepare().GetTable bars
-    let lower = steps |> Array.map (fun step -> min step.Start step.End)
-    let upper = steps |> Array.map (fun step -> max step.Start step.End)
+    let lower = steps |> Array.map (fun step -> 100. * min step.Start step.End)
+    let upper = steps |> Array.map (fun step -> 100. * max step.Start step.End)
     require (Seq.toArray (table.Values<float> "lower") = lower) "A bar has the wrong lower end."
     require (Seq.toArray (table.Values<float> "upper") = upper) "A bar has the wrong upper end."
 
     waterfall
     |> checkPicture
         [|
-            "Reference mean   " + fixedText "F2" expected[0] + "%"
-            "1. age   " + signed expected[1]
-            "2. group   " + signed expected[2]
-            "Prediction   " + fixedText "F2" expected[3] + "%"
+            "Reference mean   " + fixedText "F2" (100. * expected[0]) + "%"
+            "1. age   " + percent expected[1]
+            "2. group   " + percent expected[2]
+            "Prediction   " + fixedText "F2" (100. * expected[3]) + "%"
             "Probability of success"
             "Training rows (n = 9)"
         |]
@@ -180,7 +177,7 @@ let changes =
     [|
         for input in 0..1 do
             for row in 0..1 do
-                100. * result.GetValues(row)[input]
+                result.GetValues(row)[input]
     |]
 
 require
@@ -190,7 +187,7 @@ require
 for input in inputs do
     same ((abs input.Values[0] + abs input.Values[1]) / 2.) input.MeanAbsoluteContribution
     require (input.Values[0] > 0. && input.Values[1] < 0.) "The two queries move in opposite directions."
-    Console.WriteLine("mean size of " + input.Name + ": " + signed input.MeanAbsoluteContribution)
+    Console.WriteLine("mean size of " + input.Name + ": " + percent input.MeanAbsoluteContribution)
 
 distribution |> checkPicture [| "age   15.75"; "Queries: 2"; "percentage points" |]
 
