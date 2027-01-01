@@ -127,7 +127,8 @@ public sealed class ParameterCoordinatesTests
         {
             var (left, right) = (Fit(expected), Fit(actual));
             Assert.Equal(left.Variables.Select(v => v.Name), right.Variables.Select(v => v.Name));
-            Assert.All(left.Variables, variable => Assert.Equal(variable.Draws(), right[variable.Name].Draws()));
+            Assert.All(left.Variables, variable => Assert.All(Enumerable.Range(0, variable.Length),
+                i => Assert.Equal(variable.Draws(i), right[variable.Name].Draws(i))));
         }
     }
 
@@ -220,7 +221,7 @@ public sealed class ParameterCoordinatesTests
         model.Outcome("next", new Normal(level, 1), 3);
         CheckRejection(model.Compile());
         var fit = model.Sample(new NutsOptions(3) { Chains = 2, Warmup = 100, Draws = 50 }, cancellationToken: Token);
-        Assert.All(fit["x"].Draws().ToArray(), x => Assert.InRange(x, 0, double.MaxValue));
+        Assert.All(fit["x"].Draws(), x => Assert.InRange(x, 0, double.MaxValue));
         Assert.Throws<ArithmeticException>(() => model.SamplePrior(200, 1, Token));
         model.Observe("y", new Normal(level, 1), [1, 2, 3]);
         CheckRejection(model.Compile());
