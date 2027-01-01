@@ -10,18 +10,13 @@ public sealed partial class VariableDraws
     /// <summary>Finds the shortest contiguous 90% interval for a scalar across all chains.</summary>
     /// <remarks>Gives the same result as <see cref="ShortestInterval(double, int)"/> for element 0 and level 0.9.</remarks>
     /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
-    public CredibleInterval ShortestInterval() => ShortestInterval(OnlyElement());
+    public CredibleInterval ShortestInterval() => ShortestInterval(0.9, OnlyElement());
 
     /// <summary>Finds the shortest contiguous interval for a scalar across all chains.</summary>
     /// <remarks>Gives the same result as <see cref="ShortestInterval(double, int)"/> for element 0.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The level is outside (0, 1).</exception>
     /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
     public CredibleInterval ShortestInterval(double level) => ShortestInterval(level, OnlyElement());
-
-    /// <summary>Finds the shortest contiguous 90% interval for one element across all chains.</summary>
-    /// <remarks>Gives the same result as <see cref="ShortestInterval(double, int)"/> for level 0.9.</remarks>
-    /// <exception cref="ArgumentOutOfRangeException">There is no such element.</exception>
-    public CredibleInterval ShortestInterval(int element) => ShortestInterval(0.9, element);
 
     /// <summary>Finds the shortest contiguous interval for one element across all chains.</summary>
     /// <remarks>
@@ -31,6 +26,8 @@ public sealed partial class VariableDraws
     /// so <see cref="CredibleInterval.CoveredMass"/> can exceed the requested level.
     /// A single interval can span a gap between modes. A nonlinear transformation can change which window is shortest.
     /// For a central interval, use <see cref="Summary(int, double)"/>.
+    /// A number on its own is the level. To leave out the level, name the element, as in
+    /// <c>ShortestInterval(element: 1)</c>.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The level is outside (0, 1) or the element is out of range.
@@ -58,7 +55,10 @@ public sealed partial class VariableDraws
     /// let shortest = wait.ShortestInterval(0.9)
     /// </code>
     /// </example>
-    public CredibleInterval ShortestInterval(double level, int element)
+    // A call without an element binds to an overload above, so no source uses the default element. Without the defaults,
+    // ShortestInterval(element: 1) would need an overload that takes one integer, and that overload would also take a level
+    // of 95 / 100, which is the integer 0.
+    public CredibleInterval ShortestInterval(double level = 0.9, int element = 0)
     {
         SummaryOptions.CheckLevel(level);
         return FindShortestInterval(Draws(element), level, null);

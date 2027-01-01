@@ -198,6 +198,30 @@ public sealed class QuantityTests
         }
     }
 
+    [Fact]
+    public void ANumberAloneIsTheLevelOfAShortestInterval()
+    {
+        var draws = Declare().SamplePrior(20, 1, Token);
+        var (mu, theta) = (draws["mu"], draws["theta"]);
+
+        // 95 / 100 is the integer 0. Neither it nor 1 is a level, and neither may choose an element.
+        Assert.Throws<ArgumentOutOfRangeException>("level", () => mu.ShortestInterval(95 / 100));
+        Assert.Throws<ArgumentOutOfRangeException>("level", () => mu.ShortestInterval(1));
+        Assert.Throws<ArgumentOutOfRangeException>("level", () => draws.GetQuantity("theta", 1).ShortestInterval(0));
+        Assert.Throws<InvalidOperationException>(() => theta.ShortestInterval(95 / 100));
+        Assert.Throws<InvalidOperationException>(() => theta.ShortestInterval(1));
+    }
+
+    [Fact]
+    public void ANamedElementOfAShortestIntervalHasLevelNineTenths()
+    {
+        var draws = Declare().SamplePrior(20, 1, Token);
+        Assert.Equal(draws["mu"].ShortestInterval(0.9, 0), draws["mu"].ShortestInterval(element: 0));
+        Assert.Equal(draws["theta"].ShortestInterval(0.9, 0), draws["theta"].ShortestInterval(element: 0));
+        Assert.Equal(draws["theta"].ShortestInterval(0.9, 1), draws["theta"].ShortestInterval(element: 1));
+        Assert.NotEqual(draws["theta"].ShortestInterval(element: 0), draws["theta"].ShortestInterval(element: 1));
+    }
+
     [Theory]
     [MemberData(nameof(Kinds))]
     public void AQuantityGivesTheSameEstimatesAsItsElement(string kind)
@@ -215,7 +239,7 @@ public sealed class QuantityTests
 #pragma warning restore xUnit1051
             Assert.Equal(variable.Quantile(0.3, element), quantity.Quantile(0.3));
             Assert.Equal(variable.Probability(value => value > 0, element), quantity.Probability(value => value > 0));
-            Assert.Equal(variable.ShortestInterval(element), quantity.ShortestInterval());
+            Assert.Equal(variable.ShortestInterval(0.9, element), quantity.ShortestInterval());
             Assert.Equal(variable.ShortestInterval(0.5, element), quantity.ShortestInterval(0.5));
             var copy = new double[draws.Chains * draws.Draws];
             quantity.CopyDrawsTo(new TensorSpan<double>(copy, [draws.Chains, draws.Draws]));

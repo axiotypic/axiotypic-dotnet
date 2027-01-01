@@ -225,8 +225,6 @@ Axiotypic.Statistics.Bayesian.VariableDraws.Quantile(double probability) -> doub
 *REMOVED*Axiotypic.Statistics.Bayesian.VariableDraws.QuantilePrecision(double probability, int element = 0) -> Axiotypic.Statistics.Bayesian.MonteCarloPrecision!
 Axiotypic.Statistics.Bayesian.VariableDraws.QuantilePrecision(double probability, int element) -> Axiotypic.Statistics.Bayesian.MonteCarloPrecision!
 Axiotypic.Statistics.Bayesian.VariableDraws.QuantilePrecision(double probability) -> Axiotypic.Statistics.Bayesian.MonteCarloPrecision!
-*REMOVED*Axiotypic.Statistics.Bayesian.VariableDraws.ShortestInterval(double level = 0.9, int element = 0) -> Axiotypic.Statistics.Bayesian.CredibleInterval
-Axiotypic.Statistics.Bayesian.VariableDraws.ShortestInterval(double level, int element) -> Axiotypic.Statistics.Bayesian.CredibleInterval
 Axiotypic.Statistics.Bayesian.VariableDraws.ShortestInterval(double level) -> Axiotypic.Statistics.Bayesian.CredibleInterval
 *REMOVED*Axiotypic.Statistics.Bayesian.VariableDraws.StandardDeviationPrecision(int element = 0) -> Axiotypic.Statistics.Bayesian.MonteCarloPrecision!
 Axiotypic.Statistics.Bayesian.VariableDraws.StandardDeviationPrecision(int element) -> Axiotypic.Statistics.Bayesian.MonteCarloPrecision!
@@ -237,7 +235,6 @@ Axiotypic.Statistics.Bayesian.VariableDraws.Summary(double level) -> Axiotypic.S
 Axiotypic.Statistics.Bayesian.VariableDraws.Summary() -> Axiotypic.Statistics.Bayesian.ElementSummary!
 Axiotypic.Statistics.Bayesian.VariableDraws.Summary(int element) -> Axiotypic.Statistics.Bayesian.ElementSummary!
 Axiotypic.Statistics.Bayesian.VariableDraws.ShortestInterval() -> Axiotypic.Statistics.Bayesian.CredibleInterval
-Axiotypic.Statistics.Bayesian.VariableDraws.ShortestInterval(int element) -> Axiotypic.Statistics.Bayesian.CredibleInterval
 Axiotypic.Statistics.Bayesian.ElementDraws.ByChain() -> System.Collections.Generic.IReadOnlyList<double[]!>!
 Axiotypic.Statistics.Bayesian.ElementDraws.CopyDrawsTo(System.Numerics.Tensors.TensorSpan<double> destination) -> void
 Axiotypic.Statistics.Bayesian.ElementDraws.Probability(System.Func<double, bool>! predicate) -> double

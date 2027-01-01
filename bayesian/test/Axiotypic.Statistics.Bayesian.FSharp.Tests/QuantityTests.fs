@@ -67,6 +67,10 @@ let ``A vector needs an element and a scalar does not`` () =
         Assert.Equal(mu.Quantile(0.5, 0), mu.Quantile 0.5)
         Assert.Equal(mu.Probability((fun x -> x > 0.), 0), mu.Probability(fun x -> x > 0.))
         Assert.Equal(mu.ShortestInterval(element = 0), mu.ShortestInterval())
+        Assert.Equal(rate.ShortestInterval(0.9, 1), rate.ShortestInterval(element = 1))
+
+        Assert.Throws<ArgumentOutOfRangeException>("level", (fun () -> mu.ShortestInterval 0 |> ignore)) |> ignore
+
         let refuses (call: unit -> obj) = Assert.Throws<InvalidOperationException>(call >> ignore) |> ignore
         refuses (fun () -> rate.Summary())
         refuses (fun () -> rate.Summary(level = 0.8))
@@ -76,6 +80,7 @@ let ``A vector needs an element and a scalar does not`` () =
         refuses (fun () -> rate.Probability(fun x -> x > 0.))
         refuses (fun () -> rate.ShortestInterval())
         refuses (fun () -> rate.ShortestInterval 0.8)
+        refuses (fun () -> rate.ShortestInterval 0)
         refuses (fun () -> rate.ProbabilityPrecision(fun x -> x > 0.))
         refuses (fun () -> rate.QuantilePrecision 0.5)
         refuses (fun () -> rate.StandardDeviationPrecision())

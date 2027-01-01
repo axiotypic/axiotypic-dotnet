@@ -77,7 +77,7 @@ public sealed class ElementDraws
     public double Probability(Func<double, bool> predicate) => Variable.Probability(predicate, Element);
 
     /// <summary>Finds the shortest contiguous 90% interval across all chains.</summary>
-    public CredibleInterval ShortestInterval() => Variable.ShortestInterval(Element);
+    public CredibleInterval ShortestInterval() => Variable.ShortestInterval(element: Element);
 
     /// <summary>Finds the shortest contiguous interval across all chains.</summary>
     /// <remarks>Follows the same rules as <see cref="VariableDraws.ShortestInterval(double, int)"/>.</remarks>

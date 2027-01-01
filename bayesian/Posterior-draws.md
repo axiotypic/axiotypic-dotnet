@@ -112,11 +112,19 @@ let figure = BayesPlots.Forest [ south ]
 | `fit["rate"].Summary()` leaves out the element of a vector | `InvalidOperationException` |
 
 The last row also applies to `Draws`, `ByChain`, `Quantile`, `Probability`, `ShortestInterval` and the methods whose
-names end in `Precision`. You can pass the position to them too, as in `fit["rate"].Summary(element: 1)`.
+names end in `Precision`. You can pass the position to them too, as in `fit["rate"].Summary(element: 1)`. To give
+`ShortestInterval` only the position, name it, as in `ShortestInterval(element: 1)`. A number on its own is the level.
 
 Up to version 0.27, these methods used element 0 of a vector if you left it out. A summary of `beta` could then describe
 only the intercept. If you want element 0, write `Summary(element: 0)`. If you want the whole variable, write
 `Summaries()`. A program that was compiled against an earlier version still gets element 0 until you compile it again.
+
+Each of these methods now has several overloads, so code that passes one as a value may no longer compile, even for a
+scalar. Call the method from a function of your own:
+
+- In F#, replace `let read = fit["mu"].Draws` with `let read () = fit["mu"].Draws()`.
+- In C#, replace `probabilities.Select(rate.Quantile)` with `probabilities.Select((p, i) => rate.Quantile(p, i))`. Both
+  use the index of each probability as the element. For a scalar, write `probabilities.Select(p => mu.Quantile(p))`.
 
 ## Choose a credible interval
 
