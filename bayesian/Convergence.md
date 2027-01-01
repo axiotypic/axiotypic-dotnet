@@ -338,6 +338,12 @@ let logDensityRanks = ChainDiagnostics.EvaluateRanks logDensities
 Compare the R-hat and both sample sizes with the limits for a quantity in the
 [first table](#check-convergence-and-sampling-precision).
 
+**If you need a quantity that depends on many values together, name it as a `Deterministic` output.** Examples are a
+total or a sum of squares. The default check then covers it. In [a study of 7,100 fits][log-density-study], the log
+density rarely warned when the default check passed: on 1 of 72 fits of models that are hard to sample, and on 3 of
+4,264 fits of sound models. It warned often in a model where 50 values shared a scale that had no name. With the sum of
+squares as an output, the default check gave that warning itself.
+
 ## Check that the chains reach the edges
 
 R-hat and the effective sample sizes can look good when the chains rarely visit the edges of a posterior. The energy
@@ -380,6 +386,7 @@ energies. `Sampler` is null for draws that began with the prior. A [saved file](
 [compare-chains]: Sampling.md#find-out-why-chains-disagree
 [learned]: Sampling.md#see-what-warm-up-learned
 [rhat-study]: ../docs/bayesian-rhat/README.md
+[log-density-study]: ../docs/bayesian-log-density/README.md
 [stan-global]: https://mc-stan.org/docs/2_40/reference-manual/analysis.html#convergence-is-global
 [rhat-decision]: https://github.com/axiotypic/axiotypic-dotnet/issues/949
 [precision-globe]: samples/Globe/README.md

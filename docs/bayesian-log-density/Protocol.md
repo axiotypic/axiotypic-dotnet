@@ -6,6 +6,7 @@
 the counts and the rule before the fits that count.
 
 **Status: agreed.** The maintainer agreed to the rule on January 1, 2027, before any fit that counts ran.
+The [results](README.md) are on their own page.
 
 ## The question
 
