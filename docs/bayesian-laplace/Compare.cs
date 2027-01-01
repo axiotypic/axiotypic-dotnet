@@ -7,8 +7,10 @@
 #:include Quadrature.cs
 #:include Tails.cs
 #:include LaplaceFit.cs
+#:include LaplaceWeights.cs
 #:include AnalyticCases.cs
 #:include Trial.cs
+#:include Reweight.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
@@ -35,6 +37,12 @@ if (args is ["tails", "models"])
 if (args is ["trial", ..])
 {
     Logistic.Trial(args[1..]);
+    return;
+}
+
+if (args is ["reweight", ..])
+{
+    Logistic.Reweight(args[1..]);
     return;
 }
 

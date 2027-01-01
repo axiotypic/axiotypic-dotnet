@@ -269,6 +269,7 @@ public sealed partial class UpdateModel
     /// <exception cref="ArithmeticException">
     /// In a draw that still has weight, a log likelihood is NaN or positive infinity, a sum of finite log weights
     /// overflows, or a continuous distribution has an invalid input, such as a scale that rounded to zero.
+    /// A custom log probability above zero has the same result. See <see cref="Model.ObserveLogLikelihoods"/>.
     /// </exception>
     /// <exception cref="InvalidOperationException">A new parameter has a prior without a draw function.</exception>
     public UpdatedPosterior Update(int drawsEach = 1, ulong? seed = null, bool smooth = true,

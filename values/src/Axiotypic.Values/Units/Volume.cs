@@ -127,9 +127,11 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     /// <summary>
     /// Gets the units in which <see cref="Amount"/> is expressed, or <see langword="null"/> for the default value.
     /// </summary>
-    public UnitOfVolume Units { get; }
-
-    private double BaseAmount => Amount * Units.BaseUnits;
+    /// <remarks>
+    /// The elements of a new array and an empty JSON string are default values too. Check for null before you use the
+    /// units, for example with <c>if (volume.Units is { } units)</c>.
+    /// </remarks>
+    public UnitOfVolume? Units { get; }
 
     /// <summary>
     /// Returns the volume expressed in the given <paramref name="unitOfVolume"/>.
@@ -148,24 +150,24 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
             return Amount;
         }
 
-        return BaseAmount / unitOfVolume.BaseUnits;
+        return GetBaseAmount(units) / unitOfVolume.BaseUnits;
     }
 
     /// <inheritdoc/>
     public bool Equals(Volume other)
     {
-        if (Units is null || other.Units is null)
+        if (Units is not { } units || other.Units is not { } otherUnits)
         {
             return Units is null && other.Units is null;
         }
 
-        return BaseAmount == other.BaseAmount;
+        return GetBaseAmount(units) == other.GetBaseAmount(otherUnits);
     }
 
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        return Units is null ? 0 : HashCode.Combine(BaseAmount, UnitOfVolume.Microliter);
+        return Units is { } units ? HashCode.Combine(GetBaseAmount(units), UnitOfVolume.Microliter) : 0;
     }
 
     /// <summary>
@@ -174,17 +176,17 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     /// </summary>
     public int CompareTo(Volume other)
     {
-        if (Units is null)
+        if (Units is not { } units)
         {
             return other.Units is null ? 0 : -1;
         }
 
-        if (other.Units is null)
+        if (other.Units is not { } otherUnits)
         {
             return 1;
         }
 
-        return BaseAmount.CompareTo(other.BaseAmount);
+        return GetBaseAmount(units).CompareTo(other.GetBaseAmount(otherUnits));
     }
 
     /// <summary>
@@ -217,6 +219,12 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
         return ConvertValueTo(unitOfVolume).ToString(format, formatProvider) + " " + unitOfVolume.Abbreviation;
     }
 
+    // The caller has checked that this volume has units.
+    private double GetBaseAmount(UnitOfVolume units)
+    {
+        return Amount * units.BaseUnits;
+    }
+
     private UnitOfVolume GetRequiredUnits()
     {
         var units = Units;
@@ -232,12 +240,12 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     /// <inheritdoc/>
     public ulong GetRepeatableHashCode()
     {
-        if (Units is null)
+        if (Units is not { } units)
         {
             return 0;
         }
 
-        var h0 = RepeatableHash64Provider.Default.GetRepeatableHashCode(BaseAmount);
+        var h0 = RepeatableHash64Provider.Default.GetRepeatableHashCode(GetBaseAmount(units));
         var h1 = UnitOfVolume.Microliter.GetRepeatableHashCode();
         return RepeatableHash64Provider.Default.CombineHashCodes(h0, h1);
     }

@@ -39,6 +39,23 @@ let ``DAGitty keeps the graph roles and positions and locates an unsupported arr
     Assert.Equal(4, fault.Column)
 
 [<Fact>]
+let ``An ID finds the handle that queries accept`` () =
+    let graph = Dagitty.Read("dag { X -> Y }").Graph
+    let x = graph.GetVariable "X"
+    Assert.Same(graph.Variables[0], x)
+    Assert.True(graph.CanReach(x, graph.GetVariable "Y"))
+
+    match graph.TryGetVariable "Y" with
+    | true, NonNull y -> Assert.Equal<DagVariable>([| x |], graph.Parents y)
+    | _ -> Assert.Fail "Y must be found."
+
+    let found, missing = graph.TryGetVariable "x"
+    Assert.False found
+    Assert.Null missing
+
+    Assert.Throws<System.Collections.Generic.KeyNotFoundException>(fun () -> graph.GetVariable "Z" |> ignore) |> ignore
+
+[<Fact>]
 let ``A conditioned descendant opens the trail through a latent collider`` () =
     let builder = DagBuilder()
     let a = builder.Observed "A"
