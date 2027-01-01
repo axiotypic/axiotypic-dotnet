@@ -90,15 +90,16 @@ internal readonly struct SampleVariance
 
         // This takes several more passes, so it serves only the samples that need it.
         var center = new SampleCenter<T, double>(span);
-        squares = 0.0;
+        var total = new NeumaierSum<double>();
 
         foreach (var item in span)
         {
+            // A few large squares at the start would otherwise round every small one after them in the same direction.
             var deviation = center.GetDeviation(item);
-            squares += deviation * deviation;
+            total.Add(deviation * deviation);
         }
 
-        return new(squares / divisor, center.Exponent);
+        return new(total.GetSum() / divisor, center.Exponent);
     }
 
     /// <summary>Uses the supplied center, so the deviations need not add up to zero.</summary>

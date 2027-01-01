@@ -281,6 +281,37 @@ public sealed class ChangeFeedBatchProcessorTests
     }
 
     [Fact]
+    public async Task RetriesAMixedAggregateInEitherOrder()
+    {
+        var permanent = ChangeFeedItemException.Permanent("Invalid order.");
+        var timeout = new TimeoutException();
+        _ = _itemProcessor
+            .ThenThrows(new AggregateException(permanent, timeout))
+            .ThenThrows(new AggregateException(timeout, permanent))
+            .ThenSucceeds();
+
+        await RunAsync(TestDocuments.Order("order-1"));
+
+        Assert.Equal("order-1", Assert.Single(_itemProcessor.Processed).Provenance.Id);
+        Assert.Equal(2, _metrics.Retries);
+        Assert.Empty(_quarantine.Items);
+    }
+
+    [Fact]
+    public async Task QuarantinesAnAggregateOfPermanentFailuresWithoutRetrying()
+    {
+        _ = _itemProcessor.ThenThrows(new AggregateException(
+            ChangeFeedItemException.Permanent("Unknown type."),
+            ChangeFeedItemException.Permanent("Unsupported version.")));
+
+        await RunAsync(TestDocuments.Order("order-1"));
+
+        var record = Assert.Single(_quarantine.Items);
+        Assert.Equal(ChangeFeedItemFailureKind.Permanent, Assert.Single(record.Attempts).Kind);
+        Assert.Equal(0, _metrics.Retries);
+    }
+
+    [Fact]
     public async Task FailsTheBatchWhenATransientFailureOutlastsTheRetries()
     {
         _itemProcessor.Fallback = _ => new TimeoutException("The database is down.");

@@ -148,6 +148,7 @@ Axiotypic.Statistics.Bayesian.OrderedLogistic.OrderedLogistic(Axiotypic.Statisti
 Axiotypic.Statistics.Bayesian.ParameterCoordinates
 Axiotypic.Statistics.Bayesian.ParameterCoordinates.Standardized = 1 -> Axiotypic.Statistics.Bayesian.ParameterCoordinates
 Axiotypic.Statistics.Bayesian.ParameterCoordinates.Values = 0 -> Axiotypic.Statistics.Bayesian.ParameterCoordinates
+Axiotypic.Statistics.Bayesian.ParameterDraws.CheckSampling(Axiotypic.Statistics.Bayesian.SamplingCheckOptions? options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Statistics.Bayesian.SamplingCheck!
 Axiotypic.Statistics.Bayesian.ParameterTransform.LowerLog = 6 -> Axiotypic.Statistics.Bayesian.ParameterTransform
 Axiotypic.Statistics.Bayesian.ParameterTransform.StickBreaking = 5 -> Axiotypic.Statistics.Bayesian.ParameterTransform
 Axiotypic.Statistics.Bayesian.ParameterTransform.UpperLog = 7 -> Axiotypic.Statistics.Bayesian.ParameterTransform
