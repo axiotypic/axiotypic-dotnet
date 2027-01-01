@@ -202,6 +202,130 @@ In JSON, `YearDate` writes full dates as `"yyyy-MM-dd"`, years as numbers and em
 values as `""`. The number `1` is a legacy spelling of the empty value, so year one
 is written as `"0001"`. `AgeInMonths` uses `"years:months"`. Each part may have a sign.
 
+### Keep the precision of a date
+
+A source can give a full date, a month or only a year. Keep what it gives. `YearDate` does not accept a month, so hold
+one in a `DateMonthOnly`. Try `YearDate` first, because `DateMonthOnly` also reads a full date and drops its day.
+
+```csharp
+using System.Globalization;
+using Axiotypic.Values;
+
+foreach (var text in new[] { "2024-05-17", "2024-05", "2024" })
+{
+    if (YearDate.TryParse(text, CultureInfo.InvariantCulture, out var date))
+    {
+        Console.WriteLine(date.HasYearOnly ? $"year {date}" : $"date {date}");
+    }
+    else if (DateMonthOnly.TryParse(text, CultureInfo.InvariantCulture, out var month))
+    {
+        Console.WriteLine($"month {month}");
+    }
+}
+// date 2024-05-17
+// month 2024-05
+// year 2024
+```
+
+```fsharp
+open System.Globalization
+open Axiotypic.Values
+
+for text in [ "2024-05-17"; "2024-05"; "2024" ] do
+    match YearDate.TryParse(text, CultureInfo.InvariantCulture) with
+    | true, date when date.HasYearOnly -> printfn $"year {date}"
+    | true, date -> printfn $"date {date}"
+    | _ ->
+        match DateMonthOnly.TryParse(text, CultureInfo.InvariantCulture) with
+        | true, month -> printfn $"month {month}"
+        | _ -> ()
+```
+
+Empty text gives `YearDate.Empty`, which is a value. Use `YearDate?` if a date can be missing.
+
+To join on a date or calculate an age, read `FullDate`. It is null for a year alone and for an empty value.
+`ToDateOnly` and `ToDateTime` always return a date, and give 1 January 2024 for the year 2024. A join would then match
+people whose birthday nobody recorded.
+
+```csharp
+using Axiotypic.Values;
+
+Person[] people = [new("Ada", new(2024, 1, 1)), new("Ben", new(2024)), new("Cy", YearDate.Empty)];
+Visit[] visits = [new(new(2024, 1, 1), "Clinic A")];
+
+// LINQ to Objects skips null keys, so only Ada matches.
+var seenAtBirth = people.Join(
+    visits, person => person.Birth.FullDate, visit => (DateOnly?)visit.Date, (person, visit) => person.Name);
+Console.WriteLine(string.Join(", ", seenAtBirth)); // Ada
+
+Console.WriteLine(AgeOn(new(2024, 3, 31), people[0].Birth)); // 0:2
+Console.WriteLine(AgeOn(new(2024, 3, 31), people[1].Birth) is null); // True
+
+// The age in completed months, or null if the birth date is not fully known
+static AgeInMonths? AgeOn(DateOnly date, YearDate birth)
+{
+    if (birth.FullDate is not { } born)
+    {
+        return null;
+    }
+
+    var age = new DateMonthOnly(date) - new DateMonthOnly(born);
+    return date.Day < born.Day ? age.AddMonths(-1) : age;
+}
+
+record Person(string Name, YearDate Birth);
+record Visit(DateOnly Date, string Place);
+```
+
+```fsharp
+open System
+open System.Linq
+open Axiotypic.Values
+
+let people = [ "Ada", YearDate(2024, 1, 1); "Ben", YearDate 2024; "Cy", YearDate.Empty ]
+let visits = [ (DateOnly(2024, 1, 1), "Clinic A") ]
+
+// LINQ to Objects skips null keys, so only Ada matches.
+let seenAtBirth =
+    people.Join(
+        visits,
+        (fun (_, birth: YearDate) -> birth.FullDate),
+        (fun (date, _) -> Nullable date),
+        (fun (name, _) _ -> name)
+    )
+
+printfn "%s" (String.Join(", ", seenAtBirth)) // Ada
+
+// The age in completed months, or None if the birth date is not fully known
+let ageOn (date: DateOnly) (birth: YearDate) =
+    birth.FullDate
+    |> Option.ofNullable
+    |> Option.map (fun born ->
+        let age = DateMonthOnly date - DateMonthOnly born
+        if date.Day < born.Day then age.AddMonths -1 else age)
+```
+
+If you only have a year and month, subtract two `DateMonthOnly` values. The result counts from month to month, so it can
+be one more than the completed months.
+
+If an analysis needs a day, choose it where the reader can see it:
+
+```csharp
+var month = new DateMonthOnly(2024, 5);
+DateOnly start = month.StartOfMonth; // 2024-05-01
+DateOnly startOfYear = new DateMonthOnly(2024, 1).StartOfMonth; // 2024-01-01
+```
+
+```fsharp
+let month = DateMonthOnly(2024, 5)
+let start = month.StartOfMonth // 2024-05-01
+let startOfYear = DateMonthOnly(2024, 1).StartOfMonth // 2024-01-01
+```
+
+`DateMonthOnly.TotalMonths` is `Year * 12 + Month`, so January of year 1 is 13. Use it to order months or to find how far
+apart they are. For a number that starts at zero, like `DateOnly.DayNumber`, use
+`(month - DateMonthOnly.MinValue).TotalMonths`.
+
 ## Decimal quantities
 
 Use `DecimalQuantity` when a value must carry an explicit unit and conversions must preserve decimal precision. Equality

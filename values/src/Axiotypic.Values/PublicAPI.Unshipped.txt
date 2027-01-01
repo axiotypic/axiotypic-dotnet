@@ -18,6 +18,7 @@ Axiotypic.Values.AlphaCode.IsInitialized.get -> bool
 Axiotypic.Values.AlphaNumericCode.IsInitialized.get -> bool
 Axiotypic.Values.Code.IsEmpty.get -> bool
 Axiotypic.Values.ContainsPattern.IsInitialized.get -> bool
+Axiotypic.Values.DateMonthOnly.DateMonthOnly(int year, int month) -> void
 Axiotypic.Values.EmailAddress.IsEmpty.get -> bool
 Axiotypic.Values.Etag.IsInitialized.get -> bool
 Axiotypic.Values.Identifier.IsInitialized.get -> bool
@@ -25,6 +26,7 @@ Axiotypic.Values.Label.IsInitialized.get -> bool
 Axiotypic.Values.LikePattern.IsEmpty.get -> bool
 Axiotypic.Values.Tag.IsInitialized.get -> bool
 Axiotypic.Values.Units.Volume.Units.get -> Axiotypic.Values.Units.UnitOfVolume?
+Axiotypic.Values.YearDate.FullDate.get -> System.DateOnly?
 override Axiotypic.Values.Text.Json.Serialization.JsonByteValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
 override Axiotypic.Values.Text.Json.Serialization.JsonByteValueConverter<TValue>.WriteAsPropertyName(System.Text.Json.Utf8JsonWriter! writer, TValue value, System.Text.Json.JsonSerializerOptions! options) -> void
 override Axiotypic.Values.Text.Json.Serialization.JsonDecimalValueConverter<TValue>.ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type! typeToConvert, System.Text.Json.JsonSerializerOptions! options) -> TValue
