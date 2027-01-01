@@ -110,7 +110,7 @@ public sealed class CosmosSessionTokenHandler : RequestHandler
         }
 
         var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        var received = new SessionProgress(response.Headers.Session, response.Headers.GetSessionTokenOwner());
+        var received = SessionProgress.FromHeaders(response.Headers);
 
         if (isContainer && request.Method == HttpMethod.Delete)
         {

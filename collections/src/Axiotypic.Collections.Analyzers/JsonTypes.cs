@@ -13,16 +13,17 @@ internal sealed class JsonTypes
 {
     private const string Collections = "Axiotypic.Collections.Generic.";
 
-    // An item of one of these types, or of its nullable form, needs no entry. CollectionJsonContext in
-    // Axiotypic.Collections describes them all except object, which System.Text.Json describes itself. A test compares
-    // this list with what the library does.
+    // The analyzer asks for no entry for an item of one of these types, or of its nullable form. CollectionJsonContext in
+    // Axiotypic.Collections describes them all except object. System.Text.Json can write an object without an entry for
+    // it, but not read one. Tests compare this list and the library with the types that System.Text.Json can convert.
     private static readonly string[] s_describedNames =
     [
         "System.Object", "System.String", "System.Boolean", "System.Char", "System.Byte", "System.SByte", "System.Int16",
         "System.UInt16", "System.Int32", "System.UInt32", "System.Int64", "System.UInt64", "System.Int128", "System.UInt128",
-        "System.Half", "System.Single", "System.Double", "System.Decimal", "System.Guid", "System.DateTime",
-        "System.DateTimeOffset", "System.DateOnly", "System.TimeOnly", "System.TimeSpan", "System.Uri", "System.Version",
-        "System.Text.Json.JsonElement"
+        "System.Half", "System.Single", "System.Double", "System.Decimal", "System.Numerics.BFloat16",
+        "System.Numerics.Decimal32", "System.Numerics.Decimal64", "System.Numerics.Decimal128", "System.Guid",
+        "System.DateTime", "System.DateTimeOffset", "System.DateOnly", "System.TimeOnly", "System.TimeSpan", "System.Uri",
+        "System.Version", "System.Text.Json.JsonElement"
     ];
 
     private readonly INamedTypeSymbol _entry;

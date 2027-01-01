@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -25,9 +26,13 @@ namespace Axiotypic.Collections.Generic;
 [JsonSerializable(typeof(Int128))]
 [JsonSerializable(typeof(UInt128))]
 [JsonSerializable(typeof(Half))]
+[JsonSerializable(typeof(BFloat16))]
 [JsonSerializable(typeof(float))]
 [JsonSerializable(typeof(double))]
 [JsonSerializable(typeof(decimal))]
+[JsonSerializable(typeof(Decimal32))]
+[JsonSerializable(typeof(Decimal64))]
+[JsonSerializable(typeof(Decimal128))]
 [JsonSerializable(typeof(Guid))]
 [JsonSerializable(typeof(DateTime))]
 [JsonSerializable(typeof(DateTimeOffset))]
@@ -90,9 +95,13 @@ internal sealed partial class CollectionJsonContext : JsonSerializerContext
             : typeof(T) == typeof(Int128?) ? CreateNullable<Int128>(options)
             : typeof(T) == typeof(UInt128?) ? CreateNullable<UInt128>(options)
             : typeof(T) == typeof(Half?) ? CreateNullable<Half>(options)
+            : typeof(T) == typeof(BFloat16?) ? CreateNullable<BFloat16>(options)
             : typeof(T) == typeof(float?) ? CreateNullable<float>(options)
             : typeof(T) == typeof(double?) ? CreateNullable<double>(options)
             : typeof(T) == typeof(decimal?) ? CreateNullable<decimal>(options)
+            : typeof(T) == typeof(Decimal32?) ? CreateNullable<Decimal32>(options)
+            : typeof(T) == typeof(Decimal64?) ? CreateNullable<Decimal64>(options)
+            : typeof(T) == typeof(Decimal128?) ? CreateNullable<Decimal128>(options)
             : typeof(T) == typeof(Guid?) ? CreateNullable<Guid>(options)
             : typeof(T) == typeof(DateTime?) ? CreateNullable<DateTime>(options)
             : typeof(T) == typeof(DateTimeOffset?) ? CreateNullable<DateTimeOffset>(options)

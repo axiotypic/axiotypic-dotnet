@@ -219,6 +219,9 @@ Uninterrupted calls kept the same ordered statistics and probability bounds for 
 - The search for [minimal adjustment sets][sets] checks the token while exploring branches, when checking existence
   at a limit of zero and when looking for one more set. Finding an extra set gives `IsComplete = false`. Cancellation
   throws even if some sets are ready. A check of an adjustment formula can finish before the search stops.
+- The enumeration of [simple paths][paths] in a causal graph is lazy. The call checks its other arguments, and the
+  enumeration checks the token. It does so at each request for a path, even at a limit of zero, and at each step of the
+  search between two paths. The caller keeps the paths it already has.
 - [Figure layout][prepare] checks before preparation and while placing and drawing marks. Preparation runs to
   completion. In a [trial with 100,000 points][plot-trial], one worker took about 1 ms to prepare the figure. A stop
   1 ms into layout took a median of 21.5 ms to take effect with a check only at the end and 1.1 ms with checks inside
@@ -478,6 +481,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [shuffle-study]: ../numerics/benchmarks/RefitCancellation/README.md#shuffling-within-small-blocks
 [least-squares]: ../numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
 [sets]: ../causal/src/Axiotypic.Causal/TotalEffectQuestion.Sets.cs
+[paths]: ../causal/src/Axiotypic.Causal/Dag.cs
 [prepare]: ../plot/src/Axiotypic.Plot/Figure.cs
 [render]: ../drawing/src/Axiotypic.Drawing.Raster/Rasterizer.cs
 [plot-trial]: ../plot/benchmarks/Cancellation.md#interrupted-work
