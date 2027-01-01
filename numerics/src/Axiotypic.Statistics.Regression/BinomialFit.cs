@@ -177,7 +177,9 @@ public sealed class BinomialFit : CountFit
             var (half, denominator, small) = GetTailRoot(logOdds[i]);
             var root = half / denominator;
             var slope = new ExactProductSum();
-            slope.AddProduct(population.Target.Multiplier(i) * root, root, small ? -Scaled.SplitExponent : 0);
+            slope.AddProduct(root, root, small ? -Scaled.SplitExponent : 0);
+            // A rounded product can differ when a cell is split, and a large predictor would magnify the difference.
+            slope.Multiply(population.Target.Multiplier(i));
             var row = population.Design.RowSpan(i);
             for (var j = 0; j < gradient.Length; j++)
             {

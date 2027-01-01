@@ -120,6 +120,32 @@ public sealed class PopulationEstimateTests
     }
 
     [Theory]
+    [InlineData(20)]
+    [InlineData(19, 1)]
+    [InlineData(13, 7)]
+    [InlineData(3, 17)]
+    [InlineData(6, 7, 7)]
+    public void SplittingACellDoesNotChangeTheStandardError(params int[] trials)
+    {
+        // Each row determines one coefficient. The slope of t is zero, so every cell has a rate of 0.8, and the derivatives
+        // for t cancel. That leaves 40 trials at a rate with a variance of 0.16 / 10.
+        DataFrame frame =
+        [
+            Series.Create(["a", "b"], name: "cell"),
+            Series.Create([1e200, 0d], name: "t"),
+            Series.Create([0d, 1d], name: "z"),
+            Series.Create([5, 8], name: "successes"),
+            Series.Create([10, 10], name: "trials"),
+        ];
+        var result = Estimate(Formula.Continuous<double>("t") + Formula.Continuous<double>("z"), frame, ["t", "z"],
+            [Cell(1e308, 20), .. trials.Select(count => Cell(-1e308, count))]);
+        Assert.Equal(32, result.Estimate, 1e-7);
+        Assert.Equal(40 * Math.Sqrt(0.016), result.StandardError, 1e-7);
+
+        static PopulationCell Cell(double t, int count) => new(Profile.Empty.With("t", t).With("z", 1d), count);
+    }
+
+    [Theory]
     [InlineData(PopulationGroup.NewGroup)]
     [InlineData(PopulationGroup.AverageOverGroups)]
     public void AFixedFitCannotSupplyFreshIntercepts(PopulationGroup group)
@@ -131,10 +157,6 @@ public sealed class PopulationEstimateTests
 
     private static PopulationEstimate Estimate(TermSet formula, double[] rows, int[] successes, double[] cells, int trials)
     {
-        var target = PopulationTarget.Create("visits", "Census 2025", "visit", PopulationPrediction.ExpectedSuccesses,
-            [.. cells.Select(t => new PopulationCell(Profile.Empty.With("t", t), trials))]).AllowExtrapolation();
-        var plan = AnalysisPlan.Create("visits", Formula.Binomial("successes", "trials").On(formula)).WithUnit("t", "1")
-            .WithSample(SampleRule.RequireComplete("cell")).WithPopulation(target);
         DataFrame frame =
         [
             Series.Create(["a", "b"], name: "cell"),
@@ -142,7 +164,23 @@ public sealed class PopulationEstimateTests
             Series.Create(successes, name: "successes"),
             Series.Create([10, 10], name: "trials"),
         ];
-        var data = StudyData.FromFrame("study", "v1", frame).WithUnit("t", "1");
+        return Estimate(formula, frame, ["t"],
+            [.. cells.Select(t => new PopulationCell(Profile.Empty.With("t", t), trials))]);
+    }
+
+    private static PopulationEstimate Estimate(TermSet formula, DataFrame frame, string[] predictors, PopulationCell[] cells)
+    {
+        var target = PopulationTarget.Create("visits", "Census 2025", "visit", PopulationPrediction.ExpectedSuccesses, cells)
+            .AllowExtrapolation();
+        var plan = AnalysisPlan.Create("visits", Formula.Binomial("successes", "trials").On(formula))
+            .WithSample(SampleRule.RequireComplete("cell")).WithPopulation(target);
+        var data = StudyData.FromFrame("study", "v1", frame);
+        foreach (var predictor in predictors)
+        {
+            plan = plan.WithUnit(predictor, "1");
+            data = data.WithUnit(predictor, "1");
+        }
+
         var population = plan.Bind(data, RunRequest.Original(1)).Population!;
         return GeneralizedLinearModel.FitBinomial(population.Specification, 50, 1e-10).GetFitOrThrow()
             .EstimatePopulation(population);
