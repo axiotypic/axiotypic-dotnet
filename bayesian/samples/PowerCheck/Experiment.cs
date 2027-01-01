@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.Statistics.Bayesian.Sampling;
+using static Axiotypic.Statistics.Bayesian.Samples.Planning.PowerPlan;
 
 namespace Axiotypic.Statistics.Bayesian.Samples.Planning;
 
@@ -15,95 +17,101 @@ internal static class Experiment
         return model;
     }
 
-    internal static PowerRecord Run(PowerPlan plan, int workers, Func<double, double, double, Model> analysis,
+    internal static void Run(Stream destination, PowerPlan plan, Func<double, double, double, Model> analysis,
         CancellationToken token)
     {
-        plan.Validate();
-        var design = plan.Design;
-        var interrupt = design.Scenario == "interrupt";
+        plan.CheckStreams();
+        var settings = plan.Settings();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var report = StudySimulation.Run([design.GroupSize], design.Studies, design.Seed,
-            generate: (_, random) => new SimulatedStudy<double>(design.Generate(random), design.TrueGain),
-            analyze: Analyze, maxDegreeOfParallelism: workers, cancellationToken: stop.Token)[0];
+        var primary = StudySimulation.Run([GroupSize], plan.Studies, Seed,
+            generate: (_, random) => new SimulatedStudy<double>(Generate(random), TrueGain),
+            analyze: Analyze, maxDegreeOfParallelism: plan.Workers, cancellationToken: stop.Token)[0];
 
-        var rows = new List<FitResult>();
-        foreach (var outcome in report.Outcomes)
+        List<StudySimulationReport<double>> reports = [primary];
+        if (plan.RetrySeed is { } seed)
         {
-            var job = plan.Jobs[outcome.Study.Index];
-            if (outcome.Study.AnalysisSeed != job.FitSeed)
-            {
-                throw new InvalidOperationException("The analysis seed differs from the plan.");
-            }
-
-            rows.Add(new(job, outcome.Status, outcome.TryGetResult(out var value) ? value.Probability : null, outcome.Status switch
-            {
-                StudyStatus.NotStarted => "Canceled before the study started",
-                StudyStatus.Canceled => "Canceled during the study",
-                StudyStatus.Failed => outcome.Failure!.Message,
-                _ => null
-            }));
+            // Use the second stream for the fit only. A real cancellation leaves the retry unstarted.
+            var failed = primary.Outcomes[RetryStudy].Status == StudyStatus.Failed;
+            var retry = StudySimulation.Run([GroupSize], 1, seed,
+                generate: (_, _) => new SimulatedStudy<double>(Replay(RetryStudy), TrueGain),
+                analyze: Fit, maxDegreeOfParallelism: 1, cancellationToken: failed ? token : new CancellationToken(canceled: true));
+            reports.Add(retry[0]);
         }
 
-        // Only the interruption demonstration requests a separate follow-up. Never resume a user-canceled run.
-        if (interrupt)
-        {
-            var retry = plan.Jobs[^1];
-            rows.Add(rows[retry.Study].Status == StudyStatus.Failed && !token.IsCancellationRequested
-                ? Retry(retry)
-                : new(retry, StudyStatus.NotStarted, null, "No failed fit to retry or user canceled"));
-        }
+        StudySimulation.Save(destination, reports, [new("probability", probability => probability)], settings);
 
-        var rate = report.GetRate(result => result.Probability > design.Threshold, design.Level);
-        var different = report.GetRate(result => (result.Probability > design.Threshold) != result.ExactClaim);
-        var summary = new PowerSummary(report.Scheduled, report.Completed, rate.Met, different.Met,
-            rate.Missing == 0 ? rate.Rate : null, rate.LowestRate, rate.HighestRate, rate.Lower, rate.Upper);
-        return new(workers, [.. rows], summary);
-
-        (double Probability, bool ExactClaim) Analyze(double difference, StudyReplicate study, CancellationToken cancellationToken)
+        double Analyze(double difference, StudyReplicate study, CancellationToken cancellationToken)
         {
-            var job = plan.Jobs[study.Index];
-            if (interrupt && study.Index == 1)
+            if (plan.Scenario == "interrupt")
             {
-                throw new InvalidOperationException("Injected fit failure");
+                if (study.Index == RetryStudy)
+                {
+                    throw new InvalidOperationException("Injected fit failure");
+                }
+
+                if (study.Index == 3)
+                {
+                    var model = analysis(difference, DifferenceSd, PriorSd);
+                    NutsSampler.Sample(new InterruptFit(model.Compile(), stop), Sampler(study.AnalysisSeed),
+                        cancellationToken: cancellationToken);
+                    throw new InvalidOperationException("The sampler missed the cancellation.");
+                }
             }
 
-            var model = analysis(difference, design.DifferenceSd, design.PriorSd);
-            if (interrupt && study.Index == 3)
-            {
-                NutsSampler.Sample(new InterruptFit(model.Compile(), stop), design.Sampler.Options(job),
-                    cancellationToken: cancellationToken);
-                throw new InvalidOperationException("The sampler missed the cancellation.");
-            }
-
-            return (Fit(model, job, cancellationToken), design.ExactClaim(difference));
+            return Fit(difference, study, cancellationToken);
         }
 
-        double Fit(Model model, Job job, CancellationToken cancellationToken)
+        double Fit(double difference, StudyReplicate study, CancellationToken cancellationToken)
         {
-            var fit = model.Sample(design.Sampler.Options(job), cancellationToken: cancellationToken);
+            var model = analysis(difference, DifferenceSd, PriorSd);
+            var fit = model.Sample(Sampler(study.AnalysisSeed), cancellationToken: cancellationToken);
             fit.CheckSampling().ThrowIfFailed();
             var probability = fit["gain"].Probability(value => value > 0);
             cancellationToken.ThrowIfCancellationRequested();
             return probability;
         }
+    }
 
-        FitResult Retry(Job job)
+    internal static PowerPlan Check(SavedStudies studies)
+    {
+        var plan = PowerPlan.Create(studies.Settings.GetValueOrDefault("scenario") ?? "");
+        if (int.TryParse(studies.Settings.GetValueOrDefault("workers"), CultureInfo.InvariantCulture, out var workers)
+            && workers > 0 && workers <= plan.Workers)
         {
-            try
+            plan = plan with { Workers = workers };
+        }
+
+        var expected = plan.Settings();
+        var primary = studies.Reports[0];
+        if (studies.Settings.Count != expected.Count || expected.Any(pair => studies.Settings.GetValueOrDefault(pair.Key) != pair.Value)
+            || studies.ValueNames is not ["probability"] || primary.Seed != Seed || primary.Size != GroupSize
+            || primary.Scheduled != plan.Studies || studies.Reports.Count != (plan.RetrySeed.HasValue ? 2 : 1))
+        {
+            throw new InvalidDataException("The settings or studies do not match the plan.");
+        }
+
+        if (plan.RetrySeed is { } seed)
+        {
+            var retry = studies.Reports[1];
+            if (retry.Seed != seed || retry.Size != GroupSize || retry.Scheduled != 1
+                || (retry.NotStarted == 0 && primary.Outcomes[RetryStudy].Status != StudyStatus.Failed))
             {
-                var difference = design.Replay(job.Study);
-                var probability = Fit(analysis(difference, design.DifferenceSd, design.PriorSd), job, token);
-                return new(job, StudyStatus.Completed, probability, null);
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-            {
-                return new(job, StudyStatus.Canceled, null, "Canceled during retry");
-            }
-            catch (Exception error) when (error is ArgumentException or InvalidOperationException or ArithmeticException or AggregateException)
-            {
-                return new(job, StudyStatus.Failed, null, error.Message);
+                throw new InvalidDataException("The retry does not match the plan.");
             }
         }
+
+        var outcomes = studies.Reports.SelectMany(report => report.Outcomes);
+        CheckStreams(outcomes.Select(row => row.Study.AnalysisSeed));
+        foreach (var row in outcomes)
+        {
+            if ((row.Truth.HasValue && row.Truth != TrueGain)
+                || (row.TryGetResult(out var result) && result["probability"] is not (>= 0 and <= 1)))
+            {
+                throw new InvalidDataException("Unexpected gain or probability.");
+            }
+        }
+
+        return plan;
     }
 
     // Stop during a chain, independently of the speed of the computer.

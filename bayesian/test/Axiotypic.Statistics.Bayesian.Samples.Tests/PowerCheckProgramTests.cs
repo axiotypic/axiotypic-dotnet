@@ -1,8 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Text.Json;
-using System.Text.Json.Nodes;
+using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics.Bayesian.Samples;
 
@@ -20,27 +20,25 @@ public sealed class PowerCheckProgramTests
         var folder = Directory.CreateTempSubdirectory();
         try
         {
-            var output = await RunAsync(writer, "interrupt", folder.FullName);
+            var path = Path.Combine(folder.FullName, "interrupt.studies");
+            var output = await RunAsync(writer, "interrupt", path);
+            Assert.Equal(output, await RunAsync(reader, "read", path));
             Assert.Contains("6 scheduled, 2 completed", output, StringComparison.Ordinal);
-            Assert.Contains("Failed (Injected fit failure)", output, StringComparison.Ordinal);
-            Assert.Contains("Canceled during the study", output, StringComparison.Ordinal);
+            Assert.Contains("Failed (InvalidOperationException)", output, StringComparison.Ordinal);
+            Assert.Contains("Canceled", output, StringComparison.Ordinal);
             Assert.Contains("NotStarted", output, StringComparison.Ordinal);
-            Assert.Contains("Study 1, attempt 1, seed 726001: Completed", output, StringComparison.Ordinal);
             Assert.Contains("Power unresolved", output, StringComparison.Ordinal);
-            Assert.Equal(output, await RunAsync(reader, "read", folder.FullName));
 
-            var token = TestContext.Current.CancellationToken;
-            var path = Path.Combine(folder.FullName, "plan.json");
-            var saved = JsonNode.Parse(await File.ReadAllTextAsync(path, token))!;
-            var jobs = saved["Jobs"]!.AsArray();
-            Assert.Equal(7, jobs.Count);
-            Assert.Equal(2000, saved["Design"]!["Sampler"]!["Draws"]!.GetValue<int>());
-            jobs[6]!["FitSeed"] = jobs[0]!["FitSeed"]!.GetValue<ulong>();
-            jobs[6]!["Chains"] = 2;
-            await File.WriteAllTextAsync(path, saved.ToJsonString(), token);
-            var rejected = await SampleProgram.RunSampleAsync(reader, SampleProgram.DefaultLimit, "read", folder.FullName);
-            Assert.Equal(2, rejected.ExitCode);
-            Assert.Contains("Overlapping NUTS chains", rejected.StandardError, StringComparison.Ordinal);
+            var studies = Load(path);
+            Assert.Equal(2, studies.Reports.Count);
+            Assert.Equal(726001UL, studies.Reports[1].Seed);
+            var retry = Assert.Single(studies.Reports[1].Outcomes);
+            Assert.Contains($"Study 1, attempt 1, seed {retry.Study.AnalysisSeed}: Completed", output, StringComparison.Ordinal);
+            Assert.Single(folder.GetFiles());
+
+            var overwrite = await SampleProgram.RunSampleAsync(writer, SampleProgram.DefaultLimit, "short", path);
+            Assert.Equal(2, overwrite.ExitCode);
+            Assert.Equal(output, await RunAsync(reader, "read", path));
         }
         finally
         {
@@ -48,8 +46,38 @@ public sealed class PowerCheckProgramTests
         }
     }
 
-    // The independent normal calculation is in docs/power-analysis-plan.md. Four standard errors exclude the
-    // 0.801 rate of a flat prior. The second check compares the decisions on the same data.
+    [Fact]
+    [Trait("Tier", "Functional")]
+    public async Task BothLanguagesFitTheSameStudiesIndependently()
+    {
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var csharp = await ShortAsync(CSharp);
+            var fsharp = await ShortAsync(FSharp);
+            Assert.Equal(6, csharp.Completed);
+            Assert.Equal(6, fsharp.Completed);
+            foreach (var (left, right) in csharp.Outcomes.Zip(fsharp.Outcomes))
+            {
+                Assert.Equal(left.Study, right.Study);
+                Assert.Equal(left.Result["probability"], right.Result["probability"]);
+                Assert.Equal(left.Result["probability"] > 0.975, right.Result["probability"] > 0.975);
+            }
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+
+        async Task<StudySimulationReport<SavedStudyResult>> ShortAsync(string program)
+        {
+            var path = Path.Combine(folder.FullName, program + ".studies");
+            _ = await RunAsync(program, "short", path);
+            return Assert.Single(Load(path).Reports);
+        }
+    }
+
+    // Four standard errors exclude the 0.801 rate of a flat prior. Also compare the decisions on the same data.
     [Fact(Explicit = true)]
     [Trait("Tier", "Acceptance")]
     public async Task PowerAtSeed726000MatchesTheNormalCalculation()
@@ -57,18 +85,34 @@ public sealed class PowerCheckProgramTests
         var folder = Directory.CreateTempSubdirectory();
         try
         {
-            var output = await RunAsync(CSharp, "run", folder.FullName);
-            Assert.Equal(output, await RunAsync(FSharp, "read", folder.FullName));
+            var path = Path.Combine(folder.FullName, "power.studies");
+            var output = await RunAsync(CSharp, "run", path);
+            Assert.Equal(output, await RunAsync(FSharp, "read", path));
             Assert.Contains("Power check passed.", output, StringComparison.Ordinal);
-            using var file = File.OpenRead(Path.Combine(folder.FullName, "results.json"));
-            using var record = await JsonDocument.ParseAsync(file, cancellationToken: TestContext.Current.CancellationToken);
-            var summary = record.RootElement.GetProperty("Summary");
+            var primary = Assert.Single(Load(path).Reports);
             const double Expected = 0.765944;
             const int Studies = 4000;
-            Assert.Equal(Studies, summary.GetProperty("Scheduled").GetInt32());
-            Assert.Equal(Studies, summary.GetProperty("Completed").GetInt32());
-            Assert.InRange(summary.GetProperty("Disagreements").GetInt32(), 0, 120);
-            Assert.Equal(Expected, summary.GetProperty("Rate").GetDouble(), 4 * Math.Sqrt(Expected * (1 - Expected) / Studies));
+            Assert.Equal(Studies, primary.Scheduled);
+            Assert.Equal(Studies, primary.Completed);
+            var rate = primary.GetRate(result => result["probability"] > 0.975);
+            Assert.Equal(Expected, rate.Rate, 4 * Math.Sqrt(Expected * (1 - Expected) / Studies));
+
+            // Derive the cutoff from the known variance and the prior precision of 4.
+            const double Variance = 2.0 / 63;
+            var cutoff = 1.95996398454 * Math.Sqrt(Variance * (1 + (4 * Variance)));
+            var disagreements = 0;
+            foreach (var outcome in primary.Outcomes)
+            {
+                var random = PhiloxStreams.Create(726000, RandomStreamOperation.NumericsStudySimulation, 63, outcome.Study.Index);
+                Assert.Equal(outcome.Study.AnalysisSeed, random.NextUInt64());
+                var difference = 0.5 + (Math.Sqrt(Variance) * NormalDistribution.Standard.Sample(random));
+                if ((difference > cutoff) != (outcome.Result["probability"] > 0.975))
+                {
+                    disagreements++;
+                }
+            }
+
+            Assert.InRange(disagreements, 0, 120);
         }
         finally
         {
@@ -76,9 +120,15 @@ public sealed class PowerCheckProgramTests
         }
     }
 
-    private static async Task<string> RunAsync(string program, string mode, string folder)
+    private static SavedStudies Load(string path)
     {
-        var result = await SampleProgram.RunSampleAsync(program, SampleProgram.DefaultLimit, mode, folder);
+        using var file = File.OpenRead(path);
+        return StudySimulation.Load(file);
+    }
+
+    private static async Task<string> RunAsync(string program, string mode, string path)
+    {
+        var result = await SampleProgram.RunSampleAsync(program, SampleProgram.DefaultLimit, mode, path);
         result.EnsureSuccess();
         return result.StandardOutput;
     }

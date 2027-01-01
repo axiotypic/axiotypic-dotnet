@@ -143,8 +143,8 @@ simulated studies. That is 2.2%, with a 95% interval from 1.2% to 3.9%. To repea
 ## How we checked it
 
 - **Against a formula.** If the noise is known, the share of claims has an exact formula. [Tests][known-answer] compare
-  the simulation and the fits with it. Run [PowerCheck](../PowerCheck/README.md) to save the design before fitting and
-  read the results in either language. With a gain of 5 points, known noise of 10 and 63 pupils per group, the exact
+  the simulation and the fits with it. Run [PowerCheck](../PowerCheck/README.md) to save the design and the studies
+  in one file and read it in either language. With a gain of 5 points, known noise of 10 and 63 pupils per group, the exact
   chance of a claim is 76.59%. The studies above estimate the noise, so they need a separate check.
 - **Against the exact posterior.** Another [test][program-test] works out the posterior of each simulated study without
   a sampler, and compares the shares that both programs print. The [notes on the reference values][reference] explain

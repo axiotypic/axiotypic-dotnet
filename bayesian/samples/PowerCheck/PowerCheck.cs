@@ -2,13 +2,13 @@
 #:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include PowerPlan.cs
 #:include Experiment.cs
-#:include PowerRecord.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Axiotypic.Content;
+using static Axiotypic.Statistics.Bayesian.Samples.Planning.PowerPlan;
 
 namespace Axiotypic.Statistics.Bayesian.Samples.Planning;
 
@@ -21,9 +21,9 @@ public static class PowerExample
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(analysis);
-        if (args is not ["run" or "short" or "interrupt" or "read", var folder])
+        if (args is not ["run" or "short" or "interrupt" or "read", var path])
         {
-            Console.Error.WriteLine("Usage: (run | short | interrupt | read) <private folder>");
+            Console.Error.WriteLine("Usage: (run | short | interrupt | read) <private file.studies>");
             return 2;
         }
 
@@ -34,18 +34,27 @@ public static class PowerExample
             if (args[0] != "read")
             {
                 var plan = PowerPlan.Create(args[0]);
-                StudyFiles.SavePlan(folder, plan);
-                var workers = args[0] == "interrupt" ? 1 : 4;
-                var results = Experiment.Run(plan, workers, analysis, stop.Token);
-                StudyFiles.SaveResults(folder, results);
+                if (Path.GetDirectoryName(path) is { Length: > 0 } folder)
+                {
+                    Directory.CreateDirectory(folder);
+                }
+
+                using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+                foreach (var (name, value) in plan.Settings())
+                {
+                    Console.Error.WriteLine($"{name} = {value}");
+                }
+
+                Experiment.Run(file, plan, analysis, stop.Token);
             }
 
-            var (saved, record) = StudyFiles.Read(folder);
-            return Report(saved, record);
+            using var saved = File.OpenRead(path);
+            var studies = StudySimulation.Load(saved);
+            return Report(Experiment.Check(studies), studies);
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or InvalidDataException or FormatException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine(error is InvalidDataException ? error.Message : "Cannot read or create the study files.");
+            Console.Error.WriteLine(error is InvalidDataException ? error.Message : "Cannot read or create the study file.");
             return 2;
         }
         finally
@@ -60,41 +69,54 @@ public static class PowerExample
         }
     }
 
-    private static int Report(PowerPlan plan, PowerRecord record)
+    private static int Report(PowerPlan plan, SavedStudies studies)
     {
         using var page = new ConsoleContentWriter(Console.Out);
-        var design = plan.Design;
-        var rate = record.Summary;
-        var sampler = design.Sampler;
-        page.WriteLine($"Seed {design.Seed}, {design.GroupSize} per group. Worker limit {record.Workers}.");
-        page.WriteLine($"{plan.Jobs[0].Chains} chains, {sampler.Warmup} warmup steps and {sampler.Draws} draws per chain.");
-        page.WriteLine($"{rate.Scheduled} scheduled, {rate.Completed} completed, {rate.Claims} claims.");
-        foreach (var row in record.Results.Where(r => r.Status != StudyStatus.Completed || r.Job.Attempt != 0))
+        var primary = studies.Reports[0];
+        var sampler = Sampler(primary.Outcomes[0].Study.AnalysisSeed);
+        var rate = primary.GetRate(result => result["probability"] > Threshold, Level);
+        var disagreements = primary.Outcomes.Count(row => row.TryGetResult(out var result)
+            && (result["probability"] > Threshold) != ExactClaim(row.Study.Index));
+
+        page.WriteLine($"Seed {primary.Seed}, {primary.Size} per group. Worker limit {plan.Workers}.");
+        page.WriteLine($"{sampler.Chains} chains, {sampler.Warmup} warmup steps and {sampler.Draws} draws per chain.");
+        page.WriteLine($"{primary.Scheduled} scheduled, {primary.Completed} completed, {rate.Met} claims.");
+        foreach (var row in primary.Outcomes.Where(row => row.Status != StudyStatus.Completed))
         {
-            var reason = row.Reason is null ? "" : $" ({JsonEncodedText.Encode(row.Reason)})";
-            page.WriteLine($"Study {row.Job.Study}, attempt {row.Job.Attempt}, seed {row.Job.FitSeed}: {row.Status}{reason}");
+            WriteAttempt(row, row.Study.Index, 0);
         }
 
-        if (rate.Rate is not { } power)
+        if (studies.Reports.Count == 2)
         {
-            page.WriteLine($"Power unresolved. Possible share of claims {100 * rate.Lowest:F2}% to {100 * rate.Highest:F2}%.");
+            WriteAttempt(studies.Reports[1].Outcomes[0], RetryStudy, 1);
+        }
+
+        if (rate.Missing > 0)
+        {
+            page.WriteLine($"Power unresolved. Possible share of claims {100 * rate.LowestRate:F2}% to {100 * rate.HighestRate:F2}%.");
         }
         else
         {
-            page.WriteLine($"Share of claims {100 * power:F3}%. Exact and fitted decisions differ in {rate.Disagreements} studies.");
+            page.WriteLine($"Share of claims {100 * rate.Rate:F3}%. Exact and fitted decisions differ in {disagreements} studies.");
         }
 
         page.WriteLine($"95% Wilson interval {100 * rate.Lower:F2}% to {100 * rate.Upper:F2}%.");
-        if (design.Scenario != "run")
+        if (plan.Scenario != "run")
         {
             page.WriteLine("Illustration only. Use run for the power check.");
             return 0;
         }
 
-        page.WriteLine($"Exact power {100 * design.ExactPower:F4}%. Allow {100 * design.Allowance:F2} percentage points.");
-        var passed = rate.Rate.HasValue && Math.Abs(rate.Rate.Value - design.ExactPower) <= design.Allowance
-            && rate.Disagreements <= design.Studies * design.MaxDisagreement;
+        page.WriteLine($"Exact power {100 * ExactPower:F4}%. Allow {100 * plan.Allowance:F2} percentage points.");
+        var passed = rate.Missing == 0 && Math.Abs(rate.Rate - ExactPower) <= plan.Allowance
+            && disagreements <= plan.Studies * MaxDisagreement;
         page.WriteLine(passed ? "Power check passed." : "Power check did not pass.");
         return passed ? 0 : 1;
+
+        void WriteAttempt(StudyOutcome<SavedStudyResult> row, int study, int attempt)
+        {
+            var reason = row.Failure is SavedStudyException failure ? $" ({JsonEncodedText.Encode(failure.TypeName)})" : "";
+            page.WriteLine($"Study {study}, attempt {attempt}, seed {row.Study.AnalysisSeed}: {row.Status}{reason}");
+        }
     }
 }

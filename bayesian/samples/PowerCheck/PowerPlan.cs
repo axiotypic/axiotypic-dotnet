@@ -3,121 +3,106 @@
 
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Distributions;
+using static System.FormattableString;
 
 namespace Axiotypic.Statistics.Bayesian.Samples.Planning;
 
-// One scenario, candidate and fold per file. Study numbers start at zero. Each retry names its original study.
-internal sealed record Job(int Study, int Attempt, ulong FitSeed, int Chains);
-
-internal sealed record Streams(string Scheme, RandomStreamOperation Data, RandomStreamOperation Fit, int FitRun);
-
-internal sealed record Sampler(int Warmup, int Draws, double TargetAcceptance, bool AdaptMass, double? InitialStepSize,
-    int MaxDepth, double MaxEnergyIncrease, int WorkersPerFit)
+// The plan is part of the source so that the choices and allowances are on record before the first fit.
+internal sealed record PowerPlan(string Scenario, int Studies, int Workers, ulong? RetrySeed = null)
 {
-    internal NutsOptions Options(Job job) => new(job.FitSeed)
-    {
-        Chains = job.Chains,
-        Warmup = Warmup,
-        Draws = Draws,
-        TargetAcceptance = TargetAcceptance,
-        AdaptMass = AdaptMass,
-        InitialStepSize = InitialStepSize,
-        MaxDepth = MaxDepth,
-        MaxEnergyIncrease = MaxEnergyIncrease,
-        MaxDegreeOfParallelism = WorkersPerFit
-    };
-}
-
-internal sealed record Design(string Scenario, int Studies, int GroupSize, ulong Seed, Streams Streams, string Generator, double TrueGain,
-    double ScoreSd, string Candidate, double PriorSd, int Fold, string Decision, double Threshold, string Interval,
-    double Level, double ExactPower, int StandardErrors, double MaxDisagreement, Sampler Sampler)
-{
-    internal double DifferenceSd => ScoreSd * Math.Sqrt(2.0 / GroupSize);
+    internal const int GroupSize = 63;
+    internal const ulong Seed = 726000;
+    internal const int RetryStudy = 1;
+    internal const double TrueGain = 0.5;
+    internal const double PriorSd = 0.5;
+    internal const double Threshold = 0.975;
+    internal const double Level = 0.95;
+    internal const double ExactPower = 0.765944;
+    internal const double MaxDisagreement = 0.03;
+    private const int StandardErrors = 4;
+    internal static double DifferenceSd => Math.Sqrt(2.0 / GroupSize);
     internal double Allowance => StandardErrors * Math.Sqrt(ExactPower * (1 - ExactPower) / Studies);
 
-    internal double Generate(IRandomSource random) => TrueGain + (DifferenceSd * NormalDistribution.Standard.Sample(random));
-
-    // The posterior mean is k times the observed difference, with variance k times its sampling variance.
-    internal bool ExactClaim(double difference)
+    internal static PowerPlan Create(string scenario) => scenario switch
     {
-        var k = PriorSd * PriorSd / ((PriorSd * PriorSd) + (DifferenceSd * DifferenceSd));
-        return difference > NormalDistribution.Standard.Quantile(Threshold) * DifferenceSd / Math.Sqrt(k);
+        "run" => new(scenario, 4000, 4),
+        "short" => new(scenario, 6, 4),
+        "interrupt" => new(scenario, 6, 1, RetrySeed: 726001),
+        _ => throw new InvalidDataException("Unknown study design.")
+    };
+
+    internal static NutsOptions Sampler(ulong seed) => new(seed)
+    {
+        Chains = 4,
+        Warmup = 500,
+        Draws = 2000,
+        TargetAcceptance = 0.9,
+        AdaptMass = true,
+        InitialStepSize = null,
+        MaxDepth = 10,
+        MaxEnergyIncrease = 1000,
+        MaxDegreeOfParallelism = 1
+    };
+
+    internal Dictionary<string, string> Settings()
+    {
+        var fit = Sampler(Seed);
+        return new()
+        {
+            ["scenario"] = Scenario,
+            ["schedule"] = Invariant($"{Studies} studies, {GroupSize} per group, seed {Seed}"),
+            ["workers"] = Invariant($"{Workers}"),
+            ["generator"] = Invariant($"Normal difference of two means, gain {TrueGain}, known score SD 1"),
+            ["analysis"] = Invariant($"Normal likelihood with known variance 2/{GroupSize}, normal prior with mean 0 and SD {PriorSd}"),
+            ["claim"] = Invariant($"CheckSampling passes and Pr(gain > 0) > {Threshold}"),
+            ["interval"] = Invariant($"Wilson, level {Level}, count missing first as misses then as claims"),
+            ["check"] = Invariant($"Power {ExactPower} within {StandardErrors} standard errors, disagreement at most {MaxDisagreement}"),
+            ["chains"] = Invariant($"BayesianFit run 0, {fit.Chains} chains, {fit.MaxDegreeOfParallelism} worker per fit"),
+            ["warmup"] = Invariant($"{fit.Warmup}"),
+            ["draws"] = Invariant($"{fit.Draws}"),
+            ["adaptation"] = Invariant($"Target {fit.TargetAcceptance}, adapt mass {fit.AdaptMass}, search for initial step size"),
+            ["limits"] = Invariant($"Depth {fit.MaxDepth}, energy increase {fit.MaxEnergyIncrease}"),
+            ["retry"] = RetrySeed is { } seed
+                ? Invariant($"Report 1 repeats study {RetryStudy} of report 0 on the same data with seed {seed}. Count only report 0.")
+                : "None"
+        };
     }
 
-    internal double Replay(int study)
+    internal static double Generate(IRandomSource random) => TrueGain + (DifferenceSd * NormalDistribution.Standard.Sample(random));
+
+    private static Philox Stream(ulong seed, int study) =>
+        PhiloxStreams.Create(seed, RandomStreamOperation.NumericsStudySimulation, GroupSize, study);
+
+    internal static double Replay(int study)
     {
-        var random = Stream(study);
-        _ = random.NextUInt64(); // Analysis seed of the original attempt.
+        var random = Stream(Seed, study);
+        _ = random.NextUInt64(); // StudySimulation takes the first number for the fit.
         return Generate(random);
     }
 
-    internal Philox Stream(int study) => PhiloxStreams.Create(Seed, Streams.Data, GroupSize, study);
-}
-
-internal sealed record PowerPlan(Design Design, Job[] Jobs)
-{
-    internal static PowerPlan Create(string scenario)
+    // The posterior mean is k times the observed difference, with variance k times its sampling variance.
+    internal static bool ExactClaim(int study)
     {
-        var count = scenario switch
-        {
-            "run" => 4000,
-            "short" or "interrupt" => 6,
-            _ => throw new InvalidDataException("Unknown study design.")
-        };
-        var design = new Design(scenario, count, GroupSize: 63, Seed: 726000,
-            Streams: new(PhiloxStreams.Scheme, RandomStreamOperation.NumericsStudySimulation, RandomStreamOperation.BayesianFit, 0),
-            Generator: "Normal difference of two independent means, known score SD", TrueGain: 0.5, ScoreSd: 1,
-            Candidate: "Normal likelihood, normal prior centered at zero", PriorSd: 0.5, Fold: 0,
-            Decision: "CheckSampling must pass and Pr(gain > 0) must exceed the threshold", Threshold: 0.975,
-            Interval: "Wilson, missing studies first all misses then all claims", Level: 0.95,
-            ExactPower: 0.765944, StandardErrors: 4, MaxDisagreement: 0.03,
-            Sampler: new(Warmup: 500, Draws: 2000, TargetAcceptance: 0.9, AdaptMass: true, InitialStepSize: null,
-                MaxDepth: 10, MaxEnergyIncrease: 1000, WorkersPerFit: 1));
-
-        // StudySimulation takes the first word of the study's stream as the analysis seed, then generates the data.
-        var jobs = new List<Job>();
-        for (var i = 0; i < count; i++)
-        {
-            jobs.Add(new(i, 0, design.Stream(i).NextUInt64(), 4));
-        }
-
-        if (scenario == "interrupt")
-        {
-            jobs.Add(new(1, 1, 726001, 4));
-        }
-
-        return new(design, [.. jobs]);
+        var k = PriorSd * PriorSd / ((PriorSd * PriorSd) + (DifferenceSd * DifferenceSd));
+        return Replay(study) > NormalDistribution.Standard.Quantile(Threshold) * DifferenceSd / Math.Sqrt(k);
     }
 
-    // Check the actual assignments before comparing them with the schedule that this version of the sample supports.
-    internal void Validate()
+    internal void CheckStreams()
     {
-        var expected = Create(Design.Scenario);
-        if (Design != expected.Design || Jobs.Length != expected.Jobs.Length)
-        {
-            throw new InvalidDataException("The design or number of jobs changed.");
-        }
+        var seeds = Enumerable.Range(0, Studies).Select(i => Stream(Seed, i).NextUInt64());
+        CheckStreams(RetrySeed is { } seed ? seeds.Append(Stream(seed, 0).NextUInt64()) : seeds);
+    }
 
-        var streams = new Dictionary<ulong, PhiloxStreamRange>();
-        foreach (var job in Jobs)
+    // Every fit uses run zero and starts at chain zero. Even two and four chains overlap if the fit seed repeats.
+    internal static void CheckStreams(IEnumerable<ulong> seeds)
+    {
+        var seen = new HashSet<ulong>();
+        foreach (var seed in seeds)
         {
-            if (job is null || job.Chains <= 0)
-            {
-                throw new InvalidDataException("Missing job or chains.");
-            }
-
-            var range = new PhiloxStreamRange(job.FitSeed, Design.Streams.Fit, job.Chains, Design.Streams.FitRun);
-            if (streams.TryGetValue(job.FitSeed, out var earlier) && earlier.Intersect(range) is not null)
+            if (!seen.Add(seed))
             {
                 throw new InvalidDataException("Overlapping NUTS chains.");
             }
-
-            streams.Add(job.FitSeed, range);
-        }
-
-        if (!Jobs.SequenceEqual(expected.Jobs))
-        {
-            throw new InvalidDataException("The study, attempt or stream assignment changed.");
         }
     }
 }

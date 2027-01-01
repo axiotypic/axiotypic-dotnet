@@ -7,12 +7,13 @@ any studies.
 
 ## Save the design and check the answer
 
-Run these commands from the repository root. Choose a new private folder for each run. The files contain the assumed
-truth, random seeds and any error messages. Neither program publishes them.
+Run these commands from the repository root. Choose a new private file for each run. It contains the assumed truth,
+random seeds and fitted probabilities. For failed studies, it keeps the exception type and omits the message, which
+could contain private data.
 
 ```shell
-dotnet run --file bayesian/samples/PowerCheck/PowerCheck.cs -c Release -- run artifacts/power
-dotnet fsi --exec bayesian/samples/PowerCheck/PowerCheck.fsx read artifacts/power
+dotnet run --file bayesian/samples/PowerCheck/PowerCheck.cs -c Release -- run artifacts/power.studies
+dotnet fsi --exec bayesian/samples/PowerCheck/PowerCheck.fsx read artifacts/power.studies
 ```
 
 Either language can write or read. Each defines the analysis. The [F# script](PowerCheck.fsx) builds the
@@ -55,43 +56,60 @@ error from simulating a finite number of studies. It says nothing about how well
 ## What happens if a fit fails?
 
 ```shell
-dotnet fsi --exec bayesian/samples/PowerCheck/PowerCheck.fsx interrupt artifacts/interrupted
-dotnet run --file bayesian/samples/PowerCheck/PowerCheck.cs -c Release -- read artifacts/interrupted
+dotnet fsi --exec bayesian/samples/PowerCheck/PowerCheck.fsx interrupt artifacts/interrupted.studies
+dotnet run --file bayesian/samples/PowerCheck/PowerCheck.cs -c Release -- read artifacts/interrupted.studies
 ```
 
 The [experiment](Experiment.cs) numbers studies from zero. This demonstration runs one study at a time. It forces
-study 1 to fail, cancels study 3 inside the sampler and leaves studies 4 and 5 unstarted. It then tries study 1 again
-on the same data with seed 726001. This extra attempt has its own row. A real cancellation with Ctrl+C stops the run
-without starting a retry.
+study 1 to fail, cancels study 3 inside the sampler and leaves studies 4 and 5 unstarted. A second report holds one
+retry. Its seed, 726001, supplies a fresh seed for the fit. The program regenerates the data from study 1 of the first
+report, as the `retry` setting records. Ctrl+C stops the run without starting a retry.
 
 Both completed studies claimed a gain. Among the six scheduled studies, the share could be as low as 2/6 or as high
 as 6/6. The power estimate stays unresolved even if the retry succeeds. The interval runs from the lower Wilson limit
 for two claims to the upper limit for six. Counting only completed fits could favor data that are easy to analyze.
 
-## What the files verify
+## Read the saved studies
 
-The program creates `plan.json` before fitting. It records the design, sampler settings and jobs in order. Each study
-uses the [StudySimulation][simulation] stream for its seed, group size and index. The first number supplies the fit
-seed. The rest generate the data. The sampler uses run zero and one stream per chain. Two and four chains with the
-same fit seed would share the first two streams. Both execution and reload reject that overlap, including on a retry.
+The program prints the plan before it fits any model. It saves those settings and the reports in one file with
+[`StudySimulation.Save`][simulation]. The [SavedPower sample](../../../numerics/samples/SavedPower/README.md) uses
+the same format for a t test. Either language can ask a new question about the saved probabilities. For example,
+how often would the probability have exceeded 0.99?
 
-The [reader](PowerRecord.cs) checks each job against the plan and recounts the claims and missing answers from
-`results.json`. It checks the saved bounds and interval, then regenerates the differences for the exact decisions. It
-does not rerun the sampler or prove who wrote the files. Use the same version of the sample to read them. To repeat
-the fits, run the experiment again in a fresh folder.
+```csharp
+using var file = File.OpenRead("artifacts/power.studies");
+var studies = StudySimulation.Load(file);
+var rate = studies.Reports[0].GetRate(result => result["probability"] > 0.99);
+```
+
+```fsharp
+let studies =
+    use file = File.OpenRead "artifacts/power.studies"
+    StudySimulation.Load file
+
+let rate = studies.Reports[0].GetRate(fun result -> result["probability"] > 0.99)
+```
+
+The power check keeps the original threshold of 0.975. It uses `GetRate` on the first report for the counts, bounds
+and Wilson interval. It regenerates the differences for the exact decisions. Reading a file does not repeat the fits
+or prove who wrote it.
+
+Each study has a random stream for its seed, group size and index. The first number supplies the fit seed. The rest
+generate the data. Every fit starts at chain zero of run zero. Two and four chains with the same fit seed would
+share the first two streams. The program rejects repeated fit seeds before fitting and on reload, including on a retry.
 
 ## Which parts apply to other studies?
 
 The [batch tests][batches] compare two models on the same batches and check the simpler one by summing over possible
 counts. The [tutoring tests][tutoring] compare each fit with the [Simulations sample](../Simulations/README.md) and
 check that a failed fit for one model leaves the other model's results intact. Both use `StudySimulation` to assign
-random numbers, limit workers and keep each study in the count. Neither needs this example's file format, decision rule
-or choice of retries. Those stay in the sample.
+random numbers, limit workers and keep each study in the count. Both can use the same file format. The decision rule
+and the choice to retry one fit on the same data belong to this example.
 
 Each new study here has new data. The [replication checks](../Replication/README.md) repeat fits on fixed data to
 measure how much the computation alone varies. That variation cannot tell a school how often it will find a real gain.
 
 [reference]: ../../test/Axiotypic.Statistics.Bayesian.Tests/StudyPlanningTests.cs
-[simulation]: ../../../numerics/src/Axiotypic.Statistics/README.md#simulated-studies
+[simulation]: ../../../numerics/src/Axiotypic.Statistics/README.md#save-the-studies
 [batches]: ../../test/Axiotypic.Statistics.Bayesian.Tests/BatchStudiesTests.cs
 [tutoring]: ../../test/Axiotypic.Statistics.Bayesian.Tests/Samples/TutoringStudiesTests.cs

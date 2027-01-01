@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Text.Json;
 using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Statistics.Bayesian.Samples.Planning;
@@ -14,93 +13,127 @@ public sealed class PowerCheckTests
     public void OneAndFourWorkersGiveTheSameDecisionsAndInterval()
     {
         var plan = PowerPlan.Create("short");
-        var serial = Experiment.Run(plan, 1, Experiment.Analysis, Token);
-        var parallel = Experiment.Run(plan, 4, Experiment.Analysis, Token);
-        Assert.Equal(6, serial.Summary.Completed);
-        Assert.Equal(serial.Results, parallel.Results);
-        Assert.Equal(serial.Summary, parallel.Summary);
-        serial.Validate(plan);
-        parallel.Validate(plan);
-        Assert.All(plan.Jobs, job => Assert.Equal(1, plan.Design.Sampler.Options(job).MaxDegreeOfParallelism));
+        var one = Run(plan with { Workers = 1 }, Experiment.Analysis);
+        var four = Run(plan, Experiment.Analysis);
+        Assert.Equal(1, Experiment.Check(one).Workers);
+        Assert.Equal(4, Experiment.Check(four).Workers);
+        var serial = Assert.Single(one.Reports);
+        var parallel = Assert.Single(four.Reports);
+        Assert.Equal(6, serial.Completed);
+        Assert.Equal(serial.Outcomes.Select(row => (row.Study, row.Result["probability"])),
+            parallel.Outcomes.Select(row => (row.Study, row.Result["probability"])));
+        Assert.Equal(serial.GetRate(result => result["probability"] > 0.975), parallel.GetRate(result => result["probability"] > 0.975));
+        Assert.Equal(1, PowerPlan.Sampler(726000).MaxDegreeOfParallelism);
     }
 
     [Fact]
     public void TheRetryUsesTheOriginalDataButCannotResolveTheRate()
     {
         var plan = PowerPlan.Create("interrupt");
-        var record = Experiment.Run(plan, 1, Experiment.Analysis, Token);
-        var rows = record.Results;
+        var saved = Run(plan, Experiment.Analysis);
+        Assert.Equal(plan, Experiment.Check(saved));
+        var primary = saved.Reports[0];
         Assert.Equal([StudyStatus.Completed, StudyStatus.Failed, StudyStatus.Completed, StudyStatus.Canceled,
-            StudyStatus.NotStarted, StudyStatus.NotStarted, StudyStatus.Completed], rows.Select(row => row.Status));
-        Assert.Equal("Injected fit failure", rows[1].Reason);
-        Assert.All(rows.Where(row => row.Status != StudyStatus.Completed), row => Assert.Null(row.Probability));
-        var retry = rows[^1];
-        Assert.Equal(1, retry.Job.Attempt);
-        Assert.Equal(rows[1].Job.Study, retry.Job.Study);
-        Assert.NotEqual(rows[1].Job.FitSeed, retry.Job.FitSeed);
+            StudyStatus.NotStarted, StudyStatus.NotStarted], primary.Outcomes.Select(row => row.Status));
+        var retry = Assert.Single(saved.Reports[1].Outcomes);
+        var original = primary.Outcomes[1];
+        Assert.NotEqual(original.Study.AnalysisSeed, retry.Study.AnalysisSeed);
 
         var random = PhiloxStreams.Create(726000, RandomStreamOperation.NumericsStudySimulation, 63, 1);
-        Assert.Equal(rows[1].Job.FitSeed, random.NextUInt64());
-        var data = plan.Design.Generate(random);
-        var model = Experiment.Analysis(data, Math.Sqrt(2.0 / 63), 0.5);
-        var fit = model.Sample(plan.Design.Sampler.Options(retry.Job), cancellationToken: Token);
-        Assert.Equal(fit["gain"].Probability(value => value > 0), retry.Probability);
+        Assert.Equal(original.Study.AnalysisSeed, random.NextUInt64());
+        var model = Experiment.Analysis(PowerPlan.Generate(random), Math.Sqrt(2.0 / 63), 0.5);
+        var fit = model.Sample(PowerPlan.Sampler(retry.Study.AnalysisSeed), cancellationToken: Token);
+        Assert.Equal(fit["gain"].Probability(value => value > 0), retry.Result["probability"]);
 
-        var summary = record.Summary;
-        Assert.Equal((6, 2), (summary.Scheduled, summary.Completed));
-        Assert.Null(summary.Rate);
-        var claims = rows.Take(6).Count(row => row.Probability > 0.975);
-        Assert.Equal(claims / 6.0, summary.Lowest);
-        Assert.Equal((claims + 4) / 6.0, summary.Highest);
-        Assert.Equal(ProportionInterval.Wilson(claims, 6).Lower, summary.Lower);
-        Assert.Equal(ProportionInterval.Wilson(claims + 4, 6).Upper, summary.Upper);
-        record.Validate(plan);
+        var rate = primary.GetRate(result => result["probability"] > 0.975);
+        Assert.Equal((6, 2, 4), (primary.Scheduled, rate.Met, rate.Missing));
+        Assert.True(double.IsNaN(rate.Rate));
+        Assert.Equal(2.0 / 6, rate.LowestRate);
+        Assert.Equal(1, rate.HighestRate);
+        Assert.Equal(ProportionInterval.Wilson(2, 6).Lower, rate.Lower);
+        Assert.Equal(ProportionInterval.Wilson(6, 6).Upper, rate.Upper);
     }
 
     [Fact]
-    public void TwoAndFourChainsCannotShareASeedEvenOnARetry()
+    public void AFailedRetrySurvivesAlongsideEveryOriginalAttempt()
+    {
+        var calls = 0;
+        var saved = Run(PowerPlan.Create("interrupt"), (difference, noise, prior) =>
+            ++calls == 4 ? throw new NotSupportedException("") : Experiment.Analysis(difference, noise, prior));
+        _ = Experiment.Check(saved);
+        var primary = saved.Reports[0];
+        Assert.Equal((6, 2, 1, 1, 2), (primary.Scheduled, primary.Completed, primary.Failed, primary.Canceled, primary.NotStarted));
+        var retry = Assert.Single(saved.Reports[1].Outcomes);
+        Assert.Equal(StudyStatus.Failed, retry.Status);
+        Assert.Equal(nameof(NotSupportedException), Assert.IsType<SavedStudyException>(retry.Failure).TypeName);
+    }
+
+    [Fact]
+    public void FailureMessagesCannotMakeAStudyUnreadable()
+    {
+        var message = new string('x', 2000);
+        var saved = Run(PowerPlan.Create("run"), (_, _, _) => throw new InvalidOperationException(message));
+        _ = Experiment.Check(saved);
+        var report = Assert.Single(saved.Reports);
+        Assert.Equal(4000, report.Failed);
+        var failure = Assert.IsType<SavedStudyException>(report.Outcomes[0].Failure);
+        Assert.Equal(nameof(InvalidOperationException), failure.TypeName);
+        Assert.DoesNotContain(message, failure.Message, StringComparison.Ordinal);
+        Assert.Equal(4000, report.GetRate(_ => true).Missing);
+    }
+
+    [Fact]
+    public void UserCancellationLeavesEveryAttemptUnstarted()
     {
         var plan = PowerPlan.Create("interrupt");
-        plan.Jobs[^1] = plan.Jobs[^1] with { FitSeed = plan.Jobs[0].FitSeed, Chains = 2 };
+        using var file = new MemoryStream();
+        Experiment.Run(file, plan, Experiment.Analysis, new CancellationToken(canceled: true));
+        file.Position = 0;
+        var saved = StudySimulation.Load(file);
+        Assert.Equal(plan, Experiment.Check(saved));
+        Assert.Equal([6, 1], saved.Reports.Select(report => report.NotStarted));
+    }
+
+    [Fact]
+    public void ReusingTheFirstFitSeedOnARetryStopsTheRunBeforeFitting()
+    {
+        var plan = PowerPlan.Create("interrupt") with { RetrySeed = PowerPlan.Seed };
         var calls = 0;
-        var error = Assert.Throws<InvalidDataException>(() => Experiment.Run(plan, 1, (_, _, _) =>
+        var error = Assert.Throws<InvalidDataException>(() => Run(plan, (_, _, _) =>
         {
             calls++;
             return new Model();
-        }, Token));
+        }));
         Assert.Equal(0, calls);
         Assert.Contains("Overlapping", error.Message, StringComparison.Ordinal);
-
-        // Write the damaged plan directly. Loading must reject it before it even opens the results.
-        var folder = Directory.CreateTempSubdirectory();
-        try
-        {
-            var json = JsonSerializer.SerializeToUtf8Bytes(plan, PowerCheckJson.Default.PowerPlan);
-            File.WriteAllBytes(Path.Combine(folder.FullName, "plan.json"), json);
-            var load = Assert.Throws<InvalidDataException>(() => StudyFiles.Read(folder.FullName));
-            Assert.Equal(error.Message, load.Message);
-        }
-        finally
-        {
-            folder.Delete(recursive: true);
-        }
     }
 
     [Fact]
-    public void AnIncompleteRecordCannotGainAnAnswerOrLoseAnAttempt()
+    public void RejectAChangedDecisionRuleMissingRetryOrInvalidProbability()
     {
-        var plan = PowerPlan.Create("interrupt");
-        var record = Experiment.Run(plan, 1, Experiment.Analysis, Token);
-        var rows = record.Results;
-        Reject(record with { Results = rows[..^1] });
-        Reject(record with { Results = [rows[1], rows[0], .. rows[2..]] });
-        Reject(record with { Results = [rows[0], rows[1] with { Reason = null }, .. rows[2..]] });
-        Reject(record with { Results = [rows[0], rows[1] with { Probability = 1 }, .. rows[2..]] });
-        Reject(record with { Summary = record.Summary with { Rate = 1 } });
-        Reject(record with { Summary = record.Summary with { Upper = 0 } });
-        var changed = plan with { Design = plan.Design with { Threshold = 0.95 } };
-        Assert.Throws<InvalidDataException>(changed.Validate);
+        var saved = Run(PowerPlan.Create("interrupt"), Experiment.Analysis);
+        var settings = new Dictionary<string, string>(saved.Settings) { ["claim"] = "Always claim" };
+        Reject(saved.Reports, settings, result => result["probability"]);
+        Reject([saved.Reports[0]], saved.Settings, result => result["probability"]);
+        Reject([saved.Reports[1], saved.Reports[0]], saved.Settings, result => result["probability"]);
+        Reject(saved.Reports, saved.Settings, _ => 1.1);
 
-        void Reject(PowerRecord damaged) => Assert.Throws<InvalidDataException>(() => damaged.Validate(plan));
+        static void Reject(IReadOnlyList<StudySimulationReport<SavedStudyResult>> reports,
+            IReadOnlyDictionary<string, string> settings, Func<SavedStudyResult, double> probability)
+        {
+            using var file = new MemoryStream();
+            StudySimulation.Save(file, reports, [new("probability", probability)], settings);
+            file.Position = 0;
+            var changed = StudySimulation.Load(file);
+            Assert.Throws<InvalidDataException>(() => Experiment.Check(changed));
+        }
+    }
+
+    private static SavedStudies Run(PowerPlan plan, Func<double, double, double, Model> analysis)
+    {
+        using var file = new MemoryStream();
+        Experiment.Run(file, plan, analysis, Token);
+        file.Position = 0;
+        return StudySimulation.Load(file);
     }
 }
