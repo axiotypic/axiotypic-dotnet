@@ -113,7 +113,12 @@ internal sealed class LabeledLine
     {
         if (hidden is not { } part)
         {
-            Add(0, Length, isNew: true);
+            // Do not use the length, which overflows on the largest pages.
+            path.MoveTo(_points[0]);
+            foreach (var point in Points[1..])
+            {
+                path.LineTo(point);
+            }
         }
         else if (!IsClosed)
         {

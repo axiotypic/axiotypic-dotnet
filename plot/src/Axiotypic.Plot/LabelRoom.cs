@@ -13,6 +13,12 @@ internal sealed class LabelRoom(RectD area)
     // Close enough together to find nearly any room, and far enough apart to be quick.
     private const double Step = 4;
 
+    // A page can have any size, so a line can be too long to search in such steps. This many on each side are enough.
+    private const int MostSteps = 10_000;
+
+    // A place can be up to one and a half times the length from the start of a closed line, and that must not overflow.
+    private const double MostLength = double.MaxValue / 2;
+
     // A reader has to see the line on both sides of its label.
     private const double MostHidden = 1.0 / 3;
 
@@ -54,22 +60,23 @@ internal sealed class LabelRoom(RectD area)
     public (RectD Box, HiddenPart Hidden)? TryTake(LabeledLine line, SizeD size, double margin, CancellationToken cancellationToken)
     {
         // The part inside the box goes through its middle, so it cannot be shorter than the box is wide or high.
-        if (Math.Min(size.Width, size.Height) + (2 * margin) > line.Length * MostHidden)
+        if (Math.Min(size.Width, size.Height) + (2 * margin) > line.Length * MostHidden || line.Length > MostLength)
         {
             return null;
         }
 
         var first = line.FindFirstPlace();
         var farthest = line.Length / 2;
-        for (var i = 0; i * Step <= farthest; i++)
+        var step = Math.Max(Step, farthest / MostSteps);
+        for (var i = 0; i * step <= farthest; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (Try(first + (i * Step)) is { } after)
+            if (Try(first + (i * step)) is { } after)
             {
                 return after;
             }
 
-            if (i > 0 && Try(first - (i * Step)) is { } before)
+            if (i > 0 && Try(first - (i * step)) is { } before)
             {
                 return before;
             }

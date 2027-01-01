@@ -379,6 +379,51 @@ public class ContourLabelTests
             (problem.Code, problem.Layer, problem.Channel, problem.Label));
     }
 
+    [Theory]
+    // A blank sign would make both labels "1".
+    [InlineData("", -1, 1)]
+    // With this sign both would be "11".
+    [InlineData("1", -1, 11)]
+    public void LabelsThatWouldReadAlikeInACultureStayInvariant(string sign, double low, double high)
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NegativeSign = sign;
+        var figure = Figure.Single(Panel.Create(Mark.Contours((_, y) => y, new(-2, 12), new(-2, 12), 2, 2, [low, high]))).Prepare();
+        var layout = figure.Layout(new(640, 960), new TextStyle(DejaVuSans.Regular, 12), culture, Token);
+        Assert.Equal(["-1", high.ToString(CultureInfo.InvariantCulture)], Levels(layout).Select(label => label.Text));
+    }
+
+    [Fact]
+    public void ALabelWithoutRoomCannotStopTheLayout()
+    {
+        // The lines are too close together for labels, and the font has no such sign.
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NegativeSign = "漢";
+        var figure = Figure.Single(Panel.Create(Mark.Contours((_, y) => -y, new(0, 1), new(0, 1), 2, 2, [-0.501, -0.5]))
+            .WithX(Axis.Linear().WithMargin(0)).WithY(Axis.Linear().WithMargin(0))).Prepare();
+        Assert.True(figure.TryLayout(_page, new TextStyle(DejaVuSans.Regular, 12), culture, Token, out var layout, out var problems));
+        Assert.Empty(Levels(layout));
+        Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, Assert.Single(problems).Code);
+    }
+
+    [Theory]
+    [InlineData(1e10, 1)]
+    [InlineData(1e300, 1)]
+    // The length of the ring is too large for a double.
+    [InlineData(1.5e308, 0)]
+    public void TheLargestPagesGiveAnAnswer(double side, int labels)
+    {
+        // The two lines across are in one place, so neither has room for a label anywhere.
+        var ring = Mark.Contours((x, y) => Math.Sqrt((x * x) + (y * y)), new(-2, 2), new(-2, 2), 41, 41, [1]);
+        var across = Mark.Contours((_, y) => y, new(-2, 2), new(-2, 2), 2, 2, [1.5]);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        limit.CancelAfter(TimeSpan.FromMinutes(1));
+        var layout = FigureLayout.Create(
+            Figure.Single(Panel.Create(ring, across, across)).Prepare(), new(side, side), new FixedTextMeasurer(), out var problems, limit.Token);
+        Assert.Equal(labels, Levels(layout!).Count());
+        Assert.Equal(labels == 1 ? 2 : 3, problems.Count(problem => problem.Code == PlotDiagnosticCode.NotEnoughSpace));
+    }
+
     [Fact]
     public void EachPanelOfAGridLabelsItsLines()
     {

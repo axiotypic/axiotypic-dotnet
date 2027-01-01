@@ -49,22 +49,16 @@ internal sealed partial class FigureLayout
 
             // Measure every level now, so that all labels get the same height.
             var names = new Dictionary<double, string>();
-            var written = ContourLevels.Write(source.Levels);
+            var written = Localize(ContourLevels.Write(source.Levels));
             foreach (var level in lines.Select(line => line.Level).Distinct())
             {
-                var name = text.Format(written[source.Levels.IndexOf(level)]);
-                valid &= text.Check(name, _panel.Key, TextSource.Channel, problems, layer.Key);
+                var name = written[source.Levels.IndexOf(level)];
                 _ = text.Measure(name);
                 names.Add(level, name);
             }
 
             widest = Math.Max(widest, layer.Style.LineWidth);
             layers.Add((layer, lines, names));
-        }
-
-        if (!valid)
-        {
-            return null;
         }
 
         // The caller placed these, so they come first.
@@ -96,6 +90,12 @@ internal sealed partial class FigureLayout
                 }
             }
 
+            // A label without room is not drawn, so it cannot stop the layout.
+            foreach (var name in labels.Select(label => label.Text).Distinct(StringComparer.Ordinal))
+            {
+                valid &= text.Check(name, _panel.Key, TextSource.Channel, problems, layer.Key);
+            }
+
             if (unlabeled.Count > 0)
             {
                 problems.Add(new(
@@ -109,7 +109,7 @@ internal sealed partial class FigureLayout
             drawn.Add(layer.Key, new(path.Build(), labels.DrainToImmutable()));
         }
 
-        return drawn;
+        return valid ? drawn : null;
     }
 
     /// <summary>Finds the parts of one contour that are inside the limits.</summary>

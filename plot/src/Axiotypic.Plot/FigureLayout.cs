@@ -320,20 +320,27 @@ internal sealed partial class FigureLayout
 
     private ImmutableArray<Tick> Localize(ImmutableArray<Tick> ticks)
     {
+        var labels = Localize([.. ticks.Select(tick => tick.Label)]);
+        return [.. ticks.Select((tick, i) => tick with { Label = labels[i] })];
+    }
+
+    /// <summary>Writes the numbers of one axis or contour layer in the culture. No two of them are the same.</summary>
+    private ImmutableArray<string> Localize(ImmutableArray<string> numbers)
+    {
         var format = _text.Culture.NumberFormat;
         if (format.NegativeSign == "-" && format.PositiveSign == "+" && format.NumberDecimalSeparator == ".")
         {
-            return ticks;
+            return numbers;
         }
 
-        // A custom sign can disappear or make two different values read alike. Keep the whole axis consistent.
+        // A custom sign can disappear or make two different values read alike. Keep the whole axis or layer consistent.
         if (string.IsNullOrWhiteSpace(format.NegativeSign))
         {
-            return ticks;
+            return numbers;
         }
 
-        var localized = ImmutableArray.CreateRange(ticks, tick => tick with { Label = _text.Format(tick.Label) });
-        return localized.Select(tick => tick.Label).Distinct(StringComparer.Ordinal).Count() == ticks.Length ? localized : ticks;
+        var localized = ImmutableArray.CreateRange(numbers, _text.Format);
+        return localized.Distinct(StringComparer.Ordinal).Count() == numbers.Length ? localized : numbers;
     }
 
     private IEnumerable<ImmutableArray<Tick>> Sparse(PreparedDomain domain, PreparedScale scale)

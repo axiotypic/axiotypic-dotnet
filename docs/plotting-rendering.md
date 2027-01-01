@@ -210,7 +210,8 @@ contributes to statistics. Omitting a row upstream loses the gap unless a source
   rounding error alone.
 * **Contour labels.** Cut each line at the limits first, and label each part that is left. Join the two ends of a closed
   line before that, because its first point means nothing to a reader. Center a level box on the line. Try the middle of
-  an open line or the highest point of a closed one, then every four units on both sides. Take the first place where the
+  an open line or the highest point of a closed one, then every four units on both sides. On a line of more than 80,000
+  units, take 10,000 wider steps on each side instead, so that a search ends on any page. Take the first place where the
   box is inside the plot area, and where the box and a small margin meet no other contour, no other label and no second
   part of the same line. Hide at most a third of the line, and leave at least half the length of the gap on each side of
   an open one. Place the text of the caller first. Cut the line where it enters and leaves the margin, rather than paint
