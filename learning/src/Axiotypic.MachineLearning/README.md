@@ -210,6 +210,9 @@ information, the lasso often keeps only one, and a small change in the data can 
 not zero does not show that a feature matters either. In that simulation the lasso kept a median of 36 features. A ratio
 below 1 tends to give similar slopes to features that vary together.
 
+For a yes-or-no outcome, you can
+[fit logistic regression to the columns that the lasso kept](#fit-only-the-columns-that-the-lasso-chose).
+
 **When the fit stops.** The fit is iterative. `ErrorBound` limits how far the training predictions are from those of the
 exact fit, as a root mean square and relative to the standard deviation of the targets. The fit stops once this bound is
 at most `tolerance`, which is 10⁻⁶ by default. If it needs more than `maxIterations`, it throws
@@ -895,6 +898,162 @@ standardize the features.
 
 For standard errors and tests of a fit without a penalty, use
 [Regression](https://axiotypic.github.io/axiotypic-dotnet/guides/regression/fit-logistic-regression.html).
+
+### Fit only the columns that the lasso chose
+
+With many columns, a model can be better without those that do not matter. The [lasso](#set-some-slopes-to-zero) can
+choose the columns, and logistic regression can then fit only those. The choice uses the outcomes, so it is part of the
+fit. Put both steps in one classifier of your own.
+
+```csharp
+using Axiotypic.MachineLearning;
+using System.Numerics.Tensors;
+
+// Hours of practice, hours of sleep and height in centimeters for ten students, and whether each one passed.
+var students = Tensor.Create<double>(
+    [1, 7, 171, 2, 8, 160, 3, 6, 182, 4, 9, 168, 5, 7, 175, 6, 6, 163, 7, 8, 170, 8, 7, 181, 9, 9, 165, 10, 8, 174],
+    [10, 3]);
+double[] passedTest = [0, 0, 0, 0, 1, 0, 1, 1, 1, 1];
+
+var choosing = Pipeline.Start(Transforms.Standardize())
+                       .Then(new ChooseThenFit(choosePenalty: 2, fitPenalty: 1));
+var chosen = choosing.Fit(students, passedTest);
+Console.WriteLine(string.Join(", ", chosen.Model.Kept)); // 0, the hours of practice
+
+var others = Tensor.Create<double>([3, 8, 170, 8, 6, 165], [2, 3]);
+double[] chancesOfOthers = chosen.PredictProbabilities(others); // 0.240 and 0.760
+
+sealed class ChooseThenFit(double choosePenalty, double fitPenalty) : BinaryClassifier<ChosenColumns>
+{
+    protected override ChosenColumns FitCore(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,
+        FitOptions options, CancellationToken cancellationToken)
+    {
+        // The targets are 1 and 0 here, so the lasso can fit them as numbers.
+        var slopes = Regressors.Lasso(choosePenalty).FitSpan(features, targets, options, cancellationToken).Slopes;
+        var kept = new List<int>();
+        for (var column = 0; column < slopes.Length; column++)
+        {
+            if (slopes[column] != 0)
+            {
+                kept.Add(column);
+            }
+        }
+
+        int[] columns = [.. kept];
+        IBinaryClassificationModel model = columns.Length == 0
+            ? Classifiers.PositiveShare().FitSpan(features, targets, options, cancellationToken)
+            : Classifiers.Logistic(fitPenalty)
+                .FitSpan(ChosenColumns.Select(features, columns), targets, options, cancellationToken);
+        return new(slopes.Length, columns, model, LabelRule);
+    }
+}
+
+sealed class ChosenColumns(int featureCount, int[] kept, IBinaryClassificationModel model, LabelRule rule)
+    : BinaryClassificationModel(featureCount, rule)
+{
+    public IReadOnlyList<int> Kept => kept;
+
+    public static Tensor<double> Select(in ReadOnlyTensorSpan<double> features, int[] columns)
+    {
+        var rows = (int)features.Lengths[0];
+        var values = new double[rows * columns.Length];
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = features[i / columns.Length, columns[i % columns.Length]];
+        }
+
+        return Tensor.Create(values, [rows, columns.Length]);
+    }
+
+    // With no column left, the model ignores the features.
+    protected override void PredictLogOddsCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
+        => model.PredictLogOddsInto(kept.Length == 0 ? features : Select(features, kept), destination);
+}
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open System.Threading
+open Axiotypic.MachineLearning
+
+let select (features: inref<ReadOnlyTensorSpan<float>>, columns: int[]) =
+    let rows, width = int features.Lengths[0], int features.Lengths[1]
+    let cells = Array.zeroCreate (rows * width)
+    features.FlattenTo(Span cells)
+    let values = [| for row in 0 .. rows - 1 do for column in columns -> cells[row * width + column] |]
+    Tensor.Create(values, ReadOnlySpan [| nativeint rows; nativeint columns.Length |])
+
+type ChosenColumns(featureCount: int, kept: int[], model: IBinaryClassificationModel, rule: LabelRule) =
+    inherit BinaryClassificationModel(featureCount, rule)
+    member _.Kept = kept
+
+    override _.PredictLogOddsCore(features: inref<ReadOnlyTensorSpan<float>>, destination: Span<float>) =
+        // With no column left, the model ignores the features.
+        if kept.Length = 0 then
+            model.PredictLogOddsInto(&features, destination)
+        else
+            let chosen = select(&features, kept).AsReadOnlyTensorSpan()
+            model.PredictLogOddsInto(&chosen, destination)
+
+type ChooseThenFit(choosePenalty: float, fitPenalty: float) =
+    inherit BinaryClassifier<ChosenColumns>()
+
+    override this.FitCore
+        (
+            features: inref<ReadOnlyTensorSpan<float>>,
+            targets: ReadOnlySpan<float>,
+            options: FitOptions,
+            token: CancellationToken
+        ) =
+        // The targets are 1 and 0 here, so the lasso can fit them as numbers.
+        let slopes = Regressors.Lasso(choosePenalty).FitSpan(&features, targets, options, token).Slopes.ToArray()
+        let kept = [| for column in 0 .. slopes.Length - 1 do if slopes[column] <> 0. then column |]
+
+        let model: IBinaryClassificationModel =
+            if kept.Length = 0 then
+                Classifiers.PositiveShare().FitSpan(&features, targets, options, token)
+            else
+                let chosen = select(&features, kept).AsReadOnlyTensorSpan()
+                Classifiers.Logistic(fitPenalty).FitSpan(&chosen, targets, options, token)
+
+        ChosenColumns(slopes.Length, kept, model, this.LabelRule)
+
+let matrix columns (values: float[]) =
+    Tensor.Create(values, ReadOnlySpan [| nativeint (values.Length / columns); nativeint columns |])
+
+// Hours of practice, hours of sleep and height in centimeters for ten students, and whether each one passed.
+let students =
+    matrix 3 [|
+        1.; 7.; 171.; 2.; 8.; 160.; 3.; 6.; 182.; 4.; 9.; 168.; 5.; 7.; 175.
+        6.; 6.; 163.; 7.; 8.; 170.; 8.; 7.; 181.; 9.; 9.; 165.; 10.; 8.; 174.
+    |]
+
+let passedTest = [| 0.; 0.; 0.; 0.; 1.; 0.; 1.; 1.; 1.; 1. |]
+
+let choosing = Pipeline.Start(Transforms.Standardize()).Then(ChooseThenFit(choosePenalty = 2., fitPenalty = 1.))
+let chosen = choosing.Fit(students, passedTest)
+let keptColumns = chosen.Model.Kept // [| 0 |], the hours of practice
+let chancesOfOthers = chosen.PredictProbabilities(matrix 3 [| 3.; 8.; 170.; 8.; 6.; 165. |]) // 0.240 and 0.760
+```
+
+`Standardize` comes first, so that the units of a column do not decide whether the lasso keeps it. To choose the two
+penalties, [compare several plans](#compare-plans-and-keep-the-best). If the lasso keeps no column, the model predicts the
+share of positive rows.
+
+**Do not choose the columns before you split the rows.** The choice would then use the outcomes of the rows that test the
+model. In a test with 100 rows, 1,000 columns of random numbers and labels that had nothing to do with them, five folds
+should give an area under the ROC curve near 0.5, which is guessing. With the columns chosen from all rows first, the
+mean area over ten data sets was 0.97. With the classifier above, which chooses again in each fold, it was 0.53. The same
+holds for any step that looks at the outcomes, such as keeping the columns with the highest correlation.
+
+**When this helps.** In simulations with 300 rows and 200 columns, 10 of which mattered, it lowered the log loss by about
+0.07 compared with logistic regression on every column. With columns that vary together in groups, the gain was 0.007. It
+did not help when every column mattered a little. Folds chose the penalties, and could choose an elastic net instead of
+the lasso. A chosen column is not evidence of a cause, and another sample can
+[lead to other columns](#set-some-slopes-to-zero).
+
+For a numeric outcome, derive from `Regressor<TModel>` and `RegressionModel` in the same way.
 
 ### Classify features that are mostly zero
 
