@@ -5,7 +5,7 @@ using System.Globalization;
 using Axiotypic.Content;
 using Axiotypic.Drawing;
 using Axiotypic.Plot;
-using Axiotypic.Typography;
+using TextLayout = Axiotypic.Typography.TextLayout;
 
 namespace Axiotypic.MachineLearning.Explainability.Plot;
 
@@ -81,19 +81,40 @@ public abstract class ShapChart : IContentSource
         double Measure(string label) => TextLayout.SingleLine(label, style).Advance;
     }
 
-    /// <summary>Prepares the chart for a report, including the tables behind its layers.</summary>
-    /// <param name="options">Culture and display limits for the tables. The row limit applies to each table.</param>
-    /// <returns>One image block with the title, description, data tables and a source for the SVG.</returns>
+    /// <summary>Describes the chart for a report, honoring any formatter for <see cref="Figure"/>.</summary>
+    /// <param name="options">The formatters, the culture and the display limits for the tables. The row limit applies to each table.</param>
+    /// <returns>
+    /// The content from the formatter. Without one, an image block with the title, the description, the tables behind the
+    /// layers and a source for the SVG.
+    /// </returns>
     /// <remarks>
-    /// The chart waits until a writer requests the image to call <see cref="Layout"/>. For example,
+    /// <para>
+    /// Without a formatter, the chart waits until a writer requests the image to call <see cref="Layout"/>. For example,
     /// <c>HtmlContentWriter.Render(chart)</c> includes the image. Plain text uses the title and description.
+    /// A waterfall has tables of its bars. The points of a distribution have no table.
     /// <see cref="ContentOptions.MaxRows"/> limits each table separately and leaves every mark in
     /// the chart. To show fewer steps, set <c>maxInputs</c> when calling <see cref="ShapPlot.Waterfall"/>.
+    /// </para>
+    /// <para>
+    /// A writer asks a formatter for <see cref="ShapChart"/> first, then one for <see cref="Figure"/>, whatever the order you add
+    /// them in. A formatter for <see cref="Figure"/> can return any blocks. If it calls
+    /// <see cref="ContentOptions.GetContent"/> with the same figure, it gets the image at the size of <see cref="Layout"/>.
+    /// The members of the figure itself, such as <see cref="Axiotypic.Plot.Figure.ToContent"/>, keep its default page size, which
+    /// can be too small for the labels. To draw a chart another way, add a formatter for <see cref="ShapChart"/> and call
+    /// <see cref="Layout"/>.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     /// <exception cref="PlotException">The figure cannot be prepared.</exception>
     public RichContent ToContent(ContentOptions options)
     {
+        ArgumentNullException.ThrowIfNull(options);
+        return options.GetContent(Figure, Describe);
+    }
+
+    private RichContent Describe(ContentOptions options)
+    {
+        // The figure describes itself as one image. Only its default page size is wrong for the chart.
         var image = (ImageBlock)Figure.ToContent(options).Blocks.Single();
         return RichContent.Create(new ImageBlock(image.Description, ImageSource.Svg(stream => Layout().WriteSvg(stream)))
         {

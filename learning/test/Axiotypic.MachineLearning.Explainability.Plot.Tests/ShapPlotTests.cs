@@ -8,9 +8,11 @@ using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Plot;
 using Axiotypic.Plot.Tests;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
+using Axiotypic.Typography;
 
 namespace Axiotypic.MachineLearning.Explainability.Plot;
 
@@ -45,6 +47,88 @@ public sealed class ShapPlotTests
             chart.Layout().WriteSvg(expected);
             image.Source.WriteTo(actual);
             Assert.Equal(expected.ToArray(), actual.ToArray());
+        }
+    }
+
+    [Fact]
+    public void AFormatterForFigureReplacesTheContentOfBothCharts()
+    {
+        var text = RichContent.Create(new ParagraphBlock("Alternative"));
+        var blocks = RichContent.Create(new ParagraphBlock("First"), new ParagraphBlock("Second"));
+        foreach (var chart in LongCharts())
+        {
+            foreach (var custom in new[] { text, blocks, RichContent.Empty })
+            {
+                var options = new ContentOptions
+                {
+                    Formatters = ContentFormatters.Empty.With<Figure>((figure, _) => ReferenceEquals(figure, chart.Figure)
+                        ? custom : throw new InvalidOperationException()),
+                };
+                Assert.Same(custom, chart.ToContent(options));
+                Assert.Same(custom, options.GetContent(chart));
+            }
+        }
+    }
+
+    [Fact]
+    public void AFormatterThatAddsACaptionKeepsTheSizeThatFitsTheLabels()
+    {
+        var options = new ContentOptions
+        {
+            Formatters = ContentFormatters.Empty.With<Figure>((figure, inner) =>
+                RichContent.Create([new ParagraphBlock("Caption"), .. inner.GetContent(figure).Blocks])),
+        };
+        foreach (var chart in LongCharts())
+        {
+            // The default page of a figure is too small for these labels.
+            Assert.Throws<PlotException>(() => Svg(Image(chart.Figure.ToContent(ContentOptions.Default).Blocks)));
+
+            var blocks = chart.ToContent(options).Blocks;
+            Assert.Equal(2, blocks.Length);
+            Assert.Equal("Caption\n", blocks[0].ToString());
+            Assert.Equal(Svg(chart), Svg(Image(blocks[1..])));
+        }
+    }
+
+    [Fact]
+    public void AFormatterForTheChartComesBeforeOneForFigure()
+    {
+        var formatters = ContentFormatters.Empty
+            .With<ShapChart>((chart, _) => chart.ToContent(ContentOptions.Default))
+            .With<Figure>((_, _) => throw new InvalidOperationException());
+        foreach (var chart in LongCharts())
+        {
+            var image = Image(new ContentOptions { Formatters = formatters }.GetContent(chart).Blocks);
+            Assert.Equal(Svg(chart), Svg(image));
+        }
+    }
+
+    [Fact]
+    public void TheRowLimitShortensTheTablesOfAWaterfallAndKeepsEveryMark()
+    {
+        var chart = ShapPlot.FromDense(Sum(5, 4, 3, 2, 1), ["a", "b", "c", "d", "e"], "Controls").Waterfall(0);
+        var all = Image(chart.ToContent(new() { MaxRows = null }).Blocks);
+        var limited = Image(chart.ToContent(new() { MaxRows = 2 }).Blocks);
+        Assert.Equal(chart.ToString(), $"{limited.Title}\n{limited.Description}\n");
+
+        // Every change is positive, so one table has all five bars.
+        Assert.Equal(5, Assert.IsType<TableBlock>(Assert.Single(all.Data.Blocks)).Rows.Length);
+        var table = Assert.IsType<TableBlock>(Assert.Single(limited.Data.Blocks));
+        Assert.Equal(2, table.Rows.Length);
+        Assert.Equal(3, table.Omitted!.Count);
+        Assert.Equal(Svg(chart), Svg(limited));
+    }
+
+    [Fact]
+    public void PlainTextDoesNotLayOutTheChart()
+    {
+        // The library cannot lay out hieroglyphs, so any attempt to draw these charts fails.
+        var plots = ShapPlot.FromDense(Sum(2, 1), ["\U00013000", "b"], "Controls");
+        foreach (var chart in new ShapChart[] { plots.Waterfall(0), plots.Distribution() })
+        {
+            Assert.Throws<TypographyException>(chart.Layout);
+            Assert.Contains("\U00013000", TextContentWriter.Render(chart), StringComparison.Ordinal);
+            Assert.Throws<TypographyException>(() => HtmlContentWriter.Render(chart));
         }
     }
 
@@ -329,6 +413,21 @@ public sealed class ShapPlotTests
             // SVG rounds positions to a thousandth of a logical unit.
             Assert.Equal(scale.ToPosition(expected[i]), (double)points[i].Attribute("x")!, 0.001);
         }
+    }
+
+    private static ShapChart[] LongCharts()
+    {
+        var plots = ShapPlot.FromDense(Sum(2, 1), [new string('W', 80), "b"], "Controls");
+        return [plots.Waterfall(0), plots.Distribution()];
+    }
+
+    private static ImageBlock Image(IEnumerable<Block> blocks) => Assert.IsType<ImageBlock>(Assert.Single(blocks));
+
+    private static string Svg(ImageBlock image)
+    {
+        using var stream = new MemoryStream();
+        image.Source.WriteTo(stream);
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     private static string Svg(ShapChart chart)

@@ -14,6 +14,8 @@
     <InternalsVisibleTo Include="Axiotypic.CommandLine" />
     <InternalsVisibleTo Include="Axiotypic.CommandLine.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Content.Tests" />
+    <!-- A SHAP chart gives its figure a page that fits the labels, unless a formatter describes the figure. -->
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Explainability.Plot" />
   </ItemGroup>
 
 </Project>

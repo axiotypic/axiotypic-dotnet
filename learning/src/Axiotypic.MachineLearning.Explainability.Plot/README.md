@@ -79,6 +79,7 @@ probability standard errors by 100 to compare them with the plotted changes.
 [waterfall]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/ShapPlots/images/waterfall.png?raw=true
 [distribution]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/ShapPlots/images/distribution.png?raw=true
 [explain]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Explainability/README.md#calculate-a-contribution-by-hand
+[formatters]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#describe-a-type-that-you-do-not-own
 [worked]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/shap-plan.md#a-prediction-we-can-check-by-hand
 
 ## Draw both figures in C# and F#
@@ -198,8 +199,53 @@ let html = Axiotypic.Content.HtmlContentWriter.Render(distribution)
 
 Plain text gives the title and description without drawing the figure. The HTML writer embeds the SVG produced
 by `Layout()`. The chart measures its labels in the default Plot fonts and sizes the page for them. The SVG
-contains the glyph outlines. Use the chart's `Figure` for a custom page size or text style. Setting
-`ContentOptions.MaxRows` limits each table in a report. The chart still includes every point.
+contains the glyph outlines. Use the chart's `Figure` for a custom page size or text style. In a report, a
+waterfall also has a table of its increases and a table of its decreases, if it has any. `ContentOptions.MaxRows`
+limits each table, and the chart still includes every step. A distribution has no tables.
+
+#### Change how a report shows these charts
+
+A [formatter][formatters] for `Figure` also applies to these charts. It can return any content, such as text or
+several blocks. This one puts a note above each figure:
+
+```csharp
+using Axiotypic.Content;
+using Axiotypic.Plot;
+
+var notes = ContentFormatters.Empty.With<Figure>((figure, inner) => RichContent.Create(
+    [new ParagraphBlock("Made from the training rows."), .. inner.GetContent(figure).Blocks]));
+var page = HtmlContentWriter.Render(distribution, new ContentOptions { Formatters = notes });
+```
+
+```fsharp
+open Axiotypic.Content
+open Axiotypic.Plot
+
+let notes =
+    ContentFormatters.Empty.With<Figure>(fun figure inner ->
+        let note = ParagraphBlock "Made from the training rows."
+        RichContent.Create [| note :> Block; yield! inner.GetContent(figure).Blocks |])
+
+let page = HtmlContentWriter.Render(distribution, ContentOptions(Formatters = notes))
+```
+
+`inner.GetContent(figure)` gives the usual image, on a page that fits the chart's labels. Use it in place of
+`figure.ToContent(inner)` or `figure.Layout()`. Those draw the default page of 640 by 480, which can be too small for long
+names.
+
+To treat these charts differently from other figures, add a formatter for `ShapChart`. It comes before one for `Figure`,
+whatever the order you add them in. This one keeps the original content of the chart:
+
+```csharp
+var original = notes.With<ShapChart>((chart, _) => chart.ToContent(ContentOptions.Default));
+```
+
+```fsharp
+let original = notes.With<ShapChart>(fun chart _ -> chart.ToContent ContentOptions.Default)
+```
+
+`ContentOptions.Default` has no formatters, the invariant culture and a limit of 20 rows. For another culture or limit,
+pass your own options, without a formatter for `Figure`.
 
 ### Choose the comparison and units
 

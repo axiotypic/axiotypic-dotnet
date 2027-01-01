@@ -8,6 +8,7 @@ open System.Text
 open Axiotypic.Content
 open Axiotypic.MachineLearning.Explainability.Plot
 open Axiotypic.MachineLearning.Modeling
+open Axiotypic.Plot
 open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
@@ -56,3 +57,16 @@ let PlotsHaveTheSameLabelsAndValuesAsInCSharp () =
     Assert.Contains("age   +18.28", steps)
     Assert.Contains("group   +5.05", steps)
     Assert.Contains("percentage points", svg distribution)
+
+    let notes =
+        ContentFormatters.Empty.With<Figure>(fun figure inner ->
+            let note = ParagraphBlock "Made from the training rows."
+            RichContent.Create [| note :> Block; yield! inner.GetContent(figure).Blocks |])
+
+    let write formatters = HtmlContentWriter.Render(distribution, ContentOptions(Formatters = formatters))
+
+    Assert.Contains("<p>Made from the training rows.</p>", write notes)
+
+    let noted = notes.With<ShapChart>(fun chart _ -> chart.ToContent ContentOptions.Default)
+
+    Assert.Equal(HtmlContentWriter.Render distribution, write noted)

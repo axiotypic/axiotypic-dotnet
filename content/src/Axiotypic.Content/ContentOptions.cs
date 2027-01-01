@@ -120,6 +120,21 @@ public sealed record ContentOptions
     public RichContent GetContent(object? value) =>
         value is { } && TryDescribe(value, out var content) ? content : GetText(value);
 
+    /// <summary>
+    /// Finds the content of a value for its owner, which describes it in its own way if no formatter does. A formatter that asks
+    /// for the usual content of the value gets the owner's description too. Another value of the type describes itself.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <param name="usual">Describes the value in place of the value itself.</param>
+    /// <returns>The content.</returns>
+    internal RichContent GetContent<T>(T value, Func<ContentOptions, RichContent> usual)
+        where T : class
+    {
+        var formatters = Formatters.WithLast<T>((other, inner) =>
+            ReferenceEquals(other, value) ? usual(inner) : inner.GetContent(other));
+        return (this with { Formatters = formatters }).GetContent(value);
+    }
+
     /// <summary>The content of a value that is only text. A string has a line for each of its own, and none is lost.</summary>
     internal RichContent GetText(object? value)
     {
