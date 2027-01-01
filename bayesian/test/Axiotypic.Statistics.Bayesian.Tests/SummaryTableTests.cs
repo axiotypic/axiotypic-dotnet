@@ -12,6 +12,25 @@ public sealed class SummaryTableTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public void AnIndexOutsideTheTableNamesTheParameterOfTheIndexer()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1), new Dimension("site", ["A", "B"]));
+        var table = model.SamplePrior(5, 1, Token).Summary(Token);
+        Assert.Equal("x[A]", table[0].Name);
+        Assert.Equal("x[B]", table[^1].Name);
+        foreach (var index in new[] { -1, 2, int.MinValue, int.MaxValue })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>("index", () => table[index]);
+            Assert.Throws<ArgumentOutOfRangeException>("index", () => ((IReadOnlyList<ElementSummary>)table)[index]);
+        }
+
+        var empty = Array.Empty<ElementDraws>().Summary(Token);
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => empty[0]);
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => empty[^1]);
+    }
+
     [Theory]
     [InlineData(1, 50, true)]
     [InlineData(1, 3, false)] // R-hat is undefined, so the table shows a dash.

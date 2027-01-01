@@ -470,6 +470,78 @@ public class PathTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(-900)]
+    [InlineData(900)]
+    public void AQuadraticTurnJustBeyondTheClipRoundsOutwardOnBothAxes(int exponent)
+    {
+        // In units of 2^exponent, Y = 1e16 (4t - 1)² - 16t². At t = 1/4 it is -1 and still decreasing.
+        // The minimum is -1 - 1/(1e16 - 1), less than one step below -1. X runs in reverse.
+        var unit = Math.ScaleB(1, exponent);
+        var near = 1e16 * unit;
+        var control = -3e16 * unit;
+        var far = (9e16 - 16) * unit;
+        var curve = Quadratic(new(far, near), new(control, control), new(near, far));
+        var bounds = curve.Bounds!.Value;
+
+        Assert.Equal(Math.BitDecrement(-unit), bounds.X);
+        Assert.Equal(Math.BitDecrement(-unit), bounds.Y);
+    }
+
+    [Theory]
+    [InlineData(8, -8)]
+    [InlineData(10_000_000, -10_000_000.015)]
+    [InlineData(74_506_000, -74_506_000.83267161)]
+    public void CubicBoundsIncludeTheTurnNearTheQuarterPointInBothDirections(double change, double expected)
+    {
+        // Y = 1e16 (4t - 1)² (1 + 2t) - 64k t³ reaches -k at t = 1/4. X runs in reverse.
+        // The minimum is at t = 1/(4 √(1 - 2k/1e16)). Expanding its height 1e16 (1 - 4t)
+        // gives -k - 1.5k²/1e16 - 2.5k³/1e32 to within 2e-16 for all three changes.
+        var far = 27e16 - (64 * change);
+        var curve = Cubic(new(far, 1e16), new(-3e16, -1e16), new(-1e16, -3e16), new(1e16, far));
+        var bounds = curve.Bounds!.Value;
+
+        Assert.InRange(bounds.X, expected - (change * 2e-15), expected);
+        Assert.InRange(bounds.Y, expected - (change * 2e-15), expected);
+    }
+
+    [Fact]
+    public void CubicBoundsIncludeATurnNearAnEndMuchSmallerThanTheControls()
+    {
+        // Y = (8t - 7)² (3000 + 3e13 (1 - t)) - 1536 t³ is exactly -1029 at t = 7/8, where it is still decreasing.
+        // X runs in reverse.
+        const double Start = 1_470_000_000_147_000;
+        const double Control1 = -139_999_999_965_000;
+        const double Control2 = 9_999_999_987_000;
+        const double End = 1464;
+        var curve = Cubic(new(End, Start), new(Control2, Control1), new(Control1, Control2), new(Start, End));
+        var bounds = curve.Bounds!.Value;
+
+        // The slope there is -3528 and the curvature is 2 × 64 × 3.75e12, so the turn is less than 1e-7 lower.
+        Assert.InRange(bounds.X, -1029 - 1e-7, -1029);
+        Assert.InRange(bounds.Y, -1029 - 1e-7, -1029);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void AnExactlyRepresentableCubicTurnStaysOnTheClipEdge(int sign)
+    {
+        // Y = 1 + s (4t - 1)² (1 + 2t) touches 1 at t = 1/4. Reflect it to test a maximum too.
+        var scale = sign * (1L << 32);
+        var curve = Cubic(
+            new(0, scale + sign), new(1, -scale + sign), new(2, (-3 * scale) + sign), new(3, (27 * scale) + sign));
+        var child = new PictureBuilder(new(3, 1));
+        child.FillPath(curve, Colors.Blue);
+        var page = new PictureBuilder(new(3, 1));
+        page.DrawPicture(child.Build(), Affine2D.Identity, new(0, -1, 3, 2));
+
+        var bounds = curve.Bounds!.Value;
+        Assert.Equal(sign, sign > 0 ? bounds.Y : bounds.Bottom);
+        Assert.Null(page.Build().InkBounds);
+    }
+
+    [Theory]
     [InlineData(54)]
     [InlineData(1000)]
     [InlineData(-1000)]

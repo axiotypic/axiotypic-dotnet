@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics.Serialization;
 using Axiotypic.Statistics.GaussianProcesses;
 using Axiotypic.Statistics.Modeling.Reference;
 
@@ -47,6 +48,9 @@ public sealed class ExactGaussianProcessTests
         var pipeline = Pipeline.Start(Transforms.Standardize())
             .Then(GaussianProcessRegressors.Exact(Kernels.Linear(variance: 1), noiseVariance: 1))
             .Fit(Column(GaussianExample.X.ToArray()), GaussianExample.Y.ToArray(), cancellationToken: Token);
+        Assert.False(pipeline.TryGetSavedTrainingData(out var value));
+        Assert.Equal(SavedTrainingData.None, value);
+        Assert.Throws<NotSupportedException>(() => pipeline.TrainingData);
         using var stream = new MemoryStream();
         var error = Assert.Throws<NotSupportedException>(() => pipeline.Save(stream));
         Assert.StartsWith($"UnknownStep. The model '{pipeline.Model.GetType().Name}'", error.Message, StringComparison.Ordinal);

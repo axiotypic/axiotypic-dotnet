@@ -36,6 +36,17 @@ public sealed class FittedTextPipeline<TModel> where TModel : ISparseRegressionM
     /// <exception cref="NotSupportedException">The final model has no saved form.</exception>
     public SavedTrainingData TrainingData => SparsePipelineFormat.TrainingDataOf(Model);
 
+    /// <summary>Tries to get what a saved file of this pipeline would keep from the training documents.</summary>
+    /// <remarks>Use this instead of <see cref="TrainingData"/> if you are unsure whether this pipeline's file format supports
+    /// the final model. A model that can be saved alone may have no place in the format. This method writes nothing and checks
+    /// only the final model. <see cref="Save"/> can still fail, for example if the file exceeds a limit.
+    /// The file also holds the words, so <see cref="SavedTrainingData.None"/> does not make it anonymous.</remarks>
+    /// <param name="value">The value of <see cref="TrainingData"/> if this returns true. Ignore it if this returns false. It
+    /// is then <see cref="SavedTrainingData.None"/>, which says nothing about the pipeline.</param>
+    /// <returns>True if a pipeline with this final model has a saved form.</returns>
+    public bool TryGetSavedTrainingData(out SavedTrainingData value) =>
+        SparsePipelineFormat.TryGetTrainingData(Model, out value);
+
     /// <summary>Writes this pipeline to a stream as one complete file for prediction, and leaves the stream open.</summary>
     /// <remarks>The file holds every word and pair of the list as readable text.</remarks>
     /// <param name="destination">Receives nothing if the pipeline cannot be saved.</param>

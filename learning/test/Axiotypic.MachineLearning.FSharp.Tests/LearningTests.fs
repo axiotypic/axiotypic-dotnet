@@ -12,6 +12,7 @@ open Axiotypic.Statistics.GaussianProcesses
 open Axiotypic.Numerics.LinearAlgebra
 open Axiotypic.Numerics.Optimization
 open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Numerics.Serialization
 open Xunit
 
 let private column (data: double[]) = Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
@@ -520,6 +521,42 @@ let ``the kernel and candidate views stay with the plan and model`` () =
     Assert.Same(model.Candidates, model.Candidates)
     Assert.Equal(26. / 9., model.Predict(column [| 2. |])[0], 1e-14)
 
+[<Theory>]
+[<InlineData(false, 0., 1.25)>]
+[<InlineData(true, 2.5, 3.75)>]
+let ``a joint prediction says whether it has a covariance`` (noisy: bool) (atZero: float) (atOne: float) =
+    // The C# test AZeroCovarianceDiffersFromAnUnavailableOne derives the values.
+    let kernels = [| Kernels.Linear 1. |]
+    let masses = [| 1. |]
+    let queries = column [| 0.; 1. |]
+    let predict degrees =
+        let prior = VarianceScalePrior(degreesOfFreedom = degrees, scale = 1.)
+        let plan = GaussianProcessRegressors.UnknownScale(kernels, masses, relativeNoiseVariance = 1., scale = prior)
+        let model = plan.Fit(column [| 1. |], [| 2. |])
+        if noisy then
+            struct (model.PredictJointObservations queries, model.PredictObservations queries)
+        else
+            struct (model.PredictJointLatent queries, model.PredictLatent queries)
+
+    let struct (available, marginals) = predict 3.
+    Assert.True available.HasCovariance
+    let covariance = available.Covariance
+    Assert.Equal<nativeint>([| 2n; 2n |], covariance.Lengths.ToArray())
+    Assert.Equal(0., covariance[[| 0n; 1n |]])
+    Assert.Equal(0., covariance[[| 1n; 0n |]])
+    Assert.Equal(atZero, covariance[[| 0n; 0n |]], 1e-14)
+    Assert.Equal(atOne, covariance[[| 1n; 1n |]], 1e-14)
+    Assert.Equal(marginals.Variance[0], covariance[[| 0n; 0n |]], 1e-14)
+    Assert.Equal(marginals.Variance[1], covariance[[| 1n; 1n |]], 1e-14)
+
+    let struct (unavailable, marginals) = predict 1.
+    Assert.False unavailable.HasCovariance
+    Assert.Equal(Double.PositiveInfinity, marginals.Variance[1])
+    let quartile = marginals.Quantile(query = 1, probability = 0.75)
+    let draws = unavailable.Sample(10_000, Philox(1UL))
+    let below = Seq.init draws.Count (fun i -> if draws.Draw(i)[1] <= quartile then 1. else 0.) |> Seq.average
+    Assert.Equal(0.75, below, 0.02)
+
 [<Fact>]
 let ``a standardized constant feature contributes no signal to a linear GP`` () =
     let x = column (Array.create 95 1e20)
@@ -532,6 +569,29 @@ let ``a standardized constant feature contributes no signal to a linear GP`` () 
     Assert.Equal(0., fitted.Predict(query)[0])
     Assert.Equal(0., fitted.Model.PredictLatent(transformed).Variance[0])
     Assert.Equal(1., fitted.Model.PredictObservations(transformed).Variance[0])
+
+// The inferred type is generic, so one function serves every dense regression pipeline.
+let private describe (pipeline: FittedPipeline<_>) =
+    match pipeline.TryGetSavedTrainingData() with
+    | true, SavedTrainingData.None -> "no training rows"
+    | true, kept -> $"training data: {kept}"
+    | false, _ -> "no saved form"
+
+[<Fact>]
+let ``a pipeline says what its file would keep, or that it has no saved form`` () =
+    let x = column [| -1.; 0.; 1. |]
+    let y = [| 1.; 4.; 4. |]
+    let start = Pipeline.Start(Transforms.Standardize())
+    let gp = GaussianProcessRegressors.Exact(Kernels.Linear(1.), noiseVariance = 1.)
+    Assert.Equal("no saved form", describe (start.Then(gp).Fit(x, y)))
+    Assert.Equal("no training rows", describe (start.Then(Regressors.OrdinaryLeastSquares()).Fit(x, y)))
+    Assert.Equal("training data: Derived", describe (plan.Fit(x, y)))
+
+[<Fact>]
+let ``a text pipeline says what its file would keep`` () =
+    let plan = TextPipeline.Start(Transforms.CountWords()).Then(Regressors.SparseRidge 1.)
+    let fitted = plan.Fit([ "red"; "blue" ], ReadOnlySpan [| 1.; 2. |])
+    Assert.Equal((true, SavedTrainingData.None), fitted.TryGetSavedTrainingData())
 
 [<Fact>]
 let ``ridge and a linear GP use the same center between adjacent inputs`` () =
