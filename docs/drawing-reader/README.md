@@ -108,7 +108,7 @@ Each recorded name also holds its depth. Without it, a reader could not tell whe
 is inside it or after it.
 
 A nested picture that shows nothing where it is placed is not recorded, so its parts do not arrive. Plot is not affected,
-because each panel has at least a background.
+because each panel has at least the lines of its axes.
 
 ### Bars and points: names are not enough
 

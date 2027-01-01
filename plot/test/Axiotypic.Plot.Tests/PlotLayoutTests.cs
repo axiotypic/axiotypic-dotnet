@@ -40,13 +40,18 @@ public class PlotLayoutTests
     {
         var bars = Panel.Create(
             Mark.Bars(["A", "B"], [1, 2]).WithKey("first"), Mark.Bars(["A", "B"], [0, 0]).WithKey("none"), Mark.RuleY(1));
-        var layout = Figure.Grid(1, 2, bars, Plots.Bars(["A"], [1])).Layout(cancellationToken: Token);
+        var hidden = Panel.Create(Mark.Bars(["A"], [1]).WithOpacity(0));
+        var figure = Figure.Grid(1, 2, bars, hidden);
 
-        var sink = new NameSink();
-        layout.Picture.Replay(sink);
+        // On a transparent page, only the axes and their labels are left of the second panel.
+        foreach (var shown in new[] { figure, figure.WithBackground(Colors.Transparent) })
+        {
+            var sink = new NameSink();
+            shown.Layout(cancellationToken: Token).Picture.Replay(sink);
 
-        Assert.Equal(
-            ["panel-1", "panel-1/first", "panel-1/none", "panel-1/layer-3", "panel-2", "panel-2/layer-1"], sink.Names);
+            Assert.Equal(
+                ["panel-1", "panel-1/first", "panel-1/none", "panel-1/layer-3", "panel-2", "panel-2/layer-1"], sink.Names);
+        }
     }
 
     [Fact]

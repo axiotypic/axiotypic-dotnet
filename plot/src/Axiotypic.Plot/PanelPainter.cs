@@ -134,12 +134,14 @@ internal static partial class PanelPainter
         ImmutableArray<Tick> xTicks,
         ImmutableArray<Tick> yTicks,
         double tickLength,
-        PlotTheme theme,
+        FigureStyle style,
+        Rgba32 page,
         Action<PictureBuilder, string, Rgba32> drawTexts,
         CancellationToken cancellationToken)
     {
+        var theme = style.Theme;
         var builder = new PictureBuilder(size);
-        builder.FillRectangle(new(0, 0, size.Width, size.Height), Background(theme));
+        builder.FillRectangle(new(0, 0, size.Width, size.Height), page);
         PaintGrid(builder, size, area, x, y, panel.X.GridLines ? xTicks : [], panel.Y.GridLines ? yTicks : [], theme);
         builder.DrawPath(MakeAxes(area, x, y, xTicks, yTicks, tickLength), new(Ink(theme), AxisWidth));
 
@@ -150,7 +152,7 @@ internal static partial class PanelPainter
             // Name every layer, even one that shows nothing, so that a reader can find it again in the next layout. A layer can
             // have any key, also that of a panel. A panel has no slash in its key, so the two names always differ.
             var marks = new PictureBuilder(size);
-            PaintLayer(marks, layer, area, x, y, theme, drawTexts, cancellationToken);
+            PaintLayer(marks, layer, area, x, y, style, drawTexts, cancellationToken);
             builder.DrawPart(marks.Build(), $"{panel.Key}/{layer.Key}");
         }
 
@@ -158,10 +160,10 @@ internal static partial class PanelPainter
     }
 
     private static void PaintLayer(
-        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale? x, PlotScale? y, PlotTheme theme,
+        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale? x, PlotScale? y, FigureStyle style,
         Action<PictureBuilder, string, Rgba32> drawTexts, CancellationToken cancellationToken)
     {
-        var color = Color(layer, theme);
+        var color = Color(layer, style.Theme);
         if (color.A == 0)
         {
             return;
@@ -184,7 +186,7 @@ internal static partial class PanelPainter
         }
         else if (x is not null && y is not null)
         {
-            Paint(builder, layer, area, x, y, color, theme, cancellationToken);
+            Paint(builder, layer, area, x, y, color, style, cancellationToken);
         }
     }
 
@@ -213,7 +215,26 @@ internal static partial class PanelPainter
 
     public static FillPattern Pattern(LayerStyle style, int? series) => style.Pattern ?? (FillPattern)Style(series);
 
+    /// <summary>Gets the page color of a theme, for a figure without a color of its own.</summary>
     internal static Rgba32 Background(PlotTheme theme) => theme == PlotTheme.Light ? Colors.White : new(26, 31, 40, 255);
+
+    /// <summary>Gets the color to paint the page with. It can be translucent, and a transparent one paints nothing.</summary>
+    internal static Rgba32 Page(FigureStyle style) =>
+        style.Background is { } color ? new(color.R, color.G, color.B, color.A) : Background(style.Theme);
+
+    /// <summary>Gets the color of the edges that separate a mark from what is behind it, such as the outline of a marker.</summary>
+    /// <remarks>
+    /// It is opaque, because an edge takes the opacity of its layer instead. Nothing here knows what is behind a page that is not
+    /// opaque, so the page color of the theme stands in for it.
+    /// </remarks>
+    private static Rgba32 Edge(FigureStyle style)
+    {
+        var (over, under) = (Page(style), Background(style.Theme));
+        return new(Mix(over.R, under.R), Mix(over.G, under.G), Mix(over.B, under.B), byte.MaxValue);
+
+        byte Mix(byte top, byte bottom) =>
+            (byte)(((top * over.A) + (bottom * (byte.MaxValue - over.A)) + (byte.MaxValue / 2)) / byte.MaxValue);
+    }
 
     /// <summary>Gets the color of text and axes.</summary>
     internal static Rgba32 Ink(PlotTheme theme) => theme == PlotTheme.Light ? Colors.Black : Colors.White;
@@ -237,9 +258,9 @@ internal static partial class PanelPainter
         static byte Lighten(byte component) => (byte)(100 + (component * 155 / 255));
     }
 
-    public static void Sample(PictureBuilder builder, LegendEntry entry, PlotTheme theme, RectD row)
+    public static void Sample(PictureBuilder builder, LegendEntry entry, FigureStyle style, RectD row)
     {
-        var color = Color(entry.Layer, theme);
+        var color = Color(entry.Layer, style.Theme);
         if (color.A == 0)
         {
             return;
@@ -283,7 +304,7 @@ internal static partial class PanelPainter
 
         if (entry.Pointed is { } pointed)
         {
-            PaintOutlined(builder, pointed, [new(left + (width / 2), y)], color, theme);
+            PaintOutlined(builder, pointed, [new(left + (width / 2), y)], color, style);
         }
 
         void Fill(double top, double height)
@@ -292,16 +313,16 @@ internal static partial class PanelPainter
             builder.FillRectangle(box, color);
             if (entry.Patterned is { } patterned)
             {
-                PaintPattern(builder, patterned, box, [box], theme, color, CancellationToken.None);
+                PaintPattern(builder, patterned, box, [box], style.Theme, color, CancellationToken.None);
             }
         }
     }
 
-    /// <summary>Draws markers with an outline in the background color, which separates them from what is behind them.</summary>
+    /// <summary>Draws markers with an outline in the color of the page, which separates them from what is behind them.</summary>
     private static void PaintOutlined(
-        PictureBuilder builder, PreparedLayer layer, ReadOnlySpan<PointD> points, Rgba32 color, PlotTheme theme)
+        PictureBuilder builder, PreparedLayer layer, ReadOnlySpan<PointD> points, Rgba32 color, FigureStyle style)
     {
-        builder.DrawSymbols(Symbol(layer).Surround, points, color, new(Background(theme) with { A = color.A }, Marker.OutlineWidth));
+        builder.DrawSymbols(Symbol(layer).Surround, points, color, new(Edge(style) with { A = color.A }, Marker.OutlineWidth));
     }
 
     private static Pen Stroke(PreparedLayer layer, Rgba32 color)
@@ -391,7 +412,7 @@ internal static partial class PanelPainter
     }
 
     private static void Paint(
-        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale x, PlotScale y, Rgba32 color, PlotTheme theme,
+        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale x, PlotScale y, Rgba32 color, FigureStyle style,
         CancellationToken cancellationToken)
     {
         switch (layer.Kind)
@@ -405,7 +426,7 @@ internal static partial class PanelPainter
                 else
                 {
                     // A series can use a point over a bar or line of its own color.
-                    PaintOutlined(builder, layer, points, color, theme);
+                    PaintOutlined(builder, layer, points, color, style);
                 }
 
                 break;
@@ -424,17 +445,17 @@ internal static partial class PanelPainter
                 PaintRanges(builder, layer, x, y, Stroke(layer, color), cancellationToken);
                 break;
             case MarkKind.BoxPlot:
-                PaintBoxPlots(builder, layer, x, y, Stroke(layer, color), theme, cancellationToken);
+                PaintBoxPlots(builder, layer, x, y, Stroke(layer, color), style, cancellationToken);
                 break;
             case MarkKind.Violin:
-                PaintViolins(builder, layer, x, y, color, theme, cancellationToken);
+                PaintViolins(builder, layer, x, y, color, style, cancellationToken);
                 break;
             case MarkKind.Band:
                 builder.FillPath(MakeBand(layer, x, y, cancellationToken), color);
                 break;
             case MarkKind.Bars:
             case MarkKind.Rectangles:
-                PaintRectangles(builder, layer, area, x, y, color, theme, cancellationToken);
+                PaintRectangles(builder, layer, area, x, y, color, style, cancellationToken);
                 break;
             default:
                 throw new UnreachableException($"No painter for {layer.Kind}.");
@@ -442,7 +463,7 @@ internal static partial class PanelPainter
     }
 
     private static void PaintRectangles(
-        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale x, PlotScale y, Rgba32 color, PlotTheme theme,
+        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale x, PlotScale y, Rgba32 color, FigureStyle style,
         CancellationToken cancellationToken)
     {
         var path = new PathBuilder();
@@ -506,10 +527,10 @@ internal static partial class PanelPainter
         builder.FillPath(path.Build(), color);
         if (boxes is { Count: > 0 })
         {
-            PaintPattern(builder, layer, area, CollectionsMarshal.AsSpan(boxes), theme, color, cancellationToken);
+            PaintPattern(builder, layer, area, CollectionsMarshal.AsSpan(boxes), style.Theme, color, cancellationToken);
         }
 
-        separators?.Paint(builder, color, theme);
+        separators?.Paint(builder, color, style);
     }
 
     // A point on a limit is drawn whole. A point outside the limits is not drawn, even if its disc would reach inside.
