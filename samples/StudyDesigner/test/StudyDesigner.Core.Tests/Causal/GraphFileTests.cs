@@ -1,0 +1,122 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using static StudyDesigner.Core.Causal.CausalExamples;
+
+namespace StudyDesigner.Core.Causal;
+
+public class GraphFileTests
+{
+    [Fact]
+    public void File_KeepsEverything()
+    {
+        var saved = Unmeasured with { People = double.NaN, TargetPercent = 90 };
+        var (opened, note) = GraphFile.Read(GraphFile.Write(saved));
+
+        Assert.Null(note);
+        Assert.Equal(saved.Graph.Variables, opened.Graph.Variables);
+        Assert.Equal(saved.Graph.Arrows, opened.Graph.Arrows);
+        Assert.Equal((saved.Cause, saved.Outcome, saved.TargetPercent), (opened.Cause, opened.Outcome, opened.TargetPercent));
+        Assert.True(double.IsNaN(opened.People));
+        Assert.Equal(saved.Adjusted, opened.Adjusted);
+    }
+
+    [Fact]
+    public void File_IsReadable()
+    {
+        var text = GraphFile.Write(Ask("T>Y"));
+
+        Assert.StartsWith("""
+            {
+              "format": "study-designer-causal-graph",
+              "version": 1,
+              "variables": [
+                {
+                  "name": "T",
+                  "isMeasured": true,
+            """.ReplaceLineEndings("\n"), text.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("\"version\": 1", "\"version\": 2", "newer version")]
+    [InlineData("study-designer-causal-graph", "other", "not a graph from this app")]
+    [InlineData("\"version\": 1", "\"version\": 1, \"version\": 1", "not a graph from this app")]
+    [InlineData("\"version\": 1", "\"version\": 1, \"extra\": 1", "not a graph from this app")]
+    [InlineData("\"name\": \"Score\"", "\"name\": \"Prior grade\"", "Another variable has this name")]
+    [InlineData("\"name\": \"Score\"", "\"name\": \"\"", "Enter a name")]
+    [InlineData("\"name\": \"Score\"", "\"name\": null", "not a graph from this app")]
+    [InlineData("\"variables\": [", "\"variables\": [null,", "not a graph from this app")]
+    [InlineData("\"arrows\": [", "\"arrows\": [null,", "not a graph from this app")]
+    [InlineData("\"adjusted\": [", "\"adjusted\": [null,", "not a graph from this app")]
+    [InlineData("\"name\": \"Score\"", "\"name\": \"Points\"", "uses \"Score\", which is not one of its variables")]
+    [InlineData("\"effect\": 0.45", "\"effect\": 45", "Enter a number from -2 to 2")]
+    [InlineData("\"cause\": \"Tutoring\"", "\"cause\": \"Score\"", "one variable")]
+    [InlineData("\"from\": \"Distance\"", "\"from\": \"Practice\"", "This would make a loop")]
+    public void ChangedFile_IsRefused(string old, string changed, string message)
+    {
+        var text = GraphFile.Write(Tutored);
+        Assert.Contains(old, text, StringComparison.Ordinal);
+        var place = text.IndexOf(old, StringComparison.Ordinal);
+
+        var error = Assert.Throws<InvalidDataException>(() => GraphFile.Read(text[..place] + changed + text[(place + old.Length)..]));
+        Assert.Contains(message, error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Parameter", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{")]
+    [InlineData("{}")]
+    [InlineData("dag { a -> }")]
+    [InlineData("dag { a -> b b -> a }")]
+    [InlineData("dag { }")]
+    [InlineData("Hello")]
+    public void OtherText_IsRefused(string text) => Assert.Throws<InvalidDataException>(() => GraphFile.Read(text));
+
+    [Fact]
+    public void LargeText_IsRefused()
+    {
+        Assert.Throws<InvalidDataException>(() => GraphFile.Read(new string(' ', GraphFile.LargestFile + 1)));
+
+        // Sixteen variables do not fit on the page.
+        var error = Assert.Throws<InvalidDataException>(() =>
+            GraphFile.Read($"dag {{ {string.Join(' ', Enumerable.Range(1, 16).Select(i => "v" + i))} }}"));
+        Assert.Contains("up to 15 variables", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Dagitty_KeepsTheQuestionAndThePicture()
+    {
+        var (inputs, note) = GraphFile.Read("""
+            dag {
+              Grade [adjusted,pos="0,-2"]
+              Motivation [latent,pos="1,-1"]
+              Tutoring [exposure,pos="-1,0"]
+              Score [outcome,pos="3,2"]
+              Grade -> Tutoring -> Score
+              Grade -> Score
+              Motivation -> Score
+            }
+            """);
+
+        Assert.Contains("0.20", note, StringComparison.Ordinal);
+        var graph = inputs.Graph;
+        Assert.Equal("Tutoring", graph[inputs.Cause!.Value].Name);
+        Assert.Equal("Score", graph[inputs.Outcome!.Value].Name);
+        Assert.Equal(["Grade"], inputs.Adjusted.Select(id => graph[id].Name));
+        Assert.Equal(["Motivation"], graph.Variables.Where(variable => !variable.IsMeasured).Select(variable => variable.Name));
+        Assert.Equal((0.25, 0), graph.Variables.Where(variable => variable.Name == "Grade").Select(variable => (variable.X, variable.Y)).Single());
+        Assert.Equal((1, 1), graph.Variables.Where(variable => variable.Name == "Score").Select(variable => (variable.X, variable.Y)).Single());
+        Assert.Equal(4, graph.Arrows.Length);
+        Assert.Empty(inputs.GetProblems());
+    }
+
+    [Fact]
+    public void Dagitty_WithoutPlaces_IsArranged()
+    {
+        var graph = GraphFile.Read("dag { a -> b -> c }").Inputs.Graph;
+
+        Assert.Equal(["a", "b", "c"], graph.Variables.OrderBy(variable => variable.Y).Select(variable => variable.Name));
+        Assert.Equal(0.5, graph.Variables.Single(variable => variable.Name == "b").Y, 1e-12);
+    }
+}
