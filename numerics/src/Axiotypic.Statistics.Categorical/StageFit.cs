@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Categorical;
 
@@ -10,10 +11,10 @@ public sealed class StageFit
 {
     private readonly double[] _joint;
 
-    private StageFit(ImmutableArray<TableFit> fits, double[] joint, TableFitResult? rejection) =>
-        (Stages, _joint, Rejection) = (fits, joint, rejection);
+    private StageFit(ImmutableArray<TableFit> fits, double[] joint, TableFitResult? rejection, double deviance = double.NaN) =>
+        (Stages, _joint, Rejection, Deviance) = (fits, joint, rejection, deviance);
 
-    /// <summary>Gets the successful stages in order, including each deviance contribution.</summary>
+    /// <summary>Gets the successful stages in order, including each working Poisson fit.</summary>
     public IReadOnlyList<TableFit> Stages { get; }
 
     /// <summary>Gets the first nonregular result, or null on success. A joint probability outside the positive
@@ -24,8 +25,8 @@ public sealed class StageFit
     /// observed proportions.</summary>
     public ReadOnlySpan<double> JointProbabilities => _joint;
 
-    /// <summary>Gets the joint deviance, or NaN on failure.</summary>
-    public double Deviance => Rejection is null ? Stages.Sum(stage => stage.Deviance) : double.NaN;
+    /// <summary>Gets the joint deviance after conditioning on each fixed total, or NaN on failure.</summary>
+    public double Deviance { get; }
 
     /// <summary>Gets the sum of residual degrees of freedom, or null on failure.</summary>
     public int? DegreesOfFreedom => Rejection is null ? Stages.Sum(stage => stage.DegreesOfFreedom) : null;
@@ -42,6 +43,7 @@ public sealed class StageFit
         options.Coding.Bind(spec.Stages[^1].Table, nameof(options));
         var fits = ImmutableArray.CreateBuilder<TableFit>();
         double[] joint = [];
+        double deviance = 0;
         foreach (var stage in spec.Stages)
         {
             var coding = options.Coding.ForMargin(stage.Table);
@@ -50,36 +52,40 @@ public sealed class StageFit
                 return new StageFit(fits.ToImmutable(), [], result);
             var table = stage.Table;
             var next = regular.Fit.FittedCounts.ToArray();
-            if (fits.Count == 0 && stage.Sample.FixedAxes.Count == 0)
+            var sample = stage.Sample;
+            if (sample.FixedTotals.IsEmpty)
             {
+                // Only an initial Poisson stage can leave the grand total free.
+                deviance += regular.Fit.Deviance;
                 var total = next.Sum();
-                foreach (var cell in stage.Sample.ActiveCells)
+                foreach (var cell in sample.ActiveCells)
                     next[cell] /= total;
             }
             else
             {
-                // Fixed initial profiles have known weights. A loose solver tolerance must not change them.
-                ReadOnlySpan<int> map;
-                if (fits.Count == 0)
+                // The preceding table can order its axes differently from the fixed strata.
+                var previous = fits.Count == 0 ? null : TableModels.MarginMap(table, fits[^1].Spec.Table.Axes);
+                var totals = new double[sample.FixedTotals.Length];
+                foreach (var cell in sample.ActiveCells)
+                    totals[sample.StratumByCell[cell]] += next[cell];
+                foreach (var cell in sample.ActiveCells)
                 {
-                    map = stage.Sample.StratumByCell;
-                    joint = new double[stage.Sample.FixedTotals.Length];
-                    for (var i = 0; i < joint.Length; i++)
-                        joint[i] = (double)stage.Sample.FixedTotals[i] / table.Total;
-                }
-                else
-                {
-                    map = TableModels.MarginMap(table, fits[^1].Spec.Table.Axes);
-                }
+                    var group = sample.StratumByCell[cell];
+                    var observed = sample.FixedTotals[group];
+                    var weight = previous is null ? (double)observed / table.Total : joint[previous[cell]];
+                    var mean = next[cell];
+                    var total = totals[group];
+                    next[cell] = WeightedProbability(weight, mean, total);
 
-                var totals = new double[joint.Length];
-                foreach (var cell in stage.Sample.ActiveCells)
-                    totals[map[cell]] += next[cell];
-                foreach (var cell in stage.Sample.ActiveCells)
-                    next[cell] = joint[map[cell]] * (next[cell] / totals[map[cell]]);
+                    // The conditional likelihood uses the observed group size even if the solver stopped early.
+                    var expected = WeightedProbability(observed, mean, total);
+                    var count = table.Counts[cell];
+                    // Twice (expected - count + count * log(count / expected)), stable near equality.
+                    deviance += count == 0 ? 2 * expected : 4 * GammaFunctions.HalfScaledDeviance(expected, count);
+                }
             }
 
-            foreach (var cell in stage.Sample.ActiveCells)
+            foreach (var cell in sample.ActiveCells)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!(next[cell] > 0) || !double.IsFinite(next[cell]))
@@ -95,6 +101,19 @@ public sealed class StageFit
             joint = next;
         }
 
-        return new StageFit(fits.ToImmutable(), joint, null);
+        return new StageFit(fits.ToImmutable(), joint, null, deviance);
+    }
+
+    private static double WeightedProbability(double weight, double mean, double total)
+    {
+        var conditional = mean / total;
+        var result = weight * conditional;
+        if (double.IsNormal(conditional) && double.IsNormal(result))
+            return result;
+
+        // Near zero, rounding the conditional first can change whether the weighted result rounds to zero.
+        var product = new ExactProductSum();
+        product.AddProduct(weight, mean);
+        return product.GetSum(total);
     }
 }

@@ -340,9 +340,15 @@ together. Every possible earlier cell needs a positive count. An impossible cell
 
 Choose the initial sampling plan explicitly. When it fixes several totals, each group gets its observed share of
 the grand total. Choose reference levels on the final table. Each choice takes effect when its axis first appears.
-`Stages` gives each fit and its deviance. The joint fit sums the deviances and residual degrees of freedom and
-reports probabilities in the last table's order. If a stage fails or needs a boundary fit, inspect `Rejection`.
-The earlier fits remain available. The fit omits the joint probabilities, deviance and degrees of freedom.
+
+`Stages` gives each working Poisson fit. For each fixed group, the joint deviance compares the observed counts
+with the group's observed total times the fitted conditional probabilities. If the solver stops early, the fitted
+group totals can differ from the observed totals. In that case the sum of the working Poisson deviances includes
+an error in those totals that the joint deviance excludes.
+
+The joint fit sums the residual degrees of freedom and reports probabilities in the last table's order.
+If a stage fails or needs a boundary fit, inspect `Rejection`. The earlier fits remain available.
+The fit omits the joint probabilities, deviance and degrees of freedom.
 
 ## Covariance under the sampling plan
 

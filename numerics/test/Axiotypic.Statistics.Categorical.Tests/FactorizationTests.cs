@@ -76,6 +76,22 @@ public sealed class FactorizationTests
     }
 
     [Fact]
+    public void C20TheOffsetToleranceAppliesToTheFullSpreadAcrossRows()
+    {
+        var a = TableAxis.Create<int>("A", [0, 1, 2]);
+        var b = Axis("B");
+        var table = CountTable.Create([a, b], [10, 10, 10, 10, 10, 10]);
+        var terms = GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b));
+        Decomposable Fit(double x, double y, double z) => Decomposable.Fit(LogLinearSpec.Create(table, terms,
+            SamplingPlan.FixedTotal, Offset.Fixed(new[] { 0, x, 0, y, 0, z })), cancellationToken: Token);
+
+        // Each extreme is close to zero, but the two differ by 1.8 times the tolerance.
+        Assert.Contains("offset", Fit(0, 9e-11, -9e-11).Ineligibility, StringComparison.Ordinal);
+        Assert.Contains("offset", Fit(9e-11, 0, -9e-11).Ineligibility, StringComparison.Ordinal);
+        Assert.Null(Fit(0, 5e-11, -5e-11).Ineligibility);
+    }
+
+    [Fact]
     public void C20TheSeparatorDeterminesWhichLevelsArePossible()
     {
         var r = Axis("R");
@@ -131,6 +147,21 @@ public sealed class FactorizationTests
         Assert.Equal(0.1, probabilities.Take(4).Sum(), 1e-12);
         Assert.Equal(0.9, probabilities.Skip(4).Sum(), 1e-12);
         Assert.Equal(3, fit.DegreesOfFreedom);
+
+        // Both sites split evenly. Any error in the fitted site totals drops out after conditioning.
+        var balanced = CountTable.Create([site, a], [1_000_000, 1_000_000, 2_000_000, 2_000_000]);
+        var even = LogLinearSpec.Create(balanced, GeneratorSet.Maximal(), SamplingPlan.FixedBy(site));
+        var exact = StageFit.Combine(RecursiveSpec.Create(even), options, Token);
+        Assert.Null(exact.Rejection);
+        Assert.Equal(2, exact.DegreesOfFreedom);
+        Assert.Equal(0, exact.Deviance, 1e-12);
+
+        // If a preceding stage gives each site half the mass, only that stage contributes to deviance.
+        var equalSites = LogLinearSpec.Create(balanced.Project(site), GeneratorSet.Maximal(), SamplingPlan.FixedTotal);
+        var twoStages = StageFit.Combine(RecursiveSpec.Create(equalSites, even), options, Token);
+        Assert.Null(twoStages.Rejection);
+        var expectedDeviance = 2 * (2_000_000 * Math.Log(2.0 / 3) + 4_000_000 * Math.Log(4.0 / 3));
+        Assert.Equal(expectedDeviance, twoStages.Deviance, 1e-8);
 
         // Without a loose tolerance, check the full joint block. Its four pooled counts are 22, 10, 12 and 56.
         var first = LogLinearSpec.Create(table.Project(site), GeneratorSet.Maximal(Generator.Of(site)), SamplingPlan.FixedTotal);
@@ -255,6 +286,30 @@ public sealed class FactorizationTests
         var undefined = LogLinearSpec.Create(empty, terms, SamplingPlan.FixedBy(a));
         Assert.False(RecursiveSpec.TryCreate([possible, undefined], out _, out reason));
         Assert.Contains("zero denominator", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void C21OnlyTheFinalWeightedProbabilityMayRoundToZero()
+    {
+        var site = Axis("site");
+        var a = Axis("A");
+        StageFit Fit(long[] counts, double offset)
+        {
+            var table = CountTable.Create([site, a], counts);
+            var stage = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.FixedBy(site),
+                Offset.Fixed(new[] { offset, 0, 0, 0 }));
+            return StageFit.Combine(RecursiveSpec.Create(stage), cancellationToken: Token);
+        }
+
+        // Both conditionals round to double.Epsilon. The weighted values are about 0.562 and 0.360 of it.
+        var positive = Fit([0, 400_000, 300_000, 300_000], -744.1);
+        Assert.Null(positive.Rejection);
+        Assert.Equal(double.Epsilon, positive.JointProbabilities[0]);
+        var zero = Fit([0, 600_000, 200_000, 200_000], -744.95);
+        var failure = Assert.IsType<TableFitResult.Failure>(zero.Rejection);
+        Assert.Equal(TableFitError.InvalidSolution, failure.Error);
+        Assert.Equal(0, failure.Cell);
+        Assert.True(zero.JointProbabilities.IsEmpty);
     }
 
     [Fact]

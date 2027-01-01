@@ -127,8 +127,10 @@ public sealed class Decomposable
         var profile = TableModels.MarginMap(table, order);
         var cells = graph.Spec.Sample.ActiveCells.ToArray();
         var length = cells.Length;
-        var baseline = new int[offsets.Length];
-        var reference = new int[offsets.Length];
+        // Every step that needs a baseline removes at least two levels per remaining profile.
+        var baseline = new int[offsets.Length / 2];
+        var minimum = new int[offsets.Length];
+        var maximum = new int[offsets.Length];
         for (var i = cliques.Count - 1; i > 0; i--)
         {
             token.ThrowIfCancellationRequested();
@@ -136,7 +138,7 @@ public sealed class Decomposable
                 continue;
             var level = TableModels.MarginMap(table, cliques[i].Axes);
             Array.Fill(baseline, -1);
-            Array.Fill(reference, -1);
+            Array.Fill(minimum, -1);
             // The join check guarantees the same set of new levels for every profile sharing a separator.
             // Choose by clique index because table order can put a previously removed axis first.
             foreach (var cell in cells.AsSpan(0, length))
@@ -157,26 +159,40 @@ public sealed class Decomposable
                     continue;
                 }
 
-                ref var other = ref reference[level[cell]];
-                if (other < 0)
+                // Keep the cells at both extremes. A middle profile can be within tolerance of
+                // each extreme even when the two extremes disagree with one another.
+                ref var low = ref minimum[level[cell]];
+                ref var high = ref maximum[level[cell]];
+                if (low < 0)
                 {
-                    other = cell;
+                    low = high = cell;
                     continue;
                 }
 
-                // A large effect in either clique can hide even a unit change in the log odds ratio.
-                var contrast = new ExactDouble.FiniteSum();
-                contrast.Add(offsets[cell]);
-                contrast.Add(-offsets[first]);
-                contrast.Add(-offsets[other]);
-                contrast.Add(offsets[baseline[profile[other]]]);
-                if (Math.Abs(contrast.Scale(1, 1)) > 1e-10)
+                var fromLow = Contrast(cell, low, offsets);
+                var fromHigh = high == low ? fromLow : Contrast(cell, high, offsets);
+                if (fromLow > 1e-10 || fromHigh < -1e-10)
                     return false;
+                if (fromLow < 0)
+                    low = cell;
+                if (fromHigh > 0)
+                    high = cell;
             }
 
             length = kept;
         }
 
         return true;
+
+        // Cancel the row effects before rounding, even if a difference alone would overflow.
+        double Contrast(int left, int right, ReadOnlySpan<double> values)
+        {
+            var contrast = new ExactDouble.FiniteSum();
+            contrast.Add(values[left]);
+            contrast.Add(-values[baseline[profile[left]]]);
+            contrast.Add(-values[right]);
+            contrast.Add(values[baseline[profile[right]]]);
+            return contrast.Scale(1, 1);
+        }
     }
 }
