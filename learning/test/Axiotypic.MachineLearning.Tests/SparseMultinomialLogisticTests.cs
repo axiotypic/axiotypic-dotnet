@@ -304,6 +304,34 @@ public sealed class SparseMultinomialLogisticTests
         }
     }
 
+    [Fact]
+    public void ExactScoresDoNotAllocateForEachProduct()
+    {
+        // Two blocks of 256 stored values cancel. Only the last entry decides the label.
+        const int Columns = 1025;
+        var row = new double[Columns];
+        for (var i = 0; i < Columns - 1; i += 2)
+        {
+            row[i] = Math.ScaleB(i < 512 ? 1 : -1, 120);
+        }
+
+        row[^1] = 1;
+        var slopes = new double[2 * Columns];
+        Array.Fill(slopes, -1, 0, Columns);
+        Array.Fill(slopes, 1, Columns, Columns);
+        var model = new MultinomialLogisticClassificationModel(new("A", "B"), [0, 0], new double[Columns], slopes,
+            1, 0, 0);
+        var dense = Tensor.Create(row, [1, Columns]);
+        var sparse = Sparse(row, Columns);
+        var likely = 1 / (1 + Math.Exp(-2));
+        AssertClose([1 - likely, likely], Values(model.PredictProbabilities(dense)), 1e-15);
+        AssertClose([1 - likely, likely], Values(model.PredictProbabilities(sparse)), 1e-15);
+
+        // Even one 32-byte allocation per stored value and class would exceed this.
+        Assert.InRange(AllocationCounter.Allocated(() => model.PredictProbabilities(dense)), 0, 32 * 1024);
+        Assert.InRange(AllocationCounter.Allocated(() => model.PredictProbabilities(sparse)), 0, 32 * 1024);
+    }
+
     // The fit uses one thread whatever the limit is, so the counter of this thread sees every allocation.
     [Fact]
     [Trait("Tier", "Slow")]
