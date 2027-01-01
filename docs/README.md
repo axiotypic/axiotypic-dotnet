@@ -27,7 +27,7 @@ rules that the streams share.
 | Bayesian inference | [Why the library has no Laplace approximation](bayesian-laplace.md) | [Why it has a method for best-fit estimates](bayesian-best-fit.md) |
 | Exploring Bayesian models | [Checks, summaries and figures with the range of ArviZ](bayesian-exploration.md) | [Review of ArviZ](bayesian-exploration-review.md) and [implementation plan](bayesian-exploration-plan.md) |
 | Bayesian workflow | [Checking assumptions and comparing conclusions across fits](bayesian-workflow.md) | [Implementation plan across exploration and replication](bayesian-workflow-plan.md) |
-| Diagnosing Bayesian models | [From a failed check to a better model](bayesian-diagnosis.md) | [Trial of rules that name a cause](bayesian-diagnosis/README.md) |
+| Diagnosing Bayesian models | [From a failed check to a better model](bayesian-diagnosis.md) | [Trial of rules that name a cause](bayesian-diagnosis/README.md) and [study of the log density](bayesian-log-density/README.md) |
 | Statistical replication | [One scientific question across independent studies](statistical-replication.md) | [Implementation plan](statistical-replication-plan.md) |
 | Categorical models | [Log-linear models and logistic regression](categorical-models-plan.md) | [Methods and worked checks](categorical-models-checks.md) |
 | Item response models | [Plan](item-response-plan.md) | |
@@ -38,7 +38,7 @@ rules that the streams share.
 | Curves through noisy data | [Smoothing splines](smoothing-splines.md) | |
 | Predictions from saved models | [One small file for regressions, and what to share with machine learning](saved-predictors.md) | [Rules for saved files](saved-files.md) |
 | Validation | [Datasets and reference software](numerical-validation.md) | |
-| Drawing and typography | [Plan for both families](drawing-typography-plan.md) | [Drawing](drawing.md), [typography](typography.md), [typography production plan](typography-production-plan.md), [shaping work](typography-shaping-work.md) and [owning the forked source](typography-upstream.md) |
+| Drawing and typography | [Plan for both families](drawing-typography-plan.md) | [Drawing](drawing.md), [typography](typography.md), [typography production plan](typography-production-plan.md), [shaping work](typography-shaping-work.md), [owning the forked source](typography-upstream.md) and [reading a picture from outside the library](drawing-reader/README.md) |
 | Typography experiments | [Managed readers, Unicode and shapers](typography-evaluation.md) | [Shaping and reader comparison](typography-shaping-comparison.md), [hybrid prototype](typography-hybrid/README.md) and [Skia and HarfBuzz review](typography-skia-review.md) |
 | Plotting | [Plan](plotting-plan.md) | [C# and F# API](plotting-api.md), [rendering and WinUI](plotting-rendering.md), [contract signatures](plotting-contracts/README.md) and [the pull requests for all three families](plotting-implementation-plan.md) |
 | Plot features | [Comparison with Matplotlib](plotting-matplotlib.md) | [Annotations, axis controls and later features](plotting-feature-plan.md) |

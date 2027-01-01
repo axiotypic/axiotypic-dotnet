@@ -302,9 +302,10 @@ public class TextTests
         var plain = Panel.Create(points, line);
         var named = Panel.Create(names, points, line);
 
-        // The colors and legends of the other layers stay the same, although the text comes first and shares a title.
+        // The colors, styles and legends of the other layers stay the same, although the text comes first and shares a title.
         var prepared = Figure.Single(named).Prepare().Panels[0].Layers;
         Assert.Equal([null, 0, 1], prepared.Select(layer => layer.Series));
+        Assert.Equal([0, 0, 1], prepared.Select(layer => layer.Look));
         Assert.Equal(Legend(Layout(plain)), Legend(Layout(named)));
         var shared = Figure.Grid(1, 2, named, plain).WithSharedLegend();
         var layout = FigureLayout.Create(shared.Prepare(), _page, _text, out var problems, Token)!;
@@ -364,7 +365,7 @@ public class TextTests
         var levels = Column.FromSeries(ReadOnlySeries.Create(towns).WithCategories(ReadOnlyCategorySet.Create(towns)));
         var labels = new string?[] { null, "Town B", null };
         var points = Mark.Points(levels, Column.Copy([1, 2, 3]));
-        var panel = Panel.Create(points, Mark.Text(levels, Column.Copy([1, 2, 3]), Column.Copy<string>(labels!)).WithKey("names"));
+        var panel = Panel.Create(points, Mark.Text(levels, Column.Copy([1, 2, 3]), Column.FromNullable(labels)).WithKey("names"));
         var layout = Layout(panel);
         var area = layout.Panels[0].PlotArea;
         var box = Assert.Single(Texts(layout)).Box;
@@ -467,7 +468,7 @@ public class TextTests
             Mark.Text(x, y, labels).WithTextPlacement(TextPlacement.Below, 8).WithColor(color).WithKey("names")));
         var layer = FSharp.Mark.withColor(color, FSharp.Mark.withTextPlacement(TextPlacement.Below, 8, FSharp.Mark.text(x, y, labels)));
         var fsharp = FSharp.Figure.single(FSharp.Panel.single(FSharp.Mark.withKey("names", layer)));
-        var columns = FSharp.Mark.textColumns(Column.Copy(x), Column.Copy(y), Column.Copy<string>(labels!));
+        var columns = FSharp.Mark.textColumns(Column.Copy(x), Column.Copy(y), Column.FromNullable(labels));
 
         Assert.Equal(csharp, fsharp);
         Assert.Equal(Mark.Text(x, y, labels), columns);

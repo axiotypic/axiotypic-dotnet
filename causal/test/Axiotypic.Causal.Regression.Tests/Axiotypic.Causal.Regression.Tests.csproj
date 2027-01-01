@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Causal.Regression/Axiotypic.Causal.Regression.csproj" />
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <None Update="ReferenceValues/tutoring.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

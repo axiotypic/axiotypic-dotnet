@@ -12,6 +12,7 @@ public static partial class NumericMatrixPrimitives
     /// Element-wise (Hadamard) multiply <paramref name="x"/> * <paramref name="y"/>,
     /// writing into <paramref name="destination"/>. (This is not matrix multiplication.)
     /// </summary>
+    /// <remarks>For matrices, <see cref="Matrix.MultiplyElementwise"/> does the same.</remarks>
     public static void Multiply<T>(ReadOnlySpan2D<T> x, ReadOnlySpan2D<T> y, Span2D<T> destination)
         where T : struct, INumber<T>
     {

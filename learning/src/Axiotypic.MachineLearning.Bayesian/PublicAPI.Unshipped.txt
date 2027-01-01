@@ -19,6 +19,7 @@ Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.ToContent(Axiotypic.Conte
 Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.Values.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.MachineLearning.Bayesian.PosteriorShapResult.Weights.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary
+Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary.IntervalKind.get -> Axiotypic.Statistics.Bayesian.SummaryInterval
 Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary.Level.get -> double
 Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary.Lower.get -> double
 Axiotypic.MachineLearning.Bayesian.PosteriorShapSummary.Mean.get -> double

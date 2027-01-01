@@ -21,7 +21,9 @@ public sealed class ContentFormatters
     /// <summary>No formatters.</summary>
     public static ContentFormatters Empty { get; } = new([]);
 
-    /// <summary>Makes a set with one more formatter. It comes before the others.</summary>
+    /// <summary>
+    /// Makes a set with one more formatter. It comes before the others, also before one for a more specific type.
+    /// </summary>
     /// <typeparam name="T">The type to describe. The formatter also gets each value of a type that derives from it.</typeparam>
     /// <param name="format">
     /// Describes a value. Its options do not hold this formatter, so it can call <see cref="ContentOptions.GetContent"/> with the
@@ -29,6 +31,10 @@ public sealed class ContentFormatters
     /// value.
     /// </param>
     /// <returns>The larger set. This one does not change.</returns>
+    /// <remarks>
+    /// A format that the caller gives for one value, such as <c>F2</c>, comes before every formatter if the value is an
+    /// <see cref="IFormattable"/>. Any other value ignores the format, so its formatter still applies.
+    /// </remarks>
     public ContentFormatters With<T>(Func<T, ContentOptions, RichContent> format)
         where T : notnull
     {

@@ -159,7 +159,7 @@ public class PenCopyTests
 
             // Twice the scale gives dashes and gaps of twice the length.
             var enlarged = new PictureBuilder(new(32, 8));
-            enlarged.DrawPicture(picture, Affine2D.Scaling(2));
+            enlarged.DrawPicture(picture, Affine2D.CreateScale(2));
             Assert.Equal(string.Concat(expected.Select(mark => new string(mark, 2))), Row(enlarged.Build(), 3));
         }
     }

@@ -12,6 +12,9 @@ public class MarkerTests
     private const int StyleCount = 6;
     private const int PixelsPerUnit = 8;
 
+    // Fixed limits put the point at (5, 5) in the middle.
+    private static readonly Axis _axis = Axis.Linear(new Range<int>(0, 10));
+
     [Theory]
     [InlineData(PlotTheme.Light)]
     [InlineData(PlotTheme.Dark)]
@@ -21,10 +24,11 @@ public class MarkerTests
         var disc = MeasureAreas(0, titled: false, theme).Mark;
         Assert.Equal(9 * Math.PI, disc, 0.05 * 9 * Math.PI);
 
-        for (var style = 0; style < StyleCount; style++)
+        for (var place = 0; place < StyleCount; place++)
         {
-            var untitled = MeasureAreas(style, titled: false, theme).Mark;
-            var (titled, sample) = MeasureAreas(style, titled: true, theme);
+            // Only a titled layer takes a default marker other than the disc, so set the marker of the untitled one.
+            var untitled = MeasureAreas(0, titled: false, theme, points => points.WithMarker((MarkerShape)place)).Mark;
+            var (titled, sample) = MeasureAreas(place, titled: true, theme);
             Assert.All([untitled, titled, sample], area => Assert.Equal(disc, area, 0.05 * disc));
         }
     }
@@ -174,13 +178,13 @@ public class MarkerTests
         Rgba32 Pixel(double right) => Read(bitmap, new(center.X + right, center.Y));
     }
 
-    private static (double Mark, double Sample) MeasureAreas(int style, bool titled, PlotTheme theme, Func<Layer, Layer>? set = null)
+    private static (double Mark, double Sample) MeasureAreas(int place, bool titled, PlotTheme theme, Func<Layer, Layer>? set = null)
     {
-        // The empty layers before the mark give it a later place, and draw nothing.
-        var empty = Mark.Points(Column.Copy(Array.Empty<int>()), Column.Copy(Array.Empty<int>()));
         var points = Mark.Points(Column.Copy([5]), Column.Copy([5]));
         points = set?.Invoke(points) ?? points;
-        var layout = Draw(Panel.Create([.. Enumerable.Repeat(empty, style), titled ? points.WithTitle("Group") : points]), theme);
+        var layout = titled
+            ? Draw(SeriesPlace.Prepare(place, points, legend: true, theme: theme, axis: _axis))
+            : Draw(Panel.Create(points), theme);
         using var bitmap = layout.ToBitmap(PixelsPerUnit, TestContext.Current.CancellationToken);
 
         // The sample is 24 units wide, and starts eight units from the edge of the page.
@@ -227,13 +231,13 @@ public class MarkerTests
         return new(area.X + (area.Width / 2), area.Y + (area.Height / 2));
     }
 
-    private static PlotLayout Draw(Panel panel, PlotTheme theme)
+    private static PlotLayout Draw(Panel panel, PlotTheme theme) =>
+        Draw(Figure.Single(panel.WithX(_axis).WithY(_axis)).WithTheme(theme).Prepare());
+
+    private static PlotLayout Draw(PreparedFigure figure)
     {
-        // Fixed limits put the point at (5, 5) in the middle.
-        var axis = Axis.Linear(new Range<int>(0, 10));
-        var figure = Figure.Single(panel.WithX(axis).WithY(axis)).WithTheme(theme);
         var layout = FigureLayout.Create(
-            figure.Prepare(), new(100, 100), new FixedTextMeasurer(), out var diagnostics, TestContext.Current.CancellationToken);
+            figure, new(100, 100), new FixedTextMeasurer(), out var diagnostics, TestContext.Current.CancellationToken);
         Assert.Empty(diagnostics);
         Assert.NotNull(layout);
         return layout;

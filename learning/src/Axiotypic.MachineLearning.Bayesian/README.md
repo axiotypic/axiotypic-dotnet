@@ -10,7 +10,7 @@ on average. Group membership made a positive contribution in 71.8% of the draws.
 estimates the chance of success on one trial. The second tells us how often the group contribution pointed
 upward relative to the chosen reference group.
 
-Install the package in a C# or F# project. Version 0.26.0 and earlier do not include it.
+Install the package in a C# or F# project. Version 0.27.0 and earlier do not include it.
 
 ```shell
 dotnet add package Axiotypic.MachineLearning.Bayesian
@@ -130,7 +130,7 @@ var result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, Pred
 var baseline = result.SummarizeBaseValue(row: 0);
 var prediction = result.SummarizePrediction(row: 0);
 Console.WriteLine($"Reference mean {baseline.Mean:P2}");
-Console.WriteLine($"Prediction {prediction.Mean:P2} (95% interval {prediction.Lower:P2} to {prediction.Upper:P2})");
+Console.WriteLine($"Prediction {prediction.Mean:P2} (central 95% interval {prediction.Lower:P2} to {prediction.Upper:P2})");
 Console.WriteLine("Signed contributions and central 95% intervals in percentage points");
 for (var i = 0; i < result.InputNames.Length; i++)
 {
@@ -169,7 +169,7 @@ let result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, Pred
 let baseline = result.SummarizeBaseValue(0)
 let prediction = result.SummarizePrediction(0)
 printfn "Reference mean %.2f%%" (100. * baseline.Mean)
-printfn "Prediction %.2f%% (95%% interval %.2f%% to %.2f%%)"
+printfn "Prediction %.2f%% (central 95%% interval %.2f%% to %.2f%%)"
     (100. * prediction.Mean) (100. * prediction.Lower) (100. * prediction.Upper)
 printfn "Signed contributions and central 95%% intervals in percentage points"
 for i in 0 .. result.InputNames.Length - 1 do
@@ -384,7 +384,7 @@ var weights = Tensor.Create<double>([1, 3], [1, 2]);
 var result = PosteriorShap.ExactFromCoefficients(
     spec, beta, reference, query, PredictionScale.Mean, weights);
 var effect = result.SummarizeContribution(row: 0, input: 0, level: 0.5);
-System.Console.WriteLine($"Mean {effect.Mean}, interval [{effect.Lower}, {effect.Upper}]");
+System.Console.WriteLine($"Mean {effect.Mean}, {effect.IntervalKind} {effect.Level:P0} interval [{effect.Lower}, {effect.Upper}]");
 System.Console.WriteLine($"Probability of a positive contribution {effect.ProbabilityPositive:P0}"); // 75%
 System.Console.WriteLine(result.BaseValues[0, 1, 0] + result.Values[0, 1, 0, 0]); // Second draw, 3 + 4 = 7.
 System.Console.WriteLine(result.SummarizeMeanAbsoluteContribution(input: 0).Mean); // (2 + 3 * 4) / 4 = 3.5
@@ -416,7 +416,8 @@ let beta = Tensor.Create([| 4.; -1.; 1.; 2. |], ReadOnlySpan<nativeint>([| 1n; 2
 let weights = Tensor.Create([| 1.; 3. |], ReadOnlySpan<nativeint>([| 1n; 2n |]))
 let result = PosteriorShap.ExactFromCoefficients(spec, beta, reference, query, PredictionScale.Mean, weights)
 let effect = result.SummarizeContribution(0, 0, level = 0.5)
-printfn "Mean %g, interval [%g, %g]" effect.Mean effect.Lower effect.Upper
+printfn "Mean %g, %O %g%% interval [%g, %g]"
+    effect.Mean effect.IntervalKind (100. * effect.Level) effect.Lower effect.Upper
 let weight = result.Weights[ReadOnlySpan<nativeint>([| 0n; 1n |])]
 printfn "Second draw weight %g" weight // 0.75
 let start = result.BaseValues[ReadOnlySpan<nativeint>([| 0n; 1n; 0n |])]
@@ -452,6 +453,12 @@ For a level strictly between 0 and 1, summaries use `QuantileMethod.InvertedCdf`
 and add their weights in order. Take the first value where the total reaches the requested probability. The calculation
 allows one step to the next larger floating-point number for rounding. If the upper probability rounds to one,
 the upper endpoint is the largest value with positive weight.
+
+Each summary records its `Level`, `IntervalKind` and `QuantileMethod`. The default level is 95%, while a summary of the
+draws in `Axiotypic.Statistics.Bayesian` has a default of 90%. To compare the two, pass the same level to both. If the
+draws carry weights, even equal ones, both then use the same rule. If they carry none, the other summary interpolates
+between draws, and its endpoints can be far from these with few draws or long tails. The ranking printed from the whole
+result always uses 95%. See [how the intervals compare][intervals].
 
 Rounding matters at a boundary. At the default level of 0.95, `(1 − level) / 2` is slightly above 0.025 in
 double precision. With 1,000 equally weighted draws the lower endpoint is the 26th sorted value.
@@ -498,6 +505,7 @@ double precision. With 1,000 equally weighted draws the lower endpoint is the 26
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [example]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/shap-plan.md#formulas-and-posterior-draws
 [script]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/PosteriorShap/PosteriorShap.fsx
+[intervals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md#compare-intervals-from-different-operations
 [paired]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/PosteriorShap/README.md#compare-two-contributions-in-f
 [sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/PosteriorShap/README.md
 [scales]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-what-to-explain

@@ -27,7 +27,7 @@ internal static class GraphText
     /// <summary>The verdict and a callout for each finding.</summary>
     public static RichContent Describe(AdjustmentReport report, ContentOptions options) =>
         Describe(report.Diagnostics.Count(item => !item.IsAdvisory), options,
-            report.Diagnostics.Select(d => Callout(d.Code.ToString(), d.Message, d.Variables, d.Path, d.IsForward, d.IsAdvisory, options)));
+            report.Diagnostics.Select(d => Callout(d.Code.ToString(), d.Message, d.Variables, d.FindPath(), d.IsForward, d.IsAdvisory, options)));
 
     public static RichContent Describe(FrontDoorReport report, ContentOptions options) =>
         Describe(report.Diagnostics.Count, options,
@@ -83,8 +83,34 @@ internal static class GraphText
     /// <summary>The names of the variables of a finding, with commas between them.</summary>
     public static RichText Names(IReadOnlyList<DagVariable> variables) => Join(variables.Select(Name), ", ");
 
-    /// <summary>The path of a finding, with the direction of each arrow. The finding must have a path.</summary>
-    public static RichText Route(AdjustmentDiagnostic finding) => Follow(finding.Path, finding.IsForward);
+    /// <summary>
+    /// A path of at least two variables, with the direction of each arrow. If it has more than
+    /// <see cref="ContentOptions.MaxRows"/>, a count stands for those in the middle. Both endpoints always show.
+    /// </summary>
+    public static RichText Route(IReadOnlyList<DagVariable> path, Func<DagVariable, DagVariable, bool> isForward, ContentOptions options)
+    {
+        var shown = Math.Min(path.Count, Math.Max(2, options.MaxRows ?? path.Count));
+        var hidden = path.Count - shown;
+        var head = shown - (shown / 2);
+        List<RichText> parts = [Name(path[0])];
+        for (var i = 1; i < path.Count; i++)
+        {
+            parts.Add(Step(i));
+            if (i == head && hidden > 0)
+            {
+                // The arrows on each side of the count are those that join the variables shown to the ones left out.
+                parts.Add(options.Text($"({hidden} more {(hidden == 1 ? "variable" : "variables")} not shown)"));
+                i += hidden;
+                parts.Add(Step(i));
+            }
+
+            parts.Add(Name(path[i]));
+        }
+
+        return Join(parts, "");
+
+        string Step(int index) => isForward(path[index - 1], path[index]) ? " -> " : " <- ";
+    }
 
     private static CalloutBlock Callout(string code, string message, IReadOnlyList<DagVariable> variables,
         IReadOnlyList<DagVariable> path, Func<DagVariable, DagVariable, bool> isForward, bool advisory, ContentOptions options)
@@ -97,7 +123,7 @@ internal static class GraphText
 
         if (path.Count > 1)
         {
-            text += " Path: " + Follow(path, isForward) + ".";
+            text += " Path: " + Route(path, isForward, options) + ".";
         }
 
         return new CalloutBlock(advisory ? CalloutKind.Note : CalloutKind.Warning, text);
@@ -113,18 +139,6 @@ internal static class GraphText
 
     private static IEnumerable<RichText> Isolated(Dag graph) =>
         graph.Variables.Where(variable => graph.Parents(variable).Count == 0 && graph.Children(variable).Count == 0).Select(Name);
-
-    private static RichText Follow(IReadOnlyList<DagVariable> path, Func<DagVariable, DagVariable, bool> isForward)
-    {
-        List<RichText> parts = [Name(path[0])];
-        for (var i = 1; i < path.Count; i++)
-        {
-            parts.Add(isForward(path[i - 1], path[i]) ? " -> " : " <- ");
-            parts.Add(Name(path[i]));
-        }
-
-        return Join(parts, "");
-    }
 
     private static RichText Name(DagVariable variable) =>
         variable.IsLatent ? RichText.Code(variable.Id) + LatentMark : RichText.Code(variable.Id);

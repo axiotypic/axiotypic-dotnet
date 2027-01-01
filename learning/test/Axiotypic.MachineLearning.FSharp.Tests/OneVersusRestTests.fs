@@ -116,3 +116,10 @@ let ``invalid plans and data are errors`` () =
     Assert.ThrowsAny<OperationCanceledException>(fun () ->
         plan.Fit(hours, grades, cancellationToken = source.Token) |> ignore)
     |> ignore
+
+[<Fact>]
+let ``a failed fit names its class`` () =
+    let plan = Classifiers.OneVersusRest(levels, Classifiers.Logistic(penalty = 0.001, maxIterations = 1))
+    let error = Assert.Throws<InvalidOperationException>(fun () -> plan.Fit(hours, grades) |> ignore)
+    Assert.StartsWith("The fit for class 'below' failed: The logistic fit did not reach its tolerance", error.Message)
+    Assert.IsType<InvalidOperationException> error.InnerException |> ignore

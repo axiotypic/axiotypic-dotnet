@@ -3,6 +3,7 @@
 
 using Axiotypic.MachineLearning.Explainability;
 using Axiotypic.Statistics;
+using Axiotypic.Statistics.Bayesian;
 
 namespace Axiotypic.MachineLearning.Bayesian;
 
@@ -59,9 +60,16 @@ public sealed class PosteriorShapSummary
     /// consists of individual draws, the interval can include more weight than requested.</summary>
     public double Level { get; }
 
+    /// <summary>Always <see cref="SummaryInterval.Central"/>.</summary>
+    public SummaryInterval IntervalKind { get; } = SummaryInterval.Central;
+
     /// <summary>Always <see cref="QuantileMethod.InvertedCdf"/>. The cumulative distribution function
     /// (CDF) gives the fraction of weight at or below a value. Inverting it finds the first value that
     /// reaches a given fraction.</summary>
+    /// <remarks>
+    /// A summary from <see cref="VariableDraws.Summary(int, double)"/> interpolates between draws that carry no weights, so its
+    /// endpoints can differ at the same level. For draws that carry weights, even equal ones, it uses the same rule as here.
+    /// </remarks>
     public QuantileMethod QuantileMethod { get; } = QuantileMethod.InvertedCdf;
 
     /// <summary>The lower endpoint at probability (1 − <see cref="Level"/>) / 2.</summary>

@@ -137,6 +137,20 @@ internal sealed class BentNormal
         return PeakSearch.SolveFalling(z => area - areas[cell] - GetArea(start, z), start, start + CellWidth);
     }
 
+    /// <summary>Gets the area below an ability, after the curve moved to a mean of 0 and a standard deviation of 1.</summary>
+    internal double GetShareBelow(double ability)
+    {
+        var z = Mean + Deviation * ability;
+        if (Math.Abs(z) >= Range)
+        {
+            return z < 0 ? 0 : 1;
+        }
+
+        var areas = _cumulative.Value;
+        var cell = Math.Min((int)((z + Range) / CellWidth), areas.Length - 2);
+        return (areas[cell] + GetArea(-Range + cell * CellWidth, z)) / areas[^1];
+    }
+
     /// <summary>Gets the area below the start of each cell, and the whole area at the end.</summary>
     private double[] AddCells()
     {

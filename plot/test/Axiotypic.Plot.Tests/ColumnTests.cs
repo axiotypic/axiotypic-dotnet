@@ -218,6 +218,8 @@ public class ColumnTests
                 "Copy(T[], Boolean[])",
                 "FromNullable(Nullable`1[])",
                 "FromNullable(ReadOnlySpan`1)",
+                "FromNullable(ReadOnlySpan`1)",
+                "FromNullable(T[])",
                 "FromSeries(IReadOnlySeries`1)",
                 "FromTensor(ReadOnlyTensorSpan`1&)",
                 "Share(ImmutableArray`1)",

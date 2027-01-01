@@ -78,6 +78,57 @@ default settings.
 
 The [C# tests][coordinate-tests] and [F# tests][fsharp-tests] compare the two forms.
 
+### Make the same choice for any normal or Student t prior
+
+`Parameter` and `ParameterBy` take the choice too, if the prior is `Normal` or `StudentT`. It matters if the model
+estimates the mean or the scale of that prior.
+
+```csharp
+var mean = model.Parameter("mean", new Normal(0, 5));
+var spread = model.Parameter("spread", new HalfNormal(2));
+var level = model.Parameter("level", new Normal(mean, spread), sites, ParameterCoordinates.Standardized);
+```
+
+```fsharp
+let! mean = parameter "mean" (normal 0. 5.)
+let! spread = parameter "spread" (halfNormal 2.)
+let! level = parameterOnWith "level" sites (normal mean spread) ParameterCoordinates.Standardized
+```
+
+- **`ParameterCoordinates.Values`** samples each level itself. A call without this argument does the same.
+- **`ParameterCoordinates.Standardized`** samples how far each level is from the mean, in units of the spread. The model
+  then calculates `level`, so you use it in the same way. A summary also shows the sampled values, as `level.z`.
+
+**Start with standardized values if the model estimates the spread, and let the warnings tell you when to change.** If
+the rows of each group fix its level closely, start with the values themselves. We
+[fitted both forms][rule-test] to 360 simulated datasets. The groups differed with a standard deviation or scale of 1. A
+row was a reading with standard deviation 2, or one success or failure. Each cell counts the fits that passed
+`CheckSampling` at the default settings, out of 24.
+
+| Rows per group | 5 groups, standardized | 5 groups, values | 12 groups, standardized | 12 groups, values | 50 groups, standardized | 50 groups, values |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 24 | 0 | 24 | 3 | 23 | 1 |
+| 4 | 21 | 2 | 23 | 6 | 23 | 14 |
+| 16 | 16 | 9 | 22 | 17 | 23 | 24 |
+| 64 | 17 | 19 | 12 | 24 | 6 | 24 |
+| 256 | 3 | 23 | 1 | 24 | 0 | 24 |
+
+- **Only R-hat or ESS warnings with standardized values:** sample the values themselves. That passed for 103 of 108 such
+  fits.
+- **Divergences with the values themselves:** standardize them. That passed for 99 of 113 such fits. Both counts include
+  24 more datasets, whose groups had different numbers of rows.
+- **With 5 groups, both forms can fail.** So few groups say little about the spread. See [what else to
+  change](Convergence.md#choose-what-to-change-after-a-warning).
+
+Some calls depend on the form:
+
+- **Starting values** name the sampled values. In the standardized form, give one for `level.z` and not for `level`.
+- **Prior sensitivity** scales the prior of the sampled values. If you scale every prior, the scores can differ a lot
+  between the forms. Name the priors of the mean and the spread instead: `priorNames: ["mean", "spread"]`.
+- **Predictions from a saved posterior** need a model in the form of the fit.
+- **Other priors** have no standardized form here, and the call throws. A log-normal value is the exponential of a normal
+  one, so you can standardize its logarithm.
+
 ## Predict for fitted groups
 
 Transform both designs using their training schemas and map each new key through the fitted lookup. Rows for school C
@@ -564,6 +615,7 @@ The [C# tests of the two forms][zero-sum-table-form-tests] compare them.
 [quickstart-fsharp]: samples/QuickStart/QuickStart.fsx
 [design-graph]: ../docs/design-graph.fsx
 [coordinate-tests]: test/Axiotypic.Statistics.Bayesian.Tests/GroupCoordinatesTests.cs
+[rule-test]: ../docs/bayesian-diagnosis/README.md#do-the-ranges-hold-for-other-data
 [hierarchical-tests]: test/Axiotypic.Statistics.Bayesian.Tests/HierarchicalTests.cs
 [fsharp-tests]: test/Axiotypic.Statistics.Bayesian.FSharp.Tests/BayesTests.fs
 [zero-sum-tests]: test/Axiotypic.Statistics.Bayesian.Tests/ZeroSumEffectsTests.cs

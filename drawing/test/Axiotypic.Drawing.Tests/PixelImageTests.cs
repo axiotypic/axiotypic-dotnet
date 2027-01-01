@@ -33,8 +33,10 @@ public class PixelImageTests
             builder.DrawSymbols(disc.Build(), [new(50.3, 12.1), new(55.7, 13.4)], Colors.Yellow, new(Colors.Red, 1));
             builder.DrawPicture(
                 child,
-                Affine2D.Scaling(1.5, 1).Then(Affine2D.RotationDegrees(25)).Then(Affine2D.Translation(48, 32)));
-            builder.DrawPicture(child, Affine2D.Translation(5.2, 40.6), new(1, 1, 11, 10));
+                Affine2D.CreateScale(1.5, 1)
+                    .Then(Affine2D.CreateRotationDegrees(25))
+                    .Then(Affine2D.CreateTranslation(48, 32)));
+            builder.DrawPicture(child, Affine2D.CreateTranslation(5.2, 40.6), new(1, 1, 11, 10));
         });
 
         var small = PixelImage.Render(picture, 1, Colors.White);
@@ -102,7 +104,7 @@ public class PixelImageTests
         small.QuadraticTo(new(0, -4.092), new(0.128, 4.1));
         var inner = Build(builder => builder.FillPath(small.Build(), Colors.Black));
         var enlarged = new PictureBuilder(page);
-        enlarged.DrawPicture(inner, Affine2D.Scaling(1000));
+        enlarged.DrawPicture(inner, Affine2D.CreateScale(1000));
 
         Assert.All([direct, enlarged], builder =>
         {
@@ -402,11 +404,11 @@ public class PixelImageTests
     {
         var line = Build(builder => builder.DrawLine(new(0, 0), new(10, 0), new(Colors.Black, 2)));
         var square = Build(builder => builder.FillRectangle(new(0, 0, 20, 20), Colors.Black));
-        var turn = Affine2D.RotationDegrees(30).Then(Affine2D.Translation(40, 10));
+        var turn = Affine2D.CreateRotationDegrees(30).Then(Affine2D.CreateTranslation(40, 10));
 
         // The transform stretches the width of the line by 4 and its length by 3.
         AssertPlaced(
-            builder => builder.DrawPicture(line, Affine2D.Scaling(3, -4).Then(Affine2D.Translation(20, 30))),
+            builder => builder.DrawPicture(line, Affine2D.CreateScale(3, -4).Then(Affine2D.CreateTranslation(20, 30))),
             30 * 8,
             new(35, 30));
 

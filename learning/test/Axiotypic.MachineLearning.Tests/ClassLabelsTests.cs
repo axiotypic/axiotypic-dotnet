@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
+
 namespace Axiotypic.MachineLearning;
 
 public sealed class ClassLabelsTests
@@ -79,5 +81,29 @@ public sealed class ClassLabelsTests
         Assert.DoesNotContain("private", unknown.Message, StringComparison.Ordinal);
         var missing = Assert.Throws<ArgumentException>("targets", () => classes.EncodeTargets(["A", "B", null!]));
         Assert.StartsWith("The label at row 2 is null.", missing.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AShortenedLabelInAMessageHasItsPosition()
+    {
+        // A message shows at most 64 characters of a label, so the last two look the same in it.
+        var start = new string('x', 64);
+        var classes = new ClassLabels("A", start, start + "B", start + "C");
+        string Missing(params string[] present)
+        {
+            var error = Assert.Throws<ArgumentException>("targets", () => Classifiers.ClassShares(classes)
+                .Fit(Tensor.Create(new double[present.Length], [present.Length, 1]), present,
+                    cancellationToken: TestContext.Current.CancellationToken));
+            return error.Message;
+        }
+
+        Assert.Contains($"no example of class '{start}...' at position 2.", Missing("A", start, start + "C"),
+            StringComparison.Ordinal);
+        Assert.Contains($"no example of class '{start}...' at position 3.", Missing("A", start, start + "B"),
+            StringComparison.Ordinal);
+
+        // A label that is shown in full needs no position.
+        Assert.Contains($"no example of classes '{start}', '{start}...' at position 2, '{start}...' at position 3.",
+            Missing("A", "A"), StringComparison.Ordinal);
     }
 }
