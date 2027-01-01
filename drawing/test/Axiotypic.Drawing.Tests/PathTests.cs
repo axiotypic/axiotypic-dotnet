@@ -281,6 +281,41 @@ public class PathTests
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(-900)]
+    [InlineData(900)]
+    public void AQuadraticTurnJustBeyondTheClipRoundsOutwardOnBothAxes(int exponent)
+    {
+        // In units of 2^exponent, Y = 1e16 (4t - 1)² - 16t². At t = 1/4 it is -1 and still decreasing.
+        // The minimum is -1 - 1/(1e16 - 1), less than one step below -1. X runs in reverse.
+        var unit = Math.ScaleB(1, exponent);
+        var near = 1e16 * unit;
+        var control = -3e16 * unit;
+        var far = (9e16 - 16) * unit;
+        var curve = Quadratic(new(far, near), new(control, control), new(near, far));
+        var bounds = curve.Bounds!.Value;
+
+        Assert.Equal(Math.BitDecrement(-unit), bounds.X);
+        Assert.Equal(Math.BitDecrement(-unit), bounds.Y);
+    }
+
+    [Theory]
+    [InlineData(8, -8)]
+    [InlineData(10_000_000, -10_000_000.015)]
+    public void CubicBoundsIncludeTheTurnNearTheQuarterPointInBothDirections(double change, double expected)
+    {
+        // Y = 1e16 (4t - 1)² (1 + 2t) - 64k t³ reaches -k at t = 1/4. X runs in reverse.
+        // The minimum is at t = 1/(4 √(1 - 2k/1e16)). Its height is -k - 1.5k²/1e16
+        // to within 3e-11 for the larger change and 1e-14 for the smaller one.
+        var far = 27e16 - (64 * change);
+        var curve = Cubic(new(far, 1e16), new(-3e16, -1e16), new(-1e16, -3e16), new(1e16, far));
+        var bounds = curve.Bounds!.Value;
+
+        Assert.InRange(bounds.X, expected - (change * 2e-15), expected);
+        Assert.InRange(bounds.Y, expected - (change * 2e-15), expected);
+    }
+
+    [Theory]
     [InlineData(54)]
     [InlineData(1000)]
     [InlineData(-1000)]

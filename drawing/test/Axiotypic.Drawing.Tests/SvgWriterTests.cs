@@ -156,6 +156,28 @@ public class SvgWriterTests
     }
 
     [Theory]
+    [InlineData(-1)]
+    [InlineData(-2)]
+    public void AClipKeepsTheBlueFillAtAShallowQuadraticTurn(double top)
+    {
+        // At t = 1/4 the curve passes through (0, -1) and continues upwards into the clip ending at -1.
+        var path = new PathBuilder();
+        path.MoveTo(new(-2e9, 1e16));
+        path.QuadraticTo(new(2e9, -3e16), new(6e9, 9e16 - 16));
+        var child = new PictureBuilder(new(8, 1));
+        child.FillPath(path.Build(), Colors.Blue);
+        var page = new PictureBuilder(new(8, 1));
+        page.DrawPicture(child.Build(), Affine2D.Translation(0, -top), new(0, top, 8, 1));
+        var picture = page.Build();
+
+        Assert.NotNull(picture.InkBounds);
+        var mark = Assert.Single(Read(picture));
+        Assert.Equal(Colors.Blue, mark.Fill);
+        Assert.Equal([PathCommand.Move, PathCommand.Quadratic], mark.Commands);
+        Assert.Equal([new(0, 0), new(8, 0), new(8, 1), new(0, 1)], Assert.Single(mark.Clips));
+    }
+
+    [Theory]
     [InlineData(10_000_000, 0)]
     [InlineData(-10_000_000, 0)]
     [InlineData(0, 10_000_000)]
