@@ -2,39 +2,84 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Statistics;
+using StudyDesigner.Core.Planning;
 
 namespace StudyDesigner.Core;
 
 public class StudyPlannerTests
 {
-    // The expected values come from SciPy 1.18.1: power from the noncentral t distribution, and the probability of success from
-    // its integral over the gains above zero with quad.
-    [Theory]
-    [InlineData(StudyDesign.TwoGroups, StudyClaim.GainOnly, 0.025, 64,
-        0.80145862336793, 0.6668610062478859, 3.4983588310909934, 0.6476796279065042, 64, 148)]
-    [InlineData(StudyDesign.TwoGroups, StudyClaim.GainOnly, 0.05, 40,
-        0.7162548686500985, 0.6334121711375327, 3.7222138621382124, 0.5801739365730367, 51, 111)]
-    [InlineData(StudyDesign.OneGroup, StudyClaim.GainOnly, 0.025, 40,
-        0.8693979112082977, 0.7030747521536737, 3.198155154928837, 0.7290392011379403, 34, 76)]
-    [InlineData(StudyDesign.Paired, StudyClaim.GainOnly, 0.025, 40,
-        0.8693979112082977, 0.7030747521536737, 3.198155154928837, 0.7290392011379403, 34, 76)]
-    [InlineData(StudyDesign.TwoGroups, StudyClaim.GainOrLoss, 0.05, 64,
-        0.80145862336793, 0.6668610062478859, 3.4983588310909934, 0.6476796279065042, 64, 148)]
-    public void Plan_MatchesTheReference(StudyDesign design, StudyClaim claim, double level, int size, double power, double success,
-        double limit, double powerWithLargerSpread, int sizeForPower, int sizeForSuccess)
-    {
-        var plan = new StudyPlanner().Plan(
-            Examples.Plan with { Design = design, Claim = claim, Level = level, Size = size }, TestContext.Current.CancellationToken);
+    public static TheoryData<string> SharedCases => [.. StudyPlanCase.All.Select(example => example.Name)];
 
-        // The power of a two-sided test also counts false losses. With 64 per group there are about 2 in a million.
-        var tolerance = claim == StudyClaim.GainOnly ? 1e-9 : 1e-5;
-        Assert.Equal(power, plan.Planned.Power, tolerance);
-        Assert.Equal(powerWithLargerSpread, plan.PowerWithLargerSpread, tolerance);
-        Assert.Equal(success, plan.ProbabilityOfSuccess!.Value, 1e-9);
-        Assert.Equal(limit, plan.CriticalEstimate, 1e-9);
-        Assert.Equal(sizeForPower, plan.SizeForPower.Size);
-        Assert.Equal(sizeForSuccess, plan.SizeForSuccess!.Value.Size);
-        Assert.Equal(0.0477903522728147, plan.ShareBelowZero, 1e-12);
+    [Theory]
+    [MemberData(nameof(SharedCases))]
+    [Trait("Tier", "Slow")]
+    public void Plan_MatchesTheSharedCase(string name)
+    {
+        var example = StudyPlanCase.All.Single(example => example.Name == name);
+        var planner = new StudyPlanner();
+        var plan = planner.Plan(example.Inputs, TestContext.Current.CancellationToken);
+
+        Dictionary<string, object?> actual = new()
+        {
+            ["standardError"] = plan.Planned.StandardError,
+            ["degreesOfFreedom"] = plan.Planned.DegreesOfFreedom,
+            ["criticalEstimate"] = plan.CriticalEstimate,
+            ["power"] = plan.Planned.Power,
+            ["wrongSignRate"] = plan.Planned.WrongSignRate,
+            ["exaggeration"] = plan.Planned.Exaggeration,
+            ["smallestGain"] = plan.SmallestGain,
+            ["powerWithLargerSpread"] = plan.PowerWithLargerSpread,
+            ["probabilityOfSuccess"] = plan.ProbabilityOfSuccess,
+            ["shareBelowZero"] = plan.ShareBelowZero,
+        };
+        AddSize("sizeForPower", plan.SizeForPower, smaller => smaller.Planned.Power);
+        AddSize("sizeForSuccess", plan.SizeForSuccess, smaller => smaller.ProbabilityOfSuccess);
+        example.Check(actual);
+
+        void AddSize(string field, PlannedSize? needed, Func<StudyPlan, double?> getProbability)
+        {
+            if (needed is not { } found)
+            {
+                actual[field] = null;
+                return;
+            }
+
+            // Plan the study that is one smaller too, so that the size is the first one that is large enough.
+            double? oneSmaller = null;
+            if (found.Size is { } size && size > StudyPlanCase.SmallestSize)
+            {
+                oneSmaller = getProbability(
+                    planner.Plan(example.Inputs with { Size = size - 1 }, TestContext.Current.CancellationToken));
+                Assert.True(oneSmaller < found.Target);
+            }
+
+            Assert.Equal(found.Size is not null, found.Probability >= found.Target);
+            Assert.Equal(StudyPlanCase.LargestSize, found.LargestSize);
+            actual[$"{field}.status"] = found.Status;
+            actual[$"{field}.size"] = found.Size;
+            actual[$"{field}.probability"] = found.Probability;
+            actual[$"{field}.probabilityOneSmaller"] = oneSmaller;
+            actual[$"{field}.ceiling"] = found.Ceiling;
+        }
+    }
+
+    [Fact]
+    public void SharedCases_CoverEveryKindOfPlanAndResult()
+    {
+        var inputs = StudyPlanCase.All.Select(example => example.Inputs).ToList();
+
+        Assert.Equal(6, inputs.Select(input => (input.Design, input.Claim)).Distinct().Count());
+        Assert.Equal(6, inputs.Select(input => (input.Design, input.GainIsUncertain)).Distinct().Count());
+        Assert.Equal(
+            [PlannedSizeStatus.Found, PlannedSizeStatus.LargestSizeTooSmall, PlannedSizeStatus.OutOfReach],
+            StudyPlanCase.All.SelectMany(example => example.Statuses).Distinct().Order());
+    }
+
+    [Fact]
+    public void OtherSpreads_AreAFifthSmallerAndLarger()
+    {
+        var plan = new StudyPlanner().Plan(Examples.Plan, TestContext.Current.CancellationToken);
+
         Assert.Equal((8, 12), (plan.SmallerSpread, plan.LargerSpread));
     }
 
@@ -64,16 +109,6 @@ public class StudyPlannerTests
             (second.Gain - first.Gain) * (first.Found + second.Found) / 2).Sum();
         Assert.Equal(plan.ProbabilityOfSuccess!.Value, found, 0.001);
         Assert.All(plan.PlausibleGains, point => Assert.InRange(point.Found, 0, point.Density));
-    }
-
-    [Fact]
-    public void Target_CanBeOutOfReach()
-    {
-        var plan = new StudyPlanner().Plan(Examples.Plan with { TargetPercent = 98 }, TestContext.Current.CancellationToken);
-
-        Assert.Equal(PlannedSizeStatus.OutOfReach, plan.SizeForSuccess!.Value.Status);
-        Assert.Equal(1 - 0.0477903522728147, plan.SizeForSuccess.Value.Ceiling, 1e-9);
-        Assert.Equal(130, plan.SizeForPower.Size);
     }
 
     [Fact]
