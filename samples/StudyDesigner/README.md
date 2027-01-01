@@ -71,11 +71,13 @@ follows the effect through tar. It does not say how many people that analysis ne
 - **Use the keyboard.** The Tab key goes through the variables and the effects. The arrow keys move a variable, and Delete
   removes what you selected. Ctrl+Z and Ctrl+Y undo and redo, and Ctrl+O and Ctrl+S open and save.
 - **Open and save.** The app saves a graph with its question as JSON. It also opens a text file with a [DAGitty][dagitty]
-  graph. Such a file has no effects, so each arrow gets the same one.
+  graph. Such a file has no effects, so each arrow gets the same one. If it has several causes or outcomes, the page says
+  which one it asks about.
 - **Go on with the plan.** _Plan this study in Power and assurance_ takes a valid analysis to the other page.
 
 The effects are guesses, and the numbers are only as good as they are. The app assumes that every effect is linear and
-that the variables have normal distributions. It plans a regression with a one-sided test at level 0.025.
+that the variables have normal distributions. It plans a regression with a one-sided test at level 0.025. The cause varies
+more in some studies than in others, so the power is an average over that. This matters most in a small study.
 
 ## How it is built
 

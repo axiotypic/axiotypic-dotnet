@@ -19,7 +19,7 @@ public static class CausalCode
             "short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort " +
             "using virtual void volatile while").Split(' '),
         "args", "await", "builder", "graph", "question", "check", "problem", "set", "pair", "effect", "spread", "others", "people",
-        "largest", "tooSmall", "enough", "middle", "frontDoor",
+        "largest", "tooSmall", "enough", "middle", "variation", "root", "carriers", "frontDoor", "steps", "step",
     ];
 
     /// <summary>Creates the source of a C# file-based app.</summary>
@@ -29,14 +29,16 @@ public static class CausalCode
         ArgumentNullException.ThrowIfNull(analysis);
         var (inputs, graph, choice) = (analysis.Inputs, analysis.Inputs.Graph, analysis.Current);
         var names = GetNames(graph);
+        var hasPower = choice.IsValid && double.Abs(choice.Finds) > CausalAnalyst.SmallestEffect;
         var code = new StringBuilder();
-        code.Append($"""
+        code.Append(CultureInfo.InvariantCulture, $"""
             #:package Axiotypic.Causal@*
             #:package Axiotypic.Statistics@*
 
             using Axiotypic.Causal;
-            using Axiotypic.Statistics;
-
+            {(hasPower
+                ? "using Axiotypic.Numerics.Integration;\nusing Axiotypic.Statistics;\nusing Axiotypic.Statistics.Distributions;\n"
+                : "")}
             // What affects what.
             var builder = new DagBuilder();
 
@@ -79,18 +81,30 @@ public static class CausalCode
             """);
         if (analysis.FrontDoor is { } through)
         {
-            var set = string.Join(", ", graph.Variables.Select(variable => variable.Id)
-                .Where(id => through.Carriers.Contains(id) || through.Others.Contains(id)).Select(id => names[id]));
+            var (cause, others) = (names[inputs.Cause!.Value], through.Others.Select(id => names[id]).ToList());
             code.Append(CultureInfo.InvariantCulture, $$"""
 
                 // No choice of variables works, but the effect can be followed through the variables that carry it.
-                var frontDoor = question.CheckFrontDoor({{set}});
-                Console.WriteLine($"Front door through {string.Join(", ", frontDoor.Variables.Select(variable => variable.Id))}: {frontDoor.Report.Passed}");
+                DagVariable[] carriers = [{{string.Join(", ", through.Carriers.Select(id => names[id]))}}];
+                var frontDoor = question.CheckFrontDoor([.. carriers{{string.Concat(others.Select(name => ", " + name))}}]);
+                Console.WriteLine($"Front door through {string.Join(", ", carriers.Select(variable => variable.Id))}: {frontDoor.Report.Passed}");
 
                 """);
+            if (!through.Steps.IsEmpty)
+            {
+                code.Append(CultureInfo.InvariantCulture, $$"""
+
+                    // The effects on the arrows give two coefficients for each carrier. The first is the one of {{cause}} in the regression of the
+                    // carrier on {{cause}}. The second is the one of the carrier in the regression of the outcome on {{GraphText.List([cause, "the carriers", .. others])}}.
+                    (double FromCause, double ToOutcome)[] steps = [{{string.Join(", ",
+                        through.Steps.Select(step => $"({Write(step.FromCause)}, {Write(step.ToOutcome)})"))}}];
+                    Console.WriteLine($"The front-door analysis finds: {steps.Sum(step => step.FromCause * step.ToOutcome):F2}");
+
+                    """);
+            }
         }
 
-        if (choice.IsValid && double.Abs(choice.Finds) > CausalAnalyst.SmallestEffect)
+        if (hasPower)
         {
             var direction = choice.Finds > 0 ? "Greater" : "Less";
             code.Append(CultureInfo.InvariantCulture, $$"""
@@ -127,8 +141,17 @@ public static class CausalCode
                     return $"{enough}";
                 }
 
-                static double GetPower(int people) => PlannedTTest.FromStandardError(effect, spread / Math.Sqrt(people - others - 3),
-                    people - others - 2, AlternativeHypothesis.{{direction}}, level: {{Write(CausalInputs.Level)}}).Power;
+                // Each study has other people, so the cause varies more in some studies than in others, and that makes the standard error
+                // smaller. This averages the power over the variation. It has a chi-squared distribution if the variables have normal ones,
+                // and then its square root is hardly ever more than 5 away from the middle.
+                static double GetPower(int people)
+                {
+                    var variation = new ChiSquaredDistribution(people - others - 1);
+                    var middle = Math.Sqrt(variation.DegreesOfFreedom);
+                    return Integrate.GaussLegendre(root => 2 * root * variation.Density(root * root) * PlannedTTest.FromStandardError(
+                        effect, spread / root, people - others - 2, AlternativeHypothesis.{{direction}}, level: {{Write(CausalInputs.Level)}}).Power,
+                        Math.Max(0, middle - 5), middle + 5, order: 24);
+                }
 
                 """);
         }

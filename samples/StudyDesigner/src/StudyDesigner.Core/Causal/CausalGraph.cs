@@ -96,7 +96,7 @@ public sealed class CausalGraph
         name = (name ?? "").Trim();
         return name.Length == 0 ? "Enter a name."
             : name.Length > LongestName ? $"Enter up to {LongestName} characters."
-            : name.Any(char.IsControl) ? "Enter a name on one line."
+            : name.Any(letter => char.IsControl(letter) || letter is '\u2028' or '\u2029') ? "Enter a name on one line."
             : Variables.Any(other => other.Id != id && string.Equals(other.Name, name, StringComparison.OrdinalIgnoreCase))
                 ? "Another variable has this name."
             : null;
@@ -283,6 +283,31 @@ public sealed class CausalGraph
     public Dag ToDag() => TryBuild(Arrows, out var graph, out _)
         ? graph!
         : throw new InvalidOperationException("Every edit checks the graph, so this one should be valid.");
+
+    /// <summary>
+    /// The most lines that <see cref="Arrange"/> can need. It has a row for each variable of the longest path, and a row of more than
+    /// three variables becomes several lines.
+    /// </summary>
+    internal int MostLines
+    {
+        get
+        {
+            // A row of n variables becomes at most (n + 2) / 3 lines. This adds that up over the rows.
+            var rows = new Dictionary<int, int>();
+            return (Variables.Length + ((LongestLine - 1) * Variables.Select(variable => GetRow(variable.Id)).DefaultIfEmpty().Max())) / LongestLine;
+
+            int GetRow(int id)
+            {
+                if (!rows.TryGetValue(id, out var row))
+                {
+                    row = 1 + Arrows.Where(arrow => arrow.To == id).Select(arrow => GetRow(arrow.From)).DefaultIfEmpty().Max();
+                    rows.Add(id, row);
+                }
+
+                return row;
+            }
+        }
+    }
 
     /// <summary>The variable with this name.</summary>
     internal GraphVariable Find(string name) => Variables.First(variable => variable.Name == name);

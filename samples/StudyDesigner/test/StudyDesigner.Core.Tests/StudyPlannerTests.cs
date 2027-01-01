@@ -38,25 +38,43 @@ public class StudyPlannerTests
         Assert.Equal((8, 12), (plan.SmallerSpread, plan.LargerSpread));
     }
 
-    // The expected values come from SciPy 1.18.1 in the same way. The standard error is 7.969 divided by the square root of 145,
-    // which is 150 people less three coefficients and two. The t distribution has 146 degrees of freedom.
+    // The expected values come from SciPy 1.18.1 in the same way, but the standard error is not the same in every study. It is 7.969
+    // divided by the square root of a value with a chi-squared distribution with 147 degrees of freedom, and each result is an average
+    // over those values. On average, the squared standard error is 7.969 squared divided by 145. The t test has 146 degrees of freedom.
     [Fact]
     public void Regression_MatchesTheReference()
     {
         var plan = new StudyPlanner().Plan(Examples.Regression, TestContext.Current.CancellationToken);
 
-        Assert.Equal(0.8513043590237261, plan.Planned.Power, 1e-9);
+        Assert.Equal(0.8511812558921719, plan.Planned.Power, 1e-9);
         Assert.Equal((150, 146), (plan.Planned.Size, plan.Planned.DegreesOfFreedom));
         Assert.Equal(1.3079961657902501, plan.CriticalEstimate, 1e-9);
-        Assert.Equal(1.8664686547982496, plan.SmallestGain, 1e-9);
-        Assert.Equal(0.705997009223391, plan.PowerWithLargerSpread, 1e-9);
-        Assert.Equal(0.718061929219725, plan.ProbabilityOfSuccess!.Value, 1e-9);
+        Assert.Equal(1.08900090963205, plan.Planned.Exaggeration, 1e-9);
+        Assert.Equal(1.864360336282319, plan.SmallestGain, 1e-9);
+        Assert.Equal(0.7084082817719584, plan.PowerWithLargerSpread, 1e-9);
+        Assert.Equal(0.7186470910392945, plan.ProbabilityOfSuccess!.Value, 1e-9);
         Assert.Equal(132, plan.SizeForPower.Size);
-        Assert.Equal(231, plan.SizeForSuccess!.Value.Size);
+        Assert.Equal(230, plan.SizeForSuccess!.Value.Size);
         Assert.Equal(0.9772498680518208, plan.SizeForSuccess.Value.Ceiling, 1e-12);
 
         // With two other variables, a study of fewer than six people has no t test.
         Assert.Equal(6, plan.BySize[0].Size);
+    }
+
+    // In a small study it matters most that the standard error is not the same every time. The values are from SciPy again.
+    [Theory]
+    [InlineData(StudyClaim.GainOnly, 0.0974730149348409)]
+    [InlineData(StudyClaim.GainOrLoss, 0.05727006063062786)]
+    public void SmallRegression_MatchesTheReference(StudyClaim claim, double power)
+    {
+        var plan = new StudyPlanner().Plan(Examples.Regression with { Claim = claim, Size = 12 }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(power, plan.Planned.Power, 1e-9);
+        if (claim == StudyClaim.GainOnly)
+        {
+            Assert.Equal(3.1284813229573847, plan.Planned.Exaggeration, 1e-9);
+            Assert.Equal(0.10868495082086084, plan.ProbabilityOfSuccess!.Value, 1e-9);
+        }
     }
 
     [Fact]

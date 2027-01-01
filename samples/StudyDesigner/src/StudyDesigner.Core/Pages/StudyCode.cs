@@ -105,8 +105,9 @@ public static class StudyCode
             ? $$"""
 
                 // The effects that are plausible before the study. A two-sided test claims a gain when the one-sided test at half its level does.
+                // A test of one mean with this standard deviation and size has the standard error and the degrees of freedom of the regression.
                 var effects = new NormalDistribution(mean: {{gain}}, standardDeviation: {{Write(inputs.GainStandardDeviation)}});
-                double Succeed(int people) => GetTest(people, AlternativeHypothesis.{{direction}}, {{Write(twoSided ? inputs.Level / 2 : inputs.Level)}}).GetProbabilityOfSuccess(people - others - 1, effects);
+                double Succeed(int people) => Average(people, error => PlannedTTest.OneSample(error * Math.Sqrt(people - others - 1), AlternativeHypothesis.{{direction}}, {{Write(twoSided ? inputs.Level / 2 : inputs.Level)}}).GetProbabilityOfSuccess(people - others - 1, effects));
                 Console.WriteLine($"Probability of success: {Succeed({{size}}):P1}");
                 Console.WriteLine($"Size for the target success: {FindSize(Succeed, highest: effects.{{share}}(0))}");
 
@@ -115,21 +116,36 @@ public static class StudyCode
         return $$"""
             #:package Axiotypic.Statistics@*
 
+            using Axiotypic.Numerics.Integration;
             using Axiotypic.Statistics;
-            {{(inputs.GainIsUncertain ? "using Axiotypic.Statistics.Distributions;\n" : "")}}
+            using Axiotypic.Statistics.Distributions;
+
             // The regression has this many other variables. In a large study, its standard error is the spread divided by the square
             // root of the number of people. The causal graph gives the spread.
             const int others = {{regression.Adjusted.Length}};
             const double spread = {{Write(inputs.StandardDeviation)}} * {{Write(regression.Spread)}};
             {{meaning}}
-            var planned = GetTest({{size}}, AlternativeHypothesis.{{alternative}}, {{level}}).GetResult({{size}} - others - 1, effect: {{gain}});
-            Console.WriteLine($"Power: {planned.Power:P1}");
-            Console.WriteLine($"Exaggeration: {planned.Exaggeration:F2}");
-            Console.WriteLine($"Size for the target power: {FindSize(people => GetTest(people, AlternativeHypothesis.{{alternative}}, {{level}}).GetPower(people - others - 1, effect: {{gain}}), highest: 1)}");
+            var power = GetPower({{size}});
+            Console.WriteLine($"Power: {power:P1}");
+            Console.WriteLine($"Exaggeration: {Average({{size}}, error => GetResult({{size}}, error) is var result ? result.Power * result.Exaggeration : 0) / power:F2}");
+            Console.WriteLine($"Size for the target power: {FindSize(GetPower, highest: 1)}");
             {{success}}
-            // A test of one mean that has the standard error and the degrees of freedom of the regression's t test.
-            static PlannedTTest GetTest(int people, AlternativeHypothesis alternative, double level) =>
-                PlannedTTest.OneSample(spread * Math.Sqrt((people - others - 1) / (people - others - 3.0)), alternative, level);
+            static double GetPower(int people) => Average(people, error => GetResult(people, error).Power);
+
+            // What to expect from the studies with the same standard error.
+            static PlannedTTestResult GetResult(int people, double error) => PlannedTTest.FromStandardError(
+                effect: {{gain}}, error, people - others - 2, AlternativeHypothesis.{{alternative}}, {{level}});
+
+            // Each study has other people, so the cause varies more in some studies than in others, and that makes the standard error
+            // smaller. This averages a result over the variation. It has a chi-squared distribution if the variables have normal ones,
+            // and then its square root is hardly ever more than 5 away from the middle.
+            static double Average(int people, Func<double, double> getResult)
+            {
+                var variation = new ChiSquaredDistribution(people - others - 1);
+                var middle = Math.Sqrt(variation.DegreesOfFreedom);
+                return Integrate.GaussLegendre(root => 2 * root * variation.Density(root * root) * getResult(spread / root),
+                    Math.Max(0, middle - 5), middle + 5, order: 24);
+            }
 
             // Doubles the size until it is enough, and then halves the gap. No size reaches more than the highest chance.
             static string FindSize(Func<int, double> getChance, double highest)

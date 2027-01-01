@@ -56,9 +56,9 @@ public class CausalPageTests
         Assert.Equal("No choice works in this graph. Each of these changes gives one that does.", page.ChoicesSubtitle);
         Assert.Equal(
             [
-                ("Measure motivation", "Then adjust for prior grade, exam version and motivation.", "89.9%", "115"),
+                ("Measure motivation", "Then adjust for prior grade, exam version and motivation.", "89.8%", "115"),
                 ("Choose who gets tutoring at random", "Then adjust for prior grade and exam version. The effects are the same, but "
-                    + "count in the standard deviations of that study.", "92.4%", "105"),
+                    + "count in the standard deviations of that study.", "92.2%", "105"),
             ],
             page.Remedies.Select(row => (row.Title, row.Message, row.Power, row.People)));
         Assert.Equal(["Change", "Then", "Power with 150", "People for 80%"], page.ChoiceHeadings);
@@ -192,9 +192,9 @@ public class CausalPageTests
         Assert.Equal(
             [
                 new("Prior grade and exam version", false, "0.20", "85.1%", "132", null, true),
-                new("Prior grade, exam version and distance", false, "0.20", "76.8%", "162", null, true),
-                new("Prior grade", false, "0.20", "72.7%", "178", null, true),
-                new("Prior grade and distance", false, "0.20", "63.3%", "220", null, true),
+                new("Prior grade, exam version and distance", false, "0.20", "76.9%", "162", null, true),
+                new("Prior grade", false, "0.20", "72.9%", "178", null, true),
+                new("Prior grade and distance", false, "0.20", "63.6%", "219", null, true),
                 new("Nothing", false, "0.36", "", "", "Prior grade affects both", true),
                 new("Practice and survey reply", true, "0.16", "", "", "Prior grade affects both", true),
                 new("Prior grade, exam version and practice", false, "0.12", "", "", "Practice carries part of the effect", true),

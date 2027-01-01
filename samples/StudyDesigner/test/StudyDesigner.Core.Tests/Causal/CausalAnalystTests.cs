@@ -10,16 +10,17 @@ namespace StudyDesigner.Core.Causal;
 public class CausalAnalystTests
 {
     // The expected values come from NumPy, which solves the regression from the covariance of all variables, and SciPy 1.18.1,
-    // which gives the power from the noncentral t distribution.
+    // which gives the power: the noncentral t distribution, averaged over the chi-squared distribution of what the other variables
+    // leave of the cause.
     [Theory]
-    [InlineData(new[] { Grade, ExamVersion }, 0.2, 0.7969435661444589, 0.8513043590237261, 132)]
-    [InlineData(new[] { Grade, ExamVersion, Distance }, 0.2, 0.8857532520569212, 0.7677960258042575, 162)]
-    [InlineData(new[] { Grade }, 0.2, 0.9360504666899516, 0.7273590023377778, 178)]
-    [InlineData(new[] { Grade, Distance }, 0.2, 1.0403619279733716, 0.6329489917004224, 220)]
-    [InlineData(new int[0], 0.36, 0.932952303175248, 0.996405142873605, null)]
-    [InlineData(new[] { Grade, ExamVersion, Practice }, 0.12, 0.8308658707866723, 0.4058195941170669, null)]
-    [InlineData(new[] { Grade, ExamVersion, Reply }, 0.12826578188903345, 0.8234608902252759, 0.45891113805772155, null)]
-    [InlineData(new[] { ExamVersion, Distance, Practice, Reply }, 0.21903539196956323, 0.9591786106302447, 0.774136048011302, null)]
+    [InlineData(new[] { Grade, ExamVersion }, 0.2, 0.7969435661444589, 0.8511812558921721, 132)]
+    [InlineData(new[] { Grade, ExamVersion, Distance }, 0.2, 0.8857532520569212, 0.7692538872503489, 162)]
+    [InlineData(new[] { Grade }, 0.2, 0.9360504666899516, 0.7294464307485791, 178)]
+    [InlineData(new[] { Grade, Distance }, 0.2, 1.0403619279733716, 0.6362177360042589, 219)]
+    [InlineData(new int[0], 0.36, 0.932952303175248, 0.995581800884883, null)]
+    [InlineData(new[] { Grade, ExamVersion, Practice }, 0.12, 0.8308658707866723, 0.4097439086867885, null)]
+    [InlineData(new[] { Grade, ExamVersion, Reply }, 0.12826578188903345, 0.8234608902252759, 0.4629576947928526, null)]
+    [InlineData(new[] { ExamVersion, Distance, Practice, Reply }, 0.21903539196956323, 0.9591786106302447, 0.7754925362474173, null)]
     public void Choice_MatchesTheReference(int[] adjusted, double finds, double spread, double power, int? people)
     {
         var analysis = Analyze(Tutored with { Adjusted = [.. adjusted] });
@@ -30,6 +31,19 @@ public class CausalAnalystTests
         Assert.Equal(power, analysis.Current.Power, 1e-9);
         Assert.Equal(people, analysis.Current.PeopleNeeded);
         Assert.Equal(people is not null, analysis.Current.IsValid);
+    }
+
+    // With 20 people, T varies so little in some studies that they miss even an effect this large. SciPy gives the power, and in 400,000
+    // simulated studies it was 0.99590 with a standard error of 0.0001. With the usual standard error in each study, it would be
+    // 0.99937, and 20 people would seem enough.
+    [Fact]
+    public void SmallStudy_CanHaveACauseThatVariesLittle()
+    {
+        var inputs = Ask("T>Y");
+        var analysis = Analyze(inputs with { Graph = inputs.Graph.SetEffect(0, 1, 0.8), People = 20, TargetPercent = 99.9 });
+
+        Assert.Equal(0.9958459023509348, analysis.Current.Power, 1e-9);
+        Assert.Equal(24, analysis.Current.PeopleNeeded);
     }
 
     [Fact]
@@ -97,7 +111,7 @@ public class CausalAnalystTests
             {
                 Assert.Equal((Motivation, false), (measure.Measured, measure.IsRandom));
                 Assert.Equal([Grade, ExamVersion, Motivation], measure.Choice.Adjusted);
-                Assert.Equal(0.8987300842352287, measure.Choice.Power, 1e-9);
+                Assert.Equal(0.8976741015055185, measure.Choice.Power, 1e-9);
                 Assert.Equal(115, measure.Choice.PeopleNeeded);
             },
             randomize =>
@@ -106,7 +120,7 @@ public class CausalAnalystTests
                 Assert.Equal([Grade, ExamVersion], randomize.Choice.Adjusted);
 
                 // NumPy and SciPy, and 40,000 simulated studies: 0.9229 with a standard error of 0.0013.
-                Assert.Equal(0.9239159375038744, randomize.Choice.Power, 1e-5);
+                Assert.Equal(0.9224321634239432, randomize.Choice.Power, 1e-5);
                 Assert.Equal(105, randomize.Choice.PeopleNeeded);
             });
     }
@@ -115,8 +129,8 @@ public class CausalAnalystTests
     // lowers the score. The numbers are from NumPy and SciPy. In 40,000 simulated studies each, the power was 0.8248 and 0.7567,
     // with standard errors of 0.0019 and 0.0021.
     [Theory]
-    [InlineData(0.4, 0.8219787893824649, 142, 0.4134, 0.4651, 0.124, 0.2067)]
-    [InlineData(-0.4, 0.7545383097220896, 168, -0.3878, 0.4363, 0.1163, 0.1939)]
+    [InlineData(0.4, 0.8224288567683334, 142, 0.4134, 0.4651, 0.124, 0.2067)]
+    [InlineData(-0.4, 0.7561985276756911, 167, -0.3878, 0.4363, 0.1163, 0.1939)]
     public void RandomStudy_KeepsWhatChanceAddsToEachVariable(
         double effect, double power, int people, double grade, double version, double tutoring, double practice)
     {
@@ -245,6 +259,7 @@ public class CausalAnalystTests
         Assert.Equal(carriers, Names(analysis.FrontDoor!.Carriers));
         Assert.Equal(others, Names(analysis.FrontDoor.Others));
         Assert.Equal(analysis.Effect, analysis.FrontDoor.Finds, 1e-12);
+        Assert.Equal(analysis.FrontDoor.Carriers.Length, analysis.FrontDoor.Steps.Length);
 
         string Names(IEnumerable<int> ids) => string.Join(' ', ids.Select(id => inputs.Graph[id].Name));
     }
@@ -364,6 +379,54 @@ public class CausalAnalystTests
         // The variables next to the outcome save people, and the ones next to the cause cost people.
         Assert.Equal(["B1", "B2", "B3", "B4", "B5", "B6"], analysis.Best!.Adjusted.Select(id => inputs.Graph[id].Name));
         Assert.Contains(analysis.Choices, choice => choice.Adjusted.IsEmpty);
+    }
+
+    // Eleven variables affect Y, but only two of them much. SciPy gives 59 people with these two and 67 with all eleven.
+    [Theory]
+    [InlineData("")]
+    [InlineData("A B")]
+    public void LargeGraph_HasTheChoiceThatNeedsTheFewestPeople(string adjusted)
+    {
+        var inputs = Ask("T>Y, A>Y, B>Y, " + string.Join(", ", Enumerable.Range(1, 9).Select(i => $"C{i}>Y")), adjusted);
+        var graph = inputs.Graph.Arrows.Aggregate(inputs.Graph, (graph, arrow) => graph.SetEffect(
+            arrow.From, arrow.To, graph[arrow.From].Name switch { "T" => 0.3, "A" or "B" => 0.4, _ => 0.01 }));
+        var analysis = Analyze(inputs with { Graph = graph });
+
+        Assert.False(analysis.HasAllChoices);
+        Assert.Equal(["A", "B"], analysis.Best!.Adjusted.Select(id => graph[id].Name));
+        Assert.Equal(59, analysis.Best.PeopleNeeded);
+        Assert.Equal(67, analysis.Choices.Single(choice => choice.Adjusted.Length == 11).PeopleNeeded);
+    }
+
+    // A variable without arrows helps nobody, but with it the graph has too many choices to compare all of them.
+    [Fact]
+    public void UsefulChoices_HaveTheBestOfAllChoices()
+    {
+        var random = new Random(20270101);
+        var compared = 0;
+        for (var graphs = 0; graphs < 12; graphs++)
+        {
+            var arrows = from cause in Enumerable.Range(0, 12)
+                         from effect in Enumerable.Range(cause + 1, 11 - cause)
+                         where (cause, effect) is (6, 11) || random.NextDouble() < 0.25
+                         select new GraphArrow(cause, effect, (0.05 + (0.3 * random.NextDouble())) * (random.Next(2) == 0 ? -1 : 1));
+            var inputs = new CausalInputs
+            {
+                Graph = CausalGraph.Create(Enumerable.Range(0, 12).Select(id => new GraphVariable(id, "V" + id, true, 0, 0)), arrows),
+                Cause = 6,
+                Outcome = 11,
+            };
+            var (all, useful) = (Analyze(inputs), Analyze(inputs.WithGraph(inputs.Graph.AddVariable().Graph)));
+            Assert.Equal((true, false), (all.HasAllChoices, useful.HasAllChoices));
+            if (all.Impossible is null)
+            {
+                Assert.Equal(all.Best!.PeopleNeeded, useful.Best!.PeopleNeeded);
+                Assert.Equal(all.Best.Power, useful.Best.Power, 1e-9);
+                compared++;
+            }
+        }
+
+        Assert.True(compared > 5, $"{compared} graphs are too few to compare.");
     }
 
     [Fact]

@@ -27,6 +27,12 @@ public sealed record GraphDrawing
     private const double Margin = 18;
     private const double Gap = 3;
     private const double LabelHeight = 20;
+
+    // The share of an arrow that its own effect can cover.
+    private const double MostHidden = 0.7;
+
+    // From one line of boxes to the next. An arrow between them then has space for its effect beside it.
+    private const double LineStep = BoxHeight + LabelHeight + 4;
     private const double Reach = 7;
 
     // The places for an effect along its arrow. The middle is best.
@@ -54,12 +60,13 @@ public sealed record GraphDrawing
     /// <summary>What the colors stand for.</summary>
     public required ImmutableArray<(ArrowKind Kind, string Text)> Legend { get; init; }
 
-    /// <summary>The height that a graph needs.</summary>
+    /// <summary>The height that a graph needs. It does not change while a person moves a variable.</summary>
     /// <param name="graph">The graph.</param>
     public static double GetHeight(CausalGraph graph)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        return 372 + (72 * int.Max(0, int.Min(graph.Variables.Length, 10) - 7));
+        return double.Max(372 + (72 * int.Max(0, int.Min(graph.Variables.Length, 10) - 7)),
+            BoxHeight + (2 * Margin) + (LineStep * (graph.MostLines - 1)));
     }
 
     /// <summary>Places the graph.</summary>
@@ -235,7 +242,8 @@ public sealed record GraphDrawing
     }
 
     // The effect goes to the first place along the arrow where it covers no box and no other effect. A short arrow may have no
-    // such place. Then the effect goes beside it. In a crowded graph that can fail too, and the effect goes where it covers least.
+    // such place, or the effect would hide it. Then the effect goes beside it. In a crowded graph that can fail too, and the effect
+    // goes where it covers least.
     private static RectD PlaceLabel(
         DrawnArrow arrow, string text, IReadOnlyCollection<PointD> boxes, IReadOnlyCollection<RectD> labels)
     {
@@ -244,7 +252,8 @@ public sealed record GraphDrawing
         var length = double.Hypot(dx, dy);
         var (acrossX, acrossY) = (-dy / length, dx / length);
         var beside = (double.Abs(acrossX) * width / 2) + (double.Abs(acrossY) * LabelHeight / 2) + arrow.Width;
-        double[] offsets = [0, beside, -beside];
+        var hidden = double.Min(width / double.Abs(dx), LabelHeight / double.Abs(dy));
+        double[] offsets = hidden > MostHidden ? [beside, -beside] : [0, beside, -beside];
         var candidates = offsets.SelectMany(offset => s_labelPlaces.Select(share => new RectD(
             arrow.Start.X + (share * dx) + (offset * acrossX) - (width / 2.0),
             arrow.Start.Y + (share * dy) + (offset * acrossY) - (LabelHeight / 2), width, LabelHeight))).ToList();

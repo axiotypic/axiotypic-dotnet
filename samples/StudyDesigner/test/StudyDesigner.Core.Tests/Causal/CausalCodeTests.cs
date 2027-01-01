@@ -30,7 +30,29 @@ public sealed class CausalCodeTests : IDisposable
         var lines = await RunAsync(Smoking);
 
         Assert.Equal("Valid: False", lines[0]);
-        Assert.Equal("Front door through Tar: True", lines[^1]);
+        Assert.Equal(["Front door through Tar: True", "The front-door analysis finds: 0.09"], lines.TakeLast(2));
+    }
+
+    // W affects both M and Y. The second regression needs it, but it carries nothing. The effect is 0.6 x 0.3 through M, and 0.3 x 0.3
+    // through N.
+    [Fact]
+    public async Task FrontDoor_NamesTheCarriersAndFindsTheEffect()
+    {
+        var inputs = Ask("U*>T, U*>Y, T>M, M>Y, T>N, N>Y, W>M, W>Y");
+        var (cause, carrier) = (inputs.Cause!.Value, inputs.Graph.Variables.Single(variable => variable.Name == "M").Id);
+        var lines = await RunAsync(inputs with { Graph = inputs.Graph.SetEffect(cause, carrier, 0.6) });
+
+        Assert.Equal(["Front door through M, N: True", "The front-door analysis finds: 0.27"], lines.TakeLast(2));
+    }
+
+    // The results of a small study depend on how much the cause varies in it. SciPy gives 0.99585 and 24.
+    [Fact]
+    public async Task SmallStudy_PrintsTheNumbersOfThePage()
+    {
+        var inputs = Ask("T>Y");
+        inputs = inputs with { Graph = inputs.Graph.SetEffect(0, 1, -0.8), People = 20, TargetPercent = 99.9 };
+
+        Assert.Equal(["Power: 99.6%", "People for the target power: 24"], (await RunAsync(inputs)).TakeLast(2));
     }
 
     // The page stops its search at 100,000 people. This effect of a millionth would need far more than an int can count.

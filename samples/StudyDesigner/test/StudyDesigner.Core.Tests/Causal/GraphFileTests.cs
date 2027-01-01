@@ -122,6 +122,21 @@ public class GraphFileTests
         Assert.Empty(inputs.GetProblems());
     }
 
+    // The page asks about one cause and one outcome. A person has to know which ones it took.
+    [Theory]
+    [InlineData("dag { X [exposure] W [exposure] Y [outcome] X -> Y W -> Y }",
+        "The file asks about the causes X and W. The page can ask about one at a time, and it starts with X.")]
+    [InlineData("dag { X [exposure] Y [outcome] Z [outcome] V [outcome] X -> Y X -> Z X -> V }",
+        "The file asks about the outcomes Y, Z and V. The page can ask about one at a time, and it starts with Y.")]
+    [InlineData("dag { X [exposure] Y [outcome] X -> Y }", "until you change it.")]
+    public void Dagitty_WithSeveralQuestions_SaysWhichOneItAsks(string text, string end)
+    {
+        var (inputs, note) = GraphFile.Read(text);
+
+        Assert.Equal(("X", "Y"), (inputs.Graph[inputs.Cause!.Value].Name, inputs.Graph[inputs.Outcome!.Value].Name));
+        Assert.EndsWith(end, note, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Dagitty_WithoutPlaces_IsArranged()
     {

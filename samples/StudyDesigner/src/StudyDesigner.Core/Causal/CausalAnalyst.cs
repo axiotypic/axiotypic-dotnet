@@ -116,8 +116,7 @@ public sealed class CausalAnalyst
         private IEnumerable<IEnumerable<int>> GetEverySet() => Enumerable.Range(0, 1 << _candidates.Length)
             .Select(set => _candidates.Where((_, i) => (set & (1 << i)) != 0));
 
-        // The library knows the smallest valid sets and the one that needs the fewest people in a large study. The empty set and
-        // the sets of one variable show what goes wrong.
+        // The valid sets that matter. The empty set and the sets of one variable show what goes wrong.
         private IEnumerable<IEnumerable<int>> GetUsefulSets(CancellationToken cancellationToken) =>
             _candidates.Select(id => new[] { id }).Append([]).Append([.. _inputs.Adjusted])
                 .Concat(GetValidSets(cancellationToken).Select(set => set.ToArray()))
@@ -131,7 +130,30 @@ public sealed class CausalAnalyst
                 sets.Add(optimal);
             }
 
-            return sets.Select(set => set.Variables.Select(GetId)).Append(GetMeasuredCauses());
+            return sets.Select(set => set.Variables.Select(GetId)).Append(GetMeasuredCauses())
+                .Concat(GetCheapestSets(cancellationToken));
+        }
+
+        // The valid set that needs the fewest people, for each number of variables. The library knows the best one for a large study.
+        // In a small one, each variable also costs a degree of freedom, so a smaller set can be better. Valid sets of one size find
+        // the same effect with the same degrees of freedom, and so the smallest spread is best.
+        private IEnumerable<IEnumerable<int>> GetCheapestSets(CancellationToken cancellationToken)
+        {
+            if (_model is null || !_question.HasAdjustmentSet())
+            {
+                return [];
+            }
+
+            // To check every set against the rules for arrows would take long. A set that finds another effect cannot be valid.
+            return GetEverySet().Select(set =>
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var ids = set.ToImmutableArray();
+                    return (Ids: ids, Found: _model.Regress(Cause, Outcome, ids));
+                })
+                .Where(set => double.Abs(set.Found.Coefficient - _effect) < 1e-6).GroupBy(set => set.Ids.Length)
+                .SelectMany(sets => sets.OrderBy(set => set.Found.Spread).Where(set => Check(set.Ids).Passed).Take(1))
+                .Select(set => set.Ids.AsEnumerable());
         }
 
         // If any set is valid, so is this one: everything measured that affects the cause or the outcome, but does not follow
@@ -162,9 +184,9 @@ public sealed class CausalAnalyst
 
             // In a linear model, the effect is a sum with one term for each carrier: what the cause does to it, times what it does
             // to the outcome.
-            return new(carriers, ids.RemoveRange(carriers), _model is null ? double.NaN : carriers.Sum(carrier =>
-                _model.Regress(Cause, carrier, []).Coefficient
-                * _model.Regress(carrier, Outcome, [Cause, .. ids.Where(id => id != carrier)]).Coefficient));
+            return new(carriers, ids.RemoveRange(carriers), _model is null ? [] : [.. carriers.Select(carrier => (
+                _model.Regress(Cause, carrier, []).Coefficient,
+                _model.Regress(carrier, Outcome, [Cause, .. ids.Where(id => id != carrier)]).Coefficient))]);
         }
 
         private List<Remedy> GetRemedies(CancellationToken cancellationToken)

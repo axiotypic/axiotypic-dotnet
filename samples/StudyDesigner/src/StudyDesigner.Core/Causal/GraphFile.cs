@@ -139,9 +139,15 @@ public static partial class GraphFile
         var inputs = new CausalInputs { Graph = isPlaced ? graph : graph.Arrange() };
         return new(
             Ask(inputs, First(file.Treatments), First(file.Outcomes), file.Adjusted.Select(variable => ids[variable])),
-            $"A file from DAGitty has no effects. Each arrow has an effect of {GraphText.Effect(UsualEffect)} until you change it.");
+            $"A file from DAGitty has no effects. Each arrow has an effect of {GraphText.Effect(UsualEffect)} until you change it." +
+            DescribeRest("causes", file.Treatments) + DescribeRest("outcomes", file.Outcomes));
 
         int? First(IReadOnlyList<DagVariable> roles) => roles.Count == 0 ? null : ids[roles[0]];
+
+        // DAGitty can ask about the joint effect of several causes. The page asks about one cause and one outcome.
+        static string DescribeRest(string kind, IReadOnlyList<DagVariable> roles) => roles.Count < 2 ? ""
+            : $" The file asks about the {kind} {GraphText.List([.. roles.Select(variable => variable.Id)])}. The page can ask about " +
+                $"one at a time, and it starts with {roles[0].Id}.";
 
         static double Fit(double place, List<double> all) =>
             all.Max() - all.Min() is > 0 and var length && double.IsFinite(length) ? (place - all.Min()) / length : 0.5;

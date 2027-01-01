@@ -85,6 +85,8 @@ public static class StudyReport
         {
             yield return ("Regression", regression.ToFormula());
             yield return ("Meaning of the gain", InputLabels.Regression(inputs)!);
+            yield return ("Spread of the coefficient", $"{regression.Spread.ToString("0.######", Culture)} times the standard deviation " +
+                "of scores. The standard error is about this divided by the square root of the number of people.");
         }
 
         yield return ("Expected gain", Points(inputs.Gain));

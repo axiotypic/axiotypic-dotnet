@@ -1,7 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Drawing;
 using static StudyDesigner.Core.Causal.CausalExamples;
+
+#pragma warning disable CA5394 // The test graphs need a repeatable sequence, not a secure one.
 
 namespace StudyDesigner.Core.Causal;
 
@@ -62,6 +65,8 @@ public class CausalGraphTests
     [InlineData("  ", "Enter a name.")]
     [InlineData(" SCORE ", "Another variable has this name.")]
     [InlineData("Two\nlines", "Enter a name on one line.")]
+    [InlineData("Two\u2028lines", "Enter a name on one line.")]
+    [InlineData("Two\u2029lines", "Enter a name on one line.")]
     [InlineData("12345678901234567890123456789012345678901", "Enter up to 40 characters.")]
     [InlineData(" prior GRADE ", null)]
     [InlineData("Age", null)]
@@ -179,12 +184,39 @@ public class CausalGraphTests
                      select new GraphArrow(cause, effect, 0.1);
         var graph = CausalGraph.Create(Enumerable.Range(0, last + 1).Select(id => new GraphVariable(id, "V" + id, true, 0, 0)),
             arrows.Concat(Enumerable.Range(causes, middle).Select(id => new GraphArrow(id, last, 0.1)))).Arrange();
-        var drawing = GraphDrawing.Create(new() { Graph = graph }, null, GraphDrawing.SmallestWidth);
 
         Assert.All(graph.Arrows, arrow => Assert.True(graph[arrow.From].Y < graph[arrow.To].Y));
-        Assert.Equal(graph.Arrows.Length, drawing.Arrows.Length);
-        Assert.All(drawing.Variables, box => Assert.DoesNotContain(drawing.Variables, other => other != box
-            && double.Abs(other.X - box.X) < GraphDrawing.BoxWidth && double.Abs(other.Y - box.Y) < GraphDrawing.BoxHeight));
+        CheckSpace(graph, GraphDrawing.SmallestWidth);
+    }
+
+    // A long path needs many lines, and the drawing has to be high enough for them.
+    [Theory]
+    [InlineData(5, 372)]
+    [InlineData(6, 444)]
+    [InlineData(CausalGraph.MostVariables, 1092)]
+    public void Arrange_LeavesSpaceForEachArrowOfALongPath(int count, double height)
+    {
+        var graph = CausalGraph.Create(Enumerable.Range(0, count).Select(id => new GraphVariable(id, "V" + id, true, 0, 0)),
+            Enumerable.Range(1, count - 1).Select(id => new GraphArrow(id - 1, id, 0.1))).Arrange();
+
+        Assert.Equal(height, GraphDrawing.Create(new() { Graph = graph }, null, 756).Height);
+        CheckSpace(graph, 756);
+    }
+
+    [Fact]
+    public void Arrange_LeavesSpaceInAnyGraph()
+    {
+        var random = new Random(20270101);
+        for (var i = 0; i < 200; i++)
+        {
+            var (count, share) = (random.Next(2, CausalGraph.MostVariables + 1), random.NextDouble());
+            var arrows = from cause in Enumerable.Range(0, count)
+                         from effect in Enumerable.Range(cause + 1, count - 1 - cause)
+                         where random.NextDouble() < share
+                         select new GraphArrow(cause, effect, 0.1);
+            CheckSpace(CausalGraph.Create(Enumerable.Range(0, count).Select(id => new GraphVariable(id, "V" + id, true, 0, 0)), arrows)
+                .Arrange(), GraphDrawing.SmallestWidth);
+        }
     }
 
     [Fact]
@@ -198,5 +230,19 @@ public class CausalGraphTests
             Enumerable.Range(0, 16).Select(id => new GraphVariable(id, "V" + id, true, 0, 0)), []));
         Assert.Throws<ArgumentException>("arrows", () => CausalGraph.Create(pair, [new(0, 2, 0.1)]));
         Assert.Throws<ArgumentException>("to", () => CausalGraph.Create(pair, [new(0, 1, 0.1), new(1, 0, 0.1)]));
+    }
+
+    // Every arrow is there, its effect does not hide it, and no box covers another one.
+    private static void CheckSpace(CausalGraph graph, double width)
+    {
+        var drawing = GraphDrawing.Create(new() { Graph = graph }, null, width);
+
+        Assert.Equal(graph.Arrows.Length, drawing.Arrows.Length);
+        Assert.All(drawing.Arrows, arrow => Assert.False(Covers(arrow.LabelBounds, arrow.Start) && Covers(arrow.LabelBounds, arrow.Head[0])));
+        Assert.All(drawing.Variables, box => Assert.DoesNotContain(drawing.Variables, other => other != box
+            && double.Abs(other.X - box.X) < GraphDrawing.BoxWidth && double.Abs(other.Y - box.Y) < GraphDrawing.BoxHeight));
+
+        static bool Covers(RectD label, PointD point) =>
+            point.X >= label.X && point.X <= label.Right && point.Y >= label.Y && point.Y <= label.Bottom;
     }
 }
