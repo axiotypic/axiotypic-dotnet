@@ -1,9 +1,12 @@
 # Run logistic regression from an analysis plan
 
-An [analysis plan](../site/guides/modeling/plan-an-analysis.qmd) says what to
-estimate before anyone sees the data. `BayesianLogit.Plan` adds a logistic regression with a prior to a plan.
-`BayesianLogit.Run` samples the posterior of one study with those settings. The example continues that section with its
-`plan`, `data` and `request`, and also needs `using Axiotypic.Statistics.Bayesian;`.
+An [analysis plan](../site/guides/modeling/plan-an-analysis.qmd) says what to estimate before anyone sees the data.
+`BayesianLogit.Plan` adds a logistic regression with a prior to a plan. `BayesianLogit.Run` samples the posterior of one
+study with those settings. The examples need the `plan` of that section and `using Axiotypic.Statistics.Bayesian;`.
+
+Their study is not the one in that section. It is the first study in the [sample of two
+studies](../numerics/samples/PlanComparison), which has 10 trials in each row at ages 8, 10 and 12. Here `data` has the
+rows of that study, which the sample calls `first`. `request` is the request of its first run, with the seed 4101.
 
 ```csharp
 plan = plan.WithMethod(BayesianLogit.Plan("nuts", CoefficientPrior.IndependentNormal(0, 1),
@@ -53,7 +56,7 @@ match Option.ofObj result.Check with
 ```
 
 Each estimate is the posterior mean of a log odds ratio. Its interval leaves out the same probability at each end. The
-estimates of that example are 0.90, from -0.60 to 2.47. The [exact values][replication-reference] are 0.92, from -0.60
+estimates of this example are 0.90, from -0.60 to 2.47. The [exact values][replication-reference] are 0.92, from -0.60
 to 2.49. The difference is simulation error.
 
 **A successful method can have draws that you should not use.** If the draws fail [their check](Convergence.md), the
@@ -246,21 +249,32 @@ rows. Leave out a whole group, and it has to predict that group from the others 
 you want, and the record keeps the score with it.
 
 ```csharp
-var method = BayesianLogit.Plan("nuts", CoefficientPrior.IndependentNormal(0, 1),
-    new NutsRecipe { Chains = 4, Warmup = 1000, Draws = 2000 }, 0.95, HeldOutUnit.Group("group"), "B-A-at-12");
+var scoredPlan = plan.WithMethod(BayesianLogit.PlanWithScore("nuts-by-group", CoefficientPrior.IndependentNormal(0, 1),
+    new NutsRecipe { Chains = 4, Warmup = 1000, Draws = 2000 }, 0.95, HeldOutUnit.Group("group"), "B-A-at-12"));
+var scoredStudy = scoredPlan.Bind(data, request);
+var scored = BayesianLogit.Run(scoredStudy, "nuts-by-group");
+Console.WriteLine(scored.Score);
 ```
 
 ```fsharp
-let method =
-    BayesianLogit.Plan(
-        "nuts",
-        CoefficientPrior.IndependentNormal(0.0, 1.0),
-        NutsRecipe(Chains = 4, Warmup = 1000, Draws = 2000),
-        0.95,
-        HeldOutUnit.Group "group",
-        "B-A-at-12"
+let scoredPlan =
+    plan.WithMethod(
+        BayesianLogit.PlanWithScore(
+            "nuts-by-group",
+            CoefficientPrior.IndependentNormal(0.0, 1.0),
+            NutsRecipe(Chains = 4, Warmup = 1000, Draws = 2000),
+            0.95,
+            HeldOutUnit.Group "group",
+            "B-A-at-12"
+        )
     )
+
+let scoredStudy = scoredPlan.Bind(data, request)
+let scored = BayesianLogit.Run(scoredStudy, "nuts-by-group")
+printfn $"{scored.Score}"
 ```
+
+The plan already has the method `nuts`, so this one needs another name. Record its outcome in the same way.
 
 `HeldOutUnit.Row` leaves out one row at a time. `HeldOutUnit.Group` leaves out all rows with the same key in a column.
 The column must be a categorical input of the formula. `Run` puts the score in `BayesianLogitResult.Score`, and the
@@ -308,8 +322,8 @@ builds the model for one set of training rows. Give that model the formula and t
 the centers and scales of the whole study. Those come from the inputs and not from the successes.
 
 ```csharp
-var spec = bound.Specification;
-var report = result.Score!.RefitFlagged(new NutsOptions(7150), split =>
+var spec = scoredStudy.Specification;
+var report = scored.Score!.RefitFlagged(new NutsOptions(7150), split =>
 {
     var model = new Model();
     var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1)); // the prior of the plan
@@ -322,7 +336,7 @@ Console.WriteLine(report);
 ```
 
 ```fsharp
-let spec = bound.Specification
+let spec = scoredStudy.Specification
 
 let rebuild (split: RefitSplit) =
     let model = Model()
@@ -334,7 +348,7 @@ let rebuild (split: RefitSplit) =
 
     split.Prepare(model, chance split.TrainingRows, chance split.HeldOutRows)
 
-let report = (nonNull result.Score).RefitFlagged(NutsOptions 7150UL, rebuild)
+let report = (nonNull scored.Score).RefitFlagged(NutsOptions 7150UL, rebuild)
 printfn $"{report}"
 ```
 

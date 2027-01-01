@@ -141,7 +141,7 @@ public sealed class StudyScoreTests
         Assert.Equal(("one row", "all rows with the same 'group'"), (HeldOutUnit.Row.ToString(), HeldOutUnit.Group("group").ToString()));
         Assert.Throws<ArgumentException>("column", () => HeldOutUnit.Group(" "));
         Assert.Throws<ArgumentNullException>("heldOut",
-            () => BayesianLogit.Plan(Nuts, CoefficientPrior.IndependentNormal(0, 1), new(), 0.95, (HeldOutUnit)null!, Effect));
+            () => BayesianLogit.PlanWithScore(Nuts, CoefficientPrior.IndependentNormal(0, 1), new(), 0.95, null!, Effect));
 
         // A number, the row key and a column that is not there are no categories of the formula.
         foreach (var column in new[] { "age", "cell", "absent" })
@@ -198,8 +198,8 @@ public sealed class StudyScoreTests
         }, cancellationToken: Token);
         Assert.True(report.IsComplete, report.ToString());
         Assert.Equal(groups.WarningCount, report.Score.ExactRefitCount);
-        Assert.All(report.Score.Pointwise.Zip(Exact("groups")).Where(pair => pair.First.IsExactRefit),
-            pair => Assert.Equal(pair.Second, pair.First.Elpd, 0.15));
+        // A group without a warning keeps its estimate, which has to be as good as that of a row.
+        Assert.All(report.Score.Pointwise.Zip(Exact("groups")), pair => Assert.Equal(pair.Second, pair.First.Elpd, pair.First.IsExactRefit ? 0.15 : 0.3));
         Assert.True(ModelComparison.Compare(groups, report.Score).HasExactRefits);
 
         double[] Exact(string name) => [.. reference.GetProperty(name).EnumerateArray().Select(value => value.GetDouble())];
@@ -462,7 +462,7 @@ public sealed class StudyScoreTests
         {
             var prior = CoefficientPrior.IndependentNormal(0, deviation);
             NutsRecipe recipe = new() { Chains = chains, Warmup = warmup, Draws = draws, Checks = checks ?? s_loose };
-            return heldOut is null ? BayesianLogit.Plan(id, prior, recipe, 0.95, Effect) : BayesianLogit.Plan(id, prior, recipe, 0.95, heldOut, Effect);
+            return heldOut is null ? BayesianLogit.Plan(id, prior, recipe, 0.95, Effect) : BayesianLogit.PlanWithScore(id, prior, recipe, 0.95, heldOut, Effect);
         }
     }
 

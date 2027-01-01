@@ -328,7 +328,7 @@ public sealed class BayesianComparisonTests
         Assert.Equal(added.Change.Estimate, both.Change!.Estimate);
 
         static MethodSpec Scored(string id) =>
-            BayesianLogit.Plan(id, CoefficientPrior.IndependentNormal(0, 1), Recipe(4, s_loose), 0.8, HeldOutUnit.Row, Other, Effect);
+            BayesianLogit.PlanWithScore(id, CoefficientPrior.IndependentNormal(0, 1), Recipe(4, s_loose), 0.8, HeldOutUnit.Row, Other, Effect);
     }
 
     [Fact]

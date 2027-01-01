@@ -285,7 +285,7 @@ let ``A plan says what its score leaves out and another attempt can change it`` 
             .WithUnit("age", "year")
             .WithSample(SampleRule.RequireComplete("cell").RequireBinomialGrid("group", "age", "trials"))
             .WithEstimand(plan.Estimands[0])
-            .WithMethod(BayesianLogit.Plan("nuts", prior, recipe, 0.95, heldOut, effect))
+            .WithMethod(BayesianLogit.PlanWithScore("nuts", prior, recipe, 0.95, heldOut, effect))
 
     let fit (bound: BoundAnalysis) =
         let result = BayesianLogit.Run(bound, "nuts")

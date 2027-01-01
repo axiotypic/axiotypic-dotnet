@@ -133,7 +133,7 @@ public static class BayesianLogit
     /// <param name="estimandIds">The names of one or more different estimands of the plan.</param>
     /// <exception cref="ArgumentException">A name is blank or is not valid text, or there is no estimand, or one is repeated.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A setting is out of its range, or the level is not between 0 and 1.</exception>
-    public static MethodSpec Plan(string id, CoefficientPrior prior, NutsRecipe recipe, double level, HeldOutUnit heldOut, params string[] estimandIds)
+    public static MethodSpec PlanWithScore(string id, CoefficientPrior prior, NutsRecipe recipe, double level, HeldOutUnit heldOut, params string[] estimandIds)
     {
         ArgumentNullException.ThrowIfNull(heldOut);
         var method = Plan(id, prior, recipe, level, estimandIds);
