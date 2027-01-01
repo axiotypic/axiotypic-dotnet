@@ -1,8 +1,9 @@
 name: Benchmarks
 
-# Times the Bayesian models of bayesian/benchmarks/PyMCComparison on each runner, compares this commit with an older one
-# on the same machine, and gathers the results of every runner in one report. Start it by hand. A label can stand for
-# machines with different processors, so only the comparison on one machine can show a slowdown.
+# Times each suite of benchmarks on each runner, compares this commit with an older one on the same machine, and gathers
+# the results in one report. A suite is a directory with a program Compare.cs. See eng/benchmarks/README.md. Start it by
+# hand. A label can stand for machines with different processors, so only the comparison on one machine can show a
+# slowdown.
 
 on:
   workflow_dispatch:
@@ -12,8 +13,14 @@ on:
         required: false
         type: string
         default: ''
+      suites:
+        description: >-
+          JSON array of suites, such as ["numerics/benchmarks/SciPyComparison"]. Empty means the list in the workflow.
+        required: false
+        type: string
+        default: ''
       select:
-        description: Parts and models to time, separated by spaces. Empty means all of them.
+        description: Parts and cases or models to time, separated by spaces. Empty means all. Choose one suite with it.
         required: false
         type: string
         default: ''
@@ -23,16 +30,18 @@ on:
         type: string
         default: ''
       select-versions:
-        description: Parts and models for the comparison with the baseline. Empty means all of them.
+        description: The same for the comparison with the baseline. Empty means all.
         required: false
         type: string
         default: ''
   # A change to the harness or to this workflow runs a short version on every runner.
   pull_request:
     paths:
+      - 'eng/benchmarks/**'
       - 'bayesian/benchmarks/PyMCComparison/**'
-      - '!bayesian/benchmarks/PyMCComparison/**/*.md'
-      - '!bayesian/benchmarks/PyMCComparison/results/**'
+      - 'numerics/benchmarks/SciPyComparison/**'
+      - '!**/*.md'
+      - '!**/results/**'
       - '.github/workflows/benchmarks.yml'
 
 permissions:
@@ -49,11 +58,10 @@ defaults:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
-  HARNESS: bayesian/benchmarks/PyMCComparison/Compare.cs
 
 jobs:
   time:
-    name: time (${{ matrix.runner }})
+    name: time (${{ matrix.runner }}, ${{ matrix.suite }})
     strategy:
       fail-fast: false
       matrix:
@@ -61,8 +69,15 @@ jobs:
         runner: >-
           ${{ fromJSON(inputs.runners
           || '["ubuntu-26.04", "ubuntu-26.04-arm", "windows-2025-vs2026", "windows-11-vs2026-arm", "xcode-27"]') }}
+        # To add a suite, add its directory here and to the paths above.
+        suite: >-
+          ${{ fromJSON(inputs.suites
+          || '["bayesian/benchmarks/PyMCComparison", "numerics/benchmarks/SciPyComparison"]') }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 30 || 240 }}
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 45 || 240 }}
+    env:
+      RUNNER_LABEL: ${{ matrix.runner }}
+      SUITE: ${{ matrix.suite }}
     steps:
       # The harness reads the last commit that changed a library, and the source of the baseline.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,38 +92,41 @@ jobs:
       # CI runs the analyzers on the libraries. Stop the build servers, so that nothing else runs during the timings.
       - name: Build
         run: |
-          dotnet build "$HARNESS" --configuration Release -p:RunAnalyzers=false
+          dotnet build "$SUITE/Compare.cs" --configuration Release -p:RunAnalyzers=false
           dotnet build-server shutdown
+          # The name of an artifact cannot hold a slash. Two families can have a suite with the same last name.
+          echo "SUITE_NAME=${SUITE//\//-}" >> "$GITHUB_ENV"
 
       # The name of the file becomes the name of the machine in the report.
       - name: Time this commit
         env:
-          RUNNER_LABEL: ${{ matrix.runner }}
           SELECT: >-
-            ${{ github.event_name == 'pull_request' && 'gradients matched launch schools radon --repeats 1'
-            || inputs.select }}
+            ${{ github.event_name != 'pull_request' && inputs.select
+            || github.event_name == 'pull_request' && (endsWith(matrix.suite, 'PyMCComparison')
+            && 'gradients matched launch schools radon --repeats 1' || '--repeats 1') || '' }}
         run: |
           read -ra select <<< "$SELECT"
-          dotnet run --no-build --file "$HARNESS" --configuration Release -- \
-            run "artifacts/benchmarks/$RUNNER_LABEL.jsonl" --no-python "${select[@]}"
+          dotnet run --no-build --file "$SUITE/Compare.cs" --configuration Release -- \
+            run "artifacts/benchmarks/$SUITE/$RUNNER_LABEL.jsonl" --no-python "${select[@]}"
 
-      # Exits with 1 when a model is slower beyond the limit. The table still reaches the report.
+      # Exits with 1 when a case or model is slower beyond the limit. The table still reaches the report.
       - name: Compare with the baseline
         if: github.event_name == 'pull_request' || inputs.baseline != ''
         env:
-          RUNNER_LABEL: ${{ matrix.runner }}
           BASELINE: ${{ inputs.baseline || github.event.pull_request.base.sha }}
           SELECT: >-
-            ${{ github.event_name == 'pull_request' && 'gradients schools radon' || inputs.select-versions }}
+            ${{ github.event_name != 'pull_request' && inputs.select-versions
+            || github.event_name == 'pull_request' && endsWith(matrix.suite, 'PyMCComparison')
+            && 'gradients schools radon' || '' }}
         run: |
           read -ra select <<< "$SELECT"
-          dotnet run --no-build --file "$HARNESS" --configuration Release -- \
-            versions "$BASELINE" "${select[@]}" | tee "artifacts/benchmarks/$RUNNER_LABEL.versions.md"
+          dotnet run --no-build --file "$SUITE/Compare.cs" --configuration Release -- \
+            versions "$BASELINE" "${select[@]}" | tee "artifacts/benchmarks/$SUITE/$RUNNER_LABEL.versions.md"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: benchmarks-${{ matrix.runner }}
+          name: benchmarks-${{ matrix.runner }}-${{ env.SUITE_NAME }}
           path: artifacts/benchmarks
           if-no-files-found: error
           # A second attempt of the job replaces the results of the first.
@@ -137,18 +155,23 @@ jobs:
 
       - name: Write the report
         run: |
-          dotnet build "$HARNESS" --configuration Release -p:RunAnalyzers=false
           cd artifacts/benchmarks
-          {
-            echo "## This commit on each runner"
-            echo
-            dotnet run --no-build --file "$GITHUB_WORKSPACE/$HARNESS" --configuration Release -- report ./*.jsonl
-            if ls ./*.versions.md > /dev/null 2>&1; then
-              echo "## Compared with the baseline on the same machine"
+          # The results of a suite are under its path in the repository, and its program knows how to report them.
+          mapfile -t suites < <(find . -name '*.jsonl' -printf '%P\n' | xargs -r -d '\n' dirname | sort -u)
+          for suite in "${suites[@]}"; do
+            program="$GITHUB_WORKSPACE/$suite/Compare.cs"
+            dotnet build "$program" --configuration Release -p:RunAnalyzers=false
+            {
+              echo "## $suite: this commit on each runner"
               echo
-              cat ./*.versions.md
-            fi
-          } > report.md
+              dotnet run --no-build --file "$program" --configuration Release -- report "$suite"/*.jsonl
+              if ls "$suite"/*.versions.md > /dev/null 2>&1; then
+                echo "## $suite: compared with the baseline on the same machine"
+                echo
+                cat "$suite"/*.versions.md
+              fi
+            } >> report.md
+          done
           cat report.md >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

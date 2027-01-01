@@ -141,10 +141,16 @@ internal sealed record PreparedLayer(
     public const int BoxSummaryLength = 5;
 
     /// <summary>
-    /// Gets the place of the series in the figure or panel, which chooses its color and its noncolor style. It is null for a rule
-    /// without a title, which is part of the frame and not a series.
+    /// Gets the place of the layer in the figure or panel, which chooses its color. The layers of one series share a place. It is
+    /// null for text and for a rule without a title, which are part of the frame and not a series.
     /// </summary>
     public int? Series { get; init; }
+
+    /// <summary>
+    /// Gets the number of the default marker, dashes and fill pattern, from 0 to 5. It is 0 for a layer without a title: a disc, a
+    /// solid line and a plain fill.
+    /// </summary>
+    public int Look { get; init; }
 
     public LayerStyle Style { get; init; } = LayerStyle.Default;
 
@@ -169,6 +175,12 @@ internal sealed record PreparedLayer(
     public bool UsesStroke => IsRange || Kind is MarkKind.Line or MarkKind.Ecdf or MarkKind.RuleX or MarkKind.RuleY or MarkKind.BoxPlot;
 
     /// <summary>
+    /// Gets the number that a drawing gives to the mark of a row: the caller's row, or the place of a category or bin if the
+    /// caller has no such row. It tells the marks of a layer apart, and does not depend on which of them are drawn.
+    /// </summary>
+    public int ItemAt(int row) => FindSourceRow(row) ?? row;
+
+    /// <summary>
     /// Finds the caller's row for a row of the channels. It returns the first of several rows with an equal value, and null for a
     /// calculated value such as a quartile, a count or an end of a fitted line.
     /// </summary>
@@ -176,7 +188,7 @@ internal sealed record PreparedLayer(
     {
         return (Source, Kind) switch
         {
-            (RowSource or ResidualSource or AreaSource or StepSource, _) => row,
+            (RowSource or ResidualSource or AreaSource or StepSource or TextSource, _) => row,
             (QuantileSource, _) or (_, MarkKind.Ecdf) => Table!.SourceRows[row][0],
             (_, MarkKind.BoxPlot) => FindOutlier(),
             (ViolinSource violins, _) => FindPoint(violins),

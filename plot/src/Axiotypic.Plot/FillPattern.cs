@@ -4,7 +4,7 @@
 namespace Axiotypic.Plot;
 
 /// <summary>The pattern over a filled bar, bin or rectangle.</summary>
-/// <remarks>The values are in the order in which Plot gives them to the series of a panel.</remarks>
+/// <remarks>The values are in the order in which Plot gives them to the titled layers of a panel.</remarks>
 public enum FillPattern
 {
     /// <summary>No pattern.</summary>

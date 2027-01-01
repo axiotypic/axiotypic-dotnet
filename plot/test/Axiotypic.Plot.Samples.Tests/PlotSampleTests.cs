@@ -18,6 +18,14 @@ public sealed class PlotSampleTests
         CheckBothAsync("FunctionCurve", Gallery.density(), "Observed and model densities", "Model (sampled function), 9 samples, 0 nonfinite.");
 
     [Fact]
+    public Task Contours() =>
+        CheckBothAsync(
+            "Contours",
+            Gallery.contours(),
+            "Error of a line by slope and intercept",
+            "Lowest value 0.7071 at Slope 0.5 and Intercept 0.");
+
+    [Fact]
     public Task Histogram() =>
         CheckBothAsync("Histogram", Gallery.histogram(), "Plot", "Y from 0 to 0.28.");
 

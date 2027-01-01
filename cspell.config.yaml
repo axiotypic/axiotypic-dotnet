@@ -79,6 +79,7 @@ words:
   - arandiga
   - arctan
   - arev
+  - Argb
   - Aràndiga
   - ascontiguousarray
   - asymptotics
@@ -170,6 +171,7 @@ words:
   - configfile
   - congruential
   - conlim
+  - Consolas
   - corrcoef
   - Correia
   - Correll
@@ -303,6 +305,7 @@ words:
   - Garbow
   - gdef
   - gelman
+  - gelsd
   - gelss
   - gelsy
   - gemv
@@ -497,6 +500,8 @@ words:
   - LXXVI
   - Maathuis
   - Machado
+  - machdep
+  - mapfile
   - mackinnon
   - majumdar
   - Makransky
@@ -515,6 +520,7 @@ words:
   - Mathtext
   - matérn
   - mavro
+  - maxcor
   - maxfev
   - Mayol
   - maxclust
@@ -637,6 +643,7 @@ words:
   - Olsson
   - Olver
   - oneill
+  - OPENBLAS
   - opset
   - opsets
   - optout
@@ -780,6 +787,7 @@ words:
   - rvalue
   - Schipf
   - Schucany
+  - segoeui
   - Silvapulle
   - sivula
   - Skaug
@@ -919,6 +927,7 @@ words:
   - Vankelecom
   - vanzee
   - varepsilon
+  - VECLIB
   - vectorizer
   - vehtari
   - Verbeek

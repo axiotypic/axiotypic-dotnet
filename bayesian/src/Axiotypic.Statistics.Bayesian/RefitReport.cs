@@ -47,7 +47,7 @@ public sealed class RefitReport : IContentSource
     {
         ArgumentNullException.ThrowIfNull(options);
         var keys = Original.Target.Groups is null ? Original.Target.Identity?.RowKeys : null;
-        var content = AttemptContent.Describe(options, Attempts, attempt => attempt.Status,
+        var content = AttemptContent.Describe(options, Attempts, attempt => attempt.Status, attempt => attempt.Options,
             options.Text($"Warnings: {Original.WarningCount}. Unresolved: {Score.WarningCount}."),
             new(keys is null ? "Unit" : "Row", attempt => keys is null ? attempt.Original.Unit : keys[attempt.Original.Unit]),
             new("Seed", attempt => attempt.Options.Seed),

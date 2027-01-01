@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Net;
 using System.Numerics;
+using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
@@ -321,6 +322,28 @@ public partial class FigureContentTests
         var table = Assert.Single(Tables(figure, ContentOptions.Default));
         Assert.Equal([["-1", "-1"], ["0", "NaN"], ["1", "1"]], Cells(table));
         Assert.Equal("The function has no finite value in 1 row.", Assert.Single(table.Notes).ToString());
+    }
+
+    [Fact]
+    public void ContoursGiveTheirPointsAndSayWhatIsMissing()
+    {
+        var values = new ReadOnlyTensorSpan<double>([0, 1, 2, 1, 2, double.NaN], [2, 3]);
+        var figure = Figure.Single(Panel.Create(Mark.Contours([0, 1, 2], [0, 1], values, [0.5, 2.5, 3.5])));
+        var table = Assert.Single(Tables(figure, ContentOptions.Default));
+        Assert.Equal(["level", "line", "x", "y"], table.Columns.Select(column => column.Text.ToString()));
+        Assert.Equal([["0.5", "1", "0", "0.5"], ["0.5", "1", "0.5", "0"]], Cells(table));
+        Assert.Equal(
+            ["The grid has no finite value at 1 position.", "No line at levels 2.5, 3.5."],
+            table.Notes.Select(note => note.ToString()));
+
+        // A comma cannot both separate the levels and start their decimals.
+        var german = Assert.Single(Tables(figure, new() { FormatProvider = CultureInfo.GetCultureInfo("de-DE") }));
+        Assert.Equal("No line at levels 2,5; 3,5.", german.Notes[1].ToString());
+
+        // A table with no row still has its notes.
+        var empty = Assert.Single(Tables(Figure.Single(Panel.Create(Mark.Contours([0, 1, 2], [0, 1], values, [9]))), ContentOptions.Default));
+        Assert.Empty(empty.Rows);
+        Assert.Equal("No line at level 9.", empty.Notes[1].ToString());
     }
 
     [Fact]
