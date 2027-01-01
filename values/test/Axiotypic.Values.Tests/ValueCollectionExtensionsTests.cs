@@ -8,6 +8,161 @@ namespace Axiotypic.Values;
 public class ValueCollectionExtensionsTests
 {
     [Fact]
+    public void Average_OfIntegers_KeepsTheFractionForEverySource()
+    {
+        AddableInt32Value[] positive = [(AddableInt32Value)1, (AddableInt32Value)2];
+        AddableInt32Value[] negative = [(AddableInt32Value)(-1), (AddableInt32Value)(-2)];
+
+        AssertMean(1.5, positive);
+        AssertMean(-1.5, negative);
+
+        static void AssertMean(double expected, AddableInt32Value[] values)
+        {
+            Assert.Equal(expected, ValueCollectionExtensions.Average(values.AsSpan(), static v => (int)v));
+            Assert.Equal(expected, ValueCollectionExtensions.Average(values.AsSpan(), static v => (long)v));
+            Assert.Equal(expected, ValueCollectionExtensions.Average(values, static v => (int)v));
+            Assert.Equal(expected, values.Average(static v => (int)v));
+            Assert.Equal(expected, values.ToList().Average(static v => (int)v));
+            Assert.Equal(expected, values.Where(_ => true).Average(static v => (int)v));
+        }
+    }
+
+    [Fact]
+    public void AveragePrimitives_WithAnyAccumulator_StillTruncatesIntegersForEverySource()
+    {
+        AddableInt32Value[] positive = [(AddableInt32Value)1, (AddableInt32Value)2];
+        AddableInt32Value[] negative = [(AddableInt32Value)(-1), (AddableInt32Value)(-2)];
+
+        AssertMean(1, positive);
+        AssertMean(-1, negative);
+
+        static void AssertMean(int expected, AddableInt32Value[] values)
+        {
+            Assert.Equal(expected, ValueCollectionExtensions.AveragePrimitives<AddableInt32Value, int>(values));
+            Assert.Equal(expected, ValueCollectionExtensions.AveragePrimitives<AddableInt32Value, int, double>(values.AsSpan()));
+            Assert.Equal(expected, values.AveragePrimitives<AddableInt32Value, int, long>());
+            Assert.Equal(expected, values.AveragePrimitives<AddableInt32Value, int, double>());
+            Assert.Equal(expected, values.ToList().AveragePrimitives<AddableInt32Value, int, double>());
+            Assert.Equal(expected, values.Where(_ => true).AveragePrimitives<AddableInt32Value, int, double>());
+        }
+    }
+
+    [Fact]
+    public void AveragePrimitives_WithIntegerAccumulator_DropsTheFractionOfEveryValue()
+    {
+        Percentage[] values = [(Percentage)1.5f, (Percentage)2.5f];
+
+        // 1 and 2 add up to 3, and 3 / 2 is 1. The mean of the values is 2.
+        Assert.Equal(1f, values.AveragePrimitives<Percentage, float, int>());
+        Assert.Equal(2f, values.AveragePrimitives<Percentage, float, double>());
+    }
+
+    [Fact]
+    public void Average_OfAnEmptySource_ThrowsInvalidOperationException()
+    {
+        AddableInt32Value[] empty = [];
+
+        Assert.Throws<InvalidOperationException>(() => ValueCollectionExtensions.Average(empty.AsSpan(), static v => (int)v));
+        Assert.Throws<InvalidOperationException>(() => ValueCollectionExtensions.Average(empty.AsSpan(), static v => (long)v));
+        Assert.Throws<InvalidOperationException>(() => ValueCollectionExtensions.Average(empty.AsSpan(), static v => (float)v));
+        Assert.Throws<InvalidOperationException>(() => ValueCollectionExtensions.Average(empty.AsSpan(), static v => (double)v));
+        Assert.Throws<InvalidOperationException>(() => ValueCollectionExtensions.Average(empty.AsSpan(), static v => (decimal)v));
+        Assert.Throws<InvalidOperationException>(() => empty.Average(static v => (int)v));
+        Assert.Throws<InvalidOperationException>(() => empty.ToList().Average(static v => (int)v));
+        Assert.Throws<InvalidOperationException>(() => empty.Where(_ => true).Average(static v => (int)v));
+    }
+
+    [Fact]
+    public void Average_WithoutASelector_ThrowsArgumentNullException()
+    {
+        AddableInt32Value[] empty = [];
+
+        var exception = Assert.Throws<ArgumentNullException>(
+            () => ValueCollectionExtensions.Average(empty.AsSpan(), (Func<AddableInt32Value, int>)null!));
+        Assert.Equal("selector", exception.ParamName);
+    }
+
+    [Fact]
+    public void Average_OfIntegers_DoesNotOverflowOnALargeSum()
+    {
+        AddableInt32Value[] integers =
+        [
+            (AddableInt32Value)int.MaxValue,
+            (AddableInt32Value)int.MaxValue,
+            (AddableInt32Value)(int.MaxValue - 1)
+        ];
+
+        // (3 * 2147483647 - 1) / 3
+        Assert.Equal(2147483646.6666667, ValueCollectionExtensions.Average(integers.AsSpan(), static v => (int)v));
+        Assert.Equal(2147483646.6666667, integers.Average(static v => (int)v));
+
+        NumericKeys.Int64Key[] highest = [(NumericKeys.Int64Key)long.MaxValue, (NumericKeys.Int64Key)long.MaxValue];
+        NumericKeys.Int64Key[] lowest = [(NumericKeys.Int64Key)long.MinValue, (NumericKeys.Int64Key)long.MinValue];
+
+        // long.MaxValue is one less than 2 to the power of 63, which is the nearest double.
+        Assert.Equal(9223372036854775808.0, ValueCollectionExtensions.Average(highest.AsSpan(), static v => (long)v));
+        Assert.Equal(-9223372036854775808.0, ValueCollectionExtensions.Average(lowest.AsSpan(), static v => (long)v));
+        Assert.Equal(9223372036854775807m, ValueCollectionExtensions.Average(highest.AsSpan(), static v => (decimal)(long)v));
+        Assert.Throws<OverflowException>(() => highest.Average(static v => (long)v));
+    }
+
+    [Fact]
+    public void Average_OfNegativeZeros_IsNegativeZeroForEverySource()
+    {
+        Percentage[] values = [(Percentage)(-0f), (Percentage)(-0f)];
+
+        Assert.True(float.IsNegative(ValueCollectionExtensions.Average(values.AsSpan(), static v => (float)v)));
+        Assert.True(double.IsNegative(ValueCollectionExtensions.Average(values.AsSpan(), static v => (double)v)));
+        Assert.True(float.IsNegative(values.Average(static v => (float)v)));
+        Assert.True(float.IsNegative(values.ToList().Average(static v => (float)v)));
+        Assert.True(float.IsNegative(values.Where(_ => true).Average(static v => (float)v)));
+
+        Percentage[] mixed = [(Percentage)(-0f), (Percentage)0f];
+        Assert.False(float.IsNegative(ValueCollectionExtensions.Average(mixed.AsSpan(), static v => (float)v)));
+    }
+
+    [Fact]
+    public void Average_OfDecimals_StaysInDecimalArithmetic()
+    {
+        // The first two need more digits than a double holds. In binary, 0.1 + 0.2 is not 0.3.
+        AssertMean(1.00000000000000000000000001m, [1.00000000000000000000000000m, 1.00000000000000000000000002m]);
+        AssertMean(1.3333333333333333333333333333m, [1m, 1m, 2m]);
+        AssertMean(0.15m, [0.1m, 0.2m]);
+
+        NumericKeys.DecimalKey[] large = [(NumericKeys.DecimalKey)decimal.MaxValue, (NumericKeys.DecimalKey)decimal.MaxValue];
+        Assert.Throws<OverflowException>(() => ValueCollectionExtensions.Average(large.AsSpan(), static v => (decimal)v));
+        Assert.Throws<OverflowException>(() => large.Average(static v => (decimal)v));
+
+        static void AssertMean(decimal expected, decimal[] numbers)
+        {
+            NumericKeys.DecimalKey[] values = [.. numbers.Select(static n => (NumericKeys.DecimalKey)n)];
+
+            Assert.Equal(expected, ValueCollectionExtensions.Average(values.AsSpan(), static v => (decimal)v));
+            Assert.Equal(expected, values.Average(static v => (decimal)v));
+            Assert.Equal(expected, values.ToList().Average(static v => (decimal)v));
+            Assert.Equal(expected, values.Where(_ => true).Average(static v => (decimal)v));
+        }
+    }
+
+    [Fact]
+    public void Average_OfASpan_MatchesLinqForEveryNumberType()
+    {
+        AddableInt32Value[] values =
+        [
+            .. Enumerable.Range(1, 1_000)
+                .Select(static i => (AddableInt32Value)((i * 7_919 % 1_000_003) * ((i % 3) - 1)))
+        ];
+
+        Assert.Equal(values.Average(static v => (int)v), ValueCollectionExtensions.Average(values.AsSpan(), static v => (int)v));
+        Assert.Equal(values.Average(static v => (long)v), ValueCollectionExtensions.Average(values.AsSpan(), static v => (long)v));
+        Assert.Equal(
+            values.Average(static v => (int)v / 7f),
+            ValueCollectionExtensions.Average(values.AsSpan(), static v => (int)v / 7f));
+        Assert.Equal(values.Average(static v => (int)v / 7.0), ValueCollectionExtensions.Average(values.AsSpan(), static v => (int)v / 7.0));
+        Assert.Equal(values.Average(static v => (int)v / 7m), ValueCollectionExtensions.Average(values.AsSpan(), static v => (int)v / 7m));
+    }
+
+    [Fact]
     public void AveragePrimitives_PreservesNegativeZeroForEverySource()
     {
         Percentage[] values = [(Percentage)(-0f), (Percentage)(-0f)];

@@ -1,5 +1,10 @@
 #nullable enable
 *REMOVED*Axiotypic.Values.Units.Volume.Units.get -> Axiotypic.Values.Units.UnitOfVolume!
+static Axiotypic.Values.ValueCollectionExtensions.Average<TValue>(System.ReadOnlySpan<TValue> span, System.Func<TValue, decimal>! selector) -> decimal
+static Axiotypic.Values.ValueCollectionExtensions.Average<TValue>(System.ReadOnlySpan<TValue> span, System.Func<TValue, double>! selector) -> double
+static Axiotypic.Values.ValueCollectionExtensions.Average<TValue>(System.ReadOnlySpan<TValue> span, System.Func<TValue, float>! selector) -> float
+static Axiotypic.Values.ValueCollectionExtensions.Average<TValue>(System.ReadOnlySpan<TValue> span, System.Func<TValue, int>! selector) -> double
+static Axiotypic.Values.ValueCollectionExtensions.Average<TValue>(System.ReadOnlySpan<TValue> span, System.Func<TValue, long>! selector) -> double
 static Axiotypic.Values.ValueParser.Parse<TValue>(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> TValue
 static Axiotypic.Values.ValueParser.Parse<TValue>(string! s, System.IFormatProvider? provider) -> TValue
 static Axiotypic.Values.ValueParser.TryParse<TValue>(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out TValue result) -> bool

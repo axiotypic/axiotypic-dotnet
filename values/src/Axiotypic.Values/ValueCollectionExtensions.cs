@@ -113,11 +113,34 @@ public static class ValueCollectionExtensions
     }
 
     /// <summary>
-    /// Computes the average of the underlying primitives in the source, accumulating
-    /// the running total in <typeparamref name="TAccumulator"/> to limit overflow risk.
-    /// An integer accumulator or result is truncated toward zero.
+    /// Computes the average of the underlying primitives in the source and returns it as a <typeparamref name="T"/>.
+    /// If <typeparamref name="T"/> is an integer, the fraction is lost: the average of 1 and 2 is 1.
     /// </summary>
+    /// <typeparam name="TValue">The type of the values.</typeparam>
+    /// <typeparam name="T">The underlying type, which is also the type of the result.</typeparam>
+    /// <typeparam name="TAccumulator">
+    /// The type used to add and divide. It does not change the type of the result.
+    /// </typeparam>
+    /// <remarks>
+    /// <para>
+    /// Use this method when the result must have the type of the underlying values. For a mean with its fraction, use
+    /// <see cref="Enumerable.Average{TSource}(IEnumerable{TSource}, Func{TSource, int})"/>, as in
+    /// <c>values.Average(static v => (int)v)</c>.
+    /// </para>
+    /// <para>
+    /// Each value is converted to <typeparamref name="TAccumulator"/>, added, and divided by the count in that type. The
+    /// quotient is then converted to <typeparamref name="T"/>. A wider accumulator, such as <see cref="long"/> for
+    /// <see cref="int"/>, prevents overflow. Every conversion to an integer and every integer division truncates toward
+    /// zero. So a <see cref="double"/> accumulator does not keep the fraction if <typeparamref name="T"/> is an integer,
+    /// and an integer accumulator drops the fraction of every value.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The source is empty.</exception>
+    /// <exception cref="OverflowException">
+    /// A value, the sum or the count does not fit in <typeparamref name="TAccumulator"/>, or the result does not fit in
+    /// <typeparamref name="T"/>.
+    /// </exception>
     public static T AveragePrimitives<TValue, T, TAccumulator>(this IEnumerable<TValue> source)
         where T : struct, INumber<T>
         where TValue : struct, IAddableValue<TValue, T>
@@ -154,11 +177,32 @@ public static class ValueCollectionExtensions
     }
 
     /// <summary>
-    /// Computes the average of the underlying primitives in the span, accumulating
-    /// the running total in <typeparamref name="TAccumulator"/> to limit overflow risk.
-    /// An integer accumulator or result is truncated toward zero.
+    /// Computes the average of the underlying primitives in the span and returns it as a <typeparamref name="T"/>.
+    /// If <typeparamref name="T"/> is an integer, the fraction is lost: the average of 1 and 2 is 1.
     /// </summary>
+    /// <typeparam name="TValue">The type of the values.</typeparam>
+    /// <typeparam name="T">The underlying type, which is also the type of the result.</typeparam>
+    /// <typeparam name="TAccumulator">
+    /// The type used to add and divide. It does not change the type of the result.
+    /// </typeparam>
+    /// <remarks>
+    /// <para>
+    /// Use this method when the result must have the type of the underlying values. For a mean with its fraction, use
+    /// <see cref="Average{TValue}(ReadOnlySpan{TValue}, Func{TValue, int})"/>.
+    /// </para>
+    /// <para>
+    /// Each value is converted to <typeparamref name="TAccumulator"/>, added, and divided by the count in that type. The
+    /// quotient is then converted to <typeparamref name="T"/>. A wider accumulator, such as <see cref="long"/> for
+    /// <see cref="int"/>, prevents overflow. Every conversion to an integer and every integer division truncates toward
+    /// zero. So a <see cref="double"/> accumulator does not keep the fraction if <typeparamref name="T"/> is an integer,
+    /// and an integer accumulator drops the fraction of every value.
+    /// </para>
+    /// </remarks>
     /// <exception cref="InvalidOperationException">The span is empty.</exception>
+    /// <exception cref="OverflowException">
+    /// A value, the sum or the count does not fit in <typeparamref name="TAccumulator"/>, or the result does not fit in
+    /// <typeparamref name="T"/>.
+    /// </exception>
     public static T AveragePrimitives<TValue, T, TAccumulator>(ReadOnlySpan<TValue> span)
         where T : struct, INumber<T>
         where TValue : struct, IAddableValue<TValue, T>
@@ -189,7 +233,8 @@ public static class ValueCollectionExtensions
     /// </summary>
     /// <remarks>
     /// The sum and the count use <typeparamref name="T"/>. Choose a wider accumulator if either can overflow.
-    /// Integer division truncates toward zero.
+    /// Integer division truncates toward zero, so the average of the integers 1 and 2 is 1. For a mean with its fraction, use
+    /// <see cref="Average{TValue}(ReadOnlySpan{TValue}, Func{TValue, int})"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The span is empty.</exception>
     /// <exception cref="OverflowException">The sum or the count does not fit in <typeparamref name="T"/>.</exception>
@@ -198,6 +243,133 @@ public static class ValueCollectionExtensions
         where TValue : struct, IAddableValue<TValue, T>
     {
         return AveragePrimitives<TValue, T, T>(span);
+    }
+
+    /// <summary>
+    /// Computes the mean of the integers that <paramref name="selector"/> returns, with its fraction.
+    /// The mean of 1 and 2 is 1.5.
+    /// </summary>
+    /// <typeparam name="TValue">The type of the values.</typeparam>
+    /// <param name="span">The values.</param>
+    /// <param name="selector">Gets the number from a value. Any exception it throws reaches the caller.</param>
+    /// <returns>The mean. The sum is exact. It is rounded to a <see cref="double"/> and then divided by the count.</returns>
+    /// <remarks>
+    /// The span form of <see cref="Enumerable.Average{TSource}(IEnumerable{TSource}, Func{TSource, int})"/>, with the same
+    /// result. Use that method for arrays, lists and other sequences.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="selector"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The span is empty.</exception>
+    public static double Average<TValue>(ReadOnlySpan<TValue> span, Func<TValue, int> selector)
+        where TValue : struct
+    {
+        // A span holds too few values for the sum to overflow a long.
+        return Average<TValue, int, long, double>(span, selector);
+    }
+
+    /// <summary>
+    /// Computes the mean of the integers that <paramref name="selector"/> returns, with its fraction.
+    /// </summary>
+    /// <typeparam name="TValue">The type of the values.</typeparam>
+    /// <param name="span">The values.</param>
+    /// <param name="selector">Gets the number from a value. Any exception it throws reaches the caller.</param>
+    /// <returns>The mean. The sum is exact. It is rounded to a <see cref="double"/> and then divided by the count.</returns>
+    /// <remarks>
+    /// The span form of <see cref="Enumerable.Average{TSource}(IEnumerable{TSource}, Func{TSource, long})"/>. The results
+    /// are the same, except that a sum too large for a <see cref="long"/> does not overflow here. To keep more digits of
+    /// large integers than a <see cref="double"/> holds, return a <see cref="decimal"/> from the selector.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="selector"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The span is empty.</exception>
+    public static double Average<TValue>(ReadOnlySpan<TValue> span, Func<TValue, long> selector)
+        where TValue : struct
+    {
+        return Average<TValue, long, Int128, double>(span, selector);
+    }
+
+    /// <summary>
+    /// Computes the mean of the numbers that <paramref name="selector"/> returns.
+    /// </summary>
+    /// <typeparam name="TValue">The type of the values.</typeparam>
+    /// <param name="span">The values.</param>
+    /// <param name="selector">Gets the number from a value. Any exception it throws reaches the caller.</param>
+    /// <returns>The mean, calculated as a <see cref="double"/> and then rounded to a <see cref="float"/>.</returns>
+    /// <remarks>
+    /// The span form of <see cref="Enumerable.Average{TSource}(IEnumerable{TSource}, Func{TSource, float})"/>, with the same
+    /// result. The mean of negative zeros is negative zero.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="selector"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The span is empty.</exception>
+    public static float Average<TValue>(ReadOnlySpan<TValue> span, Func<TValue, float> selector)
+        where TValue : struct
+    {
+        return (float)Average<TValue, float, double, double>(span, selector);
+    }
+
+    /// <summary>
+    /// Computes the mean of the numbers that <paramref name="selector"/> returns.
+    /// </summary>
+    /// <typeparam name="TValue">The type of the values.</typeparam>
+    /// <param name="span">The values.</param>
+    /// <param name="selector">Gets the number from a value. Any exception it throws reaches the caller.</param>
+    /// <returns>The mean, or an infinity if the sum is too large for a <see cref="double"/>.</returns>
+    /// <remarks>
+    /// The span form of <see cref="Enumerable.Average{TSource}(IEnumerable{TSource}, Func{TSource, double})"/>, with the
+    /// same result. Each addition rounds. The mean of negative zeros is negative zero.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="selector"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The span is empty.</exception>
+    public static double Average<TValue>(ReadOnlySpan<TValue> span, Func<TValue, double> selector)
+        where TValue : struct
+    {
+        return Average<TValue, double, double, double>(span, selector);
+    }
+
+    /// <summary>
+    /// Computes the mean of the numbers that <paramref name="selector"/> returns, in decimal arithmetic throughout.
+    /// </summary>
+    /// <typeparam name="TValue">The type of the values.</typeparam>
+    /// <param name="span">The values.</param>
+    /// <param name="selector">Gets the number from a value. Any exception it throws reaches the caller.</param>
+    /// <returns>The mean, rounded to the digits that a <see cref="decimal"/> holds.</returns>
+    /// <remarks>
+    /// The span form of <see cref="Enumerable.Average{TSource}(IEnumerable{TSource}, Func{TSource, decimal})"/>, with the
+    /// same result.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="selector"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The span is empty.</exception>
+    /// <exception cref="OverflowException">The sum does not fit in a <see cref="decimal"/>.</exception>
+    public static decimal Average<TValue>(ReadOnlySpan<TValue> span, Func<TValue, decimal> selector)
+        where TValue : struct
+    {
+        return Average<TValue, decimal, decimal, decimal>(span, selector);
+    }
+
+    // Adds in TAccumulator and divides in TResult, so an integer sum still gives a fractional mean.
+    private static TResult Average<TValue, T, TAccumulator, TResult>(ReadOnlySpan<TValue> span, Func<TValue, T> selector)
+        where TValue : struct
+        where T : struct, INumber<T>
+        where TAccumulator : struct, INumber<TAccumulator>
+        where TResult : struct, INumber<TResult>
+    {
+        ArgumentNullException.ThrowIfNull(selector);
+
+        if (span.IsEmpty)
+        {
+            ThrowHelper.ThrowInvalidOperationException("The span is empty, so it has no mean.");
+        }
+
+        // Start with the first value, to keep the sign when every value is negative zero.
+        var sum = TAccumulator.CreateChecked(selector(span[0]));
+
+        foreach (var value in span[1..])
+        {
+            checked
+            {
+                sum += TAccumulator.CreateChecked(selector(value));
+            }
+        }
+
+        return TResult.CreateChecked(sum) / TResult.CreateChecked(span.Length);
     }
 
     // Adapted from https://github.com/dotnet/runtime/blob/da1da02bbd2cb54490b7fc22f43ec32f5f302615/src/libraries/System.Linq/src/System/Linq/Enumerable.cs#L27
