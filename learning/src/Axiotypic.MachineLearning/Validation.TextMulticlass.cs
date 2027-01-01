@@ -32,7 +32,8 @@ public static partial class Validation
     /// <returns>Held-out probabilities in source order, fold scores and a pooled score.</returns>
     /// <exception cref="ArgumentException">A document is null, the numbers of documents and labels differ, a label or weight
     /// is not valid, the split does not suit the documents, a training set lacks a class or has no words that meet the
-    /// document minimum, or a score does not support several classes.</exception>
+    /// document minimum, the documents times the classes exceed the maximum array length, or a score does not support
+    /// several classes.</exception>
     /// <exception cref="NotSupportedException">The request includes fitting weights.</exception>
     /// <exception cref="InvalidOperationException">A fitted model changed the classes or their order, or returned
     /// probabilities that are not valid.</exception>

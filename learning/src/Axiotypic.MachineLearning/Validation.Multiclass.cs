@@ -35,8 +35,8 @@ public static partial class Validation
     /// <param name="cancellationToken">Requests cancellation of the run.</param>
     /// <returns>Held-out probabilities in source order, fold scores and a pooled score.</returns>
     /// <exception cref="ArgumentException">The data have the wrong shape, a feature, label or weight is not valid, the
-    /// split does not suit the rows, a training set lacks a class, or a score does not support several
-    /// classes.</exception>
+    /// split does not suit the rows, a training set lacks a class, the rows times the classes exceed the
+    /// maximum array length, or a score does not support several classes.</exception>
     /// <exception cref="NotSupportedException">The fits need weights and the plan cannot use them.</exception>
     /// <exception cref="InvalidOperationException">A fitted model changed the classes or their order, or returned
     /// probabilities that are not valid.</exception>
@@ -110,8 +110,8 @@ public static partial class Validation
     /// <param name="split">Rule identifying the rows held out for each test.</param>
     /// <returns>Held-out probabilities in source order, fold scores and a pooled score.</returns>
     /// <exception cref="ArgumentException">The data have the wrong shape, a feature, label or weight is not valid, the
-    /// split does not suit the rows, a training set lacks a class, or a score does not support several
-    /// classes.</exception>
+    /// split does not suit the rows, a training set lacks a class, the rows times the classes exceed the
+    /// maximum array length, or a score does not support several classes.</exception>
     /// <exception cref="NotSupportedException">The fits need weights and the plan cannot use them.</exception>
     /// <exception cref="InvalidOperationException">A fitted model changed the classes or their order, or returned
     /// probabilities that are not valid.</exception>
@@ -140,8 +140,8 @@ public static partial class Validation
     /// <param name="cancellationToken">Requests cancellation of the run.</param>
     /// <returns>Held-out probabilities in source order, fold scores and a pooled score.</returns>
     /// <exception cref="ArgumentException">The data have the wrong shape, a feature, label or weight is not valid, the
-    /// split does not suit the rows, a training set lacks a class, or a score does not support several
-    /// classes.</exception>
+    /// split does not suit the rows, a training set lacks a class, the rows times the classes exceed the
+    /// maximum array length, or a score does not support several classes.</exception>
     /// <exception cref="NotSupportedException">The fits need weights.</exception>
     /// <exception cref="InvalidOperationException">A fitted model changed the classes or their order, or returned
     /// probabilities that are not valid.</exception>
@@ -303,6 +303,7 @@ public static partial class Validation
 
     private static int[] EncodeClassRows(ClassLabels classes, string[] targets, Scoring scoring)
     {
+        MulticlassTargets.CheckProbabilityCount(classes, targets.Length, nameof(targets));
         var observed = classes.EncodeTargets(targets);
         MulticlassTargets.CheckEveryClass(classes, observed, scoring.FitWeights,
             scoring.FitWeights is null ? nameof(targets) : "scores", hasWeights: scoring.FitWeights is not null);
