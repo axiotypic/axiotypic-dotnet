@@ -18,6 +18,7 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 | Category bars | [Grouped bars](samples/GroupedBars/), [Stacked bars](samples/StackedBars/) |
 | Lines and legends | [Step line](samples/StepLine/), [Styled lines](samples/StyledLines/), [Markers and dashes](samples/MarkersAndDashes/), [Shared legend](samples/SharedLegend/) |
 | Grids | [Independent panels](samples/IndependentPanels/), [Shared panels](samples/SharedPanels/) |
+| Output | [Dense layers as images in SVG](samples/BitmapLayers/) |
 
 By default, Plot adds a [margin](src/Axiotypic.Plot/README.md#change-the-margin-around-the-data) of 5% at each end of
 the data range on a continuous axis. It leaves no space beyond an outermost baseline. Fixed limits and single values
@@ -42,6 +43,9 @@ receives from the other using the bundled font.
 
 The [sample tests](test/Axiotypic.Plot.Samples.Tests/PlotSampleTests.cs) run each program in a separate process.
 They check the SVG page size, title and description and compare the file byte for byte with the gallery figure.
+
+[Bitmap layer tests](test/Axiotypic.Plot.Tests/BitmapLayerTests.cs) draw chosen layers as images in SVG. They check the
+order, the clips and the pixels, and that a request without layers gives the same bytes as before.
 
 | C# test | F# function | What to look for | Expected table |
 | --- | --- | --- | --- |

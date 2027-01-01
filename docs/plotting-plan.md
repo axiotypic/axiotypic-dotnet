@@ -131,7 +131,7 @@ reference. A host can translate prepared data without a new dependency in Plot.
 Plot writes labels as glyph outlines, so a figure looks the same in every viewer and in a PNG. Use SVG for scalable
 figures and PNG for dense plots at a known display or print size. In a [size
 comparison](plotting-rendering.md#bitmap-and-vector-export) the smaller format changed with point count and compression.
-The caller chooses. Follow with mixed output that rasterizes selected layers within an SVG.
+The caller chooses. [Mixed output](plotting-rendering.md#mixed-svg-output) draws selected layers as images within an SVG.
 
 ## Feature priorities
 

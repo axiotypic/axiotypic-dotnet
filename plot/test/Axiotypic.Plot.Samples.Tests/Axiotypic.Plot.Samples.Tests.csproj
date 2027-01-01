@@ -5,7 +5,9 @@
   <ItemGroup>
     <Sample Include="../../samples/*/*.fsx" />
     <SampleLibrary Include="../../src/Axiotypic.Plot.FSharp/Axiotypic.Plot.FSharp.fsproj" />
+    <SampleLibrary Include="../../src/Axiotypic.Plot.Raster/Axiotypic.Plot.Raster.csproj" />
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Plot.Raster/Axiotypic.Plot.Raster.csproj" />
     <ProjectReference Include="../Axiotypic.Plot.FSharp.Tests/Axiotypic.Plot.FSharp.Tests.fsproj" />
   </ItemGroup>
   <Import Project="../../../eng/samples/SampleTests.targets" />

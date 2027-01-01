@@ -1,7 +1,8 @@
 # Axiotypic.Plot.Raster
 
-Use `WritePng` and `ToBitmap` on a [figure][plot] or a completed layout. This package includes
-`Axiotypic.Plot` and [Axiotypic.Drawing.Raster][raster] as dependencies.
+Use `WritePng` and `ToBitmap` on a [figure][plot] or a completed layout. Use `WriteSvg` with the keys of some layers to
+[draw them as images in an SVG file](#draw-dense-layers-as-images-in-an-svg-file). This package includes `Axiotypic.Plot`
+and [Axiotypic.Drawing.Raster][raster] as dependencies.
 
 Each example writes a 1280 by 960 PNG and makes a 640 by 480 preview with the same ticks, labels and margins.
 
@@ -39,10 +40,68 @@ call `figure.Layout(size, style)` first. Changing the scale changes the pixel co
 The caller owns the stream and the bitmap. Dispose the bitmap when you finish reading its rows. Both methods
 accept a cancellation token. Discard a partial PNG if writing fails or you cancel the operation.
 
+## Draw dense layers as images in an SVG file
+
+A layer with many thousands of points can make an SVG file large and slow to open. Name such layers when you write the
+file. Each becomes a transparent PNG inside the SVG. The axes, labels, legend and other layers stay as shapes, in the
+same order.
+
+```csharp
+using Axiotypic.Plot;
+using Axiotypic.Plot.Raster;
+
+var x = Enumerable.Range(0, 100_000).Select(i => i / 10_000.0).ToArray();
+var y = x.Select((value, i) => (2 * value) + Math.Sin(i)).ToArray();
+var figure = Figure.Single(Panel.Create(
+    Mark.Points(x, y).WithKey("observations").WithOpacity(0.3),
+    Mark.RuleY(10.0).WithKey("limit")));
+using var output = File.Create("dense.svg");
+figure.WriteSvg(output, ["observations"], scale: 300.0 / 96);
+```
+
+```fsharp
+open System.IO
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+open Axiotypic.Plot.Raster
+
+let saveDense () =
+    let x = Array.init 100_000 (fun i -> float i / 10_000.)
+    let y = x |> Array.mapi (fun i value -> 2. * value + sin (float i))
+    let points = Mark.points x y |> Mark.withKey "observations" |> Mark.withOpacity 0.3
+    let limit = Mark.ruleY 10. |> Mark.withKey "limit"
+    let figure = Panel.create [ points; limit ] |> Figure.single
+    use output = File.Create "dense.svg"
+    figure.WriteSvg(output, [ "observations" ], scale = 300. / 96.)
+
+saveDense ()
+```
+
+The F# code also uses the `Axiotypic.Plot.FSharp` package.
+
+- **Scale.** A logical inch is 96 units, so this scale gives 300 pixels per inch at the size of the page. Zoom in further
+  and the image shows its pixels.
+- **Layers.** A key selects the layer in every panel that has it. For one panel, put the key of the panel in front, as in
+  `panel-2/observations`. A name that matches no layer throws `ArgumentException`. Without names, the file is the same
+  as from `WriteSvg(stream)`.
+- **Order.** Selected layers of a panel with nothing drawn between them share one image. A shape between them stays
+  between two images.
+- **File size.** An image can make the file larger. In one [comparison][measurements] it did so at 1,000 points and saved
+  space at 100,000. At 10,000 points the result depended on the scale and on compression. Compare both files for your
+  data.
+- **Time.** An image takes longer to write than shapes. Points with an outline take longest. Points have one when
+  their layer has a title.
+- **Limits.** The limits below apply to each image. If an image exceeds a limit, or you cancel, nothing is written. Some
+  programs [reject very large images][large-images] in SVG.
+
+## Limits
+
 A bitmap can have at most 65,536 pixels per side and 64 million pixels overall. The [renderer][raster] also limits each
 stroke contour to 500,000 vertices and the whole picture to two million nonhorizontal edges. A stepped line can need more
 edges than a straight line with as many observations. A larger scale can add edges at rounded corners. If the renderer
-throws `InvalidOperationException` because a figure exceeds a limit, write it as SVG or draw fewer points.
+throws `InvalidOperationException` because a figure exceeds a limit, write the SVG without images or draw fewer points.
 
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
 [raster]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Raster/README.md
+[measurements]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/benchmarks/Bitmap-layers.md
+[large-images]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Raster/README.md#put-a-dense-part-in-an-svg-file-as-a-bitmap

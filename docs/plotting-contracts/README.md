@@ -43,7 +43,7 @@ later change to the types that leave it.
 | Drawing | Plot | The types in the row above, with `VectorD`, `SizeD`, `Affine2D`, `Colors`, `Pen`, `Picture`, `SvgWriter`, `SvgOptions` and the bridge's `DrawText` and `ToRectD` |
 | Drawing.Raster | Applications, in C# and F# | `Rasterizer`, `RasterBitmap`, `PngWriter` and `MixedSvgWriter` |
 | Plot | Applications, in C# and F# | `Figure`, `PreparedFigure`, `PlotLayout`, `PanelLayout`, `PlotScale`, `PlotDiagnostic`, `PlotDiagnosticCode`, `PlotException` and the factories that the examples call |
-| Plot.Raster | Applications, in C# and F# | `WritePng` and `ToBitmap` on `Figure` and `PlotLayout` |
+| Plot.Raster | Applications, in C# and F# | `WritePng`, `ToBitmap` and `WriteSvg` with bitmap layers on `Figure` and `PlotLayout` |
 
 Plot also takes `Range<T>` from Core, and `LinearRegressionResult` from Statistics, and `DataPoint<T>`,
 `IReadOnlySeries<T>` and `IReadOnlyDataFrame` from DataFrames. The check uses the real libraries for those.

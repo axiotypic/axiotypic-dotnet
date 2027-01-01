@@ -588,12 +588,35 @@ and deliver its result after a newer one. If the display borrows the pixels, kee
 
 ### Mixed SVG output
 
-Follow [Matplotlib's per-layer rasterization](https://matplotlib.org/stable/gallery/misc/rasterization_demo.html).
-After layout, draw only the requested layers to a transparent surface cropped to the plot bounds. Embed each resulting
-PNG as a data URI in an SVG `image` element at the same position and clip. Combine only adjacent selected layers with
-compatible compositing. Preserve the paint order of intervening vector marks. Retain vector text, axes, legends and
-annotations by default. Count the base64 overhead in output comparisons. A mixed file can be larger than a pure vector
-drawing. Keep this opt-in and report unsupported requests when the raster provider is unavailable.
+[Plot.Raster](../plot/src/Axiotypic.Plot.Raster/README.md#draw-dense-layers-as-images-in-an-svg-file) adds a `WriteSvg`
+that draws chosen layers as images. It follows
+[Matplotlib's per-layer rasterization](https://matplotlib.org/stable/gallery/misc/rasterization_demo.html), except that
+the choice belongs to the export. The same figure can still give a fully vector file.
+
+```csharp
+layout.WriteSvg(svg, ["observations"], scale: 300.0 / 96);
+```
+
+```fsharp
+layout.WriteSvg(svg, [ "observations" ], scale = 300. / 96.)
+```
+
+* **Parts.** Layout draws each layer as a [named part](drawing.md#a-small-recording-api) of the picture, such as
+  `panel-1/observations`. `MixedSvgWriter` in Drawing.Raster turns the chosen parts into images. Plot only translates
+  keys into the names of parts.
+* **Order and clips.** Each image takes the place of its layer and keeps the clip of the plot area. Chosen layers with
+  nothing drawn between them share an image. A line between two chosen layers stays between two images.
+* **Area.** An image covers the marks that show, rather than the whole plot area. A point at the edge can stick out over
+  the axis, so an image that stopped at the plot area would cut it.
+* **Names.** A key chooses the layer in every panel. In a grid that repeats a layer, this is the usual wish. A name such
+  as `panel-2/observations` chooses one panel. An unknown name is an error, because a fully vector file in its place
+  could go unnoticed.
+* **No provider.** Without Plot.Raster, a call with layers does not compile. Plot itself has no such request, so it has
+  nothing to refuse while the program runs.
+
+An image can make the file larger. The [measurements](../plot/benchmarks/Bitmap-layers.md) give file sizes, writing times
+and opening times from 100 to 100,000 points. Plot does not choose layers by itself. PDF output has
+[its own assessment](drawing.md#pdf).
 
 ## WinUI integration
 

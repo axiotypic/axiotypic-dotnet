@@ -107,6 +107,32 @@ let ``Layout and TryLayout use the same cancellation token`` () =
     Assert.Equal(source.Token, error.CancellationToken)
 
 [<Fact>]
+let ``A list of keys turns layers into images on a figure and on its layout`` () =
+    let figure = Gallery.clouds 50 |> Figure.single |> Figure.withTitle "Response by dose"
+    let layout = figure.Layout()
+
+    let save (write: Stream -> unit) =
+        use stream = new MemoryStream()
+        write stream
+        Text.Encoding.UTF8.GetString(stream.ToArray())
+
+    let images (file: string) = file.Split("<image ").Length - 1
+    let both = [ "morning"; "evening" ]
+    let direct = save (fun stream -> figure.WriteSvg(stream, both, 2.))
+
+    Assert.Equal(2, images direct)
+    Assert.Equal(direct, save (fun stream -> layout.WriteSvg(stream, both, scale = 2.)))
+    Assert.Equal(1, images (save (fun stream -> layout.WriteSvg(stream, [| "panel-1/evening" |], scale = 2.))))
+
+    // The methods that write only vectors keep their meaning beside the new ones.
+    Assert.Equal(save (fun stream -> figure.WriteSvg(stream)), save (fun stream -> figure.WriteSvg(stream, [], 2.)))
+
+    Assert.Equal(
+        save (fun stream -> layout.WriteSvg(stream, "a-")),
+        save (fun stream -> layout.WriteSvg(stream, [], 2., idPrefix = "a-"))
+    )
+
+[<Fact>]
 let ``A figure from F# gives the same bytes as the same figure through the C# types`` () =
     let figure =
         Figure

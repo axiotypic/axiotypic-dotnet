@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using Axiotypic.Content;
 using Axiotypic.Drawing;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
 
@@ -14,6 +15,8 @@ namespace Axiotypic.Plot;
 /// </remarks>
 public sealed class PlotLayout : IContentSource
 {
+    // The key of each layer and the name of its part in the drawing, in the order of the panels.
+    private readonly ImmutableArray<(string Key, string Part)> _layers;
     private readonly string? _title;
     private readonly string _description;
 
@@ -28,6 +31,11 @@ public sealed class PlotLayout : IContentSource
         Panels = panels;
         Labels = labels;
         Diagnostics = diagnostics;
+        _layers =
+        [
+            .. figure.Panels.SelectMany(panel => panel.Layers.Select(
+                layer => (layer.Key, PanelPainter.NamePart(panel.Key, layer.Key)))),
+        ];
         _title = figure.Title;
         _description = figure.Description ?? figure.Summary;
     }
@@ -88,12 +96,7 @@ public sealed class PlotLayout : IContentSource
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(idPrefix);
         SvgText.CheckIdPrefix(idPrefix, nameof(idPrefix));
-        SvgWriter.Write(Picture, stream, new()
-        {
-            Title = string.IsNullOrWhiteSpace(_title) ? "Plot" : SvgText.ToXml(_title),
-            Description = SvgText.ToXml(_description),
-            IdPrefix = idPrefix,
-        });
+        SvgWriter.Write(Picture, stream, DescribeSvg(idPrefix));
     }
 
     /// <summary>Describes the layout as an image with the title and the description of its figure.</summary>
@@ -109,6 +112,41 @@ public sealed class PlotLayout : IContentSource
 
     /// <summary>Writes the title and the description of the figure as text.</summary>
     public override string ToString() => FigureContent.Text(_title, _description);
+
+    /// <summary>Gives each SVG file of this layout the same title and description.</summary>
+    internal SvgOptions DescribeSvg(string idPrefix) => new()
+    {
+        Title = string.IsNullOrWhiteSpace(_title) ? "Plot" : SvgText.ToXml(_title),
+        Description = SvgText.ToXml(_description),
+        IdPrefix = idPrefix,
+    };
+
+    /// <summary>Finds the parts of the drawing that hold some layers.</summary>
+    /// <param name="names">
+    /// The keys. A key means its layer in every panel that has one. A name that is no key can be the name of a part instead.
+    /// </param>
+    /// <param name="parameterName">The caller's name for the list.</param>
+    /// <exception cref="ArgumentException">The layout has no layer with one of the names.</exception>
+    internal List<string> FindParts(IEnumerable<string> names, string parameterName)
+    {
+        var parts = new List<string>();
+        foreach (var name in names)
+        {
+            var count = parts.Count;
+            parts.AddRange(_layers.Where(layer => layer.Key == name).Select(layer => layer.Part));
+            if (parts.Count == count)
+            {
+                parts.AddRange(_layers.Where(layer => layer.Part == name).Select(layer => layer.Part));
+            }
+
+            if (parts.Count == count)
+            {
+                throw new ArgumentException($"The figure has no layer with the key '{MessageText.Describe(name)}'.", parameterName);
+            }
+        }
+
+        return parts;
+    }
 }
 
 /// <summary>What a text on the page is for.</summary>

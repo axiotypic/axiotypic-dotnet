@@ -128,9 +128,17 @@ Use [Drawing.Raster](../drawing/src/Axiotypic.Drawing.Raster/README.md) and call
 bitmap. To inspect a bitmap without copying, call `bitmap.GetRowSpan(row)`. Its `ReadOnlySpan<byte>` holds one
 row of RGBA bytes and is valid until the bitmap is disposed.
 
-`WriteSvg` produces a vector drawing. A later [mixed export](plotting-rendering.md#bitmap-and-vector-export)
-can select layers by key, for example the observations in a scatter plot, and retain vector axes, text and the fitted
-line. Keep this choice on the export request so the same figure can still produce a fully vector file.
+`WriteSvg` produces a vector drawing. With Plot.Raster, a [mixed export](plotting-rendering.md#mixed-svg-output)
+selects layers by key, for example the observations in a scatter plot, and retains vector axes, text and the fitted
+line. The choice is part of the export request, so the same figure can still produce a fully vector file.
+
+```csharp
+layout.WriteSvg(svg, ["observations"], scale: 300.0 / 96);
+```
+
+```fsharp
+layout.WriteSvg(svg, [ "observations" ], scale = 300. / 96.)
+```
 
 ### Small public surface
 

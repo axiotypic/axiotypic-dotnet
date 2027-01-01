@@ -1,14 +1,15 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Drawing;
 using Axiotypic.Drawing.Raster;
 
 namespace Axiotypic.Plot.Raster;
 
-/// <summary>Renders a completed layout as PNG or RGBA pixels.</summary>
+/// <summary>Renders a completed layout as PNG or RGBA pixels, or some of its layers as images inside SVG.</summary>
 /// <remarks>
 /// The scale gives pixels per logical unit. Each dimension rounds up to a whole pixel.
-/// The limits are 65,536 pixels per side and 64 million pixels in all.
+/// The limits are 65,536 pixels per side and 64 million pixels in all. They apply to each image.
 /// </remarks>
 public static class PlotLayoutRasterExtensions
 {
@@ -37,5 +38,63 @@ public static class PlotLayoutRasterExtensions
     {
         ArgumentNullException.ThrowIfNull(layout);
         return Rasterizer.Render(layout.Picture, scale, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>Writes the layout as SVG with the chosen layers as embedded PNG images. Leaves the stream open.</summary>
+    /// <remarks>
+    /// <para>
+    /// Choose layers with so many marks that the SVG is large or slow to open. The axes, labels, legend and other layers stay
+    /// vectors, and everything keeps its place and its order. Without any layers, the file is the same as from
+    /// <see cref="PlotLayout.WriteSvg(Stream, string)"/>.
+    /// </para>
+    /// <para>
+    /// An image covers the marks that show, including any that stick out over the edge of the plot area. Chosen layers
+    /// of a panel with nothing drawn between them share one image.
+    /// </para>
+    /// <para>
+    /// All images are ready before writing starts, so a refused or canceled request writes nothing. Discard partial output if
+    /// writing itself fails.
+    /// </para>
+    /// </remarks>
+    /// <param name="layout">The layout.</param>
+    /// <param name="stream">Where to write the SVG, in UTF-8.</param>
+    /// <param name="bitmapLayers">
+    /// The layers to turn into images. The key of a layer, such as <c>observations</c>, chooses it in every panel that has one.
+    /// To choose it in a single panel, put the key of the panel and a slash in front, such as <c>panel-2/observations</c>. If
+    /// a layer has that whole text as its own key, the text means that layer.
+    /// </param>
+    /// <param name="scale">
+    /// Pixels per logical unit. A logical inch is 96 units, so 3.125 gives 300 pixels per inch at the size of the page.
+    /// </param>
+    /// <param name="idPrefix">
+    /// The text that starts each identifier in the file, as for <see cref="PlotLayout.WriteSvg(Stream, string)"/>. An empty
+    /// prefix counts as none.
+    /// </param>
+    /// <param name="cancellationToken">Stops the rendering of the images. Writing them is not interrupted.</param>
+    /// <exception cref="ArgumentNullException">The layout, stream, list of layers or prefix is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The layout has no layer with one of the names, the stream is not writable, or the prefix has a character that it cannot
+    /// have.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The scale is not positive and finite or an image is too large.</exception>
+    /// <exception cref="InvalidOperationException">A chosen layer exceeds a limit of the rasterizer.</exception>
+    /// <exception cref="OverflowException">A calculation on the geometry overflows.</exception>
+    /// <exception cref="IOException">The stream failed to accept the data.</exception>
+    /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
+    public static void WriteSvg(
+        this PlotLayout layout,
+        Stream stream,
+        IEnumerable<string> bitmapLayers,
+        double scale,
+        string idPrefix = "",
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(bitmapLayers);
+        ArgumentNullException.ThrowIfNull(idPrefix);
+        SvgText.CheckIdPrefix(idPrefix, nameof(idPrefix));
+        var parts = layout.FindParts(bitmapLayers, nameof(bitmapLayers));
+        MixedSvgWriter.Write(layout.Picture, stream, parts, scale, layout.DescribeSvg(idPrefix), cancellationToken);
     }
 }

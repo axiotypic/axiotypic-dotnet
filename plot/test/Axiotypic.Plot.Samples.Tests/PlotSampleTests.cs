@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Xml.Linq;
+using Axiotypic.Plot.Raster;
 using Gallery = Axiotypic.Plot.FSharp.Tests.Gallery;
 
 namespace Axiotypic.Plot.Samples;
@@ -185,9 +186,20 @@ public sealed class PlotSampleTests
     public Task SharedLegend() =>
         CheckBothAsync("SharedLegend", Gallery.shared(), "Plot", "Sales by region");
 
-    private static async Task CheckBothAsync(string name, Figure figure, string title, string detail)
+    [Fact]
+    public Task BitmapLayers()
     {
-        var expected = Gallery.write(figure);
+        var figure = Gallery.dense();
+        using var mixed = new MemoryStream();
+        figure.WriteSvg(mixed, ["morning", "evening"], scale: 3.125, cancellationToken: TestContext.Current.CancellationToken);
+        return CheckBothAsync("BitmapLayers", mixed.ToArray(), "Response by dose", "morning (Points), 20000 rows.");
+    }
+
+    private static Task CheckBothAsync(string name, Figure figure, string title, string detail) =>
+        CheckBothAsync(name, Gallery.write(figure), title, detail);
+
+    private static async Task CheckBothAsync(string name, byte[] expected, string title, string detail)
+    {
         var directory = Directory.CreateTempSubdirectory();
         try
         {
