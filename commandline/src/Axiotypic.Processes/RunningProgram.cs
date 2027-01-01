@@ -124,6 +124,19 @@ internal sealed class RunningProgram : IDisposable
         }
     }
 
+    /// <summary>Waits for the program to end by itself, or until the limit.</summary>
+    public async Task WaitForEndAsync(CancellationToken limit)
+    {
+        await Process.WaitForExitAsync(limit).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        if (OperatingSystem.IsWindows())
+        {
+            // Windows shows the exit code a little before the program has ended, and the wait above returns at once if there is
+            // a code. Until the end, Windows keeps the program's own files open, and the caller could not delete them.
+            Task end = Process.SafeHandle.WaitForExitAsync(limit);
+            await end.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+    }
+
     /// <summary>Asks the program and what it started to end, and waits for them for a while.</summary>
     /// <remarks>
     /// Windows has no signal for this, and macOS does not show what is below a program. So a program in the terminal there is
