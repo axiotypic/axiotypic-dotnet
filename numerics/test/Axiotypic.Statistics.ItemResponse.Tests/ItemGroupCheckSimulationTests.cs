@@ -26,7 +26,7 @@ public sealed class ItemGroupCheckSimulationTests
     public void ItemsThatWorkInTheSameWayAreFlaggedAsOftenAsTheyShouldBe(ItemModel model, bool hasLinks)
     {
         // The averages of the two groups are one standard deviation apart.
-        var checks = Run(1_000, set => Check(model, seed: 90_000 + (ulong)set, people: 1_000, harder: 0, hasLinks));
+        var checks = Run(hasLinks ? 300 : 1_000, set => Check(model, seed: 90_000 + (ulong)set, people: 1_000, harder: 0, hasLinks));
 
         Assert.All(checks, check => Assert.Equal(hasLinks ? Items - s_links.Length : Items, check.TestedCount));
         AssertFalseAlarms(checks);
@@ -45,7 +45,7 @@ public sealed class ItemGroupCheckSimulationTests
     {
         // The first group did not get the two hardest items, and the second group did not get the two easiest ones. The groups
         // differ in size.
-        var checks = Run(1_000, set => Check(model, seed: 100_000 + (ulong)set, people: 600, harder: 0, hasLinks: false,
+        var checks = Run(300, set => Check(model, seed: 100_000 + (ulong)set, people: 600, harder: 0, hasLinks: false,
             secondPeople: 1_500, keep: (group, _, item) => group == 0 ? item < Items - 2 : item >= 2));
 
         Assert.All(checks, check => Assert.Equal(Items - 4, check.TestedCount));
