@@ -221,7 +221,11 @@ arrival direction once. Require disjoint endpoints and conditioning variables.
 
 Time is linear in the graph size and the length of the conditioning sequence. Space is linear in the graph size.
 Keep predecessors for one open trail and the directed routes from colliders to the descendants that open them.
-Limit separate requests for simple paths. Their number can grow exponentially.
+Limit separate requests for simple paths. Their number can grow exponentially, and the search can work for a long
+time between two of them. Let a caller cancel at any step of it.
+
+Keep an open trail apart from a **directed path**, which follows every arrow forward. A common cause gives an open trail
+without a directed path. Conditioning on a mediator can close every trail and leave the directed path in place.
 
 For one treatment T and one outcome Y, use the [adjustment criterion](https://arxiv.org/abs/1203.3515). A **causal
 path** follows arrows forward from T to Y. A passing set gives a valid adjustment formula under the graph's assumptions
