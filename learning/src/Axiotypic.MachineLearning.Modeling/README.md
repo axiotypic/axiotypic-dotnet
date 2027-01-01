@@ -208,8 +208,8 @@ ReadOnlyDataFrame later = [ReadOnlySeries.Create([double.NaN, 9d, 90], "hours")]
 var typical = Features.Combine(hours.ImputeMedian().ScaleByInterquartileRange()).Fit(skewed);
 var byQuartiles = typical.Transform(later); // 0, 1 and 21.25
 
-var rule = (FittedNumericFeature)typical.Features[0];
-var numbers = (rule.FillValue, rule.Center, rule.Scale); // 5, 5 and 4 hours
+var hoursRule = (FittedNumericFeature)typical.Features[0];
+var numbers = (hoursRule.FillValue, hoursRule.Center, hoursRule.Scale); // 5, 5 and 4 hours
 var byRange = Features.Combine(hours.ImputeMedian().ScaleByRange()).Fit(skewed).Transform(later);
 // About 0.045, 0.090 and 1
 ```
@@ -220,8 +220,8 @@ let later = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| nan; 9.; 90. |], "
 let typical = Features.Combine(hours.ImputeMedian().ScaleByInterquartileRange()).Fit(skewed)
 let byQuartiles = typical.Transform later // 0, 1 and 21.25
 
-let rule = typical.Features[0] :?> FittedNumericFeature
-let numbers = rule.FillValue, rule.Center, rule.Scale // 5, 5 and 4 hours
+let hoursRule = typical.Features[0] :?> FittedNumericFeature
+let numbers = hoursRule.FillValue, hoursRule.Center, hoursRule.Scale // 5, 5 and 4 hours
 let byRange = Features.Combine(hours.ImputeMedian().ScaleByRange()).Fit(skewed).Transform later
 // About 0.045, 0.090 and 1
 ```

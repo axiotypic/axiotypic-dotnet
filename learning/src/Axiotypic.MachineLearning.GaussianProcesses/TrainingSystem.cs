@@ -47,15 +47,26 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
     // the only part of A to depend on it. With α = A⁻¹y and D the derivative of A, it is ½(αᵀDα − tr(A⁻¹D)). See
     // equation 5.9 in https://gaussianprocess.org/gpml/chapters/RW5.pdf. D is symmetric with a zero diagonal, so the sum
     // over the pairs below it needs no half. The inverse comes from the factor of the fit. The matrix is scratch. The
-    // result is not finite if A⁻¹ leaves the range of a double, which it can do although every pivot of A is normal.
+    // result is not finite if A⁻¹ leaves the range of a double, which it can do although every pivot of A is normal. It is
+    // not a number if the responses are so large that a derivative below that range could matter.
     internal double LogLengthScaleDerivative(DistanceKernel kernel, ScaledLinearSolution weights, Span<double> matrix,
         CancellationToken cancellationToken)
     {
+        // A small variance could take D below the range of a double although α makes up for it. Divide D by a power of two
+        // that leaves the variance in [1, 4), and multiply α by its root and A⁻¹ by the power. In an ordinary fit no product
+        // rounds differently.
+        var halfPower = Math.ILogB(kernel.Maximum) >> 1;
         var alpha = new double[Order];
         for (var i = 0; i < alpha.Length; i++)
         {
             var (value, exponent) = weights.GetComponent(i);
-            alpha[i] = Math.ScaleB(value, exponent);
+            alpha[i] = Math.ScaleB(value, exponent + halfPower);
+        }
+
+        // D is then wrong by less than 2^-1060 where a covariance leaves the normal range.
+        if (VectorKernels.MaxAbs(alpha) > Math.ScaleB(1, 450))
+        {
+            return double.NaN;
         }
 
         double[] inverse;
@@ -69,14 +80,17 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        kernel.LogLengthScaleDerivatives(Rows, matrix);
+        kernel.WithVariance(Math.ScaleB(kernel.Maximum, -2 * halfPower)).LogLengthScaleDerivatives(Rows, matrix);
+        var scale = Math.ScaleB(1, 2 * halfPower);
         double quadratic = 0;
         double trace = 0;
         for (var i = 1; i < alpha.Length; i++)
         {
             var derivatives = matrix.Slice(i * Order, i);
             quadratic += alpha[i] * PinnedPrimitives.Dot<double>(derivatives, alpha.AsSpan(0, i));
-            trace += PinnedPrimitives.Dot<double>(derivatives, inverse.AsSpan(i * Order, i));
+            var entries = inverse.AsSpan(i * Order, i);
+            PinnedPrimitives.Multiply<double>(entries, scale, entries);
+            trace += PinnedPrimitives.Dot<double>(derivatives, entries);
         }
 
         return quadratic - trace;

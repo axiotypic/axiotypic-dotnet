@@ -302,9 +302,10 @@ public class TextTests
         var plain = Panel.Create(points, line);
         var named = Panel.Create(names, points, line);
 
-        // The colors and legends of the other layers stay the same, although the text comes first and shares a title.
+        // The colors, styles and legends of the other layers stay the same, although the text comes first and shares a title.
         var prepared = Figure.Single(named).Prepare().Panels[0].Layers;
         Assert.Equal([null, 0, 1], prepared.Select(layer => layer.Series));
+        Assert.Equal([0, 0, 1], prepared.Select(layer => layer.Look));
         Assert.Equal(Legend(Layout(plain)), Legend(Layout(named)));
         var shared = Figure.Grid(1, 2, named, plain).WithSharedLegend();
         var layout = FigureLayout.Create(shared.Prepare(), _page, _text, out var problems, Token)!;
