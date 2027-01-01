@@ -461,6 +461,11 @@ Open the page in a browser. The path is also a link, if the terminal supports li
 the file to your own computer first. The path stays on one line, even on a narrow terminal, so that you can copy it. The
 writer never opens the page.
 
+If the output has no links and cannot show the path exactly, the text has an address such as
+`file:///home/zo%C3%AB/x.html` instead. This happens if the encoding lacks a character of the path. A browser opens the
+address, and in .NET `new Uri(address).LocalPath` gives the path. A page on a Windows network share has no such address,
+so its path can then show `?` for a character.
+
 **In Visual Studio Code,** the link opens the HTML source of the page in an editor. To see the figure, choose **Open in
 Integrated Browser** above the source, or paste the path into a browser.
 

@@ -15,6 +15,10 @@ Set `Files = SavedFiles.Never` on a `ResultWriter<T>` to show figures at a termi
 [guide](src/Axiotypic.CommandLine/README.md#choose-whether-to-save-figures) says who deletes the pages and when one can
 stay after an error.
 
+The path of a saved figure is now a `file:` address if the output has no links and cannot show the path exactly. It used
+to have `?` or an escape in place of a character, so it led nowhere. Output in UTF-8 changes only for a path with a
+character that could act on a terminal.
+
 ### Confirmation before an action
 
 `Confirmation.AskAsync` asks a yes or no question on standard error. Add an option such as `--yes` for scripts.

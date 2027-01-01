@@ -257,7 +257,8 @@ public sealed class ContentTests
     public async Task The_policy_decides_whether_text_makes_and_saves_a_figure(SavedFiles? files, bool isTerminal, bool saves)
     {
         var requests = 0;
-        var figure = new ImageBlock("Counts by year", ImageSource.Svg(_ => requests++)) { Title = "Counts" };
+        var title = $"counts-{Guid.NewGuid():N}";
+        var figure = new ImageBlock("Counts by year", ImageSource.Svg(_ => requests++)) { Title = title };
         var writer = files is { } policy
             ? new ResultWriter<ImageBlock> { Content = Show, Files = policy }
             : new ResultWriter<ImageBlock> { Content = Show };
@@ -270,7 +271,7 @@ public sealed class ContentTests
         // The writer makes the image before the directory, so without a request there is no directory either.
         Assert.Equal(saves ? 1 : 0, requests);
         var lines = output.ToString().Split('\n');
-        Assert.Equal(["Counts", "Counts by year"], lines[..2]);
+        Assert.Equal([title, "Counts by year"], lines[..2]);
         if (!saves)
         {
             Assert.Equal([""], lines[2..]);
@@ -278,16 +279,15 @@ public sealed class ContentTests
         }
 
         Assert.Equal(4, lines.Length);
+        // Delete only the page with this title, and a directory only if it is empty.
+        Assert.Equal($"{title}.html", Path.GetFileName(lines[2]));
         var directory = Path.GetDirectoryName(lines[2])!;
-        try
-        {
-            Assert.Equal(Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar), Path.GetDirectoryName(directory));
-            Assert.Equal([lines[2]], Directory.GetFiles(directory));
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var saved = Directory.GetFileSystemEntries(directory);
+        File.Delete(lines[2]);
+        Assert.Equal([lines[2]], saved);
+        Assert.StartsWith("axiotypic-", Path.GetFileName(directory), StringComparison.Ordinal);
+        Assert.Equal(Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar), Path.GetDirectoryName(directory));
+        Directory.Delete(directory);
 
         static RichContent Show(ImageBlock image, ContentOptions options) => RichContent.Create(image);
     }

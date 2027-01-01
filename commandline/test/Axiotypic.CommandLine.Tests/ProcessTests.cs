@@ -245,6 +245,55 @@ public sealed class ProcessTests
             Encoding.Latin1.GetString(await ListInAnOldEncodingAsync("a←[31mred♪over")));
     }
 
+    [Fact]
+    public async Task Redirected_text_leads_to_a_saved_figure_even_if_its_encoding_lacks_a_letter_of_the_path()
+    {
+        var root = Directory.CreateTempSubdirectory("café-");
+        try
+        {
+            var lines = await SaveFigureAsync(root.FullName);
+
+            Assert.Equal("Counts by year", lines[0]);
+            Assert.StartsWith("file:///", lines[1], StringComparison.Ordinal);
+            var path = new Uri(lines[1]).LocalPath;
+            Assert.StartsWith(root.FullName, path, StringComparison.Ordinal);
+            Assert.Contains("<p>Counts by year</p>", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_figure_that_cannot_be_saved_gives_the_reason_and_the_write_succeeds()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            var lines = await SaveFigureAsync(file);
+
+            Assert.Equal("Counts by year", lines[0]);
+            Assert.StartsWith("The figure could not be saved. ", lines[1], StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    /// <summary>Runs <c>figure</c> with a temporary directory of its own.</summary>
+    private static async Task<string[]> SaveFigureAsync(string temporary)
+    {
+        // The runtime keeps a socket for diagnostics in the temporary directory, which the test must not depend on.
+        using var tool = Start(
+            new Dictionary<string, string?> { ["TMPDIR"] = temporary, ["TMP"] = temporary, ["TEMP"] = temporary, ["DOTNET_EnableDiagnostics"] = "0" },
+            "figure");
+        var output = tool.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        Assert.Equal((3, ""), await EndAsync(tool));
+        return (await output).Split(Environment.NewLine);
+    }
+
     /// <summary>Runs <c>list</c> with a console that is not Unicode. On Windows the tool sets that itself.</summary>
     private static async Task<byte[]> ListInAnOldEncodingAsync(params string[] args)
     {

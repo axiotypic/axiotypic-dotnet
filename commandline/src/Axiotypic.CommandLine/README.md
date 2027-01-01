@@ -159,6 +159,12 @@ let results =
 
 This setting changes only text. Markdown, HTML and JSON save no files.
 
+- **If a page cannot be saved, the write still succeeds.** The text then has `The figure could not be saved.` and the
+  reason in place of the path. A script that reads the path must allow for this. An error while the image is made reaches
+  your command.
+- **The path can be an address.** This happens if the output has no links and cannot show the path exactly, for example
+  because its encoding lacks a character. The text then has an address such as `file:///tmp/caf%C3%A9/counts.html`. In
+  .NET, `new Uri(address).LocalPath` gives the path.
 - **After a successful write, the pages are yours.** The writer never deletes them, even if your command fails later. Delete
   them, or tell your users to, when nobody needs them.
 - **After an error or a cancellation, the writer tries to delete the pages that it saved.** A page can stay if the system

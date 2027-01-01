@@ -5,6 +5,7 @@ using System.CommandLine;
 using System.CommandLine.Invocation;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -128,6 +129,21 @@ var list = new Command("list", "Writes a result.") { name, format };
 list.SetAction((parsed, cancellationToken) => results.WriteAsync(
     [parsed.GetRequiredValue(name)], parsed.GetRequiredValue(format), parsed.InvocationConfiguration.Output, cancellationToken));
 
+// An output that lacks most letters. The test chooses the temporary directory of this process.
+var figure = new Command("figure", "Saves a figure.");
+figure.SetAction(async (_, cancellationToken) =>
+{
+    var output = new StreamWriter(Console.OpenStandardOutput(), Encoding.ASCII);
+    await using (output.ConfigureAwait(false))
+    {
+        var content = RichContent.Create(new ImageBlock("Counts by year", ImageSource.Svg(_ => { })));
+        await new ResultWriter<RichContent> { Content = (result, _) => result, Files = SavedFiles.Always }
+            .WriteAsync(content, OutputFormat.Text, output, cancellationToken).ConfigureAwait(false);
+    }
+
+    return 3;
+});
+
 var busy = new Option<bool>("--busy");
 var progress = new Command("progress", "Shows counts while the command blocks its worker.") { busy };
 progress.SetAction(async (parsed, cancellationToken) =>
@@ -168,7 +184,7 @@ ask.SetAction(async (parsed, cancellationToken) =>
 
 var root = new RootCommand("Ends in many ways.")
 {
-    stop, finish, hang, stall, callback, flood, block, before, wait, lines, list, progress, ask,
+    stop, finish, hang, stall, callback, flood, block, before, wait, lines, list, figure, progress, ask,
     new Option<bool>("--stop") { Action = new StoppingAction(isTerminating: true) },
 };
 root.Add(new Directive("stop") { Action = new StoppingAction(isTerminating: true) });

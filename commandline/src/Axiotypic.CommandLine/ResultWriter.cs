@@ -62,6 +62,12 @@ public sealed class ResultWriter<T>
     /// <see cref="SavedFiles.Never"/> writes only the title and the description, and does not make the image.
     /// </para>
     /// <para>
+    /// If a page cannot be saved, for example because the disk is full, the text gives the reason in place of the path and the
+    /// write still succeeds. So a successful write does not prove that a page exists. An error from the
+    /// <see cref="ImageSource"/> reaches the caller. If the output cannot show the path exactly and has no links, the text has a
+    /// <c>file:</c> address instead.
+    /// </para>
+    /// <para>
     /// A page can hold private data. Once the result is written, its pages belong to the caller. The writer never deletes
     /// them, even if the command fails later.
     /// </para>
