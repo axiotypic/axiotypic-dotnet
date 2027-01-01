@@ -1,0 +1,102 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Statistics.ItemResponse;
+
+/// <summary>Whether an item works in the same way in two groups of people.</summary>
+/// <remarks>
+/// <para>
+/// Each difference is the value in the second group minus the value in the first. It compares people of equal ability, so a
+/// difference in ability between the groups plays no part. <see cref="ItemGroupChecks"/> names the groups.
+/// </para>
+/// <para>
+/// Look at the sizes first, and then at the p-value. With thousands of people a difference can be too small to matter and still
+/// have a tiny p-value. The sizes and the p-value are NaN if the answers cannot tell. This happens if fewer than five people of
+/// a group said yes, or fewer than five said no. It also happens if one of the two fits has no result, which a clear fault can
+/// cause when there are few links.
+/// </para>
+/// </remarks>
+public sealed class ItemGroupCheck
+{
+    private readonly string _firstGroup;
+    private readonly string _secondGroup;
+
+    internal ItemGroupCheck(string name, string firstGroup, string secondGroup, int firstAnswerCount, int secondAnswerCount,
+        ItemGroupTest.Evidence evidence)
+    {
+        Name = name;
+        _firstGroup = firstGroup;
+        _secondGroup = secondGroup;
+        FirstAnswerCount = firstAnswerCount;
+        SecondAnswerCount = secondAnswerCount;
+        DifficultyDifference = evidence.Difficulty;
+        DifficultyDifferenceError = evidence.DifficultyError;
+        DiscriminationDifference = evidence.Discrimination;
+        DiscriminationDifferenceError = evidence.DiscriminationError;
+        ChanceDifference = evidence.Chance;
+        PValue = evidence.PValue;
+    }
+
+    /// <summary>Gets the name of the item.</summary>
+    public string Name { get; }
+
+    /// <summary>Gets the number of people of the first group who answered the item.</summary>
+    public int FirstAnswerCount { get; }
+
+    /// <summary>Gets the number of people of the second group who answered the item.</summary>
+    public int SecondAnswerCount { get; }
+
+    /// <summary>Gets the difference in difficulty. It is above 0 if the item is harder for the second group.</summary>
+    /// <remarks>
+    /// The unit is the standard deviation of ability over everyone, as in <see cref="FittedItem.Difficulty"/>. It is NaN if more
+    /// ability does not make a yes more likely in one of the groups, because the item then has no difficulty there.
+    /// </remarks>
+    public double DifficultyDifference { get; }
+
+    /// <summary>Gets the standard error of <see cref="DifficultyDifference"/>.</summary>
+    public double DifficultyDifferenceError { get; }
+
+    /// <summary>
+    /// Gets the difference in discrimination. It is always 0 in a Rasch fit, where both groups have the same discrimination.
+    /// </summary>
+    public double DiscriminationDifference { get; }
+
+    /// <summary>Gets the standard error of <see cref="DiscriminationDifference"/>. It is 0 in a Rasch fit.</summary>
+    public double DiscriminationDifferenceError { get; }
+
+    /// <summary>
+    /// Gets the average difference in the chance of a yes. It is below 0 if a yes is less likely in the second group.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A value of −0.1 means that a yes is 10 percentage points less likely for people of the second group than for equally able
+    /// people of the first. The average is over the abilities of everyone who answered the item.
+    /// </para>
+    /// <para>
+    /// If the item favors one group at low ability and the other at high ability, the two parts cancel. Then look at
+    /// <see cref="DiscriminationDifference"/>.
+    /// </para>
+    /// </remarks>
+    public double ChanceDifference { get; }
+
+    /// <summary>
+    /// Gets how often chance alone would give a difference at least this clear if the item worked in the same way in both groups.
+    /// </summary>
+    /// <remarks>In a two-parameter fit it covers both the difficulty and the discrimination.</remarks>
+    public double PValue { get; }
+
+    /// <summary>Writes the name, the difference in difficulty and the p-value in the invariant culture.</summary>
+    public override string ToString()
+    {
+        if (double.IsNaN(PValue))
+        {
+            return $"{Name}: the answers cannot tell whether it is harder for a group";
+        }
+
+        var size = double.IsNaN(DifficultyDifference)
+            ? "no difficulty in one of the groups"
+            : FormattableString.Invariant(
+                $"harder for {(DifficultyDifference < 0 ? _firstGroup : _secondGroup)} by {Math.Abs(DifficultyDifference):F2}");
+        return FormattableString.Invariant($"{Name}: {size}, with a p-value of {PValue:G2}");
+    }
+}

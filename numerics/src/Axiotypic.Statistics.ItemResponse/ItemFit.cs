@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Statistics.ItemResponse;
@@ -241,6 +242,73 @@ public sealed class ItemFit : IContentSource
         ArgumentNullException.ThrowIfNull(responses);
 
         return AbilityShapeCheck.Run(this, responses, groups, maxDegreeOfParallelism, cancellationToken);
+    }
+
+    /// <summary>Checks whether each item is harder for one of two groups of equally able people.</summary>
+    /// <remarks>
+    /// <para>
+    /// The method fits the answers again with values of the item's own in each group, and compares the two fits. In both fits each
+    /// group has its own mean and standard deviation of ability, so a difference in ability alone does not look like a faulty item.
+    /// </para>
+    /// <para>
+    /// Only the other items can say how far apart the groups are. By default the check of an item takes all the others to work in
+    /// the same way in both groups. If several of them do not, the groups seem to be in the wrong place, and the check can blame
+    /// good items. Then name the items that you trust in <paramref name="linkingItems"/>. Every other item gets values of its
+    /// own in each group, and the trusted ones are not checked.
+    /// </para>
+    /// <para>
+    /// A difference does not show that an item is unfair. Someone has to read the item to decide that.
+    /// </para>
+    /// <para>
+    /// Pass the same answers and groups as to the fit. <see cref="CheckItems"/> says which changes this can find.
+    /// </para>
+    /// <para>
+    /// There is a fit for each item, so a long test takes much longer than one fit. Each thread needs memory for a fit of its own.
+    /// The result does not depend on the number of threads.
+    /// </para>
+    /// </remarks>
+    /// <param name="responses">The answers that were fitted. A fit does not keep them.</param>
+    /// <param name="groups">The group of each person, by the name of the person.</param>
+    /// <param name="linkingItems">
+    /// The names of the items that work in the same way in both groups, or null to use all the other items for each check.
+    /// </param>
+    /// <param name="maxDegreeOfParallelism">The most threads at once, or −1 for no limit.</param>
+    /// <param name="cancellationToken">Stops the check.</param>
+    /// <returns>The checks, with one for each of <see cref="Items"/> that is not a linking item.</returns>
+    /// <exception cref="InvalidOperationException">The fit does not have two groups.</exception>
+    /// <exception cref="ArgumentException">
+    /// The items, their counts, the groups or the likelihood show that these are not the answers and groups that were fitted.
+    /// Or the list of linking items is empty, or has a name that is not in <see cref="Items"/>.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The number of threads is neither positive nor −1.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public ItemGroupChecks CheckGroups(ItemResponses responses, IReadOnlyDictionary<string, string> groups,
+        IEnumerable<string>? linkingItems = null, int maxDegreeOfParallelism = 1, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(responses);
+        ArgumentNullException.ThrowIfNull(groups);
+        if (_groups.Length != 2)
+        {
+            throw new InvalidOperationException(FormattableString.Invariant(
+                $"This check compares two groups, and the fit has {_groups.Length}. Pass the group of each person to the fit."));
+        }
+
+        var links = linkingItems?.ToHashSet(StringComparer.Ordinal);
+        if (links is { Count: 0 })
+        {
+            throw new ArgumentException(
+                "Name at least one linking item, or pass null to use all the other items for each check.", nameof(linkingItems));
+        }
+
+        if (links?.Except(_items.Select(item => item.Name), StringComparer.Ordinal).FirstOrDefault() is { } unknown)
+        {
+            throw new ArgumentException($"The fit has no item {MessageText.Describe(unknown)}.", nameof(linkingItems));
+        }
+
+        var answers = FittedAnswers.Create(this, responses, groups, maxDegreeOfParallelism, cancellationToken);
+        bool[]? isLink = links is null ? null : [.. answers.Names.Select(links.Contains)];
+        return new ItemGroupChecks(Model, _groups[0].Name, _groups[1].Name,
+            ItemGroupTest.Run(this, answers, isLink, maxDegreeOfParallelism, cancellationToken));
     }
 
     /// <summary>Makes a table with a row for each of <see cref="Items"/>.</summary>

@@ -143,6 +143,42 @@ let ``the shape of ability can be checked`` () =
     )
 
 [<Fact>]
+let ``an item can be checked in two groups`` () =
+    // The second group finds "car" harder by 1, and it knows fewer of the words.
+    let simulate (group: string) (average: float) (added: float) seed =
+        let places =
+            [| for place, word in Seq.indexed words -> difficulty[place] + (if word = "car" then added else 0.0) |]
+
+        let table =
+            ItemBank
+                .FromDifficulty(words, discrimination, places)
+                .WithPrior(AbilityPrior.Normal(average, 1.0))
+                .Simulate(people = 800, seed = seed)
+                .ToDataFrame()
+
+        Seq.zip3 (table.Column<string> "person") (table.Column<string> "item") (table.Column<int> "answer")
+        |> Seq.map (fun (person, item, answer) -> $"{group} {person}", item, answer)
+        |> List.ofSeq
+
+    let people, items, ticks =
+        simulate "north" 0.4 0.0 1UL @ simulate "south" -0.4 1.0 2UL |> Array.ofList |> Array.unzip3
+    let answers = ItemResponses.Create(Series.Create people, Series.Create items, Series.Create ticks)
+    let groups = dict [ for person in answers.People -> person, person.Split(' ')[0] ] |> Dictionary
+
+    let getUnequal (fit: ItemFit) (links: string list) =
+        [
+            for check in fit.CheckGroups(answers, groups, links) do
+                if check.PValue < 0.01 then
+                    Assert.InRange(check.DifficultyDifference, 0.6, 1.2)
+                    check.Name
+        ]
+
+    match ItemResponseModel.Fit(answers, ItemModel.Rasch, groups) with
+    | :? ItemFitResult.Fitted as result ->
+        Assert.Equal<string>([ "car" ], getUnequal result.Fit [ "dog"; "milk"; "jump" ])
+    | result -> failwith (string result)
+
+[<Fact>]
 let ``the answers of each person can be checked`` () =
     let quiz =
         ItemBank.FromDifficulty(

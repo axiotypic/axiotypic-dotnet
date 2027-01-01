@@ -473,6 +473,120 @@ ball and milk: an extra correlation of -0.12, with a p-value of 0.00065 (0.009 a
 
 If two items are alike, keep one of them, or join them into one item with your own rule. The library does neither.
 
+### Look for items that are harder for one group
+
+Two groups can differ in ability, and that is no fault of an item. But an item can also be harder for the people of one
+group than for equally able people of the other. Their scores are then too low. `CheckGroups` checks this for a fit with
+two [groups](#name-the-groups-if-age-chose-the-items). It fits each item twice: once with the same values in both
+groups, and once with values of its own in each. Both fits give each group its own average ability.
+
+In this example, children in the south seldom see snow. Five of the ten words have to do with snow, and each of them is
+harder there by 1. The children of both towns are equally able:
+
+```csharp
+string[] snowWords = ["snow", "sled", "mitten", "scarf", "boot"];
+string[] townWords = ["milk", "dog", "ball", "tree", "jump", .. snowWords];
+double[] inNorth = [-1.6, -1.0, -0.2, 0.6, 1.2, -0.8, 0.9, 0.2, 0.5, -0.4];
+double[] inSouth = [.. townWords.Zip(inNorth, (word, place) => snowWords.Contains(word) ? place + 1 : place)];
+
+List<string> names = [], heard = [];
+List<int> known = [];
+var towns = new Dictionary<string, string>();
+foreach (var (town, places, seed) in new[] { ("north", inNorth, 1UL), ("south", inSouth, 2UL) })
+{
+    var table = ItemBank.FromDifficulty(townWords, Enumerable.Repeat(1.5, 10), places).Simulate(people: 600, seed).ToDataFrame();
+    foreach (var (number, item, answer) in table.Column<string>("person")
+        .Zip(table.Column<string>("item"), table.Column<int>("answer")))
+    {
+        names.Add($"{town} {number}");
+        heard.Add(item);
+        known.Add(answer);
+        towns[$"{town} {number}"] = town;
+    }
+}
+
+var twoTowns = ItemResponses.Create(Series.Create([.. names]), Series.Create([.. heard]), Series.Create([.. known]));
+var townFit = ItemResponseModel.Fit(twoTowns, ItemModel.Rasch, towns).GetFitOrThrow();
+Console.WriteLine(townFit.CheckGroups(twoTowns, towns));
+```
+
+```text
+Item    Difficulty      Error  Chance of a yes      P-value
+------  ----------  ---------  ---------------  -----------
+tree     -0.685482   0.096142          0.17386  9.68189E-13
+snow      0.585241   0.102511        -0.152052  4.71849E-09
+dog      -0.561133   0.111085         0.116685  4.35827E-07
+mitten    0.483598   0.105033        -0.118009  2.37464E-06
+scarf     0.520409   0.113844        -0.111351    2.397E-06
+jump      -0.52276   0.110794         0.100592   2.9469E-06
+ball     -0.407792  0.0954518         0.108987  2.03188E-05
+boot      0.406007  0.0992468        -0.108381  3.20376E-05
+sled      0.411047   0.126679       -0.0714803  0.000851329
+milk     -0.308344   0.131454        0.0467843    0.0193732
+
+Each difference is south minus north, for people of equal ability.
+10 items have a p-value. If the model is right for all of them, about 0.5 fall below 0.05 by chance.
+Some numbers are rounded to 6 significant digits or to a whole number.
+```
+
+The check blames "tree" first, and nothing is wrong with that word. The items that the groups share are the only way to
+tell how able one group is beside the other. They are called links. For each item, the check takes all the others as
+links. Here five of them are harder in the south, so the children there seem less able than they are. The good words
+then seem too easy for them.
+
+If you know some items that work in the same way in both groups, name them. The check then trusts only those:
+
+```csharp
+Console.WriteLine(townFit.CheckGroups(twoTowns, towns, linkingItems: ["milk", "dog", "ball"]));
+```
+
+```fsharp
+let showUnequal (fit: ItemFit) (answers: ItemResponses) (groups: Dictionary<string, string>) (links: string list) =
+    for check in fit.CheckGroups(answers, groups, links) do
+        if check.PValue < 0.01 then
+            printfn "%O" check
+```
+
+```text
+Item    Difficulty     Error  Chance of a yes      P-value
+------  ----------  --------  ---------------  -----------
+snow      0.931932  0.117713        -0.235966  1.80788E-16
+mitten    0.887932  0.124212        -0.214339  1.02182E-13
+scarf     0.934707  0.133474        -0.198286  2.23508E-13
+boot      0.795679  0.116667        -0.208826  1.96277E-12
+sled      0.850739  0.146342         -0.14658   1.2273E-09
+tree     -0.181565  0.114989        0.0459488     0.115024
+jump    -0.0037965  0.131427      0.000725407     0.976956
+
+Each difference is south minus north, for people of equal ability.
+7 items have a p-value. If the model is right for all of them, about 0.4 fall below 0.05 by chance.
+Some numbers are rounded to 6 significant digits or to a whole number.
+```
+
+- **Wrong links make the check blame the wrong item.** Nothing in the answers says which items to trust. If half of the
+  items are harder for one group, the other half are easier for the other group, and both descriptions fit equally well.
+  So choose the links by what you know about them, before you look at the result. The check does not test the links.
+- **A few good links are better than many doubtful ones,** but each good link makes the differences more exact. With only
+  one, the whole result rests on that item.
+- **The difference in difficulty is in units of ability.** The standard deviation of ability over everyone is 1. The
+  error says how far the estimate is from the truth, typically.
+- **The chance of a yes is easier to read.** It is the average difference for the people who answered the item. At equal
+  ability, a child in the south is 24 percentage points less likely to know "snow". With thousands of people, a
+  difference too small to matter can still have a small p-value, so look at this number too.
+- **The two-parameter model adds the difference in discrimination.** An item can say more about ability in one group than
+  in the other. The p-value then covers both differences at once, and the average chance can be near 0.
+- **The p-values work if the groups differ in ability.** @FALSE@
+- **A check can miss a problem.** @FOUND@
+- **One faulty item also moves the others a little.** @SPILL@
+- **Some items have no p-value.** The check needs at least five yes and five no answers from each group. Without the item,
+  the groups must still share another one. If the answers of one group run against ability, there is a p-value but no
+  difference in difficulty. A few weak links can also leave an item without a p-value, even one that is clearly faulty.
+  This happens if they contradict it so much that the second fit has no result. Look at every blank row, and name more
+  links if you can.
+
+A difference is no proof that an item is unfair. Perhaps one school taught the topic and the other did not. Someone has
+to read the item and decide. The library removes nothing and changes no score.
+
 ### Look at the shape of ability
 
 The fit assumes that ability follows a normal curve. Two populations that are far apart break that rule, such as children
@@ -762,6 +876,10 @@ gives the details.
 
 `CheckPeople` took about 33 seconds for 7,633 people with 680 answers each on one thread, and about 9 seconds on four.
 For 20,000 people with 15 answers each it took about 14 seconds on one thread, because it counts every pattern.
+
+`CheckGroups` fits the answers again for each item that it checks. On four threads that took about 1.5 seconds for 2,000
+people with 20 items. For 7,633 people with 680 items it takes about 3 seconds for each item in the two-parameter model
+and 1.3 seconds in the Rasch model, so about 34 and 14 minutes for all of them.
 
 On one thread of a 4-core cloud machine, the default method scored 7,633 people on 680 items each in under 3 seconds. It
 scored 20,000 people on 15 items in about 0.2 seconds. Very steep items and a very wide prior take longer.
