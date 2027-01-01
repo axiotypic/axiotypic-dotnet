@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- These tests call native code, and a fault there stops the whole process, so they have a project of their own. -->
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Statistics.Bayesian.Stan</RootNamespace>
+    <!-- StanModel calls the functions of a library that is compiled during the tests. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- CA2007: xUnit limits how many tests run at once through the synchronization context, so a test keeps it. -->
+    <NoWarn>$(NoWarn);CA2007</NoWarn>
+    <!-- Every test here is marked. The command for the fast tests leaves them all out, and that is not a failure. -->
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --ignore-exit-code 8</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Axiotypic.Statistics.Bayesian.Tests/PosteriorComparison.cs" Link="PosteriorComparison.cs" />
+    <ProjectReference Include="../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj" />
+  </ItemGroup>
+</Project>

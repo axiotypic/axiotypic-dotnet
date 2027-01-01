@@ -7,6 +7,7 @@
     <Project Path="bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Axiotypic.Statistics.Bayesian.Tests.csproj" />
     <Project Path="bayesian/test/Axiotypic.Statistics.Bayesian.FSharp.Tests/Axiotypic.Statistics.Bayesian.FSharp.Tests.fsproj" />
     <Project Path="bayesian/test/Axiotypic.Statistics.Bayesian.Plot.Tests/Axiotypic.Statistics.Bayesian.Plot.Tests.csproj" />
+    <Project Path="bayesian/test/Axiotypic.Statistics.Bayesian.Stan.Tests/Axiotypic.Statistics.Bayesian.Stan.Tests.csproj" />
     <Project Path="bayesian/benchmarks/Axiotypic.Statistics.Bayesian.Benchmarks/Axiotypic.Statistics.Bayesian.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/Causal/">
