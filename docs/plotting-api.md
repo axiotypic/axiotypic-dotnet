@@ -207,6 +207,7 @@ numeric interface. A date and a decimal, a category and a count, and an integer 
 | Nullable samples | `Column.FromNullable(readings)` | `Column.ofValueOptions readings` |
 | Text with nulls | `Column.FromNullable(groups)` | `Column.FromNullable groups` |
 | Values with a flag for each | `Column.Copy(values, present)` | `Column.ofMasked present values` |
+| Keys with an explicit order | `Column.Categorical(stages, order)` | `Column.ofCategorical order stages` |
 | Existing numeric points | `Plots.Points(points)` | `Plots.ofPoints points` |
 | Application records | `Plots.Points(rows, r => r.Time, r => r.Value)` | `rows \|> Plots.pointsBy (fun r -> r.Time) (fun r -> r.Value)` |
 
@@ -266,6 +267,7 @@ let figure =
 
 `Counts` includes every declared category. The table's `SourceRows[2]` holds rows 0 and 2 for code 70, while
 `SourceRows[1]` is empty for code 10. Value labels such as Started, Practicing and Complete change only the display.
+For an array with no name or labels, `Column.Categorical(codes, [40, 10, 70])` declares the same order in one call.
 `Bars(categories, heights)` takes one height per category. Aggregate repeated categories before calling it.
 
 ### Grouped bars

@@ -212,6 +212,8 @@ public class ColumnTests
 
         Assert.Equal(
             [
+                "Categorical(ReadOnlySpan`1, ReadOnlySpan`1)",
+                "Categorical(T[], T[])",
                 "Copy(ReadOnlySpan`1)",
                 "Copy(ReadOnlySpan`1, ReadOnlySpan`1)",
                 "Copy(T[])",
