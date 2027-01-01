@@ -1,8 +1,8 @@
 # Trial of an embedded Laplace approximation
 
 The recommendation is to [stop](../bayesian-embedded-laplace.md). The embedded method missed the speed limit on all 12
-models. It was accurate for curves, where a faster method exists. It was wrong for small groups, where it gained the
-most speed.
+models. It was accurate for curves of up to 111 points, where a faster method exists. It was wrong for small groups,
+where it gained the most speed.
 
 ## The method
 
@@ -61,10 +61,11 @@ compares the embedded form with the fastest other form. The limit is 3.
 | `faces` | 7,470 | 1,821 | 6,438 |  |  | 1.16 |
 
 - **No model reached the limit.** Small groups came closest, and those fits take half a second.
-- **More tuning would not rescue the curves.** The embedded form takes about 7 steps per draw, and each step has to
-  factor a matrix with a row for each point. One factorization took about 0.13 ms at 100 points, 0.3 ms at 111 and 1.4
-  ms at 300, in a separate measurement. A wave fit takes 50 to 130 steps per draw, but each costs about 0.01 ms. So the
-  waves need less time per draw even if the embedded form did nothing but one factorization per step. It does several.
+- **More tuning would not rescue the larger curves.** To reach the limit, the embedded form would have to be 23 to 36
+  times as fast with about 100 points, and 197 times with 300. Each search has to factor a matrix with a row for each
+  point at least once. In a separate measurement, one factorization took about 0.13 ms at 100 points, 0.3 ms at 111 and
+  1.4 ms at 300. One for each search would alone take between a thirteenth and an eighth of the sampling time. So faster
+  code around the same factorization could make the fits at most about 13 times as fast.
 - **The times come from one shared machine** with four x64 processors. They vary between seeds, so a ratio near 3 would
   have needed more runs. None was that close.
 
@@ -190,10 +191,11 @@ variance of 20 million or more. The derivative checks had no failures.
 - One simulated dataset for each curve, and one kind of covariance.
 - At `poisson-300`, the standard normal form has one fit and not five. Its accuracy run has not finished yet.
 
-## The rules, fixed before the first comparison
+## The rules
 
-The two limits are those that [issue 2130](https://github.com/axiotypic/axiotypic-dotnet/issues/2130) proposes. The rest
-fills in what the issue leaves open.
+We set these rules before the first comparison, except for two details of the accuracy rule. The two limits are those
+that [issue 2130](https://github.com/axiotypic/axiotypic-dotnet/issues/2130) proposes. The rest fills in what the issue
+leaves open.
 
 - **Speed.** Take the setting with the fewest effective draws, by bulk effective sample size. Divide that number by the
   time to sample, plus the time to draw the hidden values. Take the median over five seeds at the default settings of

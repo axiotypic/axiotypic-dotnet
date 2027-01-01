@@ -7,8 +7,9 @@ Some models have a few settings and many hidden values, such as a curve behind c
 normally samples both. The embedded method samples only the settings. At each position it finds the most probable hidden
 values, fits a normal distribution there and uses it to average the hidden values out.
 
-The [trial](bayesian-embedded-laplace/README.md) built this outside the library and fitted 12 models. It fixed its rules
-for speed, accuracy and the recommendation before the first comparison.
+The [trial](bayesian-embedded-laplace/README.md) built this outside the library and fitted 12 models. It set its limits
+and its rule for the recommendation before the first comparison. Two details of the accuracy rule came after the first
+timings and before any accuracy run. [The rules](bayesian-embedded-laplace/README.md#the-rules) name them.
 
 ## Reasons
 
@@ -19,15 +20,17 @@ for speed, accuracy and the recommendation before the first comparison.
   result was 2.3 times, for groups with two answers each.
 - **For curves behind counts, waves are faster.** `ApproximateGaussianProcess` replaces the curve with a weighted sum of
   waves. It was 1.6 times as fast as the embedded method at 20 points, 8 to 12 times with about 100 and 66 times with
-  300. It also met both accuracy limits. With normal errors, `ObserveGaussianProcess` is exact and faster than both.
+  300. It also met both accuracy limits with up to 111 points. With normal errors, `ObserveGaussianProcess` is exact and
+  faster than both.
 - **For small groups, it gives wrong answers.** With two answers per group, its estimate of the standard deviation
   between groups was more than one posterior standard deviation too low. With ten, it was still 0.3 too low. These are
   the groups where it gained the most speed.
 
-The method did have two strengths. It met both accuracy limits on every curve, and all 60 of its timed fits passed
-`CheckSampling`. At the default settings, 24 of 30 fits with waves failed that check, usually because of one to four
-divergences. A target acceptance of 0.99 fixes this. Then 29 of 30 passed, and with about 100 points or more they were
-still at least 4 times as fast as the embedded method.
+The method did have two strengths. It met both accuracy limits on every curve with up to 111 points, and all 60 of its
+timed fits passed `CheckSampling`. The report has no accuracy result for the curve with 300 points. At the default
+settings, 24 of 30 fits with waves failed that check, usually because of one to four divergences. A target acceptance of
+0.99 fixes this. Then 29 of 30 passed, and with about 100 points or more they were still at least 4 times as fast as the
+embedded method.
 
 ## What would change it
 
@@ -43,10 +46,10 @@ One known model is close. The [growth model](../bayesian/benchmarks/ManyGroups/R
 took NUTS about 90 seconds. It has beta-binomial counts, and a level and a slope for each group that vary together. The
 trial covers neither. That study found other causes for the slow fits, and the changes it led to come first.
 
-Two ideas could make the method faster, and the trial did not test them. One is to average out the weights of the waves
-instead of the curve itself. There are far fewer weights than points. The other is a correction for small groups, such
-as [numerical integration](../site/guides/regression/mixed-models-of-counts.qmd#counts-with-few-observations-per-group)
-for each group.
+The trial did not test two other ideas. One is to average out the weights of the waves instead of the curve itself.
+There are far fewer weights than points, so this could make the method faster. The other is [numerical
+integration](../site/guides/regression/mixed-models-of-counts.qmd#counts-with-few-observations-per-group) for each
+group. This could correct the errors in small groups, but it adds work to each step.
 
 ## Related decisions
 
