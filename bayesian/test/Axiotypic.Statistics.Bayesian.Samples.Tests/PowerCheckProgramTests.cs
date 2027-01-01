@@ -13,6 +13,18 @@ public sealed class PowerCheckProgramTests
 
     [Theory]
     [Trait("Tier", "Functional")]
+    [InlineData(CSharp)]
+    [InlineData(FSharp)]
+    public async Task NoArgumentsRunOnlyTheSixStudyExample(string program)
+    {
+        var result = await SampleProgram.RunSampleAsync(program, SampleProgram.DefaultLimit);
+        result.EnsureSuccess();
+        Assert.Contains("6 scheduled, 6 completed", result.StandardOutput, StringComparison.Ordinal);
+        Assert.Contains("Illustration only.", result.StandardOutput, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [Trait("Tier", "Functional")]
     [InlineData(CSharp, FSharp)]
     [InlineData(FSharp, CSharp)]
     public async Task BothLanguagesKeepTheFailedFitAndItsRetry(string writer, string reader)

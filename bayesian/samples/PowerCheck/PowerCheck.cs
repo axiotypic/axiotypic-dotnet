@@ -21,9 +21,9 @@ public static class PowerExample
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(analysis);
-        if (args is not ["run" or "short" or "interrupt" or "read", var path])
+        if (args is not ([] or ["run" or "short" or "interrupt" or "read", _]))
         {
-            Console.Error.WriteLine("Usage: (run | short | interrupt | read) <private file.studies>");
+            Console.Error.WriteLine("Usage: [(run | short | interrupt | read) <private file.studies>]");
             return 2;
         }
 
@@ -31,24 +31,20 @@ public static class PowerExample
         Console.CancelKeyPress += Cancel;
         try
         {
-            if (args[0] != "read")
+            var mode = args.Length == 0 ? "short" : args[0];
+            using Stream saved = args.Length == 0 ? new MemoryStream() : OpenFile(mode, args[1]);
+            if (mode != "read")
             {
-                var plan = PowerPlan.Create(args[0]);
-                if (Path.GetDirectoryName(path) is { Length: > 0 } folder)
-                {
-                    Directory.CreateDirectory(folder);
-                }
-
-                using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+                var plan = PowerPlan.Create(mode);
                 foreach (var (name, value) in plan.Settings())
                 {
                     Console.Error.WriteLine($"{name} = {value}");
                 }
 
-                Experiment.Run(file, plan, analysis, stop.Token);
+                Experiment.Run(saved, plan, analysis, stop.Token);
+                saved.Position = 0;
             }
 
-            using var saved = File.OpenRead(path);
             var studies = StudySimulation.Load(saved);
             return Report(Experiment.Check(studies), studies);
         }
@@ -67,6 +63,21 @@ public static class PowerExample
             e.Cancel = true;
             stop.Cancel();
         }
+    }
+
+    private static FileStream OpenFile(string mode, string path)
+    {
+        if (mode == "read")
+        {
+            return File.OpenRead(path);
+        }
+
+        if (Path.GetDirectoryName(path) is { Length: > 0 } folder)
+        {
+            Directory.CreateDirectory(folder);
+        }
+
+        return new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite);
     }
 
     private static int Report(PowerPlan plan, SavedStudies studies)

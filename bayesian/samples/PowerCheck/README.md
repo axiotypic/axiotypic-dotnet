@@ -18,7 +18,8 @@ dotnet fsi --exec bayesian/samples/PowerCheck/PowerCheck.fsx read artifacts/powe
 
 Either language can write or read. Each defines the analysis. The [F# script](PowerCheck.fsx) builds the
 [C# app](PowerCheck.cs) to share the plan, simulation and file checks. Use `short` in place of `run` for six studies.
-Only `run` tests the power claim.
+With no arguments, either program runs the same six studies in memory and leaves no file. Only `run` tests the power
+claim.
 
 The [plan](PowerPlan.cs) fixes the following choices before any fit.
 
