@@ -9,6 +9,10 @@ namespace Axiotypic.Values;
 /// <summary>
 /// Extension methods over collections of <see cref="IValue{TValue, T}"/> instances.
 /// </summary>
+/// <remarks>
+/// The sums and averages accept only wrappers with a <c>+</c> operator, because adding values such as identifiers means
+/// nothing. They add the underlying values in a checked context and do not call the wrapper's operator.
+/// </remarks>
 public static class ValueCollectionExtensions
 {
     /// <summary>
@@ -51,7 +55,7 @@ public static class ValueCollectionExtensions
     /// </summary>
     public static TValue Sum<TValue, T>(this IEnumerable<TValue> source)
         where T : struct, INumber<T>
-        where TValue : struct, IAddableValue<TValue, T>
+        where TValue : struct, IValue<TValue, T>, IAdditionOperators<TValue, TValue, TValue>
     {
         return TValue.FromValue(source.SumPrimitives<TValue, T>());
     }
@@ -62,7 +66,7 @@ public static class ValueCollectionExtensions
     /// </summary>
     public static TValue Sum<TValue, T>(ReadOnlySpan<TValue> span)
         where T : struct, INumber<T>
-        where TValue : struct, IAddableValue<TValue, T>
+        where TValue : struct, IValue<TValue, T>, IAdditionOperators<TValue, TValue, TValue>
     {
         return TValue.FromValue(SumPrimitives<TValue, T>(span));
     }
@@ -72,7 +76,7 @@ public static class ValueCollectionExtensions
     /// </summary>
     public static T SumPrimitives<TValue, T>(this IEnumerable<TValue> source)
         where T : struct, INumber<T>
-        where TValue : struct, IAddableValue<TValue, T>
+        where TValue : struct, IValue<TValue, T>, IAdditionOperators<TValue, TValue, TValue>
     {
         if (source.TryGetSpan(out var span))
         {
@@ -97,7 +101,7 @@ public static class ValueCollectionExtensions
     /// </summary>
     public static T SumPrimitives<TValue, T>(ReadOnlySpan<TValue> span)
         where T : struct, INumber<T>
-        where TValue : struct, IAddableValue<TValue, T>
+        where TValue : struct, IValue<TValue, T>, IAdditionOperators<TValue, TValue, TValue>
     {
         var sum = T.Zero;
 
@@ -120,7 +124,7 @@ public static class ValueCollectionExtensions
     /// <exception cref="InvalidOperationException">The source is empty.</exception>
     public static T AveragePrimitives<TValue, T, TAccumulator>(this IEnumerable<TValue> source)
         where T : struct, INumber<T>
-        where TValue : struct, IAddableValue<TValue, T>
+        where TValue : struct, IValue<TValue, T>, IAdditionOperators<TValue, TValue, TValue>
         where TAccumulator : struct, INumber<TAccumulator>
     {
         if (source.TryGetSpan(out var span))
@@ -161,7 +165,7 @@ public static class ValueCollectionExtensions
     /// <exception cref="InvalidOperationException">The span is empty.</exception>
     public static T AveragePrimitives<TValue, T, TAccumulator>(ReadOnlySpan<TValue> span)
         where T : struct, INumber<T>
-        where TValue : struct, IAddableValue<TValue, T>
+        where TValue : struct, IValue<TValue, T>, IAdditionOperators<TValue, TValue, TValue>
         where TAccumulator : struct, INumber<TAccumulator>
     {
         if (span.IsEmpty)
@@ -195,7 +199,7 @@ public static class ValueCollectionExtensions
     /// <exception cref="OverflowException">The sum or the count does not fit in <typeparamref name="T"/>.</exception>
     public static T AveragePrimitives<TValue, T>(ReadOnlySpan<TValue> span)
         where T : struct, INumber<T>
-        where TValue : struct, IAddableValue<TValue, T>
+        where TValue : struct, IValue<TValue, T>, IAdditionOperators<TValue, TValue, TValue>
     {
         return AveragePrimitives<TValue, T, T>(span);
     }

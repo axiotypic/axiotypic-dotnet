@@ -1,2 +1,13 @@
 #nullable enable
 Axiotypic.Values.Units.IQuantity<TAmount, TUnits>.Units.get -> TUnits?
+*REMOVED*Axiotypic.Values.IFormattableValue<TSelf, T>
+*REMOVED*Axiotypic.Values.IFormattableValue<TSelf, T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+*REMOVED*Axiotypic.Values.IParsableValue<TSelf, T>
+*REMOVED*Axiotypic.Values.IParsableValue<TSelf, T>.Parse(string! s, System.IFormatProvider? provider) -> TSelf
+*REMOVED*Axiotypic.Values.IParsableValue<TSelf, T>.TryParse(string? s, System.IFormatProvider? provider, out TSelf result) -> bool
+*REMOVED*Axiotypic.Values.ISpanFormattableValue<TSelf, T>
+*REMOVED*Axiotypic.Values.ISpanFormattableValue<TSelf, T>.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+*REMOVED*Axiotypic.Values.ISpanParsableValue<TSelf, T>
+*REMOVED*Axiotypic.Values.ISpanParsableValue<TSelf, T>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> TSelf
+*REMOVED*Axiotypic.Values.ISpanParsableValue<TSelf, T>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out TSelf result) -> bool
+*REMOVED*Axiotypic.Values.ISpanSerializableValue<TSelf, T>

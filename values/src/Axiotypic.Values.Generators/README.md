@@ -72,6 +72,10 @@ Each kind adds members to those of the kind above it:
 | `[AddableValue]`        | `IAddableValue<TSelf, T>`      | + `+`, `-`, `++`, `--`, unary `+`, `-` |
 | `[DivisibleValue]`      | `IDivisibleValue<TSelf, T>`    | + `*`, `/`, `%`                        |
 
+These interfaces are for the struct. A generic method seldom needs everything that one lists, so
+[choose a narrower constraint](https://github.com/axiotypic/axiotypic-dotnet/blob/main/values/src/Axiotypic.Values.Abstractions/README.md#choose-a-constraint-for-generic-code)
+there.
+
 ### Attribute properties
 
 These are defined on the `ValueAttribute` base class:
@@ -214,10 +218,10 @@ known valid code. In F#, replace `CurrencyCode.op_Implicit code` with the match 
 Regenerate the wrapper and rebuild its callers together.
 
 The packages publish the arithmetic interfaces and generic collection methods. Generated arithmetic operators belong
-to the consuming assemblies. Keep `IAddableValue` and `IDivisibleValue` unchanged so existing implementations and
-callers constrained to them can still use unary minus. Removing that constraint would break generic `-value` calls
-and could leave explicit implementations of `IUnaryNegationOperators` without their interface. To migrate, opt in to
-`INegatableValue` on suitable types and use the separate constraints above.
+to the consuming assemblies. `IAddableValue` and `IDivisibleValue` keep unary minus. Without it, generic `-value` calls
+that require them would not compile, and nor would explicit implementations of `IUnaryNegationOperators`. Generic code
+does not need a smaller `IAddableValue`, because it can require the separate interfaces above. To negate values, declare
+`INegatableValue` on the types that support it.
 
 Up to version 0.25.0, unary minus on a value that wraps an unsigned type always threw `NotImplementedException`, even
 for zero. Later versions return zero for zero and throw `OverflowException` for any other value. Rebuild the project that

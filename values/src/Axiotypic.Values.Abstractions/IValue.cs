@@ -11,6 +11,12 @@ namespace Axiotypic.Values;
 /// </summary>
 /// <typeparam name="TSelf">The type that implements the interface.</typeparam>
 /// <typeparam name="T">The underlying value type.</typeparam>
+/// <remarks>
+/// Require this interface in generic code that reads the underlying value, checks one or creates a wrapper. Code that
+/// only parses, formats or compares a wrapper can require <see cref="IParsable{TSelf}"/>,
+/// <see cref="ISpanParsable{TSelf}"/>, <see cref="ISpanFormattable"/> or <see cref="IEquatable{T}"/>, and then it
+/// also accepts types that are not wrappers.
+/// </remarks>
 public interface IValue<TSelf, T>
     : IConvertibleTo<TSelf, T>,
         ITryConvertibleFrom<TSelf, T>,
