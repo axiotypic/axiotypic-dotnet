@@ -1802,6 +1802,32 @@ let empty = prepared.IsEmpty // false
 
 For nullable values or F# options, make a column first so Plot sees the underlying type and the missing rows.
 
+`Column.FromNullable` also takes text and other objects. A null is missing, and empty text is present:
+
+```csharp
+using Axiotypic.Plot;
+
+string?[] groups = ["A", null, "B", "A"];
+var column = Column.FromNullable(groups);
+
+// The bars count A twice and B once. Without Omit, the null is an error.
+var figure = Figure.Single(Panel.Create(Mark.Counts(column, MissingValues.Omit)));
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let groups: (string | null) array = [| "A"; null; "B"; "A" |]
+let column = Column.FromNullable groups
+
+// The bars count A twice and B once. Without Omit, the null is an error.
+let figure = Mark.counts MissingValues.Omit column |> Panel.single |> Figure.single
+```
+
+F# needs the type of the values when the array or span does not show it, as in `Column.FromNullable<float> [||]` and
+`Column.FromNullable<int>(ReadOnlySpan<_>.Empty)`.
+
 If one value of a row is missing, the whole row is. A line then has a gap, and a point is not drawn. The other value of
 the row does not change the limits.
 

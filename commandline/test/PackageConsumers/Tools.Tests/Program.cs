@@ -102,8 +102,17 @@ clean.SetAction(async (parsed, token) =>
     return 0;
 });
 
+// Each call form of the two overloads, from the package.
+var policy = new Option<NonInteractiveConfirmation?>("--policy");
+var allow = new Option<bool>("--allow");
+var ask = new Command("ask") { yes, policy, allow };
+ask.SetAction(async (parsed, token) => await (parsed.GetValue(policy) is { } chosen
+    ? Confirmation.AskAsync(parsed, "Proceed?", yes, nonInteractive: chosen, cancellationToken: token)
+    : parsed.GetValue(allow) ? Confirmation.AskAsync(parsed, "Proceed?", yes, allowNonInteractive: true, token)
+    : Confirmation.AskAsync(parsed, "Proceed?", yes, default, token)) ? 0 : 2);
+
 var trace = new Option<bool>("--trace") { Description = "Show the stack trace of an unexpected error.", Recursive = true };
-var root = new RootCommand("Counts what is in files.") { count, list, wait, trace, progress, copy, clean };
+var root = new RootCommand("Counts what is in files.") { count, list, wait, trace, progress, copy, clean, ask };
 root.HelpName = "counter";
 var tool = new CommandLineRunner(root)
 {
@@ -135,6 +144,14 @@ finally
 await RequireAsync(["progress"], 0, "", "One file left.");
 await RequireAsync(["copy"], 0, "2", "Copied the files.");
 await RequireAsync(["clean", "--yes"], 0, "", "");
+const string CannotAsk = "Cannot ask for confirmation without a terminal. Pass --yes to proceed.";
+await RequireAsync(["ask"], 3, "", CannotAsk);
+await RequireAsync(["ask", "--allow"], 0, "", "");
+await RequireAsync(["ask", "--policy", "RequireExplicitYes"], 3, "", CannotAsk);
+await RequireAsync(["ask", "--policy", "Decline"], 2, "", "");
+await RequireAsync(["ask", "--policy", "AssumeYes"], 0, "", "");
+await RequireAsync(["ask", "--policy", "AssumeYes"], 2, "", "Proceed? [y/N]", answers: "no\n");
+await RequireAsync(["clean"], 0, "", "Delete the cache? [y/N]", answers: "yes\n");
 await RequireAsync(["list"], 0, "There are no files.*", "");
 await RequireAsync(["list", "-o", "csv"], 2, "", "Argument 'csv' not recognized. Must be one of:*");
 await RequireAsync(["count", path], 3, "", $"Could not find file '{path}'.");
@@ -155,11 +172,13 @@ if (await tool.RunAsync(["--version"]) != 0
     throw new InvalidOperationException("Expected the version on the console twice, and then a cancellation.");
 }
 
-async Task RequireAsync(string[] arguments, int exitCode, string output, string error, CancellationToken cancellationToken = default)
+async Task RequireAsync(string[] arguments, int exitCode, string output, string error, CancellationToken cancellationToken = default, string? answers = null)
 {
     using var outputWriter = new StringWriter();
     using var errorWriter = new StringWriter();
-    var actual = await tool.RunAsync(arguments, outputWriter, errorWriter, cancellationToken);
+    using var input = answers is null ? null : new StringReader(answers);
+    var actual = await (input is null ? tool.RunAsync(arguments, outputWriter, errorWriter, cancellationToken)
+        : tool.RunAsync(arguments, input, outputWriter, errorWriter, cancellationToken));
     if (actual != exitCode || !Matches(outputWriter, output) || !Matches(errorWriter, error))
     {
         throw new InvalidOperationException(

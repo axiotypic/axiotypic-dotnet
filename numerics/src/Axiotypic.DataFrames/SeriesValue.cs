@@ -1236,12 +1236,14 @@ public readonly struct SeriesValue
     }
 
     /// <summary>Implicitly wraps a <see cref="DateTime"/> via <see cref="FromDateTime(DateTime)"/>.</summary>
+    /// <remarks>Only the ticks are kept, not the <see cref="DateTimeKind"/>. <see cref="ToDateTime"/> returns them as UTC.</remarks>
     public static implicit operator SeriesValue(DateTime value)
     {
         return FromDateTime(value);
     }
 
     /// <summary>Implicitly wraps a <see cref="DateTimeOffset"/> via <see cref="FromDateTimeOffset(DateTimeOffset)"/>.</summary>
+    /// <remarks>Only the instant is kept. <see cref="ToDateTimeOffset"/> returns it with an offset of zero.</remarks>
     public static implicit operator SeriesValue(DateTimeOffset value)
     {
         return FromDateTimeOffset(value);
@@ -1356,12 +1358,14 @@ public readonly struct SeriesValue
     }
 
     /// <summary>Implicitly wraps an <see cref="NaValue{T}"/> over <see cref="DateTime"/>.</summary>
+    /// <remarks>Only the ticks are kept, not the <see cref="DateTimeKind"/>. <see cref="ToNaDateTime"/> returns them as UTC.</remarks>
     public static implicit operator SeriesValue(NaValue<DateTime> value)
     {
         return FromNaDateTime(value);
     }
 
     /// <summary>Implicitly wraps an <see cref="NaValue{T}"/> over <see cref="DateTimeOffset"/>.</summary>
+    /// <remarks>Only the instant is kept. <see cref="ToNaDateTimeOffset"/> returns it with an offset of zero.</remarks>
     public static implicit operator SeriesValue(NaValue<DateTimeOffset> value)
     {
         return FromNaDateTimeOffset(value);
