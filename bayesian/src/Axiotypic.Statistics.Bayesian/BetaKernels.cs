@@ -357,7 +357,9 @@ internal static class BetaKernels
             var ordinary = BetaBinomialLanes.IsOrdinary(alpha, beta);
             alpha = Vector.ConditionalSelect(ordinary, alpha, Vector<double>.One);
             beta = Vector.ConditionalSelect(ordinary, beta, Vector<double>.One);
-            return ordinary;
+
+            // A lane without a row needs nothing else.
+            return ordinary | Vector.GreaterThanOrEqual(Vector<long>.Indices, new Vector<long>(count));
         }
     }
 }

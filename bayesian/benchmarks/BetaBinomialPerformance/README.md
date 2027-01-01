@@ -94,6 +94,11 @@ took 158 and 152 µs, compared with 127 and 128 µs without it. The logarithms a
 ### Where it does not help
 
 - **Beta likelihoods and priors** gain little or nothing, because their densities still take one row at a time.
+- **A model with one row** became slower. A vector does the work of four rows even if only one is there. We timed a model
+  with separate log odds for each row, one shared concentration and 100 trials per row on the same x64 machine. Its
+  gradient took 0.63 µs before and 0.84 µs after with one row, and 0.87 and 0.88 µs with two. With three rows it is
+  faster, at 1.08 and 0.94 µs. These are medians of five runs. We did not time such small models on Arm64, and the
+  program is not in the repository.
 - **Processors without AVX2 and fused multiply-add** use the code for one row, because there each lane would need a
   function call. The same holds for a Native AOT build with default settings, which cannot assume these instructions.
   Name a newer instruction set to get them. With `-p:IlcInstructionSet=native` the beta-binomial rows were about four

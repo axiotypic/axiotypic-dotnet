@@ -58,11 +58,16 @@ internal static class Lanes
         target[0] = sum;
     }
 
+    // Selects one value at a time. A vector load from values that were just written to the stack would have to wait for them.
     private static Vector<double> LoadLast(ReadOnlySpan<double> values)
     {
-        Span<double> lanes = stackalloc double[Vector<double>.Count];
-        lanes.Clear();
-        values.CopyTo(lanes);
-        return new(lanes);
+        var vector = Vector<double>.Zero;
+        for (var lane = 0; lane < values.Length; lane++)
+        {
+            vector = Vector.ConditionalSelect(
+                Vector.Equals(Vector<long>.Indices, new Vector<long>(lane)), new Vector<double>(values[lane]), vector);
+        }
+
+        return vector;
     }
 }
