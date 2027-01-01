@@ -93,7 +93,7 @@ internal sealed partial class FigureLayout
             }
 
             // Drawing takes the clip in the child picture's coordinates.
-            page.DrawPicture(layout.Picture, Affine2D.Translation(left, down), clip);
+            page.DrawPicture(layout.Picture, Affine2D.CreateTranslation(left, down), clip);
             panels.Add(layout.Panel);
             foreach (var label in layout.Labels)
             {

@@ -1,4 +1,8 @@
 #nullable enable
+*REMOVED*static Axiotypic.Drawing.Affine2D.RotationDegrees(double degrees) -> Axiotypic.Drawing.Affine2D
+*REMOVED*static Axiotypic.Drawing.Affine2D.Scaling(double factor) -> Axiotypic.Drawing.Affine2D
+*REMOVED*static Axiotypic.Drawing.Affine2D.Scaling(double x, double y) -> Axiotypic.Drawing.Affine2D
+*REMOVED*static Axiotypic.Drawing.Affine2D.Translation(double x, double y) -> Axiotypic.Drawing.Affine2D
 Axiotypic.Drawing.PathBuilder.AddCircle(Axiotypic.Drawing.PointD center, double radius) -> void
 Axiotypic.Drawing.PathBuilder.AddRectangle(Axiotypic.Drawing.RectD rectangle) -> void
 Axiotypic.Drawing.Pen.Pen(Axiotypic.Drawing.Pen! source) -> void
@@ -9,6 +13,10 @@ Axiotypic.Drawing.PictureBuilder.DrawRectangle(Axiotypic.Drawing.RectD rectangle
 Axiotypic.Drawing.PictureBuilder.FillCircle(Axiotypic.Drawing.PointD center, double radius, Axiotypic.Drawing.Rgba32 color) -> void
 Axiotypic.Drawing.PictureBuilder.FillEllipse(Axiotypic.Drawing.RectD bounds, Axiotypic.Drawing.Rgba32 color) -> void
 Axiotypic.Drawing.Rgba32.ToHexString() -> string!
+static Axiotypic.Drawing.Affine2D.CreateRotationDegrees(double degrees) -> Axiotypic.Drawing.Affine2D
+static Axiotypic.Drawing.Affine2D.CreateScale(double factor) -> Axiotypic.Drawing.Affine2D
+static Axiotypic.Drawing.Affine2D.CreateScale(double x, double y) -> Axiotypic.Drawing.Affine2D
+static Axiotypic.Drawing.Affine2D.CreateTranslation(double x, double y) -> Axiotypic.Drawing.Affine2D
 static Axiotypic.Drawing.Rgba32.FromRgb(byte red, byte green, byte blue) -> Axiotypic.Drawing.Rgba32
 static Axiotypic.Drawing.Rgba32.ParseHex(System.ReadOnlySpan<char> hex) -> Axiotypic.Drawing.Rgba32
 static Axiotypic.Drawing.Rgba32.ParseHex(string! hex) -> Axiotypic.Drawing.Rgba32
