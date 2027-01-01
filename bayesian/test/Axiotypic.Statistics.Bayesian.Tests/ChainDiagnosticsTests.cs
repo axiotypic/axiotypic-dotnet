@@ -28,6 +28,13 @@ public sealed class ChainDiagnosticsTests
         }
     }
 
+    // The file lists the cases above, so they cannot show that it has lost one. No other test names this case.
+    [Fact]
+    public void TheFileKeepsTheCaseWithCenteredHalves()
+    {
+        Assert.True(ChainCase.Load("splitAndCentered").HasCenteredHalves);
+    }
+
     [Fact]
     public void StridedOddChainsKeepBothEndsAndValidateTheMiddle()
     {
