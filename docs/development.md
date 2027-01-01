@@ -77,7 +77,7 @@ This page covers the layout of the repository, the checks that CI runs and the t
 - **Proofs.** If a pull request changes `proofs/`, the [proofs workflow](../.github/workflows/proofs.yml) checks the
   [Lean proofs](../proofs/README.md). The .NET build does not need Lean.
 - **Benchmarks.** The [benchmark workflow](../.github/workflows/benchmarks.yml) times the Bayesian models and the SciPy
-  cases on five runners when you
+  cases on five runners [every week](../eng/benchmarks/README.md#the-weekly-check) and when you
   [start it by hand](../bayesian/benchmarks/PyMCComparison/README.md#run-it-on-the-github-runners). A pull request that
   changes one of these benchmarks runs a short version.
 - **Names of the required checks.** A GitHub ruleset lists the checks that `main` requires by name, and a build's name

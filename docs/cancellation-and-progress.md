@@ -283,6 +283,17 @@ A copy and its mean, or a sort already in progress, can finish. If a check obser
 `OperationCanceledException` with the caller's token and returns no partial estimates or draws. An extra predictor
 outside the checked model still gives an unverified report without sampling.
 
+#### Logistic regression comparisons
+
+[`FitLogistic`][fit-logistic] passes the caller's token to the [count solver](#regression-fits-and-refits). It then
+predicts every training row at both treatment levels and averages the paired differences and their gradient. It checks
+before every 256th row in each of these three passes and once more before returning. Extreme predictor values can make the
+sum of the gradient overflow. The passes then run again with exact sums and the same checks.
+
+The solve for the standard error can finish after a request. If a check observes cancellation, the method throws
+`OperationCanceledException` with the caller's token and returns no estimates. It rejects a null comparison or a
+response that is not Bernoulli before it reads the token. `FitGlm` runs the same calculation without a token.
+
 ### Hierarchical clustering
 
 [`HierarchicalClustering.Fit`][clustering] checks before allocating distances and between blocks of pairs. The scalar
@@ -477,6 +488,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [summary-study]: ../bayesian/benchmarks/PosteriorSummaries/README.md
 [selection-study]: ../bayesian/benchmarks/PosteriorSummaries/README.md#selected-quantities-and-individual-elements
 [logistic]: ../causal/src/Axiotypic.Causal.Bayesian/LogisticEstimation.cs
+[fit-logistic]: ../causal/src/Axiotypic.Causal.Regression/README.md#cancel-a-fit
 [cancel-logistic]: ../causal/src/Axiotypic.Causal.Bayesian/README.md#cancel-a-comparison
 [clustering]: ../numerics/src/Axiotypic.Statistics/HierarchicalClustering.cs
 [cluster-study]: ../numerics/benchmarks/Clustering-performance.md#cancellation-during-clustering

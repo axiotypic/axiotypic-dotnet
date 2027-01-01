@@ -19,6 +19,7 @@
     <Compile Include="../../../notes/performance/nuts-target-acceptance/Results.cs" LinkBase="Scripts" />
     <Compile Include="../../benchmarks/*.cs" LinkBase="Scripts/benchmarks" />
     <Compile Include="../../benchmarks/suite/*.cs" LinkBase="Scripts/benchmarks/suite" />
+    <Compile Include="../../benchmarks/weekly/WeeklyRun.cs" LinkBase="Scripts/benchmarks/weekly" />
     <Compile Include="../../SolutionFormatter.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/ApiReference.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/Bibliography.cs" LinkBase="Scripts" />

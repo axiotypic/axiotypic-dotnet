@@ -293,6 +293,113 @@ In JSON, `YearDate` writes full dates as `"yyyy-MM-dd"`, years as numbers and em
 values as `""`. The number `1` is a legacy spelling of the empty value, so year one
 is written as `"0001"`. `AgeInMonths` uses `"years:months"`. Each part may have a sign.
 
+## Lengths, masses and volumes
+
+`Length`, `Mass` and `Volume` hold an amount as a `double`. Each has a factory for every built-in unit, and `From` takes
+the unit as an argument. `GetValueIn` returns the amount in another unit.
+
+```csharp
+using System;
+using Axiotypic.Values.Units;
+
+var route = Length.FromKilometers(1.5);
+var dose = Mass.FromMilligrams(250);
+var bottle = Volume.From(2, UnitOfVolume.Liter); // The same as Volume.FromLiters(2)
+
+Console.WriteLine(route.GetValueIn(UnitOfLength.Meter)); // 1500
+Console.WriteLine(dose.GetValueIn(UnitOfMass.Gram)); // 0.25
+Console.WriteLine(bottle.GetValueIn(UnitOfVolume.Milliliter)); // 2000
+```
+
+```fsharp
+open Axiotypic.Values.Units
+
+let route = Length.FromKilometers 1.5
+let dose = Mass.FromMilligrams 250.0
+let bottle = Volume.From(2.0, UnitOfVolume.Liter) // The same as Volume.FromLiters 2.0
+
+printfn "%g" (route.GetValueIn UnitOfLength.Meter) // 1500
+printfn "%g" (dose.GetValueIn UnitOfMass.Gram) // 0.25
+printfn "%g" (bottle.GetValueIn UnitOfVolume.Milliliter) // 2000
+```
+
+| Type | Factories | Stored unit |
+| --- | --- | --- |
+| `Length` | `FromMillimeters`, `FromCentimeters`, `FromMeters`, `FromKilometers` | Millimeters |
+| `Mass` | `FromMilligrams`, `FromGrams`, `FromKilograms`, `FromOunces`, `FromPounds` | Grams |
+| `Volume` | `FromMicroliters`, `FromMilliliters`, `FromLiters`, `FromCubicMillimeters`, `FromCubicCentimeters`, `FromCubicMeters` | The unit it was given |
+
+A factory throws `ArgumentOutOfRangeException` if the amount is not finite, or is too large once it is converted to
+millimeters, grams or microliters. It stores negative zero as zero. A null unit throws `ArgumentNullException`. The
+default `Volume` has no unit, so `GetValueIn` throws `InvalidOperationException`.
+
+`GetValueIn` returns a plain number, and you must keep track of its unit. To change the unit that a `Volume` carries,
+create another one: `Volume.From(bottle.GetValueIn(UnitOfVolume.Milliliter), UnitOfVolume.Milliliter)`. A `Length` or
+`Mass` has only its stored unit, so choose another when you format it, as in `route.ToString(UnitOfLength.Meter)`. For
+[decimal quantities](#decimal-quantities), `UnitConverter` returns a new quantity that carries the target unit.
+
+The older `ConvertValueTo`, `Volume.Liter`, `Volume.Milliliter`, `Volume.CubicCentimeter` and `Volume.CubicMeter` still
+work and give the same results as `GetValueIn` and the matching factories.
+
+### Custom units
+
+You can define a `UnitOfMass` or a `UnitOfVolume`, but not a `UnitOfLength`. Give its size in grams or microliters, then
+pass it to `From` or `GetValueIn`.
+
+```csharp
+using System;
+using System.Text.Json;
+using Axiotypic.Values.Units;
+
+var cup = new UnitOfVolume(250_000, "metric cup", "cup");
+var flour = Volume.From(2, cup);
+Console.WriteLine(flour); // 2 cup
+Console.WriteLine(flour.GetValueIn(UnitOfVolume.Milliliter)); // 500
+
+var json = JsonSerializer.Serialize(flour); // 500000 μL, with the μ escaped
+Console.WriteLine(JsonSerializer.Deserialize<Volume>(json) == flour); // True
+```
+
+```fsharp
+open System.Text.Json
+open Axiotypic.Values.Units
+
+let cup = UnitOfVolume(250_000.0, "metric cup", "cup")
+let flour = Volume.From(2.0, cup)
+printfn "%O" flour // 2 cup
+printfn "%g" (flour.GetValueIn UnitOfVolume.Milliliter) // 500
+
+let json = JsonSerializer.Serialize [| flour |] // 500000 μL, with the μ escaped
+let read = nonNull (JsonSerializer.Deserialize<Volume[]> json)
+printfn "%b" (read[0] = flour) // true
+```
+
+Parsing knows only the built-in units. So `Volume.TryParse` returns `false` for `"2 cup"`, and reads an abbreviation that
+your unit shares with a built-in one as the built-in unit. To write text that must be read back as an equal volume, use
+microliters, because equality compares them and converting to another unit can change the last digit. Use the invariant
+culture on both sides. The `2,5` that a French culture writes is read as 25 by an American one.
+
+```csharp
+using System.Globalization;
+using Axiotypic.Values.Units;
+
+var flour = Volume.From(2, new UnitOfVolume(250_000, "metric cup", "cup"));
+var text = flour.ToStringInvariant(UnitOfVolume.Microliter); // 500000 μL
+var read = Volume.Parse(text, CultureInfo.InvariantCulture); // Equal to flour
+```
+
+```fsharp
+open System.Globalization
+open Axiotypic.Values.Units
+
+let flour = Volume.From(2.0, UnitOfVolume(250_000.0, "metric cup", "cup"))
+let text = flour.ToStringInvariant UnitOfVolume.Microliter // 500000 μL
+let read = Volume.Parse(text, CultureInfo.InvariantCulture) // Equal to flour
+```
+
+JSON is safe without that step. A volume in a custom unit is written in microliters. The volume read back is equal,
+but its unit is the microliter. A `Mass` never keeps a custom unit, because it stores only grams.
+
 ## Decimal quantities
 
 Use `DecimalQuantity` when a value must carry an explicit unit and conversions must preserve decimal precision. Equality
@@ -347,7 +454,8 @@ Store the kind alongside the code. A count and a fraction both use `1` and canno
 and Celsius readings support same-unit operations only. Use `Code.Text` for exchange and `Symbol` for display. The
 double-based `Length`, `Mass` and `Volume` types have their own abbreviations. All three can be parsed and are written
 to JSON as text, such as `"2 L"`. `Length` is stored in millimeters and `Mass` in grams. `Volume` keeps the unit it was
-given. The default `Volume` has no unit and is written as `""` in JSON. It differs from a volume of zero.
+given, except that JSON replaces a [custom unit](#custom-units). The default `Volume` has no unit and is written as `""`
+in JSON. It differs from a volume of zero.
 
 Because of that default, `Volume.Units` and `IQuantity<TAmount, TUnits>.Units` can be null. `Length.Units` and
 `Mass.Units` never are. In C#, check the units before you use them.
@@ -356,7 +464,7 @@ Because of that default, `Volume.Units` and `IQuantity<TAmount, TUnits>.Units` c
 using System;
 using Axiotypic.Values.Units;
 
-Volume[] volumes = [default, Volume.Liter(0)];
+Volume[] volumes = [default, Volume.FromLiters(0)];
 foreach (var volume in volumes)
 {
     Console.WriteLine(volume.Units is { } units ? units.Abbreviation : "not set"); // not set, then L
@@ -368,7 +476,7 @@ In F#, match the units with `null`.
 ```fsharp
 open Axiotypic.Values.Units
 
-for volume in [ Unchecked.defaultof<Volume>; Volume.Liter 0.0 ] do
+for volume in [ Unchecked.defaultof<Volume>; Volume.FromLiters 0.0 ] do
     match volume.Units with
     | null -> printfn "not set"
     | units -> printfn $"{units.Abbreviation}"
