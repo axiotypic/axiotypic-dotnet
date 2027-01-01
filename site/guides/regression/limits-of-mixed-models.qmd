@@ -264,7 +264,7 @@ and 0.002 at a ratio of 4 million. At 40 million the fit returned `NotConverged`
   variance.
 - `IsVariationOverestimated` flags a [Laplace
   fit](mixed-models-of-counts.qmd#standard-deviations-that-laplace-overestimates) whose variance is too large. It covers
-  models with one deviation for each row.
+  models with one or two deviations in each row.
 - The
   [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/MixedModelTests.cs)
   include closed-form balanced designs and independent [R

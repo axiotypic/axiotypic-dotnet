@@ -470,12 +470,12 @@ match Figure.tryPrepare figure with
 ```
 
 Test the diagnostic code. The message can change. `Row` counts from zero in the input. It is null for a rule, a
-calculated count or a sampled function. For a Q–Q plot it identifies the original observation at that rank.
+calculated count, a contour or a sampled function. For a Q–Q plot it identifies the original observation at that rank.
 
 | In the data | What `Prepare` does |
 | --- | --- |
 | A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. A mark that calculates a statistic, such as a histogram, a box plot or a violin plot, reports `InvalidData` unless you pass `MissingValues.Omit`. |
-| An infinite value | Reports `InvalidData` on a complete row. A box plot and a violin plot also reject infinity on an incomplete row. A sampled function treats a nonfinite result as a gap. |
+| An infinite value | Reports `InvalidData` on a complete row. A box plot and a violin plot also reject infinity on an incomplete row. A sampled function treats a nonfinite result as a gap. Contours treat a nonfinite value as missing. |
 | Text, dates, `char`, `bool` or categories on a numeric axis | Reports `AxisTypeMismatch`. An axis that you do not set is linear, so dates need `Axis.Utc()`. A series with declared categories gets a category axis by default. |
 | No complete rows to draw | Keeps any declared categories and fixed limits. A numeric axis with no limits of its own then has none. |
 | One distinct value on a linear axis | Sets the limits one step to each side, with no margin. The step is 1 for zero and for integer types. Otherwise it is a tenth of the absolute value. |
@@ -758,8 +758,8 @@ HtmlContentWriter.Save(
   write `figure.Layout(size, style, culture)`.
 - **Problems.** `page.Write(figure)` prepares the figure first, so a figure with a problem throws a `PlotException` before
   the page gets any of it. Labels that do not fit throw too, but only from a writer that needs the image.
-- **Tables.** The image's `Data` includes tables for fits, statistics, step lines, sampled functions, residuals, ranges,
-  bands, filled areas and grouped or stacked bars. It skips a histogram with no observations inside its edges. Plain
+- **Tables.** The image's `Data` includes tables for fits, statistics, step lines, sampled functions, contours, residuals,
+  ranges, bands, filled areas and grouped or stacked bars. It skips a histogram with no observations inside its edges. Plain
   points, lines and overlay bars have no table. `MaxRows` limits each table, including the separate table of outliers.
 
 `figure.ToString()` prepares the figure each time. It gives the title and description as text. If preparation reports
@@ -1125,6 +1125,80 @@ The table gives the full grid in `x` and the results in `y`. A nonfinite result 
 `OmittedRows` lists those zero-based grid indices. There are no input rows in `SourceRows`. The grid counts for the
 horizontal limits even when an endpoint is missing. Only finite results contribute to the vertical limits.
 
+## Draw lines of equal value
+
+Use `Mark.Contours` to see how a value changes over two inputs, and where it is lowest or highest. Each line, or
+contour, joins the positions where the value equals one level. This example takes the sum of x and y on a small grid. The
+tensor has a row for each y and a column for each x.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Plot;
+
+double[] x = [0, 1, 2];
+double[] y = [0, 1, 2];
+var sums = new ReadOnlyTensorSpan<double>([0, 1, 2, 1, 2, 3, 2, 3, 4], [3, 3]);
+var layer = Mark.Contours(x, y, sums, [1.5, 9]).WithKey("sum");
+var prepared = Figure.Single(Panel.Create(layer)).Prepare();
+var table = prepared.GetTable("sum");
+var across = table.Values<double>("x"); // 0, 0.5, 1, 1.5
+var up = table.Values<double>("y"); // 1.5, 1, 0.5, 0
+var unused = table.EmptyLevels; // 9
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Plot.FSharp
+
+let sumTable () =
+    let x = [| 0.; 1.; 2. |]
+    let y = [| 0.; 1.; 2. |]
+    let sums =
+        ReadOnlyTensorSpan<float>([| 0.; 1.; 2.; 1.; 2.; 3.; 2.; 3.; 4. |], ReadOnlySpan [| 3n; 3n |])
+    let layer = Mark.contoursAt [| 1.5; 9. |] x y &sums |> Mark.withKey "sum"
+    let prepared = layer |> Panel.single |> Figure.single |> Figure.prepare
+    prepared.GetTable("sum")
+```
+
+You can also give a function, a range for each input and the number of positions along each. The
+[error sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/samples/Contours/README.md) draws the error
+of a line for each slope and intercept in this way.
+
+```csharp
+using Axiotypic.Plot;
+
+var bowl = Mark.Contours((x, y) => (x * x) + (y * y), new(-2, 2), new(-1, 1), 81, 41);
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Plot.FSharp
+
+let bowl = Mark.functionContours (Range<float>(-2., 2.)) (Range<float>(-1., 1.)) 81 41 (fun x y -> x * x + y * y)
+```
+
+**Between grid positions a line is approximate.** Plot assumes that the value changes at a steady rate from one grid
+position to the next. A finer grid brings the line closer to the true one. The grid can miss a narrow peak or dip
+that falls between its positions.
+
+- **Levels.** Give finite levels in increasing order. Without them, Plot chooses round levels between the lowest and
+  the highest value. The summary lists up to ten levels. In F#, `Mark.contours` and `Mark.functionContours` choose the
+  levels, and `Mark.contoursAt` and `Mark.functionContoursAt` take yours.
+- **Labels.** The lines have no labels yet, and all levels share one style. Read the levels from the table, or name them
+  in the title of the figure.
+- **Values at a level.** A value equal to a level counts as above it. A ridge at the level, with lower values on both
+  sides, is one line.
+- **Missing values.** NaN and infinite values are missing. A line stops at the edge of a cell that has a missing corner.
+- **Axes.** The grid sets the automatic limits, even where it has no line. Another kind of axis moves the lines on the
+  page and leaves the table as it is.
+- **Table.** It has a row for each point, with the level, the number of the line, x and y. A line that returns to its
+  start repeats its first point. Two crossings that are very close can round to the same x and y. `EmptyLevels` lists
+  the levels without a line. `OmittedRows` lists the missing positions, counted along the first row of the grid, then
+  the second and so on.
+- **Summary.** It gives the lowest and the highest value on the grid and their positions. If several positions share the
+  value, it gives the first. The true lowest or highest value can lie between two positions.
+
 ## Read an empirical cumulative distribution
 
 How many readings are at or below 2? In this sample, three out of six. The two readings of 2 make one jump from 1/6 to
@@ -1352,7 +1426,7 @@ let figure = Panel.create [ simulated; observed ] |> Figure.single
 | --- | --- | --- |
 | `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. The theme chooses the default series color. An explicit color stays the same in both themes. |
 | `WithOpacity` | All marks | A finite factor from 0 to 1 inclusive, default 1. At 0 the layer still contributes to the axes, legend and tables. |
-| `WithLineWidth` | Lines, step lines, fitted lines, sampled functions, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
+| `WithLineWidth` | Lines, step lines, fitted lines, sampled functions, contours, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
 | `WithDashes` | The same marks as `WithLineWidth` | A `LineDashes`: `Solid`, `Dashed`, `Dotted`, `LongDashed`, `DashDot` or `DashDotDot`. The caps of a range and the crossbars of a box plot stay solid. |
 | `WithMarker` | Points, residuals, Q–Q plots and the outliers of box plots | A `MarkerShape`: `Disc`, `Square`, `Triangle`, `Diamond`, `InvertedTriangle` or `Cross`. |
 | `WithMarkerSize` | The same marks as `WithMarker` | The diameter in logical page units of a disc with the same area, greater than 0 and at most 16, default 6. |

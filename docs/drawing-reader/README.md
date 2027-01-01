@@ -150,9 +150,9 @@ them on and gives them no meaning. Plot uses these:
 The pattern needs its own because it is a separate picture. A short bar can fall between two lines of the pattern and
 have none, so the order of the pictures does not tell which bar each belongs to.
 
-Lines, bands and areas are one mark for the layer, and need no number. Ranges, box plots, violins and the labels of a
-text layer have none yet. A range or a box has several contours, which would share one. `BeginText` gives the words of a
-label.
+Lines, bands and areas are one mark for the layer, and need no number. Ranges, box plots, violins, lines of equal value
+and the labels of a text layer have none yet. A range or a box has several contours, which would share one. `BeginText`
+gives the words of a label.
 
 ### Next step: match two layouts
 

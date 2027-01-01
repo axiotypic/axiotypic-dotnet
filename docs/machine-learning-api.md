@@ -301,6 +301,13 @@ public interface IMulticlassClassificationModel
   fits before the first fit. The dense call also has an overload without options. With it, F# infers a tensor in a
   function such as `let validate x = Validation.CrossValidate(scores, plan, x, y, split)`, even if the plan fits both
   kinds of features. With options, such a function must name the type of its features in F# 11.
+* **One versus rest.** `Classifiers.OneVersusRest(classes, classifier)` fits an `IBinaryClassifier<TModel>` once for each
+  class, on the same rows with the same options. For separate probabilities `pₖ`, it predicts `pₖ / Σⱼ pⱼ`. This leaves
+  probabilities alone that already add up to 1. It works with `log pₖ = −log(1 + exp(−sₖ))`, where `sₖ` is the log odds,
+  so a row whose `pₖ` all round to 0 keeps their ratios. If every `sₖ` is negative infinity, each class gets `1 / K`.
+  Dividing the odds `pₖ / (1 − pₖ)` by their total picks the same class, but changes probabilities that are already
+  right. Nothing calibrates the result. A classifier with a threshold other than 0.5 is rejected, because the largest
+  probability decides. The fitted type exposes the separate models and their log odds, and has no saved form.
 * **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
   classifier. The training rows of each fold decide the means and scales.
 * **Documents.** A `TextPipeline` also ends in an `ISparseMulticlassClassifier<TModel>`. `CrossValidate` and
@@ -1262,7 +1269,7 @@ Each addition needs something that ridge does not.
 | Addition | Implementation choice | Test that matters |
 | --- | --- | --- |
 | Binary logistic regression | Reuse the [statistical fitter](../site/guides/regression/fit-logistic-regression.qmd) for unpenalized inference. For penalized prediction, `Classifiers.Logistic` minimizes [log loss plus a penalty](#numerical-choices-that-change-the-answer) with L-BFGS. | Reference gradients and fixed scores, complete separation, extreme logits, reversed class order and threshold ties |
-| Multiclass classification | Build on the [declared class axis](#classifiers-for-several-classes). `Classifiers.MultinomialLogistic` minimizes the [softmax loss plus a penalty](#numerical-choices-that-change-the-answer). Add one-vs-rest composition for compatible estimators. | Reordering the classes moves only the columns. A training fold that lacks a class fails before the first fit. Reference fits, extreme scores and rare classes. |
+| Multiclass classification | Build on the [declared class axis](#classifiers-for-several-classes). `Classifiers.MultinomialLogistic` minimizes the [softmax loss plus a penalty](#numerical-choices-that-change-the-answer). `Classifiers.OneVersusRest` fits a classifier for two labels once for each class. | Reordering the classes moves only the columns. A training fold that lacks a class fails before the first fit. Reference fits, extreme scores and rare classes. |
 | Neighbors and k-means | Block `Distances.Cross`. Retain a bounded top-k set per query or just the closest center. Snapshot neighbor training rows. Use seeded k-means++ starts and specify empty-cluster recovery. | Ties, duplicate points, schedule-independent restarts and comparison of inertia and assignments up to label permutation |
 | [Regression trees](#regression-trees) | Compare splits using totals for bins. Store nodes in flat arrays so prediction needs no allocation per row. | Hand-computed split, missing values, constant features, minimum leaf size and identical trees with one and eight workers |
 | Forests | Give each tree independent random streams for sampling rows and features. | For each row, compute its out-of-bag score using only trees that trained without it |

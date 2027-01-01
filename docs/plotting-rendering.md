@@ -197,6 +197,17 @@ contributes to statistics. Omitting a row upstream loses the gap unless a source
   Store only the samples. Use the distribution's upper-tail method for small tail probabilities. A nonfinite
   result breaks the path. A fixed grid cannot detect a discontinuity between positions. Bound any future
   adaptive sampling by screen error, recursion depth and evaluation count.
+* **Contours.** On each side of a grid cell, interpolate linearly between the two values to find where they reach the
+  level. Count a value equal to the level as above it. If two opposite corners are above the level and the other two are
+  below, compare the exact mean of the four corners with the level to choose how the lines join. Draw nothing in a cell
+  with a missing corner. Keep higher values on the left of each line, so that the order of its points is always the
+  same. A ridge at the level has lower values on both sides, and both cells give the same piece. Draw it once, because a
+  second stroke would fill the gaps of a dashed line. Tell crossings apart by their place on the grid, since two of them
+  can round to the same doubles. If the sum in the interpolation nearly cancels, calculate it exactly and round the
+  result once. Keep exact positions when fewer than 2²⁴ doubles fit across a cell. Work in data units. The axis limits
+  come from the whole grid, and the axes only move the finished lines. To check for lost precision, project the grid
+  positions, and compare neighboring levels that cross the same side of a cell. Other points of a line can differ by a
+  rounding error alone.
 * **Time.** `Resampler` omits empty periods and an integer mean truncates. Choose a fractional result
   before aggregating where needed. Calendar aggregation changes the data. Rendering fewer vertices
   at a narrow width must leave every statistic, domain and table unchanged.
@@ -387,6 +398,73 @@ a key or an aggregate. For sorted lines search by x and refine in screen space. 
 index. A linked view consumes keys or a typed interval with a source revision. A resize invalidates layout. A selection
 can repaint only an overlay. A changed filter invalidates dependent statistics and domains. Provide a readable summary,
 exact table, non-color series cues and keyboard access wherever there is a pointer action.
+
+### A surface in a box
+
+A [surface](plotting-api.md#surfaces) is a height over each position of a rectangular grid. It uses a parallel
+projection, so equal steps along a linear axis stay equal on the page and parallel edges stay parallel.
+
+**Projection.** Place x and y on the floor as u and v, and the value as w, each from −½ to ½ along its axis. Let t be
+the turn, e the elevation, h = ½ the height of the box as a share of its width, and s the width in page units.
+
+```text
+right = u cos t + v sin t
+away  = v cos t − u sin t
+page x = s × right
+page y = −s × (h w cos e + away sin e)
+```
+
+Use exact sines and cosines at quarter turns. Choose the largest s at which the box, labels and titles fit.
+
+**Paint order.** Paint the floor and the two far walls with a grid line at each tick, then the floor lines, then the
+cells. Go through the columns and the rows of the grid from far to near. The signs of cos t and sin t give the
+directions along u and v. On a reversed axis the positions run the other way along u or v, so take them in the opposite
+order. Seen from above, a line of sight is straight, so it never turns back in x or in y. Each cell that it meets is at
+or beyond the last one in both directions. The nearer cell is therefore always painted later, and no depth sort is
+needed.
+
+**One cell.** Four corners seldom lie in one plane. Split the cell into four triangles that meet at the mean position of
+its corners in the box. On linear axes, its height is the mean that
+[#1816](https://github.com/axiotypic/axiotypic-dotnet/issues/1816) uses to join lines. If the four projected corners
+form a convex shape, the triangles fill it exactly, so paint the plain outline. Otherwise the cell folds over itself on
+the page. Paint its triangles as one path, each wound the same way, so that overlaps do not cancel. The plain outline of
+a folded cell would leave part of it unpainted.
+
+**Gaps.** Fills that only touch let the background through at their shared edge. After each fill, draw a line one unit
+wide in the same color along the edges of the cell, then the grid line, 0.5 units wide. Draw only the far edges, and a
+near edge when no cell lies in front of it. The next cell draws the others after its own fill. This halves the strokes.
+A folded cell can hide part of its own far edge. Leave out the grid line where another triangle of the cell lies in
+front of the edge. With all four edges, a grid of 201 × 201 positions exceeds the limit of two million edges in
+Drawing.Raster. With the far edges alone, a trial drew 241 × 241 positions and failed at 251 × 251. The PNG writer then
+throws `InvalidOperationException`. The trial wrote both grids as SVG.
+
+**Holes and cuts.** Leave out a cell with a missing corner. At fixed limits, cut the triangles, the grid lines and the
+strokes that close the gaps before projecting them. Paint a cut cell from its triangles, even if its four corners form a
+convex shape. Draw no line along the cut. The surface then stays inside the box. A stroke along its edge still reaches
+out by half of its width, which is at most 0.5 units.
+
+**Ticks, labels and titles.** Draw the x and y axes along the two near edges of the floor. At a quarter turn, two side
+edges are equally near. Use the right one, because the z axis takes the left side. Draw the z axis on the left side of
+the box or on the right, whichever meets the flatter floor edge, and on the left for a tie. A z axis that always
+stays on the left runs into the floor labels at some turns. Point each tick straight out from its edge. Put a label
+beyond its tick, on the outer side of the line through the edge. The whole box is on the inner side, so no label can
+touch it. Write the x and y titles upright beyond the labels, and turn the z title by 90°.
+
+Start with the most ticks and keep at least four units between labels. If two touch, move the floor labels out by up to
+a line, then try fewer automatic ticks. Keep every tick from `Axis.WithTicks`. Report `NotEnoughSpace` with the channel
+if an axis still has no room. This always happens to an axis seen end on, such as y at a turn and an elevation of 0, and
+to z just below 90°. It can happen at other steep views too. A trial drew the example at 640 × 480 and at 480 × 640, at
+every whole turn. All turns had room at 30°, and none had room at 85°. At 60° and 75° all turns had room with the z
+title "Error". With "Root mean squared error", 19 turns failed at 60° and 25 at 75°, because the title is longer than
+the axis.
+
+**Checks.** Compare the painted cell at sampled page positions with a direct search along the line of sight. Use a ridge
+that hides lower ground, and a rough surface with many folded cells. Check the labels at every whole turn, at an
+elevation of 30° and at 640 × 480 and 480 × 640.
+
+Also check the lines, because a test that compares only cells misses a line drawn over its own cell. Take one cell with
+limits from 0 to 1 on each axis. Its heights are 1 and 0 at the first y, then 0 and 1 at the second. At a turn of 0 and
+an elevation of arctan ¼, the cell hides its far edge at x = 0.3, so the page shows the fill there.
 
 ## Managed drawing
 
