@@ -221,14 +221,15 @@ public class YearDateTests
     [InlineData("2024-05-01", "date 2024-05-01")]
     [InlineData("2024-05", "month 2024-05")]
     [InlineData("2024", "year 2024")]
-    [InlineData("2023-02-29", "invalid")]
-    [InlineData("2024-13", "invalid")]
+    [InlineData("2023-02-29", "invalid 2023-02-29")]
+    [InlineData("2024-13", "invalid 2024-13")]
     [InlineData("", "empty")]
     public void An_import_keeps_the_precision_of_the_text(string text, string expected)
     {
         var result = YearDate.TryParse(text, CultureInfo.InvariantCulture, out var date)
             ? date.IsEmpty ? "empty" : date.HasYearOnly ? $"year {date}" : $"date {date}"
-            : DateMonthOnly.TryParse(text, CultureInfo.InvariantCulture, out var month) ? $"month {month}" : "invalid";
+            : DateMonthOnly.TryParse(text, CultureInfo.InvariantCulture, out var month) ? $"month {month}"
+            : $"invalid {text}";
 
         Assert.Equal(expected, result);
     }

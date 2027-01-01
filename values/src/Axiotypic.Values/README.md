@@ -211,37 +211,45 @@ one in a `DateMonthOnly`. Try `YearDate` first, because `DateMonthOnly` also rea
 using System.Globalization;
 using Axiotypic.Values;
 
-foreach (var text in new[] { "2024-05-17", "2024-05", "2024" })
+foreach (var text in new[] { "2024-05-17", "2024-05", "2024", "", "2023-02-29" })
 {
     if (YearDate.TryParse(text, CultureInfo.InvariantCulture, out var date))
     {
-        Console.WriteLine(date.HasYearOnly ? $"year {date}" : $"date {date}");
+        Console.WriteLine(date.IsEmpty ? "empty" : date.HasYearOnly ? $"year {date}" : $"date {date}");
     }
     else if (DateMonthOnly.TryParse(text, CultureInfo.InvariantCulture, out var month))
     {
         Console.WriteLine($"month {month}");
     }
+    else
+    {
+        Console.WriteLine($"invalid {text}");
+    }
 }
 // date 2024-05-17
 // month 2024-05
 // year 2024
+// empty
+// invalid 2023-02-29
 ```
 
 ```fsharp
 open System.Globalization
 open Axiotypic.Values
 
-for text in [ "2024-05-17"; "2024-05"; "2024" ] do
+for text in [ "2024-05-17"; "2024-05"; "2024"; ""; "2023-02-29" ] do
     match YearDate.TryParse(text, CultureInfo.InvariantCulture) with
+    | true, date when date.IsEmpty -> printfn "empty"
     | true, date when date.HasYearOnly -> printfn $"year {date}"
     | true, date -> printfn $"date {date}"
     | _ ->
         match DateMonthOnly.TryParse(text, CultureInfo.InvariantCulture) with
         | true, month -> printfn $"month {month}"
-        | _ -> ()
+        | _ -> printfn $"invalid {text}"
 ```
 
-Empty text gives `YearDate.Empty`, which is a value. Use `YearDate?` if a date can be missing.
+Empty text gives `YearDate.Empty`. Check `IsEmpty` first, because that value is neither a date nor a year. Use `YearDate?`
+if a date can be missing.
 
 To join on a date or calculate an age, read `FullDate`. It is null for a year alone and for an empty value.
 `ToDateOnly` and `ToDateTime` always return a date, and give 1 January 2024 for the year 2024. A join would then match

@@ -12,12 +12,13 @@ open Xunit
 // The examples in the README of Axiotypic.Values.
 let private describe (text: string) =
     match YearDate.TryParse(text, CultureInfo.InvariantCulture) with
+    | true, date when date.IsEmpty -> "empty"
     | true, date when date.HasYearOnly -> $"year {date}"
     | true, date -> $"date {date}"
     | _ ->
         match DateMonthOnly.TryParse(text, CultureInfo.InvariantCulture) with
         | true, month -> $"month {month}"
-        | _ -> "invalid"
+        | _ -> $"invalid {text}"
 
 let private ageOn (date: DateOnly) (birth: YearDate) =
     birth.FullDate
@@ -37,8 +38,9 @@ let ``a month is made from a year and a month`` () =
 
 [<Fact>]
 let ``an import keeps a date, a month or a year as it is written`` () =
-    let texts = [ "2024-05-17"; "2024-05"; "2024"; "2023-02-29" ]
-    Assert.Equal<string list>([ "date 2024-05-17"; "month 2024-05"; "year 2024"; "invalid" ], List.map describe texts)
+    let texts = [ "2024-05-17"; "2024-05"; "2024"; ""; "2023-02-29" ]
+    let expected = [ "date 2024-05-17"; "month 2024-05"; "year 2024"; "empty"; "invalid 2023-02-29" ]
+    Assert.Equal<string list>(expected, List.map describe texts)
 
 [<Fact>]
 let ``a join on the full date matches only a full date`` () =
