@@ -11,8 +11,19 @@ abstract Axiotypic.Drawing.PictureSink.FillPath(Axiotypic.Drawing.Path2D! path, 
 Axiotypic.Drawing.Affine2D.IsIdentity.get -> bool
 Axiotypic.Drawing.Affine2D.TransformPoint(Axiotypic.Drawing.PointD point) -> Axiotypic.Drawing.PointD
 Axiotypic.Drawing.Affine2D.TransformVector(Axiotypic.Drawing.VectorD vector) -> Axiotypic.Drawing.VectorD
+Axiotypic.Drawing.Path2D.EnumerateSegments() -> Axiotypic.Drawing.PathSegmentEnumerator
 Axiotypic.Drawing.PathBuilder.AddCircle(Axiotypic.Drawing.PointD center, double radius) -> void
 Axiotypic.Drawing.PathBuilder.AddRectangle(Axiotypic.Drawing.RectD rectangle) -> void
+Axiotypic.Drawing.PathSegment
+Axiotypic.Drawing.PathSegment.Command.get -> Axiotypic.Drawing.PathCommand
+Axiotypic.Drawing.PathSegment.Equals(Axiotypic.Drawing.PathSegment other) -> bool
+Axiotypic.Drawing.PathSegment.PathSegment() -> void
+Axiotypic.Drawing.PathSegment.Points.get -> System.ReadOnlySpan<Axiotypic.Drawing.PointD>
+Axiotypic.Drawing.PathSegmentEnumerator
+Axiotypic.Drawing.PathSegmentEnumerator.Current.get -> Axiotypic.Drawing.PathSegment
+Axiotypic.Drawing.PathSegmentEnumerator.GetEnumerator() -> Axiotypic.Drawing.PathSegmentEnumerator
+Axiotypic.Drawing.PathSegmentEnumerator.MoveNext() -> bool
+Axiotypic.Drawing.PathSegmentEnumerator.PathSegmentEnumerator() -> void
 Axiotypic.Drawing.Pen.Pen(Axiotypic.Drawing.Pen! source) -> void
 Axiotypic.Drawing.Picture.Replay(Axiotypic.Drawing.PictureSink! sink) -> void
 Axiotypic.Drawing.PictureBuilder.DrawCircle(Axiotypic.Drawing.PointD center, double radius, Axiotypic.Drawing.Pen! pen) -> void
@@ -40,6 +51,7 @@ Axiotypic.Drawing.RectD.RectD(Axiotypic.Drawing.PointD location, Axiotypic.Drawi
 Axiotypic.Drawing.RectD.Size.get -> Axiotypic.Drawing.SizeD
 Axiotypic.Drawing.RectD.Top.get -> double
 Axiotypic.Drawing.Rgba32.ToHexString() -> string!
+override Axiotypic.Drawing.PathSegment.GetHashCode() -> int
 static Axiotypic.Drawing.Affine2D.CreateRotationDegrees(double degrees) -> Axiotypic.Drawing.Affine2D
 static Axiotypic.Drawing.Affine2D.CreateRotationDegrees(double degrees, Axiotypic.Drawing.PointD center) -> Axiotypic.Drawing.Affine2D
 static Axiotypic.Drawing.Affine2D.CreateScale(double factor) -> Axiotypic.Drawing.Affine2D
@@ -47,6 +59,8 @@ static Axiotypic.Drawing.Affine2D.CreateScale(double factor, Axiotypic.Drawing.P
 static Axiotypic.Drawing.Affine2D.CreateScale(double x, double y) -> Axiotypic.Drawing.Affine2D
 static Axiotypic.Drawing.Affine2D.CreateScale(double x, double y, Axiotypic.Drawing.PointD center) -> Axiotypic.Drawing.Affine2D
 static Axiotypic.Drawing.Affine2D.CreateTranslation(double x, double y) -> Axiotypic.Drawing.Affine2D
+static Axiotypic.Drawing.PathSegment.operator !=(Axiotypic.Drawing.PathSegment left, Axiotypic.Drawing.PathSegment right) -> bool
+static Axiotypic.Drawing.PathSegment.operator ==(Axiotypic.Drawing.PathSegment left, Axiotypic.Drawing.PathSegment right) -> bool
 static Axiotypic.Drawing.RectD.Intersect(Axiotypic.Drawing.RectD first, Axiotypic.Drawing.RectD second) -> Axiotypic.Drawing.RectD?
 static Axiotypic.Drawing.RectD.Union(Axiotypic.Drawing.RectD first, Axiotypic.Drawing.RectD second) -> Axiotypic.Drawing.RectD
 static Axiotypic.Drawing.Rgba32.FromRgb(byte red, byte green, byte blue) -> Axiotypic.Drawing.Rgba32
@@ -61,3 +75,5 @@ virtual Axiotypic.Drawing.PictureSink.DrawNumberedSymbols(Axiotypic.Drawing.Path
 virtual Axiotypic.Drawing.PictureSink.EndPart() -> void
 virtual Axiotypic.Drawing.PictureSink.EndText() -> void
 virtual Axiotypic.Drawing.PictureSink.FillNumberedPath(Axiotypic.Drawing.Path2D! path, System.ReadOnlySpan<int> items, Axiotypic.Drawing.Rgba32 color) -> void
+~override Axiotypic.Drawing.PathSegment.Equals(object obj) -> bool
+~override Axiotypic.Drawing.PathSegment.ToString() -> string

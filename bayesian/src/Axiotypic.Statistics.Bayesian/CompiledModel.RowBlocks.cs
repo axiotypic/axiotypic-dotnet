@@ -461,7 +461,8 @@ public sealed partial class CompiledModel
             Operation.NormalPrior or Operation.NormalData => true,
             Operation.Gather or Operation.Dot or Operation.LogAddExp or Operation.PoissonRange => true,
             // The right operand joins the distribution inputs. They must all be common to every row.
-            Operation.BetaLogit or Operation.GammaLog or Operation.GammaData or Operation.InverseGammaData =>
+            Operation.BetaLogit or Operation.GammaLog or Operation.GammaData or Operation.InverseGammaData
+                or Operation.GammaScaleLog or Operation.GammaScaleData =>
                 node.Right!.Length == 2,
             Operation.StudentT or Operation.HalfStudentTLog => node.Right!.Length == 3,
             // The check copies the terms, so it is worth a block only with the operation that gives them.
@@ -488,7 +489,8 @@ public sealed partial class CompiledModel
             Operation.PartialCorrelation or Operation.LogSechSquaredHalf or Operation.LogGamma or Operation.BetaLogit
                 or Operation.BetaProbit or Operation.BetaCloglog
                 or Operation.BetaData or Operation.BetaBinomial or Operation.GammaLog or Operation.GammaData
-                or Operation.InverseGammaData or Operation.StudentT or Operation.HalfStudentTLog or Operation.NegativeBinomial
+                or Operation.InverseGammaData or Operation.GammaScaleLog or Operation.GammaScaleData
+                or Operation.StudentT or Operation.HalfStudentTLog or Operation.NegativeBinomial
                 or Operation.NegativeBinomialLog or Operation.PoissonRange or Operation.Phi or Operation.LogPhi
                 or Operation.BinomialOfProbit or Operation.OrderedLogistic => 64,
             _ => 1,

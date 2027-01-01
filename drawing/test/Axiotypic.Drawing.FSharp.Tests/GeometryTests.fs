@@ -99,6 +99,57 @@ let ``The README washer has the stated bounds and position`` () =
     Assert.Equal(PointD(50., 30.), place.Transform path.Points[0])
 
 [<Fact>]
+let ``The README loop adds up the straight lines of a path`` () =
+    let straightLength (path: Path2D) =
+        let mutable start = PointD(0., 0.)
+        let mutable last = start
+        let mutable length = 0.
+
+        for segment in path.EnumerateSegments() do
+            match segment.Command with
+            | PathCommand.Move ->
+                start <- segment.Points[0]
+                last <- start
+            | PathCommand.Line ->
+                length <- length + (segment.Points[0] - last).Length
+                last <- segment.Points[0]
+            | PathCommand.Close ->
+                length <- length + (start - last).Length
+                last <- start
+            | _ -> last <- segment.Points[segment.Points.Length - 1]
+
+        length
+
+    // A triangle with sides of 3, 4 and 5, then an open line of 2 before a curve.
+    let builder = PathBuilder()
+    builder.MoveTo(PointD(0., 0.))
+    builder.LineTo(PointD(3., 0.))
+    builder.LineTo(PointD(3., 4.))
+    builder.Close()
+    builder.MoveTo(PointD(10., 0.))
+    builder.LineTo(PointD(12., 0.))
+    builder.QuadraticTo(PointD(14., 0.), PointD(14., 2.))
+
+    Assert.Equal(14., straightLength (builder.Build()))
+
+[<Fact>]
+let ``Segments work with the Seq functions`` () =
+    let builder = PathBuilder()
+    builder.MoveTo(PointD(1., 2.))
+    builder.LineTo(PointD(3., 4.))
+    builder.Close()
+
+    let counts =
+        builder.Build().EnumerateSegments()
+        |> Seq.map (fun segment -> struct (segment.Command, segment.Points.Length))
+        |> Seq.toList
+
+    Assert.Equal<struct (PathCommand * int) list>(
+        [ struct (PathCommand.Move, 1); struct (PathCommand.Line, 1); struct (PathCommand.Close, 0) ],
+        counts
+    )
+
+[<Fact>]
 let ``Rectangles overlap only where they share an area`` () =
     let first = RectD(PointD(-10., -20.), SizeD(30., 40.))
 

@@ -159,7 +159,7 @@ public sealed class ValueConverterTests
         Assert.Throws<FormatException>(() => SentenceToJsonStringConverter.Default.ConvertToProvider(sentence));
     }
 
-    private sealed class CommentView(List<string> comments) : ReadOnlyValueCollection<string>(comments, noCopy: true);
+    private sealed class CommentView(List<string> comments) : ReadOnlyValueCollection<string>(comments, CollectionOwnership.Transfer);
 
     private sealed record EditableWord : Word
     {

@@ -98,6 +98,15 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
     public bool HasYearOnly => _kind == KindYearOnly;
 
     /// <summary>
+    /// Gets the date, or <see langword="null"/> if the value has only a year or is <see cref="Empty"/>.
+    /// </summary>
+    /// <remarks>
+    /// Use this property to join on a date or to calculate an age. Unlike <see cref="ToDateOnly"/>, it never supplies a
+    /// month or day that the value does not have.
+    /// </remarks>
+    public DateOnly? FullDate => HasDayAndMonth ? _date : null;
+
+    /// <summary>
     /// Gets the year component, or <c>0</c> if the value is <see cref="Empty"/>.
     /// </summary>
     public int Year => _kind == KindEmpty ? 0 : _date.Year;
@@ -151,18 +160,26 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
     }
 
     /// <summary>
-    /// Returns the underlying date as a <see cref="DateOnly"/>. When the value has only a year, the day and month are <c>1</c>.
-    /// <see cref="Empty"/> gives 0001-01-01.
+    /// Returns a <see cref="DateOnly"/> for any value, with the first day of the year for a year alone and 0001-01-01
+    /// for <see cref="Empty"/>.
     /// </summary>
+    /// <remarks>
+    /// The result does not show whether the value had a month and day. To get only a date that it had, use
+    /// <see cref="FullDate"/>.
+    /// </remarks>
     public DateOnly ToDateOnly()
     {
         return _date;
     }
 
     /// <summary>
-    /// Returns the underlying date as a <see cref="DateTime"/> at midnight. When the value has only a year, the day and month are <c>1</c>.
-    /// <see cref="Empty"/> gives 0001-01-01.
+    /// Returns a <see cref="DateTime"/> at midnight for any value, with the first day of the year for a year alone and
+    /// 0001-01-01 for <see cref="Empty"/>.
     /// </summary>
+    /// <remarks>
+    /// The result does not show whether the value had a month and day. To get only a date that it had, use
+    /// <see cref="FullDate"/>. The kind of the result is <see cref="DateTimeKind.Unspecified"/>.
+    /// </remarks>
     public DateTime ToDateTime()
     {
         return _date.ToDateTime(TimeOnly.MinValue);

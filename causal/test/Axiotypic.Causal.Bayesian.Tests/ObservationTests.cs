@@ -155,7 +155,8 @@ public sealed class ObservationTests
             [
                 "Control sets treatment = 5. Treatment sets treatment = 2.",
                 "All 6 training rows, equally weighted. The difference is treated minus control.",
-                "Lower and Upper give the central 95% credible interval for the difference.",
+                "Lower and Upper give the central 95% credible interval for the difference. " +
+                    "They interpolate between sorted draws (Linear).",
             ],
             table.Notes.Select(Text));
         var caution = Assert.IsType<CalloutBlock>(content.Blocks[1]);

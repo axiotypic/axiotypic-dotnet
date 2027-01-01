@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -33,9 +34,13 @@ public sealed class NullableItemJsonTests
               "HugeIntegers": [-170141183460469231731687303715884105728, null],
               "UnsignedHugeIntegers": [340282366920938463463374607431768211455, null],
               "Halves": [0.5, null],
+              "BrainFloats": [0.25, null],
               "Singles": [1.5, null],
               "Doubles": [2.5, null],
               "Decimals": [3.10, null],
+              "ShortDecimals": [1.234567, null],
+              "MediumDecimals": [1.234567890123456, null],
+              "LongDecimals": [1.234567890123456789012345678901234, null],
               "Guids": ["0f8fad5b-d9cb-469f-a165-70867728950e", null],
               "DateTimes": ["2026-12-29T14:30:00Z", null],
               "Offsets": ["2026-12-29T14:30:00-05:00", null],
@@ -233,9 +238,13 @@ internal sealed record NullableBuiltInItems(
     ReadOnlyValueCollection<Int128?> HugeIntegers,
     ReadOnlyValueCollection<UInt128?> UnsignedHugeIntegers,
     ReadOnlyValueCollection<Half?> Halves,
+    ReadOnlyValueCollection<BFloat16?> BrainFloats,
     ReadOnlyValueCollection<float?> Singles,
     ReadOnlyValueCollection<double?> Doubles,
     ReadOnlyValueCollection<decimal?> Decimals,
+    ReadOnlyValueCollection<Decimal32?> ShortDecimals,
+    ReadOnlyValueCollection<Decimal64?> MediumDecimals,
+    ReadOnlyValueCollection<Decimal128?> LongDecimals,
     ReadOnlyValueCollection<Guid?> Guids,
     ReadOnlyValueCollection<DateTime?> DateTimes,
     ReadOnlyValueCollection<DateTimeOffset?> Offsets,

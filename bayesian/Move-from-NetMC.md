@@ -141,7 +141,7 @@ the same way.
 | --- | --- |
 | `model.Sample(draws, tune, chains, targetAccept, maxTreeDepth, seed)` | `model.Sample(new NutsOptions(seed) { Draws, Warmup, Chains, TargetAcceptance, MaxDepth })` |
 | `Sample()` without a seed | None. Choose a seed, for example with `Random.Shared`. |
-| `posterior["x"]`, `Draws(i)`, `ByChain(i)`, `Summary(i)` | The same. The variable is a `VariableDraws`. |
+| `posterior["x"]`, `Draws(i)`, `ByChain(i)`, `Summary(i)` | The same, but leave out `i` only if the variable has one element. The variable is a `VariableDraws`. |
 | `posterior.Summary()` | The same. Each row also has the Monte Carlo standard error, and R-hat and sample sizes from ranks. |
 | `Console.WriteLine(posterior)` | `Console.WriteLine(fit.Summary())` after version 0.24.0. Before that, print the rows of `Summary()`. |
 | `Chains`, `Draws`, `Seed`, `Variables` | The same |

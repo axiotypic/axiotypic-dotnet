@@ -122,7 +122,9 @@ public class ReadOnlyListCollection<T>
     /// <summary>
     /// Determines whether the collection contains an element equal to <paramref name="item"/> using the specified comparer.
     /// </summary>
-    public bool Contains(T item, IEqualityComparer<T> comparer)
+    /// <param name="item">The item to locate.</param>
+    /// <param name="comparer">The comparer to use, or <see langword="null"/> for the default.</param>
+    public bool Contains(T item, IEqualityComparer<T>? comparer)
     {
         return _items.Contains(item, comparer);
     }

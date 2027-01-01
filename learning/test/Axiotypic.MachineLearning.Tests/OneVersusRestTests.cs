@@ -320,6 +320,27 @@ public sealed class OneVersusRestTests
     }
 
     [Fact]
+    public void AFailedFitTellsTwoLongLabelsApart()
+    {
+        var start = new string('x', 64);
+        var classes = new ClassLabels("A", start + "B", start + "C");
+        foreach (var position in new[] { 1, 2 })
+        {
+            var classifier = new ColumnClassifier();
+            classifier.OnFit = () =>
+            {
+                if (classifier.Fits.Count == position + 1)
+                {
+                    throw new InvalidOperationException("No fit.");
+                }
+            };
+            var error = Assert.Throws<InvalidOperationException>(() => Classifiers.OneVersusRest(classes, classifier)
+                .Fit(Matrix(1, 1, 2, 3), [.. classes.Labels], cancellationToken: Token));
+            Assert.Equal($"The fit for class '{start}...' at position {position} failed: No fit.", error.Message);
+        }
+    }
+
+    [Fact]
     public void AFitThatMissesItsToleranceNamesItsClassThePlanAndTheFold()
     {
         var plan = Classifiers.OneVersusRest(s_classes, Classifiers.Logistic(penalty: 0.001, maxIterations: 1));

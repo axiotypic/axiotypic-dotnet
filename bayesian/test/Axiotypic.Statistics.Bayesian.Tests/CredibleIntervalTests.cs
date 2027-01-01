@@ -22,7 +22,7 @@ public sealed class CredibleIntervalTests
             Assert.Equal(Math.Pow(0.75, 0.25), central.Upper, tolerance);
             Assert.Equal(Math.Pow(0.5, 0.25), shortest.Lower, tolerance);
             Assert.Equal(1.0, shortest.Upper, tolerance);
-            Assert.Equal(new CredibleInterval(grid[n / 2], grid[^1], 0.5), shortest);
+            Assert.Equal(Shortest(grid[n / 2], grid[^1], 0.5, level: 0.5), shortest);
         }
     }
 
@@ -33,7 +33,7 @@ public sealed class CredibleIntervalTests
         var central = DefaultSummary(draws);
         Assert.Equal(3.0, central.Lower, 12);
         Assert.Equal(57.0, central.Upper, 12);
-        Assert.Equal(new CredibleInterval(0, 60, 1), draws.ShortestInterval());
+        Assert.Equal(Shortest(0, 60, 1), draws.ShortestInterval());
         Assert.Equal(central, draws.Summary(0, 0.9, TestContext.Current.CancellationToken));
     }
 
@@ -43,17 +43,17 @@ public sealed class CredibleIntervalTests
     [Fact]
     public void AConstantSampleHasFullMassAtOnePoint()
     {
-        Assert.Equal(new CredibleInterval(3, 3, 1), Variable([3, 3, 3, 3]).ShortestInterval(0.5));
-        Assert.Equal(new CredibleInterval(3, 3, 1), Variable([3]).ShortestInterval());
+        Assert.Equal(Shortest(3, 3, 1, level: 0.5), Variable([3, 3, 3, 3]).ShortestInterval(0.5));
+        Assert.Equal(Shortest(3, 3, 1), Variable([3]).ShortestInterval());
     }
 
     [Fact]
     public void EqualWidthsFavorTheLowerModeAndHigherCoverageCanSpanTheGap()
     {
         var draws = Variable([11, 0, 10, 1, 11, 0]);
-        Assert.Equal(new CredibleInterval(0, 1, 0.5), draws.ShortestInterval(0.5));
-        Assert.Equal(new CredibleInterval(0, 11, 1), draws.ShortestInterval(0.75));
-        Assert.Equal(new CredibleInterval(0, 0, 2.0 / 6), draws.ShortestInterval(0.2));
+        Assert.Equal(Shortest(0, 1, 0.5, level: 0.5), draws.ShortestInterval(0.5));
+        Assert.Equal(Shortest(0, 11, 1, level: 0.75), draws.ShortestInterval(0.75));
+        Assert.Equal(Shortest(0, 0, 2.0 / 6, level: 0.2), draws.ShortestInterval(0.2));
     }
 
     [Fact]
@@ -62,9 +62,9 @@ public sealed class CredibleIntervalTests
         double[] weights = [0.125, 0, 0.25, 0.125, 0.25, 0, 0.25];
         var draws = Variable([5, double.NaN, 4, 4, 5, 100, -1], weights);
         var interval = draws.ShortestInterval(0.5);
-        Assert.Equal(new CredibleInterval(4, 5, 0.75), interval);
+        Assert.Equal(Shortest(4, 5, 0.75, level: 0.5), interval);
         Assert.Equal(interval.CoveredMass, draws.Probability(x => x >= interval.Lower && x <= interval.Upper));
-        Assert.Equal(new CredibleInterval(-1, 5, 1), draws.ShortestInterval());
+        Assert.Equal(Shortest(-1, 5, 1), draws.ShortestInterval());
         Assert.Equal(new[] { 5.0, double.NaN, 4, 4, 5, 100, -1 }, draws.Draws());
     }
 
@@ -72,7 +72,7 @@ public sealed class CredibleIntervalTests
     public void NineTenthsOfTenDrawsNeedsOnlyNineEvenWithRoundedWeights()
     {
         double[] values = [100, 3, 2, 0, 8, 7, 4, 5, 6, 1];
-        var expected = new CredibleInterval(0, 8, 0.9);
+        var expected = Shortest(0, 8, 0.9);
         Assert.Equal(expected, Variable(values).ShortestInterval());
         Assert.Equal(expected, Variable(values, Enumerable.Repeat(0.1, 10).ToArray()).ShortestInterval());
     }
@@ -81,8 +81,8 @@ public sealed class CredibleIntervalTests
     public void TheWindowUsesMassInsteadOfDrawCount()
     {
         var draws = Variable([0, 1, 2, 50], [0.125, 0.125, 0.125, 0.625]);
-        Assert.Equal(new CredibleInterval(50, 50, 0.625), draws.ShortestInterval(0.5));
-        Assert.Equal(new CredibleInterval(2, 50, 0.75), draws.ShortestInterval(0.75));
+        Assert.Equal(Shortest(50, 50, 0.625, level: 0.5), draws.ShortestInterval(0.5));
+        Assert.Equal(Shortest(2, 50, 0.75, level: 0.75), draws.ShortestInterval(0.75));
     }
 
     [Fact]
@@ -93,16 +93,16 @@ public sealed class CredibleIntervalTests
         draws.Store(0, 1, [0, 9], ParameterTransform.Identity);
         draws.Store(1, 0, [0, 10], ParameterTransform.Identity);
         draws.Store(1, 1, [0, 0], ParameterTransform.Identity);
-        Assert.Equal(new CredibleInterval(9, 10, 0.5), draws.ShortestInterval(0.5, element: 1));
+        Assert.Equal(Shortest(9, 10, 0.5, level: 0.5), draws.ShortestInterval(0.5, element: 1));
     }
 
     [Fact]
     public void WidthsThatRoundTogetherCanStillBeOrdered()
     {
         var max = double.MaxValue;
-        Assert.Equal(new CredibleInterval(1, max, 2.0 / 3),
+        Assert.Equal(Shortest(1, max, 2.0 / 3, level: 0.5),
             Variable([-max, 1, max]).ShortestInterval(0.5));
-        Assert.Equal(new CredibleInterval(-max / 2, max, 0.75),
+        Assert.Equal(Shortest(-max / 2, max, 0.75, level: 0.75),
             Variable([-max, -max / 2, 0.75 * max, max]).ShortestInterval(0.75));
     }
 
@@ -118,6 +118,9 @@ public sealed class CredibleIntervalTests
         Assert.Throws<ArgumentOutOfRangeException>("element", () => draws.ShortestInterval(element: -1));
         Assert.Throws<ArgumentOutOfRangeException>("element", () => draws.ShortestInterval(element: 1));
     }
+
+    private static CredibleInterval Shortest(double lower, double upper, double mass, double level = 0.9) =>
+        new(lower, upper, mass) { Level = level, Kind = SummaryInterval.Shortest };
 
     private static VariableDraws Variable(double[] values, double[]? weights = null)
     {

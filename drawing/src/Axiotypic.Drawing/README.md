@@ -432,6 +432,70 @@ draws 4 units and skips 2. The second starts 1 unit into the pattern, so it draw
 and R usually multiply dash lengths by the line width. To match them, multiply the lengths yourself. Round and square caps
 make each dash longer by the width of the pen in total, and each gap shorter by the same amount.
 
+## Read a path
+
+Go through a path one segment at a time. Each has a command and the points that the command uses. This adds up the
+straight lines of a path, including the one that closes a contour, and leaves out the curves.
+
+```csharp
+static double StraightLength(Path2D path)
+{
+    PointD start = default, last = default;
+    var length = 0.0;
+    foreach (var segment in path.EnumerateSegments())
+    {
+        var end = segment.Command == PathCommand.Close ? start : segment.Points[^1];
+        if (segment.Command == PathCommand.Move)
+            start = end;
+        else if (segment.Command is PathCommand.Line or PathCommand.Close)
+            length += (end - last).Length;
+        last = end;
+    }
+
+    return length;
+}
+```
+
+```fsharp
+let straightLength (path: Path2D) =
+    let mutable start = PointD(0., 0.)
+    let mutable last = start
+    let mutable length = 0.
+
+    for segment in path.EnumerateSegments() do
+        match segment.Command with
+        | PathCommand.Move ->
+            start <- segment.Points[0]
+            last <- start
+        | PathCommand.Line ->
+            length <- length + (segment.Points[0] - last).Length
+            last <- segment.Points[0]
+        | PathCommand.Close ->
+            length <- length + (start - last).Length
+            last <- start
+        | _ -> last <- segment.Points[segment.Points.Length - 1]
+
+    length
+```
+
+| Command | Points, in order |
+| --- | --- |
+| `Move` | The start of the contour |
+| `Line` | The end |
+| `Quadratic` | The control point, then the end |
+| `Cubic` | The first control point, the second, then the end |
+| `Close` | None |
+
+- **The point before.** A segment leaves out the point where its line or curve starts. Keep the last point of the
+  segment before, as `last` does here. `Close` returns to the point of the latest `Move`.
+- **Separate spans.** `Path2D.Commands` and `Path2D.Points` hold the same data without the pairing. Each command
+  uses zero to three points. Even when the spans have the same length, `Points[i]` may belong to a different command than
+  `Commands[i]`.
+- **How long the data lasts.** Segments and spans are views of the path and copy no points. They never change. You can
+  store a segment in a list, and it keeps the points in memory. C# and F# do not let you store a span there, so call
+  `ToArray` on it.
+- **Memory.** A loop allocates nothing. LINQ and the F# `Seq` functions also work, and allocate a few objects.
+
 ## What to know
 
 - **Coordinates.** X grows to the right and Y grows downward. Inputs must be finite. Arithmetic on points, vectors
@@ -444,6 +508,7 @@ make each dash longer by the width of the pen in total, and each gap shorter by 
 - **Transforms.** `first.Then(second)` applies `first`, then `second`. In C#, start from `Affine2D.Identity`, because
   `default(Affine2D)` moves every point to the origin. `TryInvert` returns `false` for that one.
 - **Paths.** Start each contour with `MoveTo`, even after `Close`. A path never changes once it is built.
+  `EnumerateSegments` [reads it back](#read-a-path).
 - **Bounds.** `Path2D.Bounds` measures the curves themselves and excludes the stroke. It has no value for an empty path.
 - **Colors.** `Rgba32` is sRGB, and its alpha does not change the other three numbers. `Colors` has the CSS values, so
   `Colors.Green` is dark. `new Rgba32 { R = 255 }` leaves the alpha at zero, so nothing shows. Use `Rgba32.FromRgb` for

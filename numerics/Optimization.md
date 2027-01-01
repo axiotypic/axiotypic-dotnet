@@ -256,12 +256,41 @@ the search. The extra trials count toward `MaxEvaluations`.
 | `MaxIterations` | 1,000 | Limit on accepted steps |
 | `MaxEvaluations` | 10,000 | Total objective calls including the start and rejected trials |
 | `MaxLineSearchEvaluations` | 40 | Limit on trial steps per search direction, without the midpoints |
+| `InitialStep` | `null` | Largest change in any parameter on the first trial. `null` uses 1, or the absolute value of the parameter with the steepest slope if that is larger |
 
 Supply a nonempty, finite starting vector. Use consistent scales for the parameters and choose a gradient tolerance
 appropriate to the units and magnitude of the loss. For maximum likelihood estimation, minimize the negative log
 likelihood and supply its gradient. Fit positive parameters in log coordinates when appropriate and apply the
 chain rule. For a nonconvex loss, compare several starting points. A small gradient alone cannot distinguish a
 local minimum from a saddle point.
+
+### Choose the first step
+
+`Converged` means that the gradient is small, not that the point is a minimum. The gradient is also small where the loss
+is level. If the nearest minimum is much narrower than the first step, the search can jump over it and stop on level
+ground. Set `InitialStep` to no more than about the width of the narrowest minimum that matters, in the units of the
+parameters:
+
+```csharp
+// The loss is about 1 on the left and 0.5 on the right of a narrow valley near 0.1.
+static double Valley(ReadOnlySpan<double> point, Span<double> gradient)
+{
+    var z = (point[0] - 0.1) / 0.05;
+    var valley = 5 * Math.Exp(-0.5 * z * z);
+    var step = 1 / (1 + Math.Exp(-(point[0] - 0.1) / 0.02));
+    gradient[0] = valley * z / 0.05 - 0.5 * step * (1 - step) / 0.02;
+    return 1 - 0.5 * step - valley;
+}
+
+var missed = Lbfgs.Minimize(Valley, [-0.05]); // Converged at 0.95, where the loss is 0.5
+var found = Lbfgs.Minimize(Valley, [-0.05], new() { InitialStep = 0.01 }); // Converged at 0.103, where it is -4.26
+```
+
+The same length applies if the solver drops its saved pairs and tries steepest descent again. A short first step costs
+little, because each trial doubles the last until the search has gone far enough. But it can double at most 39 times with
+the default `MaxLineSearchEvaluations`. A length below about `1e-10` of the distance to the minimum can therefore fail
+with `LineSearchFailed`. Later steps can still be long, so a short first step does not ensure that the search finds the
+nearest minimum. L-BFGS-B uses the option in the same way, but keeps every parameter within its bounds.
 
 ### Set the gradient to zero with `Fill`
 
