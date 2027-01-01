@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.ExceptionServices;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Statistics;
 
@@ -114,6 +115,107 @@ public static class StudySimulation
         }
 
         return reports;
+    }
+
+    /// <summary>Saves simulated studies, so that another program can ask about them without running them again.</summary>
+    /// <remarks>
+    /// <para>
+    /// The file has the size, seed, status and true effect of every study, with those that failed, were canceled or never started.
+    /// It has only the numbers of a result that you name in <paramref name="values"/>. It has no data and no code.
+    /// </para>
+    /// <para>
+    /// To add studies later, run them with another seed and save all the reports together. The studies that failed stay in the
+    /// count.
+    /// </para>
+    /// </remarks>
+    /// <typeparam name="TResult">The type that the analysis returned.</typeparam>
+    /// <param name="destination">Receives the file, and stays open. Nothing is written if the reports cannot be saved.</param>
+    /// <param name="reports">The reports, from one run or from several with different seeds.</param>
+    /// <param name="values">The numbers to save from each result.</param>
+    /// <param name="settings">
+    /// What a reader needs to know about the simulation, by name, such as the model, the rule for a claim and the version of your
+    /// code. It can be null.
+    /// </param>
+    /// <param name="includeFailureMessages">
+    /// Whether to save the message of each exception. By default the file has only the name of its type, because a message can
+    /// hold data of yours.
+    /// </param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="ArgumentException">
+    /// There are no reports or no values, two values have the same name, a setting has a blank name, or two reports have the same
+    /// size and seed. Such reports used the same random numbers, so together they would count the same studies twice.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The file would exceed a limit, or a text is not valid Unicode.</exception>
+    /// <example>
+    /// <code>
+    /// using (var file = File.Create("power.studies"))
+    /// {
+    ///     StudySimulation.Save(file, reports,
+    ///         [new("p", result => result.PValue), new("gain", result => result.Estimate)],
+    ///         new Dictionary&lt;string, string&gt; { ["claim"] = "p &lt;= 0.05" });
+    /// }
+    ///
+    /// using var saved = File.OpenRead("power.studies");
+    /// var studies = StudySimulation.Load(saved);
+    /// SimulatedRate power = studies.Reports[0].GetRate(result => result["p"] &lt;= 0.05);
+    /// </code>
+    /// </example>
+    public static void Save<TResult>(Stream destination, IReadOnlyList<StudySimulationReport<TResult>> reports,
+        IReadOnlyList<StudyValue<TResult>> values, IReadOnlyDictionary<string, string>? settings = null,
+        bool includeFailureMessages = false, SavedFileLimits? limits = null)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        ArgumentNullException.ThrowIfNull(reports);
+        ArgumentNullException.ThrowIfNull(values);
+        StudySimulationReport<TResult>[] allReports = [.. reports];
+        StudyValue<TResult>[] allValues = [.. values];
+        KeyValuePair<string, string>[] allSettings = [.. settings ?? new Dictionary<string, string>()];
+        Check(allReports, allValues, allSettings);
+        StudySimulationFormat.Save(destination, allReports, allValues, allSettings, includeFailureMessages,
+            limits ?? SavedFileLimits.Default);
+    }
+
+    /// <summary>Reads studies that <see cref="Save"/> wrote.</summary>
+    /// <param name="source">The stream, at the start of the file. The call reads it to its end and leaves it open.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults.</param>
+    /// <exception cref="FormatException">
+    /// The file is damaged, unknown or larger than a limit, or two of its reports used the same random numbers.
+    /// </exception>
+    public static SavedStudies Load(Stream source, SavedFileLimits? limits = null)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        return StudySimulationFormat.Load(source, limits ?? SavedFileLimits.Default);
+    }
+
+    private static void Check<TResult>(StudySimulationReport<TResult>[] reports, StudyValue<TResult>[] values,
+        KeyValuePair<string, string>[] settings)
+    {
+        if (reports.Length == 0 || Array.IndexOf(reports, null) >= 0)
+        {
+            throw new ArgumentException("Give at least one report, and no null.", nameof(reports));
+        }
+
+        if (values.Length == 0 || Array.IndexOf(values, null) >= 0)
+        {
+            throw new ArgumentException("Give at least one value to save, and no null.", nameof(values));
+        }
+
+        if (values.GroupBy(value => value.Name, StringComparer.Ordinal).FirstOrDefault(group => group.Count() > 1) is { } name)
+        {
+            throw new ArgumentException($"Two values have the name '{name.Key}'.", nameof(values));
+        }
+
+        if (Array.Exists(settings, setting => string.IsNullOrWhiteSpace(setting.Key) || setting.Value is null))
+        {
+            throw new ArgumentException("Each setting needs a name and a text.", nameof(settings));
+        }
+
+        if (reports.GroupBy(report => (report.Size, report.Seed)).FirstOrDefault(group => group.Count() > 1) is { } shared)
+        {
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                $"Two reports have size {shared.Key.Size} and seed {shared.Key.Seed}, so they used the same random numbers. ") +
+                "Use another seed to add studies, and another file for another analysis of the same data.", nameof(reports));
+        }
     }
 
     private static void RunAll(int count, int workers, Action<int> run, CancellationToken cancellationToken)
