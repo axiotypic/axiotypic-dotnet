@@ -105,6 +105,54 @@ public sealed class EstimatedLengthScaleTests
         Assert.Equal(1, Slope(Create(true, Math.ScaleB(2, -1014), 2), 0, null, five, small) / 3270.9506038288092, 1e-9);
     }
 
+    // Each covariance here is tiny next to the variance, but large responses make up for it. mpmath 1.4 gave the slopes with
+    // 900 digits. Each slope exceeds the default tolerance, so reporting zero would end the search too soon.
+    [Theory]
+    [InlineData(SquaredExponential, 6.5, 31085.339081979355513)]
+    [InlineData(Exponential, 45, 1.4163176088175089502e-6)]
+    [InlineData(Matern32, 26, 6.1736921054098123363e-5)]
+    [InlineData(Matern52, 20, 0.0012676169204777054947)]
+    public void SlopeSurvivesACovarianceThatRoundsToZero(GaussianProcessKernel family, double distance, double expected)
+    {
+        // The second fit has the units of the first multiplied by 2^-511. Its covariance leaves the normal range.
+        var x = Rows(1, 0, distance);
+        foreach (var power in new[] { 0, -511 })
+        {
+            var response = Math.ScaleB(1, 20 + power);
+            var slope = Slope(Create(family, Math.ScaleB(1, 2 * power), 1), 0, null, x, [response, response]);
+            Assert.Equal(1, slope / expected, 1e-12);
+        }
+    }
+
+    [Theory]
+    [InlineData(SquaredExponential, 20, 9.3274441370202466955e-19)]
+    [InlineData(Exponential, 170, 4.2362935239363901478e-6)]
+    [InlineData(Matern32, 95, 0.15785459979107053846)]
+    [InlineData(Matern52, 75, 0.39111074322841426788)]
+    public void SlopeOfANearlySingularFitCountsDistantRowsWithLargeResponses(GaussianProcessKernel family,
+        double distance, double expected)
+    {
+        // The repeated row and the small noise need the refined factorization.
+        var response = Math.ScaleB(1, 110);
+        var slope = Slope(Create(family, 1, 1), 1e-10, null, Rows(1, 0, distance, distance),
+            [response, response, response]);
+        Assert.Equal(1, slope / expected, 1e-12);
+    }
+
+    // The largest responses whose likelihood fits can lift even a correlation below the range of a double.
+    [Theory]
+    [InlineData(SquaredExponential, 38.7, 1.0157017634222338775e-15)]
+    [InlineData(Exponential, 746, 8.7026377229839382597e-15)]
+    [InlineData(Matern32, 435, 3.881041806558931602e-15)]
+    [InlineData(Matern52, 338, 9.4059605291156861694e-14)]
+    public void SlopeCountsACorrelationBelowTheRangeOfADouble(GaussianProcessKernel family, double distance,
+        double expected)
+    {
+        var response = Math.ScaleB(1, 510);
+        var slope = Slope(Create(family, 1, 1), 0, null, Rows(1, 0, distance), [response, response]);
+        Assert.Equal(1, slope / expected, 1e-12);
+    }
+
     // The terms of the slope exceed the range of a double and cancel. mpmath 1.4 gave the sum with 80 digits. Responses
     // twice as large, and twice again, have a finite likelihood but no finite slope. The fit then keeps the start.
     [Fact]

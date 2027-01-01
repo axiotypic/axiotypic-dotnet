@@ -110,6 +110,16 @@ public sealed class LengthScaleDerivativeTests
     public void ExactDerivativeIsZeroForRepeatedAndDistantRows(double x, double y) =>
         Assert.Equal(0, new DistanceKernel(1.5, 2, SquaredExponential).ExactLogLengthScaleDerivative([x], [y]).GetSum());
 
+    // The derivative is about 2^-221 times the variance. Alone it counts as zero, and with a large weight it does not.
+    [Fact]
+    public void ALargeWeightKeepsTheDerivativeOfADistantPair()
+    {
+        // mpmath 1.4 gave the expected value.
+        var kernel = new DistanceKernel(1, 1, Matern52);
+        Assert.Equal(0, kernel.ExactLogLengthScaleDerivative([0], [75]).GetSum());
+        Assert.Equal(2.3211365993605912039e-67, kernel.ExactLogLengthScaleDerivative([0], [75], weightPower: 220).GetSum());
+    }
+
     [Theory]
     [InlineData(SquaredExponential)]
     [InlineData(Exponential)]

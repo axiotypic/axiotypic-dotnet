@@ -52,8 +52,8 @@ same at every input. Square a standard deviation or an amplitude before you pass
 quickly covariance falls as points move apart. If time is in hours and temperature in degrees, the length scale is in
 hours and the variance is in degrees squared.
 
-Each kernel in `Kernels` takes its variance first, and `StationaryCovariance` takes the length scale first. Name both
-arguments to get the same kernel for one feature.
+The four distance kernels in `Kernels` take the variance first, and `StationaryCovariance` takes the length scale first.
+Name both arguments to get the same kernel for one feature.
 
 ```csharp
 using Axiotypic.Statistics.GaussianProcesses;

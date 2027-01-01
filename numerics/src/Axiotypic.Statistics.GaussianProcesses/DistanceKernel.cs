@@ -25,8 +25,8 @@ internal sealed class DistanceKernel(double variance, double lengthScale, Gaussi
     // pivot holds because the fit rejects a covariance that is close to singular.
     internal const int LiftPower = 2100;
 
-    // The relative precision of an exact derivative, in bits. Its use in a fit multiplies an error by at most
-    // about n² × 2^48, because the fit rejects a covariance that is close to singular.
+    // The relative precision of an exact derivative, in bits. The inverse covariance in a fit multiplies an error by at
+    // most about n² × 2^48, because the fit rejects a covariance that is close to singular.
     private const int DerivativePrecision = 200;
 
     // The number of squares that SquaredDistance adds without compensation.
@@ -52,6 +52,9 @@ internal sealed class DistanceKernel(double variance, double lengthScale, Gaussi
     // The same family and variance at another length scale.
     internal DistanceKernel WithLengthScale(double value) => new(variance, value, family);
 
+    // The same family and length scale with another variance.
+    internal DistanceKernel WithVariance(double value) => new(value, lengthScale, family);
+
     internal override double Evaluate(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
         Covariance(SquaredDistance(x, y));
 
@@ -69,7 +72,7 @@ internal sealed class DistanceKernel(double variance, double lengthScale, Gaussi
 
     // Writes the derivative of each covariance with respect to log(lengthScale) below the diagonal of an n × n matrix
     // in row-major order. The derivatives on the diagonal are zero, and the rest of the matrix is left as it was. The
-    // caller has checked the features.
+    // caller has checked the features. A covariance below the normal range loses digits, and so does its derivative.
     internal void LogLengthScaleDerivatives(in ReadOnlyTensorSpan<double> features, Span<double> destination)
     {
         using var x = new MatrixLanes<double>(features, reread: false);
@@ -108,12 +111,14 @@ internal sealed class DistanceKernel(double variance, double lengthScale, Gaussi
     }
 
     // The same derivative for one pair of rows, for a fit that needs more precision than a double has. Zero stands for a
-    // derivative below 2^-DerivativePrecision times the variance. The 30 further bits allow for the factor of exp(−t),
-    // which is below 2^21 at the distance where the derivative becomes zero.
-    internal ExactProductSum ExactLogLengthScaleDerivative(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    // derivative below 2^-(DerivativePrecision + weightPower) times the variance, for a caller that multiplies it by up to
+    // 2^weightPower. The 30 further bits allow for the factor of exp(−t) at the distance where the derivative becomes
+    // zero. That factor is at most t³ or 2t, which is below 2^30 for a weightPower of up to 1,200.
+    internal ExactProductSum ExactLogLengthScaleDerivative(ReadOnlySpan<double> x, ReadOnlySpan<double> y,
+        int weightPower = 0)
     {
         var argument = ExactArgument(x, y);
-        if (argument.Numerator.Sign == 0 || argument.IsNegligible(DerivativePrecision + 30))
+        if (argument.Numerator.Sign == 0 || argument.IsNegligible(DerivativePrecision + 30 + weightPower))
         {
             return default;
         }

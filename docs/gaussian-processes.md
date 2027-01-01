@@ -18,9 +18,9 @@ models use `StationaryCovariance` for one-dimensional inputs and derivatives wit
 
 ## Name the variance and length scale
 
-Each kernel in `Kernels` takes its variance first. `StationaryCovariance` takes the length scale first and defaults to
-the squared exponential kernel. Both arguments are doubles, so either order compiles. Before adding names to a
-positional call, check which value you intended as the variance. It is the covariance of a point with itself.
+The four distance kernels in `Kernels` take the variance first. `StationaryCovariance` takes the length scale first and
+defaults to the squared exponential kernel. Both arguments are doubles, so either order compiles. Before adding names to
+a positional call, check which value you intended as the variance. It is the covariance of a point with itself.
 
 These calls use variance 2 and length scale 3. Each row has one feature, so the two rows represent the points 0 and 3.
 
