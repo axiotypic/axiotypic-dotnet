@@ -165,8 +165,15 @@ compiled against an earlier version fails to load.
 1. Move the rule to an `IEqualityComparer<T>`, and delete the overrides. A subclass that only repeated the rule of its
    base class needs no comparer.
 2. Pass the comparer to each `Dictionary`, `HashSet`, `Distinct` or `GroupBy` that relied on the rule.
-3. Replace `x == y` and `x.Equals(y)` with `comparer.Equals(x, y)`. The compiler does not find these calls. They still
-   compile, and compare by the rule of the base class.
+3. Replace each comparison that needs the old rule. The compiler does not find them. They still compile, and compare by
+   the rule of the base class.
+
+| Language | Old code | New code |
+| --- | --- | --- |
+| C# | `x == y` or `x.Equals(y)` | `comparer.Equals(x, y)` |
+| C# | `x != y` | `!comparer.Equals(x, y)` |
+| F# | `x = y` or `x.Equals y` | `comparer.Equals(x, y)` |
+| F# | `x <> y` | `not (comparer.Equals(x, y))` |
 
 ## Views and copies
 
