@@ -2,7 +2,7 @@
 title: R-hat
 description: Compare several Markov chains to see whether they agree.
 apis:
-  - Axiotypic.Statistics.Bayesian.ChainDiagnostics.SplitRHat(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
+  - Axiotypic.Statistics.Bayesian.ChainDiagnostics.ClassicSplitRHat(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
   - Axiotypic.Statistics.Bayesian.ChainDiagnostics.RankNormalizedRHat(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
   - Axiotypic.Statistics.Bayesian.ChainDiagnostics.Evaluate(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
   - Axiotypic.Statistics.Bayesian.ChainDiagnostics.EvaluateRanks(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
@@ -37,7 +37,7 @@ ranks and folding. Section and equation numbers for @vehtari2021 are those of th
 **Split.** The code cuts each chain into its first and second half. A chain that drifts then disagrees with itself. If a
 chain has an odd number of draws, its middle draw is left out. The $m$ and $n$ above count the halves and their draws.
 
-`SplitRHat` stops here and uses @eq-rhat on the draws. It needs the posterior to have a finite mean and variance.
+`ClassicSplitRHat` stops here and uses @eq-rhat on the draws. It needs the posterior to have a finite mean and variance.
 `RankNormalizedRHat` takes three more steps.
 
 **Ranks.** Pool the $S = mn$ draws and give each its rank $r$, from 1 for the smallest. Equal draws share their average
