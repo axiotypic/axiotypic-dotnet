@@ -396,6 +396,10 @@ flowchart LR
 
 - **A report** starts with `Passed` or `Failed`. Each failure is then a warning, and each advisory is a note, with its
   code, variables and path. A question alone passes if both endpoints are observed, even if no adjustment set exists.
+- **A long path shows both ends.** By default, a path of more than 20 variables gives a count in place of the middle. Set
+  `MaxRows` in the options to change the limit, or to null to show every path in full. With a limit of 4, a path can read
+  `t -> m1 -> (5 more variables not shown) -> m7 -> y`. The arrows beside the count are those of the path. The `Path` and
+  `Arrows` of a diagnostic are always complete.
 - **An ID shows as text.** It cannot add markup, and a control character shows as an escape such as `\u001B`. In the
   source of a diagram, most characters other than ASCII letters and digits are numbers, such as `#233;` for é.
 - **A large graph** is a list in Markdown too, because Mermaid refuses it. The limits are 500 arrows and 50,000
@@ -582,6 +586,7 @@ The first lookup indexes every variable, and later ones take constant time on av
 ## Inspect the graph
 
 - `Variables` keeps declaration order. `TopologicalOrder` puts parents before children. Both include isolated variables.
+- `Arrows` lists each arrow once, in declaration order. [List the arrows](#list-the-arrows) shows how to read it.
 - `Parents` and `Children` give direct neighbors. `Ancestors`, `Descendants` and `CanReach` follow one or more arrows.
 - `IsDSeparated` requires distinct endpoints outside the conditioning set. Its queue visits each variable at most once
   per arrival direction. The search takes linear time and space in the size of the graph and conditioning set.
@@ -599,6 +604,33 @@ To benchmark separation on chains of 10, 100 and 1,000 variables, run this comma
 ```shell
 dotnet run --project causal/benchmarks/Axiotypic.Causal.Benchmarks -c Release -- --filter '*Separation*'
 ```
+
+### List the arrows
+
+Each `DagArrow` has the handles `From` and `To`. The `Arrows` of a diagnostic have the same type.
+
+```csharp
+foreach (var (from, to) in graph.Arrows)
+{
+    Console.WriteLine($"{from.Id} causes {to.Id}");
+}
+```
+
+F# does not use `Deconstruct` in a pattern, so read the properties.
+
+```fsharp
+for arrow in graph.Arrows do
+    printfn "%s causes %s" arrow.From.Id arrow.To.Id
+```
+
+- **The order can differ from the text.** Printing a graph groups its arrows by cause. `Arrows` keeps the order in which
+  the builder or the DAGitty reader declared them.
+- **Two arrows are equal** if they join the same handles in the same direction. To ask whether a graph has an arrow, use
+  `graph.Children(from).Contains(to)`.
+- **A diagnostic keeps its path and arrows after you first read them.** You can then read them again, or by index in a
+  loop, without more allocation. The lists are read-only, and threads can share them. Each arrow is an object, so if you
+  read the arrows of many long paths, drop the report when you have finished with it.
+- **`ToString()`** returns text such as `interest (latent) -> reply`, with an escape for each control character in an ID.
 
 ### Stop a long path search
 

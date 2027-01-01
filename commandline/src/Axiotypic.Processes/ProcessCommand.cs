@@ -102,8 +102,8 @@ public sealed class ProcessCommand
     } = Encoding.UTF8;
 
     /// <summary>
-    /// Removes secrets from a line. It gets each line first, and only what it returns is kept or passed to
-    /// <see cref="OnLine"/>.
+    /// Removes secrets from a line. It gets each line first, and only what it returns is kept or passed on, to
+    /// <see cref="OnLine"/> or to the function of <see cref="IProcessRunner.RunForEachLineAsync"/>.
     /// </summary>
     /// <remarks>
     /// <para>A secret that has a line break reaches it in pieces. Remove each line of such a secret.</para>
@@ -116,6 +116,10 @@ public sealed class ProcessCommand
 
     /// <summary>Gets each line as it arrives. Calls within a run take turns. Calls from different runs can overlap.</summary>
     /// <remarks>
+    /// <para>
+    /// Only <see cref="IProcessRunner.RunAsync"/> uses this, and it also keeps every line. To deal with each line
+    /// asynchronously, or without keeping it, use <see cref="IProcessRunner.RunForEachLineAsync"/>.
+    /// </para>
     /// <para>
     /// If it throws during the run, the runner stops the program and rethrows the exception. If the stop is incomplete,
     /// the runner throws a <see cref="ProcessStopException"/> with that exception inside it. The callback can outlive
@@ -199,7 +203,15 @@ public sealed class ProcessCommand
         if (Redact is { } || OnLine is { })
         {
             // Ignoring Redact would let a secret through.
-            throw new ArgumentException($"{nameof(Redact)} and {nameof(OnLine)} work on lines. Only {nameof(IProcessRunner.RunAsync)} reads lines.", "command");
+            throw new ArgumentException($"{nameof(Redact)} and {nameof(OnLine)} work on lines. Only {nameof(IProcessRunner.RunAsync)} and {nameof(IProcessRunner.RunForEachLineAsync)} read lines.", "command");
+        }
+    }
+
+    internal void RequireNoOnLine()
+    {
+        if (OnLine is { })
+        {
+            throw new ArgumentException($"{nameof(IProcessRunner.RunForEachLineAsync)} passes each line to its own function, so the command cannot have an {nameof(OnLine)}.", "command");
         }
     }
 

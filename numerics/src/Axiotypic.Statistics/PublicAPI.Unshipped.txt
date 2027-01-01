@@ -128,6 +128,14 @@ Axiotypic.Statistics.RankTestMethod.Exact = 1 -> Axiotypic.Statistics.RankTestMe
 Axiotypic.Statistics.RankTestMethod.NormalWithContinuityCorrection = 2 -> Axiotypic.Statistics.RankTestMethod
 Axiotypic.Statistics.RankTestMethod.NormalWithoutContinuityCorrection = 3 -> Axiotypic.Statistics.RankTestMethod
 Axiotypic.Statistics.RateInterval
+Axiotypic.Statistics.SavedStudies
+Axiotypic.Statistics.SavedStudies.Reports.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.StudySimulationReport<Axiotypic.Statistics.SavedStudyResult!>!>!
+Axiotypic.Statistics.SavedStudies.Settings.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Axiotypic.Statistics.SavedStudies.ValueNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Statistics.SavedStudyException
+Axiotypic.Statistics.SavedStudyException.TypeName.get -> string!
+Axiotypic.Statistics.SavedStudyResult
+Axiotypic.Statistics.SavedStudyResult.this[string! name].get -> double
 Axiotypic.Statistics.SimulatedMean
 Axiotypic.Statistics.SimulatedMean.Equals(Axiotypic.Statistics.SimulatedMean other) -> bool
 Axiotypic.Statistics.SimulatedMean.Level.get -> double
@@ -150,6 +158,9 @@ Axiotypic.Statistics.StudySimulationReport<TResult>.GetExaggeration(System.Func<
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetMeanWidth(System.Func<TResult, (double Lower, double Upper)>! interval, double level = 0.95) -> Axiotypic.Statistics.SimulatedMean
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetRate(System.Func<TResult, bool>! goal, System.Func<double, bool>! truth, double level = 0.95) -> Axiotypic.Statistics.SimulatedRate
 Axiotypic.Statistics.StudySimulationReport<TResult>.GetWrongSignRate(System.Func<TResult, double>! estimate, System.Func<TResult, bool>! claim, double level = 0.95) -> Axiotypic.Statistics.SimulatedRate
+Axiotypic.Statistics.StudyValue<TResult>
+Axiotypic.Statistics.StudyValue<TResult>.Name.get -> string!
+Axiotypic.Statistics.StudyValue<TResult>.StudyValue(string! name, System.Func<TResult, double>! read) -> void
 Axiotypic.Statistics.SurvivalCurve
 Axiotypic.Statistics.SurvivalCurve.AtRisk.get -> System.ReadOnlySpan<int>
 Axiotypic.Statistics.SurvivalCurve.Count.get -> int
@@ -263,6 +274,8 @@ static Axiotypic.Statistics.Stats.WriteCutPoints<T, TResult>(this System.ReadOnl
 static Axiotypic.Statistics.Stats.WriteCutPoints<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Numerics.Tensors.TensorSpan<T> destination, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear) -> void
 static Axiotypic.Statistics.Stats.WriteCutPoints<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, System.Span<T> destination, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear) -> void
 static Axiotypic.Statistics.Stats.WriteCutPoints<T>(this System.ReadOnlySpan<T> span, System.Span<T> destination, Axiotypic.Statistics.QuantileMethod method = Axiotypic.Statistics.QuantileMethod.Linear) -> void
+static Axiotypic.Statistics.StudySimulation.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Statistics.SavedStudies!
+static Axiotypic.Statistics.StudySimulation.Save<TResult>(System.IO.Stream! destination, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.StudySimulationReport<TResult>!>! reports, System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.StudyValue<TResult>!>! values, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? settings = null, bool includeFailureMessages = false, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 static Axiotypic.Statistics.SurvivalCurve.KaplanMeier<T>(System.ReadOnlySpan<T> times, System.ReadOnlySpan<bool> hadEvent) -> Axiotypic.Statistics.SurvivalCurve!
 static Axiotypic.Statistics.TukeyComparison.operator !=(Axiotypic.Statistics.TukeyComparison left, Axiotypic.Statistics.TukeyComparison right) -> bool
 static Axiotypic.Statistics.TukeyComparison.operator ==(Axiotypic.Statistics.TukeyComparison left, Axiotypic.Statistics.TukeyComparison right) -> bool
