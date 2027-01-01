@@ -162,14 +162,15 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
 
     // Subtracting the centers would fill in the zeros, so this starts from the intercept. If a column varies little around a
     // large value, its product nearly cancels the intercept. The sum therefore also adds up what each step loses to
-    // rounding, as in algorithm Dot2 of Ogita, Rump and Oishi (https://doi.org/10.1137/030601818).
+    // rounding, as in algorithm Dot2 of Ogita, Rump and Oishi (https://doi.org/10.1137/030601818). That is not enough if
+    // two doubles cannot hold the digits of the intercept that are left, so such a row gets an exact sum.
     private void PredictChecked(SparseMatrix<double> features, Span<double> destination)
     {
         for (var row = 0; row < destination.Length; row++)
         {
             var columns = features.RowColumns(row);
             var values = features.RowValues(row)[..columns.Length];
-            var (sum, lost) = (Intercept, _logOdds.InterceptRemainder);
+            var (sum, lost, magnitude) = (Intercept, _logOdds.InterceptRemainder, Math.Abs(Intercept));
             for (var k = 0; k < columns.Length; k++)
             {
                 var slope = _slopes[columns[k]];
@@ -179,20 +180,31 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
                 var back = next - sum;
                 lost += sum - (next - back) + (product - back);
                 sum = next;
+                magnitude += Math.Abs(product);
             }
 
-            destination[row] = double.IsFinite(sum + lost) ? sum + lost : PredictExactly(columns, values);
+            sum += lost;
+            destination[row] = CenteredLinearFunction.NeedsExactSum(sum, magnitude) ? PredictExactly(columns, values) : sum;
         }
     }
 
+    // Rounds once, at the end. This is far slower than an ordinary sum.
     private double PredictExactly(ReadOnlySpan<int> columns, ReadOnlySpan<double> values)
     {
-        var sum = new ExactProductSum();
-        sum.AddProduct(Intercept, 1);
-        sum.AddProduct(_logOdds.InterceptRemainder, 1);
-        for (var k = 0; k < columns.Length; k++)
+        // This adds up the products in storage of a fixed size. ExactProductSum.AddProduct would allocate for each one, and
+        // rows that tie at zero can be common, as in counts of words.
+        const int Size = 256;
+        Span<double> slopes = stackalloc double[Math.Min(Size, columns.Length)];
+        var sum = _logOdds.ExactIntercept;
+        for (var start = 0; start < columns.Length; start += Size)
         {
-            sum.AddProduct(values[k], _slopes[columns[k]]);
+            var count = Math.Min(Size, columns.Length - start);
+            for (var k = 0; k < count; k++)
+            {
+                slopes[k] = _slopes[columns[start + k]];
+            }
+
+            sum.Add(ExactDotProduct.Compute(values.Slice(start, count), slopes[..count]));
         }
 
         return sum.GetSum();

@@ -27,8 +27,8 @@ public sealed class RichTextTests
         var target = new Uri(address, address is "/relative" ? UriKind.Relative : UriKind.Absolute);
 
         Assert.Throws<ArgumentException>("target", () => RichText.Link("a", target));
-        Assert.Throws<ArgumentException>("target", () => new TextRun("a", Target: target));
-        Assert.Throws<ArgumentException>("target", () => new TextRun("a") with { Target = target });
+        Assert.Throws<ArgumentException>("Target", () => new TextRun("a", Target: target));
+        Assert.Throws<ArgumentException>("value", () => new TextRun("a") with { Target = target });
     }
 
     [Fact]

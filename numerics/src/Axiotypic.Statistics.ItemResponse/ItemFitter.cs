@@ -40,6 +40,11 @@ internal sealed class ItemFitter
     // A flat direction belongs to an item that holds at least this much of it.
     private const double LeastPart = 0.2;
 
+    // The answers do not settle the curve of a group if they hold less than this share of the information that they would hold
+    // with known abilities, even if the values of the items were known. In a trial, the groups that nothing could settle held at
+    // most 1e-4 and all others at least 0.08.
+    private const double LeastSettled = 0.001;
+
     // The most that an item can add to the choice of the direction of the scale, in standard errors of its slope.
     private const double LargestVote = 2;
 
@@ -56,25 +61,33 @@ internal sealed class ItemFitter
     private readonly ItemFitSettings _settings;
     private readonly int _workers;
     private readonly CancellationToken _cancellationToken;
+    private AbilityCurves _curves;
     private MarginalLikelihood _likelihood;
 
     // The factor of the second derivatives at the values, after a fit that worked.
     private CholeskyFactorization? _factor;
     private ItemFitError? _error;
 
-    internal ItemFitter(FitData data, ItemModel model, ItemValues? start, ItemFitSettings settings, int workers,
-        CancellationToken cancellationToken)
+    internal ItemFitter(FitData data, ItemModel model, ItemValues? start, AbilityCurves curves, ItemFitSettings settings,
+        int workers, CancellationToken cancellationToken)
     {
         _data = data;
         _isShared = model == ItemModel.Rasch;
         _settings = settings;
         _workers = workers;
         _cancellationToken = cancellationToken;
-        _likelihood = new MarginalLikelihood(data, settings.Half, workers);
+        _curves = curves;
+        _likelihood = new MarginalLikelihood(data, settings.Half, curves.Range, workers);
         Values = start ?? Start(data);
     }
 
+    /// <summary>The values of the items, on the scale of <see cref="Curves"/>.</summary>
     internal ItemValues Values { get; private set; }
+
+    internal AbilityCurves Curves => _curves;
+
+    /// <summary>Gets the values on a scale where ability has a mean of 0 and a standard deviation of 1 over everyone.</summary>
+    internal ItemValues GetStandardValues() => _curves.Standardize(Values);
 
     internal double LogLikelihood { get; private set; }
 
@@ -84,6 +97,9 @@ internal sealed class ItemFitter
     internal int ItemToSetAside { get; private set; } = -1;
 
     internal UnresolvedReason Reason { get; private set; }
+
+    /// <summary>The curve that the answers do not settle, if the fit failed because of one.</summary>
+    internal int FailedCurve { get; private set; } = -1;
 
     /// <summary>Runs the fit until the values settle or an item has to be set aside.</summary>
     /// <returns>Why there is no fit, or null.</returns>
@@ -98,6 +114,11 @@ internal sealed class ItemFitter
             for (var round = 0; round < rounds && change > limit; round++)
             {
                 change = Improve();
+                if (FindExtremeCurve())
+                {
+                    return _error;
+                }
+
                 AddNodes();
                 if (FindSteepItem())
                 {
@@ -114,14 +135,18 @@ internal sealed class ItemFitter
         return ItemFitError.NotConverged;
     }
 
-    /// <summary>Gets the standard errors of the discrimination and difficulty of each item, after a fit that worked.</summary>
+    /// <summary>
+    /// Gets the standard errors of the discrimination and difficulty of each item, after a fit that worked with one normal
+    /// curve.
+    /// </summary>
     internal (double Discrimination, double Difficulty)[] GetErrors()
     {
         var covariance = _factor!.GetInverse();
+        var layout = new ValueLayout(Values.Count, _isShared, 0);
         var errors = new (double, double)[Values.Count];
         for (var item = 0; item < errors.Length; item++)
         {
-            var (slope, intercept) = _isShared ? (errors.Length, item) : (2 * item, 2 * item + 1);
+            var (slope, intercept) = (layout.GetSlope(item), layout.GetIntercept(item));
             var discrimination = Values.Slopes[item];
             var difficulty = -Values.Intercepts[item] / discrimination;
 
@@ -137,37 +162,27 @@ internal sealed class ItemFitter
 
     private void Weigh()
     {
-        LogLikelihood = _likelihood.Evaluate(Values, _cancellationToken);
+        if (_curves.Range > _likelihood.LargestAbility)
+        {
+            // Leave room to spare, because the curves can go on moving.
+            const double Room = 1.25;
+            _likelihood = new MarginalLikelihood(_data, _likelihood.Density, Room * _curves.Range, _workers, _likelihood);
+        }
+
+        LogLikelihood = _likelihood.Evaluate(Values, _curves, _cancellationToken);
         _likelihood.CountAnswers(_cancellationToken);
     }
 
-    /// <summary>Updates the items from the weights, resets the scale of ability and weighs the nodes again.</summary>
-    /// <returns>The largest change in a value, as a share of the slope of its item if that is more than 1.</returns>
+    /// <summary>Updates the items and the curves from the weights, and weighs the nodes again.</summary>
+    /// <returns>The largest change in a value. For an item, it is a share of the slope if that is more than 1.</returns>
     private double Improve()
     {
         var updated = _isShared
             ? ItemUpdate.UpdateShared(_data, _likelihood, Values, _workers, _cancellationToken)
             : ItemUpdate.UpdateEach(_data, _likelihood, Values, _workers, _cancellationToken);
-        var sum = 0.0;
-        foreach (var mean in _likelihood.Means)
-        {
-            sum += mean;
-        }
-
-        var center = sum / _data.PersonCount;
-        var squares = 0.0;
-        for (var person = 0; person < _data.PersonCount; person++)
-        {
-            var distance = _likelihood.Means[person] - center;
-            squares += _likelihood.Variances[person] + distance * distance;
-        }
-
-        var spread = Math.Sqrt(squares / _data.PersonCount);
-        var change = 0.0;
+        (_curves, updated, var change) = _curves.Improve(_data, _likelihood, updated);
         for (var item = 0; item < updated.Count; item++)
         {
-            updated.Intercepts[item] += center * updated.Slopes[item];
-            updated.Slopes[item] *= spread;
             var size = Math.Max(1, Math.Abs(Values.Slopes[item]));
             change = Math.Max(change, Math.Abs(updated.Slopes[item] - Values.Slopes[item]) / size);
             change = Math.Max(change, Math.Abs(updated.Intercepts[item] - Values.Intercepts[item]) / size);
@@ -185,7 +200,7 @@ internal sealed class ItemFitter
         var before = NodeCount;
         while (_settings.AddsNodes && AreTooFarApart())
         {
-            _likelihood = new MarginalLikelihood(_data, 2 * _likelihood.Half, _workers, _likelihood);
+            _likelihood = new MarginalLikelihood(_data, 2 * _likelihood.Density, _likelihood.LargestAbility, _workers, _likelihood);
             Weigh();
         }
 
@@ -214,15 +229,16 @@ internal sealed class ItemFitter
         for (var step = 0; step < MostNewtonSteps; step++)
         {
             var sums = ItemUpdate.AddAll(_data, _likelihood, Values, _workers, _cancellationToken);
+            var curveSums = _curves.AddAll(_data, _likelihood);
             var isFresh = factor is null;
             if (factor is null)
             {
-                var information = ObservedInformation.Create(_data, _likelihood, Values, sums, _isShared, _workers,
-                    _cancellationToken);
-                var (flattest, parts) = information.GetFlattestDirection();
+                var information = ObservedInformation.Create(_data, _likelihood, Values, _curves, sums, curveSums, _isShared,
+                    _workers, _cancellationToken);
+                var (flattest, itemParts, _, curveParts) = information.GetFlattestDirection();
                 if (Math.Abs(flattest) < _settings.FlatShare)
                 {
-                    return SetAsideFlatItem(parts);
+                    return HandleFlatDirection(itemParts, curveParts);
                 }
 
                 // If the likelihood curves upward in some direction, a plain Newton step can lead away from the best values.
@@ -236,7 +252,7 @@ internal sealed class ItemFitter
             }
 
             // The length of the step in standard errors.
-            var gradient = ObservedInformation.GetGradient(sums, _isShared);
+            var gradient = ObservedInformation.GetGradient(sums, curveSums, _isShared);
             var move = factor.Solve(gradient);
             var squares = 0.0;
             for (var i = 0; i < move.Length; i++)
@@ -259,6 +275,13 @@ internal sealed class ItemFitter
                     continue;
                 }
 
+                var layout = new ValueLayout(Values.Count, _isShared, _curves.FreeCount);
+                if (_curves is BentCurve bent &&
+                    bent.CountPeopleBehind(factor, layout.ItemRows) < _settings.FewestPeopleBehindShape)
+                {
+                    return FailCurve(0);
+                }
+
                 _factor = factor;
                 _ = FindItemWithoutPositiveSlope();
                 return true;
@@ -278,7 +301,7 @@ internal sealed class ItemFitter
                 return false;
             }
 
-            if (FindSteepItem())
+            if (FindExtremeCurve() || FindSteepItem())
             {
                 return true;
             }
@@ -292,11 +315,12 @@ internal sealed class ItemFitter
         return false;
     }
 
-    /// <summary>Turns a scale round if its mirror image agrees with more of the items.</summary>
+    /// <summary>Turns a part of the scale around if its mirror image agrees with more of the items.</summary>
     /// <remarks>
     /// <para>
     /// The model cannot tell a scale from its mirror image. In a two-parameter fit this holds for each set of linked items by
-    /// itself, so each set chooses its own direction.
+    /// itself, so each set chooses its own direction. Groups or an estimated shape can tie sets together, and then these choose
+    /// one direction.
     /// </para>
     /// <para>
     /// Each item votes for the direction in which its slope is positive. A vote counts for more if the slope is clearly
@@ -312,14 +336,16 @@ internal sealed class ItemFitter
             return false;
         }
 
+        var sets = _data.LinkItems();
         if (_isShared)
         {
-            Values = new ItemValues([.. Values.Slopes.Select(slope => -slope)], Values.Intercepts);
+            sets.LinkAll();
+            (_curves, Values) = _curves.Turn(_data, Values, sets, [.. Values.Slopes.Select(_ => true)]);
             return true;
         }
 
         var covariance = factor.GetInverse();
-        var sets = _data.LinkItems();
+        _curves.LinkDirections(_data, sets);
         var (votes, sums) = (new double[Values.Count], new double[Values.Count]);
         for (var item = 0; item < Values.Count; item++)
         {
@@ -330,9 +356,13 @@ internal sealed class ItemFitter
 
         // If the votes are equal, the sum of the slopes decides.
         var isReversed = votes.Zip(sums, (vote, sum) => vote < 0 || (vote == 0 && sum < 0)).ToArray();
-        Values = new ItemValues([.. Values.Slopes.Select((slope, item) => isReversed[sets.Find(item)] ? -slope : slope)],
-            Values.Intercepts);
-        return isReversed.Contains(true);
+        if (!isReversed.Contains(true))
+        {
+            return false;
+        }
+
+        (_curves, Values) = _curves.Turn(_data, Values, sets, isReversed);
+        return true;
     }
 
     /// <summary>Takes a step, or the largest part of it that does not make the fit worse.</summary>
@@ -340,20 +370,25 @@ internal sealed class ItemFitter
     private double TakeStep(double[] move)
     {
         const double Rounding = 1e-12;
-        var (before, logLikelihood) = (Values, LogLikelihood);
+        var (before, curvesBefore, logLikelihood) = (Values, _curves, LogLikelihood);
+        var layout = new ValueLayout(before.Count, _isShared, _curves.FreeCount);
 
         // A long step can go far past the best values. Do not let a slope change by more than its size, or than 1 if it is
-        // smaller.
+        // smaller. Do not let a value of a curve change by more than 1 either.
         var share = 1.0;
         for (var item = 0; item < before.Count; item++)
         {
-            var change = Math.Abs(move[_isShared ? before.Count : 2 * item]);
-            share = Math.Min(share, Math.Max(1, Math.Abs(before.Slopes[item])) / change);
+            share = Math.Min(share, Math.Max(1, Math.Abs(before.Slopes[item])) / Math.Abs(move[layout.GetSlope(item)]));
+        }
+
+        foreach (var change in move.AsSpan(layout.ItemRows))
+        {
+            share = Math.Min(share, 1 / Math.Abs(change));
         }
 
         for (var halving = 0; halving <= MostHalvings; halving++)
         {
-            Values = Move(before, move, share);
+            (_curves, Values) = curvesBefore.Move(_data, move.AsSpan(layout.ItemRows), share, MoveItems());
             Weigh();
             if (LogLikelihood >= logLikelihood - Rounding * Math.Abs(logLikelihood))
             {
@@ -363,79 +398,93 @@ internal sealed class ItemFitter
             share /= 2;
         }
 
-        Values = before;
+        (Values, _curves) = (before, curvesBefore);
         Weigh();
         return 0;
+
+        ItemValues MoveItems() => new(
+            [.. before.Slopes.Select((slope, item) => slope + share * move[layout.GetSlope(item)])],
+            [.. before.Intercepts.Select((intercept, item) => intercept + share * move[layout.GetIntercept(item)])]);
     }
 
-    private ItemValues Move(ItemValues values, double[] move, double share)
-    {
-        var slopes = new double[values.Count];
-        var intercepts = new double[values.Count];
-        for (var item = 0; item < values.Count; item++)
-        {
-            slopes[item] = values.Slopes[item] + share * move[_isShared ? values.Count : 2 * item];
-            intercepts[item] = values.Intercepts[item] + share * move[_isShared ? item : 2 * item + 1];
-        }
-
-        return new ItemValues(slopes, intercepts);
-    }
+    // The curve that goes past a limit need not be the cause. If a large group says yes to everything, its mean moves away from
+    // the others. Over everyone the standard deviation stays 1, so the curves of the others become narrow.
+    private bool FindExtremeCurve() =>
+        !_curves.AreWithinLimits() && FailCurve(_curves.FindLeastSettled(_data, _likelihood).Curve);
 
     private bool FindSteepItem()
     {
+        var slopes = GetStandardValues().Slopes;
         var steepest = 0;
-        for (var item = 1; item < Values.Count; item++)
+        for (var item = 1; item < slopes.Length; item++)
         {
-            if (Math.Abs(Values.Slopes[item]) > Math.Abs(Values.Slopes[steepest]))
+            if (Math.Abs(slopes[item]) > Math.Abs(slopes[steepest]))
             {
                 steepest = item;
             }
         }
 
-        if (Math.Abs(Values.Slopes[steepest]) <= LargestSlope)
+        if (Math.Abs(slopes[steepest]) <= LargestSlope)
         {
             return false;
         }
 
-        return _isShared
-            ? Fail(ItemFitError.FlatLikelihood)
-            : SetAside(steepest, UnresolvedReason.UnlimitedDiscrimination);
+        return !_isShared ? SetAside(steepest, UnresolvedReason.UnlimitedDiscrimination)
+            : _curves is BentCurve ? FailCurve(0)
+            : Fail(ItemFitError.FlatLikelihood);
     }
 
-    /// <summary>Sets aside the item whose values can move without an effect on the likelihood.</summary>
-    /// <param name="parts">How much of the flat direction belongs to each item.</param>
-    private bool SetAsideFlatItem(double[] parts)
+    /// <summary>Finds what can move without an effect on the likelihood. It sets an item aside, and nothing else.</summary>
+    /// <param name="items">How much of the flat direction belongs to each item.</param>
+    /// <param name="curves">How much of it belongs to each free curve.</param>
+    private bool HandleFlatDirection(double[] items, double[] curves)
     {
+        // A step keeps one curve where it is. If that is the one that the answers do not settle, everything else moves instead. So
+        // look at each curve by itself first.
+        if (curves.Length > 0 && _curves.FindLeastSettled(_data, _likelihood) is { Share: < LeastSettled } least)
+        {
+            return FailCurve(least.Curve);
+        }
+
         // Items that nobody links share no value in a two-parameter fit. So if several linked sets have a flat direction, any mix
-        // of these is flat too, and each item can hold a small part of it. Look only at the part in one of the sets.
-        var largest = Array.IndexOf(parts, parts.Max());
+        // of these is flat too, and each item can hold a small part of it. Look only at the part in one of the sets and in the
+        // curves.
+        var largest = Array.IndexOf(items, items.Max());
         var whole = 1.0;
         if (!_isShared)
         {
             var sets = _data.LinkItems();
-            whole = Enumerable.Range(0, Values.Count).Where(item => sets.Find(item) == sets.Find(largest)).Sum(item => parts[item]);
+            whole = curves.Sum() +
+                Enumerable.Range(0, items.Length).Where(item => sets.Find(item) == sets.Find(largest)).Sum(item => items[item]);
         }
 
         // Several items of a set can share a flat direction. So the item with the largest part is the one to set aside even if it
-        // does not hold all of it. If many items share it, the cause is not an item.
-        return largest == Values.Count || parts[largest] < LeastPart * whole
+        // does not hold all of it. If many items share it, the cause is not an item. A group whose place is not settled takes
+        // all the items that only it answered along, so it need not hold a large part.
+        if (curves.Length > 0 && curves.Max() > items[largest])
+        {
+            return FailCurve(_curves.GetFreeCurve(Array.IndexOf(curves, curves.Max())));
+        }
+
+        return items[largest] < LeastPart * whole
             ? Fail(ItemFitError.FlatLikelihood)
             : SetAside(largest, UnresolvedReason.FlatLikelihood);
     }
 
     private bool FindItemWithoutPositiveSlope()
     {
-        var item = Array.IndexOf(Values.Slopes, Values.Slopes.Min());
-        if (Values.Slopes[item] >= SmallestSlope)
+        var values = GetStandardValues();
+        var item = Array.IndexOf(values.Slopes, values.Slopes.Min());
+        if (values.Slopes[item] >= SmallestSlope)
         {
             // An item with a slope of almost zero can have a difficulty that the bank cannot hold.
             item = 0;
-            while (item < Values.Count && Math.Abs(Values.Intercepts[item] / Values.Slopes[item]) <= LargestDifficulty)
+            while (item < values.Count && Math.Abs(values.Intercepts[item] / values.Slopes[item]) <= LargestDifficulty)
             {
                 item++;
             }
 
-            if (item == Values.Count)
+            if (item == values.Count)
             {
                 return false;
             }
@@ -444,6 +493,12 @@ internal sealed class ItemFitter
         return _isShared
             ? Fail(ItemFitError.NoSharedAbility)
             : SetAside(item, UnresolvedReason.NoPositiveDiscrimination);
+    }
+
+    private bool FailCurve(int curve)
+    {
+        FailedCurve = curve;
+        return Fail(_curves.Unresolved);
     }
 
     private bool Fail(ItemFitError error)

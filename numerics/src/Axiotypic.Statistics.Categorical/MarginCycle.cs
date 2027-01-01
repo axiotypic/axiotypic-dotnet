@@ -101,7 +101,7 @@ internal sealed class MarginCycle
             var peaks = _peaks.AsSpan(0, targets.Length);
             Center(slices, width, peaks);
 
-            TensorPrimitives.Exp(_logMeans, _means);
+            PinnedPrimitives.Exp(_logMeans, _means);
             var sums = _sums.AsSpan(0, targets.Length);
             sums.Clear();
             Accumulate(slices, width, sums);
@@ -110,14 +110,14 @@ internal sealed class MarginCycle
             var shifts = peaks;
             for (var i = 0; i < sums.Length; i++)
                 shifts[i] = sums[i].High;
-            TensorPrimitives.Log(shifts, shifts);
-            TensorPrimitives.Subtract(targets, shifts, shifts);
+            PinnedPrimitives.Log(shifts, shifts);
+            PinnedPrimitives.Subtract(targets, shifts, shifts);
             if (width >= MinimumRowLength)
             {
                 for (var j = 0; j < shifts.Length; j++)
                 {
                     var row = _logMeans.AsSpan(j * width, width);
-                    TensorPrimitives.Add(row, shifts[j], row);
+                    PinnedPrimitives.Add(row, shifts[j], row);
                 }
             }
             else
@@ -131,7 +131,7 @@ internal sealed class MarginCycle
     /// <summary>Compares every margin of the present counts with its target.</summary>
     internal MarginCheck Check(CancellationToken cancellationToken)
     {
-        TensorPrimitives.Exp(_logMeans, _means);
+        PinnedPrimitives.Exp(_logMeans, _means);
         double absolute = 0, scaled = 0;
         int worstMargin = 0, worstCell = 0;
         for (var margin = 0; margin < _slices.Length; margin++)
@@ -203,7 +203,7 @@ internal sealed class MarginCycle
             for (var j = 0; j < peaks.Length; j++)
             {
                 var row = _logMeans.AsSpan(j * width, width);
-                TensorPrimitives.Subtract(row, TensorPrimitives.Max<double>(row), row);
+                PinnedPrimitives.Subtract(row, TensorPrimitives.Max<double>(row), row);
             }
             return;
         }
@@ -251,8 +251,8 @@ internal sealed class MarginCycle
     private static double[] LogCounts(CountTable margin)
     {
         var logs = new double[margin.Counts.Length];
-        TensorPrimitives.ConvertChecked(margin.Counts, logs);
-        TensorPrimitives.Log(logs, logs);
+        PinnedPrimitives.ConvertChecked(margin.Counts, logs);
+        PinnedPrimitives.Log(logs, logs);
         return logs;
     }
 }

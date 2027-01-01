@@ -193,4 +193,62 @@ public sealed class PlanTests
         Assert.Equal(9, pass.Output[0]);
         Assert.Equal(6, pass.Backward().Inputs[0]);
     }
+
+    [Fact]
+    public void ADefaultEvaluationHasNoOutput()
+    {
+        Assert.Equal(0, default(Evaluation<double>).Output.Length);
+        Assert.Equal(0, default(Evaluation<float>).Output.Length);
+    }
+
+    [Fact]
+    public void ADefaultEvaluationRejectsAScalarReversePass()
+    {
+        AssertAsksForForward(() => default(Evaluation<double>).Backward());
+        AssertAsksForForward(() => default(Evaluation<float>).Backward());
+    }
+
+    // The state is wrong whatever the seed holds, so its length and values must not change the exception.
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(1, double.NaN)]
+    public void ADefaultEvaluationRejectsEverySeed(int length, double value)
+    {
+        AssertAsksForForward(() => default(Evaluation<double>).Backward(Enumerable.Repeat(value, length).ToArray()));
+        AssertAsksForForward(() => default(Evaluation<float>).Backward(Enumerable.Repeat((float)value, length).ToArray()));
+    }
+
+    private static void AssertAsksForForward(Action backward)
+    {
+        var exception = Assert.Throws<InvalidOperationException>(backward);
+        Assert.Contains("DifferentiationPlan<T>.Forward", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANonscalarOutputStillAsksForAnExplicitGradient()
+    {
+        var graph = new DifferentiationGraph();
+        var plan = graph.Compile<double>(graph.Relu(graph.Input(1, 2)));
+        var workspace = new double[plan.WorkspaceLength];
+        var state = Assert.Throws<InvalidOperationException>(() => plan.Forward([1, 2], [], workspace).Backward());
+        Assert.Contains("explicit gradient", state.Message, StringComparison.Ordinal);
+        var seed = Assert.Throws<ArgumentException>(() => plan.Forward([1, 2], [], workspace).Backward([]));
+        Assert.Equal("outputGradient", seed.ParamName);
+    }
+
+    [Fact]
+    public void AScalarPassCanRepeatItsReversePass()
+    {
+        var graph = new DifferentiationGraph();
+        var x = graph.Input(1, 2);
+        var plan = graph.Compile<double>(graph.Sum(graph.Multiply(x, x)));
+        var pass = plan.Forward([3, -5], [], new double[plan.WorkspaceLength]);
+        Assert.Equal([34], pass.Output.ToArray());
+        Assert.Equal([6, -10], pass.Backward().Inputs.ToArray());
+        Assert.Equal([12, -20], pass.Backward([2]).Inputs.ToArray());
+        Assert.Equal([6, -10], pass.Backward().Inputs.ToArray());
+        Assert.Equal([34], pass.Output.ToArray());
+    }
 }

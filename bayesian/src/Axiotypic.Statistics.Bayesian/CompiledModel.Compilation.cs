@@ -124,7 +124,7 @@ public sealed partial class CompiledModel
             var node = order[i];
             var isLogSum = ElementDependencies.IsLogSum(node);
             var passesOn = node.Operation is Operation.Add or Operation.Subtract or Operation.Sum or Operation.Gather
-                or Operation.Concat;
+                or Operation.Concat or Operation.LogProbability;
             if (!refused.Contains(node) && (isLogSum || passesOn || GivesLogOfZero(node)))
             {
                 allowed.Add(node);
@@ -154,6 +154,15 @@ public sealed partial class CompiledModel
             or Operation.NegativeBinomial or Operation.Multinomial
         // A count with a finite logarithm of its rate is possible, so there minus infinity is an overflow.
         || node is { Operation: Operation.Poisson or Operation.PoissonRange, Right: null };
+
+    // Returns the values of an expression that depends on no parameter.
+    internal static double[] EvaluateConstant(Expr value)
+    {
+        var plan = CompileSteps([value], out var size, out _, out var offsets);
+        var workspace = new double[size];
+        Run(plan, [], workspace);
+        return workspace.AsSpan(offsets[0], value.Length).ToArray();
+    }
 
     // Blocks keep no values for the nodes inside them, so a caller that reads those values must not use blocks. Only
     // the density uses them.

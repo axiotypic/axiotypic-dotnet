@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Categorical;
 
@@ -39,8 +39,8 @@ public sealed class MultipleCorrespondenceAnalysis
         Rank = source.Rank;
         TotalInertia = (double)(categories - indicator.Axes.Count) / indicator.Axes.Count;
         _singularValues = new double[source.SingularValues.Length];
-        TensorPrimitives.Divide(source.SingularValues, Math.Sqrt(total), _singularValues);
-        RetainedInertia = TensorPrimitives.SumOfSquares<double>(_singularValues.AsSpan(0, source.Dimensions));
+        PinnedPrimitives.Divide(source.SingularValues, Math.Sqrt(total), _singularValues);
+        RetainedInertia = PinnedPrimitives.SumOfSquares<double>(_singularValues.AsSpan(0, source.Dimensions));
         Rows = new Coordinates(source.Rows, total, source.Dimensions);
         Categories = new Coordinates(source.Columns, total, source.Dimensions);
     }

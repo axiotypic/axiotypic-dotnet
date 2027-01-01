@@ -117,6 +117,32 @@ public sealed class ChangeFeedItem
         return Deserialize(options.GetTypeInfo<T>());
     }
 
+    /// <summary>
+    /// Deserializes <see cref="Document"/> with the serializer's default options. A document that does not fit
+    /// <typeparamref name="T"/> is a permanent failure, so the item is quarantined.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It is the same as <see cref="Deserialize{T}(JsonSerializerOptions?)"/> with <see langword="null"/>, and treats
+    /// exceptions as <see cref="Deserialize{T}(JsonTypeInfo{T})"/> does.
+    /// </para>
+    /// <para>
+    /// The defaults match the name of a property exactly, including its case, and ignore one that does not match. So
+    /// <c>id</c> in a document does not set a property <c>Id</c>, and that is not a failure unless the type requires
+    /// the property. For names in camel case, use <see cref="JsonSerializerOptions.Web"/>.
+    /// </para>
+    /// </remarks>
+    /// <typeparam name="T">The type to deserialize the document as.</typeparam>
+    /// <returns>The deserialized document.</returns>
+    /// <exception cref="ChangeFeedItemException">The document does not fit the type.</exception>
+    [RequiresUnreferencedCode("Deserializing without JsonTypeInfo can need types that trimming removes.")]
+    [RequiresDynamicCode("Deserializing without JsonTypeInfo can need code that is generated at run time.")]
+    public T Deserialize<T>()
+        where T : notnull
+    {
+        return Deserialize<T>(options: null);
+    }
+
     // The serializer throws the same exception for a discriminator that is there but not first, and for a type that it
     // does not support. Those are not the document's failure, so this looks for the discriminator.
     private bool LacksTypeDiscriminator<T>(JsonTypeInfo<T> jsonTypeInfo)

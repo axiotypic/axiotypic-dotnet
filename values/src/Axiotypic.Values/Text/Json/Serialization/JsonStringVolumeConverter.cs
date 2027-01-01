@@ -10,6 +10,7 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 /// <summary>
 /// A <see cref="JsonConverter{T}"/> that reads and writes <see cref="Volume"/> as a JSON string
 /// in its own units, such as <c>"2 L"</c>. The default value, which has no units, is the empty string.
+/// The amount uses the invariant culture. Group separators are refused, so <c>"2,5 L"</c> is an error.
 /// </summary>
 public class JsonStringVolumeConverter : JsonConverter<Volume>
 {
@@ -30,7 +31,7 @@ public class JsonStringVolumeConverter : JsonConverter<Volume>
                 return default;
             }
 
-            if (Volume.TryParse(value, CultureInfo.InvariantCulture, out var volume))
+            if (Volume.TryParse(value, QuantityText.JsonStyle, CultureInfo.InvariantCulture, out var volume))
             {
                 return volume;
             }

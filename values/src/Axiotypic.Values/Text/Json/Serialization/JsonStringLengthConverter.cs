@@ -10,7 +10,7 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 /// <summary>
 /// A <see cref="JsonConverter{T}"/> that reads and writes <see cref="Length"/> as a JSON string
 /// with a unit. It writes millimeters, such as <c>"1500 mm"</c>, and reads any unit that <see cref="UnitOfLength"/>
-/// can parse.
+/// can parse. The amount uses the invariant culture. Group separators are refused, so <c>"2,5 m"</c> is an error.
 /// </summary>
 public class JsonStringLengthConverter : JsonConverter<Length>
 {
@@ -26,7 +26,7 @@ public class JsonStringLengthConverter : JsonConverter<Length>
         {
             var value = JsonEscapedValue.GetPaddedString<Length>(ref reader);
 
-            if (Length.TryParse(value, CultureInfo.InvariantCulture, out var result))
+            if (Length.TryParse(value, QuantityText.JsonStyle, CultureInfo.InvariantCulture, out var result))
             {
                 return result;
             }
