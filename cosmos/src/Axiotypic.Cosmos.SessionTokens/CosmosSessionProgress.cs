@@ -40,8 +40,8 @@ public readonly record struct CosmosSessionProgress
     [JsonConstructor] // Without it, System.Text.Json creates the default value and ignores both properties.
     public CosmosSessionProgress(string? token, string? ownerId)
     {
-        Token = string.IsNullOrEmpty(token) ? null : token;
-        OwnerId = string.IsNullOrEmpty(ownerId) ? null : ownerId;
+        Token = token;
+        OwnerId = ownerId;
     }
 
     /// <summary>
@@ -51,16 +51,20 @@ public readonly record struct CosmosSessionProgress
     // value with no error. Newtonsoft.Json, which the Cosmos SDK uses by default, writes the same names.
     // Without JsonIgnoreCondition.Never, a writer that ignores read-only properties leaves out both parts, and one that
     // ignores nulls leaves out a part that a strict reader requires.
+    // Without JsonInclude and the init accessor, a reader that prefers JsonObjectCreationHandling.Populate leaves a
+    // property of this type as it was. It sets the parts of the value that is there, and does not call the constructor.
+    [JsonInclude]
     [JsonPropertyName("Token")]
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    public string? Token { get; }
+    public string? Token { get; private init => field = string.IsNullOrEmpty(value) ? null : value; }
 
     /// <summary>
     /// Gets the resource ID of the container that the token came from, or null if it is not known. It is never empty.
     /// </summary>
+    [JsonInclude]
     [JsonPropertyName("OwnerId")]
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
-    public string? OwnerId { get; }
+    public string? OwnerId { get; private init => field = string.IsNullOrEmpty(value) ? null : value; }
 
     /// <summary>
     /// Captures the progress in one response.

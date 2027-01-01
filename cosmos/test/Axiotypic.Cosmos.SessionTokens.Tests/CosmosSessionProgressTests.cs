@@ -159,6 +159,27 @@ public sealed class CosmosSessionProgressTests
         }
     }
 
+    // With Populate, System.Text.Json sets the properties of the value that is already there, and does not call the
+    // constructor.
+    [Theory]
+    [InlineData("0:-1#5", ResourceIds.First, "0:-1#5", ResourceIds.First)]
+    [InlineData("0:-1#5", null, "0:-1#5", null)]
+    [InlineData(null, ResourceIds.First, null, ResourceIds.First)]
+    [InlineData("", "", null, null)]
+    public void JsonFillsInAPropertyOfAnotherObject(
+        string? token, string? owner, string? expectedToken, string? expectedOwner)
+    {
+        var json = JsonSerializer.Serialize(new { Progress = new { Token = token, OwnerId = owner } });
+        var populate = new JsonSerializerOptions { PreferredObjectCreationHandling = JsonObjectCreationHandling.Populate };
+
+        foreach (var options in new[] { JsonSerializerOptions.Default, populate })
+        {
+            var saved = JsonSerializer.Deserialize<Saved>(json, options);
+
+            Assert.Equal(new CosmosSessionProgress(expectedToken, expectedOwner), saved?.Progress);
+        }
+    }
+
     [Fact]
     public void TheTextLeavesOutTheContents()
     {
@@ -181,5 +202,11 @@ public sealed class CosmosSessionProgressTests
     {
         Assert.Equal(expected.Token, token);
         Assert.Equal(expected.OwnerId, options.Properties?.GetValueOrDefault(CosmosSessionTokenHandler.OwnerPropertyName));
+    }
+
+    private sealed class Saved
+    {
+        // Not the default, so that the test fails if a part stays as it was.
+        public CosmosSessionProgress Progress { get; set; } = new("9:-1#9", ResourceIds.Old);
     }
 }

@@ -96,6 +96,10 @@ let progress = JsonSerializer.Deserialize<CosmosSessionProgress> json
 
 Other serializers can use other names. If the names do not match, you get a value with no progress, and no error.
 
+If you use source generation and set `PreferredObjectCreationHandling` to `Populate`, System.Text.Json does not change a
+property that holds the value, and gives no error. Put `[JsonObjectCreationHandling(JsonObjectCreationHandling.Replace)]`
+on that property. Without source generation, you do not need the attribute.
+
 ### Capture or advance
 
 `FromHeaders` gives you only what one response says. `Advance` adds a response to what you already have, and returns a new
