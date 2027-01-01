@@ -64,9 +64,13 @@ public closed partial class ParameterDraws : DrawSet
 
     // The rank diagnostics of each item in Quantities, in the same order. The draws never change and the limits of a check
     // do not affect these values, so every check of this set can share them. The lock stops parallel checks from each
-    // doing the same work.
-    internal IReadOnlyList<RankDiagnostics> QuantityRanks => LazyInitializer.EnsureInitialized(ref _quantityRanks, ref _quantityRanksLock,
-        () => SamplingCheck.EvaluateRanks(Quantities, Chains, Draws));
+    // doing the same work. The caller's workspace is used only if the values are not known yet, and the set does not keep it.
+    internal IReadOnlyList<RankDiagnostics> QuantityRanks(RankWorkspace workspace) =>
+        Volatile.Read(ref _quantityRanks) ?? EvaluateQuantityRanks(workspace);
+
+    private RankDiagnostics[] EvaluateQuantityRanks(RankWorkspace workspace) =>
+        LazyInitializer.EnsureInitialized(ref _quantityRanks, ref _quantityRanksLock,
+            () => [.. Quantities.Select(quantity => SamplingCheck.EvaluateRanks(quantity, workspace))]);
 
     /// <summary>Gets the settings and transitions of the original NUTS run, or null if there is no record of one.</summary>
     /// <remarks>

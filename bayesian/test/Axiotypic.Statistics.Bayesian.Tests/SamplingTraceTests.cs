@@ -154,6 +154,32 @@ public sealed class SamplingTraceTests
     }
 
     [Fact]
+    public void ReadingACheckAgainAllocatesNothing()
+    {
+        var (_, fit) = FourEffects(713);
+        var trace = fit.Trace(fit.Quantities[0]);
+        var check = trace.Check;
+        var same = true;
+        var before = AllocationCounter.Start();
+        for (var i = 0; i < 1000; i++)
+        {
+            same &= ReferenceEquals(check, trace.Check);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.True(same);
+    }
+
+    [Fact]
+    public void TheFirstCheckOfAPredictionSharesItsBuffersWithTheFit()
+    {
+        var (model, source) = FourEffects(713);
+        var fitOnly = AllocationCounter.Allocated(() => Unchecked(model, source), static item => item.Fit.CheckSampling());
+        var both = AllocationCounter.Allocated(() => Unchecked(model, source), static item => item.Fit.Trace(item.Response).Check);
+        Assert.InRange(both - fitOnly, 0, OneQuantity);
+    }
+
+    [Fact]
     public void ChecksKeepTheResultsOfEachFitAndSettingApart()
     {
         var (model, first) = FourEffects(713);

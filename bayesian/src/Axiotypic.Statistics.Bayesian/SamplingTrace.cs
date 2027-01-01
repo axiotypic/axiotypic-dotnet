@@ -73,7 +73,8 @@ public sealed class SamplingTrace
     /// The first read runs the check, and every read returns the same object. The fit keeps the rank diagnostics of its
     /// own quantities, so the checks of its other traces reuse them whatever their limits.
     /// </remarks>
-    public SamplingCheck Check => LazyInitializer.EnsureInitialized(ref _check, RunCheck);
+    // Read the field first, because passing RunCheck allocates a delegate even if the check has already run.
+    public SamplingCheck Check => Volatile.Read(ref _check) ?? LazyInitializer.EnsureInitialized(ref _check, RunCheck);
 
     private SamplingCheck RunCheck() => new(Source, _options, Quantity.Source is Predictions ? Quantity : null);
 

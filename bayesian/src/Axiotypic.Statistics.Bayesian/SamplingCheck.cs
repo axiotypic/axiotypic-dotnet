@@ -255,29 +255,26 @@ public sealed class SamplingCheck : IContentSource
             return;
         }
 
-        foreach (var (quantity, ranks) in fit.Quantities.Zip(fit.QuantityRanks))
+        // The workspace allocates each buffer when it is first used, so it costs little if the fit already has its ranks.
+        var workspace = new RankWorkspace(fit.Chains, fit.Draws);
+        foreach (var (quantity, ranks) in fit.Quantities.Zip(fit.QuantityRanks(workspace)))
         {
             CheckRanks(quantity, ranks, options);
         }
 
         if (prediction is not null)
         {
-            CheckRanks(prediction, EvaluateRanks([prediction], fit.Chains, fit.Draws)[0], options);
+            CheckRanks(prediction, EvaluateRanks(prediction, workspace), options);
         }
     }
 
-    internal static RankDiagnostics[] EvaluateRanks(IReadOnlyList<ElementDraws> quantities, int chains, int draws)
+    // The workspace must have the shape of the quantity.
+    internal static RankDiagnostics EvaluateRanks(ElementDraws quantity, RankWorkspace workspace)
     {
-        var workspace = new RankWorkspace(chains, draws);
-        var values = new TensorSpan<double>(workspace.Values, [chains, draws]);
-        var ranks = new RankDiagnostics[quantities.Count];
-        for (var i = 0; i < ranks.Length; i++)
-        {
-            quantities[i].Variable.CopyDrawsTo(quantities[i].Element, values);
-            ranks[i] = ChainDiagnostics.EvaluateRanks(values, workspace);
-        }
-
-        return ranks;
+        var variable = quantity.Variable;
+        var values = new TensorSpan<double>(workspace.Values, [variable.Chains, variable.DrawsPerChain]);
+        variable.CopyDrawsTo(quantity.Element, values);
+        return ChainDiagnostics.EvaluateRanks(values, workspace);
     }
 
     private void CheckRanks(ElementDraws quantity, RankDiagnostics ranks, SamplingCheckOptions options)

@@ -31,6 +31,7 @@ foreach (var count in new[] { 4, 4, 16, 64 })
     Measure("Rows of responses", (draws, responses) => Sum(draws, responses));
     Measure("Check", (draws, _) => Check(draws, draws.Quantities, null));
     Measure("Check of responses", (draws, responses) => Check(draws, responses, null));
+    Measure("Check of one response", (draws, responses) => Check(draws, [responses[0]], null));
     Measure("Check, all warn", (draws, _) => Check(draws, draws.Quantities, strict));
     Measure("Plot", (draws, _) => Plot(draws));
     Measure("Plot twice", (draws, _) => { Plot(draws); return Plot(draws); });
