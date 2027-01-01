@@ -1,0 +1,46 @@
+{
+  "versions": {
+    "numpy": "2.6.0",
+    "scipy": "1.18.1"
+  },
+  "posteriors": [
+    {
+      "standardDeviation": 0.5,
+      "mean": 0.5315727613897561,
+      "probabilityPositive": 0.798826627513697,
+      "lower": -0.7024288498750972,
+      "upper": 1.7895751035238914
+    },
+    {
+      "standardDeviation": 1.0,
+      "mean": 0.9168971628072563,
+      "probabilityPositive": 0.8796216226149953,
+      "lower": -0.6037842613094223,
+      "upper": 2.488216285307685
+    },
+    {
+      "standardDeviation": 2.0,
+      "mean": 1.1904680411728483,
+      "probabilityPositive": 0.918760759738567,
+      "lower": -0.4682855590646978,
+      "upper": 2.9286473295421347
+    },
+    {
+      "standardDeviation": 4.0,
+      "mean": 1.2978693707604827,
+      "probabilityPositive": 0.9306396003343664,
+      "lower": -0.4086041140229883,
+      "upper": 3.0984254987964643
+    }
+  ],
+  "priorPowers": [
+    {
+      "power": 0.99,
+      "mean": 0.9195372681637939
+    },
+    {
+      "power": 1.01,
+      "mean": 0.9142760913288046
+    }
+  ]
+}

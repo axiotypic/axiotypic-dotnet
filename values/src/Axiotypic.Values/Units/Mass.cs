@@ -107,7 +107,7 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
     /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
     public static bool TryParse([NotNullWhen(true)] string? value, out Mass mass)
     {
-        return TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, null, out mass);
+        return TryParse(value, QuantityText.DisplayStyle, null, out mass);
     }
 
     /// <summary>

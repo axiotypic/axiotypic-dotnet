@@ -1,0 +1,116 @@
+---
+title: Permutation tests of nested models
+description: Test a term by shuffling the outcomes, without relying on a formula for large samples.
+---
+
+Use `RegressionPermutationTest.Compare` when the design makes rows exchangeable under the null hypothesis. In the
+example, six independent participants were randomly allocated to two equal groups and the outcome is binary.
+
+{{< include _examples.qmd >}}
+
+## Test a randomized treatment
+
+The example tests the treatment in two ways. The second treats the participants as three matched pairs.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../../numerics/samples/PermutedOutcomes/PermutedOutcomes.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../../numerics/samples/PermutedOutcomes/PermutedOutcomes.fsx >}}
+```
+
+:::
+
+Both print this output.
+
+```text
+{{< include ../../../numerics/samples/PermutedOutcomes/PermutedOutcomes.txt >}}
+```
+
+The full logistic fit separates. The score statistic still exists because only the reduced fit needs finite estimates.
+The observed score is 6. Of 720 possible row orders, 72 give a score at least that large, so p = 0.100. Repeated
+outcomes keep their multiplicity.
+
+If you have already fitted the full model, pass `fit.Specification`.
+
+## Choose the scheme
+
+Choose the permutation scheme from the study design.
+
+- **Exchangeable responses** (default) shuffle entire outcomes within each block. Supply `blocks: [0, 1, 2, 0, 1, 2]`
+  for three matched pairs or omit the argument for one block. Within each block the reduced predictors, offsets
+  including log exposures, and binomial trial counts must match exactly. The caller must still establish
+  exchangeability. For example, dependence between observations may invalidate an unrestricted shuffle.
+- **Freedman–Lane** (`scheme: PermutationScheme.FreedmanLane`) is available for Gaussian regression with nuisance
+  predictors. It shuffles reduced-model residuals within blocks, restores the fitted null means including offsets, and
+  refits both models. If the means are [large](rounding-in-tests.qmd#resampling-tests-with-large-means), it does not
+  restore them. This requires exchangeable errors within blocks. With nuisance predictors the inference is generally
+  approximate even after enumerating every permutation. See [Winkler et al.
+  (2014)](https://doi.org/10.1016/j.neuroimage.2014.01.060).
+
+## The statistic
+
+Gaussian comparisons use the partial F statistic. Both schemes permute only the response, so the reduced and full
+designs are factored once and each permuted response is solved against them. The residuals match those of a fresh fit. A
+perfect full fit with positive residual variation under the null gives positive infinity. We treat a full residual norm
+within eight machine epsilons of zero relative to the reduced norm as perfect. If the reduced residual norm is zero, the
+comparison is undefined. Rounding can leave a longer residual in a perfect fit. If it could explain all of the residuals
+of a permutation, that [comparison fails](rounding-in-tests.qmd).
+
+Binomial and Poisson comparisons use Rao's score statistic. The null fit and information matrix stay fixed under the
+allowed shuffles. With an intercept the score calculation removes common predictor offsets before scaling. Without an
+intercept, shifting a predictor changes the model, and a large origin relative to its spread can obscure ties.
+
+## The p-value
+
+`IsExact` reports exhaustive enumeration when the product of the block factorials fits the budget. The identity comes
+first and the p-value is the fraction in the upper tail. Otherwise each permutation uses an independent Philox child,
+with 0x5045524D in the high seed word. Use `maxDegreeOfParallelism: 1` to replay serially. The Monte Carlo p-value is
+(extreme + 1) / (permutations + 1), following [Phipson and Smyth (2010)](https://doi.org/10.2202/1544-6115.1585).
+Statistics within 1e-10 × max(1, observed) of the observed one count as ties, and so as extreme. Failed comparisons stay
+in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`. The bounds are the
+p-values if none or all of the failed comparisons were extreme.
+
+## Cancel a test
+
+Pass `cancellationToken` to `Compare` to stop a running test. Before computing the observed statistic, `Compare` checks
+the token at the first row and every 256 rows thereafter while grouping rows by label. It checks before examining each
+group, including a group of one. For response permutations, it starts a new count for validation and checks at the same
+interval across blocks. It checks again at the end of preparation. A copy of the labels or of one block's row indices
+can finish before the next check.
+
+Each worker checks before every 256th swap in a permutation, counting across blocks, and before computing the statistic.
+A solve or score calculation already in progress can finish. The call waits for all workers and throws
+`OperationCanceledException` with your token without returning a partial result.
+
+## Ties between statistics
+
+Two orders of the data can have the same statistic on paper, and slightly different ones after rounding. A `double`
+cannot hold most decimals exactly, and the error grows with the size of the value. For example, 2020.1 has a larger
+error than 0.1. Both tests allow for this. The allowance of the permutation test suits values up to about 100,000 times
+their smallest step, such as 10,000.1. The allowance of the bootstrap suits values ten times as large. Beyond that, a
+test can miss ties and give a p-value that is too small. Subtract a common origin before you convert such values to
+`double`, if the model permits it.
+
+The permutation test has a lower limit if a Gaussian model fits almost perfectly, with an R² above about 0.99. Rounding
+then changes the F statistic more, and the test can miss ties if the predictor has values of about 30,000 times their
+smallest step or more. For example, let x be 10000, 10000.4, 10000.8 and 10001.2, and y be 0.1, 0.8, 1.6 and 2.4. The
+exact p-value is 0.083, but the test gives 0.042. If x is 0, 0.4, 0.8 and 1.2 instead, it gives 0.083.
+
+The permutation test can also treat different statistics as ties, if a predictor and the response both have an outlier
+more than about 10,000 times the smallest step. Most orders then differ only slightly, and the p-value can be too large.
+The effect depends on the response and on the other values:
+
+- **Counts:** for example, let x and the Poisson counts both be 0, 1, 2, 3, 4 and 10,000,000. The exact p-value is
+  1/720. The test counts all 120 orders that keep the outliers together, and gives 1/6. If the other values are further
+  apart, the test counts fewer orders.
+- **Gaussian:** the effect is most common if the outliers are in different rows, but it can also occur if they are in
+  the same row. For example, let x be 0, 1, 2 and 10,000,000, and y be 0, 1, 300,000 and 10,000,000. The exact p-value
+  is 1/24, but the test gives 2/24.

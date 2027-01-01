@@ -549,6 +549,58 @@ public sealed class ResultWriterTests : IDisposable
         Assert.Contains("<hr>", _output.ToString(), StringComparison.Ordinal);
     }
 
+    // Recursion this deep ends the process, and with it the test run.
+    [Fact]
+    public async Task Deeply_nested_alternatives_keep_their_order_and_the_layout_of_their_tables()
+    {
+        const int Depth = 100_000;
+        var table = new TableBlock([new("Place"), new("Country")], [["Rome", "Italy"]]) { Title = "The largest cities" };
+        var content = RichContent.Create(
+            new ParagraphBlock("first"), new RawBlock("text/html", "<hr>", RichContent.Create(table)), new ParagraphBlock("last"));
+        for (var depth = 0; depth < Depth; depth++)
+        {
+            content = RichContent.Create(new RawBlock("application/xml", "<other/>", content));
+        }
+
+        content = RichContent.Create(new ParagraphBlock("before"), content.Blocks[0], new ParagraphBlock("after"));
+        var plain = new ResultWriter<RichContent> { Content = (value, _) => value };
+        var narrow = new ResultWriter<RichContent> { Content = plain.Content, TableWidth = 14 };
+        var own = new ResultWriter<RichContent> { Content = plain.Content, TableWriter = (rows, output) => output.WriteLine($"{rows.Rows.Length} row") };
+
+        Assert.Equal("before\n\nfirst\n\nThe largest cities\n\nPlace  Country\n-----  -------\nRome   Italy\n\nlast\n\nafter\n", await WriteAsync(plain));
+        Assert.Equal("before\n\nfirst\n\n1 row\n\nlast\n\nafter\n", await WriteAsync(own));
+        Assert.Equal("before\n\nfirst\n\nThe largest\ncities\n\nPlace  Country\n-----  -------\nRome   Italy\n\nlast\n\nafter\n", await WriteAsync(narrow));
+
+        async Task<string> WriteAsync(ResultWriter<RichContent> results)
+        {
+            await using var output = new StringWriter { NewLine = "\n" };
+            await results.WriteAsync(content, OutputFormat.Text, output, TestContext.Current.CancellationToken);
+            return output.ToString();
+        }
+    }
+
+    [Fact]
+    public async Task A_cancellation_before_a_nested_block_stops_the_writer_there()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var tables = 0;
+        var nested = RichContent.Create(new RawBlock("text/html", "<hr>", RichContent.Create(new TableBlock([new("n")], [["1"]]), new TableBlock([new("n")], [["2"]]))));
+        var results = new ResultWriter<RichContent>
+        {
+            Content = (value, _) => value,
+            TableWriter = (_, _) =>
+            {
+                tables++;
+                cancellation.Cancel();
+            },
+        };
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => results.WriteAsync(nested, OutputFormat.Text, _output, cancellation.Token));
+
+        Assert.Equal(1, tables);
+        Assert.Empty(_output.ToString());
+    }
+
     private static void DrawTable(TableBlock table, TextWriter output)
     {
         var console = AnsiConsole.Create(new AnsiConsoleSettings

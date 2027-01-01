@@ -193,8 +193,8 @@ execution. A second formula language would create a second set of semantics to t
 | Owner | Public types | Responsibility |
 | --- | --- | --- |
 | Axiotypic.Statistics.Modeling | `AnalysisPlan`, `StudyData`, `SampleRule`, `BinomialGrid`, `RunRequest`, `ParentRun`, `ReanalyzedRun`, `BoundAnalysis`, `Estimand`, `Profile` | Specify inputs, bind a fresh `RegressionSpec`, resolve scientific quantities and validate alignment |
-| Axiotypic.Statistics.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `RunEnvironment`, `PlanDifference`, `PlanChange`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
-| Axiotypic.Statistics.Modeling | `Disclosure`, `AnalysisKind`, `PublicReport`, `PublicParentRun`, `WithheldItem` | Take what the authors release from a private record, and say what a reader can no longer check |
+| Axiotypic.Statistics.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `RunEnvironment`, `PlanDifference`, `PlanChange`, `StudyHistory`, `StudyAttempt`, `AttemptComparison`, `AttemptedEstimate`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
+| Axiotypic.Statistics.Modeling | `Disclosure`, `AnalysisKind`, `PublicReport`, `PublicParentRun`, `PublicAttempt`, `WithheldItem` | Take what the authors release from a private record, and say what a reader can no longer check |
 | Axiotypic.Statistics.Regression | `WaldLogit`, `CountFitOptions`, `MixedFitOptions`, `RefitPolicy`, `FrequentistComparison` | Resolve optimizer controls, compute estimates and tests, record refits and compare independent effects |
 | Axiotypic.Statistics.Bayesian | `BayesianLogit`, `NutsRecipe`, `SamplingRecord`, `BayesianComparison` | Construct registered graphs, run NUTS, retain initialization and diagnostics, compare posterior quantities |
 | Axiotypic.Numerics | Existing `PhiloxStreams` and saved-file infrastructure | Register permanent operation IDs, validate bounded input and support deterministic encoding |
@@ -277,6 +277,30 @@ string RunFingerprint { get; }   // The ComputeFingerprint of the earlier record
 string RowFingerprint { get; }
 AnalysisKind Kind { get; }       // Planned or Exploratory
 string Reason { get; }
+
+// StudyHistory
+static StudyHistory Create(params RunRecord[] records);   // Checks every link
+StudyAttempt Primary { get; }
+IReadOnlyList<StudyAttempt> Attempts { get; }
+AttemptComparison Compare(string estimandId);
+
+// StudyAttempt
+int Number { get; }
+RunRecord Record { get; }
+string RunFingerprint { get; }
+StudyAttempt? Earlier { get; }
+IReadOnlyList<PlanDifference> PlanDifferences { get; }
+
+// AttemptComparison
+Estimand Estimand { get; }
+IReadOnlyList<AttemptedEstimate> Estimates { get; }
+IReadOnlyList<RunIssue> Notes { get; }   // Which methods share random numbers
+
+// AttemptedEstimate
+StudyAttempt Attempt { get; }
+string? MethodId { get; }
+ReportedEffect? Effect { get; }   // Null if Issue says why
+RunIssue? Issue { get; }
 
 // PlanChange
 PlanChangeKind Kind { get; }   // PlannedAmendment or ExploratoryAnalysis
@@ -1036,8 +1060,10 @@ for two plans.
 
 **Sensitivity analysis.** Give each prespecified alternative a stable ID and parent plan. Link its run to the first one
 with `RunRequest.Reanalyze`. Refit with independent Normal(0, 0.5) or Normal(0, 2) coefficient priors, for example,
-while retaining the same profiles. Report every estimate and failed run together. Repeating a seed checks replay.
-Changing a seed checks numerical stability. Altering a prior checks sensitivity. A second cohort checks replication.
+while retaining the same profiles. Report every estimate and failed run together, as `StudyHistory.Compare` lists them.
+The [sample with four priors](../bayesian/samples/PriorScales/README.md) does this and sets local sensitivities beside
+the refits. Repeating a seed checks replay. Changing a seed checks numerical stability. Altering a prior checks
+sensitivity. A second cohort checks replication.
 
 ## 7. Persistence, verification and disclosure
 
@@ -1119,9 +1145,11 @@ rule that uses it.
 
 - **Public report.** `PublicReport` withholds by default, and `Disclosure` names each part to release. The report never
   has a fingerprint, of this study or of the earlier one. Its [file](saved-files.md#the-fields-of-a-public-report) is
-  plain JSON, so that people can read it before they publish it. Rounding does not protect a small study. In the
-  [worked study](#2-the-worked-study), three digits of the estimate and its limits fit the same 40 sets of counts as all
-  the digits do. The report does not cover attached files.
+  plain JSON, so that people can read it before they publish it. Rounding does not protect a small study. In the [worked
+  study](#2-the-worked-study), three digits of the estimate and its limits fit the same 40 sets of counts as all the
+  digits do. The report does not cover attached files. A report of a later analysis needs the whole `StudyHistory`. It
+  lists every attempt and says which were planned and which were exploratory. It has no estimates from the others, and
+  says so.
 
 - **Compatibility.** Version the envelope and method payloads separately. Readers support released versions or return a
   specific unsupported-version error. Retain golden fixtures for each release. Unknown user-defined code requires a

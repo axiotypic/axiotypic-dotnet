@@ -83,7 +83,7 @@ let perYear = line.Coefficients[1] // Its score increases by 0.5 per year.
 
 Centering age subtracts the mean age, 10, from each value. It moves the intercept from age 0 to age 10
 and leaves the fitted scores unchanged. These illustrative scores fall exactly on the three lines.
-For an example with variation around the line, see [prediction intervals](../numerics/src/Axiotypic.Statistics.Regression/README.md#predict-on-new-rows).
+For an example with variation around the line, see [prediction intervals](../site/guides/regression/predict-and-test.qmd#predict-on-new-rows).
 
 ## Compose a formula
 
@@ -101,7 +101,7 @@ let fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow()
 
 `Fit` returns either the fit or the reason why there is none. `GetFitOrThrow` returns the fit, or throws an exception
 that gives the reason. To handle a failure yourself,
-[match the result's `Value`](../numerics/src/Axiotypic.Statistics.Regression/README.md#handle-a-failed-fit).
+[match the result's `Value`](../site/guides/regression/handle-a-failed-fit.qmd).
 
 To build a formula with operators, wrap each series in `Effect`. The category set tells the formula to treat
 `group` as categorical. Addition gives each group its own intercept and a shared slope. Multiplication also
@@ -158,7 +158,7 @@ for formula terms. Both forms include the two main effects and their interaction
 ### Varying terms
 
 The additive model estimates a separate intercept for each group. With `Varying`, groups share information
-through a common distribution of deviations. For example, the [school model](../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-a-mixed-effects-model)
+through a common distribution of deviations. For example, the [school model](../site/guides/regression/fit-a-mixed-model.qmd)
 estimates how much schools vary and pulls each school's estimate toward the overall mean.
 
 To vary intercepts and slopes together, pass `trend + Varying(trend, group)` to `specFor`, where

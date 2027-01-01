@@ -56,9 +56,22 @@ public sealed class PlanExchangeTests
         Assert.Equal($"run-v1:{Convert.ToHexStringLower(SHA256.HashData(recordBytes))}", earlier.RunFingerprint);
         Assert.Equal((AnalysisKind.Exploratory, "A wider prior"), (earlier.Kind, earlier.Reason));
 
+        // The files of both attempts make one history, and only the first has an estimate.
+        var history = StudyHistory.Create(RunRecord.Load(new MemoryStream(again)), RunRecord.Load(new MemoryStream(recordBytes)));
+        Assert.Equal(earlier.RunFingerprint, history.Primary.RunFingerprint);
+        Assert.Equal([1.239, null, null], history.Compare(ReplicationStudy.Effect).Estimates.Select(item => item.Effect?.Estimate));
+
         // Each report says what this language says about the record, and can be made again from its own file.
         CheckReport(folder, "original", parent: null, reason: "No start had a finite density.", estimate: 1.2);
         CheckReport(folder, "replication", parent: "original", reason: null, estimate: null);
+
+        // The report about the second attempt lists both, whichever language made the records.
+        var reportBytes = File.ReadAllBytes(Path.Combine(folder, "reanalysis.report.json"));
+        Assert.Equal(reportBytes, ReportBytes(HistoryReport(history)));
+        var report = PublicReport.Load(new MemoryStream(reportBytes));
+        Assert.Equal(reportBytes, ReportBytes(PublicReport.Create(history, 2, report.Disclosure)));
+        Assert.Equal([(1, null, null), (2, AnalysisKind.Exploratory, "A wider prior")],
+            report.Attempts.Select(attempt => (attempt.Number, attempt.Kind, attempt.Reason)));
     });
 
     private static void CheckReport(string folder, string name, string? parent, string? reason, double? estimate)
@@ -86,7 +99,12 @@ public sealed class PlanExchangeTests
         File.WriteAllBytes(Path.Combine(folder, "reanalysis.run"), RecordBytes(Reanalyze(Record(plan))));
         File.WriteAllBytes(Path.Combine(folder, "original.report.json"), ReportBytes(Report(Record(plan))));
         File.WriteAllBytes(Path.Combine(folder, "replication.report.json"), ReportBytes(Report(Replicate(Record(plan)))));
+        File.WriteAllBytes(Path.Combine(folder, "reanalysis.report.json"),
+            ReportBytes(HistoryReport(StudyHistory.Create(Record(plan), Reanalyze(Record(plan))))));
     }
+
+    private static PublicReport HistoryReport(StudyHistory history) => PublicReport.Create(history, 2,
+        Disclosure.Create(AnalysisKind.Exploratory, "https://example.org/analysis, commit 4f2a", "Ask the data committee.").ReleaseAttemptReason(history.Attempts[1]));
 
     // The F# half makes the same choices. The report of the replication does not say why its second method was blocked.
     private static PublicReport Report(RunRecord record)

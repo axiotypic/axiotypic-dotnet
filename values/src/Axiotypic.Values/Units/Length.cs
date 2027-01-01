@@ -123,7 +123,16 @@ public readonly record struct Length
     /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
     public static bool TryParse([NotNullWhen(true)] string? value, IFormatProvider? formatProvider, out Length length)
     {
-        if (QuantityText.TryParse(value, formatProvider, out var amount, out var unit)
+        return TryParse(value, QuantityText.DisplayStyle, formatProvider, out length);
+    }
+
+    internal static bool TryParse(
+        [NotNullWhen(true)] string? value,
+        NumberStyles style,
+        IFormatProvider? formatProvider,
+        out Length length)
+    {
+        if (QuantityText.TryParse(value, style, formatProvider, out var amount, out var unit)
             && UnitOfLength.TryParse(unit, out var unitOfLength))
         {
             var millimeters = amount * unitOfLength.BaseUnits;

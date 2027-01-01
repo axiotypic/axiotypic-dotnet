@@ -141,6 +141,54 @@ number of yes answers. With exponential ability its typical error in the differe
 100 sets. Free weights also gave 0.057, and the normal curve gave 0.075. Two numbers gave 0.058 over 100 other sets,
 where the normal curve gave 0.077.
 
+### Checks of an item
+
+The trial compared two tests of the answers to one item, after a 2PL fit.
+
+- **A score test.** It asks whether the item would describe the answers better if its log odds also depended on the
+  square of ability.
+- **S-X².** [Orlando and Thissen (2000)][orlando] compare the share of yes answers with the share that the model expects,
+  among people with the same total score. Total scores only compare people who answered the same items.
+
+Each number is the share of items with a p-value below 5%. In the first four rows the model is right, so it should be
+near 5%.
+
+| Answers | Score test | S-X² |
+| --- | --- | --- |
+| 500 people, all 20 items | 4.6% | 4.9% |
+| Two forms of 20 items with 10 in common, 500 people each | 5.0% | 4.6% |
+| 1,000 people, where 10 first items decide who gets an easy or a hard form | 4.7% | 29.1% |
+| 1,000 people, each with a random 15 of 30 items | 4.8% | Cannot run |
+| 500 people, where one person in five guesses one of 20 items | 42% | 15% |
+| 2,000 people, with the same fault | 93% | 55% |
+
+The third row comes from which answers are missing. People with a high score got the hard form, so the total score says
+which form a person had. S-X² then finds fault with good items, one of them in 83% of the sets.
+
+The logarithm of the hyperbolic cosine of ability, in place of the square, found guessing about as often. A test of both
+at once found it less often.
+
+The size of a fault needs care too. A common one is the typical distance between the model and the share of yes answers
+among people weighed by the model. It gets too small in a short test, because the model helps to say what ability each
+person has. The better measure compares the model with the curve that describes the item best. This table gives the
+average for 3,000 people, where one person in five guesses one item.
+
+| Items | True distance | People weighed by the model | The curve that describes the item best |
+| --- | --- | --- | --- |
+| 5 | 0.044 | 0.006 | 0.040 |
+| 10 | 0.045 | 0.017 | 0.046 |
+| 20 | 0.044 | 0.028 | 0.042 |
+| 60 | 0.044 | 0.039 | 0.042 |
+
+The score test needs one more step in a short test. The fit finds the values of all the items from the same answers, and
+so takes up part of the evidence against each of them. With 20 items that part is too small to matter. With 3 items, a 2PL
+fit and no allowance for this, one item had a p-value below 5% in only 0.7% of 1,000 sets from a right model. The library
+goes through every pattern of answers that a person with at most 8 answers could give, and works out how much evidence is
+left. The share for that item was then 4.4%.
+
+A wrong shape of ability also looks like a fault of the items. With exponential ability, 1,500 people and 20 good items,
+the score test flagged 85% of the items after a normal fit and 15% after a fit with two numbers for the shape.
+
 ### Scores and adaptive tests
 
 A 15-item 2PL test was simulated 20,000 times at an ability of 2. The mean ability is 0, with a standard deviation of 1.
@@ -210,9 +258,11 @@ do worse. Each person had one ability. The times are single runs on four cores.
   one does not, the fit fails and names it, and there is no bank. A mean of 0 and a standard deviation of 1 over
   everyone do not say where one group sits beside the other. The check for flatness also covers a link that is too weak.
 - **The shape of ability is a choice.** A normal curve is the default. `AbilityShape.Estimated` bends it with two
-  numbers. If the answers cannot settle them, the fit fails and says to use the normal curve or more items. At first, a
-  fit accepts groups or an estimated shape, but not both. The guide should tell callers to run both shapes and to look
-  closer if the items move.
+  numbers, which multiply tanh(*z*) and log cosh(*z*) in the logarithm of the curve. The trial above used a smooth
+  function with four fixed points. That function has kinks in its third derivative, which a sum over equal steps does
+  not handle as well. If the answers cannot settle the two numbers, the fit fails and says to use the normal curve or
+  more items. At first, a fit accepts groups or an estimated shape, but not both. The guide should tell callers to run
+  both shapes and to look closer if the items move.
 - **The nodes must suit the length of the test.** With the 680 items of the trial, the standard error of an average
   person is about 0.045. Nodes 0.2 apart are then more than four standard errors apart, and the fit went wrong without a
   warning. The fit should compare the spacing with the smallest standard error, add nodes if they are too far apart and
@@ -430,7 +480,13 @@ is itself zero. Ordinary sets gave values down to 1.8 × 10⁻⁶. The share of 
 10⁻⁸ for the items answered alone, and at least 2.4 × 10⁻⁵ for every other set. The limit is 10⁻⁶.
 
 The same limit works for groups. In 40 sets of two groups that shared one item, the share was at least 0.0028. If they
-shared no item it was at most about 10⁻⁷. Fits with an estimated shape need their own trial.
+shared no item it was at most about 10⁻⁷.
+
+It does not work for an estimated shape. The four-item table gave a share of 2.8 × 10⁻⁵, which passes. In other sets, the
+fit bent the curve and gave the steepest item a discrimination of 88 instead of 2.3. So the fit also asks how many people
+of known ability would say as much about the shape as the answers do. The four-item table gives 0.06 people, and the set
+with the discrimination of 88 gives 2. The limit is 5 people. We chose it from one trial and checked it with 308 fits to
+new sets. Their largest error in a discrimination was 2.2, and 13 for the normal curve.
 
 Take standard errors from the second derivatives of the likelihood, without the unresolved items. In 1,000 sets of 500
 people and 10 items, their 95% intervals held the true values of a 2PL in 95.2% of cases for discrimination and 95.6%
@@ -528,8 +584,8 @@ score is the mean of the posterior for the answers 1100 under a normal prior, wi
 
 A test must match each value within an absolute difference of 10⁻⁷. The references agree far more closely than that.
 
-The R package mirt, which Kachergis and others used, can check the graded model, the estimated shape and the item
-checks. The trial did not run it. Real answers must come with a license that allows their use here.
+The R package mirt, which Kachergis and others used, checks the fits with normal ability and the sizes that the item
+check reports. It can also check the graded model. Real answers must come with a license that allows their use here.
 
 ## Later or elsewhere
 
@@ -552,6 +608,7 @@ checks. The trial did not run it. Real answers must come with a license that all
 | Rasch or 2PL | Both, with no default | The sources disagree. The alternative is a default of 2PL, which both vocabulary papers used |
 | Shape of ability | Normal by default, with a choice to bend it by two numbers | Two numbers removed most of the error with exponential ability, and the fit has one answer or fails. The alternative is a free weight for each node with a fixed rule for stopping. It had smaller errors with exponential ability, but the result depends on the rule |
 | Prior for scores | The bank holds it, and it is the same for everyone | People with the same answers get the same score, and an adaptive test agrees with `Score`. One alternative is a normal curve for every bank, whose intervals fit less well when ability is not normal. The other is the curve of each person's group, which has smaller errors but gives two people with the same answers different scores |
+| Check of an item | A score test for the square of ability, with the distance to the best curve as its size | It works when people answered different items, and it found guessing more often in the trial. The alternative is S-X², which many programs offer. It gives false alarms when earlier answers decide which items come next |
 | Default score | The mean of the posterior | It always exists, but its intervals hold too rarely for extreme people. The alternative is weighted likelihood, which has almost no average error at the extremes and a larger typical error in the middle |
 | Ordered outcomes | One definition of thresholds, shared with the categorical plan | Whichever comes first sets the names. The alternative is two definitions, which users would have to convert |
 
@@ -559,4 +616,5 @@ checks. The trial did not run it. Real answers must come with a license that all
 [fox]: https://doi.org/10.1007/978-1-4419-0742-4
 [kachergis]: https://doi.org/10.1044/2022_JSLHR-21-00372
 [makransky]: https://doi.org/10.1044/2015_JSLHR-L-15-0202
+[orlando]: https://doi.org/10.1177/01466216000241003
 [wang]: https://doi.org/10.1111/jedm.12241

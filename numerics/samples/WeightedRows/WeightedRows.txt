@@ -1,0 +1,10 @@
+Weights    Slope  Variance  Variance of the slope  df
+---------  -----  --------  ---------------------  --
+Precision    1.5      2.25                  1.125   1
+Frequency    1.5     1.125                 0.5625   2
+
+Some numbers are rounded to 6 significant digits or to a whole number.
+
+Odds ratio: 3.000
+Fitted
+There is no finite estimate

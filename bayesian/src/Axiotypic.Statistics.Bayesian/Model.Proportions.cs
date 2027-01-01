@@ -55,7 +55,7 @@ public sealed partial class Model
         }
 
         var groupDimension = Dimension.ForGroups(groups);
-        var values = DeclareProportions(name, prior, Dimension.ForCells(groupDimension, dimension), groupDimension);
+        var values = DeclareProportions(name, prior, Dimension.ForShares(groupDimension, dimension), groupDimension);
         return new GroupedProportions(values, groups, dimension);
     }
 

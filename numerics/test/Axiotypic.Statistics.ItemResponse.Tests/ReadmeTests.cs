@@ -96,6 +96,49 @@ public sealed class ReadmeTests
     }
 
     [Fact]
+    public void TheChecksMatch()
+    {
+        var rows = s_bank.Simulate(people: 2_000, seed: 42, cancellationToken: Token).ToDataFrame();
+        var asked = rows.Column<string>("item");
+        var said = rows.Column<int>("answer")
+            .Select((answer, row) => asked[row] == "think" && row / s_words.Length % 5 == 0 ? 1 : answer);
+        var guesses = ItemResponses.Create(rows.Column<string>("person"), asked, Series.Create([.. said]));
+
+        var guessFit = ItemResponseModel.Fit(guesses, ItemModel.TwoParameter, cancellationToken: Token).GetFitOrThrow();
+        var checks = guessFit.CheckItems(guesses, cancellationToken: Token);
+
+        Assert.Equal(["think", "milk", "jump"], checks.OrderBy(check => check.PValue).Take(3).Select(check => check.Name));
+        Assert.Equal("think: a gap of 0.066, with a p-value of 2.5E-05", checks["think"].ToString());
+        Assert.Equal("milk: a gap of 0.026, with a p-value of 0.13", checks["milk"].ToString());
+        Assert.Contains("about 0.4 fall below 0.05 by chance.", checks.ToString(), StringComparison.Ordinal);
+        Assert.Equal("below -1.5: 134 people, 0.22 said yes, and the model expects 0.10", checks["think"].Levels[0].ToString());
+    }
+
+    [Fact]
+    public void TheSavedBankMatches()
+    {
+        var sample = s_bank.Simulate(people: 1_000, seed: 42, cancellationToken: Token);
+        var fit = ItemResponseModel.Fit(sample, ItemModel.TwoParameter, cancellationToken: Token).GetFitOrThrow();
+        var path = Path.GetTempFileName();
+        try
+        {
+            using (var file = File.Create(path))
+            {
+                fit.Bank.Save(file);
+            }
+
+            using var saved = File.OpenRead(path);
+            var loaded = ItemBank.Load(saved);
+
+            Assert.Equal("0.50 with an error of 0.66", loaded.Score(s_answers, cancellationToken: Token)["Zoe"].ToString());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void TheFitWithGroupsMatches()
     {
         List<string> children = [], asked = [];
@@ -122,5 +165,15 @@ public sealed class ReadmeTests
 
         Assert.Equal((-0.20, -0.61), (Math.Round(one.Items[2].Difficulty, 2), Math.Round(two.Items[2].Difficulty, 2)));
         Assert.Equal("younger: 1000 people, with a mean of -0.76 and a standard deviation of 0.65", two.Groups[0].ToString());
+    }
+
+    [Fact]
+    public void TheSampleDoesNotSettleTheShape()
+    {
+        var sample = s_bank.Simulate(people: 1_000, seed: 42, cancellationToken: Token);
+
+        var bent = ItemResponseModel.Fit(sample, ItemModel.TwoParameter, AbilityShape.Estimated, cancellationToken: Token);
+
+        Assert.True(bent is ItemFitResult.Failure { Error: ItemFitError.UnresolvedShape });
     }
 }
