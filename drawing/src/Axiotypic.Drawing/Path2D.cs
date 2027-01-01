@@ -14,8 +14,9 @@ namespace Axiotypic.Drawing;
 /// joined its ends. A stroke does not draw that line. Threads can share a path.
 /// </para>
 /// <para>
-/// To read a path, use <see cref="EnumerateSegments"/>, which gives each command with its points. <see cref="Commands"/>
-/// and <see cref="Points"/> have different lengths, so an index into one does not match the other.
+/// To read a path, use <see cref="EnumerateSegments"/>, which gives each command with its points. Do not use one index
+/// for both <see cref="Commands"/> and <see cref="Points"/>. The two can differ in length, and even when they do not, a
+/// command and a point at the same index need not belong together.
 /// </para>
 /// </remarks>
 public sealed class Path2D
