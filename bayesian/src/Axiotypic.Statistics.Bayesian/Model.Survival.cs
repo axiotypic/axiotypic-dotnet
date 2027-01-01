@@ -5,7 +5,6 @@ namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class Model
 {
-    /// <inheritdoc cref="CompiledModel.CheckSurvival"/>
     /// <example>
     /// Compare the chance of going past week 6 with the same chance in each simulated dataset.
     /// <code language="csharp">
@@ -32,6 +31,7 @@ public sealed partial class Model
     /// let simulated = check.GetSimulated(0, 0).SurvivalProbability 6.
     /// </code>
     /// </example>
+    /// <inheritdoc cref="CompiledModel.CheckSurvival"/>
     public SurvivalCheck CheckSurvival(ParameterDraws source, string name, ulong seed,
         CancellationToken cancellationToken = default) =>
         Compile().CheckSurvival(source, name, seed, cancellationToken);
