@@ -60,8 +60,9 @@ jobs:
         with:
           global-json-file: global.json
 
-      # Share one solution filter across all five builds. The sample tests get a filter of their own, which is empty if
-      # the change affects none of them. The command itself writes the families to run from a clean checkout.
+      # Share one solution filter across all five builds. The sample tests get two parts, each with a filter of its own.
+      # A part that the change does not affect is left out, and with no parts the output is empty. The command itself
+      # writes the families to run from a clean checkout.
       - name: Select test projects and sample families
         id: select
         if: steps.compare.outputs.prose-only != 'true'
@@ -70,8 +71,12 @@ jobs:
             select-tests artifacts/tests.slnf --since HEAD^1
           tests=$(jq -ce '.solution.projects |= map(select(endswith(".Samples.Tests.csproj") | not))' \
             artifacts/tests.slnf)
-          samples=$(jq -c '.solution.projects |= map(select(endswith(".Samples.Tests.csproj")))
-            | select(.solution.projects != [])' artifacts/tests.slnf)
+          samples=$(jq -c '. as $filter
+            | [.solution.projects[] | select(endswith(".Samples.Tests.csproj"))]
+            | group_by(startswith("bayesian/"))
+            | map({part: (if .[0] | startswith("bayesian/") then "bayesian" else "other" end),
+                   tests: (. as $part | $filter | .solution.projects = $part | @json)})
+            | select(. != [])' artifacts/tests.slnf)
           echo "tests=$tests" >> "$GITHUB_OUTPUT"
           echo "sample-tests=$samples" >> "$GITHUB_OUTPUT"
 
@@ -92,14 +97,19 @@ jobs:
         Axiotypic.Statistics.ItemResponse.ItemCheckSimulationTests
         Axiotypic.Statistics.ItemResponse.ItemFitSimulationTests
 
-  # These publish and run every sample program, which takes too long to repeat in all five builds. A manual run skips
-  # this job, because its builds run every test. full.yml runs the sample tests on every runner and without SIMD.
+  # These publish and run every sample program, which takes too long to repeat in all five builds. The Bayesian samples
+  # take about as long as all the others, so they have a job of their own. A manual run skips these jobs, because its
+  # builds run every test. full.yml runs the sample tests on every runner and without SIMD.
   sample-tests:
-    name: sample tests
+    name: sample tests (${{ matrix.part }})
     needs: changes
     if: github.event.pull_request.draft != true && needs.changes.outputs.sample-tests != ''
     runs-on: ubuntu-26.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.sample-tests) }}
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
@@ -115,12 +125,12 @@ jobs:
       # Keep the path relative to the solution the same as in the job that wrote the filter.
       - name: Write the test filter
         env:
-          TESTS: ${{ needs.changes.outputs.sample-tests }}
+          TESTS: ${{ matrix.tests }}
         run: |
           mkdir -p artifacts
           printf '%s\n' "$TESTS" > artifacts/samples.slnf
 
-      # Only this job analyzes the C# programs. The Ubuntu Arm64 build analyzes the libraries and the tests.
+      # Only these jobs analyze the C# programs. The Ubuntu Arm64 build analyzes the libraries and the tests.
       - name: Build the tests and publish the programs
         run: dotnet build artifacts/samples.slnf --configuration Release -p:RunAnalyzers=false -p:AnalyzeSamples=true
 
