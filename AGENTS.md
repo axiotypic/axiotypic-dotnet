@@ -15,8 +15,9 @@ identifier, and never commit a secret.
   [AOT and JIT comparison](notes/performance/aot-jit-comparison/README.md).
 - **Allocation tests:** to assert that code allocates nothing, start the measurement with `AllocationCounter.Start()`
   from `eng/test`. A background garbage collection can change a count that starts any other way. If the code rents from
-  `ArrayPool<T>.Shared`, or another test in the project unloads an assembly, use `AllocationCounter.Allocated` instead.
-  It takes the median of several counts, because a parallel test can change any one of them.
+  `ArrayPool<T>.Shared`, use `AllocationCounter.Allocated` instead. It takes the median of several counts, because a
+  parallel test can change any one of them. Use it too if another test in the project unloads an assembly and the code
+  uses a runtime cache that the unload clears. The comments in `AllocationCounter` name these caches.
 - **Spelling and lint:** use US English in documentation, comments and names. Run `pnpm install`, then `pnpm lint`,
   for F# formatting, Markdown, Python, R, YAML and PowerShell. Add a correct word to `cspell.config.yaml` rather than
   reword to avoid it.

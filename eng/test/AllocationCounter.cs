@@ -9,7 +9,8 @@ internal static class AllocationCounter
     /// <summary>
     /// Returns <see cref="GC.GetAllocatedBytesForCurrentThread"/> at a point from which a garbage collection cannot
     /// change it. Subtract the result from a later call to that method on the same thread. If another test in the
-    /// project unloads an assembly, use <see cref="Allocated(Func{object})"/> instead.
+    /// project unloads an assembly, and the code uses a cache that the remarks name, use
+    /// <see cref="Allocated(Func{object})"/> instead.
     /// </summary>
     /// <remarks>
     /// The runtime gives each thread a block of about 8 KB to allocate from. It counts the whole block, and the method
@@ -34,8 +35,9 @@ internal static class AllocationCounter
 
     /// <summary>
     /// Returns the bytes that <paramref name="call"/> allocates on this thread, as the median of nine counts. Use it
-    /// for code that rents arrays from the shared pool, or if another test in the project unloads an assembly. One
-    /// count can then be wrong.
+    /// for code that rents arrays from the shared pool. Use it too for code that uses a runtime cache which another
+    /// test in the project can clear by unloading an assembly. One count can then be wrong. The median hides an
+    /// allocation that only the first call makes, so keep <see cref="Start"/> for other code.
     /// </summary>
     /// <remarks>
     /// A parallel test can take an array that the code left in the pool, and the pool can drop one after a full
