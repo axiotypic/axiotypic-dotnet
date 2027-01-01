@@ -33,10 +33,26 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     }
 
     /// <summary>
+    /// Creates a <see cref="Volume"/> with the given amount and <paramref name="unit"/>, which can be a custom one.
+    /// </summary>
+    /// <remarks>
+    /// Parsing recognizes only the built-in units, so it cannot read the text of a volume in a custom unit. JSON stores
+    /// such a volume in microliters, which gives an equal volume when it is read.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="unit"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in microliters.</exception>
+    public static Volume From(double amount, UnitOfVolume unit)
+    {
+        ArgumentNullException.ThrowIfNull(unit);
+
+        return new Volume(amount, unit);
+    }
+
+    /// <summary>
     /// Creates a <see cref="Volume"/> with the given amount expressed in cubic meters.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in microliters.</exception>
-    public static Volume CubicMeter(double amount)
+    public static Volume FromCubicMeters(double amount)
     {
         return new Volume(amount, UnitOfVolume.CubicMeter);
     }
@@ -45,16 +61,25 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     /// Creates a <see cref="Volume"/> with the given amount expressed in cubic centimeters.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in microliters.</exception>
-    public static Volume CubicCentimeter(double amount)
+    public static Volume FromCubicCentimeters(double amount)
     {
         return new Volume(amount, UnitOfVolume.CubicCentimeter);
+    }
+
+    /// <summary>
+    /// Creates a <see cref="Volume"/> with the given amount expressed in cubic millimeters.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in microliters.</exception>
+    public static Volume FromCubicMillimeters(double amount)
+    {
+        return new Volume(amount, UnitOfVolume.CubicMillimeter);
     }
 
     /// <summary>
     /// Creates a <see cref="Volume"/> with the given amount expressed in liters.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in microliters.</exception>
-    public static Volume Liter(double amount)
+    public static Volume FromLiters(double amount)
     {
         return new Volume(amount, UnitOfVolume.Liter);
     }
@@ -63,9 +88,58 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     /// Creates a <see cref="Volume"/> with the given amount expressed in milliliters.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in microliters.</exception>
-    public static Volume Milliliter(double amount)
+    public static Volume FromMilliliters(double amount)
     {
         return new Volume(amount, UnitOfVolume.Milliliter);
+    }
+
+    /// <summary>
+    /// Creates a <see cref="Volume"/> with the given amount expressed in microliters.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in microliters.</exception>
+    public static Volume FromMicroliters(double amount)
+    {
+        return new Volume(amount, UnitOfVolume.Microliter);
+    }
+
+    /// <summary>
+    /// Creates a <see cref="Volume"/> with the given amount expressed in cubic meters, as
+    /// <see cref="FromCubicMeters"/> does.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in microliters.</exception>
+    public static Volume CubicMeter(double amount)
+    {
+        return FromCubicMeters(amount);
+    }
+
+    /// <summary>
+    /// Creates a <see cref="Volume"/> with the given amount expressed in cubic centimeters, as
+    /// <see cref="FromCubicCentimeters"/> does.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in microliters.</exception>
+    public static Volume CubicCentimeter(double amount)
+    {
+        return FromCubicCentimeters(amount);
+    }
+
+    /// <summary>
+    /// Creates a <see cref="Volume"/> with the given amount expressed in liters, as
+    /// <see cref="FromLiters"/> does.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in microliters.</exception>
+    public static Volume Liter(double amount)
+    {
+        return FromLiters(amount);
+    }
+
+    /// <summary>
+    /// Creates a <see cref="Volume"/> with the given amount expressed in milliliters, as
+    /// <see cref="FromMilliliters"/> does.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The amount is not finite in microliters.</exception>
+    public static Volume Milliliter(double amount)
+    {
+        return FromMilliliters(amount);
     }
 
     /// <summary>
@@ -134,7 +208,28 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     public UnitOfVolume? Units { get; }
 
     /// <summary>
-    /// Returns the volume expressed in the given <paramref name="unitOfVolume"/>.
+    /// Returns the amount of this volume in the given <paramref name="unit"/>. The result is a number, not a
+    /// <see cref="Volume"/>. It is infinite if it exceeds the range of a <see cref="double"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="unit"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">This <see cref="Volume"/> is the default value and has no units.</exception>
+    public double GetValueIn(UnitOfVolume unit)
+    {
+        ArgumentNullException.ThrowIfNull(unit);
+
+        var units = GetRequiredUnits();
+
+        // Milliliters and cubic centimeters have the same scale. Going through microliters can round the amount.
+        if (unit.BaseUnits == units.BaseUnits)
+        {
+            return Amount;
+        }
+
+        return GetBaseAmount(units) / unit.BaseUnits;
+    }
+
+    /// <summary>
+    /// Returns the volume expressed in the given <paramref name="unitOfVolume"/>, as <see cref="GetValueIn"/> does.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="unitOfVolume"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">This <see cref="Volume"/> is the default value and has no units.</exception>
@@ -142,15 +237,7 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     {
         ArgumentNullException.ThrowIfNull(unitOfVolume);
 
-        var units = GetRequiredUnits();
-
-        // Milliliters and cubic centimeters have the same scale. Going through microliters can round the amount.
-        if (unitOfVolume.BaseUnits == units.BaseUnits)
-        {
-            return Amount;
-        }
-
-        return GetBaseAmount(units) / unitOfVolume.BaseUnits;
+        return GetValueIn(unitOfVolume);
     }
 
     /// <inheritdoc/>
@@ -216,7 +303,7 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     public string ToString(string? format, IFormatProvider? formatProvider, UnitOfVolume unitOfVolume)
     {
         ArgumentNullException.ThrowIfNull(unitOfVolume);
-        return ConvertValueTo(unitOfVolume).ToString(format, formatProvider) + " " + unitOfVolume.Abbreviation;
+        return GetValueIn(unitOfVolume).ToString(format, formatProvider) + " " + unitOfVolume.Abbreviation;
     }
 
     // The caller has checked that this volume has units.
