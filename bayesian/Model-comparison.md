@@ -73,9 +73,10 @@ likelihoods within each draw before scoring. Group keys follow first appearance.
   the ELPD. It still counts as a unit in the standard errors. To keep it out of them, leave the row out of the data.
 
 Compare the same criterion, response name, observations, trial counts and grouping. The distributions can differ. For
-example, you can compare a binomial and a beta-binomial model of the same counts. Both models must give probabilities,
-or both must give densities. `Kind` on the log likelihood says which. A comparison of a probability with a density is
-refused, because a density depends on the unit of measurement. `Distribution` names the distribution for display.
+example, you can compare a binomial and a beta-binomial model of the same counts. For each row, both models must give
+probabilities or both must give densities, because a density depends on the unit of measurement. When `Kind` is
+`Censored`, each exact row gives a density and each censored row gives a probability. The limits must match.
+`Distribution` names the distribution for display.
 
 For [ordered answers](Likelihoods.md#fit-ordered-answers), every model that supplies answer labels must list them in
 the same order. For supplied likelihoods with only numeric positions, check the order against the data yourself.
@@ -182,7 +183,7 @@ log-normal   -52.17        0.00       0.00    0.93         0
 exponential  -52.90       -0.73       1.27    0.07         0
 normal       -64.30      -12.13       4.48    0.00         1
 
-Warning: The score of 'normal' is unreliable. 1 of 20 units has a Pareto k above the limit. The largest is 1.01.
+Warning: The score of 'normal' is unreliable. 1 of 20 units has a Pareto k at or above the limit. The largest is 1.01.
 
 Note: Not clearly worse than 'log-normal': 'exponential'. Each difference is at most 4 or at most twice its standard error, so it can be due to chance.
 

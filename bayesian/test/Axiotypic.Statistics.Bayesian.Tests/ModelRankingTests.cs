@@ -215,9 +215,9 @@ public sealed class ModelRankingTests
             close   -3.50       -0.25       0.66    0.00         2
             far\n  -26.00      -22.75       1.25    0.00         1
 
-            Warning: The score of 'close' is unreliable. 2 of 3 units have a Pareto k above the limit. The largest is 0.93.
+            Warning: The score of 'close' is unreliable. 2 of 3 units have a Pareto k at or above the limit. The largest is 0.93.
 
-            Warning: The score of 'far\n' is unreliable. 1 of 3 units has a Pareto k above the limit. For at least one, it could not be estimated.
+            Warning: The score of 'far\n' is unreliable. 1 of 3 units has a Pareto k at or above the limit. For at least one, it could not be estimated.
 
             Note: Not clearly worse than 'best': 'close'. Each difference is at most 4 or at most twice its standard error, so it can be due to chance.
 

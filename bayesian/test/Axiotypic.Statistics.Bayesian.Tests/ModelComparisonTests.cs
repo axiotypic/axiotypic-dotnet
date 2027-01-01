@@ -330,6 +330,28 @@ public sealed class ModelComparisonTests
         Assert.All(score.Pointwise, p => Assert.Equal(p.ParetoK >= threshold, p.HasWarning));
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(25)]
+    public void ScoresKeepLogProbabilitiesWhenEveryProbabilityRoundsToOne(int draws)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(s_settings with { Chains = 1, Draws = draws }, cancellationToken: token);
+        var values = Enumerable.Range(0, draws).Select(i => -2e-20 * i).ToArray();
+        var likelihood = PointwiseLogLikelihood.FromValues(fit, "y", LikelihoodKind.Probability,
+            new ReadOnlyTensorSpan<double>(values, [1, draws, 1]), [1]);
+
+        // Both scores agree with the mean log probability to first order. Even the largest squared
+        // term is below 3e-37, far smaller than the rounding allowance.
+        var expected = -(draws - 1) * 1e-20;
+        var loo = likelihood.Loo(token);
+        Assert.Equal(expected, likelihood.Waic(token).Elpd, 1e-33);
+        Assert.Equal(expected, loo.Elpd, 1e-33);
+        Assert.Equal(draws == 25, double.IsFinite(loo.Pointwise[0].ParetoK!.Value));
+    }
+
     [Fact]
     public void WaicAndPairedErrorsMatchDirectCalculations()
     {

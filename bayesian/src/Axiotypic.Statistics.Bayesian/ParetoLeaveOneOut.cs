@@ -13,15 +13,39 @@ internal static class ParetoLeaveOneOut
     // Scratch for the profile likelihood, small enough for the stack.
     private const int Chunk = 256;
 
+    // Below this magnitude, rounding exp(x) near one can lose half the digits of x or more.
+    internal static double CenteringLimit => Math.Sqrt(DoubleConstants.MachineEpsilon);
+
     internal static (double Elpd, double ParetoK) Estimate(Span<double> logLikelihood, double efficiency)
     {
         logLikelihood.Sort();
         var n = logLikelihood.Length;
         var minimum = logLikelihood[0];
         var (shape, tail) = FitTail(logLikelihood, efficiency);
+        if (double.IsNegativeInfinity(shape))
+        {
+            return (minimum, shape);
+        }
+
+        if (minimum >= -CenteringLimit && logLikelihood[^1] <= CenteringLimit)
+        {
+            // Average the changes from one with the same weights as the ordinary estimate.
+            // Subtracting the logs of two nearly equal sums can erase the entire score.
+            var change = new CompensatedSum();
+            var mass = new CompensatedSum();
+            for (var i = 0; i < n; i++)
+            {
+                var weight = i < tail.Length ? tail[i] : Math.Exp(minimum - logLikelihood[i]);
+                change.Add(weight * BinomialKernels.ExpMinusOne(logLikelihood[i]));
+                mass.Add(weight);
+            }
+
+            return (VectorFunctions.LogOnePlus(change.Value / mass.Value), shape);
+        }
+
         if (tail.Length == 0)
         {
-            return double.IsNegativeInfinity(shape) ? (minimum, shape) : Unsmoothed(logLikelihood);
+            return Unsmoothed(logLikelihood);
         }
 
         var count = tail.Length;

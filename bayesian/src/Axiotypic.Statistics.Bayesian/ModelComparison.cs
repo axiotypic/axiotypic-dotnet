@@ -236,8 +236,8 @@ public sealed class ModelComparison : IContentSource
     /// <para>
     /// A score from <see cref="BayesianLogitResult.LogLikelihood"/> also has the study that its plan was bound to. Compare it only
     /// with another such score. Both must have the same study and version, and the same columns of row keys, successes and trials.
-    /// Both sets of draws must have passed the check in their plan. A value from <see cref="PredictiveScore.WithExactRefits"/>
-    /// has no study, so a score with one is refused.
+    /// Both sets of draws must have passed the check in their plan. A study score with values supplied by
+    /// <see cref="PredictiveScore.WithExactRefits"/> is refused because their rows cannot be verified.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The scores differ in something that must be the same, or one of them is not reliable

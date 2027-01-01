@@ -47,8 +47,9 @@ public sealed partial class PointwiseLogLikelihood
         for (var i = 0; i < Units.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var largest = PrepareColumn(i, column, likelihood);
-            var lppd = Bound(largest + Math.Log(PinnedPrimitives.Sum(likelihood) / size));
+            var (largest, centered) = PrepareColumn(i, column, likelihood);
+            var lppd = Bound(centered ? VectorFunctions.LogOnePlus(PredictiveScore.Total(likelihood) / size)
+                : largest + Math.Log(PinnedPrimitives.Sum(likelihood) / size));
             if (logMeans is null)
             {
                 var penalty = Stats.Variance<double>(column);
@@ -77,18 +78,34 @@ public sealed partial class PointwiseLogLikelihood
         return size >= 2 ? size : throw new InvalidOperationException("Predictive scoring requires at least two draws.");
     }
 
-    private double PrepareColumn(int unit, Span<double> column, Span<double> likelihood)
+    private (double Largest, bool Centered) PrepareColumn(int unit, Span<double> column, Span<double> likelihood)
     {
         for (var d = 0; d < column.Length; d++)
         {
             column[d] = _values[d * Units.Count + unit];
         }
 
-        // Scale by the largest likelihood so that no exponential overflows.
         var largest = TensorPrimitives.Max(column);
+        // Subtracting one from each likelihood preserves its relative efficiency, even when the
+        // uncentered values would all round to one. A constant column already has an exact log mean.
+        if (Math.Abs(largest) <= ParetoLeaveOneOut.CenteringLimit)
+        {
+            var smallest = TensorPrimitives.Min(column);
+            if (smallest >= -ParetoLeaveOneOut.CenteringLimit && smallest != largest)
+            {
+                for (var d = 0; d < column.Length; d++)
+                {
+                    likelihood[d] = BinomialKernels.ExpMinusOne(column[d]);
+                }
+
+                return (largest, true);
+            }
+        }
+
+        // Scale by the largest likelihood so that no exponential overflows.
         PinnedPrimitives.Subtract(column, largest, likelihood);
         ExponentialKernels.Exp(likelihood, likelihood);
-        return largest;
+        return (largest, false);
     }
 
     // Relative efficiency is that of the likelihood, before sorting the column.
