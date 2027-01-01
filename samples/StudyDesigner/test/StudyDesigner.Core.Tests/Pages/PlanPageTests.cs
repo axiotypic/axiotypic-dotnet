@@ -45,6 +45,20 @@ public class PlanPageTests
     }
 
     [Fact]
+    public void UncertainGainThatIsTooSmall_IsNotOutOfReach()
+    {
+        // It takes 1,124,892 per group, which is more than the search tries.
+        var page = Create(Examples.Plan with { Gain = 0.05, GainStandardDeviation = 0.025 });
+
+        Assert.Equal(new(true, "No size up to 1,000,000 reaches 80%", "A larger one would, because the highest possible is 97.7%."),
+            page.Notice);
+        Assert.Equal(("Over 1,000,000", "The highest possible is 97.7%."), (page.Tiles[2].Value, page.Tiles[2].Caption));
+        Assert.EndsWith("Allowing for the uncertainty in the gain, no size up to 1,000,000 does.", page.Charts[1].Subtitle,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("no size is enough", StudyReport.ToMarkdown(page), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CertainGain_ShowsTheSmallestGainInstead()
     {
         var tile = Create(Examples.Plan with { GainIsUncertain = false }).Tiles[1];

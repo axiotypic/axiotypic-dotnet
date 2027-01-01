@@ -16,8 +16,8 @@ public sealed record StudyPlan
     public required PlannedTTestResult Planned { get; init; }
 
     /// <summary>
-    /// An estimate above this counts as a gain. It uses the planned standard deviation. The real study uses its own, so its
-    /// limit differs a little.
+    /// An estimate above this counts as a gain, if the study finds the planned standard deviation. The test uses the one that the
+    /// study finds, so the limit of a small study can be far from this.
     /// </summary>
     public required double CriticalEstimate { get; init; }
 

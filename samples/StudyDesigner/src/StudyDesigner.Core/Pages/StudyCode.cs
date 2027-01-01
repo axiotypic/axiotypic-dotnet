@@ -8,6 +8,18 @@ namespace StudyDesigner.Core.Pages;
 /// <summary>Writes a small program that calculates the numbers of a page with the Axiotypic libraries.</summary>
 public static class StudyCode
 {
+    // The end of a program that looks for a size. There can be none because the search stopped or because none exists.
+    private const string DescribeSize = """
+
+        static string Describe(PlannedSize needed) => needed.Status switch
+        {
+            PlannedSizeStatus.Found => $"{needed.Size}",
+            PlannedSizeStatus.LargestSizeTooSmall => $"over {needed.LargestSize:N0}",
+            _ => "none",
+        };
+
+        """;
+
     /// <summary>Creates the source of a C# file-based app.</summary>
     /// <param name="inputs">Inputs without problems.</param>
     public static string Create(StudyInputs inputs)
@@ -41,7 +53,7 @@ public static class StudyCode
             var planned = test.GetResult(size: {{inputs.PlannedSize}}, effect: {{Write(inputs.Gain)}});
             Console.WriteLine($"Power: {planned.Power:P1}");
             Console.WriteLine($"Exaggeration: {planned.Exaggeration:F2}");
-            Console.WriteLine($"Size for the target power: {test.FindSize({{target}}, effect: {{Write(inputs.Gain)}}).Size}");
+            Console.WriteLine($"Size for the target power: {Describe(test.FindSize({{target}}, effect: {{Write(inputs.Gain)}}))}");
 
             """;
         if (!inputs.GainIsUncertain)
@@ -49,7 +61,7 @@ public static class StudyCode
             return code + $$"""
                 Console.WriteLine($"Smallest gain it finds: {test.FindEffect(size: {{inputs.PlannedSize}}, {{target}}):F2}");
 
-                """;
+                """ + DescribeSize;
         }
 
         var name = twoSided ? "gainTest" : "test";
@@ -68,10 +80,10 @@ public static class StudyCode
             var gains = new NormalDistribution(mean: {{Write(inputs.Gain)}}, standardDeviation: {{Write(inputs.GainStandardDeviation)}});
             Console.WriteLine($"Probability of success: {{{name}}.GetProbabilityOfSuccess(size: {{inputs.PlannedSize}}, gains):P1}");
             var needed = {{name}}.FindSize({{target}}, gains);
-            Console.WriteLine($"Size for the target success: {needed.Size?.ToString() ?? "none"}");
+            Console.WriteLine($"Size for the target success: {Describe(needed)}");
             Console.WriteLine($"Highest possible success: {needed.Ceiling:P1}");
 
-            """;
+            """ + DescribeSize;
     }
 
     private static string CreateSimulation(StudyInputs inputs)
@@ -104,6 +116,10 @@ public static class StudyCode
             : """
                 model.Observe("change", new Normal(gain, noise), data);
                 """;
+        var (reaches, ruledOut) = inputs.GainIsUncertain
+            ? (" && (gain > 0 || !needsGain)",
+                "\n                - report.Outcomes.Count(study => needsGain && study.Failure is not null && study.Truth <= 0)")
+            : ("", "");
         return $$"""
             #:package Axiotypic.Statistics.Bayesian@*
 
@@ -134,14 +150,27 @@ public static class StudyCode
                         var fit = model.Sample(options, cancellationToken: cancellationToken);
                         return fit.CheckSampling().Passed
                             ? fit["gain"].Probability(points => points > 0)
-                            : throw new InvalidOperationException("The fit did not pass its checks.");
+                            : throw new UnsoundFitException();
                     });
                 foreach (var report in reports)
                 {
-                    var share = report.GetRate((probability, gain) => probability > {{Write(inputs.ClaimAbove)}}{{(inputs.GainIsUncertain ? " && (gain > 0 || !needsGain)" : "")}});
-                    Console.WriteLine($"{goal}, size {report.Size}: {share.LowestRate:P1} ({share.Lower:P1} to {share.Upper:P1})");
+                    // Only a fit that did not pass its checks leaves a study without an answer. Any other exception is a fault.
+                    if (report.Outcomes.FirstOrDefault(study => study.Failure is not (null or UnsoundFitException)) is { } broken)
+                    {
+                        throw new InvalidOperationException("A simulated study could not be analyzed.", broken.Failure);
+                    }
+
+                    // A study without an answer could have reached the goal or not, so the share is then a range.
+                    var rate = report.GetRate((probability, gain) => probability > {{Write(inputs.ClaimAbove)}}{{reaches}});
+                    var most = rate.Met + rate.Missing{{ruledOut}};
+                    var share = most == rate.Met ? $"{rate.LowestRate:P1}" : $"{rate.LowestRate:P1} to {(double)most / rate.Studies:P1}";
+                    var upper = ProportionInterval.Wilson(most, rate.Studies).Upper;
+                    var missing = rate.Missing == 0 ? "" : $", {rate.Missing} without an answer";
+                    Console.WriteLine($"{goal}, size {report.Size}: {share} ({rate.Lower:P1} to {upper:P1}){missing}");
                 }
             }
+
+            class UnsoundFitException() : Exception("The fit did not pass its checks.");
 
             """;
     }

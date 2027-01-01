@@ -71,17 +71,21 @@ internal sealed class PowerPage : Component
         var page = !isComplete ? StudyPage.ForProblems(inputs)
             : isPlan ? plan
             : SimulationPage.Create(simulation?.IsFor(inputs) == true ? simulation with { Inputs = inputs } : new(inputs));
+
+        // A plan takes a moment, so after an edit the page still shows the one for the earlier inputs.
+        var isCurrent = page?.Inputs == inputs;
         var isWide = windowWidth >= 1000;
         var resultsWidth = windowWidth - (2 * Parts.PagePadding) - (isWide ? InputsWidth + Parts.Gap : 0);
         var form = Component<InputsPanel, InputsPanelProps>(new(inputs, update));
         var results = page is null
             ? Empty()
             : Component<ResultsPanel, ResultsPanelProps>(new(page, resultsWidth,
-                () => simulating.Current!.Start(inputs), () => simulating.Current!.Stop()));
+                    () => simulating.Current!.Start(inputs), () => simulating.Current!.Stop()))
+                .Opacity(isCurrent ? 1 : 0.5).OpacityTransition(TimeSpan.FromMilliseconds(200)).ItemStatus(isCurrent ? "" : "Updating");
 
         return Grid([GridSize.Star()], [GridSize.Star()],
             ScrollView(VStack(Parts.Gap,
-                Header(page, isComplete, () => setIsCodeOpen(true)),
+                Header(isCurrent ? page : null, isComplete, () => setIsCodeOpen(true)),
                 isWide
                     ? Parts.SideBySide(Parts.Gap, [GridSize.Px(InputsWidth), GridSize.Star()], form, results)
                     : VStack(Parts.Gap, form, results)).Padding(Parts.PagePadding)),

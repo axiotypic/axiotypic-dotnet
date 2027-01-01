@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Axiotypic.Testing;
 using StudyDesigner.Core.Simulation;
@@ -47,18 +48,42 @@ public sealed class StudyCodeTests : IDisposable
         ["Power: 80.1%", "Exaggeration: 1.12", "Size for the target power: 64", "Smallest gain it finds: 4.99"],
         await RunAsync(Examples.Plan with { GainIsUncertain = false }));
 
-    [Theory]
-    [InlineData(StudyDesign.TwoGroups, true)]
-    [InlineData(StudyDesign.OneGroup, false)]
-    public async Task Simulation_PrintsTheNumbersOfThePage(StudyDesign design, bool isUncertain)
+    [Fact]
+    public async Task PlanThatNeedsTooMany_SaysWhereTheSearchStopped()
     {
-        var inputs = Examples.Simulation with { Design = design, GainIsUncertain = isUncertain, Sizes = "20", Studies = 20 };
-        var size = PosteriorSimulation.Run(
-            inputs, 20, new(), Environment.ProcessorCount, TestContext.Current.CancellationToken);
-        SimulatedShare?[] shares = [size.FalseClaims, size.Claims, size.Success];
+        var lines = await RunAsync(Examples.Plan with { Gain = 0.01, GainStandardDeviation = 0.005 });
 
-        Assert.Equal(shares.OfType<SimulatedShare>().Select(share => $"{ShareText.Value(share)} ({ShareText.Interval(share)})"),
-            (await RunAsync(inputs)).Select(line => line[(line.LastIndexOf(": ", StringComparison.Ordinal) + 2)..]));
+        Assert.Equal(["Size for the target power: over 1,000,000", "Size for the target success: over 1,000,000"],
+            lines.Where(line => line.StartsWith("Size", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(StudyDesign.TwoGroups, true, 20, false)]
+    [InlineData(StudyDesign.OneGroup, false, 20, false)]
+    [InlineData(StudyDesign.TwoGroups, true, 2, true)]
+    public async Task Simulation_PrintsTheNumbersOfThePage(StudyDesign design, bool isUncertain, int people, bool hasMissing)
+    {
+        var inputs = Examples.Simulation with
+        {
+            Design = design,
+            GainIsUncertain = isUncertain,
+            Sizes = people.ToString(CultureInfo.InvariantCulture),
+            Studies = 20,
+        };
+        var size = PosteriorSimulation.Run(
+            inputs, people, new(), Environment.ProcessorCount, TestContext.Current.CancellationToken);
+        SimulatedShare?[] shares = [size.FalseClaims, size.Claims, size.Success];
+        var lines = (await RunAsync(inputs)).Select(line => line[(line.LastIndexOf(": ", StringComparison.Ordinal) + 2)..])
+            .Select(line => line.Split(", ")).ToArray();
+
+        Assert.Equal(shares.OfType<SimulatedShare>().Select(Describe), lines.Select(line => line[0]));
+        Assert.Equal(hasMissing, size.WithoutAnswer > 0);
+        Assert.Equal(size.WithoutAnswer, lines.Where(line => line.Length > 1)
+            .Sum(line => int.Parse(line[1].Split(' ')[0], CultureInfo.InvariantCulture)));
+
+        static string Describe(SimulatedShare share) => share.Lowest == share.Highest
+            ? $"{ShareText.Value(share)} ({ShareText.Interval(share)})"
+            : $"{share.Lowest.ToString("P1", StudyText.Culture)} to {share.Highest.ToString("P1", StudyText.Culture)} ({ShareText.Interval(share)})";
     }
 
     private async Task<string[]> RunAsync(StudyInputs inputs)
