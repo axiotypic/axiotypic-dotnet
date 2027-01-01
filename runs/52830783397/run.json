@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "run": 52830783397,
+  "attempt": 1,
+  "event": "workflow_dispatch",
+  "time": "2026-12-30T22:20:20Z",
+  "commit": "49954241cdfca18b36d869d81a1ed2cda82eea7a82cd2c92eedeef3743f47e78",
+  "baseline": {
+    "name": "v0.26.0",
+    "reason": "the baseline that the run was given"
+  },
+  "runners": [
+    "ubuntu-26.04",
+    "ubuntu-26.04-arm",
+    "windows-2025-vs2026",
+    "windows-11-vs2026-arm",
+    "xcode-27"
+  ],
+  "suites": [
+    "bayesian/benchmarks/PyMCComparison"
+  ]
+}
