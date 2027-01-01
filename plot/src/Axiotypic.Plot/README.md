@@ -242,6 +242,8 @@ An untitled layer used to move the series after it on to the next style, and no 
 before can therefore fail with `InvalidData` if a series sets its dashes, marker or pattern in one panel only. Remove
 that setting, or repeat it in every panel that draws the series.
 
+To compare colors as well, [share the color scale](#share-a-color-bar-across-a-grid).
+
 `TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
 Conflicting directions, margins, fixed ranges, tick requests, series titles or styles give `InvalidData`.
 
@@ -1441,7 +1443,7 @@ let figure = Panel.create [ simulated; observed ] |> Figure.single
 
 | Setting | Applies to | Values and default |
 | --- | --- | --- |
-| `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. The theme chooses the default series color. An explicit color stays the same in both themes. |
+| `WithColor` | All marks, except points with [color values](#color-points-by-a-number) | `Rgba32` with straight alpha, 0 to 255 per channel. The theme chooses the default series color. An explicit color stays the same in both themes. |
 | `WithOpacity` | All marks | A finite factor from 0 to 1 inclusive, default 1. At 0 the layer still contributes to the axes, legend and tables. |
 | `WithLineWidth` | Lines, step lines, fitted lines, sampled functions, contours, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
 | `WithDashes` | The same marks as `WithLineWidth` | A `LineDashes`: `Solid`, `Dashed`, `Dotted`, `LongDashed`, `DashDot` or `DashDotDot`. The caps of a range and the crossbars of a box plot stay solid. |
@@ -1538,6 +1540,117 @@ The summary writes a `double` in the shortest form that reads back as the same n
 calculated from binary floating-point values to the nearest `double`, unless that would give infinity or hide a nonzero
 value. If shortening the limits would make them equal or reverse their order, the summary gives both exactly. A linear
 limit from integers or decimals alone is exact, such as `4/15`. A margin depends on both ends of the data range.
+
+## Color points by a number
+
+Show a third measurement with the color of each point. Here the six soil samples have a position and a moisture reading,
+and one reading is missing. A color bar on the right shows which color stands for which number.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Plot;
+
+int?[] moisture = [12, 18, 25, null, 31, 44];
+var points = Mark.Points([0, 1, 2, 3, 4, 5], [2, 4, 1, 3, 5, 2])
+    .WithColorValues(Column.FromNullable(moisture)).WithMarkerSize(12).WithKey("samples");
+var scale = ColorScale.LowToHigh(new Range<int>(10, 40)).WithTitle("Moisture (%)").WithMissingLabel("Not measured");
+var figure = Figure.Single(Panel.Create(points).WithColorScale(scale));
+
+var table = figure.Prepare().GetTable("samples");
+var readings = table.Values<int>("color"); // 12, 18, 25, 0, 31, 44
+var measured = table.Present("color"); // true, true, true, false, true, true
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Plot.FSharp
+
+let moisture = Column.ofOptions [| Some 12; Some 18; Some 25; None; Some 31; Some 44 |]
+
+let scale =
+    ColorScale.lowToHighBetween (Range<int>(10, 40))
+    |> ColorScale.withTitle "Moisture (%)"
+    |> ColorScale.withMissingLabel "Not measured"
+
+let figure =
+    Mark.points [| 0; 1; 2; 3; 4; 5 |] [| 2; 4; 1; 3; 5; 2 |]
+    |> Mark.withColorValuesColumn moisture
+    |> Mark.withMarkerSize 12.
+    |> Mark.withKey "samples"
+    |> Panel.single
+    |> Panel.withColorScale scale
+    |> Figure.single
+
+let table = figure.Prepare().GetTable("samples")
+let readings = table.Values<int>("color") // 12, 18, 25, 0, 31, 44
+let measured = table.Present("color") // true, true, true, false, true, true
+```
+
+Give one number for each row, in the order of the positions. Plot copies an array. Only layers from `Mark.Points` and
+`Plots.Points` take color values, and other layers throw an `InvalidOperationException`.
+
+Choose the scale for the question:
+
+| Scale | Colors | Use it for |
+| --- | --- | --- |
+| `ColorScale.LowToHigh()` | One order of lightness, which stands out more from the page as the numbers rise. This is the default. | Amounts, such as moisture |
+| `ColorScale.Around(0)` | Blue below the middle value, orange to brown above it and gray at it. | Differences with a sign, such as residuals |
+
+Both forms take a range as well, such as `ColorScale.Around(0, new Range<int>(-5, 10))`. Around a middle value, both
+sides change color at the same rate. With limits of −5 and 10, the color of −5 is as strong as that of 5, and only 10
+has the strongest color. Give the middle value the type of the numbers, because Plot compares them exactly.
+
+- **Limits.** Without a range they are the smallest and the largest number of the points that have a position. They
+  have no margin. They do not depend on the limits of the axes, and the colors never change those.
+- **Equal numbers.** They all get the color halfway along the scale. The bar then shows limits on both sides of the
+  number. Around a middle value, the limits reach from that value to the number.
+- **Outside the limits.** In this example 44 has the color of 40, and the bar ends in a point at the top. The summary
+  counts such numbers.
+- **Missing numbers.** The point is an empty outline and never takes the color of a number. A key below the bar names
+  it. If every number is missing, there is a key and no bar.
+- **Errors.** `TryPrepare` reports `InvalidData` for an infinite number and for limits that leave out the middle value.
+- **Title.** A scale without a title uses the name of the column, if it has one.
+- **One or the other.** `WithColor` sets one color for a layer, so preparation reports `InvalidData` for a layer with
+  both.
+- **Exact values.** The table of the layer has the columns `x`, `y` and `color`. A reader does not need the colors to
+  find a number. `Values` has a placeholder for a missing one, here 0, so check `Present` as well. `ExactValues` has
+  `NaN` there.
+- **Opacity.** A point with an opacity below 1 mixes with what is behind it and no longer matches the bar.
+
+`WithLegend(false)` hides the legends and keeps the color bar. If the page has too little room for the bar, its title or
+its labels, layout reports `NotEnoughSpace` with the channel `color`.
+
+### Share a color bar across a grid
+
+By default each panel finds its own limits, so the same color can stand for different numbers in two panels. Share the
+scale to compare them. Here the two zeros have one color, and so have the two tens.
+
+```csharp
+using Axiotypic.Plot;
+
+var first = Panel.Create(Mark.Points([1, 2, 3], [1, 3, 2]).WithColorValues([-10, 0, 10]))
+    .WithColorScale(ColorScale.Around(0).WithTitle("Residual (mm)"));
+var second = Panel.Create(Mark.Points([1, 3], [2, 1]).WithColorValues([0, 10]));
+var figure = Figure.Grid(1, 2, first, second).WithSharedColorScale();
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let colored x y values = Mark.points x y |> Mark.withColorValues values |> Panel.single
+
+let first =
+    colored [| 1; 2; 3 |] [| 1; 3; 2 |] [| -10; 0; 10 |]
+    |> Panel.withColorScale (ColorScale.around 0 |> ColorScale.withTitle "Residual (mm)")
+
+let second = colored [| 1; 3 |] [| 2; 1 |] [| 0; 10 |]
+let figure = Figure.grid 1 2 [ Some first; Some second ] |> Figure.withSharedColorScale true
+```
+
+The grid has one bar on its right, for all of its panels. The limits cover the numbers of every panel. One panel can set
+the scale for the others. If several set it, they must agree on the middle value, and on each range, title or label for
+missing values that they set. Otherwise `TryPrepare` reports `InvalidData` and names both panels. Pass `false` to
+restore a bar for each panel.
 
 ## Draw ranges and error bars
 

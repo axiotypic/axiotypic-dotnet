@@ -17,6 +17,8 @@ namespace Axiotypic.Plot;
 /// A step line keeps x and y for each complete observation. Its corners add no rows.
 /// A residual plot keeps the fitted value and signed residual of each complete pair, in input order.
 /// An area has x, y and the baseline for each complete row.
+/// Points with color values have x, y and color for each row with a position. Present says which rows
+/// have a color. Points without color values have no table.
 /// Text has x, y and the label for each complete row, including positions outside the axis limits.
 /// A sampled function has one row per grid position. A nonfinite result is stored as NaN.
 /// A contour layer has one row per point of a line, with its level, the number of its line, x and y. Lines are numbered from one
@@ -93,6 +95,7 @@ public sealed class PreparedTable
     public ImmutableArray<double> EmptyLevels { get; internal init; } = [];
 
     /// <summary>Gets a column by name. Read density, probability, box positions and stack bounds as double or use ExactValues.</summary>
+    /// <remarks>A row without a color value has a placeholder here, such as 0. Use <see cref="Present"/> to tell them apart.</remarks>
     /// <exception cref="ArgumentNullException">The name is null.</exception>
     /// <exception cref="ArgumentException">The table has no such column of this type.</exception>
     public ImmutableArray<T> Values<T>(string name)
@@ -112,7 +115,7 @@ public sealed class PreparedTable
         throw new ArgumentException($"Column '{MessageText.Describe(name)}' does not contain {typeof(T).Name} values.", nameof(name));
     }
 
-    /// <summary>Gets exact values as invariant decimals or fractions, with NaN for gaps in a sampled function.</summary>
+    /// <summary>Gets exact values as invariant decimals or fractions, with NaN for a missing color value or a gap in a sampled function.</summary>
     /// <exception cref="ArgumentNullException">The name is null.</exception>
     /// <exception cref="ArgumentException">The name is unknown or the column is not numeric.</exception>
     public ImmutableArray<string> ExactValues(string name)
@@ -127,8 +130,10 @@ public sealed class PreparedTable
     }
 
     /// <summary>Says for each row whether a column has a value. The value of a row without one is a placeholder.</summary>
+    /// <remarks>A point can lack a color value, and a sampled function can have no finite value at a position.</remarks>
+    /// <exception cref="ArgumentNullException">The name is null.</exception>
     /// <exception cref="ArgumentException">The table has no such column.</exception>
-    internal ImmutableArray<bool> Present(string name)
+    public ImmutableArray<bool> Present(string name)
     {
         var column = Find(name);
         return [.. Enumerable.Range(0, column.Length).Select(column.IsPresent)];

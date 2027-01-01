@@ -10,7 +10,9 @@ using Axiotypic.Drawing;
 namespace Axiotypic.Plot;
 
 /// <summary>The marks that share one legend sample.</summary>
-/// <param name="Layer">The first layer, which supplies the title and the color.</param>
+/// <param name="Layer">
+/// The layer that supplies the title and the color. It is the first one with a single color, or else the first one.
+/// </param>
 /// <param name="Fills">Whether any layer has a fill.</param>
 /// <param name="Patterned">The first layer whose fill can have a pattern, or null.</param>
 /// <param name="Lined">The first layer with a stroke, or null.</param>
@@ -82,6 +84,8 @@ internal sealed record LegendEntry(
             var entry = entries[candidates[place]];
             entries[candidates[place]] = entry with
             {
+                // A line or fill keeps its own color beside points that take theirs from numbers.
+                Layer = entry.Layer.Colors is not null && layer.Colors is null ? layer : entry.Layer,
                 Fills = entry.Fills || own.Fills,
                 Patterned = entry.Patterned ?? own.Patterned,
                 Lined = entry.Lined ?? own.Lined,
@@ -248,13 +252,15 @@ internal static partial class PanelPainter
     /// <summary>Gets the color of a layer with its opacity. A layer with an alpha of zero is not drawn.</summary>
     internal static Rgba32 Color(PreparedLayer layer, PlotTheme theme)
     {
-        // A layer without a series belongs to the frame of the plot, so it looks like an axis.
-        var color = layer.Series is { } series ? _colors[series % _colors.Length] : Ink(theme);
+        // A layer without a series belongs to the frame of the plot, so it looks like an axis. Points that take their colors from
+        // numbers have no color that stands for all of them.
+        var series = layer.Colors is null ? layer.Series : null;
+        var color = series is { } place ? _colors[place % _colors.Length] : Ink(theme);
         if (layer.Style.Color is { } custom)
         {
             color = new(custom.R, custom.G, custom.B, custom.A);
         }
-        else if (theme == PlotTheme.Dark && layer.Series is not null)
+        else if (theme == PlotTheme.Dark && series is not null)
         {
             color = new(Lighten(color.R), Lighten(color.G), Lighten(color.B), 255);
         }
@@ -310,7 +316,7 @@ internal static partial class PanelPainter
 
         if (entry.Pointed is { } pointed)
         {
-            PaintOutlined(builder, pointed, [new(left + (width / 2), y)], color, style);
+            PaintOutlined(builder, pointed, [new(left + (width / 2), y)], Color(pointed, style.Theme), style);
         }
 
         void Fill(double top, double height)
@@ -546,7 +552,11 @@ internal static partial class PanelPainter
         try
         {
             var count = FindPoints(layer, x, y, points, items, cancellationToken);
-            if (string.IsNullOrWhiteSpace(layer.Title))
+            if (layer.Colors is not null)
+            {
+                PaintColoredPoints(builder, layer, points.AsSpan(0, count), items.AsSpan(0, count), color, style);
+            }
+            else if (string.IsNullOrWhiteSpace(layer.Title))
             {
                 builder.DrawNumberedSymbols(Symbol(layer).Shape, points.AsSpan(0, count), items.AsSpan(0, count), color);
             }

@@ -79,6 +79,7 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
     {
         private (string Panel, Layer Layer)? _first;
         private (string Panel, Layer Layer)? _marked;
+        private (string Panel, Layer Layer)? _colored;
         private (string Panel, Layer Layer)? _dashed;
         private (string Panel, Layer Layer)? _patterned;
 
@@ -96,6 +97,7 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
             var data = layer.Data;
             return Check(ref _first, true, layer => (layer.Title, layer.Style.TakeCommon()))
                 ?? Check(ref _marked, data.SupportsMarker, layer => (PanelPainter.Shape(layer.Style, look), PanelPainter.MarkerSize(layer.Style)))
+                ?? Check(ref _colored, data.SupportsMarker, layer => layer.ColorValues is not null)
                 ?? Check(ref _dashed, data.SupportsStroke, layer => (PanelPainter.Dashes(layer.Style, look), layer.Style.LineWidth))
                 ?? Check(ref _patterned, data.SupportsPattern, layer => PanelPainter.Pattern(layer.Style, look));
 

@@ -8,7 +8,8 @@ namespace Axiotypic.Plot;
 /// <summary>A mark and its data. Make one with a method of <see cref="Mark"/>.</summary>
 /// <remarks>
 /// A layer never changes, and threads can share one. Two layers are equal when they draw the same kind of mark from equal
-/// data, with the same style, title and key, and the caller chose both keys or neither. A panel can replace a key that it chose.
+/// data, with the same color values, style, title and key, and the caller chose both keys or neither. A panel can replace a key
+/// that it chose.
 /// </remarks>
 public sealed class Layer
 {
@@ -16,17 +17,18 @@ public sealed class Layer
     private readonly bool _hasDefaultKey;
 
     internal Layer(MarkData data)
-        : this(data, null, null, false, LayerStyle.Default)
+        : this(data, null, null, false, LayerStyle.Default, null)
     {
     }
 
-    private Layer(MarkData data, string? title, string? key, bool hasDefaultKey, LayerStyle style)
+    private Layer(MarkData data, string? title, string? key, bool hasDefaultKey, LayerStyle style, RowValues? colorValues)
     {
         Data = data;
         Title = title;
         Key = key;
         _hasDefaultKey = hasDefaultKey;
         Style = style;
+        ColorValues = colorValues;
     }
 
     /// <summary>Gets the key that names the layer within its panel, or null when it has none yet.</summary>
@@ -41,6 +43,9 @@ public sealed class Layer
 
     internal LayerStyle Style { get; }
 
+    /// <summary>Gets the numbers that give each point its color, or null if the whole layer has one color.</summary>
+    internal RowValues? ColorValues { get; }
+
     /// <summary>Gets whether the caller chose the key.</summary>
     internal bool HasOwnKey => Key is not null && !_hasDefaultKey;
 
@@ -54,7 +59,7 @@ public sealed class Layer
     public Layer WithTitle(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
-        return new(Data, title, Key, _hasDefaultKey, Style);
+        return new(Data, title, Key, _hasDefaultKey, Style, ColorValues);
     }
 
     /// <summary>Returns a layer with this stroke or fill color in both themes.</summary>
@@ -62,7 +67,62 @@ public sealed class Layer
     /// An sRGB color with straight alpha. By default the theme chooses a series color, or the color of the axes for text and for a
     /// rule without a title.
     /// </param>
+    /// <remarks>
+    /// Preparation reports <see cref="PlotDiagnosticCode.InvalidData"/> for a layer that also has color values, whichever call came
+    /// first.
+    /// </remarks>
     public Layer WithColor(Rgba32 color) => WithStyle(Style with { Color = (color.R, color.G, color.B, color.A) });
+
+    /// <summary>Copies an array and gives each point the color of its number.</summary>
+    /// <remarks><inheritdoc cref="WithColorValues{T}(Column{T})" path="/remarks"/></remarks>
+    /// <typeparam name="T">The type of the numbers.</typeparam>
+    /// <param name="values">One number for each row of the layer, in the same order.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+    /// <exception cref="ArgumentException">There are not as many numbers as points.</exception>
+    /// <exception cref="InvalidOperationException">The layer does not come from <see cref="Mark.Points{TX, TY}(TX[], TY[])"/>.</exception>
+    public Layer WithColorValues<T>(T[] values)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return WithColorValues(Column.Copy(values));
+    }
+
+    /// <summary>Gives each point the color of its number in a column.</summary>
+    /// <remarks>
+    /// <para>
+    /// The numbers measure an amount. A number for a group, such as a route, is a name and not an amount. The
+    /// <see cref="ColorScale"/> of the panel turns them into colors, and a color bar shows what they mean.
+    /// </para>
+    /// <para>
+    /// Row 7 here belongs to row 7 of the positions. A row without a position is not drawn and does not count for the scale. A row with
+    /// a position and no number keeps its point, which has no fill. The layer gets a table with the columns <c>x</c>, <c>y</c> and
+    /// <c>color</c>, so a reader does not need the colors to find the numbers.
+    /// </para>
+    /// <para>
+    /// A point with an opacity below 1 mixes with what is behind it, so it no longer matches the bar. In a legend, the marker of the
+    /// layer has the color of the axes.
+    /// </para>
+    /// </remarks>
+    /// <typeparam name="T">The type of the numbers.</typeparam>
+    /// <param name="values">One number for each row of the layer, in the same order.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
+    /// <exception cref="ArgumentException">There are not as many numbers as points.</exception>
+    /// <exception cref="InvalidOperationException">The layer does not come from <see cref="Mark.Points{TX, TY}(Column{TX}, Column{TY})"/>.</exception>
+    public Layer WithColorValues<T>(Column<T> values)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        if (Data.ColorRows is not { } rows)
+        {
+            throw new InvalidOperationException("Only a layer of points can take its colors from numbers.");
+        }
+
+        return values.Values.Length == rows
+            ? new(Data, Title, Key, _hasDefaultKey, Style, RowValues.Create(values))
+            : throw new ArgumentException(
+                $"Each point needs one color value, but the layer has {rows} rows and the column has {values.Values.Length} values.",
+                nameof(values));
+    }
 
     /// <summary>Returns a layer with this opacity for each stroke and fill, including patterns and point outlines.</summary>
     /// <param name="opacity">A factor from 0 to 1 inclusive. It multiplies the color's alpha and defaults to 1.</param>
@@ -213,10 +273,10 @@ public sealed class Layer
     public Layer WithKey(string key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        return new(Data, Title, key, false, Style);
+        return new(Data, Title, key, false, Style, ColorValues);
     }
 
-    /// <summary>Says whether another layer draws the same mark from equal data, with the same style, title and key.</summary>
+    /// <summary>Says whether another layer draws the same mark from equal data, with the same color values, style, title and key.</summary>
     /// <remarks>
     /// A key that the caller chose differs from the same key when a panel chose it, because another panel keeps only the
     /// first.
@@ -229,27 +289,28 @@ public sealed class Layer
                 && _hasDefaultKey == other._hasDefaultKey
                 && Title == other.Title
                 && Style == other.Style
+                && Equals(ColorValues, other.ColorValues)
                 && Data.Equals(other.Data));
     }
 
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        return HashCode.Combine(Key, _hasDefaultKey, Title, Style, Data);
+        return HashCode.Combine(Key, _hasDefaultKey, Title, Style, Data, ColorValues);
     }
 
     internal Layer WithDefaultKey(string key)
     {
-        return new(Data, Title, key, true, Style);
+        return new(Data, Title, key, true, Style, ColorValues);
     }
 
     /// <summary>Returns this layer with the key of the layer that it replaces.</summary>
     internal Layer WithKeyOf(Layer replaced)
     {
-        return new(Data, Title, replaced.Key, replaced._hasDefaultKey, Style);
+        return new(Data, Title, replaced.Key, replaced._hasDefaultKey, Style, ColorValues);
     }
 
-    private Layer WithStyle(LayerStyle style) => new(Data, Title, Key, _hasDefaultKey, style);
+    private Layer WithStyle(LayerStyle style) => new(Data, Title, Key, _hasDefaultKey, style, ColorValues);
 
     private void CheckMarker()
     {

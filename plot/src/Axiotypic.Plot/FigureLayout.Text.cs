@@ -71,7 +71,7 @@ internal sealed partial class FigureLayout
                         PlotDiagnosticCode.NotEnoughSpace,
                         string.Create(
                             CultureInfo.InvariantCulture,
-                            $"The label '{MessageText.Describe(label)}' in row {row} of layer '{MessageText.Describe(layer.Key)}' goes {overhang} edge of the {_place} of {_size.Width:G6} by {_size.Height:G6}. Use another placement, smaller text, a wider axis margin or wider fixed limits."),
+                            $"The label '{MessageText.Describe(label)}' in row {row} of layer '{MessageText.Describe(layer.Key)}' goes {overhang} edge of the {Beside} of {_size.Width:G6} by {_size.Height:G6}. Use another placement, smaller text, a wider axis margin or wider fixed limits."),
                         _panel.Key, layer.Key, TextSource.Channel, row));
                 }
             }

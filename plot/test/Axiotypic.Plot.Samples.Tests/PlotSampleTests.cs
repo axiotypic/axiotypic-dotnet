@@ -138,6 +138,22 @@ public sealed class PlotSampleTests
             "X shared across the grid. Y shared by row. Shared legend.");
 
     [Fact]
+    public Task ColoredPoints() =>
+        CheckBothAsync(
+            "ColoredPoints",
+            Gallery.coloredPoints(),
+            "Soil moisture by position",
+            "samples (points colored by value), 6 rows, 1 without a color value, 1 above the color limits.");
+
+    [Fact]
+    public Task SharedColors() =>
+        CheckBothAsync(
+            "SharedColors",
+            Gallery.sharedColors(),
+            "Plot",
+            "Colors show Residual (mm) from -10 to 10, with the middle color at 0.");
+
+    [Fact]
     public Task DecimalSecondsAndLargeIntegers() =>
         CheckBothAsync(
             "DecimalSecondsAndLargeIntegers",

@@ -12,8 +12,11 @@ namespace Axiotypic.Plot;
 /// <param name="fixedLimits">The limits that the caller fixed, or null to find them from the numbers.</param>
 /// <param name="middle">The value with the neutral color, or null for a scale from low to high.</param>
 /// <param name="faults">Receives each problem with the values or the limits.</param>
+/// <param name="missingLabel">The caller's label for missing values, or null for the default.</param>
+/// <param name="isSet">Whether the caller gave the panel a scale. A panel without one can take its middle from another panel.</param>
 internal sealed class ColorPreparation(
-    string panel, string? title, Domain? fixedLimits, ColorMiddle? middle, ImmutableArray<PlotDiagnostic>.Builder faults)
+    string panel, string? title, Domain? fixedLimits, ColorMiddle? middle, ImmutableArray<PlotDiagnostic>.Builder faults,
+    string? missingLabel = null, bool isSet = true)
 {
     /// <summary>The name of the channel in a diagnostic and of the column in a table.</summary>
     public const string Channel = "color";
@@ -21,18 +24,38 @@ internal sealed class ColorPreparation(
     // The limits, their type checks and their ticks follow a linear axis.
     private readonly ScalePreparation _scale = new(Channel, Axis.ForColors(title, fixedLimits), panel, faults);
 
-    private ExactNumber? MiddleValue => middle?.Value;
+    private ColorMiddle? _middle = middle;
+    private string? _missingLabel = missingLabel;
+    private bool _hasNumbers;
+
+    /// <summary>Prepares the scale that the caller gave the panel, or the default one.</summary>
+    public ColorPreparation(string panel, ColorScale? scale, ImmutableArray<PlotDiagnostic>.Builder faults)
+        : this(panel, scale?.Title, scale?.Domain, scale?.Middle, faults, scale?.MissingLabel, scale is not null)
+    {
+    }
+
+    private bool IsSet => isSet;
+
+    private ExactNumber? MiddleValue => _middle?.Value;
 
     /// <summary>Uses the range of all the panels together for each of them, and reports settings that one color bar cannot show.</summary>
     public static void Share(ImmutableArray<ColorPreparation> group)
     {
         // Two middles would give one number two colors, and so would a scale from low to high beside one with a middle.
-        var first = group[0];
+        var first = group.FirstOrDefault(color => color.IsSet) ?? group[0];
+        foreach (var color in group.Where(color => !color.IsSet))
+        {
+            color._middle = first._middle;
+            color.IncludeMiddle();
+        }
+
         ImmutableArray<ColorPreparation> others = [.. group.Where(color => color.MiddleValue != first.MiddleValue)];
         foreach (var other in others)
         {
             other._scale.Conflict(first._scale, PlotDiagnosticCode.InvalidData, "the same middle value");
         }
+
+        ShareMissingLabel(group);
 
         // A panel with limits of its own has checked them already.
         ImmutableArray<ColorPreparation> inheriting = [.. group.Where(color => color._scale.FixedLimits is null)];
@@ -63,19 +86,39 @@ internal sealed class ColorPreparation(
     public PreparedColumn Bind(string layer, RowValues values, ImmutableArray<RowRun> runs)
     {
         var column = values.Bind(layer, runs, _scale, out var any);
-        if (any && middle is { } value)
+        _hasNumbers |= any;
+        IncludeMiddle();
+        return column;
+    }
+
+    // One bar has one key for missing values.
+    private static void ShareMissingLabel(ImmutableArray<ColorPreparation> group)
+    {
+        var labeled = group.FirstOrDefault(color => color._missingLabel is not null);
+        foreach (var color in group)
         {
-            // A range that leaves out the middle would not show which side the values are on.
+            if (color._missingLabel is { } label && label != labeled!._missingLabel)
+            {
+                color._scale.Conflict(labeled._scale, PlotDiagnosticCode.InvalidData, "the same label for missing values");
+            }
+
+            color._missingLabel = labeled?._missingLabel;
+        }
+    }
+
+    // A range that leaves out the middle would not show which side the values are on.
+    private void IncludeMiddle()
+    {
+        if (_hasNumbers && _middle is { } value)
+        {
             _scale.Include(value.Value, value.FromDouble);
         }
-
-        return column;
     }
 
     // With the middle outside the limits, the numbers inside can all get one color. A middle on a limit leaves out only one side.
     private void CheckMiddle()
     {
-        if (middle is { } value && _scale.FixedLimits is { } limits
+        if (_middle is { } value && _scale.FixedLimits is { } limits
             && (value.Value.CompareTo(limits.Start) < 0 || value.Value.CompareTo(limits.End) > 0))
         {
             var (range, number) = value.Describe(limits);
@@ -91,8 +134,12 @@ internal sealed class ColorPreparation(
     public PreparedColorScale? Finish()
     {
         var scale = _scale.Finish();
-        return scale.Domain is { } limits ? new(limits, middle?.Value, scale.Title) : null;
+        return scale.Domain is { } limits ? new(limits, _middle?.Value, scale.Title) : null;
     }
+
+    /// <summary>Returns what the color bar shows, before any layer adds to it.</summary>
+    public PreparedColorBar FinishBar() =>
+        new(_scale.Finish(), Finish(), _middle?.Describe(), _missingLabel ?? ColorScale.DefaultMissingLabel);
 }
 
 /// <summary>The value with the neutral color.</summary>
@@ -107,13 +154,16 @@ internal readonly record struct ColorMiddle(ExactNumber Value, bool FromDouble)
 {
     /// <summary>Takes a finite number of a type that a linear axis can place.</summary>
     /// <exception cref="ArgumentException">The number is missing or infinite, or an axis cannot place its type.</exception>
-    public static ColorMiddle Create<T>(T value)
+    public static ColorMiddle Create<T>(T value, string parameter = "value")
         where T : notnull
     {
         return NumberReader.Find<T>() is { } reader && reader.IsFinite(value)
             ? new(reader.ToExact(value), reader.IsBinaryFloat)
-            : throw new ArgumentException("The middle value must be a finite number.", nameof(value));
+            : throw new ArgumentException("The middle value must be a finite number.", parameter);
     }
+
+    /// <summary>Writes the value for a reader.</summary>
+    public string Describe() => FromDouble ? Value.ToDouble().ToString("R", CultureInfo.InvariantCulture) : Value.ToString();
 
     /// <summary>Writes limits that leave out the value, and the value.</summary>
     /// <remarks>
@@ -129,7 +179,7 @@ internal readonly record struct ColorMiddle(ExactNumber Value, bool FromDouble)
             return ($"{limits.Start} to {limits.End}", Value.ToString());
         }
 
-        return (limits.Describe(), FromDouble ? Value.ToDouble().ToString("R", CultureInfo.InvariantCulture) : Value.ToString());
+        return (limits.Describe(), Describe());
 
         static ExactNumber Shown(ExactNumber number, bool fromDouble) =>
             fromDouble ? ExactNumber.FromShortestText(number.ToDouble()) : number;
@@ -176,6 +226,16 @@ internal sealed class PreparedColorScale
 
     /// <summary>Gets the level of the upper limit.</summary>
     public int HighestLevel { get; }
+
+    /// <summary>Finds where the color of a level starts, as a share of the way from the lower limit to the upper one.</summary>
+    /// <remarks>The color ends where that of the next level starts. Half of the first and the last color can lie outside the limits.</remarks>
+    public double StartOf(int level)
+    {
+        var start = Limits.Start.ToShare(_center, _reach);
+        var end = Limits.End.ToShare(_center, _reach);
+        var edge = (level - ColorLevels.Middle - 0.5) / ColorLevels.Middle;
+        return Math.Clamp((edge - start) / (end - start), 0, 1);
+    }
 
     /// <summary>Finds the level of a row, or null when its number is missing.</summary>
     /// <param name="column">The numbers.</param>

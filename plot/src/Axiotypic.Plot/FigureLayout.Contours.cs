@@ -49,7 +49,7 @@ internal sealed partial class FigureLayout
 
             // Measure every level now, so that all labels get the same height.
             var names = new Dictionary<double, string>();
-            var written = Localize(ContourLevels.Write(source.Levels));
+            var written = Localize(ContourLevels.Write(source.Levels), _text);
             foreach (var level in lines.Select(line => line.Level).Distinct())
             {
                 var name = written[source.Levels.IndexOf(level)];

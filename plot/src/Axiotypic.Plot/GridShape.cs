@@ -43,4 +43,4 @@ internal sealed class GridShape(int rows, int columns, ImmutableArray<int> cells
         new($"Multiple panels have a layer with the key '{MessageText.Describe(key)}'. Supply a panel key as well.", nameof(key));
 }
 
-internal readonly record struct GridSharing(AxisSharing X, AxisSharing Y, bool Legend);
+internal readonly record struct GridSharing(AxisSharing X, AxisSharing Y, bool Legend, bool Colors);

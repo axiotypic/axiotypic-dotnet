@@ -40,7 +40,7 @@ internal static class TableEmitter
             var sharing = figure.Shape.Sharing;
             if (sharing != default)
             {
-                Line(text, 1, $"sharing x={sharing.X}, y={sharing.Y}, legend={(sharing.Legend ? "shared" : "independent")}");
+                Line(text, 1, $"sharing x={sharing.X}, y={sharing.Y}, legend={(sharing.Legend ? "shared" : "independent")}{(sharing.Colors ? ", colors=shared" : "")}");
             }
         }
 
@@ -52,6 +52,11 @@ internal static class TableEmitter
             if (panel.EqualUnits)
             {
                 Line(text, 1, $"equal units");
+            }
+
+            if (panel.ColorBar is { } bar)
+            {
+                Line(text, 1, $"colors: {Describe(bar.Ticks)}{(bar.MiddleText is { } middle ? $", middle {middle}" : "")}");
             }
 
             foreach (var layer in panel.Layers)
@@ -115,6 +120,12 @@ internal static class TableEmitter
             Line(text, 2, $"{Describe(channel, format)}");
         }
 
+        if (layer.Colors is { } colors)
+        {
+            var levels = layer.Runs.SelectMany(run => Enumerable.Range(run.Start, run.Length)).Select(colors.LevelOf);
+            Line(text, 2, $"color levels {string.Join(", ", levels.Select(level => level?.ToString(CultureInfo.InvariantCulture) ?? "missing"))}");
+        }
+
         if (layer.Table is { } table)
         {
             Line(text, 2, $"table");
@@ -135,7 +146,7 @@ internal static class TableEmitter
                 Line(text, 3, $"{Describe(column, format)}");
             }
 
-            if (layer.Source is QuantileSource or ResidualSource or TextSource || (layer.Kind == MarkKind.Bars && layer.Source is RowSource))
+            if (layer.Source is QuantileSource or ResidualSource or TextSource || layer.Colors is not null || (layer.Kind == MarkKind.Bars && layer.Source is RowSource))
             {
                 Line(text, 3, $"source rows [{string.Join(", ", table.SourceRows.Select(rows => rows.Single()))}]");
             }

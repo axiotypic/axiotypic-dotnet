@@ -20,6 +20,9 @@ internal sealed record PreparedPanel(string Key, PreparedScale X, PreparedScale 
 {
     /// <summary>Gets whether one unit has the same length on both axes, which are then linear.</summary>
     public bool EqualUnits { get; init; }
+
+    /// <summary>Gets the color bar of the panel, or null if no layer has color values. A grid can draw one bar for all its panels instead.</summary>
+    public PreparedColorBar? ColorBar { get; init; }
 }
 
 /// <summary>How a scale turns a value into a position.</summary>
@@ -153,6 +156,9 @@ internal sealed record PreparedLayer(
     public int Look { get; init; }
 
     public LayerStyle Style { get; init; } = LayerStyle.Default;
+
+    /// <summary>Gets the numbers that give each point its color, or null if the whole layer has one color.</summary>
+    public PointColors? Colors { get; init; }
 
     public bool Caps { get; init; }
 
