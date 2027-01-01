@@ -31,6 +31,20 @@ how each system asks. This changes what a caller can see on Linux and macOS:
 After Ctrl+C, a program that `RunInTerminalAsync` started gets the same time, on Windows too. The run used to kill it
 while it was still dealing with Ctrl+C.
 
+### Part of a program's output
+
+`ProcessResult.EnsureSuccess` checks only the exit code. A run that is canceled or times out can still return the exit code
+0 with part of the output. Call `EnsureCompleteOutput` too before you use the output as a complete answer:
+
+```csharp
+result.EnsureSuccess();
+result.EnsureCompleteOutput();
+```
+
+F# makes the same calls. The second throws a `ProcessOutputIncompleteException`, and its `Result` has the output so far.
+`IsSuccess` and `IsOutputComplete` are the same checks without an exception. Existing code works as before. The
+[guide](src/Axiotypic.Processes/README.md#check-a-result) explains when to check `IsStopIncomplete` too.
+
 ### Messages while progress shows
 
 A command can write to `parsed.InvocationConfiguration.Error` while a `ProgressDisplay` runs. The text used to end up in
