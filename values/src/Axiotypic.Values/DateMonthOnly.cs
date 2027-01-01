@@ -10,9 +10,13 @@ using Axiotypic.Values.Text.Json.Serialization;
 namespace Axiotypic.Values;
 
 /// <summary>
-/// Stores the year and month of a date, discarding the day.
+/// Represents a month of a year in the Gregorian calendar.
 /// </summary>
 /// <remarks>
+/// <para>
+/// A value created from a date keeps only the year and month. A conversion to a date gives the first day of the month.
+/// That day is a placeholder and not part of the value.
+/// </para>
 /// <para>
 /// Without a format, or with <c>G</c>, a value is written as <c>yyyy-MM</c> in the Gregorian calendar, whatever the
 /// culture.
@@ -41,6 +45,26 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
     public static readonly DateMonthOnly MaxValue = new(DateOnly.MaxValue);
 
     /// <summary>
+    /// Initializes a new <see cref="DateMonthOnly"/> from a year and month in the Gregorian calendar.
+    /// </summary>
+    /// <param name="year">The year, from 1 through 9999.</param>
+    /// <param name="month">The month, from 1 through 12.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="year"/> is outside the range 1 through 9999, or <paramref name="month"/> is outside the range 1
+    /// through 12.
+    /// </exception>
+    public DateMonthOnly(int year, int month)
+    {
+        // DateOnly checks both, but its exception does not name the argument that is wrong.
+        ArgumentOutOfRangeException.ThrowIfLessThan(year, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(year, 9999);
+        ArgumentOutOfRangeException.ThrowIfLessThan(month, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(month, 12);
+
+        StartOfMonth = new(year, month, 1);
+    }
+
+    /// <summary>
     /// Initializes a new <see cref="DateMonthOnly"/> from a <see cref="DateOnly"/>, retaining only the year and month.
     /// </summary>
     public DateMonthOnly(DateOnly date)
@@ -64,8 +88,13 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
     public int Month => StartOfMonth.Month;
 
     /// <summary>
-    /// Gets the total number of months represented as <c>(Year * 12) + Month</c>.
+    /// Gets a number that increases by one from each month to the next, calculated as <c>(Year * 12) + Month</c>.
     /// </summary>
+    /// <remarks>
+    /// Use it to order months or to find how far apart two of them are. It is not a count of months since the start of
+    /// the calendar, because January of year 1 is 13. To count from zero, as <see cref="DateOnly.DayNumber"/> does for
+    /// days, subtract <see cref="MinValue"/> and read <see cref="AgeInMonths.TotalMonths"/> of the result.
+    /// </remarks>
     public int TotalMonths => (Year * 12) + StartOfMonth.Month;
 
     /// <summary>
@@ -108,6 +137,10 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
     /// <summary>
     /// Returns the first day of the month as a <see cref="DateOnly"/>.
     /// </summary>
+    /// <remarks>
+    /// The value records no day, so do not treat the first as an observed one. <see cref="StartOfMonth"/> gives the same
+    /// date under a name that says so.
+    /// </remarks>
     public DateOnly ToDateOnly()
     {
         return StartOfMonth;
@@ -116,6 +149,10 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
     /// <summary>
     /// Returns the first day of the month at midnight as a <see cref="DateTime"/>.
     /// </summary>
+    /// <remarks>
+    /// The value records no day or time, so do not treat either as observed. The kind of the result is
+    /// <see cref="DateTimeKind.Unspecified"/>.
+    /// </remarks>
     public DateTime ToDateTime()
     {
         return ToDateOnly().ToDateTime(TimeOnly.MinValue);
