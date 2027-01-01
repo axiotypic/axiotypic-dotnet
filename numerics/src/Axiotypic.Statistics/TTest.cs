@@ -179,11 +179,18 @@ public static class TTest
                 var isTested = first == difference && first != 0.0 && !differences.ContainsAnyExcept(differences[0]);
                 var tested = isTested ? differences[0] : double.ScaleB(difference, -exponent);
                 var scaled = OneSample<double>(differences, tested, alternative);
-                return scaled with
-                {
-                    Estimate = double.ScaleB(scaled.Estimate, exponent),
-                    StandardError = double.ScaleB(scaled.StandardError, exponent),
-                };
+                var estimate = double.ScaleB(scaled.Estimate, exponent);
+
+                // Scaling can make the value tested infinite although the statistic fits in a double. The differences
+                // are then far too small to change the distance from it.
+                return double.IsInfinity(tested) && double.IsFinite(difference)
+                    ? CreateResult(
+                        -difference, 0, scaled.StandardError, exponent, scaled.DegreesOfFreedom, estimate, alternative)
+                    : scaled with
+                    {
+                        Estimate = estimate,
+                        StandardError = double.ScaleB(scaled.StandardError, exponent),
+                    };
             }
 
             return OneSample<double>(differences, difference, alternative);

@@ -1250,6 +1250,38 @@ public sealed class HypothesisTestExactTests
         }
     }
 
+    [Fact]
+    public void TTests_OfSmallDecimalsAgainstALargeValue_KeepAStatisticThatFitsInADouble()
+    {
+        // The mean is zero and the standard error 1.5e-308, so t is -2.5 / 1.5e-308. With one degree of freedom the
+        // p-value is 2 / (π|t|) this far out.
+        var unit = ParseDecimal<Decimal128>(15, -309);
+        Decimal128[] x = [-unit, unit];
+        Decimal128[] zeros = [0, 0];
+        var expected = -(2.5 / 1.5) * 1e308;
+
+        foreach (var sign in new[] { 1, -1 })
+        {
+            Check(TTest.OneSample<Decimal128>(x, sign * 2.5), sign);
+            Check(TTest.Paired(x, zeros, sign * 2.5), sign);
+            Check(TTest.TwoSample(x, zeros, sign * 2.5, equalVariances: false), sign);
+        }
+
+        // Ten times as far is too large.
+        Assert.Equal((double.NegativeInfinity, 0.0, 0.0), Get(TTest.Paired(x, zeros, 25.0)));
+
+        void Check(TTestResult test, int sign)
+        {
+            Assert.Equal(1.0, test.Statistic / (sign * expected), 1e-14);
+            Assert.Equal(1.0, test.PValue * Math.PI * (Math.Abs(expected) / 2.0), 1e-12);
+            Assert.Equal(0.0, test.Estimate);
+            Assert.Equal(1.5e-308, test.StandardError, 1e-322);
+        }
+
+        static (double Statistic, double PValue, double Estimate) Get(TTestResult test) =>
+            (test.Statistic, test.PValue, test.Estimate);
+    }
+
     [Theory]
     [InlineData(double.PositiveInfinity)]
     [InlineData(double.NegativeInfinity)]
