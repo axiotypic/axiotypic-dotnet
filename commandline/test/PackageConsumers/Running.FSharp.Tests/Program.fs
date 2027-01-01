@@ -2,7 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 open System
+open System.IO
 open System.Threading
+open System.Threading.Tasks
 open Axiotypic.Processes
 
 let require expected condition = if not condition then failwith $"Expected %s{expected}."
@@ -31,6 +33,21 @@ let check () =
     failed.ExitCode = 1 |> require "a nonzero exit code as a result"
     passed[0] = (true, "git: '***' is not a git command. See 'git --help'.")
     |> require "the reason, without what was removed"
+
+    use written = new StringWriter()
+
+    let streamed =
+        runner
+            .RunForEachLineAsync(
+                ProcessCommand("git", [ "stripspace" ], Input = "one\ntwo\n"),
+                (fun line token -> ValueTask(written.WriteLineAsync(line.Content.AsMemory(), token))),
+                CancellationToken.None
+            )
+            .GetAwaiter()
+            .GetResult()
+
+    streamed.EnsureSuccess()
+    written.ToString() = $"one{Environment.NewLine}two{Environment.NewLine}" |> require "each line as it arrived"
 
     try
         run (ProcessCommand("axiotypic-no-such-program")) CancellationToken.None |> ignore

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics;
+
 namespace Axiotypic.Processes;
 
 /// <summary>Finds and runs other programs. A test can put its own in place of <see cref="ProcessRunner"/>.</summary>
@@ -14,7 +16,11 @@ public interface IProcessRunner
     /// a batch file.</exception>
     string? Find(string program);
 
-    /// <summary>Runs a program and reads what it writes as lines.</summary>
+    /// <summary>Runs a program and keeps what it writes as lines.</summary>
+    /// <remarks>
+    /// The result holds every line, even if <see cref="ProcessCommand.OnLine"/> has dealt with it. If the output may not fit
+    /// in memory, use <see cref="RunForEachLineAsync"/>.
+    /// </remarks>
     /// <param name="command">What to run, and how.</param>
     /// <param name="cancellationToken">Requests a stop of the program and its descendants. See <see cref="ProcessResult.IsStopIncomplete"/>.</param>
     /// <returns>The exit code and the lines. A nonzero exit code is a result, not an exception.</returns>
@@ -28,6 +34,55 @@ public interface IProcessRunner
     /// could not be stopped. If everything was stopped, the run throws the first exception itself.</exception>
     /// <exception cref="OperationCanceledException">The run was canceled before the program had started.</exception>
     Task<ProcessTextResult> RunAsync(ProcessCommand command, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs a program and passes each line that it writes to a function, without keeping any.</summary>
+    /// <remarks>
+    /// <para>
+    /// The run waits for each call to finish before it makes the next, whichever stream the line is from. Lines from one
+    /// stream keep their order. Two lines from different streams can swap places. Calls can come on any thread.
+    /// </para>
+    /// <para>
+    /// If the function is slow, the run stops reading, and the program has to wait once the operating system holds no more of
+    /// its output. That time counts toward <see cref="ProcessCommand.Timeout"/>. The run itself holds at most one line from
+    /// each stream and a few kilobytes that it has read ahead. It passes on any line of up to 16 MiB (16,777,216 bytes). If
+    /// a line is longer, the run stops the program and throws an <see cref="InvalidDataException"/>.
+    /// </para>
+    /// <para>
+    /// After a timeout or a cancellation, the function still gets lines until <see cref="ProcessCommand.GracePeriod"/> is over.
+    /// The token that it got is then canceled, and it gets no more. If it throws an <see cref="OperationCanceledException"/>
+    /// because of that token or <paramref name="cancellationToken"/>, the run throws its usual exception for the timeout or
+    /// the cancellation. If the other stream cannot be read, the token is canceled at once.
+    /// </para>
+    /// <para>
+    /// If the function throws anything else, the run stops the program and what it started, and then throws that exception.
+    /// A function that is still busy after <see cref="ProcessCommand.StopTimeout"/> can outlive the run. It gets no other line.
+    /// </para>
+    /// <para>
+    /// An implementation that does not have this method throws a <see cref="NotSupportedException"/>. <see cref="ProcessRunner"/>
+    /// has it.
+    /// </para>
+    /// </remarks>
+    /// <param name="command">What to run, and how. <see cref="ProcessCommand.Redact"/> gets each line first. The command cannot
+    /// have an <see cref="ProcessCommand.OnLine"/>.</param>
+    /// <param name="onLine">Gets each line, and a token that says when to give up. See the remarks.</param>
+    /// <param name="cancellationToken">Requests a stop of the program and its descendants. See <see cref="ProcessResult.IsStopIncomplete"/>.</param>
+    /// <returns>The exit code, once <paramref name="onLine"/> has dealt with every line. A nonzero exit code is a result, not an
+    /// exception. The result has none of the output.</returns>
+    /// <exception cref="ProgramNotFoundException">There is no such program.</exception>
+    /// <exception cref="ProcessStartException">The program is there, but could not be started.</exception>
+    /// <exception cref="ProcessTimeoutException">The run took longer than <see cref="ProcessCommand.Timeout"/>. If lines are
+    /// missing, this is thrown even if the program had ended with 0.</exception>
+    /// <exception cref="ProcessCanceledException">The run was canceled after the program had started. If lines are missing,
+    /// this is thrown even if the program had ended with 0.</exception>
+    /// <exception cref="InvalidDataException">The program wrote a line that is too long.</exception>
+    /// <exception cref="ProcessStopException">Reading the output failed, or a function threw, and something could not be
+    /// stopped. If everything was stopped, the run throws the first exception itself.</exception>
+    /// <exception cref="OperationCanceledException">The run was canceled before the program had started.</exception>
+    /// <exception cref="ArgumentException"><paramref name="command"/> has an <see cref="ProcessCommand.OnLine"/>.</exception>
+    /// <exception cref="NotSupportedException">This implementation does not have the method.</exception>
+    Task<ProcessResult> RunForEachLineAsync(
+        ProcessCommand command, Func<ProcessOutputLine, CancellationToken, ValueTask> onLine, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException($"{GetType().Name} does not implement {nameof(RunForEachLineAsync)}.");
 
     /// <summary>Runs a program and reads what it writes as bytes.</summary>
     /// <param name="command">What to run, and how. It cannot have an <see cref="ProcessCommand.OnLine"/> or a

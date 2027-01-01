@@ -48,13 +48,16 @@ public class ProcessResult
     /// <remarks>
     /// The exit code can still be 0, because the program had ended by itself before the run was stopped. This is then also
     /// <see langword="true"/> if the run stopped something that the program had left behind, which could have written more.
+    /// <see cref="IProcessRunner.RunForEachLineAsync"/> keeps no output. There, this says whether its function may have missed
+    /// some, and it can be <see langword="true"/> only in the result of an exception.
     /// </remarks>
     public bool IsOutputIncomplete { get; init; }
 
     /// <summary>Throws unless the exit code is 0.</summary>
     /// <exception cref="ProcessFailedException">The exit code is not 0. The message names the program, the exit code and
     /// any captured standard error. The output can repeat arguments or secrets. Only a run that reads lines can apply
-    /// <see cref="ProcessCommand.Redact"/>. A byte result includes the decoded error stream in the message.</exception>
+    /// <see cref="ProcessCommand.Redact"/>. A byte result includes the decoded error stream in the message. A run that keeps
+    /// no output has no standard error to include.</exception>
     public void EnsureSuccess()
     {
         if (ExitCode is not 0)
