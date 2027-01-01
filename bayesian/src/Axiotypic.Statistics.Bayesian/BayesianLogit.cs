@@ -307,7 +307,8 @@ public static class BayesianLogit
         }
 
         return new(MethodOutcome.Succeeded(bound, methodId, effects, details), sampling, posterior, check,
-            token => model.LogLikelihood(posterior, Successes, token).From(ScoredStudy.From(bound, methodId, check)));
+            token => model.LogLikelihood(posterior, Successes, token).From(ScoredStudy.From(bound, methodId, check)),
+            token => model.Sensitivity(posterior, cancellationToken: token));
     }
 
     private static ReportedEffect? Describe(VariableDraws draws, int element, BoundEstimand estimand, CoefficientPrior prior, double level)
