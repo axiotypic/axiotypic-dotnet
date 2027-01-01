@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using Axiotypic.Testing;
 using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Axiotypic.Cosmos.ChangeFeed.Tests;
@@ -910,6 +911,27 @@ public sealed class ChangeFeedBatchProcessorTests
             "options", () => new ChangeFeedBatchProcessor(ProcessorName, _options, _quarantine));
 
         Assert.Equal(full.Message, shorter.Message);
+    }
+
+    // A factory is given no services when it chooses a constructor, and both of them fit these arguments.
+    [Fact]
+    public async Task AFactoryUsesTheRegisteredServices()
+    {
+        using var services = new ServiceCollection()
+            .AddSingleton<IChangeFeedFailureClassifier, NotSupportedIsPermanent>()
+            .AddSingleton<IChangeFeedMetrics>(_metrics)
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton<ILogger>(NullLogger.Instance)
+            .BuildServiceProvider();
+        var create = ActivatorUtilities.CreateFactory<ChangeFeedBatchProcessor>(
+            [typeof(string), typeof(ChangeFeedHostOptions), typeof(IChangeFeedQuarantineStore)]);
+        _itemProcessor.Fallback = _ => new NotSupportedException("This document cannot be mapped.");
+
+        await create(services, [ProcessorName, _options, _quarantine]).ProcessBatchAsync(
+            _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], TestContext.Current.CancellationToken);
+
+        _ = Assert.Single(_quarantine.Items);
+        Assert.Equal(["permanent"], _metrics.QuarantineReasons);
     }
 
     [Fact]

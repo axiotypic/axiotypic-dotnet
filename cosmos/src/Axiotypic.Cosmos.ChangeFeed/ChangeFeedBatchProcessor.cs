@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -87,6 +88,9 @@ public sealed class ChangeFeedBatchProcessor
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="processorName"/> is empty or white space, or a setting in
     /// <paramref name="options"/> is outside its limits. The message names each such setting.</exception>
+    // ActivatorUtilities.CreateFactory throws if both constructors fit the arguments and neither is marked. Marking this
+    // one also means that registered services are used and not silently replaced by the defaults.
+    [ActivatorUtilitiesConstructor]
     public ChangeFeedBatchProcessor(
         string processorName,
         ChangeFeedHostOptions options,
