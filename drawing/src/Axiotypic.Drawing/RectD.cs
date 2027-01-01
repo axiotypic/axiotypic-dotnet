@@ -130,8 +130,9 @@ public readonly record struct RectD
 
     /// <summary>Says whether a point is in this rectangle. The left and top edges are in it. The right and bottom are not.</summary>
     /// <remarks>
-    /// A point on the line between two cells of a grid is therefore in one cell only. A rectangle with no width or no height
-    /// contains no point.
+    /// If the right edge of one cell in a grid is exactly the left edge of the next, a point on that line is in one cell only.
+    /// Rounding can make the two edges differ, and then the cells overlap or leave a gap. A rectangle with no width or no
+    /// height contains no point.
     /// </remarks>
     public bool Contains(PointD point)
     {

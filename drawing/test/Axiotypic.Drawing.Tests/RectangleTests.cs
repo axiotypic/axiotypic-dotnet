@@ -114,6 +114,20 @@ public class RectangleTests
         }
     }
 
+    [Fact]
+    public void RoundingCanMakeCellsOverlapOrLeaveAGap()
+    {
+        // 12 * 0.1 + 0.1 is 1.3000000000000003, and 13 * 0.1 is 1.3.
+        Assert.True(Cell(12).IntersectsWith(Cell(13)));
+        Assert.True(Cell(12).Contains(new PointD(1.3, 0)) && Cell(13).Contains(new PointD(1.3, 0)));
+
+        // 5 * 0.1 + 0.1 is 0.6, and 6 * 0.1 is 0.6000000000000001.
+        Assert.False(Cell(5).IntersectsWith(Cell(6)));
+        Assert.False(Cell(5).Contains(new PointD(0.6, 0)) || Cell(6).Contains(new PointD(0.6, 0)));
+
+        static RectD Cell(int column) => new(column * 0.1, 0, 0.1, 1);
+    }
+
     [Theory]
     [InlineData(-10, -20, 30, 40, true)] // Itself
     [InlineData(0, 0, 5, 5, true)]

@@ -84,8 +84,11 @@ let cut = RectD.Intersect(labels[2], panel) |> Option.ofNullable // the part ins
 let note = RectD(panel.Center - VectorD(20., 10.), SizeD(40., 20.)) // x 60, y 30
 ```
 
-- **Points on an edge.** `Contains` counts the left and top edges as inside, but not the right and bottom. A point on the
-  line between two cells of a grid is therefore in one cell only.
+- **Points on an edge.** `Contains` counts the left and top edges as inside, but not the right and bottom. If the right
+  edge of one cell in a grid is exactly the left edge of the next, a point on that line is in one cell only.
+- **Cells that do not quite meet.** Rounding can make those two edges differ. If cells start at multiples of 0.1 and are
+  0.1 wide, the one at `12 * 0.1` ends just after `13 * 0.1`, so it overlaps the next. The one at `5 * 0.1` ends just
+  before `6 * 0.1`, which leaves a gap. To put each point in one cell, take the last cell that starts at or before it.
 - **Rectangles inside others.** `Contains` also takes a rectangle, whose edges can touch those around it. A rectangle
   contains itself.
 - **Touching is not overlapping.** `IntersectsWith` needs some shared area. If there is none, `Intersect` has no value,
