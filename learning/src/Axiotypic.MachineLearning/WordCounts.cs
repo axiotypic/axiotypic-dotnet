@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.MachineLearning;
@@ -39,33 +40,44 @@ internal sealed class WordCounts
 
     public void EndDocument() => _offsets.Add(_words.Count);
 
-    /// <summary>Makes a matrix with one row for each document.</summary>
+    /// <summary>Consumes the counts and returns a matrix with one row for each document.</summary>
     /// <param name="columnCount">The number of columns.</param>
     /// <param name="columnOf">The column of each word, or -1 to leave it out. If null, the number of a word is its
     /// column.</param>
-    public SparseMatrix<double> ToMatrix(int columnCount, int[]? columnOf = null)
+    public SparseMatrix<double> Finish(int columnCount, int[]? columnOf = null)
     {
-        var offsets = new int[_offsets.Count];
-        var columns = new int[_words.Count];
-        var counts = new double[_words.Count];
+        // FromCompressedRows copies its inputs. Compact and sort in place before that copy. No list grows from here on.
+        var offsets = CollectionsMarshal.AsSpan(_offsets);
+        var columns = CollectionsMarshal.AsSpan(_words);
+        var counts = CollectionsMarshal.AsSpan(_counts);
         var next = 0;
         for (var row = 0; row < DocumentCount; row++)
         {
-            for (var k = _offsets[row]; k < _offsets[row + 1]; k++)
+            var first = offsets[row];
+            offsets[row] = next;
+            if (columnOf is null)
             {
-                var column = columnOf is null ? _words[k] : columnOf[_words[k]];
-                if (column >= 0)
+                next = offsets[row + 1];
+            }
+            else
+            {
+                // A word contributes at most one entry, so next never passes the entry we are reading.
+                for (var k = first; k < offsets[row + 1]; k++)
                 {
-                    columns[next] = column;
-                    counts[next++] = _counts[k];
+                    var column = columnOf[columns[k]];
+                    if (column >= 0)
+                    {
+                        columns[next] = column;
+                        counts[next++] = counts[k];
+                    }
                 }
             }
 
-            columns.AsSpan(offsets[row]..next).Sort(counts.AsSpan(offsets[row]..next));
-            offsets[row + 1] = next;
+            var entries = offsets[row]..next;
+            columns[entries].Sort(counts[entries]);
         }
 
-        return SparseMatrix.FromCompressedRows<double>(DocumentCount, columnCount, offsets, columns.AsSpan(0, next),
-            counts.AsSpan(0, next));
+        offsets[^1] = next;
+        return SparseMatrix.FromCompressedRows<double>(DocumentCount, columnCount, offsets, columns[..next], counts[..next]);
     }
 }
