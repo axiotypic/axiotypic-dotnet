@@ -239,6 +239,38 @@ public sealed class BayesianComparisonTests
     }
 
     [Fact]
+    public void OneChainInAStudyHasNoChangeEvenIfAnOlderRecordSaysThatItPassed()
+    {
+        // Every limit passes, and the two plans are equal.
+        var original = Fit(Plan(chains: 1), Original, OriginalRequest, "original");
+        var replication = Fit(Plan(chains: 1), Replication, Replicate(original.Record), "replication");
+        var comparison = Compare(Reload(original), Reload(replication));
+        AssertHeldBack(comparison, RunIssueCode.EstimateNotComparable, RunIssueCode.EstimateNotComparable);
+        Assert.All(comparison.Issues, issue => Assert.Contains("passed their check. rank R-hat incomplete. One chain", issue.Message, StringComparison.Ordinal));
+        Assert.NotNull(comparison.OriginalEffect);
+
+        var older = Compare(Reload(AsPassed(original, Original)), Reload(AsPassed(replication, Replication)));
+        AssertHeldBack(older, RunIssueCode.EstimateNotComparable, RunIssueCode.EstimateNotComparable);
+        Assert.Equal("The draws of 'nuts' for 'original' have only one chain, so nothing shows whether chains from other starts agree.",
+            older.Issues[0].Message);
+
+        // The same step leaves a study with two chains as it was, so only the number of chains holds back the change above.
+        var first = Fit(Plan(chains: 2), Original, OriginalRequest, "original");
+        var second = Fit(Plan(chains: 2), Replication, Replicate(first.Record), "replication");
+        Assert.NotNull(Compare(AsPassed(first, Original), AsPassed(second, Replication)).Change);
+
+        // Up to version 0.27, a record of one chain had this status and no problems.
+        static Study AsPassed(Study study, Cell[] cells)
+        {
+            var bound = study.Record.Plan.Bind(Data(cells, study.Record.StudyId), study.Record.Request);
+            var outcome = study.Record.Outcomes[0];
+            var details = MethodValues.Empty.With("samplingCheck", "passed");
+            Assert.True(outcome.Details.TryGetText("orderedDrawsSha256", out var fingerprint));
+            return study with { Record = Finish(bound, MethodOutcome.Succeeded(bound, Nuts, [.. outcome.Effects], details.With("orderedDrawsSha256", fingerprint))) };
+        }
+    }
+
+    [Fact]
     public void AnEstimateThatTheDrawsDoNotGiveHasNoChange()
     {
         // Someone can record another estimate with the details of BayesianLogit, and those say that the draws belong to it.

@@ -67,6 +67,188 @@ public class ReadOnlyKeyedValueCollectionTests
     }
 
     [Fact]
+    public void KeySelector_GivesTheIndexAndMembershipTheSameKeys()
+    {
+        var items = new PrefixedCollection([1], "id-");
+
+        Assert.Equal(["id-1"], items.Keys);
+        Assert.Equal([1], items);
+        Assert.True(IsMember(items, 1));
+        Assert.False(IsMember(items, 2));
+        Assert.True(items.ContainsKey("id-1"));
+        Assert.False(items.ContainsKey("1"));
+        Assert.Equal(1, items["id-1"]);
+        Assert.True(items.TryGetValue("id-1", out var found));
+        Assert.Equal(1, found);
+    }
+
+    [Fact]
+    public void KeySelector_DerivesNewKeysForACopyOfTheSameType()
+    {
+        var source = new PrefixedCollection([1, 2], "id-");
+        var copy = new PrefixedCollection(source, "x-");
+
+        Assert.Equal(["x-1", "x-2"], copy.Keys);
+        Assert.True(IsMember(copy, 1));
+        Assert.Equal(["id-1", "id-2"], source.Keys);
+        Assert.True(IsMember(source, 1));
+        Assert.True(source.Equals(copy));
+    }
+
+    [Fact]
+    public void Copy_OfSameTypeWithoutASelector_KeepsTheKeysAndTheirSelector()
+    {
+        var source = new PrefixedCollection([1, 2], "id-");
+        var copy = new PrefixedCollection(source);
+        var copyOfCopy = new PrefixedCollection(copy);
+
+        Assert.All([copy, copyOfCopy], kept =>
+        {
+            Assert.Equal(["id-1", "id-2"], kept.Keys);
+            Assert.True(IsMember(kept, 2));
+            Assert.Equal(2, kept["id-2"]);
+        });
+    }
+
+    [Fact]
+    public void KeySelector_AppliesToACopyOfADistinctSubclass()
+    {
+        var source = new PrefixedCollection([12], "id-");
+        var plain = new HexCollection(source);
+        var prefixed = new PrefixedCollection(plain, "x-");
+
+        Assert.Equal(["C"], plain.Keys);
+        Assert.True(IsMember(plain, 12));
+        Assert.Equal(["x-12"], prefixed.Keys);
+        Assert.True(IsMember(prefixed, 12));
+    }
+
+    [Fact]
+    public void KeySelector_AppliesToItemsReadFromJson()
+    {
+        var items = JsonSerializer.Deserialize<PrefixedCollection>(JsonSerializer.Serialize(new PrefixedCollection([1, 2], "id-")))!;
+        var copy = JsonSerializer.Deserialize<PrefixedCollection>(JsonSerializer.Serialize(items))!;
+
+        Assert.All([items, copy], read =>
+        {
+            Assert.Equal(["json-1", "json-2"], read.Keys);
+            Assert.True(IsMember(read, 2));
+            Assert.Equal(2, read["json-2"]);
+        });
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<PrefixedCollection>("[1,1]"));
+    }
+
+    [Fact]
+    public void KeySelector_RejectsRepeatedKeysAndNullArguments()
+    {
+        _ = Assert.Throws<ArgumentException>(() => new PrefixedCollection([1, 1], "id-"));
+        _ = Assert.Throws<ArgumentNullException>("items", () => new SelectedCollection(null!, item => item!));
+        _ = Assert.Throws<ArgumentNullException>("keySelector", () => new SelectedCollection([], null!));
+    }
+
+    [Fact]
+    public void KeySelector_ReplacesGetKeyForItemInACopyAndInJson()
+    {
+        var copy = new SelectedCollection(new SelectedCollection(["a"], item => "id-" + item));
+        Assert.Equal(["id-a"], copy.Keys);
+        Assert.True(IsMember(copy, "a"));
+
+        var read = JsonSerializer.Deserialize<SelectedCollection>("""["a"]""")!;
+        Assert.Equal(["json-a"], read.Keys);
+        Assert.True(IsMember(read, "a"));
+    }
+
+    [Fact]
+    public void KeySelector_AcceptsNullableItems()
+    {
+        var items = new SelectedCollection([null, "a"], item => item ?? "none");
+        Assert.Null(items["none"]);
+        Assert.True(IsMember(items, null));
+        Assert.True(IsMember(items, "a"));
+
+        // A search for null must not call a selector that refuses null.
+        Assert.False(IsMember(new SelectedCollection(["a"], item => item!.ToUpperInvariant()), null));
+    }
+
+    [Fact]
+    public void KeySelector_ThatReturnsNullIsTheArgumentAtFault()
+    {
+        _ = Assert.Throws<ArgumentNullException>("keySelector", () => new SelectedCollection(["a", null], item => item!));
+    }
+
+    [Fact]
+    public void Contains_ComparesTheItemAndNotOnlyItsKey()
+    {
+        var items = new SelectedCollection(["apple"], item => item![..1]);
+
+        Assert.True(items.ContainsKey("a"));
+        Assert.True(IsMember(items, "apple"));
+        Assert.False(IsMember(items, "avocado"));
+    }
+
+    // The README tells a class that derives from a migrated one to expect this.
+    [Fact]
+    public void KeySelector_TakesPrecedenceOverAFurtherOverride()
+    {
+        var items = new LoudCollection([1]);
+
+        Assert.Equal(["m1"], items.Keys);
+        Assert.True(IsMember(items, 1));
+    }
+
+    private class MarkedCollection(IEnumerable<int> items) : ReadOnlyKeyedValueCollection<string, int>(items, item => Key("m", item))
+    {
+        protected override string GetKeyForItem(int item) => Key("m", item);
+
+        protected static string Key(string prefix, int item) => prefix + item.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private sealed class LoudCollection(IEnumerable<int> items) : MarkedCollection(items)
+    {
+        protected override string GetKeyForItem(int item) => Key("LOUD", item);
+    }
+
+    // Assert.Contains also searches the enumerated items, which hides a wrong key. Call the method itself.
+    private static bool IsMember<TValue>(ReadOnlyKeyedValueCollection<string, TValue> items, TValue item) => items.Contains(item);
+
+    [JsonConverter(typeof(JsonKeyedValueCollectionConverter<PrefixedCollection, string, int>))]
+    private sealed class PrefixedCollection : ReadOnlyKeyedValueCollection<string, int>
+    {
+        private readonly string _prefix;
+
+        public PrefixedCollection() : this([], "json-")
+        {
+        }
+
+        public PrefixedCollection(IEnumerable<int> items, string prefix) : base(items, item => Key(prefix, item)) => _prefix = prefix;
+
+        public PrefixedCollection(PrefixedCollection source) : base(source) => _prefix = source._prefix;
+
+        protected override string GetKeyForItem(int item) => Key(_prefix, item);
+
+        private static string Key(string prefix, int item) => prefix + item.ToString(CultureInfo.InvariantCulture);
+    }
+
+    // The selector alone decides the keys, so the base class must never ask for this one.
+    [JsonConverter(typeof(JsonKeyedValueCollectionConverter<SelectedCollection, string, string?>))]
+    private sealed class SelectedCollection : ReadOnlyKeyedValueCollection<string, string?>
+    {
+        public SelectedCollection() : base([], item => "json-" + item)
+        {
+        }
+
+        public SelectedCollection(IEnumerable<string?> items, Func<string?, string> keySelector) : base(items, keySelector)
+        {
+        }
+
+        public SelectedCollection(SelectedCollection source) : base(source)
+        {
+        }
+
+        protected override string GetKeyForItem(string? item) => throw new InvalidOperationException("Not used.");
+    }
+
+    [Fact]
     public void Contains_FindsNullOnlyWhenItIsStored()
     {
         // Assert.Contains also searches the enumerated items, so test the results of the method itself.
@@ -115,6 +297,67 @@ public class ReadOnlyKeyedValueCollectionTests
         Assert.True(first.Equals(first));
         Assert.False(first.Equals(new TestReadOnlyKeyedValueCollection([1, 2, 3])));
         Assert.False(first.Equals(new TestReadOnlyKeyedValueCollection([3, 1])));
+    }
+
+    // Neither the values nor their keys, as text, are in ascending or descending order.
+    private static readonly int[] s_unordered = [30, 4, 100, 2, 11, 7, 25, 1, 9, 200, 3, 18, 6];
+
+    public static TheoryData<string> WaysToBuild => ["sequence", "query", "copy", "copy from another type", "JSON", "JSON round trip"];
+
+    [Theory]
+    [MemberData(nameof(WaysToBuild))]
+    public void Order_IsThatOfTheOriginalSequence(string way)
+    {
+        var original = new TestReadOnlyKeyedValueCollection(s_unordered);
+        var collection = way switch
+        {
+            "sequence" => original,
+            "query" => new(s_unordered.Where(item => item > 0)),
+            "copy" => new(original),
+            "copy from another type" => new(new HexCollection(s_unordered)),
+            "JSON" => JsonSerializer.Deserialize<TestReadOnlyKeyedValueCollection>("[30,4,100,2,11,7,25,1,9,200,3,18,6]")!,
+            _ => JsonSerializer.Deserialize<TestReadOnlyKeyedValueCollection>(JsonSerializer.Serialize(original))!,
+        };
+        string[] keys = ["30", "4", "100", "2", "11", "7", "25", "1", "9", "200", "3", "18", "6"];
+        var copiedValues = new int[s_unordered.Length + 2];
+        collection.CopyTo(copiedValues, 1);
+        var copiedKeys = new string[keys.Length];
+        ((ICollection<string>)collection.Keys).CopyTo(copiedKeys, 0);
+
+        // Cast<int>() would return the collection itself and so use the generic enumerator.
+        var nonGeneric = new List<int>();
+        foreach (int item in (System.Collections.IEnumerable)collection)
+        {
+            nonGeneric.Add(item);
+        }
+
+        Assert.Equal(s_unordered, collection.AsEnumerable());
+        Assert.Equal(s_unordered, nonGeneric);
+        Assert.Equal([0, .. s_unordered, 0], copiedValues);
+        Assert.Equal(keys, collection.Keys);
+        Assert.Equal(keys, copiedKeys);
+        Assert.Equal("[30,4,100,2,11,7,25,1,9,200,3,18,6]", JsonSerializer.Serialize(collection));
+        Assert.True(original.Equals(collection));
+        Assert.Equal(original.GetHashCode(), collection.GetHashCode());
+        Assert.All(s_unordered, item => Assert.Equal(item, collection[item.ToString(CultureInfo.InvariantCulture)]));
+    }
+
+    [Fact]
+    public void Equality_DependsOnTheOrderOfTheValuesAndNotOnTheirKeys()
+    {
+        var decimalKeys = new TestReadOnlyKeyedValueCollection(s_unordered);
+        var hexKeys = new HexCollection(s_unordered);
+        int[] swapped = [.. s_unordered];
+        (swapped[0], swapped[^1]) = (swapped[^1], swapped[0]);
+
+        Assert.NotEqual(decimalKeys.Keys, hexKeys.Keys);
+        Assert.True(decimalKeys.Equals(hexKeys));
+        Assert.True(hexKeys.Equals(decimalKeys));
+        Assert.True(decimalKeys == hexKeys);
+        Assert.Equal(decimalKeys.GetHashCode(), hexKeys.GetHashCode());
+        Assert.False(decimalKeys.Equals(new TestReadOnlyKeyedValueCollection(swapped)));
+        Assert.True(decimalKeys != new TestReadOnlyKeyedValueCollection(swapped));
+        Assert.False(hexKeys.Equals(new HexCollection(s_unordered.AsEnumerable().Reverse())));
     }
 
     [Fact]

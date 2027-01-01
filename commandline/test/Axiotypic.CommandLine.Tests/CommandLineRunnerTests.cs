@@ -694,6 +694,39 @@ public sealed class CommandLineRunnerTests : IDisposable
         AssertWrote("", "Canceled.");
     }
 
+    // A busy computer can take long to run a new thread. That time must not count against the writer, which has a second.
+    [Fact]
+    public async Task The_last_message_is_not_lost_while_its_thread_waits_for_a_processor()
+    {
+        var clock = new StopClock();
+        var threads = new List<Thread>();
+        var runner = new CommandLineRunner(new RootCommand { Waiting() })
+        {
+            ParseErrorExitCode = 64,
+            FailureExitCode = 70,
+            CancellationExitCode = 75,
+            Clock = clock,
+            StartThread = threads.Add,
+        };
+
+        var run = runner.RunAsync(["wait"], _output, _error, new CancellationToken(canceled: true));
+        var priorityAfterRun = run.ContinueWith(
+            _ => Thread.CurrentThread.Priority, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+
+        // The run has gone as far as it can without the thread. The clock has no timer yet, so no time can run out.
+        Assert.False(run.IsCompleted);
+        Assert.False(clock.Notice.Task.IsCompleted);
+        var thread = Assert.Single(threads);
+        Assert.Equal(ThreadPriority.AboveNormal, thread.Priority);
+
+        thread.Start();
+        Assert.Equal(75, await run.WaitAsync(s_timeout, TestContext.Current.CancellationToken));
+        AssertWrote("", "Canceled.");
+        // The writer had its limit, and the caller does not go on with the priority of that thread.
+        Assert.True(clock.Notice.Task.IsCompleted);
+        Assert.Equal(ThreadPriority.Normal, await priorityAfterRun);
+    }
+
     [Fact]
     public async Task A_cancellation_that_is_expected_shows_its_message()
     {
@@ -949,9 +982,13 @@ public sealed class CommandLineRunnerTests : IDisposable
     }
 
     [Fact]
+    [Trait("Tier", "Slow")]
     public async Task A_command_that_ends_just_after_its_time_never_gives_a_code_that_nobody_chose()
     {
-        for (var i = 0; i < 2000; i++)
+        // Each run waits for other threads a few times. One run after another would add all those waits up, which takes many
+        // minutes when every processor is busy.
+        var options = new ParallelOptions { MaxDegreeOfParallelism = 64, CancellationToken = TestContext.Current.CancellationToken };
+        await Parallel.ForAsync(0, 2000, options, async (i, cancellationToken) =>
         {
             var isRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var end = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -963,7 +1000,7 @@ public sealed class CommandLineRunnerTests : IDisposable
             });
             using var cancellation = new CancellationTokenSource();
             var run = Tool(TimeSpan.Zero, copy).RunAsync(["copy"], TextWriter.Null, TextWriter.Null, cancellation.Token);
-            await isRunning.Task.WaitAsync(s_timeout, TestContext.Current.CancellationToken);
+            await isRunning.Task.WaitAsync(s_timeout, cancellationToken);
 
 #pragma warning disable CA1849 // CancelAsync would give the run time to end before the next line.
             cancellation.Cancel();
@@ -972,7 +1009,7 @@ public sealed class CommandLineRunnerTests : IDisposable
 
             var exitCode = await run;
             Assert.True(exitCode is 3 or 75, $"Run {i} gave {exitCode}.");
-        }
+        });
     }
 
     [Theory]

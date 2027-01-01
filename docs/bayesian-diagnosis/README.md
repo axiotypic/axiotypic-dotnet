@@ -25,6 +25,7 @@ this page. Most commands take one to four minutes on four cores. `published`, `c
 | `unseen 201 8` | [unseen.csv](unseen.csv) |
 | `published 201 8 golf_data_new.txt` | [published.csv](published.csv) |
 | `golf 201 20 golf_data_new.txt` | [golf.csv](golf.csv) |
+| `starts 201 6` | [starts.csv](starts.csv) |
 | `chains 201 8 golf_data_new.txt` | [chains.csv](chains.csv) |
 | `pilot 201 8 golf_data_new.txt` | [pilot.csv](pilot.csv) |
 | `forms 1 6` and `forms 101 6` | [forms-first.csv](forms-first.csv) and [forms-fresh.csv](forms-fresh.csv) |
@@ -51,8 +52,8 @@ differently, so a fit near a limit can pass on one and fail on the other. A revi
 fit with a Cauchy prior on dataset 201 passed there and failed here. Compare totals across datasets, and not single
 fits.
 
-The files `repairs.csv` and `depth.csv` came later, after a [change to the sampler][sampler-change]. The same seed now gives
-other draws, so compare fits within one of these files, and not with the older ones.
+The files `repairs.csv`, `depth.csv` and `starts.csv` came later, after a [change to the sampler][sampler-change]. The
+same seed now gives other draws, so compare fits within one of these files, and not with the older ones.
 
 The trial reads the model graph through library internals, because no public call returns it.
 
@@ -277,6 +278,29 @@ article.
 That extra error has a weakness of its own. If every putt from some distance goes in, the error can shrink toward zero
 without limit, and the density keeps rising. A separate check, not in these files, fitted four simulated datasets of
 that kind. The error fell below 1e-14 in each, and no fit passed. The published data have misses at every distance.
+
+### A value or a narrower range?
+
+Random starts lie between -2 and 2 on the scale of the sampler. In the first experiment, starts between -0.5 and 0.5
+repaired all 8 fits of the planet. A setting for the range would then look useful. But the strength of gravity in that
+model is 1, and its logarithm is 0, which is the middle of the range. So the range may only suit this answer.
+
+To test that, we measured time in other units. The orbit, the data and the prior keep their meaning, and the strength
+of gravity becomes 0.1 or 10. *Named* starts give each chain a value within a factor of 1.6 of a guess. The guess is the
+square of the speed, which is the strength that holds a circular orbit of radius 1.
+
+| Strength | Random, -2 to 2 | Random, -0.5 to 0.5 | Zero | Named |
+| --- | --- | --- | --- | --- |
+| 0.1 | 0 of 6 | 0 of 6 | 0 of 6 | 6 of 6 |
+| 1 | 0 of 6 | 6 of 6 | 6 of 6 | 6 of 6 |
+| 10 | 0 of 6 | 0 of 6 | 0 of 6 | 6 of 6 |
+
+The narrower range helped only where the answer was in its middle. Named values helped every time, and the sampling
+record kept all of them. The planet suits this test well, because the guess is good. A poor guess would do less.
+
+A separate check, not in these files, fitted the 30 other models of `known`, `unseen` and `published`, without the
+golf data. Each had 6 datasets. Of 180 fits, 81 passed with the default range, 80 with starts between -0.5 and 0.5 and
+81 with every start at zero.
 
 ### Which kind of disagreement?
 

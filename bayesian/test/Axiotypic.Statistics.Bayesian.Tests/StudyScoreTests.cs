@@ -373,6 +373,22 @@ public sealed class StudyScoreTests
     }
 
     [Fact]
+    public void OneChainHasAScoreButNoComparison()
+    {
+        var result = Run(Bind(PlanWith(hasInteraction: true, chains: 1)));
+        Assert.Equal(MethodStatus.Succeeded, result.Outcome.Status);
+        Assert.Empty(result.Check!.Findings);
+        Assert.True(result.Outcome.Details.TryGetText("samplingCheck", out var status));
+        Assert.True(result.Outcome.Details.TryGetText("samplingProblems", out var problems));
+        Assert.Equal("failed", status);
+        Assert.Equal(Assert.Single(result.Check.Unavailable).ToString(), problems);
+        Assert.StartsWith("rank R-hat incomplete. One chain", problems, StringComparison.Ordinal);
+        var score = Loo(result);
+        Assert.True(double.IsFinite(score.Elpd));
+        AssertRefused("The draws of 'nuts' did not pass the check in their plan", Loo(Run(Bind(PlanWith(hasInteraction: true)))), score);
+    }
+
+    [Fact]
     public void ASavedScoreIsRefusedUntilItsStudyIsBoundAgain()
     {
         var bound = Bind(PlanWith(hasInteraction: false));

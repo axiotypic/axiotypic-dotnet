@@ -8,7 +8,7 @@ namespace Axiotypic.Plot;
 internal static partial class PanelPainter
 {
     private static void PaintBoxPlots(
-        PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Pen stroke, PlotTheme theme,
+        PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Pen stroke, FigureStyle style,
         CancellationToken cancellationToken)
     {
         var path = new PathBuilder();
@@ -96,7 +96,7 @@ internal static partial class PanelPainter
 
         if (outliers.Count > 0)
         {
-            PaintOutlined(builder, layer, [.. outliers], stroke.Color, theme);
+            PaintOutlined(builder, layer, [.. outliers], stroke.Color, style);
         }
 
         void Vertical(double at, double from, double to)
