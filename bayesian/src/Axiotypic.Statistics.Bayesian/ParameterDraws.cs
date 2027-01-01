@@ -14,6 +14,9 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </remarks>
 public closed partial class ParameterDraws : DrawSet
 {
+    private RankDiagnostics[]? _quantityRanks;
+    private object? _quantityRanksLock;
+
     // F# ignores closed, so only the constructors keep other assemblies from deriving there.
     private protected ParameterDraws(ulong seed, VariableDraws[] variables, IReadOnlyList<ModelParameter> parameters,
         ImportanceWeights? importance = null, ParameterDraws? source = null, RowOrder? selection = null, int moves = 0)
@@ -59,6 +62,12 @@ public closed partial class ParameterDraws : DrawSet
         return Lineage?.Groups[particle] ?? particle;
     }
 
+    // The rank diagnostics of each item in Quantities, in the same order. The draws never change and the limits of a check
+    // do not affect these values, so every check of this set can share them. The lock stops parallel checks from each
+    // doing the same work.
+    internal IReadOnlyList<RankDiagnostics> QuantityRanks => LazyInitializer.EnsureInitialized(ref _quantityRanks, ref _quantityRanksLock,
+        () => SamplingCheck.EvaluateRanks(Quantities, Chains, Draws));
+
     /// <summary>Gets the settings and transitions of the original NUTS run, or null if there is no record of one.</summary>
     /// <remarks>
     /// Draws that began with the prior had no such run. For imported draws, <see cref="Import"/> has what the file says about it.
@@ -71,13 +80,19 @@ public closed partial class ParameterDraws : DrawSet
     /// all checks are unavailable. Check the original fit before updating or resampling it, and before
     /// <see cref="Posterior.Keep"/> drops a parameter. Without the draws of every parameter, the rank diagnostics are
     /// incomplete, and the check cannot pass.
+    /// <para>
+    /// The first check computes the rank diagnostics and keeps three numbers for each quantity. Later checks of the same
+    /// object reuse them, even with other limits.
+    /// </para>
     /// </remarks>
     public SamplingCheck CheckSampling(SamplingCheckOptions? options = null) => new(this, options ?? new SamplingCheckOptions());
 
-    /// <summary>Pairs one scalar quantity with its retained transitions and checks sampling with the given or default limits.</summary>
+    /// <summary>Pairs one scalar quantity with its retained transitions. Null selects the default limits for the check.</summary>
     /// <remarks>
-    /// Choose a quantity from this fit or from its named calculations and expected responses. The check includes
-    /// every quantity in the fit and the selected prediction. It leaves out <see cref="SamplerDiagnostics.Warmup"/>.
+    /// Choose a quantity from this fit or from its named calculations and expected responses. This call
+    /// refuses a quantity that does not match, but it does not check sampling. The first read of
+    /// <see cref="SamplingTrace.Check"/> does that, for every quantity in the fit and the selected prediction. It leaves
+    /// out <see cref="SamplerDiagnostics.Warmup"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The quantity is null.</exception>
     /// <exception cref="ArgumentException">The quantity comes from another fit, has different indices or is a simulation.</exception>

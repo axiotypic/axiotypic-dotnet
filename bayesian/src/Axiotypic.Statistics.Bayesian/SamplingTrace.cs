@@ -10,9 +10,12 @@ namespace Axiotypic.Statistics.Bayesian;
 /// cluster at very small values of a scale parameter, inspect how the model behaves
 /// near zero. Dropping the flagged draws can distort the distribution.
 /// </para>
-/// Holds references to the fit and quantity. Reading rows does not copy the chains.</remarks>
+/// Holds references to the fit and quantity. Reading rows neither copies the chains nor runs <see cref="Check"/>.</remarks>
 public sealed class SamplingTrace
 {
+    private readonly SamplingCheckOptions _options;
+    private SamplingCheck? _check;
+
     internal SamplingTrace(ParameterDraws source, ElementDraws quantity, SamplingCheckOptions options)
     {
         ArgumentNullException.ThrowIfNull(quantity);
@@ -55,7 +58,7 @@ public sealed class SamplingTrace
 
         Source = source;
         Quantity = quantity;
-        Check = new SamplingCheck(source, options, predictions is null ? null : quantity);
+        _options = options;
     }
 
     /// <summary>Gets the fit whose retained transitions supply the rows.</summary>
@@ -65,8 +68,14 @@ public sealed class SamplingTrace
     public ElementDraws Quantity { get; }
 
     /// <summary>Gets the check of the whole fit and, for a prediction, the selected prediction too.</summary>
-    /// <remarks>Chain and quantity findings describe sets of draws. A row's divergence flag describes just one transition.</remarks>
-    public SamplingCheck Check { get; }
+    /// <remarks>
+    /// Chain and quantity findings describe sets of draws. A row's divergence flag describes just one transition.
+    /// The first read runs the check, and every read returns the same object. The fit keeps the rank diagnostics of its
+    /// own quantities, so the checks of its other traces reuse them whatever their limits.
+    /// </remarks>
+    public SamplingCheck Check => LazyInitializer.EnsureInitialized(ref _check, RunCheck);
+
+    private SamplingCheck RunCheck() => new(Source, _options, Quantity.Source is Predictions ? Quantity : null);
 
     /// <summary>Gets the retained transitions in chain order, then draw order within each chain.</summary>
     public IEnumerable<SamplingTraceRow> Rows
