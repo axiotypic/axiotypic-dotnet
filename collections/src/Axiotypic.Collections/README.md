@@ -204,6 +204,44 @@ options.Converters.Add(JsonKeyedValueCollectionConverter<Products, string, Produ
 Alternatively, put `[JsonConverter(typeof(JsonKeyedValueCollectionConverter<Products, string, Product>))]` on the
 concrete class in C#. A custom converter that already builds the collection from a sequence needs no change.
 
+### Catch `JsonException` for a repeated key in JSON
+
+If two items in the JSON array of a keyed collection have the same key, `JsonKeyedValueCollectionConverter` now throws
+`JsonException`. It used to throw `ArgumentException`. If you catch that for a repeated key, catch `JsonException`
+instead. It also covers JSON that is malformed in other ways.
+
+```csharp
+try
+{
+    return JsonSerializer.Deserialize<Products>(json, options);
+}
+catch (JsonException error) // was ArgumentException
+{
+    // $: The item at index 1 has the same key as an earlier item.
+    Console.Error.WriteLine($"{error.Path}: {error.Message}");
+    return null;
+}
+```
+
+```fsharp
+try
+    JsonSerializer.Deserialize<Products>(json, options) |> Option.ofObj
+with :? JsonException as error -> // was ArgumentException
+    // $: The item at index 1 has the same key as an earlier item.
+    eprintfn $"{error.Path}: {error.Message}"
+    None
+```
+
+- **Where the item is.** The message gives the index of the later item, counted from 0, and not its key. `Path` leads to
+  the collection and can end with the same index. The line and byte position do not point to the item.
+- **A collection inside another.** `Path` starts at the nearest enclosing collection that is read by its own converter,
+  as in `$[1].Tags`. The read-only value collections and other keyed collections have one. Mutable collections, such as
+  `ValueCollection<T>`, and arrays do not. For the path from the root of the document, such as `$.Lines[1].Tags[1]`,
+  call [`WithValueCollections()`](#describe-the-contents-to-systemtextjson).
+- **What stays the same.** A constructor that copies a sequence still throws `ArgumentException` for a repeated key. The
+  converter passes exceptions from your key selector through. System.Text.Json can wrap its own errors in
+  `JsonException`, for example when the selector calls `JsonElement.GetGuid()` on a value of the wrong kind or format.
+
 ## Read-only types and `Empty`
 
 Read-only value collections report `IsReadOnly` through `ICollection<T>`. Attempts to change them through that
@@ -234,9 +272,9 @@ when you build a C# project:
 By default, a JSON schema or an OpenAPI document does not say what these collections hold.
 [Describe the contents](#describe-the-contents-to-systemtextjson) to correct that.
 
-With the default System.Text.Json options, a dictionary keeps the last value for a repeated key. A
-`ReadOnlyKeyedValueCollection<TKey, TValue>` throws `ArgumentException`. Constructors that copy entries also throw it
-for a repeated key.
+With the default System.Text.Json options, a dictionary keeps the last value for a repeated name in a JSON object. Set
+`AllowDuplicateProperties` to `false` to reject it. That option does not apply to a keyed collection, which is an array.
+Its converter always throws `JsonException` for a repeated key. Constructors that copy entries throw `ArgumentException`.
 
 System.Text.Json cannot deserialize `ReadOnlyListCollection<T>`, `ReadOnlyWrappedSet<T>` or
 `ReadOnlyKeyedCollection<TKey, TItem>`.

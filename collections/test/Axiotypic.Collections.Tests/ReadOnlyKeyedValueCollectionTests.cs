@@ -135,7 +135,7 @@ public class ReadOnlyKeyedValueCollectionTests
             Assert.True(IsMember(read, 2));
             Assert.Equal(2, read["json-2"]);
         });
-        _ = Assert.Throws<ArgumentException>(() => JsonSerializer.Deserialize<PrefixedCollection>("[1,1]"));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<PrefixedCollection>("[1,1]"));
     }
 
     [Fact]
