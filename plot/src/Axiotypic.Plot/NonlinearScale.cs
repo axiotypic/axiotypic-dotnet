@@ -41,6 +41,9 @@ internal sealed class NonlinearScale
 
     public bool IsSquareRoot { get; }
 
+    /// <summary>Gets the length of a logarithmic axis in powers of ten.</summary>
+    public double Decades => _span.ToDouble();
+
     /// <summary>Says why a value has no place on the axis, or returns null when it has one.</summary>
     public string? Problem(ExactNumber value) => IsSquareRoot
         ? value.Sign < 0 ? "A square-root axis takes no negative value." : null
@@ -165,15 +168,7 @@ internal sealed class NonlinearScale
         {
             // The digits must be finer than the distance too. Otherwise the limits of a narrow axis could round onto the data.
             var distance = limit.CompareTo(from) < 0 ? from - limit : limit - from;
-            var smaller = distance.CompareTo(limit) < 0 ? distance : limit;
-            var unit = ExactNumber.PowerOfTen(smaller.FloorLog10() - 5);
-            var rounded = Nearest(limit);
-            var number = rounded.ToDouble();
-            return double.IsFinite(number) && Nearest(ExactNumber.FromDouble(number)) == rounded
-                ? (ExactNumber.FromDouble(number), true)
-                : (rounded, false);
-
-            ExactNumber Nearest(ExactNumber value) => ExactNumber.FromInteger((value / unit).RoundToInteger()) * unit;
+            return PreparedDomain.Round(limit, distance.CompareTo(limit) < 0 ? distance : limit);
         }
     }
 

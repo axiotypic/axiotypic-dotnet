@@ -27,6 +27,7 @@ public sealed class PreparedFigure
         Shape = shape;
         Description = description;
         Style = style;
+        Ranges = ImmutableArray.CreateRange(panels, static _ => PanelRange.Whole);
     }
 
     /// <summary>Gets whether the figure has no data to draw.</summary>
@@ -43,6 +44,24 @@ public sealed class PreparedFigure
     internal FigureStyle Style { get; }
 
     internal GridShape Shape { get; }
+
+    /// <summary>Gets the figure that the limits of a view come from. It is this figure, unless a view made this one.</summary>
+    internal PreparedFigure Whole { get => field ?? this; private init; }
+
+    /// <summary>Gets which part of <see cref="Whole"/> each panel shows.</summary>
+    internal ImmutableArray<PanelRange> Ranges { get; private init; }
+
+    /// <summary>Returns the whole figure with other limits. The layers and the tables are the same objects.</summary>
+    internal PreparedFigure Show(ImmutableArray<PanelRange> ranges)
+    {
+        var whole = Whole;
+        return ranges.All(static range => range == PanelRange.Whole)
+            ? whole
+            : new(Title, [.. whole.Panels.Zip(ranges, Limit)], Shape, Description, Style) { Whole = whole, Ranges = ranges };
+
+        static PreparedPanel Limit(PreparedPanel panel, PanelRange range) =>
+            panel with { X = AxisReach.Show(panel.X, range.X), Y = AxisReach.Show(panel.Y, range.Y) };
+    }
 
     /// <summary>Gets the axis limits or categories and the number of prepared rows per layer, before clipping.</summary>
     /// <remarks>

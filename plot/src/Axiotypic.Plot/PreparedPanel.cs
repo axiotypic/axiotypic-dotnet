@@ -51,6 +51,9 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
     /// <summary>Null asks layout to choose ticks. An empty array draws none.</summary>
     public ImmutableArray<TickPosition>? RequestedTicks { get; init; }
 
+    /// <summary>Gets every tick that the caller chose, also those outside the limits, so that a view can show them. Null if there are none.</summary>
+    public TickRequest? TickRequest { get; init; }
+
     public bool LiteralTickLabels { get; init; }
 
     /// <summary>Gets the format of generated labels, or null for the automatic one.</summary>
@@ -76,6 +79,24 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End)
     public bool Equals(PreparedDomain? other) => other is not null && Start == other.Start && End == other.End;
 
     public override int GetHashCode() => HashCode.Combine(Start, End);
+
+    /// <summary>
+    /// Rounds a calculated limit to a decimal that keeps at least six significant digits of a smaller number. It then becomes the
+    /// nearest double, if a double keeps those digits.
+    /// </summary>
+    /// <param name="limit">The limit.</param>
+    /// <param name="detail">A positive number that the limit must still show, such as its distance from another limit.</param>
+    public static (ExactNumber Limit, bool FromDouble) Round(ExactNumber limit, ExactNumber detail)
+    {
+        var unit = ExactNumber.PowerOfTen(detail.FloorLog10() - 5);
+        var rounded = Nearest(limit);
+        var number = rounded.ToDouble();
+        return double.IsFinite(number) && Nearest(ExactNumber.FromDouble(number)) == rounded
+            ? (ExactNumber.FromDouble(number), true)
+            : (rounded, false);
+
+        ExactNumber Nearest(ExactNumber value) => ExactNumber.FromInteger((value / unit).RoundToInteger()) * unit;
+    }
 
     /// <summary>Writes the limits for a reader, such as "1.2 to 3".</summary>
     /// <remarks>
@@ -327,6 +348,10 @@ internal sealed record FractionColumn(string Name, ImmutableArray<ExactNumber> V
     }
 
     public override ExactNumber ReadExact(int row) => Values[row];
+
+    public bool Equals(FractionColumn? other) => base.Equals(other) && Values.AsSpan().SequenceEqual(other.Values.AsSpan());
+
+    public override int GetHashCode() => HashCode.Combine(base.GetHashCode(), Values.Length);
 
     public override ShortNumber ReadShort(int row) => Values[row].ToShort();
 }

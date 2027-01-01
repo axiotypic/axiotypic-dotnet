@@ -460,6 +460,7 @@ internal sealed partial class ScalePreparation(
             WholeNumbers = _hasCounts && !_hasOtherLayers,
             Categories = _categories,
             RequestedTicks = domain is null ? null : _sharedTicks?.Positions ?? Ticks?.Project(domain, _kind),
+            TickRequest = Ticks,
             LiteralTickLabels = Ticks?.Literal == true,
             GridLines = axis?.GridLines == true,
             TickFormat = _format,

@@ -21,6 +21,8 @@
     <Compile Include="MeasuredPlot.fs" />
     <Compile Include="Figure.fsi" />
     <Compile Include="Figure.fs" />
+    <Compile Include="View.fsi" />
+    <Compile Include="View.fs" />
     <None Include="README.md" />
   </ItemGroup>
   <ItemGroup>

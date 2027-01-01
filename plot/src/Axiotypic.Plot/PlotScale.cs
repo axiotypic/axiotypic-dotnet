@@ -149,6 +149,9 @@ public sealed class PlotScale
         }
     }
 
+    /// <summary>Returns the share of the axis at a position, which is below zero or above one outside the limits.</summary>
+    internal double ShareAt(double position) => PageShare(position).ToDouble();
+
     private ExactNumber PageShare(double position)
     {
         if (!double.IsFinite(position))
