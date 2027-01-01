@@ -1,0 +1,2 @@
+Slope: 2.333, or 1.500 by ordinary least squares
+Variance of the mean 0.5, of a new observation 2.5

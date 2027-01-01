@@ -112,11 +112,14 @@ internal enum LabelRole
     XTick,
     YTick,
     Legend,
+
+    /// <summary>A label of a text layer. The caller placed it, so it can overlap another text.</summary>
+    Text,
 }
 
 /// <summary>The room for one text.</summary>
 /// <param name="Role">What the text is for. A title of the vertical axis is turned to read upward. The others are level.</param>
 /// <param name="Text">The text.</param>
 /// <param name="Baseline">Where the baseline starts.</param>
-/// <param name="Box">The rectangle that the line fills. No two boxes overlap.</param>
+/// <param name="Box">The rectangle that the line fills. No two boxes overlap, except those of text layers.</param>
 internal sealed record PlacedLabel(LabelRole Role, string Text, PointD Baseline, RectD Box);

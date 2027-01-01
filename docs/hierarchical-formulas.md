@@ -203,12 +203,11 @@ offset once before applying the inverse link. This is equivalent to multiplying 
 
 ## Consume the same specification
 
-**Frequentist.** The [mixed-effects solver](../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-a-mixed-effects-model)
-in `Axiotypic.Statistics.Regression` estimates population coefficients, covariance parameters and group modes.
-Call `GeneralizedLinearMixedModel.Fit(spec)` for Gaussian REML or a Laplace fit to counts. Gaussian ML is
-also available. The ordinary
-`GeneralizedLinearModel.Fit` rejects any nonempty `Varying` list. A model with one fixed indicator
-per school and a model that pools school effects estimate different quantities.
+**Frequentist.** The [mixed-effects solver](../site/guides/regression/fit-a-mixed-model.qmd) in
+`Axiotypic.Statistics.Regression` estimates population coefficients, covariance parameters and group modes. Call
+`GeneralizedLinearMixedModel.Fit(spec)` for Gaussian REML or a Laplace fit to counts. Gaussian ML is also available. The
+ordinary `GeneralizedLinearModel.Fit` rejects any nonempty `Varying` list. A model with one fixed indicator per school
+and a model that pools school effects estimate different quantities.
 
 **Bayesian.** The formula leaves prior and parameterization choices to `Axiotypic.Statistics.Bayesian`. For the
 diagonal case, the following adapter applies the same priors as the two scoped components

@@ -101,7 +101,8 @@ This has two consequences:
 
 - **Default keys follow position.** Without `WithKey`, a new first layer takes over `layer-1` and moves the others. An
   animated figure needs its own keys.
-- **Only layers have names.** Axes, grid lines, labels and the legend belong to the panel or the figure.
+- **Only layers have names.** Axes with their labels, grid lines, titles and the legend belong to the panel or the
+  figure.
 
 Each recorded name also holds its depth. Without it, a reader could not tell whether an empty part at the end of another
 is inside it or after it.

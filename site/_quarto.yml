@@ -30,6 +30,33 @@ book:
         - guides/modeling/compare-profiles.qmd
         - guides/modeling/model-counts.qmd
         - guides/modeling/tabulate-counts.qmd
+    - part: "Guides: Regression"
+      chapters:
+        - guides/regression/fit-a-gaussian-model.qmd
+        - guides/regression/predict-and-test.qmd
+        - guides/regression/rounding-in-tests.qmd
+        - guides/regression/plan-a-test.qmd
+        - guides/regression/choose-standard-errors.qmd
+        - guides/regression/fit-logistic-regression.qmd
+        - guides/regression/check-a-logistic-regression.qmd
+        - guides/regression/run-an-analysis-plan.qmd
+        - guides/regression/fit-poisson-regression.qmd
+        - guides/regression/weight-the-rows.qmd
+        - guides/regression/choose-a-link.qmd
+        - guides/regression/allow-for-extra-variation.qmd
+        - guides/regression/find-a-dose.qmd
+        - guides/regression/fit-correlated-observations.qmd
+        - guides/regression/bootstrap-a-fit.qmd
+        - guides/regression/permutation-tests.qmd
+        - guides/regression/estimate-aliased-contrasts.qmd
+        - guides/regression/handle-a-failed-fit.qmd
+        - guides/regression/control-a-fit.qmd
+        - guides/regression/save-a-fit.qmd
+        - guides/regression/fit-a-mixed-model.qmd
+        - guides/regression/mixed-models-of-counts.qmd
+        - guides/regression/test-a-mixed-model.qmd
+        - guides/regression/save-a-mixed-model.qmd
+        - guides/regression/limits-of-mixed-models.qmd
     - part: "Guides: Numerics"
       chapters:
         - guides/numerics/plan-a-yearly-surplus.qmd

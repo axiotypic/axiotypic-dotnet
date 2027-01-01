@@ -1,0 +1,5 @@
+2 coefficients
+Missing input values: 1
+'twice' repeats the columns before it
+There is no finite estimate
+First coefficient on the log odds scale -0.45

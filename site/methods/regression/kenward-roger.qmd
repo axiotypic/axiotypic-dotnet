@@ -174,7 +174,7 @@ The likelihood ratio test rejected 6.7% and 6.1% of the time. We repeated this s
 and 4.6% of the time. The fit was singular in 21% of the data sets.
 
 The guide has [examples of both
-tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md#small-sample-inference).
+tests](../../guides/regression/test-a-mixed-model.qmd).
 
 ## Validation
 

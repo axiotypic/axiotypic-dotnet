@@ -12,9 +12,14 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
     private readonly Dictionary<(bool Explicit, string Key), Series> _entries = [];
     private int _next;
 
-    /// <summary>Returns the number of the layer's series, or null for a rule without a title, which is not a series.</summary>
+    /// <summary>Returns the number of the layer's series, or null for text or a rule without a title, which are not series.</summary>
     public int? Index(string panel, Layer layer)
     {
+        if (layer.Data.IsText)
+        {
+            return null;
+        }
+
         if (string.IsNullOrWhiteSpace(layer.Title))
         {
             return layer.Data.IsRule ? null : _next++;

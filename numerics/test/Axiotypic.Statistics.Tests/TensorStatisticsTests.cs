@@ -190,6 +190,8 @@ public sealed class TensorStatisticsTests
                 cancellationToken: TestContext.Current.CancellationToken));
         Assert.Throws<OverflowException>(() =>
             PermutationTest.TwoSample(Long(), Short(), (_, _) => 0, 1, new Philox(5)));
+        Assert.Throws<OverflowException>(() => KolmogorovSmirnovTest.TwoSample(Long(), Short()));
+        Assert.Throws<OverflowException>(() => KolmogorovSmirnovTest.TwoSample(Short(), Long()));
         Assert.Throws<EmptySequenceException>(() =>
             PermutationTest.Paired(Long(), Array.Empty<double>().AsReadOnlyTensorSpan(), (_, _) => 0, 1, new Philox(5)));
 
