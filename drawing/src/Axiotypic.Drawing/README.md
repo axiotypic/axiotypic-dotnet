@@ -47,7 +47,8 @@ let start = place.Transform path.Points[0] // the rightmost point, (10, 0), land
 
 ### Turn or scale about a center
 
-Without a center, a turn or a scale keeps the origin in place. Give a center to keep another point in place.
+Without a center, a turn or a scale keeps the origin in place. Give a center to keep another point in place,
+apart from rounding.
 
 ```csharp
 var center = new PointD(50, 20);
@@ -115,6 +116,21 @@ results are the same.
 | `Affine2D.Scaling(factor)` | `Affine2D.CreateScale(factor)` |
 | `Affine2D.Scaling(x, y)` | `Affine2D.CreateScale(x, y)` |
 | `Affine2D.RotationDegrees(degrees)` | `Affine2D.CreateRotationDegrees(degrees)` |
+
+The new names also have overloads that take a center. In a few places, the compiler then needs a name or a type too:
+
+```csharp
+// Up to 0.27.0: Affine2D.Scaling(2, default)
+var flat = Affine2D.CreateScale(2, y: default);
+
+// Up to 0.27.0: var rotate = Affine2D.RotationDegrees;
+Func<double, Affine2D> rotate = Affine2D.CreateRotationDegrees;
+```
+
+```fsharp
+// Up to 0.27.0: let scale x y = Affine2D.Scaling(x, y)
+let scale x (y: float) = Affine2D.CreateScale(x, y)
+```
 
 ## Choose a color
 

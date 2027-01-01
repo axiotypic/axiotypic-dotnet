@@ -231,8 +231,8 @@ public readonly record struct Affine2D
     }
 
     // Moves the center to the origin, applies this transform and moves the center back. Only for a transform with no
-    // offset. Subtracting the transformed center, and not multiplying by one minus an element, gives the same numbers
-    // as the three steps with Then.
+    // offset. Near the identity, subtracting the transformed center from the center would round away a small offset when
+    // the center is far from the origin. One minus the element is exact there.
     private Affine2D About(PointD center)
     {
         return new(
@@ -240,7 +240,7 @@ public readonly record struct Affine2D
             M12,
             M21,
             M22,
-            Finite.Result(center.X - ((center.X * M11) + (center.Y * M21))),
-            Finite.Result(center.Y - ((center.X * M12) + (center.Y * M22))));
+            Finite.Result((center.X * (1 - M11)) - (center.Y * M21)),
+            Finite.Result((center.Y * (1 - M22)) - (center.X * M12)));
     }
 }

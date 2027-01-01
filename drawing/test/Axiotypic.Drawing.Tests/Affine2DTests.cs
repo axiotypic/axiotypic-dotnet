@@ -192,7 +192,24 @@ public class Affine2DTests
     }
 
     [Fact]
-    public void ACenterGivesTheSameNumbersAsMovingToTheOriginAndBack()
+    public void ASmallChangeAboutADistantCenterKeepsItsOffset()
+    {
+        // Doubles near 1e17 are 16 apart. Moving the center there and back would round these offsets away.
+        var center = new PointD(1e17, 1e17);
+
+        // The sine of a tiny angle is the angle in radians, so the offset is 1e17 * 1e-15 * pi / 180 each way.
+        var turned = Affine2D.CreateRotationDegrees(1e-15, center).TransformPoint(default);
+        Assert.Equal(100 * Math.PI / 180, turned.X, 1e-12);
+        Assert.Equal(-100 * Math.PI / 180, turned.Y, 1e-12);
+
+        // The next double after 1 is 1 + 2^-52.
+        var scaled = Affine2D.CreateScale(Math.BitIncrement(1), center).TransformPoint(default);
+        Assert.Equal(-1e17 * Math.Pow(2, -52), scaled.X, 1e-12);
+        Assert.Equal(-1e17 * Math.Pow(2, -52), scaled.Y, 1e-12);
+    }
+
+    [Fact]
+    public void ACenterMatchesMovingToTheOriginAndBack()
     {
         var numbers = new GeneratedNumbers(20270101);
         for (var i = 0; i < 10_000; i++)
@@ -201,15 +218,22 @@ public class Affine2DTests
             var degrees = i % 4 == 0 ? 90 * (i % 7) : numbers.Next(-720, 720);
             var (x, y) = (numbers.Next(-5, 5), numbers.Next(-5, 5));
 
-            Assert.Equal(About(Affine2D.CreateRotationDegrees(degrees)), Affine2D.CreateRotationDegrees(degrees, center));
-            Assert.Equal(About(Affine2D.CreateScale(x)), Affine2D.CreateScale(x, center));
-            Assert.Equal(About(Affine2D.CreateScale(x, y)), Affine2D.CreateScale(x, y, center));
+            AssertAbout(Affine2D.CreateRotationDegrees(degrees), Affine2D.CreateRotationDegrees(degrees, center));
+            AssertAbout(Affine2D.CreateScale(x), Affine2D.CreateScale(x, center));
+            AssertAbout(Affine2D.CreateScale(x, y), Affine2D.CreateScale(x, y, center));
 
-            Affine2D About(Affine2D transform)
+            void AssertAbout(Affine2D transform, Affine2D actual)
             {
-                return Affine2D.CreateTranslation(-center.X, -center.Y)
+                var expected = Affine2D.CreateTranslation(-center.X, -center.Y)
                     .Then(transform)
                     .Then(Affine2D.CreateTranslation(center.X, center.Y));
+
+                // No product is above 5000, where doubles are about 1e-12 apart. Each way rounds a few times.
+                Assert.Equal(
+                    (expected.M11, expected.M12, expected.M21, expected.M22),
+                    (actual.M11, actual.M12, actual.M21, actual.M22));
+                Assert.Equal(expected.OffsetX, actual.OffsetX, 1e-11);
+                Assert.Equal(expected.OffsetY, actual.OffsetY, 1e-11);
             }
         }
     }
@@ -457,6 +481,6 @@ public class Affine2DTests
         _ = Assert.Throws<OverflowException>(() => Affine2D.CreateScale(1e200, new PointD(1e200, 0)));
         _ = Assert.Throws<OverflowException>(() => Affine2D.CreateScale(1, 1e200, new PointD(0, 1e200)));
         _ = Assert.Throws<OverflowException>(
-            () => Affine2D.CreateRotationDegrees(45, new PointD(double.MaxValue, double.MaxValue)));
+            () => Affine2D.CreateRotationDegrees(90, new PointD(double.MaxValue, double.MaxValue)));
     }
 }
