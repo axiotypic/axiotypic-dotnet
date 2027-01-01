@@ -4,8 +4,10 @@
     <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="DateTests.fs" />
     <Compile Include="GeneratedValueTests.fs" />
     <Compile Include="MissingValueTests.fs" />
+    <Compile Include="QuantityFactoryTests.fs" />
     <Compile Include="UnitBindingsTests.fs" />
     <Compile Include="UnitOrderTests.fs" />
     <Compile Include="ValueParserTests.fs" />

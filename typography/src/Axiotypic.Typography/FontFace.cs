@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text;
 using Axiotypic.Typography.Internal.Fonts;
 using Axiotypic.Typography.Internal.Layout;
 using Axiotypic.Typography.Internal.Shaping;
@@ -66,8 +67,12 @@ public sealed class FontFace
     /// <summary>The size of the font's design grid. Divide a length in font units by it to get a share of the em size.</summary>
     public int UnitsPerEm { get; }
 
-    /// <summary>The number of glyphs. Their IDs run from zero to one less.</summary>
-    internal int GlyphCount { get; }
+    /// <summary>The number of glyphs, which is at least one. Their IDs run from zero to <c>GlyphCount - 1</c>.</summary>
+    /// <remarks>
+    /// <see cref="GetOutline"/> accepts every ID in this range. Glyph zero is the one that the font shows for a missing
+    /// character.
+    /// </remarks>
+    public int GlyphCount { get; }
 
     /// <summary>The height above the baseline that a line needs, in font units.</summary>
     internal int Ascender { get; }
@@ -118,13 +123,36 @@ public sealed class FontFace
     }
 
     /// <summary>Reads the shape of a glyph in unscaled font units, with y pointing up.</summary>
-    /// <param name="glyphId">The number of the glyph in this font.</param>
-    /// <exception cref="ArgumentOutOfRangeException">The font has no glyph with this number.</exception>
+    /// <param name="glyphId">The number of the glyph in this font, from zero to <c>GlyphCount - 1</c>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="glyphId"/> is negative, or is <see cref="GlyphCount"/> or more.
+    /// </exception>
     /// <exception cref="TypographyException">The glyph is damaged or too complex.</exception>
     public GlyphOutline GetOutline(int glyphId)
     {
         CheckGlyph(glyphId);
         return _outlines.Read(glyphId);
+    }
+
+    /// <summary>Finds the glyph that this font's character map gives for one Unicode scalar value.</summary>
+    /// <remarks>
+    /// This looks up one scalar in one face, to inspect a font. It does not shape text, form ligatures, apply variation
+    /// sequences, check that layout supports the script or try another face. To set text, call <see cref="TextLayout"/>.
+    /// Then draw each <see cref="GlyphRun"/> with its own glyph IDs and <see cref="GlyphRun.Face"/>.
+    /// </remarks>
+    /// <param name="scalar">The character to find, which can be above U+FFFF.</param>
+    /// <param name="glyphId">
+    /// The number of the glyph in this font, or zero if the method returns <see langword="false"/>. Glyph zero is the one
+    /// that the font shows for a missing character.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> if the map gives the scalar a glyph other than zero that the font has. Otherwise,
+    /// <see langword="false"/>.
+    /// </returns>
+    public bool TryGetGlyphId(Rune scalar, out int glyphId)
+    {
+        glyphId = GetGlyphId(scalar.Value);
+        return glyphId != 0;
     }
 
     /// <summary>Gets the distance from a glyph to the next pen position, in font units.</summary>

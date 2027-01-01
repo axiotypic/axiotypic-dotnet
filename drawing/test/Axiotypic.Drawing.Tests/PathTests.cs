@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Testing;
+
 namespace Axiotypic.Drawing.Tests;
 
 public class PathTests
@@ -30,6 +32,175 @@ public class PathTests
                 new(5, 5), new(6, 6),
             ],
             path.Points.ToArray());
+    }
+
+    [Fact]
+    public void EachSegmentHasTheCommandAndItsPoints()
+    {
+        var path = MixedPath();
+        (PathCommand, PointD[])[] expected =
+        [
+            (PathCommand.Move, [new(0, 0)]),
+            (PathCommand.Line, [new(1, 0)]),
+            (PathCommand.Quadratic, [new(2, 0), new(2, 1)]),
+            (PathCommand.Cubic, [new(2, 2), new(1, 3), new(0, 3)]),
+            (PathCommand.Close, []),
+            (PathCommand.Move, [new(5, 5)]),
+            (PathCommand.Line, [new(6, 6)]),
+            (PathCommand.Move, [new(7, 8)]),
+            (PathCommand.Close, []),
+        ];
+
+        var segments = Segments(path);
+
+        Assert.Equal(expected.Length, segments.Count);
+        Assert.All(expected, (item, index) =>
+        {
+            Assert.Equal(item.Item1, segments[index].Command);
+            Assert.Equal(item.Item2, segments[index].Points.ToArray());
+        });
+    }
+
+    [Fact]
+    public void TheSegmentsShareTheStorageOfThePath()
+    {
+        var path = MixedPath();
+        var next = 0;
+        foreach (var segment in path.EnumerateSegments())
+        {
+            // Spans are equal when they start at the same place in memory and have the same length.
+            Assert.True(segment.Points == path.Points.Slice(next, segment.Points.Length));
+            next += segment.Points.Length;
+        }
+
+        Assert.Equal(path.Points.Length, next);
+    }
+
+    [Fact]
+    public void AnEmptyPathHasNoSegments()
+    {
+        var builder = new PathBuilder();
+        Assert.Empty(Segments(builder.Build()));
+
+        builder.MoveTo(new(1, 1));
+        Assert.Empty(Segments(builder.Build()));
+        Assert.Empty(default(PathSegmentEnumerator));
+
+        // The default segment has the first command of the enum, Move, but no point.
+        var missing = builder.Build().EnumerateSegments().FirstOrDefault();
+        Assert.Equal(PathCommand.Move, missing.Command);
+        Assert.True(missing.Points.IsEmpty);
+    }
+
+    [Fact]
+    public void SegmentsCanBeKeptAndEnumeratedAgain()
+    {
+        var segments = MixedPath().EnumerateSegments();
+        var first = segments.ToArray();
+        var second = segments.ToArray();
+
+        Assert.Equal(9, first.Length);
+        Assert.Equal(first, second);
+        Assert.Equal(first.Length, first.Distinct().Count());
+        Assert.NotEqual(first[0], Segments(MixedPath())[0]);
+        Assert.Equal([new(2, 2), new(1, 3), new(0, 3)], first[3].Points.ToArray());
+    }
+
+    [Fact]
+    public void ACopyOfASegmentEnumeratorMovesOnItsOwn()
+    {
+        var segments = MixedPath().EnumerateSegments();
+        Assert.True(segments.MoveNext());
+        Assert.True(segments.MoveNext());
+
+        Assert.Equal(PathCommand.Quadratic, segments.First().Command);
+        Assert.Equal(7, segments.Count());
+        Assert.Equal(PathCommand.Line, segments.Current.Command);
+        while (segments.MoveNext())
+        {
+        }
+
+        Assert.False(segments.MoveNext());
+    }
+
+    [Fact]
+    public void ResettingASegmentEnumeratorStartsAgain()
+    {
+        IEnumerator<PathSegment> segments = MixedPath().EnumerateSegments();
+        Assert.True(segments.MoveNext());
+        var first = segments.Current;
+        Assert.True(segments.MoveNext());
+        segments.Reset();
+
+        Assert.True(segments.MoveNext());
+        Assert.Equal(first, segments.Current);
+    }
+
+    [Fact]
+    public void ALoopOverSegmentsAllocatesNothing()
+    {
+        var path = MixedPath();
+        var expected = Sum();
+
+        var before = AllocationCounter.Start();
+        var actual = Sum();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.Equal(54, expected);
+        Assert.Equal(expected, actual);
+
+        double Sum()
+        {
+            var sum = 0.0;
+            foreach (var segment in path.EnumerateSegments())
+            {
+                foreach (var point in segment.Points)
+                {
+                    sum += point.X + point.Y;
+                }
+            }
+
+            return sum;
+        }
+    }
+
+    [Fact]
+    public void TheReadmeExampleAddsUpTheStraightLines()
+    {
+        // A triangle with sides of 3, 4 and 5, then an open line of 2 before a curve.
+        var builder = new PathBuilder();
+        builder.MoveTo(new(0, 0));
+        builder.LineTo(new(3, 0));
+        builder.LineTo(new(3, 4));
+        builder.Close();
+        builder.MoveTo(new(10, 0));
+        builder.LineTo(new(12, 0));
+        builder.QuadraticTo(new(14, 0), new(14, 2));
+
+        Assert.Equal(14, StraightLength(builder.Build()));
+
+        static double StraightLength(Path2D path)
+        {
+            PointD start = default, last = default;
+            var length = 0.0;
+            foreach (var segment in path.EnumerateSegments())
+            {
+                var end = segment.Command == PathCommand.Close ? start : segment.Points[^1];
+                if (segment.Command == PathCommand.Move)
+                {
+                    start = end;
+                }
+                else if (segment.Command is PathCommand.Line or PathCommand.Close)
+                {
+                    length += (end - last).Length;
+                }
+
+                last = end;
+            }
+
+            return length;
+        }
     }
 
     [Fact]
@@ -252,7 +423,7 @@ public class PathTests
             var shape = new PictureBuilder(new(10, 10));
             shape.FillPath(path, Colors.Black);
             var page = new PictureBuilder(new(10, 10));
-            page.DrawPicture(shape.Build(), Affine2D.Translation(-clip.X, 0), clip);
+            page.DrawPicture(shape.Build(), Affine2D.CreateTranslation(-clip.X, 0), clip);
 
             Assert.Equal(new RectD(0, 0, clip.Width, 10), page.Build().InkBounds);
             Assert.Equal(clip, path.Bounds);
@@ -694,7 +865,7 @@ public class PathTests
     public void TheReadmeWasherHasTheStatedBoundsAndPosition()
     {
         var path = Washer(new PointD(0, 0), 10, 4);
-        var place = Affine2D.RotationDegrees(90).Then(Affine2D.Translation(50, 20));
+        var place = Affine2D.CreateRotationDegrees(90).Then(Affine2D.CreateTranslation(50, 20));
 
         Assert.Equal(new RectD(-10, -10, 20, 20), path.Bounds);
         Assert.Equal(new PointD(50, 30), place.Transform(path.Points[0]));
@@ -731,5 +902,32 @@ public class PathTests
         return new(
             (a * start.X) + (b * control1.X) + (c * control2.X) + (d * end.X),
             (a * start.Y) + (b * control1.Y) + (c * control2.Y) + (d * end.Y));
+    }
+
+    /// <summary>A closed contour with every command, an open one, and one that closes right after its move.</summary>
+    private static Path2D MixedPath()
+    {
+        var builder = new PathBuilder();
+        builder.MoveTo(new(0, 0));
+        builder.LineTo(new(1, 0));
+        builder.QuadraticTo(new(2, 0), new(2, 1));
+        builder.CubicTo(new(2, 2), new(1, 3), new(0, 3));
+        builder.Close();
+        builder.MoveTo(new(5, 5));
+        builder.LineTo(new(6, 6));
+        builder.MoveTo(new(7, 8));
+        builder.Close();
+        return builder.Build();
+    }
+
+    private static List<PathSegment> Segments(Path2D path)
+    {
+        List<PathSegment> segments = [];
+        foreach (var segment in path.EnumerateSegments())
+        {
+            segments.Add(segment);
+        }
+
+        return segments;
     }
 }

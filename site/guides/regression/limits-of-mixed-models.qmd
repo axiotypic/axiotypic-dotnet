@@ -127,8 +127,13 @@ for each `Covariance.Unstructured` term with two or more columns, the solver als
 close to 1 or -1. The group deviations there are 10 or 100 residual standard deviations, and the other terms stay small.
 A term with two or three columns has a point for each size and each combination of signs. This adds four searches for an
 intercept and a slope, and eight for an intercept and two slopes. More columns have too many combinations. The solver
-then uses only the one with equal signs, and those where one column after the first has the opposite sign. This adds two
-searches for each column, and the result can depend on the order of the rows.
+then chooses the better sign for each column in turn. It uses only this combination, and those where one column after
+the first has the opposite sign. This adds two searches for each column.
+
+The order of the rows does not change these points. But it changes the rounding of sums. In a few difficult models, a
+search is so sensitive to this that it ends at another maximum or at none. We fitted 1,500 difficult models with four or
+five correlated columns in four orders each. The log likelihood changed in one of them, and 52 gave a fit in only some
+of the orders. Neither happened in 400 ordinary models.
 
 The searches from correlated points take long with many rows. There, the residual variance is often slightly larger than
 the variance within the groups by chance. So the solver skips these searches if it is not more than 5% larger. It never
@@ -150,27 +155,28 @@ the log likelihood there is at most 10 below the first result. With ordinary dat
 evaluation of the likelihood for each column.
 
 A new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits each
-attempt, and `Iterations` counts the steps of the attempt that gave the result. With
-[`UseSeveralStarts`](mixed-models-of-counts.qmd#search-from-several-starting-points), the solver always does all of this
-for a Gaussian model. If two or more columns vary, it also evaluates the likelihood at 100 other points and searches
-from the best 10. These points cover sizes from 0.03 to 3,000 residual standard deviations and correlations of both
-signs. They are the same in every fit and do not depend on the order of the rows. But in a few difficult models, the
-result can change if you reverse the sign of a predictor.
+attempt, and `Iterations` counts the steps of the attempt that gave the result.
+
+With [`UseSeveralStarts`](mixed-models-of-counts.qmd#search-from-several-starting-points), the solver always does all of
+this for a Gaussian model. If two or more columns vary, it also evaluates the likelihood at other points and searches
+from the best 10. These points cover sizes from 0.03 to 3,000 residual standard deviations and are the same in every
+fit. Without correlations, there are 100. With correlations, many of the best points lead to the same maximum, so the
+solver finds more with only 20. For each of these, it tries both signs of each column after the first and keeps the
+better one. So if you reverse the sign of a predictor, only the signs of its coefficient and its covariances change.
 
 This does not find the highest maximum in every case. We fitted 132,000 random models with one varying intercept, many
 of them chosen to be difficult, and compared them with a fine grid of group variances. One log likelihood was 0.04 too
 low, and no other was more than 0.01 too low. We also fitted 63,100 random models with several group variances, again
-with many difficult ones, and compared each with searches from 25 random points. 102 results were too low, by up to 5.1.
-A slope varies in 101 of them. In another set of 32,600 models, the largest error was 8.9. With `UseSeveralStarts`, 7 of
-the 63,100 results were too low, by up to 0.8.
+with many difficult ones, and compared each with searches from 25 random points. 99 results were too low, by up to 8.3.
+A slope varies in 97 of them. With `UseSeveralStarts`, 3 were too low, by up to 0.6.
 
 With few rows, the highest maximum can be a nearly perfect fit. The coefficients and the group deviations then match
-some or all rows almost exactly, and `Dispersion` is close to zero. This is so for 21 of the 102 models above, which
-have 18 rows or fewer. Their residual standard deviation at the highest maximum is less than 2% of the one in the
-result. The solver prefers such a maximum if it finds one. Maximum likelihood and REML are defined by the highest value,
-and any lower limit for the residual variance would be arbitrary. But such a fit says little about new data.
-`Dispersion` is a variance, so compare `Math.Sqrt(fit.Dispersion)` with the standard deviation that you expect for the
-errors in your measurements. If it is much smaller, use fewer varying columns or more rows.
+some or all rows almost exactly, and `Dispersion` is close to zero. This is so for 23 of the 99 models above, which have
+18 rows or fewer. Their residual standard deviation at the highest maximum is less than 2% of the one in the result. The
+solver prefers such a maximum if it finds one. Maximum likelihood and REML are defined by the highest value, and any
+lower limit for the residual variance would be arbitrary. But such a fit says little about new data. `Dispersion` is a
+variance, so compare `Math.Sqrt(fit.Dispersion)` with the standard deviation that you expect for the errors in your
+measurements. If it is much smaller, use fewer varying columns or more rows.
 
 The likelihood of counts can also have several maxima, but these models have no residual variance that suggests a higher
 one. Their coefficients are part of the search, so the likelihood at a starting point says little about where a search

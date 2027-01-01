@@ -150,9 +150,10 @@ but none of 22 with another fault.
 
 **The warning shows which form of group effects to try.** The *centered* form samples the mean of each group. The
 *noncentered* form samples standard normal values, and a scale turns them into deviations. Both have the same posterior.
-[`GroupEffects`](Groups.md#choose-what-the-sampler-moves) offers both, and uses the noncentered form by default. We
-[fitted both forms][repairs] to simulated groups, and tried five changes on each fit that failed. The table counts the
-fits that then passed.
+[`GroupEffects`](Groups.md#choose-what-the-sampler-moves) offers both, and uses the noncentered form by default.
+[`Parameter`](Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior) offers both for a normal or Student t
+prior, and uses the centered form by default. We [fitted both forms][repairs] to simulated groups, and tried five
+changes on each fit that failed. The table counts the fits that then passed.
 
 | Fit that failed | Fits | Another seed | Target 0.95 | Target 0.99 | Four times longer | Other form |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -162,6 +163,9 @@ fits that then passed.
 
 These are all normal models with one level of groups, so treat the table as a guide. The last row is too small to rank
 the changes. Another seed can hide a few divergences without solving their cause, so raise the target acceptance instead.
+
+A [later test][rule-test] added Student t effects and success counts. The other form passed for 99 of 113 centered fits
+with divergences, and for 103 of 108 noncentered fits with only R-hat or ESS warnings.
 
 **Centering a predictor changes the intercept.** Take the predictor minus its mean. The intercept is then the expected
 response at the mean, so give it a prior for that value. With the year as a predictor, this repaired 8 of 8 fits.
@@ -297,17 +301,17 @@ Each result gives the `Estimate`, its `MonteCarloStandardError` (MCSE) and its o
 For example, `spread.Estimate` describes posterior variation in the water probability. Its MCSE estimates how
 much that **standard deviation** would vary across separate runs. The summary table still gives MCSE for the mean.
 
-For a quantity selected from `fit.Quantities`, the same methods use its element index automatically. The
+A quantity from `fit.GetQuantity` has the same methods, and they apply to its own element. The
 [Precision sample][precision-sample] checks each number against a tolerance in its own units. A probability can
 meet its tolerance while an interval endpoint from the same fit needs a longer run.
 
 ```csharp
-var selected = fit.Quantities.Single(q => q.Name == "p");
+var selected = fit.GetQuantity("p");
 var enough = selected.QuantilePrecision(0.95).MeetsTolerance(0.01);
 ```
 
 ```fsharp
-let selected = fit.Quantities |> Seq.find (fun q -> q.Name = "p")
+let selected = fit.GetQuantity "p"
 let enough = selected.QuantilePrecision(0.95).MeetsTolerance 0.01
 ```
 
@@ -410,6 +414,13 @@ let logDensityRanks = ChainDiagnostics.EvaluateRanks logDensities
 Compare the R-hat and both sample sizes with the limits for a quantity in the
 [first table](#check-convergence-and-sampling-precision).
 
+**If you need a quantity that depends on many values together, name it as a `Deterministic` output.** Examples are a
+total or a sum of squares. The default check then covers it. In [a study of the log density][log-density-study], it
+warned on 3 of 4,264 fits of sound models that passed the default check. It warned often in a model where 50 values
+shared a scale that had no name. With the sum of squares as an output, the default check gave that warning itself. It
+also warned on a third of the passing fits of a model with very long tails, but those were no less accurate than the
+others.
+
 ## Check that the chains reach the edges
 
 R-hat and the effective sample sizes can look good when the chains rarely visit the edges of a posterior. The energy
@@ -449,10 +460,12 @@ energies. `Sampler` is null for draws that began with the prior. A [saved file](
 [depth-limit]: ../docs/bayesian-diagnosis/README.md#a-higher-depth-limit
 [trial]: ../docs/bayesian-diagnosis/README.md
 [one-chain-trial]: https://github.com/axiotypic/axiotypic-dotnet/issues/1832
+[rule-test]: ../docs/bayesian-diagnosis/README.md#do-the-ranges-hold-for-other-data
 [repairs]: ../docs/bayesian-diagnosis/README.md#which-change-repairs-a-hierarchy
 [compare-chains]: Sampling.md#find-out-why-chains-disagree
 [learned]: Sampling.md#see-what-warm-up-learned
 [rhat-study]: ../docs/bayesian-rhat/README.md
+[log-density-study]: ../docs/bayesian-log-density/README.md
 [stan-global]: https://mc-stan.org/docs/2_40/reference-manual/analysis.html#convergence-is-global
 [rhat-decision]: https://github.com/axiotypic/axiotypic-dotnet/issues/949
 [precision-globe]: samples/Globe/README.md

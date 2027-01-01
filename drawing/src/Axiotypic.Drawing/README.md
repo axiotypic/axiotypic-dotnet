@@ -24,7 +24,7 @@ var path = Washer(new PointD(0, 0), 10, 4);
 var bounds = path.Bounds; // x -10, y -10, width 20, height 20
 
 // Turn it a quarter clockwise, then move it.
-var place = Affine2D.RotationDegrees(90).Then(Affine2D.Translation(50, 20));
+var place = Affine2D.CreateRotationDegrees(90).Then(Affine2D.CreateTranslation(50, 20));
 var start = place.Transform(path.Points[0]); // the rightmost point, (10, 0), lands at (50, 30)
 ```
 
@@ -41,9 +41,74 @@ let path = washer (PointD(0., 0.)) 10. 4.
 let bounds = path.Bounds // x -10, y -10, width 20, height 20
 
 // Turn it a quarter clockwise, then move it.
-let place = Affine2D.RotationDegrees(90.).Then(Affine2D.Translation(50., 20.))
+let place = Affine2D.CreateRotationDegrees(90.).Then(Affine2D.CreateTranslation(50., 20.))
 let start = place.Transform path.Points[0] // the rightmost point, (10, 0), lands at (50, 30)
 ```
+
+Up to version 0.27.0, the methods that create a transform had other names. Update all Axiotypic packages to the same
+version, even if your code never calls these methods. Some of the other packages call the old names in version 0.27.0, so
+they fail with a newer version of this one. Then rename each call in C# and F#, and rebuild your code. The arguments and
+results are the same.
+
+| Up to 0.27.0 | Now |
+| --- | --- |
+| `Affine2D.Translation(x, y)` | `Affine2D.CreateTranslation(x, y)` |
+| `Affine2D.Scaling(factor)` | `Affine2D.CreateScale(factor)` |
+| `Affine2D.Scaling(x, y)` | `Affine2D.CreateScale(x, y)` |
+| `Affine2D.RotationDegrees(degrees)` | `Affine2D.CreateRotationDegrees(degrees)` |
+
+## Arrange rectangles
+
+Keep each label that fits on the page and does not cover an earlier one. Then find the area in use and a place for a note
+in the middle of the panel.
+
+```csharp
+var page = new RectD(new PointD(0, 0), new SizeD(200, 100));
+var panel = new RectD(20, 10, 120, 60);
+RectD[] labels = [new(25, 15, 40, 12), new(60, 20, 40, 12), new(130, 15, 40, 12)];
+
+var shown = new List<RectD>();
+foreach (var label in labels)
+{
+    if (page.Contains(label) && !shown.Exists(label.IntersectsWith))
+        shown.Add(label); // the first and the third
+}
+
+var used = shown.Aggregate(panel, RectD.Union); // x 20, y 10, width 150, height 60
+var cut = RectD.Intersect(labels[2], panel); // the part inside the panel: x 130, y 15, width 10, height 12
+var note = new RectD(panel.Center - new VectorD(20, 10), new SizeD(40, 20)); // x 60, y 30
+```
+
+```fsharp
+let page = RectD(PointD(0., 0.), SizeD(200., 100.))
+let panel = RectD(20., 10., 120., 60.)
+let labels = [ RectD(25., 15., 40., 12.); RectD(60., 20., 40., 12.); RectD(130., 15., 40., 12.) ]
+
+let place (shown: RectD list) (label: RectD) =
+    if page.Contains label && not (List.exists label.IntersectsWith shown) then
+        label :: shown // the first and the third
+    else
+        shown
+
+let shown = labels |> List.fold place [] |> List.rev
+let used = shown |> List.fold (fun area label -> RectD.Union(area, label)) panel // x 20, y 10, width 150, height 60
+let cut = RectD.Intersect(labels[2], panel) |> Option.ofNullable // the part inside the panel
+let note = RectD(panel.Center - VectorD(20., 10.), SizeD(40., 20.)) // x 60, y 30
+```
+
+- **Points on an edge.** `Contains` counts the left and top edges as inside, but not the right and bottom. If the right
+  edge of one cell in a grid is exactly the left edge of the next, a point on that line is in one cell only.
+- **Cells that do not quite meet.** Rounding can make those two edges differ. If cells start at multiples of 0.1 and are
+  0.1 wide, the one at `12 * 0.1` ends just after `13 * 0.1`, so it overlaps the next. The one at `5 * 0.1` ends just
+  before `6 * 0.1`, which leaves a gap. To put each point in one cell, take the last cell that starts at or before it.
+- **Rectangles inside others.** `Contains` also takes a rectangle, whose edges can touch those around it. A rectangle
+  contains itself.
+- **Touching is not overlapping.** `IntersectsWith` needs some shared area. If there is none, `Intersect` has no value,
+  which is `null` in C#. It never returns a rectangle without an area.
+- **No width or no height.** Such a rectangle contains no point and overlaps nothing, even inside another. `Union` still
+  reaches out to it, and `default(RectD)` is a point at the origin.
+- **Rounding.** All comparisons are exact. A union or an overlap never loses an edge, but rounding can make it larger by
+  one step of a double.
 
 ## Choose a color
 
@@ -100,7 +165,7 @@ var chart = builder.Build();
 
 var page = new PictureBuilder(new SizeD(260, 200));
 page.DrawPicture(chart, Affine2D.Identity);
-page.DrawPicture(chart, Affine2D.Scaling(2).Then(Affine2D.Translation(100, 0)), new RectD(0, 0, 50, 100));
+page.DrawPicture(chart, Affine2D.CreateScale(2).Then(Affine2D.CreateTranslation(100, 0)), new RectD(0, 0, 50, 100));
 var ink = page.Build().InkBounds; // x 4, y 16.5, width 196, height 165.5
 ```
 
@@ -122,7 +187,7 @@ let chart = builder.Build()
 
 let page = PictureBuilder(SizeD(260., 200.))
 page.DrawPicture(chart, Affine2D.Identity)
-page.DrawPicture(chart, Affine2D.Scaling(2.).Then(Affine2D.Translation(100., 0.)), RectD(0., 0., 50., 100.))
+page.DrawPicture(chart, Affine2D.CreateScale(2.).Then(Affine2D.CreateTranslation(100., 0.)), RectD(0., 0., 50., 100.))
 let ink = page.Build().InkBounds // x 4, y 16.5, width 196, height 165.5
 ```
 
@@ -292,6 +357,70 @@ draws 4 units and skips 2. The second starts 1 unit into the pattern, so it draw
 and R usually multiply dash lengths by the line width. To match them, multiply the lengths yourself. Round and square caps
 make each dash longer by the width of the pen in total, and each gap shorter by the same amount.
 
+## Read a path
+
+Go through a path one segment at a time. Each has a command and the points that the command uses. This adds up the
+straight lines of a path, including the one that closes a contour, and leaves out the curves.
+
+```csharp
+static double StraightLength(Path2D path)
+{
+    PointD start = default, last = default;
+    var length = 0.0;
+    foreach (var segment in path.EnumerateSegments())
+    {
+        var end = segment.Command == PathCommand.Close ? start : segment.Points[^1];
+        if (segment.Command == PathCommand.Move)
+            start = end;
+        else if (segment.Command is PathCommand.Line or PathCommand.Close)
+            length += (end - last).Length;
+        last = end;
+    }
+
+    return length;
+}
+```
+
+```fsharp
+let straightLength (path: Path2D) =
+    let mutable start = PointD(0., 0.)
+    let mutable last = start
+    let mutable length = 0.
+
+    for segment in path.EnumerateSegments() do
+        match segment.Command with
+        | PathCommand.Move ->
+            start <- segment.Points[0]
+            last <- start
+        | PathCommand.Line ->
+            length <- length + (segment.Points[0] - last).Length
+            last <- segment.Points[0]
+        | PathCommand.Close ->
+            length <- length + (start - last).Length
+            last <- start
+        | _ -> last <- segment.Points[segment.Points.Length - 1]
+
+    length
+```
+
+| Command | Points, in order |
+| --- | --- |
+| `Move` | The start of the contour |
+| `Line` | The end |
+| `Quadratic` | The control point, then the end |
+| `Cubic` | The first control point, the second, then the end |
+| `Close` | None |
+
+- **The point before.** A segment leaves out the point where its line or curve starts. Keep the last point of the
+  segment before, as `last` does here. `Close` returns to the point of the latest `Move`.
+- **Separate spans.** `Path2D.Commands` and `Path2D.Points` hold the same data without the pairing. Each command
+  uses zero to three points. Even when the spans have the same length, `Points[i]` may belong to a different command than
+  `Commands[i]`.
+- **How long the data lasts.** Segments and spans are views of the path and copy no points. They never change. You can
+  store a segment in a list, and it keeps the points in memory. C# and F# do not let you store a span there, so call
+  `ToArray` on it.
+- **Memory.** A loop allocates nothing. LINQ and the F# `Seq` functions also work, and allocate a few objects.
+
 ## What to know
 
 - **Coordinates.** X grows to the right and Y grows downward. Inputs must be finite. Arithmetic on points, vectors
@@ -299,11 +428,12 @@ make each dash longer by the width of the pen in total, and each gap shorter by 
   `VectorD.Length` can return infinity.
 - **Points and vectors.** A `PointD` is a position and a `VectorD` is a distance to move. Subtracting two points gives a
   vector. A translation moves a point and leaves a vector unchanged.
-- **Rectangles.** `RectD` takes x, y, width and height, and rejects negative lengths. `RectD.FromCorners` takes two
-  opposite corners in any order.
+- **Rectangles.** `RectD` takes x, y, width and height, or a location and a size, and rejects negative lengths.
+  `RectD.FromCorners` takes two opposite corners in any order. `Left` and `Top` are the same as `X` and `Y`.
 - **Transforms.** `first.Then(second)` applies `first`, then `second`. In C#, start from `Affine2D.Identity`, because
   `default(Affine2D)` moves every point to the origin. `TryInvert` returns `false` for that one.
 - **Paths.** Start each contour with `MoveTo`, even after `Close`. A path never changes once it is built.
+  `EnumerateSegments` [reads it back](#read-a-path).
 - **Bounds.** `Path2D.Bounds` measures the curves themselves and excludes the stroke. It has no value for an empty path.
 - **Colors.** `Rgba32` is sRGB, and its alpha does not change the other three numbers. `Colors` has the CSS values, so
   `Colors.Green` is dark. `new Rgba32 { R = 255 }` leaves the alpha at zero, so nothing shows. Use `Rgba32.FromRgb` for

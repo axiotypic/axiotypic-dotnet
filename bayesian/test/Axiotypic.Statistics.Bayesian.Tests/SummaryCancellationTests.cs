@@ -32,9 +32,9 @@ public sealed class SummaryCancellationTests
         Assert.Throws<ArgumentOutOfRangeException>("level", () => InvalidLevel(variable));
     }
 
-    // These calls must still bind to the overload with optional element and level.
+    // These calls must bind to the overloads without a token.
     private static ElementSummary First(VariableDraws variable) => variable.Summary(default);
-    private static ElementSummary AtLevel(VariableDraws variable) => variable.Summary(level: 0.7);
+    private static ElementSummary AtLevel(VariableDraws variable) => variable.Summary(element: 0, level: 0.7);
     private static ElementSummary Second(VariableDraws variable) => variable.Summary(1);
     private static ElementSummary InvalidLevel(VariableDraws variable) => variable.Summary(1, default);
 

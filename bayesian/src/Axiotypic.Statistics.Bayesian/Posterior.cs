@@ -9,7 +9,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <remarks>
 /// Each draw represents one possible set of values given the observations. Values at the same chain and
 /// draw index belong together. Use <see cref="DrawSet.Probability"/> for a comparison between variables
-/// and <see cref="VariableDraws.Probability"/> for an event involving one element.
+/// and <see cref="VariableDraws.Probability(Func{double, bool}, int)"/> for an event involving one element.
 /// </remarks>
 public sealed partial class Posterior : ParameterDraws
 {

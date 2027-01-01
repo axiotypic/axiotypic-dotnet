@@ -71,6 +71,21 @@ public sealed class LogDensityStudyTests
         });
     }
 
+    // The reference values come from adaptive integration with SciPy.
+    [Fact]
+    public void TheExactAnswersForHeavyTailMatchAnotherCalculation()
+    {
+        var exact = HeavyTail.Exact([-1, 0.5, 2, 0, 1.5]);
+        Assert.Equal(6, exact.Length);
+        Assert.Equal(0.494602, exact[0].Mean, 1e-5);
+        Assert.Equal(0.424729, exact[0].Around.Sd, 1e-5);
+        var (mean, around) = exact[3];
+        Assert.Equal(2.098911, mean, 1e-3);
+        Assert.Equal(7.752269, around.Sd, 1e-3);
+        Assert.Equal(15.17203, mean + around.Exceeded(0.05), 1e-2);
+        Assert.Equal(26.33872, mean + around.Exceeded(0.025), 1e-2);
+    }
+
     // The plan counts a clean fit with one chain, as version 0.27 did. No other missing check can count as a pass.
     [Theory]
     [InlineData(1, 1000, false, true)]
