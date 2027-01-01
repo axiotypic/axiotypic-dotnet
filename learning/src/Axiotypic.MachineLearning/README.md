@@ -1168,6 +1168,9 @@ only if they are exactly equal. Apart from ties, another order of the classes on
 **Every class needs a training row.** `Fit` throws `ArgumentException` if a declared class has no row, and the message
 names the class. A row with weight 0 does not count. The model could only guess at such a class.
 
+**Long labels.** A message about a class shows at most 64 characters of its label. If it shortens the label, it adds the
+zero-based position of the class, as in `class 'xx...' at position 2`.
+
 **Weights.** `Classifiers.ClassShares` accepts [row weights](#weight-the-rows) through `FitWeighted`. The share of a
 class is then its part of the total weight. The score methods below accept weights as their last argument.
 
