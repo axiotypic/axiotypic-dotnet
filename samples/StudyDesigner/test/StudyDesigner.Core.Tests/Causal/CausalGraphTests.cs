@@ -146,6 +146,7 @@ public class CausalGraphTests
         Assert.Empty(empty.Arrange().Variables);
         Assert.Equal((0.5, 0.5), (only.X, only.Y));
         Assert.Same(one, one.Arrange());
+        Assert.Equal(default, one.WithRoom(900, 900).Arrange().Room);
         Assert.All(two.Arrange().Variables, variable => Assert.InRange(variable.Y, 0, 1));
     }
 
@@ -194,6 +195,20 @@ public class CausalGraphTests
 
         Assert.All(graph.Variables, variable => Assert.Equal(0.5, variable.X));
         Assert.All(graph.Variables, variable => Assert.Equal(variable.Id / 14.0, variable.Y, 1e-9));
+    }
+
+    // The layout gives the short names much less space than the long one, but their boxes are as wide.
+    [Fact]
+    public void Arrange_MakesRoomBetweenShortNames_AndKeepsTheirOrder()
+    {
+        string[] names = ["A", "B", "C", new('W', CausalGraph.LongestName)];
+        var graph = CausalGraph.Create(names.Select((name, id) => new GraphVariable(id, name, true, 0.5, 0.5)), []).Arrange();
+
+        Assert.Equal((0, 1), (graph[0].X, graph[3].X));
+        Assert.Equal(0.25, graph[1].X, 1e-9);
+        Assert.Equal(0.5, graph[2].X, 1e-9);
+        Assert.Equal(752, graph.Room.Width, 1e-9);
+        Assert.Equal(0, graph.Room.Height);
     }
 
     [Fact]

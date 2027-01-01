@@ -4,6 +4,8 @@
 using Axiotypic.Drawing;
 using static StudyDesigner.Core.Causal.CausalExamples;
 
+#pragma warning disable CA5394 // The test graphs need a repeatable sequence, not a secure one.
+
 namespace StudyDesigner.Core.Causal;
 
 public class GraphDrawingTests
@@ -63,14 +65,13 @@ public class GraphDrawingTests
         foreach (var inputs in new[] { Tutored, Unmeasured })
         {
             var drawing = GraphDrawing.Create(inputs, null, width);
-            var boxes = drawing.Variables.Select(drawn => new RectD(drawn.X - 66, drawn.Y - 24, 132, 48))
+            var boxes = drawing.Variables.Select(GetBox)
                 .Concat(drawing.Arrows.Select(arrow => arrow.LabelBounds)).ToList();
             for (var i = 0; i < boxes.Count; i++)
             {
                 for (var j = int.Max(i + 1, drawing.Variables.Length); j < boxes.Count; j++)
                 {
-                    Assert.False(boxes[i].X < boxes[j].Right && boxes[j].X < boxes[i].Right && boxes[i].Y < boxes[j].Bottom
-                        && boxes[j].Y < boxes[i].Bottom, $"{boxes[i]} covers {boxes[j]} at width {width}.");
+                    Assert.False(Overlap(boxes[i], boxes[j]), $"{boxes[i]} covers {boxes[j]} at width {width}.");
                 }
             }
         }
@@ -150,6 +151,147 @@ public class GraphDrawingTests
         Assert.Empty(GraphDrawing.Create(inputs, null, 756).Arrows);
         Assert.Single(GraphDrawing.Create(inputs with { Graph = inputs.Graph.Move(0, 0, 0) }, null, 756).Arrows);
     }
+
+    public static TheoryData<string, CausalGraph> CrowdedGraphs => new()
+    {
+        { "A chain of 6", GetChain(6) },
+        { "A chain of 15", GetChain(15) },
+        { "A layer of 15", GetGraph(15, (_, _) => false) },
+        { "One cause of 14 variables", GetGraph(15, (from, _) => from == 0) },
+        { "Every arrow that 15 variables can have", GetGraph(15, (_, _) => true) },
+
+        // The layout puts the short names close together.
+        { "Short names between long ones", GetGraph(15, (_, _) => false, id => id % 3 == 0 ? GetLongName(id) : $"V{id}") },
+        { "Two short names beside long ones", GetGraph(6, (_, _) => false, id => id > 1 ? GetLongName(id) : $"V{id}") },
+    };
+
+    [Theory]
+    [MemberData(nameof(CrowdedGraphs), DisableDiscoveryEnumeration = true)]
+    public void ArrangedGraph_ShowsEveryArrow_AndFindsEveryBox(string name, CausalGraph graph)
+    {
+        foreach (var width in new[] { 480, 756, 2500 })
+        {
+            CheckArranged($"{name} at width {width}", graph, width);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.05)]
+    [InlineData(0.15)]
+    [InlineData(0.4)]
+    public void AnyArrangedGraph_ShowsEveryArrow_AndFindsEveryBox(double density)
+    {
+        var random = new Random(1);
+        for (var i = 0; i < 10; i++)
+        {
+            var graph = GetGraph(random.Next(6, 16), (_, _) => random.NextDouble() < density,
+                id => random.Next(2) == 0 ? GetLongName(id) : $"V{id}");
+            CheckArranged($"Graph {i}", graph, 756);
+        }
+    }
+
+    [Theory]
+    [InlineData(6)]
+    [InlineData(15)]
+    public void Chain_HasRoomForItsEffects(int length)
+    {
+        var drawing = Draw(GetChain(length).Arrange());
+
+        Assert.Equal(length - 1, drawing.Labeled.Count());
+        for (var i = 0; i < drawing.Arrows.Length; i++)
+        {
+            var label = drawing.Arrows[i].LabelBounds;
+            Assert.All(drawing.Variables, drawn => Assert.False(Overlap(label, GetBox(drawn))));
+            Assert.All(drawing.Arrows.Take(i), arrow => Assert.False(Overlap(label, arrow.LabelBounds)));
+        }
+    }
+
+    [Fact]
+    public void SmallGraph_KeepsTheUsualSize()
+    {
+        foreach (var graph in new[] { GetChain(5), GetGraph(5, (_, _) => false), Tutored.Graph })
+        {
+            var drawing = Draw(graph.Arrange());
+
+            Assert.Equal((756, 372), (drawing.Width, drawing.Height));
+            Assert.Equal(graph.Arrows.Length, drawing.Labeled.Count());
+        }
+    }
+
+    [Fact]
+    public void Size_StaysTheSame_WhileAVariableMoves()
+    {
+        foreach (var graph in new[] { GetChain(15).Arrange(), GetGraph(15, (_, _) => false).Arrange() })
+        {
+            var before = Draw(graph);
+            var (from, to) = (before.Variables[3], before.Variables[11]);
+            var gesture = new GraphGesture(before.GetGrip(from.X, from.Y, GraphSelection.None)!, from.X, from.Y);
+
+            // The variable goes to the middle of another one, and a little beyond it.
+            foreach (var (x, y) in new[] { ((from.X + to.X) / 2, (from.Y + to.Y) / 2), (to.X, to.Y), (to.X + 30, to.Y + 20) })
+            {
+                var inputs = gesture.MoveTo(x, y).Preview(before, new() { Graph = graph });
+                var after = GraphDrawing.Create(inputs, null, 756);
+
+                Assert.Equal((before.Width, before.Height), (after.Width, after.Height));
+                Assert.Equal(x, after.Variables[3].X, 1e-9);
+                Assert.Equal(y, after.Variables[3].Y, 1e-9);
+                Assert.Equal(before.Variables.RemoveAt(3), after.Variables.RemoveAt(3));
+                Assert.NotNull(after.Find(x, y));
+            }
+        }
+    }
+
+    // A box that goes away must not push the others together, or their arrows would disappear.
+    [Fact]
+    public void Arrows_StayWhenAVariableGoes()
+    {
+        var graph = GetChain(15).Arrange().Remove(7).Remove(4);
+
+        Assert.Equal(10, graph.Arrows.Length);
+        Assert.Equal(10, Draw(graph).Arrows.Length);
+        Assert.Equal(10, Draw(graph.Rename(0, "Start").SetEffect(0, 1, 0.5).Remove(0, 1).Add(0, 1, 0.1).SetMeasured(0, false)).Arrows.Length);
+    }
+
+    private static void CheckArranged(string name, CausalGraph graph, double width)
+    {
+        graph = graph.Arrange();
+        var drawing = GraphDrawing.Create(new() { Graph = graph }, null, width);
+
+        Assert.True(graph.Arrows.Length == drawing.Arrows.Length, $"{name}: {drawing.Arrows.Length} of {graph.Arrows.Length} arrows.");
+        Assert.All(drawing.Arrows, arrow => Assert.Equal("0.30", arrow.Label));
+        Assert.Equal(graph.Arrows.Length, drawing.Labeled.Count());
+        Assert.All(drawing.Variables, drawn => Assert.Equal(drawn.Variable, drawing.Find(drawn.X, drawn.Y)));
+        Assert.All(drawing.Variables, drawn =>
+        {
+            var box = GetBox(drawn);
+            Assert.All(drawing.Variables, other => Assert.False(other != drawn && Overlap(box, GetBox(other)),
+                $"{name}: {drawn.Variable.Name} touches {other.Variable.Name}."));
+            Assert.True(box.X >= 0 && box.Y >= 0 && box.Right <= drawing.Width && box.Bottom <= drawing.Height, $"{name}: {box}");
+        });
+
+        // Fifteen boxes side by side need this much. Names of different lengths must not make the drawing wider.
+        Assert.InRange(drawing.Width, width, double.Max(width, 2212 + 1e-9));
+        Assert.InRange(drawing.Height, 372, 1260);
+    }
+
+    private static GraphDrawing Draw(CausalGraph graph) => GraphDrawing.Create(new() { Graph = graph }, null, 756);
+
+    private static CausalGraph GetChain(int length) => GetGraph(length, (from, to) => to == from + 1);
+
+    private static CausalGraph GetGraph(int count, Func<int, int, bool> hasArrow, Func<int, string>? getName = null) => CausalGraph.Create(
+        Enumerable.Range(0, count).Select(id => new GraphVariable(id, getName?.Invoke(id) ?? $"V{id}", true, 0.5, 0.5)),
+        from cause in Enumerable.Range(0, count)
+        from effect in Enumerable.Range(cause + 1, count - cause - 1)
+        where hasArrow(cause, effect)
+        select new GraphArrow(cause, effect, 0.3));
+
+    private static string GetLongName(int id) => $"{id:00} {new string('W', CausalGraph.LongestName - 3)}";
+
+    private static RectD GetBox(DrawnVariable drawn) => new(drawn.X - 66, drawn.Y - 24, 132, 48);
+
+    private static bool Overlap(RectD first, RectD second) =>
+        first.X < second.Right && second.X < first.Right && first.Y < second.Bottom && second.Y < first.Bottom;
 
     private static (double X, double Y) Place(GraphDrawing drawing, int id) =>
         drawing.Variables.Where(drawn => drawn.Variable.Id == id).Select(drawn => (drawn.X, drawn.Y)).Single();

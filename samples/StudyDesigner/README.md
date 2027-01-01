@@ -64,6 +64,8 @@ have no link. Test them in your data before you trust the graph.
 
 - **Edit the graph.** Drag a variable to move it. Drag from its edge to another variable to add an arrow. Select an arrow
   and drag one of its ends to join it to another variable. An arrow cannot make a loop, and the page says why.
+- **Arrange the graph.** _Arrange_ puts each variable below its causes. If the graph is crowded, the drawing gets
+  larger and scrolls, so that every box and arrow has space.
 - **Use the keyboard.** The Tab key goes through the variables and the effects. The arrow keys move a variable, and Delete
   removes what you selected. Ctrl+Z and Ctrl+Y undo and redo, and Ctrl+O and Ctrl+S open and save.
 - **Open and save.** The app saves a graph with its question as JSON. It also opens a text file with a [DAGitty][dagitty]

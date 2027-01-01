@@ -22,6 +22,23 @@ public class GraphFileTests
     }
 
     [Fact]
+    public void File_KeepsTheRoomOfACrowdedGraph()
+    {
+        var chain = string.Join(" -> ", Enumerable.Range(1, CausalGraph.MostVariables).Select(i => "v" + i));
+        var saved = GraphFile.Read($"dag {{ {chain} }}").Inputs;
+        var text = GraphFile.Write(saved);
+
+        Assert.Equal((0, 1260), (saved.Graph.Room.Width, saved.Graph.Room.Height));
+        Assert.Equal(saved.Graph.Room, GraphFile.Read(text).Inputs.Graph.Room);
+        Assert.Contains("\"height\": 1260", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"height\"", GraphFile.Write(Tutored), StringComparison.Ordinal);
+
+        // A changed file cannot ask for a drawing that is larger than any graph needs, or smaller than nothing.
+        Assert.Equal(1260, GraphFile.Read(text.Replace("1260", "1e300", StringComparison.Ordinal)).Inputs.Graph.Room.Height);
+        Assert.Equal(0, GraphFile.Read(text.Replace("1260", "-5", StringComparison.Ordinal)).Inputs.Graph.Room.Height);
+    }
+
+    [Fact]
     public void File_IsReadable()
     {
         var text = GraphFile.Write(Ask("T>Y"));

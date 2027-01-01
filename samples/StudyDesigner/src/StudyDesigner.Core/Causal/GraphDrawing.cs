@@ -21,10 +21,14 @@ public sealed record GraphDrawing
     /// <summary>The narrowest drawing that has space for three boxes side by side.</summary>
     public const double SmallestWidth = 480;
 
-    private const double Margin = 18;
+    /// <summary>The space between the outermost boxes and the edge of the drawing.</summary>
+    internal const double Margin = 18;
+
+    /// <summary>How far from an edge or an arrow a person can take hold of it.</summary>
+    internal const double Reach = 7;
+
     private const double Gap = 3;
     private const double LabelHeight = 20;
-    private const double Reach = 7;
 
     // The places for an effect along its arrow. The middle is best.
     private static readonly double[] s_labelPlaces = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74];
@@ -56,20 +60,20 @@ public sealed record GraphDrawing
     public static double GetHeight(CausalGraph graph)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        return 372 + (72 * int.Max(0, int.Min(graph.Variables.Length, 10) - 7));
+        return double.Max(graph.Room.Height, 372 + (72 * int.Max(0, int.Min(graph.Variables.Length, 10) - 7)));
     }
 
     /// <summary>Places the graph.</summary>
     /// <param name="inputs">The inputs.</param>
     /// <param name="analysis">The results, or null if there are none. They can be a moment older than the inputs.</param>
-    /// <param name="width">The width of the drawing.</param>
+    /// <param name="width">The width of the space for the drawing. The drawing is wider if the graph needs more.</param>
     /// <param name="added">An arrow that a person is about to add, or null.</param>
     public static GraphDrawing Create(CausalInputs inputs, CausalAnalysis? analysis, double width, (int From, int To)? added = null)
     {
         ArgumentNullException.ThrowIfNull(inputs);
         var graph = inputs.Graph;
         var height = GetHeight(graph);
-        width = double.Max(width, SmallestWidth);
+        width = double.Max(double.Max(width, SmallestWidth), graph.Room.Width);
         var variables = graph.Variables.Select(variable => new DrawnVariable(variable,
             Place(variable.X, width, BoxWidth), Place(variable.Y, height, BoxHeight),
             GetRole(inputs, variable), inputs.Adjusted.Contains(variable.Id))).ToImmutableArray();
