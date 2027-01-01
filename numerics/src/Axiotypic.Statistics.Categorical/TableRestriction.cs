@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Modeling;
 
@@ -23,7 +24,7 @@ internal sealed class TableRestriction
         (Hypothesis, _directions, Targets, _exponents) = (hypothesis, directions, targets, exponents);
         _freeLengths = new double[directions.RowCount];
         for (var j = 0; j < directions.RowCount; j++)
-            _freeLengths[j] = TensorPrimitives.Norm<double>(directions.RowSpan(j)[Count..]);
+            _freeLengths[j] = PinnedPrimitives.Norm<double>(directions.RowSpan(j)[Count..]);
     }
 
     internal LinearHypothesis? Hypothesis { get; }
@@ -60,7 +61,7 @@ internal sealed class TableRestriction
             // Only the ratio of a row to its target matters.
             var row = rows.AsSpan(i * rank, rank);
             ScaleEquation(row, ref targets[i], exponents);
-            var length = TensorPrimitives.Norm<double>(row);
+            var length = PinnedPrimitives.Norm<double>(row);
             if (length == 0)
                 continue;
 
@@ -169,16 +170,16 @@ internal sealed class TableRestriction
         for (var j = 0; j < weights.Length; j++)
         {
             var weight = _exponents.Length == 0 ? weights[j] : Math.ScaleB(weights[j], -_exponents[j]);
-            TensorPrimitives.MultiplyAdd(_directions.RowSpan(j), weight, products, products);
+            PinnedPrimitives.MultiplyAdd(_directions.RowSpan(j), weight, products, products);
             size = double.Hypot(size, weight * _freeLengths[j]);
         }
 
         // Compare the resulting vector with the lengths of the vectors that formed it.
         // A fixed score contributes nothing, however large its products are.
         products.AsSpan(Count).CopyTo(free);
-        if (TensorPrimitives.Norm<double>(free) <= Rounding * size)
+        if (PinnedPrimitives.Norm<double>(free) <= Rounding * size)
             free.Clear();
 
-        return TensorPrimitives.Dot(products.AsSpan(0, Count), Targets);
+        return PinnedPrimitives.Dot(products.AsSpan(0, Count), Targets);
     }
 }

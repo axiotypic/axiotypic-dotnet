@@ -240,6 +240,14 @@ uses exact data coordinates, and on a nonlinear axis exact shares of the axis. R
 projection. Fill all contours in one operation so adjacent intervals share a seamless translucent fill. SVG and raster
 output replay the same path with the layer's opacity.
 
+**Text.** Select rows with a position and a nonblank label before choosing limits. Project the position with the scale
+of the marks, then apply the distance in page units, so that reversing an axis keeps the label on its side. Skip a
+position outside the limits. Measure the labels of a panel together and give them one line height, but keep it apart
+from that of the ticks. A tall letter then moves no axis. Reserve no space for labels, so that a larger page can refuse
+one that a smaller page draws. Report `NotEnoughSpace` for each one that crosses the edge of the page or of its cell,
+and go on past a label with unsupported text. Leave out a layer whose color is fully transparent. Paint in layer order,
+in the color of the axes by default.
+
 **Step lines.** Require strictly increasing numeric or UTC positions, even across gaps. For a change at the
 start of an interval, draw the vertical segment first. For a change at the end, draw the horizontal segment
 first. Use data order on reversed axes. Clip the two segments independently. After leaving the panel, start a
@@ -362,6 +370,15 @@ horizontal group. Equal axis lengths and common limits give matching ticks. A sh
 once. Assign styles in panel and layer order and combine the marks of each series into one sample with the same
 noncolor cues.
 
+**Equal units.** Choose the margins as usual, then shorten one axis so that [one unit](plotting-api.md#equal-units) has
+the same length on both. Put the shorter axis in the middle of its space, and move its title with it. Choose the ticks
+again for the new length. Their labels can change the room for the other axis, so repeat until the lengths settle, and
+never raise a limit in a later pass. If the labels do not fit, start again with the ticks that allow the longest unit
+before reporting `NotEnoughSpace`. Choose those separately for each axis, or for each group of panels that shares it.
+Panels that share an axis need one length for it. Tie together all axes that shared scales or equal units connect, and
+let the axis with the least room set the length of a unit. Every other axis then only gets shorter, so the two requests
+never conflict. Check the kinds of the axes after sharing, because a panel can take an axis from another one.
+
 **Export.** Render the picture through [Drawing's writers](drawing.md#output-choices). Include the chart title and
 description. Keep exact tables and source keys available to the caller independently of any exported graphic.
 
@@ -464,8 +481,9 @@ Rasterizer.RenderInto(layout.Picture, pixels.AsSpan(), stride, cancellationToken
 
 `TryLayout` takes the token after the culture and before the two outputs. For the default page, call
 `figure.Layout(token)`. The figure's `ToBitmap` and `WritePng` methods pass their tokens through layout.
-Each layout call throws `OperationCanceledException` on cancellation. Layout checks between labels as
-well as during mark placement, so even an axis with many categories can stop before drawing.
+Each layout call throws `OperationCanceledException` on cancellation. Layout checks between labels, between runs and
+clusters within a label, and during mark placement, so even an axis with many categories can stop before drawing. It
+does not check while the font's rules shape a run.
 
 A canceled or failed render can leave some rows written.
 Discard that output. Wait for the worker to finish before disposing the source or reusing the buffer.

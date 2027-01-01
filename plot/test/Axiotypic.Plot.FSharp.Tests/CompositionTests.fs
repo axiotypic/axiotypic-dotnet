@@ -55,6 +55,14 @@ let ``Grid lines can be shown and hidden`` () =
     Assert.Equal(Axis.linear, lined |> Axis.withGridLines false)
 
 [<Fact>]
+let ``Equal units can be set and cleared`` () =
+    let panel = Plots.points [| 0; 10 |] [| 0; 2 |]
+    let equal = panel |> Panel.withEqualUnits true
+    Assert.Equal(panel.WithEqualUnits(), equal)
+    Assert.NotEqual(panel, equal)
+    Assert.Equal(panel, equal |> Panel.withEqualUnits false)
+
+[<Fact>]
 let ``A tick format can be set and cleared`` () =
     let percent = Axis.linear |> Axis.withTickFormat (TickFormat.Percent 1)
     Assert.Equal(Axis.Linear().WithTickFormat(TickFormat.Percent 1), percent)
@@ -269,3 +277,28 @@ let ``A missing argument is rejected`` () =
 
     Assert.Throws<ArgumentException>("layers", (fun () -> Panel.create [ Unchecked.defaultof<Layer> ] |> ignore))
     |> ignore
+
+[<Fact>]
+let ``Text takes arrays or columns and leaves out an absent label`` () =
+    let x, y = [| 1; 2; 3 |], [| 3.; 5.; 4. |]
+    let names = Mark.text x y [| "North"; null; "South" |]
+    let absent = Column.ofMasked [| true; false; true |] [| "North"; ""; "South" |]
+    let columns = Mark.textColumns (Column.ofArray x) (Column.ofArray y) absent
+    let table (layer: Layer) =
+        (layer |> Mark.withKey "names" |> Panel.single |> Figure.single |> Figure.prepare).GetTable "names"
+
+    for layer in [ names; columns ] do
+        Assert.Equal<string>([ "North"; "South" ], (table layer).Values<string> "label")
+        Assert.Equal<int>([ 1 ], (table layer).OmittedRows)
+
+    let placed = names |> Mark.withTextPlacement TextPlacement.Right 8.
+    Assert.Equal(names.WithTextPlacement(TextPlacement.Right, 8.), placed)
+    Assert.NotEqual(names, placed)
+
+    Assert.Throws<ArgumentOutOfRangeException>(
+        "distance",
+        (fun () -> names |> Mark.withTextPlacement TextPlacement.Left -1. |> ignore)
+    )
+    |> ignore
+
+    Assert.Throws<ArgumentException>("labels", (fun () -> Mark.text x y [| "North" |] |> ignore)) |> ignore

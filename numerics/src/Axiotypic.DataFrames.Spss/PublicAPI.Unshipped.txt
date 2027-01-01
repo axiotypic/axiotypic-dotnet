@@ -1,1 +1,15 @@
 #nullable enable
+Axiotypic.DataFrames.Spss.SpssCode.SpssCode(Axiotypic.DataFrames.SeriesValue value, string? label = null, bool isMissing = false) -> void
+Axiotypic.DataFrames.Spss.SpssDataset.SpssDataset(Axiotypic.DataFrames.ReadOnlyDataFrame! frame, System.Collections.Generic.IEnumerable<Axiotypic.DataFrames.Spss.SpssVariable!>? variables = null, string? label = null, string? weightColumn = null) -> void
+Axiotypic.DataFrames.Spss.SpssDataset.WithFrame(Axiotypic.DataFrames.ReadOnlyDataFrame! frame) -> Axiotypic.DataFrames.Spss.SpssDataset!
+Axiotypic.DataFrames.Spss.SpssVariable.Codes.init -> void
+Axiotypic.DataFrames.Spss.SpssVariable.Format.init -> void
+Axiotypic.DataFrames.Spss.SpssVariable.Label.init -> void
+Axiotypic.DataFrames.Spss.SpssVariable.Level.init -> void
+Axiotypic.DataFrames.Spss.SpssVariable.MissingRange.init -> void
+Axiotypic.DataFrames.Spss.SpssVariable.Name.init -> void
+Axiotypic.DataFrames.Spss.SpssVariable.ReasonColumn.init -> void
+Axiotypic.DataFrames.Spss.SpssVariable.SpssVariable(Axiotypic.DataFrames.Spss.SpssVariable! variable) -> void
+Axiotypic.DataFrames.Spss.SpssVariable.SpssVariable(string! name) -> void
+static Axiotypic.DataFrames.Spss.SpssFrames.Write(System.IO.Stream! stream, Axiotypic.DataFrames.Spss.SpssDataset! data) -> void
+static Axiotypic.DataFrames.Spss.SpssFrames.WriteAsync(System.IO.Stream! stream, Axiotypic.DataFrames.Spss.SpssDataset! data, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!

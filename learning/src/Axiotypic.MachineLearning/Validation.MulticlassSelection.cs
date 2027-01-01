@@ -119,7 +119,7 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
         var candidates = CheckSelection(plans, scoring, targets.Length, RequireWeightedFit, cancellationToken);
-        var classes = SharedClasses(candidates, scoring);
+        var classes = SharedClasses(candidates, plan => plan.Classes, scoring);
         var observed = CheckClassRows(classes, features, targets, scoring,
             Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         return new(scoring with { Classes = classes }, Array.ConvertAll(observed, position => (double)position), null,
@@ -129,11 +129,10 @@ public static partial class Validation
     }
 
     // One matrix holds the probabilities of a plan, so scores and decisions compare only if every plan has the same columns.
-    private static ClassLabels SharedClasses<TModel>(IMulticlassClassifier<TModel>[] plans, Scoring scoring)
-        where TModel : IMulticlassClassificationModel
+    private static ClassLabels SharedClasses<TPlan>(TPlan[] plans, Func<TPlan, ClassLabels> classesOf, Scoring scoring)
     {
-        var first = plans[0].Classes;
-        var other = Array.FindIndex(plans, plan => !first.Equals(plan.Classes));
+        var first = classesOf(plans[0]);
+        var other = Array.FindIndex(plans, plan => !first.Equals(classesOf(plan)));
         return other < 0 ? first
             : throw new ArgumentException($"The plan at index {scoring.DescribePlan(other)} has other classes than the "
                 + "first plan, or has them in another order.",

@@ -16,7 +16,11 @@ namespace Axiotypic.Plot;
 /// <param name="X">The horizontal scale.</param>
 /// <param name="Y">The vertical scale.</param>
 /// <param name="Layers">The layers in paint order.</param>
-internal sealed record PreparedPanel(string Key, PreparedScale X, PreparedScale Y, ImmutableArray<PreparedLayer> Layers);
+internal sealed record PreparedPanel(string Key, PreparedScale X, PreparedScale Y, ImmutableArray<PreparedLayer> Layers)
+{
+    /// <summary>Gets whether one unit has the same length on both axes, which are then linear.</summary>
+    public bool EqualUnits { get; init; }
+}
 
 /// <summary>How a scale turns a value into a position.</summary>
 internal enum ScaleKind
@@ -138,7 +142,7 @@ internal sealed record PreparedLayer(
 
     /// <summary>
     /// Gets the place of the layer in the figure or panel, which chooses its color. The layers of one series share a place. It is
-    /// null for a rule without a title, which is part of the frame and not a series.
+    /// null for text and for a rule without a title, which are part of the frame and not a series.
     /// </summary>
     public int? Series { get; init; }
 
@@ -178,7 +182,7 @@ internal sealed record PreparedLayer(
     {
         return (Source, Kind) switch
         {
-            (RowSource or ResidualSource or AreaSource or StepSource, _) => row,
+            (RowSource or ResidualSource or AreaSource or StepSource or TextSource, _) => row,
             (QuantileSource, _) or (_, MarkKind.Ecdf) => Table!.SourceRows[row][0],
             (_, MarkKind.BoxPlot) => FindOutlier(),
             (ViolinSource violins, _) => FindPoint(violins),

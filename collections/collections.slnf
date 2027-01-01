@@ -4,6 +4,7 @@
     "projects": [
       "collections/src/Axiotypic.Collections.Analyzers/Axiotypic.Collections.Analyzers.csproj",
       "collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj",
+      "collections/test/Axiotypic.Collections.FSharp.Tests/Axiotypic.Collections.FSharp.Tests.fsproj",
       "collections/test/Axiotypic.Collections.Tests/Axiotypic.Collections.Tests.csproj"
     ]
   }

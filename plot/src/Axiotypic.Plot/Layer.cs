@@ -59,8 +59,8 @@ public sealed class Layer
 
     /// <summary>Returns a layer with this stroke or fill color in both themes.</summary>
     /// <param name="color">
-    /// An sRGB color with straight alpha. By default the theme chooses a series color, or the color of the axes for a rule without
-    /// a title.
+    /// An sRGB color with straight alpha. By default the theme chooses a series color, or the color of the axes for text and for a
+    /// rule without a title.
     /// </param>
     public Layer WithColor(Rgba32 color) => WithStyle(Style with { Color = (color.R, color.G, color.B, color.A) });
 
@@ -175,6 +175,36 @@ public sealed class Layer
         return WithStyle(Style with { Pattern = pattern });
     }
 
+    /// <summary>Sets where the labels of a text layer sit around their positions.</summary>
+    /// <param name="placement">The side of the position, as seen on the page. The default is above it.</param>
+    /// <param name="distance">
+    /// The distance in logical units from the position to the nearest edge of the text, not less than 0. The default is 6. The height
+    /// of the text includes the room that its font keeps above and below the letters. A centered label ignores the distance.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="placement"/> is unknown, or <paramref name="distance"/> is negative or not finite.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The layer has no text.</exception>
+    public Layer WithTextPlacement(TextPlacement placement, double distance = FigureLayout.DefaultTextDistance)
+    {
+        if (!Enum.IsDefined(placement))
+        {
+            throw new ArgumentOutOfRangeException(nameof(placement), placement, "Choose a known placement.");
+        }
+
+        if (!double.IsFinite(distance) || distance < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(distance), distance, "Use a finite distance of at least 0.");
+        }
+
+        if (!Data.IsText)
+        {
+            throw new InvalidOperationException("This layer has no text to place.");
+        }
+
+        return WithStyle(Style with { TextPlacement = placement, TextDistance = distance });
+    }
+
     /// <summary>Returns a layer with this key and the same data.</summary>
     /// <param name="key">
     /// The name to find the layer by. Each layer in a panel needs its own. Keys that differ only in case are different.
@@ -243,6 +273,11 @@ internal readonly record struct LayerStyle((byte R, byte G, byte B, byte A)? Col
     public LineDashes? Dashes { get; init; }
 
     public FillPattern? Pattern { get; init; }
+
+    public TextPlacement? TextPlacement { get; init; }
+
+    /// <summary>Gets the distance from a position to its label, or null for the default.</summary>
+    public double? TextDistance { get; init; }
 
     /// <summary>Returns the choices that must agree in every layer of a legend entry, whatever its mark can use.</summary>
     /// <remarks>This is not a property, because the text of a record includes each of its properties and would never end.</remarks>

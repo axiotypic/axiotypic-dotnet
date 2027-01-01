@@ -6,7 +6,7 @@ namespace Axiotypic.Statistics.ItemResponse;
 /// <summary>How the chance of a yes depends on ability.</summary>
 /// <remarks>
 /// In both models the log odds of a yes are <c>discrimination * (ability - difficulty)</c>. They differ in whether items can
-/// have a discrimination of their own. Sources disagree about which to use, so <see cref="ItemResponseModel.Fit"/> has no
+/// have a discrimination of their own. Sources disagree about which to use, so <see cref="ItemResponseModel"/> has no
 /// default.
 /// </remarks>
 public enum ItemModel

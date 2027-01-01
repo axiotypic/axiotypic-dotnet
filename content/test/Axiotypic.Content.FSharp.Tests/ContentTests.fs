@@ -131,6 +131,27 @@ let ``A table takes functions, and a copy adds a title and notes`` () =
     )
 
 [<Fact>]
+let ``A table speaks of rounding only for a column that it shows`` () =
+    let render (most: int) rounded =
+        let options = ContentOptions(MaxColumns = Nullable most)
+
+        let columns =
+            [|
+                for column in 0..2 ->
+                    ContentColumn<int>($"c{column}", (fun row -> if column = rounded then box 1.23456789 else box row))
+            |]
+
+        let table = TableBlock(TableBlock.Create(options, [ 1 ], columns), CanDropColumns = true)
+        Assert.Equal(Nullable 6, table.RoundedDigits)
+        TextContentWriter.Render(table, options)
+
+    let note = "Some numbers are rounded"
+    Assert.DoesNotContain(note, render 2 1)
+    Assert.Contains("1 of 3 columns is not shown.", render 2 1)
+    Assert.Contains(note, render 2 0)
+    Assert.Contains(note, render 3 1)
+
+[<Fact>]
 let ``A formatter can add to the usual content of its value`` () =
     let formatters =
         ContentFormatters.Empty.With<DoseSummary>(fun summary options ->
@@ -161,6 +182,40 @@ let ``The output stays open unless the caller hands it over`` () =
         page.WriteLine "closed"
 
     Assert.False closedStream.CanWrite
+
+/// A writer from outside the library. It says when it releases what it owns.
+type private OwningWriter(steps: ResizeArray<string>, fails: string) =
+    inherit ContentWriter(TextWriter.Null, null)
+
+    let step name =
+        steps.Add name
+
+        if name = fails then raise (IOException name)
+
+    override _.WriteCore _ = step "block"
+    override _.WriteEnd() = step "end"
+
+    override _.Dispose(disposing: bool) =
+        if disposing then step "release"
+
+        base.Dispose disposing
+
+[<Theory>]
+[<InlineData("", "block end release")>]
+[<InlineData("block", "block release")>]
+[<InlineData("end", "block end release")>]
+let ``A writer releases what it owns once, also if the end of the document fails`` (fails: string) (expected: string) =
+    let steps = ResizeArray()
+    let writer = new OwningWriter(steps, fails)
+    writer.WriteLine "pending"
+
+    if fails = "" then
+        writer.Dispose()
+    else
+        Assert.Equal(fails, Assert.Throws<IOException>(fun () -> writer.Dispose()).Message)
+
+    writer.Dispose()
+    Assert.Equal(expected, String.Join(' ', steps))
 
 [<Fact>]
 let ``The settings of a terminal give styles and a width`` () =
@@ -274,3 +329,41 @@ let ``A negative number in Hebrew keeps its invisible mark, and text from somebo
     let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "he-IL")
     let name = "\u200Ea"
     Assert.Equal("\\u200Ea \u200E-1.5\n", TextContentWriter.Render(options.Format($"{name} {-1.5:F1}"), options))
+
+/// The name of the argument that an error is about.
+let private argument (action: unit -> obj) =
+    Assert.ThrowsAny<ArgumentException>(fun () -> action () |> ignore).ParamName
+
+[<Fact>]
+let ``An error names the argument that the caller wrote`` () =
+    let refused = Uri "javascript:alert(1)"
+    let missing = Unchecked.defaultof<string>
+
+    Assert.Equal("Title", argument (fun () -> HtmlPage " "))
+    Assert.Equal("value", argument (fun () -> HtmlPage("a", Language = "")))
+    Assert.Equal("Directory", argument (fun () -> ImageFolder("", "images")))
+    Assert.Equal("LinkPath", argument (fun () -> ImageFolder("images", missing)))
+    Assert.Equal("Text", argument (fun () -> TextRun missing))
+    Assert.Equal("Target", argument (fun () -> TextRun("a", Target = refused)))
+    Assert.Equal("text", argument (fun () -> RichText.Strong missing))
+    Assert.Equal("target", argument (fun () -> RichText.Link("a", refused)))
+    Assert.Equal("tex", argument (fun () -> RichText.Equation missing))
+    Assert.Equal("tex", argument (fun () -> EquationBlock " "))
+
+    let table = TableBlock([ TableHeading "a" ], [])
+    Assert.Equal("text", argument (fun () -> ContentOptions.Default.Format $"The data: {table}"))
+
+[<Fact>]
+let ``Another number is not a style or an alignment`` () =
+    for number in [ -1; 4 ] do
+        Assert.Equal("Style", argument (fun () -> TextRun("a", enum<RunStyle> number)))
+
+    for number in [ -1; 2 ] do
+        let alignment = enum<CellAlignment> number
+        Assert.Equal("Alignment", argument (fun () -> TableHeading("a", alignment)))
+        Assert.Equal(
+            "value",
+            argument (fun () -> ContentColumn<int>("a", (fun value -> box value), Alignment = alignment))
+        )
+
+    Assert.Equal(Nullable(), ContentColumn<int>("a", (fun value -> box value), Alignment = Nullable()).Alignment)

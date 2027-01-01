@@ -591,7 +591,7 @@ public partial class ValueTypesGenerator
                                        {GlobalTypes.ReadOnlySpan}<char> s,
                                        {GlobalTypes.IFormatProvider}? provider,
                                        out {spec.ValueTypeName} result)
-                                       => {Namespaces.Values}.ValueParser.TryParse<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(s, provider, out result);
+                                       => {Namespaces.Values}.ValueParser.TryParseUnderlying<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(s, provider, out result);
                                    """);
 
                 writer.WriteBlock($"""
@@ -665,7 +665,7 @@ public partial class ValueTypesGenerator
                 // A CharSequence can keep the string, but a user-defined parser for spans can interpret it differently.
                 if (spec.EmitTryParseSpanMethod && spec.ContainedValueTypeName == GlobalTypes.CharSequence)
                 {
-                    writer.WriteLine($"    return {Namespaces.Values}.ValueParser.TryParseString<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(s, provider, out result);");
+                    writer.WriteLine($"    return {Namespaces.Values}.ValueParser.TryParseUnderlying<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(s, provider, out result);");
                 }
                 else if (spec.EmitTryParseSpanMethod)
                 {
@@ -766,7 +766,7 @@ public partial class ValueTypesGenerator
                                        {GlobalTypes.ReadOnlySpan}<byte> utf8Source,
                                        {GlobalTypes.IFormatProvider}? provider,
                                        out {spec.ValueTypeName} result)
-                                       => {Namespaces.Values}.ValueParser.TryParse<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(utf8Source, provider, out result);
+                                       => {Namespaces.Values}.ValueParser.TryParseUnderlying<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(utf8Source, provider, out result);
                                    """);
             }
 

@@ -59,6 +59,11 @@ public static class CosmosSessionTokenExtensions
     /// It replaces <see cref="RequestOptions.Properties"/> with a copy that has the ID. The ID stays in this
     /// process and is not sent to Cosmos.
     /// </para>
+    /// <para>
+    /// Removing an ID replaces the properties with a copy that does not have it, or with null if nothing else is left.
+    /// The SDK refuses options with properties for bulk operations, even if there are none in the dictionary. If there
+    /// is no ID to remove, the options do not change.
+    /// </para>
     /// </remarks>
     /// <param name="options">The options that have the session token.</param>
     /// <param name="ownerId">The ID that <see cref="GetSessionTokenOwner"/> returned with the token. Null or empty
@@ -67,20 +72,25 @@ public static class CosmosSessionTokenExtensions
     {
         ArgumentNullException.ThrowIfNull(options);
 
+        if (options.Properties is null && string.IsNullOrEmpty(ownerId))
+        {
+            return;
+        }
+
         var properties = options.Properties is null
             ? new Dictionary<string, object>(StringComparer.Ordinal)
             : new Dictionary<string, object>(options.Properties);
 
-        if (string.IsNullOrEmpty(ownerId))
-        {
-            _ = properties.Remove(CosmosSessionTokenHandler.OwnerPropertyName);
-        }
-        else
+        if (!string.IsNullOrEmpty(ownerId))
         {
             properties[CosmosSessionTokenHandler.OwnerPropertyName] = ownerId;
+            options.Properties = properties;
         }
-
-        options.Properties = properties;
+        else if (properties.Remove(CosmosSessionTokenHandler.OwnerPropertyName))
+        {
+            // The SDK refuses a bulk operation whose options have a dictionary, even an empty one.
+            options.Properties = properties.Count == 0 ? null : properties;
+        }
     }
 
     /// <summary>
@@ -108,7 +118,7 @@ public static class CosmosSessionTokenExtensions
         ArgumentNullException.ThrowIfNull(responseHeaders);
 
         if (responseHeaders.GetSessionTokenOwner() is { } owner
-            && options.Properties?.GetValueOrDefault(CosmosSessionTokenHandler.OwnerPropertyName) as string != owner)
+            && GetOwner(options.Properties) != owner)
         {
             options.SetSessionTokenOwner(owner);
             return responseHeaders.Session;
@@ -122,5 +132,17 @@ public static class CosmosSessionTokenExtensions
         return CosmosSessionTokens.TryMerge(token, responseHeaders.Session, out var merged)
             ? merged
             : responseHeaders.Session;
+    }
+
+    // A caller's dictionary can ignore case. The handler does not, and neither does SetSessionTokenOwner.
+    private static string? GetOwner(IReadOnlyDictionary<string, object>? properties)
+    {
+        const string Name = CosmosSessionTokenHandler.OwnerPropertyName;
+
+        return properties is not null
+            && properties.TryGetValue(Name, out var owner)
+            && properties.Keys.Contains(Name, StringComparer.Ordinal)
+                ? owner as string
+                : null;
     }
 }

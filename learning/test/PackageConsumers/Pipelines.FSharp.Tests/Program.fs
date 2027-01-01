@@ -364,6 +364,19 @@ multiclass.Model
     multiclass.Model.Save
     MultinomialLogisticClassificationModel.Load
 
+// Without a type for the classifier, F# must still infer the one for two labels.
+let standardizeNamed classifier = start.Then(classifier = classifier)
+let standardizeStatic classifier = ClassificationPipelineExtensions.Then(start, classifier)
+let standardizeClasses classifier = start.Then(multiclassClassifier = classifier)
+let fourRows = matrix 1 [| 5.; 6.; 7.; 8. |]
+
+for untyped in [ standardizeNamed (Classifiers.PositiveShare()); standardizeStatic (Classifiers.PositiveShare()) ] do
+    let chances = untyped.Fit(fourRows, [| 0.; 0.; 1.; 0. |]).PredictProbabilities fourRows
+    near "untyped classifier for two labels" 0.25 chances[0]
+
+let untypedClasses = (standardizeClasses (Classifiers.ClassShares declared)).Fit(matrix 3 indicators, rowClasses)
+if untypedClasses.Classes <> declared then failwith "untyped classifier for several classes: wrong classes."
+
 // Twice the rows, so that each fold can train on every class. The weaker penalty wins.
 let search =
     Validation.SelectBest(

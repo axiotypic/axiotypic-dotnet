@@ -45,6 +45,9 @@ The [violin plot table][violins] gives the bandwidth, the width and the quartile
 Use `Plots.area baseline x y` or `Mark.areaColumns baseline x y` to [fill an area to a baseline][area].
 The curve can cross the baseline. A missing observation breaks the fill.
 
+Use `Mark.text x y labels` or `Mark.textColumns` to [name positions with text][text]. A null label leaves its row out.
+Choose the side and the distance with `Mark.withTextPlacement TextPlacement.Right 8.`.
+
 Use `Mark.uncertaintyBand interval x lower upper` or `Mark.uncertaintyBandColumns` to describe the
 [level and coverage of supplied bounds][uncertainty]. The prepared table retains the interval.
 
@@ -66,6 +69,8 @@ UTC order, even on a reversed axis. Use `Axis.withAutomaticTicks` to clear the r
 Use `Axis.withTickFormat (TickFormat.Percent 0)` or `TickFormat.Fixed 2` to [format the numbers beside the ticks][format].
 
 Use `Axis.withGridLines true` to [continue each tick across the plot area][grid-lines].
+
+Use `Panel.withEqualUnits true` to [give one unit the same length on both axes][equal-units].
 
 `Figure.prepare` checks a figure and raises `PlotException` if it finds a problem. `Figure.tryPrepare` returns a
 `Result` whose error lists the problems found. See [the example in both languages][check-a-figure-before-drawing-it].
@@ -111,6 +116,9 @@ The compiler rejects seconds on the distance axis. Set limits and ticks in eithe
 `MeasuredPlot.withMargins 0. 0.05` sets the margins of the horizontal and the vertical axis. An axis with fixed limits
 has no margin.
 
+`MeasuredPlot.withEqualUnits true` gives one unit the same length on both axes. It compiles only if both axes have the same
+unit. Seconds and meters do not.
+
 F# removes units when it compiles. The finished panel has none, so nothing checks the units of a layer that you add to it.
 
 ## Design
@@ -129,10 +137,12 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots
 [residuals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-residuals-against-fitted-values
 [grid-lines]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-grid-lines
+[equal-units]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-distances-in-any-direction
 [format]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#format-tick-labels
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [compose-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compose-a-figure
 [area]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#fill-an-area-to-a-baseline
+[text]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#name-positions-with-text
 [uncertainty]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#label-an-uncertainty-band
 [layer-style]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#style-a-layer
 [check-a-figure-before-drawing-it]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#check-a-figure-before-drawing-it

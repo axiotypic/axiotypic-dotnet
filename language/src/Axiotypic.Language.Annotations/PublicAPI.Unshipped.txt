@@ -1,1 +1,2 @@
 #nullable enable
+override Axiotypic.Language.Annotations.Serialization.JsonStringTokenIdentifierConverter.TryFormat(Axiotypic.Language.Annotations.TokenIndex value, System.Span<char> data, out int charsWritten) -> bool

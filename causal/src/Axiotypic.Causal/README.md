@@ -151,12 +151,43 @@ whether each group has data. A failed check has a null `Formula`. Inspect each d
 - `MinimalAdjustmentSets(maxResults)` reports `HasAdjustmentSet` and `IsComplete` separately. Here both are true
   because prior attainment alone is the only minimal set. A limit of zero checks existence without listing sets.
 - `OptimalAdjustmentSet()` checks the parent set described in the [adjustment guide][adjustment].
-  Its variance guarantee applies to least squares in a fully observed linear model. Look for a non-null `Formula`.
-  A latent member or the absence of a causal path leaves this choice unavailable.
+  Its variance guarantee applies to least squares in a fully observed linear model. A latent member or the absence of a
+  causal path leaves this choice unavailable. [Test for a formula](#test-for-a-formula) before you use the set.
 
 Use distinct endpoints and keep them out of the adjustment set. A latent endpoint makes `IsSupported` false.
 If no directed path leads from treatment to outcome, the graph implies zero total effect. The `NoCausalPath`
 advisory leaves adjustment checks available.
+
+### Test for a formula
+
+`Variables` can be empty for three reasons. The empty set passed, it was rejected, or there was no set to check. Only the
+first has a formula. Without a causal path, `OptimalAdjustmentSet()` returns the report on the endpoints. That report
+passes, so use `HasFormula` and not `Report.Passed` to decide. `FrontDoorCheck` has the same property.
+
+```csharp
+var optimal = question.OptimalAdjustmentSet();
+if (optimal.HasFormula)
+{
+    Console.WriteLine(string.Join(", ", optimal.Formula.Variables.Select(v => v.Id))); // prior
+}
+else
+{
+    Console.WriteLine(optimal.Report.Passed ? "No optimal set is available." : "The check failed.");
+    Console.WriteLine(optimal.Report);
+}
+```
+
+In F#, match on `Formula`. The compiler then knows that it is not null.
+
+```fsharp
+let optimal = question.OptimalAdjustmentSet()
+
+match optimal.Formula with
+| null ->
+    printfn "%s" (if optimal.Report.Passed then "No optimal set is available." else "The check failed.")
+    printfn "%O" optimal.Report
+| formula -> printfn "%s" (formula.Variables |> Seq.map _.Id |> String.concat ", ") // prior
+```
 
 ### Cancel a search
 
@@ -206,10 +237,10 @@ var question = dag.TotalEffect(t, y);
 var adjustment = question.HasAdjustmentSet(); // false
 var check = question.CheckFrontDoor(m);
 var found = question.FindFrontDoorSet();
-if (found.Formula is { } formula)
+if (found.HasFormula)
 {
-    Console.WriteLine(formula.Expression);
-    Console.WriteLine(formula.SupportRequirement);
+    Console.WriteLine(found.Formula.Expression);
+    Console.WriteLine(found.Formula.SupportRequirement);
 }
 ```
 
@@ -457,6 +488,44 @@ when it finds a cycle. `Build()` throws a `DagBuildException` with the same faul
 
 Every successful build saves a new snapshot. Edits leave earlier graphs unchanged. Use `DiscardChanges()` to undo all
 declarations since the last successful build. Before the first success it clears the builder.
+
+## Find a variable by its ID
+
+DAGitty text gives names and no handles. `GetVariable` returns the original handle for a name, so every query on that
+graph accepts it. It throws `KeyNotFoundException` if the graph has no such variable. If a name can be missing, use
+`TryGetVariable`.
+
+### Find it in C#
+
+```csharp
+using Axiotypic.Causal;
+
+var graph = Dagitty.Read("dag { X -> Y }").Graph;
+var x = graph.GetVariable("X");
+var question = graph.TotalEffect(x, graph.GetVariable("Y"));
+if (!graph.TryGetVariable("Z", out var z))
+{
+    Console.WriteLine("The graph has no Z.");
+}
+```
+
+### Find it in F\#
+
+```fsharp
+open Axiotypic.Causal
+
+let graph = Dagitty.Read("dag { X -> Y }").Graph
+let x = graph.GetVariable "X"
+let question = graph.TotalEffect(x, graph.GetVariable "Y")
+
+match graph.TryGetVariable "Z" with
+| true, NonNull z -> printfn "Z has %d direct causes." (graph.Parents z).Count
+| _ -> printfn "The graph has no Z."
+```
+
+IDs compare ordinally, so `x` does not find `X`. A blank ID is never found, and a null ID throws `ArgumentNullException`.
+Two graphs that you read from the same text have different handles. Look a name up in the graph that you want to query.
+The first lookup indexes every variable, and later ones take constant time on average.
 
 ## Inspect the graph
 

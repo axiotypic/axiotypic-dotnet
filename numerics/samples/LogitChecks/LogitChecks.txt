@@ -1,0 +1,13 @@
+Area under the ROC curve: 0.713
+First row: leverage 0.792, standardized Pearson residual -0.057
+Expected successes of row 0 in five trials: 1.02
+
+From   To  Trials  Observed  Fitted  Midpoint
+----  ---  ------  --------  ------  --------
+ 0.2  0.4      40        12  11.90   12.00
+ 0.4  0.6      20         9  9.03    10.00
+ 0.6  0.8      30        21  21.06   21.00
+
+Discrepancy: fitted 0.001, midpoint 0.100
+One step: the coefficient of age changes by -0.02270
+Refit: the coefficient of age changes by -0.02260

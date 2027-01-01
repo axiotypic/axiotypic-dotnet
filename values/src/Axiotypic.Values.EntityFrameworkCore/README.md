@@ -42,10 +42,63 @@ The converters use the invariant culture. Invalid text throws `FormatException`.
 `ArgumentOutOfRangeException`. Use the 32-bit age converter if the number of months can fall outside -32,768 to 32,767.
 The 16-bit converter throws `OverflowException` outside that range.
 
-EF Core passes nulls through without calling a converter. Use nullable properties for optional codes, identifiers,
-labels and tags that reject empty text. For example, `Tag.Empty` writes an empty string that the converter cannot read.
-
 Each converter exposes `ToStore` and `FromStore` so compiled models can call them.
+
+## Missing and empty values
+
+EF Core passes nulls through without calling a converter. Use a nullable property for an optional value, such as `Tag?`
+in C# or `Nullable<Tag>` in F#:
+
+```csharp
+public class Card
+{
+    public int Id { get; set; }
+    public Label Title { get; set; }  // Required. Saving a card without a title throws.
+    public Tag? Category { get; set; } // Optional. A missing category is NULL in the database.
+}
+```
+
+```fsharp
+type Card() =
+    member val Id = 0 with get, set
+    member val Title = Label.Empty with get, set // Required. Saving a card without a title throws.
+    member val Category = Nullable<Tag>() with get, set // Optional. A missing category is NULL in the database.
+```
+
+| Type | Default value | Stored as |
+| --- | --- | --- |
+| `AlphaCode`, `AlphaNumericCode`, `Identifier`, `Label`, `Tag` | Uninitialized | Nothing. The converter throws `InvalidOperationException`. |
+| `Code`, `EmailAddress`, `LikePattern`, `UriAsciiPath`, `UriSlug`, `YearDate` | `Empty` | An empty string |
+| `DateMonthOnly` | January of year 1 | `0001-01-01` |
+| `AgeInMonths`, `Length`, `Mass` | Zero | `0` |
+| `BinaryValue` | No bytes | No bytes, or an empty string as Base64 |
+
+`SaveChanges` reports the exception as the inner exception of a `DbUpdateException`. A required `EmailAddress` or `Code`
+can still be empty, so check `IsEmpty` before you save.
+
+### Find empty text that is already stored
+
+Up to version 0.27.0, the converters stored an uninitialized value as an empty string and then could not read the row.
+A migration that adds a required column to a table with rows also fills it with empty strings, unless you give it
+another default.
+
+Look for these rows before you change a mapping. Use SQL, because a LINQ query that compares with `Tag.Empty` throws:
+
+```sql
+SELECT COUNT(*) FROM Card WHERE Category = '';
+```
+
+If the value is optional:
+
+1. Make the property nullable, and add a migration that lets the column hold nulls.
+2. In the same migration, after that change, replace the empty strings:
+
+   ```csharp
+   migrationBuilder.Sql("UPDATE Card SET Category = NULL WHERE Category = ''");
+   ```
+
+If the value is required, give each of these rows a valid value. Leave the empty strings of `Code`, `EmailAddress`,
+`LikePattern`, `UriAsciiPath`, `UriSlug` and `YearDate`, because there they are valid.
 
 ## Your own types
 

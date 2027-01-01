@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.CommandLine;
+using System.CommandLine.Parsing;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -102,9 +103,22 @@ public sealed class ResultWriter<T>
         {
             Description = "How to write the result.",
             DefaultValueFactory = _ => defaultFormat,
-            // The option reports any other value, but a validator of the command can read the option before that.
-            CustomParser = result => formats.FirstOrDefault(format => format.ToString() == result.Tokens[0].Value, defaultFormat),
+            CustomParser = Parse,
         }.AcceptOnlyFromAmong([.. formats.Select(format => format.ToString())]);
+
+        OutputFormat? Parse(ArgumentResult result)
+        {
+            var value = result.Tokens[0].Value;
+            var format = formats.FirstOrDefault(format => format.ToString() == value);
+            if (format is null)
+            {
+                // A validator of the command can read the option before the option checks its value. The default would then
+                // hide the error. This is the message that the option's own check gives.
+                result.AddError($"Argument '{value}' not recognized. Must be one of:{string.Concat(formats.Select(choice => $"\n\t'{choice}'"))}");
+            }
+
+            return format;
+        }
     }
 
     /// <summary>Writes a result.</summary>
@@ -183,26 +197,33 @@ public sealed class ResultWriter<T>
         cancellationToken.ThrowIfCancellationRequested();
         using var writer = CreateWriter();
 
-        Write(content);
-
-        void Write(RichContent part)
+        foreach (var block in content.Blocks)
         {
-            foreach (var block in part.Blocks)
+            // At a terminal a figure can create a file before the buffer reaches the output.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (format == OutputFormat.Text && block is RawBlock raw)
             {
-                // At a terminal a figure can create a file before the buffer reaches the output.
-                cancellationToken.ThrowIfCancellationRequested();
-                if (format == OutputFormat.Text && block is RawBlock raw)
+                // Alternatives can be nested so deeply that recursion would overflow the stack.
+                foreach (var other in raw.Alternatives(cancellationToken: cancellationToken))
                 {
-                    Write(raw.Otherwise);
+                    Write(other);
                 }
-                else if (format == OutputFormat.Text && block is TableBlock table && (TableWriter is not null || TableWidth.HasValue))
-                {
-                    WriteTable(table);
-                }
-                else
-                {
-                    writer.WriteBlock(block);
-                }
+            }
+            else
+            {
+                Write(block);
+            }
+        }
+
+        void Write(Block block)
+        {
+            if (format == OutputFormat.Text && block is TableBlock table && (TableWriter is not null || TableWidth.HasValue))
+            {
+                WriteTable(table);
+            }
+            else
+            {
+                writer.WriteBlock(block);
             }
         }
 
@@ -263,6 +284,7 @@ public sealed class ResultWriter<T>
             Notes = [.. table.Notes.Select(Show)],
             Omitted = table.Omitted,
             RoundedDigits = table.RoundedDigits,
+            RoundedColumns = table.RoundedColumns, // After RoundedDigits, which clears it.
             CanDropColumns = table.CanDropColumns,
         };
     }

@@ -88,6 +88,97 @@ public sealed class ResultWriterTests : IDisposable
         Assert.EndsWith("No Markdown.", _error.ToString().TrimEnd(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(64, "Argument 'csv' not recognized. Must be one of: 'text' 'markdown' 'html' 'json'", "--output", "csv")]
+    [InlineData(64, "Argument 'csv' not recognized. Must be one of: 'text' 'markdown' 'html' 'json'", "-o", "csv")]
+    [InlineData(3, "")] // System.CommandLine runs the validator before it adds the default.
+    [InlineData(64, "No text.", "-o", "text")]
+    [InlineData(64, "Required argument missing for option: '--output'.", "--output")]
+    [InlineData(64, "Option '--output' expects a single argument but 2 were provided.", "--output", "json", "-o", "html")]
+    [InlineData(3, "", "-o", "json")]
+    [InlineData(0, "", "-o", "csv", "--help")]
+    [InlineData(0, "", "[suggest:11]", "--output ma")]
+    public async Task A_validator_that_refuses_the_default_never_hides_a_wrong_format(int exitCode, string error, params string[] args)
+    {
+        var (root, ran) = WithoutDefault(EveryFormat, OutputFormat.Text, "--output", "-o");
+
+        Assert.Equal(exitCode, await RunAsync(root, args));
+
+        Assert.Equal(error, OneLine(_error));
+        Assert.Equal(exitCode == 3, ran());
+    }
+
+    [Theory]
+    [InlineData("--format")]
+    [InlineData("-f")]
+    public async Task A_wrong_format_is_named_for_a_writer_with_one_format_and_an_option_with_another_name(string option)
+    {
+        var results = new ResultWriter<Place[]> { Json = PlaceJson.Default.PlaceArray };
+        var (root, ran) = WithoutDefault(results, OutputFormat.Json, "--format", "-f");
+
+        Assert.Equal(64, await RunAsync(root, option, "text"));
+
+        Assert.Equal("Argument 'text' not recognized. Must be one of: 'json'", OneLine(_error));
+        Assert.False(ran());
+    }
+
+    [Fact]
+    public void A_validator_gets_the_format_that_the_user_gave()
+    {
+        var format = EveryFormat.CreateOption(OutputFormat.Text);
+        var root = new RootCommand { format };
+        var seen = new List<OutputFormat?>();
+        root.Validators.Add(result => seen.Add(result.GetValue(format)));
+
+        var omitted = root.Parse([]);
+        var text = root.Parse(["-o", "text"]);
+
+        Assert.Equal([null, OutputFormat.Text], seen);
+        Assert.Empty(omitted.Errors);
+        Assert.Empty(text.Errors);
+        Assert.Equal([OutputFormat.Text, OutputFormat.Text], [omitted.GetValue(format), text.GetValue(format)]);
+    }
+
+    // A tool can parse without the runner. Its validator then gets the error, as it does for any other bad value.
+    [Fact]
+    public void Reading_a_wrong_format_names_it_and_the_choices()
+    {
+        var format = EveryFormat.CreateOption(OutputFormat.Text);
+        var root = new RootCommand { format };
+        var problem = "";
+        root.Validators.Add(result => problem = Assert.Throws<InvalidOperationException>(() => result.GetValue(format)).Message);
+
+        var error = Assert.Single(root.Parse(["-o", "csv"]).Errors);
+
+        Assert.Equal("Argument 'csv' not recognized. Must be one of:\n\t'text'\n\t'markdown'\n\t'html'\n\t'json'", problem.ReplaceLineEndings("\n"));
+        Assert.Equal(problem, error.Message);
+    }
+
+    private static string OneLine(StringWriter writer) =>
+        string.Join(' ', writer.ToString().Split((char[])['\r', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>A command that refuses the default format, and whether it ran.</summary>
+    private static (RootCommand Root, Func<bool> Ran) WithoutDefault<T>(
+        ResultWriter<T> results, OutputFormat defaultFormat, string name, params string[] aliases)
+    {
+        var ran = false;
+        var format = results.CreateOption(defaultFormat, name, aliases);
+        var root = new RootCommand { format };
+        root.Validators.Add(result =>
+        {
+            if (result.GetValue(format) == defaultFormat)
+            {
+                result.AddError($"No {defaultFormat}.");
+            }
+        });
+        root.SetAction(_ =>
+        {
+            ran = true;
+            return 3;
+        });
+        return (root, () => ran);
+    }
+
     [Fact]
     public async Task Help_and_completion_list_only_the_formats_of_the_command()
     {
@@ -432,6 +523,30 @@ public sealed class ResultWriterTests : IDisposable
         Assert.Equal("# Places\\u0007\nName\\t:Start|Distance:End\na\\nb|1.5\n", _output.ToString());
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    public async Task A_table_writer_can_tell_whether_a_column_that_it_shows_lost_digits(int rounded, bool hasNote)
+    {
+        var results = new ResultWriter<int>
+        {
+            Content = (_, options) => RichContent.Create(new TableBlock(TableBlock.Create(
+                options with { MaxDigits = 6 },
+                [1],
+                [.. Enumerable.Range(0, 3).Select(column => new ContentColumn<int>($"c{column}", _ => column == rounded ? 1.23456789 : 1))]))
+            {
+                CanDropColumns = true,
+            }),
+            TableWriter = (table, output) => output.Write(TextContentWriter.Render(table, new() { MaxColumns = 2 })),
+        };
+
+        await results.WriteAsync(1, OutputFormat.Text, _output, TestContext.Current.CancellationToken);
+
+        Assert.Contains("1 of 3 columns is not shown.", _output.ToString(), StringComparison.Ordinal);
+        Assert.Equal(hasNote, _output.ToString().Contains("Some numbers are rounded", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task A_tool_can_write_each_text_table_with_Spectre_Console()
     {
@@ -456,6 +571,58 @@ public sealed class ResultWriterTests : IDisposable
         Assert.Equal(0, await RunAsync(results, writer => writer.CreateOption(OutputFormat.Text), "list -o html", "Rome"));
         Assert.Contains("<td>Rome</td>", _output.ToString(), StringComparison.Ordinal);
         Assert.Contains("<hr>", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    // Recursion this deep ends the process, and with it the test run.
+    [Fact]
+    public async Task Deeply_nested_alternatives_keep_their_order_and_the_layout_of_their_tables()
+    {
+        const int Depth = 100_000;
+        var table = new TableBlock([new("Place"), new("Country")], [["Rome", "Italy"]]) { Title = "The largest cities" };
+        var content = RichContent.Create(
+            new ParagraphBlock("first"), new RawBlock("text/html", "<hr>", RichContent.Create(table)), new ParagraphBlock("last"));
+        for (var depth = 0; depth < Depth; depth++)
+        {
+            content = RichContent.Create(new RawBlock("application/xml", "<other/>", content));
+        }
+
+        content = RichContent.Create(new ParagraphBlock("before"), content.Blocks[0], new ParagraphBlock("after"));
+        var plain = new ResultWriter<RichContent> { Content = (value, _) => value };
+        var narrow = new ResultWriter<RichContent> { Content = plain.Content, TableWidth = 14 };
+        var own = new ResultWriter<RichContent> { Content = plain.Content, TableWriter = (rows, output) => output.WriteLine($"{rows.Rows.Length} row") };
+
+        Assert.Equal("before\n\nfirst\n\nThe largest cities\n\nPlace  Country\n-----  -------\nRome   Italy\n\nlast\n\nafter\n", await WriteAsync(plain));
+        Assert.Equal("before\n\nfirst\n\n1 row\n\nlast\n\nafter\n", await WriteAsync(own));
+        Assert.Equal("before\n\nfirst\n\nThe largest\ncities\n\nPlace  Country\n-----  -------\nRome   Italy\n\nlast\n\nafter\n", await WriteAsync(narrow));
+
+        async Task<string> WriteAsync(ResultWriter<RichContent> results)
+        {
+            await using var output = new StringWriter { NewLine = "\n" };
+            await results.WriteAsync(content, OutputFormat.Text, output, TestContext.Current.CancellationToken);
+            return output.ToString();
+        }
+    }
+
+    [Fact]
+    public async Task A_cancellation_before_a_nested_block_stops_the_writer_there()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var tables = 0;
+        var nested = RichContent.Create(new RawBlock("text/html", "<hr>", RichContent.Create(new TableBlock([new("n")], [["1"]]), new TableBlock([new("n")], [["2"]]))));
+        var results = new ResultWriter<RichContent>
+        {
+            Content = (value, _) => value,
+            TableWriter = (_, _) =>
+            {
+                tables++;
+                cancellation.Cancel();
+            },
+        };
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => results.WriteAsync(nested, OutputFormat.Text, _output, cancellation.Token));
+
+        Assert.Equal(1, tables);
+        Assert.Empty(_output.ToString());
     }
 
     private static void DrawTable(TableBlock table, TextWriter output)
@@ -512,6 +679,10 @@ public sealed class ResultWriterTests : IDisposable
 
         return encoding.GetString(bytes.ToArray());
     }
+
+    private Task<int> RunAsync(RootCommand root, params string[] args) =>
+        new CommandLineRunner(root) { ParseErrorExitCode = 64, FailureExitCode = 70, CancellationExitCode = 75 }
+            .RunAsync(args, _output, _error, TestContext.Current.CancellationToken);
 
     private Task<int> RunAsync(ResultWriter<Place[]> results, Func<ResultWriter<Place[]>, Option<OutputFormat>> option, string arguments) =>
         RunAsync(results, option, arguments, s_places);

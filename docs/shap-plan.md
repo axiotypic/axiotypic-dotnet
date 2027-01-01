@@ -195,9 +195,9 @@ scale. Commit the inputs, generator and expected values. The .NET build and test
 
 [paper]: https://proceedings.neurips.cc/paper/2017/hash/8a20a8621978632d76c43dfd28b67767-Abstract.html
 [shap]: https://github.com/shap/shap
-[example]: ../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression
+[example]: ../site/guides/regression/fit-logistic-regression.qmd
 [r-values]: ../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.json
-[transform]: ../numerics/src/Axiotypic.Statistics.Regression/README.md#predict-on-new-rows
+[transform]: ../site/guides/regression/predict-and-test.qmd#predict-on-new-rows
 [linear]: https://shap.readthedocs.io/en/latest/generated/shap.LinearExplainer.html
 [causality]: causal-modeling.md
 [regressor]: ../learning/src/Axiotypic.MachineLearning/IRegressionModel.cs

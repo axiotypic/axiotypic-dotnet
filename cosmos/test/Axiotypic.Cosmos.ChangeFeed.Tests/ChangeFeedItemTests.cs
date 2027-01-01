@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -29,6 +31,94 @@ public sealed partial class ChangeFeedItemTests
 
         AssertPermanent(() => item.Deserialize(OrderContext.Default.Order));
         AssertPermanent(() => item.Deserialize<Order>(JsonSerializerOptions.Web));
+    }
+
+    // The expected values come from the serializer with its own defaults.
+    [Theory]
+    [InlineData("""{ "Id": "order-1", "Total": 12.50 }""", "order-1")]
+    [InlineData("""{ "Id": "order-1", "Total": 12.50, "id": "another", "_etag": "e" }""", "order-1")]
+    [InlineData("""{ "id": "order-1", "total": 12.50 }""", null)] // The names differ in case, so they are ignored.
+    [InlineData("{}", null)]
+    public void WithoutSettingsItReadsWhatTheDefaultsRead(string json, string? id)
+    {
+        var item = Item(json);
+        var expected = JsonSerializer.Deserialize<Order>(json, JsonSerializerOptions.Default);
+
+        Assert.Equal(id, expected!.Id);
+        Assert.Equal(expected, item.Deserialize<Order>());
+        Assert.Equal(expected, item.Deserialize<Order>(options: null));
+        Assert.Equal(expected, item.Deserialize<Order>(JsonSerializerOptions.Default));
+    }
+
+    [Theory]
+    [InlineData("""{ "Id": "order-1", "Total": "many" }""")]
+    [InlineData("""{ "Id": "order-1", "Total": "12.50" }""")] // The web settings read this as a number.
+    [InlineData("""{ "Id": 1, "Total": 12.50 }""")]
+    [InlineData("""{ "Id": "\ud800", "Total": 12.50 }""")]
+    [InlineData("[]")]
+    [InlineData("null")]
+    public void WithoutSettingsADocumentThatDoesNotFitIsAPermanentFailure(string json)
+    {
+        var item = Item(json);
+
+        AssertSamePermanentFailure(() => item.Deserialize<Order>(), () => item.Deserialize<Order>(options: null));
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{ "Id": "order-1" }""")]
+    public void WithoutSettingsAMissingTypeDiscriminatorIsAPermanentFailure(string json)
+    {
+        var item = Item(json);
+
+        AssertSamePermanentFailure(
+            () => item.Deserialize<OrderEvent>(), () => item.Deserialize<OrderEvent>(options: null), nameof(OrderEvent));
+    }
+
+    [Fact]
+    public void WithoutSettingsOtherFailuresAreNotBlamedOnTheDocument()
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>(
+            () => Item("""{ "_t": "placed", "Total": -1 }""").Deserialize<OrderEvent>());
+        _ = Assert.Throws<NotSupportedException>(
+            () => Item("""{ "Total": 1, "_t": "placed" }""").Deserialize<OrderEvent>());
+        _ = Assert.Throws<InvalidOperationException>(() => Item("{}").Deserialize<TwoOfOneName>());
+        _ = Assert.Throws<TimeoutException>(() => Item("""{ "Value": 1 }""").Deserialize<WithConverter>());
+
+        var transient = Assert.Throws<ChangeFeedItemException>(
+            () => Item("""{ "_t": "placed", "Total": 0 }""").Deserialize<OrderEvent>());
+        Assert.Equal(ChangeFeedItemFailureKind.Transient, transient.Kind);
+    }
+
+    // The compiler warns callers that trim or compile ahead of time only if the overload has these.
+    [Fact]
+    public void WithoutSettingsItHasTheWarningsOfTheOverloadWithOptions()
+    {
+        var overloads = typeof(ChangeFeedItem).GetMethods().Where(method => method.Name == nameof(ChangeFeedItem.Deserialize));
+        var standard = Assert.Single(overloads, method => method.GetParameters().Length == 0);
+        var options = Assert.Single(
+            overloads, method => method.GetParameters() is [{ ParameterType: var type }] && type == typeof(JsonSerializerOptions));
+
+        Assert.Equal(
+            options.GetCustomAttribute<RequiresUnreferencedCodeAttribute>()!.Message,
+            standard.GetCustomAttribute<RequiresUnreferencedCodeAttribute>()!.Message);
+        Assert.Equal(
+            options.GetCustomAttribute<RequiresDynamicCodeAttribute>()!.Message,
+            standard.GetCustomAttribute<RequiresDynamicCodeAttribute>()!.Message);
+    }
+
+    // Each of these chooses the same overload as before there was one without parameters.
+    [Fact]
+    public void TheOtherOverloadsKeepTheirMeaning()
+    {
+        var item = Item("""{ "id": "order-1", "total": 12.50 }""");
+        var web = new Order("order-1", 12.50m);
+
+        Assert.Equal(web, item.Deserialize<Order>(options: JsonSerializerOptions.Web));
+        Assert.Equal(web, item.Deserialize<Order>(jsonTypeInfo: OrderContext.Default.Order));
+        Assert.Equal(web, item.Deserialize(jsonTypeInfo: OrderContext.Default.Order));
+        Assert.Null(item.Deserialize<Order>((JsonSerializerOptions?)null).Id);
+        Assert.Throws<ArgumentNullException>("jsonTypeInfo", () => item.Deserialize<Order>(jsonTypeInfo: null!));
     }
 
     // System.Text.Json does not report this as a JsonException.
@@ -108,6 +198,17 @@ public sealed partial class ChangeFeedItemTests
             $"The document cannot be read as {typeName}: ", exception.Message, StringComparison.Ordinal);
     }
 
+    private static void AssertSamePermanentFailure(
+        Func<object> deserialize, Func<object> withNullOptions, string typeName = nameof(Order))
+    {
+        AssertPermanent(deserialize, typeName);
+
+        var expected = Assert.Throws<ChangeFeedItemException>(withNullOptions);
+        var actual = Assert.Throws<ChangeFeedItemException>(deserialize);
+        Assert.Equal(expected.Message, actual.Message);
+        Assert.Equal(expected.InnerException?.GetType(), actual.InnerException?.GetType());
+    }
+
     private static ChangeFeedItem Item(string json)
     {
         return new ChangeFeedItem(JsonElement.Parse(json), new ChangeFeedItemProvenance
@@ -154,6 +255,22 @@ public sealed partial class ChangeFeedItemTests
     internal sealed class Unbound(string identifier)
     {
         public string Id { get; } = identifier;
+    }
+
+    [JsonConverter(typeof(TimesOut))]
+    internal sealed class WithConverter;
+
+    private sealed class TimesOut : JsonConverter<WithConverter>
+    {
+        public override WithConverter Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            throw new TimeoutException("The lookup timed out.");
+        }
+
+        public override void Write(Utf8JsonWriter writer, WithConverter value, JsonSerializerOptions options)
+        {
+            throw new NotSupportedException();
+        }
     }
 
     internal sealed class TwoOfOneName

@@ -218,7 +218,7 @@ partial class Outer
             global::System.ReadOnlySpan<char> s,
             global::System.IFormatProvider? provider,
             out NestedLevel result)
-            => global::Axiotypic.Values.ValueParser.TryParse<NestedLevel, int>(s, provider, out result);
+            => global::Axiotypic.Values.ValueParser.TryParseUnderlying<NestedLevel, int>(s, provider, out result);
 
         /// <summary>
         /// Attempts to parse a span of characters into a <see cref="NestedLevel"/> using the default format provider.

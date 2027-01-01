@@ -34,7 +34,7 @@ internal sealed class UnknownStart(double[] transition, double[] design, List<do
             var next = new double[n];
             for (var i = 0; i < n; i++)
             {
-                next[i] = TensorPrimitives.Dot(transition.AsSpan(i * n, n), basis[column]);
+                next[i] = PinnedPrimitives.Dot(transition.AsSpan(i * n, n), basis[column]);
             }
 
             basis[column] = next;
@@ -49,11 +49,11 @@ internal sealed class UnknownStart(double[] transition, double[] design, List<do
         var size = 0.0;
         for (var column = 0; column < direction.Length; column++)
         {
-            direction[column] = TensorPrimitives.Dot(basis[column], design);
-            size += TensorPrimitives.SumOfSquares(basis[column]);
+            direction[column] = PinnedPrimitives.Dot(basis[column], design);
+            size += PinnedPrimitives.SumOfSquares(basis[column]);
         }
 
-        var norm = TensorPrimitives.Norm(direction);
+        var norm = PinnedPrimitives.Norm(direction);
         if (!double.IsFinite(size) || !(norm > SmallestShare * Math.Sqrt(size)))
         {
             throw new ArithmeticException(
@@ -101,7 +101,7 @@ internal sealed class UnknownStart(double[] transition, double[] design, List<do
     private void RemoveColumn(double[] direction, double norm)
     {
         direction[0] += Math.CopySign(norm, direction[0]);
-        var squares = TensorPrimitives.SumOfSquares<double>(direction);
+        var squares = PinnedPrimitives.SumOfSquares<double>(direction);
         for (var i = 0; i < design.Length; i++)
         {
             var product = 0.0;

@@ -50,6 +50,8 @@ public sealed class SparseClassificationPipeline<TModel> : ISparseBinaryClassifi
         var scaler = _scaler.FitValidated(features);
         var scaled = scaler.TransformValidated(features);
         cancellationToken.ThrowIfCancellationRequested();
-        return new FittedSparseClassificationPipeline<TModel>(scaler, _classifier.Fit(scaled, targets, run, cancellationToken));
+        var model = _classifier.Fit(scaled, targets, run, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new FittedSparseClassificationPipeline<TModel>(scaler, model);
     }
 }

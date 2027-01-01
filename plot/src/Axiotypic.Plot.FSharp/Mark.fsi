@@ -32,6 +32,14 @@ module Mark =
     val stepColumns:
         position: StepPosition -> x: Column<'X> -> y: Column<'Y> -> Layer when 'X: not null and 'Y: not null
 
+    /// Writes a label at each position. A null or blank label leaves its row out. Raises ArgumentException for different lengths.
+    val text: x: 'X array -> y: 'Y array -> labels: (string | null) array -> Layer when 'X: not null and 'Y: not null
+
+    /// Writes a label at each position. A row with a missing value or a blank label is left out.
+    /// Raises ArgumentException for different lengths.
+    val textColumns:
+        x: Column<'X> -> y: Column<'Y> -> labels: Column<string> -> Layer when 'X: not null and 'Y: not null
+
     /// Copies the fitted values and signed residuals in observation order. Incomplete pairs are omitted.
     val residuals: fitted: float array -> residuals: float array -> Layer
 
@@ -96,6 +104,11 @@ module Mark =
     /// Bars, counts, a histogram or rectangles with the given pattern over the fill. FillPattern.Plain draws none.
     /// Raises InvalidOperationException for any other mark.
     val withFillPattern: pattern: FillPattern -> layer: Layer -> Layer
+
+    /// Text on this side of its positions, at a distance in logical units from the nearest edge of the text. The default is
+    /// TextPlacement.Above and 6. TextPlacement.Center ignores the distance. Raises ArgumentOutOfRangeException for a negative or
+    /// infinite distance, and InvalidOperationException for any other mark.
+    val withTextPlacement: placement: TextPlacement -> distance: float -> layer: Layer -> Layer
 
     /// The layer with a key to find it by. Raises ArgumentException for a key with no text.
     val withKey: key: string -> layer: Layer -> Layer

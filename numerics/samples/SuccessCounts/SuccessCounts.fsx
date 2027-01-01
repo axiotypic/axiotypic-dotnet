@@ -6,9 +6,13 @@
 #load "../References.fsx"
 
 open System
+open System.Globalization
 open Axiotypic.DataFrames
 open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Modeling.Formulas
+
+// printfn uses the culture of the machine.
+CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 
 // Ten trials in each of nine rows.
 let age = Series.Create([| 8.; 10.; 12.; 8.; 10.; 12.; 8.; 10.; 12. |], name = "age")

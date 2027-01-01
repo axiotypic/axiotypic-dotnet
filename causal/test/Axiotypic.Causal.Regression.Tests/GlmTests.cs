@@ -114,6 +114,83 @@ public sealed class GlmTests
         Assert.Equal(expected, plan.Compare(1d, next).FitGlm().StandardError!.Value, 1e-27);
     }
 
+    [Theory]
+    [InlineData(1d)]
+    [InlineData(1e307)]
+    [InlineData(1e308)]
+    [InlineData(double.MaxValue)]
+    public void TheIntervalDoesNotDependOnTheUnitsOfTheTreatment(double high)
+    {
+        // In one group 1 of 4 students pass, and in the other 3 of 4 do. The groups are independent, so the variance of the
+        // difference is the sum of the two binomial variances. 1.959963984540054 is the normal quantile at 0.975.
+        double standardError = Math.Sqrt(0.25 * 0.75 / 4 + 0.75 * 0.25 / 4);
+        double radius = 1.959963984540054 * standardError;
+        Check([0, 0, 0, 1, 0, 1, 1, 1], 0.25, 0.75);
+        // Half of each group pass, so the gradient of the treatment coefficient is as large as it can be.
+        standardError = Math.Sqrt(0.25 / 4 + 0.25 / 4);
+        radius = 1.959963984540054 * standardError;
+        Check([0, 1, 0, 1, 0, 1, 0, 1], 0.5, 0.5);
+        // The two groups have different variances, so the gradient of the intercept is not zero.
+        standardError = Math.Sqrt(0.25 * 0.75 / 4 + 0.25 / 4);
+        radius = 1.959963984540054 * standardError;
+        Check([0, 0, 0, 1, 0, 0, 1, 1], 0.25, 0.5);
+
+        void Check(int[] outcome, double low, double raised)
+        {
+            var plan = Plan([0, 0, 0, 0, high, high, high, high], outcome);
+            Row(plan.Compare(high, 0d).FitGlm(), low, raised);
+            Row(plan.Compare(0d, high).FitGlm(), raised, low);
+        }
+
+        void Row(GlmResult result, double control, double treated)
+        {
+            Assert.Equal(control, result.Summary[0].Value, 1e-9);
+            Assert.Equal(treated, result.Summary[1].Value, 1e-9);
+            Assert.Equal(treated - control, result.Summary[2].Value, 1e-9);
+            Assert.Equal(standardError, result.StandardError!.Value, 1e-9);
+            Assert.Equal(treated - control - radius, result.Summary[2].Lower!.Value, 1e-9);
+            Assert.Equal(treated - control + radius, result.Summary[2].Upper!.Value, 1e-9);
+        }
+    }
+
+    [Fact]
+    public void OppositeExtremeTreatmentsKeepTheSignOfEachPrediction()
+    {
+        // The distance between the two levels overflows. The rates are 1/4 and 1/2, as in one case above.
+        var plan = Plan([-double.MaxValue, -double.MaxValue, -double.MaxValue, -double.MaxValue,
+            double.MaxValue, double.MaxValue, double.MaxValue, double.MaxValue], [0, 0, 0, 1, 0, 0, 1, 1]);
+        double expected = Math.Sqrt(0.25 * 0.75 / 4 + 0.25 / 4);
+        foreach (var comparison in new[] { plan.Compare(double.MaxValue, -double.MaxValue), plan.Compare(-double.MaxValue, double.MaxValue) })
+        {
+            var result = comparison.FitGlm();
+            Assert.Equal(0.25, Math.Abs(result.Summary[2].Value), 1e-9);
+            Assert.Equal(expected, result.StandardError!.Value, 1e-9);
+        }
+    }
+
+    [Fact]
+    public void AnOverflowingGradientKeepsTheRowsThatAddLittle()
+    {
+        // In the first stratum 4 of 8 pass in each group, so its rows alone make the sum overflow. In the second, 1 of 40 pass
+        // in each group, so each of its rows adds about a tenth as much. The strata have 16 and 80 of the 96 rows.
+        double[] treatment = [.. Enumerable.Range(0, 96).Select(row => row % 2 == 0 ? 0 : 1e308)];
+        int[] stratum = [.. Enumerable.Range(0, 96).Select(row => row < 16 ? 0 : 1)];
+        int[] outcome = [.. Enumerable.Range(0, 96).Select(row => row < 8 || row is 16 or 17 ? 1 : 0)];
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var s = builder.Observed("s");
+        var y = builder.Observed("y");
+        var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+        DataFrame data = [Series.Create(treatment, name: "t"), Series.Create(stratum, name: "s"), Series.Create(outcome, name: "y")];
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<double>("t") * Formula.Continuous<int>("s"));
+        var result = question.BindOutcome(recipe, data).RequirePlan().Compare(1e308, 0d).FitGlm();
+
+        // The model fits each of the four rates. Weight the binomial variances by the squared shares of the strata.
+        double variance = (16 * 16 * (2 * 0.25 / 8) + 80 * 80 * (2 * (1d / 40) * (39d / 40) / 40)) / (96 * 96);
+        Assert.Equal(0, result.Summary[2].Value, 1e-9);
+        Assert.Equal(Math.Sqrt(variance), result.StandardError!.Value, 1e-9);
+    }
+
     [Fact]
     public void ThePairedGradientIncludesCovarianceBetweenPredictions()
     {
@@ -128,6 +205,16 @@ public sealed class GlmTests
 
         Assert.Equal(0, result.Summary[2].Value, 1e-12);
         Assert.Equal(Math.Sqrt(0.25 / 3.2), result.StandardError!.Value, 1e-12);
+    }
+
+    private static OutcomePlan Plan(double[] treatment, int[] outcome)
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var y = builder.Observed("y");
+        DataFrame data = [Series.Create(treatment, name: "t"), Series.Create(outcome, name: "y")];
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<double>("t"));
+        return builder.Arrow(t, y).Build().TotalEffect(t, y).BindOutcome(recipe, data).RequirePlan();
     }
 
     private static OutcomeComparison Compare(int[] treatment, int[] outcome, int[]? baseline = null)

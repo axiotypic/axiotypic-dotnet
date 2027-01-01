@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Statistics.Forecasting;
@@ -241,7 +242,7 @@ internal sealed class StructuralRegression
             for (var start = 0; start < size; start++)
             {
                 factor.SolveLower(starts[start], column);
-                lengths[start] = TensorPrimitives.Norm<double>(column);
+                lengths[start] = PinnedPrimitives.Norm<double>(column);
                 for (var i = 0; i < _count; i++)
                 {
                     whitened[i * size + start] = column[i];
@@ -274,14 +275,14 @@ internal sealed class StructuralRegression
                 for (var start = 0; start < size; start++)
                 {
                     coefficients[start] += step[start];
-                    TensorPrimitives.MultiplyAdd(starts[start], -step[start], residuals, residuals);
+                    PinnedPrimitives.MultiplyAdd(starts[start], -step[start], residuals, residuals);
                 }
             }
 
             // The first entries belong to the starting values. The squares of the others are what those leave.
             Rotate(residuals);
             var rest = column[size..];
-            var squares = TensorPrimitives.SumOfSquares<double>(rest);
+            var squares = PinnedPrimitives.SumOfSquares<double>(rest);
             var (month, monthVariance) = Predict(0, variances, fading);
             var (year, yearVariance) = Predict(1, variances, fading);
             return new StructuralEvidence(logDeterminant, squares, month, monthVariance, year, yearVariance);
@@ -301,10 +302,10 @@ internal sealed class StructuralRegression
                     loading[0] = slopeStart;
                 }
 
-                var mean = TensorPrimitives.Dot<double>(loading, coefficients);
+                var mean = PinnedPrimitives.Dot<double>(loading, coefficients);
                 Rotate(covariance);
-                mean += TensorPrimitives.Dot<double>(column.AsSpan(size), rest);
-                variance -= TensorPrimitives.SumOfSquares<double>(column);
+                mean += PinnedPrimitives.Dot<double>(column.AsSpan(size), rest);
+                variance -= PinnedPrimitives.SumOfSquares<double>(column);
                 SolveTriangle(triangle, loading, transpose: true);
                 for (var start = 0; start < size; start++)
                 {
@@ -335,7 +336,7 @@ internal sealed class StructuralRegression
         private double[] CreateCovariance(StructuralVariances variances, Fading fading)
         {
             var matrix = new double[_count * _count];
-            TensorPrimitives.Multiply(_season, variances.Season, matrix);
+            PinnedPrimitives.Multiply(_season, variances.Season, matrix);
             if (_neighbors)
             {
                 AddNeighbors(matrix, variances, fading);

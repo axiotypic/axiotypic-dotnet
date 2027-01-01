@@ -51,7 +51,7 @@ public sealed class PublicReportTests
         "plan":LATER}
         """;
 
-    private static readonly RunEnvironment s_environment = new("0.25.0", ".NET 11.0.1", "Ubuntu 24.04.5 LTS", "x64", 256);
+    internal static readonly RunEnvironment s_environment = new("0.25.0", ".NET 11.0.1", "Ubuntu 24.04.5 LTS", "x64", 256);
 
     [Fact]
     public void AReportHasWhatTheRecordSaysAboutTheQuestionAndTheAnswers()
@@ -89,7 +89,7 @@ public sealed class PublicReportTests
         var inRecord = Encoding.UTF8.GetString(file.ToArray());
         Assert.All(["o7", "pupil", "truth", "0.4321", "chain 2 starts at", "-1.5", OriginalRows, OriginalCells, "standardError", "trialsPerCell"],
             secret => Assert.Contains(secret, inRecord, StringComparison.Ordinal));
-        foreach (var output in new[] { Text(report), report.ToString(), MarkdownContentWriter.Render(report), HtmlContentWriter.Render(report) })
+        foreach (var output in new[] { FileOf(report), report.ToString(), MarkdownContentWriter.Render(report), HtmlContentWriter.Render(report) })
         {
             Assert.All(secrets, secret => Assert.DoesNotContain(secret, output, StringComparison.Ordinal));
         }
@@ -160,7 +160,7 @@ public sealed class PublicReportTests
     {
         // The same disclosure can serve two studies, and only one of them has a failed method or an earlier run.
         var everything = Planned().ReleaseEvidence().ReleasePlanChangeReason().ReleaseReason(Wald).ReleaseDetails(Nuts, "probabilityAboveZero");
-        Assert.Equal(Text(PublicReport.Create(Private(), Planned())), Text(PublicReport.Create(Private(), everything)));
+        Assert.Equal(FileOf(PublicReport.Create(Private(), Planned())), FileOf(PublicReport.Create(Private(), everything)));
     }
 
     [Fact]
@@ -217,10 +217,10 @@ public sealed class PublicReportTests
             Assert.StartsWith($"{place} has a hash.", message, StringComparison.Ordinal);
             Assert.DoesNotContain(Hash[..8], message, StringComparison.Ordinal);
             var report = PublicReport.Create(record, disclosure.AllowHashes());
-            Assert.Contains(Hash, Text(report), StringComparison.Ordinal);
+            Assert.Contains(Hash, FileOf(report), StringComparison.Ordinal);
 
             // The file does not say that a hash is allowed, but the disclosure of a loaded report must give the same report again.
-            Assert.Equal(Text(report), Text(PublicReport.Create(record, Load(Text(report)).Disclosure)));
+            Assert.Equal(FileOf(report), FileOf(PublicReport.Create(record, Load(FileOf(report)).Disclosure)));
         }
     }
 
@@ -287,7 +287,7 @@ public sealed class PublicReportTests
 
         static void AssertContent(string expected, PublicReport report)
         {
-            var text = Text(report);
+            var text = FileOf(report);
             using var parsed = JsonDocument.Parse(text);
             Assert.Equal(Fill(expected), Compact(parsed));
 
@@ -302,21 +302,21 @@ public sealed class PublicReportTests
     [MemberData(nameof(Examples))]
     public void ALoadedReportIsTheSameAndCanBeMadeAgain(string name)
     {
-        var (record, disclosure) = s_examples[name];
-        var report = PublicReport.Create(record(), disclosure());
-        var text = Text(report);
+        var (create, disclosure) = s_examples[name];
+        var report = create(disclosure());
+        var text = FileOf(report);
         var loaded = Load(text);
-        Assert.Equal(text, Text(loaded));
+        Assert.Equal(text, FileOf(loaded));
         Assert.Equal(report.ToString(), loaded.ToString());
         Assert.Equal(report.Withheld.Select(item => item.ToString()), loaded.Withheld.Select(item => item.ToString()));
         Assert.Equal(report.Status, loaded.Status);
 
         // Someone with the record can check the report with nothing but its file.
-        Assert.Equal(text, Text(PublicReport.Create(record(), loaded.Disclosure)));
+        Assert.Equal(text, FileOf(create(loaded.Disclosure)));
 
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
         var info = SavedFileInfo.Read(stream);
-        Assert.Equal(("axiotypic.public-report", 1, null, stream.Length), (info.Format, info.Version, info.TrainingData, info.Length));
+        Assert.Equal(("axiotypic.public-report", report.Attempts.Count == 0 ? 1 : 2, null, stream.Length), (info.Format, info.Version, info.TrainingData, info.Length));
     }
 
     [Theory]
@@ -328,19 +328,19 @@ public sealed class PublicReportTests
     public void AChangedReportIsNotTheOneThatTheRecordGives(string old, string replacement)
     {
         var record = Private();
-        var changed = Change(Text(PublicReport.Create(record, Planned())), old, replacement);
-        Assert.Equal(changed, Text(Load(changed)));
-        Assert.NotEqual(changed, Text(PublicReport.Create(record, Load(changed).Disclosure)));
+        var changed = Change(FileOf(PublicReport.Create(record, Planned())), old, replacement);
+        Assert.Equal(changed, FileOf(Load(changed)));
+        Assert.NotEqual(changed, FileOf(PublicReport.Create(record, Load(changed).Disclosure)));
     }
 
     [Theory]
     [MemberData(nameof(Examples))]
     public void ThePageHasEverythingThatTheFileHas(string name)
     {
-        var (record, disclosure) = s_examples[name];
-        var report = PublicReport.Create(record(), disclosure());
+        var (create, disclosure) = s_examples[name];
+        var report = create(disclosure());
         var page = report.ToString();
-        using var file = JsonDocument.Parse(Text(report));
+        using var file = JsonDocument.Parse(FileOf(report));
         var missing = Leaves(file.RootElement, "$").Where(leaf => !page.Contains(leaf.Text, StringComparison.OrdinalIgnoreCase)).ToArray();
 
         // The page says these in other words or not at all, because a file of this version can have only one value there.
@@ -387,7 +387,7 @@ public sealed class PublicReportTests
         var bound = original.Plan.Bind(Data(Original), RunRequest.Replay(original));
         var report = PublicReport.Create(Finish(bound), Planned());
         Assert.True(report.IsReplay);
-        Assert.True(Load(Text(report)).IsReplay);
+        Assert.True(Load(FileOf(report)).IsReplay);
         Assert.Contains("It is not new evidence", report.ToString(), StringComparison.Ordinal);
     }
 
@@ -395,7 +395,9 @@ public sealed class PublicReportTests
     [InlineData("\"kind\": \"planned\"", "\"kind\": \"registered\"", "UnknownType")]
     [InlineData("\"code\": \"", "\"cod\": \"", "UnknownField")]
     [InlineData("\"dataAccess\": \"Ask the data committee of the example.\"", "\"dataAccess\": \" \"", "InvalidValue")]
-    [InlineData("\"version\": 1,", "\"version\": 2,", "UnknownVersion")]
+    [InlineData("\"version\": 1,", "\"version\": 3,", "UnknownVersion")]
+    [InlineData("\"version\": 1,", "\"version\": 2,", "InvalidValue")]
+    [InlineData("\"notes\": []", "\"notes\": [], \"attempt\": 1", "InvalidValue")]
     [InlineData("axiotypic.public-report", "axiotypic.run-record", "UnknownFormat")]
     [InlineData("\"revision\": \"v1\",", "\"revision\": \"v1\", \"rowFingerprint\": \"rows-v1:0\",", "UnknownField")]
     [InlineData("\"rows\": 9", "\"rows\": 0", "InvalidValue")]
@@ -414,7 +416,7 @@ public sealed class PublicReportTests
     [InlineData("\"format\": \"axiotypic.analysis-plan\"", "\"format\": \"axiotypic.public-report\"", "UnknownFormat")]
     [InlineData("\"unit\": \"year\"", "\"unit\": \"\"", "InvalidValue")]
     public void ADamagedReportIsRefused(string old, string replacement, string word) =>
-        AssertInvalid(word, Change(Text(PublicReport.Create(Private(), Planned())), old, replacement));
+        AssertInvalid(word, Change(FileOf(PublicReport.Create(Private(), Planned())), old, replacement));
 
     [Theory]
     [InlineData("\"kind\": \"exploratory\"", "\"kind\": \"planned\"")]
@@ -431,7 +433,7 @@ public sealed class PublicReportTests
     {
         // The last change makes the two plans the same, because the example has no other difference.
         var plan = PlanDifferenceTests.Change(("task-success-v1", "task-success-v2"));
-        var text = Text(PublicReport.Create(Changed(plan: plan), Everything()));
+        var text = FileOf(PublicReport.Create(Changed(plan: plan), Everything()));
         _ = Load(text);
         AssertInvalid("InvalidValue", Change(text, old, replacement));
     }
@@ -440,10 +442,10 @@ public sealed class PublicReportTests
     public void AReportKeepsToTheLimits()
     {
         var report = PublicReport.Create(Private(), Planned());
-        var length = Encoding.UTF8.GetByteCount(Text(report));
-        _ = Load(Text(report), new SavedFileLimits { MaxFileBytes = length });
+        var length = Encoding.UTF8.GetByteCount(FileOf(report));
+        _ = Load(FileOf(report), new SavedFileLimits { MaxFileBytes = length });
         var shorter = new SavedFileLimits { MaxFileBytes = length - 1 };
-        Assert.StartsWith("LimitExceeded", Assert.Throws<FormatException>(() => Load(Text(report), shorter)).Message, StringComparison.Ordinal);
+        Assert.StartsWith("LimitExceeded", Assert.Throws<FormatException>(() => Load(FileOf(report), shorter)).Message, StringComparison.Ordinal);
         using var stream = new MemoryStream();
         Assert.Throws<NotSupportedException>(() => report.Save(stream, shorter));
         Assert.Throws<NotSupportedException>(() => report.Save(stream, new SavedFileLimits { MaxDepth = 3 }));
@@ -475,7 +477,7 @@ public sealed class PublicReportTests
         Assert.Equal([(RunIssueCode.TransformLearned, "dose", null), (RunIssueCode.OutsideObservedRange, "dose", "e")],
             report.Notes.Select(note => (note.Code, note.Column, note.EstimandId)));
         Assert.DoesNotContain(report.Withheld, item => item.Part == WithheldPart.ExpectedGrid);
-        var text = Load(Text(report)).ToString();
+        var text = Load(FileOf(report)).ToString();
         foreach (var expected in new[]
         {
             "Number (int32). Center: the mean of the study. Divisor: the sample standard deviation of the study.",
@@ -499,19 +501,19 @@ public sealed class PublicReportTests
             Assert.DoesNotContain('\u001b', text);
             Assert.DoesNotContain('\u202e', text);
         });
-        Assert.Equal(Text(report), Text(Load(Text(report))));
+        Assert.Equal(FileOf(report), FileOf(Load(FileOf(report))));
     }
 
     [Fact]
     public void AReportIsTheSameInEveryCulture()
     {
-        var expected = (Page: PublicReport.Create(Private(), Planned()).ToString(), File: Text(PublicReport.Create(Private(), Planned())));
+        var expected = (Page: PublicReport.Create(Private(), Planned()).ToString(), File: FileOf(PublicReport.Create(Private(), Planned())));
         var culture = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
             var report = PublicReport.Create(Private(), Planned());
-            Assert.Equal(expected, (report.ToString(), Text(report)));
+            Assert.Equal(expected, (report.ToString(), FileOf(report)));
         }
         finally
         {
@@ -521,20 +523,28 @@ public sealed class PublicReportTests
 
     public static TheoryData<string> Examples => [.. s_examples.Keys];
 
-    private static readonly Dictionary<string, (Func<RunRecord> Record, Func<Disclosure> Disclosure)> s_examples = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, (Func<Disclosure, PublicReport> Create, Func<Disclosure> Disclosure)> s_examples = new(StringComparer.Ordinal)
     {
-        ["private"] = (Private, Planned),
-        ["every digit"] = (Private, () => Planned().WithSignificantDigits(17).WithRemark("a").WithRemark("b").WithRegistration("c")),
-        ["released"] = (Private, () => Planned().ReleaseExpectedGrid().ReleaseReason(Nuts).ReleaseDetails(Nuts, "chain 2 starts at").ReleaseDetails(Wald, "score of pupil 7")),
-        ["changed plan"] = (() => Changed(), Exploratory),
-        ["everything"] = (() => Changed(), Everything),
-        ["copy"] = (() => Finish(Plan().Bind(Data(Original), Replicate(OriginalRun(), 9203, [8, 10, 12], 10))), Planned),
-        ["unknown streams"] = (() => Finish(UnknownPlan().Bind(Data(Replication), Replicate(OriginalRun(UnknownPlan()), 9203))), Planned),
+        ["private"] = (choices => PublicReport.Create(Private(), choices), Planned),
+        ["every digit"] = (choices => PublicReport.Create(Private(), choices), () => Planned().WithSignificantDigits(17).WithRemark("a").WithRemark("b").WithRegistration("c")),
+        ["released"] = (choices => PublicReport.Create(Private(), choices), () => Planned().ReleaseExpectedGrid().ReleaseReason(Nuts).ReleaseDetails(Nuts, "chain 2 starts at").ReleaseDetails(Wald, "score of pupil 7")),
+        ["changed plan"] = (choices => PublicReport.Create(Changed(), choices), Exploratory),
+        ["everything"] = (choices => PublicReport.Create(Changed(), choices), Everything),
+        ["copy"] = (choices => PublicReport.Create(Finish(Plan().Bind(Data(Original), Replicate(OriginalRun(), 9203, [8, 10, 12], 10))), choices), Planned),
+        ["unknown streams"] = (choices => PublicReport.Create(Finish(UnknownPlan().Bind(Data(Replication), Replicate(OriginalRun(UnknownPlan()), 9203))), choices), Planned),
+        ["first of a history"] = (choices => PublicReport.Create(HistoryReportTests.History(), 1, choices), Planned),
+        ["failed attempt"] = (choices => PublicReport.Create(HistoryReportTests.History(), 2, choices), Planned),
+        ["last attempt"] = (choices => PublicReport.Create(HistoryReportTests.History(), 3, choices),
+            () => Exploratory().WithSignificantDigits(17).ReleaseAttemptReason(HistoryReportTests.History().Attempts[1]).ReleaseAttemptReason(HistoryReportTests.History().Attempts[2])),
+        ["replication"] = (choices => PublicReport.Create(HistoryReportTests.ReplicationHistory(), 1, choices), Everything),
+        ["replication again"] = (choices => PublicReport.Create(HistoryReportTests.ReplicationHistory(), 2, choices), Planned),
+        ["copy again"] = (choices => PublicReport.Create(HistoryReportTests.CopyHistory(), 2, choices), Planned),
+        ["only attempt"] = (choices => PublicReport.Create(StudyHistory.Create(Private()), 1, choices), Planned),
     };
 
-    private static Disclosure Planned() => Disclosure.Create(AnalysisKind.Planned, Code, DataAccess);
+    internal static Disclosure Planned() => Disclosure.Create(AnalysisKind.Planned, Code, DataAccess);
 
-    private static Disclosure Exploratory() => Disclosure.Create(AnalysisKind.Exploratory, Code, DataAccess);
+    internal static Disclosure Exploratory() => Disclosure.Create(AnalysisKind.Exploratory, Code, DataAccess);
 
     private static Disclosure Everything() => Exploratory().WithSignificantDigits(17).ReleaseExpectedGrid().ReleaseEvidence().ReleasePlanChangeReason()
         .ReleaseReason(Nuts).ReleaseDetails(Wald, "standardError", "iterations").ReleaseDetails(Wald, "converged", "solver");
@@ -565,7 +575,7 @@ public sealed class PublicReportTests
         .Replace("PLAN", PlanText(Plan()), StringComparison.Ordinal).Replace("LATER", PlanText(ChangedPlan()), StringComparison.Ordinal);
 
     // The tests of a saved plan compare this text with study.plan.json.
-    private static string PlanText(AnalysisPlan plan)
+    internal static string PlanText(AnalysisPlan plan)
     {
         using var stream = new MemoryStream();
         plan.Save(stream);
@@ -573,26 +583,26 @@ public sealed class PublicReportTests
         return Compact(parsed);
     }
 
-    private static string Compact(JsonDocument document) => JsonSerializer.Serialize(document, JsonSerializerOptions.Web);
+    internal static string Compact(JsonDocument document) => JsonSerializer.Serialize(document, JsonSerializerOptions.Web);
 
-    private static string Change(string text, string old, string replacement)
+    internal static string Change(string text, string old, string replacement)
     {
         var parts = text.Split(old, 2);
         Assert.Equal(2, parts.Length);
         return string.Join(replacement, parts);
     }
 
-    private static void AssertInvalid(string word, string text) =>
+    internal static void AssertInvalid(string word, string text) =>
         Assert.StartsWith(word, Assert.Throws<FormatException>(() => Load(text)).Message, StringComparison.Ordinal);
 
-    private static string Text(PublicReport report)
+    internal static string FileOf(PublicReport report)
     {
         using var stream = new MemoryStream();
         report.Save(stream);
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
-    private static PublicReport Load(string text, SavedFileLimits? limits = null)
+    internal static PublicReport Load(string text, SavedFileLimits? limits = null)
     {
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
         return PublicReport.Load(stream, limits);

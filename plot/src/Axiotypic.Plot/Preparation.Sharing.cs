@@ -13,13 +13,18 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
     private readonly HashSet<(int Color, int Look)> _taken = [];
     private int _next;
 
-    /// <summary>Returns the number of the layer's series, or null for a rule without a title, which is not a series.</summary>
+    /// <summary>Returns the number of the layer's series, or null for text or a rule without a title, which are not series.</summary>
     /// <param name="panel">The key of the panel.</param>
     /// <param name="layer">The layer.</param>
-    /// <param name="look">The number of the default marker, dashes and fill pattern. It is 0, the plainest, for a layer without a title.</param>
+    /// <param name="look">The number of the default marker, dashes and fill pattern. It is 0, the plainest, for text and for a layer without a title.</param>
     public int? Index(string panel, Layer layer, out int look)
     {
         look = 0;
+        if (layer.Data.IsText)
+        {
+            return null;
+        }
+
         if (string.IsNullOrWhiteSpace(layer.Title))
         {
             // No legend names this layer, so a style would tell a reader nothing. Its color still tells it from the others.

@@ -42,6 +42,24 @@ public sealed class ProcessTests
     public async Task A_command_that_does_not_end_in_time_gives_the_code_for_a_cancellation(string command, PosixSignal signal) =>
         Assert.Equal((75, "", "Canceled before the command had ended."), await RunAsync(command, signal));
 
+    [Theory]
+    [InlineData(PosixSignal.SIGINT)]
+    [InlineData(PosixSignal.SIGTERM)]
+    public async Task A_full_pipe_that_nobody_reads_does_not_keep_a_canceled_process_alive(PosixSignal signal)
+    {
+        using var tool = Start(WithSignal("flood", signal));
+        try
+        {
+            // Read nothing from standard error, so that the last message has no room either.
+            await tool.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(s_limit, TestContext.Current.CancellationToken);
+            Assert.Equal(75, tool.ExitCode);
+        }
+        finally
+        {
+            tool.Kill();
+        }
+    }
+
     // System.CommandLine handles signals only while the command itself runs.
     [Fact]
     public async Task A_signal_while_an_option_runs_before_the_command_ends_the_process()
