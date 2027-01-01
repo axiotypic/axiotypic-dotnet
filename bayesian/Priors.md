@@ -254,9 +254,8 @@ Small shapes such as 0.05 can give shares so small that they round to zero. Use 
 `Functions.Log p` in F# to get their natural logarithms before rounding. The multinomial likelihood uses these
 logarithms too. To keep them in the draws, record the expression with `Deterministic`.
 
-Saved posteriors now use version 4. A `stickBreaking` parameter stores all the proportions and the original log odds,
-so predictions can still use very small shares. The reader also accepts versions 1 through 3. Older readers cannot
-open version 4 files.
+Starting with version 4 of the [posterior format](Saved-draws.md), a `stickBreaking` parameter stores all the
+proportions and the original log odds, so predictions can still use very small shares after reloading the draws.
 
 ## Set the prior through probabilities
 
