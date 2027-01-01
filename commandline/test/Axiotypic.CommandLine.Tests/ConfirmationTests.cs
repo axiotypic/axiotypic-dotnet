@@ -144,6 +144,19 @@ public sealed class ConfirmationTests
         Assert.Equal("rest", await input.ReadLineAsync(TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData("yes", 0)]
+    [InlineData("no", 1)]
+    public async Task A_supplied_reader_can_answer_with_an_asynchronous_read_only(string answer, int expected)
+    {
+        using var input = new AsynchronousReader(answer);
+        using var error = new StringWriter();
+
+        Assert.Equal(expected, await Asking(NonInteractiveConfirmation.RequireExplicitYes)
+            .RunAsync([], input, TextWriter.Null, error, TestContext.Current.CancellationToken));
+        Assert.Equal("Proceed? [y/N] ", error.ToString());
+    }
+
     [Fact]
     public async Task Cancellation_stops_waiting_for_a_supplied_reader()
     {
@@ -322,6 +335,19 @@ public sealed class ConfirmationTests
         var root = new RootCommand { yes };
         root.SetAction(async (parsed, token) => await Confirmation.AskAsync(parsed, "Proceed?", yes, policy, token) ? 0 : 1);
         return new(root) { ParseErrorExitCode = 64, FailureExitCode = 70, CancellationExitCode = 75 };
+    }
+
+    private sealed class AsynchronousReader(string answer) : TextReader
+    {
+        public override string ReadLine() => throw new NotSupportedException();
+
+        public override async Task<string?> ReadLineAsync()
+        {
+            await Task.Yield();
+            return answer;
+        }
+
+        public override async ValueTask<string?> ReadLineAsync(CancellationToken cancellationToken) => await ReadLineAsync();
     }
 
     private sealed class WaitingReader(Action? onRead = null) : TextReader

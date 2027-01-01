@@ -113,7 +113,9 @@ public static class Confirmation
         await error.FlushAsync(cancellationToken).ConfigureAwait(false);
 
         // Console.In can block the calling thread even in ReadLineAsync. Let Ctrl+C end the wait immediately.
-        var read = Task.Factory.StartNew(input.ReadLine, cancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        // A host's reader can override either method, because the base ReadLineAsync calls ReadLine.
+        var read = Task.Factory.StartNew(() => input.ReadLineAsync(cancellationToken).AsTask(), cancellationToken,
+            TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
         var answer = await read.WaitAsync(cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         return string.Equals(answer, "y", StringComparison.OrdinalIgnoreCase) ||
