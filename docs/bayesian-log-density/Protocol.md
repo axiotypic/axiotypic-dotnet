@@ -16,7 +16,9 @@ warning changes nothing.
 **"Today" is version 0.27.** In that version a fit with one chain could pass. Later versions
 [never pass one](../../bayesian/Convergence.md#explore-with-one-chain), so a new warning cannot stop it from passing. One
 of the 43 sound cases below has one chain. It still counts. The warning would show in its findings, and we chose the
-numbers in this plan with it. The report says that it uses the rule of version 0.27.
+numbers in this plan with it. The report says that it uses the rule of version 0.27. Later versions also
+[never pass a fit with fewer than 20 warm-up steps](../../bayesian/Convergence.md#give-warm-up-enough-steps). One of the
+built cases has 5, and it still counts for the same reason.
 
 ## The fits
 

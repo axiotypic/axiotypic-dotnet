@@ -91,6 +91,19 @@ public sealed class LogDensityStudyTests
         Assert.False(Fits.PassesBy027(fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 100_000))));
     }
 
+    // One built case has 5 warm-up steps. Version 0.27 could pass it, and the plan counts on that.
+    [Fact]
+    public void ThePlanDoesNotFailAShortWarmup()
+    {
+        var model = new Model();
+        model.Parameter("a", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(5) { Warmup = 5, Draws = 50 }, cancellationToken: TestContext.Current.CancellationToken);
+        var check = fit.CheckSampling(new SamplingCheckOptions(100, 0, 0, 50, 50));
+        Assert.Equal(SamplingDiagnostic.WarmupSteps, Assert.Single(check.Findings).Diagnostic);
+        Assert.True(Fits.PassesBy027(check));
+        Assert.False(Fits.PassesBy027(fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 100_000))));
+    }
+
     [Fact]
     public void TheReportNamesTheRuleThatItUses()
     {

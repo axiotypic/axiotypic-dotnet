@@ -30,6 +30,7 @@ public sealed class SamplingCheckTests
     [InlineData(BulkEffectiveSampleSize, "Run longer", "try their other form")]
     [InlineData(TailEffectiveSampleSize, "Run longer", "try their other form")]
     [InlineData(RankNormalizedRHat, "Run longer first", "compare the chains")]
+    [InlineData(WarmupSteps, "Raise Warmup", "set AdaptMass to false")]
     public void AdviceNamesAChangeAndThenTheNextOneToTry(SamplingDiagnostic diagnostic, string first, string? next)
     {
         var advice = new SamplingFinding(diagnostic, 1, 1, null, 0).Advice;
@@ -305,7 +306,8 @@ public sealed class SamplingCheckTests
         var result = NetMCImportTests.Import(file).CheckSampling();
         Assert.False(result.Passed);
         Assert.Empty(result.Findings);
-        Assert.Equal(Enum.GetValues<SamplingDiagnostic>(), result.Unavailable.Select(item => item.Diagnostic));
+        // Weights and selection do not change the number of warm-up steps, and these files do not give it.
+        Assert.Equal(Enum.GetValues<SamplingDiagnostic>().Except([WarmupSteps]), result.Unavailable.Select(item => item.Diagnostic));
         Assert.All(result.Unavailable, item => Assert.Contains(reason, item.Reason, StringComparison.Ordinal));
     }
 
@@ -345,6 +347,7 @@ public sealed class SamplingCheckTests
             Fit(termination: NutsTermination.MaximumDepth, draws: 5).CheckSampling(),
             Fit(draws: 3).CheckSampling(new SamplingCheckOptions(maxRHat: 100)),
             Fit(draws: 1).CheckSampling(),
+            Fit(warmup: 19).CheckSampling(),
             NetMCImportTests.Import("original").CheckSampling(),
             // Every diagnostic that has a record is fine here, so only the missing ones keep this from a pass.
             NetMCImportTests.Import("original").CheckSampling(
@@ -368,7 +371,7 @@ public sealed class SamplingCheckTests
             foreach (var (finding, callout) in result.Findings.Zip(callouts))
             {
                 var text = callout.Text.ToString();
-                var subject = finding.Quantity?.Name ?? $"Chain {finding.Chain}";
+                var subject = finding.Quantity?.Name ?? (finding.Diagnostic == WarmupSteps ? "Each chain" : $"Chain {finding.Chain}");
                 Assert.StartsWith($"{subject}: {Name(finding.Diagnostic)} ", text, StringComparison.Ordinal);
                 // The two differ only in the mark after the subject, so both show the same value.
                 Assert.Equal(finding.ToString(), $"{subject}  {text[(subject.Length + 2)..]}");
@@ -387,6 +390,7 @@ public sealed class SamplingCheckTests
             Ebfmi => "E-BFMI",
             RankNormalizedRHat => "rank R-hat",
             BulkEffectiveSampleSize => "bulk ESS",
+            WarmupSteps => "warm-up steps",
             _ => "tail ESS",
         };
     }
@@ -542,9 +546,9 @@ public sealed class SamplingCheckTests
     // Alter one chain of the second element independently of the transition records in chain 2.
     private static Posterior Fit(Action<double[]>? change = null, Func<int, double>? energy = null,
         NutsTermination termination = NutsTermination.Turning, bool constant = false, int draws = 1000, int chains = 4,
-        string name = "theta")
+        string name = "theta", int warmup = 500)
     {
-        var options = new NutsOptions(682) { Draws = draws, Chains = chains };
+        var options = new NutsOptions(682) { Draws = draws, Chains = chains, Warmup = warmup };
         var random = new Philox(682);
         var variable = new VariableDraws(options.Chains, draws, name, 2, new Dimension("site", ["A", "B"]), null, false);
         var records = new ReadOnlyMemory<NutsDrawDiagnostics>[options.Chains];

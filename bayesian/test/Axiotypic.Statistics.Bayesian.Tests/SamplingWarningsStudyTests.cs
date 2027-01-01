@@ -278,4 +278,13 @@ public sealed class SamplingWarningsStudyTests
         var cold = NutsStudy.Run(trial with { Warmup = 0 }, null);
         Assert.Equal(fit.Nuts!.Work[0].Start, cold.Nuts!.Work[0].Start);
     }
+
+    // The study ran before the check looked at the number of warm-up steps. Its fits with 10 steps must still be able to pass.
+    [Fact]
+    public void AShortWarmupIsNotAWarningInTheStudy()
+    {
+        var passed = Enumerable.Range(71000500, 20).Count(seed =>
+            !NutsStudy.Run(new Trial("short", "independent", seed, 4, 1000, Design.Width("independent"), Warmup: 10), null).Warning);
+        Assert.InRange(passed, 1, 20);
+    }
 }

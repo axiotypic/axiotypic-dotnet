@@ -10,11 +10,12 @@ namespace Axiotypic.Statistics.Bayesian;
 /// R-hat must be at most 1.01. Both bulk and tail effective sample sizes must reach
 /// 100 times the number of chains. For example, four chains need at least 400 effective
 /// draws by each measure. These limits flag possible problems without proving convergence.
-/// No limit lets a fit with one chain pass, because its R-hat cannot compare independent starts.
+/// No limit lets a fit with one chain pass, because its R-hat cannot compare independent starts. Nor does one let a fit
+/// pass whose warm-up was too short to learn a scale for each parameter, which takes at least 20 steps.
 /// </remarks>
 public sealed class SamplingCheckOptions
 {
-    /// <summary>Sets the limits for retained draws, excluding warm-up.</summary>
+    /// <summary>Sets the limits for retained draws. None of them applies to warm-up.</summary>
     /// <exception cref="ArgumentOutOfRangeException">
     /// A limit is negative or non-finite, or the R-hat limit is less than one.
     /// </exception>

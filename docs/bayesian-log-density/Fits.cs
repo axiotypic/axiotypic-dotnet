@@ -50,10 +50,14 @@ internal static class Fits
             + FormattableString.Invariant($"{logDensity.BulkEffectiveSampleSize:F0},{logDensity.TailEffectiveSampleSize:F0},{wrong:G3}");
     }
 
-    /// <summary>Whether a fit passes by the rule of version 0.27, which the plan uses. Later versions never pass a fit with one chain.</summary>
+    /// <summary>
+    /// Whether a fit passes by the rule of version 0.27, which the plan uses. Later versions never pass a fit with one chain, or one whose
+    /// warm-up was too short to learn the scales.
+    /// </summary>
     /// <remarks>R-hat alone is missing only if there is one chain. A short chain or a dropped parameter leaves out ESS too.</remarks>
     internal static bool PassesBy027(SamplingCheck check) =>
-        check.Findings.Count == 0 && check.Unavailable.All(missing => missing.Diagnostic == SamplingDiagnostic.RankNormalizedRHat);
+        check.Findings.All(finding => finding.Diagnostic == SamplingDiagnostic.WarmupSteps)
+            && check.Unavailable.All(missing => missing.Diagnostic == SamplingDiagnostic.RankNormalizedRHat);
 
     // Like CheckSampling, this tests for success, so an undefined value warns.
     private static string Warnings(RankDiagnostics ranks, int chains)

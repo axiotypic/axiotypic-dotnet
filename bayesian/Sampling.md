@@ -274,7 +274,7 @@ Chain 3: step size 0.72, 3 divergences in warm-up
   [estimated in its last window](#adapt-the-diagonal-mass-and-run-independent-chains). It applies to the coordinate that
   the sampler moves. For a positive parameter, that is the logarithm.
 - **Every scale is 1 if warm-up did not learn them.** This happens with fewer than 20 warm-up steps or with
-  `AdaptMass = false`.
+  `AdaptMass = false`. In the first case [`CheckSampling` does not pass](Convergence.md#give-warm-up-enough-steps).
 - **No limit says which values are bad.** We have not tested one, and `CheckSampling` does not use these numbers.
   Compare the chains with each other. They sample the same model, so one that learned very different values deserves a
   look. Expect some spread: here the largest step size is 1.2 times the smallest.

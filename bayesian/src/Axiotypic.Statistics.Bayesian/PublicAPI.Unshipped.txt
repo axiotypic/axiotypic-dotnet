@@ -143,6 +143,7 @@ Axiotypic.Statistics.Bayesian.RowComparison.Row.get -> int
 Axiotypic.Statistics.Bayesian.SamplerDiagnostics.Warmup(int chain) -> Axiotypic.Statistics.Bayesian.Sampling.WarmupRecord?
 Axiotypic.Statistics.Bayesian.SamplingCheck.ThrowIfFailed() -> void
 Axiotypic.Statistics.Bayesian.SamplingCheckException
+Axiotypic.Statistics.Bayesian.SamplingDiagnostic.WarmupSteps = 6 -> Axiotypic.Statistics.Bayesian.SamplingDiagnostic
 Axiotypic.Statistics.Bayesian.ThresholdsExpr
 Axiotypic.Statistics.Bayesian.ThresholdsExpr.Labels.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Axiotypic.Statistics.Bayesian.ThresholdsExpr.Values.get -> Axiotypic.Statistics.Bayesian.Expr!

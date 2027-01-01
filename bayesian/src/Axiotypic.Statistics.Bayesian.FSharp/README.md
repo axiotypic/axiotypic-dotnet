@@ -752,6 +752,9 @@ differences in location and spread. With `Chains = 1` it can compare only the tw
 lists it and `Passed` is false. A value above 1.01 calls for investigation. It does not say how far your estimate
 is from the truth. Checking many quantities gives more chances for a warning, especially if they move independently.
 
+With fewer than 20 warm-up steps, the sampler cannot learn a scale for each parameter. `Findings` says so and `Passed` is
+false, unless you set `AdaptMass` to false.
+
 If R-hat is the only warning, **run longer first** with several independent starts. Compare chain ranks, estimates
 and tail probabilities. If disagreement persists, inspect the starts, scales and parameterization. Investigate
 divergences, depth hits and low E-BFMI separately. Even chains that agree can miss the same mode.

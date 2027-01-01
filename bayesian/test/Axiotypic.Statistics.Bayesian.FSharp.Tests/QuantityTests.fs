@@ -123,6 +123,24 @@ let ``One chain never passes and the guide shows how to explore with it`` (chain
     Assert.Equal(chains > 1, draft.Passed)
     Assert.Equal((if chains = 1 then 1 else 0), draft.Unavailable.Count)
 
+[<Theory>]
+[<InlineData(19, true)>]
+[<InlineData(20, true)>]
+[<InlineData(19, false)>]
+let ``A warm-up too short to learn the scales has a finding for the whole fit`` (warmup: int, adaptMass: bool) =
+    let model = Model()
+    model.Parameter("narrow", Normal(0., 1.)) |> ignore
+    model.Parameter("wide", Normal(0., 100.)) |> ignore
+    let options = NutsOptions(1008UL, Warmup = warmup, AdaptMass = adaptMass, Draws = 50)
+
+    let found =
+        model.Sample(options).CheckSampling().Findings
+        |> Seq.filter (fun finding -> finding.Diagnostic = SamplingDiagnostic.WarmupSteps)
+        |> Seq.map (fun finding -> finding.Value, finding.Chain.HasValue)
+        |> List.ofSeq
+
+    Assert.Equal<(float * bool) list>((if adaptMass && warmup < 20 then [ 19., false ] else []), found)
+
 [<Fact>]
 let ``Sampler findings point to the quantity and use the pooled ESS limit`` () =
     let model = Model()
