@@ -4,9 +4,9 @@ Any program can read a finished `Picture`, so it can draw a chart with something
 The first user would be a WinUI control that turns a Plot figure into Windows composition shapes and animates it.
 
 **Design.** A reader derives from an abstract class, `PictureSink`, and calls one method, `Picture.Replay`. The recorded
-steps stay internal. Plot gives each panel and layer a name made from its key.
+steps stay internal. Plot gives each panel and layer a name made from its key, and numbers each bar and point by its row.
 
-**Proposal.** To match single bars or points between two layouts, add item numbers later. Names cannot do that.
+**Proposal.** Let Plot compare two layouts and say which mark is which, for data whose rows move.
 
 **Result.** A writer outside the library, built on the sink alone, gave the same bytes as `SvgWriter` for the figure in
 this folder and for the 51 figures that the Plot tests keep. A replay costs 224 bytes for these figures, however many
@@ -28,10 +28,18 @@ public abstract class PictureSink
     public virtual void EndText();
     public virtual void BeginPart(string name);
     public virtual void EndPart();
+
+    // With item numbers. By default, each calls the method above that has no numbers.
+    public virtual void FillNumberedPath(Path2D path, ReadOnlySpan<int> items, Rgba32 color);
+    public virtual void DrawNumberedSymbols(
+        Path2D symbol, ReadOnlySpan<PointD> positions, ReadOnlySpan<int> items, Rgba32? fill, Pen? outline);
+    public virtual bool BeginNumberedPicture(Picture picture, Affine2D transform, RectD? clip, int item);
 }
 ```
 
 - Marks arrive in paint order. The names follow `PictureBuilder`, which recorded them.
+- The methods with item numbers have names of their own. More overloads of `FillPath` and `DrawSymbols` in
+  `PictureBuilder` would stop some existing calls from compiling.
 - `BeginPicture` returns whether to look inside. A sink that has prepared a picture before can place its copy instead.
 - By default, `BeginText` calls `BeginPicture` with the outlines, so a sink that ignores text still draws it.
 - The same path, pen or picture object can arrive many times. A sink can prepare each once and find it by reference.
@@ -49,11 +57,12 @@ F# can derive from the class as it is.
 | Storage | Free to change. | Fixed. The step that only `MixedSvgWriter` uses would become public too. |
 | Cost | One virtual call for each step, and a small stack. | Nothing beyond the reader's own stack. |
 
-A reader that asks for one step at a time, as `Utf8JsonReader` does, has the same trouble with new kinds as public types.
-An interface could grow in the same way as the class, through default methods. The class is simpler to derive from in F#.
+A reader that asks for one step at a time, as `Utf8JsonReader` does, has the same trouble with new kinds as public
+types. An interface could grow in the same way as the class, through default methods. The class is simpler to derive
+from in F#.
 
-The [drawing plan](../drawing-typography-plan.md) also keeps the steps internal. It allows a public renderer "once another
-renderer shows which operations it needs".
+The [drawing plan](../drawing-typography-plan.md) also keeps the steps internal. It allows a public renderer "once
+another renderer shows which operations it needs".
 
 **Glyphs.** A picture holds outlines and text, but no font or glyph numbers. Each glyph of a font is one shared path,
 so a control can prepare it once and reuse it in every layout. A control that wants Windows to draw the text itself
@@ -77,14 +86,16 @@ The points of a layer arrive in one call, as a span over the recorded positions.
 nested pictures and for names. They grow with depth, not with the number of marks. A picture with neither allocates
 nothing.
 
-Naming the panels and layers adds to each layout:
+Names and numbers change what each layout allocates, after the first:
 
-| Layout | Without names | With names |
-| --- | --- | --- |
-| Two panels and four layers | 252,208 bytes | 257,664 bytes |
-| One layer of 100,000 points | 3,370,304 bytes | 3,372,224 bytes |
+| Layout | With neither | With names | With names and numbers |
+| --- | --- | --- | --- |
+| Two panels and four layers | 252,208 bytes | 257,664 bytes | 258,888 bytes |
+| One layer of 100,000 points | 3,370,304 bytes | 3,372,224 bytes | 2,172,632 bytes |
 
-Any change in layout time was smaller than the difference between runs.
+A picture keeps 4 bytes for each number, which is 0.4 MB for 100,000 points beside 1.6 MB of positions. The layout of
+the points still allocates less than before, because it now borrows its temporary arrays. Any change in layout time was
+smaller than the difference between runs.
 
 ## Which mark is the same
 
@@ -110,35 +121,46 @@ is inside it or after it.
 A nested picture that shows nothing where it is placed is not recorded, so its parts do not arrive. Plot is not affected,
 because each panel has at least the lines of its axes.
 
-### Bars and points: names are not enough
+### Bars and points: use the item numbers
 
 The prototype lays out the same figure twice. In the second, the first region has fallen to zero:
 
 ```text
-panel-1/first: 4 then 3
+panel-1/first: 4 shapes of items 0 1 2 3, then 3 shapes of items 1 2 3
 ```
 
-A bar of no height has no shape, so the second bar is now the first in the path. A reader that matches by position would
-turn North into East. Missing values and values outside the axis limits leave gaps in the same way.
+A bar of no height has no shape, so the second bar is now the first in the path. A reader that matches by position
+would turn North into East. The numbers show that North has gone and East is still item 1. Missing values and values
+outside the axis limits leave gaps in the same way.
 
-A name for each bar would not help. All bars of a layer are one path, so that no seam shows where they touch. Splitting
-them would bring back the seams and change every file. A name for each of 100,000 points would also cost far more than
-the point.
+A name for each bar would not do. All bars of a layer are one path, so that no seam shows where they touch. Splitting
+them would bring back the seams and change every file.
 
-### Next step: item numbers
+The caller of `PictureBuilder` gives one number for each contour or position, or one for a whole picture. Drawing passes
+them on and gives them no meaning. Plot uses these:
 
-Let a recorded path or set of symbols carry one number for each contour or position: the row of the layer it came from.
-This is a design only. It is not in the prototype.
+| Mark | Number, from zero |
+| --- | --- |
+| Point, or bar or rectangle from the caller's values | The row in the caller's data |
+| Point of a Q–Q plot | The row of the observation, not its rank |
+| Bar of a count | The category's row in the layer's table |
+| Bin of a histogram | The bin, with empty bins counted |
+| Pattern on any of these | The number of its bar or bin |
 
-- `PictureBuilder` gets overloads that take the numbers. `PictureSink` gets virtual methods that pass them on and, by
-  default, call the present ones. Neither breaks anything.
-- Contours with equal numbers are one mark, such as a box and its whiskers. A line or a band is one mark for the layer.
-- The numbers need at most 4 bytes for each mark. For 100,000 points that is 0.4 MB beside 1.6 MB of positions.
+The pattern needs its own because it is a separate picture. A short bar can fall between two lines of the pattern and
+have none, so the order of the pictures does not tell which bar each belongs to.
 
-A row number alone does not survive sorting or inserting rows. Plot knows the categories and bins, so it should compare
-two layouts and say which item was which: first by panel key, layer key and kind of mark, then by category or by both
-edges of a bin, and otherwise by row. A caller whose rows move would supply a key for each. The same numbers would let a
-control tell which row the pointer is over.
+Lines, bands and areas are one mark for the layer, and need no number. Ranges, box plots, violins, lines of equal value
+and the labels of a text layer have none yet. A range or a box has several contours, which would share one. `BeginText`
+gives the words of a label.
+
+### Next step: match two layouts
+
+A row number does not survive sorting or inserting rows. Plot knows the categories and bins, so it should compare two
+layouts and say which item was which: first by panel key, layer key and kind of mark, then by category or by both edges
+of a bin, and otherwise by row. A caller whose rows move would supply a key for each.
+
+A control can also use the numbers to tell which row the pointer is over.
 
 ## Run the prototype
 
@@ -146,18 +168,21 @@ control tell which row the pointer is over.
 dotnet run --file docs/drawing-reader/Prototype.cs -c Release --
 ```
 
-It draws the figure, compares the two files, measures the replays and prints the names. The exit code is 1 if the files
-differ. The files here see only the public API of Drawing and Plot. They compile their own copy of three internal helpers
-that format numbers and text for SVG.
+It draws the figure, compares the two files, measures the replays and prints the names and numbers. The exit code is 1
+if the files differ. The files here see only the public API of Drawing and Plot. They compile their own copy of three
+internal helpers that format numbers and text for SVG.
 
 | File | Purpose |
 | --- | --- |
 | [SvgSink.cs](SvgSink.cs), [SvgPlan.cs](SvgPlan.cs) | Write SVG from the sink |
 | [LevelSink.cs](LevelSink.cs) | List the symbols, pictures and texts, without drawing |
-| [PartSink.cs](PartSink.cs) | Count the shapes under each name |
+| [PartSink.cs](PartSink.cs) | Count the shapes and find the item numbers under each name |
 
-`SvgSink` refuses a picture that reaches more than 10,000 units from its origin. `SvgWriter` moves such a picture closer.
+`SvgSink` refuses a picture that reaches more than 10,000 units from its origin. `SvgWriter` moves such a picture
+closer.
 
 ## Still open
 
 - **Windows composition.** Draw one figure with it through the sink. It may need an operation that SVG does not.
+- **A path of many bars.** The numbers tell its contours apart, but the bars still share one fill. A control that animates
+  them one by one must draw them apart, and seams can then show where bins touch.

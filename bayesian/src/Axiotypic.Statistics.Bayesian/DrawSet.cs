@@ -207,7 +207,7 @@ public closed class DrawSet
         cancellation.Start(SummaryPhase.Setup);
         // Every element has the same draw order and count, so all can share one workspace.
         var workspace = Variables[0].CreateRankWorkspace();
-        var table = new SummaryTable(Variables.SelectMany(v => v.Summaries(options, workspace, cancellation)), options);
+        var table = new SummaryTable(Variables.SelectMany(v => v.Summaries(options, workspace, cancellation)), options, Chains == 1 ? _ => true : null);
         cancellation.Check();
         return table;
     }

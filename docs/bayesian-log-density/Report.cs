@@ -6,14 +6,14 @@ using Axiotypic.Statistics.Distributions;
 
 namespace LogDensityStudy;
 
-/// <summary>What the report reads from one line of the file of fits.</summary>
+/// <summary>What the report reads from one line of the file of fits. A fit passes by the rule of version 0.27.</summary>
 internal sealed record Fit(Group Group, string Case, string Variant, int Dataset, bool Passed, bool Warned, double ShareWrong)
 {
     /// <summary>Whether more than 1 value in 20 is outside a tolerance. False if the exact answers are not known.</summary>
     internal bool IsWrong => ShareWrong > 0.05;
 }
 
-/// <summary>The counts that the rule of the protocol uses, among the fits that pass every present check.</summary>
+/// <summary>The counts that the rule of the protocol uses, among the fits that pass by the rule of version 0.27.</summary>
 internal sealed record Decision(int Hard, int HardWarned, int Sound, int SoundWarned, int Wrong, int WrongWarned, int Accurate, int AccurateWarned,
     double ChanceOfAsMany)
 {
@@ -79,7 +79,7 @@ internal static class Report
         {
             var row = names.Zip(line.Split(',')).ToDictionary(pair => pair.First, pair => pair.Second);
             return new Fit(Enum.Parse<Group>(row["group"]), row["case"], row["variant"], int.Parse(row["dataset"], CultureInfo.InvariantCulture),
-                row["passed"] == "1", row["logDensityFindings"].Length > 0, double.Parse(row["shareWrong"], CultureInfo.InvariantCulture));
+                row["passedBy027"] == "1", row["logDensityFindings"].Length > 0, double.Parse(row["shareWrong"], CultureInfo.InvariantCulture));
         })];
     }
 
@@ -95,7 +95,7 @@ internal static class Report
         foreach (var group in fits.GroupBy(f => f.Group))
         {
             var exact = group.Any(f => !double.IsNaN(f.ShareWrong));
-            output.WriteLine($"\n| {group.Key}: case | Variant | Fits | Log density warns | Passed today | Passed, and the log density warns |"
+            output.WriteLine($"\n| {group.Key}: case | Variant | Fits | Log density warns | Passed by the 0.27 rule | Passed, and the log density warns |"
                 + (exact ? " Passed with wrong values | Wrong, and the log density warns |" : ""));
             output.WriteLine("| --- | --- | ---: | ---: | ---: | ---: |" + (exact ? " ---: | ---: |" : ""));
             foreach (var g in group.GroupBy(f => (f.Case, f.Variant)))
@@ -107,7 +107,7 @@ internal static class Report
         }
 
         var d = Decision.From(fits);
-        output.WriteLine("\nAmong the fits that pass every present check, the log density warns on:");
+        output.WriteLine("\nAmong the fits that pass by the rule of version 0.27, the log density warns on:");
         output.WriteLine(FormattableString.Invariant($"- {d.HardWarned} of {d.Hard} hard fits. The lower 95% limit is {100 * d.LeastHard:F2}%."));
         output.WriteLine($"- {d.WrongWarned} of {d.Wrong} built fits with wrong values, and {d.AccurateWarned} of {d.Accurate} accurate fits of the same variants. "
             + FormattableString.Invariant($"The chance of as many by luck is {d.ChanceOfAsMany:G3}."));

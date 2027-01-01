@@ -34,6 +34,10 @@ This page covers the layout of the repository, the checks that CI runs and the t
   `samples/bin`. A separate [References.fsx](../numerics/samples/References.fsx) loads the assemblies once they
   exist. The [sample tests](../eng/samples/SampleTests.targets) put the libraries beside the scripts at build
   time, so running the tests needs no source tree.
+- **Larger samples.** An app that brings several families together goes in the root [samples](../samples/) folder, with
+  `src` and `test` folders of its own, such as [Study Designer](../samples/StudyDesigner/). Keep its logic in a project
+  that runs on every operating system, and add that project and its tests to `Axiotypic.slnx`. Leave out a project that
+  needs one operating system, because CI builds the solution on several.
 - **Versions and releases.** All families share one version and release together. See the
   [versioning policy](versioning.md).
 

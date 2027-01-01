@@ -175,6 +175,12 @@ internal sealed record PreparedLayer(
     public bool UsesStroke => IsRange || Kind is MarkKind.Line or MarkKind.Ecdf or MarkKind.RuleX or MarkKind.RuleY or MarkKind.BoxPlot;
 
     /// <summary>
+    /// Gets the number that a drawing gives to the mark of a row: the caller's row, or the place of a category or bin if the
+    /// caller has no such row. It tells the marks of a layer apart, and does not depend on which of them are drawn.
+    /// </summary>
+    public int ItemAt(int row) => FindSourceRow(row) ?? row;
+
+    /// <summary>
     /// Finds the caller's row for a row of the channels. It returns the first of several rows with an equal value, and null for a
     /// calculated value such as a quartile, a count or an end of a fitted line.
     /// </summary>
