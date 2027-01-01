@@ -56,6 +56,8 @@ internal static class PathBounds
     /// <summary>The range of one coordinate.</summary>
     private struct Extent(double value)
     {
+        private const int HalfPrecision = 26;
+
         private static readonly double s_slopeScale = Math.ScaleB(1, -500);
 
         internal double Minimum { get; private set; } = value;
@@ -111,28 +113,11 @@ internal static class PathBounds
         private static double QuadraticTurnNearZero(double near, double control, double far)
         {
             // Substituting the exact t gives (near × far - control²) / (near + far - 2 × control).
-            // Scale the end heights near one, even when one is subnormal. Round the average exponent
-            // down and give the remaining power of two to the near end so both products scale alike.
-            var farExponent = Math.ILogB(far);
-            var controlExponent = (Math.ILogB(near) + farExponent) >> 1;
-            var nearExponent = (2 * controlExponent) - farExponent;
-            var a = Math.ScaleB(near, -nearExponent);
-            var b = Math.ScaleB(control, -controlExponent);
-            var c = Math.ScaleB(far, -farExponent);
-
-            // Kahan's difference of products recovers the rounding error in the square.
-            // https://doi.org/10.1090/S0025-5718-2013-02679-8
-            var square = b * b;
-            var numerator = Math.FusedMultiplyAdd(a, c, -square) - Math.FusedMultiplyAdd(b, b, -square);
-            var denominator = Math.ScaleB(near, -farExponent) + c - (2 * Math.ScaleB(control, -farExponent));
-            var scaled = numerator / denominator;
-            var result = Math.ScaleB(scaled, nearExponent);
-
-            // Scaling back can round a subnormal turn inward, even to zero. A negative control gives a minimum.
-            var restored = Math.ScaleB(result, -nearExponent);
-            return control < 0 && restored > scaled ? Math.BitDecrement(result)
-                : control > 0 && restored < scaled ? Math.BitIncrement(result)
-                : result;
+            // Even rounding the denominator can move the turn onto a clip edge. Keep both parts exact.
+            var a = Outward.ToWhole(near);
+            var b = Outward.ToWhole(control);
+            var c = Outward.ToWhole(far);
+            return TurnHeight((a * c) - (b * b), a + c - (2 * b));
         }
 
         internal void IncludeCubic(double start, double control1, double control2, double end)
@@ -231,9 +216,10 @@ internal static class PathBounds
             var left = Mix(Mix(y0, y1, t), middle, t);
             var right = Mix(middle, Mix(y2, y3, t), t);
             var offset = Mix(left, right, t);
-            if (origin == 0 && Math.Abs(offset) * (1e14 / scale) < Math.Abs(start))
+            var largest = Math.Max(Math.Max(Math.Abs(y0), Math.Abs(y1)), Math.Max(Math.Abs(y2), Math.Abs(y3)));
+            if (origin == 0 && Math.Abs(offset) * (1 << HalfPrecision) < largest)
             {
-                // When almost all the digits cancel, even evaluating at a rounded root can miss the turn.
+                // When half the bits cancel, even evaluating at a rounded root can miss the turn.
                 // Use the original heights because scaling for the slopes can erase a subnormal endpoint.
                 var slope = y2 - y1;
                 var curvature = Mix(slope - (y1 - y0), y3 - y2 - slope, t);
@@ -250,36 +236,85 @@ internal static class PathBounds
         private static double? CubicTurnNearZero(
             double start, double control1, double control2, double end, double curvature)
         {
-            // Write the height in units of double.Epsilon as a t³ + 3b t² + 3c t + d.
-            var d = Outward.ToWhole(start);
-            var c = Outward.ToWhole(control1) - d;
-            var b = Outward.ToWhole(control2) - d - (2 * c);
-            var a = Outward.ToWhole(end) - d - (3 * (b + c));
+            // Use the largest power of two that keeps every height whole. In units of double.Epsilon,
+            // ordinary heights would have more than a thousand bits.
+            var (y0, y1) = (Outward.ToWhole(start), Outward.ToWhole(control1));
+            var (y2, y3) = (Outward.ToWhole(control2), Outward.ToWhole(end));
+            var unit = (int)BigInteger.TrailingZeroCount(y0 | y1 | y2 | y3);
 
-            // At a turn of height y, the cubic minus y has a repeated root. Its discriminant gives
-            // a²y² - 2Ny + D = 0. Thus D/(2N) is below a minimum for N > 0 and above a maximum for N < 0.
-            var p = (a * c) - (b * b);
-            var q = (a * d) - (b * c);
-            var n = (a * q) - (2 * b * p);
-            var discriminant = (q * q) - (4 * p * ((b * d) - (c * c)));
-            // Use the bound only for the turn nearer zero, when dropping a²y² costs at most about one bit
-            // of precision. This also covers a quadratic written as a cubic (a = 0).
-            if (n.IsZero || n.Sign != Math.Sign(curvature)
-                || (BigInteger.Abs(discriminant) * a * a << 50) > n * n)
+            // Write the height as a t³ + 3b t² + 3c t + d.
+            var d = y0 >> unit;
+            var c = (y1 >> unit) - d;
+            var b = (y2 >> unit) - d - (2 * c);
+            var a = (y3 >> unit) - d - (3 * (b + c));
+
+            if (a.IsZero)
+            {
+                // A quadratic written as a cubic turns at -c / (2b).
+                return b.IsZero ? null : TurnHeight(((4 * b * d) - (3 * c * c)) << unit, 4 * b);
+            }
+
+            // At a turn, a × t + b = ±√r. Its sign is the sign of the curvature. Substituting
+            // into the height gives (center ∓ √(4r³)) / a², with the minus sign for a minimum.
+            var r = (b * b) - (a * c);
+            if (r.Sign <= 0 || curvature == 0)
             {
                 return null;
             }
 
-            // Keep a quotient that fits exactly in a double, rounding down before restoring the sign of N.
-            var denominator = 2 * BigInteger.Abs(n);
-            var shift = (int)Math.Max(0, BigInteger.Abs(discriminant).GetBitLength() - denominator.GetBitLength() - 52);
-            var quotient = BigInteger.DivRem(discriminant, denominator << shift, out var remainder);
+            var center = (a * ((a * d) - (b * c))) + (2 * b * r);
+            var divisor = a * a;
+
+            // Rounding the square root up moves either turn outward. center² - 4r³ is a whole multiple of a²,
+            // so a turn that is not zero is at least 1 / (2|center| + |a|) units high. These extra bits keep
+            // the error below the last bit of such a height, or below double.Epsilon.
+            var extra = (int)Math.Clamp(
+                Math.Max(center.GetBitLength(), a.GetBitLength()) - divisor.GetBitLength() + 56, 0, unit);
+            var radius = CeilingSquareRoot((4 * r * r * r) << (2 * extra));
+            center <<= extra;
+            divisor <<= extra;
+            return curvature > 0
+                ? TurnHeight((center - radius) << unit, divisor)
+                : -TurnHeight((-center - radius) << unit, divisor);
+        }
+
+        private static BigInteger CeilingSquareRoot(BigInteger value)
+        {
+            // Integer Newton iteration from above stops at the floor of the square root.
+            var root = BigInteger.One << (int)((value.GetBitLength() + 1) / 2);
+            while (true)
+            {
+                var next = (root + (value / root)) >> 1;
+                if (next >= root)
+                {
+                    return root * root == value ? root : root + 1;
+                }
+
+                root = next;
+            }
+        }
+
+        private static double TurnHeight(BigInteger numerator, BigInteger denominator)
+        {
+            // Keep all 53 bits that fit in a double. The bit lengths alone can overestimate the
+            // exponent by one when the divisor has the larger significand.
+            var magnitude = BigInteger.Abs(numerator);
+            var divisor = BigInteger.Abs(denominator);
+            var shift = (int)Math.Max(0, magnitude.GetBitLength() - divisor.GetBitLength() - 52);
+            if (shift > 0 && magnitude < (divisor << (shift + 52)))
+            {
+                shift--;
+            }
+
+            // The quotient is in units of double.Epsilon. A positive denominator gives a minimum,
+            // so rounding down before restoring the denominator's sign rounds either turn outward.
+            var quotient = BigInteger.DivRem(numerator, divisor << shift, out var remainder);
             if (remainder.Sign < 0)
             {
                 quotient--;
             }
 
-            return n.Sign * Math.ScaleB((double)quotient, shift - 1074);
+            return denominator.Sign * Math.ScaleB((double)quotient, shift - 1074);
         }
 
         private void IncludeTurn(double origin, double offset, double scale)
