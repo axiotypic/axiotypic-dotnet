@@ -1970,6 +1970,7 @@ rules for `Dispersion` and the lower limit, it gives the results of R's `glm` wi
 | [`KolmogorovSmirnovTest.TwoSample(x, y)`](#compare-two-whole-distributions) | `ks_2samp` | Do two independent samples come from the same distribution? |
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
 | [`MannWhitneyTest.TwoSample(x, y)`](#compare-two-samples-by-rank) | `mannwhitneyu` | Do two samples come from the same distribution? |
+| [`TukeyTest.PairwiseMeans(groups)`](#compare-every-pair-of-groups) | `tukey_hsd` | Which of several groups have different means? |
 | [`KruskalWallisTest.IndependentSamples(samples)`](#compare-several-samples-by-rank) | `kruskal` | Do two or more samples come from the same distribution? |
 | `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
@@ -2013,6 +2014,65 @@ approximations, so check `SmallestExpectedCount`. A common rule is that it shoul
 
 If summing counts could round a margin, `Independence` uses whole units. For `long` and `ulong` it stores only row and
 column totals. Other types may need extra storage proportional to the number of cells.
+
+### Compare every pair of groups
+
+A separate t-test for each pair of groups finds differences by chance too often. With five groups there are ten pairs.
+`TukeyTest.PairwiseMeans` allows for all the pairs together, so if the population means are all equal, the chance of any
+p-value of 0.05 or less is at most 5%.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] first = [24, 27, 25, 28, 26];
+double[] second = [31, 29, 33, 30, 32];
+double[] third = [27, 25, 29, 28];
+
+var tukey = TukeyTest.PairwiseMeans([first, second, third]);
+
+foreach (var pair in tukey.Comparisons)
+{
+    var (low, high) = pair.ConfidenceInterval;
+    Console.WriteLine($"{pair.First} - {pair.Second}: {pair.Difference:F2} ({low:F2} to {high:F2}), p = {pair.PValue:F4}");
+}
+```
+
+```fsharp
+open Axiotypic.Statistics
+
+let first = [| 24.; 27.; 25.; 28.; 26. |]
+let second = [| 31.; 29.; 33.; 30.; 32. |]
+let third = [| 27.; 25.; 29.; 28. |]
+
+let tukey = TukeyTest.PairwiseMeans [| first; second; third |]
+
+for pair in tukey.Comparisons do
+    let struct (low, high) = pair.ConfidenceInterval
+    printfn $"{pair.First} - {pair.Second}: {pair.Difference:F2} ({low:F2} to {high:F2}), p = {pair.PValue:F4}"
+```
+
+```text
+0 - 1: -5.00 (-7.76 to -2.24), p = 0.0013
+0 - 2: -1.25 (-4.18 to 1.68), p = 0.5037
+1 - 2: 3.75 (0.82 to 6.68), p = 0.0136
+```
+
+`First` and `Second` are positions in the list, from zero, and the difference is the first mean less the second. The
+second group has a higher mean than the others. The first and the third could be equal, because their interval holds
+zero. All the intervals hold the true differences together with 95% confidence. Pass another `level` to change that.
+
+- **Assumptions.** The observations are independent, and each group comes from a normal population with the same variance.
+  The test pools the groups to estimate that variance, `PooledVariance`. If the variances differ, the results can be
+  misleading, most of all when the group sizes differ too. Do not use it for repeated measurements of the same subjects.
+- **Group sizes.** They can differ. The test then uses the Tukey-Kramer method, whose p-values and intervals are slightly
+  cautious. With two groups the results are those of `TTest.TwoSample` with `equalVariances: true`.
+- **No spread.** A group can have one value if another has more. If no group has any spread, different means give a
+  p-value of zero, and equal means give NaN.
+- **Input.** Pass a list of arrays or of series. An empty group, or a missing or infinite value, throws
+  `NumericsArgumentException`.
+- **Time.** With three groups or more, each pair takes about a millisecond, or up to about 15 with fewer than four
+  degrees of freedom. Each pair also reads both groups again, which adds about 10 milliseconds for two groups of a million
+  values.
 
 ### Compare two samples by rank
 

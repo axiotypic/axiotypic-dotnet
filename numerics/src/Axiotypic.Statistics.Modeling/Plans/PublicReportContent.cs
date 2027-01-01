@@ -182,11 +182,17 @@ internal static class PublicReportContent
                 new("Grid", row => row.Item1), new("Planned", row => row.Item2)));
         }
 
-        return content.Add(new HeadingBlock(3, "Methods"), PlanContent.Table<MethodSpec>(options, plan.Methods, plan.Methods.Count,
+        content = content.Add(new HeadingBlock(3, "Methods"), PlanContent.Table<MethodSpec>(options, plan.Methods, plan.Methods.Count,
             new("Method", method => method.Id), new("Kind", method => method.Kind), new("Version", method => method.Version),
             new("Settings", method => method.Settings.ToString()),
             new("Random numbers", method => method.Streams is { } streams ? $"{streams.Operation}, {PlanText.Show(streams.Count)} streams"
                 : method.IsRandomized ? "Unknown streams" : "None")));
+        var own = plan.Methods.Where(method => method.Code is not null).ToArray();
+        return own.Length == 0 ? content : content.Add(
+            new ParagraphBlock("The authors name the code of the methods below. To repeat one, start its entry point in that version. " +
+                "Nothing here shows that the run used it."),
+            PlanContent.Table<MethodSpec>(options, own, own.Length, new("Method", method => method.Id), new("Source", method => method.Code!.Source),
+                new("Version", method => method.Code!.Revision), new("Entry point", method => method.Code!.EntryPoint)));
     }
 
     private static RichContent AddAttempts(RichContent content, IReadOnlyList<PublicAttempt> attempts, ContentOptions options)
