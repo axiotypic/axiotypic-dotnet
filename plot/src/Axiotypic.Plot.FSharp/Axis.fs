@@ -22,7 +22,7 @@ module Axis =
 
     let utc: Axis = Axis.Utc()
 
-    let utcBetween start finish : Axis = Axis.Utc(start, finish)
+    let utcBetween start finish : Axis = Axis.UtcBetween(start, finish, nameof finish)
 
     let withTitle (title: string) (axis: Axis) : Axis = axis.WithTitle title
 
