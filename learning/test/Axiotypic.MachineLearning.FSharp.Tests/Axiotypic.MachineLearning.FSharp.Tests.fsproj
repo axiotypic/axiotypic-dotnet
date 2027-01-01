@@ -13,6 +13,7 @@
     <Compile Include="MulticlassClassifierTests.fs" />
     <Compile Include="MultinomialLogisticTests.fs" />
     <Compile Include="MulticlassSelectionTests.fs" />
+    <Compile Include="OneVersusRestTests.fs" />
     <Compile Include="OutcomePermutationTests.fs" />
     <Compile Include="PipelineExchangeTests.fs" />
     <Compile Include="PlanSelectionTests.fs" />

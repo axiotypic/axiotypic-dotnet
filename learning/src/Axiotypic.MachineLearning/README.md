@@ -960,10 +960,11 @@ would need 8 GB.
 Some outcomes have more than two labels, such as a reading level below, at or above what is expected. Declare every
 class first with `ClassLabels`. The order in which you list them is the order of the probability columns.
 
-Two classifiers support this. `Classifiers.ClassShares` is a baseline. It gives every row the share of training rows in
+Three classifiers support this. `Classifiers.ClassShares` is a baseline. It gives every row the share of training rows in
 each class, whatever the features are. `Classifiers.MultinomialLogistic`
-[learns from the features](#fit-logistic-regression-for-several-classes), so it should score better. You can also
-[write your own](#write-a-classifier-for-several-classes).
+[learns from the features](#fit-logistic-regression-for-several-classes), so it should score better.
+`Classifiers.OneVersusRest` [builds on a classifier for two labels](#use-a-classifier-for-two-labels), such as boosted
+trees. You can also [write your own](#write-a-classifier-for-several-classes).
 
 ```csharp
 var ages = Tensor.Create(new double[] { 5, 6, 7, 8 }, [4, 1]);
@@ -1127,6 +1128,67 @@ of 1 plus each count instead. A count of zero then stays zero.
 a fit took between 0.8 and 3.8 seconds on one thread, depending on the penalty. It allocated less than 270 MB, and the
 whole process never used more than 300 MB. A dense matrix would need 8 GB. Predicting all the rows took under 0.1
 seconds.
+
+### Use a classifier for two labels
+
+Some classifiers know only two labels. [Boosted trees][trees-classes] are an example. `Classifiers.OneVersusRest` fits
+such a classifier once for each class. Each fit separates the rows of its class from all the others, so these are its
+targets for the four children above:
+
+| Child | Level | Model "below" | Model "expected" | Model "above" |
+| --- | --- | --- | --- | --- |
+| 1 | expected | 0 | 1 | 0 |
+| 2 | expected | 0 | 1 | 0 |
+| 3 | below | 1 | 0 | 0 |
+| 4 | above | 0 | 0 | 1 |
+
+Each model then gives a new row the probability of its own class. The models do not know about each other, so these
+separate probabilities need not add up to 1. `OneVersusRest` divides each one by their total:
+
+| Row | Separate probabilities | Total | Result | Prediction |
+| --- | --- | --- | --- | --- |
+| Usual | 0.6, 0.3, 0.3 | 1.2 | 0.5, 0.25, 0.25 | below |
+| A tie | 0.4, 0.4, 0 | 0.8 | 0.5, 0.5, 0 | below, which is declared first |
+| All zero | 0, 0, 0 | 0 | 1/3, 1/3, 1/3 | below, which is declared first |
+
+The example uses logistic regression, because this package has it, and the nine children above.
+
+```csharp
+var separate = Classifiers.OneVersusRest(levels, Classifiers.Logistic(penalty: 1.0)).Fit(hours, grades);
+var two = Tensor.Create(new double[] { 2, 9 }, [2, 1]);
+var combined = separate.PredictProbabilities(two); // 0.680, 0.310, 0.010 and 0.006, 0.441, 0.553
+string[] chosen = separate.PredictLabels(two); // "below" and "above"
+double[] aboveAlone = separate.Models[2].PredictProbabilities(two); // 0.011 and 0.716
+```
+
+```fsharp
+let separate = Classifiers.OneVersusRest(levels, Classifiers.Logistic(penalty = 1.0)).Fit(hours, grades)
+let two = column [| 2.; 9. |]
+let combined = separate.PredictProbabilities two // 0.680, 0.310, 0.010 and 0.006, 0.441, 0.553
+let chosen = separate.PredictLabels two // "below" and "above"
+let aboveAlone = separate.Models[2].PredictProbabilities two // 0.011 and 0.716
+```
+
+**When to use it.** For logistic regression, prefer `Classifiers.MultinomialLogistic`, which fits all the classes
+together. For a classifier that knows only two labels, compare this one with others on
+[held-out rows](#compare-plans-for-several-classes).
+
+**What the probabilities mean.** They are only as good as the separate models. Nothing calibrates them. So among rows
+with a result of 0.5 for a class, the share that is in the class can differ from one half.
+
+**Very small probabilities.** The calculation starts from the log odds, which stay finite where a probability rounds
+to 0. A row with log odds of −800, −801 and −900 gets about 0.73, 0.27 and 0. `PredictLogOdds` returns these raw scores,
+with one column per class. Two log odds above about 37 can both give a probability of 1, and then the classes tie.
+
+**What each fit gets.** Each model gets the same rows, weights, seed and number of workers. So it is the model that the
+classifier gives alone with the targets in the table. The fits run one after another. Row weights and missing features
+work if the classifier for two labels accepts them.
+
+**What is rejected.** The classifier must have a probability threshold of 0.5. Another one would have no effect here, so
+it is an error. Its rule for a tie has no effect either. A class without a training row is an error before the first
+fit. You cannot save the combined model yet.
+
+[trees-classes]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Trees/README.md#predict-several-classes
 
 ### Score predictions of several classes
 
