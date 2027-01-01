@@ -30,7 +30,8 @@ varying effects are unsupported.
 - Use [`PosteriorShap.ExactFromCoefficients`](#check-the-arithmetic-with-two-weighted-draws) if you have
   an array of draws. Start here to check the arithmetic without running a sampler.
 
-Both methods give the same answer for [the same draws](#pass-the-same-draws-by-name-or-as-a-tensor).
+For [the same draws](#pass-the-same-draws-by-name-or-as-a-tensor), both methods give the same predictions and
+contributions at each draw.
 
 ## Using the library from F#
 
@@ -408,6 +409,12 @@ In one run, both methods gave the same contributions from age: +1.8250 successes
 the second. Age 12 is above the average of the reference ages and age 8 is below it. In F#, every argument after the
 first named one needs a name too.
 
+Predictions and contributions agree at each draw, but an interval endpoint can occasionally differ. `Exact` uses the
+weights of the source as they are. `ExactFromCoefficients` normalizes the copied weights again, which can change their
+last digit. Suppose three draws in ascending order have weights of 5%, 15% and 80%. The lower end of a 90% interval is
+the first draw where the running total reaches 5%. A tiny change in the first weight can move that endpoint to the
+second draw. Use `Exact` when you need the same endpoints as the source's weights give.
+
 ## Check the arithmetic with two weighted draws
 
 Suppose a model predicts a mean along a straight line. Use reference inputs 0 and 2 and explain a query at 3.
@@ -607,10 +614,12 @@ let observed = (explain ()).GetAwaiter().GetResult()
 printfn "%d predictions" observed.EvaluationCount
 ```
 
-- `TotalBatches` and `TotalPairs` are null until the inputs, limits and weights pass their checks. A call canceled before
-  then leaves the monitor unused. Once the work starts, `TotalPairs` is zero because this calculation samples no orders.
+- The method first checks the row counts, column names and types, query measurements, limits and weights. A call that
+  fails or is canceled here leaves the monitor unused, and `TotalBatches` and `TotalPairs` stay null. Once scoring
+  starts, `TotalPairs` is zero because this calculation samples no orders.
+- The method checks the coefficients and the values in each row as it reaches them. A missing value, an unknown category
+  or an invalid coefficient can stop a call after some batches. Use a fresh monitor when you try again.
 - A group whose draws are all excluded still counts its batches, so the total never changes during a call.
-- The method checks the coefficients one group at a time. An invalid coefficient can stop a call after some batches.
 - A canceled or failed call keeps its last counts. Use the returned result to tell that a call succeeded.
 - A monitor belongs to one call. A second call with the same monitor throws `InvalidOperationException`.
 

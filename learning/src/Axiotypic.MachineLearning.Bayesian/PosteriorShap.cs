@@ -53,9 +53,14 @@ namespace Axiotypic.MachineLearning.Bayesian;
 /// <para>
 /// To follow a long call, set <see cref="ShapLimits.Progress"/> and read the monitor from another thread.
 /// One batch scores up to <see cref="ShapLimits.MaxBatchRows"/> rows with each draw in a group. A group has
-/// at most that many draws, or fewer if the storage limit requires it. Both totals are null until
-/// the inputs, limits and weights pass their checks. The method checks coefficients one group at a time, so
-/// an invalid coefficient can still stop a call that has completed some batches.
+/// at most that many draws, or fewer if the storage limit requires it.
+/// </para>
+/// <para>
+/// The method first checks the row counts, column names and types, query measurements, limits and weights.
+/// A call that fails here leaves the monitor unused, with null totals. Scoring then begins, and the method
+/// checks the coefficients and the values in each row as it reaches them. A missing value, an unknown
+/// category or an invalid coefficient can therefore stop a call after some batches. Use a fresh monitor for
+/// the next call once the totals are set.
 /// </para>
 /// </remarks>
 /// <example>
@@ -307,6 +312,11 @@ public static class PosteriorShap
     /// its position with <see cref="double.NaN"/> results. A draw with finite coefficients is scored
     /// even if its weight is zero. The resource checks include every draw. Summaries skip draws with
     /// zero normalized weight, including tiny positive weights that round to zero during normalization.
+    /// </para>
+    /// <para>
+    /// The method normalizes every set of weights, even one that already sums to one. Weights copied from a
+    /// source can therefore change in the last digit. If a running total of the weights falls on the
+    /// probability of an interval endpoint, that endpoint can differ by one draw from the one <see cref="Exact"/> gives.
     /// </para>
     /// </remarks>
     /// <example>

@@ -150,6 +150,8 @@ internal sealed class PosteriorBatch
                     }
                 }
 
+                // A request during the last draw must not count this batch, as in the other SHAP methods.
+                token.ThrowIfCancellationRequested();
                 _progress?.CompleteBatch();
                 first += length;
             }

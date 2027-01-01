@@ -144,6 +144,21 @@ public sealed class PosteriorProgressTests
         Assert.Equal(last, progress.Read());
     }
 
+    [Fact]
+    public void AMissingQueryValueStopsACallThatHasAlreadyUsedTheMonitor()
+    {
+        var beta = Tensor.Create<double>([0, 1], [1, 1, 2]);
+        var progress = new ShapProgress();
+        void Explain(double x) => PosteriorShap.ExactFromCoefficients(Spec(1), beta, Training(),
+            new ObservedFrame(ReadOnlySeries.Create([x], name: "x")), PredictionScale.Probability,
+            limits: new ShapLimits { Progress = progress }, cancellationToken: Token);
+
+        // The reference mean is complete before the method reads the query.
+        Assert.Throws<ArgumentException>("rows", () => Explain(double.NaN));
+        Assert.Equal(new ShapSnapshot(1, 2, 0, 0), progress.Read());
+        Assert.Throws<InvalidOperationException>(() => Explain(1));
+    }
+
     private sealed class ObservedFrame(IReadOnlySeries column) : IReadOnlyDataFrame
     {
         public string? Name => null;
