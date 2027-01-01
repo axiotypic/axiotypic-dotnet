@@ -309,7 +309,10 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     // The caller has checked that this volume has units.
     private double GetBaseAmount(UnitOfVolume units)
     {
-        return Amount * units.BaseUnits;
+        var amount = Amount * units.BaseUnits;
+
+        // A small negative amount in a custom unit can round to negative zero, which has a different repeatable hash.
+        return amount == 0d ? 0d : amount;
     }
 
     private UnitOfVolume GetRequiredUnits()

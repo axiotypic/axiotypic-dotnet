@@ -284,8 +284,9 @@ printfn "%b" (read[0] = flour) // true
 ```
 
 Parsing knows only the built-in units. So `Volume.TryParse` returns `false` for `"2 cup"`, and reads an abbreviation that
-your unit shares with a built-in one as the built-in unit. Before you write text that must be read back, choose a
-built-in unit with `ToString(UnitOfVolume.Milliliter)`.
+your unit shares with a built-in one as the built-in unit. To write text that must be read back as an equal volume, use
+`ToString(UnitOfVolume.Microliter)`. Equality compares microliters, and converting to another unit can change the last
+digit.
 
 JSON is safe without that step. A volume in a custom unit is written in microliters. The volume read back is equal,
 but its unit is the microliter. A `Mass` never keeps a custom unit, because it stores only grams.

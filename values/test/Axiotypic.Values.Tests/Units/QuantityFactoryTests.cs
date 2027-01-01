@@ -274,6 +274,34 @@ public class QuantityFactoryTests
         AssertJson("2.5 L", Volume.From(2.5, new UnitOfVolume(1_000_000, "liter", "L")));
     }
 
+    [Fact]
+    public void A_negative_volume_that_rounds_to_zero_microliters_hashes_like_zero()
+    {
+        // A tenth of the smallest number rounds to negative zero, which equals zero but has other bits.
+        var volume = Volume.From(-double.Epsilon, new UnitOfVolume(0.1, "drop", "dr"));
+        var zero = Volume.FromLiters(0);
+
+        Assert.Equal(zero, volume);
+        Assert.Equal(zero.GetHashCode(), volume.GetHashCode());
+        Assert.Equal(zero.GetRepeatableHashCode(), volume.GetRepeatableHashCode());
+        AssertJson("0 μL", volume);
+    }
+
+    [Fact]
+    public void Text_in_microliters_reads_back_as_an_equal_volume()
+    {
+        // In milliliters, this amount is rounded and the volume that is read back is not equal.
+        var volume = Volume.From(0.0161, new UnitOfVolume(250_000, "metric cup", "cup"));
+
+        Assert.NotEqual(volume, ReadBack(UnitOfVolume.Milliliter));
+        Assert.Equal(volume, ReadBack(UnitOfVolume.Microliter));
+
+        Volume ReadBack(UnitOfVolume unit)
+        {
+            return Volume.Parse(volume.ToString(null, CultureInfo.InvariantCulture, unit), CultureInfo.InvariantCulture);
+        }
+    }
+
     private static void AssertJson(string expected, Volume volume)
     {
         // The default encoder escapes the μ.
