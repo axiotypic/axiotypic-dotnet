@@ -23,19 +23,11 @@ public sealed class OneVersusRestClassificationModel<TModel> : MulticlassClassif
 {
     private readonly TModel[] _models;
 
-    // Takes over the array, so the caller must not change it later.
+    // Takes over the array, so the caller must not change it later. The caller has checked the number of features of each
+    // model.
     internal OneVersusRestClassificationModel(int featureCount, ClassLabels classes, TModel[] models)
         : base(featureCount, classes)
     {
-        foreach (var model in models)
-        {
-            if (model.FeatureCount != featureCount)
-            {
-                throw new InvalidOperationException("The fitted model must have one feature per training column, "
-                    + $"{featureCount} and not {model.FeatureCount}.");
-            }
-        }
-
         _models = models;
         Models = ImmutableCollectionsMarshal.AsImmutableArray(models);
         AcceptsMissingFeatures = Array.TrueForAll(models, model => model.AcceptsMissingFeatures);

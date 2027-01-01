@@ -8,7 +8,27 @@ program, `Compare.cs`, which includes this code and says what to time. There are
   has its own way to run fits and score their draws, so it does not use the `suite` directory.
 
 Each has three commands. `run` times everything on one machine and writes a file. `report` makes tables from one or more
-files. `versions` compares a checkout with an older commit, and exits with 1 when something is slower.
+files. `versions` compares a checkout with an older commit, and exits with 1 when something is slower in two measurements
+or cannot be compared.
+
+## The weekly check
+
+The [workflow](../../.github/workflows/benchmarks.yml) runs every Sunday on five runners. On each one it compares `main`
+with an older commit. `Weekly.cs` in the `weekly` directory chooses that commit and sums up the result.
+
+- **The baseline** is the commit that the last complete weekly run timed, so no change falls between two runs. Until
+  there is such a run, it is the last commit that was a week old when the first weekly run started. The report names it
+  and says which of the two it is.
+- **A run is complete** when every job finished its comparison, even if something was slower. If a job broke, for example
+  because a process crashed, the next run keeps the older baseline.
+- **Nothing is timed** when no file under a `src` directory of a family changed since the baseline, nor a
+  `Directory.*` file at the root, which sets packages and compiler options.
+- **The report** starts with one row for each job. It says whether something was slower, whether something could not be
+  compared, or whether the job broke. A job that broke says nothing about the speed.
+
+"Not compared" means that the two versions give different answers, that a sampler did not move, or that the timing code
+does not compile with the older library. The run still counts as complete, because repeating it would give the same
+result. A slowdown in that case or model can then go unnoticed, so check it by hand.
 
 ## Add a case
 

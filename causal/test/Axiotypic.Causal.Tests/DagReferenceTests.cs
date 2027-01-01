@@ -31,6 +31,7 @@ public sealed class DagReferenceTests
             foreach (var other in dag.Variables.Where(other => other != variable))
             {
                 Assert.Equal(entry.Descendants.Contains(other.Id), dag.CanReach(variable, other));
+                Assert.Equal(entry.Descendants.Contains(other.Id), dag.TotalEffect(variable, other).HasCausalPath);
             }
         }
 
@@ -198,6 +199,15 @@ public sealed class DagReferenceTests
         {
             var answer = dag.IsDSeparated(variables[first], variables[second], sets[set]);
             var separated = dag.IsDSeparated(variables[first], variables[second], sets[set], out var trail);
+            var found = dag.TryFindOpenTrail(variables[first], variables[second], sets[set], out var witness);
+            if (found == separated || found != (witness is not null)
+                || !(witness?.Variables ?? []).SequenceEqual(trail?.Variables ?? [])
+                || (set == 0 && dag.IsDSeparated(variables[first], variables[second]) != answer))
+            {
+                Assert.Fail($"{description}, {variables[first]} and {variables[second]} given {graph.Describe(set)} "
+                    + $"in {graph}. The forms of the query disagree.");
+            }
+
             if (answer != separated || separated != oracle.AreSeparated(first, second, set) || separated != (trail is null)
                 || (trail is not null && !ValidTrail(trail, first, second, set)))
             {

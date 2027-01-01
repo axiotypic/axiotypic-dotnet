@@ -172,6 +172,22 @@ public sealed class ItemResponses
         return new ItemResponses(people, items, starts, itemOfAnswer, answers, trueAbilities);
     }
 
+    /// <summary>Keeps the answers of some people, by name. Every item stays, even one without answers.</summary>
+    internal ItemResponses KeepPeople(Func<string, bool> isKept)
+    {
+        int[] kept = [.. Enumerable.Range(0, People.Count).Where(person => isKept(People[person]))];
+        var starts = new int[kept.Length + 1];
+        for (var i = 0; i < kept.Length; i++)
+        {
+            starts[i + 1] = starts[i] + _starts[kept[i] + 1] - _starts[kept[i]];
+        }
+
+        return new ItemResponses([.. kept.Select(person => People[person])], [.. Items], starts,
+            [.. kept.SelectMany(person => _items[_starts[person].._starts[person + 1]])],
+            [.. kept.SelectMany(person => _answers[_starts[person].._starts[person + 1]])],
+            TrueAbilities is null ? null : [.. kept.Select(person => TrueAbilities[person])]);
+    }
+
     /// <summary>Gets the items that a person answered, as places in <see cref="Items"/>, and the answers.</summary>
     internal (ReadOnlyMemory<int> Items, ReadOnlyMemory<bool> Answers) GetAnswers(int person)
     {

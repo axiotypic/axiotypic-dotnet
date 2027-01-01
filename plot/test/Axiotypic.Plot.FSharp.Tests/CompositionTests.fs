@@ -128,13 +128,24 @@ let ``Every short call equals its explicit composition`` () =
     Assert.Equal(points, Mark.Points(columnX, columnY) |> Panel.single)
     Assert.Equal(line, (columnX, columnY) |> Mark.Line |> Panel.single)
 
-    // With two overloads, F# needs the arguments before it can store a method as a function.
-    let makePoints (x, y) = Mark.Points(x, y)
-    let makeLine (x, y) = Mark.Line(x, y)
+    // With several overloads, F# needs the types of the arguments before it can store a method as a function.
+    let makePoints (x: Column<float>, y: Column<float>) = Mark.Points(x, y)
+    let makeLine: Column<float> * Column<float> -> Layer = Mark.Line
     Assert.Equal(points, makePoints (columnX, columnY) |> Panel.single)
     Assert.Equal(line, makeLine (columnX, columnY) |> Panel.single)
     Assert.Equal(points, Mark.Points(Array.zip x y, fst, snd) |> Panel.single)
     Assert.Equal(line, Mark.Line(List.zip (List.ofArray x) (List.ofArray y), fst, snd) |> Panel.single)
+
+[<Fact>]
+let ``The same arrays make a panel and a layer`` () =
+    let points, line =
+        Mark.pointsColumns (Column.ofArray x) (Column.ofArray y), Mark.lineColumns (Column.ofArray x) (Column.ofArray y)
+    let expected = Panel.create [ line; points ]
+
+    Assert.Equal(expected, Plots.line x y |> Panel.add (Mark.points x y))
+    Assert.Equal(expected, Plots.Line(x, y).Add(Mark.Points(x, y)))
+    Assert.Equal(Plots.countsArray [| "A"; "A"; "B" |], Plots.Counts [| "A"; "A"; "B" |])
+    Assert.Equal(Plots.counts (Series<int>(x)), Plots.countsArray x)
 
 [<Fact>]
 let ``A grid stops reading at the first excess cell`` () =
@@ -204,6 +215,13 @@ let ``Each function passes its arguments to the C# method in the right order`` (
             Mark.Histogram(values, bins, HistogramScale.Density), Mark.histogram bins HistogramScale.Density values
             Mark.Histogram(v, bins, HistogramScale.Density, omit),
             Mark.histogramColumn bins HistogramScale.Density omit v
+            Mark.Points(keys, values), Mark.points keys values
+            Mark.Points(k, v), Mark.pointsColumns k v
+            Mark.Line(keys, values), Mark.line keys values
+            Mark.Line(k, v), Mark.lineColumns k v
+            Mark.Counts keys, Mark.countsArray keys
+            Mark.Counts(k, omit), Mark.countsColumn omit k
+            Mark.Counts(k, omit), Mark.counts omit k
             Mark.Ecdf values, Mark.ecdf values
             Mark.Ecdf(v, omit), Mark.ecdfColumn omit v
             Mark.QqPlot(values, normal), Mark.qqPlot normal values
@@ -223,6 +241,13 @@ let ``Each function passes its arguments to the C# method in the right order`` (
 
     for expected, actual in
         [
+            Plots.Counts keys, Plots.countsArray keys
+            Plots.Counts(k, omit), Plots.countsColumn omit k
+            Plots.Bars(keys, values), Plots.bars keys values
+            Plots.Bars(k, v), Plots.barsColumns k v
+            Plots.Histogram(values, bins, HistogramScale.Density), Plots.histogram bins HistogramScale.Density values
+            Plots.Histogram(v, bins, HistogramScale.Density, omit),
+            Plots.histogramColumn bins HistogramScale.Density omit v
             Plots.Ecdf values, Plots.ecdf values
             Plots.Ecdf(v, omit), Plots.ecdfColumn omit v
             Plots.QqPlot(values, normal), Plots.qqPlot normal values

@@ -10,14 +10,15 @@ public sealed class NullableConsumerTests
 {
     [Fact]
     [Trait("Tier", "Slow")]
-    public void LookupsRequireAGuardAndTheFrameSetterRequiresAColumn()
+    public void LookupsAndTextCellsRequireAGuardAndTheFrameSetterRequiresAColumn()
     {
         const string Source = """
             using Axiotypic.DataFrames;
             static class Consumer
             {
                 public static void Read(DataFrame frame, IReadOnlyValueLabelCollection<string> labels,
-                    ValueLabelCollection<string> mutable, ReadOnlyValueLabelCollection<string> frozen)
+                    ValueLabelCollection<string> mutable, ReadOnlyValueLabelCollection<string> frozen,
+                    DataFrameRow row, ReadOnlyDataFrameRow frozenRow)
                 {
                     if (labels.TryGetValue("a", out var a)) _ = a.Length;
                     if (mutable.TryGetValue("b", out var b)) _ = b.Length;
@@ -28,6 +29,11 @@ public sealed class NullableConsumerTests
                     _ = c.Length;
                     _ = frame["missing"].Length;
                     frame["x"] = null;
+                    if (row.GetValue<string>(0) is { } text) _ = text.Length;
+                    _ = row.GetValue<System.DateTime>(0).Kind;
+                    _ = frozenRow.GetValue<System.DateTime>(0).Kind;
+                    _ = row.GetValue<string>(0).Length;
+                    _ = frozenRow.GetValue<string>(0).Length;
                 }
             }
             """;
@@ -41,6 +47,11 @@ public sealed class NullableConsumerTests
         var diagnostics = compilation.GetDiagnostics(token)
             .Where(d => d.Severity is DiagnosticSeverity.Warning or DiagnosticSeverity.Error)
             .Select(d => (d.Location.GetLineSpan().StartLinePosition.Line + 1, d.Id));
-        Assert.Equal([(11, "CS8602"), (12, "CS8602"), (13, "CS8602"), (14, "CS8602"), (15, "CS8625")], diagnostics);
+        Assert.Equal(
+            [
+                (12, "CS8602"), (13, "CS8602"), (14, "CS8602"), (15, "CS8602"), (16, "CS8625"),
+                (20, "CS8602"), (21, "CS8602"),
+            ],
+            diagnostics);
     }
 }

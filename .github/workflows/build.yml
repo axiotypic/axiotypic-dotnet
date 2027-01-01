@@ -46,6 +46,11 @@ on:
         required: false
         type: boolean
         default: false
+      timeout-minutes:
+        description: How long the job may take. The merge queue waits 60 minutes for its checks, so the default is less.
+        required: false
+        type: number
+        default: 50
 
 permissions:
   contents: read
@@ -62,8 +67,7 @@ jobs:
   build:
     if: ${{ !cancelled() && !inputs.skip }}
     runs-on: ${{ inputs.runner }}
-    # A run of every test has taken 30 minutes on a slow runner.
-    timeout-minutes: 50
+    timeout-minutes: ${{ inputs.timeout-minutes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -464,6 +464,69 @@ module ModelProgram =
     /// A prior input has the wrong length, group dimension or key order.
     /// </exception>
     val parameterBy: name: string -> groups: GroupIndex -> prior: RealDistribution -> Step<Expr>
+    /// <summary>Declares a scalar with a normal or Student t prior, and chooses what the sampler moves.</summary>
+    /// <remarks>
+    /// Both forms describe the same model. <c>ParameterCoordinates.Values</c> is the form of <c>parameter</c> and works with
+    /// any prior. <c>ParameterCoordinates.Standardized</c> samples the distance from the location divided by the scale, and
+    /// saves it under the name plus <c>.z</c>. The value itself is then a calculation with the name that you gave.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// A prior input has more than one value or comes from another model, or the prior has no standardized form.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">The coordinates are not one of the defined values.</exception>
+    val parameterWith: name: string -> prior: RealDistribution -> coordinates: ParameterCoordinates -> Step<Expr>
+    /// <summary>Declares one value per element of a dimension, and chooses what the sampler moves.</summary>
+    /// <remarks>
+    /// Both forms describe the same model as <c>parameterOn</c>. <c>ParameterCoordinates.Values</c> is its form and works
+    /// with any prior. <c>ParameterCoordinates.Standardized</c> needs a normal or Student t prior. It samples the distance
+    /// of each value from the location divided by the scale. It usually samples better if the data say little about each
+    /// value. If they fix each value closely, sample the values themselves.
+    /// <para>
+    /// The standardized values are saved under the name plus <c>.z</c>. The values themselves are then a calculation with the
+    /// name that you gave. A saved posterior needs a model in the form of its fit.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// Each site has one noisy reading, which says little about its own level.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    ///
+    /// let sites = Dimension("site", [| "north"; "south"; "east"; "west" |])
+    /// let model =
+    ///     bayes {
+    ///         let! mean = parameter "mean" (normal 0. 5.)
+    ///         let! spread = parameter "spread" (halfNormal 2.)
+    ///         let! level = parameterOnWith "level" sites (normal mean spread) ParameterCoordinates.Standardized
+    ///         do! observeValues "reading" (normal level 3.) [| 2.1; -0.4; 1.7; 3.2 |]
+    ///     }
+    ///     |> build
+    ///
+    /// let fit = model.Sample(NutsOptions 42UL)
+    /// let north = fit["level"].Summary(0).Mean
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentException">
+    /// A prior input has the wrong length, element order or model, or the prior has no standardized form.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">The coordinates are not one of the defined values.</exception>
+    val parameterOnWith:
+        name: string ->
+        dimension: Dimension ->
+        prior: RealDistribution ->
+        coordinates: ParameterCoordinates ->
+            Step<Expr>
+    /// <summary>Declares one value per fitted group, and chooses what the sampler moves.</summary>
+    /// <remarks>
+    /// Both forms describe the same model as <c>parameterBy</c>. See <c>parameterOnWith</c> for the two forms and how to
+    /// choose. Use <c>byRow</c> to look up the value for each observation.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// A prior input has the wrong length, group dimension or key order, or the prior has no standardized form.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">The coordinates are not one of the defined values.</exception>
+    val parameterByWith:
+        name: string -> groups: GroupIndex -> prior: RealDistribution -> coordinates: ParameterCoordinates -> Step<Expr>
     /// <summary>Names a calculation, saves its value at each retained draw and returns the expression.</summary>
     /// <remarks>
     /// This adds no evidence. For example, if x is the log odds of success,
@@ -549,6 +612,10 @@ module ModelProgram =
     /// <c>InvalidOperationException</c>. For continuous measurements, <c>CustomDistribution</c> lets you supply a draw
     /// function for simulation and a mean for expected responses.
     /// </para>
+    /// <para>
+    /// For counts of successes in known numbers of trials, use <c>observeLogLikelihoodsWithTrials</c>. It also keeps the
+    /// trial counts, which a comparison with a binomial model needs.
+    /// </para>
     /// </remarks>
     /// <example>
     /// For independent trials with success probability p, one success followed by one failure has log likelihood ln(p)
@@ -574,6 +641,55 @@ module ModelProgram =
     /// </exception>
     val observeLogLikelihoods:
         name: string -> terms: Expr -> kind: LikelihoodKind -> observed: float array -> Step<unit>
+
+    /// <summary>
+    /// Adds one natural log probability per count of successes and keeps the number of trials in each row.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// This works like <c>observeLogLikelihoods</c>, and also copies <c>trials</c>, with one total per row.
+    /// <c>ModelComparison.Compare</c> refuses two scores whose trial counts differ. With the totals, you can compare this
+    /// model with one that passes the same counts to <c>observeSuccesses</c>.
+    /// </para>
+    /// <para>
+    /// The kind must be <c>LikelihoodKind.Probability</c>. Each value in <c>observed</c> must be a whole number from zero
+    /// to the total for its row. The trial counts do not enter the formula automatically, so <c>terms</c> must already
+    /// use them.
+    /// </para>
+    /// <para>
+    /// Supply the full log probability of each count. If you write out the binomial formula as in the example below,
+    /// include the log of the binomial coefficient once. The coefficient counts the ways to arrange the successes among
+    /// the trials. Without it the posterior stays the same, but the scores are wrong. The terms from
+    /// <c>Binomial(p).LogProbabilities(counts)</c> already include it.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// The first row has 6 successes in 9 trials and the second has 3 in 5. There are 84 ways to arrange the first row
+    /// and 10 ways to arrange the second.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    /// open type Axiotypic.Statistics.Bayesian.Functions
+    ///
+    /// let model =
+    ///     bayes {
+    ///         let! p = parameter "p" (Beta(2., 2.))
+    ///         let ways = Expr.Constant [| log 84.; log 10. |]
+    ///         let hits = Expr.Constant [| 6.; 3. |]
+    ///         let misses = Expr.Constant [| 3.; 2. |]
+    ///         let terms = ways + hits * Log p + misses * Log(1. - p)
+    ///         do! observeLogLikelihoodsWithTrials "hits" terms LikelihoodKind.Probability [| 6.; 3. |] [| 9; 5 |]
+    ///     }
+    ///     |> build
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentException">
+    /// The observations or trial counts are empty or differ in length, a count of successes is not a whole number from
+    /// zero to its trial count, the kind is not a probability, the expression does not supply one term per row from this
+    /// model, or terms without a parameter include a log probability above zero by more than 1e-6.
+    /// </exception>
+    val observeLogLikelihoodsWithTrials:
+        name: string -> terms: Expr -> kind: LikelihoodKind -> observed: float array -> trials: int array -> Step<unit>
 
     /// <summary>Copies a matrix of measurements and adds one joint normal log density per row.</summary>
     /// <remarks>

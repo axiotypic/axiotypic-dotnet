@@ -65,6 +65,15 @@ module Plots =
 
     let counts (values: IReadOnlySeries<'T>) : Panel = Plots.Counts values
 
+    let countsArray (values: 'T array) : Panel = Plots.Counts<'T>(values)
+
+    let countsColumn (missing: MissingValues) (values: Column<'T>) : Panel = Plots.Counts(values, missing)
+
+    let histogram (bins: Bins) (scale: HistogramScale) (values: 'T array) : Panel = Plots.Histogram(values, bins, scale)
+
+    let histogramColumn (bins: Bins) (scale: HistogramScale) (missing: MissingValues) (values: Column<'T>) : Panel =
+        Plots.Histogram(values, bins, scale, missing)
+
     let boxPlot (values: 'T array) : Panel = Plots.BoxPlot values
 
     let boxPlotColumn (missing: MissingValues) (values: Column<'T>) : Panel = Plots.BoxPlot(values, missing)
@@ -95,3 +104,5 @@ module Plots =
         Plots.Violin(categories, values, missing, options)
 
     let bars (categories: 'T array) (heights: 'Y array) : Panel = Plots.Bars(categories, heights)
+
+    let barsColumns (categories: Column<'T>) (heights: Column<'Y>) : Panel = Plots.Bars(categories, heights)

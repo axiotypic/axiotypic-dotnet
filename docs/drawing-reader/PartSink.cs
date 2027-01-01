@@ -5,29 +5,44 @@ using Axiotypic.Drawing;
 
 namespace Axiotypic.DrawingReader;
 
-/// <summary>Counts the shapes of each named part, without those of the parts inside it. Plot gives each part its own name.</summary>
+/// <summary>Finds the shapes and item numbers of each named part, without those of the parts inside it.</summary>
+/// <remarks>Plot gives each part of a figure its own name.</remarks>
 internal sealed class PartSink : PictureSink
 {
     private readonly Stack<string> _names = new();
 
-    /// <summary>Gets the shapes of each part. A contour of a path and a copy of a symbol each count as one.</summary>
-    public OrderedDictionary<string, int> Shapes { get; } = [];
+    /// <summary>
+    /// Gets how many shapes each part has and which items they show. A contour of a path and a copy of a symbol each count as one.
+    /// </summary>
+    public OrderedDictionary<string, (int Shapes, SortedSet<int> Items)> Parts { get; } = [];
 
-    public static OrderedDictionary<string, int> Read(Picture picture)
+    public static OrderedDictionary<string, (int Shapes, SortedSet<int> Items)> Read(Picture picture)
     {
         var sink = new PartSink();
         picture.Replay(sink);
-        return sink.Shapes;
+        return sink.Parts;
     }
 
     public override void FillPath(Path2D path, Rgba32 color) => Count(path.Commands.Count(PathCommand.Move));
+
+    public override void FillNumberedPath(Path2D path, ReadOnlySpan<int> items, Rgba32 color) => Count(items.Length, items);
 
     public override void DrawPath(Path2D path, Pen pen) => Count(path.Commands.Count(PathCommand.Move));
 
     public override void DrawSymbols(Path2D symbol, ReadOnlySpan<PointD> positions, Rgba32? fill, Pen? outline) =>
         Count(positions.Length);
 
+    public override void DrawNumberedSymbols(
+        Path2D symbol, ReadOnlySpan<PointD> positions, ReadOnlySpan<int> items, Rgba32? fill, Pen? outline) =>
+        Count(items.Length, items);
+
     public override bool BeginPicture(Picture picture, Affine2D transform, RectD? clip) => true;
+
+    public override bool BeginNumberedPicture(Picture picture, Affine2D transform, RectD? clip, int item)
+    {
+        Count(0, [item]);
+        return true;
+    }
 
     public override void EndPicture()
     {
@@ -36,16 +51,22 @@ internal sealed class PartSink : PictureSink
     public override void BeginPart(string name)
     {
         _names.Push(name);
-        Shapes[name] = 0;
+        Parts[name] = (0, []);
     }
 
     public override void EndPart() => _ = _names.Pop();
 
-    private void Count(int shapes)
+    private void Count(int shapes, ReadOnlySpan<int> items = default)
     {
         if (_names.TryPeek(out var name))
         {
-            Shapes[name] += shapes;
+            var part = Parts[name];
+            foreach (var item in items)
+            {
+                _ = part.Items.Add(item);
+            }
+
+            Parts[name] = part with { Shapes = part.Shapes + shapes };
         }
     }
 }

@@ -49,6 +49,28 @@ public sealed class AdjustmentTests
         }
     }
 
+    [Theory]
+    [InlineData("Z -> T Z -> Y", false, true, true, true)] // Only an open back door joins the endpoints.
+    [InlineData("T -> C Y -> C", false, false, true, true)] // Nothing open joins them.
+    [InlineData("T -> M M -> Y", true, true, true, true)]
+    [InlineData("T -> Y U -> T U -> Y U [latent]", true, true, true, false)] // A latent common cause.
+    [InlineData("T [latent] T -> Y", true, true, false, false)]
+    [InlineData("T [latent] Z -> T Z -> Y", false, true, false, false)]
+    public void ACausalPathIsNotAnOpenTrailASupportedQuestionOrAnAdjustmentSet(string text, bool causal, bool connected,
+        bool supported, bool adjustable)
+    {
+        var graph = Dagitty.Read($"dag {{ {text} }}").Graph;
+        var t = graph.GetVariable("T");
+        var y = graph.GetVariable("Y");
+        var question = graph.TotalEffect(t, y);
+
+        Assert.Equal(causal, question.HasCausalPath);
+        Assert.Equal(causal, graph.CanReach(t, y));
+        Assert.Equal(connected, graph.TryFindOpenTrail(t, y, [], out _));
+        Assert.Equal(supported, question.IsSupported);
+        Assert.Equal(adjustable, question.HasAdjustmentSet());
+    }
+
     [Fact]
     public void ReversingAChainCanRequireADescendantOfTheOutcome()
     {
@@ -116,7 +138,7 @@ public sealed class AdjustmentTests
         Assert.Equal(AdjustmentCode.OpenBackDoor, unadjusted.Code);
         Assert.Equal([prior], unadjusted.Variables);
         Assert.Equal([tutoring, prior, passed], unadjusted.Path);
-        Assert.Equal([(prior, tutoring), (prior, passed)], unadjusted.Arrows);
+        Assert.Equal([(prior, tutoring), (prior, passed)], unadjusted.Arrows.Select(arrow => (arrow.From, arrow.To)));
         Assert.True(question.CheckAdjustment(prior).Report.Passed);
         var choices = question.MinimalAdjustmentSets(1, Token);
         Assert.True(choices.HasAdjustmentSet);
@@ -127,7 +149,7 @@ public sealed class AdjustmentTests
         var blocked = Assert.Single(question.CheckAdjustment(prior, practice).Report.Diagnostics);
         Assert.Equal(AdjustmentCode.BlockedCausalPath, blocked.Code);
         Assert.Equal([tutoring, practice, passed], blocked.Path);
-        Assert.Equal([(tutoring, practice), (practice, passed)], blocked.Arrows);
+        Assert.Equal([(tutoring, practice), (practice, passed)], blocked.Arrows.Select(arrow => (arrow.From, arrow.To)));
         var selection = question.CheckAdjustment(prior, reply);
         Assert.Null(selection.Formula);
         Assert.Collection(selection.Report.Diagnostics,
@@ -140,7 +162,7 @@ public sealed class AdjustmentTests
             {
                 Assert.Equal(AdjustmentCode.OpenedCollider, item.Code);
                 Assert.Equal([tutoring, reply, passed], item.Path);
-                Assert.Equal([(tutoring, reply), (passed, reply)], item.Arrows);
+                Assert.Equal([(tutoring, reply), (passed, reply)], item.Arrows.Select(arrow => (arrow.From, arrow.To)));
                 Assert.Equal([reply], item.Trail!.OpeningRoute(reply));
             });
     }

@@ -84,6 +84,8 @@ module Mark =
 
     let ecdfColumn (missing: MissingValues) (values: Column<'T>) : Layer = Mark.Ecdf(values, missing)
 
+    let points (x: 'X array) (y: 'Y array) : Layer = Mark.Points(x, y)
+
     let pointsColumns (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Points(x, y)
 
     let pointsBy (x: 'T -> 'X) (y: 'T -> 'Y) (rows: 'T seq) : Layer =
@@ -91,6 +93,8 @@ module Mark =
         System.ArgumentNullException.ThrowIfNull(x, nameof x)
         System.ArgumentNullException.ThrowIfNull(y, nameof y)
         Mark.Points(rows, x, y)
+
+    let line (x: 'X array) (y: 'Y array) : Layer = Mark.Line(x, y)
 
     let lineColumns (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Line(x, y)
 
@@ -129,6 +133,10 @@ module Mark =
         Mark.Histogram(values, bins, scale, missing)
 
     let counts (missing: MissingValues) (values: Column<'T>) : Layer = Mark.Counts(values, missing)
+
+    let countsArray (values: 'T array) : Layer = Mark.Counts<'T>(values)
+
+    let countsColumn (missing: MissingValues) (values: Column<'T>) : Layer = Mark.Counts(values, missing)
 
     let boxPlot (values: 'T array) : Layer = Mark.BoxPlot values
 

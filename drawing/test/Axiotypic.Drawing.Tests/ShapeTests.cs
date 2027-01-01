@@ -171,7 +171,7 @@ public class ShapeTests
             var far = new PictureBuilder(s_page);
             draw(far);
             var page = new PictureBuilder(s_page);
-            page.DrawPicture(far.Build(), Affine2D.Translation(-x, -y));
+            page.DrawPicture(far.Build(), Affine2D.CreateTranslation(-x, -y));
             Assert.Contains("<path", Svg(page.Build()), StringComparison.Ordinal);
             return page.Build().InkBounds;
         }
@@ -213,9 +213,11 @@ public class ShapeTests
         static Picture Nest(Picture picture)
         {
             var inner = new PictureBuilder(s_page);
-            inner.DrawPicture(picture, Affine2D.Scaling(0.75, 1.25), new(2, 3, 30, 25));
+            inner.DrawPicture(picture, Affine2D.CreateScale(0.75, 1.25), new(2, 3, 30, 25));
             var page = new PictureBuilder(s_page);
-            page.DrawPicture(inner.Build(), Affine2D.RotationDegrees(30).Then(Affine2D.Translation(12, -4)));
+            page.DrawPicture(
+                inner.Build(),
+                Affine2D.CreateRotationDegrees(30).Then(Affine2D.CreateTranslation(12, -4)));
             return page.Build();
         }
     }

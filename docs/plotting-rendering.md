@@ -208,6 +208,15 @@ contributes to statistics. Omitting a row upstream loses the gap unless a source
   come from the whole grid, and the axes only move the finished lines. To check for lost precision, project the grid
   positions, and compare neighboring levels that cross the same side of a cell. Other points of a line can differ by a
   rounding error alone.
+* **Contour labels.** Cut each line at the limits first, and label each part that is left. Join the two ends of a closed
+  line before that, because its first point means nothing to a reader. Center a level box on the line. Try the middle of
+  an open line or the highest point of a closed one, then every four units on both sides. On a line of more than 80,000
+  units, take 10,000 wider steps on each side instead, so that a search ends on any page. Take the first place where the
+  box is inside the plot area, and where the box and a small margin meet no other contour, no other label and no second
+  part of the same line. Hide at most a third of the line, and leave at least half the length of the gap on each side of
+  an open one. Place the text of the caller first. Cut the line where it enters and leaves the margin, rather than paint
+  over it, so that the page shows through. Sort the segments into the cells of a coarse grid, so that a search reads
+  only those near the box.
 * **Time.** `Resampler` omits empty periods and an integer mean truncates. Choose a fractional result
   before aggregating where needed. Calendar aggregation changes the data. Rendering fewer vertices
   at a narrow width must leave every statistic, domain and table unchanged.
@@ -331,6 +340,13 @@ under the same conditions as for a linear axis.
 background color outside the marker, so that it covers none of it. Leave room in a legend row for the tallest marker and
 its outline. Treat a rule without a title as part of the frame. Draw it solid in the axis color, give it no series number
 and let each explicit setting replace only its own default. A rule with a title is a series like any other.
+
+A marker, dashes or a pattern lets a reader match a mark to its name in the legend without color. Give one by default
+only to a titled layer. Any other layer has no name to match, and a style that comes from the order of the layers would
+look as if it meant something. Draw it with solid lines, discs and plain fills. Still give it the next color, so that
+several untitled layers differ and the series after them keep their colors. It uses up none of the six styles. Colors
+and styles can then fall out of step, so choose the styles such that no two series among the first 36 layers have both
+the same color and the same style.
 
 Keep a series' dashes, point shape and fill pattern when the caller supplies a color. Let an explicit marker, dashes or
 pattern replace the one that the place of the series gives. Compare these choices only between layers that can use them,

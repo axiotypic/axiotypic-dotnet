@@ -46,6 +46,10 @@ public sealed class Layer
 
     /// <summary>Returns a layer with this title and the same data.</summary>
     /// <param name="title">The text that describes the layer to a reader. It can change without changing the key.</param>
+    /// <remarks>
+    /// A layer with a title is a series. It has an entry in the legend, and its place among the series chooses its marker, dashes
+    /// and fill pattern. A layer without one is drawn with discs, solid lines and plain fills, unless the caller sets them.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="title"/> is null.</exception>
     public Layer WithTitle(string title)
     {
@@ -95,8 +99,8 @@ public sealed class Layer
 
     /// <summary>Sets the dashes of a line, step line, fitted line, sampled function, contour, empirical distribution, range, box plot or rule.</summary>
     /// <param name="dashes">
-    /// The dashes, or <see cref="LineDashes.Solid"/> for none. By default the place of the series chooses them, and a rule without a
-    /// title is solid. The caps of a range and the crossbars of a box plot are always solid.
+    /// The dashes, or <see cref="LineDashes.Solid"/> for none. By default the place of the series chooses them, and a layer without
+    /// a title is solid. The caps of a range and the crossbars of a box plot are always solid.
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="dashes"/> is unknown.</exception>
     /// <exception cref="InvalidOperationException">The layer has no configurable stroke.</exception>
@@ -116,7 +120,7 @@ public sealed class Layer
     }
 
     /// <summary>Sets the shape of points, residuals, the points of a Q–Q plot or the outliers of a box plot.</summary>
-    /// <param name="shape">The shape. By default the place of the series chooses it.</param>
+    /// <param name="shape">The shape. By default the place of the series chooses it, and a layer without a title has discs.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="shape"/> is unknown.</exception>
     /// <exception cref="InvalidOperationException">The layer has no configurable marker.</exception>
     public Layer WithMarker(MarkerShape shape)
@@ -151,7 +155,8 @@ public sealed class Layer
 
     /// <summary>Sets the pattern over bars, counts, the bins of a histogram or rectangles.</summary>
     /// <param name="pattern">
-    /// The pattern, or <see cref="FillPattern.Plain"/> for none. By default the place of the series chooses it.
+    /// The pattern, or <see cref="FillPattern.Plain"/> for none. By default the place of the series chooses it, and a layer without
+    /// a title is plain.
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="pattern"/> is unknown.</exception>
     /// <exception cref="InvalidOperationException">The layer has no configurable fill pattern.</exception>

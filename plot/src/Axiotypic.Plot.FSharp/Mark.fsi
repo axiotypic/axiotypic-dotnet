@@ -91,12 +91,18 @@ module Mark =
     /// The share of the sample at or below each distinct value, with an explicit missing value policy.
     val ecdfColumn: missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
 
+    /// A point for each pair of values. Copies both arrays. Raises ArgumentException for different lengths.
+    val points: x: 'X array -> y: 'Y array -> Layer when 'X: not null and 'Y: not null
+
     /// A point for each row of two columns. Raises ArgumentException for different lengths.
     val pointsColumns: x: Column<'X> -> y: Column<'Y> -> Layer when 'X: not null and 'Y: not null
 
     /// A point for each record, with a function to select each position. Reads the records once. Raises
     /// ArgumentNullException for a null sequence or selector. Exceptions from the sequence or selectors propagate.
     val pointsBy: x: ('T -> 'X) -> y: ('T -> 'Y) -> rows: 'T seq -> Layer when 'X: not null and 'Y: not null
+
+    /// A line through the pairs of values, in order. Copies both arrays. Raises ArgumentException for different lengths.
+    val line: x: 'X array -> y: 'Y array -> Layer when 'X: not null and 'Y: not null
 
     /// A line through the rows of two columns, in row order. Raises ArgumentException for different lengths.
     val lineColumns: x: Column<'X> -> y: Column<'Y> -> Layer when 'X: not null and 'Y: not null
@@ -110,7 +116,8 @@ module Mark =
     val fittedLine:
         fit: LinearRegressionResult -> domain: Range<'T> -> Layer when 'T :> INumber<'T> and 'T :> IMinMaxValue<'T>
 
-    /// The layer with a title for the reader.
+    /// The layer with a title for the reader. Its place among the titled layers chooses its marker, dashes and pattern.
+    /// A layer without a title has discs, solid lines and plain fills, unless you set them.
     val withTitle: title: string -> layer: Layer -> Layer
 
     /// The layer with this sRGB stroke or fill color in both themes. The theme chooses the default, which for a
@@ -156,8 +163,14 @@ module Mark =
     val histogramColumn:
         bins: Bins -> scale: HistogramScale -> missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
 
-    /// Counts the levels of a column, including unused categories.
+    /// Counts the levels of a column, including unused categories. The same as countsColumn.
     val counts: missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
+
+    /// Copies an array and counts each distinct value, in order of first appearance. Missing values fail preparation.
+    val countsArray: values: 'T array -> Layer when 'T: not null
+
+    /// Counts the levels of a column, including unused categories, with an explicit missing value policy.
+    val countsColumn: missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
 
     /// Copies a numeric sample for a vertical box plot with linear quartiles.
     val boxPlot: values: 'T array -> Layer when 'T: not null

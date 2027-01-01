@@ -33,7 +33,7 @@ do
             ContentColumn("Linear SE", _.Average.Evidence["linear"].LogEvidenceStandardError, Format = "F6"),
             ContentColumn("Capped SE", _.Average.Evidence["capped"].LogEvidenceStandardError, Format = "F6"),
             ContentColumn("Capped paths", fun row -> Seq.length (Seq.filter ((=) "capped") row.Paths.Models)),
-            ContentColumn("Mean week 5", (fun row -> Array.average (row.Paths["height"].Draws())), Format = "F5"),
+            ContentColumn("Mean week 5", (fun row -> Array.average (row.Paths["height"].Draws 0)), Format = "F5"),
             ContentColumn("Mean week 6", (fun row -> Array.average (row.Paths["height"].Draws 1)), Format = "F5")
         )
 
@@ -42,6 +42,6 @@ do
             averages,
             ContentColumn("Batches", _.Batches),
             ContentColumn("First path", fun row -> row.Paths.Models[0]),
-            ContentColumn("Week 5", (fun row -> row.Paths["height"].Draws()[0]), Format = "F5"),
+            ContentColumn("Week 5", (fun row -> (row.Paths["height"].Draws 0)[0]), Format = "F5"),
             ContentColumn("Week 6", (fun row -> (row.Paths["height"].Draws 1)[0]), Format = "F5")
         )

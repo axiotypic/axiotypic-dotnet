@@ -26,10 +26,10 @@ public sealed class GrowthAveragingTests
 
         var paths = result.Predictions!;
         Assert.Equal(estimate, (double)paths.Models.Count(id => id == "capped") / paths.Draws, 1.0 / paths.Draws);
-        var week5 = paths["height"].Draws();
+        var week5 = paths["height"].Draws(0);
         var week6 = paths["height"].Draws(1);
         Assert.Equal(mean, week6.Average(), 0.04);
-        var potential = paths["potential"].Draws();
+        var potential = paths["potential"].Draws(0);
         var later = paths["potential"].Draws(1);
         for (var i = 0; i < paths.Draws; i++)
         {

@@ -44,6 +44,7 @@
     <Compile Include="../../../docs/bayesian-diagnosis/KnownFaults.cs" Link="KnownFaults.cs" />
     <Compile Include="../../../docs/bayesian-log-density/Cases.cs" Link="LogDensityCases.cs" />
     <Compile Include="../../../docs/bayesian-log-density/Fits.cs" Link="LogDensityFits.cs" />
+    <Compile Include="../../../docs/bayesian-log-density/HeavyTail.cs" Link="LogDensityHeavyTail.cs" />
     <Compile Include="../../../docs/bayesian-log-density/Report.cs" Link="LogDensityReport.cs" />
     <None Include="../Fixtures/*.axiotypic" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
     <!-- One test checks that the compiler refuses a count distribution as a prior. -->

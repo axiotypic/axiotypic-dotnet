@@ -143,7 +143,7 @@ public sealed class DistributionIntegrationTests
         var mean = Functions.Exp(log)[0];
         model.Outcome("next", new NegativeBinomial(mean, 2), 1);
         var draws = model.SamplePrior(10, 5, token);
-        Assert.Equal(draws["log"].Draws().Select(Math.Exp), model.PredictExpectedResponse(draws, token)["next"].Draws());
+        Assert.Equal(draws["log"].Draws(0).Select(Math.Exp), model.PredictExpectedResponse(draws, token)["next"].Draws());
         Assert.All(model.Simulate(draws, 6, token)["next"].Draws(), value => Assert.True(value >= 0));
     }
 
@@ -301,7 +301,7 @@ public sealed class DistributionIntegrationTests
         model.Outcome("events", new NegativeBinomial(Expr.Constant([0, 3]), 2), 2);
         var source = model.SamplePrior(50_000, 31, token);
         var counts = model.Simulate(source, 29, token)["events"];
-        Assert.All(counts.Draws(), x => Assert.Equal(0, x));
+        Assert.All(counts.Draws(0), x => Assert.Equal(0, x));
         var values = counts.Draws(1);
         Assert.All(values, y => Assert.True(y >= 0 && y == Math.Floor(y)));
         // The fourth cumulant is V (1 + 6 V / r), with V = μ + μ² / r.
@@ -349,7 +349,7 @@ public sealed class DistributionIntegrationTests
         var law = new NegativeBinomial(batch.Retain("mean"), batch.Retain("precision"));
         batch.Observe("later", law, Response.Poisson([1, 4]));
         var updated = batch.Update(cancellationToken: token);
-        Assert.Equal(updated["mean"].Draws(), batch.PredictExpectedResponse(updated, token)["later"].Draws());
+        Assert.Equal(updated["mean"].Draws(), batch.PredictExpectedResponse(updated, token)["later"].Draws(0));
     }
 
     [Theory]
@@ -382,7 +382,7 @@ public sealed class DistributionIntegrationTests
         batch.Observe("later", Law(batch.Retain("x")), [0.7, 0.4]);
         var updated = batch.Update(cancellationToken: token);
         var x = updated["x"].Draws();
-        var means = batch.PredictExpectedResponse(updated, token)["later"].Draws();
+        var means = batch.PredictExpectedResponse(updated, token)["later"].Draws(0);
         for (var i = 0; i < x.Length; i++)
         {
             var expected = name switch

@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 using Axiotypic.Hashing;
@@ -25,7 +24,7 @@ public readonly partial record struct BinaryValue : ISpanFormattable, IUtf8SpanF
     /// <summary>
     /// Initializes a new <see cref="BinaryValue"/> with a copy of an array of bytes.
     /// </summary>
-    public BinaryValue(byte[] value) : this(value.AsSpan())
+    public BinaryValue(byte[] value) : this(value, StorageMode.Copy)
     {
     }
 
@@ -37,10 +36,9 @@ public readonly partial record struct BinaryValue : ISpanFormattable, IUtf8SpanF
         _value = value.ToArray();
     }
 
-    private BinaryValue(byte[] value, bool noCopy)
+    private BinaryValue(byte[] value, StorageMode mode)
     {
-        Debug.Assert(noCopy);
-        _value = value;
+        _value = mode == StorageMode.Share ? value : value.AsSpan().ToArray();
     }
 
     /// <summary>
@@ -105,7 +103,7 @@ public readonly partial record struct BinaryValue : ISpanFormattable, IUtf8SpanF
 
         var buffer = new byte[length];
         RandomNumberGenerator.Fill(buffer);
-        return new(buffer, true);
+        return new(buffer, StorageMode.Share);
     }
 
 #pragma warning disable CA2225 // Operator overloads have named alternates
@@ -135,7 +133,7 @@ public readonly partial record struct BinaryValue : ISpanFormattable, IUtf8SpanF
             return Empty;
         }
 
-        return new(bytes, noCopy: true);
+        return new(bytes, StorageMode.Share);
     }
 
     /// <inheritdoc/>

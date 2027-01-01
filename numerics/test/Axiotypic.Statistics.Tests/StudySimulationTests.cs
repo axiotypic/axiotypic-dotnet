@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Distributions;
 
@@ -51,6 +52,7 @@ public sealed class StudySimulationTests
         var right = report.GetRate((p, gain) => p <= 0.025 && gain > 0);
         Assert.Equal(exact, right.Rate, 4 * Math.Sqrt(exact * (1 - exact) / Studies));
         Assert.True(right.Met < claims.Met, "Some claims of a gain must be wrong with these effects.");
+        Assert.Equal(right, report.GetRate(p => p <= 0.025, truth: gain => gain > 0));
     }
 
     [Fact]
@@ -308,6 +310,8 @@ public sealed class StudySimulationTests
             cancellationToken: Token)[0];
         Assert.Throws<ArgumentOutOfRangeException>(nameof(level), () => report.GetRate(bool (_) => throw new FormatException(), level));
         Assert.Throws<ArgumentOutOfRangeException>(nameof(level), () => report.GetRate(bool (_, _) => throw new FormatException(), level));
+        Assert.Throws<ArgumentOutOfRangeException>(nameof(level),
+            () => report.GetRate(bool (_) => throw new FormatException(), bool (_) => throw new FormatException(), level));
     }
 
     [Fact]
@@ -388,6 +392,102 @@ public sealed class StudySimulationTests
         Assert.Throws<ArgumentOutOfRangeException>(() => report.GetRate(_ => true, level: 1));
         Assert.Throws<ArgumentNullException>(() => report.GetRate((Func<int, bool>)null!));
         Assert.Throws<ArgumentNullException>(() => report.GetRate((Func<int, double, bool>)null!));
+        Assert.Throws<ArgumentNullException>("goal", () => report.GetRate(null!, truth: _ => true));
+        Assert.Throws<ArgumentNullException>("truth", () => report.GetRate(_ => true, truth: null!));
+    }
+
+    [Fact]
+    public void AStudyThatItsTrueEffectRulesOutIsNotMissing()
+    {
+        // Each study claims a gain or not, or fails. The last one fails before anyone knows its true effect.
+        (double Gain, bool? Claims)[] plan =
+            [(1, true), (2, true), (1, false), (-1, true), (-1, false), (1, null), (-1, null), (-2, null), (0, null), (double.NaN, null)];
+        var next = 0;
+        var report = StudySimulation.Run([1], plan.Length, seed: 0, (_, _) =>
+        {
+            var (gain, claims) = plan[next++];
+            return double.IsNaN(gain) ? throw new FormatException() : new SimulatedStudy<bool?>(claims, gain);
+        }, (claims, _, _) => claims ?? throw new FormatException(), maxDegreeOfParallelism: 1, cancellationToken: Token)[0];
+
+        // Studies 0 and 1 meet the goal. Only 5 and the last one could have met it too.
+        var (goals, truths) = (0, new List<double>());
+        var right = report.GetRate(claims =>
+        {
+            goals++;
+            return claims;
+        }, truth: gain =>
+        {
+            truths.Add(gain);
+            return gain > 0;
+        });
+        Assert.Equal((2, 2, 10, 0.95), (right.Met, right.Missing, right.Studies, right.Level));
+        Assert.Equal((double.NaN, 0.2, 0.4), (right.Rate, right.LowestRate, right.HighestRate));
+        Assert.Equal((ProportionInterval.Wilson(2, 10).Lower, ProportionInterval.Wilson(4, 10).Upper), (right.Lower, right.Upper));
+        Assert.Equal(3, goals);
+        Assert.Equal(plan.SkipLast(1).Select(study => study.Gain), truths);
+        Assert.Equal(ProportionInterval.Wilson(4, 10, 0.8).Upper, report.GetRate(claims => claims, gain => gain > 0, 0.8).Upper);
+
+        // A goal that reads both cannot say that a study without a result is ruled out.
+        Assert.Equal((2, 5), (report.GetRate((claims, gain) => claims && gain > 0).Met, report.Failed));
+        Assert.Equal(5, report.GetRate((claims, gain) => claims && gain > 0).Missing);
+
+        // Every study is ruled out except the one with an unknown true effect.
+        var none = report.GetRate(_ => true, truth: _ => false);
+        Assert.Equal((0, 1, 10), (none.Met, none.Missing, none.Studies));
+    }
+
+    [Fact]
+    public void AStudyThatNeverStartedCouldHaveMetAnyGoal()
+    {
+        // The run stops in the second study, which has no gain. Nobody knows the true effects of the last three.
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var next = 0;
+        var report = StudySimulation.Run([1], replicates: 5, seed: 0, (_, _) => new SimulatedStudy<int>(0, next++ == 0 ? 1 : -1),
+            (data, study, token) =>
+            {
+                if (study.Index == 1)
+                {
+                    source.Cancel();
+                    token.ThrowIfCancellationRequested();
+                }
+
+                return data;
+            }, maxDegreeOfParallelism: 1, cancellationToken: source.Token)[0];
+        Assert.Equal((1, 1, 3), (report.Completed, report.Canceled, report.NotStarted));
+
+        var rate = report.GetRate(_ => true, truth: gain => gain > 0);
+        Assert.Equal((1, 3, 5), (rate.Met, rate.Missing, rate.Studies));
+    }
+
+    // The intervals come from Wilson's formula in Python.
+    [Theory]
+    [InlineData(125, 0, 200, "62.5% (55.6 to 68.9)")]
+    [InlineData(124, 1, 200, "62.0-62.5% (55.1 to 68.9)")]
+    [InlineData(0, 0, 200, "0.0% (0.0 to 1.9)")]
+    [InlineData(200, 0, 200, "100.0% (98.1 to 100.0)")]
+    [InlineData(0, 3, 3, "0.0-100.0% (0.0 to 100.0)")]
+    [InlineData(0, 0, 0, "-")]
+    public void ARateWritesItselfInPercent(int met, int missing, int studies, string expected)
+    {
+        var rate = new SimulatedRate(met, missing, studies, 0.95);
+        Assert.Equal(expected + "\n", TextContentWriter.Render(rate));
+        Assert.Equal(expected, rate.ToString());
+        Assert.Throws<ArgumentNullException>("options", () => rate.ToContent(null!));
+    }
+
+    [Fact]
+    public void ARateFitsInACellOfATableInAnyCulture()
+    {
+        var german = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE") };
+        var table = TableBlock.Create(german, [new SimulatedRate(125, 0, 200, 0.95), new SimulatedRate(124, 1, 200, 0.95)],
+            new("Studies", rate => rate.Studies), new("Power", rate => rate));
+        Assert.Equal("""
+            Studies  Power
+            -------  -------------------------
+                200  62,5% (55,6 to 68,9)
+                200  62,0-62,5% (55,1 to 68,9)
+
+            """, TextContentWriter.Render(table), ignoreLineEndingDifferences: true);
     }
 
     [Theory]

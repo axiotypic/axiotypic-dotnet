@@ -18,8 +18,8 @@ let ``Points and vectors support operators`` () =
 
 [<Fact>]
 let ``Transforms apply in reading order`` () =
-    let shift = Affine2D.Translation(10., 0.)
-    let scale = Affine2D.Scaling 2.
+    let shift = Affine2D.CreateTranslation(10., 0.)
+    let scale = Affine2D.CreateScale 2.
     let point = PointD(1., 1.)
 
     Assert.Equal(PointD(22., 2.), shift.Then(scale).Transform point)
@@ -27,8 +27,20 @@ let ``Transforms apply in reading order`` () =
     Assert.Equal(VectorD(1., 1.), shift.Transform(VectorD(1., 1.)))
 
 [<Fact>]
+let ``Transform factories take named arguments and work as functions`` () =
+    Assert.Equal(Affine2D(1., 0., 0., 1., 3., 4.), Affine2D.CreateTranslation(y = 4., x = 3.))
+    Assert.Equal(Affine2D(2., 0., 0., 2., 0., 0.), Affine2D.CreateScale(factor = 2.))
+    Assert.Equal(Affine2D(2., 0., 0., 5., 0., 0.), Affine2D.CreateScale(y = 5., x = 2.))
+
+    let turns = [ 0.; 90. ] |> List.map Affine2D.CreateRotationDegrees
+    Assert.Equal<Affine2D list>([ Affine2D.Identity; Affine2D(0., 1., -1., 0., 0., 0.) ], turns)
+
+    let stretches = [ 2., 5. ] |> List.map Affine2D.CreateScale
+    Assert.Equal<Affine2D list>([ Affine2D(2., 0., 0., 5., 0., 0.) ], stretches)
+
+[<Fact>]
 let ``An inverse comes back as a pair`` () =
-    match Affine2D.Scaling(2., 4.).TryInvert() with
+    match Affine2D.CreateScale(2., 4.).TryInvert() with
     | true, inverse -> Assert.Equal(PointD(1., 1.), inverse.Transform(PointD(2., 4.)))
     | false, _ -> Assert.Fail "A scale by 2 and 4 has an inverse."
 
@@ -59,7 +71,92 @@ let ``The README washer has the stated bounds and position`` () =
         builder.Build()
 
     let path = washer (PointD(0., 0.)) 10. 4.
-    let place = Affine2D.RotationDegrees(90.).Then(Affine2D.Translation(50., 20.))
+    let place = Affine2D.CreateRotationDegrees(90.).Then(Affine2D.CreateTranslation(50., 20.))
 
     Assert.Equal(Nullable(RectD(-10., -10., 20., 20.)), path.Bounds)
     Assert.Equal(PointD(50., 30.), place.Transform path.Points[0])
+
+[<Fact>]
+let ``The README loop adds up the straight lines of a path`` () =
+    let straightLength (path: Path2D) =
+        let mutable start = PointD(0., 0.)
+        let mutable last = start
+        let mutable length = 0.
+
+        for segment in path.EnumerateSegments() do
+            match segment.Command with
+            | PathCommand.Move ->
+                start <- segment.Points[0]
+                last <- start
+            | PathCommand.Line ->
+                length <- length + (segment.Points[0] - last).Length
+                last <- segment.Points[0]
+            | PathCommand.Close ->
+                length <- length + (start - last).Length
+                last <- start
+            | _ -> last <- segment.Points[segment.Points.Length - 1]
+
+        length
+
+    // A triangle with sides of 3, 4 and 5, then an open line of 2 before a curve.
+    let builder = PathBuilder()
+    builder.MoveTo(PointD(0., 0.))
+    builder.LineTo(PointD(3., 0.))
+    builder.LineTo(PointD(3., 4.))
+    builder.Close()
+    builder.MoveTo(PointD(10., 0.))
+    builder.LineTo(PointD(12., 0.))
+    builder.QuadraticTo(PointD(14., 0.), PointD(14., 2.))
+
+    Assert.Equal(14., straightLength (builder.Build()))
+
+[<Fact>]
+let ``Segments work with the Seq functions`` () =
+    let builder = PathBuilder()
+    builder.MoveTo(PointD(1., 2.))
+    builder.LineTo(PointD(3., 4.))
+    builder.Close()
+
+    let counts =
+        builder.Build().EnumerateSegments()
+        |> Seq.map (fun segment -> struct (segment.Command, segment.Points.Length))
+        |> Seq.toList
+
+    Assert.Equal<struct (PathCommand * int) list>(
+        [ struct (PathCommand.Move, 1); struct (PathCommand.Line, 1); struct (PathCommand.Close, 0) ],
+        counts
+    )
+
+[<Fact>]
+let ``Rectangles overlap only where they share an area`` () =
+    let first = RectD(PointD(-10., -20.), SizeD(30., 40.))
+
+    Assert.Equal((-10., -20., PointD(5., 0.)), (first.Left, first.Top, first.Center))
+    Assert.True(first.Contains first.Location)
+    Assert.False(first.Contains(PointD(first.Right, first.Bottom)))
+    Assert.True(first.Contains first)
+
+    let shared (second: RectD) = Option.ofNullable (RectD.Intersect(first, second))
+
+    Assert.Equal(Some(RectD(10., -20., 10., 10.)), shared (RectD(10., -30., 30., 20.)))
+    Assert.Equal(None, shared (RectD(20., 0., 5., 5.)))
+    Assert.Equal(None, shared (RectD(0., 0., 0., 5.)))
+
+[<Fact>]
+let ``The README layout places its labels`` () =
+    let page = RectD(PointD(0., 0.), SizeD(200., 100.))
+    let panel = RectD(20., 10., 120., 60.)
+    let labels = [ RectD(25., 15., 40., 12.); RectD(60., 20., 40., 12.); RectD(130., 15., 40., 12.) ]
+
+    let place (shown: RectD list) (label: RectD) =
+        if page.Contains label && not (List.exists label.IntersectsWith shown) then label :: shown else shown
+
+    let shown = labels |> List.fold place [] |> List.rev
+    let used = shown |> List.fold (fun area label -> RectD.Union(area, label)) panel
+    let cut = RectD.Intersect(labels[2], panel) |> Option.ofNullable
+    let note = RectD(panel.Center - VectorD(20., 10.), SizeD(40., 20.))
+
+    Assert.Equal<RectD list>([ labels[0]; labels[2] ], shown)
+    Assert.Equal(RectD(20., 10., 150., 60.), used)
+    Assert.Equal(Some(RectD(130., 15., 10., 12.)), cut)
+    Assert.Equal(RectD(60., 30., 40., 20.), note)

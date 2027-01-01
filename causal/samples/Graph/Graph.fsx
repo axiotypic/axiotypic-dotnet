@@ -17,10 +17,7 @@ let followUp = builder.Observed "follow-up"
 let dag = builder.Arrow(invitation, reply).Arrow(interest, reply).Arrow(reply, followUp).Build()
 
 // The arrows meet at reply. Conditioning on its descendant opens the trail.
-let separated = dag.IsDSeparated(invitation, interest, [||])
-let mutable trail: OpenTrail | null = null
-
-let stillSeparated = dag.IsDSeparated(invitation, interest, [| followUp |], &trail)
+let separated = dag.IsDSeparated(invitation, interest)
 
 do
     use page = new ConsoleContentWriter(Console.Out)
@@ -28,10 +25,11 @@ do
     page.WriteHeading(1, "Are the invitation and interest related?")
     page.WriteLineFormat $"Separated before conditioning? {separated}"
 
-    if not stillSeparated then
-        let witness = nonNull trail
-        let collider = Seq.exactlyOne witness.Colliders
-        let variables = String.Join(", ", witness.Variables)
-        let route = String.Join(" -> ", witness.OpeningRoute collider)
+    match dag.TryFindOpenTrail(invitation, interest, [| followUp |]) with
+    | true, NonNull trail ->
+        let collider = Seq.exactlyOne trail.Colliders
+        let variables = String.Join(", ", trail.Variables)
+        let route = String.Join(" -> ", trail.OpeningRoute collider)
         page.WriteLineFormat $"Open trail given follow-up through {variables}"
         page.WriteLineFormat $"Opened by {route}"
+    | _ -> ()

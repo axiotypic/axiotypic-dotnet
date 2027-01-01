@@ -39,8 +39,9 @@ var reply = builder.Observed("reply");
 var followUp = builder.Observed("follow-up");
 var dag = builder.Arrow(invitation, reply).Arrow(interest, reply).Arrow(reply, followUp).Build();
 
-var independent = dag.IsDSeparated(invitation, interest, []); // true
-if (!dag.IsDSeparated(invitation, interest, [followUp], out var trail))
+var independent = dag.IsDSeparated(invitation, interest); // true
+var stillIndependent = dag.IsDSeparated(invitation, interest, [followUp]); // false
+if (dag.TryFindOpenTrail(invitation, interest, [followUp], out var trail))
 {
     var path = trail.Variables;          // invitation, reply, interest
     var route = trail.OpeningRoute(reply); // reply, follow-up
@@ -59,13 +60,14 @@ let reply = builder.Observed "reply"
 let followUp = builder.Observed "follow-up"
 let dag = builder.Arrow(invitation, reply).Arrow(interest, reply).Arrow(reply, followUp).Build()
 
-let independent = dag.IsDSeparated(invitation, interest, [||]) // true
-let mutable trail: OpenTrail | null = null
+let independent = dag.IsDSeparated(invitation, interest) // true
+let stillIndependent = dag.IsDSeparated(invitation, interest, [| followUp |]) // false
 
-if not (dag.IsDSeparated(invitation, interest, [| followUp |], &trail)) then
-    let witness = nonNull trail
-    printfn "%A" witness.Variables
-    printfn "%A" (witness.OpeningRoute reply)
+match dag.TryFindOpenTrail(invitation, interest, [| followUp |]) with
+| true, NonNull trail ->
+    printfn "%A" trail.Variables
+    printfn "%A" (trail.OpeningRoute reply)
+| _ -> printfn "No open trail."
 ```
 
 [Run both examples][sample] from a checkout.
@@ -158,6 +160,16 @@ Use distinct endpoints and keep them out of the adjustment set. A latent endpoin
 If no directed path leads from treatment to outcome, the graph implies zero total effect. The `NoCausalPath`
 advisory leaves adjustment checks available.
 
+`HasCausalPath` answers that one question from the arrows alone. Three others have their own answers.
+
+- **Are both endpoints observed?** `IsSupported` tells you. A latent treatment can still have a causal path to the outcome.
+- **Is there a valid adjustment set?** `HasAdjustmentSet()` tells you. In `tutoring -> passed` with a latent common cause,
+  the causal path exists and no adjustment set does. Neither property says whether another rule identifies the effect.
+- **Can the two variables be associated?** `TryFindOpenTrail` and `IsDSeparated` tell you, for the variables you condition
+  on. A causal path follows every arrow forward, and conditioning does not change whether it exists. An open trail can
+  follow arrows in either direction. In `tutoring <- prior -> passed`, there is an open trail and no causal path. In
+  `tutoring -> practice -> passed`, conditioning on practice leaves the causal path and no open trail.
+
 ### Test for a formula
 
 `Variables` can be empty for three reasons. The empty set passed, it was rejected, or there was no set to check. Only the
@@ -188,6 +200,9 @@ match optimal.Formula with
     printfn "%O" optimal.Report
 | formula -> printfn "%s" (formula.Variables |> Seq.map _.Id |> String.concat ", ") // prior
 ```
+
+To compare two treatment levels with this set, [bind a regression to the formula][bind]. That needs
+`Axiotypic.Causal.Modeling`.
 
 ### Cancel a search
 
@@ -381,6 +396,10 @@ flowchart LR
 
 - **A report** starts with `Passed` or `Failed`. Each failure is then a warning, and each advisory is a note, with its
   code, variables and path. A question alone passes if both endpoints are observed, even if no adjustment set exists.
+- **A long path shows both ends.** By default, a path of more than 20 variables gives a count in place of the middle. Set
+  `MaxRows` in the options to change the limit, or to null to show every path in full. With a limit of 4, a path can read
+  `t -> m1 -> (5 more variables not shown) -> m7 -> y`. The arrows beside the count are those of the path. The `Path` and
+  `Arrows` of a diagnostic are always complete.
 - **An ID shows as text.** It cannot add markup, and a control character shows as an escape such as `\u001B`. In the
   source of a diagram, most characters other than ASCII letters and digits are numbers, such as `#233;` for é.
 - **A large graph** is a list in Markdown too, because Mermaid refuses it. The limits are 500 arrows and 50,000
@@ -475,6 +494,43 @@ arrows and cycles. `Line` and `Column` start at one. Columns count UTF-16 code u
 code units, 10,000 variables, 100,000 arrows after expansion and 64 nested groups. If expanding groups takes the output
 over the text limit, both writers throw `InvalidOperationException`.
 
+### Check text as someone types it
+
+`Dagitty.Parse` does the same as `Dagitty.Read`. An editor often holds text that is not yet valid. There, use one of
+these methods, which return false instead of throwing:
+
+- `TryParse` gives the document if the text is valid.
+- `TryParseWithFault` also gives the `Line`, `Column` and `Reason` of the fault that stopped the reader.
+
+Both accept the same text as `Read`. They return false for null, and the fault is then at line 1, column 1. `Parse` and
+`Read` throw `ArgumentNullException` for null.
+
+In C#, the compiler knows that `document` is not null after true and that `fault` is not null after false:
+
+```csharp
+using Axiotypic.Causal;
+
+if (Dagitty.TryParseWithFault("dag { X <-> Y }", out var document, out var fault))
+{
+    Console.WriteLine($"The graph has {document.Graph.Variables.Count} variables.");
+}
+else
+{
+    Console.WriteLine($"{fault.Line}:{fault.Column} {fault.Reason}");
+}
+```
+
+This writes `1:9 Only directed arrows are supported.` In F#, leave out the `out` arguments and match the result:
+
+```fsharp
+open Axiotypic.Causal
+
+match Dagitty.TryParseWithFault "dag { X <-> Y }" with
+| true, NonNull document, _ -> printfn "The graph has %d variables." document.Graph.Variables.Count
+| _, _, NonNull fault -> printfn "%d:%d %s" fault.Line fault.Column fault.Reason
+| _ -> ()
+```
+
 ## Build and edit
 
 A variable belongs to its declaration. Keep the returned handle for queries. IDs compare ordinally, so `A` and `a` can
@@ -530,9 +586,12 @@ The first lookup indexes every variable, and later ones take constant time on av
 ## Inspect the graph
 
 - `Variables` keeps declaration order. `TopologicalOrder` puts parents before children. Both include isolated variables.
+- `Arrows` lists each arrow once, in declaration order. [List the arrows](#list-the-arrows) shows how to read it.
 - `Parents` and `Children` give direct neighbors. `Ancestors`, `Descendants` and `CanReach` follow one or more arrows.
 - `IsDSeparated` requires distinct endpoints outside the conditioning set. Its queue visits each variable at most once
   per arrival direction. The search takes linear time and space in the size of the graph and conditioning set.
+- `TryFindOpenTrail` returns true and one open trail if there is one. `IsDSeparated` with the same arguments returns the
+  opposite. Without a conditioning set, `IsDSeparated(first, second)` conditions on nothing.
 - `SimplePaths(first, second, limit)` follows arrows in either direction and includes blocked paths. Each path visits
   a variable at most once. Finding the first path or ruling it out takes linear time in the size of the graph.
 
@@ -546,7 +605,74 @@ To benchmark separation on chains of 10, 100 and 1,000 variables, run this comma
 dotnet run --project causal/benchmarks/Axiotypic.Causal.Benchmarks -c Release -- --filter '*Separation*'
 ```
 
+### List the arrows
+
+Each `DagArrow` has the handles `From` and `To`. The `Arrows` of a diagnostic have the same type.
+
+```csharp
+foreach (var (from, to) in graph.Arrows)
+{
+    Console.WriteLine($"{from.Id} causes {to.Id}");
+}
+```
+
+F# does not use `Deconstruct` in a pattern, so read the properties.
+
+```fsharp
+for arrow in graph.Arrows do
+    printfn "%s causes %s" arrow.From.Id arrow.To.Id
+```
+
+- **The order can differ from the text.** Printing a graph groups its arrows by cause. `Arrows` keeps the order in which
+  the builder or the DAGitty reader declared them.
+- **Two arrows are equal** if they join the same handles in the same direction. To ask whether a graph has an arrow, use
+  `graph.Children(from).Contains(to)`.
+- **A diagnostic keeps its path and arrows after you first read them.** You can then read them again, or by index in a
+  loop, without more allocation. The lists are read-only, and threads can share them. Each arrow is an object, so if you
+  read the arrows of many long paths, drop the report when you have finished with it.
+- **`ToString()`** returns text such as `interest (latent) -> reply`, with an escape for each control character in an ID.
+
+### Stop a long path search
+
+The number of simple paths can grow exponentially, and a search can work for a long time between two of them. Pass a
+`CancellationToken` to stop it while it works.
+
+```csharp
+using var source = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+List<IReadOnlyList<DagVariable>> paths = [];
+try
+{
+    foreach (var path in dag.SimplePaths(invitation, interest, limit: 1_000, source.Token))
+    {
+        paths.Add(path);
+    }
+}
+catch (OperationCanceledException)
+{
+    Console.WriteLine($"Stopped after {paths.Count} paths.");
+}
+```
+
+```fsharp
+open System
+open System.Threading
+
+let source = new CancellationTokenSource(TimeSpan.FromSeconds 1.)
+let paths = ResizeArray()
+
+try
+    for path in dag.SimplePaths(invitation, interest, limit = 1_000, cancellationToken = source.Token) do
+        paths.Add path
+with :? OperationCanceledException ->
+    printfn "Stopped after %d paths." paths.Count
+```
+
+The call checks its other arguments at once. The token takes effect when you enumerate. Each request for a path checks it
+first, even if the limit is zero or already reached, and the search checks it at every step. The exception carries your
+token. Paths that you already have stay valid.
+
 [adjustment]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/causal-modeling.md#paths-and-adjustment
+[bind]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Modeling/README.md#use-a-checked-adjustment-set
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [content]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md
 [front-door]: https://doi.org/10.1609/aaai.v38i18.30043

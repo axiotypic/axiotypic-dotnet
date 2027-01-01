@@ -14,7 +14,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 // Draws a Plot figure as SVG through the public PictureSink, compares the bytes with SvgWriter, measures a replay and shows
-// what the names in two layouts of changed data can match. Run it from the root:
+// what the names and item numbers in two layouts of changed data can match. Run it from the root:
 // dotnet run --file docs/drawing-reader/Prototype.cs -c Release --
 // To keep the SVG, pass the path of a new file after --.
 using System.Diagnostics;
@@ -46,11 +46,11 @@ foreach (var count in new[] { 1_000, 100_000 })
 // The first region drops to zero, so its bar has no shape and each later bar moves up one place in the path.
 var before = PartSink.Read(picture);
 Console.WriteLine();
-Console.WriteLine($"Shapes in each of the {before.Count} parts, before and after the data change");
+Console.WriteLine($"The {before.Count} parts, before and after the data change");
 var after = PartSink.Read(Sales([0, 5, 2, 4], [1, 4, 6, 3]).Layout().Picture);
-foreach (var (name, shapes) in before)
+foreach (var (name, part) in before)
 {
-    Console.WriteLine($"  {name}: {shapes} then {(after.TryGetValue(name, out var next) ? next : "none")}");
+    Console.WriteLine($"  {name}: {Describe(part)}, then {Describe(after[name])}");
 }
 
 return isSame ? 0 : 1;
@@ -61,6 +61,9 @@ byte[] Bytes(Action<Picture, Stream, SvgOptions> write)
     write(picture, stream, options);
     return stream.ToArray();
 }
+
+static string Describe((int Shapes, SortedSet<int> Items) part) =>
+    part.Items.Count == 0 ? $"{part.Shapes} shapes" : $"{part.Shapes} shapes of items {string.Join(' ', part.Items)}";
 
 static Figure Sales(double[] first, double[] second)
 {
