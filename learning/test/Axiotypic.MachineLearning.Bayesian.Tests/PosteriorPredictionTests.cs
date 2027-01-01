@@ -115,6 +115,8 @@ public sealed class PosteriorPredictionTests
         var successes = PosteriorShap.ExactFromCoefficients(spec, Coefficients(), Rows(0), Rows(2, 2),
             PredictionScale.ExpectedSuccesses, trials: [0, 17], cancellationToken: Token);
         Assert.Equal(0, successes.SummarizeContribution(0, 0).ProbabilityPositive);
+        Assert.Contains("The base value varies between queries.", successes.ToString(), StringComparison.Ordinal);
+        Assert.Contains("The posterior mean of the base value is", probability.ToString(), StringComparison.Ordinal);
         Assert.Equal(1 / (1 + Math.Exp(-2)), probability.Predictions[0, 0, 1], 1e-14);
         for (var d = 0; d < 2; d++)
         {

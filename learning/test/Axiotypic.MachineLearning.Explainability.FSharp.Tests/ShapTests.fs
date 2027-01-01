@@ -174,3 +174,15 @@ let LoopsOverPredictShuffleAColumnAndMoveAnInput () =
         model.Predict(Tensor.Create([| value; 1.; value; 7.; value; 1.; value; 7. |], ReadOnlySpan [| 4n; 2n |]))
 
     Assert.All(Array.zip (predictAt 8.) (predictAt 12.), (fun (low, high) -> Assert.Equal(5.6, high - low, 1e-12)))
+
+[<Fact>]
+let OppositeContributionsOfTwoHaveAMeanMagnitudeOfTwo () =
+    let x = Tensor.Create([| 0.; 4. |], ReadOnlySpan [| 2n; 1n |])
+    let model = Regressors.OrdinaryLeastSquares().Fit(x, [| 0.; 4. |])
+    let result = Shap.Linear(model, x, x)
+    Assert.Equal(-2., result.GetValues(0)[0], 1e-12)
+    Assert.Equal(2., result.GetValues(1)[0], 1e-12)
+    Assert.Equal(2., result.GetMeanAbsoluteContribution 0, 1e-12)
+    let outside () = result.GetMeanAbsoluteContribution 1 |> ignore
+    Assert.Throws<ArgumentOutOfRangeException>("input", outside) |> ignore
+    Assert.Contains("on the Prediction scale for 2 query rows", result.ToString(), StringComparison.Ordinal)

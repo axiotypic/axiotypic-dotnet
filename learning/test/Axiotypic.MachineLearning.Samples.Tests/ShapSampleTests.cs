@@ -51,6 +51,8 @@ public sealed class ShapSampleTests
         var group = Check(rows[6], "group", 4.12664, 65, 80);
         Assert.Contains("Mean absolute SHAP across queries", rows);
         Assert.Contains("Exact SHAP on the Probability scale for 1 query row and 9 reference rows.", rows);
+        var mean = Assert.Single(rows, row => row.StartsWith("The posterior mean of the base value is ", StringComparison.Ordinal));
+        Assert.Equal(baseline, 100 * double.Parse(mean.Split(' ')[^1].TrimEnd('.'), CultureInfo.InvariantCulture), 0.0051); // Two decimals.
         Assert.Contains("The mean and central 95% credible interval use the posterior weights of the draws.", rows);
         Assert.Equal(prediction, baseline + age + group, 0.02001); // Four rounded values.
 
