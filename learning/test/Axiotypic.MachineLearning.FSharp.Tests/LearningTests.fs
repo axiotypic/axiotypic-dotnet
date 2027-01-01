@@ -12,6 +12,7 @@ open Axiotypic.Statistics.GaussianProcesses
 open Axiotypic.Numerics.LinearAlgebra
 open Axiotypic.Numerics.Optimization
 open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Numerics.Serialization
 open Xunit
 
 let private column (data: double[]) = Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
@@ -532,6 +533,29 @@ let ``a standardized constant feature contributes no signal to a linear GP`` () 
     Assert.Equal(0., fitted.Predict(query)[0])
     Assert.Equal(0., fitted.Model.PredictLatent(transformed).Variance[0])
     Assert.Equal(1., fitted.Model.PredictObservations(transformed).Variance[0])
+
+// The inferred type is generic, so one function serves every dense regression pipeline.
+let private describe (pipeline: FittedPipeline<_>) =
+    match pipeline.TryGetSavedTrainingData() with
+    | true, SavedTrainingData.None -> "no training rows"
+    | true, kept -> $"training data: {kept}"
+    | false, _ -> "no saved form"
+
+[<Fact>]
+let ``a pipeline says what its file would keep, or that it has no saved form`` () =
+    let x = column [| -1.; 0.; 1. |]
+    let y = [| 1.; 4.; 4. |]
+    let start = Pipeline.Start(Transforms.Standardize())
+    let gp = GaussianProcessRegressors.Exact(Kernels.Linear(1.), noiseVariance = 1.)
+    Assert.Equal("no saved form", describe (start.Then(gp).Fit(x, y)))
+    Assert.Equal("no training rows", describe (start.Then(Regressors.OrdinaryLeastSquares()).Fit(x, y)))
+    Assert.Equal("training data: Derived", describe (plan.Fit(x, y)))
+
+[<Fact>]
+let ``a text pipeline says what its file would keep`` () =
+    let plan = TextPipeline.Start(Transforms.CountWords()).Then(Regressors.SparseRidge 1.)
+    let fitted = plan.Fit([ "red"; "blue" ], ReadOnlySpan [| 1.; 2. |])
+    Assert.Equal((true, SavedTrainingData.None), fitted.TryGetSavedTrainingData())
 
 [<Fact>]
 let ``ridge and a linear GP use the same center between adjacent inputs`` () =

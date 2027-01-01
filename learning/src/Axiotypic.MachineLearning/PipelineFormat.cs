@@ -27,12 +27,26 @@ internal static class PipelineFormat
     private static readonly SavedFormat s_format = new("axiotypic.pipeline", 2,
         SavedElementType.Float64, SavedElementType.Int64, SavedElementType.Int32, SavedElementType.UInt8);
 
-    public static SavedTrainingData TrainingDataOf(IRegressionModel model) => model switch
+    public static SavedTrainingData TrainingDataOf(IRegressionModel model) => TryGetTrainingData(model, out var value)
+        ? value
+        : throw NoSavedForm(model);
+
+    /// <summary>Gets what a file keeps from the training rows, or returns false if the model has no saved form.</summary>
+    public static bool TryGetTrainingData(IRegressionModel model, out SavedTrainingData value)
     {
-        RidgeRegressionModel { Coefficients: not null } => SavedTrainingData.Derived,
-        RidgeRegressionModel or OrdinaryLeastSquaresRegressionModel or MeanRegressionModel => SavedTrainingData.None,
-        _ => throw SavedFileError.Save(SavedFileError.UnknownStep, $"The model '{model.GetType().Name}' has no saved form."),
-    };
+        SavedTrainingData? found = model switch
+        {
+            RidgeRegressionModel { Coefficients: not null } => SavedTrainingData.Derived,
+            RidgeRegressionModel or OrdinaryLeastSquaresRegressionModel or MeanRegressionModel => SavedTrainingData.None,
+            _ => null,
+        };
+        value = found.GetValueOrDefault();
+        return found.HasValue;
+    }
+
+    /// <summary>Gets the error for a final model that no format with steps can hold.</summary>
+    public static NotSupportedException NoSavedForm(object model) =>
+        SavedFileError.Save(SavedFileError.UnknownStep, $"The model '{model.GetType().Name}' has no saved form.");
 
     public static void Save(Stream destination, FittedStandardizer standardizer, IRegressionModel model,
         SavedFileLimits limits)
