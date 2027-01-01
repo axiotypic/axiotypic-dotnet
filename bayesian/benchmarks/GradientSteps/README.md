@@ -113,10 +113,11 @@ code for that check.
 With D, another 2,000 random models gave the same bits of the density. Each position was accepted or refused as before.
 D has these effects:
 
-- **Rounding.** A derivative that nearly cancels can come out with other last digits than before. Two derivatives in the
-  2,000 models differed by more than 10⁻¹². We compared both with a reference of 110 digits. The errors were 1.2 × 10⁻¹²
-  and 8.4 × 10⁻¹² before, and 4.4 × 10⁻¹³ and 4.0 × 10⁻¹² after. Sums of fewer than 16 rows keep the order of the rows,
-  so nothing changes there.
+- **Rounding.** A derivative that nearly cancels can come out with other last digits than before. Of the 17 million
+  derivatives in the 2,000 models, 280 differed by more than 10⁻¹². Each of them was less than 0.5% of the largest
+  derivative in its model. We compared them with values from arithmetic with 60 or more digits. Now 254 are closer to
+  these than before, and 26 are further away. Sums of fewer than 16 rows keep the order of the rows, so nothing changes
+  there.
 - **Overflow.** The model refuses a position if a sum overflows on the way, and that depends on the order. So D also adds
   up the magnitudes. If they leave room for an overflow, the sum runs in the order of the rows, as it did before.
 
