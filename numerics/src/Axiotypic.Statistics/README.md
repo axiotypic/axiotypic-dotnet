@@ -2907,6 +2907,8 @@ shared one rate. It adds up the differences with
   of people does not help if few of them had one.
 - **NaN.** The result is NaN if there are no events, or if a group has nobody left at the first one. Leave such a group
   out. It is also NaN if everyone still at risk has the first event at once.
+- **Missing groups.** A group that is null, NA or NaN throws `NumericsArgumentException`, so leave such people out. They
+  are not a group of their own.
 
 ## Tests of an even spread
 

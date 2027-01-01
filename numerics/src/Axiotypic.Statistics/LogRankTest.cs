@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics;
@@ -53,15 +54,18 @@ public static class LogRankTest
     /// For each person in the same order, whether the event happened at that time. False means that they were last seen
     /// without one.
     /// </param>
-    /// <param name="groups">For each person in the same order, the group. Equal values mean the same group.</param>
+    /// <param name="groups">
+    /// For each person in the same order, the group. Equal values mean the same group. Null, NA and NaN mean that the group
+    /// is missing. Leave such people out.
+    /// </param>
     /// <returns>
     /// The statistic, its degrees of freedom and the p-value. The statistic and the p-value are NaN if there are no events,
     /// if a group has nobody left at the first event, or if everyone still at risk has the first event at the same time.
     /// </returns>
     /// <exception cref="EmptySequenceException">There are no people.</exception>
     /// <exception cref="NumericsArgumentException">
-    /// The lengths differ, a time is negative, missing or infinite, a group is null, or there are fewer than 2 or more than
-    /// 1,025 groups.
+    /// The lengths differ, a time is negative, missing or infinite, a group is missing, or there are fewer than 2 or more
+    /// than 1,025 groups.
     /// </exception>
     /// <example>
     /// <code>
@@ -157,13 +161,13 @@ public static class LogRankTest
             throw new NumericsArgumentException("Give the group of each person.", nameof(groups));
         }
 
-        var numbers = new Dictionary<TGroup, int>();
+        var numbers = new Dictionary<TGroup, int>(SeededEqualityComparer<TGroup>.Instance);
         var sizes = new List<int>();
         for (var i = 0; i < groups.Length; i++)
         {
-            if (groups[i] is null)
+            if (CategorySet.IsMissing(groups[i]))
             {
-                throw new NumericsArgumentException($"The group at position {i} is null.", nameof(groups));
+                throw new NumericsArgumentException($"The group at position {i} is missing.", nameof(groups));
             }
 
             ref var number = ref CollectionsMarshal.GetValueRefOrAddDefault(numbers, groups[i], out var exists);

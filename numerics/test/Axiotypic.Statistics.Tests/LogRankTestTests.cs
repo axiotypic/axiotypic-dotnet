@@ -140,6 +140,23 @@ public sealed class LogRankTestTests
     }
 
     [Fact]
+    public void AMissingGroupIsRefusedByPositionAndIsNotAGroupOfItsOwn()
+    {
+        Check([1.0, 2.0, double.NaN, 1.0]);
+        Check<NaInt<int>>([1, 2, NaInt<int>.Na, 1]);
+        Check(["a", "b", null!, "a"]);
+
+        static void Check<TGroup>(TGroup[] groups)
+            where TGroup : notnull
+        {
+            var error = Assert.Throws<NumericsArgumentException>(
+                () => LogRankTest.IndependentSamples<int, TGroup>([1, 2, 3, 4], [true, true, true, true], groups));
+            Assert.Equal("groups", error.ParamName);
+            Assert.Contains("position 2", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void ArgumentsThatDoNotFitAreRefused()
     {
         Assert.Throws<EmptySequenceException>(() => LogRankTest.IndependentSamples<int, int>([], [], []));
