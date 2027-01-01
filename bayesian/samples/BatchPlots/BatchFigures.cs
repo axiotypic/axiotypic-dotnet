@@ -71,7 +71,7 @@ internal static class BatchFigures
                 model.IdentifyObservations(target);
                 var options = new NutsOptions(seed) { Chains = 4, Warmup = 500, Draws = 2000, TargetAcceptance = 0.8 };
                 var fit = model.Sample(options, cancellationToken: token);
-                if (!fit.CheckSampling().Passed)
+                if (!fit.CheckSampling(null, token).Passed)
                 {
                     throw new InvalidOperationException("Check sampling before comparing the models.");
                 }

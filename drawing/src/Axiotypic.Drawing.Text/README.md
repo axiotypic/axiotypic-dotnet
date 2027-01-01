@@ -62,7 +62,7 @@ var title = new PictureBuilder(new SizeD(0, 0));
 title.DrawText(name, new PointD(0, 0), Colors.Black);
 
 var chart = new PictureBuilder(new SizeD(300, 220));
-chart.DrawPicture(title.Build(), Affine2D.RotationDegrees(-90).Then(Affine2D.Translation(30, 200)));
+chart.DrawPicture(title.Build(), Affine2D.CreateRotationDegrees(-90).Then(Affine2D.CreateTranslation(30, 200)));
 
 using var chartFile = File.Create("chart.svg");
 SvgWriter.Write(chart.Build(), chartFile);
@@ -73,7 +73,7 @@ let title = PictureBuilder(SizeD(0., 0.))
 title.DrawText(name, PointD(0., 0.), Colors.Black)
 
 let chart = PictureBuilder(SizeD(300., 220.))
-chart.DrawPicture(title.Build(), Affine2D.RotationDegrees(-90.).Then(Affine2D.Translation(30., 200.)))
+chart.DrawPicture(title.Build(), Affine2D.CreateRotationDegrees(-90.).Then(Affine2D.CreateTranslation(30., 200.)))
 
 let saveChart () =
     use file = System.IO.File.Create "chart.svg"

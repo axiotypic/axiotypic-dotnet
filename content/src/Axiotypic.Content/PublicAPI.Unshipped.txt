@@ -9,6 +9,7 @@ Axiotypic.Content.ContentReport
 Axiotypic.Content.ContentReport.AddSection(Axiotypic.Content.RichText! heading) -> Axiotypic.Content.ContentWriter!
 Axiotypic.Content.ContentReport.ContentReport(Axiotypic.Content.RichText! title, Axiotypic.Content.ContentWriter! live) -> void
 Axiotypic.Content.ContentReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Content.ContentWriter.EndParagraph() -> void
 Axiotypic.Content.ContentWriter.Write(char character) -> void
 Axiotypic.Content.ContentWriter.Write(char[]? text) -> void
 Axiotypic.Content.ContentWriter.Write(System.ReadOnlySpan<char> text) -> void

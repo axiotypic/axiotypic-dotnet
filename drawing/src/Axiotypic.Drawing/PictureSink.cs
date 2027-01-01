@@ -114,7 +114,7 @@ public abstract class PictureSink
     /// <returns>Whether to replay the outlines now, as for <see cref="BeginPicture(Picture, Affine2D, RectD?)"/>.</returns>
     public virtual bool BeginText(string text, Picture outlines, PointD baseline)
     {
-        return BeginPicture(outlines, Affine2D.Translation(baseline.X, baseline.Y), null);
+        return BeginPicture(outlines, Affine2D.CreateTranslation(baseline.X, baseline.Y), null);
     }
 
     /// <summary>Ends the text that began last. By default, this calls <see cref="EndPicture"/>.</summary>

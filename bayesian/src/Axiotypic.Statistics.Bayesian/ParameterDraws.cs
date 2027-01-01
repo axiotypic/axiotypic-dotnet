@@ -72,7 +72,26 @@ public closed partial class ParameterDraws : DrawSet
     /// <see cref="Posterior.Keep"/> drops a parameter. Without the draws of every parameter, the rank diagnostics are
     /// incomplete, and the check cannot pass.
     /// </remarks>
-    public SamplingCheck CheckSampling(SamplingCheckOptions? options = null) => new(this, options ?? new SamplingCheckOptions());
+#pragma warning disable RS0027 // Requiring both arguments on the token overload preserves existing calls.
+    public SamplingCheck CheckSampling(SamplingCheckOptions? options = null) => CheckSampling(options, CancellationToken.None);
+#pragma warning restore RS0027
+
+    /// <summary>Checks retained transitions and the rank diagnostics of every quantity, and can stop early.</summary>
+    /// <param name="options">The limits, or null for the default limits.</param>
+    /// <param name="cancellationToken">Stops the check before the next chain, quantity or step of the ranking.</param>
+    /// <returns>The same findings as <see cref="CheckSampling(SamplingCheckOptions?)"/>, whose remarks apply here too.</returns>
+    /// <remarks>
+    /// The check runs on the calling thread. It reads the token before any work, before it copies the draws of each
+    /// quantity, between the steps of the ranking and before it returns. A step that has started, such as the copy or the
+    /// sort of one quantity, finishes first. A canceled check returns no findings and leaves the draws as they were, so you
+    /// can check them again.
+    /// </remarks>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    public SamplingCheck CheckSampling(SamplingCheckOptions? options, CancellationToken cancellationToken) =>
+        CheckSamplingCore(options, new SummaryCancellation(cancellationToken));
+
+    internal SamplingCheck CheckSamplingCore(SamplingCheckOptions? options, SummaryCancellation cancellation) =>
+        new(this, options ?? new SamplingCheckOptions(), cancellation: cancellation);
 
     /// <summary>Pairs one scalar quantity with its retained transitions and checks sampling with the given or default limits.</summary>
     /// <remarks>

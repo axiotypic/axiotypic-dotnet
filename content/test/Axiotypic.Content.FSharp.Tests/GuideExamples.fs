@@ -156,6 +156,20 @@ let showAReport (Console: GuideConsole) =
 
         HtmlContentWriter.Save("report.html", HtmlPage "Dose study", (fun page -> page.Write report))
 
+let showAParagraph () =
+    do
+        use output = new StreamWriter("progress.md")
+        use page = new MarkdownContentWriter(output)
+
+        page.WriteLine "The data has 3 rows."
+        page.Write "The fit starts now."
+        page.EndParagraph()
+        output.Flush()
+
+        // The fit runs here, and a reader of the file can already see the first paragraph.
+
+        page.Write "The fit is complete."
+
 let saveReport (report: ContentReport) =
     let images =
         MarkdownContentWriter.SaveWithImages(
@@ -250,6 +264,46 @@ let combineAFormatterAndACulture (Console: GuideConsole) =
         use page = new ConsoleContentWriter(Console.Out, german)
         page.WriteLineFormat $"Without a format: {1234.5} and {Double.NaN}."
         page.WriteLineFormat $"With a format: {1234.5:N2} and {Double.NaN:N2}."
+
+type PValues(culture: CultureInfo) =
+    interface IFormatProvider with
+        member this.GetFormat formatType =
+            if formatType = typeof<ICustomFormatter> then box this else culture.GetFormat formatType
+
+    interface ICustomFormatter with
+        member _.Format(format, arg, _) =
+            match format, arg with
+            | "p", (:? float as p) -> if p < 0.001 then "< 0.001" else p.ToString("F3", culture)
+            | _ -> Unchecked.defaultof<string>
+
+let addAFormat (Console: GuideConsole) =
+    do
+        let options = ContentOptions(FormatProvider = PValues CultureInfo.InvariantCulture)
+        use page = new ConsoleContentWriter(Console.Out, options)
+        page.WriteLineFormat $"Dose: p {0.00002:p}. Age: p {0.0421:p}. Mean: {24.8167:F1}."
+
+let display (result: obj) = HtmlContentWriter.Render(result, ContentOptions(MaxRows = 2))
+
+let describeAgain (Console: GuideConsole) =
+    let german = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE", MaxRows = 2)
+    let american = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "en-US")
+    let content = german.GetContent trial
+
+    do
+        use page = new TextContentWriter(Console.Out, american)
+        page.WriteLine "From the content:"
+        page.Write content
+        page.WriteLine "From the data frame:"
+        page.Write trial
+
+let keepStyles (Console: GuideConsole) =
+    do
+        use page = new MarkdownContentWriter(Console.Out)
+        let all = RichText.Strong "all"
+        let protocol = RichText.Link("the protocol", Uri "https://example.org/protocol")
+        let advice = page.Options.Format $"Read {all} of {protocol}."
+        page.WriteLine advice
+        page.WriteLine(advice.ToString())
 
 let writeMarkup (Console: GuideConsole) =
     let name = "Smith & Sons"

@@ -12,9 +12,10 @@ namespace Axiotypic.MachineLearning.Explainability.Plot;
 /// <param name="End">The running total after including every member of this step.</param>
 /// <param name="Members">Individual contributions in display order, including those combined by a step limit.</param>
 /// <remarks>
-/// On the probability scale, a start of 40 and a change of -5 mean a fall from 40% to 35%, a difference
-/// of five percentage points. A combined step can hide offsetting changes. For example, members
-/// with values +5 and −5 give a zero change and no bar, but both remain in <c>Members</c>.
+/// Every number uses the scale of the explanation. On the probability scale, a start of 0.40 and a
+/// change of −0.05 mean a fall from 40% to 35%, a difference of five percentage points. A combined
+/// step can hide offsetting changes. For example, members with values +0.05 and −0.05 give a
+/// zero change and no bar, but both remain in <c>Members</c>.
 /// The chart adds each member to the running total before rounding the labels. Adding the displayed
 /// changes by hand can give a slightly different answer.
 /// </remarks>

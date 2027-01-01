@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
 using Axiotypic.Content;
 using Axiotypic.Numerics;
 
@@ -42,7 +41,7 @@ public union FitResult<TFit>(TFit, MissingData, RankDeficient, Separated, NotCon
     {
         ArgumentNullException.ThrowIfNull(options);
         return Value is TFit fit ? options.GetContent(fit)
-            : RichContent.Create(new CalloutBlock(CalloutKind.Warning, Explain(options.FormatProvider, forMessage: false)!));
+            : RichContent.Create(new CalloutBlock(CalloutKind.Warning, Explain(options, forMessage: false)!));
     }
 
     /// <summary>Writes the fit or warning in the invariant culture. If a caller's value cannot be printed, says so.</summary>
@@ -72,12 +71,12 @@ public union FitResult<TFit>(TFit, MissingData, RankDeficient, Separated, NotCon
     public static bool operator !=(FitResult<TFit> left, FitResult<TFit> right) => !left.Equals(right);
 
     /// <summary>Gets why there is no fit, or null if there is one.</summary>
-    internal string? FailureReason => Explain(CultureInfo.InvariantCulture, forMessage: true);
+    internal string? FailureReason => Explain(ContentOptions.Default, forMessage: true)?.ToString();
 
-    private string? Explain(IFormatProvider provider, bool forMessage) => Value switch
+    private RichText? Explain(ContentOptions options, bool forMessage) => Value switch
     {
         TFit => null,
-        MissingData missing => string.Create(provider,
+        MissingData missing => options.Text(
             $"The model was not fitted. Missing input values: {missing.Observations.Count}."),
         RankDeficient { AliasedColumn: { } column } => $"The model was not fitted. Apart from rounding, the column " +
             $"'{(forMessage ? MessageText.Describe(column.DisplayName) : column.DisplayName)}' is zero, constant or a combination of the columns before it. " +
@@ -86,9 +85,9 @@ public union FitResult<TFit>(TFit, MissingData, RankDeficient, Separated, NotCon
             "the first value from each. Beside a start time, use a duration instead of an end time.",
         RankDeficient => "The model was not fitted. The columns are linearly dependent, or too close to it for the solver, " +
             "or there are more columns than rows.",
-        Separated separated => string.Create(provider,
+        Separated separated => options.Text(
             $"The model was not fitted. The likelihood has no finite maximum. Iterations: {separated.Iterations}."),
-        NotConverged stopped => string.Create(provider,
+        NotConverged stopped => options.Text(
             $"The model was not fitted. The solver did not converge. Iterations: {stopped.Iterations}."),
         _ => "The result is empty.",
     };

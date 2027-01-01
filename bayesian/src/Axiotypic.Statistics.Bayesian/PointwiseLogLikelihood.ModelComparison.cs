@@ -97,7 +97,7 @@ public sealed partial class PointwiseLogLikelihood
     // Relative efficiency is that of the likelihood, before sorting the column.
     private double RelativeEfficiency(double[] likelihood)
     {
-        var ess = ChainDiagnostics.EffectiveSampleSize(
+        var ess = ChainDiagnostics.MeanEffectiveSampleSize(
             new ReadOnlyTensorSpan<double>(likelihood, [Source.Chains, Source.Draws]));
         return double.IsFinite(ess) && ess > 0 ? ess / likelihood.Length : 1;
     }

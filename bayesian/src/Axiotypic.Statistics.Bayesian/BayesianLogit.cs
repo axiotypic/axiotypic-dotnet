@@ -148,7 +148,7 @@ public static class BayesianLogit
     /// <list type="bullet">
     /// <item>It is <see cref="MethodStatus.Blocked"/> if the check blocked the method. The sampler never starts.</item>
     /// <item>It is <see cref="MethodStatus.Failed"/> if the sampler gives no draws, or draws that are too large to use.</item>
-    /// <item>It is <see cref="MethodStatus.Canceled"/> if the caller stops the sampler. No draws are kept.</item>
+    /// <item>It is <see cref="MethodStatus.Canceled"/> if the caller stops the sampler, its check or the scoring. No draws are kept.</item>
     /// </list>
     /// <para>
     /// It is <see cref="MethodStatus.Succeeded"/> even if the draws do not pass their check. Read
@@ -162,7 +162,7 @@ public static class BayesianLogit
     /// <param name="bound">The study.</param>
     /// <param name="methodId">The name of the method in the plan.</param>
     /// <param name="maxDegreeOfParallelism">The most workers to use, or -1 to let the scheduler decide. It does not change the draws.</param>
-    /// <param name="cancellationToken">Stops the sampler.</param>
+    /// <param name="cancellationToken">Stops the sampler, the check of its draws or the scoring.</param>
     /// <exception cref="ArgumentException">The plan has no such method, or the method is of another kind.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The number of workers is neither -1 nor positive.</exception>
     /// <exception cref="NotSupportedException">The method has a version or settings that this library does not know, or it is not
@@ -208,7 +208,7 @@ public static class BayesianLogit
     /// <param name="methodId">The name of the method in the plan.</param>
     /// <param name="sampling">The sampling record of the original run, from <see cref="BayesianLogitResult.Sampling"/>.</param>
     /// <param name="maxDegreeOfParallelism">The most workers to use, or -1 to let the scheduler decide. It does not change the draws.</param>
-    /// <param name="cancellationToken">Stops the sampler.</param>
+    /// <param name="cancellationToken">Stops the sampler, the check of its draws or the scoring.</param>
     /// <exception cref="ArgumentException">The study is not bound as a replay of the original record, for example because that record
     /// has another grid or replicates another study. Or the plan has no such method, or the method is of another kind.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The number of workers is neither -1 nor positive.</exception>
@@ -329,7 +329,7 @@ public static class BayesianLogit
         SamplingCheckOptions limits, double level, HeldOutUnit? heldOut, SamplingRecord sampling, CompiledModel model, Posterior posterior,
         CancellationToken cancellationToken)
     {
-        var check = posterior.CheckSampling(limits);
+        var check = posterior.CheckSampling(limits, cancellationToken);
         var details = Identify(sampling)
             .With(SamplingStatus, check.Passed ? Passed : "failed")
             .With("divergences", posterior.Divergences)

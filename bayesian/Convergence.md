@@ -71,6 +71,28 @@ names the parameter, so `Passed` is false. `Findings` still has the problems of 
 holds for draws that you save after `Keep` and load again. You can drop a `Deterministic` output, because the parameters
 determine it.
 
+## Cancel a check
+
+A check copies, sorts and ranks the draws of every quantity, so it can take a while on a fit with many of them. To stop
+it early, pass a `CancellationToken` after the limits. Use `null` for the default limits. The call still runs on the
+calling thread.
+
+```csharp
+var usual = posterior.CheckSampling(null, token);
+var strict = posterior.CheckSampling(options: new SamplingCheckOptions(maxRHat: 1.005), cancellationToken: token);
+```
+
+```fsharp
+let usual = posterior.CheckSampling(null, token)
+let strict = posterior.CheckSampling(options = SamplingCheckOptions(maxRHat = 1.005), cancellationToken = token)
+```
+
+The call reads the token before any work, before it reads the transitions of each chain, before it copies the draws of
+each quantity, between the steps of the ranking and before it returns. A step that has started finishes first. The copy
+of one quantity is one step, and so is its sort. If the call sees the request, it throws `OperationCanceledException`
+with your token. You get no partial findings, and you can check the same fit again. Without a request, the findings are
+the same as those of a call without a token.
+
 ## Explore with one chain
 
 With one chain, R-hat compares the two halves of that chain. This can show drift, but not whether a chain from another
@@ -317,18 +339,18 @@ calculation.
 ## Inspect one quantity
 
 ```csharp
-var values = new double[posterior.Chains * posterior.Draws];
+var values = new double[posterior.TotalDraws];
 var chains = new System.Numerics.Tensors.TensorSpan<double>(
-    values, [posterior.Chains, posterior.Draws]);
+    values, [posterior.Chains, posterior.DrawsPerChain]);
 coefficients.CopyDrawsTo(1, chains);
 var (rHat, ess) = ChainDiagnostics.Evaluate(chains);
 var (rankRHat, bulkEss, tailEss) = ChainDiagnostics.EvaluateRanks(chains);
 ```
 
 [ChainDiagnostics][chain-diagnostics] takes one scalar quantity across chains. A single chain's `[draw, element]`
-view has a different meaning. The methods accept strided `[chain, draw]` views. `SplitRHat` and `EffectiveSampleSize`
-also accept equal-length arrays. Unweighted summaries use sample standard deviation, linearly interpolated equal-tailed
-bounds (90% by default) and Monte Carlo standard error of the mean.
+view has a different meaning. The methods accept strided `[chain, draw]` views. `ClassicSplitRHat` and
+`MeanEffectiveSampleSize` also accept equal-length arrays. Unweighted summaries use sample standard deviation,
+linearly interpolated equal-tailed bounds (90% by default) and Monte Carlo standard error of the mean.
 
 `Evaluate` works on the original scale of the draws. It splits each chain in two, omitting the central draw for odd
 lengths. Split R-hat compares pooled and within-chain variation. The
@@ -336,8 +358,8 @@ lengths. Split R-hat compares pooled and within-chain variation. The
 paired autocorrelations with Geyer's initial monotone sequence. It stops at the first pair whose sum is zero or negative.
 If the autocorrelation at that pair's even lag is positive, it counts once. `ess_mean` in R's `posterior` also stops a
 few lags before the end of each half chain, so the two can differ when chains are short or mix slowly. Anticorrelation
-can give ESS above the draw count. The cap is N log₁₀ N for N draws after splitting. With weights, `EffectiveSampleSize`
-estimates precision for a self-normalized weighted mean using
+can give ESS above the draw count. The cap is N log₁₀ N for N draws after splitting. With weights,
+`MeanEffectiveSampleSize` estimates precision for a self-normalized weighted mean using
 [Owen's importance sampling analysis](https://artowen.su.domains/mc/), section 9.2. Equal positive weights give the
 ordinary split estimate when each chain has at least four draws.
 

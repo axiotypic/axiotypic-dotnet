@@ -26,8 +26,10 @@ In this guide:
 - [Make a table from your own rows](#make-a-table-from-your-own-rows)
 - [Write an equation](#write-an-equation)
 - [Describe a type that you do not own](#describe-a-type-that-you-do-not-own)
+- [Show a result while you explore](#show-a-result-while-you-explore)
 - [Show content in F# Interactive](#show-content-in-f-interactive)
 - [Choose the culture and the limits](#choose-the-culture-and-the-limits)
+- [Choose when a value becomes text](#choose-when-a-value-becomes-text)
 - [Write values that somebody else gave you](#write-values-that-somebody-else-gave-you)
 
 ## Print a data frame
@@ -56,7 +58,6 @@ page.Write(trial);
 open System
 open Axiotypic.Content
 open Axiotypic.DataFrames
-open Axiotypic.Statistics
 
 let trial =
     DataFrame.Create(
@@ -168,8 +169,9 @@ To change the format, change the class:
 - **The compiler cannot check every string.** C# makes [some of them](#keep-styles-and-cultures-in-text) into a string
   first, and also a `$"..."` for a `string`, such as the heading of a `ContentColumn`. On a German machine a number in one
   gives `24,8`. Give each `$"..."` with a number in it to `options.Text`. Where the call needs a string, add `.ToString()`.
-- **`WriteLine` ends a line, and the lines form one paragraph.** `WriteLine()` on an empty line starts another. A
-  heading, a table or any other block also ends the paragraph.
+- **`WriteLine` ends a line, and the lines form one paragraph.** `EndParagraph()` ends it, and so do `WriteLine()` on an
+  empty line and a heading, a table or any other block. A reader may not see the text before then.
+  [Show a paragraph before a long calculation](#show-a-paragraph-before-a-long-calculation) says when.
 - **Text can be a string, a character, an array of characters or a span,** such as a part of an array from `AsSpan`.
   All of them give the same result, and the writer copies the text before the call returns. You can write text in pieces
   of any size. A `\r\n` ends one line, even if its two characters are in different calls.
@@ -655,14 +657,86 @@ Warning: The sample is small.
 The page in `report.html` has `Findings` and then `Checks`, each with one heading.
 
 - **Any writer takes the report.** Call `Write` with it, as with any other value, in the function that you give to `Save`.
-- **The live view shows a line as soon as the line ends.** To show something only there, write to `live` itself.
+- **At a terminal, the live view shows a line as soon as the line ends.** For another live writer, see
+  [the next part](#show-a-paragraph-before-a-long-calculation). To show something only in the live view, write to `live`
+  itself.
 - **A section with no content appears nowhere,** so you can add every section at the start.
 - **Headings.** The title has level 1 and a section has level 2. Start your own headings in a section at level 3.
 - **A value describes itself once,** with the options of the live writer. The document then has the same numbers and the
-  same rows. A formatter that you give only to the writer of the document does not change them.
+  same rows. A formatter that you give only to the writer of the document does not change them. That writer still
+  [decides the layout and the limit on columns](#choose-when-a-value-becomes-text). It also adds counts of its own, such
+  as `(2,980 rows not shown)`, so give it the same `FormatProvider` as the live writer.
 - **You can save more than once.** Save after each long step, and an error in a later one leaves you the last report.
 - **If the live writer throws an error for a block,** the document does not get that block either.
+- **A call to another section can get the error,** because a live writer of HTML or Markdown keeps a paragraph until it
+  ends. That call writes nothing, and the open line of its section is lost too. So write the whole line again, with the
+  text from each earlier `Write`. A save ends the open line of each section, so it can get the error and lose a line in
+  the same way.
 - **After you dispose of `live`,** the sections still take content, and only the document gets it.
+
+### Show a paragraph before a long calculation
+
+A writer does not give all its text to the output at once. The format decides how long the writer keeps it:
+
+| What the program wrote | Text and terminal | Markdown and HTML |
+| --- | --- | --- |
+| Part of a line | Keeps it | Keeps it |
+| A complete line | Writes it | Keeps it until the paragraph ends |
+| The end of the paragraph | Writes it | Writes it |
+
+`EndParagraph()` ends the line and the paragraph. The output can have a buffer too, as a `StreamWriter` does, so flush it
+afterwards:
+
+```csharp
+using var output = new StreamWriter("progress.md");
+using var page = new MarkdownContentWriter(output);
+
+page.WriteLine("The data has 3 rows.");
+page.Write("The fit starts now.");
+page.EndParagraph();
+output.Flush();
+
+// The fit runs here, and a reader of the file can already see the first paragraph.
+
+page.Write("The fit is complete.");
+```
+
+```fsharp
+open System.IO
+
+do
+    use output = new StreamWriter("progress.md")
+    use page = new MarkdownContentWriter(output)
+
+    page.WriteLine "The data has 3 rows."
+    page.Write "The fit starts now."
+    page.EndParagraph()
+    output.Flush()
+
+    // The fit runs here, and a reader of the file can already see the first paragraph.
+
+    page.Write "The fit is complete."
+```
+
+The file `progress.md` then has this text:
+
+```markdown
+The data has 3 rows.\
+The fit starts now.
+
+The fit is complete.
+```
+
+- **If no paragraph is open, `EndParagraph()` does nothing.** You can call it before every long step.
+- **`WriteLine()` ends the paragraph if the current line is empty.** Otherwise it ends only the line, and a second call
+  ends the paragraph.
+- **To flush the output alone never changes the document.** An open line or paragraph stays open, and the writer still
+  keeps it. So a writer has no `Flush` of its own. To show all the text, it would have to end your paragraph.
+- **In a report, call `EndParagraph()` on the section,** and flush the output of the live writer.
+- **Before you write a message to `live` itself,** end the paragraph of the section. Then end the message with
+  `live.EndParagraph()` before you return to the section. In another order, the end of the section's paragraph can split
+  your message in two.
+- **`Save` shows nothing until your function returns,** so the example makes the writer itself.
 
 ### Delete the images of an earlier report
 
@@ -1081,8 +1155,9 @@ With a format: 1.234,50 and NaN.
 The writer uses the first of these that applies to the value:
 
 1. **The format that you give for this one value,** in `{value:N2}` or as the `Format` of a column. This step needs a value
-   that is an `IFormattable`, such as a number, a date or an `enum`. Any other value ignores the format and goes to the
-   next step. An empty format counts as none, and so does a width alone, as in `{value,8}`.
+   that is an `IFormattable`, such as a number, a date or an `enum`, or [a format of your own](#add-a-format-of-your-own).
+   Any other value ignores the format and goes to the next step. An empty format counts as none, and so does a width
+   alone, as in `{value,8}`.
 2. **A formatter for its type,** the last one added first. `Write(object?)`, `GetContent` and a column without a `Format`
    start here, because they have no format.
 3. **The content that the value gives itself.**
@@ -1105,12 +1180,127 @@ The rules in more detail:
   those of a column with a `Format`.
 - **A provider can have only part of a culture.** A `NumberFormatInfo` has no dates, so dates then use the invariant form,
   such as `2026-12-08`. The culture of the machine is never used.
-- **Content does not use an `ICustomFormatter`.** `string.Format` and `string.Create` ask the provider for one and let it
-  replace the text of any value. Content does not ask. Use `With<T>` to change what a type shows without a format. An
-  `ICustomFormatter` can also act on a format such as `F2`, and a formatter never gets a number that has one. To keep
-  that, make the string first and write it: `page.WriteLine(string.Create(provider, $"{value:F2}"))`. Some types ask for
-  an `ICustomFormatter` in their own `ToString`, such as `Complex` and `Vector2`, and Content passes the provider to them.
-  Their parts can then have its text.
+- **A provider can also change the text of a value,** with a custom formatter. The next section shows one.
+
+### Add a format of your own
+
+.NET lets a provider have an `ICustomFormatter`, which replaces the text of a value. Content uses it too. This one adds
+a format `p` for p-values, and keeps the numbers of a culture:
+
+```csharp
+using System.Globalization;
+
+internal sealed class PValues(CultureInfo culture) : IFormatProvider, ICustomFormatter
+{
+    public object? GetFormat(Type? formatType) =>
+        formatType == typeof(ICustomFormatter) ? this : culture.GetFormat(formatType);
+
+    public string Format(string? format, object? arg, IFormatProvider? formatProvider) =>
+        format is "p" && arg is double p ? (p < 0.001 ? "< 0.001" : p.ToString("F3", culture)) : null!;
+}
+```
+
+```fsharp
+open System.Globalization
+
+type PValues(culture: CultureInfo) =
+    interface IFormatProvider with
+        member this.GetFormat formatType =
+            if formatType = typeof<ICustomFormatter> then box this else culture.GetFormat formatType
+
+    interface ICustomFormatter with
+        member _.Format(format, arg, _) =
+            match format, arg with
+            | "p", (:? float as p) -> if p < 0.001 then "< 0.001" else p.ToString("F3", culture)
+            | _ -> Unchecked.defaultof<string>
+```
+
+Give it to a writer as the `FormatProvider`:
+
+```csharp
+var options = new ContentOptions { FormatProvider = new PValues(CultureInfo.InvariantCulture) };
+using var page = new ConsoleContentWriter(Console.Out, options);
+page.WriteLine($"Dose: p {0.00002:p}. Age: p {0.0421:p}. Mean: {24.8167:F1}.");
+```
+
+```fsharp
+do
+    let options = ContentOptions(FormatProvider = PValues CultureInfo.InvariantCulture)
+    use page = new ConsoleContentWriter(Console.Out, options)
+    page.WriteLineFormat $"Dose: p {0.00002:p}. Age: p {0.0421:p}. Mean: {24.8167:F1}."
+```
+
+```text
+Dose: p < 0.001. Age: p 0.042. Mean: 24.8.
+```
+
+- **Return `null` for anything else.** The value then has its usual text. If you return a string for every value, as some
+  examples for .NET do, a table no longer rounds its numbers, and dates lose the form `2026-12-08`.
+- **A value with a format goes to it first,** before any formatter. So a format such as `{name:upper}` can work for a
+  string too. If it returns `null`, steps 1 to 4 go on as above.
+- **A value without a format goes to it in step 4,** if no formatter fits it and it does not describe itself. Use a
+  formatter to change what one type shows by default, because a formatter can return any content.
+- **Some things never go to it.** These are a `null`, a string that you pass to `Write` or `WriteLine`, and a value that
+  describes itself, unless it is also an `IFormattable` with a format.
+- **The writer escapes what it returns,** as any other string. An invisible direction mark in it shows as `\u200E`.
+- **A table does not know whether it rounded a number.** So the note about rounding does not count its cells. Say in the
+  heading or in a note of your own what the format leaves out.
+- **Give your numbers a culture,** as `p.ToString("F3", culture)` does. Without one, .NET uses the culture of the machine.
+
+## Show a result while you explore
+
+Each call here takes the same value, such as a data frame, a fit or [a type of your own](#describe-your-own-type):
+
+| To | Use |
+| --- | --- |
+| Print it at a terminal | `page.Write(value)`, where `page` is a [`ConsoleContentWriter`](#print-a-data-frame) |
+| Get plain text | `TextContentWriter.Render(value)` |
+| Get Markdown | `MarkdownContentWriter.Render(value)` |
+| Get HTML for part of a page | `HtmlContentWriter.Render(value)`, as in [the example below](#return-html-to-a-notebook-or-another-host) |
+| Save a complete web page | [`HtmlContentWriter.Save`](#save-a-page-to-a-file) with an `HtmlPage` |
+| Look at its parts, in a debugger or a test | `ContentOptions.Default.GetContent(value).Blocks` |
+| See each value that you enter in F# Interactive | [`fsi.AddPrinter`](#show-content-in-f-interactive) |
+| Change how a type looks | [A formatter](#describe-a-type-that-you-do-not-own) in the options of any of these calls. F# Interactive can [also need a printer](#show-a-type-that-you-do-not-own) |
+
+### Return HTML to a notebook or another host
+
+A host is a program that runs your code and shows the result, such as a notebook or a web application. If it takes HTML
+as a string, give it the result of `Render`. This function shows at most two rows of a data frame:
+
+```csharp
+static string Display(object result) =>
+    HtmlContentWriter.Render(result, new ContentOptions { MaxRows = 2 });
+```
+
+```fsharp
+let display (result: obj) = HtmlContentWriter.Render(result, ContentOptions(MaxRows = 2))
+```
+
+For `trial`, it returns this:
+
+```html
+<table>
+<thead>
+<tr><th scope="col" style="text-align:end">Dose</th><th scope="col" style="text-align:end">Response</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align:end">5</td><td style="text-align:end">9.5</td></tr>
+<tr><td colspan="2"><em>(1 row not shown)</em></td></tr>
+<tr><td style="text-align:end">20</td><td style="text-align:end">41.25</td></tr>
+</tbody>
+</table>
+<p class="content-table-notes">3 rows and 2 columns.</p>
+```
+
+- **This is part of a page,** because the host already has one. It has no stylesheet, so the table looks as the host
+  chooses. [Save a page to a file](#save-a-page-to-a-file) lists the classes that a stylesheet can use.
+- **Tell the host that the string is HTML.** Otherwise it may escape the string and show the tags. In Blazor, for example,
+  use [`MarkupString`](https://learn.microsoft.com/aspnet/core/blazor/components/#raw-html).
+- **A host that also takes plain text or Markdown** can have both. Call `Render` on `TextContentWriter` or
+  `MarkdownContentWriter` with the same value and options.
+- **You need no other package.** A host has its own way to register a function such as this one.
+- **A `RawBlock` is not escaped.** Read [how to write values that somebody else gave
+  you](#write-values-that-somebody-else-gave-you) before you show one.
 
 ## Show content in F# Interactive
 
@@ -1157,9 +1347,35 @@ val it: int list = [1; 2; 3]
 
 - **Keep the `"\n"`.** F# Interactive puts spaces before the first line only, so without it the headings of the table do
   not line up with the columns.
+- **A `RichContent` is not an `IContentSource`,** so the function does not apply to it. For one called `content`, enter
+  `content.Blocks[0];;` to see the properties of its first block, such as `Rows` and `Columns`. Enter
+  `printf "%s" (content.ToString());;` to print only its text.
 - **To run this for each session,** save the first block as a file, such as `content.fsx`, and start
   `dotnet fsi --use:content.fsx`.
 - **A script that you run with `dotnet fsi script.fsx`** prints no values by itself. Use a writer there.
+
+### Show a type that you do not own
+
+The function above applies only to an `IContentSource`. So for a type from .NET or from another package, a formatter in
+its options changes nothing here. Add a printer for that type as well:
+
+```fsharp
+open System
+
+let formatters =
+    ContentFormatters.Empty.With<TimeSpan>(fun time inner ->
+        RichContent.Create(ParagraphBlock(inner.Format $"{time.TotalMinutes:F1} min")))
+
+let options = ContentOptions(Formatters = formatters)
+
+fsi.AddPrinter(fun (value: TimeSpan) -> TextContentWriter.Render(value, options));;
+
+TimeSpan.FromSeconds 750L;;
+```
+
+```text
+val it: TimeSpan = 12.5 min
+```
 
 ## Choose the culture and the limits
 
@@ -1179,6 +1395,123 @@ Set a limit to `null` to remove it.
 could differ on another computer. Some cultures also put an invisible direction mark in a number or a date, such as
 before the minus sign in Hebrew. The mark stays there if the writer formats the number. In text from `ToString` it shows
 as `\u200E`, because the writer cannot tell who put it there. `options.Text($"{value:F2}")` keeps it too.
+
+## Choose when a value becomes text
+
+You can keep a result in three forms. Each form fixes more than the one before it:
+
+| What you keep | What you can still change | Use it when |
+| --- | --- | --- |
+| The value, such as a data frame | Everything | You may want another culture, more rows or more digits later |
+| Its `RichContent`, from `options.GetContent(value)` | The format, such as Markdown or HTML, and the layout | Several documents must show the same numbers |
+| A string, from `Render` or `ToString` | Nothing | You need one format in one place, such as a log |
+
+**The numbers in a `RichContent` are already text.** A writer with other options does not format them again. Here the
+content has German numbers and at most two rows. The writer has American numbers and the usual limit of 20 rows:
+
+```csharp
+using System.Globalization;
+
+var german = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE"), MaxRows = 2 };
+var american = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("en-US") };
+var content = german.GetContent(trial);
+
+using var page = new TextContentWriter(Console.Out, american);
+page.WriteLine("From the content:");
+page.Write(content);
+page.WriteLine("From the data frame:");
+page.Write(trial);
+```
+
+```fsharp
+open System.Globalization
+
+let german = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE", MaxRows = 2)
+let american = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "en-US")
+let content = german.GetContent trial
+
+do
+    use page = new TextContentWriter(Console.Out, american)
+    page.WriteLine "From the content:"
+    page.Write content
+    page.WriteLine "From the data frame:"
+    page.Write trial
+```
+
+```text
+From the content:
+
+Dose  Response
+----  --------
+   5       9,5
+(1 row not shown)
+  20     41,25
+
+3 rows and 2 columns.
+
+From the data frame:
+
+Dose  Response
+----  --------
+   5       9.5
+  10      23.7
+  20     41.25
+
+3 rows and 2 columns.
+```
+
+So to change the culture or the rows, write the original value again. The options act at two different times:
+
+| When | What is decided |
+| --- | --- |
+| A value gives its content | The culture of its numbers and dates, `MaxDigits`, `MaxRows` and the formatters |
+| A writer writes the content | The markup, the escaping, the styles, the width of the columns and `MaxColumns`. Also the culture of the counts that the writer adds, such as `(2,980 rows not shown)` |
+
+- **Give the writer the `FormatProvider` that made the content.** Otherwise one table can mix two cultures. The
+  `3.000 rows` of a German data frame are in the content, but an American writer adds `(2,980 rows not shown)`.
+- **Do not give the writer the same formatter for `object` or `RichContent`.** The writer asks its formatters about the
+  `RichContent` itself, so one that adds a note adds it twice. Any other formatter can stay. It does not see the values
+  in the content, but it still applies to other values that you give to the writer. To remove all the formatters, write
+  `options with { Formatters = ContentFormatters.Empty }` in C#. In F#, make a new `ContentOptions` with the same
+  `FormatProvider` and `MaxColumns`.
+- **`MaxColumns` waits for the writer.** The content holds every column, so a writer with a larger limit shows more of
+  them. The limit is only for a table with `CanDropColumns`, such as that of a data frame.
+- **`ToString` on a `RichContent` or a `Block`** gives what a `TextContentWriter` with the default options writes. Its
+  documentation says "invariant culture", but that is only for the counts that the writer adds. German numbers in the
+  content stay German. The limit is 100 columns, whatever the limit in the options that made the content.
+- **An image is not captured.** An `ImageBlock` holds the function that makes the image, and a writer that needs the image
+  calls it each time. If its data changes, so does the image. The title and the description stay as they were.
+- **A `ContentReport` keeps content, not values.** The [live writer](#show-a-report-while-the-program-runs) decides the
+  culture, the digits, the rows and the formatters for each value in it. The writer of a document adds its counts in its
+  own culture, so give it the `FormatProvider` of the live writer. Its formatters do not see the values, but one for
+  `object` runs on the whole report. If that one adds a note, the document has another note at its end.
+
+### Keep the styles and links of text
+
+`RichText.ToString` gives only the characters. Pass the `RichText` itself to a writer to keep its styles and links:
+
+```csharp
+using var page = new MarkdownContentWriter(Console.Out);
+var protocol = RichText.Link("the protocol", new Uri("https://example.org/protocol"));
+RichText advice = $"Read {RichText.Strong("all")} of {protocol}.";
+page.WriteLine(advice);
+page.WriteLine(advice.ToString());
+```
+
+```fsharp
+do
+    use page = new MarkdownContentWriter(Console.Out)
+    let all = RichText.Strong "all"
+    let protocol = RichText.Link("the protocol", Uri "https://example.org/protocol")
+    let advice = page.Options.Format $"Read {all} of {protocol}."
+    page.WriteLine advice
+    page.WriteLine(advice.ToString())
+```
+
+```markdown
+Read **all** of [the protocol](https://example.org/protocol).\
+Read all of the protocol.
+```
 
 ## Write values that somebody else gave you
 
