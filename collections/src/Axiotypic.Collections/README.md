@@ -258,7 +258,59 @@ Escape untrusted text before you display it in a terminal or log.
 ## Array builder
 
 The experimental `Axiotypic.Collections.Memory.ArrayBuilder<T>` can grow from a caller's span into pooled storage.
-Suppress `AXIOTYPIC001` to use it. Pass the builder by reference and dispose it once. Its `Buffer` contains only
-written elements and stays valid until the next resize or disposal. `ToArray()` copies those elements. `ToMemory()`
-and `ToReadOnlyMemory()` share an owned array and copy a rented array or a caller's span. The builder clears pooled
-arrays that contain references. It does not erase bytes or other values without references.
+Suppress `AXIOTYPIC001` to use it. F# reports warning 57 instead. Pass the builder by reference and dispose it once.
+C# cannot pass a `using` variable by reference. To share the builder with another method, declare an ordinary variable
+and call `Dispose` in a `finally` block.
+
+```csharp
+#pragma warning disable AXIOTYPIC001 // The builder stays in this method.
+using var builder = new ArrayBuilder<int>(stackalloc int[64], rentFromPool: true);
+#pragma warning restore AXIOTYPIC001
+builder.Add(1);
+builder.AddRange([2, 3]);
+Memory<int> items = builder.DrainToMemory(); // Valid after the builder is disposed
+```
+
+```fsharp
+#nowarn "57"
+
+open Axiotypic.Collections.Memory
+
+let build () =
+    // A mutable binding stops F# from copying the builder before each call.
+    let mutable builder = new ArrayBuilder<int>(64, rentFromPool = true)
+
+    try
+        builder.Add 1
+        builder.AddRange [| 2; 3 |]
+        builder.DrainToMemory() // Valid after the builder is disposed
+    finally
+        builder.Dispose()
+```
+
+Each way to read the items has one rule, whatever storage the builder uses:
+
+| Member | What you get | How long it lasts |
+| --- | --- | --- |
+| `WrittenSpan` | A view of the builder's storage | Until the builder next grows, drains or is disposed |
+| `ToArray()`, `ToMemory()`, `ToReadOnlyMemory()` | A new copy | As long as you keep it |
+| `DrainToMemory()` | The items themselves. The builder is left empty. | As long as you keep it |
+
+`DrainToMemory()` passes on an array that the builder allocated without copying it. It has to copy a rented array or a
+caller's span. No member returns memory over a rented array.
+
+`AddRange` takes an array, a span or any other sequence. A span can be part of the builder's own storage, as in
+`builder.AddRange(builder.WrittenSpan)`. A null array or sequence throws `ArgumentNullException`. C# converts a null
+string to an empty span, so for an `ArrayBuilder<char>` it adds nothing.
+
+The builder clears pooled arrays that contain references. It does not erase bytes or other values without references.
+
+### Update code written for 0.27.0
+
+| 0.27.0 | Now |
+| --- | --- |
+| `Buffer` | `WrittenSpan` |
+| `BufferAllocated` | Removed. To see whether the items are still in your span, use `builder.WrittenSpan.Overlaps(span)`. |
+| `ToMemory()` or `ToReadOnlyMemory()` on the last use of a builder | `DrainToMemory()`, which avoids a copy |
+| `ToMemory()` to edit the builder's items | No replacement. It now always copies, so edits no longer reach the builder. |
+| The static class `ArrayBuilder` | Removed. It had no public members. |

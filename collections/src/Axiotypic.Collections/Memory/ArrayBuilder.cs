@@ -17,8 +17,15 @@ namespace Axiotypic.Collections.Memory;
 /// Builds an array in a caller's span, an owned array or an array rented from the shared pool.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Pass the builder by reference and dispose it once. A copy can return the same rented array twice.
 /// The builder clears arrays that contain references before it returns them. It does not erase other data.
+/// </para>
+/// <para>
+/// <see cref="WrittenSpan"/> borrows the builder's storage. <see cref="ToArray"/>, <see cref="ToMemory"/> and
+/// <see cref="ToReadOnlyMemory"/> copy the items. <see cref="DrainToMemory"/> hands them over and empties the builder.
+/// These rules are the same for every kind of storage. No member returns memory over a rented array.
+/// </para>
 /// </remarks>
 [Experimental(ArrayBuilder.RefStructDiagnosticId,
     UrlFormat = "https://github.com/axiotypic/axiotypic-dotnet/blob/main/collections/src/Axiotypic.Collections/Memory/ArrayBuilder.cs")]
@@ -107,11 +114,6 @@ public ref struct ArrayBuilder<T>
     }
 
     /// <summary>
-    /// Gets whether the builder holds an owned or pooled array, including an empty array.
-    /// </summary>
-    public readonly bool BufferAllocated => _ownedBuffer is not null || _pooledBuffer is not null;
-
-    /// <summary>
     /// Adds an item to the backing array, resizing it if necessary.
     /// </summary>
     /// <param name="item">The item to add.</param>
@@ -120,7 +122,7 @@ public ref struct ArrayBuilder<T>
     {
         if (_count == Capacity)
         {
-            EnsureCapacity(checked(_count + 1));
+            ReturnToPool(Grow(checked(_count + 1)));
         }
 
         UncheckedAdd(item);
@@ -138,11 +140,11 @@ public ref struct ArrayBuilder<T>
         // Copy an array or a list at once. A subclass of List<T> can enumerate different items.
         if (items.GetType() == typeof(T[]))
         {
-            AddSpan((T[])items);
+            AddRange(new ReadOnlySpan<T>((T[])items));
         }
         else if (items.GetType() == typeof(List<T>))
         {
-            AddSpan(CollectionsMarshal.AsSpan((List<T>)items));
+            AddRange(CollectionsMarshal.AsSpan((List<T>)items));
         }
         else
         {
@@ -153,15 +155,32 @@ public ref struct ArrayBuilder<T>
         }
     }
 
-    internal void AddSpan(ReadOnlySpan<T> items)
+    /// <summary>
+    /// Copies every item in <paramref name="items"/> to the backing array, resizing it at most once.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> is null.</exception>
+    public void AddRange(T[] items)
     {
-        if (items.Length > Capacity - _count)
-        {
-            EnsureCapacity(checked(_count + items.Length));
-        }
+        // Without this overload, C# would convert a null array to an empty span and add nothing.
+        ArgumentNullException.ThrowIfNull(items);
+        AddRange(new ReadOnlySpan<T>(items));
+    }
 
+    /// <summary>
+    /// Copies every item in <paramref name="items"/> to the backing array, resizing it at most once.
+    /// </summary>
+    /// <remarks>
+    /// The items can overlap the builder's own storage, as <see cref="WrittenSpan"/> does. The builder adds the values
+    /// that they had before the call.
+    /// </remarks>
+    public void AddRange(scoped ReadOnlySpan<T> items)
+    {
+        // The items can lie in the array that growth replaces. Return it only after copying them, because the pool
+        // can clear it or lend it to another thread.
+        var replaced = items.Length > Capacity - _count ? Grow(checked(_count + items.Length)) : null;
         items.CopyTo(_buffer[_count..]);
         _count += items.Length;
+        ReturnToPool(replaced);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -171,7 +190,8 @@ public ref struct ArrayBuilder<T>
         _buffer[_count++] = item;
     }
 
-    private void EnsureCapacity(int minimum)
+    // Moves the items to a larger array. Returns the rented array that it replaced, if any, for the caller to return.
+    private T[]? Grow(int minimum)
     {
         Debug.Assert(minimum > Capacity);
 
@@ -185,7 +205,7 @@ public ref struct ArrayBuilder<T>
             newCapacity = minimum;
         }
 
-        var oldPooled = _pooledBuffer;
+        var replaced = _pooledBuffer;
         T[] newBuffer;
         if (_rentFromPool)
         {
@@ -196,34 +216,54 @@ public ref struct ArrayBuilder<T>
             newBuffer = _ownedBuffer = new T[newCapacity];
         }
 
-        Buffer.CopyTo(newBuffer);
+        WrittenSpan.CopyTo(newBuffer);
         _buffer = newBuffer;
-        ReturnToPool(oldPooled);
+        return replaced;
     }
 
     /// <summary>
-    /// Copies the contents of this builder to a new array.
+    /// Gets a span over the <see cref="Count"/> items written so far, without copying them.
     /// </summary>
-    public readonly T[] ToArray() => Buffer.ToArray();
+    /// <remarks>
+    /// Use the span only until the builder next grows, drains or is disposed. After that, another caller can rent the
+    /// array that it refers to.
+    /// </remarks>
+    public readonly ReadOnlySpan<T> WrittenSpan => _buffer[.._count];
 
     /// <summary>
-    /// Returns the written items. The result shares an owned array and copies a caller's span or a rented array.
+    /// Copies the written items to a new array. Later changes to the array or the builder do not affect each other.
     /// </summary>
-    public readonly Memory<T> ToMemory()
+    public readonly T[] ToArray() => WrittenSpan.ToArray();
+
+    /// <summary>
+    /// Copies the written items to new memory, as <see cref="ToArray"/> does, whatever storage the builder uses.
+    /// </summary>
+    /// <remarks>To avoid the copy when you no longer need the builder, use <see cref="DrainToMemory"/>.</remarks>
+    public readonly Memory<T> ToMemory() => ToArray();
+
+    /// <summary>
+    /// Copies the written items to new read-only memory, as <see cref="ToArray"/> does, whatever storage the builder uses.
+    /// </summary>
+    /// <remarks>To avoid the copy when you no longer need the builder, use <see cref="DrainToMemory"/>.</remarks>
+    public readonly ReadOnlyMemory<T> ToReadOnlyMemory() => ToArray();
+
+    /// <summary>
+    /// Hands the written items to the caller and empties the builder.
+    /// </summary>
+    /// <returns>Memory that the builder no longer uses. It stays valid after the builder is disposed.</returns>
+    /// <remarks>
+    /// An array that the builder allocated changes hands without a copy, and can be longer than the result. Items in a
+    /// rented array or a caller's span are copied, and a rented array goes back to the pool. Afterward the builder has
+    /// no capacity. If you add items again, it allocates or rents a new array as it did before.
+    /// </remarks>
+    public Memory<T> DrainToMemory()
     {
-        return _ownedBuffer is null ? ToArray() : _ownedBuffer.AsMemory(0, _count);
+        var items = _ownedBuffer is null ? ToMemory() : _ownedBuffer.AsMemory(0, _count);
+        var rentFromPool = _rentFromPool;
+        Dispose();
+        _rentFromPool = rentFromPool;
+        return items;
     }
-
-    /// <summary>
-    /// Returns a read-only view of the written items, with the same sharing rules as <see cref="ToMemory"/>.
-    /// </summary>
-    public readonly ReadOnlyMemory<T> ToReadOnlyMemory() => ToMemory();
-
-    /// <summary>
-    /// Gets a span over the <see cref="Count"/> items written so far.
-    /// Use it only until the next resize or disposal, when pooled storage may be returned.
-    /// </summary>
-    public readonly ReadOnlySpan<T> Buffer => _buffer[.._count];
 
     /// <summary>
     /// Returns any rented array and resets the builder. Adding items again uses owned storage.
