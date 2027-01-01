@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Content.Tests;
 
@@ -184,6 +185,28 @@ public sealed class CustomFormatterTests
         }
     }
 
+    /// <summary>A value can hold another value that holds the number, and each asks for its parts in its own <c>ToString</c>.</summary>
+    [Fact]
+    public void APartInsideAPartGoesToItToo()
+    {
+        var options = new ContentOptions { FormatProvider = new CustomProvider((_, value) => value is double.NaN ? "not measured" : null) };
+        var range = new Holder(double.NaN);
+
+        Assert.Equal("(not measured)", options.Text($"{range}").ToString());
+        Assert.Equal("((not measured) <not measured; 1.0>)", options.Text($"{new Holder(range, new Complex(double.NaN, 1)):F1}").ToString());
+        Assert.Equal("((not measured))\n", TextContentWriter.Render(new Holder(range), options));
+        Assert.Equal("((not measured))", Cell(options, new Holder(range), null).ToString());
+    }
+
+    [Fact]
+    public void AValueInsideAnotherThatAsksForItselfHasItsOwnText()
+    {
+        var options = new ContentOptions { FormatProvider = new CustomProvider((_, _) => null) };
+
+        Assert.Equal("(normal)", options.Text($"{new Holder(new AsksForItself(false))}").ToString());
+        Assert.Equal("((normal))", options.Text($"{new Holder(new Holder(new AsksForItself(true)))}").ToString());
+    }
+
     [Fact]
     public void ANullPartNeverGoesToIt()
     {
@@ -235,6 +258,19 @@ public sealed class CustomFormatterTests
             var text = formatter?.Format(format, this, formatProvider) ?? "normal";
             _depth--;
             return text;
+        }
+    }
+
+    private sealed class Holder(params object[] parts) : IFormattable
+    {
+        public string ToString(string? format, IFormatProvider? formatProvider) =>
+            "(" + string.Join(' ', parts.Select(part => Part(part, format, formatProvider))) + ")";
+
+        private static string Part(object part, string? format, IFormatProvider? provider)
+        {
+            var text = new DefaultInterpolatedStringHandler(0, 1, provider);
+            text.AppendFormatted(part, format: format);
+            return text.ToStringAndClear();
         }
     }
 

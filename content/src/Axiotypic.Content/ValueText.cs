@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics;
 
@@ -134,7 +135,7 @@ internal static class ValueText
     /// </summary>
     private static IFormatProvider Complete(IFormatProvider provider) => GetCustomFormatter(provider) switch
     {
-        { } custom => new CompleteProvider(provider, new PartFormatter(custom, provider)),
+        { } custom => new CompleteProvider(provider, new PartFormatter(custom, provider, declined: [])),
         null when provider is CultureInfo => provider,
         null => new CompleteProvider(provider, parts: null),
     };
@@ -154,13 +155,20 @@ internal static class ValueText
     /// The custom formatter of the caller, for a value that asks for it in its own <c>ToString</c> to write its parts. An
     /// interpolated string in .NET shows nothing if a custom formatter gives <see langword="null"/>, so this gives the usual text.
     /// </summary>
-    private sealed class PartFormatter(ICustomFormatter custom, IFormatProvider provider) : ICustomFormatter
+    /// <param name="custom">The custom formatter of the caller.</param>
+    /// <param name="provider">The provider of the caller.</param>
+    /// <param name="declined">The types of the values around this part that the custom formatter left to their usual text.</param>
+    private sealed class PartFormatter(ICustomFormatter custom, IFormatProvider provider, ImmutableHashSet<Type> declined) : ICustomFormatter
     {
         public string Format(string? format, object? arg, IFormatProvider? formatProvider) => arg is null
             ? ""
             : custom.Format(format, arg, provider)
-                // A value can pass itself here. So its provider now has no custom formatter, or the two would call each other forever.
-                ?? (arg is IFormattable formattable ? formattable.ToString(format, new CompleteProvider(provider, parts: null)) : arg.ToString())
+                ?? (arg is IFormattable formattable ? formattable.ToString(format, new CompleteProvider(provider, Inside(arg.GetType()))) : arg.ToString())
                 ?? "";
+
+        // The value can hold others, so they go to the custom formatter too. But a value can also pass itself here. So there is no
+        // custom formatter for the parts of a type that comes up again, or the two would call each other forever.
+        private PartFormatter? Inside(Type type) =>
+            declined.Contains(type) ? null : new PartFormatter(custom, provider, declined.Add(type));
     }
 }
