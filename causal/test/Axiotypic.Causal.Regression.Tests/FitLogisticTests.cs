@@ -5,6 +5,7 @@ using Axiotypic.Causal.Modeling;
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Causal.Regression;
 
@@ -127,6 +128,32 @@ public sealed class FitLogisticTests
         Assert.Equal(expected, complete);
     }
 
+    [Fact]
+    public void EachPassChecksTheTokenBeforeItAllocatesAValueForEveryRow()
+    {
+        const int Copies = 100;
+        var comparison = Strata(1e308, Copies);
+        var coefficients = comparison.TreatedRows.Schema.BindCoefficients([0d, 0, 0, 0]);
+        List<long> allocated = [];
+        long last = AllocationCounter.Start();
+        _ = comparison.PredictLogistic(coefficients, new(Token, Observe), out _);
+
+        // Both predictors start twice, because the sum of the gradient overflows. The array for one takes 480,000 bytes.
+        Assert.Equal(4, allocated.Count);
+        Assert.All(allocated, bytes => Assert.InRange(bytes, 0, 600 * Copies * sizeof(double) / 4));
+
+        void Observe(PredictionStep step, int row)
+        {
+            long now = GC.GetAllocatedBytesForCurrentThread();
+            if (row == 0 && step != PredictionStep.Difference)
+            {
+                allocated.Add(now - last);
+            }
+
+            last = GC.GetAllocatedBytesForCurrentThread();
+        }
+    }
+
     private static TermSet Terms => Formula.Intercept + Formula.Continuous<int>("t") + Formula.Continuous<int>("s");
 
     private static void AssertSame(GlmResult expected, GlmResult actual)
@@ -145,15 +172,15 @@ public sealed class FitLogisticTests
         Assert.Equal(expected.ToString(), actual.ToString());
     }
 
-    // The first 150 rows are one stratum and the other 450 the second. Each alternates between the two treatments.
-    private static OutcomeComparison Strata(double high)
+    // In each copy, the first 150 rows are one stratum and the other 450 the second. Each alternates between the two treatments.
+    private static OutcomeComparison Strata(double high, int copies = 1)
     {
-        int[] rows = [.. Enumerable.Range(0, 600)];
+        int[] rows = [.. Enumerable.Range(0, 600 * copies).Select(row => row % 600)];
         int[] stratum = [.. rows.Select(row => row < 150 ? 0 : 1)];
         double[] treatment = [.. rows.Select(row => row % 2 == 0 ? 0 : high)];
         int[] passes = [15, 30, 90, 180];
         int[] outcome = [.. rows.Select(row =>
-            (row < 150 ? row : row - 150) / 2 < passes[2 * stratum[row] + row % 2] ? 1 : 0)];
+            (row < 150 ? row : row - 150) / 2 < passes[2 * (row < 150 ? 0 : 1) + row % 2] ? 1 : 0)];
         var builder = new DagBuilder();
         var t = builder.Observed("t");
         var s = builder.Observed("s");

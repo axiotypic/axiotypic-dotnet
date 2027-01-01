@@ -173,10 +173,16 @@ public sealed class OutcomeComparison
         double[] LinearPredictor(DesignMatrix rows, PredictionStep step)
         {
             Plan.Specification.ValidatePrediction(rows, coefficients, null);
+            // Check before allocating a value for every row. A stop can come at the end of the previous pass.
+            cancellation.Check(step);
             var values = new double[rows.RowCount];
             for (int start = 0; start < values.Length; start += PredictionCancellation.BlockSize)
             {
-                cancellation.CheckRow(step, start);
+                if (start > 0)
+                {
+                    cancellation.CheckRow(step, start);
+                }
+
                 int length = Math.Min(PredictionCancellation.BlockSize, values.Length - start);
                 RegressionSpec.LinearPredictorInto(rows, coefficients, start, values.AsSpan(start, length));
             }

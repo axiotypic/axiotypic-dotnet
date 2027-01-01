@@ -114,7 +114,8 @@ calculation. It gives the same result and accepts no cancellation token.
 
 ## Cancel a fit
 
-Pass a `CancellationToken` to stop a fit that takes too long. These examples stop after 30 seconds.
+Pass a `CancellationToken` to stop a fit that takes too long. These examples request cancellation after 30 seconds. The
+call stops at its next check of the token, so it can return later than that.
 
 ```csharp
 using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -133,7 +134,8 @@ let limited = fitWithin (TimeSpan.FromSeconds 30.)
 ```
 
 The solver checks the token while it fits the coefficients. `FitLogistic` then checks it every 256 rows while it predicts
-both probabilities and averages their differences and derivatives. If it observes cancellation, it throws
+both probabilities and averages their differences and derivatives. A factorization in the solver or the calculation of
+the standard error can finish before the next check. If the call observes cancellation, it throws
 `OperationCanceledException` with your token. You get no partial estimates, and you can fit the same comparison again.
 
 ## Inspect a failed fit
