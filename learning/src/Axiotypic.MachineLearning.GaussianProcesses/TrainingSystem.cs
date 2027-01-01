@@ -28,6 +28,50 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
 
     internal ReadOnlySpan<double> Row(int index) => rows.AsSpan(index * featureCount, featureCount);
 
+    // At identical inputs, contrasts between responses see only the fixed noise variance. Both K and its derivative
+    // annihilate those contrasts, so replacing each response by its group mean leaves the slope unchanged. Do this
+    // before solving, since even two doubles per weight can lose the sum of large opposing weights.
+    internal double[]? AverageRepeatedResponses(ReadOnlySpan<double> targets)
+    {
+        if (NoiseVariance == 0)
+        {
+            // A noiseless fit with repeated rows would have failed the rank check.
+            return null;
+        }
+
+        var indices = Enumerable.Range(0, Order).ToArray();
+        Array.Sort(indices, (i, j) => Row(i).SequenceCompareTo(Row(j)));
+        double[]? averaged = null;
+        for (var start = 0; start < indices.Length;)
+        {
+            var end = start + 1;
+            while (end < indices.Length && Row(indices[start]).SequenceEqual(Row(indices[end])))
+            {
+                end++;
+            }
+
+            if (end - start > 1)
+            {
+                averaged ??= targets.ToArray();
+                var sum = new ExactProductSum();
+                foreach (var i in indices.AsSpan(start, end - start))
+                {
+                    sum.AddProduct(targets[i], 1);
+                }
+
+                var mean = sum.GetSum(end - start);
+                foreach (var i in indices.AsSpan(start, end - start))
+                {
+                    averaged[i] = mean;
+                }
+            }
+
+            start = end;
+        }
+
+        return averaged;
+    }
+
     // The covariances of a query with every training row.
     internal ExactProductSum[] Cross(in ReadOnlyTensorSpan<double> queries, int row, int weightPower,
         CancellationToken cancellationToken)
@@ -63,8 +107,10 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
             alpha[i] = Math.ScaleB(value, exponent + halfPower);
         }
 
-        // D is then wrong by less than 2^-1060 where a covariance leaves the normal range.
-        if (VectorKernels.MaxAbs(alpha) > Math.ScaleB(1, 450))
+        // Bound both the scaled and original weights by 2^450. Scaling protects D, but the factor was built from
+        // unscaled covariances. An entry lost there can change a weight even when its scaled derivative is normal.
+        // With either bound a pair of weights lifts a rounding error of 2^-1074 to at most 2^-174.
+        if (VectorKernels.MaxAbs(alpha) > Math.ScaleB(1, 450 + Math.Min(0, halfPower)))
         {
             return double.NaN;
         }

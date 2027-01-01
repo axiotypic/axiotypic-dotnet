@@ -196,18 +196,22 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     internal double LogLengthScaleDerivative(DistanceKernel kernel, RefinedSystem? refined, double[] matrix,
         CancellationToken cancellationToken)
     {
+        var averaged = _system.AverageRepeatedResponses(_targets);
         if (refined is null)
         {
-            var derivative = _system.LogLengthScaleDerivative(kernel, _weights, matrix, cancellationToken);
+            var weights = averaged is null ? _weights : _system.Factor.SolveScaled(averaged);
+            var derivative = _system.LogLengthScaleDerivative(kernel, weights, matrix, cancellationToken);
             if (double.IsFinite(derivative))
             {
                 return derivative;
             }
 
-            refined = new RefinedSystem(_system, _targets, matrix, new int[_targets.Length], cancellationToken);
+            refined = new RefinedSystem(_system, averaged ?? _targets, matrix, new int[_targets.Length],
+                cancellationToken);
+            averaged = null;
         }
 
-        return refined.LogLengthScaleDerivative(kernel, cancellationToken);
+        return refined.LogLengthScaleDerivative(kernel, averaged, cancellationToken);
     }
 
     // The covariance of two latent values, with the coefficients of the trend integrated out.
