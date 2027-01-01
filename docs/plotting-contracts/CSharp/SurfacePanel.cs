@@ -6,7 +6,7 @@ using Axiotypic.Drawing;
 
 namespace Axiotypic.Plot;
 
-/// <summary>A proposed panel that holds one surface and three axes. It has no layers.</summary>
+/// <summary>A panel that holds one surface and three axes. It has no layers.</summary>
 public sealed class SurfacePanel : IContentSource
 {
     private SurfacePanel()

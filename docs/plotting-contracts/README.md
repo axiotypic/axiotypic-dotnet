@@ -6,9 +6,9 @@ The libraries now have all of those types. This directory holds what is left.
 
 * **The check.** It compiles the examples on the design pages against the real libraries.
 * **Stubs.** `Figure.FacetColumns`, `Layer.GroupBy`, `Layer.ColorBy` and the enum `SharedScale` are approved but not yet
-  written. Their C# bodies throw. The F# functions in [Plot.fs](FSharp/Plot.fs) call them, to show that F# can.
-* **Proposed stubs.** `SurfacePanel`, `Plots.Surface`, `Figure.Single(SurfacePanel)` and `Figure.Surface` belong to the
-  [design for surfaces](../plotting-api.md#surfaces), which is not approved yet.
+  written. So are `SurfacePanel`, `Plots.Surface`, `Figure.Single(SurfacePanel)` and `Figure.Surface`, from the
+  [design for surfaces](../plotting-api.md#surfaces). Their C# bodies throw. The F# functions in
+  [Plot.fs](FSharp/Plot.fs) call them, to show that F# can.
 
 ## Check the examples
 

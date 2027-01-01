@@ -5,9 +5,8 @@ figure](../plot/src/Axiotypic.Plot/README.md#compose-a-figure), [check
 it](../plot/src/Axiotypic.Plot/README.md#check-a-figure-before-drawing-it) and [draw it with outlined
 labels](../plot/src/Axiotypic.Plot/README.md#draw-a-figure). The [paired gallery](../plot/README.md) runs the C# and F#
 examples for the first release. The [contract signatures](plotting-contracts/README.md) hold the approved types that it
-still lacks, for grouping, color by group and facets, and the proposed calls for [surfaces](#surfaces). The
-[C#](plotting-reference.cs) and [F#](plotting-reference.fsx) reference programs run today and use only existing
-numerical operations.
+still lacks, for grouping, color by group, facets and [surfaces](#surfaces). The [C#](plotting-reference.cs) and
+[F#](plotting-reference.fsx) reference programs run today and use only existing numerical operations.
 
 ## One fit in two languages
 
@@ -518,9 +517,9 @@ fitted line on either transformed axis gives `AxisTypeMismatch`. Sample the func
 
 ## Surfaces
 
-**A proposal for [#1817](https://github.com/axiotypic/axiotypic-dotnet/issues/1817).** A surface shows the shape of a
-value over two inputs in one picture. It hides part of itself, so it explains better than it measures. The guide sends
-readers who need values to the lines of equal value in
+**The approved design for [#1817](https://github.com/axiotypic/axiotypic-dotnet/issues/1817).** A surface shows the
+shape of a value over two inputs in one picture. It hides part of itself, so it explains better than it measures. The
+guide sends readers who need values to the lines of equal value in
 [#1816](https://github.com/axiotypic/axiotypic-dotnet/issues/1816).
 
 Fit a line to the points (−1, −1), (0, 1) and (1, 0). These examples draw the root mean squared error for each slope and
