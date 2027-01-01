@@ -132,7 +132,7 @@ public sealed class VectorKernelsTests
     public void ASingleTargetSeesACommonFactorThatOverflows(int length)
     {
         double[] target = [0];
-        VectorKernels.AccumulateProduct(target, [1e308, -1e308, 1e308, -1e308, .. new double[length - 4]], [2]);
+        VectorKernels.AccumulateProduct(target, [1e308, -1e308, .. new double[length - 2]], [2]);
         Assert.False(double.IsFinite(target[0]));
     }
 

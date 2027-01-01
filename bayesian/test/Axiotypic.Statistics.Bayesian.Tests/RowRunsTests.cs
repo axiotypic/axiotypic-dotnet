@@ -71,7 +71,7 @@ public sealed class RowRunsTests
     {
         int[] indices = new int[length];
         double[] target = [0];
-        double[] upstream = [1e308, -1e308, 1e308, -1e308, .. new double[length - 4]];
+        double[] upstream = [1e308, -1e308, .. new double[length - 2]];
         RowRuns.Find(indices)!.Accumulate(target, 1, indices, upstream, [2], 0);
         Assert.False(double.IsFinite(target[0]));
     }
