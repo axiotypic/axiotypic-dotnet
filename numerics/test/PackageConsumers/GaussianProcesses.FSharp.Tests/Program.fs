@@ -49,6 +49,19 @@ let rough =
     let near5 = 0.32692189535175791127
     [| 1.; near1; near5; near1; 1.; near4; near5; near4; 1. |]
 
+// The Matérn formulas for a variance of 1 and a length scale of 2.
+let slope =
+    let near1 = 0.78488765395745065448
+    let near4 = 0.48335772459650765060
+    let near5 = 0.42346851483873414486
+    [| 1.; near1; near5; near1; 1.; near4; near5; near4; 1. |]
+
+let curve =
+    let near1 = 0.82864914241812531308
+    let near4 = 0.52399410883182031059
+    let near5 = 0.45830790898343493970
+    [| 1.; near1; near5; near1; 1.; near4; near5; near4; 1. |]
+
 let sum = Array.map3 (fun a b c -> a + b + c) constant linear smooth
 
 let checkFeatures label (kernel: Kernel) (expected: float[]) =
@@ -73,6 +86,8 @@ let smoothKernel = Kernels.SquaredExponential(variance = 1., lengthScale = 2.)
 checkFeatures "constant" constantKernel constant
 checkFeatures "linear" linearKernel linear
 checkFeatures "squared exponential" smoothKernel smooth
+checkFeatures "Matern 3/2" (Kernels.Matern32(variance = 1., lengthScale = 2.)) slope
+checkFeatures "Matern 5/2" (Kernels.Matern52(variance = 1., lengthScale = 2.)) curve
 checkFeatures "exponential" (Kernels.Exponential(variance = 1., lengthScale = 2.)) rough
 checkFeatures "sum by operator" (constantKernel + linearKernel + smoothKernel) sum
 checkFeatures "sum by method" (Kernels.Sum(constantKernel, linearKernel).Add(smoothKernel)) sum

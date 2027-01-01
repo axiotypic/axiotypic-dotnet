@@ -206,6 +206,22 @@ public sealed class StudyScoreTests
     }
 
     [Fact]
+    public void OneChainHasAScoreButNoComparison()
+    {
+        var result = Run(Bind(PlanWith(hasInteraction: true, chains: 1)));
+        Assert.Equal(MethodStatus.Succeeded, result.Outcome.Status);
+        Assert.Empty(result.Check!.Findings);
+        Assert.True(result.Outcome.Details.TryGetText("samplingCheck", out var status));
+        Assert.True(result.Outcome.Details.TryGetText("samplingProblems", out var problems));
+        Assert.Equal("failed", status);
+        Assert.Equal(Assert.Single(result.Check.Unavailable).ToString(), problems);
+        Assert.StartsWith("rank R-hat incomplete. One chain", problems, StringComparison.Ordinal);
+        var score = Loo(result);
+        Assert.True(double.IsFinite(score.Elpd));
+        AssertRefused("The draws of 'nuts' did not pass the check in their plan", Loo(Run(Bind(PlanWith(hasInteraction: true)))), score);
+    }
+
+    [Fact]
     public void ASavedScoreIsRefusedUntilItsStudyIsBoundAgain()
     {
         var bound = Bind(PlanWith(hasInteraction: false));
@@ -287,7 +303,7 @@ public sealed class StudyScoreTests
     }
 
     private static AnalysisPlan PlanWith(bool hasInteraction, string key = "cell", string successes = Successes, string trials = "trials",
-        SamplingCheckOptions? checks = null, int draws = 50)
+        SamplingCheckOptions? checks = null, int draws = 50, int chains = 4)
     {
         var age = Modeling.Formula.Continuous<double>("age", Center.At(10));
         var group = Modeling.Formula.Categorical("group", Coding.Treatment("A"), ["A", "B", "C"]);
@@ -297,7 +313,7 @@ public sealed class StudyScoreTests
             .WithEstimand(ReplicationStudy.Plan().Estimands[0]).WithMethod(Method(Nuts, 1)).WithMethod(Method(Wide, 3));
 
         MethodSpec Method(string id, double deviation) => BayesianLogit.Plan(id, CoefficientPrior.IndependentNormal(0, deviation),
-            new() { Warmup = 50, Draws = draws, Checks = checks ?? s_loose }, 0.95, Effect);
+            new() { Chains = chains, Warmup = 50, Draws = draws, Checks = checks ?? s_loose }, 0.95, Effect);
     }
 
     private static BoundAnalysis Bind(AnalysisPlan plan, Cell[]? cells = null, string id = "original", string revision = "v1") =>

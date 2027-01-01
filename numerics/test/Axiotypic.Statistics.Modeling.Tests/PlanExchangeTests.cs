@@ -139,7 +139,8 @@ public sealed class PlanExchangeTests
     private static RunRecord Reanalyze(RunRecord original)
     {
         var nuts = MethodSpec.Create(ReplicationStudy.Nuts, "nuts-logit", 1, ReplicationStudy.Effect)
-            .WithSettings(MethodValues.Empty.With("priorStandardDeviation", 2)).WithStreams(RandomStreamOperation.BayesianFit, 4);
+            .WithSettings(MethodValues.Empty.With("priorStandardDeviation", 2)).WithStreams(RandomStreamOperation.BayesianFit, 4)
+            .WithCode(MethodCode.Create("https://example.org/analysis", "4f2a", "Fit.run"));
         var plan = AnalysisPlan.Create("task-success-v2", ReplicationStudy.Formula(Center.At(10))).WithUnit("age", "year")
             .WithSample(SampleRule.RequireComplete("cell")).WithEstimand(original.Plan.Estimands[0]).WithMethod(nuts);
         var bound = plan.Bind(ReplicationStudy.Data(ReplicationStudy.Original, "original"),

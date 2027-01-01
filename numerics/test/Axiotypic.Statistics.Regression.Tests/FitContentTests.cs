@@ -154,7 +154,11 @@ public sealed class FitContentTests
         // A binomial fit needs its rows to give the warning about separation, so the text of a loaded one says that it cannot.
         const string Note = "This fit is from a file, so it cannot show whether the data set an upper limit on the variation between the groups.\n";
         Assert.Equal(example is "binomial" or "quadrature", loaded.ToString().Contains(Note, StringComparison.Ordinal));
-        Assert.Equal(fit.ToString(), loaded.ToString().Replace(Note, "", StringComparison.Ordinal));
+
+        // Only this example is a Laplace fit with one or two deviations in each row, so only it has the other note.
+        const string LaplaceNote = "This fit is from a file, so it cannot show whether the Laplace approximation overestimated how much the groups vary.\n";
+        Assert.Equal(example == "poisson", loaded.ToString().Contains(LaplaceNote, StringComparison.Ordinal));
+        Assert.Equal(fit.ToString(), loaded.ToString().Replace(Note, "", StringComparison.Ordinal).Replace(LaplaceNote, "", StringComparison.Ordinal));
         Assert.Equal(TextContentWriter.Render(fit), fit.ToString());
         AssertColumnsAreExplained(fit);
         Assert.Equal(fit.IsSingular, Warnings(fit).Any(text => text.StartsWith("The fit is singular.", StringComparison.Ordinal)));

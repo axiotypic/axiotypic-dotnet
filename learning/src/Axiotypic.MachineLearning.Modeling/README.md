@@ -945,9 +945,9 @@ The columns of the probabilities keep their order, and the class declared first 
 classifier predicts from exactly the same numbers. The last digits of a probability can still depend on the processor,
 the version of .NET and the other rows in the call.
 
-The reader rejects a file whose classes repeat, or whose number of classes does not match the scores. It also rejects
-the file of a classifier for two labels. The class labels are in the file as text, so check that they do not identify
-anyone before you share it.
+The reader rejects repeated classes, a class count that disagrees with the scores, and files saved by
+`FittedFrameLogistic`. A multinomial classifier can have as few as two classes. The file stores class labels as text,
+so check that they do not identify anyone before you share it.
 
 ## Explain a fitted formula with Shapley values
 

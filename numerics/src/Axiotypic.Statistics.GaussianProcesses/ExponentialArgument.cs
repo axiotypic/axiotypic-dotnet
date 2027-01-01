@@ -8,7 +8,7 @@ namespace Axiotypic.Statistics.GaussianProcesses;
 
 // Keep the nonnegative exponent t as an exact ratio, or as the square root of one, until evaluating exp(−t). For the
 // squared exponential kernel t = ‖x − y‖² / (2ℓ²). For its spectral density t = (ℓω)² / 2. For the exponential kernel t
-// is the square root of ‖x − y‖² / ℓ².
+// is the square root of ‖x − y‖² / ℓ². For Matérn 3/2 and 5/2 it is the square root of 3 or 5 times that ratio.
 internal readonly record struct ExponentialArgument(ExactProductSum Numerator, ExactProductSum Denominator,
     bool Root = false)
 {
@@ -98,7 +98,11 @@ internal readonly record struct ExponentialArgument(ExactProductSum Numerator, E
     }
 
     // A later operation may bring even an extremely small exponential back into range.
-    internal (BigInteger Value, BigInteger Exponent) ExpNegativeParts(int precision)
+    internal (BigInteger Value, BigInteger Exponent) ExpNegativeParts(int precision) =>
+        ExpNegativeParts(precision, ToFixedPoint(precision));
+
+    // The same result for a caller that also needs t. Pass t as ToFixedPoint(precision) gives it.
+    internal (BigInteger Value, BigInteger Exponent) ExpNegativeParts(int precision, BigInteger t)
     {
         if (Numerator.Sign == 0)
         {
@@ -111,7 +115,6 @@ internal readonly record struct ExponentialArgument(ExactProductSum Numerator, E
         // squarings. Each squaring can double the relative error.
         var squarings = Math.Max(0, Power + 2 + (int)Math.Sqrt(precision));
         var bits = checked(precision + squarings);
-        var t = ToFixedPoint(precision);
         var term = BigInteger.One << bits;
         var sum = term;
         for (var k = 1; !term.IsZero; k++)

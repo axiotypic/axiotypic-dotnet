@@ -47,13 +47,13 @@ internal static partial class PanelPainter
             _previous = (start, end, top);
         }
 
-        /// <summary>Draws the lines in the background color.</summary>
-        public void Paint(PictureBuilder builder, Rgba32 color, PlotTheme theme)
+        /// <summary>Draws the lines in the color of the page.</summary>
+        public void Paint(PictureBuilder builder, Rgba32 color, FigureStyle style)
         {
             if (!_isEmpty)
             {
                 // Like the outline of a marker, the line has the opacity of its layer.
-                builder.DrawPath(_path.Build(), new(Background(theme) with { A = color.A }, LineWidth));
+                builder.DrawPath(_path.Build(), new(Edge(style) with { A = color.A }, LineWidth));
             }
         }
 
