@@ -39,6 +39,30 @@ let ``DAGitty keeps the graph roles and positions and locates an unsupported arr
     Assert.Equal(4, fault.Column)
 
 [<Fact>]
+let ``F# can omit the out arguments of both ways to try DAGitty text`` () =
+    let valid = "dag { X -> Y }"
+    let invalid = "dag {\n X <-> Y }"
+    Assert.Equal(2, (Dagitty.Parse valid).Graph.Variables.Count)
+
+    match Dagitty.TryParse valid with
+    | true, NonNull document -> Assert.Equal(2, document.Graph.Variables.Count)
+    | _ -> Assert.Fail "The text must be valid."
+
+    match Dagitty.TryParse null with
+    | false, null -> ()
+    | _ -> Assert.Fail "Null must be invalid."
+
+    match Dagitty.TryParseWithFault valid with
+    | true, NonNull document, null -> Assert.Equal(2, document.Graph.Variables.Count)
+    | _ -> Assert.Fail "The text must be valid."
+
+    match Dagitty.TryParseWithFault invalid with
+    | false, null, NonNull fault ->
+        Assert.Equal((2, 4), (fault.Line, fault.Column))
+        Assert.Equal("Only directed arrows are supported.", fault.Reason)
+    | _ -> Assert.Fail "The text must have a fault."
+
+[<Fact>]
 let ``An ID finds the handle that queries accept`` () =
     let graph = Dagitty.Read("dag { X -> Y }").Graph
     let x = graph.GetVariable "X"
@@ -54,6 +78,28 @@ let ``An ID finds the handle that queries accept`` () =
     Assert.Null missing
 
     Assert.Throws<System.Collections.Generic.KeyNotFoundException>(fun () -> graph.GetVariable "Z" |> ignore) |> ignore
+
+[<Fact>]
+let ``The arrows of a graph and of a finding have named ends`` () =
+    let builder = DagBuilder()
+    let prior = builder.Observed "prior"
+    let tutoring = builder.Observed "tutoring"
+    let passed = builder.Observed "passed"
+    let graph = builder.Arrow(prior, tutoring).Arrow(tutoring, passed).Arrow(prior, passed).Build()
+    let ends (arrows: DagArrow seq) = [ for arrow in arrows -> arrow.From.Id, arrow.To.Id ]
+
+    Assert.Equal<string * string>([ "prior", "tutoring"; "tutoring", "passed"; "prior", "passed" ], ends graph.Arrows)
+
+    let finding = Assert.Single(graph.TotalEffect(tutoring, passed).CheckAdjustment([||]).Report.Diagnostics)
+    Assert.Equal("prior", finding.Arrows[0].From.Id)
+    Assert.Equal<string * string>([ "prior", "tutoring"; "prior", "passed" ], ends finding.Arrows)
+    Assert.True((finding.Arrows[0] = graph.Arrows[0]))
+
+    let direct = DagBuilder()
+    let t = direct.Observed "T"
+    let y = direct.Observed "Y"
+    let rejected = direct.Arrow(t, y).Build().TotalEffect(t, y).CheckFrontDoor [||]
+    Assert.Equal<string * string>([ "T", "Y" ], ends (Assert.Single rejected.Report.Diagnostics).Arrows)
 
 [<Fact>]
 let ``A conditioned descendant opens the trail through a latent collider`` () =
@@ -79,6 +125,56 @@ let ``A conditioned descendant opens the trail through a latent collider`` () =
     Assert.Equal<DagVariable>([| c |], witness.Colliders)
     Assert.Equal<DagVariable>([| c; d |], witness.OpeningRoute c)
     Assert.Equal<DagVariable>(witness.Variables, graph.SimplePaths(a, b, 1) |> Seq.exactlyOne)
+
+[<Fact>]
+let ``Independence queries work with and without a conditioning set`` () =
+    let graph = Dagitty.Read("dag { A -> C B -> C C -> D }").Graph
+    let a, b = graph.GetVariable "A", graph.GetVariable "B"
+    let c, d = graph.GetVariable "C", graph.GetVariable "D"
+    Assert.True(graph.IsDSeparated(a, b))
+    Assert.Equal(graph.IsDSeparated(a, b, []), graph.IsDSeparated(a, b))
+    Assert.False(graph.IsDSeparated(a, d))
+
+    match graph.TryFindOpenTrail(a, b, [ d ]) with
+    | true, NonNull trail ->
+        Assert.Equal<DagVariable>([| a; c; b |], trail.Variables)
+        Assert.Equal<DagVariable>([| c; d |], trail.OpeningRoute c)
+    | _ -> Assert.Fail "Conditioning on D must open the trail."
+
+    let found, missing = graph.TryFindOpenTrail(a, b, [])
+    Assert.False found
+    Assert.Null missing
+
+[<Fact>]
+let ``A caller can cancel a path search and keep the paths it has`` () =
+    let graph = Dagitty.Read("dag { A -> B A -> C B -> C }").Graph
+    let a, b, c = graph.GetVariable "A", graph.GetVariable "B", graph.GetVariable "C"
+    use source = new System.Threading.CancellationTokenSource()
+    let paths = ResizeArray<DagVariable seq>()
+
+    let error =
+        Assert.Throws<System.OperationCanceledException>(fun () ->
+            for path in graph.SimplePaths(a, c, limit = 10, cancellationToken = source.Token) do
+                paths.Add path
+                source.Cancel())
+
+    Assert.Equal(source.Token, error.CancellationToken)
+    Assert.Equal<DagVariable>([| a; b; c |], Assert.Single paths)
+    Assert.Equal(2, graph.SimplePaths(a, c, 10) |> Seq.length)
+
+[<Fact>]
+let ``A causal path differs from an open trail and from an adjustment set`` () =
+    let question (text: string) =
+        let graph = Dagitty.Read(text).Graph
+        graph.TotalEffect(graph.GetVariable "T", graph.GetVariable "Y")
+
+    let backDoor = question "dag { Z -> T Z -> Y }"
+    Assert.False backDoor.HasCausalPath
+    Assert.False(backDoor.Graph.IsDSeparated(backDoor.Treatment, backDoor.Outcome))
+
+    let confounded = question "dag { U [latent] U -> T U -> Y T -> Y }"
+    Assert.True confounded.HasCausalPath
+    Assert.False(confounded.HasAdjustmentSet())
 
 [<Fact>]
 let ``Both build methods report the same faults and the builder can recover`` () =

@@ -11,6 +11,7 @@ open Axiotypic.Causal.Bayesian
 open Axiotypic.Causal.Modeling
 open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
+open Axiotypic.Statistics
 open Xunit
 
 let private comparisonForTutoring () =
@@ -106,4 +107,16 @@ let ``The comparison keeps the two probabilities paired at each draw`` () =
         let treated = draw["treated"]
         Assert.Equal(treated - control, draw["difference"], 1e-12)
 
-    Assert.Equal(posterior["difference"].Draws() |> Array.average, result.Summary[2].Value, 1e-12)
+    let difference = posterior["difference"]
+    Assert.Equal(difference.Draws() |> Array.average, result.Summary[2].Value, 1e-12)
+
+    // Interpolation puts the 2.5th percentile of eight draws 7 * 0.025 = 0.175 of the way from the first to the second.
+    let sorted = Array.sort (difference.Draws())
+    let row = difference.Summary(0, 0.95, TestContext.Current.CancellationToken)
+    Assert.Equal(sorted[0] + 0.175 * (sorted[1] - sorted[0]), row.Lower, 1e-12)
+    Assert.Equal(sorted[7] - 0.175 * (sorted[7] - sorted[6]), row.Upper, 1e-12)
+    Assert.Equal(row.Lower, result.Summary[2].Lower.Value, 1e-12)
+    Assert.Equal(row.Upper, result.Summary[2].Upper.Value, 1e-12)
+    Assert.Equal(Nullable 0.95, row.IntervalLevel)
+    Assert.Equal(Nullable SummaryInterval.Central, row.IntervalKind)
+    Assert.Equal(Nullable QuantileMethod.Linear, row.QuantileMethod)

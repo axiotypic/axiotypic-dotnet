@@ -322,19 +322,27 @@ public sealed class ItemFitTests
     }
 
     [Theory]
-    [Trait("Tier", "Slow")]
     [InlineData(1)]
     [InlineData(4)]
     public void AFitThatIsRunningCanBeCanceled(int threads)
     {
-        // The whole fit takes far longer than the wait.
-        var responses = MakeBank(400).Simulate(3_000, seed: 5, maxDegreeOfParallelism: 4, Token);
-        var token = Canceler.CancelAfter(milliseconds: 100);
+        var responses = MakeBank(10).Simulate(500, seed: 5, cancellationToken: Token);
+        using var source = new CancellationTokenSource();
+        var rounds = 0;
+        var settings = ItemFitSettings.Default with
+        {
+            RoundFinished = () =>
+            {
+                rounds++;
+                source.Cancel();
+            },
+        };
 
-        var thrown = Assert.ThrowsAny<OperationCanceledException>(
-            () => ItemResponseModel.Fit(responses, ItemModel.TwoParameter, threads, token));
+        var thrown = Assert.ThrowsAny<OperationCanceledException>(() => ItemResponseModel.FitWith(settings, responses,
+            ItemModel.TwoParameter, groups: null, AbilityShape.Normal, threads, source.Token));
 
-        Assert.Equal(token, thrown.CancellationToken);
+        Assert.Equal(source.Token, thrown.CancellationToken);
+        Assert.Equal(1, rounds);
     }
 
     [Fact]

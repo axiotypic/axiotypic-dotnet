@@ -49,16 +49,16 @@ let model =
     |> build
 
 let prior = model.SamplePrior(20000, 1UL)
-let before = model.Simulate(prior, 2UL).["water"].Draws()
+let before = model.Simulate(prior, 2UL).["water"].Summary()
 let options = NutsOptions(3UL, Chains = 4, Draws = 2000)
 let fit = model.Sample(options)
 printfn "%O" (fit.CheckSampling())
 let summary = fit["p"].Summary()
-let expected = model.PredictExpectedResponse(fit).["water"].Draws()
-let after = model.Simulate(fit, 4UL).["water"].Draws()
+let expected = model.PredictExpectedResponse(fit).["water"].Summary()
+let after = model.Simulate(fit, 4UL).["water"].Summary()
 printfn "Divergences %d, R-hat %f, mean p %f" fit.Divergences summary.RankNormalizedRHat summary.Mean
-printfn "Mean hits before observing the data %.2f" (Array.average before)
-printfn "Posterior mean of 9p %.2f, mean replicated hits %.2f" (Array.average expected) (Array.average after)
+printfn "Mean hits before observing the data %.2f" before.Mean
+printfn "Posterior mean of 9p %.2f, mean replicated hits %.2f" expected.Mean after.Mean
 ```
 
 The numbers ending in `UL` are random seeds. `SamplePrior` ignores the observed count. In `before`, all ten counts
@@ -68,13 +68,15 @@ Six hits and three misses give a likelihood proportional to p⁶(1 − p)³. Eac
 each miss a factor of 1 − p. Starting with Beta(1, 1), add six to the first shape and three to the second.
 The result is Beta(7, 4), with mean 7 / (7 + 4) = 7/11. This gives a check on the sampled mean of p.
 
-For each draw of `p`, `expected` gives the mean number of hits, 9p. The corresponding entry in `after` is a whole
-number from nine new tosses at that probability. Both arrays should average about 63/11, but `after` also includes
-the variation from one set of tosses to the next.
+For each draw of `p`, `PredictExpectedResponse` gives the mean number of hits, 9p. `Simulate` gives a whole number from
+nine new tosses at that probability. The means in `expected` and `after` should both be about 63/11, but `after` also
+includes the variation from one set of tosses to the next. `Summary()` uses the weight of each draw. The weights are equal
+here, but [an update changes them][core-update], and `Draws() |> Array.average` would ignore them.
 
 The No-U-Turn Sampler (NUTS) uses the slope of the log density to explore the posterior. This example runs
 four sequences called chains. Each retains 2,000 draws after warm-up. Check [sampling diagnostics][core-convergence]
-before interpreting them. The [target acceptance](#choose-a-target-acceptance) defaults to 0.9.
+before interpreting them. The example prints this check before any estimate from the fit. The [target
+acceptance](#choose-a-target-acceptance) defaults to 0.9.
 
 Continue with the same fit. How much uncertainty remains about p, and how likely is it that p exceeds 0.5?
 
@@ -419,10 +421,11 @@ let example =
     |> build
 ```
 
-See [Define a distribution][core-custom] for a normal distribution in both languages, optional draws and means,
-and `observeLogLikelihoods` for an expression with one score per row. For counts without a known limit, pass a
-[`CustomCountDistribution`][core-custom-counts] to `observeCounts` and `outcomeCounts`. A call to `addLogDensity` prevents
-prior sampling for the whole model. The added factor has no separate observation scores.
+See [Define a distribution][core-custom] for a normal distribution in both languages, optional draws and means, and
+`observeLogLikelihoods` for an expression with one score per row. If the rows count successes in known numbers of
+trials, use `observeLogLikelihoodsWithTrials`, so that you can compare the model with a binomial one. For counts without
+a known limit, pass a [`CustomCountDistribution`][core-custom-counts] to `observeCounts` and `outcomeCounts`. A call to
+`addLogDensity` prevents prior sampling for the whole model. The added factor has no separate observation scores.
 
 ## Log-normal and beta priors
 
@@ -551,14 +554,15 @@ let detections (strength: Expr) (counts: PoissonResponse) =
 ```
 
 For counts that vary more than a Poisson model allows, use `NegativeBinomial(mean, precision)` with the same
-counts. Its variance is `mean + mean² / precision`.
+counts. Its variance is `mean + mean² / precision`. `Gamma` takes a rate. For a scale, use `Gamma.FromShapeAndScale`. See
+[how the names compare with PyMC, R and SciPy][core-rate-or-scale].
 
 ```fsharp
 let visits (events: PoissonResponse) =
     bayes {
-        let! mean = parameter "mean" (Gamma(2., 1.))
+        let! mean = parameter "mean" (Gamma(shape = 2., rate = 1.))
         let! precision = parameter "precision" (Exponential(rate = 0.5))
-        do! observeCounts "events" (NegativeBinomial(mean, precision)) events
+        do! observeCounts "events" (NegativeBinomial(mean = mean, precision = precision)) events
     }
 ```
 
@@ -728,9 +732,10 @@ For reliable fits, compare bulk and tail ESS per second for the quantities you n
 differ from the target.
 
 If warnings persist or estimates shift, rescale predictors with very different units. For weakly informed groups,
-try noncentered effects, multiplying standard normal deviations by the group scale. The [C# guide][core-target]
-links to the experiments. Pin the target for an existing analysis, for example `TargetAcceptance = 0.8` for the
-former default. Changing the target can change the draws even with the same seed. Saved fits record the setting.
+try noncentered effects. `parameterOnWith` and `parameterByWith` [take this choice][core-form] as
+`ParameterCoordinates.Standardized`. The [C# guide][core-target] links to the experiments. Pin the target for an
+existing analysis, for example `TargetAcceptance = 0.8` for the former default. Changing the target can change the draws
+even with the same seed. Saved fits record the setting.
 
 ## Check the sampler
 
@@ -745,7 +750,8 @@ let sensitivity = posterior.CheckSampling(SamplingCheckOptions(maxRHat = 1.02))
 ```
 
 Each chain is a sequence of draws. Rank R-hat splits each chain in half and uses the ranks of the draws to check for
-differences in location and spread. A value above 1.01 calls for investigation. It does not say how far your estimate
+differences in location and spread. With `Chains = 1` it can compare only the two halves of that chain, so `Unavailable`
+lists it and `Passed` is false. A value above 1.01 calls for investigation. It does not say how far your estimate
 is from the truth. Checking many quantities gives more chances for a warning, especially if they move independently.
 
 If R-hat is the only warning, **run longer first** with several independent starts. Compare chain ranks, estimates
@@ -942,7 +948,9 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [core]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md
 [core-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#predict-the-next-nine-tosses
 [core-warning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#choose-what-to-change-after-a-warning
+[core-form]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior
 [core-target]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md#choose-a-target-acceptance
+[core-update]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Updates.md
 [core-convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md
 [globe]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.FSharp.Tests/GlobeTests.fs
@@ -970,6 +978,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [core-custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md#define-a-distribution
 [core-custom-counts]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md#define-a-distribution-of-counts
 [core-priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#use-log-normal-and-beta-priors
+[core-rate-or-scale]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#choose-a-rate-or-a-scale
 [core-beta-binomial]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-that-vary-more-than-a-binomial
 [core-categories]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#divide-a-total-among-categories
 [core-probability]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-with-any-probability

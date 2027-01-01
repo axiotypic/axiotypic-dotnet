@@ -1,6 +1,6 @@
 name: Build
 
-# Builds and tests the whole solution on one runner. ci.yml and full.yml call it.
+# Builds the solution and runs its tests, or some of them, on one runner. ci.yml and full.yml call it.
 
 on:
   workflow_call:
@@ -21,10 +21,15 @@ on:
         type: boolean
         default: true
       tests:
-        description: Contents of the solution filter for a pull request. An empty string runs every test project.
+        description: Contents of a solution filter with the test projects to run. An empty string runs them all.
         required: false
         type: string
         default: ''
+      build-tests-only:
+        description: Whether to build only the projects in the filter and what they need, and not the whole solution.
+        required: false
+        type: boolean
+        default: false
       test-filter:
         description: Options for dotnet test that leave tests out. The default runs them all.
         required: false
@@ -41,6 +46,11 @@ on:
         required: false
         type: boolean
         default: false
+      timeout-minutes:
+        description: How long the job may take. The merge queue waits 60 minutes for its checks, so the default is less.
+        required: false
+        type: number
+        default: 50
 
 permissions:
   contents: read
@@ -57,8 +67,7 @@ jobs:
   build:
     if: ${{ !cancelled() && !inputs.skip }}
     runs-on: ${{ inputs.runner }}
-    # A run of every test has taken 30 minutes on a slow runner.
-    timeout-minutes: 50
+    timeout-minutes: ${{ inputs.timeout-minutes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -76,13 +85,6 @@ jobs:
       - name: Restore
         run: dotnet restore Axiotypic.slnx
 
-      # Source generators and compiler warnings do not depend on this.
-      - name: Build
-        env:
-          AxiotypicTestFilter: ${{ inputs.tests }}
-          RUN_ANALYZERS: ${{ inputs.analyzers }}
-        run: dotnet build Axiotypic.slnx --no-restore --configuration Release -p:RunAnalyzers="$RUN_ANALYZERS"
-
       # Keep the path relative to the solution the same as in the job that wrote the filter.
       - name: Write the test filter
         if: inputs.tests != ''
@@ -91,6 +93,14 @@ jobs:
         run: |
           mkdir -p artifacts
           printf '%s\n' "$TESTS" > artifacts/tests.slnf
+
+      # Source generators and compiler warnings do not depend on the analyzers.
+      - name: Build
+        env:
+          SOLUTION: ${{ inputs.build-tests-only && 'artifacts/tests.slnf' || 'Axiotypic.slnx' }}
+          AxiotypicTestFilter: ${{ inputs.tests }}
+          RUN_ANALYZERS: ${{ inputs.analyzers }}
+        run: dotnet build "$SOLUTION" --no-restore --configuration Release -p:RunAnalyzers="$RUN_ANALYZERS"
 
       # Applies to every later step, so the tests and the F# checks all run without SIMD.
       - name: Turn off SIMD instructions

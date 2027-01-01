@@ -218,7 +218,7 @@ public sealed class PosteriorExchangeTests
             .SelectMany(BitConverter.GetBytes),
         .. draws.Variables.SelectMany(variable =>
         {
-            var interval = variable.ShortestInterval(0.5);
+            var interval = variable.ShortestInterval(0.5, 0);
             return new[] { interval.Lower, interval.Upper, interval.CoveredMass };
         }).SelectMany(BitConverter.GetBytes),
     ];

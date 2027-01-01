@@ -160,21 +160,24 @@ Raising target acceptance is unlikely to help.
 
 ### Let the user keep one model and change its coordinates
 
-Add an option to a parameter in place of a second way to write the model. The name, the prior and the output stay the
+An option to a parameter takes the place of a second way to write the model. The name, the prior and the output stay the
 same, so a comparison of two plans shows a change to the sampler and nothing else.
 
 ```csharp
-var theta = model.Parameter("theta", new Normal(mu, tau), schools, Coordinates.Noncentered);
+var theta = model.Parameter("theta", new Normal(mu, tau), schools, ParameterCoordinates.Standardized);
 ```
 
-`GroupEffects` [has this choice](../bayesian/Groups.md#choose-what-the-sampler-moves). It needs the population
-coefficients to sample the group means. It still returns each mean minus its coefficient, so the rest of the model stays
-the same.
+[Any normal or Student t prior](../bayesian/Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior) takes this
+choice. *Standardized* is the noncentered form. `GroupEffects` [has the choice
+too](../bayesian/Groups.md#choose-what-the-sampler-moves). It needs the population coefficients to sample the group
+means. It still returns each mean minus its coefficient, so the rest of the model stays the same.
 
 The trial suggests how to choose. Call the *data share* the part of what is known about a group that comes from its own
 rows, and not from the other groups. Below a share of 0.5 the noncentered form passed 39 of 40 fits. Above 0.9 the
 centered form passed 88 of 88. In between, fit both forms briefly. Keep the one that passes, and if both pass keep the
-faster. These ranges came from the same fits, so test them again before the library uses them. [Gorinova, Moore and
+faster. These ranges came from the same fits, so we [tested them on other data][ranges]. The forms passed 55 of 57 and
+157 of 166. All 9 failures above 0.9 had only 5 groups, and the noncentered form passed for 5 of them. So after a failed
+fit, try the other form whatever the share says. [Gorinova, Moore and
 Hoffman][reparam] automate this choice and also search between the two forms.
 
 ### Use what the published examples taught
@@ -310,6 +313,7 @@ keep their value without it.
 [book]: https://avehtari.github.io/Bayesian-Workflow/
 [boxlm]: https://proceedings.mlr.press/v235/li24v.html
 [pedantic]: https://mc-stan.org/docs/stan-users-guide/using-stanc.html
+[ranges]: bayesian-diagnosis/README.md#do-the-ranges-hold-for-other-data
 [reparam]: https://proceedings.mlr.press/v119/gorinova20a.html
 [replication]: statistical-replication.md
 [scope]: bayesian-workflow-plan.md#schedule-fits-and-retain-failures

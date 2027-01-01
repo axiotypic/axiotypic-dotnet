@@ -485,8 +485,8 @@ public sealed class GaussianProcessTests
         var predictions = model.PredictGaussianProcess("y", posterior, [0, 1, 0], seed: 81, cancellationToken: token);
         var again = model.PredictGaussianProcess("y", posterior, [0, 1, 0], seed: 81, cancellationToken: token);
         Assert.Same(posterior, predictions.Source);
-        Assert.Equal(predictions["latent"].Draws(), predictions["latent"].Draws(2));
-        Assert.Equal(predictions["observed"].Draws(), again["observed"].Draws());
+        Assert.Equal(predictions["latent"].Draws(0), predictions["latent"].Draws(2));
+        Assert.Equal(predictions["observed"].Draws(0), again["observed"].Draws(0));
         Assert.NotEqual(predictions["observed"].Draws(0), predictions["observed"].Draws(2));
         for (var c = 0; c < posterior.Chains; c++)
         {

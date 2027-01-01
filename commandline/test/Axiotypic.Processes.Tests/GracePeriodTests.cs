@@ -41,6 +41,9 @@ public sealed class GracePeriodTests
         Assert.Equal(0, exception.Result.ExitCode);
         Assert.False(exception.Result.IsStopIncomplete);
         Assert.False(exception.Result.IsOutputIncomplete);
+        // So neither check shows that the program was cut short. Only the exception does.
+        exception.Result.EnsureSuccess();
+        exception.Result.EnsureCompleteOutput();
     }
 
     [Fact]

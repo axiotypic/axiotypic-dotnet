@@ -121,6 +121,82 @@ public sealed class ContentReportTests : IDisposable
         Assert.EndsWith("\nB\n-\n\nb1\nb2\n\nA (continued)\n-------------\n\na2\n", _shown.ToString(), StringComparison.Ordinal);
     }
 
+    /// <summary>A live view in HTML keeps a paragraph until it ends, and its output has a buffer.</summary>
+    [Fact]
+    public void AReaderSeesAParagraphOfASectionWhenTheProgramEndsItAndFlushesTheOutput()
+    {
+        using var stream = new MemoryStream();
+        using var output = new StreamWriter(stream) { NewLine = "\n" };
+        using var live = new HtmlContentWriter(output);
+        var report = new ContentReport("Study", live);
+        var a = report.AddSection("A");
+        a.EndParagraph();
+        a.WriteLine("a1");
+        a.Write("a2");
+        output.Flush();
+        const string Start = "<h1>Study</h1>\n";
+        Assert.Equal(Start + "<h2>A</h2>\n", Shown());
+
+        a.EndParagraph();
+        Assert.Equal(Start + "<h2>A</h2>\n", Shown());
+        output.Flush();
+        const string First = Start + "<h2>A</h2>\n<p>a1<br>\na2</p>\n";
+        Assert.Equal(First, Shown());
+
+        a.EndParagraph();
+        output.Flush();
+        Assert.Equal(First, Shown());
+
+        a.Write("a3");
+        a.EndParagraph();
+        output.Flush();
+        Assert.Equal(First + "<p>a3</p>\n", Shown());
+        Assert.Equal(Shown(), HtmlContentWriter.Render(report));
+
+        string Shown() => System.Text.Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>The order that the guide gives for a message that only the live view gets.</summary>
+    [Fact]
+    public void AMessageBetweenTwoParagraphsOfASectionStaysWhole()
+    {
+        using var output = new StringWriter { NewLine = "\n" };
+        using var live = new HtmlContentWriter(output);
+        var report = new ContentReport("Study", live);
+        var a = report.AddSection("A");
+        a.WriteLine("a1");
+        a.EndParagraph();
+        live.Write("50");
+        live.Write("%");
+        live.EndParagraph();
+        a.WriteLine("a2");
+        a.EndParagraph();
+
+        Assert.Equal("<h1>Study</h1>\n<h2>A</h2>\n<p>a1</p>\n<p>50%</p>\n<p>a2</p>\n", output.ToString());
+        Assert.Equal("<h1>Study</h1>\n<h2>A</h2>\n<p>a1</p>\n<p>a2</p>\n", HtmlContentWriter.Render(report));
+    }
+
+    [Fact]
+    public void ASectionEndsOnlyItsOwnParagraph()
+    {
+        var a = _report.AddSection("A");
+        var b = _report.AddSection("B");
+        a.WriteLine("a1");
+        b.WriteLine("b1");
+        a.EndParagraph();
+        b.WriteLine("b2");
+        b.EndParagraph();
+        b.WriteLine("b3");
+        _live.Dispose();
+
+        // The document still gets the end of a paragraph after the live view has ended.
+        b.EndParagraph();
+        b.WriteLine("b4");
+
+        Assert.Equal("# Study\n\n## A\n\na1\n\n## B\n\nb1\\\nb2\n\nb3\n\nb4\n", MarkdownContentWriter.Render(_report));
+        Assert.EndsWith("\nA\n-\n\na1\n\nB\n-\n\nb1\nb2\n\nb3\n", _shown.ToString(), StringComparison.Ordinal);
+    }
+
     /// <summary>A program that ends without a last <c>WriteLine</c> must not lose the text, on the terminal or in the file.</summary>
     [Fact]
     public void AnOpenLineIsInTheDocumentAndTheLiveView()
@@ -147,6 +223,7 @@ public sealed class ContentReportTests : IDisposable
         empty.Write((object?)null);
         empty.Write(RichContent.Empty);
         empty.WriteLine("");
+        empty.EndParagraph();
         empty.WriteBlock(new ListBlock(ListKind.Bulleted));
         empty.WriteBlock(new ParagraphBlock(""));
         _report.AddSection("Full").WriteLine("a");
@@ -243,6 +320,7 @@ public sealed class ContentReportTests : IDisposable
         }
 
         Assert.Throws<ObjectDisposedException>(() => kept.WriteLine("a2"));
+        Assert.Throws<ObjectDisposedException>(kept.EndParagraph);
         Assert.Equal("# Study\n\n## A\n\na1\n", MarkdownContentWriter.Render(_report));
         Assert.EndsWith("\na1\n", _shown.ToString(), StringComparison.Ordinal);
     }

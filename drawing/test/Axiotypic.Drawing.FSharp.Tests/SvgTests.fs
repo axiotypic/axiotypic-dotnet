@@ -36,7 +36,11 @@ let ``The README page is written as SVG`` () =
 
     let page = PictureBuilder(SizeD(260., 200.))
     page.DrawPicture(chart, Affine2D.Identity)
-    page.DrawPicture(chart, Affine2D.Scaling(2.).Then(Affine2D.Translation(100., 0.)), RectD(0., 0., 50., 100.))
+    page.DrawPicture(
+        chart,
+        Affine2D.CreateScale(2.).Then(Affine2D.CreateTranslation(100., 0.)),
+        RectD(0., 0., 50., 100.)
+    )
 
     let options =
         SvgOptions(

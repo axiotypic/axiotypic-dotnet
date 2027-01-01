@@ -8,6 +8,14 @@ namespace Axiotypic.Causal;
 public sealed partial class Dag
 {
     /// <summary>
+    /// Returns whether the graph implies independence of the endpoints without conditioning on any variable.
+    /// </summary>
+    /// <remarks>Gives the same answer as an empty conditioning set. Latent variables are included.</remarks>
+    /// <exception cref="ArgumentNullException">An endpoint is null.</exception>
+    /// <exception cref="ArgumentException">A handle does not belong to this graph, or the endpoints coincide.</exception>
+    public bool IsDSeparated(DagVariable first, DagVariable second) => IsDSeparated(first, second, []);
+
+    /// <summary>
     /// Returns whether the graph implies conditional independence of the endpoints given the supplied variables.
     /// </summary>
     /// <remarks>Reads the conditioning set once. Repeated entries have no effect. Latent variables are included.</remarks>
@@ -31,19 +39,38 @@ public sealed partial class Dag
     /// <param name="trail">One open trail, or null when the endpoints are d-separated.</param>
     /// <remarks>
     /// Time and space are linear in the size of the graph and the conditioning set. An open trail allows dependence
-    /// without requiring it.
+    /// without requiring it. To get true when a trail exists, use <see cref="TryFindOpenTrail"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">An endpoint, the conditioning set or one of its members is null.</exception>
     /// <exception cref="ArgumentException">
     /// A handle does not belong to this graph, the endpoints coincide, or the set contains an endpoint.
     /// </exception>
     public bool IsDSeparated(DagVariable first, DagVariable second, IEnumerable<DagVariable> given,
-        [NotNullWhen(false)] out OpenTrail? trail)
+        [NotNullWhen(false)] out OpenTrail? trail) => !TryFindOpenTrail(first, second, given, out trail);
+
+    /// <summary>
+    /// Finds one open trail between the endpoints given the supplied variables, and returns whether one exists.
+    /// </summary>
+    /// <param name="first">The start of the trail.</param>
+    /// <param name="second">The end of the trail.</param>
+    /// <param name="given">Variables to condition on, read once. Repeated entries have no effect.</param>
+    /// <param name="trail">One open trail, or null when the endpoints are d-separated.</param>
+    /// <remarks>
+    /// An open trail can follow arrows in either direction, so it does not need a directed path. To ask for a directed
+    /// path, use <see cref="CanReach"/>. Time and space are linear in the size of the graph and the conditioning set. An
+    /// open trail allows dependence without requiring it.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">An endpoint, the conditioning set or one of its members is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// A handle does not belong to this graph, the endpoints coincide, or the set contains an endpoint.
+    /// </exception>
+    public bool TryFindOpenTrail(DagVariable first, DagVariable second, IEnumerable<DagVariable> given,
+        [NotNullWhen(true)] out OpenTrail? trail)
     {
         CheckEndpoints(first, second);
         ArgumentNullException.ThrowIfNull(given);
         trail = FindTrail(first, second, given);
-        return trail is null;
+        return trail is not null;
     }
 
     // Adjustment first asks for any witness in the proper back-door graph. When both kinds of path

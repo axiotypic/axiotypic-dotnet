@@ -31,7 +31,7 @@ var panel = Plots.Points(x, y)
 var figure = Figure.Single(panel).WithTitle("Response by dose");
 
 // The same layers, without the short call.
-var points = Mark.Points(Column.Copy(x), Column.Copy(y));
+var points = Mark.Points(x, y);
 var same = Panel.Create(points, line).Equals(Plots.Points(x, y).Add(line)); // true
 ```
 
@@ -57,13 +57,13 @@ let figure =
     |> Figure.withTitle "Response by dose"
 
 // The same layers, without the short call.
-let points = Mark.pointsColumns (Column.ofArray x) (Column.ofArray y)
+let points = Mark.points x y
 let same = Panel.create [ points; line ] = (Plots.points x y |> Panel.add line) // true
 ```
 
-Both languages use the same types. Figure equality compares the title, description, theme, grid, sharing settings,
-axes and layers in paint order. For each layer it includes the data, style, title, key and whether the caller chose
-the key. For Q–Q plots the comparison includes the distribution.
+Both languages use the same types. Figure equality compares the title, description, theme, background, choice of legend,
+grid, sharing settings, axes and layers in paint order. For each layer it includes the data, style, title, key and
+whether the caller chose the key. For Q–Q plots the comparison includes the distribution.
 
 Layers paint in order, so the last one is on top. A factory rejects columns of different lengths with an
 `ArgumentException`.
@@ -234,9 +234,13 @@ same key type, keys, order and labels. Declare the levels in advance if the pane
 `WithSharedLegend` puts one legend below the grid. Titled layers match by explicit key, or by title when neither has an
 explicit key. The first occurrence sets the order, color and noncolor cues. A series can combine lines and points in one
 sample. The title, color override and opacity must agree. A line width, a marker, its size, dashes and a pattern must
-agree between the layers that can use them. A choice that repeats the default of the series agrees with it. Untitled
-layers keep separate styles and have no entry. An [untitled rule](#style-a-layer) takes no style. Pass `false` to
-restore local legends.
+agree between the layers that can use them. A choice that repeats the default of the series agrees with it. A layer
+without a title has no entry and [takes no style](#style-a-layer). Pass `false` to restore local legends. Add
+`WithLegend(false)` to match the series and [draw no legend](#fit-a-figure-into-an-app).
+
+An untitled layer used to move the series after it on to the next style, and no longer does. A shared legend that worked
+before can therefore fail with `InvalidData` if a series sets its dashes, marker or pattern in one panel only. Remove
+that setting, or repeat it in every panel that draws the series.
 
 `TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
 Conflicting directions, margins, fixed ranges, tick requests, series titles or styles give `InvalidData`.
@@ -470,12 +474,12 @@ match Figure.tryPrepare figure with
 ```
 
 Test the diagnostic code. The message can change. `Row` counts from zero in the input. It is null for a rule, a
-calculated count or a sampled function. For a Q–Q plot it identifies the original observation at that rank.
+calculated count, a contour or a sampled function. For a Q–Q plot it identifies the original observation at that rank.
 
 | In the data | What `Prepare` does |
 | --- | --- |
 | A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. A mark that calculates a statistic, such as a histogram, a box plot or a violin plot, reports `InvalidData` unless you pass `MissingValues.Omit`. |
-| An infinite value | Reports `InvalidData` on a complete row. A box plot and a violin plot also reject infinity on an incomplete row. A sampled function treats a nonfinite result as a gap. |
+| An infinite value | Reports `InvalidData` on a complete row. A box plot and a violin plot also reject infinity on an incomplete row. A sampled function treats a nonfinite result as a gap. Contours treat a nonfinite value as missing. |
 | Text, dates, `char`, `bool` or categories on a numeric axis | Reports `AxisTypeMismatch`. An axis that you do not set is linear, so dates need `Axis.Utc()`. A series with declared categories gets a category axis by default. |
 | No complete rows to draw | Keeps any declared categories and fixed limits. A numeric axis with no limits of its own then has none. |
 | One distinct value on a linear axis | Sets the limits one step to each side, with no margin. The step is 1 for zero and for integer types. Otherwise it is a tenth of the absolute value. |
@@ -712,6 +716,10 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   use `FromPositionUtc` for instants and `FromPosition<T>` otherwise. Integer results round to the nearest whole number,
   with ties to even. `Axis.Reverse()` reverses the direction without changing the limits.
 - **No data.** An axis with no limits has no ticks, and its scale is null.
+- **Another renderer.** Pass a `PictureSink` to `layout.Picture.Replay` to
+  [draw the figure another way](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing/README.md#draw-it-another-way).
+  It receives the key of each panel and layer as a name. Each point, bar, bin and rectangle has an item number, which is
+  its zero-based row in your data. A counted category or a bin has its row in the layer's table instead.
 
 ## Put a figure in a page
 
@@ -754,8 +762,8 @@ HtmlContentWriter.Save(
   write `figure.Layout(size, style, culture)`.
 - **Problems.** `page.Write(figure)` prepares the figure first, so a figure with a problem throws a `PlotException` before
   the page gets any of it. Labels that do not fit throw too, but only from a writer that needs the image.
-- **Tables.** The image's `Data` includes tables for fits, statistics, step lines, sampled functions, residuals, ranges,
-  bands, filled areas and grouped or stacked bars. It skips a histogram with no observations inside its edges. Plain
+- **Tables.** The image's `Data` includes tables for fits, statistics, step lines, sampled functions, contours, residuals,
+  ranges, bands, filled areas and grouped or stacked bars. It skips a histogram with no observations inside its edges. Plain
   points, lines and overlay bars have no table. `MaxRows` limits each table, including the separate table of outliers.
 
 `figure.ToString()` prepares the figure each time. It gives the title and description as text. If preparation reports
@@ -803,6 +811,65 @@ Start a prefix with an ASCII letter, and use only ASCII letters, digits, hyphens
 elements need no prefix. Such an element hides the title and description in the file, so describe the figure in its
 `alt` attribute.
 
+## Fit a figure into an app
+
+An app has a background of its own, and often a legend of its own too. `WithBackground` changes the color of the page, and
+`WithLegend(false)` hides the legends but keeps the titles of the layers. SVG, PNG and bitmaps all follow both choices.
+
+```csharp
+using Axiotypic.Drawing;
+using Axiotypic.Plot;
+
+var week = Column.Copy([1, 2, 3]);
+var planned = Mark.Line(week, Column.Copy([10, 12, 14])).WithTitle("Planned")
+    .WithColor(Colors.SteelBlue).WithDashes(LineDashes.Dashed);
+var measured = Mark.Line(week, Column.Copy([11, 15, 14])).WithTitle("Measured")
+    .WithColor(Colors.Maroon).WithDashes(LineDashes.Solid);
+var figure = Figure.Single(Panel.Create(planned, measured))
+    .WithBackground(Colors.Transparent)
+    .WithLegend(false);
+```
+
+```fsharp
+open Axiotypic.Drawing
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let week = Column.ofArray [| 1; 2; 3 |]
+
+let planned =
+    Mark.lineColumns week (Column.ofArray [| 10; 12; 14 |])
+    |> Mark.withTitle "Planned"
+    |> Mark.withColor Colors.SteelBlue
+    |> Mark.withDashes LineDashes.Dashed
+
+let measured =
+    Mark.lineColumns week (Column.ofArray [| 11; 15; 14 |])
+    |> Mark.withTitle "Measured"
+    |> Mark.withColor Colors.Maroon
+    |> Mark.withDashes LineDashes.Solid
+
+let figure =
+    Panel.create [ planned; measured ]
+    |> Figure.single
+    |> Figure.withBackground Colors.Transparent
+    |> Figure.withLegend false
+```
+
+- **Page.** `Colors.Transparent` leaves the page unpainted, so whatever is behind the figure shows through. A PNG or
+  bitmap has clear pixels there. Any other color covers the whole page, including the space between the panels of a grid.
+- **Ink.** The [theme](#style-a-layer) still chooses the color of the text, the axes and each series. On a dark
+  background use `PlotTheme.Dark`.
+- **Outlines.** The outline of a marker, the line between two bins and the light parts of a violin have the color of the
+  page. Plot cannot see what is behind a transparent page, so it uses the background of the theme for them. If you know
+  the color behind the figure, name that color instead of `Colors.Transparent`.
+- **Titles.** Hiding the legend does not change which layers form a series. In a grid with a shared legend, two layers
+  with the same title but different keys are [separate series](#compare-panels-on-common-axes). The summary and the
+  tables still use the titles. The plot areas take the room of the legend, and a title that is too long for a legend no
+  longer stops the layout.
+- **Your legend.** Choose the color, dashes and marker of each layer, as here, so that your legend can show the same
+  ones. The layout still reports `IndistinctSeries` for two series that look alike without color.
+
 ## Export a PNG
 
 Add the `Axiotypic.Plot.Raster` package to the application. Reuse the `layout` from the successful branch
@@ -830,7 +897,8 @@ let writePng (layout: PlotLayout) =
     layout.WritePng(png, scale = 2.)
 ```
 
-`WritePng` leaves the stream open. For pixels in memory, call `layout.ToBitmap()` and dispose the bitmap after
+`WritePng` leaves the stream open. The page is opaque unless you [choose a transparent
+background](#fit-a-figure-into-an-app). For pixels in memory, call `layout.ToBitmap()` and dispose the bitmap after
 reading its rows. For one output at the default page size, call `figure.WritePng(stream)` or `figure.ToBitmap()`.
 [Drawing.Raster][raster] also accepts a caller-owned buffer. For interactive figures in the browser, use SVG to
 avoid rendering a dense bitmap on the UI thread.
@@ -886,16 +954,23 @@ fraction text, or with `Values<double>` for an approximation. `SourceRows` lists
 `UnderflowRows` and `OverflowRows` list the rows outside the edges. They do not contribute to density. If no observation
 falls inside the edges, the table has no columns or source groups. The lists of outside and omitted rows remain available.
 
-`Plots.Counts` keeps the declared order and includes zero counts. With no declared categories it uses the first
-appearance of each value. Blank or repeated category labels give `InvalidData`. Counts and histograms reject missing
-values. To omit them, pass a column and `MissingValues.Omit` to `Mark.Counts` or `Mark.Histogram`. The table then lists
-them in `OmittedRows`.
+For a panel in one call, use `Plots.Histogram(values, bins, scale)` or `Plots.histogram bins scale values`.
+
+`Plots.Counts` and `Mark.Counts` take an array, a column or a series. A series, or a column made from one, keeps its
+declared order and includes zero counts. With no declared categories, as in an array, the order is the first appearance
+of each value. Blank or repeated category labels give `InvalidData`.
+
+Counts and histograms reject missing values. To omit them, pass a column and `MissingValues.Omit` to `Counts` or
+`Histogram`. The table then lists them in `OmittedRows`.
+
+In F#, `countsArray` takes an array and `countsColumn` takes a column in both `Plots` and `Mark`. `Plots.counts` takes a
+series, but `Mark.counts` takes a column, like `Mark.countsColumn`.
 
 ### Read counts from the axis
 
 Plot places automatic ticks at whole numbers on a count axis. Counts of 2 and 1 give 0, 1 and 2. The rule
-applies when every layer on the axis comes from `Mark.Counts`, `Plots.Counts` or `Mark.Histogram` with
-`HistogramScale.Count`. If you [choose the ticks](#choose-numeric-ticks), Plot uses your positions instead.
+applies when every layer on the axis comes from `Counts`, or from `Histogram` with `HistogramScale.Count`. If you
+[choose the ticks](#choose-numeric-ticks), Plot uses your positions instead.
 
 - **Other layers.** One layer of another kind brings back the usual ticks, which can be decimals. That includes a
   `Mark.RuleY`, but not a `Mark.RuleX`, which has no height. Densities, cumulative shares and `Mark.Bars` always have the
@@ -1060,6 +1135,86 @@ call the function again. A fixed grid cannot detect a discontinuity between samp
 The table gives the full grid in `x` and the results in `y`. A nonfinite result becomes NaN and breaks the line.
 `OmittedRows` lists those zero-based grid indices. There are no input rows in `SourceRows`. The grid counts for the
 horizontal limits even when an endpoint is missing. Only finite results contribute to the vertical limits.
+
+## Draw lines of equal value
+
+Use `Mark.Contours` to see how a value changes over two inputs, and where it is lowest or highest. Each line, or
+contour, joins the positions where the value equals one level. This example takes the sum of x and y on a small grid. The
+tensor has a row for each y and a column for each x.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Plot;
+
+double[] x = [0, 1, 2];
+double[] y = [0, 1, 2];
+var sums = new ReadOnlyTensorSpan<double>([0, 1, 2, 1, 2, 3, 2, 3, 4], [3, 3]);
+var layer = Mark.Contours(x, y, sums, [1.5, 9]).WithKey("sum");
+var prepared = Figure.Single(Panel.Create(layer)).Prepare();
+var table = prepared.GetTable("sum");
+var across = table.Values<double>("x"); // 0, 0.5, 1, 1.5
+var up = table.Values<double>("y"); // 1.5, 1, 0.5, 0
+var unused = table.EmptyLevels; // 9
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Plot.FSharp
+
+let sumTable () =
+    let x = [| 0.; 1.; 2. |]
+    let y = [| 0.; 1.; 2. |]
+    let sums =
+        ReadOnlyTensorSpan<float>([| 0.; 1.; 2.; 1.; 2.; 3.; 2.; 3.; 4. |], ReadOnlySpan [| 3n; 3n |])
+    let layer = Mark.contoursAt [| 1.5; 9. |] x y &sums |> Mark.withKey "sum"
+    let prepared = layer |> Panel.single |> Figure.single |> Figure.prepare
+    prepared.GetTable("sum")
+```
+
+You can also give a function, a range for each input and the number of positions along each. The
+[error sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/samples/Contours/README.md) draws the error
+of a line for each slope and intercept in this way.
+
+```csharp
+using Axiotypic.Plot;
+
+var bowl = Mark.Contours((x, y) => (x * x) + (y * y), new(-2, 2), new(-1, 1), 81, 41);
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Plot.FSharp
+
+let bowl = Mark.functionContours (Range<float>(-2., 2.)) (Range<float>(-1., 1.)) 81 41 (fun x y -> x * x + y * y)
+```
+
+**Between grid positions a line is approximate.** Plot assumes that the value changes at a steady rate from one grid
+position to the next. A finer grid brings the line closer to the true one. The grid can miss a narrow peak or dip
+that falls between its positions.
+
+- **Levels.** Give finite levels in increasing order. Without them, Plot chooses round levels between the lowest and
+  the highest value. The summary lists up to ten levels. In F#, `Mark.contours` and `Mark.functionContours` choose the
+  levels, and `Mark.contoursAt` and `Mark.functionContoursAt` take yours.
+- **Labels.** Each line has a gap with its level, in the color of the axes. The label of an open line starts from the
+  middle, and that of a closed line from the highest point. From there it moves along the line to the first place where
+  it covers no other contour and no other label. It can cover other marks, such as points. All levels share one style.
+- **Lines without a label.** A label hides at most a third of its line. If a line is too short, or others are too close,
+  Plot draws it without a gap. The layout then has one `NotEnoughSpace` warning for the layer, which gives the levels of
+  these lines. Use a larger page, smaller text or fewer levels.
+- **Long levels.** A label of more than ten characters is rounded to four digits, or to more if two levels would look
+  the same. A level of 1/3 reads 0.3333. The table and the summary keep the level itself.
+- **Values at a level.** A value equal to a level counts as above it. A ridge at the level, with lower values on both
+  sides, is one line.
+- **Missing values.** NaN and infinite values are missing. A line stops at the edge of a cell that has a missing corner.
+- **Axes.** The grid sets the automatic limits, even where it has no line. Another kind of axis moves the lines on the
+  page and leaves the table as it is.
+- **Table.** It has a row for each point, with the level, the number of the line, x and y. A line that returns to its
+  start repeats its first point. Two crossings that are very close can round to the same x and y. `EmptyLevels` lists
+  the levels without a line. `OmittedRows` lists the missing positions, counted along the first row of the grid, then
+  the second and so on.
+- **Summary.** It gives the lowest and the highest value on the grid and their positions. If several positions share the
+  value, it gives the first. The true lowest or highest value can lie between two positions.
 
 ## Read an empirical cumulative distribution
 
@@ -1288,15 +1443,25 @@ let figure = Panel.create [ simulated; observed ] |> Figure.single
 | --- | --- | --- |
 | `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. The theme chooses the default series color. An explicit color stays the same in both themes. |
 | `WithOpacity` | All marks | A finite factor from 0 to 1 inclusive, default 1. At 0 the layer still contributes to the axes, legend and tables. |
-| `WithLineWidth` | Lines, step lines, fitted lines, sampled functions, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
+| `WithLineWidth` | Lines, step lines, fitted lines, sampled functions, contours, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
 | `WithDashes` | The same marks as `WithLineWidth` | A `LineDashes`: `Solid`, `Dashed`, `Dotted`, `LongDashed`, `DashDot` or `DashDotDot`. The caps of a range and the crossbars of a box plot stay solid. |
 | `WithMarker` | Points, residuals, Q–Q plots and the outliers of box plots | A `MarkerShape`: `Disc`, `Square`, `Triangle`, `Diamond`, `InvertedTriangle` or `Cross`. |
 | `WithMarkerSize` | The same marks as `WithMarker` | The diameter in logical page units of a disc with the same area, greater than 0 and at most 16, default 6. |
 | `WithFillPattern` | Bars, counts, histograms and rectangles | A `FillPattern`: `Plain`, `RisingLines`, `FallingLines`, `Dots`, `CrossedLines` or `HorizontalLines`. Bands and areas are always plain and reject a pattern. |
 
-By default the place of a series in the panel chooses its marker, dashes and pattern. Each list above is in the order of
-these six styles. To keep a style when you add or remove a layer, set it. This tells a plan from its measurements
-without color:
+By default the place of a titled layer among the series of the panel chooses its marker, dashes and pattern. Each list
+above is in the order of these six styles. They let a reader match a mark to its name in the legend without color.
+
+A layer without a title has no name to match, so it takes a color and no style. Its lines are solid, its points are
+discs and its fills are plain, unless you set them. The layers after it move on to the next color but not to the next
+style. Two untitled layers of one kind then differ only in color. If a reader must tell them apart, give them titles.
+
+There are six colors, so the seventh layer has the first color again. If six untitled lines come before a line with a
+title, that line and the first one are both solid and have the same color. The sample in the legend then matches both,
+and layout does not report it. Give a title to each line that a reader must tell apart, or set a style on the titled
+line, such as `WithDashes(LineDashes.Dashed)`.
+
+To keep a style when you add or remove a series, set it. This tells a plan from its measurements without color:
 
 ```csharp
 using Axiotypic.Plot;
@@ -1330,7 +1495,8 @@ let readings =
 ```
 
 The [complete example](https://github.com/axiotypic/axiotypic-dotnet/tree/main/plot/samples/MarkersAndDashes) adds a
-rectangle with a pattern. In a heat map made of rectangle layers, use `FillPattern.Plain` so that no pattern hides a cell.
+rectangle with a pattern. In a heat map made of rectangle layers, leave out the titles or use `FillPattern.Plain`, so
+that no pattern hides a cell.
 
 Plot multiplies the color's alpha by the opacity and rounds to the nearest byte, rounding ties up. Each stroke and
 fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and
@@ -1349,8 +1515,9 @@ fill. A large marker also keeps the plot area further from the edges of the page
 limit is drawn whole. The limits of the axes stay the same.
 
 A rule without a title is a reference line and not a series. It is solid, in the color of the axes, and the layers after
-it keep the styles that they would have without it. `WithColor`, `WithOpacity`, `WithLineWidth` and `WithDashes` each
-change only that part of it. Give a rule a title to make it a series, with a color, dashes and an entry in the legend.
+it keep the colors and styles that they would have without it. `WithColor`, `WithOpacity`, `WithLineWidth` and
+`WithDashes` each change only that part of it. Give a rule a title to make it a series, with a color, dashes and an
+entry in the legend.
 
 In a panel's own legend, layers with the same nonblank title are one series. Layers with the same settings share an
 entry. Different settings get separate samples under the same title. A line width, a marker, dashes or a pattern part
@@ -1359,9 +1526,10 @@ different widths and points have one title, the points share the row of the line
 lines different titles to choose the row yourself. Line dashes, point shapes and fill patterns still distinguish series
 without color. There are six such styles by default. If two titled series with the same kinds of marks have the same
 one, by default or by choice, the layout succeeds and reports `IndistinctSeries` once. Line widths and marker sizes do
-not count as a difference. Untitled layers other than rules count toward the six but are not checked.
+not count as a difference. Untitled layers do not count toward the six and are not checked.
 
-Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the figure a
+Use `WithTheme(PlotTheme.Dark)` for a dark page, and `WithBackground` for a page of [another
+color](#fit-a-figure-into-an-app). `WriteSvg` supplies the SVG title and description. Give the figure a
 description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category labels and uses
 the layer key when there is no title. In the SVG title and generated summary, characters that XML cannot represent
 become U+FFFD. An explicit description must already be valid XML text.
@@ -1594,7 +1762,8 @@ let panel = Plots.lineColumns x y |> Panel.withX Axis.category
 ```
 
 In C#, `Plots.Points` and `Plots.Line` each take two arrays, two columns or two series. F# has a function for each,
-such as `Plots.line`, `Plots.lineColumns` and `Plots.lineSeries`.
+such as `Plots.line`, `Plots.lineColumns` and `Plots.lineSeries`. `Mark` makes a layer from the same arrays or columns,
+with the same names. For a series, pass `Column.FromSeries(series)`.
 
 `Share` is the only method that keeps the caller's storage. It takes an `ImmutableArray<T>`, which has no members that
 change it. To avoid copying a large array, wrap it with `ImmutableCollectionsMarshal.AsImmutableArray` and never write
@@ -1646,6 +1815,32 @@ let empty = prepared.IsEmpty // false
 ```
 
 For nullable values or F# options, make a column first so Plot sees the underlying type and the missing rows.
+
+`Column.FromNullable` also takes text and other objects. A null is missing, and empty text is present:
+
+```csharp
+using Axiotypic.Plot;
+
+string?[] groups = ["A", null, "B", "A"];
+var column = Column.FromNullable(groups);
+
+// The bars count A twice and B once. Without Omit, the null is an error.
+var figure = Figure.Single(Panel.Create(Mark.Counts(column, MissingValues.Omit)));
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let groups: (string | null) array = [| "A"; null; "B"; "A" |]
+let column = Column.FromNullable groups
+
+// The bars count A twice and B once. Without Omit, the null is an error.
+let figure = Mark.counts MissingValues.Omit column |> Panel.single |> Figure.single
+```
+
+F# needs the type of the values when the array or span does not show it, as in `Column.FromNullable<float> [||]` and
+`Column.FromNullable<int>(ReadOnlySpan<_>.Empty)`.
 
 If one value of a row is missing, the whole row is. A line then has a gap, and a point is not drawn. The other value of
 the row does not change the limits.

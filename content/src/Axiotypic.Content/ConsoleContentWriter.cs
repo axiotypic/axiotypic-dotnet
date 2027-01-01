@@ -25,9 +25,10 @@ namespace Axiotypic.Content;
 /// <para>
 /// <b>Figures.</b> A terminal cannot show an image, so the writer saves a web page with the image, its title, its description and
 /// its <see cref="ImageBlock.Data"/>. The text has the title, the description and the full path of the page, which is a link if the
-/// terminal supports links. The path stays on one line, so that it can be copied. The writer never opens the page and never
-/// deletes it, and the page can hold private data. By default the writer saves nothing if output is redirected. Set <see cref="Files"/>
-/// and <see cref="FileDirectory"/> to choose.
+/// terminal supports links. The path stays on one line, so that it can be copied. If the output has no links and cannot show the
+/// path exactly, for example because its encoding lacks a character, the text has a <c>file:</c> address instead. The writer never
+/// opens the page and never deletes it, and the page can hold private data. By default the writer saves nothing if output is
+/// redirected. Set <see cref="Files"/> and <see cref="FileDirectory"/> to choose.
 /// </para>
 /// <para>
 /// <b>Errors.</b> If the writer cannot save a page in its temporary directory, the reason takes the place of the path. If you chose

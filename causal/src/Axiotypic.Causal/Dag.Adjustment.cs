@@ -24,7 +24,8 @@ public sealed partial class Dag
     }
 
     // Hide only the first arrow of each causal path. The remaining lists and the topological order
-    // are immutable and can be shared with the original snapshot.
+    // are immutable and can be shared with the original snapshot. Arrows still lists the hidden ones, because
+    // searches never read it, and copying it would more than double the cost of a question about a large graph.
     internal Dag WithoutCausalArrows(DagVariable treatment, DagVariable?[] toOutcome)
     {
         if (toOutcome[treatment.Index] is null)
@@ -43,6 +44,6 @@ public sealed partial class Dag
         }
 
         children[treatment.Index] = [.. Children(treatment).Where(child => toOutcome[child.Index] is null)];
-        return new(Variables, parents, children, TopologicalOrder);
+        return new(Variables, parents, children, TopologicalOrder, Arrows);
     }
 }
