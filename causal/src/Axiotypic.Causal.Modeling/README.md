@@ -186,6 +186,8 @@ match binding.TryGetPlan() with
 | _ -> ()
 ```
 
+To bind a set that the graph check found, [use its formula](#use-a-checked-adjustment-set).
+
 The graph decision stays in `binding.Report`. Inspect `binding.DataReport` for the [comparison
 requirements](#see-which-data-checks-ran). `RequirePlan()` throws `OutcomeBindingException` if either check fails or is
 unverified. Its message explains each failure and unverified finding, up to five for each code. Its `Binding` retains
@@ -216,6 +218,35 @@ identity link, `MeanDifferenceContrast` averages the treated design rows minus t
 weights include any treatment interactions. If a nonzero weight overflows or rounds to zero, the binding reports
 `UnsupportedTerm`. Rescale the inputs before binding again. For a Bernoulli response this property is null because the
 probability difference depends on the coefficients.
+
+### Use a checked adjustment set
+
+`AdjustFor` takes a set that you declare. If `FindAdjustmentSet` or `CheckAdjustment` has already given you a formula,
+call `BindOutcome` on it. You do not need to repeat the question or the variables.
+
+```csharp
+if (question.FindAdjustmentSet().Formula is { } adjustment)
+{
+    var adjusted = adjustment.BindOutcome(recipe, students);
+    Console.WriteLine(adjusted.TryGetPlan(out _)); // True
+}
+```
+
+```fsharp
+match question.FindAdjustmentSet().Formula with
+| null -> printfn "No observed adjustment set identifies this effect."
+| adjustment ->
+    let adjusted = adjustment.BindOutcome(recipe, students)
+    printfn "%b" (fst (adjusted.TryGetPlan())) // true
+```
+
+The result is the same as from `question.AdjustFor(adjustment.Variables).BindOutcome(recipe, students)`. The predictors
+other than the treatment must match `adjustment.Variables` exactly. An omitted or extra input gives `SetMismatch`, even
+if the predictors are another valid set. With an empty set, the treatment must be the only predictor.
+
+The formula shows only that the set is valid under the graph. The binding still checks the predictors in the
+regression, the treatment levels, missing values and the support in the data. It can therefore refuse a plan for a set
+that passed the graph check. To use an alias, pass a `VariableMap` as the third argument.
 
 ### See which data checks ran
 
