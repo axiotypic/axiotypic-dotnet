@@ -252,6 +252,9 @@ static Axiotypic.MachineLearning.TextPipeline.LoadClassifier<TModel>(System.IO.S
 static Axiotypic.MachineLearning.TextPipeline.LoadMulticlassClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.FittedTextMulticlassClassificationPipeline<TModel>!
 static Axiotypic.MachineLearning.TextPipelineExtensions.Then(this Axiotypic.MachineLearning.TextPipeline! pipeline, Axiotypic.MachineLearning.WordWeighter! transform) -> Axiotypic.MachineLearning.TextPipeline!
 static Axiotypic.MachineLearning.ThresholdSelectionExtensions.PredictLabels<TModel>(this Axiotypic.MachineLearning.ThresholdSelection<Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!>! selection, System.Collections.Generic.IReadOnlyList<string!>! documents) -> double[]!
+static Axiotypic.MachineLearning.ThresholdSelectionExtensions.PredictProbabilities<TModel>(this Axiotypic.MachineLearning.ThresholdSelection<Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>!>! selection, System.Collections.Generic.IReadOnlyList<string!>! documents) -> double[]!
+static Axiotypic.MachineLearning.ThresholdSelectionExtensions.PredictProbabilities<TModel>(this Axiotypic.MachineLearning.ThresholdSelection<TModel>! selection, Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features) -> double[]!
+static Axiotypic.MachineLearning.ThresholdSelectionExtensions.PredictProbabilities<TModel>(this Axiotypic.MachineLearning.ThresholdSelection<TModel>! selection, System.Numerics.Tensors.Tensor<double>! features) -> double[]!
 static Axiotypic.MachineLearning.Transforms.CountWordsAndPairs(int minDocuments) -> Axiotypic.MachineLearning.WordCounter!
 static Axiotypic.MachineLearning.Transforms.PrincipalComponents(int count) -> Axiotypic.MachineLearning.PrincipalComponents!
 static Axiotypic.MachineLearning.Transforms.WeightWords() -> Axiotypic.MachineLearning.WordWeighter!

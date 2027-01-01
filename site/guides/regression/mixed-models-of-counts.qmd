@@ -89,7 +89,7 @@ expects 41%.
 
 If groups differ a lot, many of them have only yes answers, only no answers, or only zero counts. The Laplace
 approximation can then give a standard deviation that is much too large. `IsVariationOverestimated` is true if this
-happened. The printed fit then has a warning.
+probably happened. The printed fit then has a warning.
 
 Here twelve people each answer four questions. Four people get all of them right and six get none right. One gets two
 right, and one gets one right.
@@ -116,25 +116,33 @@ Both print this output.
 {{< include ../../../numerics/samples/LargeDeviations/LargeDeviations.txt >}}
 ```
 
-- **What it checks.** It calculates the likelihood without the approximation, for the estimated standard deviation and
-  for a value 1.25 times smaller. Each value gets the coefficients that are best for it. The property is true if the
-  smaller standard deviation is more likely.
+- **What it checks.** It calculates the likelihood more accurately than the fit does, for the estimated standard
+  deviation and for a value 1.25 times smaller. Each value gets the coefficients that are best for it. The property is
+  true if the smaller standard deviation is more likely.
 - **How well it works.** We simulated 822 fits without separation, and calculated the best standard deviation of each
   with another method. In 293 fits, the Laplace value was more than 1.25 times too large. The check found all of them.
   It also flagged 55 others, whose values were about 1.1 to 1.25 times too large.
 - **When it happens.** For binomial data it was rare if the Laplace value was below 6, and usual between 10 and 22. For
   Poisson counts it happened in 9% of fits with a value below 3, in about half between 4 and 5, and in nearly all above
   6.
-- **What to do.** Fit the model again with [adaptive quadrature](#counts-with-few-observations-per-group). Large
-  standard deviations need many nodes, so check that twice as many give a similar result. Compare the coefficients too.
-  They can be wrong in either direction.
-- **Several deviations in a row.** The check needs one varying block with one column. It is null for other models, such
-  as those with slopes or two groupings, and there is no warning. The approximation can overestimate there too. In 42
-  simulated yes/no fits with varying intercepts and slopes, the deviations had a standard deviation above 10. In 37 of
-  them, a better likelihood came from deviations at most 0.8 times as large.
-- **Time.** The first use takes about as long as the fit. Printing the fit uses the check. If the integrals need too
-  much work, the property is null and there is no warning. This can happen if a deviation changes the log odds of some
-  rows by thousands.
+- **What to do.** If each row has one deviation, fit the model again with [adaptive
+  quadrature](#counts-with-few-observations-per-group). Large standard deviations need many nodes, so check that twice
+  as many give a similar result. Compare the coefficients too. They can be wrong in either direction.
+- **Two deviations in a row.** A model can have an intercept and a slope that vary, or two groupings. The check then
+  tests each standard deviation in turn, with the best size of the other one, and the warning names those that are too
+  large. Adaptive quadrature cannot fit these models. Compare the fit with a simpler model, or use a [Bayesian
+  model](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models).
+- **Crossed groupings.** Groupings cross if a group of one has rows in several groups of the other. The check then drops
+  the approximation for the grouping with more groups only. It makes the comparison in two ways, and gives an answer
+  only if they agree. If the groupings have few groups, the property is often null. We simulated 510 yes/no fits with 5
+  to 9 groups crossed with 5 or 6 and one answer for each pair. In 97, a Laplace value was more than 1.25 times too
+  large. The check flagged 46 of these and had no answer for the other 51. It also flagged 4 of the other 413.
+- **More deviations in a row.** The property is null, and there is no warning. The approximation can overestimate there
+  too.
+- **Time.** Printing the fit uses the check, and the first use can take longer than the fit. With 10,000 groups of five
+  yes/no answers, a fit with varying intercepts and slopes took 1.5 s and the check 3.1 s. If the integrals need too
+  much work, the check compares two smaller standard deviations. If it still finds no answer, the property is null and
+  there is no warning. This happened with 100 groups of six answers and estimates of 29 and 40.
 - **Fits from a file.** The check needs the training rows, so it is null for a loaded Laplace fit. A note in the printed
   text says so.
 
@@ -203,7 +211,7 @@ differ by only 1.1, so these few data do not rule out either explanation.
   between the groups than within them. In 4,427 simulated sets of counts with varying slopes or two groupings, the usual
   fit was at a lower maximum in 71. With this setting, 6 were. The largest error in the log likelihood fell from 6.8 to
   1.6. We compared each fit with searches from 31 other points, and many of the sets were difficult on purpose.
-- **Time.** These fits took about six times as long.
+- **Time.** These fits of counts took about six times as long.
 - **Groups with only zeros or only successes.** The likelihoods of counts are approximations. For such groups, they can
   be too high at very large variances, and a higher value is then no proof of a better fit. This is common with yes/no
   answers. Do not trust a result with a very large variance. Check if the [groups separate the
@@ -212,7 +220,10 @@ differ by only 1.1, so these few data do not rule out either explanation.
 - **No result.** If a search runs out of iterations at a higher likelihood than every fit, the result is `NotConverged`.
   Increase `MaxIterations`.
 - **Gaussian fits** already search again if the residuals, or a few other points, suggest a higher maximum. With this
-  setting, they always do.
+  setting, they always do. If two or more columns vary, they also search from the best 10 of 20 or 100 other points. In
+  63,100 simulated sets, many of them difficult, the usual fit was at a lower maximum in 99, and with this setting in 3.
+  Models with up to about 30 rows took 2 to 9 times as long, and ordinary ones with 160 or more rows 10 to 30 times. See
+  [the limits of these searches](limits-of-mixed-models.qmd#more-than-one-maximum).
 - **Bootstraps.** `ParametricBootstrapTest.Compare` fits each new data set with the usual search. Use
   `CompareMixedRecorded` with `RefitPolicy.InheritObserved` to refit with the settings of your fits.
 - **Saved files.** Neither a fit nor its record stores this setting. It is false in a record that you load.

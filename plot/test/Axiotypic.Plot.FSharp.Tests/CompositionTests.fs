@@ -4,6 +4,7 @@
 module Axiotypic.Plot.FSharp.Tests.CompositionTests
 
 open System
+open System.Numerics.Tensors
 open Axiotypic
 open Axiotypic.DataFrames
 open Axiotypic.Drawing
@@ -121,6 +122,17 @@ let ``Every short call equals its explicit composition`` () =
     Assert.Equal(line, Plots.Line(seriesX, seriesY))
 
 [<Fact>]
+let ``The same arrays make a panel and a layer`` () =
+    let points, line =
+        Mark.pointsColumns (Column.ofArray x) (Column.ofArray y), Mark.lineColumns (Column.ofArray x) (Column.ofArray y)
+    let expected = Panel.create [ line; points ]
+
+    Assert.Equal(expected, Plots.line x y |> Panel.add (Mark.points x y))
+    Assert.Equal(expected, Plots.Line(x, y).Add(Mark.Points(x, y)))
+    Assert.Equal(Plots.countsArray [| "A"; "A"; "B" |], Plots.Counts [| "A"; "A"; "B" |])
+    Assert.Equal(Plots.counts (Series<int>(x)), Plots.countsArray x)
+
+[<Fact>]
 let ``A grid stops reading at the first excess cell`` () =
     let cells =
         seq {
@@ -188,6 +200,13 @@ let ``Each function passes its arguments to the C# method in the right order`` (
             Mark.Histogram(values, bins, HistogramScale.Density), Mark.histogram bins HistogramScale.Density values
             Mark.Histogram(v, bins, HistogramScale.Density, omit),
             Mark.histogramColumn bins HistogramScale.Density omit v
+            Mark.Points(keys, values), Mark.points keys values
+            Mark.Points(k, v), Mark.pointsColumns k v
+            Mark.Line(keys, values), Mark.line keys values
+            Mark.Line(k, v), Mark.lineColumns k v
+            Mark.Counts keys, Mark.countsArray keys
+            Mark.Counts(k, omit), Mark.countsColumn omit k
+            Mark.Counts(k, omit), Mark.counts omit k
             Mark.Ecdf values, Mark.ecdf values
             Mark.Ecdf(v, omit), Mark.ecdfColumn omit v
             Mark.QqPlot(values, normal), Mark.qqPlot normal values
@@ -207,6 +226,13 @@ let ``Each function passes its arguments to the C# method in the right order`` (
 
     for expected, actual in
         [
+            Plots.Counts keys, Plots.countsArray keys
+            Plots.Counts(k, omit), Plots.countsColumn omit k
+            Plots.Bars(keys, values), Plots.bars keys values
+            Plots.Bars(k, v), Plots.barsColumns k v
+            Plots.Histogram(values, bins, HistogramScale.Density), Plots.histogram bins HistogramScale.Density values
+            Plots.Histogram(v, bins, HistogramScale.Density, omit),
+            Plots.histogramColumn bins HistogramScale.Density omit v
             Plots.Ecdf values, Plots.ecdf values
             Plots.Ecdf(v, omit), Plots.ecdfColumn omit v
             Plots.QqPlot(values, normal), Plots.qqPlot normal values
@@ -272,6 +298,35 @@ let ``A missing selector is rejected even when there are no rows`` () =
     let missing = Unchecked.defaultof<int -> int>
     Assert.Throws<ArgumentNullException>("x", (fun () -> Plots.pointsBy missing id Seq.empty |> ignore)) |> ignore
     Assert.Throws<ArgumentNullException>("y", (fun () -> Plots.pointsBy id missing Seq.empty |> ignore)) |> ignore
+
+[<Fact>]
+let ``Contours of a tensor and of a function are the layers that C# makes`` () =
+    let x, y = [| 0.; 1.; 2. |], [| 0.; 1. |]
+    let f x y = x + 10. * y
+    let across, up = Range<float>(0., 2.), Range<float>(0., 1.)
+    let values = ReadOnlyTensorSpan<float>([| 0.; 1.; 2.; 10.; 11.; 12. |], ReadOnlySpan [| 2n; 3n |])
+
+    Assert.Equal(Mark.Contours(x, y, &values), Mark.contours x y &values)
+    Assert.Equal(Mark.Contours(x, y, &values, [| 5.; 7. |]), Mark.contoursAt [| 5.; 7. |] x y &values)
+    Assert.Equal(Mark.Contours(x, y, &values), Mark.functionContours across up 3 2 f)
+    Assert.Equal(Mark.Contours(x, y, &values, [| 5.; 7. |]), Mark.functionContoursAt [| 5.; 7. |] across up 3 2 f)
+
+[<Fact>]
+let ``Contours reject a missing function and missing levels`` () =
+    let unit = Range<float>(0., 1.)
+    let noLevels, noFunction = Unchecked.defaultof<float array>, Unchecked.defaultof<float -> float -> float>
+
+    let check (name: string) (call: unit -> Layer) =
+        Assert.Throws<ArgumentNullException>(name, (fun () -> call () |> ignore)) |> ignore
+
+    // In C#, null levels ask Plot to choose them. In F#, that is another function.
+    check "levels" (fun () ->
+        let values = ReadOnlyTensorSpan<float>([| 0.; 1.; 2.; 3. |], ReadOnlySpan [| 2n; 2n |])
+        Mark.contoursAt noLevels [| 0.; 1. |] [| 0.; 1. |] &values)
+
+    check "levels" (fun () -> Mark.functionContoursAt noLevels unit unit 2 2 (+))
+    check "f" (fun () -> Mark.functionContoursAt [| 1. |] unit unit 2 2 noFunction)
+    check "f" (fun () -> Mark.functionContours unit unit 2 2 noFunction)
 
 [<Fact>]
 let ``A missing argument is rejected`` () =

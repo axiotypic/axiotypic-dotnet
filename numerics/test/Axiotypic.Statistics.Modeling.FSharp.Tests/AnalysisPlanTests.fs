@@ -212,6 +212,7 @@ let private reanalyze (original: RunRecord) =
                     .Create("nuts", "nuts-logit", 1, "B-A-at-12")
                     .WithSettings(MethodValues.Empty.With("priorStandardDeviation", 2))
                     .WithStreams(RandomStreamOperation.BayesianFit, 4)
+                    .WithCode(MethodCode.Create("https://example.org/analysis", "4f2a", "Fit.run"))
             )
 
     let request = RunRequest.Reanalyze(original, 4102UL, AnalysisKind.Exploratory, "A wider prior")

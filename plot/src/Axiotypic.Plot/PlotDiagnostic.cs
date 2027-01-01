@@ -32,14 +32,15 @@ public sealed class PlotDiagnostic
     public string? Layer { get; }
 
     /// <summary>Gets the channel, which is <c>x</c> for horizontal positions, <c>y</c> for vertical ones, <c>legend</c> for a
-    /// legend entry and <c>label</c> for a label of a text layer.</summary>
+    /// legend entry and <c>label</c> for a label of a text layer or a contour.</summary>
     /// <remarks>It is null for a problem with the title of the figure.</remarks>
     public string? Channel { get; }
 
     /// <summary>Gets the row in the source, counted from zero.</summary>
     /// <remarks>
     /// For a step of an empirical distribution it is the first row with that value. A Q–Q plot reports the row before sorting.
-    /// A calculated value such as a count, quartile or fitted endpoint has no source row. Neither does a rule or a sampled function.
+    /// A calculated value such as a count, quartile or fitted endpoint has no source row. Neither does a rule, a contour or a sampled
+    /// function.
     /// </remarks>
     public int? Row { get; }
 

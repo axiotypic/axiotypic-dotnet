@@ -307,7 +307,8 @@ public interface IMulticlassClassificationModel
   so a row whose `pₖ` all round to 0 keeps their ratios. If every `sₖ` is negative infinity, each class gets `1 / K`.
   Dividing the odds `pₖ / (1 − pₖ)` by their total picks the same class, but changes probabilities that are already
   right. Nothing calibrates the result. A classifier with a threshold other than 0.5 is rejected, because the largest
-  probability decides. The fitted type exposes the separate models and their log odds, and has no saved form.
+  probability decides. If the fit for a class fails, an `InvalidOperationException` names the class and keeps the original
+  error as its inner exception. The fitted type exposes the separate models and their log odds, and has no saved form.
 * **Pipelines.** `Then` also takes a classifier for several classes, and the pipeline has the classes of that
   classifier. The training rows of each fold decide the means and scales.
 * **Documents.** A `TextPipeline` also ends in an `ISparseMulticlassClassifier<TModel>`. `CrossValidate` and
@@ -1207,9 +1208,9 @@ as `NaN` and cannot win. The search fails if a plan has no defined score. A scor
 rows even if it is undefined in one fold. Use `search.WithWeights(weights, WeightUse.ScoreOnly)` to weight the
 decisions without changing any fit. `FitOnly` and `FitAndScore` also weight the refit.
 
-For example, given dense features `x` and labels `y` of 0 and 1, use an outer split to estimate the cost on new
-rows. Each outer fold chooses its plan and threshold using only its training rows. Then it refits that plan on
-those rows and applies the chosen rule to the outer test rows.
+For example, given dense features `x` and labels `y` of 0 and 1, use an outer split to estimate the cost on new rows.
+Each outer fold chooses its plan and threshold using only its training rows. Then it refits that plan on those rows and
+applies the chosen rule to the outer test rows. The features in `next` are for new rows, which have no labels yet.
 
 In C#,
 
@@ -1218,6 +1219,8 @@ var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(), 1, 4
 var plan = Classifiers.Logistic(0.3);
 var report = Validation.EvaluateThreshold(plan, x, y, Splits.KFold(5), _ => Splits.KFold(3), search);
 var selected = Validation.SelectThreshold(plan, x, y, Splits.KFold(3), search);
+double[] probabilities = selected.PredictProbabilities(next);
+double[] decisions = selected.PredictLabels(next);
 ```
 
 In F#,
@@ -1231,27 +1234,34 @@ let inner _ = Splits.KFold(3, shuffle = false) :> ValidationSplit
 let outer = Splits.KFold(5, shuffle = false)
 let report = Validation.EvaluateThreshold(plan, x, y, outer, inner, search)
 let selected = Validation.SelectThreshold(plan, x, y, Splits.KFold(3, shuffle = false), search)
+let next = column [| 1.5; 3.5 |]
+let probabilities = selected.PredictProbabilities next // about 0.151 and 0.296
+let decisions = selected.PredictLabels next // 0 and 1
 ```
 
 `report.Outer.Predictions` gives the probabilities and `report.Decisions` the labels in source order. Both give
 `NaN` for rows used only for training. `report.Selections[i].LabelRule` gives the rule for outer fold `i`.
 `report.Outer.PooledScore` scores all the outer decisions together, even when folds chose different thresholds.
+In the F# example it is 6, which estimates the cost on ten new rows. The labels that `selected` gives for `x` cost only
+4, because the same rows trained the classifier and chose its threshold.
+
 `report.Outer.PositiveLabel` and `report.Outer.NegativeLabel` identify the event. The outer report has these two labels
 instead of a `LabelRule`, because a rule would also give a threshold that the folds may not share. The refitted
 selection has one chosen rule, so read its labels from `selected.LabelRule.PositiveLabel` and
 `selected.LabelRule.NegativeLabel`. After `SelectBestRepeated`, both labels are on `Best`.
 
 The separate call to `SelectThreshold` refits the winner on all development rows. Inspect each plan's cutoffs
-and scores in `selected.Scores[i].Thresholds.Points`. Use `selected.ProbabilityModel` for probabilities. Call
-`selected.PredictLabels` and [`selected.Save`](saved-files.md#the-fields-of-a-classifier) on the selection to
-use the chosen rule. The probability model itself keeps the plan's original rule.
+and scores in `selected.Scores[i].Thresholds.Points`. Call `selected.PredictProbabilities`, `selected.PredictLabels`
+and [`selected.Save`](saved-files.md#the-fields-of-a-classifier) on the selection. The labels and the saved file use the
+chosen rule. Use `selected.ProbabilityModel` to inspect the fitted model. It gives the same probabilities but keeps the
+plan's original rule.
 
 `SelectThreshold` and `EvaluateThreshold` also take
 [original documents](../learning/src/Axiotypic.MachineLearning/README.md#choose-a-text-classifier-and-its-threshold)
 with one `TextClassificationPipeline<TModel>` or a list of them. Every inner fit and outer refit learns its words and
-scales from its own training documents. Call `PredictLabels` with documents and
-[`Save`](saved-files.md#the-fields-of-a-text-classifier) on the selection to use the chosen rule. A file from the
-probability model's own `Save` holds the plan's original rule.
+scales from its own training documents. Call `PredictProbabilities` and `PredictLabels` with documents, and
+[`Save`](saved-files.md#the-fields-of-a-text-classifier), on the selection. The labels and the saved file use the chosen
+rule. A file from the probability model's own `Save` holds the plan's original rule.
 
 For documents, the outer report keeps no fitted models. To see the words behind outer fold `i`, repeat its search with
 `SelectThreshold`. Let `train` hold the source indices of its training rows, in source order. Pass the documents and

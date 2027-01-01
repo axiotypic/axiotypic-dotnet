@@ -11,6 +11,8 @@
     <!-- Regression and Bayesian embed a saved schema in their own files. -->
     <InternalsVisibleTo Include="Axiotypic.Statistics.Bayesian" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Categorical" />
+    <!-- A causal comparison predicts in blocks of rows and checks for cancellation between them. -->
+    <InternalsVisibleTo Include="Axiotypic.Causal.Modeling" />
     <!-- Feature plans reuse the schema without building a dense training matrix. -->
     <InternalsVisibleTo Include="Axiotypic.MachineLearning.Modeling" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Modeling.FSharp.Tests" />

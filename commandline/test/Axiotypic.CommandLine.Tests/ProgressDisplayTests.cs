@@ -45,8 +45,10 @@ public sealed class ProgressDisplayTests
             }
 
             return 3;
-        }, hangs: outcome == "hang");
+        }, hangs: outcome == "hang", clock: outcome == "canceled" ? new StopClock() : null);
 
+        // On a busy computer a canceled command can take over a second to end. The stopped clock keeps the notice about
+        // that out of the output.
         Assert.Equal(code, await runner.RunAsync([], TextWriter.Null, error, cancellation.Token).WaitAsync(s_limit, TestContext.Current.CancellationToken));
         Assert.EndsWith(Clear + (string.IsNullOrEmpty(message) ? "" : message + Environment.NewLine), error.ToString(), StringComparison.Ordinal);
     }
@@ -206,7 +208,157 @@ public sealed class ProgressDisplayTests
         }
     }
 
-    private static CommandLineRunner Tool(Func<ParseResult, CancellationToken, Task<int>> action, bool hangs = false)
+    [Fact]
+    public async Task A_loop_in_a_synchronous_action_clears_its_count_before_it_writes_the_result()
+    {
+        // The result goes to the same writer, so that the text shows which came first.
+        await using var writer = new ErrorWriter();
+        var root = new RootCommand();
+        root.SetAction(parsed =>
+        {
+            var counter = new ProgressCounter("Files");
+            using (ProgressDisplay.Start(parsed, () => [counter.Read()], ProgressTerminalTests.Terminal(), writeToLog: false))
+            {
+                Assert.True(SpinWait.SpinUntil(() =>
+                {
+                    counter.Increment();
+                    return writer.Drawn.Task.IsCompleted;
+                }, s_limit));
+            }
+
+            parsed.InvocationConfiguration.Output.WriteLine("result");
+            return 3;
+        });
+
+        Assert.Equal(3, await new CommandLineRunner(root) { ParseErrorExitCode = 64, FailureExitCode = 70, CancellationExitCode = 75 }
+            .RunAsync([], writer, writer, TestContext.Current.CancellationToken));
+
+        Assert.StartsWith("Files  ", writer.ToString(), StringComparison.Ordinal);
+        Assert.EndsWith($"{Clear}result{Environment.NewLine}", writer.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null, "Files  2  0:0")]
+    [InlineData(4L, "Files  2 of 4  0:0")]
+    public async Task A_log_shows_a_single_counter_and_leaves_the_output_alone(long? total, string line)
+    {
+        await using var output = new StringWriter();
+        await using var error = new ErrorWriter();
+        var runner = Tool(async (parsed, token) =>
+        {
+            var counter = new ProgressCounter("Files", total);
+            counter.Report(2);
+            using (ProgressDisplay.StartCounter(parsed, counter))
+            {
+                await error.Drawn.Task.WaitAsync(s_limit, token);
+            }
+
+            return 3;
+        });
+
+        Assert.Equal(3, await runner.RunAsync([], output, error, TestContext.Current.CancellationToken));
+
+        Assert.StartsWith(line, Assert.Single(error.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)), StringComparison.Ordinal);
+        Assert.Empty(output.ToString());
+    }
+
+    [Theory]
+    [InlineData("sync", "sync")]
+    [InlineData("sync", "async")]
+    [InlineData("async", "sync")]
+    [InlineData("async", "async")]
+    public async Task Either_disposal_clears_once_and_another_one_or_a_late_report_does_nothing(string first, string second)
+    {
+        await using var error = new ErrorWriter();
+        var runner = Tool(async (parsed, token) =>
+        {
+            var counter = new ProgressCounter("Files");
+            var display = ProgressDisplay.Start(parsed, () => [counter.Read()], ProgressTerminalTests.Terminal(), writeToLog: false);
+            await error.Drawn.Task.WaitAsync(s_limit, token);
+
+            await DisposeAsync(display, first);
+            var text = error.ToString();
+            Assert.EndsWith(Clear, text, StringComparison.Ordinal);
+
+            await DisposeAsync(display, second);
+            counter.Report(7);
+            counter.Increment();
+            display.WriteLine("late");
+            // Longer than the display waits between two drawings.
+            await Task.Delay(TimeSpan.FromMilliseconds(300), token);
+            Assert.Equal(text, error.ToString());
+            Assert.Equal(8, counter.Read().Completed);
+
+            // A display that has stopped must not stop the next one.
+            await using var next = ProgressDisplay.StartCounter(parsed, counter, writeToLog: false);
+            await DisposeAsync(display, second);
+            next.WriteLine("next");
+            return 3;
+        });
+
+        Assert.Equal(3, await runner.RunAsync([], TextWriter.Null, error, TestContext.Current.CancellationToken));
+        Assert.EndsWith($"{Clear}next{Environment.NewLine}", error.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Disposal_from_several_threads_clears_the_display_before_any_of_them_goes_on()
+    {
+        await using var error = new ErrorWriter();
+        var runner = Tool(async (parsed, token) =>
+        {
+            var display = ProgressDisplay.Start(parsed, () => [new("Files", 2)], ProgressTerminalTests.Terminal(), writeToLog: false);
+            await error.Drawn.Task.WaitAsync(s_limit, token);
+            await Task.WhenAll(Enumerable.Range(0, 4).Select(i => Task.Run(async () =>
+            {
+                await DisposeAsync(display, i % 2 == 0 ? "sync" : "async");
+                Assert.EndsWith(Clear, error.ToString(), StringComparison.Ordinal);
+            }, token)));
+            return 3;
+        });
+
+        Assert.Equal(3, await runner.RunAsync([], TextWriter.Null, error, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_caller_can_leave_the_type_of_the_function_to_inference()
+    {
+        // This compiles only while Start has no other overload.
+        var runner = Tool(async (parsed, _) =>
+        {
+            await using var display = ProgressDisplay.Start(parsed, new(Read), writeToLog: false);
+            return 3;
+        });
+        Assert.Equal(3, await runner.RunAsync([], TextWriter.Null, TextWriter.Null, TestContext.Current.CancellationToken));
+
+        static IReadOnlyList<ProgressStep> Read() => [new("Files", 1)];
+    }
+
+    [Fact]
+    public async Task A_counter_is_needed()
+    {
+        var runner = Tool((parsed, _) =>
+        {
+            Assert.Throws<ArgumentNullException>("counter", () => ProgressDisplay.StartCounter(parsed, null!));
+            return Task.FromResult(3);
+        });
+        Assert.Equal(3, await runner.RunAsync([], TextWriter.Null, TextWriter.Null, TestContext.Current.CancellationToken));
+    }
+
+    private static async Task DisposeAsync(ProgressDisplay display, string kind)
+    {
+        if (kind == "async")
+        {
+            await display.DisposeAsync();
+        }
+        else
+        {
+#pragma warning disable CA1849 // This checks the synchronous disposal too.
+            display.Dispose();
+#pragma warning restore CA1849
+        }
+    }
+
+    private static CommandLineRunner Tool(Func<ParseResult, CancellationToken, Task<int>> action, bool hangs = false, TimeProvider? clock = null)
     {
         var root = new RootCommand { HelpName = "tool" };
         root.SetAction(action);
@@ -217,6 +369,7 @@ public sealed class ProgressDisplayTests
             CancellationExitCode = 75,
             CancellationTimeout = hangs ? TimeSpan.FromMilliseconds(200) : s_limit,
             IsExpected = exception => exception is FormatException,
+            Clock = clock ?? TimeProvider.System,
         };
     }
 

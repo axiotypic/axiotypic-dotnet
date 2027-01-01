@@ -42,7 +42,7 @@ if (args is [_, _, _, var path])
 
 if (args is not [var name, var from, var datasets, ..])
 {
-    throw new ArgumentException("Give an experiment (known, unseen, published, pilot, depth, chains, golf, starts, forms, refits, repairs, faults, library or selection), the first dataset and how many. "
+    throw new ArgumentException("Give an experiment (known, unseen, published, pilot, depth, chains, golf, starts, forms, refits, repairs, faults, library, rule or selection), the first dataset and how many. "
         + "Or give calibration alone, or tables and a folder.");
 }
 
@@ -62,6 +62,7 @@ var (header, lines) = name switch
     "repairs" => (Hierarchies.RepairsHeader, Hierarchies.Repairs(first, count)),
     "faults" => (KnownFaults.Header, KnownFaults.Runs(first, count)),
     "library" => (Hierarchies.LibraryHeader, Hierarchies.Library(first, count)),
+    "rule" => (Hierarchies.RuleHeader, Hierarchies.Rule(first, count)),
     "selection" => (Selection.Header, Selection.Search(first, count)),
     _ => throw new ArgumentException($"There is no experiment '{name}'."),
 };

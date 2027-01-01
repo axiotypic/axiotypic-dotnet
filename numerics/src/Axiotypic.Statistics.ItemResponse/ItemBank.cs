@@ -257,32 +257,72 @@ public sealed class ItemBank : IContentSource
     /// <exception cref="ArgumentOutOfRangeException">The method is not known.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public AbilityScores Score(ItemResponses responses, ScoreMethod method = ScoreMethod.PosteriorMean,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        ScoreWith(scoring: null, responses, method, cancellationToken);
+
+    /// <summary>Scores each person, and tells a test how far the work has come.</summary>
+    /// <param name="scoring">
+    /// Runs on the calling thread with the place of each person, after the check of the token and before the calculation. Only
+    /// tests give one.
+    /// </param>
+    /// <param name="responses">The answers.</param>
+    /// <param name="method">How to score.</param>
+    /// <param name="cancellationToken">Stops the scoring.</param>
+    internal AbilityScores ScoreWith(Action<int>? scoring, ItemResponses responses, ScoreMethod method,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(responses);
         CheckMethod(method);
-        var items = new BankItem[responses.Items.Count];
-        for (var i = 0; i < items.Length; i++)
-        {
-            items[i] = Find(responses.Items[i], nameof(responses));
-        }
-
+        var items = FindItems(responses);
         var scores = new AbilityScore[responses.People.Count];
         var likelihood = new AbilityLikelihood(items.Length);
         for (var person = 0; person < scores.Length; person++)
         {
-            var (places, answers) = responses.GetAnswers(person);
             cancellationToken.ThrowIfCancellationRequested();
             likelihood.Clear();
-            for (var i = 0; i < places.Length; i++)
-            {
-                likelihood.Add(items[places.Span[i]], answers.Span[i]);
-            }
-
+            AddAnswers(likelihood, items, responses, person);
+            scoring?.Invoke(person);
             scores[person] = Score(likelihood, method, cancellationToken);
         }
 
         return new AbilityScores(responses.People, scores, method);
+    }
+
+    /// <summary>Checks whether the answers of each person follow the difficulty of the items.</summary>
+    /// <remarks>
+    /// <para>
+    /// The model says that a person fails hard items sooner than easy ones. Someone who guesses, loses interest halfway or has an
+    /// answer sheet that was read wrongly can fail easy items and pass hard ones. The score of that person means little.
+    /// </para>
+    /// <para>
+    /// The check compares the answers of a person with the items alone, so it works if people answered different items, and for
+    /// a single person. It uses <see cref="Prior"/> to say which abilities are likely. It treats the values of the items as exact.
+    /// </para>
+    /// <para>The result does not depend on the number of threads.</para>
+    /// </remarks>
+    /// <param name="responses">The answers. Every item in them must be in the bank.</param>
+    /// <param name="maxDegreeOfParallelism">The most threads at once, or −1 for no limit.</param>
+    /// <param name="cancellationToken">Stops the check.</param>
+    /// <returns>A check for each person, in the order of <see cref="ItemResponses.People"/>.</returns>
+    /// <exception cref="ArgumentException">An item is not in the bank.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The number of threads is neither positive nor −1.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public PersonChecks CheckPeople(ItemResponses responses, int maxDegreeOfParallelism = 1,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(responses);
+        ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
+        var items = FindItems(responses);
+        var checks = new PersonCheck[responses.People.Count];
+        ReplicateLoop.Run(checks.Length, maxDegreeOfParallelism, () => new PersonPatternTest(items.Length, Prior), (person, test) =>
+        {
+            test.Likelihood.Clear();
+            AddAnswers(test.Likelihood, items, responses, person);
+            var (agreement, pValue) = test.Run(cancellationToken);
+            checks[person] = new PersonCheck(responses.People[person], test.Likelihood.Count, agreement, pValue);
+        }, finish: null, progress: null, cancellationToken);
+
+        return new PersonChecks(ImmutableCollectionsMarshal.AsImmutableArray(checks));
     }
 
     /// <summary>Scores one person.</summary>
@@ -409,6 +449,19 @@ public sealed class ItemBank : IContentSource
 
     /// <summary>Writes the items as plain text in the invariant culture with the default display limits.</summary>
     public override string ToString() => TextContentWriter.Render(this);
+
+    /// <summary>Finds each item of the answers in the bank.</summary>
+    private BankItem[] FindItems(ItemResponses responses) =>
+        [.. responses.Items.Select(item => Find(item, nameof(responses)))];
+
+    private static void AddAnswers(AbilityLikelihood likelihood, BankItem[] items, ItemResponses responses, int person)
+    {
+        var (places, answers) = responses.GetAnswers(person);
+        for (var i = 0; i < places.Length; i++)
+        {
+            likelihood.Add(items[places.Span[i]], answers.Span[i]);
+        }
+    }
 
     private AbilityScore Score(AbilityLikelihood likelihood, ScoreMethod method, CancellationToken cancellationToken)
     {

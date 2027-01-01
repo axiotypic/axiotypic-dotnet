@@ -46,6 +46,11 @@ let AgeAndGroupExplainTheProbabilityAtEachJointDraw () =
     for i in 0 .. count - 1 do
         Assert.Equal(predictions[i], starts[i] + values[2 * i] + values[2 * i + 1], 1e-13)
 
+    let change = result.SummarizeContribution(0, 0, 0.9)
+    Assert.Equal(0.9, change.Level)
+    Assert.Equal(SummaryInterval.Central, change.IntervalKind)
+    Assert.Equal(QuantileMethod.InvertedCdf, change.QuantileMethod)
+
     let ageMean = result.SummarizeContribution(0, 0, 0.95).Mean
     let groupMean = result.SummarizeContribution(0, 1, 0.95).Mean
     let total = result.SummarizeBaseValue(0).Mean + ageMean + groupMean

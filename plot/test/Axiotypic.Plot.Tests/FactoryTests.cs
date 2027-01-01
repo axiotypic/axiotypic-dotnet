@@ -14,14 +14,199 @@ public class FactoryTests
         int[] x = [1, 2];
         double[] y = [3, 4];
         DataPoint<double>[] points = [new(1, 2)];
-        Panel[] panels = [Plots.Points(x, y), Plots.Line(x, y), Plots.Points(points)];
-        Panel[] same = [Plots.Points([1, 2], [3.0, 4]), Plots.Line([1, 2], [3.0, 4]), Plots.Points<double>([new(1, 2)])];
+        var bins = Bins.Edges([0, 5]);
+        Panel[] panels =
+        [
+            Plots.Points(x, y), Plots.Line(x, y), Plots.Points(points), Panel.Create(Mark.Points(x, y), Mark.Line(x, y), Mark.Counts(x)),
+            Plots.Counts(x), Plots.Bars(x, y), Plots.Histogram(y, bins, HistogramScale.Count),
+        ];
+        Panel[] same =
+        [
+            Plots.Points([1, 2], [3.0, 4]), Plots.Line([1, 2], [3.0, 4]), Plots.Points<double>([new(1, 2)]),
+            Panel.Create(Mark.Points([1, 2], [3.0, 4]), Mark.Line([1, 2], [3.0, 4]), Mark.Counts([1, 2])),
+            Plots.Counts([1, 2]), Plots.Bars([1, 2], [3.0, 4]), Plots.Histogram([3.0, 4], bins, HistogramScale.Count),
+        ];
 
         x.AsSpan().Clear();
         y.AsSpan().Clear();
         points.AsSpan().Clear();
 
         Assert.Equal(same, panels);
+    }
+
+    [Fact]
+    public void TheSameArraysMakeAPanelAndALayer()
+    {
+        int[] x = [1, 2, 3];
+        double[] y = [2, 4, 3];
+
+        var panel = Plots.Line(x, y).Add(Mark.Points(x, y));
+
+        var (columnX, columnY) = (Column.Copy(x), Column.Copy(y));
+        Assert.Equal(Panel.Create(Mark.Line(columnX, columnY), Mark.Points(columnX, columnY)), panel);
+    }
+
+    [Fact]
+    public void EachArrayOrColumnCallEqualsItsLayer()
+    {
+        string[] groups = ["b", "a", "c"];
+        int[] x = [1, 2, 4];
+        double[] y = [3, 5, 8];
+        var bins = Bins.Edges([1, 2, 4]);
+        var (g, cx, cy) = (Column.Copy(groups), Column.Copy(x), Column.Copy(y));
+        const HistogramScale Scale = HistogramScale.Density;
+        const MissingValues Reject = MissingValues.Reject;
+        const MissingValues Omit = MissingValues.Omit;
+
+        // Each row has the layer over columns, then every other call that must draw the same.
+        (Layer Layer, Layer[] Layers, Panel[] Panels)[] calls =
+        [
+            (Mark.Points(cx, cy),
+                [Mark.Points(x, y), FSharp.Mark.points(x, y), FSharp.Mark.pointsColumns(cx, cy)],
+                [Plots.Points(x, y), Plots.Points(cx, cy), FSharp.Plots.points(x, y), FSharp.Plots.pointsColumns(cx, cy)]),
+            (Mark.Line(cx, cy),
+                [Mark.Line(x, y), FSharp.Mark.line(x, y), FSharp.Mark.lineColumns(cx, cy)],
+                [Plots.Line(x, y), Plots.Line(cx, cy), FSharp.Plots.line(x, y), FSharp.Plots.lineColumns(cx, cy)]),
+            (Mark.Counts(g),
+                [Mark.Counts(groups), FSharp.Mark.countsArray(groups), FSharp.Mark.countsColumn(Reject, g), FSharp.Mark.counts(Reject, g)],
+                [Plots.Counts(groups), Plots.Counts(g), FSharp.Plots.countsArray(groups), FSharp.Plots.countsColumn(Reject, g)]),
+            (Mark.Counts(g, Omit),
+                [FSharp.Mark.countsColumn(Omit, g), FSharp.Mark.counts(Omit, g)],
+                [Plots.Counts(g, Omit), FSharp.Plots.countsColumn(Omit, g)]),
+            (Mark.Bars(g, cy),
+                [Mark.Bars(groups, y), FSharp.Mark.bars(groups, y), FSharp.Mark.barsColumns(g, cy)],
+                [Plots.Bars(groups, y), Plots.Bars(g, cy), FSharp.Plots.bars(groups, y), FSharp.Plots.barsColumns(g, cy)]),
+            (Mark.Histogram(cx, bins, Scale),
+                [Mark.Histogram(x, bins, Scale), FSharp.Mark.histogram(bins, Scale, x), FSharp.Mark.histogramColumn(bins, Scale, Reject, cx)],
+                [Plots.Histogram(x, bins, Scale), Plots.Histogram(cx, bins, Scale), FSharp.Plots.histogram(bins, Scale, x),
+                    FSharp.Plots.histogramColumn(bins, Scale, Reject, cx)]),
+            (Mark.Histogram(cx, bins, Scale, Omit),
+                [FSharp.Mark.histogramColumn(bins, Scale, Omit, cx)],
+                [Plots.Histogram(cx, bins, Scale, Omit), FSharp.Plots.histogramColumn(bins, Scale, Omit, cx)]),
+        ];
+
+        foreach (var (expected, layers, panels) in calls)
+        {
+            Assert.All(layers, layer => Assert.Equal(expected, layer));
+            Assert.All(panels, panel => Assert.Equal(Panel.Create(expected), panel));
+        }
+
+        Assert.Equal(calls.Length, calls.Select(call => call.Layer).Distinct().Count());
+    }
+
+    [Fact]
+    public void CountsAndHistogramsKeepTheRowsOfAnArrayOrColumn()
+    {
+        string[] groups = ["b", "a", "b"];
+        double[] values = [3, 0, 1, 4];
+        var bins = Bins.Edges([0.0, 1, 4]);
+
+        foreach (var panel in new[] { Plots.Counts(groups), Plots.Counts(Column.Copy(groups)), Panel.Create(Mark.Counts(groups)) })
+        {
+            var table = Figure.Single(panel).Prepare().GetTable("layer-1");
+            Assert.Equal(["b", "a"], table.Values<string>("category"));
+            Assert.Equal([2, 1], table.Values<int>("count"));
+            Assert.Equal([0, 2], table.SourceRows[0]);
+            Assert.Equal([1], table.SourceRows[1]);
+        }
+
+        foreach (var panel in new[]
+        {
+            Plots.Histogram(values, bins, HistogramScale.Count), Plots.Histogram(Column.Copy(values), bins, HistogramScale.Count),
+        })
+        {
+            var table = Figure.Single(panel).Prepare().GetTable("layer-1");
+            Assert.Equal([1, 3], table.Values<int>("count"));
+            Assert.Equal([1], table.SourceRows[0]);
+            Assert.Equal([0, 2, 3], table.SourceRows[1]);
+        }
+    }
+
+    [Fact]
+    public void AMissingValueIsReportedUnlessAColumnOmitsIt()
+    {
+        double[] values = [1, double.NaN, 1];
+        var column = Column.Copy(values);
+        var bins = Bins.Edges([0, 2]);
+        Panel[] rejected =
+        [
+            Plots.Counts(values), Plots.Counts(column), Panel.Create(Mark.Counts(values)),
+            Plots.Histogram(values, bins, HistogramScale.Count), Plots.Histogram(column, bins, HistogramScale.Count),
+        ];
+        Panel[] omitted =
+        [
+            Plots.Counts(column, MissingValues.Omit), Plots.Histogram(column, bins, HistogramScale.Count, MissingValues.Omit),
+        ];
+
+        Assert.All(rejected, panel =>
+        {
+            Assert.False(Figure.Single(panel).TryPrepare(out _, out var faults));
+            var fault = Assert.Single(faults);
+            Assert.Equal((PlotDiagnosticCode.InvalidData, "layer-1", "x", 1), (fault.Code, fault.Layer, fault.Channel, fault.Row));
+        });
+        Assert.All(omitted, panel =>
+        {
+            var table = Figure.Single(panel).Prepare().GetTable("layer-1");
+            Assert.Equal([2], table.Values<int>("count"));
+            Assert.Equal([1], table.OmittedRows);
+        });
+    }
+
+    [Fact]
+    public void AColumnOfASeriesKeepsItsUnusedCategories()
+    {
+        var series = new Series<int>([70, 40, 70]).WithName("stage").WithCategories(CategorySet.CreateOrdered(40, 10, 70));
+        var column = Column.FromSeries(series);
+
+        Assert.Equal(Plots.Counts(series), Plots.Counts(column));
+        foreach (var panel in new[] { Plots.Counts(column), Plots.Counts(column, MissingValues.Omit) })
+        {
+            var table = Figure.Single(panel).Prepare().GetTable("layer-1");
+            Assert.Equal([40, 10, 70], table.Values<int>("category"));
+            Assert.Equal([1, 0, 2], table.Values<int>("count"));
+        }
+
+        // The last height is missing, because a category can have only one.
+        var bars = Plots.Bars(column, Column.FromNullable<int>([1, 2, null]));
+        var layout = Figure.Single(bars).Layout(TestContext.Current.CancellationToken);
+        Assert.Equal(["40", "10", "70"], layout.Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text));
+        Assert.Equal("stage", Assert.IsType<PairData<int, int>>(bars.Layers[0].Data).X.Name);
+    }
+
+    [Fact]
+    public void AMethodGroupConvertsToADelegateForEachInput()
+    {
+        int[] x = [1, 2];
+        double[] y = [3, 4];
+        var (cx, cy, series) = (Column.Copy(x), Column.Copy(y), new Series<int>(x));
+        Func<int[], double[], Layer> arrays = Mark.Points;
+        Func<Column<int>, Column<double>, Layer> columns = Mark.Points;
+        Func<int[], Panel> countArray = Plots.Counts;
+        Func<IReadOnlySeries<int>, Panel> countSeries = Plots.Counts;
+        Func<Column<int>, Column<double>, Panel> bars = Plots.Bars;
+
+        Assert.Equal(columns(cx, cy), arrays(x, y));
+        Assert.Equal(countSeries(series), countArray(x));
+        Assert.Equal(Plots.Bars(x, y), bars(cx, cy));
+        Assert.Equal([Plots.Counts(series)], new[] { series }.Select(Plots.Counts));
+    }
+
+    [Fact]
+    public void CollectionExpressionsAndNamedArgumentsNeedNoTypeArguments()
+    {
+        int[] x = [1, 2];
+        double[] y = [3, 4];
+        var (cx, cy, bins) = (Column.Copy(x), Column.Copy(y), Bins.Edges([0, 5]));
+
+        Assert.Equal(Mark.Points(x, y), Mark.Points([1, 2], [3.0, 4]));
+        Assert.Equal(Mark.Line(x, y), Mark.Line(y: [3.0, 4], x: [1, 2]));
+        Assert.Equal(Mark.Counts(x), Mark.Counts([1, 2]));
+        Assert.Equal(Plots.Counts(x), Plots.Counts(values: [1, 2]));
+        Assert.Equal(Plots.Counts(cx, MissingValues.Omit), Plots.Counts(missing: MissingValues.Omit, values: cx));
+        Assert.Equal(Plots.Bars(x, y), Plots.Bars(heights: cy, categories: cx));
+        Assert.Equal(
+            Plots.Histogram(y, bins, HistogramScale.Count),
+            Plots.Histogram(scale: HistogramScale.Count, bins: bins, values: [3.0, 4]));
     }
 
     [Fact]
@@ -33,6 +218,13 @@ public class FactoryTests
 
         Assert.Same(x, data.X);
         Assert.Same(y, data.Y);
+
+        var bars = Assert.IsType<PairData<string, int>>(Plots.Bars(y, x).Layers[0].Data);
+        Assert.Same(y, bars.X);
+        Assert.Same(x, bars.Y);
+        Assert.Same(y, Assert.IsType<CountData<string>>(Plots.Counts(y).Layers[0].Data).Values);
+        var histogram = Plots.Histogram(x, Bins.Edges([0, 5]), HistogramScale.Count);
+        Assert.Same(x, Assert.IsType<HistogramData<int>>(histogram.Layers[0].Data).Values);
     }
 
     [Fact]
@@ -112,6 +304,10 @@ public class FactoryTests
             () => Plots.Line(new Series<int>(x), new Series<int>(y)),
             () => Mark.Points(Column.Copy(x), Column.Copy(y)),
             () => Mark.Line(Column.Copy(x), Column.Copy(y)),
+            () => Mark.Points(x, y),
+            () => Mark.Line(x, y),
+            () => FSharp.Mark.points(x, y),
+            () => FSharp.Mark.line(x, y),
         ];
 
         Assert.All(calls, call =>
@@ -129,6 +325,8 @@ public class FactoryTests
         Assert.Throws<ArgumentNullException>("heights", () => Mark.Bars(Column.Copy(categories), (Column<int>)null!));
         Assert.Throws<ArgumentNullException>("categories", () => Plots.Bars((string[])null!, heights));
         Assert.Throws<ArgumentNullException>("heights", () => Plots.Bars(categories, (int[])null!));
+        Assert.Throws<ArgumentNullException>("categories", () => Plots.Bars((Column<string>)null!, Column.Copy(heights)));
+        Assert.Throws<ArgumentNullException>("heights", () => Plots.Bars(Column.Copy(categories), (Column<int>)null!));
     }
 
     [Fact]
@@ -141,8 +339,10 @@ public class FactoryTests
             () => Mark.Bars(categories, heights),
             () => Mark.Bars(Column.Copy(categories), Column.Copy(heights)),
             () => Plots.Bars(categories, heights),
+            () => Plots.Bars(Column.Copy(categories), Column.Copy(heights)),
             () => FSharp.Mark.bars(categories, heights),
             () => FSharp.Plots.bars(categories, heights),
+            () => FSharp.Plots.barsColumns(Column.Copy(categories), Column.Copy(heights)),
         ];
 
         Assert.All(calls, call =>
@@ -163,6 +363,10 @@ public class FactoryTests
         Assert.Single(Plots.Points(Array.Empty<int>(), row => row, row => row).Layers);
         Assert.Single(Plots.Points(new Series<int>([]), new Series<int>([])).Layers);
         Assert.Single(Plots.Line(new Series<int>([]), new Series<int>([])).Layers);
+        Assert.Single(Plots.Counts(Array.Empty<string>()).Layers);
+        Assert.Single(Plots.Counts<int>([]).Layers);
+        Assert.Single(Plots.Histogram(Array.Empty<double>(), Bins.Edges([0, 1]), HistogramScale.Count).Layers);
+        Assert.Equal(Mark.Points<int, double>([], []), Mark.Points(Array.Empty<int>(), Array.Empty<double>()));
     }
 
     [Fact]
@@ -204,10 +408,37 @@ public class FactoryTests
         Assert.Throws<ArgumentNullException>("y", () => Plots.Line(series, (IReadOnlySeries<int>)null!));
         Assert.Throws<ArgumentNullException>("x", () => Mark.Line((Column<int>)null!, column));
         Assert.Throws<ArgumentNullException>("y", () => Mark.Line(column, (Column<int>)null!));
+        Assert.Throws<ArgumentNullException>("x", () => Mark.Points((int[])null!, x));
+        Assert.Throws<ArgumentNullException>("y", () => Mark.Points(x, (int[])null!));
+        Assert.Throws<ArgumentNullException>("x", () => Mark.Line((int[])null!, x));
+        Assert.Throws<ArgumentNullException>("y", () => Mark.Line(x, (int[])null!));
         Assert.Throws<ArgumentNullException>("title", () => layer.WithTitle(null!));
         Assert.Throws<ArgumentNullException>("key", () => layer.WithKey(null!));
         Assert.Throws<ArgumentException>("key", () => layer.WithKey(""));
         Assert.Throws<ArgumentException>("key", () => layer.WithKey(" "));
         Assert.Throws<ArgumentNullException>("title", () => Axis.Linear().WithTitle(null!));
+
+        var bins = Bins.Edges([0, 1]);
+        const HistogramScale Scale = HistogramScale.Count;
+        Assert.Throws<ArgumentNullException>("values", () => Mark.Counts((int[])null!));
+        Assert.Throws<ArgumentNullException>("values", () => Plots.Counts((int[])null!));
+        Assert.Throws<ArgumentNullException>("values", () => Plots.Counts((Column<int>)null!));
+        Assert.Throws<ArgumentNullException>("values", () => Plots.Counts((IReadOnlySeries<int>)null!));
+        Assert.Throws<ArgumentNullException>("values", () => Plots.Histogram((int[])null!, bins, Scale));
+        Assert.Throws<ArgumentNullException>("values", () => Plots.Histogram((Column<int>)null!, bins, Scale));
+        Assert.Throws<ArgumentNullException>("bins", () => Plots.Histogram(x, null!, Scale));
+        Assert.Throws<ArgumentNullException>("bins", () => Plots.Histogram(column, null!, Scale));
+    }
+
+    [Fact]
+    public void AnUnknownChoiceIsRejected()
+    {
+        var column = Column.Copy([1]);
+        var bins = Bins.Edges([0, 1]);
+
+        Assert.Throws<ArgumentOutOfRangeException>("missing", () => Plots.Counts(column, (MissingValues)2));
+        Assert.Throws<ArgumentOutOfRangeException>("missing", () => Plots.Histogram(column, bins, HistogramScale.Count, (MissingValues)2));
+        Assert.Throws<ArgumentOutOfRangeException>("scale", () => Plots.Histogram(column, bins, (HistogramScale)2));
+        Assert.Throws<ArgumentOutOfRangeException>("scale", () => Plots.Histogram([1], bins, (HistogramScale)2));
     }
 }

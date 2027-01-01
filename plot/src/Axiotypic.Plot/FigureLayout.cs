@@ -320,20 +320,27 @@ internal sealed partial class FigureLayout
 
     private ImmutableArray<Tick> Localize(ImmutableArray<Tick> ticks)
     {
+        var labels = Localize([.. ticks.Select(tick => tick.Label)]);
+        return [.. ticks.Select((tick, i) => tick with { Label = labels[i] })];
+    }
+
+    /// <summary>Writes the numbers of one axis or contour layer in the culture. No two of them are the same.</summary>
+    private ImmutableArray<string> Localize(ImmutableArray<string> numbers)
+    {
         var format = _text.Culture.NumberFormat;
         if (format.NegativeSign == "-" && format.PositiveSign == "+" && format.NumberDecimalSeparator == ".")
         {
-            return ticks;
+            return numbers;
         }
 
-        // A custom sign can disappear or make two different values read alike. Keep the whole axis consistent.
+        // A custom sign can disappear or make two different values read alike. Keep the whole axis or layer consistent.
         if (string.IsNullOrWhiteSpace(format.NegativeSign))
         {
-            return ticks;
+            return numbers;
         }
 
-        var localized = ImmutableArray.CreateRange(ticks, tick => tick with { Label = _text.Format(tick.Label) });
-        return localized.Select(tick => tick.Label).Distinct(StringComparer.Ordinal).Count() == ticks.Length ? localized : ticks;
+        var localized = ImmutableArray.CreateRange(numbers, _text.Format);
+        return localized.Distinct(StringComparer.Ordinal).Count() == numbers.Length ? localized : numbers;
     }
 
     private IEnumerable<ImmutableArray<Tick>> Sparse(PreparedDomain domain, PreparedScale scale)
@@ -673,6 +680,13 @@ internal sealed partial class FigureLayout
             return null;
         }
 
+        var levels = _text.ForPanel();
+        if (PlaceLevels(levels, area, x, y, style.Theme, texts.Values.SelectMany(layer => layer), diagnostics, cancellationToken)
+            is not { } contours)
+        {
+            return null;
+        }
+
         // The picture uses local coordinates. An offset can make distinct positions round together on the page.
         var placed = new RectD(bounds.X + area.X, bounds.Y + area.Y, area.Width, area.Height);
         var pageX = bounds.X == 0 ? x : Scale(_panel.X, placed.X, placed.Right);
@@ -683,7 +697,8 @@ internal sealed partial class FigureLayout
         CheckStyles(series, _ => _panel.Key, diagnostics);
         var labels = PlaceLabels(margins, area, x, y);
         var builder = PanelPainter.Paint(
-            _panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, style, page, DrawTexts, cancellationToken);
+            _panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, style, page,
+            layer => contours[layer].Path, DrawTexts, cancellationToken);
         foreach (var label in labels)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -696,15 +711,20 @@ internal sealed partial class FigureLayout
             PanelPainter.Sample(builder, _legend[i], style, new(Padding, box.Y, _sampleWidth, box.Height));
         }
 
+        // The painter has named each layer. The panel also has the axes, the labels and its own legend.
+        var picture = new PictureBuilder(_size);
+        picture.DrawPart(builder.Build(), _panel.Key);
         return new(
-            builder.Build(), new(_panel.Key, bounds, placed, pageX, pageY), [.. labels, .. texts.Values.SelectMany(layer => layer)],
+            picture.Build(), new(_panel.Key, bounds, placed, pageX, pageY),
+            [.. labels, .. texts.Values.SelectMany(layer => layer), .. contours.Values.SelectMany(layer => layer.Labels)],
             diagnostics.DrainToImmutable());
 
-        void DrawTexts(PictureBuilder picture, string layer, Rgba32 color)
+        void DrawTexts(PictureBuilder marks, string layer, Rgba32 color)
         {
-            foreach (var label in texts[layer])
+            var (content, source) = contours.TryGetValue(layer, out var lines) ? (lines.Labels, levels) : (texts[layer], measurer);
+            foreach (var label in content)
             {
-                measurer.Draw(picture, label, color);
+                source.Draw(marks, label, color);
             }
         }
 
@@ -767,8 +787,9 @@ internal sealed partial class FigureLayout
             }
 
             // A range, band, stacked bar or rectangle can put two coordinates per row on the same axis.
-            var length = panel.Layers.Sum(layer =>
-                layer.Runs.Sum(run => run.Length) * (layer.Kind is MarkKind.Rectangles or MarkKind.Band || layer.IsRange || layer.IsStacked ? 2 : 1));
+            var length = panel.Layers.Sum(layer => layer.Source is ContourSource contours
+                ? contours.Positions.Sum(column => column.Length)
+                : layer.Runs.Sum(run => run.Length) * (layer.Kind is MarkKind.Rectangles or MarkKind.Band || layer.IsRange || layer.IsStacked ? 2 : 1));
             // Even a single bar has two y values. Its zero baseline is implicit in the mark.
             var baseline = name == "y" && panel.Layers.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Ecdf && !layer.Runs.IsEmpty)
                 ? scale.ZeroPosition
@@ -785,16 +806,19 @@ internal sealed partial class FigureLayout
                 var count = 0;
                 foreach (var layer in panel.Layers)
                 {
-                    for (var i = 0; i < layer.Channels.Length; i++)
+                    // The points of a contour are calculated, so two of them can differ by only a rounding error. Check its grid.
+                    var contours = layer.Source as ContourSource;
+                    var channels = contours?.Positions ?? layer.Channels;
+                    for (var i = 0; i < channels.Length; i++)
                     {
-                        var column = layer.Channels[i];
+                        var column = channels[i];
                         var horizontal = layer.Kind == MarkKind.Rectangles ? i < 2 : column.Name == "x";
                         if (horizontal != (name == "x"))
                         {
                             continue;
                         }
 
-                        foreach (var run in layer.Runs)
+                        foreach (var run in contours is null ? layer.Runs : [new(0, column.Length)])
                         {
                             for (var row = run.Start; row < run.Start + run.Length; row++)
                             {
@@ -844,6 +868,14 @@ internal sealed partial class FigureLayout
             finally
             {
                 ArrayPool<Projection>.Shared.Return(buffer, clearArray: true);
+            }
+
+            if (panel.Layers.FirstOrDefault(layer => layer.Source is ContourSource contours
+                && ContourLines.HaveLevelsSharingAPosition(contours.Grid, contours.Levels, name == "x", scale, cancellationToken)) is { } close)
+            {
+                problems.Add(new(PlotDiagnosticCode.PrecisionLoss, "Lines of different levels share a position on the page.",
+                    panel.Key, close.Key, name));
+                return;
             }
 
             if (name == "y" && panel.Layers.FirstOrDefault(layer => HasFlatShape(layer, scale)) is { } flat)

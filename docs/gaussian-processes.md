@@ -18,10 +18,9 @@ models use `StationaryCovariance` for one-dimensional inputs and derivatives wit
 
 ## Name the variance and length scale
 
-`Kernels.SquaredExponential` and `Kernels.Exponential` take the variance first. `StationaryCovariance` takes the length
-scale first and defaults to the squared exponential kernel. Both arguments are doubles, so either order compiles. Before
-adding names to a positional call, check which value you intended as the variance. It is the covariance of a point with
-itself.
+The four distance kernels in `Kernels` take the variance first. `StationaryCovariance` takes the length scale first and
+defaults to the squared exponential kernel. Both arguments are doubles, so either order compiles. Before adding names to
+a positional call, check which value you intended as the variance. It is the covariance of a point with itself.
 
 These calls use variance 2 and length scale 3. Each row has one feature, so the two rows represent the points 0 and 3.
 
@@ -75,13 +74,36 @@ the Matérn kernel with smoothness 1/2. Three properties matter when you use it:
 * **Two nearby rows.** For d much smaller than ℓ, the correlation is about 1 − d/ℓ. A squared exponential gives about
   1 − ½(d/ℓ)². For two distinct points this makes the exponential covariance matrix less sensitive to rounding.
 
+### The Matérn 3/2 and 5/2 kernels
+
+`Kernels.Matern32` and `Kernels.Matern52` lie between the exponential and the squared exponential kernel in smoothness.
+The [package guide](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md#choose-how-smooth-the-curves-are)
+says when to choose each, with examples. For Euclidean distance d they give
+
+```text
+Matérn 3/2:  variance × (1 + t) exp(−t),          t = √3 d/ℓ
+Matérn 5/2:  variance × (1 + t + t²/3) exp(−t),   t = √5 d/ℓ
+```
+
+* **Derivatives.** A sample curve of Matérn 3/2 almost surely has a continuous first derivative and no second one. A
+  sample curve of Matérn 5/2 also has a continuous second derivative, and no third one.
+* **Two nearby rows.** For d much smaller than ℓ, the correlation is about 1 − (3/2)(d/ℓ)² for Matérn 3/2 and
+  1 − (5/6)(d/ℓ)² for Matérn 5/2. So for two close rows, the covariance matrix is about as sensitive to rounding as one
+  from a squared exponential kernel. With many close rows it is less sensitive, because the later terms of these series
+  include odd powers of d.
+* **Precision.** An ordinary evaluation rounds t, the polynomial and the exponential. The higher precision of a [refined
+  fit](#exact-conditioning) keeps t² as an exact ratio and takes its root to the digits that the fit needs, so √3 and √5
+  add no rounding error of their own.
+* **No autoregression on one value.** Given the value at one time, earlier and later values are still dependent,
+  because the slope carries information across it.
+
 ## One model, several questions
 
 Reference the
 [Axiotypic.MachineLearning.GaussianProcesses](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md)
 package. The [kernel package](../numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md) comes with it. It
-provides the constant, linear, squared exponential and exponential kernels that this estimator accepts, and their sums
-and [products](#a-product-over-chosen-columns). The estimator uses fixed parameters and no jitter. [Another
+provides the constant, linear, squared exponential, Matérn and exponential kernels that this estimator accepts, and their
+sums and [products](#a-product-over-chosen-columns). The estimator uses fixed parameters and no jitter. [Another
 estimator](#an-unknown-variance-and-a-list-of-ranges) averages over an unknown overall variance and a list of kernels.
 The prior mean is zero, or a line with [uncertain coefficients](#an-uncertain-trend). A third estimator [chooses one
 length scale](#one-length-scale) from the data. More kernels, fitting other parameters and approximations remain
@@ -231,7 +253,7 @@ Validate combinations at construction. Use a trained predictor to own reusable s
 | Component | Available for an exact fit in MachineLearning | Possible extensions |
 | --- | --- | --- |
 | Mean | Zero, a known linear trend or a normal prior on its coefficients | Regression design, learned coefficients, offsets, other Bayesian mean functions |
-| Covariance | Constant, linear, squared exponential and exponential (Matérn 1/2) | Matérn 3/2 and 5/2 for multiple features, periodic, rational quadratic, categorical, random walk, input warping and nonstationary length scales |
+| Covariance | Constant, linear, squared exponential, Matérn 5/2, Matérn 3/2 and exponential (Matérn 1/2) | Periodic, rational quadratic, categorical, random walk, input warping and nonstationary length scales |
 | Composition | `Sum` or `+`, `Product` or `*`, `OnColumns` by name or position, one length scale per distance kernel | Parameter sharing, additive component predictions |
 | Likelihood | Gaussian with scalar noise variance | Known per-row variances with explicit query noise variance, then Bernoulli, Poisson, negative binomial and Student t with suitable inference |
 | Inference | Exact conditioning, log marginal likelihood and one estimated length scale | Optimization of other parameters, posterior sampling, finite basis and inducing-variable approximations |
@@ -336,17 +358,18 @@ detects confusion between noise standard deviation and variance.
 ### One length scale
 
 `GaussianProcessRegressors.EstimatedLengthScale` maximizes the log marginal likelihood over the length scale ℓ of one
-squared exponential or exponential kernel. The kernel variance, the noise variance and the trend stay fixed. The
+squared exponential, Matérn or exponential kernel. The kernel variance, the noise variance and the trend stay fixed. The
 [package guide](../learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md#estimate-the-length-scale) shows how
 to call it and what its report means. These choices shape the calculation:
 
 * **Coordinate.** The search variable is `u = log(ℓ/ℓ₀)` for a start at ℓ₀. The first step of
   [L-BFGS](../numerics/Optimization.md#l-bfgs) depends on the size of the starting point, so a search over `log ℓ` would
   depend on the units of the features.
-* **Derivative.** With `r = d/ℓ` for two rows a distance d apart, the derivative of their covariance k in u is `r² k` for
-  the squared exponential kernel and `r k` for the exponential one. Both are zero on the diagonal. For `A′` with these
-  entries, the derivative of the log marginal likelihood is `½(αᵀ A′ α − tr(A⁻¹ A′))`. The noise and the trend do not
-  depend on ℓ.
+* **Derivative.** With `r = d/ℓ` for two rows a distance d apart, the derivative of their covariance k in u is `r² k`
+  for the squared exponential kernel and `r k` for the exponential one. For Matérn 3/2 it is `variance × t² exp(−t)`
+  with `t = √3 r`, and for Matérn 5/2 it is `variance × t² (1 + t) exp(−t) / 3` with `t = √5 r`. All are zero on the
+  diagonal. For `A′` with these entries, the derivative of the log marginal likelihood is `½(αᵀ A′ α − tr(A⁻¹ A′))`. The
+  noise and the trend do not depend on ℓ.
 * **One covariance matrix per trial.** Each trial is an ordinary fixed fit, so the result has the same bits as `Exact`
   at that length scale. The inverse in the trace comes from the Cholesky factor of the fit. `Factorizations` counts
   these matrices.

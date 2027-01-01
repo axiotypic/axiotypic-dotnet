@@ -34,7 +34,9 @@ public class HiddenLegendTests
 
         Figure Make(string[] titles)
         {
-            var lines = titles.Select((title, i) => Mark.Line(Column.Copy([0, 2]), Column.Copy([i, i + 3])).WithTitle(title)).ToArray();
+            // A titled line has dashes of its own by default and an untitled one is solid, so set them for both.
+            var lines = titles.Select((title, i) =>
+                Mark.Line(Column.Copy([0, 2]), Column.Copy([i, i + 3])).WithTitle(title).WithDashes((LineDashes)i)).ToArray();
             var first = Panel.Create(lines.AsSpan(..2)).WithX(Axis.Linear().WithTitle("Day"));
             if (!isGrid)
             {

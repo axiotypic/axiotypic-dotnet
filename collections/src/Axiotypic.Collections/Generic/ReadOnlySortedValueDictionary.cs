@@ -14,6 +14,7 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// Equality and hashing use default key and value equality, independently of the sort comparer and iteration order.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// A derived class cannot override this equality. To compare by another rule, use an <see cref="IEqualityComparer{T}"/>.
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
 /// Without a comparer, string keys sort by the current culture, which can treat different strings as the same key.
@@ -188,13 +189,13 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj)
+    public sealed override bool Equals(object? obj)
     {
         return obj is ReadOnlySortedValueDictionary<TKey, TValue> other && Equals(other);
     }
 
     /// <inheritdoc/>
-    public virtual bool Equals(ReadOnlySortedValueDictionary<TKey, TValue>? other)
+    public bool Equals(ReadOnlySortedValueDictionary<TKey, TValue>? other)
     {
         return DictionaryEqualityComparer<TKey, TValue>.Default.Equals(this, other);
     }
@@ -222,7 +223,7 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     }
 
     /// <inheritdoc/>
-    public override int GetHashCode()
+    public sealed override int GetHashCode()
     {
         return DictionaryEqualityComparer<TKey, TValue>.Default.GetHashCode(this);
     }

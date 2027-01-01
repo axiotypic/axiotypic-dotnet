@@ -391,3 +391,25 @@ let ``a typed list uses the same cost for the plan and the rule in each outer fo
     Assert.Equal(4., report.Outer.PooledScore)
     Assert.All(report.Selections, fun fold -> Assert.Equal(rule, fold.LabelRule))
     Assert.Equal(Nullable 0., report.Outer.PositiveLabel)
+
+[<Fact>]
+let ``a selection gives probabilities and labels for dense and sparse rows`` () =
+    // Rows at zero have both labels, so their probability is one half. The plan makes that tie negative.
+    let original = LabelRule(7., 2., 0.5, false)
+    let plan = Classifiers.Logistic(0.3, original)
+    let features = column [| -1.; 1.; 0.; 0.; -1.; 1.; 0.; 0. |]
+    let labels = [| 2.; 7.; 2.; 7.; 2.; 7.; 2.; 7. |]
+    let split = Splits.FromAssignments [| 0; 0; 0; 0; 1; 1; 1; 1 |]
+    let search = ThresholdSearch(ValidationScore.TotalCost(LabelRule(7., 2.), 1., 4.))
+    let chosen = Validation.SelectThreshold(plan, features, labels, split, search)
+    let next = column [| 0.; 1.; -1. |]
+    let chance = chosen.PredictProbabilities next
+    Assert.Equal(0.5, chance[0])
+    Assert.Equal<float>(chosen.ProbabilityModel.PredictProbabilities next, chance)
+    Assert.Equal<float>([| 7.; 7.; 2. |], chosen.PredictLabels next)
+    Assert.Equal<float>([| 2.; 7.; 2. |], chosen.ProbabilityModel.PredictLabels next)
+
+    let view = next.AsReadOnlyTensorSpan()
+    let sparseNext = SparseMatrix.FromDense(&view)
+    Assert.Equal<float>(chance, chosen.PredictProbabilities sparseNext)
+    Assert.Equal<float>([| 7.; 7.; 2. |], chosen.PredictLabels sparseNext)

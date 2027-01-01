@@ -43,7 +43,7 @@ public sealed class TutoringTests
         Assert.Equal([practice, reply], Assert.Single(check.Diagnostics, d => d.Code == ModelCode.SetMismatch).Variables);
         var collider = Assert.Single(check.Diagnostics, d => d.Code == ModelCode.OpenedCollider);
         Assert.Equal([tutoring, reply, passed], collider.Adjustment!.Path);
-        Assert.Equal([(tutoring, reply), (passed, reply)], collider.Adjustment.Arrows);
+        Assert.Equal([(tutoring, reply), (passed, reply)], collider.Adjustment.Arrows.Select(arrow => (arrow.From, arrow.To)));
         Assert.Null(check.Formula);
         Assert.False(graph.CheckMechanism(passed, spec, mode: MechanismMode.Review).Passed);
 

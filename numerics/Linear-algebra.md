@@ -9,6 +9,69 @@ precision and owns the factors. Conversion can round large integers or decimals.
 new `NumericMatrix<double>`. Changes to the input or to the returned matrix do not affect later solves.
 [Work with a factor](#work-with-a-factor) shows how to read one.
 
+## Create a matrix
+
+Use `Matrix.Wrap` to share an array and `Matrix.Copy` for independent values. Both read the values by row. Both need
+exactly one value for each cell, so a lost measurement cannot become a zero and an extra one cannot disappear.
+
+```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+
+int[] values = [1, 2, 3, 4, 5, 6];
+var shared = Matrix.Wrap(values, 2, 3); // rows [1, 2, 3], [4, 5, 6]
+var copy = Matrix.Copy(values, 2, 3);
+values[5] = 60; // shared[1, 2] is 60 and copy[1, 2] is still 6
+
+int[][] rows = [[1, 2], [3, 4, 5], [6]];
+var fitted = Matrix.Create(rows); // rows [1, 2], [3, 4], [6, 0]
+var strict = Matrix.Copy(rows); // ArgumentException, because the row at index 1 has length 3
+```
+
+```fsharp
+open Axiotypic.Numerics.LinearAlgebra
+
+let values = [| 1; 2; 3; 4; 5; 6 |]
+let shared = Matrix.Wrap(values, 2, 3) // rows [1, 2, 3], [4, 5, 6]
+let copy = Matrix.Copy(values, 2, 3)
+values[5] <- 60 // the last cell of shared is 60 and that of copy is still 6
+
+let rows = [| [| 1; 2 |]; [| 3; 4; 5 |]; [| 6 |] |]
+let strict = Matrix.Copy rows // ArgumentException, because the row at index 1 has length 3
+```
+
+In F#, pass rows as an array of arrays. An F# list of lists does not convert to the parameter's type.
+
+Some older calls accept input that does not fit the shape.
+
+| Call | Values | Too few values | Too many values |
+| --- | --- | --- | --- |
+| `Matrix.Wrap(array, rows, columns)` | Shared | Rejected | Rejected |
+| `Matrix.Copy(values, rows, columns)` | Copied | Rejected | Rejected |
+| `Matrix.Copy(rows)` | Copied | Rejected if a row is shorter than the first | Rejected if a row is longer than the first |
+| `new NumericMatrix<T>(array, rows, columns)` | Shared | Rejected | The matrix ignores the end of the array |
+| `new NumericMatrix<T>(rows)` | Copied | Rejected if a row is shorter than the first | Rejected if a row is longer than the first |
+| `Matrix.Create(span, rows, columns)` | Copied | The last cells are zero | Rejected |
+| `Matrix.Create(rows)` | Copied | The end of a short row is zero | The end of a long row is dropped |
+
+A cell that `Matrix.Create` fills is zero even if the type can hold NA, such as `NaInt<int>`. It then looks like a real
+measurement of zero.
+
+NumPy and R can create the same 2 by 3 matrix.
+
+```python
+import numpy as np
+
+shared = np.array([1, 2, 3, 4, 5, 6]).reshape(2, 3)
+```
+
+```r
+copy <- matrix(c(1, 2, 3, 4, 5, 6), nrow = 2, byrow = TRUE)
+```
+
+NumPy's `reshape` also rejects the wrong number of values. It shares them with the original array when it can. R fills
+by column unless you set `byrow = TRUE`, and it repeats values that are too few. With five values, the call above puts
+the first value in the last cell and gives a warning. `matrix(1:3, nrow = 2, ncol = 3)` repeats them without one.
+
 ## Matrix products
 
 `Matrix.Multiply` contracts the inner dimensions of two matrices. For an m by k left operand and a k by n right
@@ -32,6 +95,55 @@ var square = new TensorSpan<double>(new double[4], [2, 2]);
 Matrix.Gram(x, square); // XᵀX = [[35, 44], [44, 56]]
 Matrix.SymmetricRankK(x, square, alpha: -1, beta: 1); // XᵀX − XᵀX
 ```
+
+### Multiply matrices or their elements
+
+`Matrix.Multiply` is always the matrix product, which sums over the inner dimension. `MultiplyElementwise` multiplies
+the elements in the same position of two matrices with the same shape. It is also called the Hadamard product.
+
+| Operation | NumPy | R | Axiotypic |
+| --- | --- | --- | --- |
+| Matrix product | `a @ b` | `a %*% b` | `Matrix.Multiply(x, y, product)` on tensor views |
+| Element-wise product | `a * b` | `a * b` | `a.MultiplyElementwise(b)` |
+
+```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+
+var a = new NumericMatrix<double>([1, 2, 3, 4], 2, 2);
+
+var x = a.AsReadOnlyTensorSpan();
+var product = new NumericMatrix<double>(2, 2);
+Matrix.Multiply(x, x, product.AsTensorSpan()); // rows [7, 10] and [15, 22]
+
+NumericMatrix<double> elements = a.MultiplyElementwise(a); // rows [1, 4] and [9, 16]
+```
+
+```fsharp
+open Axiotypic.Numerics.LinearAlgebra
+
+let a = NumericMatrix [| [| 1.0; 2.0 |]; [| 3.0; 4.0 |] |]
+
+let product =
+    let x = a.AsReadOnlyTensorSpan()
+    let result = NumericMatrix<float>(a.RowCount, a.ColumnCount)
+    let destination = result.AsTensorSpan()
+    Matrix.Multiply(&x, &x, &destination)
+    result // rows [7, 10] and [15, 22]
+
+let elements = a.MultiplyElementwise a // rows [1, 4] and [9, 16]
+```
+
+`Matrix.Multiply` and the factorizations take a tensor view and not a matrix, so the code shows where a matrix with
+padded rows needs a decision. `AsReadOnlyTensorSpan()` shares the storage and throws if the rows are padded. Copy such a
+matrix with `ToArray()` first, or view its storage with a strided tensor.
+
+`a.AddElementwise(b)` and `a.MultiplyElementwise(b)` take writable and read-only matrices, with or without padding, and
+return a new matrix. `a.Add(b)` gives the same sum but takes only a writable `b`. To reuse a matrix for the result, call
+`Matrix.Add(a, b, destination)` or `Matrix.MultiplyElementwise(a, b, destination)`. The destination can be one of the
+inputs, but it cannot overlap one in any other way. If the first input is writable, F# needs the element type, as in
+`Matrix.MultiplyElementwise<float>(a, b, destination)`.
+
+### Symmetric products
 
 `Matrix.Gram` computes XᵀX by default. Set `transpose: true` for XXᵀ. `Matrix.SymmetricRankK` scales the
 same product by α and adds β times the old symmetric matrix. It reads only the selected triangle of the old
