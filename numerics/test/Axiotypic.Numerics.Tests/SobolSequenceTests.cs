@@ -120,12 +120,13 @@ public sealed class SobolSequenceTests
         {
             Assert.Equal(numerators[i] / (double)Count, point[columns[i]]);
         }
+        Assert.Null(sequence.NextIndex);
 
         var last = point.ToArray();
         sequence.Fill([]);
+        Assert.Null(sequence.NextIndex);
         Assert.Throws<InvalidOperationException>(() => sequence.Fill(point));
         Assert.Throws<InvalidOperationException>(() => sequence.FillBlock(point));
-        Assert.Null(sequence.NextIndex);
         Assert.Equal(last, point);
     }
 

@@ -144,6 +144,21 @@ public sealed class HaltonSequenceTests
     }
 
     [Fact]
+    public void OverdrawLeavesTheFinalPointsAvailable()
+    {
+        var sequence = new HaltonSequence(1, long.MaxValue - 1);
+        double[] buffer = [-1, -1, -1];
+        Assert.Throws<InvalidOperationException>(() => sequence.Fill(buffer));
+        Assert.All(buffer, value => Assert.Equal(-1, value));
+        Assert.Equal(long.MaxValue - 1, sequence.NextIndex);
+
+        sequence.Fill(buffer.AsSpan(0, 2));
+        Assert.Equal(0.5, buffer[0]);
+        Assert.Equal(double.BitDecrement(1), buffer[1]);
+        Assert.Null(sequence.NextIndex);
+    }
+
+    [Fact]
     public void TheLastPointIsAvailableExactlyOnce()
     {
         var sequence = new HaltonSequence(1, long.MaxValue);
