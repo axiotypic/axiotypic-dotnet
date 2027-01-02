@@ -1,0 +1,101 @@
+# Source: axiotypic/standards, standards/shared/files/session-links.yml
+name: AI session links
+run-name: >-
+  Check ${{ github.event_name }} ${{ github.event.comment.id || github.event.review.id ||
+  github.event.pull_request.number || github.event.issue.number || github.event.discussion.number }}
+  for AI session links
+
+on:
+  # Check metadata even when a PR conflicts or its head commit skips CI.
+  # This runs in the base repository. Never check out or run code from the PR.
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+  issues:
+    types: [opened, edited, reopened]
+  issue_comment:
+    types: [created, edited]
+  pull_request_review:
+    types: [submitted, edited]
+  pull_request_review_comment:
+    types: [created, edited]
+  # GitHub Actions has no event for comments on individual commits.
+  schedule:
+    - cron: 37 4 * * *
+  workflow_dispatch:
+  discussion:
+    types: [created, edited]
+  discussion_comment:
+    types: [created, edited]
+
+permissions:
+  pull-requests: read
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    env:
+      # The x flag ignores the line breaks in the organization ruleset pattern.
+      SESSION_PATTERN: |-
+        (?i)(\b(claude|codex)[-_ ]session[ \t]*:|
+        \bclaude\.ai/(code|chat|share)/[a-z0-9_-]+|
+        \b(chatgpt\.com|chat\.openai\.com)/(
+        (g/[^/ \t\r\n]+/)?c|share|codex/(tasks|share))/[a-z0-9_-]+|
+        \bcodex://(threads?|sessions?)/[a-z0-9_-]+|
+        \bgemini\.google\.com/(app|share)/[a-z0-9_-]+|
+        \bg\.co/gemini/share/[a-z0-9_-]+)
+    steps:
+      - name: Check comments on individual commits
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/comments?per_page=100" |
+            jq -se --arg pattern "$SESSION_PATTERN" '
+              if length == 0 then error("Missing response") else
+                [.[][] | select((.body // "") | test($pattern; "x")) | .id | numbers]
+                | if length > 0 then error("Check commit comment IDs " + join(", ")) else true end
+              end
+            ' >/dev/null || {
+              echo "::error::Check API access and remove AI session links and trailers from commit comments."
+              exit 1
+            }
+      # Read only the current text. Never log the payload, including the old text of an edit.
+      - name: Check the post
+        if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+        shell: bash
+        run: |
+          if ! jq -e --arg pattern "$SESSION_PATTERN" '
+            (.comment // .review // .pull_request // .issue // .discussion // error("Missing post"))
+            | all((.title, .body) | strings; test($pattern; "x") | not)
+          ' "$GITHUB_EVENT_PATH" >/dev/null; then
+            echo "::error::Remove AI session links and session trailers from the post. Keep authorship credit."
+            exit 1
+          fi
+      # A fork may allow commits that the base repository rejects.
+      - name: Check pull request commit messages
+        if: github.event_name == 'pull_request_target'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_ID: ${{ github.event.pull_request.node_id }}
+          PR_QUERY: |
+            query($id: ID!, $endCursor: String) {
+              node(id: $id) {
+                ... on PullRequest {
+                  commits(first: 100, after: $endCursor) {
+                    nodes { commit { message } }
+                    pageInfo { hasNextPage endCursor }
+                  }
+                }
+              }
+            }
+        run: |
+          gh api graphql --paginate -f id="$PR_ID" -f query="$PR_QUERY" | jq -se --arg pattern "$SESSION_PATTERN" '
+              length > 0 and all(.[].data.node.commits.nodes[].commit.message; test($pattern; "x") | not)
+            ' >/dev/null || {
+              echo "::error::Check API access and remove AI session links and trailers from commit messages."
+              exit 1
+            }

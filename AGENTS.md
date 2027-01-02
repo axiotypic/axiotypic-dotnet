@@ -43,5 +43,6 @@ identifier, and never commit a secret.
   `ubuntu-26.04-arm`, unless it needs x64 or another operating system.
 - **Commits and pull requests:** use Conventional Commits, `type(scope): description`, with the family as
   the scope. Open pull requests as drafts, and fill in the [template](.github/pull_request_template.md).
-- **AI authorship:** disclose it in pull requests and issues, never in files. Do not put a link to an AI session in a
-  commit message, pull request or issue. This includes the `Claude-Session` line that Claude Code adds.
+- **AI authorship:** disclose it in pull requests and issues, never in files. Keep authorship credit.
+  Before committing or posting on GitHub, remove AI session links, IDs and session trailers, including
+  `Claude-Session`. Check pull requests, issues, comments, reviews, replies and quoted text.
