@@ -5,16 +5,17 @@ using System.Globalization;
 using Axiotypic.Content;
 using Axiotypic.Drawing;
 using Axiotypic.Plot;
-using Axiotypic.Typography;
+using TextLayout = Axiotypic.Typography.TextLayout;
 
 namespace Axiotypic.MachineLearning.Explainability.Plot;
 
 /// <summary>Drawing and reporting options shared by <see cref="ShapWaterfall"/> and <see cref="ShapDistribution"/>.</summary>
 /// <remarks>
 /// Use <see cref="Layout"/> to draw the chart, <see cref="ToString"/> for a plain text description
-/// or a content writer to include the chart in a report. Labels are formatted for display. Read the
-/// steps or series on the chart for the values before label rounding. Both keep the original input
-/// names. The chart escapes line breaks and backslashes in labels so each fits on a single line.
+/// or a content writer to include the chart in a report. Labels are formatted for display and show
+/// probabilities as percentages. Read the steps or series on the chart for the values of the
+/// explanation, without conversion or rounding. Both keep the original input names. The chart
+/// escapes line breaks and backslashes in labels so each fits on a single line.
 /// </remarks>
 public abstract class ShapChart : IContentSource
 {
@@ -34,7 +35,13 @@ public abstract class ShapChart : IContentSource
 
     /// <summary>The underlying Plot figure for inspecting layers or choosing a page size and text style.</summary>
     /// <remarks>The figure has a fixed default page size. Use the chart's <see cref="Layout"/> to
-    /// measure its labels and allow extra room for long names or many inputs.</remarks>
+    /// measure its labels and allow extra room for long names or many inputs.
+    /// <para>
+    /// The positions and tables of the figure match its drawn axis. For probabilities they are percentages
+    /// and percentage points, 100 times the values on the chart. A prediction of 0.55 is at 55.
+    /// To calculate with the probabilities, use the steps or series of the chart.
+    /// </para>
+    /// </remarks>
     public Figure Figure { get; }
 
     /// <summary>Measures the labels and draws the chart with the default Plot fonts and invariant number formatting.</summary>
@@ -81,19 +88,44 @@ public abstract class ShapChart : IContentSource
         double Measure(string label) => TextLayout.SingleLine(label, style).Advance;
     }
 
-    /// <summary>Prepares the chart for a report, including the tables behind its layers.</summary>
-    /// <param name="options">Culture and display limits for the tables. The row limit applies to each table.</param>
-    /// <returns>One image block with the title, description, data tables and a source for the SVG.</returns>
+    /// <summary>Describes the chart for a report, honoring any formatter for <see cref="Figure"/>.</summary>
+    /// <param name="options">The formatters, the culture and the display limits for the tables. The row limit applies to each table.</param>
+    /// <returns>
+    /// The content from the formatter. Without one, an image block with the title, the description, the tables behind the
+    /// layers and a source for the SVG.
+    /// </returns>
     /// <remarks>
-    /// The chart waits until a writer requests the image to call <see cref="Layout"/>. For example,
+    /// <para>
+    /// Without a formatter, the chart waits until a writer requests the image to call <see cref="Layout"/>. For example,
     /// <c>HtmlContentWriter.Render(chart)</c> includes the image. Plain text uses the title and description.
+    /// The <see cref="ImageBlock.Data"/> of a waterfall has tables of its bars. The points of a distribution have no table.
     /// <see cref="ContentOptions.MaxRows"/> limits each table separately and leaves every mark in
     /// the chart. To show fewer steps, set <c>maxInputs</c> when calling <see cref="ShapPlot.Waterfall"/>.
+    /// The tables use the units of the drawn axis, as <see cref="Figure"/> does. The HTML writer does not show them unless you
+    /// write them yourself.
+    /// </para>
+    /// <para>
+    /// A writer asks a formatter for <see cref="ShapChart"/> first, then one for <see cref="Figure"/>, whatever the order you add
+    /// them in. A formatter for <see cref="Figure"/> can return any blocks. If it calls
+    /// <see cref="ContentOptions.GetContent"/> with the same figure, that asks the other formatters that apply to the figure. If
+    /// none of them replaces the content, the result is the image at the size of <see cref="Layout"/>.
+    /// The members of the figure itself, such as <see cref="Axiotypic.Plot.Figure.ToContent"/>, keep its default page size. So does
+    /// a changed copy, such as one from <see cref="Axiotypic.Plot.Figure.WithTitle"/>. That page can be too small for the labels,
+    /// and the writer then throws a <see cref="PlotException"/>. To draw a chart another way, add a formatter for
+    /// <see cref="ShapChart"/> and call <see cref="Layout"/>.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     /// <exception cref="PlotException">The figure cannot be prepared.</exception>
     public RichContent ToContent(ContentOptions options)
     {
+        ArgumentNullException.ThrowIfNull(options);
+        return options.GetContent(Figure, Describe);
+    }
+
+    private RichContent Describe(ContentOptions options)
+    {
+        // The figure describes itself as one image. Only its default page size is wrong for the chart.
         var image = (ImageBlock)Figure.ToContent(options).Blocks.Single();
         return RichContent.Create(new ImageBlock(image.Description, ImageSource.Svg(stream => Layout().WriteSvg(stream)))
         {
@@ -107,6 +139,9 @@ public abstract class ShapChart : IContentSource
     /// <remarks>The description lists the axis and row labels. A distribution's labels give the mean
     /// magnitudes. For individual signed changes, read <see cref="ShapSeries.Values"/>.</remarks>
     public override string ToString() => Figure.ToString();
+
+    /// <summary>Gets the factor from the scale of the explanation to the units of the drawn axis.</summary>
+    private protected static double DrawnScale(bool probability) => probability ? 100 : 1;
 
     private protected static string Format(double value, bool signed = false)
     {

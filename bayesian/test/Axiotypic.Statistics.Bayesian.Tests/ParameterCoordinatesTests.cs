@@ -186,7 +186,7 @@ public sealed class ParameterCoordinatesTests
             var (fitted, x, values) = Create();
             fitted.Observe("measured", new Normal(x, 1), [observed]);
             fitted.Observe("y", new Normal(values, 1), [-1, 0, 1]);
-            return fitted.FindBestFit(new BestFitOptions(1) { Searches = 1 }, [[0, 0, 0, 0]], Token);
+            return fitted.FitMaximumLikelihood(new BestFitOptions(1) { Searches = 1 }, [[0, 0, 0, 0]], Token);
         }
 
         (Model Model, Expr X, Expr Level) Create()
@@ -234,7 +234,7 @@ public sealed class ParameterCoordinatesTests
             var (fitted, x, values) = Create();
             fitted.Observe("measured", new Normal(x, 1), [observed]);
             fitted.Observe("y", new Normal(values, 1), [-1, 0, 1]);
-            return fitted.FindBestFit(new BestFitOptions(1) { Searches = 1 }, [[0.5, 0, 0, 0]], Token);
+            return fitted.FitMaximumLikelihood(new BestFitOptions(1) { Searches = 1 }, [[0.5, 0, 0, 0]], Token);
         }
 
         (Model Model, Expr X, Expr Level) Create()

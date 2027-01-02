@@ -9,6 +9,7 @@
   <ItemGroup>
     <Compile Include="../../../../eng/test/SampleProgram.cs" Link="SampleProgram.cs" />
     <Content Include="Causal/Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Planning/study-designer-plans.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Simulation/ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

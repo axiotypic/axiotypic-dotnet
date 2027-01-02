@@ -7,8 +7,8 @@ Call `figure.WriteSvg(stream)` to write SVG. Add `Axiotypic.Plot.Raster` to [exp
 Labels use the same single-line layout as the C# library. Paragraphs, right-to-left labels and color fonts are
 outside the preview. Load only trusted fonts when supplying a text style.
 
-The modules are `Column`, `Source`, `Bins`, `Mark`, `Axis`, `Panel`, `Plots`, `MeasuredPlot` and `Figure`. They return
-the C# types, so a C# program can use the result. The Plot README shows [the same figure in both
+The modules are `Column`, `Source`, `Bins`, `Mark`, `Axis`, `Panel`, `Plots`, `SurfacePanel`, `MeasuredPlot` and
+`Figure`. They return the C# types, so a C# program can use the result. The Plot README shows [the same figure in both
 languages][compose-a-figure].
 
 `Panel.create` takes a list, an array or a sequence of layers, and `Panel.single` takes one. F# cannot pass layers one by
@@ -33,6 +33,9 @@ The layer keeps the values and leaves a gap at each nonfinite result.
 Use `Mark.contours x y &values` to draw [lines of equal value][contours] from a tensor with a row for each y and a
 column for each x. `Mark.functionContours` samples a function of x and y. Plot chooses the levels. To give your own, use
 `Mark.contoursAt levels` or `Mark.functionContoursAt levels`. Each line has its level as a label.
+
+Use `Plots.surface x y &values` or `Plots.surfaceFunction` to draw the same kind of grid as a [surface][surface]. Change
+it with the `SurfacePanel` functions, then pass it to `Figure.ofSurface`.
 
 Use `Plots.ecdf values` to see the fraction of observations at or below each value.
 The [empirical distribution table][ecdf] gives the count, probability and source rows at each jump.
@@ -146,6 +149,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [utc]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-instants-on-a-utc-axis
 [functions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#sample-a-function
 [contours]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-lines-of-equal-value
+[surface]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-surface
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
 [counts]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#count-observations-and-draw-intervals
 [grouped]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#group-bars-by-category

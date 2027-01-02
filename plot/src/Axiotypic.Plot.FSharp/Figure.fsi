@@ -14,6 +14,9 @@ module Figure =
     /// A figure with one panel.
     val single: panel: Panel -> Figure
 
+    /// A figure that draws one surface. Its table has the key "surface".
+    val ofSurface: panel: SurfacePanel -> Figure
+
     /// Equal cells in row order with eight units between cells. None and omitted trailing cells leave blanks.
     /// Both dimensions must be positive and at least one panel must be present.
     /// An oversized sequence is rejected as soon as the first excess cell is read.

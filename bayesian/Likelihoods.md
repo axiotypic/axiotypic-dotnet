@@ -455,7 +455,7 @@ value per row. The sum must be finite. With two categories, the first count foll
   [Leave-one-out scoring](Model-comparison.md#compare-predictive-accuracy) holds out all the counts of one child
   together. A row with no trials has log probability and score 0. It still needs valid shapes.
 - `PredictExpectedResponse` and `Simulate` return the cells in row order. For example,
-  `words.Simulate(fit, 4)["words"].Draws(5)` gives draws of the second child's count in both languages. A summary labels
+  `words.Simulate(fit, 4)["words"].ToArray(5)` gives draws of the second child's count in both languages. A summary labels
   that cell `words[1, 2]`, with the row and then the category. Both start at 0. The dimension of the result is `cell`,
   because each observation has several.
 - After each simulated category, the next one uses the trials left by that draw. The counts always add up to the row
@@ -647,7 +647,7 @@ rota.Outcome("next", new OrderedLogistic(change * [0, 1], cuts), count: 2);
 
 var fit = rota.Sample(new NutsOptions(42));
 var often = rota.PredictExpectedResponse(fit)["next"].Summary(5).Mean;
-var answer = labels[(int)rota.Simulate(fit, 43)["next"].Draws(1)[0]];
+var answer = labels[(int)rota.Simulate(fit, 43)["next"].ToArray(1)[0]];
 ```
 
 ```fsharp
@@ -667,7 +667,7 @@ rota.Outcome("next", OrderedLogistic(nextPredictor, cuts), 2)
 
 let fit = rota.Sample(NutsOptions 42UL)
 let often = rota.PredictExpectedResponse(fit).["next"].Summary(5).Mean
-let answer = labels[int (rota.Simulate(fit, 43UL).["next"].Draws(1)[0])]
+let answer = labels[int (rota.Simulate(fit, 43UL).["next"].ToArray(1)[0])]
 ```
 
 By numerical integration, the posterior mean of `change` is -0.73. The probability of often is 0.47 on the old rota and
@@ -822,7 +822,7 @@ var rate = districts.Parameter("rate", new LogNormal(1, 1));
 districts.Observe("cases", new Poisson(rate), [new CountRange(0), hidden, new CountRange(12)]);
 
 var prior = districts.SamplePrior(500, 41);
-var simulated = districts.Simulate(prior, 42)["cases"].Draws(1);
+var simulated = districts.Simulate(prior, 42)["cases"].ToArray(1);
 var wouldHide = simulated.Count(hidden.Contains);
 ```
 
@@ -836,7 +836,7 @@ let districts =
     |> build
 
 let prior = districts.SamplePrior(500, 41UL)
-let simulated = districts.Simulate(prior, 42UL).["cases"].Draws(1)
+let simulated = districts.Simulate(prior, 42UL).["cases"].ToArray(1)
 let wouldHide = simulated |> Seq.filter hidden.Contains |> Seq.length
 ```
 

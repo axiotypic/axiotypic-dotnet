@@ -720,9 +720,7 @@ internal static partial class PosteriorFormat
 
                 if (item.Optional("schema") is { } reference)
                 {
-                    var schema = Position(reference, schemas).Population ?? throw reference.Invalid("the position of a design");
-                    block = schema.ColumnCount == block.Length ? block with { Schema = schema }
-                        : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The columns do not match the length at {item.Path}.");
+                    block = WithSchema(item, block, Position(reference, schemas).Population ?? throw reference.Invalid("the position of a design"));
                 }
 
                 if (mixed)
@@ -789,6 +787,11 @@ internal static partial class PosteriorFormat
                     item.CheckObject("name", "length", "dimension", "schema", "column", "values");
                     block = ReadShape(item, dimensions, ParameterTransform.Identity);
                     column = ReadEffectColumn(item, block, schemas);
+                    if (column is null && item.Optional("schema") is { } design)
+                    {
+                        block = WithSchema(item, block, Position(design, schemas).Population ?? throw design.Invalid("the position of a design"));
+                    }
+
                     others++;
                 }
                 else
@@ -883,7 +886,8 @@ internal static partial class PosteriorFormat
 
             var items = ReadItems(field, item =>
             {
-                item.CheckObject("name", "distribution", "kind", "length", "groups", "values");
+                string[] added = version >= 5 ? ["withoutTrials"] : [];
+                item.CheckObject(["name", "distribution", "kind", "length", "groups", "values", .. added]);
                 var kindField = item.Required("kind");
                 var kind = kindField.Text() switch
                 {
@@ -901,19 +905,44 @@ internal static partial class PosteriorFormat
 
                 var values = Values<double>(item.Required("values"), [_chains, _draws, length], double.IsFinite, "finite numbers");
                 return new PointwiseLogLikelihood(source, item.Required("name").NonblankText(),
-                    item.Required("distribution").NonblankText(), kind, values.ToArray(), length, groups);
+                    item.Required("distribution").NonblankText(), kind, values.ToArray(), length, groups,
+                    ReadWithoutTrials(item, kind, length));
             });
             return items.DistinctBy(item => item.Name, StringComparer.Ordinal).Count() == items.Length
                 ? source.WithLogLikelihoods(items)
                 : throw field.Invalid("a different name for each log likelihood");
         }
 
-        // A group effect names the column of its varying block that it multiplies.
+        private bool[]? ReadWithoutTrials(SavedField item, LikelihoodKind kind, int length)
+        {
+            if (item.Optional("withoutTrials") is not { } field)
+            {
+                return null;
+            }
+
+            var marks = Values<byte>(field, [length], value => value <= 1, "only 0 and 1").ToArray();
+            return kind == LikelihoodKind.Probability && marks.Contains((byte)1) ? Array.ConvertAll(marks, value => value == 1)
+                : throw field.Invalid("a 1 for at least one unit, and only for probabilities");
+        }
+
+        private static ModelParameter WithSchema(SavedField field, ModelParameter block, DesignSchema schema) =>
+            schema.ColumnCount == block.Length ? block with { Schema = schema }
+                : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The columns do not match the length at {field.Path}.");
+
+        // A group effect names the column of its varying block that it multiplies. From version 5, a calculation
+        // without groups can have a schema and no column. It holds one coefficient for each column.
         private DesignColumn? ReadEffectColumn(SavedField field, ModelParameter block, ModelSchema[] schemas)
         {
             if (field.Optional("schema") is not { } reference)
             {
                 return field.Optional("column") is { } unused ? throw unused.Invalid("a column only with a schema") : null;
+            }
+
+            if (version >= 5 && block.Dimension?.Groups is null && field.Optional("column") is null)
+            {
+                // The coefficients have the names of their columns, so the groups of a table would be a second set of labels.
+                return block.Dimension is not { HasTableGroups: true } ? null
+                    : throw field.Required("dimension").Invalid("a dimension without the groups of a table");
             }
 
             var column = field.Required("column");

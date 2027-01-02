@@ -1,4 +1,5 @@
 #nullable enable
+Axiotypic.Statistics.Bayesian.PredictiveScore.UnitCount.get -> int
 Axiotypic.Statistics.Bayesian.BayesianLogitResult.LogLikelihood(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!
 Axiotypic.Statistics.Bayesian.BayesianLogitResult.Score.get -> Axiotypic.Statistics.Bayesian.PredictiveScore?
 Axiotypic.Statistics.Bayesian.BayesianLogitResult.Sensitivity(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.SensitivityResult!
@@ -89,6 +90,7 @@ Axiotypic.Statistics.Bayesian.LikelihoodKind.Censored = 2 -> Axiotypic.Statistic
 Axiotypic.Statistics.Bayesian.Model.Calculate(Axiotypic.Statistics.Bayesian.ParameterDraws! source, string! name, Axiotypic.Statistics.Bayesian.Expr! value, Axiotypic.Statistics.Bayesian.Dimension? dimension = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.VariableDraws!
 Axiotypic.Statistics.Bayesian.Model.CheckDerivatives(int positions, ulong seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.DerivativeCheck!
 Axiotypic.Statistics.Bayesian.Model.CheckSurvival(Axiotypic.Statistics.Bayesian.ParameterDraws! source, string! name, ulong seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.SurvivalCheck!
+Axiotypic.Statistics.Bayesian.Model.Coefficients(string! name, Axiotypic.Statistics.Modeling.DesignSchema! schema, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Bayesian.ParameterCoordinates coordinates) -> Axiotypic.Statistics.Bayesian.CoefficientExpr!
 Axiotypic.Statistics.Bayesian.Model.CompareChains(Axiotypic.Statistics.Bayesian.Posterior! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.ChainComparison!
 Axiotypic.Statistics.Bayesian.Model.Observe(string! name, Axiotypic.Statistics.Bayesian.Categorical! distribution, Axiotypic.Statistics.Bayesian.UnorderedAnswers! answers) -> void
 Axiotypic.Statistics.Bayesian.Model.Observe(string! name, Axiotypic.Statistics.Bayesian.Categorical! distribution, System.Collections.Generic.IReadOnlyList<string!>! labels, Axiotypic.Statistics.Modeling.MultinomialResponse! counts) -> void
@@ -113,6 +115,7 @@ Axiotypic.Statistics.Bayesian.Model.ZeroSumEffects(string! name, Axiotypic.Stati
 Axiotypic.Statistics.Bayesian.Model.ZeroSumEffects(string! name, Axiotypic.Statistics.Bayesian.DistributionInput scale, Axiotypic.Statistics.Bayesian.Dimension! dimension, Axiotypic.Statistics.Bayesian.ZeroSumCoordinates coordinates) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.Model.ZeroSumTable(string! name, Axiotypic.Statistics.Bayesian.DistributionInput scale, Axiotypic.Statistics.Bayesian.Dimension! rows, Axiotypic.Statistics.Bayesian.Dimension! columns) -> Axiotypic.Statistics.Bayesian.ZeroSumEffectTable!
 Axiotypic.Statistics.Bayesian.Model.ZeroSumTable(string! name, Axiotypic.Statistics.Bayesian.DistributionInput scale, Axiotypic.Statistics.Bayesian.Dimension! rows, Axiotypic.Statistics.Bayesian.Dimension! columns, Axiotypic.Statistics.Bayesian.ZeroSumCoordinates coordinates) -> Axiotypic.Statistics.Bayesian.ZeroSumEffectTable!
+Axiotypic.Statistics.Bayesian.ModelScope.Coefficients(string! name, Axiotypic.Statistics.Modeling.DesignSchema! schema, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Bayesian.ParameterCoordinates coordinates) -> Axiotypic.Statistics.Bayesian.CoefficientExpr!
 Axiotypic.Statistics.Bayesian.ModelScope.Observe(string! name, Axiotypic.Statistics.Bayesian.Categorical! distribution, Axiotypic.Statistics.Bayesian.UnorderedAnswers! answers) -> void
 Axiotypic.Statistics.Bayesian.ModelScope.Observe(string! name, Axiotypic.Statistics.Bayesian.Categorical! distribution, System.Collections.Generic.IReadOnlyList<string!>! labels, Axiotypic.Statistics.Modeling.MultinomialResponse! counts) -> void
 Axiotypic.Statistics.Bayesian.ModelScope.Observe(string! name, Axiotypic.Statistics.Bayesian.Multinomial! distribution, Axiotypic.Statistics.Modeling.MultinomialResponse! counts) -> void
@@ -171,6 +174,7 @@ Axiotypic.Statistics.Bayesian.SurvivalCheck.Observed.get -> Axiotypic.Statistics
 Axiotypic.Statistics.Bayesian.SurvivalCheck.Simulations.get -> Axiotypic.Statistics.Bayesian.Predictions!
 Axiotypic.Statistics.Bayesian.SamplingCheck.ThrowIfFailed() -> void
 Axiotypic.Statistics.Bayesian.SamplingCheckException
+Axiotypic.Statistics.Bayesian.SamplingDiagnostic.WarmupSteps = 6 -> Axiotypic.Statistics.Bayesian.SamplingDiagnostic
 Axiotypic.Statistics.Bayesian.ThresholdsExpr
 Axiotypic.Statistics.Bayesian.ThresholdsExpr.Labels.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Axiotypic.Statistics.Bayesian.ThresholdsExpr.Values.get -> Axiotypic.Statistics.Bayesian.Expr!
@@ -295,8 +299,28 @@ Axiotypic.Statistics.Bayesian.ElementDraws.Summary(double level, System.Threadin
 Axiotypic.Statistics.Bayesian.DrawSet.GetQuantity(string! name) -> Axiotypic.Statistics.Bayesian.ElementDraws!
 Axiotypic.Statistics.Bayesian.DrawSet.GetQuantity(string! name, int element) -> Axiotypic.Statistics.Bayesian.ElementDraws!
 Axiotypic.Statistics.Bayesian.DrawSet.GetQuantity(string! name, string! label) -> Axiotypic.Statistics.Bayesian.ElementDraws!
-Axiotypic.Statistics.Bayesian.CompiledModel.FindBestFit(Axiotypic.Statistics.Bayesian.BestFitOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BestFitResult
 Axiotypic.Statistics.Bayesian.CompiledModel.Sample(Axiotypic.Statistics.Bayesian.NutsOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.Posterior!
-Axiotypic.Statistics.Bayesian.Model.FindBestFit(Axiotypic.Statistics.Bayesian.BestFitOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BestFitResult
 Axiotypic.Statistics.Bayesian.Model.Sample(Axiotypic.Statistics.Bayesian.NutsOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.Posterior!
 static Axiotypic.Statistics.Bayesian.Sampling.NutsSampler.SampleRecorded(Axiotypic.Statistics.Bayesian.CompiledModel! target, Axiotypic.Statistics.Bayesian.NutsOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, Axiotypic.Statistics.Bayesian.Sampling.SamplingProgress? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.Sampling.SamplingRun!
+Axiotypic.Statistics.Bayesian.CompiledModel.FitMaximumLikelihood(Axiotypic.Statistics.Bayesian.BestFitOptions! options, System.Collections.Generic.IReadOnlyList<double[]!>? initialPositions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BestFitResult
+Axiotypic.Statistics.Bayesian.CompiledModel.FitMaximumLikelihood(Axiotypic.Statistics.Bayesian.BestFitOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BestFitResult
+Axiotypic.Statistics.Bayesian.DrawSet.DrawsPerChain.get -> int
+Axiotypic.Statistics.Bayesian.DrawSet.TotalDraws.get -> long
+Axiotypic.Statistics.Bayesian.ElementDraws.ToArray() -> double[]!
+Axiotypic.Statistics.Bayesian.ElementDraws.ToChainArrays() -> System.Collections.Generic.IReadOnlyList<double[]!>!
+Axiotypic.Statistics.Bayesian.ElementSummary.ClassicSplitRHat.get -> double
+Axiotypic.Statistics.Bayesian.ElementSummary.MeanEffectiveSampleSize.get -> double
+Axiotypic.Statistics.Bayesian.Model.FitMaximumLikelihood(Axiotypic.Statistics.Bayesian.BestFitOptions! options, System.Collections.Generic.IReadOnlyList<double[]!>? initialPositions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BestFitResult
+Axiotypic.Statistics.Bayesian.Model.FitMaximumLikelihood(Axiotypic.Statistics.Bayesian.BestFitOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BestFitResult
+Axiotypic.Statistics.Bayesian.VariableDraws.ElementCount.get -> int
+Axiotypic.Statistics.Bayesian.VariableDraws.ToArray() -> double[]!
+Axiotypic.Statistics.Bayesian.VariableDraws.ToArray(int element) -> double[]!
+Axiotypic.Statistics.Bayesian.VariableDraws.ToChainArrays() -> System.Collections.Generic.IReadOnlyList<double[]!>!
+Axiotypic.Statistics.Bayesian.VariableDraws.ToChainArrays(int element) -> System.Collections.Generic.IReadOnlyList<double[]!>!
+Axiotypic.Statistics.Bayesian.VariableDraws.TotalDraws.get -> long
+static Axiotypic.Statistics.Bayesian.ChainDiagnostics.ClassicSplitRHat(System.Collections.Generic.IReadOnlyList<double[]!>! chains) -> double
+static Axiotypic.Statistics.Bayesian.ChainDiagnostics.ClassicSplitRHat(System.Numerics.Tensors.ReadOnlyTensorSpan<double> chains) -> double
+static Axiotypic.Statistics.Bayesian.ChainDiagnostics.MeanEffectiveSampleSize(System.Collections.Generic.IReadOnlyList<double[]!>! chains) -> double
+static Axiotypic.Statistics.Bayesian.ChainDiagnostics.MeanEffectiveSampleSize(System.Collections.Generic.IReadOnlyList<double[]!>! chains, System.Collections.Generic.IReadOnlyList<double[]!>! weights) -> double
+static Axiotypic.Statistics.Bayesian.ChainDiagnostics.MeanEffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan<double> chains) -> double
+static Axiotypic.Statistics.Bayesian.ChainDiagnostics.MeanEffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan<double> chains, System.Numerics.Tensors.ReadOnlyTensorSpan<double> weights) -> double

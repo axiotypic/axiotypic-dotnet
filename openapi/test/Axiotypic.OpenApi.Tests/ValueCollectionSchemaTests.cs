@@ -117,7 +117,7 @@ public sealed class ValueCollectionSchemaTests
 
     internal sealed record Model(
         Line[] Array,
-        ReadOnlyValueCollection<Line> List,
+        ReadOnlyValueList<Line> List,
         ReadOnlyValueSet<Line> Set,
         Dictionary<string, Line> Map,
         ReadOnlyValueDictionary<string, Line> Dictionary,

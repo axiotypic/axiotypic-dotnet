@@ -81,7 +81,8 @@ The [C# tests][coordinate-tests] and [F# tests][fsharp-tests] compare the two fo
 ### Make the same choice for any normal or Student t prior
 
 `Parameter` and `ParameterBy` take the choice too, if the prior is `Normal` or `StudentT`. It matters if the model
-estimates the mean or the scale of that prior.
+estimates the mean or the scale of that prior. `Coefficients` takes it [for the slopes of a
+regression](Priors.md#estimate-the-scale-of-several-slopes).
 
 ```csharp
 var mean = model.Parameter("mean", new Normal(0, 5));

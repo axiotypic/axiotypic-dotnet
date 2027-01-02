@@ -71,6 +71,11 @@ internal static class FigureContent
     /// <summary>Gives the tables behind the layers that have one, in panel and paint order.</summary>
     private static RichContent Tables(PreparedFigure figure, ContentOptions options)
     {
+        if (figure.Surface is { } surface)
+        {
+            return RichContent.Create(Table(options, SurfacePanel.TableKey, surface.Table, new SurfaceSource()));
+        }
+
         var tables = new List<Block>();
         foreach (var panel in figure.Panels)
         {
@@ -118,7 +123,7 @@ internal static class FigureContent
         }
 
         var omitted = table.OmittedRows.Length;
-        if (source is ContourSource)
+        if (source is ContourSource or SurfaceSource)
         {
             if (omitted > 0)
             {

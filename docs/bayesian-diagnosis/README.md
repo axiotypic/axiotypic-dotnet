@@ -36,6 +36,8 @@ this page. Most commands take one to four minutes on four cores. `published`, `c
 | `faults 2001 10` | [faults.csv](faults.csv) |
 | `library 1 6` | [library.csv](library.csv) |
 | `rule 301 8` | [forms-rule.csv](forms-rule.csv) |
+| `slopes 401 8` | [slopes-rule.csv](slopes-rule.csv) |
+| `slope-repairs 401 8` | [slope-repairs.csv](slope-repairs.csv) |
 | `selection 1 120` | [selection.csv](selection.csv) |
 
 The last argument is the path to a copy of the larger golf dataset from the [Stan case study][golf]. This folder does
@@ -631,6 +633,62 @@ warnings.
 
 In the 118 pairs where both passed, the means of `τ` differed by 1.06 Monte Carlo standard errors (root mean square). The
 largest gap was 2.5. Chance predicts about 1.
+
+### Do the ranges hold for the slopes of a regression?
+
+A model can also estimate the scale of its slopes. Each slope then has the prior `Normal(0, τ)`, and the data decide how
+far the slopes spread. `Coefficients` offers the same two forms. We added [this test to the plan][rule-plan] before it
+ran, with the same two marks of 90%.
+
+The models have 5, 12 or 50 slopes and 4, 16, 64, 256 or 1,024 rows, with 8 datasets for each setting. The true slopes
+have a standard deviation of 1 divided by the square root of their number, so the signal has the same size in each
+setting. `τ` has a half-normal prior with scale 1. The test has three kinds of data:
+
+- **Independent** predictors, and normal readings with a standard deviation of 1.
+- **Correlated** predictors, with a correlation of 0.8 between any two, and the same readings.
+- **Yes or no** answers with a logit link, and independent predictors.
+
+The share is 1 minus the mean posterior variance of a slope divided by the mean of `τ²`. It comes from the noncentered
+fit.
+
+| Data | Share | Pairs | Centered passed | Noncentered passed | Neither passed |
+| --- | --- | --- | --- | --- | --- |
+| All | Below 0.5 | 155 | 9 | 110 | 44 |
+| All | 0.5 to 0.9 | 105 | 85 | 93 | 5 |
+| All | Above 0.9 | 100 | 100 | 60 | 0 |
+| Independent | Below 0.5 | 39 | 4 | 23 | 16 |
+| Independent | Above 0.9 | 47 | 47 | 30 | 0 |
+| Correlated | Below 0.5 | 55 | 4 | 27 | 27 |
+| Correlated | Above 0.9 | 29 | 29 | 14 | 0 |
+| Yes or no | Below 0.5 | 61 | 1 | 60 | 1 |
+| Yes or no | Above 0.9 | 24 | 24 | 16 | 0 |
+
+**The range above 0.9 held, and the range below 0.5 did not.** Above 0.9 the centered form passed all 100. Below 0.5 the
+noncentered form passed 110 of 155, which is 71% and not 90%. It is still the better form there, because the centered
+form passed 9. Of its 45 failures, 44 had normal readings, 43 had divergences and 29 had only 4 rows.
+
+We saw this after the fact, and then fitted each failure of the noncentered form again with three changes. *Another seed*
+is the control, as in the next section. The other two also use that seed.
+
+| Share | Warnings | Fits | Another seed | Target 0.95 | Target 0.99 | Centered form |
+| --- | --- | --- | --- | --- | --- | --- |
+| Below 0.5 | Divergences, alone or with others | 43 | 15 | 23 | 41 | 1 |
+| Below 0.5 | Only R-hat or ESS | 2 | 1 | 1 | 1 | 0 |
+| 0.5 to 0.9 | Divergences, alone or with others | 10 | 3 | 7 | 10 | 6 |
+| 0.5 to 0.9 | Only R-hat or ESS | 2 | 1 | 2 | 2 | 1 |
+| Above 0.9 | Divergences, alone or with others | 12 | 3 | 5 | 8 | 12 |
+| Above 0.9 | Only R-hat or ESS | 28 | 11 | 17 | 12 | 28 |
+
+- **Below 0.5, raise the target of a noncentered fit that has divergences.** At 0.99, 41 of 43 passed. Another seed alone
+  repaired 15, and a target of 0.95 repaired 23.
+- **Above 0.9, change the form.** The centered form passed for all 40 failures. A target of 0.99 repaired 20.
+- **The share is an average, and can hide part of the picture.** Four rows can fix at most four combinations of the
+  slopes. With 50 slopes they say nothing about the other combinations, so the average is low. The sampler may need small
+  steps for the few combinations that the rows fix. We have not tested this explanation.
+
+The simpler rule from the last section passed 303 of the 360 here. The noncentered form always passed 263, and the
+centered form always 194. One form or the other passed in 311. In the 146 pairs where both passed, the means of `τ`
+differed by 0.99 Monte Carlo standard errors (root mean square), and the largest gap was 2.6.
 
 ### Which change repairs a hierarchy?
 

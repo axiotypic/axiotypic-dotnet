@@ -40,7 +40,17 @@ public sealed class ContentFormatters
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(format);
-        return new(_formatters.Add(TryFormat));
+        return new(_formatters.Add(For(format)));
+    }
+
+    /// <summary>Makes a set with one more formatter that comes after the others, just before a value describes itself.</summary>
+    internal ContentFormatters WithLast<T>(Func<T, ContentOptions, RichContent> format)
+        where T : notnull => new(_formatters.Insert(0, For(format)));
+
+    private static Formatter For<T>(Func<T, ContentOptions, RichContent> format)
+        where T : notnull
+    {
+        return TryFormat;
 
         bool TryFormat(object value, ContentOptions options, int index, [NotNullWhen(true)] out RichContent? content)
         {
