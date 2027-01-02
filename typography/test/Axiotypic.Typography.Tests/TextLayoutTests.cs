@@ -21,7 +21,7 @@ public class TextLayoutTests
     private static readonly FontFace s_noto = TestFont.Load("NotoSans-Regular.ttf");
     private static readonly FontFace s_dejaVu = TestFont.Load("DejaVuSans.ttf");
     private static readonly TextStyle s_style = new(s_noto, 1000);
-    private static readonly TextStyle s_replacing = new(s_noto, 1000) { UnsupportedText = UnsupportedText.Replace };
+    private static readonly TextStyle s_replacing = new(s_noto, 1000) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
 
     // The F# tests have the same expected values.
     [Fact]
@@ -328,7 +328,7 @@ public class TextLayoutTests
     [Fact]
     public void AMarkOfAnotherScriptIsReplacedWithItsLetter()
     {
-        var line = TextLayout.SingleLine("A\u05B0B", new(s_dejaVu, 2048) { UnsupportedText = UnsupportedText.Replace }, TestContext.Current.CancellationToken);
+        var line = TextLayout.SingleLine("A\u05B0B", new(s_dejaVu, 2048) { UnsupportedTextHandling = UnsupportedTextHandling.Replace }, TestContext.Current.CancellationToken);
 
         AssertGlyphs(line, [(0, 1229), (37, 1405)], [new(0, 2), new(2, 1)]);
         Assert.Equal([(TextDiagnosticCode.UnsupportedScript, 0, 2)], Summaries(line.Diagnostics));
@@ -455,7 +455,7 @@ public class TextLayoutTests
     public void AScriptIsReplacedByOneBoxForEachLetter()
     {
         // The first Hebrew letter has a mark. DejaVu Sans has glyphs for all of these.
-        var style = new TextStyle(s_dejaVu, 2048) { UnsupportedText = UnsupportedText.Replace };
+        var style = new TextStyle(s_dejaVu, 2048) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
         var line = TextLayout.SingleLine("A\u05E9\u05C1\u05DC\u05D5B", style, TestContext.Current.CancellationToken);
 
         AssertGlyphs(
@@ -520,7 +520,7 @@ public class TextLayoutTests
         var both = AssertFails(TextDiagnosticCode.MissingGlyph, 1, 1, "BA\tB", new(face, 1000));
         Assert.Equal([1, 2], both.Select(diagnostic => diagnostic.Start));
 
-        var line = TextLayout.SingleLine("BAB", new(face, 1000) { UnsupportedText = UnsupportedText.Replace }, TestContext.Current.CancellationToken);
+        var line = TextLayout.SingleLine("BAB", new(face, 1000) { UnsupportedTextHandling = UnsupportedTextHandling.Replace }, TestContext.Current.CancellationToken);
         AssertGlyphs(line, [(2, 400), (0, 500), (2, 400)], [new(0, 1), new(1, 1), new(2, 1)]);
         Assert.Equal([(TextDiagnosticCode.MissingGlyph, 1, 1)], Summaries(line.Diagnostics));
     }
@@ -536,7 +536,7 @@ public class TextLayoutTests
 
         _ = AssertFails(TextDiagnosticCode.MissingGlyph, 1, 2, "AA\u0301A", new(face, 1000));
 
-        var line = TextLayout.SingleLine("AA\u0301A", new(face, 1000) { UnsupportedText = UnsupportedText.Replace }, TestContext.Current.CancellationToken);
+        var line = TextLayout.SingleLine("AA\u0301A", new(face, 1000) { UnsupportedTextHandling = UnsupportedTextHandling.Replace }, TestContext.Current.CancellationToken);
         AssertGlyphs(line, [(1, 400), (0, 500), (1, 400)], [new(0, 1), new(1, 2), new(3, 1)]);
         Assert.Equal([(TextDiagnosticCode.MissingGlyph, 1, 2)], Summaries(line.Diagnostics));
     }
@@ -548,7 +548,7 @@ public class TextLayoutTests
         var file = Create(500, 400, 400);
         file.Tables["GSUB"] = TableOf([new("latn", null, null, 0)], [new("ccmp", 0)], Expand(1, 0));
         var face = file.Load();
-        var replacing = new TextStyle(face, 1000) { UnsupportedText = UnsupportedText.Replace };
+        var replacing = new TextStyle(face, 1000) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
 
         Assert.Equal([0, 1], AssertFails(TextDiagnosticCode.MissingGlyph, 0, 1, "AA", new(face, 1000)).Select(problem => problem.Start));
         AssertGlyphs(TextLayout.SingleLine("AA", replacing, TestContext.Current.CancellationToken), [(0, 500), (0, 500)], [new(0, 1), new(1, 1)]);
@@ -570,7 +570,7 @@ public class TextLayoutTests
         var face = file.Load();
 
         Assert.Single(AssertFails(TextDiagnosticCode.MissingGlyph, 0, 2, "A\u200D", new(face, 1000)));
-        var style = new TextStyle(face, 1000) { UnsupportedText = UnsupportedText.Replace };
+        var style = new TextStyle(face, 1000) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
         var line = TextLayout.SingleLine("\u200DA", style, TestContext.Current.CancellationToken);
         AssertGlyphs(line, [(2, 0), (0, 500)], [new(0, 1), new(1, 1)]);
         Assert.True(line.Runs[0].Glyphs[0].IsHidden);
@@ -595,7 +595,7 @@ public class TextLayoutTests
         Assert.False(TextLayout.TrySingleLine(Text, new(face, 1000), out _, out var problems));
         Assert.Equal(expected, Summaries(problems));
 
-        var replacing = new TextStyle(face, 1000) { UnsupportedText = UnsupportedText.Replace };
+        var replacing = new TextStyle(face, 1000) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
         var line = TextLayout.SingleLine(Text, replacing, TestContext.Current.CancellationToken);
         Assert.Equal(expected, Summaries(line.Diagnostics));
     }
@@ -653,7 +653,7 @@ public class TextLayoutTests
         file.Tables["GSUB"] = isNested
             ? TableOf([new("latn", null, null, 0)], [new("ccmp", 0)], RunAt([1], [.. Enumerable.Repeat((0, 1), 4096)]), Replace(2, 2))
             : TableOf([new("latn", null, null, 0)], [new("ccmp", 0, 1, 2)], Expand(1, 16), Expand(1, 16), Expand(1, 16));
-        var style = new TextStyle(file.Load(), 1000) { UnsupportedText = UnsupportedText.Replace };
+        var style = new TextStyle(file.Load(), 1000) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
 
         var line = TextLayout.SingleLine("A\tA\tA\tA\t", style, TestContext.Current.CancellationToken);
         Assert.Equal(4 + (isNested ? 4 : 16_384), line.Runs.Sum(run => run.Glyphs.Length));
@@ -667,7 +667,7 @@ public class TextLayoutTests
         var file = Create(500, 1);
         file.Tables["GSUB"] = TableOf(
             [new("latn", null, null, 0)], [new("ccmp", 0, 1, 2, 3)], Expand(1, 16), Expand(1, 16), Expand(1, 16), Expand(1, 0));
-        var style = new TextStyle(file.Load(), 1000) { UnsupportedText = UnsupportedText.Replace };
+        var style = new TextStyle(file.Load(), 1000) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
 
         Assert.Equal(8, TextLayout.SingleLine("A\tA\tA\tA\t", style, TestContext.Current.CancellationToken).Diagnostics.Length);
         _ = AssertFails(TextDiagnosticCode.LimitExceeded, 0, 0, "A\tA\tA\tA\tA", style);
@@ -682,7 +682,7 @@ public class TextLayoutTests
         file.Tables["GSUB"] = TableOf(
             [new("latn", null, null, 0)], [new("ccmp", 0, 1, 2, 3)],
             Expand(1, 32), Expand(1, 32), Expand(1, 16), Expand(2, 0));
-        var style = new TextStyle(file.Load(), 1000) { UnsupportedText = UnsupportedText.Replace };
+        var style = new TextStyle(file.Load(), 1000) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
 
         var line = TextLayout.SingleLine("A\tBBBC", style, TestContext.Current.CancellationToken);
 
@@ -724,7 +724,7 @@ public class TextLayoutTests
             (3, 1, TrueTypeFile.Segments(('A', 'B', 1), (0x200B, 0x200B, 3))));
         file.Tables["GSUB"] = TableOf([new("latn", null, null, 0)], [new("ccmp", 0, 1)], Replace(1, 0), Replace(3, 2));
 
-        var line = TextLayout.SingleLine("A\u200BB", new(file.Load(), 1000) { UnsupportedText = UnsupportedText.Replace }, TestContext.Current.CancellationToken);
+        var line = TextLayout.SingleLine("A\u200BB", new(file.Load(), 1000) { UnsupportedTextHandling = UnsupportedTextHandling.Replace }, TestContext.Current.CancellationToken);
 
         AssertGlyphs(line, [(0, 500), (2, 0), (2, 400)], [new(0, 1), new(1, 1), new(2, 1)]);
         Assert.True(line.Runs[0].Glyphs[1].IsHidden);
@@ -752,23 +752,23 @@ public class TextLayoutTests
     public void AStyleIsCheckedEvenIfNothingIsShaped(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        foreach (var unsupported in new[] { UnsupportedText.Reject, UnsupportedText.Replace })
+        foreach (var unsupported in new[] { UnsupportedTextHandling.Reject, UnsupportedTextHandling.Replace })
         {
             Assert.Single(AssertFails(
-                TextDiagnosticCode.UnsupportedLanguage, 0, text.Length, text, new(s_noto, 12) { Language = "zz", UnsupportedText = unsupported }));
+                TextDiagnosticCode.UnsupportedLanguage, 0, text.Length, text, new(s_noto, 12) { Language = "zz", UnsupportedTextHandling = unsupported }));
             Assert.Single(AssertFails(
-                TextDiagnosticCode.UnsupportedFeature, 0, text.Length, text, new(s_noto, 12) { Features = [new("salt")], UnsupportedText = unsupported }));
+                TextDiagnosticCode.UnsupportedFeature, 0, text.Length, text, new(s_noto, 12) { Features = [new("salt")], UnsupportedTextHandling = unsupported }));
         }
     }
 
     [Fact]
     public void AStyleThatCannotBeFollowedStopsTheLineEvenWithReplacement()
     {
-        foreach (var unsupported in new[] { UnsupportedText.Reject, UnsupportedText.Replace })
+        foreach (var unsupported in new[] { UnsupportedTextHandling.Reject, UnsupportedTextHandling.Replace })
         {
-            _ = AssertFails(TextDiagnosticCode.UnsupportedLanguage, 0, 3, "abc", new(s_noto, 12) { Language = "zz", UnsupportedText = unsupported });
+            _ = AssertFails(TextDiagnosticCode.UnsupportedLanguage, 0, 3, "abc", new(s_noto, 12) { Language = "zz", UnsupportedTextHandling = unsupported });
             _ = AssertFails(
-                TextDiagnosticCode.UnsupportedFeature, 0, 2, "12", new(s_dejaVu, 12) { Features = [new("tnum")], UnsupportedText = unsupported });
+                TextDiagnosticCode.UnsupportedFeature, 0, 2, "12", new(s_dejaVu, 12) { Features = [new("tnum")], UnsupportedTextHandling = unsupported });
         }
     }
 
@@ -780,7 +780,7 @@ public class TextLayoutTests
     public void AFeatureThatTheFontLacksIsReportedEvenIfEveryLetterIsReplaced(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var style = new TextStyle(s_dejaVu, 12) { Features = [new("tnum")], UnsupportedText = UnsupportedText.Replace };
+        var style = new TextStyle(s_dejaVu, 12) { Features = [new("tnum")], UnsupportedTextHandling = UnsupportedTextHandling.Replace };
 
         Assert.Single(AssertFails(TextDiagnosticCode.UnsupportedFeature, 0, text.Length, text, style));
 
@@ -801,7 +801,7 @@ public class TextLayoutTests
         var file = Create(500, 400);
         file.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments((0x3B1, 0x3B1, 1))));
         file.Tables["GSUB"] = TableOf([new("grek", null, null, 0)], [new("tnum", 0)], Replace(1, 1));
-        var style = new TextStyle(file.Load(), 1000) { Features = [new("tnum")], UnsupportedText = UnsupportedText.Replace };
+        var style = new TextStyle(file.Load(), 1000) { Features = [new("tnum")], UnsupportedTextHandling = UnsupportedTextHandling.Replace };
 
         foreach (var text in new[] { character, character + "\u03B1" })
         {
@@ -850,7 +850,7 @@ public class TextLayoutTests
     public void ASizeThatDoubleCannotHoldStopsTheLine(double size)
     {
         // The first two give an advance of more than 1.8e308. The others give font units with few digits, or none.
-        _ = AssertFails(TextDiagnosticCode.LimitExceeded, 0, 9, "AV office", new(s_noto, size) { UnsupportedText = UnsupportedText.Replace });
+        _ = AssertFails(TextDiagnosticCode.LimitExceeded, 0, 9, "AV office", new(s_noto, size) { UnsupportedTextHandling = UnsupportedTextHandling.Replace });
     }
 
     [Fact]
@@ -944,7 +944,7 @@ public class TextLayoutTests
                 Assert.Equal(!isLine, problems.Any(problem => problem.Code != TextDiagnosticCode.UnsupportedPresentation));
                 Assert.All(problems, problem => Assert.InRange(problem.Length, 1, text.Length - problem.Start));
 
-                var replacing = new TextStyle(face, 1000) { UnsupportedText = UnsupportedText.Replace };
+                var replacing = new TextStyle(face, 1000) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
                 Assert.Equal(!hasBreak, TextLayout.TrySingleLine(text, replacing, out var replaced, out _));
                 if (replaced is null)
                 {

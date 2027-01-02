@@ -164,7 +164,7 @@ public sealed class DiagramTests
         var graph = builder.Arrow(cause, effect).Build();
         Assert.False(graph.IsDSeparated(effect, cause, [], out var trail));
         var diagram = CausalPlot.Diagram(graph).WithLabel(cause, Label).Highlight(trail);
-        var style = new TextStyle(DejaVuSans.Regular, 14) { UnsupportedText = UnsupportedText.Replace };
+        var style = new TextStyle(DejaVuSans.Regular, 14) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
         var view = diagram.Layout(Page, style);
 
         Assert.Equal(Label, view.Nodes[0].Label);

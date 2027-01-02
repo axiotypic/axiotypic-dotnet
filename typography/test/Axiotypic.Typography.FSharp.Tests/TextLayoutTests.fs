@@ -69,7 +69,7 @@ let ``A line of spaces has an advance and no ink`` () =
 [<Fact>]
 let ``The result of a try can be read by pattern`` () =
     let describe (text: string) unsupported =
-        match TextLayout.TrySingleLine(text, TextStyle(noto, size = 1000., UnsupportedText = unsupported)) with
+        match TextLayout.TrySingleLine(text, TextStyle(noto, size = 1000., UnsupportedTextHandling = unsupported)) with
         | true, NonNull line, diagnostics -> $"{line.Advance} with {diagnostics.Length} replaced"
         | _, _, diagnostics ->
             String.concat
@@ -82,10 +82,10 @@ let ``The result of a try can be read by pattern`` () =
                         | code, _ -> $"{code} at {diagnostic.Start}, length {diagnostic.Length}"
                 ]
 
-    Assert.Equal("4054 with 0 replaced", describe "AV office" UnsupportedText.Reject)
-    Assert.Equal("Hebr at 2, length 2, faces 1", describe "a \u05D0\u05D1" UnsupportedText.Reject)
-    Assert.Equal("LineBreak at 1, length 1", describe "a\nb" UnsupportedText.Reject)
-    Assert.Equal("1889 with 1 replaced", describe "A\U0001F600B" UnsupportedText.Replace)
+    Assert.Equal("4054 with 0 replaced", describe "AV office" UnsupportedTextHandling.Reject)
+    Assert.Equal("Hebr at 2, length 2, faces 1", describe "a \u05D0\u05D1" UnsupportedTextHandling.Reject)
+    Assert.Equal("LineBreak at 1, length 1", describe "a\nb" UnsupportedTextHandling.Reject)
+    Assert.Equal("1889 with 1 replaced", describe "A\U0001F600B" UnsupportedTextHandling.Replace)
 
 [<Fact>]
 let ``A try with a token gives the same pattern`` () =
