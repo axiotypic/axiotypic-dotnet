@@ -79,8 +79,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_ID: ${{ github.event.pull_request.node_id }}
-        run: |
-          gh api graphql --paginate -f id="$PR_ID" -f query='
+          PR_QUERY: |
             query($id: ID!, $endCursor: String) {
               node(id: $id) {
                 ... on PullRequest {
@@ -90,7 +89,9 @@ jobs:
                   }
                 }
               }
-            }' | jq -se --arg pattern "$SESSION_PATTERN" '
+            }
+        run: |
+          gh api graphql --paginate -f id="$PR_ID" -f query="$PR_QUERY" | jq -se --arg pattern "$SESSION_PATTERN" '
               length > 0 and all(.[].data.node.commits.nodes[].commit.message; test($pattern; "x") | not)
             ' >/dev/null || {
               echo "::error::Check API access and remove AI session links and trailers from commit messages."
