@@ -114,6 +114,30 @@ public sealed class CountIntervalTests
         static double LogOdds(double probability) => Math.Log(probability / (1 - probability));
     }
 
+    [Fact]
+    public void AStandardErrorBeyondTheRangeOfADoubleStillGivesTheRightLimits()
+    {
+        // The log odds are 2 log(2) x. Each row has the information 3 (1/3) (2/3) = 2/3, so the slope has the variance
+        // 1 / (2 (2/3) / 4) = 3. At x = 1.1e308 the standard error is 1.9e308, which overflows. The lower limit does not.
+        const double Value = 1.1e308;
+        var x = Series.Create([-0.5, 0.5], name: "x");
+        var fit = GeneralizedLinearModel.FitBinomial(Binomial(Series.Create([1, 2], name: "hits"), 3).On(Intercept + x), Token).GetFitOrThrow();
+        ReadOnlyDataFrame next = [ReadOnlySeries.Create([Value, -Value], name: "x")];
+        var intervals = fit.GetConfidenceIntervals(fit.Schema.Transform(next), level: 0.5);
+        Assert.Equal((1, 1, 1), (intervals[0].Mean, intervals[0].Lower, intervals[0].Upper));
+        Assert.Equal((0, 0, 0), (intervals[1].Mean, intervals[1].Lower, intervals[1].Upper));
+
+        var predictor = fit.ToPredictor();
+        var chances = predictor.PredictIntervals(next, 0.5);
+        Assert.Equal([1, 0], chances.Lower);
+        Assert.Equal([1, 0], chances.Upper);
+        var logOdds = predictor.PredictIntervals(next, 0.5, new PredictionOptions { Scale = PredictionScale.LinearPredictor });
+        var nearest = ((2 * Math.Log(2)) - (0.67448975019608171 * Math.Sqrt(3))) * Value;
+        Assert.Equal(1, logOdds.Lower[0] / nearest, 1e-8);
+        Assert.Equal(1, logOdds.Upper[1] / -nearest, 1e-8);
+        Assert.Equal((double.PositiveInfinity, double.NegativeInfinity), (logOdds.Upper[0], logOdds.Lower[1]));
+    }
+
     // The new rows are those of linear_models.R.
     private static (CountFit Fit, ReadOnlyDataFrame NewRows, Offset? Offset) Example(string name)
     {

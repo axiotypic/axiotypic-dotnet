@@ -240,6 +240,7 @@ public sealed class ToPredictorTests
     [Theory]
     [InlineData(4, 0, 2)]
     [InlineData(3, 0, 2)]
+    [InlineData(2, 0, 1)]
     [InlineData(1, 0, 0)]
     public void EqualWeightsFollowTheRuleForWeights(int kept, double lower, double upper)
     {

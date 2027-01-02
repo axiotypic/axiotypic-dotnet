@@ -202,7 +202,7 @@ let onTheLink =
     predictor.PredictIntervals(frame, level = 0.9, options = PredictionOptions(Scale = PredictionScale.LinearPredictor))
 ```
 
-For a posterior, one call keeps the draws of one row at a time. Its working memory does not grow with the number of rows.
+For a posterior, one buffer holds the draws of one row at a time. The call never stores every draw of every row.
 
 ### Intervals mean different things
 

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.Numerics;
 using Axiotypic.Statistics.Distributions;
 
@@ -44,7 +45,42 @@ internal static class CountErrors
         Scaled critical, Span<double> row)
     {
         ApplyFactor(factor, weights, row);
-        return StudentTInference.GetCentralInterval(predictor, GetLength(row), critical);
+        var error = GetLength(row);
+        return double.IsFinite(error) ? StudentTInference.GetCentralInterval(predictor, error, critical)
+            : GetScaledLimits(factor, weights, predictor, critical, row);
+    }
+
+    /// <summary>Gets the two limits if the standard error is outside the range of a double, because a limit can still be in it.</summary>
+    private static (double Lower, double Upper) GetScaledLimits(ReadOnlySpan<double> factor, ReadOnlySpan<double> weights,
+        double predictor, Scaled critical, Span<double> row)
+    {
+        // Divide the row by a power of two that leaves no number of the product above 1.
+        var p = weights.Length;
+        var exponent = GetExponent(weights) + Math.Max(GetExponent(factor), 0) + BitOperations.Log2((uint)p) + 1;
+        row.Clear();
+        for (var i = 0; i < p; i++)
+        {
+            var weight = Math.ScaleB(weights[i], -exponent);
+            for (var j = 0; j < p; j++)
+            {
+                row[j] = Math.FusedMultiplyAdd(weight, factor[i * p + j], row[j]);
+            }
+        }
+
+        var (lower, upper) = StudentTInference.GetCentralInterval(Math.ScaleB(predictor, -exponent), GetLength(row), critical);
+        return (Math.ScaleB(lower, exponent), Math.ScaleB(upper, exponent));
+
+        // Every number is below two to this power.
+        static int GetExponent(ReadOnlySpan<double> values)
+        {
+            var largest = 0.0;
+            foreach (var value in values)
+            {
+                largest = Math.Max(largest, Math.Abs(value));
+            }
+
+            return largest == 0 ? 0 : Math.ILogB(largest) + 1;
+        }
     }
 
     /// <summary>Gets the length of a vector, which can be in range when the squares of its numbers are not.</summary>

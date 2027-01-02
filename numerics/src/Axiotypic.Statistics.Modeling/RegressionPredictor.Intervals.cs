@@ -14,9 +14,10 @@ public sealed partial class RegressionPredictor
     /// <see cref="PredictedIntervals.Kind"/> of the result says what the level means, which depends on the fit:
     /// </para>
     /// <list type="bullet">
-    /// <item><description>A posterior gives a credible interval. The limits are quantiles of the means in the draws, with an equal
-    /// probability outside each. If the draws have weights, a limit is the first mean at which the sum of the weights reaches the
-    /// probability, even if all weights are equal. Otherwise it is interpolated between two draws.</description></item>
+    /// <item><description>A posterior gives a credible interval. The limits are quantiles of the means in the draws. At a level of
+    /// 0.9 they estimate the 5% and 95% quantiles. If the draws have weights, a limit is the first mean at which the sum of the
+    /// weights reaches the probability, even if all weights are equal. Otherwise it is interpolated between two
+    /// draws.</description></item>
     /// <item><description>A Gaussian fit gives a confidence interval from the t distribution. It has the same bits as
     /// <c>GetConfidenceIntervals</c> on the fit.</description></item>
     /// <item><description>A logistic or Poisson fit gives a confidence interval from the normal distribution. The limits are
@@ -29,7 +30,7 @@ public sealed partial class RegressionPredictor
     /// A single new observation varies more than its mean, so these limits are too narrow for one. Each interval is for one row
     /// alone. An offset, an exposure and a number of trials are known numbers and add no uncertainty.
     /// </para>
-    /// For a posterior, the working memory grows with the number of draws and not with the number of rows.
+    /// For a posterior, one buffer holds the draws of one row at a time. The call never stores every draw of every row.
     /// </remarks>
     /// <param name="data">The frame.</param>
     /// <param name="level">The level of the intervals, between 0 and 1, such as 0.9. There is no default, because the fits and the
@@ -42,8 +43,8 @@ public sealed partial class RegressionPredictor
     /// change the limits of a Gaussian fit.</exception>
     /// <exception cref="ArgumentException">The model does not have the scale, or
     /// <see cref="Predict(IReadOnlyDataFrame, PredictionScale)"/> would refuse the frame.</exception>
-    /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double. Or its
-    /// standard error is.</exception>
+    /// <exception cref="OverflowException">A row with complete inputs has a prediction outside the range of a double. For a
+    /// Gaussian fit, its standard error can be outside the range too.</exception>
     /// <example>
     /// Load a predictor and get 90% intervals for the rows of a frame.
     /// <code language="csharp">
