@@ -704,7 +704,7 @@ and degrees of freedom exactly. For probabilities, logits, covariance, likelihoo
 - C17 uses nested proportions 2/10 and 5/10. Their covariance is 0.2 × 0.5 / 10, giving 0.25 for the logits.
   In two further examples the observed cumulative odds follow the specified model exactly. They attain
   the maximum over all probability vectors and therefore the constrained maximum. The nonparallel slopes
-  are log(2) and log(1.5), so the logits cross before x reaches six.
+  are −log(2) and −log(1.5), so the logits cross before x reaches six.
 - The C17 check of the slope's sign uses `yesOrNo` in `ordered_logistic.json` of the Bayesian tests. That file has the
   threshold, slope and probabilities of a separate maximum likelihood fit to ten answers.
 - Counts of about 10,000 per row check that rounding does not stop a fit near its maximum. A separate program maximizes

@@ -224,6 +224,27 @@ public sealed class ResponseFitTests
         }
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void C31UnevenCountsDoNotHideTheLastGainsInRounding(int reference)
+    {
+        // The large class needs the loss to keep small relative changes of large means.
+        // The reference maximizes the likelihood separately with 60 digits.
+        var spec = Example([[1000, 5, 200000], [50, 1, 200000], [10, 5, 20000]], [0, 1, 2]);
+        var fit = MultinomialLogit.Fit(spec, reference, cancellationToken: Token).GetFitOrThrow();
+        // The intercepts and slopes against the first class.
+        double[] expected = [-6.1413894742037319, 3.8143807482019717, 5.3079432540813579, 2.6633668124405923];
+        for (var c = 1; c < 3; c++)
+        {
+            var intercept = expected[2 * c - 2];
+            var slope = expected[2 * c - 1];
+            AllNear([intercept, intercept + slope, intercept + 2 * slope], fit.LogOdds(spec.Design, c, 0).Values);
+        }
+        Assert.IsType<ProfileLikelihood>(RetrospectiveLogit.Fit(spec, cancellationToken: Token).Value);
+    }
+
     [Fact]
     public void C37TwoClassesAgreeWithGroupedLogisticIncludingCovarianceAndConstants()
     {

@@ -54,6 +54,20 @@ public sealed class OrdinalFitTests
         Near(1.6118535610923172, fit.Covariance[2, 2]);
     }
 
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(-1, 1)]
+    public void C17AStepWithAlmostNoCurvatureCanBeShortenedEnough(double first, double second)
+    {
+        // Two rows determine the threshold and slope exactly. From x = 0 and 1, the second Newton step
+        // would change a logit by about 4e15.
+        var spec = Example([[500, 1], [1, 10]], [first, second]);
+        var fit = CumulativeLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        var slope = Math.Log(5000) / (second - first);
+        AllNear([Math.Log(500) + slope * first, slope], fit.Coefficients);
+        Near(0, fit.Deviance);
+    }
+
     [Fact]
     public void C17CutLogitsAndTheirCovarianceFollowFromTwoNestedProportions()
     {

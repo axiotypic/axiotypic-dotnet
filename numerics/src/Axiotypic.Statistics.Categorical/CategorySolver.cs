@@ -17,7 +17,6 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
     private readonly CategoryRow _row = new(model);
     private readonly double[] _score = new double[model.Rank];
     private readonly double[] _information = new double[model.Rank * model.Rank];
-    private double _residuals;
 
     internal static FitResult<CategoryFit> Fit(CategoryDesign model, CancellationToken token)
     {
@@ -76,7 +75,7 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
         var normalized = new double[p * p];
         var step = new double[p];
         double[] delta = [];
-        var scale = 0.0;
+        double scale = 0, shortest = 0;
         for (var iteration = 0; iteration < Limit; iteration++)
         {
             var loss = Evaluate(beta, derivatives: true);
@@ -105,7 +104,7 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
                 // The last step can go so far that the fitted probabilities round to zero or one and lose the curvature.
                 // Shorten it. The loss is convex, so a part of an accepted step is also acceptable.
                 scale *= 0.25;
-                if (scale < 1e-12)
+                if (scale < shortest)
                     return new NotConverged(iteration);
                 for (var i = 0; i < p; i++)
                     beta[i] = trial[i] + scale * delta[i];
@@ -136,19 +135,16 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
             }
 
             var decrease = PinnedPrimitives.Dot(_score, delta);
-            // An error of e in a log probability changes the loss by e times the residual of its count, to first order.
-            // With large counts this exceeds the decrease left near the maximum. Allow for it only in a short step,
-            // so that large residuals cannot hide a rise in the loss.
-            var allowance = 1e-13 * Math.Max(1, loss);
-            if (change <= 0.5)
-                allowance += 1e-13 * _residuals;
             var accepted = false;
-            for (scale = 1.0; scale >= 1e-12; scale *= 0.5)
+            // Where the curvature almost vanishes, a step can change a logit by far more than 10¹². Limit how small
+            // that change can get, not only the part of the step.
+            shortest = 1e-12 / Math.Max(1, change);
+            for (scale = 1.0; scale >= shortest; scale *= 0.5)
             {
                 for (var i = 0; i < p; i++)
                     trial[i] = beta[i] + scale * delta[i];
                 var next = Evaluate(trial, derivatives: false);
-                if (next <= loss - 0.0001 * scale * decrease + allowance)
+                if (next <= loss - 0.0001 * scale * decrease + 1e-13 * Math.Max(1, loss))
                 {
                     (beta, trial) = (trial, beta);
                     accepted = true;
@@ -197,7 +193,6 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
         {
             Array.Clear(_score);
             Array.Clear(_information);
-            _residuals = 0;
         }
         if (model.Constraints?.Domain is { } domain)
             for (var i = 0; i < domain.RowCount; i++)
@@ -225,21 +220,18 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
                 var y = counts[c];
                 var logP = _row.LogMass[c];
                 var mean = n * Math.Exp(logP);
-                if (derivatives)
-                    _residuals += Math.Abs(mean - y);
                 if (y == 0)
                     loss += mean;
                 else
                 {
                     // Include the linear term per cell. It sums to zero in a profile
                     // and gives accurate deviances arbitrarily close to saturation.
+                    // Subtracting a rounded logarithm would leave an error in proportion to
+                    // the count, which can hide the last gains when counts are large.
                     var d = (mean - y) / y;
-                    loss += Math.Abs(d) switch
-                    {
-                        < 1e-4 => y * d * d * (0.5 - d / 3 + d * d / 4),
-                        < 0.5 => y * (d - double.LogP1(d)),
-                        _ => mean - y + y * (Math.Log((double)y / n) - logP),
-                    };
+                    loss += Math.Abs(d) <= 0.5
+                        ? y * GammaFunctions.Deviance(d, mean / y)
+                        : mean - y + y * (Math.Log((double)y / n) - logP);
                 }
             }
             if (derivatives)

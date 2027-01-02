@@ -28,8 +28,9 @@ public static class CumulativeLogit
     }
 
     /// <summary>Fits separate binary summaries for each prefix versus the remaining classes, in class order.</summary>
-    /// <remarks>These fits can cross. They have no joint likelihood or joint covariance. Each one models the log odds of
-    /// a class at or below its cut, so its slopes have the opposite sign to those of <see cref="Fit"/>.</remarks>
+    /// <remarks>These fits can cross. They have no joint likelihood or joint covariance. In each one, a positive
+    /// slope raises the odds of a class at or below its cut. In <see cref="Fit"/>, a positive shared slope favors higher
+    /// classes.</remarks>
     public static FitResult<BinomialFit>[] Separate(CategoricalResponseSpec spec, CancellationToken cancellationToken = default) =>
         BinaryComparison.Partitions(spec, cumulative: true, cancellationToken);
 }
