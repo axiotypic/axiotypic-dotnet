@@ -593,8 +593,8 @@ internal sealed partial class ScalePreparation(
             LiteralTickLabels = Ticks?.Literal == true,
             MinorTicks = domain is null ? [] : _sharedMinorTicks?.Positions ?? MinorTicks?.Project(domain, _kind, cancellation) ?? [],
             MinorTickRequest = MinorTicks,
-            GridLines = axis?.GridLines == true,
-            MinorGridLines = axis?.MinorGridLines == true,
+            GridLines = axis?.HasGridLines == true,
+            MinorGridLines = axis?.HasMinorGridLines == true,
             TickFormat = _format,
         };
     }

@@ -32,6 +32,8 @@ public static partial class Mark
 
 internal sealed record FunctionData(Column<double> X, Column<double> Y) : MarkData
 {
+    public override LayerKind LayerKind => LayerKind.Function;
+
     public override bool SupportsStroke => true;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Function(layer, this);

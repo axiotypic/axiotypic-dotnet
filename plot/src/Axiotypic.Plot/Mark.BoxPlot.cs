@@ -69,6 +69,8 @@ internal sealed record BoxPlotData<TKey, T>(Column<TKey> Categories, Column<T> V
     where TKey : notnull
     where T : notnull
 {
+    public override LayerKind LayerKind => LayerKind.BoxPlot;
+
     public override bool SupportsStroke => true;
 
     public override bool SupportsMarker => true;

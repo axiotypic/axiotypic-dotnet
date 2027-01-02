@@ -29,6 +29,8 @@ public static partial class Mark
 internal sealed record QqPlotData<T>(Column<T> Values, ContinuousDistribution Distribution, MissingValues Missing) : MarkData
     where T : notnull
 {
+    public override LayerKind LayerKind => LayerKind.QqPlot;
+
     public override bool SupportsMarker => true;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.QqPlot(layer, this);

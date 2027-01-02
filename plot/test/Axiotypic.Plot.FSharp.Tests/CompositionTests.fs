@@ -512,3 +512,63 @@ let ``Each form of a heat map matches the call in C#`` () =
     let percent = TickFormat.Percent 0
     Assert.Equal(rows.WithCellLabels percent, rows |> Mark.withCellLabels percent)
     Assert.NotEqual(rows, rows |> Mark.withCellLabels percent)
+
+// A property of a C# type gives null where F# has an option.
+let private addGridLines (panel: Panel) =
+    match panel.X with
+    | null -> panel
+    | axis -> panel |> Panel.withX (axis |> Axis.withGridLines true)
+
+[<Fact>]
+let ``A helper can change one setting of an axis and keep the others`` () =
+    let axis =
+        Axis.log10Between (Range<int>(1, 1000))
+        |> Axis.withTickLabels [| 1; 30; 1000 |] [| "low"; "middle"; "high" |]
+        |> Axis.withTitle "Dose"
+        |> Axis.reverse
+
+    let plain = Plots.points [| 1; 10; 100 |] y
+    let panel = plain |> Panel.withX axis
+    let updated = addGridLines panel
+    Assert.Equal(plain |> Panel.withX (axis |> Axis.withGridLines true), updated)
+    Assert.Same(axis, panel.X)
+    Assert.False axis.HasGridLines
+
+    let result = updated.X |> Option.ofObj |> Option.get
+    Assert.Equal(AxisKind.Log10, result.Kind)
+    Assert.Equal("Dose", result.Title)
+    Assert.True(result.IsReversed && result.HasGridLines && not result.HasMinorGridLines)
+    Assert.False result.Margin.HasValue
+
+    // Plot chooses the axis of this panel, so there is none to change.
+    Assert.Same(plain, addGridLines plain)
+
+[<Fact>]
+let ``Settings can be read beside the functions that change them`` () =
+    let layer = points |> Mark.withTitle "Observed" |> Mark.withOpacity 1.
+    Assert.Equal(LayerKind.Points, layer.Kind)
+    Assert.Equal("Observed", layer.Title)
+    Assert.Equal(Some 1., Option.ofNullable layer.Opacity)
+    Assert.Equal(None, Option.ofNullable points.Opacity)
+    Assert.Equal(None, Option.ofNullable layer.Marker)
+    Assert.Equal(Some MarkerShape.Disc, Option.ofNullable (layer |> Mark.withMarker MarkerShape.Disc).Marker)
+
+    let panel = Panel.single layer |> Panel.withBarLayout BarLayout.Grouped
+    Assert.Equal(BarLayout.Grouped, panel.BarLayout)
+
+    let figure =
+        Figure.grid 1 2 [ Some panel; Some panel ]
+        |> Figure.withSharedY AxisSharing.Row
+        |> Figure.withSharedLegend true
+        |> Figure.withTitle "Doses"
+        |> Figure.withTheme PlotTheme.Dark
+
+    Assert.Equal("Doses", figure.Title)
+    Assert.Equal(None, Option.ofObj figure.Description)
+    Assert.Equal(PlotTheme.Dark, figure.Theme)
+    Assert.Equal((AxisSharing.Independent, AxisSharing.Row), (figure.SharedX, figure.SharedY))
+    Assert.Equal((true, false), (figure.HasSharedLegend, figure.HasSharedColorScale))
+
+    let column = Column.ofOptions [| Some 1; None; Some 3 |]
+    Assert.Equal<bool list>([ true; false; true ], [ for row in 0 .. column.Length - 1 -> column.IsValid row ])
+    Assert.Equal(None, Option.ofObj column.Name)

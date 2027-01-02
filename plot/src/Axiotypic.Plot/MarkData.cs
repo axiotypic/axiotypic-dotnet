@@ -8,6 +8,9 @@ namespace Axiotypic.Plot;
 /// <summary>The inputs for a layer, including the samples of a function evaluated when the layer was created.</summary>
 internal abstract record MarkData
 {
+    /// <summary>Gets which method of <see cref="Mark"/> made the layer. Several methods can draw the same <see cref="MarkKind"/>.</summary>
+    public abstract LayerKind LayerKind { get; }
+
     /// <summary>Gets whether the mark has a stroke with a width and dashes of its own.</summary>
     public virtual bool SupportsStroke => false;
 
@@ -60,6 +63,13 @@ internal sealed record PairData<TX, TY>(MarkKind Kind, Column<TX> X, Column<TY> 
     where TX : notnull
     where TY : notnull
 {
+    public override LayerKind LayerKind => Kind switch
+    {
+        MarkKind.Points => LayerKind.Points,
+        MarkKind.Line => LayerKind.Line,
+        _ => LayerKind.Bars,
+    };
+
     public override bool SupportsStroke => Kind == MarkKind.Line;
 
     public override bool SupportsMarker => Kind == MarkKind.Points;
@@ -77,6 +87,8 @@ internal sealed record PairData<TX, TY>(MarkKind Kind, Column<TX> X, Column<TY> 
 /// <summary>A straight line from an existing fit.</summary>
 internal sealed record FittedLineData(LinearRegressionResult Fit, Domain Domain) : MarkData
 {
+    public override LayerKind LayerKind => LayerKind.FittedLine;
+
     public override bool SupportsStroke => true;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel)

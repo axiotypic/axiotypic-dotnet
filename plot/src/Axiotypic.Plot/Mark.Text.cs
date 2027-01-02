@@ -64,6 +64,8 @@ internal sealed record TextData<TX, TY>(Column<TX> X, Column<TY> Y, Column<strin
     where TX : notnull
     where TY : notnull
 {
+    public override LayerKind LayerKind => LayerKind.Text;
+
     public override bool IsText => true;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Text(layer, this);

@@ -21,7 +21,7 @@ public sealed class Axis
 {
     private static readonly Axis _linear = new(null, null);
 
-    private Axis(Domain? domain, string? title, ScaleKind kind = ScaleKind.Linear)
+    private Axis(Domain? domain, string? title, AxisKind kind = AxisKind.Linear)
     {
         Domain = domain;
         Title = title;
@@ -34,31 +34,63 @@ public sealed class Axis
         Domain = source.Domain;
         Title = source.Title;
         Kind = source.Kind;
-        Reversed = source.Reversed;
-        Margin = source.Margin;
+        IsReversed = source.IsReversed;
+        ExactMargin = source.ExactMargin;
         Ticks = source.Ticks;
         MinorTicks = source.MinorTicks;
-        GridLines = source.GridLines;
-        MinorGridLines = source.MinorGridLines;
+        HasGridLines = source.HasGridLines;
+        HasMinorGridLines = source.HasMinorGridLines;
         Format = source.Format;
     }
 
-    internal bool Reversed { get; private init; }
+    /// <summary>Gets how the axis places values.</summary>
+    public AxisKind Kind { get; }
 
-    internal ScaleKind Kind { get; }
+    /// <summary>Gets the title that <see cref="WithTitle"/> set, or null when there is none.</summary>
+    /// <remarks>
+    /// An axis without a title can take one from the names of its columns when the figure is prepared. An empty title shows none.
+    /// </remarks>
+    public string? Title { get; private init; }
 
-    internal bool Categorical => Kind == ScaleKind.Category;
+    /// <summary>Gets whether <see cref="Reverse"/> has reversed the direction. Two calls cancel out.</summary>
+    public bool IsReversed { get; private init; }
+
+    /// <summary>Gets the margin that <see cref="WithMargin"/> set, or null when there is none.</summary>
+    /// <remarks>
+    /// Preparation then uses the margin of a panel that shares the axis, or else the default, which is 0.05 in a panel. So null differs
+    /// from a margin of 0.05 that the caller set.
+    /// </remarks>
+    public double? Margin => ExactMargin?.ToDouble();
+
+    /// <summary>Gets whether the axis has a line across the plot area at each major tick. See <see cref="WithGridLines"/>.</summary>
+    public bool HasGridLines { get; private init; }
+
+    /// <summary>Gets whether the axis has a line across the plot area at each minor tick. See <see cref="WithMinorGridLines"/>.</summary>
+    /// <remarks>It can be true for an axis without minor ticks, which then shows no such lines.</remarks>
+    public bool HasMinorGridLines { get; private init; }
+
+    /// <summary>Gets the scale that preparation starts with. Ordered categories can later make it <see cref="ScaleKind.Ordinal"/>.</summary>
+    internal ScaleKind Scale => Kind switch
+    {
+        AxisKind.Log10 => ScaleKind.Log10,
+        AxisKind.SquareRoot => ScaleKind.SquareRoot,
+        AxisKind.Utc => ScaleKind.Utc,
+        AxisKind.Category => ScaleKind.Category,
+        _ => ScaleKind.Linear,
+    };
+
+    internal bool Categorical => Kind == AxisKind.Category;
 
     /// <summary>Makes an axis with one equally spaced position per category, in declared or first appearance order.</summary>
     /// <remarks>
     /// A number without a value label or a declared category shows no trailing zeros after the decimal point and no sign on
     /// a zero, so equal numbers of one type have the same text. To choose the text, give the series value labels.
     /// </remarks>
-    public static Axis Category() => new(null, null, ScaleKind.Category);
+    public static Axis Category() => new(null, null, AxisKind.Category);
 
     /// <summary>Makes a UTC time axis with calendar ticks and limits from the data.</summary>
     /// <remarks>Use DateTimeOffset, DateTime of kind Utc or DateTime64. Equal instants share a position.</remarks>
-    public static Axis Utc() => new(null, null, ScaleKind.Utc);
+    public static Axis Utc() => new(null, null, AxisKind.Utc);
 
     /// <summary>Makes a UTC time axis with fixed inclusive limits. Use <see cref="Reverse"/> to reverse its direction.</summary>
     /// <remarks>Each limit can be a DateTimeOffset, a DateTime of kind Utc or a DateTime64.</remarks>
@@ -82,7 +114,7 @@ public sealed class Axis
             throw new ArgumentException("The end of a UTC axis must be later than its start.", endParameter);
         }
 
-        return new(new Domain<long>(new(first, last)), null, ScaleKind.Utc);
+        return new(new Domain<long>(new(first, last)), null, AxisKind.Utc);
     }
 
     /// <summary>Returns the axis with its direction reversed. Applying this twice restores the original direction.</summary>
@@ -90,16 +122,12 @@ public sealed class Axis
     /// The vertical axis of a heat map has its first category at the top, and reversing it moves that category to the bottom. The same
     /// is true of every panel that shares the axis. Any other axis starts at the left or the bottom.
     /// </remarks>
-    public Axis Reverse() => new(this) { Reversed = !Reversed };
+    public Axis Reverse() => new(this) { IsReversed = !IsReversed };
 
     internal TickRequest? Ticks { get; private init; }
 
     /// <summary>Gets the minor ticks, or null for none. A request always has a position.</summary>
     internal TickRequest? MinorTicks { get; private init; }
-
-    internal bool GridLines { get; private init; }
-
-    internal bool MinorGridLines { get; private init; }
 
     /// <summary>Gets the format that the caller chose, or null for the automatic one.</summary>
     internal TickFormat? Format { get; private init; }
@@ -109,10 +137,8 @@ public sealed class Axis
     /// <summary>Gets the limits, or null when they come from the data.</summary>
     internal Domain? Domain { get; }
 
-    /// <summary>Gets the margin that the caller set, or null for the default.</summary>
-    internal ExactNumber? Margin { get; private init; }
-
-    internal string? Title { get; private init; }
+    /// <summary>Gets the margin that the caller set, as its shortest decimal text, or null for the default.</summary>
+    internal ExactNumber? ExactMargin { get; private init; }
 
     /// <summary>Makes a linear axis that takes its limits from the data.</summary>
     public static Axis Linear()
@@ -130,10 +156,10 @@ public sealed class Axis
     }
 
     /// <summary>Makes the linear axis whose limits a color scale uses. Colors have no margin.</summary>
-    internal static Axis ForColors(string? title, Domain? limits) => new(limits, title) { Margin = ExactNumber.FromInteger(0) };
+    internal static Axis ForColors(string? title, Domain? limits) => new(limits, title) { ExactMargin = ExactNumber.FromInteger(0) };
 
     /// <summary>Makes a base-10 logarithmic axis that takes its limits from positive data.</summary>
-    public static Axis Log10() => new(null, null, ScaleKind.Log10);
+    public static Axis Log10() => new(null, null, AxisKind.Log10);
 
     /// <summary>Makes a base-10 logarithmic axis. Preparation checks that the limits and data are positive.</summary>
     /// <typeparam name="T">The type of the limits.</typeparam>
@@ -141,11 +167,11 @@ public sealed class Axis
     public static Axis Log10<T>(Range<T> domain)
         where T : INumber<T>, IMinMaxValue<T>
     {
-        return new(Domain.Create(domain, nameof(domain)), null, ScaleKind.Log10);
+        return new(Domain.Create(domain, nameof(domain)), null, AxisKind.Log10);
     }
 
     /// <summary>Makes a square-root axis that takes its limits from nonnegative data.</summary>
-    public static Axis SquareRoot() => new(null, null, ScaleKind.SquareRoot);
+    public static Axis SquareRoot() => new(null, null, AxisKind.SquareRoot);
 
     /// <summary>Makes a square-root axis. Preparation checks that the limits and data are nonnegative.</summary>
     /// <typeparam name="T">The type of the limits.</typeparam>
@@ -153,7 +179,7 @@ public sealed class Axis
     public static Axis SquareRoot<T>(Range<T> domain)
         where T : INumber<T>, IMinMaxValue<T>
     {
-        return new(Domain.Create(domain, nameof(domain)), null, ScaleKind.SquareRoot);
+        return new(Domain.Create(domain, nameof(domain)), null, AxisKind.SquareRoot);
     }
 
     /// <summary>Returns an axis with this title and the same limits.</summary>
@@ -190,7 +216,7 @@ public sealed class Axis
     {
         // The upper bound keeps the size of a logarithmic limit in proportion to the data. NaN fails both comparisons.
         return margin is >= 0 and <= 1
-            ? new(this) { Margin = ExactNumber.FromShortestText(margin) }
+            ? new(this) { ExactMargin = ExactNumber.FromShortestText(margin) }
             : throw new ArgumentOutOfRangeException(nameof(margin), margin, "The margin of an axis must be from 0 to 1.");
     }
 
@@ -304,7 +330,7 @@ public sealed class Axis
     /// separately.
     /// </remarks>
     /// <param name="show">Whether to draw the lines.</param>
-    public Axis WithGridLines(bool show = true) => new(this) { GridLines = show };
+    public Axis WithGridLines(bool show = true) => new(this) { HasGridLines = show };
 
     /// <summary>Draws a faint line across the plot area at each minor tick, or hides the lines when <paramref name="show"/> is false.</summary>
     /// <remarks>
@@ -312,21 +338,21 @@ public sealed class Axis
     /// every tick. Without <see cref="WithMinorTicks{T}(T[])"/> there are none.
     /// </remarks>
     /// <param name="show">Whether to draw the lines.</param>
-    public Axis WithMinorGridLines(bool show = true) => new(this) { MinorGridLines = show };
+    public Axis WithMinorGridLines(bool show = true) => new(this) { HasMinorGridLines = show };
 
     /// <summary>Says whether another axis has the same kind, direction, title, margin, typed limits, tick format, ticks and grid lines.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
-            || (obj is Axis other && Reversed == other.Reversed && Kind == other.Kind
-                && Title == other.Title && Margin == other.Margin && Equals(Domain, other.Domain) && Ticks == other.Ticks
-                && MinorTicks == other.MinorTicks && GridLines == other.GridLines && MinorGridLines == other.MinorGridLines
+            || (obj is Axis other && IsReversed == other.IsReversed && Kind == other.Kind
+                && Title == other.Title && ExactMargin == other.ExactMargin && Equals(Domain, other.Domain) && Ticks == other.Ticks
+                && MinorTicks == other.MinorTicks && HasGridLines == other.HasGridLines && HasMinorGridLines == other.HasMinorGridLines
                 && Equals(Format, other.Format));
     }
 
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        return HashCode.Combine(Title, Domain, (Reversed, GridLines, MinorGridLines), Kind, Margin, Ticks, MinorTicks, Format);
+        return HashCode.Combine(Title, Domain, (IsReversed, HasGridLines, HasMinorGridLines), Kind, ExactMargin, Ticks, MinorTicks, Format);
     }
 }

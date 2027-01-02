@@ -40,5 +40,7 @@ internal sealed record AreaData<TX, TY>(Column<TX> X, Column<TY> Y, TY Baseline)
     where TX : notnull
     where TY : notnull
 {
+    public override LayerKind LayerKind => LayerKind.Area;
+
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Area(layer, this);
 }

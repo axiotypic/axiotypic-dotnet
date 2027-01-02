@@ -154,6 +154,8 @@ public static partial class Mark
 internal sealed record CountData<T>(Column<T> Values, MissingValues Missing) : MarkData
     where T : notnull
 {
+    public override LayerKind LayerKind => LayerKind.Counts;
+
     public override bool IsCount => true;
 
     public override bool SupportsPattern => true;
@@ -164,6 +166,8 @@ internal sealed record CountData<T>(Column<T> Values, MissingValues Missing) : M
 internal sealed record HistogramData<T>(Column<T> Values, Bins Bins, HistogramScale Scale, MissingValues Missing) : MarkData
     where T : notnull
 {
+    public override LayerKind LayerKind => LayerKind.Histogram;
+
     public override bool IsCount => Scale == HistogramScale.Count;
 
     public override bool SupportsPattern => true;
@@ -174,6 +178,8 @@ internal sealed record HistogramData<T>(Column<T> Values, Bins Bins, HistogramSc
 internal sealed record RuleData<T>(MarkKind Kind, Column<T> Coordinate) : MarkData
     where T : notnull
 {
+    public override LayerKind LayerKind => Kind == MarkKind.RuleX ? LayerKind.RuleX : LayerKind.RuleY;
+
     public override bool SupportsStroke => true;
 
     public override bool IsRule => true;
@@ -185,6 +191,8 @@ internal sealed record RectangleData<TX, TY>(Column<TX> X0, Column<TX> X1, Colum
     where TX : notnull
     where TY : notnull
 {
+    public override LayerKind LayerKind => LayerKind.Rectangles;
+
     public override bool SupportsPattern => true;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Rectangles(layer, this);

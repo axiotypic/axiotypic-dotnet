@@ -146,6 +146,8 @@ internal sealed record HeatMapData<TX, TY, T>(Column<TX> X, Column<TY> Y, Column
     where TY : notnull
     where T : notnull
 {
+    public override LayerKind LayerKind => LayerKind.HeatMap;
+
     public override bool IsHeatMap => true;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.HeatMap(layer, this);

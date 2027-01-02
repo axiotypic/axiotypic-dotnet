@@ -123,6 +123,13 @@ internal sealed record RangeData<TPosition, T>(
     where TPosition : notnull
     where T : notnull
 {
+    public override LayerKind LayerKind => Kind switch
+    {
+        MarkKind.Band => LayerKind.Band,
+        MarkKind.RangeX => LayerKind.RangeX,
+        _ => LayerKind.RangeY,
+    };
+
     public override bool SupportsStroke => Kind != MarkKind.Band;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Ranges(layer, this);

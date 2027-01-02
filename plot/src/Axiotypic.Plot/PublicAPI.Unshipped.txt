@@ -1,1 +1,62 @@
 #nullable enable
+Axiotypic.Plot.Axis.HasGridLines.get -> bool
+Axiotypic.Plot.Axis.HasMinorGridLines.get -> bool
+Axiotypic.Plot.Axis.IsReversed.get -> bool
+Axiotypic.Plot.Axis.Kind.get -> Axiotypic.Plot.AxisKind
+Axiotypic.Plot.Axis.Margin.get -> double?
+Axiotypic.Plot.Axis.Title.get -> string?
+Axiotypic.Plot.AxisKind
+Axiotypic.Plot.AxisKind.Category = 4 -> Axiotypic.Plot.AxisKind
+Axiotypic.Plot.AxisKind.Linear = 0 -> Axiotypic.Plot.AxisKind
+Axiotypic.Plot.AxisKind.Log10 = 1 -> Axiotypic.Plot.AxisKind
+Axiotypic.Plot.AxisKind.SquareRoot = 2 -> Axiotypic.Plot.AxisKind
+Axiotypic.Plot.AxisKind.Utc = 3 -> Axiotypic.Plot.AxisKind
+Axiotypic.Plot.Column<T>.IsValid(int row) -> bool
+Axiotypic.Plot.Column<T>.Length.get -> int
+Axiotypic.Plot.Column<T>.Name.get -> string?
+Axiotypic.Plot.Figure.Description.get -> string?
+Axiotypic.Plot.Figure.HasSharedColorScale.get -> bool
+Axiotypic.Plot.Figure.HasSharedLegend.get -> bool
+Axiotypic.Plot.Figure.SharedX.get -> Axiotypic.Plot.AxisSharing
+Axiotypic.Plot.Figure.SharedY.get -> Axiotypic.Plot.AxisSharing
+Axiotypic.Plot.Figure.Theme.get -> Axiotypic.Plot.PlotTheme
+Axiotypic.Plot.Figure.Title.get -> string?
+Axiotypic.Plot.Layer.CellLabels.get -> Axiotypic.Plot.TickFormat?
+Axiotypic.Plot.Layer.Color.get -> Axiotypic.Drawing.Rgba32?
+Axiotypic.Plot.Layer.Dashes.get -> Axiotypic.Plot.LineDashes?
+Axiotypic.Plot.Layer.FillPattern.get -> Axiotypic.Plot.FillPattern?
+Axiotypic.Plot.Layer.Kind.get -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.Layer.LineWidth.get -> double?
+Axiotypic.Plot.Layer.Marker.get -> Axiotypic.Plot.MarkerShape?
+Axiotypic.Plot.Layer.MarkerSize.get -> double?
+Axiotypic.Plot.Layer.Opacity.get -> double?
+Axiotypic.Plot.Layer.TextDistance.get -> double?
+Axiotypic.Plot.Layer.TextPlacement.get -> Axiotypic.Plot.TextPlacement?
+Axiotypic.Plot.Layer.Title.get -> string?
+Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.Area = 3 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.Band = 4 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.Bars = 9 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.BoxPlot = 13 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.Contours = 20 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.Counts = 10 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.Ecdf = 15 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.FittedLine = 18 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.Function = 19 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.HeatMap = 21 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.Histogram = 11 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.Line = 1 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.Points = 0 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.QqPlot = 16 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.RangeX = 5 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.RangeY = 6 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.Rectangles = 12 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.Residuals = 17 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.RuleX = 7 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.RuleY = 8 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.Step = 2 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.Text = 22 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.LayerKind.Violin = 14 -> Axiotypic.Plot.LayerKind
+Axiotypic.Plot.Panel.BarLayout.get -> Axiotypic.Plot.BarLayout
+Axiotypic.Plot.Panel.X.get -> Axiotypic.Plot.Axis?
+Axiotypic.Plot.Panel.Y.get -> Axiotypic.Plot.Axis?

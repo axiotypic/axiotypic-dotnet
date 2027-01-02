@@ -89,7 +89,7 @@ public class NonlinearAxisTests
                 .WithY(reverse ? axis.Reverse() : axis);
             var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
             var scales = Assert.Single(layout.Panels);
-            var limit = axis.Kind == ScaleKind.Log10 ? 10 : 1;
+            var limit = axis.Kind == AxisKind.Log10 ? 10 : 1;
             CheckEnds(layout, new(scales.X!.ToPosition(1), scales.Y!.ToPosition(limit)), new(scales.X.ToPosition(3), scales.Y.ToPosition(end)));
         }
 

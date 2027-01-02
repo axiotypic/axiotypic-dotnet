@@ -35,7 +35,7 @@ internal sealed record LegendEntry(
 
     /// <summary>Gets the height of the strip that a fill leaves clear for a line of its own color, or zero without both.</summary>
     /// <remarks>On the fill, the line would be hard to see and its gaps would not show.</remarks>
-    public double StripHeight => Fills && Lined is not null ? Lined.Style.LineWidth + (2 * Marker.OutlineWidth) : 0;
+    public double StripHeight => Fills && Lined is not null ? PanelPainter.LineWidth(Lined) + (2 * Marker.OutlineWidth) : 0;
 
     /// <summary>Gets the height of the fill above the strip, and of the fill below it. A pattern needs more to be recognized.</summary>
     public double FillHeight => Patterned is not null && PanelPainter.Pattern(Patterned) != FillPattern.Plain ? 5 : 2.5;
@@ -43,7 +43,7 @@ internal sealed record LegendEntry(
     // A fill without a line shrinks with the row. A line keeps its stroke width and a marker keeps its outline.
     public double MinimumHeight => Math.Max(
         Pointed is null ? 0 : Marker.MaxHeight(PanelPainter.MarkerSize(Pointed)),
-        StripHeight > 0 ? StripHeight + (2 * FillHeight) : Lined?.Style.LineWidth ?? 0);
+        StripHeight > 0 ? StripHeight + (2 * FillHeight) : Lined is null ? 0 : PanelPainter.LineWidth(Lined));
 
     /// <summary>Joins the titled layers of a series that look the same wherever two of them have the same kind of ink.</summary>
     /// <remarks>
@@ -100,7 +100,7 @@ internal sealed record LegendEntry(
     {
         return (Patterned is null || other.Patterned is null || PanelPainter.Pattern(Patterned) == PanelPainter.Pattern(other.Patterned))
             && (Lined is null || other.Lined is null
-                || (PanelPainter.Dashes(Lined) == PanelPainter.Dashes(other.Lined) && Lined.Style.LineWidth == other.Lined.Style.LineWidth))
+                || (PanelPainter.Dashes(Lined) == PanelPainter.Dashes(other.Lined) && PanelPainter.LineWidth(Lined) == PanelPainter.LineWidth(other.Lined)))
             && (Pointed is null || other.Pointed is null
                 || (PanelPainter.Shape(Pointed) == PanelPainter.Shape(other.Pointed)
                     && (Pointed.Colors is null) == (other.Pointed.Colors is null)
@@ -119,6 +119,9 @@ internal static partial class PanelPainter
 
     // A minor tick is then 3 units long. That fits in the gap beside the title of an axis whose major ticks are hidden.
     private const double MinorTickShare = 0.6;
+
+    /// <summary>The width of a stroke whose layer sets none, in logical units.</summary>
+    private const double DefaultLineWidth = 2;
 
     // A sixth of the ink is visible on both backgrounds and stays fainter than any mark at its default opacity.
     private const byte GridAlpha = 42;
@@ -227,6 +230,8 @@ internal static partial class PanelPainter
 
     public static double MarkerSize(PreparedLayer layer) => MarkerSize(layer.Style);
 
+    public static double LineWidth(PreparedLayer layer) => LineWidth(layer.Style);
+
     public static LineDashes Dashes(PreparedLayer layer) => Dashes(layer.Style, layer.Look);
 
     public static FillPattern Pattern(PreparedLayer layer) => Pattern(layer.Style, layer.Look);
@@ -235,6 +240,10 @@ internal static partial class PanelPainter
     public static MarkerShape Shape(LayerStyle style, int look) => style.Marker ?? (MarkerShape)look;
 
     public static double MarkerSize(LayerStyle style) => style.MarkerSize ?? Marker.DefaultDiameter;
+
+    public static double Opacity(LayerStyle style) => style.Opacity ?? 1;
+
+    public static double LineWidth(LayerStyle style) => style.LineWidth ?? DefaultLineWidth;
 
     public static LineDashes Dashes(LayerStyle style, int look) => style.Dashes ?? (LineDashes)look;
 
@@ -280,7 +289,7 @@ internal static partial class PanelPainter
         var color = layer.Style.Color is { } custom ? new(custom.R, custom.G, custom.B, custom.A)
             : layer.Colors is null && layer.Series is { } series ? SeriesColor(series, theme)
             : Ink(theme);
-        return color with { A = (byte)Math.Round(color.A * layer.Style.Opacity, MidpointRounding.AwayFromZero) };
+        return color with { A = (byte)Math.Round(color.A * Opacity(layer.Style), MidpointRounding.AwayFromZero) };
     }
 
     /// <summary>Gets the color that the theme gives to a series, which is opaque.</summary>
@@ -364,8 +373,8 @@ internal static partial class PanelPainter
     private static Pen Stroke(PreparedLayer layer, Rgba32 color)
     {
         // Leave room for both round caps so a wide dashed stroke still has gaps.
-        var width = layer.Style.LineWidth;
-        var gap = 4 + Math.Max(0, width - LayerStyle.Default.LineWidth);
+        var width = LineWidth(layer);
+        var gap = 4 + Math.Max(0, width - DefaultLineWidth);
         return new(color, width)
         {
             Cap = LineCap.Round,
@@ -386,7 +395,7 @@ internal static partial class PanelPainter
     public static double DashSpan(PreparedLayer layer)
     {
         var dashes = Stroke(layer, Colors.Black).Dashes;
-        return dashes.IsEmpty ? 0 : dashes.Sum() + layer.Style.LineWidth;
+        return dashes.IsEmpty ? 0 : dashes.Sum() + LineWidth(layer);
     }
 
     public static Marker Symbol(PreparedLayer layer) => Marker.Create(Shape(layer), MarkerSize(layer));

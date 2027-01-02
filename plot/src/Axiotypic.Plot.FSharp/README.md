@@ -117,6 +117,9 @@ Use `Panel.withEqualUnits true` to [give one unit the same length on both axes][
 `Figure.tryLayout` draws a prepared figure on a page of one size, and returns a `Result` in the same way. The Plot
 README has [an example in both languages][draw-a-figure].
 
+Read a setting from the property of the C# type, such as `panel.X` or `layer.Opacity`. The Plot README shows how to [read
+and reuse the settings][settings].
+
 `Column.ofArray` copies an array into a column, and `Column.ofImmutableArray` shares one. See the [column
 example][hold-the-data-in-columns].
 
@@ -184,6 +187,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [heat-maps]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-heat-maps
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots
 [residuals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-residuals-against-fitted-values
+[settings]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-and-reuse-the-settings
 [app]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#fit-a-figure-into-an-app
 [view]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#select-points-and-bins-pan-and-zoom
 [grid-lines]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-grid-lines

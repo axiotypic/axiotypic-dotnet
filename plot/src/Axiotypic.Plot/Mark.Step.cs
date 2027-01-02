@@ -42,6 +42,8 @@ internal sealed record StepData<TX, TY>(Column<TX> X, Column<TY> Y, StepPosition
     where TX : notnull
     where TY : notnull
 {
+    public override LayerKind LayerKind => LayerKind.Step;
+
     public override bool SupportsStroke => true;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Step(layer, this);

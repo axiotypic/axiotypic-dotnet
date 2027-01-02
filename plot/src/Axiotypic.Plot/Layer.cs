@@ -17,7 +17,7 @@ public sealed class Layer
     private readonly bool _hasDefaultKey;
 
     internal Layer(MarkData data)
-        : this(data, null, null, false, LayerStyle.Default, null)
+        : this(data, null, null, false, default, null)
     {
     }
 
@@ -37,9 +37,64 @@ public sealed class Layer
     /// </remarks>
     public string? Key { get; }
 
-    internal MarkData Data { get; }
+    /// <summary>Gets which method of <see cref="Mark"/> made the layer.</summary>
+    public LayerKind Kind => Data.LayerKind;
 
-    internal string? Title { get; }
+    /// <summary>Gets the title that <see cref="WithTitle"/> set, or null when there is none.</summary>
+    public string? Title { get; }
+
+    /// <summary>Gets the color that <see cref="WithColor"/> set, or null when there is none.</summary>
+    /// <remarks>The theme, or the color values of the layer, then choose the colors when the figure is drawn.</remarks>
+    public Rgba32? Color => Style.Color is { } color ? new(color.R, color.G, color.B, color.A) : null;
+
+    /// <summary>Gets the opacity that <see cref="WithOpacity"/> set, or null when there is none. The layer then has an opacity of 1.</summary>
+    public double? Opacity => Style.Opacity;
+
+    /// <summary>Gets the stroke width that <see cref="WithLineWidth"/> set, or null when there is none.</summary>
+    /// <remarks>A stroke without a width of its own is 2 logical units wide. It is always null for a layer without a configurable stroke.</remarks>
+    public double? LineWidth => Style.LineWidth;
+
+    /// <summary>Gets the dashes that <see cref="WithDashes"/> set, or null when there are none.</summary>
+    /// <remarks>
+    /// The place of the series then chooses them, so null differs from <see cref="LineDashes.Solid"/>. It is always null for a layer
+    /// without a configurable stroke.
+    /// </remarks>
+    public LineDashes? Dashes => Style.Dashes;
+
+    /// <summary>Gets the shape that <see cref="WithMarker"/> set, or null when there is none.</summary>
+    /// <remarks>
+    /// The place of the series then chooses it, so null differs from <see cref="MarkerShape.Disc"/>. It is always null for a layer
+    /// without a configurable marker.
+    /// </remarks>
+    public MarkerShape? Marker => Style.Marker;
+
+    /// <summary>Gets the diameter that <see cref="WithMarkerSize"/> set, or null when there is none.</summary>
+    /// <remarks>
+    /// A marker without a size of its own has a diameter of 6 logical units. It is always null for a layer without a configurable
+    /// marker.
+    /// </remarks>
+    public double? MarkerSize => Style.MarkerSize;
+
+    /// <summary>Gets the pattern that <see cref="WithFillPattern"/> set, or null when there is none.</summary>
+    /// <remarks>
+    /// The place of the series then chooses it, so null differs from <see cref="Plot.FillPattern.Plain"/>. It is always null for a layer
+    /// without a configurable pattern.
+    /// </remarks>
+    public FillPattern? FillPattern => Style.Pattern;
+
+    /// <summary>Gets the side of each position that <see cref="WithTextPlacement"/> chose, or null when there is none.</summary>
+    /// <remarks>Labels then sit above their positions. It is always null for a layer without text.</remarks>
+    public TextPlacement? TextPlacement => Style.TextPlacement;
+
+    /// <summary>Gets the distance that <see cref="WithTextPlacement"/> set, or null when that method was not called.</summary>
+    /// <remarks>The distance is then 6 logical units. A call that leaves out the distance sets 6.</remarks>
+    public double? TextDistance => Style.TextDistance;
+
+    /// <summary>Gets the format that <see cref="WithCellLabels"/> set, or null when the layer writes no numbers in its cells.</summary>
+    /// <remarks>It is <see cref="TickFormat.Automatic"/> after a call without a format, and always null for a layer that is not a heat map.</remarks>
+    public TickFormat? CellLabels => Style.CellLabels;
+
+    internal MarkData Data { get; }
 
     internal LayerStyle Style { get; }
 
@@ -319,7 +374,7 @@ public sealed class Layer
     /// <summary>Says whether another layer draws the same mark from equal data, with the same color values, style, title and key.</summary>
     /// <remarks>
     /// A key that the caller chose differs from the same key when a panel chose it, because another panel keeps only the
-    /// first.
+    /// first. A style that the caller set to its default, such as an opacity of 1, differs from one that the caller did not set.
     /// </remarks>
     public override bool Equals(object? obj)
     {
@@ -361,10 +416,19 @@ public sealed class Layer
     }
 }
 
-/// <summary>The caller's choices for a layer. A null color leaves the choice to the theme. Any other null leaves it to the series.</summary>
-internal readonly record struct LayerStyle((byte R, byte G, byte B, byte A)? Color, double Opacity, double LineWidth)
+/// <summary>
+/// The caller's choices for a layer. A null means that the caller chose nothing. The theme, the place of the series or a constant then
+/// supplies the value when the layer is drawn.
+/// </summary>
+internal readonly record struct LayerStyle
 {
-    public static LayerStyle Default => new(null, 1, 2);
+    public (byte R, byte G, byte B, byte A)? Color { get; init; }
+
+    /// <summary>Gets the opacity. See <see cref="PanelPainter.Opacity(LayerStyle)"/> for the default.</summary>
+    public double? Opacity { get; init; }
+
+    /// <summary>Gets the width of the stroke. See <see cref="PanelPainter.LineWidth(LayerStyle)"/> for the default.</summary>
+    public double? LineWidth { get; init; }
 
     public MarkerShape? Marker { get; init; }
 
@@ -384,6 +448,9 @@ internal readonly record struct LayerStyle((byte R, byte G, byte B, byte A)? Col
     public TickFormat? CellLabels { get; init; }
 
     /// <summary>Returns the choices that must agree in every layer of a legend entry, whatever its mark can use.</summary>
-    /// <remarks>This is not a property, because the text of a record includes each of its properties and would never end.</remarks>
-    public LayerStyle TakeCommon() => Default with { Color = Color, Opacity = Opacity };
+    /// <remarks>
+    /// The opacity is the one that is drawn, so a choice that repeats the default agrees with no choice. This is not a property, because
+    /// the text of a record includes each of its properties and would never end.
+    /// </remarks>
+    public LayerStyle TakeCommon() => new() { Color = Color, Opacity = PanelPainter.Opacity(this) };
 }

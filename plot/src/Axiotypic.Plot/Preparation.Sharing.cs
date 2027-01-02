@@ -98,7 +98,7 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
             return Check(ref _first, true, layer => (layer.Title, layer.Style.TakeCommon()))
                 ?? Check(ref _marked, data.SupportsMarker, layer => (PanelPainter.Shape(layer.Style, look), PanelPainter.MarkerSize(layer.Style)))
                 ?? Check(ref _colored, data.SupportsMarker, layer => layer.ColorValues is not null)
-                ?? Check(ref _dashed, data.SupportsStroke, layer => (PanelPainter.Dashes(layer.Style, look), layer.Style.LineWidth))
+                ?? Check(ref _dashed, data.SupportsStroke, layer => (PanelPainter.Dashes(layer.Style, look), PanelPainter.LineWidth(layer.Style)))
                 ?? Check(ref _patterned, data.SupportsPattern, layer => PanelPainter.Pattern(layer.Style, look));
 
             string? Check<T>(ref (string Panel, Layer Layer)? first, bool applies, Func<Layer, T> read)
@@ -117,7 +117,7 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
 
 internal sealed partial class ScalePreparation
 {
-    private bool _reversed = axis?.Reversed ?? false;
+    private bool _reversed = axis?.IsReversed ?? false;
     private bool _startsAtTop;
     private SharedTicks? _sharedTicks;
     private SharedTicks? _sharedMinorTicks;

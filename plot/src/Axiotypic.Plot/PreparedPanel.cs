@@ -202,7 +202,7 @@ internal sealed record PreparedLayer(
     /// </summary>
     public int Look { get; init; }
 
-    public LayerStyle Style { get; init; } = LayerStyle.Default;
+    public LayerStyle Style { get; init; }
 
     /// <summary>Gets the numbers that give each point or cell its color, or null if the whole layer has one color.</summary>
     public PointColors? Colors { get; init; }
