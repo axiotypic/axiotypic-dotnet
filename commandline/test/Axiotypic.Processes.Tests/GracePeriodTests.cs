@@ -334,6 +334,8 @@ public sealed class GracePeriodTests
 
         var exception = await Assert.ThrowsAsync<ProcessCanceledException>(() => RunUntilReadyAsync(StartHeldUp(script, hasOwnSession), s_long));
 
+        // If this fails, the line with the number shows whether the script got as far as its child.
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Join(Environment.NewLine, Lines(exception.Result)));
         // The shell also says that its child was killed.
         Assert.Equal(goesOn ? ["ready", "went on", "clean"] : ["ready", "clean"], Lines(exception.Result).Where(line => line is "ready" or "went on" or "clean"));
         Assert.False(exception.Result.IsStopIncomplete);
