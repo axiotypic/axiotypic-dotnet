@@ -333,6 +333,7 @@ var grid = Figure.Grid(1, 2, subgroup, effects.Figure.Panels[0]).WithSharedLegen
 ```
 
 ```fsharp
+open System
 open Axiotypic.Plot
 
 let points =
@@ -342,8 +343,8 @@ let points =
         .WithTitle("tutoring = 1")
         .WithMarker(MarkerShape.Square)
 
-let subgroup = Panel.Create(points).WithX(Axis.Category())
-let grid = Figure.Grid(1, 2, subgroup, effects.Figure.Panels[0]).WithSharedLegend()
+let subgroup = Panel.Create(ReadOnlySpan [| points |]).WithX(Axis.Category())
+let grid = Figure.Grid(1, 2, ReadOnlySpan [| subgroup; effects.Figure.Panels[0] |]).WithSharedLegend()
 ```
 
 Print the title and description of either picture or put its SVG in an HTML page. The diagram keeps its size and
