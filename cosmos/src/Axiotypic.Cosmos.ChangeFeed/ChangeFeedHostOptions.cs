@@ -86,6 +86,22 @@ public sealed class ChangeFeedHostOptions
     /// Gets or sets the service key of the <see cref="CosmosClient"/> to use, or <see langword="null"/>
     /// (the default) for the client registered without a key.
     /// </summary>
+    /// <remarks>
+    /// It is the key that you gave to a method such as <c>AddKeyedSingleton</c>. It is not the key of a Cosmos DB
+    /// account, so do not put a credential here. A key from configuration is a <see cref="string"/>, and it finds only a
+    /// client whose key is an equal string.
+    /// </remarks>
+    public object? CosmosClientServiceKey { get; set; }
+
+    /// <summary>
+    /// Gets or sets the service key under its name up to version 0.28.0. The processor uses it if
+    /// <see cref="CosmosClientServiceKey"/> is <see langword="null"/>.
+    /// </summary>
+    /// <remarks>
+    /// The two properties have separate values, so setting one does not change the other. An enabled processor does not
+    /// start if they have different keys.
+    /// </remarks>
+    [Obsolete("CosmosClientKey has been renamed to CosmosClientServiceKey. Use CosmosClientServiceKey instead, in code and in configuration.")]
     public object? CosmosClientKey { get; set; }
 
     /// <summary>
@@ -167,6 +183,10 @@ public sealed class ChangeFeedHostOptions
     /// Gets or sets the batch size to ask for, or <see langword="null"/> (the default) for the Cosmos
     /// SDK's default. A batch can contain more items than this.
     /// </summary>
+    /// <remarks>
+    /// The value goes to <see cref="ChangeFeedProcessorBuilder.WithMaxItems"/>, which treats it as a hint. Items that one
+    /// transaction changed always arrive in the same batch, even if that makes it larger.
+    /// </remarks>
     public int? MaxItemsPerBatch { get; set; }
 
     /// <summary>
@@ -221,6 +241,21 @@ public sealed class ChangeFeedHostOptions
     /// feed, rather than divide it between them. It has no effect in any other environment.
     /// </remarks>
     public bool IsolateProcessorNamePerMachine { get; set; }
+
+    // The two names cannot share a value. For a property without a setting, the configuration binder can set the value
+    // that it has just read, and would then set the key of one name under the other.
+#pragma warning disable CS0618 // The obsolete name still works.
+    /// <summary>
+    /// Gets the service key of the client to use, from either name.
+    /// </summary>
+    internal object? ClientServiceKey => CosmosClientServiceKey ?? CosmosClientKey;
+
+    /// <summary>
+    /// Gets whether the current and the obsolete name of the client's service key have different keys.
+    /// </summary>
+    internal bool HasConflictingClientKeys =>
+        CosmosClientServiceKey is { } key && CosmosClientKey is { } obsoleteKey && !key.Equals(obsoleteKey);
+#pragma warning restore CS0618
 
     /// <summary>
     /// Copies the settings, so that a host does not see a later change to an object that it shares.

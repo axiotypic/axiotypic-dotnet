@@ -170,7 +170,7 @@ public sealed class ChangeFeedContainersHealthCheckTests : IDisposable
         await AssertHealthyAsync(options =>
         {
             options.Enabled = false;
-            options.CosmosClientKey = "not registered";
+            options.CosmosClientServiceKey = "not registered";
         });
     }
 
@@ -239,7 +239,7 @@ public sealed class ChangeFeedContainersHealthCheckTests : IDisposable
     }
 
     [Theory]
-    [InlineData(nameof(ChangeFeedHostOptions.CosmosClientKey))]
+    [InlineData(nameof(ChangeFeedHostOptions.CosmosClientServiceKey))]
     [InlineData(nameof(ChangeFeedHostOptions.DatabaseName))]
     [InlineData(nameof(ChangeFeedHostOptions.SourceContainerName))]
     [InlineData(nameof(ChangeFeedHostOptions.LeaseContainerName))]
@@ -264,8 +264,8 @@ public sealed class ChangeFeedContainersHealthCheckTests : IDisposable
 
                 switch (changed)
                 {
-                    case nameof(ChangeFeedHostOptions.CosmosClientKey):
-                        options.CosmosClientKey = "other";
+                    case nameof(ChangeFeedHostOptions.CosmosClientServiceKey):
+                        options.CosmosClientServiceKey = "other";
                         break;
                     case nameof(ChangeFeedHostOptions.DatabaseName):
                         options.DatabaseName = "other";

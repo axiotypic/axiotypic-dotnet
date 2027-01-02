@@ -170,7 +170,7 @@ public sealed class QuarantinedChangeFeedItemTests
                 new ChangeFeedProcessingAttempt
                 {
                     Attempt = 1,
-                    At = at,
+                    FailedAt = at,
                     Kind = ChangeFeedItemFailureKind.Permanent,
                     ErrorType = "Error",
                     Error = "The order has no total.",

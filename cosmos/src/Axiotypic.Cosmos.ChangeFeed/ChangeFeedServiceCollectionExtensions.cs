@@ -94,7 +94,7 @@ public static class ChangeFeedServiceCollectionExtensions
 
     internal static CosmosClient GetCosmosClient(this ChangeFeedHostOptions options, IServiceProvider serviceProvider)
     {
-        return options.CosmosClientKey is { } key
+        return options.ClientServiceKey is { } key
             ? serviceProvider.GetRequiredKeyedService<CosmosClient>(key)
             : serviceProvider.GetRequiredService<CosmosClient>();
     }

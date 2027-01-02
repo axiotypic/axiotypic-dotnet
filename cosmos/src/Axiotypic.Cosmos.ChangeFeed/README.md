@@ -68,7 +68,7 @@ Use these methods and not `item.Document.Deserialize`, whose `JsonException` is 
 deliver a malformed document again and again.
 
 The client can use any serializer. The library reads the feed and writes quarantine records with
-its own. If you registered the client with a key, set `CosmosClientKey`.
+its own. If you registered the client with a service key, [set `CosmosClientServiceKey`](#choose-a-client).
 
 The processor is a scoped service with a new scope for each batch, so it can use other scoped
 services. To run several processors, call `AddCosmosChangeFeedProcessor` again with other names.
@@ -78,6 +78,61 @@ host to apply a change, such as a new value of `Enabled` from a configuration re
 
 If a processor cannot start, for example because its lease container is missing, the host stops. That is
 the .NET default, which `HostOptions.BackgroundServiceExceptionBehavior` changes.
+
+### Choose a client
+
+`CosmosClientServiceKey` is the dependency injection key of a registered `CosmosClient`. It is not the key of a Cosmos DB
+account, so never put a credential in it. Leave it `null` to use the client registered without a key.
+
+```csharp
+builder.Services.AddKeyedSingleton("orders-client", new CosmosClient(endpoint, credential));
+
+builder.Services.AddCosmosChangeFeedProcessor<OrderIndexer>("orders-search", options =>
+{
+    options.CosmosClientServiceKey = "orders-client";
+    // The other settings
+});
+```
+
+The key can be any object. One from configuration is a string, so register the client with an equal string.
+
+### Choose a batch size
+
+`MaxItemsPerBatch` is the number of items to ask for in each batch. It must be at least 1. Leave it `null` to use the
+Cosmos SDK's default. The SDK passes it to the server as a hint, so a batch can have fewer items or more. For example,
+the items that one transaction changed always arrive together.
+
+Your processor still gets one item at a time. The size matters because a batch is the unit of progress: the feed delivers
+all of it again if one item keeps failing transiently, and a new scope is created for each batch.
+
+### Change names from version 0.28.0
+
+Two properties have new names. The old ones still work, with a compiler warning.
+
+| Up to version 0.28.0 | Later versions |
+| --- | --- |
+| `ChangeFeedHostOptions.CosmosClientKey` | `ChangeFeedHostOptions.CosmosClientServiceKey` |
+| `ChangeFeedProcessingAttempt.At` | `ChangeFeedProcessingAttempt.FailedAt` |
+
+`CosmosClientKey` and `CosmosClientServiceKey` have separate values. The processor uses the old one only if the new one
+is `null`, and setting one does not change what you read from the other.
+
+Change the client's key in configuration too, such as in `appsettings.json` and environment variables. The compiler
+cannot warn you about the old name there.
+
+```json
+{
+  "OrdersFeed": {
+    "CosmosClientServiceKey": "orders-client"
+  }
+}
+```
+
+If the old and the new name are both set, they must have the same key. Otherwise an enabled processor does not start,
+because it could use the wrong client. So change the name in every source of configuration together.
+
+`FailedAt` is a required property. Code that creates a `ChangeFeedProcessingAttempt` must set it in place of `At`, or it
+does not compile. Quarantine records still store the time as `at`, so you need not change any that are saved.
 
 ## Delivery
 

@@ -388,8 +388,8 @@ public sealed class ChangeFeedBatchProcessorTests
                 ChangeFeedItemFailureKind.Permanent,
             ],
             record.Attempts.Select(attempt => attempt.Kind));
-        Assert.Equal(record.Attempts[0].At, record.FirstFailure);
-        Assert.Equal(record.Attempts[^1].At, record.LastFailure);
+        Assert.Equal(record.Attempts[0].FailedAt, record.FirstFailure);
+        Assert.Equal(record.Attempts[^1].FailedAt, record.LastFailure);
     }
 
     [Fact]

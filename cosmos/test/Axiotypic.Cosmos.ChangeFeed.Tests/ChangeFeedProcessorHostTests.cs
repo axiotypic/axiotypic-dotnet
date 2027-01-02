@@ -521,7 +521,7 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
 
         using var host = TestHost.Create(
             client: null,
-            options => options.CosmosClientKey = "shop",
+            options => options.CosmosClientServiceKey = "shop",
             services => services.AddKeyedSingleton("shop", _client));
 
         Assert.Equal(["order-1"], (await RunUntilAsync(host, r => !r.Items.IsEmpty)).Ids);
