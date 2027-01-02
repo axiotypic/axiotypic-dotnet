@@ -3,9 +3,23 @@
 
 namespace Axiotypic.DataFrames;
 
-/// <summary>Extension methods over <see cref="ReadOnlySeries"/>.</summary>
+/// <summary>Extension methods over <see cref="IReadOnlySeries"/> and <see cref="ReadOnlySeries"/>.</summary>
 public static class ReadOnlySeriesExtensions
 {
+    /// <summary>Checks whether the element type can store NA or NaN, so that a join can leave a gap in the column.</summary>
+    /// <remarks>The answer depends on the type and not on the values. It is true for floating-point types, whose
+    /// <see cref="IReadOnlySeries.IsNullable"/> is false. It is false for plain text: null text counts
+    /// as missing, but a join never fills a gap with null. Use <see cref="FrameColumnExtensions.AllowMissing"/> to convert
+    /// a column that cannot store a gap, and <see cref="ColumnProfile.MissingCount"/> to count the values that are missing.</remarks>
+    /// <param name="series">The series to check.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="series"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The element type of <paramref name="series"/> is not supported.</exception>
+    public static bool CanStoreMissing(this IReadOnlySeries series)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        return Series.OperationsFor(series).CanStoreMissing;
+    }
+
     /// <summary>
     /// Gets the series with elements typed to the specified <typeparamref name="T"/>.
     /// </summary>

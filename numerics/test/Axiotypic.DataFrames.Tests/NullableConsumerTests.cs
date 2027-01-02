@@ -34,6 +34,10 @@ public sealed class NullableConsumerTests
                     _ = frozenRow.GetValue<System.DateTime>(0).Kind;
                     _ = row.GetValue<string>(0).Length;
                     _ = frozenRow.GetValue<string>(0).Length;
+                    if (frame.TryGetColumn<string>("z", out var z)) _ = z.Length;
+                    if (!frame.TryGetColumn(Col.Named<string>("w"), out var w)) return;
+                    _ = w.Length;
+                    _ = z.Length;
                 }
             }
             """;
@@ -50,7 +54,7 @@ public sealed class NullableConsumerTests
         Assert.Equal(
             [
                 (12, "CS8602"), (13, "CS8602"), (14, "CS8602"), (15, "CS8602"), (16, "CS8625"),
-                (20, "CS8602"), (21, "CS8602"),
+                (20, "CS8602"), (21, "CS8602"), (25, "CS8602"),
             ],
             diagnostics);
     }

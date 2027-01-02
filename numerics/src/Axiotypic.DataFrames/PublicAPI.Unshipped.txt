@@ -1,1 +1,5 @@
 #nullable enable
+Axiotypic.DataFrames.ColumnRef<T>.IsMissing() -> Axiotypic.DataFrames.RowPredicate!
+static Axiotypic.DataFrames.DataFrameExtensions.TryGetColumn<T>(this Axiotypic.DataFrames.IReadOnlyDataFrame! frame, Axiotypic.DataFrames.ColumnRef<T>! reference, out Axiotypic.DataFrames.IReadOnlySeries<T>? column) -> bool
+static Axiotypic.DataFrames.DataFrameExtensions.TryGetColumn<T>(this Axiotypic.DataFrames.IReadOnlyDataFrame! frame, string! name, out Axiotypic.DataFrames.IReadOnlySeries<T>? column) -> bool
+static Axiotypic.DataFrames.ReadOnlySeriesExtensions.CanStoreMissing(this Axiotypic.DataFrames.IReadOnlySeries! series) -> bool

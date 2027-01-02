@@ -34,6 +34,8 @@ internal abstract class FrameSeries
 
     internal abstract JoinKey BindJoinKey(IReadOnlySeries left, IReadOnlySeries right, int pair);
 
+    internal abstract bool CanStoreMissing { get; }
+
     internal abstract void RequireMissing(string name, string parameterName);
 
     internal abstract ReadOnlySeries CopyWithGaps(IReadOnlySeries source, ReadOnlySpan<int> positions, string parameterName);

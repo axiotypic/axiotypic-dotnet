@@ -10,6 +10,11 @@ open Axiotypic.DataFrames
 module Frame =
     let column (reference: ColumnRef<'T>) (frame: IReadOnlyDataFrame) = frame.Column reference
 
+    let tryColumn (reference: ColumnRef<'T>) (frame: IReadOnlyDataFrame) =
+        // The column is null only when no column has the name.
+        let _, column = frame.TryGetColumn reference
+        Option.ofObj column
+
     let columnNamed<'T when 'T :> IEquatable<'T>> (name: string) (frame: IReadOnlyDataFrame) = frame.Column<'T> name
 
     let columnAt<'T when 'T :> IEquatable<'T>> (index: int) (frame: IReadOnlyDataFrame) = frame.Column<'T> index

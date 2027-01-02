@@ -51,6 +51,7 @@ public interface IReadOnlySeries
     /// <summary>
     /// Gets whether the element type has an NA marker. Plain floating-point types return
     /// <see langword="false"/> even though a NaN can mark a missing observation.
+    /// Use <see cref="ReadOnlySeriesExtensions.CanStoreMissing"/> to check whether a join can leave a gap.
     /// </summary>
     bool IsNullable { get; }
 

@@ -38,6 +38,9 @@ check "score_median" [| 6.; 7. |]
 check "score_quantile" [| 5.5; 6.5 |]
 if Seq.toArray (groups.RunningTotal(score)) <> [| 5.; 8.; 14.; 12.; 18. |] then
     failwith "Unexpected running total by site"
+match visits |> Frame.tryColumn score, visits |> Frame.tryColumn (Col.Named<float>("weight")) with
+| Some scores, None when scores.Length = 5 && scores.CanStoreMissing() -> ()
+| _ -> failwith "The scores are there and the weights are not."
 let stage = Col.Named<NaValue<string>>("stage")
 let na = NaValue<string>.Na
 let low = NaValue<string>.op_Implicit "low"

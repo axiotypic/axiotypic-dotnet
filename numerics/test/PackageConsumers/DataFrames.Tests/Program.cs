@@ -93,4 +93,13 @@ if (latest.LeftRows is not [0, 1, 2, 3, 4, 5, 6] || latest.RightRows is not [0, 
     throw new InvalidOperationException("Each visit must match the latest reading of the same participant within three minutes and keep its offset.");
 }
 
+// A date without NA cannot hold a gap. The optional follow-up can, and one is missing. No column holds a weight.
+if (frame[0].CanStoreMissing() || !frame[1].CanStoreMissing() || !frame.WithColumn(visit.AllowMissing())[0].CanStoreMissing()
+    || frame.SelectRows(followUp.IsMissing()).Indices is not [1] || frame.Profile()[1].MissingCount != 1
+    || !copy.TryGetColumn(followUp, out var found) || !found[1].IsNa
+    || copy.TryGetColumn<double>("weight", out var weight) || weight is not null)
+{
+    throw new InvalidOperationException("Storage for NA, a missing value and an absent column must stay distinct.");
+}
+
 Console.WriteLine(json);
