@@ -814,10 +814,10 @@ people far from it. Each rate comes from 20,000 people of that ability:
 
 | True ability | Intervals that held it |
 | --- | --- |
-| −2 | 92.6% |
+| −2 | 92.5% |
 | −1 | 94.9% |
 | 0 | 96.1% |
-| 1 | 95.5% |
+| 1 | 95.6% |
 | 2 | 92.9% |
 
 **The rate is too low if few people stand behind the item values.** The error treats the values as exact. An adaptive

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Statistics.ItemResponse;
 
@@ -37,24 +38,22 @@ public sealed class AdaptiveTestSimulationTests
     }
 
     [Theory]
-    [InlineData(-2, 0.926)]
-    [InlineData(-1, 0.949)]
-    [InlineData(0, 0.961)]
-    [InlineData(1, 0.955)]
-    [InlineData(2, 0.929)]
+    [InlineData(-2, 0.9252)]
+    [InlineData(-1, 0.9486)]
+    [InlineData(0, 0.9610)]
+    [InlineData(1, 0.9557)]
+    [InlineData(2, 0.9286)]
     public void TheRateAtOneAbilityDiffersFromTheOneInThePopulation(double ability, double expected)
     {
         const int People = 20_000;
         var bank = MakeBank(200);
-
-        // This is the smallest spread that a prior can have.
-        var people = bank.WithPrior(AbilityPrior.Normal(ability, 0.01)).Simulate(People, seed: 2, Threads, Token);
+        var people = SimulateAt(bank, ability, People, seed: 2);
 
         var share = GetShareHeld(AdaptiveTest.Replay(bank, people, s_twentyItems, Threads, Token).Scores, people.TrueAbilities!);
 
         // The seed is fixed, so only rounding on another machine can change the number.
         Report($"{share:P2} held");
-        Assert.Equal(expected, share, 0.001);
+        Assert.Equal(expected, share, 0.0005);
         if (Math.Abs(ability) != 1)
         {
             Assert.True(Math.Abs(share - Level) > 4 * Math.Sqrt(Level * (1 - Level) / People));
@@ -126,6 +125,26 @@ public sealed class AdaptiveTestSimulationTests
         Enumerable.Range(0, items).Select(i => $"item {i}"),
         Enumerable.Range(0, items).Select(i => 0.8 + 1.4 * ((i * 7 + 3) % items) / (items - 1)),
         Enumerable.Range(0, items).Select(i => -2.5 + 5.0 * i / (items - 1)));
+
+    /// <summary>Gives everyone the same ability, and otherwise draws the answers as <see cref="ItemBank.Simulate"/> does.</summary>
+    private static ItemResponses SimulateAt(ItemBank bank, double ability, int people, ulong seed)
+    {
+        var items = bank.Items.Count;
+        var answers = new bool[people * items];
+        for (var person = 0; person < people; person++)
+        {
+            // Simulate draws an ability first. That draw has no use here.
+            var random = PhiloxStreams.Create(seed, RandomStreamOperation.NumericsItemResponses, job: person);
+            _ = NormalDistribution.Standard.Sample(random);
+            for (var item = 0; item < items; item++)
+            {
+                answers[person * items + item] = random.NextDouble() < bank.Items[item].Probability(ability);
+            }
+        }
+
+        return ItemResponses.CreateFull([.. Enumerable.Range(1, people).Select(i => $"person {i}")],
+            [.. bank.Items.Select(item => item.Name)], answers, [.. Enumerable.Repeat(ability, people)]);
+    }
 
     private static ItemBank Fit(ItemBank bank, int people, ulong seed, int threads = 1) => ItemResponseModel.Fit(
         bank.Simulate(people, seed, cancellationToken: Token), ItemModel.TwoParameter, threads, cancellationToken: Token).GetFitOrThrow().Bank;

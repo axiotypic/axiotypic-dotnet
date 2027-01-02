@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.DataFrames;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Statistics.ItemResponse;
 
@@ -70,6 +71,124 @@ public sealed class AdaptiveReplayTests
         var replay = AdaptiveTest.Replay(bank, given, new() { MaximumItems = 1 }, cancellationToken: Token);
 
         Assert.Equal(["a", "b"], replay.UsedAnswers.ToDataFrame().Column<string>("item"));
+    }
+
+    [Fact]
+    public void TheUsedAnswersNameOnlyTheItemsThatTheyHold()
+    {
+        // Nobody can get c, and Mia answered nothing else. Zoe answered b before a, and the test asks for a first.
+        var bank = ItemBank.FromDifficulty(["a", "b", "c", "d"], [2, 1.5, 1, 1], [0, 0, 0, 5]);
+        var given = new AnswerRows().Add("Mia", "c", 1).Add("Zoe", "d", 0).Add("Zoe", "b", 0).Add("Zoe", "a", 1).Add("Adam", "a", 0)
+            .ToResponses();
+        var options = new AdaptiveTestOptions { MaximumItems = 2, ExcludedItems = ["c"] };
+
+        var used = AdaptiveTest.Replay(bank, given, options, cancellationToken: Token).UsedAnswers;
+
+        // Real answers list the items in the order in which they first appear.
+        Assert.Equal(["a", "b"], used.Items);
+        Assert.Equal(["Mia", "Zoe", "Adam"], used.People);
+        Assert.Equal([], ReadAnswers(used, 0));
+        Assert.Equal([new("a", true), new("b", false)], ReadAnswers(used, 1));
+        Assert.Equal([new("a", false)], ReadAnswers(used, 2));
+
+        // So a bank without the other items can score them.
+        var small = ItemBank.FromDifficulty(["a", "b"], [2, 1.5], [0, 0]);
+        Assert.Equal([0, 2, 1], small.Score(used, cancellationToken: Token).Select(score => score.AnswerCount));
+    }
+
+    [Fact]
+    public void SimulatedAnswersThatWereUsedKeepTheOrderOfTheBank()
+    {
+        var people = s_bank.Simulate(50, seed: 8, cancellationToken: Token);
+
+        var replay = AdaptiveTest.Replay(s_bank, people, new() { MaximumItems = 3 }, cancellationToken: Token);
+
+        var unused = replay.UnusedItems.ToHashSet();
+        Assert.NotEmpty(unused);
+        Assert.Equal(people.Items.Where(item => !unused.Contains(item)), replay.UsedAnswers.Items);
+        Assert.NotEqual(replay.UsedAnswers.Items[0], ReadAnswers(replay.UsedAnswers, 0)[0].Key);
+        Assert.Equal(people.TrueAbilities!, replay.UsedAnswers.TrueAbilities!);
+        for (var person = 0; person < people.People.Count; person++)
+        {
+            Assert.Subset(ReadAnswers(people, person).ToHashSet(), ReadAnswers(replay.UsedAnswers, person).ToHashSet());
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0.1)]
+    public void ScoresThatDifferOnlyByRoundingHaveNoCorrelation(double difficulty)
+    {
+        // Everyone has one yes to the same two items, and only the number of yes answers matters if the items are equally steep.
+        var bank = ItemBank.FromDifficulty(["easy", "hard"], [1, 1], [-difficulty, difficulty]);
+        var rows = new AnswerRows();
+        for (var i = 0; i < 100; i++)
+        {
+            rows.Add($"person {i}", "easy", i % 2).Add($"person {i}", "hard", 1 - i % 2);
+        }
+
+        var replay = AdaptiveTest.Replay(bank, rows.ToResponses(), new() { MaximumItems = 1 }, cancellationToken: Token);
+
+        Assert.NotEqual(replay.Scores[0].Value, replay.Scores[1].Value, 0.1);
+        Assert.Equal(double.NaN, replay.Correlation);
+    }
+
+    [Fact]
+    public void ShortScoresThatDifferOnlyByRoundingHaveNoCorrelationWithTheTruth()
+    {
+        // Everyone who stays has two yes answers to three equally steep items.
+        var bank = ItemBank.FromDifficulty(["a", "b", "c"], [1, 1, 1], [-0.7, 0.1, 0.9]);
+        var people = bank.Simulate(500, seed: 9, cancellationToken: Token);
+        var yes = Enumerable.Range(0, 500).Where(i => ReadAnswers(people, i).Count(answer => answer.Value) == 2)
+            .Select(i => people.People[i]).ToHashSet();
+        var kept = people.KeepPeople(yes.Contains);
+
+        var replay = AdaptiveTest.Replay(bank, kept, cancellationToken: Token);
+
+        Assert.Equal(double.NaN, replay.TrueCorrelation);
+        Assert.Equal(double.NaN, replay.Correlation);
+    }
+
+    [Fact]
+    public void ScoresThatDifferALittleStillHaveACorrelation()
+    {
+        // A no to an item this hard says almost nothing, but the two items do not say the same.
+        var bank = ItemBank.FromDifficulty(["hard", "harder"], [1, 1], [14, 15]);
+        var given = new AnswerRows().Add("Zoe", "hard", 0).Add("Adam", "harder", 0).ToResponses();
+
+        var replay = AdaptiveTest.Replay(bank, given, cancellationToken: Token);
+
+        Assert.InRange(replay.Scores["Adam"].Value - replay.Scores["Zoe"].Value, 1e-7, 1e-5);
+        Assert.Equal(1, replay.Correlation, 1e-9);
+    }
+
+    [Fact]
+    public void EachPersonCostsLessMemoryThanTheBank()
+    {
+        const int Items = 20_000;
+        var bank = ItemBank.FromDifficulty(Enumerable.Range(0, Items).Select(i => $"item {i}"), Enumerable.Repeat(1.0, Items),
+            Enumerable.Range(0, Items).Select(i => -2 + 4.0 * i / Items));
+        var few = MakePeople(50);
+        var many = MakePeople(250);
+
+        var extra = Measure(many) - Measure(few);
+
+        // One flag for each item of the bank would already take this much.
+        Assert.InRange(extra / 200, 0, Items - 1);
+
+        long Measure(ItemResponses people) => AllocationCounter.Allocated(
+            () => AdaptiveTest.Replay(bank, people, new() { MaximumItems = 1 }, cancellationToken: Token));
+
+        static ItemResponses MakePeople(int count)
+        {
+            var rows = new AnswerRows();
+            for (var i = 0; i < count; i++)
+            {
+                rows.Add($"person {i}", "item 9000", i % 2).Add($"person {i}", "item 11000", i % 3 == 0 ? 1 : 0);
+            }
+
+            return rows.ToResponses();
+        }
     }
 
     [Fact]

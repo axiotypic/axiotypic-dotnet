@@ -188,7 +188,13 @@ public sealed class ItemResponses
             TrueAbilities is null ? null : [.. kept.Select(person => TrueAbilities[person])]);
     }
 
-    /// <summary>Keeps some answers of each person, in a given order. Every person and every item stays.</summary>
+    /// <summary>
+    /// Keeps some answers of each person, in a given order. Every person stays, but only the items that still have an answer.
+    /// </summary>
+    /// <remarks>
+    /// The items have the order that <see cref="Items"/> describes. So real answers list them as they first appear among the
+    /// answers that stay, and simulated ones keep the order of the bank.
+    /// </remarks>
     /// <param name="kept">For each person, the places among their own answers.</param>
     internal ItemResponses KeepAnswers(int[][] kept)
     {
@@ -209,7 +215,20 @@ public sealed class ItemResponses
             }
         }
 
-        return new ItemResponses([.. People], [.. Items], starts, items, answers, TrueAbilities is null ? null : [.. TrueAbilities]);
+        int[] used = TrueAbilities is null ? [.. items.Distinct()] : [.. items.Distinct().Order()];
+        var places = new int[Items.Count];
+        for (var i = 0; i < used.Length; i++)
+        {
+            places[used[i]] = i;
+        }
+
+        for (var i = 0; i < items.Length; i++)
+        {
+            items[i] = places[items[i]];
+        }
+
+        return new ItemResponses([.. People], [.. used.Select(item => Items[item])], starts, items, answers,
+            TrueAbilities is null ? null : [.. TrueAbilities]);
     }
 
     /// <summary>Gets the items that a person answered, as places in <see cref="Items"/>, and the answers.</summary>

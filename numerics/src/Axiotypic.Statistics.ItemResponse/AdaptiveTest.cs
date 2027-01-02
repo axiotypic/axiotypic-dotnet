@@ -49,14 +49,15 @@ public sealed class AdaptiveTest
     /// <param name="options">The options, which are already checked.</param>
     /// <param name="candidates">The items that it can ask, in the order of the bank.</param>
     /// <param name="answers">The answers so far.</param>
+    /// <param name="buffers">Empty buffers for this test, or null to create them.</param>
     private AdaptiveTest(ItemBank bank, AdaptiveTestOptions options, BankItem[] candidates,
-        List<(BankItem Item, bool Answer)> answers)
+        List<(BankItem Item, bool Answer)> answers, ReplayBuffers? buffers = null)
     {
         _bank = bank;
         _options = options;
         _candidates = candidates;
-        _isAnswered = new bool[bank.Items.Count];
-        _likelihood = new AbilityLikelihood(bank.Items.Count);
+        _isAnswered = buffers?.IsAnswered ?? new bool[bank.Items.Count];
+        _likelihood = buffers?.Short ?? new AbilityLikelihood(bank.Items.Count);
         AnsweredItems = _items.AsReadOnly();
         Answers = _answers.AsReadOnly();
         foreach (var (item, answer) in answers)
@@ -155,11 +156,11 @@ public sealed class AdaptiveTest
         var asked = new int[people][];
         var scores = new AbilityScore[people];
         var fullScores = new AbilityScore[people];
-        ReplicateLoop.Run(people, maxDegreeOfParallelism, () => new AbilityLikelihood(items.Length), (person, full) =>
+        ReplicateLoop.Run(people, maxDegreeOfParallelism, () => new ReplayBuffers(isCandidate.Length, items.Length), (person, buffers) =>
         {
-            full.Clear();
-            ItemBank.AddAnswers(full, items, responses, person);
-            fullScores[person] = bank.Score(full, ScoreMethod.PosteriorMean, cancellationToken);
+            buffers.Full.Clear();
+            ItemBank.AddAnswers(buffers.Full, items, responses, person);
+            fullScores[person] = bank.Score(buffers.Full, ScoreMethod.PosteriorMean, cancellationToken);
 
             // The items that this person answered, each with its place among their answers.
             var (places, answers) = responses.GetAnswers(person);
@@ -170,7 +171,15 @@ public sealed class AdaptiveTest
             }
 
             BankItem[] candidates = [.. found.Keys.Where(item => isCandidate[item.Place]).OrderBy(item => item.Place)];
-            var test = new AdaptiveTest(bank, options, candidates, []);
+
+            // The test reads only the flags of its candidates, so the rest can keep what an earlier person left.
+            buffers.Short.Clear();
+            foreach (var item in candidates)
+            {
+                buffers.IsAnswered[item.Place] = false;
+            }
+
+            var test = new AdaptiveTest(bank, options, candidates, [], buffers);
             var kept = new List<int>();
             while (test.NextItem is { } next)
             {
@@ -256,5 +265,20 @@ public sealed class AdaptiveTest
         }
 
         return best;
+    }
+
+    /// <summary>What a worker of a replay uses again for each person. A large bank then takes its memory once per worker.</summary>
+    /// <param name="bankItems">The number of items in the bank.</param>
+    /// <param name="answers">The most answers that one person can have.</param>
+    private sealed class ReplayBuffers(int bankItems, int answers)
+    {
+        /// <summary>Gets all the answers of the person.</summary>
+        public AbilityLikelihood Full { get; } = new(answers);
+
+        /// <summary>Gets the answers that the short test used.</summary>
+        public AbilityLikelihood Short { get; } = new(answers);
+
+        /// <summary>Gets whether each item of the bank has an answer in the short test.</summary>
+        public bool[] IsAnswered { get; } = new bool[bankItems];
     }
 }
