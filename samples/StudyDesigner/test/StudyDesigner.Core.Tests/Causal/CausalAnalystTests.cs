@@ -365,8 +365,8 @@ public class CausalAnalystTests
         Assert.Equal(CausalInputs.Level, Analyze(inputs).Current.Power, 1e-9);
     }
 
-    // The direct effect of -0.09 and the 0.3 times 0.3 through M cancel. They still do if chance decides T, although M and Y then
-    // have other standard deviations.
+    // The direct effect of -0.09 and the 0.3 times 0.3 through M cancel. They still do if chance decides T, even though the standard
+    // deviation of M changes.
     [Fact]
     public void RandomStudy_KeepsEffectsThatCancel()
     {
@@ -377,8 +377,9 @@ public class CausalAnalystTests
         var random = Analyze(remedy.Inputs);
 
         Assert.NotEqual(0.3, remedy.Inputs.Graph.Find(middle, outcome)!.Effect, 1e-3);
-        Assert.Equal(0, random.Effect, 1e-15);
+        Assert.Equal(0, remedy.Choice.Finds, 1e-15);
         Assert.Null(remedy.Choice.PeopleNeeded);
+        Assert.Equal(0, random.Effect, 1e-15);
         Assert.Null(CausalPage.Create(random).CreateStudy(new()));
     }
 
