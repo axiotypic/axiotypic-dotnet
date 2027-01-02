@@ -277,6 +277,40 @@ public sealed class WilcoxonSignedRankTestTests
     }
 
     [Fact]
+    public void UndefinedDifferences_DoNotCountTowardTheLimit()
+    {
+        const double Infinity = double.PositiveInfinity;
+        (double X, double Y)[] undefined =
+            [(Infinity, Infinity), (-Infinity, -Infinity), (double.NaN, 1), (1, double.NaN), (double.NaN, double.NaN)];
+        foreach (var (first, second) in undefined)
+        {
+            foreach (var method in s_methods)
+            {
+                var used = method == RankTestMethod.Automatic ? RankTestMethod.Exact : method;
+                Check(500, first, second, method, used);
+            }
+
+            Check(501, first, second, RankTestMethod.Automatic, RankTestMethod.NormalWithContinuityCorrection);
+            Assert.Throws<NumericsArgumentException>(
+                "method", () => Check(501, first, second, RankTestMethod.Exact, RankTestMethod.Exact));
+            Assert.Throws<NumericsArgumentException>("method", () => WilcoxonSignedRankTest.OneSample<double>(
+                [.. Enumerable.Repeat(1.0, 501), first - second], method: RankTestMethod.Exact));
+        }
+
+        static void Check(int count, double first, double second, RankTestMethod method, RankTestMethod used)
+        {
+            double[] x = [.. Enumerable.Repeat(1.0, count), first];
+            double[] y = [.. Enumerable.Repeat(0.0, count), second];
+            var paired = WilcoxonSignedRankTest.Paired<double>(x, y, method: method);
+            Assert.True(double.IsNaN(paired.PValue));
+            Assert.Equal(used, paired.Method);
+
+            double[] differences = [.. x.Zip(y, (a, b) => a - b)];
+            Assert.Equal(paired, WilcoxonSignedRankTest.OneSample<double>(differences, method: method));
+        }
+    }
+
+    [Fact]
     public void TheApproximation_IsCloseToTheExactPValueAtTheLimit()
     {
         double[] differences = [.. Enumerable.Range(1, 500).Select(i => i % 9 < 4 ? -i : i)];
@@ -383,6 +417,64 @@ public sealed class WilcoxonSignedRankTestTests
     }
 
     [Fact]
+    public void IntegersOfTheCallersOwnType_SubtractExactly()
+    {
+        // The type converts to neither of the wide integers, or only to the larger. The differences are -1, 2 and 3.
+        Check<uint, double>([0, 2, 3], [1, 0, 0]);
+        Check<uint, BigInteger>([0, 2, 3], [1, 0, 0]);
+        Check<uint, Int128>([0, 2, 3], [1, 0, 0]);
+
+        // Here the last two differ by one and the larger is the whole range of the type. From 64 bits on, a double would
+        // round both to the same number.
+        Check<uint, double>([0, uint.MaxValue - 1, uint.MaxValue], [1, 0, 0]);
+        Check<int, double>([0, int.MaxValue - 1, int.MaxValue], [1, int.MinValue, int.MinValue]);
+        Check<long, double>([0, long.MaxValue - 1, long.MaxValue], [1, long.MinValue, long.MinValue]);
+        Check<UInt128, double>([0, UInt128.MaxValue - 1, UInt128.MaxValue], [1, 0, 0]);
+
+        static void Check<T, TOnly>(T[] x, T[] y)
+            where T : struct, INumber<T>
+        {
+            var first = Array.ConvertAll(x, value => new OneWayNumber<T, TOnly>(value));
+            var second = Array.ConvertAll(y, value => new OneWayNumber<T, TOnly>(value));
+            var test = WilcoxonSignedRankTest.Paired<OneWayNumber<T, TOnly>>(first, second);
+            Assert.Equal((5.0, 1.0, 0.5), (test.PositiveRankSum, test.NegativeRankSum, test.PValue));
+            var swapped = WilcoxonSignedRankTest.Paired<OneWayNumber<T, TOnly>>(second, first);
+            Assert.Equal((1.0, 5.0, 0.5), (swapped.PositiveRankSum, swapped.NegativeRankSum, swapped.PValue));
+        }
+    }
+
+    [Fact]
+    public void DecimalDifferences_AreExactWhateverTheOtherPairs()
+    {
+        // The differences are 10 and the smallest decimal more, -10 and 20. The decimal type would round the first to
+        // 10, which ties with the second.
+        const decimal Smallest = 1e-28m;
+        decimal[] x = [10, -10, 20];
+        decimal[] y = [-Smallest, 0, 0];
+        var test = WilcoxonSignedRankTest.Paired<decimal>(x, y);
+        Assert.Equal((5.0, 1.0, 0.5), (test.PositiveRankSum, test.NegativeRankSum, test.PValue));
+
+        // A pair with no difference is dropped, so it must not change the others.
+        foreach (var equal in new[] { 0, Smallest, 7_000_000_000, 9_000_000_000, 1e20m, decimal.MaxValue, decimal.MinValue })
+        {
+            Assert.Equal(test, WilcoxonSignedRankTest.Paired<decimal>([.. x, equal], [.. y, equal]));
+        }
+
+        // Around eight billion the calculation changes to larger integers. The sizes are twice the value, 1e-18 less
+        // and 1.
+        foreach (var value in new[] { 1, 7_999_999_999, 8_000_000_000, 8_000_000_001, 1e10m })
+        {
+            var near = WilcoxonSignedRankTest.Paired<decimal>([value, -value, 0], [-value, value - 1e-18m, 1]);
+            Assert.Equal((3.0, 3.0), (near.PositiveRankSum, near.NegativeRankSum));
+        }
+
+        // Half the largest decimal rounds up, so this difference is one more than the type can hold.
+        const decimal Half = decimal.MaxValue / 2;
+        var large = WilcoxonSignedRankTest.Paired<decimal>([Half, 0, 1], [-Half, decimal.MaxValue, 0]);
+        Assert.Equal((4.0, 2.0), (large.PositiveRankSum, large.NegativeRankSum));
+    }
+
+    [Fact]
     public void TheSmallestInteger_IsLargerInSizeThanTheLargest()
     {
         var test = WilcoxonSignedRankTest.OneSample<int>([int.MinValue, int.MaxValue, -int.MaxValue]);
@@ -421,6 +513,41 @@ public sealed class WilcoxonSignedRankTestTests
             // The ranks from the smallest size are 1 for the small one, 2, 3.5 for the two that tie, 5, 6 and 7.
             var test = WilcoxonSignedRankTest.Paired<T>(x, y);
             Assert.Equal((1 + 3.5 + 5 + 6 + 7, 2 + 3.5), (test.PositiveRankSum, test.NegativeRankSum));
+        }
+    }
+
+    [Fact]
+    public void DifferencesTooLargeForTheirType_DoNotRound()
+    {
+        // The differences are -65536, 65568 and 131008. Half counts in steps of 32 up to its largest value, 65504, so
+        // it would need more digits for the second even if it had the range.
+        Half[] x = [(Half)(-65504), (Half)65504, (Half)65504];
+        Half[] y = [(Half)32, (Half)(-64), (Half)(-65504)];
+        var test = WilcoxonSignedRankTest.Paired<Half>(x, y);
+        Assert.Equal((5.0, 1.0, 0.5), (test.PositiveRankSum, test.NegativeRankSum, test.PValue));
+        Assert.Equal(test, WilcoxonSignedRankTest.Paired<float>(
+            Array.ConvertAll(x, value => (float)value), Array.ConvertAll(y, value => (float)value)));
+
+        // The second value of a pair has a fraction here. The differences are -65520.015625, 65520.03125 and 65536.
+        test = WilcoxonSignedRankTest.Paired<Half>(
+            [(Half)(-65504), (Half)65504, (Half)65504], [(Half)16.015625, (Half)(-16.03125), (Half)(-32)]);
+        Assert.Equal((5.0, 1.0), (test.PositiveRankSum, test.NegativeRankSum));
+
+        // In units of the last digit of the largest value, which ends in 9, the second difference is one more in size.
+        CheckLastDigit(double.MaxValue, Math.ScaleB(1.0, 971));
+        CheckLastDigit(Decimal64.MaxValue, Decimal64.Parse("1e369", CultureInfo.InvariantCulture));
+        CheckLastDigit(Decimal128.MaxValue, Decimal128.Parse("1e6111", CultureInfo.InvariantCulture));
+
+        // A floating-point type of the caller's own has no exact conversion, so 2 and -1.5 times its largest value tie.
+        var own = WilcoxonSignedRankTest.Paired<OneWayNumber<double, double>>(
+            [new(double.MaxValue), new(-double.MaxValue), new(1)], [new(-double.MaxValue), new(double.MaxValue / 2), new(0)]);
+        Assert.Equal((3.5, 2.5), (own.PositiveRankSum, own.NegativeRankSum));
+
+        static void CheckLastDigit<T>(T largest, T unit)
+            where T : struct, INumber<T>
+        {
+            var test = WilcoxonSignedRankTest.Paired<T>([-largest, largest, largest], [unit, -(unit + unit), -largest]);
+            Assert.Equal((5.0, 1.0), (test.PositiveRankSum, test.NegativeRankSum));
         }
     }
 

@@ -2457,8 +2457,8 @@ var tied = WilcoxonSignedRankTest.OneSample<double>(rounded).PValue; // 0.5
 ```
 
 Measurements read as `decimal` need no rounding, because a `decimal` holds 0.3 exactly. Converting a `double` to
-`decimal` keeps the error of the `double`, so round after you convert. Differences between integers are always exact,
-also for unsigned types and for values far apart.
+`decimal` keeps the error of the `double`, so round after you convert. `Paired` subtracts integers and `decimal` values
+exactly, also for unsigned types and for values far apart.
 
 **How the p-value is calculated.** Pass a `RankTestMethod` to choose. `Method` on the result gives the one that was used.
 

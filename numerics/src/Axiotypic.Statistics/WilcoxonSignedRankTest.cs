@@ -46,11 +46,16 @@ public static partial class WilcoxonSignedRankTest
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Differences between integers are exact, whatever their type and size. Other types subtract as their own operator
-    /// does, so a difference between two <see cref="double"/> values can round. Rounding can separate differences that
-    /// should be equal: 0.3 − 0.2 is not the same <see cref="double"/> as 0.2 − 0.1. They then get ranks of their own
-    /// in place of an average, which changes the rank sums and the p-value. For measurements with a fixed number of
-    /// decimals, use <see cref="decimal"/>, or round the differences and pass them to <c>OneSample</c>.
+    /// Differences between integers and between <see cref="decimal"/> values are exact, whatever their size. Other types
+    /// subtract as their own operator does, so a difference between two <see cref="double"/> values can round. Rounding
+    /// can separate differences that should be equal: 0.3 − 0.2 is not the same <see cref="double"/> as 0.2 − 0.1. They
+    /// then get ranks of their own in place of an average, which changes the rank sums and the p-value. For measurements
+    /// with a fixed number of decimals, use <see cref="decimal"/>, or round the differences and pass them to
+    /// <c>OneSample</c>.
+    /// </para>
+    /// <para>
+    /// A difference between two finite floating-point values can be too large for their type. The test ranks its exact
+    /// size. In a floating-point type of your own, it counts as infinite.
     /// </para>
     /// <para>
     /// <see cref="RankTestMethod.Exact"/> counts how many of the 2ⁿ ways to give the n differences a sign have a rank
@@ -113,9 +118,11 @@ public static partial class WilcoxonSignedRankTest
         var (count, isMissing) = (0, false);
         for (var i = 0; i < x.Length; i++)
         {
-            // Equal infinities have no difference.
-            isMissing |= T.IsNaN(x[i]) || T.IsNaN(y[i]) || (x[i] == y[i] && !T.IsFinite(x[i]));
-            count += x[i] != y[i] ? 1 : 0;
+            // Equal infinities have no difference. Like a missing value, they do not count toward the exact limit.
+            var isEqual = x[i] == y[i];
+            var isUndefined = T.IsNaN(x[i]) || T.IsNaN(y[i]) || (isEqual && !T.IsFinite(x[i]));
+            isMissing |= isUndefined;
+            count += isEqual || isUndefined ? 0 : 1;
         }
 
         method = ChooseMethod(count, method);
@@ -220,8 +227,9 @@ public static partial class WilcoxonSignedRankTest
         var (count, isMissing) = (0, false);
         foreach (var difference in differences)
         {
-            isMissing |= T.IsNaN(difference);
-            count += T.IsZero(difference) ? 0 : 1;
+            var isUndefined = T.IsNaN(difference);
+            isMissing |= isUndefined;
+            count += isUndefined || T.IsZero(difference) ? 0 : 1;
         }
 
         method = ChooseMethod(count, method);
@@ -358,61 +366,84 @@ public static partial class WilcoxonSignedRankTest
             if (FitInInt128(x) && FitInInt128(y))
             {
                 AddConvertedPairs(x, y, Int128.CreateChecked, ref ranks);
-                return;
+            }
+            else
+            {
+                AddConvertedPairs<T, BigInteger>(
+                    x, y, ExactUnits<T>.IsExact ? BigInteger.CreateChecked : ReadBits, ref ranks);
             }
 
-            if (ExactUnits<T>.IsExact)
-            {
-                AddConvertedPairs(x, y, BigInteger.CreateChecked, ref ranks);
-                return;
-            }
+            return;
         }
-        else if (typeof(T) == typeof(decimal) && (HasLargeDecimal(x) || HasLargeDecimal(y)))
+
+        if (typeof(T) == typeof(decimal))
         {
-            // The difference could be too large for a decimal, which would throw.
-            var units = new ExactUnits<T>([]);
-            AddConvertedPairs(x, y, units.Count, ref ranks);
+            // A decimal rounds a difference that needs more than its 28 or 29 digits, and throws if it is too large.
+            if (CountsFitInInt128(x) && CountsFitInInt128(y))
+            {
+                AddConvertedPairs(x, y, CountDecimal, ref ranks);
+            }
+            else
+            {
+                AddConvertedPairs(x, y, new ExactUnits<T>([]).Count, ref ranks);
+            }
+
             return;
         }
 
         using var buffer = new PooledBuffer<T>(x.Length);
         var differences = buffer.Values;
-        var overflows = false;
+        var overflowCount = 0;
         for (var i = 0; i < differences.Length; i++)
         {
             differences[i] = x[i] - y[i];
-            overflows |= Overflows(x[i], y[i], differences[i]);
+            overflowCount += Overflows(x[i], y[i], differences[i]) ? 1 : 0;
         }
 
-        if (!overflows)
+        if (overflowCount == 0)
         {
             ranks.Add(differences);
             return;
         }
 
         // A difference that overflows is larger than any that does not, and smaller than an infinite one. Rank the
-        // three groups in that order. Dividing by ten in a decimal type, or by two in a binary one, makes the second
-        // group fit. It does not round, because neither value is near the smallest of its type.
-        var divisor = NumericsNumberHelper.IsDecimalFloatingPoint<T>() ? T.CreateChecked(10) : T.One + T.One;
-        Span<int> sizes = stackalloc int[3];
-        for (var group = 0; group < 3; group++)
+        // three groups in that order. Keep the second exact, because rounding can make two of its sizes equal.
+        ranks.Add(differences[..CopyDifferences(x, y, differences, areFinite: true)]);
+
+        using var overflowed = new PooledBuffer<T>(2 * overflowCount);
+        var first = overflowed.Values[..overflowCount];
+        var second = overflowed.Values[overflowCount..];
+        var size = 0;
+        for (var i = 0; i < x.Length; i++)
+        {
+            if (Overflows(x[i], y[i], x[i] - y[i]))
+            {
+                (first[size], second[size]) = (x[i], y[i]);
+                size++;
+            }
+        }
+
+        AddConvertedPairs(first, second, new ExactUnits<T>(overflowed.Values).Count, ref ranks);
+        ranks.Add(differences[..CopyDifferences(x, y, differences, areFinite: false)]);
+
+        static int CopyDifferences(ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<T> differences, bool areFinite)
         {
             var size = 0;
             for (var i = 0; i < x.Length; i++)
             {
                 var difference = x[i] - y[i];
-                var isOverflow = Overflows(x[i], y[i], difference);
-                if (group == (isOverflow ? 1 : T.IsFinite(difference) ? 0 : 2))
+                if (T.IsFinite(difference) == areFinite && !Overflows(x[i], y[i], difference))
                 {
-                    differences[size++] = isOverflow ? (x[i] / divisor) - (y[i] / divisor) : difference;
+                    differences[size++] = difference;
                 }
             }
 
-            ranks.Add(differences[..size]);
+            return size;
         }
 
+        // The caller's own type may have no exact conversion. Its overflow then counts as infinite.
         static bool Overflows(T first, T second, T difference) =>
-            !T.IsFinite(difference) && T.IsFinite(first) && T.IsFinite(second);
+            ExactUnits<T>.IsExact && !T.IsFinite(difference) && T.IsFinite(first) && T.IsFinite(second);
     }
 
     private static void AddConvertedPairs<T, TWide>(
@@ -434,10 +465,10 @@ public static partial class WilcoxonSignedRankTest
     private static bool FitInInt128<T>(ReadOnlySpan<T> values)
         where T : struct, INumber<T>
     {
-        const double Limit = 1e38 / 2;
+        var limit = Int128.MaxValue / 2;
         foreach (var value in values)
         {
-            if (!(Math.Abs(double.CreateSaturating(value)) < Limit) || !INumberConversion<T>.ToChecked(value, out Int128 _))
+            if (!INumberConversion<T>.ToSaturating(value, out Int128 converted) || converted < -limit || converted > limit)
             {
                 return false;
             }
@@ -446,18 +477,53 @@ public static partial class WilcoxonSignedRankTest
         return true;
     }
 
-    private static bool HasLargeDecimal<T>(ReadOnlySpan<T> values)
+    /// <summary>
+    /// Gets whether the difference between any two of these <see cref="decimal"/> values fits in an
+    /// <see cref="Int128"/>, in units of 1e-28. Sorting a <see cref="BigInteger"/> takes about ten times as long.
+    /// </summary>
+    private static bool CountsFitInInt128<T>(ReadOnlySpan<T> values)
         where T : struct, INumber<T>
     {
+        // The largest Int128 is about 1.7e38.
+        const decimal Limit = 8e9m;
         foreach (var value in values)
         {
-            if (Math.Abs(decimal.CreateChecked(value)) > decimal.MaxValue / 2)
+            if (Math.Abs(decimal.CreateChecked(value)) > Limit)
             {
-                return true;
+                return false;
             }
         }
 
-        return false;
+        return true;
+    }
+
+    /// <summary>Reads a <see cref="decimal"/> as a whole number of units of 1e-28, the smallest that it can hold.</summary>
+    private static Int128 CountDecimal<T>(T value)
+        where T : struct, INumber<T>
+    {
+        const decimal PerOne = 1e28m;
+        var number = decimal.CreateChecked(value);
+        var whole = decimal.Truncate(number);
+        return ((Int128)whole * (Int128)PerOne) + (Int128)((number - whole) * PerOne);
+    }
+
+    /// <summary>
+    /// Reads an integer one bit at a time. The caller's own type may convert to none of the wide integers, but every
+    /// integer type can halve a value.
+    /// </summary>
+    private static BigInteger ReadBits<T>(T value)
+        where T : struct, INumber<T>
+    {
+        var two = T.One + T.One;
+        var isNegative = T.IsNegative(value);
+        var size = BigInteger.Zero;
+        for (var bit = BigInteger.One; !T.IsZero(value); bit <<= 1)
+        {
+            size += T.IsOddInteger(value) ? bit : BigInteger.Zero;
+            value /= two;
+        }
+
+        return isNegative ? -size : size;
     }
 
     /// <summary>Adds up the ranks of the sizes of differences.</summary>
