@@ -96,3 +96,27 @@ let ``Draws rebuild a curve for a prediction and an update`` () =
         Assert.Equal<float>(expected, updated["rebuilt"].Draws(i))
 
     Assert.Throws<ArgumentOutOfRangeException>(fun () -> draws.PredictCurve("trend", [| 5.1 |]) |> ignore) |> ignore
+
+[<Fact>]
+let ``A curve gives its straight line and its average`` () =
+    let program =
+        bayes {
+            // The line passes through both values, and the repeat moves the average.
+            let! trend =
+                approximateGaussianProcess "trend" [| 0.; 2.; 0. |] basis (Expr.Constant 1.5) (Expr.Constant 1.)
+            let struct (levelAtZero, slope) = trend.StraightLine()
+            let struct (levelAtFour, _) = trend.StraightLine(at = 4.)
+            let! _ = deterministic "values" trend.Values
+            let! _ = deterministic "level at zero" levelAtZero
+            let! _ = deterministic "level at four" levelAtFour
+            let! _ = deterministic "slope" slope
+            let! _ = deterministic "average" (trend.Average())
+            return ()
+        }
+
+    let draw = (build program).SamplePrior(1, 6UL).GetDraw(0, 0)
+    let first, second = draw["values", 0], draw["values", 1]
+    Assert.Equal(first, draw["level at zero"], 1e-12)
+    Assert.Equal((second - first) / 2., draw["slope"], 1e-12)
+    Assert.Equal(2. * second - first, draw["level at four"], 1e-12)
+    Assert.Equal((2. * first + second) / 3., draw["average"], 1e-12)

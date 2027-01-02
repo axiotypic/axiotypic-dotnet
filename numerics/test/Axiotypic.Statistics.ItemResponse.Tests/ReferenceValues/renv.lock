@@ -4,14 +4,14 @@
     "Repositories": [
       {
         "Name": "CRAN",
-        "URL": "https://packagemanager.posit.co/cran/2026-12-26"
+        "URL": "https://packagemanager.posit.co/cran/2027-01-02"
       }
     ]
   },
   "Packages": {
     "MASS": {
       "Package": "MASS",
-      "Version": "7.3-66",
+      "Version": "7.3-67",
       "Source": "Repository",
       "Repository": "CRAN",
       "Requirements": [
@@ -22,7 +22,7 @@
         "stats",
         "utils"
       ],
-      "Hash": "a6cdced28037240e3fe97e1c3024e0b6"
+      "Hash": "f32fb77f3f30a19a99fbbd607c0b5250"
     },
     "Matrix": {
       "Package": "Matrix",

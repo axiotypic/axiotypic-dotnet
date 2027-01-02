@@ -11,7 +11,7 @@ your source. This page has a recipe for each source below. We ran every recipe w
 | Source | Package to add | Recipe |
 | --- | --- | --- |
 | SQLite 3.53.4 | `Microsoft.Data.Sqlite` 11.0.1 | [SQLite](#sqlite) |
-| PostgreSQL 16.16 | `Npgsql` 11.0.0 | [PostgreSQL](#postgresql) |
+| PostgreSQL 19.0 | `Npgsql` 11.0.0 | [PostgreSQL](#postgresql) |
 | SQL Server 2025 | `Microsoft.Data.SqlClient` 8.0.0 | [SQL Server](#sql-server) |
 | A database that Entity Framework Core supports | `Microsoft.EntityFrameworkCore.Sqlite` 11.0.1, or the one for your database | [Entity Framework Core](#entity-framework-core) |
 | Parquet and JSON Lines files | `DuckDB.NET.Data.Full` 2.0.1 | [Parquet and JSON Lines](#parquet-and-json-lines) |

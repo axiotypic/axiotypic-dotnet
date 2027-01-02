@@ -1,6 +1,6 @@
 {
   "versions": {
-    "shap": "0.54.1",
+    "shap": "0.55.0",
     "numpy": "2.6.0"
   },
   "cases": [

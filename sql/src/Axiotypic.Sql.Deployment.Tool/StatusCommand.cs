@@ -47,11 +47,11 @@ internal static class StatusCommand
         command.Validators.Add(result =>
         {
             // Command validators run before the options report missing, repeated or unknown values.
-            if (result.GetResult(output) is { Implicit: false, Tokens: [var format] }
-                && format.Value is "text" or "markdown" or "html"
+            if (result.GetResult(output) is { Implicit: false, Tokens: [var value] }
+                && OutputFormat.TryParse(value.Value, out var format) && s_report.Supports(format) && format != OutputFormat.Json
                 && result.GetResult(json) is { Tokens.Count: <= 1 } flag && flag.GetValueOrDefault<bool>())
             {
-                result.AddError($"--json conflicts with --output {format.Value}. Choose one format.");
+                result.AddError($"--json conflicts with --output {format}. Choose one format.");
             }
         });
         command.SetAction(async (parsed, cancellationToken) =>
