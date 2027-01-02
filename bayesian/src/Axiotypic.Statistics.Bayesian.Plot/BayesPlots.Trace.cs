@@ -112,13 +112,15 @@ public static partial class BayesPlots
 
             var x = Column.Copy(draws);
             var y = Column.Copy(values);
-            var path = draws.Length == 1 ? Mark.Points(x, y) : Mark.Line(x, y);
+            var path = draws.Length == 1
+                ? Mark.Points(x, y).WithMarker(MarkerShape.Disc)
+                : Mark.Line(x, y).WithDashes(LineDashes.Solid);
             var panel = Panel.Create(path.WithKey("trace").WithTitle(trace.Quantity.Name).WithColor(Teal));
             if (divergences.Count > 0)
             {
                 var markers = Mark.Points(Column.Copy(divergences.ToArray()),
                     Column.Copy(divergences.Select(draw => values[draw]).ToArray()));
-                panel = panel.Add(markers.WithKey("divergences").WithTitle("Divergence").WithColor(Accent));
+                panel = panel.Add(markers.WithKey("divergences").WithTitle("Divergence").WithColor(Accent).WithMarker(MarkerShape.Square));
             }
 
             panels[chain] = panel.WithX(Axis.Linear().WithTitle("Retained draw"))

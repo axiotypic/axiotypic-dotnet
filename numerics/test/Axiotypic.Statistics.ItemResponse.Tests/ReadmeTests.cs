@@ -257,6 +257,44 @@ public sealed class ReadmeTests
     }
 
     [Fact]
+    public void TheAdaptiveTestMatches()
+    {
+        var range = Enumerable.Range(0, 200);
+        var vocabulary = ItemBank.FromDifficulty(
+            range.Select(i => $"word {i}"), range.Select(i => 1.5 + 0.1 * (i % 10)), range.Select(i => -2.5 + 0.025 * i));
+        var rules = new AdaptiveTestOptions { MinimumItems = 10, MaximumItems = 40, StandardError = 0.25 };
+        var test = new AdaptiveTest(vocabulary, rules);
+        while (test.Next is { } next)
+        {
+            test.Record(next, Says(next));
+        }
+
+        Assert.Equal("0.52 with an error of 0.25, after 14 words", $"{test.Score}, after {test.Answers.Count} words");
+
+        var started = new AdaptiveTest(vocabulary, rules);
+        Assert.Equal("word 99", started.Next);
+        started.Record("word 99", answer: true);
+        var continued = AdaptiveTest.Resume(vocabulary, [.. started.AnsweredItems], [.. started.Answers], rules);
+        Assert.Equal(started.Next, continued.Next);
+
+        var pupils = vocabulary.Simulate(people: 2_000, seed: 7, cancellationToken: Token);
+        var replay = AdaptiveTest.Replay(vocabulary, pupils, rules, cancellationToken: Token);
+        Assert.Equal("""
+            Result                             Value
+            ---------------------------------  -----
+            People                              2000
+            Mean number of items                14.9
+            Items never used                      75
+            Correlation with the full score    0.976
+            Correlation with the true ability   0.97
+
+            The short score and the full score share answers, so their correlation looks better than it should.
+            """.ReplaceLineEndings(), replay.ToString().ReplaceLineEndings().TrimEnd());
+
+        static bool Says(string word) => int.Parse(word.AsSpan(5), CultureInfo.InvariantCulture) < 120;
+    }
+
+    [Fact]
     public void TheFitWithGroupsMatches()
     {
         List<string> children = [], asked = [];

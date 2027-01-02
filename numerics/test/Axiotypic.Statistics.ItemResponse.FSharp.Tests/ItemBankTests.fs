@@ -227,6 +227,40 @@ let ``a bank can be saved to a file and loaded`` () =
         File.Delete path
 
 [<Fact>]
+let ``a test can choose each item from the answers so far`` () =
+    let vocabulary =
+        ItemBank.FromDifficulty(
+            [ for i in 0..199 -> $"word {i}" ],
+            [ for i in 0..199 -> 1.5 + 0.1 * float (i % 10) ],
+            [ for i in 0..199 -> -2.5 + 0.025 * float i ]
+        )
+
+    let rules = AdaptiveTestOptions(MinimumItems = 10, MaximumItems = 40, StandardError = 0.25)
+
+    let rec run (test: AdaptiveTest) says =
+        match test.Next with
+        | null -> test
+        | next ->
+            test.Record(next, says next)
+            run test says
+
+    let finished = run (AdaptiveTest(vocabulary, rules)) (fun word -> int (word.Substring 5) < 120)
+    Assert.Equal(
+        "0.52 with an error of 0.25, after 14 words",
+        $"{finished.Score}, after {finished.Answers.Count} words"
+    )
+
+    let continued = AdaptiveTest.Resume(vocabulary, finished.AnsweredItems, finished.Answers, rules)
+    Assert.Null continued.Next
+    Assert.Equal(finished.Score.Value, continued.Score.Value)
+
+    let pupils = vocabulary.Simulate(people = 2_000, seed = 7UL)
+    let replay = AdaptiveTest.Replay(vocabulary, pupils, rules)
+    Assert.Equal(14.9, Math.Round(replay.MeanLength, 1))
+    Assert.Equal(0.976, Math.Round(replay.Correlation, 3))
+    Assert.Equal(0.970, Math.Round(replay.TrueCorrelation.Value, 3))
+
+[<Fact>]
 let ``a fit can give each group its own curve`` () =
     let simulate (age: string) average (range: string array) seed =
         let isAsked = words |> Array.map (fun word -> Array.contains word range)

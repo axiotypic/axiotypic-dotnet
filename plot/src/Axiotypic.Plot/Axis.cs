@@ -274,13 +274,15 @@ public sealed class Axis
     /// <summary>Returns an axis that writes its generated tick labels in this format.</summary>
     /// <remarks>
     /// <para>
-    /// The format is for linear, logarithmic and square-root axes without literal labels. Preparation reports any other use.
+    /// A number format is for a linear, logarithmic or square-root axis, and a date or time format is for a UTC axis. Neither can go
+    /// with literal labels. Preparation reports any other use.
     /// Panels that share an axis can set the format on one of them. If several set it, they must agree.
     /// </para>
     /// <para>
-    /// Automatic ticks go only where the format does not have to round. If there are no such places, layout reports
-    /// <see cref="PlotDiagnosticCode.InvalidData"/>. The labels of chosen ticks are rounded, with halves away from zero. Layout
-    /// reports the same code if two of those in view read alike.
+    /// Automatic ticks go only where the format does not have to round a number or cut a date short, and times alone stay within
+    /// 24 hours. If there are no such places, layout reports <see cref="PlotDiagnosticCode.InvalidData"/>. Chosen ticks all stay.
+    /// Their numbers are rounded, with halves away from zero, and their dates are cut short, so that any instant in 2024 reads
+    /// 2024 as a year. Layout reports the same code if two of those in view read alike.
     /// </para>
     /// </remarks>
     /// <param name="format">The format, or <see cref="TickFormat.Automatic"/> to restore the default.</param>
