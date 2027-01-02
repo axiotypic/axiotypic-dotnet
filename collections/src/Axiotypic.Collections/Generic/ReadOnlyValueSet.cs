@@ -18,4 +18,46 @@ public static class ReadOnlyValueSet
     {
         return items.IsEmpty ? ReadOnlyValueSet<T>.Empty : new(WrappedSet.CreateHashSet(items));
     }
+
+    /// <summary>
+    /// Copies the distinct items into an independent set that compares its contents.
+    /// </summary>
+    /// <remarks>
+    /// Keeps the comparer of a <see cref="ValueSet{T}"/> or <see cref="ReadOnlyValueSet{T}"/>. For any other source,
+    /// including a <see cref="HashSet{T}"/> or a query over a set, the new set uses the default comparer. To choose the
+    /// comparer, call <see cref="ToReadOnlyValueSet{T}(IEnumerable{T}, IEqualityComparer{T})"/>.
+    /// Items of reference types are shared.
+    /// </remarks>
+    /// <typeparam name="T">The type of element stored in the set.</typeparam>
+    /// <param name="items">The items to copy.</param>
+    /// <returns>A <see cref="ReadOnlyValueSet{T}"/> that later changes to the source do not affect.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> is null.</exception>
+    public static ReadOnlyValueSet<T> ToReadOnlyValueSet<T>(this IEnumerable<T> items)
+    {
+        return items.ToReadOnlyValueSet(items switch
+        {
+            ValueSet<T> set => set.InnerSet.Comparer,
+            ReadOnlyValueSet<T> set => set.InnerSet.Comparer,
+            _ => null,
+        });
+    }
+
+    /// <summary>
+    /// Copies the items that are distinct by the specified comparer into an independent set that compares its contents.
+    /// </summary>
+    /// <remarks>
+    /// The new set uses <paramref name="comparer"/> even if the source is a set with another one. Two sets are equal
+    /// only if their comparers are equal. Items of reference types are shared.
+    /// </remarks>
+    /// <typeparam name="T">The type of element stored in the set.</typeparam>
+    /// <param name="items">The items to copy.</param>
+    /// <param name="comparer">The comparer to use, or <see langword="null"/> for the default.</param>
+    /// <returns>A <see cref="ReadOnlyValueSet{T}"/> that later changes to the source do not affect.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> is null.</exception>
+    public static ReadOnlyValueSet<T> ToReadOnlyValueSet<T>(this IEnumerable<T> items, IEqualityComparer<T>? comparer)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+
+        return new(new HashSet<T>(BackingSet.Unwrap(items), comparer));
+    }
 }

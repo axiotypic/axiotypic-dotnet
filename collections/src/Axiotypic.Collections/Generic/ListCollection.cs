@@ -123,6 +123,10 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <summary>
     /// Makes a shallow copy of the current items, just like <see cref="CreateSnapshot"/>.
     /// </summary>
+    /// <remarks>
+    /// The result compares by reference, even if this list is a <see cref="ValueList{T}"/>. To compare contents, call
+    /// <see cref="ReadOnlyValueList.ToReadOnlyValueList{T}"/> instead.
+    /// </remarks>
     public ReadOnlyListCollection<T> AsReadOnly()
     {
         return CreateSnapshot();
@@ -132,6 +136,10 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// Makes a shallow copy of the current items. Changes to the list leave the snapshot intact.
     /// Items of reference types are shared.
     /// </summary>
+    /// <remarks>
+    /// The result compares by reference, even if this list is a <see cref="ValueList{T}"/>. To compare contents, call
+    /// <see cref="ReadOnlyValueList.ToReadOnlyValueList{T}"/> instead.
+    /// </remarks>
     public ReadOnlyListCollection<T> CreateSnapshot()
     {
         return ReadOnlyListCollection.Create(AsSpan());
@@ -278,6 +286,10 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <summary>
     /// Returns a new <see cref="ListCollection{T}"/> containing all elements that match the specified predicate.
     /// </summary>
+    /// <remarks>
+    /// The result compares by reference, even if this list is a <see cref="ValueList{T}"/>. To compare contents, call
+    /// <see cref="ReadOnlyValueList.ToReadOnlyValueList{T}"/> on the result.
+    /// </remarks>
     public ListCollection<T> FindAll(Predicate<T> match)
     {
         // The new collection wraps this list. A collection expression would copy it.
@@ -471,6 +483,11 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <summary>
     /// Returns a new <see cref="ListCollection{T}"/> containing the specified range of elements.
     /// </summary>
+    /// <remarks>
+    /// A range such as <c>list[1..3]</c> calls this method. The result compares by reference, even if this list is a
+    /// <see cref="ValueList{T}"/>. To compare contents, call <see cref="ReadOnlyValueList.ToReadOnlyValueList{T}"/> on
+    /// the result.
+    /// </remarks>
     /// <param name="start">The zero-based starting index of the range.</param>
     /// <param name="length">The number of elements in the range.</param>
     public ListCollection<T> Slice(int start, int length)

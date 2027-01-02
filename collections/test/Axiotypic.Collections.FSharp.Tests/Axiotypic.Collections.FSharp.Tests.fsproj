@@ -8,6 +8,7 @@
     <Compile Include="ConstructorTests.fs" />
     <Compile Include="NameTests.fs" />
     <Compile Include="ReadOnlyKeyedValueCollectionTests.fs" />
+    <Compile Include="ValueSnapshotTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

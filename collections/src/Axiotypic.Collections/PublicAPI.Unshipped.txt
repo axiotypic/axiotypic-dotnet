@@ -218,8 +218,11 @@ static Axiotypic.Collections.Generic.ReadOnlyValueList.Create<T>(System.ReadOnly
 static Axiotypic.Collections.Generic.ReadOnlyValueList.Create<T>(System.Span<T> items) -> Axiotypic.Collections.Generic.ReadOnlyValueList<T>!
 static Axiotypic.Collections.Generic.ReadOnlyValueList.CreateRange<T>(System.Collections.Generic.IEnumerable<T>! items) -> Axiotypic.Collections.Generic.ReadOnlyValueList<T>!
 static Axiotypic.Collections.Generic.ReadOnlyValueList.CreateUnsafe<T>(System.Collections.Generic.List<T>! items) -> Axiotypic.Collections.Generic.ReadOnlyValueList<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueList.ToReadOnlyValueList<T>(this System.Collections.Generic.IEnumerable<T>! items) -> Axiotypic.Collections.Generic.ReadOnlyValueList<T>!
 static Axiotypic.Collections.Generic.ReadOnlyValueList<T>.operator !=(Axiotypic.Collections.Generic.ReadOnlyValueList<T>? left, Axiotypic.Collections.Generic.ReadOnlyValueList<T>? right) -> bool
 static Axiotypic.Collections.Generic.ReadOnlyValueList<T>.operator ==(Axiotypic.Collections.Generic.ReadOnlyValueList<T>? left, Axiotypic.Collections.Generic.ReadOnlyValueList<T>? right) -> bool
+static Axiotypic.Collections.Generic.ReadOnlyValueSet.ToReadOnlyValueSet<T>(this System.Collections.Generic.IEnumerable<T>! items) -> Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueSet.ToReadOnlyValueSet<T>(this System.Collections.Generic.IEnumerable<T>! items, System.Collections.Generic.IEqualityComparer<T>? comparer) -> Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!
 static Axiotypic.Collections.Generic.ValueList<T>.operator !=(Axiotypic.Collections.Generic.ValueList<T>? left, Axiotypic.Collections.Generic.ValueList<T>? right) -> bool
 static Axiotypic.Collections.Generic.ValueList<T>.operator ==(Axiotypic.Collections.Generic.ValueList<T>? left, Axiotypic.Collections.Generic.ValueList<T>? right) -> bool
 static Axiotypic.Collections.Generic.WrappedSet.Create<T>(System.Collections.Generic.ISet<T>! set) -> Axiotypic.Collections.Generic.WrappedSet<T>!

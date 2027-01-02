@@ -15,6 +15,7 @@ public sealed class CopiedSourceTests
     public static TheoryData<string> ListCopies => new(
         "ReadOnlyValueList constructor",
         "ReadOnlyValueList.CreateRange",
+        "ToReadOnlyValueList",
         "ReadOnlyListCollection constructor",
         "ReadOnlyListCollection.CreateRange");
 
@@ -120,6 +121,7 @@ public sealed class CopiedSourceTests
     public void SetsDoNotPassAnArrayToTheirSource()
     {
         Check(items => new ReadOnlyValueSet<string>(items));
+        Check(items => items.ToReadOnlyValueSet());
         Check(items => new ReadOnlyWrappedSet<string>(items));
 
         static void Check(Func<IEnumerable<string>, IEnumerable<string>> copy)
@@ -174,6 +176,7 @@ public sealed class CopiedSourceTests
     {
         "ReadOnlyValueList constructor" => new ReadOnlyValueList<T>(items),
         "ReadOnlyValueList.CreateRange" => ReadOnlyValueList.CreateRange(items),
+        "ToReadOnlyValueList" => items.ToReadOnlyValueList(),
         "ReadOnlyListCollection constructor" => new ReadOnlyListCollection<T>(items),
         "ReadOnlyListCollection.CreateRange" => ReadOnlyListCollection.CreateRange(items),
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, null)

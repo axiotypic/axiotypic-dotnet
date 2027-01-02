@@ -211,14 +211,84 @@ the source leaves the snapshot intact. If an item is a reference, both collectio
 finish queries such as `list.Where(x => x > 0)` before changing the list. Inserting a view can also rent a buffer.
 An array or a plain `List<T>` needs no temporary copy.
 
-The constructors and `CreateRange` methods of `ReadOnlyValueList<T>` and `ReadOnlyListCollection<T>` never give the
-source access to the new collection's storage. An array, a plain `List<T>` or `HashSet<T>`, or one of this library's
-own lists is copied once. Any other source, including a query or a subclass, is copied through a temporary array.
-`ReadOnlyListCollection.CreateRange` shares the storage of another `ReadOnlyListCollection<T>` instead.
+The constructors and `CreateRange` methods of `ReadOnlyValueList<T>` and `ReadOnlyListCollection<T>`, and
+`ToReadOnlyValueList()`, never give the source access to the new collection's storage. An array, a plain `List<T>` or
+`HashSet<T>`, or one of this library's own lists is copied once. Any other source, including a query or a subclass, is
+copied through a temporary array. `ReadOnlyListCollection.CreateRange` shares the storage of another
+`ReadOnlyListCollection<T>` instead.
 
 The argument's declared type selects the constructor. `WrappedSet<T>` wraps an `ISet<T>` and `ReadOnlyWrappedSet<T>`
 wraps an `IReadOnlySet<T>`. The `IEnumerable<T>` overloads copy items with the default comparer. The `ISet<T>` overload
 copies a `ReadOnlyValueSet<T>` and keeps its comparer.
+
+### Copies, slices and filters that compare contents
+
+`ValueList<T>` inherits its snapshots, slices and filters from `ListCollection<T>`. Their results compare by reference,
+so two of them are not equal even if they hold the same items.
+
+| Call on a `ValueList<T>` | Returns |
+| --- | --- |
+| `CreateSnapshot()` or `AsReadOnly()` | `ReadOnlyListCollection<T>` |
+| `Slice(1, 2)`, or `list[1..3]` in C# | `ListCollection<T>` |
+| `FindAll(match)` | `ListCollection<T>` |
+
+These return types have not changed, so code that relies on them still works. To compare contents, call
+`ToReadOnlyValueList()` on the list, the slice or the filtered list. It copies any sequence, and keeps the order and any
+duplicates.
+
+```csharp
+using Axiotypic.Collections.Generic;
+
+ValueList<int> a = [1, 2, 2, 3];
+ValueList<int> b = [1, 2, 2, 3];
+Console.WriteLine(a.CreateSnapshot() == b.CreateSnapshot());                       // False
+Console.WriteLine(a.ToReadOnlyValueList() == b.ToReadOnlyValueList());             // True
+Console.WriteLine(a[1..3].ToReadOnlyValueList() == b[1..3].ToReadOnlyValueList()); // True
+
+var large = a.Where(item => item > 1).ToReadOnlyValueList();
+a.Add(4);
+Console.WriteLine(large == b.FindAll(item => item > 1).ToReadOnlyValueList());     // True
+```
+
+```fsharp
+open Axiotypic.Collections.Generic
+
+let a = ValueList<int>([ 1; 2; 2; 3 ])
+let b = ValueList<int>([ 1; 2; 2; 3 ])
+let same = a.ToReadOnlyValueList() = b.ToReadOnlyValueList() // true
+let sameSlice = a.Slice(1, 2).ToReadOnlyValueList() = b.Slice(1, 2).ToReadOnlyValueList() // true
+
+let large = a |> Seq.filter (fun item -> item > 1) |> _.ToReadOnlyValueList()
+a.Add 4
+let sameFilter = (large = b.FindAll(fun item -> item > 1).ToReadOnlyValueList()) // true
+```
+
+`ToReadOnlyValueSet()` does the same for a set. It keeps the comparer of a `ValueSet<T>` or `ReadOnlyValueSet<T>`. For
+any other source, including a `HashSet<T>` or a filter of a set, it uses the default comparer. Pass the comparer to keep
+it, because two sets with different comparers are never equal.
+
+```csharp
+using Axiotypic.Collections.Generic;
+
+var ignoreCase = StringComparer.OrdinalIgnoreCase;
+string[] words = ["a", "bb", "BB"];
+var names = words.ToReadOnlyValueSet(ignoreCase); // a, bb
+var copy = names.ToReadOnlyValueSet(); // ignores case
+var lost = names.Where(name => name.Length == 2).ToReadOnlyValueSet(); // does not
+var kept = names.Where(name => name.Length == 2).ToReadOnlyValueSet(ignoreCase); // ignores case
+Console.WriteLine((copy.Contains("A"), lost.Contains("Bb"), kept.Contains("Bb"))); // (True, False, True)
+```
+
+```fsharp
+open System
+open Axiotypic.Collections.Generic
+
+let ignoreCase = StringComparer.OrdinalIgnoreCase
+let names = [ "a"; "bb"; "BB" ].ToReadOnlyValueSet ignoreCase // a, bb
+let copy = names.ToReadOnlyValueSet() // ignores case
+let kept = names |> Seq.filter (fun name -> name.Length = 2) |> _.ToReadOnlyValueSet(ignoreCase) // ignores case
+let found = copy.Contains "A" && kept.Contains "Bb" // true
+```
 
 ## Give a keyed collection its keys
 
@@ -424,7 +494,8 @@ collection. Call a constructor, which copies the items as the cast did. It takes
 In F#, the old call was `ReadOnlyValueCollection<int>.op_Explicit items`.
 
 - **Comparers.** The casts never kept the comparer of a `HashSet<T>` or a `Dictionary<TKey, TValue>`, and the
-  constructors do not either. For a dictionary, pass it: `new ReadOnlyValueDictionary<string, int>(map, map.Comparer)`.
+  constructors do not either. For a set, call `items.ToReadOnlyValueSet(items.Comparer)`. For a dictionary, call
+  `new ReadOnlyValueDictionary<string, int>(map, map.Comparer)`.
 - **Empty sources.** For a list or a set, a cast of an empty source returned the shared `Empty`. `[.. items]` does too,
   but a constructor creates a new instance. The two are equal.
 - **Null sources.** The constructors also throw `ArgumentNullException`, but `ParamName` can differ.
