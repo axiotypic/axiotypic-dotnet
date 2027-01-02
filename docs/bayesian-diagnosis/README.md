@@ -870,6 +870,9 @@ Trial runs on datasets 1 to 64 and 1001 to 1003 set the rules. We then wrote [th
 ran the test on datasets that nothing had used. A *series* is one call, with its first fit and every repair. *Work*
 counts the leapfrog steps of the later fits and divides them by those of the first.
 
+A review then found faults in how a series counts its work and reports its end. We fixed them and ran the whole test
+again. Three of the 1,790 series now end as `LimitReached` and not as `NoChangeLeft`. Nothing else changed.
+
 | Data | Series | First fit failed | Then passed | Mark | Work, median |
 | --- | --- | --- | --- | --- | --- |
 | Hierarchies, values themselves | 256 | 93 | 91 | | 0.82 |
