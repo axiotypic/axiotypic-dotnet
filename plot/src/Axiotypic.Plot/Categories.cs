@@ -62,6 +62,7 @@ internal sealed partial class ScalePreparation
     private Func<object?, bool>? _matchesKeys;
     private CategoryLabels? _labels;
     private bool _reportedLabels;
+    private PreparedColumn? _categoryKeys;
 
     public bool IsCategorical => _kind is ScaleKind.Category or ScaleKind.Ordinal;
 
@@ -158,6 +159,7 @@ internal sealed partial class ScalePreparation
             _matchesKeys = other => other is ImmutableArray<T> levels && keys.SequenceEqual(levels);
             _kind = kind;
             _labels = labels;
+            _categoryKeys = new PreparedColumn<T>(name, Column.Share(keys));
         }
         else if (_matchesKeys!(keys) && _kind == kind && _labels!.Merge(labels) is { } merged)
         {

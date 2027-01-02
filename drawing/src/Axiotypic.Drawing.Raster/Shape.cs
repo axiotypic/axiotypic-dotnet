@@ -4,7 +4,7 @@
 namespace Axiotypic.Drawing.Raster;
 
 /// <summary>Nonhorizontal edges, sorted once so copies of a symbol can share them.</summary>
-internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
+internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit) : IOutline
 {
     // Less than a tenth of the distance between coverage samples.
     internal const double Tolerance = 0.01;
@@ -15,18 +15,25 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
 
     internal List<Edge> Edges { get; } = [];
 
+    /// <summary>Gets the parts of a long stroke, which replace the edges, or null for any other shape.</summary>
+    internal StrokeParts? Parts { get; private init; }
+
     internal double Bottom { get; private set; } = double.NegativeInfinity;
 
     internal bool ConstantAcrossRow { get; private set; } = true;
 
-    /// <summary>Prepares a fill, or a stroke if there is a pen.</summary>
+    /// <summary>Finds the edges of a fill or a stroke, or the parts of a stroke whose path has at least the minimum points.</summary>
     /// <remarks>
     /// A stroke leaves out edges that no sample can see. Set <paramref name="whole"/> to keep them. The result is the same
     /// either way.
     /// </remarks>
-    internal static Shape Create(Path2D path, Affine2D transform, Pen? pen, WorkLimit limit, bool whole = false)
+    internal static Shape Create(
+        Path2D path, Affine2D transform, Pen? pen, WorkLimit limit, int minimumPoints = int.MaxValue, bool whole = false)
     {
-        var shape = new Shape(transform, pen is null ? path.FillRule : FillRule.NonZero, limit);
+        var shape = new Shape(transform, pen is null ? path.FillRule : FillRule.NonZero, limit)
+        {
+            Parts = pen is null ? null : StrokeParts.TryCreate(path, transform, pen, minimumPoints, limit),
+        };
         var stroke = pen is null ? null : new Stroke(shape, pen, transform, limit, whole);
         var points = path.Points;
         var start = default(PointD);
@@ -153,19 +160,15 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
         }
     }
 
-    internal void Add(PointD a, PointD b)
+    public void Add(PointD a, PointD b)
     {
         limit.Step();
-        var from = transform.Transform(a);
-        var to = transform.Transform(b);
-        if (from.Y != to.Y)
+        if (Edge.TryCreate(transform.Transform(a), transform.Transform(b)) is { } edge)
         {
             limit.Edge();
-            var down = from.Y < to.Y;
-            var (p, q) = down ? (from, to) : (to, from);
-            ConstantAcrossRow &= p.X == q.X && double.IsInteger(p.Y) && double.IsInteger(q.Y);
-            Edges.Add(new(p.X, p.Y, q.X, q.Y, down ? 1 : -1));
-            Bottom = Math.Max(Bottom, q.Y);
+            ConstantAcrossRow &= edge.X == edge.EndX && double.IsInteger(edge.Top) && double.IsInteger(edge.Bottom);
+            Edges.Add(edge);
+            Bottom = Math.Max(Bottom, edge.Bottom);
         }
     }
 
@@ -176,6 +179,14 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
         internal static bool IsDistant(double coordinate)
         {
             return Math.Abs(coordinate) >= 1L << 40;
+        }
+
+        /// <summary>Makes an edge between two points, or nothing if they are level.</summary>
+        internal static Edge? TryCreate(PointD from, PointD to)
+        {
+            return from.Y == to.Y ? null
+                : from.Y < to.Y ? new(from.X, from.Y, to.X, to.Y, 1)
+                : new(to.X, to.Y, from.X, from.Y, -1);
         }
 
         internal Edge Translate(PointD offset)

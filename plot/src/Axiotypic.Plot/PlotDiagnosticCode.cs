@@ -11,7 +11,7 @@ public enum PlotDiagnosticCode
     InvalidData,
 
     /// <summary>An axis cannot place the type of a layer's values or of its own limits, such as text or categories on a linear
-    /// axis.</summary>
+    /// axis, or cannot use its tick format, such as dates on a linear axis.</summary>
     AxisTypeMismatch,
 
     /// <summary>The page is too small for the titles, axis labels, legend or plot area, or a label of a text layer
@@ -29,4 +29,7 @@ public enum PlotDiagnosticCode
 
     /// <summary>The fixed limits of the vertical axis cut a surface, because they leave out at least one of its values.</summary>
     OutsideLimits,
+
+    /// <summary>A label of a text layer overlaps another one or the label of a tick. Both are drawn where they are.</summary>
+    OverlappingLabels,
 }

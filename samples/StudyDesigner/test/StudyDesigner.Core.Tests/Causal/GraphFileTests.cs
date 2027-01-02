@@ -33,10 +33,14 @@ public class GraphFileTests
         Assert.Contains("\"lines\": 15", text, StringComparison.Ordinal);
         Assert.DoesNotContain("\"lines\"", GraphFile.Write(chain), StringComparison.Ordinal);
 
+        // An app that does not know the property refuses the file. A small drawing has the same height without it.
+        var pair = Ask("T>Y");
+        Assert.DoesNotContain("\"lines\"", GraphFile.Write(pair.WithGraph(pair.Graph.Remove(0, 1))), StringComparison.Ordinal);
+
         // A changed file cannot ask for more than any graph needs, or for less than its own graph does.
         Assert.Equal(CausalGraph.MostVariables,
             GraphFile.Read(text.Replace("\"lines\": 15", "\"lines\": 2000000000", StringComparison.Ordinal)).Inputs.Graph.Lines);
-        Assert.Equal(saved.Graph.MostLines,
+        Assert.Equal(saved.Graph.FewestLines,
             GraphFile.Read(text.Replace("\"lines\": 15", "\"lines\": -5", StringComparison.Ordinal)).Inputs.Graph.Lines);
     }
 

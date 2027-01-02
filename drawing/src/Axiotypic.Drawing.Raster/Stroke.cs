@@ -71,6 +71,41 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         }
     }
 
+    /// <summary>Outlines the corner of a miter join. The length is that of the spike along the sum of both sides.</summary>
+    internal static void Miter<T>(T outline, PointD center, VectorD start, VectorD end, double length)
+        where T : IOutline
+    {
+        var tip = center + ((start + end) * length);
+        outline.Add(center + end, center);
+        outline.Add(center, center + start);
+        outline.Add(center + start, tip);
+        outline.Add(tip, center + end);
+    }
+
+    /// <summary>Outlines a sector, or a triangle if there are fewer than two steps.</summary>
+    internal static void Fan<T>(T outline, PointD center, VectorD start, VectorD end, double angle, int steps)
+        where T : IOutline
+    {
+        outline.Add(center, center + start);
+        Arc(outline, center, start, end, angle, steps);
+        outline.Add(center + end, center);
+    }
+
+    private static void Arc<T>(T outline, PointD center, VectorD start, VectorD end, double angle, int steps)
+        where T : IOutline
+    {
+        var last = center + start;
+        for (var i = 1; i < steps; i++)
+        {
+            var (sin, cos) = Math.SinCos(angle * i / steps);
+            var next = center + new VectorD((start.X * cos) - (start.Y * sin), (start.X * sin) + (start.Y * cos));
+            outline.Add(last, next);
+            last = next;
+        }
+
+        outline.Add(last, center + end);
+    }
+
     private static double Stretch(Affine2D transform, double length)
     {
         // The sum of the axis lengths can overflow even when the transformed pen is only a few pixels wide.
@@ -136,7 +171,7 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
 
             var along = Unit(next - point);
             var leaving = vertex.After ?? along;
-            if (!whole && (i > 0 || closed) && (!vertex.Corner || arriving == leaving)
+            if (!whole && shape.Parts is null && (i > 0 || closed) && (!vertex.Corner || arriving == leaving)
                 && CanBend(vertices[i == 0 ? last : i - 1].Point, point, next, previous, arriving, leaving, along))
             {
                 Bend(point, previous, arriving, leaving, along);
@@ -170,14 +205,24 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
     // Each segment is a bar. Draw its two sides here, and its ends where it meets its neighbors.
     private void Sides(PointD a, PointD b, VectorD normal)
     {
+        if (shape.Parts is { } parts)
+        {
+            // A part holds the whole bar.
+            parts.AddBar(a, b, normal);
+            return;
+        }
+
         shape.Add(a - normal, b - normal);
         shape.Add(b + normal, a + normal);
     }
 
     private void End(PointD center, VectorD normal)
     {
-        shape.Add(center - normal, center);
-        shape.Add(center, center + normal);
+        if (shape.Parts is null)
+        {
+            shape.Add(center - normal, center);
+            shape.Add(center, center + normal);
+        }
     }
 
     /// <summary>Decides whether <see cref="Bend"/> covers the same samples as the ends of two bars and the joins between them.</summary>
@@ -224,7 +269,8 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
             if (before != after)
             {
                 var (first, last) = Turn(before, after);
-                Arc(center, first, last, Angle(before, after));
+                var angle = Angle(before, after);
+                Arc(shape, center, first, last, angle, Steps(angle));
             }
         }
     }
@@ -240,7 +286,14 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
 
     private void Bar(PointD a, PointD b, VectorD normal)
     {
-        shape.Polygon([a - normal, b - normal, b, b + normal, a + normal, a]);
+        if (shape.Parts is { } parts)
+        {
+            parts.AddBar(a, b, normal);
+        }
+        else
+        {
+            shape.Polygon([a - normal, b - normal, b, b + normal, a + normal, a]);
+        }
     }
 
     private void Cap(PointD center, VectorD outward)
@@ -271,11 +324,19 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         }
         else if (join == LineJoin.Miter && 1 / Math.Sqrt(Math.Max(0, (1 + dot) / 2)) <= pen.MiterLimit)
         {
-            shape.Polygon([center, center + a, center + ((a + b) * (1 / (1 + dot))), center + b]);
+            var length = 1 / (1 + dot);
+            if (shape.Parts is { } parts)
+            {
+                parts.AddMiter(center, a, b, length);
+            }
+            else
+            {
+                Miter(shape, center, a, b, length);
+            }
         }
         else
         {
-            shape.Polygon([center, center + a, center + b]);
+            Fan(center, a, b, 0);
         }
     }
 
@@ -292,30 +353,24 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
 
     private void Fan(PointD center, VectorD start, VectorD end, double angle)
     {
-        shape.Add(center, center + start);
-        Arc(center, start, end, angle);
-        shape.Add(center + end, center);
+        var steps = Steps(angle);
+        if (shape.Parts is { } parts)
+        {
+            parts.AddFan(center, start, end, angle, steps);
+        }
+        else
+        {
+            Fan(shape, center, start, end, angle, steps);
+        }
     }
 
-    private void Arc(PointD center, VectorD start, VectorD end, double angle)
+    private int Steps(double angle)
     {
         var steps = Math.Ceiling(angle / _angle);
-        if (!(steps <= MaximumFanEdges))
-        {
-            throw new RasterizationException(
+        return steps <= MaximumFanEdges
+            ? (int)steps
+            : throw new RasterizationException(
                 RasterizationFailureReason.PenTooWide, MaximumFanEdges, "A rounded corner needs too many edges.");
-        }
-
-        var last = center + start;
-        for (var i = 1; i < steps; i++)
-        {
-            var (sin, cos) = Math.SinCos(angle * i / steps);
-            var next = center + new VectorD((start.X * cos) - (start.Y * sin), (start.X * sin) + (start.Y * cos));
-            shape.Add(last, next);
-            last = next;
-        }
-
-        shape.Add(last, center + end);
     }
 
     private void Dash(bool closed)

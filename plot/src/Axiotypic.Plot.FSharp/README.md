@@ -7,8 +7,8 @@ Call `figure.WriteSvg(stream)` to write SVG. Add `Axiotypic.Plot.Raster` to [exp
 Labels use one line. Figure and axis titles can wrap to three lines. Plot declines right-to-left text, paragraph layout
 and color fonts. Load only trusted fonts when supplying a text style.
 
-The modules are `Column`, `Source`, `Bins`, `Mark`, `Axis`, `Panel`, `Plots`, `SurfacePanel`, `MeasuredPlot` and
-`Figure`. They return the C# types, so a C# program can use the result. The Plot README shows [the same figure in both
+The modules are `Column`, `Source`, `Bins`, `Mark`, `Axis`, `Panel`, `Plots`, `SurfacePanel`, `MeasuredPlot`, `Figure`
+and `View`. They return the C# types, so a C# program can use the result. The Plot README shows [the same figure in both
 languages][compose-a-figure].
 
 `Panel.create` takes a list, an array or a sequence of layers, and `Panel.single` takes one. F# cannot pass layers one by
@@ -81,16 +81,22 @@ sign. Use `Figure.withSharedColorScale true` to give a number the same color in 
 The blank leaves the last panel in cell four. Use `Figure.replaceLayerIn "panel-4" "limits" layer` when
 several panels use that layer key. Use `Figure.withSharedX AxisSharing.Column` to align horizontal axes down
 each column, `Figure.withSharedY AxisSharing.Row` to align vertical axes across each row and
-`Figure.withSharedLegend true` to show each titled series once below the grid.
+`Figure.withSharedLegend true` to show each titled series once below the grid. Use
+`Figure.withLegendPlacement LegendPlacement.Right` to put the legends to the right of the plot areas or the grid.
 
 Use `Figure.withBackground Colors.Transparent` and `Figure.withLegend false` to [fit a figure into an app][app] that has
 its own background and draws its own legend.
+
+Use `View.create prepared` to [select points and bins, pan and zoom][view] in one view of a prepared figure.
+`View.apply` takes an action for a key. `View.selectAt`, `View.pan` and `View.zoom` take a layout and positions on the
+page. `View.selection` gives the selected item as an option.
 
 Use `Axis.utc |> Axis.withUtcTicks dates` to mark chosen instants with [UTC calendar labels][utc].
 For your own text, use `Axis.utc |> Axis.withUtcTickLabels dates labels`. Supply the instants in increasing
 UTC order, even on a reversed axis. Use `Axis.withAutomaticTicks` to clear the request.
 
 Use `Axis.withTickFormat (TickFormat.Percent 0)` or `TickFormat.Fixed 2` to [format the numbers beside the ticks][format].
+On a UTC axis use `Axis.withTickFormat TickFormat.Date` or another [date or time format][dates].
 
 Use `Axis.withGridLines true` to [continue each major tick across the plot area][grid-lines].
 
@@ -172,11 +178,13 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots
 [residuals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-residuals-against-fitted-values
 [app]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#fit-a-figure-into-an-app
+[view]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#select-points-and-bins-pan-and-zoom
 [grid-lines]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-grid-lines
 [color-values]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#color-points-by-a-number
 [minor-ticks]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#add-minor-ticks
 [equal-units]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-distances-in-any-direction
 [format]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#format-tick-labels
+[dates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#format-dates-and-times
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [compose-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compose-a-figure
 [area]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#fill-an-area-to-a-baseline

@@ -231,10 +231,66 @@ public sealed class PlotSampleTests
         CheckBothAsync("EqualUnits", Gallery.equalUnits(), "Two legs of a route", "One unit has the same length on both axes.");
 
     [Fact]
+    public Task LabeledPoints() =>
+        CheckBothAsync(
+            "LabeledPoints",
+            Gallery.labeledPoints(),
+            "Energy to remove an electron",
+            "symbols (text), 12 labels, 0 omitted.",
+            " x     y label", " 1 13.60 H", " 2 24.59 He", " 3  5.39 Li", " 4  9.32 Be", " 5  8.30 B", " 6 11.26 C", " 7 14.53 N",
+            " 8 13.62 O", " 9 17.42 F", "10 21.56 Ne", "11  5.14 Na", "12  7.65 Mg");
+
+    [Fact]
     public Task SharedLegend() =>
         CheckBothAsync("SharedLegend", Gallery.shared(), "Plot", "Sales by region");
 
-    private static async Task CheckBothAsync(string name, Figure figure, string title, string detail)
+    [Fact]
+    public async Task SelectAndZoom()
+    {
+        string[] commands =
+        [
+            "SelectNext", "SelectNext", "ZoomIn", "size 480 280", "view 2", "click 185 30", "NextPanel", "SelectLast", "PanRight",
+            "wheel 180 120 2", "drag 180 120 200 120", "Reset", "size 60 40", "nonsense",
+        ];
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var outputs = new List<(string Text, byte[] First, byte[] Second)>();
+            foreach (var extension in new[] { "cs", "fsx" })
+            {
+                var folder = Path.Combine(directory.FullName, extension);
+                var result = await SampleProgram.RunSampleAsync($"SelectAndZoom.{extension}", SampleProgram.DefaultLimit, [folder, .. commands]);
+                result.EnsureSuccess();
+                outputs.Add((result.StandardOutput, await ReadAsync(1), await ReadAsync(2)));
+
+                Task<byte[]> ReadAsync(int view) =>
+                    File.ReadAllBytesAsync(Path.Combine(folder, $"SelectAndZoom-{view}.svg"), TestContext.Current.CancellationToken);
+            }
+
+            Assert.Equal(outputs[0].Text, outputs[1].Text);
+            Assert.Equal(outputs[0].First, outputs[1].First);
+            Assert.Equal(outputs[0].Second, outputs[1].Second);
+
+            // The first view keeps its row and range while the second has its own.
+            var lines = outputs[0].Text.Split('\n');
+            Assert.Contains("row 2 (counted from 0): Time (h) = 3, Reading = 7.25.", After("size 480 280"), StringComparison.Ordinal);
+            Assert.Contains("Nothing is selected.", After("click 185 30"), StringComparison.Ordinal);
+            Assert.Contains("count = 4, density = 4/15, rows 1, 2, 3, 4 (counted from 0).", After("SelectLast"), StringComparison.Ordinal);
+            Assert.Contains("Time (h) from 0.85 to 4.15. Reading from 5.375 to 8.125.", After("Reset"), StringComparison.Ordinal);
+            Assert.NotEqual(After("PanRight"), After("Reset"));
+            Assert.NotEqual(After("wheel 180 120 2"), After("drag 180 120 200 120"));
+            Assert.Contains("Use a larger page or smaller text.", After("size 60 40"), StringComparison.Ordinal);
+            Assert.Equal("Unknown command: nonsense", After("nonsense"));
+
+            string After(string command) => lines[Array.IndexOf(lines, $"> {command}") + 1];
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static async Task CheckBothAsync(string name, Figure figure, string title, string detail, params string[] table)
     {
         var expected = Gallery.write(figure);
         var directory = Directory.CreateTempSubdirectory();
@@ -259,7 +315,7 @@ public sealed class PlotSampleTests
                 Assert.Contains(detail, text, StringComparison.Ordinal);
 
                 // The file adds the labels in the drawing below the description. "Plot" stands for a figure with no title.
-                string[] description = [text.Split('\n')[0], "", path];
+                string[] description = [text.Split('\n')[0], "", .. table, path];
                 Assert.Equal(title == "Plot" ? description : [title, .. description], result.StandardOutput.Split('\n'));
                 Assert.Equal(expected, bytes);
             }
