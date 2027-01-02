@@ -307,7 +307,8 @@ cannot be drawn, throws `RasterizationException`. Its `Reason`
 
 1. **Prepare paths.** The renderer composes transforms in double precision. It subdivides curves until the estimated
    error is at most 0.01 pixel, subject to a depth limit. It expands strokes in path coordinates before applying the
-   transform so a nonuniform scale also changes the caps and joins. Copies of a symbol share the prepared edges.
+   transform so a nonuniform scale also changes the caps and joins. Along a curve, it leaves out the edges inside the
+   stroke where that changes no sample. Copies of a symbol share the prepared edges.
 2. **Generate coverage.** Each pixel has eight scanlines with eight samples across. On each scanline, the renderer
    intersects the clips, puts the edge crossings in order and applies the path's nonzero or even-odd fill rule. It sorts
    a few crossings. For many, as in a dense line, it adds up the crossings at each sample, which gives the same spans in

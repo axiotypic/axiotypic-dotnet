@@ -37,9 +37,9 @@ public class UtcTickFormatTests
         var plain = Axis.Utc().WithUtcTicks(dates);
         var before = Figure.Single(Panel.Create(layer).WithX(plain));
         var after = Figure.Single(Panel.Create(layer).WithX(plain.WithTickFormat(TickFormat.Date)));
-        Assert.Equal(before.Prepare().Summary, after.Prepare().Summary);
-        Assert.Equal(TableEmitter.Write(before.Prepare()), TableEmitter.Write(after.Prepare()));
-        Assert.True(dates[0].EqualsExact(after.Prepare().GetTable("forecast").Values<DateTimeOffset>("position")[0]));
+        Assert.Equal(before.Prepare(Token).Summary, after.Prepare(Token).Summary);
+        Assert.Equal(TableEmitter.Write(before.Prepare(Token)), TableEmitter.Write(after.Prepare(Token)));
+        Assert.True(dates[0].EqualsExact(after.Prepare(Token).GetTable("forecast").Values<DateTimeOffset>("position")[0]));
 
         // Without a format, three firsts of a month show no day.
         Assert.Equal(["Jan 2024", "Feb 2024", "Mar 2024"], Labels(Layout(before)));
@@ -167,7 +167,7 @@ public class UtcTickFormatTests
         // Each step has two or more ticks on January 2. The two ends need less room and have different dates, but hide the repeat.
         var axis = Axis.Utc(At(1, 1, 23, 59).AddSeconds(59), At(1, 2, 12)).WithTickFormat(TickFormat.Date);
         var figure = Figure.Single(vertical ? Panel.Create().WithY(axis) : Panel.Create().WithX(axis));
-        Assert.False(figure.Prepare().TryLayout(
+        Assert.False(figure.Prepare(Token).TryLayout(
             _size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out _, out var faults));
         var problem = Assert.Single(faults);
         Assert.Equal((PlotDiagnosticCode.InvalidData, vertical ? "y" : "x"), (problem.Code, problem.Channel));
@@ -183,7 +183,7 @@ public class UtcTickFormatTests
             foreach (var minutes in new[] { 1, 59, 720, 1439, 1440, 1441, 1500, 2159, 2160, 2161, 2880, 8000, 40_320, 99_999 })
             {
                 var figure = Figure.Single(Panel.Create().WithX(Axis.Utc(start, start.AddMinutes(minutes)).WithTickFormat(TickFormat.Time)));
-                if (figure.Prepare().TryLayout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out var layout, out var faults))
+                if (figure.Prepare(Token).TryLayout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out var layout, out var faults))
                 {
                     var labels = Labels(layout);
                     Assert.Equal(labels.Distinct(StringComparer.Ordinal), labels);

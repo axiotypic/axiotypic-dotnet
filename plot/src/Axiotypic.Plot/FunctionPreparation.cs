@@ -14,7 +14,7 @@ internal sealed partial class PanelPreparation
         var y = _y.BindContinuous(layer.Key!, data.Y, runs, static _ => null);
         var table = new PreparedTable([x, y])
         {
-            OmittedRows = [.. Enumerable.Range(0, count).Where(i => !data.Y.IsValid(i))],
+            OmittedRows = Missing(layer, data.Y, MissingValues.Omit, "y"),
         };
 
         return new(layer.Key!, MarkKind.Line, layer.Title, [x, y], runs, new FunctionSource(), table);

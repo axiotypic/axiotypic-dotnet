@@ -722,6 +722,12 @@ and degrees of freedom exactly. For probabilities, logits, covariance, likelihoo
 - Without an intercept, two successes at x = −1 and 1 give zero score and information 1/2 at slope zero.
   At x = 10¹³ and 1, a success in the first row and a billion failures in the second oppose each other.
   Compare both reference choices with grouped logistic regression on the scale of the larger predictor.
+- [SeparationTests](SeparationTests.cs) checks which data have no finite maximum. In the worked cases, write the
+  condition for each observed class: its logit must not fall below another, or its interval must not shrink at either
+  end. Solve these by hand. For every pattern of zeros in three profiles, [SeparationReference](SeparationReference.cs)
+  tries each direction on which all but one of the independent conditions are equalities. It uses whole numbers and no
+  simplex method. Nearly separated rows with counts (10⁹, 1, 1) and (3, 4, 6) have logits equal to the logs of the
+  observed odds.
 - C16 uses the same table in Yes, No, Undecided order. For the six deviances, start at half the trial totals.
   Cycle through columns x, multiplying the odds by exp(b x). Choose b to match the observed sum of x times the event
   count. Repeat 700 sweeps. Use four group and five age indicators, then score age, tie the two groups at S = 1 or

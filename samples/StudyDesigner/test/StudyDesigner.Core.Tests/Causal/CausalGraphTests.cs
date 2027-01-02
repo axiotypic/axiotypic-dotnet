@@ -243,6 +243,18 @@ public class CausalGraphTests
         Assert.True(GraphDrawing.GetHeight(graph.Remove(middle, middle + 1).Arrange()) < height);
     }
 
+    // More variables also make the drawing higher, whatever their arrows are. These two boxes are as close as an arrow allows.
+    [Fact]
+    public void Arrow_StaysWhenAnotherVariableGoes()
+    {
+        var graph = CausalGraph.Create(
+            Enumerable.Range(0, 8).Select(id => new GraphVariable(id, "V" + id, true, id < 2 ? 0 : 1, id == 1 ? 0.2 : 0)),
+            [new(0, 1, 0.3)]);
+
+        Assert.Single(GraphDrawing.Create(new() { Graph = graph }, null, 756).Arrows);
+        Assert.Single(GraphDrawing.Create(new() { Graph = graph.Remove(7) }, null, 756).Arrows);
+    }
+
     // The effects of a path go in the gaps between its boxes, which are little higher than an effect.
     [Theory]
     [InlineData(6)]
@@ -272,6 +284,80 @@ public class CausalGraphTests
         Assert.DoesNotContain(drawing.Variables, drawn => Overlap(label, drawn));
         Assert.Equal(new(GripKind.Arrow, 6, 7),
             drawing.GetGrip(label.X + (label.Width / 2), label.Y + (label.Height / 2), GraphSelection.None));
+
+        // Both ends are in reach of each other, so a person takes hold of the nearer one.
+        var selected = GraphSelection.Arrow(6, 7);
+        Assert.Equal(new(GripKind.ArrowStart, 6, 7), drawing.GetGrip(arrow.Start.X, arrow.Start.Y, selected));
+        Assert.Equal(new(GripKind.ArrowEnd, 6, 7), drawing.GetGrip(arrow.Head[0].X, arrow.Head[0].Y, selected));
+    }
+
+    // The effect has no space between the boxes. At the top or the bottom of the drawing, it has space on one side only.
+    [Theory]
+    [InlineData(0, 0, 1)]
+    [InlineData(0, 1, 0)]
+    [InlineData(1, 0, 1)]
+    [InlineData(1, 1, 0)]
+    public void EffectBetweenCloseBoxes_IsInsideTheDrawing(double y, int from, int to)
+    {
+        var graph = CausalGraph.Create(
+            [new(0, "A", true, 0, y), new(1, "B", true, GraphDrawing.SmallestStep, y)], [new(from, to, 0.3)]);
+        var drawing = GraphDrawing.Create(new() { Graph = graph }, null, GraphDrawing.SmallestWidth);
+        var label = Assert.Single(drawing.Arrows).LabelBounds;
+
+        Assert.DoesNotContain(drawing.Variables, drawn => Overlap(label, drawn));
+        Assert.True(label.X >= 0 && label.Right <= drawing.Width);
+        Assert.True(label.Y >= 0 && label.Bottom <= drawing.Height);
+    }
+
+    // A third box can take the space below the first two. The effect then has free space a little to the left.
+    [Theory]
+    [InlineData(0, 0.23)]
+    [InlineData(0, 0.2)]
+    [InlineData(1, 0.77)]
+    [InlineData(1, 0.8)]
+    public void EffectBetweenCloseBoxes_AvoidsAThirdBox(double y, double third)
+    {
+        var drawing = DrawCloseBoxes(1, y, 0.45, third);
+        var label = Assert.Single(drawing.Arrows).LabelBounds;
+
+        Assert.DoesNotContain(drawing.Variables, drawn => Overlap(label, drawn));
+        Assert.True(label.Y >= 0 && label.Bottom <= drawing.Height);
+        Assert.Equal(GripKind.Arrow, GetGripOfEffect(drawing));
+    }
+
+    // Some places of the third box leave no free space. A person can still select the effect there.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.05)]
+    [InlineData(1.15)]
+    public void EffectBetweenCloseBoxes_CanBeSelected(double gap)
+    {
+        foreach (var y in new[] { 0, 1 })
+        {
+            for (var row = 9; row <= 20; row++)
+            {
+                for (var column = 0; column <= 20; column++)
+                {
+                    var (thirdX, distance) = (column / 20.0, row / 50.0);
+                    var drawing = DrawCloseBoxes(gap, y, thirdX, double.Abs(y - distance));
+                    Assert.True(GetGripOfEffect(drawing) == GripKind.Arrow, $"y {y}, third box at {thirdX}, {distance} away");
+                }
+            }
+        }
+    }
+
+    private static GraphDrawing DrawCloseBoxes(double gap, double y, double thirdX, double thirdY) => GraphDrawing.Create(
+        new()
+        {
+            Graph = CausalGraph.Create(
+                [new(0, "A", true, 0, y), new(1, "B", true, gap * GraphDrawing.SmallestStep, y), new(2, "C", true, thirdX, thirdY)],
+                [new(0, 1, 0.3)]),
+        }, null, GraphDrawing.SmallestWidth);
+
+    private static GripKind? GetGripOfEffect(GraphDrawing drawing)
+    {
+        var label = drawing.Arrows.Single().LabelBounds;
+        return drawing.GetGrip(label.X + (label.Width / 2), label.Y + (label.Height / 2), GraphSelection.None)?.Kind;
     }
 
     [Fact]

@@ -11,6 +11,8 @@ namespace Axiotypic.Plot.Tests;
 /// <summary>Checks how contours are drawn and described. <see cref="ContourTests"/> checks where the lines go.</summary>
 public class ContourLayerTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private static readonly double[] _three = [0, 1, 2];
 
     [Fact]
@@ -18,7 +20,7 @@ public class ContourLayerTests
     {
         var layer = Mark.Contours(FitError, new(-2, 3), new(-2, 2), 101, 81, [1, 1.5, 2, 2.5]).WithKey("error").WithTitle("Error");
         var panel = Panel.Create(layer).WithX(Axis.Linear().WithTitle("Slope")).WithY(Axis.Linear().WithTitle("Intercept"));
-        var prepared = Figure.Single(panel).Prepare();
+        var prepared = Figure.Single(panel).Prepare(Token);
 
         // This checks that the layout has nothing to report, such as series that look alike.
         var layout = FixedTextLayout.Create(prepared);
@@ -48,8 +50,8 @@ public class ContourLayerTests
         // The level passes through (1, 100), (10, 10) and (100, 1).
         var layer = Mark.Contours([1, 10, 100], [1, 10, 100], Tensor([0, 1, 2, 1, 2, 3, 2, 3, 4]), [2]).WithKey("sum");
         var panel = Panel.Create(layer);
-        var plain = Figure.Single(panel).Prepare();
-        var log = Figure.Single(panel.WithX(Axis.Log10()).WithY(Axis.Log10().Reverse())).Prepare();
+        var plain = Figure.Single(panel).Prepare(Token);
+        var log = Figure.Single(panel.WithX(Axis.Log10()).WithY(Axis.Log10().Reverse())).Prepare(Token);
 
         foreach (var name in (string[])["x", "y", "level"])
         {
@@ -80,7 +82,7 @@ public class ContourLayerTests
     {
         // The first level cuts off one corner. The second has no line.
         var panel = Panel.Create(Mark.Contours(_three, [0, 10, 20], Tensor([double.NaN, 1, 2, 1, 2, 3, 2, 3, 4]), [level]));
-        var prepared = Figure.Single(panel.WithX(Axis.Linear().WithMargin(0)).WithY(Axis.Linear().WithMargin(0))).Prepare();
+        var prepared = Figure.Single(panel.WithX(Axis.Linear().WithMargin(0)).WithY(Axis.Linear().WithMargin(0))).Prepare(Token);
         Assert.StartsWith("X from 0 to 2. Y from 0 to 20.", prepared.Summary, StringComparison.Ordinal);
     }
 
@@ -90,7 +92,7 @@ public class ContourLayerTests
         // x + y = 2 enters the square from 0.5 to 1.25 at (1.25, 0.75) and leaves it at (0.75, 1.25).
         var axis = Axis.Linear(new Range<double>(0.5, 1.25));
         var layer = Mark.Contours(_three, _three, Tensor([0, 1, 2, 1, 2, 3, 2, 3, 4]), [2]);
-        var layout = FixedTextLayout.Create(Figure.Single(Panel.Create(layer).WithX(axis).WithY(axis)).Prepare());
+        var layout = FixedTextLayout.Create(Figure.Single(Panel.Create(layer).WithX(axis).WithY(axis)).Prepare(Token));
         var line = ReadLabeledLine(layout);
         var (x, y) = (layout.Panels[0].X!, layout.Panels[0].Y!);
         FixedTextLayout.CheckPoint(new(x.ToPosition(0.75), y.ToPosition(1.25)), line[0]);
@@ -162,7 +164,7 @@ public class ContourLayerTests
         // division rounds to the next double.
         var values = new ReadOnlyTensorSpan<double>([0, 1, -0.18, 2.82], [2, 2]);
         var panel = Panel.Create(Mark.Contours([0, 1], [0, 1], values, [0.09])).WithX(Axis.Linear(new Range<double>(-10, 10)));
-        var prepared = Figure.Single(panel).Prepare();
+        var prepared = Figure.Single(panel).Prepare(Token);
         var crossings = prepared.GetTable("layer-1").Values<double>("x").Order().ToArray();
         Assert.Equal([0.09, Math.BitIncrement(0.09)], crossings);
 
@@ -176,7 +178,7 @@ public class ContourLayerTests
         // The value is x itself, so each line is at the x of its level.
         var wide = Mark.Contours((x, _) => x, new(-1e16, 1e16), new(0, 1), 2, 2, [-1, 0, 1]);
         var panel = Panel.Create(wide).WithX(Axis.Linear(new Range<double>(-2, 2)));
-        var prepared = Figure.Single(panel).Prepare();
+        var prepared = Figure.Single(panel).Prepare(Token);
         Assert.Equal([-1.0, -1, 0, 0, 1, 1], prepared.GetTable("layer-1").Values<double>("x"));
 
         var layout = FixedTextLayout.Create(prepared);
@@ -186,7 +188,7 @@ public class ContourLayerTests
             SvgFile.Read(layout.Picture).Lines.Select(line => line[0].X).Distinct(), (a, b) => Math.Abs(a - b) < 0.001);
 
         var tiny = Mark.Contours((x, _) => x, new(1e-200, 1e200), new(0, 1), 2, 2, [1e-150]);
-        Assert.Equal([1e-150, 1e-150], Figure.Single(Panel.Create(tiny)).Prepare().GetTable("layer-1").Values<double>("x"));
+        Assert.Equal([1e-150, 1e-150], Figure.Single(Panel.Create(tiny)).Prepare(Token).GetTable("layer-1").Values<double>("x"));
     }
 
     [Fact]
@@ -219,7 +221,7 @@ public class ContourLayerTests
     {
         double[] axis = [1, Math.BitIncrement(1)];
         var layer = Mark.Contours(axis, axis, new ReadOnlyTensorSpan<double>([1, 0, 0, 0], [2, 2]), [0.75]);
-        var layout = FixedTextLayout.Create(Figure.Single(Panel.Create(layer)).Prepare());
+        var layout = FixedTextLayout.Create(Figure.Single(Panel.Create(layer)).Prepare(Token));
         var line = ReadLabeledLine(layout);
         var (x, y) = (layout.Panels[0].X!, layout.Panels[0].Y!);
         var (left, right) = (x.ToPosition(axis[0]), x.ToPosition(axis[1]));
@@ -274,7 +276,7 @@ public class ContourLayerTests
         // Level 0 touches only that corner, so there is no second line.
         var values = new ReadOnlyTensorSpan<double>([-1e18, 0, -0.5, -0.5], [2, 2]);
         var layer = Mark.Contours([0, 1], [0, 1], values, [-1, 0]);
-        var prepared = Figure.Single(Panel.Create(layer)).Prepare();
+        var prepared = Figure.Single(Panel.Create(layer)).Prepare(Token);
 
         Assert.Equal([0.0], prepared.GetTable("layer-1").EmptyLevels);
         _ = FigureLayout.Create(prepared, new(640, 480), new FixedTextMeasurer(), out var problems, TestContext.Current.CancellationToken);
@@ -292,7 +294,7 @@ public class ContourLayerTests
         var layer = across
             ? Mark.Contours([0, 1, 2], [0, 1], new ReadOnlyTensorSpan<double>(values, [2, 3]), [-1, 0])
             : Mark.Contours([0, 1], [0, 1, 2], new ReadOnlyTensorSpan<double>(values, [3, 2], [1, 3]), [-1, 0]);
-        var prepared = Figure.Single(Panel.Create(layer)).Prepare();
+        var prepared = Figure.Single(Panel.Create(layer)).Prepare(Token);
 
         Assert.Empty(prepared.GetTable("layer-1").EmptyLevels);
         _ = FigureLayout.Create(prepared, new(640, 480), new FixedTextMeasurer(), out var problems, TestContext.Current.CancellationToken);
@@ -309,7 +311,7 @@ public class ContourLayerTests
         // level 0 either leaves (1, 1) or cuts across the far corner without reaching (1, 1).
         var values = Tensor([-0.5, -0.5, double.NaN, -1e18, 0, 1, double.NaN, above, -0.5]);
         var layer = Mark.Contours(_three, _three, values, [-1, 0]);
-        var prepared = Figure.Single(Panel.Create(layer)).Prepare();
+        var prepared = Figure.Single(Panel.Create(layer)).Prepare(Token);
 
         Assert.Empty(prepared.GetTable("layer-1").EmptyLevels);
         _ = FigureLayout.Create(prepared, new(640, 480), new FixedTextMeasurer(), out var problems, TestContext.Current.CancellationToken);
@@ -324,7 +326,7 @@ public class ContourLayerTests
         // The level 0 has a line at the opposite corner. It reaches (1, 0) only when the mean is at least 0.
         var values = new ReadOnlyTensorSpan<double>([-1e18, 0, opposite, -0.5], [2, 2]);
         var layer = Mark.Contours([0, 1], [0, 1], values, [-1, 0]);
-        var prepared = Figure.Single(Panel.Create(layer)).Prepare();
+        var prepared = Figure.Single(Panel.Create(layer)).Prepare(Token);
 
         Assert.Empty(prepared.GetTable("layer-1").EmptyLevels);
         _ = FigureLayout.Create(prepared, new(640, 480), new FixedTextMeasurer(), out var problems, TestContext.Current.CancellationToken);
@@ -356,14 +358,14 @@ public class ContourLayerTests
     public void TheSummaryKeepsTheRangeOnItsSideOfTheLevels(double highest, double level, string expected)
     {
         var layer = Mark.Contours((x, _) => x, new(0, highest), new(0, 1), 2, 2, [level]);
-        Assert.Contains(expected, Figure.Single(Panel.Create(layer)).Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains(expected, Figure.Single(Panel.Create(layer)).Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
     [Fact]
     public void GridPositionsThatShareAPlaceOnThePageAreReported()
     {
         var tall = Axis.Linear(new Range<double>(-1e20, 1e20));
-        var prepared = Figure.Single(Panel.Create(Mark.Contours(_three, _three, Tensor([0, 1, 2, 1, 2, 3, 2, 3, 4]), [2])).WithY(tall)).Prepare();
+        var prepared = Figure.Single(Panel.Create(Mark.Contours(_three, _three, Tensor([0, 1, 2, 1, 2, 3, 2, 3, 4]), [2])).WithY(tall)).Prepare(Token);
         _ = FigureLayout.Create(
             prepared, new(1200, 800), new FixedTextMeasurer(), out var diagnostics, TestContext.Current.CancellationToken);
         var diagnostic = Assert.Single(diagnostics);
@@ -428,7 +430,7 @@ public class ContourLayerTests
     public void ThePngHasInkOnTheLineOfTheSameLayout()
     {
         var layer = Mark.Contours(_three, _three, Tensor([0, 1, 2, 1, 2, 3, 2, 3, 4]), [2]).WithColor(new(255, 0, 0, 255)).WithLineWidth(4);
-        var layout = FixedTextLayout.Create(Figure.Single(Panel.Create(layer)).Prepare());
+        var layout = FixedTextLayout.Create(Figure.Single(Panel.Create(layer)).Prepare(Token));
         var (x, y) = (layout.Panels[0].X!, layout.Panels[0].Y!);
         using var bitmap = layout.ToBitmap(cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(IsRed(0.5, 1.5));

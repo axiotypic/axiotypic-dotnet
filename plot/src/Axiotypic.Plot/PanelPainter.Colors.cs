@@ -71,7 +71,7 @@ internal static partial class PanelPainter
         }
     }
 
-    /// <summary>Paints the sample of a point whose number is missing.</summary>
+    /// <summary>Paints the sample of a point whose number is missing. <see cref="PaintMissingCell"/> does the same for a cell.</summary>
     public static void PaintMissing(PictureBuilder builder, PreparedLayer layer, PointD point, PlotTheme theme) =>
         builder.DrawSymbols(Symbol(layer).Shape, [point], Colors.Transparent, MissingOutline(Ink(theme)));
 

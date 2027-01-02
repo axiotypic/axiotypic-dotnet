@@ -10,6 +10,8 @@ namespace Axiotypic.Plot.Tests;
 
 public class PreparationTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private static readonly int[] _x = [0, 1, 10];
     private static readonly double[] _y = [10, -7, 22];
 
@@ -387,7 +389,7 @@ public class PreparationTests
     public void ATableIsFoundByTheKeyOfItsLayer()
     {
         var line = Mark.FittedLine(_fit, new Range<int>(0, 10));
-        var prepared = Figure.Single(Plots.Points(_x, _y).Add(line.WithKey("fit")).Add(line.WithKey("again"))).Prepare();
+        var prepared = Figure.Single(Plots.Points(_x, _y).Add(line.WithKey("fit")).Add(line.WithKey("again"))).Prepare(Token);
 
         Assert.Same(prepared.Panels[0].Layers[1].Table, prepared.GetTable("fit"));
         Assert.Equal(["intercept", "slope"], prepared.GetTable("fit").Columns.Select(column => column.Name));
@@ -399,7 +401,7 @@ public class PreparationTests
             prepared,
             "layer-1");
         AssertMessage(
-            "The figure has no layer with the key 'fit'. No layer has a table.", Figure.Single(Panel.Create()).Prepare(), "fit");
+            "The figure has no layer with the key 'fit'. No layer has a table.", Figure.Single(Panel.Create()).Prepare(Token), "fit");
 
         static void AssertMessage(string expected, PreparedFigure prepared, string wanted)
         {
@@ -414,7 +416,7 @@ public class PreparationTests
         var figure = Figure.Single(Plots.Points(_x, _y).Add(Mark.FittedLine(_fit, new Range<int>(0, 10))));
         var same = Figure.Single(Plots.Points(_x, _y).Add(Mark.FittedLine(_fit, new Range<int>(0, 10))));
 
-        Assert.Equal(TableEmitter.Write(figure.Prepare()), TableEmitter.Write(figure.Prepare()));
+        Assert.Equal(TableEmitter.Write(figure.Prepare(Token)), TableEmitter.Write(figure.Prepare(Token)));
         Assert.Equal(same, figure);
     }
 

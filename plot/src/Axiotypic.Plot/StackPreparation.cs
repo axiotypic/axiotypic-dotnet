@@ -26,6 +26,7 @@ internal sealed partial class PanelPreparation
             // Keep the original row indices across gaps. Counts have one row per level even without observations.
             for (var row = 0; row < indices.Length; row++)
             {
+                cancellation.Check();
                 var empty = layer.Source is GroupSource && layer.Runs.IsEmpty && positive.TryGetValue(indices[row], out var total)
                     ? total.Value
                     : zero;
@@ -37,6 +38,7 @@ internal sealed partial class PanelPreparation
             {
                 for (var row = run.Start; row < run.Start + run.Length; row++)
                 {
+                    cancellation.Check();
                     var value = heights.ReadExact(row);
                     var totals = value.Sign < 0 ? negative : positive;
                     var category = indices[row];
@@ -60,7 +62,7 @@ internal sealed partial class PanelPreparation
             FractionColumn Bound(string name, FractionColumn column)
             {
                 // Count tables include every declared level even when there are no runs to draw.
-                return new(name, layer.Source is GroupSource ? column.Values : rows.Keep(column.Values));
+                return new(name, layer.Source is GroupSource ? column.Values : rows.Keep(column.Values, cancellation));
             }
         }
     }
