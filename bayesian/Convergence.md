@@ -96,6 +96,10 @@ of one quantity is one step, and so is its sort. If the call sees the request, i
 with your token. You get no partial findings, and you can check the same fit again. Without a request, the findings are
 the same as those of a call without a token.
 
+The first check that finishes keeps the R-hat and effective sample sizes of the fit, so a later one is quick. A check that
+stops early keeps none of them. Checks of the same fit at the same time do not wait for each other, so stopping one does
+not affect the others.
+
 ## Explore with one chain
 
 With one chain, R-hat compares the two halves of that chain. This can show drift, but not whether a chain from another
@@ -329,6 +333,10 @@ Use the row's `Diverged` flag to locate a particular transition. Equal seeds, na
 establish identity. Select from the same fit object, even after `Keep` or a reload. Use the original fit
 before reweighting or importance selection. Simulated observations add noise to the expected response and
 are excluded. Expected responses for new groups still depend on their group seed.
+
+The check runs when you first read `trace.Check`, so a loop that reads only the rows of each quantity does not pay for
+it. The fit keeps its R-hat and effective sample sizes after the first check. Tracing or plotting its other quantities
+then reuses them, even with other limits. The [timings](benchmarks/TraceChecks/README.md) show the effect.
 
 Set the tolerance for the Monte Carlo standard error of a mean in the quantity's own units. A missing
 error cannot meet it. Meeting it says nothing about sampling warnings or predictive fit.

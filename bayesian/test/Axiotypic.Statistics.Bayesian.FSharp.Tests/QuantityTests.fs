@@ -281,6 +281,8 @@ let ``A sampling check takes a token, stops while ranking and can then run again
 
     use stop = Threading.CancellationTokenSource.CreateLinkedTokenSource token
     let started = ResizeArray<SummaryPhase>()
+    // A fit that has been checked keeps its ranks. These are the same draws, not checked yet.
+    let again = fit.Keep("mu", "nu")
 
     let cancellation =
         SummaryCancellation(
@@ -292,7 +294,7 @@ let ``A sampling check takes a token, stops while ranking and can then run again
         )
 
     let during =
-        Assert.Throws<OperationCanceledException>(fun () -> fit.CheckSamplingCore(null, cancellation) |> ignore)
+        Assert.Throws<OperationCanceledException>(fun () -> again.CheckSamplingCore(null, cancellation) |> ignore)
 
     Assert.Equal(stop.Token, during.CancellationToken)
 
@@ -308,7 +310,17 @@ let ``A sampling check takes a token, stops while ranking and can then run again
         started
     )
 
-    Assert.Equal<struct (_ * _ * _ * _ * _)>(usual, describe (fit.CheckSampling(null, token)))
+    // The two sets have different objects for the same quantity.
+    let byName =
+        Array.map (fun struct (diagnostic, quantity: ElementDraws | null, chain, value, limit) ->
+            let name =
+                match quantity with
+                | null -> ""
+                | quantity -> quantity.Name
+
+            struct (diagnostic, name, chain, value, limit))
+
+    Assert.Equal<struct (_ * _ * _ * _ * _)>(byName usual, byName (describe (again.CheckSampling(null, token))))
 
 [<Fact>]
 let ``Trace locates the shifted prediction even without energy or termination reasons`` () =
