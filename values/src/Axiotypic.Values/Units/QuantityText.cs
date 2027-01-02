@@ -1,11 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Diagnostics.CodeAnalysis;
-
 namespace Axiotypic.Values.Units;
 
-/// <summary>Reads text of the form "&lt;amount&gt; &lt;unit&gt;".</summary>
+/// <summary>Reads and writes text of the form "&lt;amount&gt; &lt;unit&gt;".</summary>
 internal static class QuantityText
 {
     /// <summary>The number style for text that a person writes, which can group digits as the culture does.</summary>
@@ -22,16 +20,16 @@ internal static class QuantityText
     /// </summary>
     /// <returns><see langword="true"/> if there is a finite amount before the unit.</returns>
     public static bool TryParse(
-        [NotNullWhen(true)] string? value,
+        ReadOnlySpan<char> value,
         NumberStyles style,
-        IFormatProvider? formatProvider,
+        IFormatProvider? provider,
         out double amount,
         out ReadOnlySpan<char> unit)
     {
-        var trimmed = value.AsSpan().Trim();
+        var trimmed = value.Trim();
         var lastSpace = trimmed.LastIndexOf(' ');
 
-        if (lastSpace > 0 && TryParseAmount(trimmed[..lastSpace], style, formatProvider, out amount))
+        if (lastSpace > 0 && TryParseAmount(trimmed[..lastSpace], style, provider, out amount))
         {
             unit = trimmed[(lastSpace + 1)..];
             return true;
@@ -84,5 +82,29 @@ internal static class QuantityText
         }
 
         return GroupSeparators.AreUsual(number, style, format);
+    }
+
+    /// <summary>Writes an amount, a separator and a unit.</summary>
+    /// <returns><see langword="true"/> if all of the text fits in <paramref name="destination"/>.</returns>
+    /// <exception cref="FormatException">The format is invalid for a <see cref="double"/>.</exception>
+    public static bool TryFormat(
+        double amount,
+        ReadOnlySpan<char> separator,
+        ReadOnlySpan<char> unit,
+        Span<char> destination,
+        out int charsWritten,
+        ReadOnlySpan<char> format,
+        IFormatProvider? provider)
+    {
+        if (amount.TryFormat(destination, out var amountLength, format, provider)
+            && separator.TryCopyTo(destination[amountLength..])
+            && unit.TryCopyTo(destination[(amountLength + separator.Length)..]))
+        {
+            charsWritten = amountLength + separator.Length + unit.Length;
+            return true;
+        }
+
+        charsWritten = 0;
+        return false;
     }
 }

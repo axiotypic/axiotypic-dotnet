@@ -98,6 +98,15 @@ public readonly partial struct Etag
             && !value.AsBytes().ContainsAnyExceptInRange((byte)'!', (byte)'~');
     }
 
+    /// <summary>
+    /// Parses a span of characters into an <see cref="Etag"/> using the default format provider.
+    /// </summary>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a valid <see cref="Etag"/>.</exception>
+    public static Etag Parse(ReadOnlySpan<char> s)
+    {
+        return Parse(s, null);
+    }
+
     /// <inheritdoc/>
     public static Etag Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {

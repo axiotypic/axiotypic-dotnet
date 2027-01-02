@@ -92,7 +92,7 @@ public readonly partial struct ByteBinary
     public bool Equals(ByteBinary other) => global::System.Collections.Generic.EqualityComparer<byte>.Default.Equals(_value, other._value);
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is ByteBinary other && Equals(other);
+    public override bool Equals([global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => obj is ByteBinary other && Equals(other);
 
     /// <inheritdoc/>
     public override int GetHashCode()
@@ -201,6 +201,12 @@ public readonly partial struct ByteBinary
         => global::Axiotypic.Values.ValueParser.Parse<ByteBinary, byte>(s, provider);
 
     /// <summary>
+    /// Parses a span of characters into a <see cref="ByteBinary"/> using the default format provider.
+    /// </summary>
+    public static ByteBinary Parse(global::System.ReadOnlySpan<char> s)
+        => Parse(s, (global::System.IFormatProvider?)null);
+
+    /// <summary>
     /// Parses a span of characters into a <see cref="ByteBinary"/> using the invariant culture.
     /// </summary>
     public static ByteBinary ParseInvariant(global::System.ReadOnlySpan<char> s)
@@ -249,7 +255,7 @@ public readonly partial struct ByteBinary
 
     /// <inheritdoc/>
     public static bool TryParse(
-        string? s,
+        [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         global::System.IFormatProvider? provider,
         out ByteBinary result)
     {
@@ -266,17 +272,17 @@ public readonly partial struct ByteBinary
     /// Attempts to parse a string into a <see cref="ByteBinary"/> using the default format provider.
     /// </summary>
     public static bool TryParse(
-        string? s,
+        [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         out ByteBinary result)
-        => TryParse(s, default, out result);
+        => TryParse(s, (global::System.IFormatProvider?)null, out result);
 
     /// <summary>
     /// Attempts to parse a string into a <see cref="ByteBinary"/> using the invariant culture.
     /// </summary>
     public static bool TryParseInvariant(
-        string? s,
+        [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         out ByteBinary result)
-        => TryParse(s, global::System.Globalization.CultureInfo.InvariantCulture, out result);
+        => TryParse(s, (global::System.IFormatProvider)global::System.Globalization.CultureInfo.InvariantCulture, out result);
 
     // IUtf8SpanFormattable
 

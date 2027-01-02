@@ -88,6 +88,11 @@ internal abstract record ValueTypeSpec
     // Text
 
     /// <summary>
+    /// The overloads without a format or provider that the struct declares for itself, so the generator must not.
+    /// </summary>
+    public ShortOverloads DeclaredShortOverloads { get; set; }
+
+    /// <summary>
     /// Indicates if generated members write and read the underlying value as <c>yyyy-MM-dd</c> unless the caller gives a
     /// format. Otherwise the underlying type chooses the text.
     /// </summary>

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Values.Generators.Model;
 using Microsoft.CodeAnalysis;
 
 namespace Axiotypic.Values.Generators.Extensions;
@@ -113,6 +114,53 @@ internal static class MethodSymbolExtensions
             && method.Parameters[1].Is(SpecialType.System_Int32, RefKind.Out)
             && method.Parameters[2].IsSpan("ReadOnlySpan", SpecialType.System_Char)
             && method.Parameters[3].IsFormatProvider();
+    }
+
+    /// <summary>
+    /// Determines which generated overload without a format or provider must not be declared beside this method.
+    /// </summary>
+    /// <remarks>
+    /// C# does not allow two methods that differ only in return type, in static or instance, or in ref or out. A parser
+    /// that takes a span and only optional parameters keeps the calls that pass one argument.
+    /// </remarks>
+    public static ShortOverloads GetShortOverload(this IMethodSymbol method)
+    {
+        switch (method.Name)
+        {
+            case TargetNames.ParseMethodName when method.HasParameters(1) && method.Parameters[0].IsString():
+                return ShortOverloads.ParseString;
+
+            case TargetNames.ParseMethodName when method.AcceptsOnlyCharSpan():
+                return ShortOverloads.ParseSpan;
+
+            case TargetNames.TryParseMethodName when method.HasParameters(2)
+                && method.Parameters[1].RefKind != RefKind.None
+                && SymbolEqualityComparer.Default.Equals(method.Parameters[1].Type, method.ContainingType):
+                return method.Parameters[0].IsString() ? ShortOverloads.TryParseString
+                    : method.Parameters[0].IsSpan("ReadOnlySpan", SpecialType.System_Char) ? ShortOverloads.TryParseSpan
+                    : ShortOverloads.None;
+
+            case TargetNames.TryFormatMethodName when method.HasParameters(2)
+                && method.Parameters[0].IsSpan("Span", SpecialType.System_Char)
+                && method.Parameters[1].RefKind != RefKind.None
+                && method.Parameters[1].Type.SpecialType == SpecialType.System_Int32:
+                return ShortOverloads.TryFormat;
+
+            default:
+                return ShortOverloads.None;
+        }
+    }
+
+    // True if C# accepts a call that passes one ReadOnlySpan<char>, including one that it infers as ReadOnlySpan<T>.
+    private static bool AcceptsOnlyCharSpan(this IMethodSymbol method)
+    {
+        return method.Parameters.Length > 0
+            && method.Parameters[0] is { RefKind: not (RefKind.Ref or RefKind.Out), Type: INamedTypeSymbol { Name: "ReadOnlySpan", Arity: 1 } span }
+            && span.IsInSystemNamespace()
+            && (method.Arity == 0
+                ? span.TypeArguments[0].SpecialType == SpecialType.System_Char
+                : method.Arity == 1 && SymbolEqualityComparer.Default.Equals(span.TypeArguments[0], method.TypeParameters[0]))
+            && method.Parameters.Skip(1).All(static parameter => parameter.IsOptional || parameter.IsParams);
     }
 
     private static bool HasParameters(this IMethodSymbol method, int count)

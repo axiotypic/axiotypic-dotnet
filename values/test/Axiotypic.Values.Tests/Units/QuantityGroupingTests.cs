@@ -46,7 +46,7 @@ public class QuantityGroupingTests
             Assert.False(Length.TryParse($"{amount} m", out _));
             Assert.False(Mass.TryParse($"{amount} kg", out _));
             Assert.False(Volume.TryParse($"{amount} L", out _));
-            _ = Assert.Throws<FormatException>(() => Mass.Parse($"{amount} kg"));
+            _ = Assert.Throws<FormatException>(() => Mass.Parse($"{amount} kg", CultureInfo.CurrentCulture));
         });
     }
 
@@ -81,7 +81,7 @@ public class QuantityGroupingTests
         {
             Assert.True(Length.TryParse($"{amount} m", out var currentLength));
             Assert.Equal(Length.FromMeters(expected), currentLength);
-            Assert.Equal(Mass.FromKilograms(expected), Mass.Parse($"{amount} kg"));
+            Assert.Equal(Mass.FromKilograms(expected), Mass.Parse($"{amount} kg", CultureInfo.CurrentCulture));
             Assert.True(Volume.TryParse($"{amount} L", out var currentVolume));
             Assert.Equal(Volume.Liter(expected), currentVolume);
         });

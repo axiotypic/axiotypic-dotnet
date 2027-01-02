@@ -21,6 +21,8 @@ namespace Axiotypic.Values.Units;
 public readonly record struct Length
     : IQuantity<double, UnitOfLength>,
       IComparable<Length>,
+      ISpanFormattable,
+      ISpanParsable<Length>,
       IRepeatableHash64
 {
     private Length(double valueInMillimeters)
@@ -135,19 +137,91 @@ public readonly record struct Length
     }
 
     /// <summary>
-    /// Attempts to parse a string of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;"
-    /// (for example, "5 cm") into a <see cref="Length"/>.
+    /// Parses text of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "5 cm")
+    /// into a <see cref="Length"/>, using the current culture.
     /// </summary>
-    /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
-    /// <inheritdoc cref="TryParse(string?, IFormatProvider?, out Length)" path="/remarks"/>
-    public static bool TryParse([NotNullWhen(true)] string? value, out Length length)
+    /// <exception cref="ArgumentNullException"><paramref name="s"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a length, or the length is too large.</exception>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Length)" path="/remarks"/>
+    public static Length Parse(string s)
     {
-        return TryParse(value, null, out length);
+        return Parse(s, null);
     }
 
     /// <summary>
-    /// Attempts to parse a string of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;"
-    /// (for example, "5 cm") into a <see cref="Length"/> using <paramref name="formatProvider"/>.
+    /// Parses text of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "5 cm")
+    /// into a <see cref="Length"/>, using <paramref name="provider"/>, or else the current culture, for the amount.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="s"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a length, or the length is too large.</exception>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Length)" path="/remarks"/>
+    public static Length Parse(string s, IFormatProvider? provider)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+
+        return Parse(s.AsSpan(), provider);
+    }
+
+    /// <summary>
+    /// Parses text of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "5 cm")
+    /// into a <see cref="Length"/>, using the current culture.
+    /// </summary>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a length, or the length is too large.</exception>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Length)" path="/remarks"/>
+    public static Length Parse(ReadOnlySpan<char> s)
+    {
+        return Parse(s, null);
+    }
+
+    /// <summary>
+    /// Parses text of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "5 cm")
+    /// into a <see cref="Length"/>, using <paramref name="provider"/>, or else the current culture, for the amount.
+    /// </summary>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a length, or the length is too large.</exception>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Length)" path="/remarks"/>
+    public static Length Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
+    {
+        return TryParse(s, provider, out var result)
+            ? result
+            : throw new FormatException("Invalid length value.");
+    }
+
+    /// <summary>
+    /// Attempts to parse text of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "5 cm")
+    /// into a <see cref="Length"/>, using the current culture.
+    /// </summary>
+    /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Length)" path="/remarks"/>
+    public static bool TryParse([NotNullWhen(true)] string? s, out Length result)
+    {
+        return TryParse(s, null, out result);
+    }
+
+    /// <summary>
+    /// Attempts to parse text of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "5 cm")
+    /// into a <see cref="Length"/>, using <paramref name="provider"/>, or else the current culture, for the amount.
+    /// </summary>
+    /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Length)" path="/remarks"/>
+    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out Length result)
+    {
+        return TryParse(s.AsSpan(), provider, out result);
+    }
+
+    /// <summary>
+    /// Attempts to parse text of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "5 cm")
+    /// into a <see cref="Length"/>, using the current culture.
+    /// </summary>
+    /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Length)" path="/remarks"/>
+    public static bool TryParse(ReadOnlySpan<char> s, out Length result)
+    {
+        return TryParse(s, null, out result);
+    }
+
+    /// <summary>
+    /// Attempts to parse text of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "5 cm")
+    /// into a <see cref="Length"/>, using <paramref name="provider"/>, or else the current culture, for the amount.
     /// </summary>
     /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
     /// <remarks>
@@ -155,30 +229,30 @@ public readonly record struct Length
     /// because it probably has a decimal comma. "2,500 m" is read as 2500, even if the writer meant 2.5, so give the
     /// culture of the person who wrote the text.
     /// </remarks>
-    public static bool TryParse([NotNullWhen(true)] string? value, IFormatProvider? formatProvider, out Length length)
+    public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out Length result)
     {
-        return TryParse(value, QuantityText.DisplayStyle, formatProvider, out length);
+        return TryParse(s, QuantityText.DisplayStyle, provider, out result);
     }
 
     internal static bool TryParse(
-        [NotNullWhen(true)] string? value,
+        ReadOnlySpan<char> s,
         NumberStyles style,
-        IFormatProvider? formatProvider,
-        out Length length)
+        IFormatProvider? provider,
+        out Length result)
     {
-        if (QuantityText.TryParse(value, style, formatProvider, out var amount, out var unit)
+        if (QuantityText.TryParse(s, style, provider, out var amount, out var unit)
             && UnitOfLength.TryParse(unit, out var unitOfLength))
         {
             var millimeters = amount * unitOfLength.BaseUnits;
 
             if (double.IsFinite(millimeters))
             {
-                length = new Length(millimeters);
+                result = new Length(millimeters);
                 return true;
             }
         }
 
-        length = default;
+        result = default;
         return false;
     }
 
@@ -188,6 +262,23 @@ public readonly record struct Length
     public override string ToString()
     {
         return ToString(null, null, UnitOfLength.Millimeter);
+    }
+
+    /// <summary>
+    /// Formats the length in millimeters using the given number format and the current culture.
+    /// </summary>
+    /// <exception cref="FormatException"><paramref name="format"/> is not a valid number format.</exception>
+    public string ToString(string? format)
+    {
+        return ToString(format, null);
+    }
+
+    /// <summary>
+    /// Formats the length in millimeters using the default number format and the given format provider.
+    /// </summary>
+    public string ToString(IFormatProvider? provider)
+    {
+        return ToString(null, provider);
     }
 
     /// <summary>
@@ -208,6 +299,31 @@ public readonly record struct Length
         ArgumentNullException.ThrowIfNull(unitOfLength);
 
         return GetValueIn(unitOfLength).ToString(format, formatProvider) + " " + unitOfLength.Abbreviation;
+    }
+
+    /// <summary>
+    /// Tries to write the text that <see cref="ToString()"/> returns into <paramref name="destination"/>.
+    /// </summary>
+    /// <returns><see langword="true"/> if the text fits; otherwise, <see langword="false"/>.</returns>
+    public bool TryFormat(Span<char> destination, out int charsWritten)
+    {
+        return TryFormat(destination, out charsWritten, default, null);
+    }
+
+    /// <summary>
+    /// Tries to write the text that <see cref="ToString(string?, IFormatProvider?)"/> returns into
+    /// <paramref name="destination"/>.
+    /// </summary>
+    /// <returns><see langword="true"/> if the text fits; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="FormatException"><paramref name="format"/> is not a valid number format.</exception>
+    public bool TryFormat(
+        Span<char> destination,
+        out int charsWritten,
+        ReadOnlySpan<char> format,
+        IFormatProvider? provider)
+    {
+        return QuantityText.TryFormat(
+            Amount, " ", UnitOfLength.Millimeter.Abbreviation, destination, out charsWritten, format, provider);
     }
 
     /// <inheritdoc/>

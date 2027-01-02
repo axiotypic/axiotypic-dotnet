@@ -1,1 +1,86 @@
 #nullable enable
+*REMOVED*static Axiotypic.Values.Units.Length.TryParse(string? value, System.IFormatProvider? formatProvider, out Axiotypic.Values.Units.Length length) -> bool
+*REMOVED*static Axiotypic.Values.Units.Length.TryParse(string? value, out Axiotypic.Values.Units.Length length) -> bool
+*REMOVED*static Axiotypic.Values.Units.Mass.Parse(string? value) -> Axiotypic.Values.Units.Mass
+*REMOVED*static Axiotypic.Values.Units.Mass.TryParse(string? value, System.Globalization.NumberStyles style, System.IFormatProvider? formatProvider, out Axiotypic.Values.Units.Mass mass) -> bool
+*REMOVED*static Axiotypic.Values.Units.Mass.TryParse(string? value, out Axiotypic.Values.Units.Mass mass) -> bool
+*REMOVED*static Axiotypic.Values.Units.UnitCode.Parse(string! text) -> Axiotypic.Values.Units.UnitCode
+*REMOVED*static Axiotypic.Values.Units.UnitCode.TryParse(string? text, out Axiotypic.Values.Units.UnitCode code) -> bool
+*REMOVED*static Axiotypic.Values.Units.Volume.Parse(string? value, System.IFormatProvider? formatProvider) -> Axiotypic.Values.Units.Volume
+*REMOVED*static Axiotypic.Values.Units.Volume.TryParse(string? value, System.IFormatProvider? formatProvider, out Axiotypic.Values.Units.Volume volume) -> bool
+*REMOVED*static Axiotypic.Values.Units.Volume.TryParse(string? value, out Axiotypic.Values.Units.Volume volume) -> bool
+Axiotypic.Values.AgeInMonths.ToString(System.IFormatProvider? provider) -> string!
+Axiotypic.Values.Code.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.DateMonthOnly.ToString(string? format) -> string!
+Axiotypic.Values.LikePattern.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Units.Length.ToString(System.IFormatProvider? provider) -> string!
+Axiotypic.Values.Units.Length.ToString(string? format) -> string!
+Axiotypic.Values.Units.Length.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Units.Length.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.Units.Mass.ToString(System.IFormatProvider? provider) -> string!
+Axiotypic.Values.Units.Mass.ToString(string? format) -> string!
+Axiotypic.Values.Units.Mass.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Units.Mass.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.Units.UnitCode.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.Units.UnitCode.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Units.UnitCode.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.Units.Volume.ToString(System.IFormatProvider? provider) -> string!
+Axiotypic.Values.Units.Volume.ToString(string? format) -> string!
+Axiotypic.Values.Units.Volume.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Units.Volume.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.YearDate.ToString(string? format) -> string!
+Axiotypic.Values.YearDate.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+static Axiotypic.Values.AgeInMonths.TryParse(string? s, out Axiotypic.Values.AgeInMonths result) -> bool
+static Axiotypic.Values.AlphaCode.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.AlphaCode
+static Axiotypic.Values.AlphaNumericCode.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.AlphaNumericCode
+static Axiotypic.Values.Code.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Code
+static Axiotypic.Values.Code.Parse(string! s) -> Axiotypic.Values.Code
+static Axiotypic.Values.Code.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.Code result) -> bool
+static Axiotypic.Values.Code.TryParse(string? s, out Axiotypic.Values.Code result) -> bool
+static Axiotypic.Values.ContainsPattern.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.ContainsPattern
+static Axiotypic.Values.DateMonthOnly.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.DateMonthOnly result) -> bool
+static Axiotypic.Values.DateMonthOnly.TryParse(string? s, out Axiotypic.Values.DateMonthOnly result) -> bool
+static Axiotypic.Values.Etag.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Etag
+static Axiotypic.Values.Identifier.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Identifier
+static Axiotypic.Values.Label.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Label
+static Axiotypic.Values.Tag.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Tag
+static Axiotypic.Values.Units.Length.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Units.Length
+static Axiotypic.Values.Units.Length.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.Units.Length
+static Axiotypic.Values.Units.Length.Parse(string! s) -> Axiotypic.Values.Units.Length
+static Axiotypic.Values.Units.Length.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.Units.Length
+static Axiotypic.Values.Units.Length.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.Units.Length result) -> bool
+static Axiotypic.Values.Units.Length.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.Units.Length result) -> bool
+static Axiotypic.Values.Units.Length.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.Units.Length result) -> bool
+static Axiotypic.Values.Units.Length.TryParse(string? s, out Axiotypic.Values.Units.Length result) -> bool
+static Axiotypic.Values.Units.Mass.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Units.Mass
+static Axiotypic.Values.Units.Mass.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.Units.Mass
+static Axiotypic.Values.Units.Mass.Parse(string! s) -> Axiotypic.Values.Units.Mass
+static Axiotypic.Values.Units.Mass.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.Units.Mass
+static Axiotypic.Values.Units.Mass.TryParse(System.ReadOnlySpan<char> s, System.Globalization.NumberStyles style, System.IFormatProvider? provider, out Axiotypic.Values.Units.Mass result) -> bool
+static Axiotypic.Values.Units.Mass.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.Units.Mass result) -> bool
+static Axiotypic.Values.Units.Mass.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.Units.Mass result) -> bool
+static Axiotypic.Values.Units.Mass.TryParse(string? s, System.Globalization.NumberStyles style, System.IFormatProvider? provider, out Axiotypic.Values.Units.Mass result) -> bool
+static Axiotypic.Values.Units.Mass.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.Units.Mass result) -> bool
+static Axiotypic.Values.Units.Mass.TryParse(string? s, out Axiotypic.Values.Units.Mass result) -> bool
+static Axiotypic.Values.Units.UnitCode.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Units.UnitCode
+static Axiotypic.Values.Units.UnitCode.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.Units.UnitCode
+static Axiotypic.Values.Units.UnitCode.Parse(string! s) -> Axiotypic.Values.Units.UnitCode
+static Axiotypic.Values.Units.UnitCode.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.Units.UnitCode
+static Axiotypic.Values.Units.UnitCode.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.Units.UnitCode result) -> bool
+static Axiotypic.Values.Units.UnitCode.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.Units.UnitCode result) -> bool
+static Axiotypic.Values.Units.UnitCode.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.Units.UnitCode result) -> bool
+static Axiotypic.Values.Units.UnitCode.TryParse(string? s, out Axiotypic.Values.Units.UnitCode result) -> bool
+static Axiotypic.Values.Units.UnitOfVolume.Parse(System.ReadOnlySpan<char> nameOrAbbreviation) -> Axiotypic.Values.Units.UnitOfVolume!
+static Axiotypic.Values.Units.Volume.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.Parse(string! s) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.Units.Volume
+static Axiotypic.Values.Units.Volume.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.Units.Volume result) -> bool
+static Axiotypic.Values.Units.Volume.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.Units.Volume result) -> bool
+static Axiotypic.Values.Units.Volume.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.Units.Volume result) -> bool
+static Axiotypic.Values.Units.Volume.TryParse(string? s, out Axiotypic.Values.Units.Volume result) -> bool
+static Axiotypic.Values.UriAsciiPath.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.UriAsciiPath
+static Axiotypic.Values.UriPath.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.UriPath
+static Axiotypic.Values.UriSlug.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.UriSlug
+static Axiotypic.Values.YearDate.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.YearDate
+static Axiotypic.Values.YearDate.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.YearDate result) -> bool

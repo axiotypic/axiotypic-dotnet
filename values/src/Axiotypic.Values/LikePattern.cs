@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -243,13 +244,13 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     /// <summary>
     /// Attempts to parse the specified string as a <see cref="LikePattern"/>.
     /// </summary>
-    public static bool TryParse(string? s, out LikePattern result)
+    public static bool TryParse([NotNullWhen(true)] string? s, out LikePattern result)
     {
         return TryParse(s, null, out result);
     }
 
     /// <inheritdoc/>
-    public static bool TryParse(string? s, IFormatProvider? provider, out LikePattern result)
+    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out LikePattern result)
     {
         if (s is null || !IsValid(s))
         {
@@ -278,6 +279,15 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
         return TryParse(s, provider, out var result)
             ? result
             : ThrowHelper.ThrowFormatException<LikePattern>($"Invalid {nameof(LikePattern)} value.");
+    }
+
+    /// <summary>
+    /// Tries to copy the characters of the pattern into <paramref name="destination"/>.
+    /// </summary>
+    /// <returns><see langword="true"/> if the characters fit; otherwise, <see langword="false"/>.</returns>
+    public bool TryFormat(Span<char> destination, out int charsWritten)
+    {
+        return TryFormat(destination, out charsWritten, default, null);
     }
 
     /// <inheritdoc/>

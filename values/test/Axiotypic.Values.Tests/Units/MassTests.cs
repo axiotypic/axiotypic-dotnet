@@ -43,7 +43,7 @@ public class MassTests
         var expected = Mass.FromGrams(massInGrams);
         Assert.True(Mass.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed));
         Assert.Equal(expected, parsed);
-        Assert.True(Mass.TryParse(expected.ToString(), out var fromCurrentCulture));
+        Assert.True(Mass.TryParse(expected.ToString(CultureInfo.CurrentCulture), out var fromCurrentCulture));
         Assert.Equal(expected, fromCurrentCulture);
     }
 
@@ -81,7 +81,7 @@ public class MassTests
     public void Parse_WithInvalidValue_ShouldThrowFormatException()
     {
         const string input = "not-a-mass\r\ncontinued";
-        var error = Assert.Throws<FormatException>(() => Mass.Parse(input));
+        var error = Assert.Throws<FormatException>(() => Mass.Parse(input, CultureInfo.InvariantCulture));
         Assert.DoesNotContain(input, error.Message, StringComparison.Ordinal);
     }
 

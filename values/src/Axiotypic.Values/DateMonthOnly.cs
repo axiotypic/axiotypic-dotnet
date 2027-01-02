@@ -213,6 +213,12 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
         return Parse(s.AsSpan(), provider);
     }
 
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out DateMonthOnly)"/>
+    public static bool TryParse(ReadOnlySpan<char> s, out DateMonthOnly result)
+    {
+        return TryParse(s, null, out result);
+    }
+
     /// <inheritdoc/>
     public static bool TryParse(
         ReadOnlySpan<char> s,
@@ -228,6 +234,12 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
 
         result = default;
         return false;
+    }
+
+    /// <inheritdoc cref="TryParse(string?, IFormatProvider?, out DateMonthOnly)"/>
+    public static bool TryParse([NotNullWhen(true)] string? s, out DateMonthOnly result)
+    {
+        return TryParse(s, null, out result);
     }
 
     /// <inheritdoc/>
@@ -270,6 +282,15 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
     public override string ToString()
     {
         return ToString(Format, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Formats the value as <see cref="ToString(string?, IFormatProvider?)"/> does, using the current culture.
+    /// </summary>
+    /// <exception cref="FormatException">The format is unsupported.</exception>
+    public string ToString(string? format)
+    {
+        return ToString(format, null);
     }
 
     /// <inheritdoc/>
