@@ -44,13 +44,20 @@ public sealed class IndependenceTests
     {
         // {A, D}, {B, C} and {B, D} separate X and Y. A set with A comes first, although both members of {B, C} precede D.
         var builder = new DagBuilder();
-        var x = builder.Observed("X");
-        var y = builder.Observed("Y");
-        var a = builder.Observed("A");
-        var b = builder.Observed("B");
-        var c = builder.Observed("C");
-        var d = builder.Observed("D");
-        var graph = builder.Arrow(x, a).Arrow(a, b).Arrow(b, y).Arrow(x, d).Arrow(d, c).Arrow(c, y).Arrow(d, b).Build();
+        var x = builder.AddObservedVariable("X");
+        var y = builder.AddObservedVariable("Y");
+        var a = builder.AddObservedVariable("A");
+        var b = builder.AddObservedVariable("B");
+        var c = builder.AddObservedVariable("C");
+        var d = builder.AddObservedVariable("D");
+        builder.AddArrow(x, a);
+        builder.AddArrow(a, b);
+        builder.AddArrow(b, y);
+        builder.AddArrow(x, d);
+        builder.AddArrow(d, c);
+        builder.AddArrow(c, y);
+        builder.AddArrow(d, b);
+        var graph = builder.Build();
 
         Assert.True(graph.IsDSeparated(x, y, [b, c]));
         Assert.Equal("X, Y: A, D", Line(graph.ImpliedIndependencies(1, Token).Statements[0]));
@@ -195,13 +202,15 @@ public sealed class IndependenceTests
     {
         // Each of the 40 paths X -> A -> B -> Y can be blocked at A or at B, so there are 2^40 smallest sets.
         var builder = new DagBuilder();
-        var x = builder.Observed("X");
-        var y = builder.Observed("Y");
-        DagVariable[] near = [.. Enumerable.Range(0, 40).Select(i => builder.Observed($"A{i}"))];
+        var x = builder.AddObservedVariable("X");
+        var y = builder.AddObservedVariable("Y");
+        DagVariable[] near = [.. Enumerable.Range(0, 40).Select(i => builder.AddObservedVariable($"A{i}"))];
         foreach (var variable in near)
         {
-            var far = builder.Observed($"B of {variable}");
-            builder.Arrow(x, variable).Arrow(variable, far).Arrow(far, y);
+            var far = builder.AddObservedVariable($"B of {variable}");
+            builder.AddArrow(x, variable);
+            builder.AddArrow(variable, far);
+            builder.AddArrow(far, y);
         }
 
         var report = builder.Build().ImpliedIndependencies(1, Token);
@@ -217,18 +226,19 @@ public sealed class IndependenceTests
     {
         // The smallest set for X and Y has all 1,000 variables between them, and finding it takes a search for each one.
         var builder = new DagBuilder();
-        var x = builder.Observed("X");
+        var x = builder.AddObservedVariable("X");
         for (var i = 0; i < limit; i++)
         {
             // This pair is unconditionally independent and needs no flow search.
-            builder.Observed("alone");
+            builder.AddObservedVariable("alone");
         }
 
-        var y = builder.Observed("Y");
+        var y = builder.AddObservedVariable("Y");
         for (var i = 0; i < 1_000; i++)
         {
-            var middle = builder.Observed($"M{i}");
-            builder.Arrow(x, middle).Arrow(middle, y);
+            var middle = builder.AddObservedVariable($"M{i}");
+            builder.AddArrow(x, middle);
+            builder.AddArrow(middle, y);
         }
 
         var graph = builder.Build();
@@ -245,13 +255,14 @@ public sealed class IndependenceTests
     public void PathsWithOnlyLatentNoncollidersNeedNoFlowNetwork()
     {
         var builder = new DagBuilder();
-        var root = builder.Observed("root");
-        var cause = builder.Latent("cause");
-        builder.Arrow(root, cause);
+        var root = builder.AddObservedVariable("root");
+        var cause = builder.AddLatentVariable("cause");
+        builder.AddArrow(root, cause);
         for (var i = 0; i < 100; i++)
         {
-            var middle = builder.Latent($"U{i}");
-            builder.Arrow(cause, middle).Arrow(middle, builder.Observed($"X{i}"));
+            var middle = builder.AddLatentVariable($"U{i}");
+            builder.AddArrow(cause, middle);
+            builder.AddArrow(middle, builder.AddObservedVariable($"X{i}"));
         }
 
         // Every pair has a directed path or a fork that no observed set can block.
@@ -273,10 +284,10 @@ public sealed class IndependenceTests
     public void PairsSeparatedByCollidersNeedNoFlowNetwork()
     {
         var builder = new DagBuilder();
-        var collider = builder.Latent("collider");
+        var collider = builder.AddLatentVariable("collider");
         for (var i = 0; i < 100; i++)
         {
-            builder.Arrow(builder.Observed($"X{i}"), collider);
+            builder.AddArrow(builder.AddObservedVariable($"X{i}"), collider);
         }
 
         var graph = builder.Build();
@@ -292,13 +303,13 @@ public sealed class IndependenceTests
     public void AGraphWithoutAPairToSearchNeedsNoNetwork()
     {
         var complete = new DagBuilder();
-        DagVariable[] variables = [.. Enumerable.Range(0, 200).Select(i => complete.Observed($"{i}"))];
+        DagVariable[] variables = [.. Enumerable.Range(0, 200).Select(i => complete.AddObservedVariable($"{i}"))];
         var arrows = 0;
         for (var i = 0; i < variables.Length; i++)
         {
             foreach (var child in variables.AsSpan(i + 1))
             {
-                complete.Arrow(variables[i], child);
+                complete.AddArrow(variables[i], child);
                 arrows++;
             }
         }
@@ -306,7 +317,7 @@ public sealed class IndependenceTests
         var latent = new DagBuilder();
         for (var i = 0; i < 10_000; i++)
         {
-            latent.Latent($"{i}");
+            latent.AddLatentVariable($"{i}");
         }
 
         // A network keeps several numbers for each arrow and several lists for each variable.
@@ -327,17 +338,18 @@ public sealed class IndependenceTests
     {
         // The two ends come first, so the first pair makes the search follow the whole chain.
         var builder = new DagBuilder();
-        var start = builder.Observed("start");
-        var end = builder.Observed("end");
-        DagVariable[] middle = [.. Enumerable.Range(0, 100_000).Select(i => builder.Observed($"{i}"))];
+        var start = builder.AddObservedVariable("start");
+        var end = builder.AddObservedVariable("end");
+        DagVariable[] middle = [.. Enumerable.Range(0, 100_000).Select(i => builder.AddObservedVariable($"{i}"))];
         var previous = start;
         foreach (var variable in middle)
         {
-            builder.Arrow(previous, variable);
+            builder.AddArrow(previous, variable);
             previous = variable;
         }
 
-        var report = builder.Arrow(previous, end).Build().ImpliedIndependencies(1, Token);
+        builder.AddArrow(previous, end);
+        var report = builder.Build().ImpliedIndependencies(1, Token);
 
         Assert.False(report.IsComplete);
         Assert.Equal([middle[0]], Assert.Single(report.Statements).Given);

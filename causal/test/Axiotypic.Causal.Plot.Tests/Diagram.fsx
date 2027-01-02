@@ -20,10 +20,12 @@ open Axiotypic.Drawing
 open Axiotypic.Plot
 
 let builder = DagBuilder()
-let interest = builder.Latent "interest"
-let study = builder.Observed "study"
-let result = builder.Observed "result"
-let graph = builder.Arrow(interest, study).Arrow(interest, result).Build()
+let interest = builder.AddLatentVariable "interest"
+let study = builder.AddObservedVariable "study"
+let result = builder.AddObservedVariable "result"
+builder.AddArrow(interest, study)
+builder.AddArrow(interest, result)
+let graph = builder.Build()
 let layout = DagLayout.Layered(graph).Pin(interest, x = 160., y = 40.)
 let diagram = CausalPlot.Diagram(graph).WithLayout(layout).WithLabel(study, "Study time")
 let mutable trail: OpenTrail | null = null
@@ -44,10 +46,13 @@ let render (spec: DagDiagram) = draw (spec.Layout(SizeD(320., 180.), Figure.Defa
 render (diagram.Highlight(nonNull trail))
 
 let exam = DagBuilder()
-let prior = exam.Observed "prior"
-let tutoring = exam.Observed "tutoring"
-let passed = exam.Observed "passed"
-let dag = exam.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed).Build()
+let prior = exam.AddObservedVariable "prior"
+let tutoring = exam.AddObservedVariable "tutoring"
+let passed = exam.AddObservedVariable "passed"
+exam.AddArrow(prior, tutoring)
+exam.AddArrow(prior, passed)
+exam.AddArrow(tutoring, passed)
+let dag = exam.Build()
 let question = dag.TotalEffect(tutoring, passed)
 let original = CausalPlot.Diagram dag
 let adjusted = original.Highlight(question.CheckAdjustment [| prior |])
@@ -62,20 +67,18 @@ render (adjusted.InterveneAt(tutoring, DateTime(2026, 1, 2, 3, 4, 5, DateTimeKin
 
 // The arrows of this graph cross in declaration order, and one of them skips a layer.
 let course = DagBuilder()
-let ability = course.Observed "ability"
-let support = course.Observed "support"
-let homework = course.Observed "homework"
-let attendance = course.Observed "attendance"
-let grade = course.Observed "grade"
+let ability = course.AddObservedVariable "ability"
+let support = course.AddObservedVariable "support"
+let homework = course.AddObservedVariable "homework"
+let attendance = course.AddObservedVariable "attendance"
+let grade = course.AddObservedVariable "grade"
 
-let school =
-    course
-        .Arrow(ability, attendance)
-        .Arrow(support, homework)
-        .Arrow(homework, grade)
-        .Arrow(attendance, grade)
-        .Arrow(ability, grade)
-        .Build()
+course.AddArrow(ability, attendance)
+course.AddArrow(support, homework)
+course.AddArrow(homework, grade)
+course.AddArrow(attendance, grade)
+course.AddArrow(ability, grade)
+let school = course.Build()
 
 let reordered = CausalPlot.Diagram school
 render reordered

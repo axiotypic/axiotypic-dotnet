@@ -245,10 +245,10 @@ internal sealed class DagittyReader(string text)
     private Dagitty? Build()
     {
         var builder = new DagBuilder();
-        var handles = _variables.ConvertAll(v => v.Latent ? builder.Latent(v.Id) : builder.Observed(v.Id));
+        var handles = _variables.ConvertAll(v => v.Latent ? builder.AddLatentVariable(v.Id) : builder.AddObservedVariable(v.Id));
         foreach (var (from, to) in _arrows.Keys)
         {
-            builder.Arrow(handles[from], handles[to]);
+            builder.AddArrow(handles[from], handles[to]);
         }
 
         if (!builder.TryBuild(out var graph, out var faults))

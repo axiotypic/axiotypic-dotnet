@@ -32,10 +32,12 @@ let layout title (picture: DagDiagram) =
 
 // The Diagram sample. An unmeasured interest in the subject can affect both study time and the exam result.
 let builder = DagBuilder()
-let interest = builder.Latent "interest"
-let study = builder.Observed "study"
-let result = builder.Observed "result"
-let graph = builder.Arrow(interest, study).Arrow(interest, result).Build()
+let interest = builder.AddLatentVariable "interest"
+let study = builder.AddObservedVariable "study"
+let result = builder.AddObservedVariable "result"
+builder.AddArrow(interest, study)
+builder.AddArrow(interest, result)
+let graph = builder.Build()
 let mutable trail: OpenTrail | null = null
 check (not (graph.IsDSeparated(study, result, [||], &trail))) "The common cause connects the two."
 let position = DagLayout.Layered(graph).Pin(interest, x = 160., y = 40.)
@@ -46,10 +48,13 @@ check (common.Arrows |> Seq.forall _.IsHighlighted) "Both arrows belong to the t
 
 // Prior attainment is a measured common cause. Each view hides a different arrow and moves nothing.
 let exam = DagBuilder()
-let prior = exam.Observed "prior"
-let tutoring = exam.Observed "tutoring"
-let passed = exam.Observed "passed"
-let dag = exam.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed).Build()
+let prior = exam.AddObservedVariable "prior"
+let tutoring = exam.AddObservedVariable "tutoring"
+let passed = exam.AddObservedVariable "passed"
+exam.AddArrow(prior, tutoring)
+exam.AddArrow(prior, passed)
+exam.AddArrow(tutoring, passed)
+let dag = exam.Build()
 let question = dag.TotalEffect(tutoring, passed)
 let diagram = CausalPlot.Diagram dag
 let failed = diagram.Highlight(question.CheckAdjustment [||]) |> layout "Tutoring without adjustment"

@@ -18,10 +18,13 @@ public sealed class GaussianTests
     public void StandardizedScoresAndPairedUncertaintyMatchTheCellMeansAndLeastSquaresInR()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("tutoring");
-        var s = builder.Observed("prior");
-        var y = builder.Observed("score");
-        var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("tutoring");
+        var s = builder.AddObservedVariable("prior");
+        var y = builder.AddObservedVariable("score");
+        builder.AddArrow(s, t);
+        builder.AddArrow(s, y);
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         DataFrame students = [
             Series.Create([0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], name: "prior"),
             Series.Create([0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1], name: "tutoring"),
@@ -95,10 +98,13 @@ public sealed class GaussianTests
     public void SharedBaselineCoefficientsCancelFromThePairedStandardError()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var s = builder.Observed("s");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var s = builder.AddObservedVariable("s");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(s, t);
+        builder.AddArrow(s, y);
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         DataFrame frame = [
             Series.Create([0, 0, 0, 1, 0, 1, 1, 1], name: "t"),
             Series.Create([0, 0, 0, 0, 1, 1, 1, 1], name: "s"),
@@ -118,10 +124,13 @@ public sealed class GaussianTests
     public void RankDeficiencyPreservesTheCheckAndTheFitterDiagnostic()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var s = builder.Observed("s");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var s = builder.AddObservedVariable("s");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(s, t);
+        builder.AddArrow(s, y);
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         DataFrame frame = [
             Series.Create([0, 1, 0, 1], name: "t"),
             Series.Create([1, 1, 1, 1], name: "s"),
@@ -161,9 +170,10 @@ public sealed class GaussianTests
     public void AnUnrepresentableConfidenceIntervalReportsOverflow()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         DataFrame data = [
             Series.Create([0, 0, 1, 1], name: "t"),
             Series.Create([-5e307, 5e307, -5e307, 5e307], name: "y")
@@ -190,9 +200,10 @@ public sealed class GaussianTests
     private static OutcomeComparison Compare(RegressionFormula recipe)
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         DataFrame data = [Series.Create([0, 1], name: "t"), Series.Create([1, 0], name: "y")];
         return question.BindOutcome(recipe, data).RequirePlan().Compare(1, 0);
     }

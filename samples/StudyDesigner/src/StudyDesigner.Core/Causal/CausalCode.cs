@@ -46,12 +46,12 @@ public static class CausalCode
         foreach (var variable in graph.Variables)
         {
             code.Append(CultureInfo.InvariantCulture,
-                $"var {names[variable.Id]} = builder.{(variable.IsMeasured ? "Observed" : "Latent")}({Quote(variable.Name)});\n");
+                $"var {names[variable.Id]} = builder.{(variable.IsMeasured ? "AddObservedVariable" : "AddLatentVariable")}({Quote(variable.Name)});\n");
         }
 
         foreach (var arrow in graph.Arrows)
         {
-            code.Append(CultureInfo.InvariantCulture, $"builder.Arrow({names[arrow.From]}, {names[arrow.To]});\n");
+            code.Append(CultureInfo.InvariantCulture, $"builder.AddArrow({names[arrow.From]}, {names[arrow.To]});\n");
         }
 
         code.Append(CultureInfo.InvariantCulture, $$"""

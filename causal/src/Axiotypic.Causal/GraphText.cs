@@ -76,9 +76,16 @@ internal static class GraphText
     }
 
     /// <summary>The ID as every writer shows it, with an escape for each line break or other control character.</summary>
-    public static string Shown(DagVariable variable) =>
-        // The ID is never blank, so its text is one line and the line break that ends it.
-        TextContentWriter.Render(RichText.FromString(variable.Id))[..^1] + (variable.IsLatent ? LatentMark : "");
+    /// <remarks>The ID must not be empty. That of a variable in a graph never is.</remarks>
+    public static string Shown(DagVariable variable) => Shown(variable, variable.Id);
+
+    /// <summary>The same for a variable that no build has accepted. Quotation marks make a blank ID visible.</summary>
+    public static string ShownOrQuoted(DagVariable variable) =>
+        Shown(variable, string.IsNullOrWhiteSpace(variable.Id) ? $"\"{variable.Id}\"" : variable.Id);
+
+    private static string Shown(DagVariable variable, string id) =>
+        // The ID is not empty here, so its text is one line and the line break that ends it. Empty text has no line.
+        TextContentWriter.Render(RichText.FromString(id))[..^1] + (variable.IsLatent ? LatentMark : "");
 
     /// <summary>The names of the variables of a finding, with commas between them.</summary>
     public static RichText Names(IReadOnlyList<DagVariable> variables) => Join(variables.Select(Name), ", ");

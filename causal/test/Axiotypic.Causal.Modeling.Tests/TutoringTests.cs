@@ -12,14 +12,19 @@ public sealed class TutoringTests
     public void TheFiveRegressionsDistinguishAdjustmentFromDirectCauses()
     {
         var builder = new DagBuilder();
-        var prior = builder.Observed("prior");
-        var tutoring = builder.Observed("tutoring");
-        var practice = builder.Observed("practice");
-        var passed = builder.Observed("passed");
-        var reply = builder.Observed("reply");
-        var graph = builder.Arrow(prior, tutoring).Arrow(prior, passed)
-            .Arrow(tutoring, practice).Arrow(practice, passed).Arrow(tutoring, passed)
-            .Arrow(tutoring, reply).Arrow(passed, reply).Build();
+        var prior = builder.AddObservedVariable("prior");
+        var tutoring = builder.AddObservedVariable("tutoring");
+        var practice = builder.AddObservedVariable("practice");
+        var passed = builder.AddObservedVariable("passed");
+        var reply = builder.AddObservedVariable("reply");
+        builder.AddArrow(prior, tutoring);
+        builder.AddArrow(prior, passed);
+        builder.AddArrow(tutoring, practice);
+        builder.AddArrow(practice, passed);
+        builder.AddArrow(tutoring, passed);
+        builder.AddArrow(tutoring, reply);
+        builder.AddArrow(passed, reply);
+        var graph = builder.Build();
         var question = graph.TotalEffect(tutoring, passed);
         DataFrame students = [
             Series.Create([0, 1, 0, 1], name: "tutoring"),

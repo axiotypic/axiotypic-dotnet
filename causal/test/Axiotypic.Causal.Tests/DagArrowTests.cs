@@ -9,11 +9,14 @@ public sealed class DagArrowTests
     public void ArrowsKeepDeclarationOrderAlthoughTheTextGroupsThem()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("a");
-        var c = builder.Observed("c");
-        var e = builder.Observed("e");
-        builder.Observed("alone");
-        var graph = builder.Arrow(c, e).Arrow(a, e).Arrow(c, a).Build();
+        var a = builder.AddObservedVariable("a");
+        var c = builder.AddObservedVariable("c");
+        var e = builder.AddObservedVariable("e");
+        builder.AddObservedVariable("alone");
+        builder.AddArrow(c, e);
+        builder.AddArrow(a, e);
+        builder.AddArrow(c, a);
+        var graph = builder.Build();
 
         Assert.Equal([(c, e), (a, e), (c, a)], Ends(graph));
         Assert.Equal("- a -> e\n- c -> e\n- c -> a\n- alone\n", graph.ToString());
@@ -31,7 +34,7 @@ public sealed class DagArrowTests
     {
         Assert.Empty(new DagBuilder().Build().Arrows);
         var builder = new DagBuilder();
-        builder.Observed("alone");
+        builder.AddObservedVariable("alone");
         Assert.Empty(builder.Build().Arrows);
     }
 
@@ -47,15 +50,17 @@ public sealed class DagArrowTests
     public void ALaterSnapshotAddsArrowsAndLeavesOutDiscardedOnes()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("a");
-        var b = builder.Observed("b");
-        var c = builder.Observed("c");
-        var first = builder.Arrow(a, b).Build();
+        var a = builder.AddObservedVariable("a");
+        var b = builder.AddObservedVariable("b");
+        var c = builder.AddObservedVariable("c");
+        builder.AddArrow(a, b);
+        var first = builder.Build();
 
-        builder.Arrow(b, a);
+        builder.AddArrow(b, a);
         Assert.False(builder.TryBuild(out _, out _));
         builder.DiscardChanges();
-        var second = builder.Arrow(b, c).Build();
+        builder.AddArrow(b, c);
+        var second = builder.Build();
 
         Assert.Equal([(a, b)], Ends(first));
         Assert.Equal([(a, b), (b, c)], Ends(second));
@@ -66,9 +71,10 @@ public sealed class DagArrowTests
     public void ACallerCannotChangeTheList()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("a");
-        var b = builder.Observed("b");
-        var graph = builder.Arrow(a, b).Build();
+        var a = builder.AddObservedVariable("a");
+        var b = builder.AddObservedVariable("b");
+        builder.AddArrow(a, b);
+        var graph = builder.Build();
 
         Assert.IsNotType<DagArrow[]>(graph.Arrows);
         var list = Assert.IsType<IList<DagArrow>>(graph.Arrows, exactMatch: false);
@@ -100,9 +106,10 @@ public sealed class DagArrowTests
     public void TheTextEscapesControlCharactersAndMarksLatentVariables()
     {
         var builder = new DagBuilder();
-        var broken = builder.Latent("a\nb");
-        var plain = builder.Observed("c");
-        var graph = builder.Arrow(broken, plain).Build();
+        var broken = builder.AddLatentVariable("a\nb");
+        var plain = builder.AddObservedVariable("c");
+        builder.AddArrow(broken, plain);
+        var graph = builder.Build();
 
         Assert.Equal("a\\nb (latent) -> c", graph.Arrows[0].ToString());
         Assert.Equal($"- {graph.Arrows[0]}\n", graph.ToString());

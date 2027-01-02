@@ -30,10 +30,13 @@ using Axiotypic.Statistics.Modeling;
 using Axiotypic.DataFrames;
 
 var builder = new DagBuilder();
-var t = builder.Observed("tutoring");
-var s = builder.Observed("prior");
-var y = builder.Observed("passed");
-var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+var t = builder.AddObservedVariable("tutoring");
+var s = builder.AddObservedVariable("prior");
+var y = builder.AddObservedVariable("passed");
+builder.AddArrow(s, t);
+builder.AddArrow(s, y);
+builder.AddArrow(t, y);
+var question = builder.Build().TotalEffect(t, y);
 
 var rows = new List<(int Prior, int Tutoring, int Passed)>();
 foreach (var (prior, tutoring, passes, count) in new[] { (0, 0, 4, 20), (0, 1, 32, 80), (1, 0, 56, 80), (1, 1, 16, 20) })
@@ -71,10 +74,13 @@ open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
 
 let builder = DagBuilder()
-let t = builder.Observed "tutoring"
-let s = builder.Observed "prior"
-let y = builder.Observed "passed"
-let question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y)
+let t = builder.AddObservedVariable "tutoring"
+let s = builder.AddObservedVariable "prior"
+let y = builder.AddObservedVariable "passed"
+builder.AddArrow(s, t)
+builder.AddArrow(s, y)
+builder.AddArrow(t, y)
+let question = builder.Build().TotalEffect(t, y)
 
 let cell prior tutoring passes count = Array.init count (fun i -> prior, tutoring, if i < passes then 1 else 0)
 let rows = Array.concat [ cell 0 0 4 20; cell 0 1 32 80; cell 1 0 56 80; cell 1 1 16 20 ]
@@ -150,8 +156,10 @@ A graph never changes once it is built, so they build a second graph and ask a n
 made up.
 
 ```csharp
-var year = builder.Observed("year");
-var widerQuestion = builder.Arrow(year, t).Arrow(year, y).Build().TotalEffect(t, y);
+var year = builder.AddObservedVariable("year");
+builder.AddArrow(year, t);
+builder.AddArrow(year, y);
+var widerQuestion = builder.Build().TotalEffect(t, y);
 students.Add(Series.Create(rows.Select((_, i) => i % 2).ToArray(), name: "year"));
 var wider = Formula.Bernoulli("passed").On(Formula.Intercept + terms + Formula.Continuous<int>("year"));
 var adjusted = widerQuestion.AdjustFor(s, year).BindOutcome(wider, students).RequirePlan().Compare(treated: 1, control: 0);
@@ -159,8 +167,10 @@ var adjustedResult = adjusted.SampleLogistic(new Normal(0, 2), new NutsOptions(8
 ```
 
 ```fsharp
-let year = builder.Observed "year"
-let widerQuestion = builder.Arrow(year, t).Arrow(year, y).Build().TotalEffect(t, y)
+let year = builder.AddObservedVariable "year"
+builder.AddArrow(year, t)
+builder.AddArrow(year, y)
+let widerQuestion = builder.Build().TotalEffect(t, y)
 students.Add(Series.Create(rows |> Array.mapi (fun i _ -> i % 2), name = "year"))
 let wider = Formula.Bernoulli("passed").On(Formula.Intercept + terms + Formula.Continuous<int>("year"))
 let adjusted =

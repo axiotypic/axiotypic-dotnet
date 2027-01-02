@@ -9,11 +9,15 @@ public sealed class FrontDoorTests
     public void AMeasuredMediatorIdentifiesTheEffectDespiteAHiddenCommonCause()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var m = builder.Observed("M");
-        var y = builder.Observed("Y");
-        var u = builder.Latent("U");
-        var question = builder.Arrow(t, m).Arrow(m, y).Arrow(u, t).Arrow(u, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("T");
+        var m = builder.AddObservedVariable("M");
+        var y = builder.AddObservedVariable("Y");
+        var u = builder.AddLatentVariable("U");
+        builder.AddArrow(t, m);
+        builder.AddArrow(m, y);
+        builder.AddArrow(u, t);
+        builder.AddArrow(u, y);
+        var question = builder.Build().TotalEffect(t, y);
 
         Assert.False(question.HasAdjustmentSet());
         Assert.Null(question.CheckAdjustment(m).Formula);
@@ -35,7 +39,8 @@ public sealed class FrontDoorTests
         Assert.Null(question.FindAdjustmentSet().Formula);
         Assert.Equal([t, m, y], Assert.Single(question.CheckFrontDoor().Report.Diagnostics).Path);
 
-        var direct = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        builder.AddArrow(t, y);
+        var direct = builder.Build().TotalEffect(t, y);
         var bypass = Assert.Single(direct.CheckFrontDoor(m).Report.Diagnostics);
         Assert.Equal(FrontDoorCode.UninterceptedCausalPath, bypass.Code);
         Assert.Equal([t, y], bypass.Path);
@@ -46,13 +51,18 @@ public sealed class FrontDoorTests
     public void ConditioningOnTreatmentCanOpenASecondBackDoor()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var m = builder.Observed("M");
-        var y = builder.Observed("Y");
-        var u = builder.Latent("U");
-        var v = builder.Latent("V");
-        builder.Arrow(t, m).Arrow(m, y).Arrow(u, t).Arrow(u, y).Arrow(v, m);
-        var check = builder.Arrow(v, t).Build().TotalEffect(t, y).CheckFrontDoor(m);
+        var t = builder.AddObservedVariable("T");
+        var m = builder.AddObservedVariable("M");
+        var y = builder.AddObservedVariable("Y");
+        var u = builder.AddLatentVariable("U");
+        var v = builder.AddLatentVariable("V");
+        builder.AddArrow(t, m);
+        builder.AddArrow(m, y);
+        builder.AddArrow(u, t);
+        builder.AddArrow(u, y);
+        builder.AddArrow(v, m);
+        builder.AddArrow(v, t);
+        var check = builder.Build().TotalEffect(t, y).CheckFrontDoor(m);
         Assert.Null(check.Formula);
         Assert.Collection(check.Report.Diagnostics,
             first =>
@@ -73,13 +83,18 @@ public sealed class FrontDoorTests
     public void AHiddenCauseOfMediatorAndOutcomeFailsOnlyTheThirdCondition()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var m = builder.Observed("M");
-        var y = builder.Observed("Y");
-        var u = builder.Latent("U");
-        var v = builder.Latent("V");
-        var question = builder.Arrow(t, m).Arrow(m, y).Arrow(u, t).Arrow(u, y)
-            .Arrow(v, m).Arrow(v, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("T");
+        var m = builder.AddObservedVariable("M");
+        var y = builder.AddObservedVariable("Y");
+        var u = builder.AddLatentVariable("U");
+        var v = builder.AddLatentVariable("V");
+        builder.AddArrow(t, m);
+        builder.AddArrow(m, y);
+        builder.AddArrow(u, t);
+        builder.AddArrow(u, y);
+        builder.AddArrow(v, m);
+        builder.AddArrow(v, y);
+        var question = builder.Build().TotalEffect(t, y);
         var diagnostic = Assert.Single(question.CheckFrontDoor(m).Report.Diagnostics);
         Assert.Equal(FrontDoorCode.OutcomeBackDoor, diagnostic.Code);
         Assert.Equal([m, v, y], diagnostic.Path);
@@ -90,14 +105,19 @@ public sealed class FrontDoorTests
     public void RemovingOneMemberCanExposeAPathThatRemovingTwoAvoids()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var a = builder.Observed("A");
-        var b = builder.Observed("B");
-        var c = builder.Observed("C");
-        var d = builder.Latent("D");
-        var y = builder.Observed("Y");
-        var question = builder.Arrow(t, a).Arrow(a, y).Arrow(b, y).Arrow(c, y)
-            .Arrow(d, b).Arrow(d, c).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("T");
+        var a = builder.AddObservedVariable("A");
+        var b = builder.AddObservedVariable("B");
+        var c = builder.AddObservedVariable("C");
+        var d = builder.AddLatentVariable("D");
+        var y = builder.AddObservedVariable("Y");
+        builder.AddArrow(t, a);
+        builder.AddArrow(a, y);
+        builder.AddArrow(b, y);
+        builder.AddArrow(c, y);
+        builder.AddArrow(d, b);
+        builder.AddArrow(d, c);
+        var question = builder.Build().TotalEffect(t, y);
 
         Assert.NotNull(question.CheckFrontDoor(a).Formula);
         var rejected = question.CheckFrontDoor(a, b);
@@ -113,21 +133,27 @@ public sealed class FrontDoorTests
     public void TheSetCanNeedAMemberOutsideEveryCausalPath()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var a = builder.Observed("A");
-        var c = builder.Observed("C");
-        var y = builder.Observed("Y");
-        var d = builder.Latent("D");
-        var question = builder.Arrow(t, a).Arrow(a, y).Arrow(d, a).Arrow(d, c).Arrow(c, y)
-            .Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("T");
+        var a = builder.AddObservedVariable("A");
+        var c = builder.AddObservedVariable("C");
+        var y = builder.AddObservedVariable("Y");
+        var d = builder.AddLatentVariable("D");
+        builder.AddArrow(t, a);
+        builder.AddArrow(a, y);
+        builder.AddArrow(d, a);
+        builder.AddArrow(d, c);
+        builder.AddArrow(c, y);
+        var question = builder.Build().TotalEffect(t, y);
 
         Assert.Equal([a, d, c, y], Assert.Single(question.CheckFrontDoor(a).Report.Diagnostics).Path);
         Assert.Null(question.CheckFrontDoor(c).Formula);
         Assert.Equal([a, c], question.FindFrontDoorSet().Formula!.Variables);
 
         // Once V rules out C, the search must resume at C to rule out A as well.
-        var v = builder.Latent("V");
-        var changed = builder.Arrow(v, c).Arrow(v, y).Build().TotalEffect(t, y);
+        var v = builder.AddLatentVariable("V");
+        builder.AddArrow(v, c);
+        builder.AddArrow(v, y);
+        var changed = builder.Build().TotalEffect(t, y);
         Assert.Equal([t, a, y], Assert.Single(changed.FindFrontDoorSet().Report.Diagnostics).Path);
     }
 
@@ -135,14 +161,16 @@ public sealed class FrontDoorTests
     public void ASetCanNeedThousandsOfParallelMediators()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var y = builder.Observed("Y");
-        var u = builder.Latent("U");
-        builder.Arrow(u, t).Arrow(u, y);
+        var t = builder.AddObservedVariable("T");
+        var y = builder.AddObservedVariable("Y");
+        var u = builder.AddLatentVariable("U");
+        builder.AddArrow(u, t);
+        builder.AddArrow(u, y);
         for (var i = 0; i < 10_000; i++)
         {
-            var m = builder.Observed($"M{i}");
-            builder.Arrow(t, m).Arrow(m, y);
+            var m = builder.AddObservedVariable($"M{i}");
+            builder.AddArrow(t, m);
+            builder.AddArrow(m, y);
         }
 
         var question = builder.Build().TotalEffect(t, y);
@@ -153,15 +181,17 @@ public sealed class FrontDoorTests
     public void OnlyAnObservedMemberOfThisGraphCanSupplyTheFormula()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var m = builder.Latent("M");
-        var y = builder.Observed("Y");
-        var dag = builder.Arrow(t, m).Arrow(m, y).Build();
+        var t = builder.AddObservedVariable("T");
+        var m = builder.AddLatentVariable("M");
+        var y = builder.AddObservedVariable("Y");
+        builder.AddArrow(t, m);
+        builder.AddArrow(m, y);
+        var dag = builder.Build();
         var question = dag.TotalEffect(t, y);
 
         Assert.Throws<ArgumentNullException>("mediators", () => question.CheckFrontDoor(null!));
         Assert.Throws<ArgumentNullException>("mediators", () => question.CheckFrontDoor([null!]));
-        foreach (var invalid in new[] { t, y, new DagBuilder().Observed("M"), builder.Observed("late") })
+        foreach (var invalid in new[] { t, y, new DagBuilder().AddObservedVariable("M"), builder.AddObservedVariable("late") })
         {
             Assert.Throws<ArgumentException>("mediators", () => question.CheckFrontDoor(invalid));
         }

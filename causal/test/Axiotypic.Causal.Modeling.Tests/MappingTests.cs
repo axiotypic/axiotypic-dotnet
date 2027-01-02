@@ -13,13 +13,17 @@ public sealed class MappingTests
     public void EquivalentDesignsKeepEncodedSourcesSeparateFromIdenticalDisplayLabels()
     {
         var builder = new DagBuilder();
-        var treatment = builder.Observed("treatment");
-        var age = builder.Observed("age");
-        var group = builder.Observed("group");
-        var literal = builder.Observed("a:b");
-        var outcome = builder.Observed("outcome");
-        var graph = builder.Arrow(treatment, outcome).Arrow(age, treatment).Arrow(age, outcome)
-            .Arrow(group, outcome).Arrow(literal, outcome).Build();
+        var treatment = builder.AddObservedVariable("treatment");
+        var age = builder.AddObservedVariable("age");
+        var group = builder.AddObservedVariable("group");
+        var literal = builder.AddObservedVariable("a:b");
+        var outcome = builder.AddObservedVariable("outcome");
+        builder.AddArrow(treatment, outcome);
+        builder.AddArrow(age, treatment);
+        builder.AddArrow(age, outcome);
+        builder.AddArrow(group, outcome);
+        builder.AddArrow(literal, outcome);
+        var graph = builder.Build();
         var map = VariableMap.Create().Map(treatment, "a").Map(age, "b").Map(group, "team").Map(outcome, "exam");
         var a = Series.Create([0, 1, 0, 1], name: "a");
         var b = Series.Create([8d, 10, 10, 12], name: "b");
@@ -74,10 +78,12 @@ public sealed class MappingTests
     public void DiagnosticMessagesEscapeDataAndKeepTheOriginalValuesInTheReport()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var group = builder.Observed("group\nname");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(t, y).Arrow(group, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var group = builder.AddObservedVariable("group\nname");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        builder.AddArrow(group, y);
+        var question = builder.Build().TotalEffect(t, y);
         const string Level = "first\u001b[2J";
         var design = new DesignMatrixBuilder().Intercept().Continuous<int>("t", [0, 1])
             .Categorical<string>("s", [Level, "second"], [Level, "second"], Coding.Treatment(Level))
@@ -96,10 +102,12 @@ public sealed class MappingTests
     public void LogitReadsReferencesForWideIntegerAndCharacterColumnsWithMissingValueSupport()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var s = builder.Observed("s");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(t, y).Arrow(s, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var s = builder.AddObservedVariable("s");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        builder.AddArrow(s, y);
+        var question = builder.Build().TotalEffect(t, y);
         NaValue<char> a = 'A';
         NaValue<char> b = 'B';
         var design = new DesignMatrixBuilder().Intercept()
@@ -118,10 +126,12 @@ public sealed class MappingTests
     public void ACalendarDateCanBeTheReferenceOfAnInteractionEvenWhenTheColumnAllowsMissingValues()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var day = builder.Observed("day");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(t, y).Arrow(day, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var day = builder.AddObservedVariable("day");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        builder.AddArrow(day, y);
+        var question = builder.Build().TotalEffect(t, y);
         var leapDay = new DateOnly(2024, 2, 29);
         Check(leapDay.AddDays(-1), leapDay);
         Check<NaValue<DateOnly>>(leapDay.AddDays(-1), leapDay);
@@ -147,10 +157,12 @@ public sealed class MappingTests
     public void LogitNamesTheTreatmentReferenceAndCenterEvenWithoutAnInteraction()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var age = builder.Observed("age");
-        var y = builder.Observed("y");
-        var graph = builder.Arrow(t, y).Arrow(age, y).Build();
+        var t = builder.AddObservedVariable("t");
+        var age = builder.AddObservedVariable("age");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        builder.AddArrow(age, y);
+        var graph = builder.Build();
         var design = new DesignMatrixBuilder().Intercept()
             .Categorical<char>("arm", ['A', 'B', 'A', 'B'], ['A', 'B'], Coding.Treatment('B'))
             .Continuous<int>("age", [1, 2, 3, 4], Center.Mean).Build();
@@ -172,10 +184,11 @@ public sealed class MappingTests
     public void ADeclaredLatentVariableGetsOneFindingEvenWhenAbsent(bool included)
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var u = builder.Latent("u");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var u = builder.AddLatentVariable("u");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         var design = new DesignMatrixBuilder().Continuous<int>("t", [0, 1]);
         if (included)
         {
@@ -195,10 +208,12 @@ public sealed class MappingTests
     public void AnUnreadableInteractionReferenceStaysUnverifiedOnTheLogitScale()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var group = builder.Observed("group");
-        var y = builder.Observed("y");
-        var graph = builder.Arrow(t, y).Arrow(group, y).Build();
+        var t = builder.AddObservedVariable("t");
+        var group = builder.AddObservedVariable("group");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        builder.AddArrow(group, y);
+        var graph = builder.Build();
         var a = new GroupKey(1);
         var b = new GroupKey(2);
         var design = new DesignMatrixBuilder().Intercept().Continuous<int>("t", [0, 1, 0, 1])
@@ -221,11 +236,12 @@ public sealed class MappingTests
     public void MapsAreOneToOneAndCheckedAgainstTheCurrentGraph()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var x = builder.Observed("x");
-        var y = builder.Observed("y");
-        var foreign = new DagBuilder().Observed("x");
-        var graph = builder.Arrow(t, y).Build();
+        var t = builder.AddObservedVariable("t");
+        var x = builder.AddObservedVariable("x");
+        var y = builder.AddObservedVariable("y");
+        var foreign = new DagBuilder().AddObservedVariable("x");
+        builder.AddArrow(t, y);
+        var graph = builder.Build();
         var question = graph.TotalEffect(t, y);
         var spec = new RegressionSpec(new DesignMatrixBuilder().Continuous<int>("t", [0, 1]).Build(),
             Response.Gaussian(Series.Create([1d, 2], name: "y")), Link.Identity);
@@ -258,10 +274,13 @@ public sealed class MappingTests
     public void AHiddenCommonCauseGivesNoAdjustmentSetEvenWhenTheInputHasItsName()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var y = builder.Observed("y");
-        var u = builder.Latent("u");
-        var graph = builder.Arrow(u, t).Arrow(u, y).Arrow(t, y).Build();
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable("y");
+        var u = builder.AddLatentVariable("u");
+        builder.AddArrow(u, t);
+        builder.AddArrow(u, y);
+        builder.AddArrow(t, y);
+        var graph = builder.Build();
         var design = new DesignMatrixBuilder().Continuous<int>("t", [0, 1]).Continuous<int>("u", [1, 0]).Build();
         var spec = new RegressionSpec(design, Response.Gaussian(Series.Create([1d, 2], name: "y")), Link.Identity);
         var report = graph.TotalEffect(t, y).CheckOutcome(spec);
@@ -274,14 +293,16 @@ public sealed class MappingTests
     public void TheGraphDistinguishesHarmlessAndForbiddenDescendantsOnTheSameDesign()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var d = builder.Observed("d");
-        var m = builder.Observed("m");
-        var y = builder.Observed("y");
+        var t = builder.AddObservedVariable("t");
+        var d = builder.AddObservedVariable("d");
+        var m = builder.AddObservedVariable("m");
+        var y = builder.AddObservedVariable("y");
         var design = new DesignMatrixBuilder().Intercept().Continuous<int>("t", [0, 1, 0, 1])
             .Continuous<int>("d", [1, 2, 3, 4], Center.At(2)).Interaction("t", "d").Build();
         var spec = new RegressionSpec(design, Response.Poisson(Series.Create([1, 2, 2, 3], name: "y")), Link.Log);
-        var first = builder.Arrow(t, y).Arrow(t, d).Build().TotalEffect(t, y).CheckOutcome(spec);
+        builder.AddArrow(t, y);
+        builder.AddArrow(t, d);
+        var first = builder.Build().TotalEffect(t, y).CheckOutcome(spec);
         Assert.True(first.Passed);
         Assert.Contains(first.Diagnostics, d => d.Code == ModelCode.TreatmentDescendant);
         var interaction = Assert.Single(first.Diagnostics, d => d.Code == ModelCode.TreatmentInteraction);
@@ -289,7 +310,10 @@ public sealed class MappingTests
         Assert.Equal(2d, Assert.Single(interaction.References).Value);
         Assert.DoesNotContain(first.Diagnostics, d => d.Code == ModelCode.ConditionalOddsRatio);
 
-        var second = builder.Arrow(t, m).Arrow(m, y).Arrow(m, d).Build().TotalEffect(t, y).CheckOutcome(spec);
+        builder.AddArrow(t, m);
+        builder.AddArrow(m, y);
+        builder.AddArrow(m, d);
+        var second = builder.Build().TotalEffect(t, y).CheckOutcome(spec);
         Assert.False(second.Passed);
         var failures = second.Diagnostics.Where(d => d.Severity == ModelSeverity.Failure).ToArray();
         Assert.Equal([ModelCode.MediatorDescendant, ModelCode.OpenedCollider], failures.Select(d => d.Code));
@@ -301,10 +325,12 @@ public sealed class MappingTests
     public void ReverseCausationKeepsTheNoPathAdvisoryAndStillChecksThePredictors()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var d = builder.Observed("d");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(y, d).Arrow(d, t).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var d = builder.AddObservedVariable("d");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(y, d);
+        builder.AddArrow(d, t);
+        var question = builder.Build().TotalEffect(t, y);
         var design = new DesignMatrixBuilder().Continuous<int>("t", [0, 1]).Continuous<int>("d", [1, 0]).Build();
         var spec = new RegressionSpec(design, Response.Gaussian(Series.Create([1d, 2], name: "y")), Link.Identity);
         var check = question.CheckOutcome(spec);

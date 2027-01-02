@@ -384,10 +384,10 @@ public sealed class CausalGraph
     {
         var builder = new DagBuilder();
         var variables = Variables.ToDictionary(variable => variable.Id,
-            variable => variable.IsMeasured ? builder.Observed(variable.Name) : builder.Latent(variable.Name));
+            variable => variable.IsMeasured ? builder.AddObservedVariable(variable.Name) : builder.AddLatentVariable(variable.Name));
         foreach (var arrow in arrows)
         {
-            builder.Arrow(variables[arrow.From], variables[arrow.To]);
+            builder.AddArrow(variables[arrow.From], variables[arrow.To]);
         }
 
         return builder.TryBuild(out graph, out faults);

@@ -13,12 +13,16 @@ public sealed class ModelCheckTests
     public void PriorAttainmentSufficesForAdjustmentButPracticeIsAlsoAParent()
     {
         var builder = new DagBuilder();
-        var tutoring = builder.Observed("tutoring");
-        var prior = builder.Observed("prior");
-        var practice = builder.Observed("practice");
-        var passed = builder.Observed("passed");
-        var dag = builder.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed)
-            .Arrow(tutoring, practice).Arrow(practice, passed).Build();
+        var tutoring = builder.AddObservedVariable("tutoring");
+        var prior = builder.AddObservedVariable("prior");
+        var practice = builder.AddObservedVariable("practice");
+        var passed = builder.AddObservedVariable("passed");
+        builder.AddArrow(prior, tutoring);
+        builder.AddArrow(prior, passed);
+        builder.AddArrow(tutoring, passed);
+        builder.AddArrow(tutoring, practice);
+        builder.AddArrow(practice, passed);
+        var dag = builder.Build();
         var t = Formula.Continuous<int>("tutoring");
         var s = Formula.Continuous<int>("prior");
         DataFrame students = [

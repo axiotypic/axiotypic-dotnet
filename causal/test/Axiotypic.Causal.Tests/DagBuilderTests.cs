@@ -13,12 +13,16 @@ public sealed class DagBuilderTests
     public void BothBuildMethodsReportEveryFaultAndNameTheOffendingDeclarations()
     {
         var builder = new DagBuilder();
-        var empty = builder.Observed("");
-        var early = builder.Observed("a", time: 1);
-        var late = builder.Latent("A", time: 2);
-        var duplicate = builder.Latent("a");
-        var foreign = new DagBuilder().Observed("a");
-        builder.Arrow(early, early).Arrow(foreign, late).Arrow(early, late).Arrow(early, late).Arrow(late, early);
+        var empty = builder.AddObservedVariable("");
+        var early = builder.AddObservedVariable("a", time: 1);
+        var late = builder.AddLatentVariable("A", time: 2);
+        var duplicate = builder.AddLatentVariable("a");
+        var foreign = new DagBuilder().AddObservedVariable("a");
+        builder.AddArrow(early, early);
+        builder.AddArrow(foreign, late);
+        builder.AddArrow(early, late);
+        builder.AddArrow(early, late);
+        builder.AddArrow(late, early);
 
         Assert.False(builder.TryBuild(out var graph, out var faults));
         Assert.Null(graph);
@@ -48,10 +52,12 @@ public sealed class DagBuilderTests
     public void RepeatedFaultsKeepTheirDetailsWithoutGrowingTheExceptionMessage()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("a\nb");
-        var b = builder.Latent("b");
-        var single = Assert.Throws<DagBuildException>(builder.Arrow(a, a).Build);
-        var repeated = Assert.Throws<DagBuildException>(builder.Arrow(b, b).Build);
+        var a = builder.AddObservedVariable("a\nb");
+        var b = builder.AddLatentVariable("b");
+        builder.AddArrow(a, a);
+        var single = Assert.Throws<DagBuildException>(builder.Build);
+        builder.AddArrow(b, b);
+        var repeated = Assert.Throws<DagBuildException>(builder.Build);
 
         Assert.Contains(nameof(DagFaultCode.SelfLoop), single.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(a.Id, single.Message, StringComparison.Ordinal);
@@ -62,14 +68,51 @@ public sealed class DagBuilderTests
     }
 
     [Fact]
+    public void TheTextOfAFaultGivesItsCodeAndNamesItsVariables()
+    {
+        var builder = new DagBuilder();
+        var empty = builder.AddObservedVariable("");
+        builder.AddObservedVariable(" ");
+        var a = builder.AddObservedVariable("a", time: 1);
+        var b = builder.AddLatentVariable("b", time: 2);
+        var broken = builder.AddObservedVariable("c\nd");
+        builder.AddLatentVariable("a");
+        builder.AddObservedVariable("c\nd");
+        builder.AddLatentVariable("\t");
+        builder.AddArrow(empty, empty);
+        builder.AddArrow(new DagBuilder().AddObservedVariable("other"), a);
+        builder.AddArrow(a, broken);
+        builder.AddArrow(a, broken);
+        builder.AddArrow(a, b);
+        builder.AddArrow(b, a);
+
+        Assert.False(builder.TryBuild(out _, out var faults));
+        Assert.Equal(
+            [
+                "EmptyId: \"\"",
+                "EmptyId: \" \"",
+                "DuplicateId: a (latent)",
+                "DuplicateId: c\\nd",
+                "EmptyId: \"\\t\" (latent)",
+                "SelfLoop: \"\" -> \"\"",
+                "ForeignHandle: other -> a",
+                "DuplicateArrow: a -> c\\nd",
+                "TimeOrder: b (latent) -> a",
+                "Cycle: a -> b (latent) -> a",
+            ],
+            faults.Select(fault => fault.ToString()));
+        Assert.Equal(Enum.GetValues<DagFaultCode>(), faults.Select(fault => fault.Code).Distinct().Order());
+    }
+
+    [Fact]
     public void AReportedCycleUsesOnlyDeclaredArrowsAndClosesAtItsStart()
     {
         var builder = new DagBuilder();
-        var nodes = "ABCDEFGH".Select(letter => builder.Observed($"{letter}")).ToArray();
+        var nodes = "ABCDEFGH".Select(letter => builder.AddObservedVariable($"{letter}")).ToArray();
         (int From, int To)[] edges = [(0, 1), (1, 2), (2, 3), (2, 4), (4, 1), (5, 6), (6, 5), (4, 7)];
         foreach (var (from, to) in edges)
         {
-            builder.Arrow(nodes[from], nodes[to]);
+            builder.AddArrow(nodes[from], nodes[to]);
         }
 
         var fault = Assert.Single(Assert.Throws<DagBuildException>(builder.Build).Faults);
@@ -88,23 +131,26 @@ public sealed class DagBuilderTests
     public void DiscardRestoresTheLastSnapshotAndDoesNotReviveDiscardedHandles()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("A");
-        var b = builder.Latent("B");
-        Assert.True(builder.Arrow(a, b).TryBuild(out var original, out var faults));
+        var a = builder.AddObservedVariable("A");
+        var b = builder.AddLatentVariable("B");
+        builder.AddArrow(a, b);
+        Assert.True(builder.TryBuild(out var original, out var faults));
         Assert.Empty(faults);
 
-        var stale = builder.Observed("C");
-        builder.Arrow(b, a);
+        var stale = builder.AddObservedVariable("C");
+        builder.AddArrow(b, a);
         Assert.False(builder.TryBuild(out _, out _));
         builder.DiscardChanges();
-        var c = builder.Observed("C");
-        var extended = builder.Arrow(b, c).Build();
+        var c = builder.AddObservedVariable("C");
+        builder.AddArrow(b, c);
+        var extended = builder.Build();
         Assert.Equal([a, b], original.Variables);
         Assert.Empty(original.Children(b));
         Assert.Throws<ArgumentException>(() => original.Parents(c));
         Assert.Throws<ArgumentException>(() => extended.Parents(stale));
         Assert.Equal([b, c], extended.Descendants(a));
-        Assert.False(builder.Arrow(a, stale).TryBuild(out _, out faults));
+        builder.AddArrow(a, stale);
+        Assert.False(builder.TryBuild(out _, out faults));
         Assert.Equal(DagFaultCode.ForeignHandle, Assert.Single(faults).Code);
         builder.DiscardChanges();
         Assert.Equal([b, c], builder.Build().Descendants(a));
@@ -114,15 +160,15 @@ public sealed class DagBuilderTests
     public void AFailedFirstBuildCanBeDiscardedAndNullArgumentsAddNothing()
     {
         var builder = new DagBuilder();
-        builder.Observed(" ");
+        builder.AddObservedVariable(" ");
         Assert.False(builder.TryBuild(out _, out var faults));
         Assert.Equal(DagFaultCode.EmptyId, Assert.Single(faults).Code);
         builder.DiscardChanges();
         Assert.Empty(builder.Build().Variables);
-        var a = builder.Observed("A");
-        Assert.Throws<ArgumentNullException>(() => builder.Latent(null!));
-        Assert.Throws<ArgumentNullException>(() => builder.Arrow(a, null!));
-        Assert.Throws<ArgumentNullException>(() => builder.Arrow(null!, a));
+        var a = builder.AddObservedVariable("A");
+        Assert.Throws<ArgumentNullException>(() => builder.AddLatentVariable(null!));
+        Assert.Throws<ArgumentNullException>(() => builder.AddArrow(a, null!));
+        Assert.Throws<ArgumentNullException>(() => builder.AddArrow(null!, a));
         Assert.Same(a, Assert.Single(builder.Build().Variables));
     }
 
@@ -130,12 +176,15 @@ public sealed class DagBuilderTests
     public void AnArrowMayJoinEqualTimesOrOmitEitherTimeButCannotGoBackwards()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("A", time: 2);
-        var b = builder.Latent("a", time: 2);
-        var c = builder.Observed("C");
-        var d = builder.Observed("D", time: 1);
-        var isolated = builder.Observed("isolated");
-        var dag = builder.Arrow(a, b).Arrow(b, c).Arrow(c, d).Build();
+        var a = builder.AddObservedVariable("A", time: 2);
+        var b = builder.AddLatentVariable("a", time: 2);
+        var c = builder.AddObservedVariable("C");
+        var d = builder.AddObservedVariable("D", time: 1);
+        var isolated = builder.AddObservedVariable("isolated");
+        builder.AddArrow(a, b);
+        builder.AddArrow(b, c);
+        builder.AddArrow(c, d);
+        var dag = builder.Build();
 
         Assert.Equal("A", a.Id);
         Assert.Equal("a", b.Id);
@@ -146,7 +195,9 @@ public sealed class DagBuilderTests
         Assert.Empty(dag.Parents(isolated));
         Assert.Empty(dag.Children(isolated));
         Assert.True(dag.IsDSeparated(isolated, a, []));
-        Assert.False(builder.Arrow(a, d).Arrow(b, d).TryBuild(out _, out var errors));
+        builder.AddArrow(a, d);
+        builder.AddArrow(b, d);
+        Assert.False(builder.TryBuild(out _, out var errors));
         Assert.Equal([DagFaultCode.TimeOrder, DagFaultCode.TimeOrder], errors.Select(error => error.Code));
     }
 
@@ -155,12 +206,12 @@ public sealed class DagBuilderTests
     {
         const int count = 30_000;
         var builder = new DagBuilder();
-        var first = builder.Observed("start");
+        var first = builder.AddObservedVariable("start");
         var last = first;
         for (var i = 1; i < count; i++)
         {
-            var next = builder.Observed(i.ToString(CultureInfo.InvariantCulture));
-            builder.Arrow(last, next);
+            var next = builder.AddObservedVariable(i.ToString(CultureInfo.InvariantCulture));
+            builder.AddArrow(last, next);
             last = next;
         }
 
@@ -171,7 +222,8 @@ public sealed class DagBuilderTests
         Assert.False(graph.IsDSeparated(first, last, [], out var trail));
         Assert.Equal(count, trail.Variables.Count);
         Assert.True(graph.IsDSeparated(first, last, [graph.Variables[1]]));
-        Assert.False(builder.Arrow(last, first).TryBuild(out _, out var faults));
+        builder.AddArrow(last, first);
+        Assert.False(builder.TryBuild(out _, out var faults));
         Assert.Equal(count + 1, Assert.Single(faults).Variables.Count);
     }
 }

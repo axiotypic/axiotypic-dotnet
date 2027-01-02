@@ -17,10 +17,13 @@ public sealed class NamespaceTests
     public void BothNamespacesWorkInOneFileWithoutQualifiedNames()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var s = builder.Observed("s");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var s = builder.AddObservedVariable("s");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(s, t);
+        builder.AddArrow(s, y);
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         int[] treated = [0, 0, 1, 1, 0, 0, 1, 1];
         int[] strata = [0, 0, 0, 0, 1, 1, 1, 1];
         int[] outcome = [0, 1, 0, 1, 0, 1, 0, 1];

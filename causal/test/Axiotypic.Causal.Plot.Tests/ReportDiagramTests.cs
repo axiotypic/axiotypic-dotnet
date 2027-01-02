@@ -28,14 +28,19 @@ public sealed class ReportDiagramTests
     public ReportDiagramTests()
     {
         var builder = new DagBuilder();
-        _prior = builder.Observed("prior");
-        _tutoring = builder.Observed("tutoring");
-        _practice = builder.Observed("practice");
-        _passed = builder.Observed("passed");
-        _reply = builder.Observed("reply");
-        _graph = builder.Arrow(_prior, _tutoring).Arrow(_prior, _passed)
-            .Arrow(_tutoring, _practice).Arrow(_practice, _passed).Arrow(_tutoring, _passed)
-            .Arrow(_tutoring, _reply).Arrow(_passed, _reply).Build();
+        _prior = builder.AddObservedVariable("prior");
+        _tutoring = builder.AddObservedVariable("tutoring");
+        _practice = builder.AddObservedVariable("practice");
+        _passed = builder.AddObservedVariable("passed");
+        _reply = builder.AddObservedVariable("reply");
+        builder.AddArrow(_prior, _tutoring);
+        builder.AddArrow(_prior, _passed);
+        builder.AddArrow(_tutoring, _practice);
+        builder.AddArrow(_practice, _passed);
+        builder.AddArrow(_tutoring, _passed);
+        builder.AddArrow(_tutoring, _reply);
+        builder.AddArrow(_passed, _reply);
+        _graph = builder.Build();
         _question = _graph.TotalEffect(_tutoring, _passed);
         _diagram = CausalPlot.Diagram(_graph);
     }
@@ -135,11 +140,14 @@ public sealed class ReportDiagramTests
     public void NoCausalPathKeepsEveryOutgoingArrowAndInterventionRemovesEvenLatentCauses()
     {
         var builder = new DagBuilder();
-        var cause = builder.Latent("u");
-        var treatment = builder.Observed("x");
-        var outcome = builder.Observed("y");
-        var side = builder.Observed("s");
-        var graph = builder.Arrow(cause, treatment).Arrow(outcome, treatment).Arrow(treatment, side).Build();
+        var cause = builder.AddLatentVariable("u");
+        var treatment = builder.AddObservedVariable("x");
+        var outcome = builder.AddObservedVariable("y");
+        var side = builder.AddObservedVariable("s");
+        builder.AddArrow(cause, treatment);
+        builder.AddArrow(outcome, treatment);
+        builder.AddArrow(treatment, side);
+        var graph = builder.Build();
         var diagram = CausalPlot.Diagram(graph);
         var question = graph.TotalEffect(treatment, outcome);
         var check = diagram.AdjustmentView(question).Layout(Page, Style);
@@ -162,10 +170,12 @@ public sealed class ReportDiagramTests
     public void ATrailKeepsTheInterventionThatHidesItsArrow()
     {
         var builder = new DagBuilder();
-        var y = builder.Observed("y");
-        var d = builder.Observed("d");
-        var t = builder.Observed("t");
-        var graph = builder.Arrow(y, d).Arrow(d, t).Build();
+        var y = builder.AddObservedVariable("y");
+        var d = builder.AddObservedVariable("d");
+        var t = builder.AddObservedVariable("t");
+        builder.AddArrow(y, d);
+        builder.AddArrow(d, t);
+        var graph = builder.Build();
         Assert.False(graph.IsDSeparated(y, t, [], out var trail));
         var intervention = CausalPlot.Diagram(graph).Intervene(t, 1);
         var before = intervention.Layout(Page, Style);
@@ -234,11 +244,14 @@ public sealed class ReportDiagramTests
     public void ATrailWhoseColliderOpensThroughAHiddenArrowBelongsToTheOriginalGraph()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("a");
-        var b = builder.Observed("b");
-        var c = builder.Observed("c");
-        var t = builder.Observed("t");
-        var graph = builder.Arrow(a, c).Arrow(b, c).Arrow(c, t).Build();
+        var a = builder.AddObservedVariable("a");
+        var b = builder.AddObservedVariable("b");
+        var c = builder.AddObservedVariable("c");
+        var t = builder.AddObservedVariable("t");
+        builder.AddArrow(a, c);
+        builder.AddArrow(b, c);
+        builder.AddArrow(c, t);
+        var graph = builder.Build();
         Assert.False(graph.IsDSeparated(a, b, [t], out var trail));
         var diagram = CausalPlot.Diagram(graph).Highlight(trail);
         Assert.EndsWith("Highlighted trail\na -> c <- b\n", diagram.Layout(Page, Style).Summary, StringComparison.Ordinal);
@@ -253,13 +266,17 @@ public sealed class ReportDiagramTests
     public void ATrailMustOpenThroughArrowsOfThisGraph()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("a");
-        var b = builder.Observed("b");
-        var c = builder.Observed("c");
-        var d = builder.Observed("d");
-        var t = builder.Observed("t");
-        var before = builder.Arrow(a, c).Arrow(b, c).Arrow(d, t).Build();
-        var after = builder.Arrow(c, d).Build();
+        var a = builder.AddObservedVariable("a");
+        var b = builder.AddObservedVariable("b");
+        var c = builder.AddObservedVariable("c");
+        var d = builder.AddObservedVariable("d");
+        var t = builder.AddObservedVariable("t");
+        builder.AddArrow(a, c);
+        builder.AddArrow(b, c);
+        builder.AddArrow(d, t);
+        var before = builder.Build();
+        builder.AddArrow(c, d);
+        var after = builder.Build();
         Assert.True(before.IsDSeparated(a, b, [t]));
         Assert.False(after.IsDSeparated(a, b, [t], out var trail));
 
@@ -275,12 +292,19 @@ public sealed class ReportDiagramTests
     public void AReportSaysWhenItsTrailOpensThroughAHiddenArrow()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("a");
-        var c = builder.Observed("c");
-        var t = builder.Observed("t");
-        var s = builder.Observed("s");
-        var y = builder.Observed("y");
-        var graph = builder.Arrow(a, c).Arrow(a, s).Arrow(y, c).Arrow(y, t).Arrow(y, s).Arrow(c, t).Arrow(t, s).Build();
+        var a = builder.AddObservedVariable("a");
+        var c = builder.AddObservedVariable("c");
+        var t = builder.AddObservedVariable("t");
+        var s = builder.AddObservedVariable("s");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(a, c);
+        builder.AddArrow(a, s);
+        builder.AddArrow(y, c);
+        builder.AddArrow(y, t);
+        builder.AddArrow(y, s);
+        builder.AddArrow(c, t);
+        builder.AddArrow(t, s);
+        var graph = builder.Build();
         var check = graph.TotalEffect(t, y).CheckAdjustment(s);
         var finding = Assert.Single(check.Report.Diagnostics, d => d.Code == AdjustmentCode.OpenedCollider);
         Assert.Equal([t, s, a, c, y], finding.Path);
@@ -355,10 +379,12 @@ public sealed class ReportDiagramTests
     public void ADiagramSeparatesAnUnavailableSetFromAnAcceptedOrRejectedEmptySet()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var d = builder.Observed("D");
-        var y = builder.Observed("Y");
-        var graph = builder.Arrow(y, d).Arrow(d, t).Build();
+        var t = builder.AddObservedVariable("T");
+        var d = builder.AddObservedVariable("D");
+        var y = builder.AddObservedVariable("Y");
+        builder.AddArrow(y, d);
+        builder.AddArrow(d, t);
+        var graph = builder.Build();
         var question = graph.TotalEffect(t, y);
         var diagram = CausalPlot.Diagram(graph);
         AssertDecision(diagram.Highlight(question.OptimalAdjustmentSet()), "Optimal adjustment set unavailable\nAdvisory NoCausalPath T Y\n");
@@ -366,9 +392,10 @@ public sealed class ReportDiagramTests
         AssertDecision(diagram.Highlight(question.CheckAdjustment(d)), "Adjustment criterion passed\nAdvisory NoCausalPath T Y\n");
 
         var direct = new DagBuilder();
-        var cause = direct.Observed("T");
-        var effect = direct.Observed("Y");
-        var arrow = direct.Arrow(cause, effect).Build();
+        var cause = direct.AddObservedVariable("T");
+        var effect = direct.AddObservedVariable("Y");
+        direct.AddArrow(cause, effect);
+        var arrow = direct.Build();
         AssertDecision(CausalPlot.Diagram(arrow).Highlight(arrow.TotalEffect(cause, effect).OptimalAdjustmentSet()), "Adjustment criterion passed\n");
 
         static void AssertDecision(DagDiagram diagram, string decision)

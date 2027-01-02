@@ -203,19 +203,20 @@ public sealed class PrecisionTests
         long Allocated(int count)
         {
             var builder = new DagBuilder();
-            var t = builder.Observed("T");
-            var y = builder.Observed("Y");
+            var t = builder.AddObservedVariable("T");
+            var y = builder.AddObservedVariable("Y");
             var names = Enumerable.Range(0, count).Select(i => $"V{i}").ToArray();
             foreach (var name in names)
             {
-                var variable = builder.Observed(name);
+                var variable = builder.AddObservedVariable(name);
                 if (code is not null)
                 {
-                    builder.Arrow(variable, code == ModelCode.PrecisionCost ? t : y);
+                    builder.AddArrow(variable, code == ModelCode.PrecisionCost ? t : y);
                 }
             }
 
-            var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+            builder.AddArrow(t, y);
+            var question = builder.Build().TotalEffect(t, y);
             var specification = code == ModelCode.PrecisionCost ? Gaussian("Y", ["T", .. names]) : Gaussian("Y", "T");
             var check = question.CheckOutcome(specification);
             Assert.Equal(code is null ? 0 : count, check.Diagnostics.Count);
@@ -433,10 +434,10 @@ public sealed class PrecisionTests
     {
         var builder = new DagBuilder();
         var variables = graph.Variables.ToDictionary(item => item.Name,
-            item => item.Latent ? builder.Latent(item.Name) : builder.Observed(item.Name), StringComparer.Ordinal);
+            item => item.Latent ? builder.AddLatentVariable(item.Name) : builder.AddObservedVariable(item.Name), StringComparer.Ordinal);
         foreach (var arrow in graph.Arrows)
         {
-            builder.Arrow(variables[arrow.From], variables[arrow.To]);
+            builder.AddArrow(variables[arrow.From], variables[arrow.To]);
         }
 
         return builder.Build();

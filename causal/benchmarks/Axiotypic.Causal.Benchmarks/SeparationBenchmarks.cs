@@ -20,11 +20,11 @@ public class SeparationBenchmarks
     public void Setup()
     {
         var builder = new DagBuilder();
-        var previous = builder.Observed("0");
+        var previous = builder.AddObservedVariable("0");
         for (var i = 1; i < Variables; i++)
         {
-            var current = builder.Observed(i.ToString(CultureInfo.InvariantCulture));
-            builder.Arrow(previous, current);
+            var current = builder.AddObservedVariable(i.ToString(CultureInfo.InvariantCulture));
+            builder.AddArrow(previous, current);
             previous = current;
         }
 

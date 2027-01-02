@@ -14,11 +14,14 @@ public sealed class DagTests
     public void AConditionedDescendantOpensTheTrailThroughALatentCollider()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("A");
-        var b = builder.Observed("B");
-        var c = builder.Latent("C");
-        var d = builder.Observed("D");
-        var graph = builder.Arrow(a, c).Arrow(b, c).Arrow(c, d).Build();
+        var a = builder.AddObservedVariable("A");
+        var b = builder.AddObservedVariable("B");
+        var c = builder.AddLatentVariable("C");
+        var d = builder.AddObservedVariable("D");
+        builder.AddArrow(a, c);
+        builder.AddArrow(b, c);
+        builder.AddArrow(c, d);
+        var graph = builder.Build();
 
         Assert.Equal([a, b, c, d], graph.TopologicalOrder);
         Assert.Equal([a, b], graph.Parents(c));
@@ -75,12 +78,12 @@ public sealed class DagTests
     {
         const int count = 4_096;
         var builder = new DagBuilder();
-        var first = builder.Observed("0");
+        var first = builder.AddObservedVariable("0");
         var last = first;
         for (var i = 1; i < count; i++)
         {
-            var next = builder.Observed(i.ToString(CultureInfo.InvariantCulture));
-            builder.Arrow(last, next);
+            var next = builder.AddObservedVariable(i.ToString(CultureInfo.InvariantCulture));
+            builder.AddArrow(last, next);
             last = next;
         }
 
@@ -125,15 +128,21 @@ public sealed class DagTests
     public void TwoCollidersCanSharePartOfTheRouteToAConditionedDescendant()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("A");
-        var b = builder.Observed("B");
-        var c = builder.Observed("C");
-        var d = builder.Observed("D");
-        var e = builder.Observed("E");
-        var f = builder.Observed("F");
-        var g = builder.Observed("G");
-        var dag = builder.Arrow(a, b).Arrow(c, b).Arrow(c, d).Arrow(e, d)
-            .Arrow(b, f).Arrow(d, f).Arrow(f, g).Build();
+        var a = builder.AddObservedVariable("A");
+        var b = builder.AddObservedVariable("B");
+        var c = builder.AddObservedVariable("C");
+        var d = builder.AddObservedVariable("D");
+        var e = builder.AddObservedVariable("E");
+        var f = builder.AddObservedVariable("F");
+        var g = builder.AddObservedVariable("G");
+        builder.AddArrow(a, b);
+        builder.AddArrow(c, b);
+        builder.AddArrow(c, d);
+        builder.AddArrow(e, d);
+        builder.AddArrow(b, f);
+        builder.AddArrow(d, f);
+        builder.AddArrow(f, g);
+        var dag = builder.Build();
 
         Assert.False(dag.IsDSeparated(a, e, [g], out var trail));
         Assert.Equal([a, b, c, d, e], trail.Variables);
@@ -146,11 +155,15 @@ public sealed class DagTests
     public void PathsFollowBothDirectionsAndStopAtTheLimit()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("A");
-        var b = builder.Observed("B");
-        var c = builder.Observed("C");
-        var d = builder.Observed("D");
-        var graph = builder.Arrow(a, b).Arrow(c, b).Arrow(c, d).Arrow(b, d).Build();
+        var a = builder.AddObservedVariable("A");
+        var b = builder.AddObservedVariable("B");
+        var c = builder.AddObservedVariable("C");
+        var d = builder.AddObservedVariable("D");
+        builder.AddArrow(a, b);
+        builder.AddArrow(c, b);
+        builder.AddArrow(c, d);
+        builder.AddArrow(b, d);
+        var graph = builder.Build();
 
         Assert.Empty(graph.SimplePaths(a, d, 0, Token));
         Assert.Equal([a, b, c, d], Assert.Single(graph.SimplePaths(a, d, 1, Token)));
@@ -162,12 +175,17 @@ public sealed class DagTests
     public void ABranchCutOffByTheCurrentPathCanBecomeReachableAfterBacktracking()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("A");
-        var b = builder.Observed("B");
-        var c = builder.Observed("C");
-        var dead = builder.Observed("dead");
-        var end = builder.Observed("end");
-        var graph = builder.Arrow(a, dead).Arrow(a, b).Arrow(a, c).Arrow(c, b).Arrow(b, end).Build();
+        var a = builder.AddObservedVariable("A");
+        var b = builder.AddObservedVariable("B");
+        var c = builder.AddObservedVariable("C");
+        var dead = builder.AddObservedVariable("dead");
+        var end = builder.AddObservedVariable("end");
+        builder.AddArrow(a, dead);
+        builder.AddArrow(a, b);
+        builder.AddArrow(a, c);
+        builder.AddArrow(c, b);
+        builder.AddArrow(b, end);
+        var graph = builder.Build();
 
         // From A, B the route via C would have to revisit B. From A alone it can still reach the end.
         Assert.Equal([[a, b, end], [a, c, b, end]], graph.SimplePaths(a, end, 3, Token));
@@ -177,19 +195,20 @@ public sealed class DagTests
     public void APathLimitDoesNotRequireExploringEveryPermutationOfADeadEnd()
     {
         var builder = new DagBuilder();
-        var first = builder.Observed("first");
-        var second = builder.Observed("second");
-        var branch = "ABCDEFGHIJKLMNOP".Select(letter => builder.Observed($"{letter}")).ToArray();
+        var first = builder.AddObservedVariable("first");
+        var second = builder.AddObservedVariable("second");
+        var branch = "ABCDEFGHIJKLMNOP".Select(letter => builder.AddObservedVariable($"{letter}")).ToArray();
         for (var i = 0; i < branch.Length; i++)
         {
-            builder.Arrow(first, branch[i]);
+            builder.AddArrow(first, branch[i]);
             for (var j = 0; j < i; j++)
             {
-                builder.Arrow(branch[j], branch[i]);
+                builder.AddArrow(branch[j], branch[i]);
             }
         }
 
-        var dag = builder.Arrow(first, second).Build();
+        builder.AddArrow(first, second);
+        var dag = builder.Build();
         Assert.Equal([first, second], Assert.Single(dag.SimplePaths(first, second, 1, Token)));
     }
 
@@ -197,10 +216,11 @@ public sealed class DagTests
     public void QueriesRejectForeignHandlesAndOverlappingArguments()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("A");
-        var b = builder.Observed("B");
-        var other = new DagBuilder().Observed("A");
-        var dag = builder.Arrow(a, b).Build();
+        var a = builder.AddObservedVariable("A");
+        var b = builder.AddObservedVariable("B");
+        var other = new DagBuilder().AddObservedVariable("A");
+        builder.AddArrow(a, b);
+        var dag = builder.Build();
 
         Assert.Throws<ArgumentException>(() => dag.Parents(other));
         Assert.Throws<ArgumentException>(() => dag.Children(other));

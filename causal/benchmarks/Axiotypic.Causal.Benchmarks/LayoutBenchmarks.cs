@@ -25,15 +25,15 @@ public class LayoutBenchmarks
     {
         var builder = new DagBuilder();
         DagVariable[] variables = [.. Enumerable.Range(0, Variables)
-            .Select(i => builder.Observed(i.ToString(CultureInfo.InvariantCulture)))];
+            .Select(i => builder.AddObservedVariable(i.ToString(CultureInfo.InvariantCulture)))];
         for (int i = 1; i < Variables; i++)
         {
             int first = Earlier(i, i);
             int second = Earlier(i + Variables, i);
-            builder.Arrow(variables[first], variables[i]);
+            builder.AddArrow(variables[first], variables[i]);
             if (i % 3 != 0 && second != first)
             {
-                builder.Arrow(variables[second], variables[i]);
+                builder.AddArrow(variables[second], variables[i]);
             }
         }
 

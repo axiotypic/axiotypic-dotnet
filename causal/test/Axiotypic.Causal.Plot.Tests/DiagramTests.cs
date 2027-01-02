@@ -19,9 +19,10 @@ public sealed class DiagramTests
     public void DiagramTextPreservesTheDistinctionBetweenAnEscapeAndALiteralBackslash()
     {
         var builder = new DagBuilder();
-        var cause = builder.Observed("first|\n\u202E");
-        var effect = builder.Observed("last\\u202E\uFFFE\uFFFF");
-        var view = CausalPlot.Diagram(builder.Arrow(cause, effect).Build())
+        var cause = builder.AddObservedVariable("first|\n\u202E");
+        var effect = builder.AddObservedVariable("last\\u202E\uFFFE\uFFFF");
+        builder.AddArrow(cause, effect);
+        var view = CausalPlot.Diagram(builder.Build())
             .WithLabel(cause, "Cause").WithLabel(effect, "Effect").Layout(Page, Style);
         Assert.Contains(@"first|\u000A\u202E", view.ToString(), StringComparison.Ordinal);
         Assert.Contains(@"last\\u202E", view.ToString(), StringComparison.Ordinal);
@@ -35,9 +36,10 @@ public sealed class DiagramTests
     public void TheCaptionTitlesTheSvgAndTheContent()
     {
         var builder = new DagBuilder();
-        var cause = builder.Observed("cause");
-        var effect = builder.Observed("effect");
-        var graph = builder.Arrow(cause, effect).Build();
+        var cause = builder.AddObservedVariable("cause");
+        var effect = builder.AddObservedVariable("effect");
+        builder.AddArrow(cause, effect);
+        var graph = builder.Build();
         var view = CausalPlot.Diagram(graph).Highlight(graph.TotalEffect(cause, effect).CheckAdjustment())
             .AdjustmentView().Layout(Page, Style);
         Assert.NotNull(view.Caption);
@@ -63,32 +65,41 @@ public sealed class DiagramTests
     public async Task TheFSharpProgramDrawsTheSamePictureAsCSharp()
     {
         var builder = new DagBuilder();
-        var interest = builder.Latent("interest");
-        var study = builder.Observed("study");
-        var result = builder.Observed("result");
-        var graph = builder.Arrow(interest, study).Arrow(interest, result).Build();
+        var interest = builder.AddLatentVariable("interest");
+        var study = builder.AddObservedVariable("study");
+        var result = builder.AddObservedVariable("result");
+        builder.AddArrow(interest, study);
+        builder.AddArrow(interest, result);
+        var graph = builder.Build();
         var layout = DagLayout.Layered(graph).Pin(interest, x: 160, y: 40);
         var diagram = CausalPlot.Diagram(graph).WithLayout(layout).WithLabel(study, "Study time");
         Assert.False(graph.IsDSeparated(study, result, [], out var trail));
 
         var exam = new DagBuilder();
-        var prior = exam.Observed("prior");
-        var tutoring = exam.Observed("tutoring");
-        var passed = exam.Observed("passed");
-        var dag = exam.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed).Build();
+        var prior = exam.AddObservedVariable("prior");
+        var tutoring = exam.AddObservedVariable("tutoring");
+        var passed = exam.AddObservedVariable("passed");
+        exam.AddArrow(prior, tutoring);
+        exam.AddArrow(prior, passed);
+        exam.AddArrow(tutoring, passed);
+        var dag = exam.Build();
         var question = dag.TotalEffect(tutoring, passed);
         var original = CausalPlot.Diagram(dag);
         var adjusted = original.Highlight(question.CheckAdjustment(prior));
 
         // The arrows of this graph cross in declaration order, and one of them skips a layer.
         var course = new DagBuilder();
-        var ability = course.Observed("ability");
-        var support = course.Observed("support");
-        var homework = course.Observed("homework");
-        var attendance = course.Observed("attendance");
-        var grade = course.Observed("grade");
-        var reordered = CausalPlot.Diagram(course.Arrow(ability, attendance).Arrow(support, homework)
-            .Arrow(homework, grade).Arrow(attendance, grade).Arrow(ability, grade).Build());
+        var ability = course.AddObservedVariable("ability");
+        var support = course.AddObservedVariable("support");
+        var homework = course.AddObservedVariable("homework");
+        var attendance = course.AddObservedVariable("attendance");
+        var grade = course.AddObservedVariable("grade");
+        course.AddArrow(ability, attendance);
+        course.AddArrow(support, homework);
+        course.AddArrow(homework, grade);
+        course.AddArrow(attendance, grade);
+        course.AddArrow(ability, grade);
+        var reordered = CausalPlot.Diagram(course.Build());
         var view = reordered.Layout(Page, Style);
         Assert.Equal(0, CrossingOracle.Count(view));
         DagDiagram[] diagrams =
@@ -127,11 +138,13 @@ public sealed class DiagramTests
     public void HighlightingABackwardStepKeepsTheArrowheadsAtTheEffects()
     {
         var builder = new DagBuilder();
-        var cause = builder.Latent("interest");
-        var left = builder.Observed("study");
-        var right = builder.Observed("result");
-        var isolated = builder.Observed("other");
-        var graph = builder.Arrow(cause, left).Arrow(cause, right).Build();
+        var cause = builder.AddLatentVariable("interest");
+        var left = builder.AddObservedVariable("study");
+        var right = builder.AddObservedVariable("result");
+        var isolated = builder.AddObservedVariable("other");
+        builder.AddArrow(cause, left);
+        builder.AddArrow(cause, right);
+        var graph = builder.Build();
         var diagram = CausalPlot.Diagram(graph).WithLabel(left, "Study time");
         Assert.False(graph.IsDSeparated(left, right, [], out var trail));
         var highlighted = diagram.Highlight(trail).Layout(Page, Style);
@@ -159,9 +172,10 @@ public sealed class DiagramTests
         const string EscapedCause = @"Café\u000D\u000A\u001B\u2028\u202E\uD800";
         const string EscapedEffect = @"x\\u000A";
         const string Label = "A\tB";
-        var cause = builder.Observed(Id);
-        var effect = builder.Observed(@"x\u000A");
-        var graph = builder.Arrow(cause, effect).Build();
+        var cause = builder.AddObservedVariable(Id);
+        var effect = builder.AddObservedVariable(@"x\u000A");
+        builder.AddArrow(cause, effect);
+        var graph = builder.Build();
         Assert.False(graph.IsDSeparated(effect, cause, [], out var trail));
         var diagram = CausalPlot.Diagram(graph).WithLabel(cause, Label).Highlight(trail);
         var style = new TextStyle(DejaVuSans.Regular, 14) { UnsupportedText = UnsupportedText.Replace };
@@ -178,7 +192,7 @@ public sealed class DiagramTests
     public void LayoutErrorsEscapeTheIdEvenWhenTheLabelIsSafe()
     {
         var builder = new DagBuilder();
-        var node = builder.Observed("a\nb");
+        var node = builder.AddObservedVariable("a\nb");
         var graph = builder.Build();
         var diagram = CausalPlot.Diagram(graph).WithLabel(node, "a");
         var automatic = Assert.Throws<InvalidOperationException>(() => diagram.Layout(new SizeD(10, 100), Style));
@@ -193,9 +207,10 @@ public sealed class DiagramTests
     public void MissingLabelsUseIdsAndOnlyLatentNodesHaveDashedOutlines()
     {
         var builder = new DagBuilder();
-        var measured = builder.Observed("speed");
-        var hidden = builder.Latent("skill");
-        var graph = builder.Arrow(hidden, measured).Build();
+        var measured = builder.AddObservedVariable("speed");
+        var hidden = builder.AddLatentVariable("skill");
+        builder.AddArrow(hidden, measured);
+        var graph = builder.Build();
         var diagram = CausalPlot.Diagram(graph);
         var view = diagram.Layout(Page, Style);
         Assert.Equal("speed", view.Nodes[0].Label);
@@ -216,16 +231,18 @@ public sealed class DiagramTests
     public void ADiagramRefusesAnotherGraphAndATrailWithAnAbsentEdge()
     {
         var builder = new DagBuilder();
-        var first = builder.Observed("x");
-        var second = builder.Observed("y");
+        var first = builder.AddObservedVariable("x");
+        var second = builder.AddObservedVariable("y");
         var before = builder.Build();
-        var after = builder.Arrow(first, second).Build();
+        builder.AddArrow(first, second);
+        var after = builder.Build();
         Assert.False(after.IsDSeparated(first, second, [], out var trail));
         var diagram = CausalPlot.Diagram(before);
         var other = new DagBuilder();
-        var foreign = other.Observed("x");
-        var target = other.Observed("y");
-        var graph = other.Arrow(foreign, target).Build();
+        var foreign = other.AddObservedVariable("x");
+        var target = other.AddObservedVariable("y");
+        other.AddArrow(foreign, target);
+        var graph = other.Build();
         Assert.False(graph.IsDSeparated(foreign, target, [], out var foreignTrail));
         Assert.Throws<ArgumentException>("trail", () => diagram.Highlight(trail));
         Assert.Throws<ArgumentException>("trail", () => diagram.Highlight(foreignTrail));

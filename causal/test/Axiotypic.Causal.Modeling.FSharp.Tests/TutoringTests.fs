@@ -13,22 +13,20 @@ open Xunit
 [<Fact>]
 let ``Adjustment and parent coverage answer different questions for each tutoring model`` () =
     let builder = DagBuilder()
-    let prior = builder.Observed "prior"
-    let tutoring = builder.Observed "tutoring"
-    let practice = builder.Observed "practice"
-    let passed = builder.Observed "passed"
-    let reply = builder.Observed "reply"
+    let prior = builder.AddObservedVariable "prior"
+    let tutoring = builder.AddObservedVariable "tutoring"
+    let practice = builder.AddObservedVariable "practice"
+    let passed = builder.AddObservedVariable "passed"
+    let reply = builder.AddObservedVariable "reply"
 
-    let graph =
-        builder
-            .Arrow(prior, tutoring)
-            .Arrow(prior, passed)
-            .Arrow(tutoring, practice)
-            .Arrow(practice, passed)
-            .Arrow(tutoring, passed)
-            .Arrow(tutoring, reply)
-            .Arrow(passed, reply)
-            .Build()
+    builder.AddArrow(prior, tutoring)
+    builder.AddArrow(prior, passed)
+    builder.AddArrow(tutoring, practice)
+    builder.AddArrow(practice, passed)
+    builder.AddArrow(tutoring, passed)
+    builder.AddArrow(tutoring, reply)
+    builder.AddArrow(passed, reply)
+    let graph = builder.Build()
 
     let question = graph.TotalEffect(tutoring, passed)
     let students = DataFrame()
@@ -81,10 +79,13 @@ let ``Adjustment and parent coverage answer different questions for each tutorin
 [<Fact>]
 let ``Both interventions average over the same two hundred students`` () =
     let builder = DagBuilder()
-    let t = builder.Observed "tutoring"
-    let s = builder.Observed "prior"
-    let y = builder.Observed "passed"
-    let question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y)
+    let t = builder.AddObservedVariable "tutoring"
+    let s = builder.AddObservedVariable "prior"
+    let y = builder.AddObservedVariable "passed"
+    builder.AddArrow(s, t)
+    builder.AddArrow(s, y)
+    builder.AddArrow(t, y)
+    let question = builder.Build().TotalEffect(t, y)
 
     let cell prior tutoring passes count = Array.init count (fun i -> prior, tutoring, if i < passes then 1 else 0)
 
@@ -117,10 +118,13 @@ let ``Both interventions average over the same two hundred students`` () =
 [<Fact>]
 let ``A checked formula binds the same comparison as the declared set`` () =
     let builder = DagBuilder()
-    let t = builder.Observed "tutoring"
-    let s = builder.Observed "prior"
-    let y = builder.Observed "passed"
-    let question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y)
+    let t = builder.AddObservedVariable "tutoring"
+    let s = builder.AddObservedVariable "prior"
+    let y = builder.AddObservedVariable "passed"
+    builder.AddArrow(s, t)
+    builder.AddArrow(s, y)
+    builder.AddArrow(t, y)
+    let question = builder.Build().TotalEffect(t, y)
     let students = DataFrame()
     students.Add(Series.Create([| 0; 1; 0; 1 |], name = "tutoring"))
     students.Add(Series.Create([| 0; 0; 1; 1 |], name = "band"))
@@ -152,9 +156,10 @@ let private bind question recipe rows = OutcomeBinder.BindOutcome(question, reci
 [<Fact>]
 let ``A function can bind a question without type annotations`` () =
     let builder = DagBuilder()
-    let t = builder.Observed "t"
-    let y = builder.Observed "y"
-    let question = builder.Arrow(t, y).Build().TotalEffect(t, y)
+    let t = builder.AddObservedVariable "t"
+    let y = builder.AddObservedVariable "y"
+    builder.AddArrow(t, y)
+    let question = builder.Build().TotalEffect(t, y)
     let rows = DataFrame()
     rows.Add(Series.Create([| 0; 1; 0; 1 |], name = "t"))
     rows.Add(Series.Create([| 0; 1; 1; 0 |], name = "y"))

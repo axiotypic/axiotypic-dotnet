@@ -14,22 +14,20 @@ let same (expected: DagVariable seq) (actual: DagVariable seq) =
 
 // Prior attainment affects tutoring and the result. Practice carries part of the effect. Both affect who replies.
 let builder = DagBuilder()
-let prior = builder.Observed "prior"
-let tutoring = builder.Observed "tutoring"
-let practice = builder.Observed "practice"
-let passed = builder.Observed "passed"
-let reply = builder.Observed "reply"
+let prior = builder.AddObservedVariable "prior"
+let tutoring = builder.AddObservedVariable "tutoring"
+let practice = builder.AddObservedVariable "practice"
+let passed = builder.AddObservedVariable "passed"
+let reply = builder.AddObservedVariable "reply"
 
-let graph =
-    builder
-        .Arrow(prior, tutoring)
-        .Arrow(prior, passed)
-        .Arrow(tutoring, practice)
-        .Arrow(practice, passed)
-        .Arrow(tutoring, passed)
-        .Arrow(tutoring, reply)
-        .Arrow(passed, reply)
-        .Build()
+builder.AddArrow(prior, tutoring)
+builder.AddArrow(prior, passed)
+builder.AddArrow(tutoring, practice)
+builder.AddArrow(practice, passed)
+builder.AddArrow(tutoring, passed)
+builder.AddArrow(tutoring, reply)
+builder.AddArrow(passed, reply)
+let graph = builder.Build()
 
 Console.WriteLine(graph.ToString())
 
@@ -74,11 +72,14 @@ rejected
 
 // The invitation and an unmeasured interest meet at the reply. Conditioning on its descendant opens the trail.
 let letters = DagBuilder()
-let invitation = letters.Observed "invitation"
-let interest = letters.Latent "interest"
-let answer = letters.Observed "reply"
-let followUp = letters.Observed "follow-up"
-let dag = letters.Arrow(invitation, answer).Arrow(interest, answer).Arrow(answer, followUp).Build()
+let invitation = letters.AddObservedVariable "invitation"
+let interest = letters.AddLatentVariable "interest"
+let answer = letters.AddObservedVariable "reply"
+let followUp = letters.AddObservedVariable "follow-up"
+letters.AddArrow(invitation, answer)
+letters.AddArrow(interest, answer)
+letters.AddArrow(answer, followUp)
+let dag = letters.Build()
 let mutable trail: OpenTrail | null = null
 check (dag.IsDSeparated(invitation, interest, [||])) "The invitation does not depend on interest."
 check (not (dag.IsDSeparated(invitation, interest, [| followUp |], &trail))) "The follow-up opens the trail."
@@ -96,6 +97,7 @@ same witness.Variables (Seq.exactlyOne (dag.SimplePaths(invitation, interest, 2,
 Console.WriteLine("Opened by " + names (witness.OpeningRoute answer))
 
 // A cycle is not a graph of causes.
-let built, _, faults = letters.Arrow(followUp, invitation).TryBuild()
+letters.AddArrow(followUp, invitation)
+let built, _, faults = letters.TryBuild()
 check (not built && (Seq.exactlyOne faults).Code = DagFaultCode.Cycle) "A cycle must not build."
 Console.WriteLine "Refused a cycle"

@@ -86,10 +86,11 @@ public class DiagnosticBenchmarks
     {
         var builder = new DagBuilder();
         DagVariable[] variables = [.. Enumerable.Range(0, Variables)
-            .Select(i => builder.Observed(i.ToString(CultureInfo.InvariantCulture)))];
+            .Select(i => builder.AddObservedVariable(i.ToString(CultureInfo.InvariantCulture)))];
         for (var i = 1; i < Variables; i++)
         {
-            _ = i <= turn ? builder.Arrow(variables[i], variables[i - 1]) : builder.Arrow(variables[i - 1], variables[i]);
+            var (from, to) = i <= turn ? (i, i - 1) : (i - 1, i);
+            builder.AddArrow(variables[from], variables[to]);
         }
 
         return builder.Build();

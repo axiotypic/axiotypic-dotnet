@@ -27,14 +27,19 @@ using Axiotypic.Statistics.Modeling;
 using Axiotypic.DataFrames;
 
 var builder = new DagBuilder();
-var prior = builder.Observed("prior");
-var tutoring = builder.Observed("tutoring");
-var practice = builder.Observed("practice");
-var passed = builder.Observed("passed");
-var reply = builder.Observed("reply");
-var graph = builder.Arrow(prior, tutoring).Arrow(prior, passed)
-    .Arrow(tutoring, practice).Arrow(practice, passed).Arrow(tutoring, passed)
-    .Arrow(tutoring, reply).Arrow(passed, reply).Build();
+var prior = builder.AddObservedVariable("prior");
+var tutoring = builder.AddObservedVariable("tutoring");
+var practice = builder.AddObservedVariable("practice");
+var passed = builder.AddObservedVariable("passed");
+var reply = builder.AddObservedVariable("reply");
+builder.AddArrow(prior, tutoring);
+builder.AddArrow(prior, passed);
+builder.AddArrow(tutoring, practice);
+builder.AddArrow(practice, passed);
+builder.AddArrow(tutoring, passed);
+builder.AddArrow(tutoring, reply);
+builder.AddArrow(passed, reply);
+var graph = builder.Build();
 var question = graph.TotalEffect(tutoring, passed);
 DataFrame students = [
     Series.Create([0, 1, 0, 1], name: "tutoring"),
@@ -61,22 +66,20 @@ open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
 
 let builder = DagBuilder()
-let prior = builder.Observed "prior"
-let tutoring = builder.Observed "tutoring"
-let practice = builder.Observed "practice"
-let passed = builder.Observed "passed"
-let reply = builder.Observed "reply"
+let prior = builder.AddObservedVariable "prior"
+let tutoring = builder.AddObservedVariable "tutoring"
+let practice = builder.AddObservedVariable "practice"
+let passed = builder.AddObservedVariable "passed"
+let reply = builder.AddObservedVariable "reply"
 
-let graph =
-    builder
-        .Arrow(prior, tutoring)
-        .Arrow(prior, passed)
-        .Arrow(tutoring, practice)
-        .Arrow(practice, passed)
-        .Arrow(tutoring, passed)
-        .Arrow(tutoring, reply)
-        .Arrow(passed, reply)
-        .Build()
+builder.AddArrow(prior, tutoring)
+builder.AddArrow(prior, passed)
+builder.AddArrow(tutoring, practice)
+builder.AddArrow(practice, passed)
+builder.AddArrow(tutoring, passed)
+builder.AddArrow(tutoring, reply)
+builder.AddArrow(passed, reply)
+let graph = builder.Build()
 
 let question = graph.TotalEffect(tutoring, passed)
 let students = DataFrame()
@@ -348,12 +351,14 @@ Suppose a lottery decides who is offered tutoring, and prior attainment affects 
 
 ```csharp
 var design = new DagBuilder();
-var offered = design.Observed("offered");
-var before = design.Observed("before");
-var tutored = design.Observed("tutored");
-var score = design.Observed("score");
-var trial = design.Arrow(offered, tutored).Arrow(before, score).Arrow(tutored, score).Build()
-    .TotalEffect(tutored, score);
+var offered = design.AddObservedVariable("offered");
+var before = design.AddObservedVariable("before");
+var tutored = design.AddObservedVariable("tutored");
+var score = design.AddObservedVariable("score");
+design.AddArrow(offered, tutored);
+design.AddArrow(before, score);
+design.AddArrow(tutored, score);
+var trial = design.Build().TotalEffect(tutored, score);
 DataFrame scores = [
     Series.Create([0, 0, 1, 1], name: "offered"),
     Series.Create([0, 0, 0, 1], name: "tutored"),
@@ -369,13 +374,15 @@ foreach (var finding in advice.Diagnostics)
 
 ```fsharp
 let design = DagBuilder()
-let offered = design.Observed "offered"
-let before = design.Observed "before"
-let tutored = design.Observed "tutored"
-let score = design.Observed "score"
+let offered = design.AddObservedVariable "offered"
+let before = design.AddObservedVariable "before"
+let tutored = design.AddObservedVariable "tutored"
+let score = design.AddObservedVariable "score"
 
-let trial =
-    design.Arrow(offered, tutored).Arrow(before, score).Arrow(tutored, score).Build().TotalEffect(tutored, score)
+design.AddArrow(offered, tutored)
+design.AddArrow(before, score)
+design.AddArrow(tutored, score)
+let trial = design.Build().TotalEffect(tutored, score)
 
 let scores = DataFrame()
 scores.Add(Series.Create([| 0; 0; 1; 1 |], name = "offered"))

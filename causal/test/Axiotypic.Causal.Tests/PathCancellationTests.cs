@@ -28,7 +28,7 @@ public sealed class PathCancellationTests
     public void TheCallChecksItsArgumentsAtOnceEvenIfTheTokenIsCanceled()
     {
         var (graph, first, second, _) = TwoPathsAndADeadEnd();
-        var foreign = new DagBuilder().Observed("A");
+        var foreign = new DagBuilder().AddObservedVariable("A");
         var canceled = new CancellationToken(canceled: true);
 
         Assert.Throws<ArgumentNullException>("first", () => graph.SimplePaths(null!, second, 1, canceled));
@@ -130,7 +130,7 @@ public sealed class PathCancellationTests
         var builder = new DagBuilder();
         for (var i = 0; i < count; i++)
         {
-            builder.Observed($"V{i}");
+            builder.AddObservedVariable($"V{i}");
         }
 
         var graph = builder.Build();
@@ -171,13 +171,19 @@ public sealed class PathCancellationTests
     private static (Dag Graph, DagVariable First, DagVariable Second, DagVariable[][] Paths) TwoPathsAndADeadEnd()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("A");
-        var b = builder.Observed("B");
-        var c = builder.Observed("C");
-        var d = builder.Observed("D");
-        var e = builder.Observed("E");
-        var y = builder.Observed("Y");
-        var graph = builder.Arrow(a, d).Arrow(d, e).Arrow(a, b).Arrow(a, c).Arrow(c, b).Arrow(b, y).Build();
+        var a = builder.AddObservedVariable("A");
+        var b = builder.AddObservedVariable("B");
+        var c = builder.AddObservedVariable("C");
+        var d = builder.AddObservedVariable("D");
+        var e = builder.AddObservedVariable("E");
+        var y = builder.AddObservedVariable("Y");
+        builder.AddArrow(a, d);
+        builder.AddArrow(d, e);
+        builder.AddArrow(a, b);
+        builder.AddArrow(a, c);
+        builder.AddArrow(c, b);
+        builder.AddArrow(b, y);
+        var graph = builder.Build();
         return (graph, a, y, [[a, b, y], [a, c, b, y]]);
     }
 }

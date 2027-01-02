@@ -158,23 +158,24 @@ public sealed class DagittyTests
         var manyVariables = new DagBuilder();
         for (var i = 0; i <= 10_000; i++)
         {
-            manyVariables.Observed(i.ToString(CultureInfo.InvariantCulture));
+            manyVariables.AddObservedVariable(i.ToString(CultureInfo.InvariantCulture));
         }
 
         var variables = manyVariables.Build();
         Assert.Throws<ArgumentException>("graph", () => Dagitty.Write(variables));
 
         var manyArrows = new DagBuilder();
-        var nodes = Enumerable.Range(0, 651).Select(i => manyArrows.Observed(i.ToString(CultureInfo.InvariantCulture))).ToArray();
+        var nodes = Enumerable.Range(0, 651).Select(i => manyArrows.AddObservedVariable(i.ToString(CultureInfo.InvariantCulture))).ToArray();
         for (var i = 0; i < 250; i++)
         {
             for (var j = 250; j < 650; j++)
             {
-                manyArrows.Arrow(nodes[i], nodes[j]);
+                manyArrows.AddArrow(nodes[i], nodes[j]);
             }
         }
 
-        var arrows = manyArrows.Arrow(nodes[0], nodes[650]).Build();
+        manyArrows.AddArrow(nodes[0], nodes[650]);
+        var arrows = manyArrows.Build();
         Assert.Throws<ArgumentException>("graph", () => Dagitty.Write(arrows));
     }
 
@@ -193,7 +194,7 @@ public sealed class DagittyTests
         foreach (var id in ids)
         {
             var builder = new DagBuilder();
-            builder.Observed(id);
+            builder.AddObservedVariable(id);
             var graph = builder.Build();
             Assert.Throws<ArgumentException>("graph", () => Dagitty.Write(graph));
         }
@@ -203,7 +204,7 @@ public sealed class DagittyTests
     public void DroppingMeasurementTimesRequiresConsent()
     {
         var builder = new DagBuilder();
-        builder.Latent("U", 0);
+        builder.AddLatentVariable("U", 0);
         var graph = builder.Build();
         Assert.Throws<ArgumentException>("graph", () => Dagitty.Write(graph));
         Assert.Equal("dag {\nU [latent]\n}\n", Dagitty.Write(graph, omitTimes: true));

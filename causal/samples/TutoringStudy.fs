@@ -11,10 +11,13 @@ open Axiotypic.DataFrames
 let compareTutoring () =
     // Prior attainment affects both the choice of tutoring and the chance of passing.
     let builder = DagBuilder()
-    let prior = builder.Observed "prior"
-    let tutoring = builder.Observed "tutoring"
-    let passed = builder.Observed "passed"
-    let graph = builder.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed).Build()
+    let prior = builder.AddObservedVariable "prior"
+    let tutoring = builder.AddObservedVariable "tutoring"
+    let passed = builder.AddObservedVariable "passed"
+    builder.AddArrow(prior, tutoring)
+    builder.AddArrow(prior, passed)
+    builder.AddArrow(tutoring, passed)
+    let graph = builder.Build()
     let question = graph.TotalEffect(tutoring, passed)
 
     // Expand the four groups to one row per student.

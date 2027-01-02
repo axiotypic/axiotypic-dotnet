@@ -144,11 +144,14 @@ public sealed class CrossingTests
     {
         // With no saved positions, "late" goes beside "middle", which is just above its effect.
         var builder = new DagBuilder();
-        var first = builder.Observed("first");
-        var late = builder.Observed("late");
-        var middle = builder.Observed("middle");
-        var last = builder.Observed("last");
-        var graph = builder.Arrow(first, middle).Arrow(middle, last).Arrow(late, last).Build();
+        var first = builder.AddObservedVariable("first");
+        var late = builder.AddObservedVariable("late");
+        var middle = builder.AddObservedVariable("middle");
+        var last = builder.AddObservedVariable("last");
+        builder.AddArrow(first, middle);
+        builder.AddArrow(middle, last);
+        builder.AddArrow(late, last);
+        var graph = builder.Build();
         var diagram = CausalPlot.Diagram(graph);
         var free = diagram.Layout(Page, Style).Positions;
         Assert.Equal(free["middle"].Y, free["late"].Y);
@@ -169,10 +172,13 @@ public sealed class CrossingTests
     public void AnArrowBetweenPinnedVariablesStaysNearAStraightLine()
     {
         var builder = new DagBuilder();
-        var cause = builder.Observed("cause");
-        var middle = builder.Observed("middle");
-        var effect = builder.Observed("effect");
-        var graph = builder.Arrow(cause, middle).Arrow(middle, effect).Arrow(cause, effect).Build();
+        var cause = builder.AddObservedVariable("cause");
+        var middle = builder.AddObservedVariable("middle");
+        var effect = builder.AddObservedVariable("effect");
+        builder.AddArrow(cause, middle);
+        builder.AddArrow(middle, effect);
+        builder.AddArrow(cause, effect);
+        var graph = builder.Build();
         var layout = DagLayout.Layered(graph).Pin(cause, 60, 60).Pin(middle, 500, 240).Pin(effect, 60, 420);
         var view = CausalPlot.Diagram(graph).WithLayout(layout).Layout(Page, Style);
         var arrow = Assert.Single(view.Arrows, arrow => arrow.From == cause && arrow.To == effect);
@@ -270,14 +276,14 @@ public sealed class CrossingTests
     internal static Dag RandomGraph(Random random, int count, double density)
     {
         var builder = new DagBuilder();
-        DagVariable[] variables = [.. Enumerable.Range(0, count).Select(i => builder.Observed($"v{i}"))];
+        DagVariable[] variables = [.. Enumerable.Range(0, count).Select(i => builder.AddObservedVariable($"v{i}"))];
         for (int to = 1; to < count; to++)
         {
             for (int from = 0; from < to; from++)
             {
                 if (random.NextDouble() < density)
                 {
-                    builder.Arrow(variables[from], variables[to]);
+                    builder.AddArrow(variables[from], variables[to]);
                 }
             }
         }

@@ -13,11 +13,12 @@ public sealed class DagLookupTests
     public void AnIdFindsTheDeclaredHandleAndRespectsCase()
     {
         var builder = new DagBuilder();
-        var lower = builder.Observed("x");
-        var upper = builder.Latent("X");
-        var composed = builder.Observed("\u00e9");
-        var decomposed = builder.Latent("e\u0301");
-        var graph = builder.Arrow(upper, lower).Build();
+        var lower = builder.AddObservedVariable("x");
+        var upper = builder.AddLatentVariable("X");
+        var composed = builder.AddObservedVariable("\u00e9");
+        var decomposed = builder.AddLatentVariable("e\u0301");
+        builder.AddArrow(upper, lower);
+        var graph = builder.Build();
 
         foreach (var variable in new[] { lower, upper, composed, decomposed })
         {
@@ -40,7 +41,7 @@ public sealed class DagLookupTests
     public void AMissingOrBlankIdIsNotFound(string id)
     {
         var builder = new DagBuilder();
-        builder.Observed("x");
+        builder.AddObservedVariable("x");
         foreach (var graph in new[] { builder.Build(), new DagBuilder().Build() })
         {
             Assert.Throws<KeyNotFoundException>(() => graph.GetVariable(id));
@@ -69,14 +70,15 @@ public sealed class DagLookupTests
     public void EachSnapshotFindsOnlyItsOwnVariables()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("a");
+        var a = builder.AddObservedVariable("a");
         var first = builder.Build();
         Assert.False(first.TryGetVariable("b", out _));
 
-        var discarded = builder.Observed("b");
+        var discarded = builder.AddObservedVariable("b");
         builder.DiscardChanges();
-        var b = builder.Latent("b");
-        var second = builder.Arrow(a, b).Build();
+        var b = builder.AddLatentVariable("b");
+        builder.AddArrow(a, b);
+        var second = builder.Build();
 
         // Both snapshots share the first declaration. The later one has the second b, not the discarded one.
         Assert.Same(a, first.GetVariable("a"));
@@ -150,7 +152,7 @@ public sealed class DagLookupTests
             var builder = new DagBuilder();
             for (var j = 0; j < variables; j++)
             {
-                builder.Observed(j.ToString(CultureInfo.InvariantCulture));
+                builder.AddObservedVariable(j.ToString(CultureInfo.InvariantCulture));
             }
 
             graphs[i] = builder.Build();

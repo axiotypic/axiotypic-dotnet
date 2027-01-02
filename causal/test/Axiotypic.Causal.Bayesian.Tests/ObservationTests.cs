@@ -193,9 +193,10 @@ public sealed class ObservationTests
     public void ADrawRetainsTheDifferenceWhenBothProbabilitiesRoundToTheSameValue(double lower, double upper)
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         DataFrame data = [Series.Create([0, 1], name: "t"), Series.Create([0, 1], name: "y")];
         var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<int>("t"));
         var comparison = question.BindOutcome(recipe, data).RequirePlan().Compare(1, 0);
@@ -218,9 +219,10 @@ public sealed class ObservationTests
     public void ADrawRetainsTheTreatmentEffectWhenItsLogitsRoundToTheSameValue()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         DataFrame data = [Series.Create([0d, 1e-18], name: "t"), Series.Create([0, 1], name: "y")];
         var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<double>("t"));
         var comparison = question.BindOutcome(recipe, data).RequirePlan().Compare(1e-18, 0d);
@@ -239,11 +241,16 @@ public sealed class ObservationTests
     public void OpposingStrataCannotEraseASmallChangeInTheMiddleStratum()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var s = builder.Observed("s");
-        var u = builder.Observed("u");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(s, t).Arrow(s, y).Arrow(u, t).Arrow(u, y).Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var s = builder.AddObservedVariable("s");
+        var u = builder.AddObservedVariable("u");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(s, t);
+        builder.AddArrow(s, y);
+        builder.AddArrow(u, t);
+        builder.AddArrow(u, y);
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         DataFrame data = [
             Series.Create([-100, 100, -100, 100, -100, 100], name: "t"),
             Series.Create([0, 0, 0, 0, -2, -2], name: "s"),
@@ -290,10 +297,13 @@ public sealed class ObservationTests
     private static OutcomeComparison Compare(bool gaussian = false)
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("treatment");
-        var s = builder.Observed("s");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("treatment");
+        var s = builder.AddObservedVariable("s");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(s, t);
+        builder.AddArrow(s, y);
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         DataFrame frame = [
             Series.Create([5, 2, 5, 2, 5, 2], name: "t"),
             Series.Create([0, 0, 0, 0, 1, 1], name: "s"),

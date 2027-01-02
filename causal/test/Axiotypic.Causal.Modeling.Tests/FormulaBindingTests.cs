@@ -20,11 +20,13 @@ public sealed class FormulaBindingTests
     public void ACheckedSetGivesTheSameComparisonAsTheDeclaredSetWithAliasesAndAnInteraction(string origin)
     {
         var builder = new DagBuilder();
-        var prior = builder.Observed("prior");
-        var tutoring = builder.Observed("tutoring");
-        var passed = builder.Observed("passed");
-        var question = builder.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed)
-            .Build().TotalEffect(tutoring, passed);
+        var prior = builder.AddObservedVariable("prior");
+        var tutoring = builder.AddObservedVariable("tutoring");
+        var passed = builder.AddObservedVariable("passed");
+        builder.AddArrow(prior, tutoring);
+        builder.AddArrow(prior, passed);
+        builder.AddArrow(tutoring, passed);
+        var question = builder.Build().TotalEffect(tutoring, passed);
         var adjustment = origin switch
         {
             "found" => question.FindAdjustmentSet().Formula!,
@@ -174,10 +176,12 @@ public sealed class FormulaBindingTests
     public void ACheckedSetWithATreatmentDescendantStillHasNoPlan()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var y = builder.Observed("y");
-        var s = builder.Observed("s");
-        var question = builder.Arrow(t, y).Arrow(t, s).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable("y");
+        var s = builder.AddObservedVariable("s");
+        builder.AddArrow(t, y);
+        builder.AddArrow(t, s);
+        var question = builder.Build().TotalEffect(t, y);
         var adjustment = question.CheckAdjustment(s).Formula!;
         var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Treatment + Baseline);
         DataFault(adjustment, recipe, Frame(), ModelCode.PostTreatmentInput, BindingStatus.Failed);
@@ -275,9 +279,11 @@ public sealed class FormulaBindingTests
     private static TotalEffectQuestion Question()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var y = builder.Observed("y");
-        var s = builder.Observed("s");
-        return builder.Arrow(t, y).Arrow(s, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable("y");
+        var s = builder.AddObservedVariable("s");
+        builder.AddArrow(t, y);
+        builder.AddArrow(s, y);
+        return builder.Build().TotalEffect(t, y);
     }
 }

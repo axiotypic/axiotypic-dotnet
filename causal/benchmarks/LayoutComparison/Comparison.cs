@@ -52,10 +52,10 @@ internal static class Comparison
 #pragma warning restore CA5394
             var builder = new DagBuilder();
             var variables = lines.Where(line => line[0] == "variable")
-                .ToDictionary(line => line[1], line => builder.Observed(line[1]));
+                .ToDictionary(line => line[1], line => builder.AddObservedVariable(line[1]));
             foreach (var arrow in lines.Where(line => line[0] == "arrow"))
             {
-                builder.Arrow(variables[arrow[1]], variables[arrow[2]]);
+                builder.AddArrow(variables[arrow[1]], variables[arrow[2]]);
             }
 
             yield return (lines[0][0], builder.Build());

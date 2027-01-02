@@ -12,11 +12,13 @@ public sealed class ComparisonTests
     public void TheTutoringComparisonUsesAllTwoHundredStudentsInBothDirections()
     {
         var builder = new DagBuilder();
-        var prior = builder.Observed("prior");
-        var tutoring = builder.Observed("tutoring");
-        var passed = builder.Observed("passed");
-        var question = builder.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed)
-            .Build().TotalEffect(tutoring, passed);
+        var prior = builder.AddObservedVariable("prior");
+        var tutoring = builder.AddObservedVariable("tutoring");
+        var passed = builder.AddObservedVariable("passed");
+        builder.AddArrow(prior, tutoring);
+        builder.AddArrow(prior, passed);
+        builder.AddArrow(tutoring, passed);
+        var question = builder.Build().TotalEffect(tutoring, passed);
         var map = VariableMap.Create().Map(prior, "s").Map(tutoring, "t").Map(passed, "y");
         var treatment = Formula.Continuous<int>("t");
         var baseline = Formula.Continuous<int>("s");
@@ -330,11 +332,14 @@ public sealed class ComparisonTests
     public void OpposingTreatmentTermsKeepTheInteractionInTheGaussianContrast()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var s = builder.Observed("s");
-        var u = builder.Observed("u");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(t, y).Arrow(s, y).Arrow(u, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var s = builder.AddObservedVariable("s");
+        var u = builder.AddObservedVariable("u");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        builder.AddArrow(s, y);
+        builder.AddArrow(u, y);
+        var question = builder.Build().TotalEffect(t, y);
         DataFrame frame = [
             Series.Create([0, 1], name: "t"),
             Series.Create([1, 1], name: "s"),
@@ -397,11 +402,14 @@ public sealed class ComparisonTests
     public void OverflowingPredictorsKeepTheFiniteTreatmentDifference(bool gaussian)
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var s = builder.Observed("s");
-        var u = builder.Observed("u");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(t, y).Arrow(s, y).Arrow(u, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var s = builder.AddObservedVariable("s");
+        var u = builder.AddObservedVariable("u");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        builder.AddArrow(s, y);
+        builder.AddArrow(u, y);
+        var question = builder.Build().TotalEffect(t, y);
         DataFrame frame = [
             Series.Create([0, 3], name: "t"),
             Series.Create([1, 1], name: "s"),
@@ -543,9 +551,12 @@ public sealed class ComparisonTests
     private static TotalEffectQuestion Question()
     {
         var builder = new DagBuilder();
-        var s = builder.Observed("s");
-        var t = builder.Observed("t");
-        var y = builder.Observed("y");
-        return builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+        var s = builder.AddObservedVariable("s");
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(s, t);
+        builder.AddArrow(s, y);
+        builder.AddArrow(t, y);
+        return builder.Build().TotalEffect(t, y);
     }
 }

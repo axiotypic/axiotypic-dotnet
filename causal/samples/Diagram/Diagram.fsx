@@ -24,10 +24,12 @@ let directory = Directory.CreateDirectory(defaultArg (Array.tryItem 1 fsi.Comman
 
 // An unmeasured interest in the subject can affect both study time and the exam result.
 let builder = DagBuilder()
-let interest = builder.Latent "interest"
-let study = builder.Observed "study"
-let result = builder.Observed "result"
-let graph = builder.Arrow(interest, study).Arrow(interest, result).Build()
+let interest = builder.AddLatentVariable "interest"
+let study = builder.AddObservedVariable "study"
+let result = builder.AddObservedVariable "result"
+builder.AddArrow(interest, study)
+builder.AddArrow(interest, result)
+let graph = builder.Build()
 let layout = DagLayout.Layered(graph).Pin(interest, x = 160., y = 40.)
 let diagram = CausalPlot.Diagram(graph).WithLayout(layout).WithLabel(study, "Study time")
 let mutable trail: OpenTrail | null = null
@@ -36,10 +38,13 @@ let highlighted = if graph.IsDSeparated(study, result, [||], &trail) then diagra
 
 // Prior attainment is a measured common cause. Compare the two ways to block the path through it.
 let exam = DagBuilder()
-let prior = exam.Observed "prior"
-let tutoring = exam.Observed "tutoring"
-let passed = exam.Observed "passed"
-let dag = exam.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed).Build()
+let prior = exam.AddObservedVariable "prior"
+let tutoring = exam.AddObservedVariable "tutoring"
+let passed = exam.AddObservedVariable "passed"
+exam.AddArrow(prior, tutoring)
+exam.AddArrow(prior, passed)
+exam.AddArrow(tutoring, passed)
+let dag = exam.Build()
 let question = dag.TotalEffect(tutoring, passed)
 let original = CausalPlot.Diagram dag
 let openCheck = question.CheckAdjustment [||]

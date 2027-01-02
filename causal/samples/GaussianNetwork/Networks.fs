@@ -52,9 +52,9 @@ let graph equations =
     let variables =
         (Map.empty, equations)
         ||> List.fold (fun known equation ->
-            let variable = builder.Observed equation.Name
+            let variable = builder.AddObservedVariable equation.Name
             for parent, _ in equation.Terms do
-                builder.Arrow(Map.find parent known, variable) |> ignore
+                builder.AddArrow(Map.find parent known, variable)
             Map.add equation.Name variable known)
 
     builder.Build(), variables

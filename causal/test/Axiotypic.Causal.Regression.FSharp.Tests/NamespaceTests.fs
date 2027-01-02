@@ -19,10 +19,13 @@ let private fitWeighted (spec: GlmSpec) : ExtendedGlmResult = Glm.Fit spec
 [<Fact>]
 let ``both namespaces work in one file without qualified names`` () =
     let builder = DagBuilder()
-    let t = builder.Observed "t"
-    let s = builder.Observed "s"
-    let y = builder.Observed "y"
-    let question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y)
+    let t = builder.AddObservedVariable "t"
+    let s = builder.AddObservedVariable "s"
+    let y = builder.AddObservedVariable "y"
+    builder.AddArrow(s, t)
+    builder.AddArrow(s, y)
+    builder.AddArrow(t, y)
+    let question = builder.Build().TotalEffect(t, y)
     let treated = [| 0; 0; 1; 1; 0; 0; 1; 1 |]
     let strata = [| 0; 0; 0; 0; 1; 1; 1; 1 |]
     let outcome = [| 0; 1; 0; 1; 0; 1; 0; 1 |]

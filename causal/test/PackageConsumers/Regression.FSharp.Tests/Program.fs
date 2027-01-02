@@ -46,10 +46,13 @@ with :? OperationCanceledException as stopped ->
 
 // Twelve scores. The means of the four groups are 40, 50, 70 and 66, and lm in R gives the same interval.
 let builder = DagBuilder()
-let t = builder.Observed "tutoring"
-let s = builder.Observed "prior"
-let y = builder.Observed "score"
-let question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y)
+let t = builder.AddObservedVariable "tutoring"
+let s = builder.AddObservedVariable "prior"
+let y = builder.AddObservedVariable "score"
+builder.AddArrow(s, t)
+builder.AddArrow(s, y)
+builder.AddArrow(t, y)
+let question = builder.Build().TotalEffect(t, y)
 let students = DataFrame()
 students.Add(Series.Create([| 0; 0; 0; 0; 0; 0; 0; 0; 1; 1; 1; 1 |], name = "prior"))
 students.Add(Series.Create([| 0; 0; 1; 1; 1; 1; 1; 1; 0; 0; 1; 1 |], name = "tutoring"))

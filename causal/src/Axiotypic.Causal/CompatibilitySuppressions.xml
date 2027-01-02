@@ -16,4 +16,26 @@
     <Right>lib/net11.0/Axiotypic.Causal.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
+  <!-- Issue 2214: AddArrow, AddLatentVariable and AddObservedVariable replace these methods. AddArrow returns nothing. -->
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Causal.DagBuilder.Arrow(Axiotypic.Causal.DagVariable,Axiotypic.Causal.DagVariable)</Target>
+    <Left>lib/net11.0/Axiotypic.Causal.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Causal.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Causal.DagBuilder.Latent(System.String,System.Nullable{System.Int32})</Target>
+    <Left>lib/net11.0/Axiotypic.Causal.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Causal.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Causal.DagBuilder.Observed(System.String,System.Nullable{System.Int32})</Target>
+    <Left>lib/net11.0/Axiotypic.Causal.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Causal.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
 </Suppressions>

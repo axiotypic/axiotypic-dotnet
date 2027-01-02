@@ -41,11 +41,13 @@ public sealed class GraphContentTests
     public void ALatentVariableIsMarkedInTheDiagramAndTheList()
     {
         var builder = new DagBuilder();
-        var invitation = builder.Observed("invitation");
-        var interest = builder.Latent("interest");
-        var reply = builder.Observed("survey reply");
-        builder.Observed("follow-up_1");
-        var content = builder.Arrow(invitation, reply).Arrow(interest, reply).Build();
+        var invitation = builder.AddObservedVariable("invitation");
+        var interest = builder.AddLatentVariable("interest");
+        var reply = builder.AddObservedVariable("survey reply");
+        builder.AddObservedVariable("follow-up_1");
+        builder.AddArrow(invitation, reply);
+        builder.AddArrow(interest, reply);
+        var content = builder.Build();
 
         Assert.Equal(
             """
@@ -80,7 +82,7 @@ public sealed class GraphContentTests
     public void AnIdCannotActAsMarkup(string id, string label, string shown)
     {
         var builder = new DagBuilder();
-        builder.Observed(id);
+        builder.AddObservedVariable(id);
         var content = builder.Build();
 
         var markdown = MarkdownContentWriter.Render(content);
@@ -93,8 +95,8 @@ public sealed class GraphContentTests
     public void AGraphWithNoArrowsListsItsVariables()
     {
         var builder = new DagBuilder();
-        builder.Observed("age");
-        builder.Latent("skill");
+        builder.AddObservedVariable("age");
+        builder.AddLatentVariable("skill");
         var content = builder.Build();
 
         Assert.Equal("- age\n- skill (latent)\n", TextContentWriter.Render(content));
@@ -123,26 +125,26 @@ public sealed class GraphContentTests
         foreach (var (length, isDiagram) in new[] { (12_400, true), (12_500, false) })
         {
             var builder = new DagBuilder();
-            builder.Observed(new string('"', length));
+            builder.AddObservedVariable(new string('"', length));
             Assert.Equal(isDiagram, MarkdownContentWriter.Render(builder.Build()).StartsWith("```mermaid\n", StringComparison.Ordinal));
         }
 
         static Dag Dense(int extra)
         {
             var builder = new DagBuilder();
-            DagVariable[] variables = [.. Enumerable.Range(0, 32).Select(index => builder.Observed($"x{index}"))];
+            DagVariable[] variables = [.. Enumerable.Range(0, 32).Select(index => builder.AddObservedVariable($"x{index}"))];
             for (var from = 0; from < variables.Length; from++)
             {
                 for (var to = from + 1; to < variables.Length; to++)
                 {
-                    builder.Arrow(variables[from], variables[to]);
+                    builder.AddArrow(variables[from], variables[to]);
                 }
             }
 
-            var last = builder.Observed("last");
+            var last = builder.AddObservedVariable("last");
             foreach (var variable in variables[..extra])
             {
-                builder.Arrow(variable, last);
+                builder.AddArrow(variable, last);
             }
 
             return builder.Build();
@@ -154,7 +156,7 @@ public sealed class GraphContentTests
     {
         var builder = new DagBuilder();
         var id = new string('a', 50_001);
-        builder.Observed(id);
+        builder.AddObservedVariable(id);
         Assert.Equal($"- `{id}`\n", MarkdownContentWriter.Render(builder.Build()));
     }
 
@@ -184,8 +186,8 @@ public sealed class GraphContentTests
     public void AnAdvisoryIsANoteAndLeavesTheVerdict()
     {
         var builder = new DagBuilder();
-        var treatment = builder.Observed("treatment");
-        var outcome = builder.Observed("outcome");
+        var treatment = builder.AddObservedVariable("treatment");
+        var outcome = builder.AddObservedVariable("outcome");
         var report = builder.Build().TotalEffect(treatment, outcome).Report;
 
         Assert.Equal(
@@ -221,9 +223,10 @@ public sealed class GraphContentTests
     public void AnIdInAReportCannotStartALineOrMarkup()
     {
         var builder = new DagBuilder();
-        var treatment = builder.Latent("a\n\n# b `c`");
-        var outcome = builder.Observed("<b>");
-        var report = builder.Arrow(treatment, outcome).Build().TotalEffect(treatment, outcome).Report;
+        var treatment = builder.AddLatentVariable("a\n\n# b `c`");
+        var outcome = builder.AddObservedVariable("<b>");
+        builder.AddArrow(treatment, outcome);
+        var report = builder.Build().TotalEffect(treatment, outcome).Report;
 
         Assert.EndsWith("Variable: a\\n\\n# b `c` (latent).\n", TextContentWriter.Render(report), StringComparison.Ordinal);
         Assert.Equal(2, Markdig.Markdown.Parse(MarkdownContentWriter.Render(report)).Count);
@@ -233,14 +236,18 @@ public sealed class GraphContentTests
     public void AListOfIndependenciesCountsThePairsAndNamesTheVariablesToHoldFixed()
     {
         var builder = new DagBuilder();
-        var prior = builder.Observed("prior");
-        var skill = builder.Latent("skill");
-        var tutoring = builder.Observed("tutoring");
-        var practice = builder.Observed("practice");
-        var passed = builder.Observed("passed");
-        var graph = builder.Arrow(prior, tutoring).Arrow(prior, practice).Arrow(tutoring, passed).Arrow(practice, passed)
-            .Arrow(skill, passed).Build();
-        builder.Observed("weather");
+        var prior = builder.AddObservedVariable("prior");
+        var skill = builder.AddLatentVariable("skill");
+        var tutoring = builder.AddObservedVariable("tutoring");
+        var practice = builder.AddObservedVariable("practice");
+        var passed = builder.AddObservedVariable("passed");
+        builder.AddArrow(prior, tutoring);
+        builder.AddArrow(prior, practice);
+        builder.AddArrow(tutoring, passed);
+        builder.AddArrow(practice, passed);
+        builder.AddArrow(skill, passed);
+        var graph = builder.Build();
+        builder.AddObservedVariable("weather");
         var more = builder.Build();
 
         Assert.Equal(
@@ -271,12 +278,14 @@ public sealed class GraphContentTests
     {
         // Plain text does not mark where an ID starts and ends.
         var isolated = new DagBuilder();
-        isolated.Observed("X");
-        isolated.Observed("Y");
+        isolated.AddObservedVariable("X");
+        isolated.AddObservedVariable("Y");
         var fork = new DagBuilder();
-        var x = fork.Observed("X");
-        var y = fork.Observed("Y");
-        var z = fork.Observed("no other variable");
+        var x = fork.AddObservedVariable("X");
+        var y = fork.AddObservedVariable("Y");
+        var z = fork.AddObservedVariable("no other variable");
+        fork.AddArrow(z, x);
+        fork.AddArrow(z, y);
 
         Assert.Equal(
             """
@@ -291,19 +300,21 @@ public sealed class GraphContentTests
 
             - X and Y given no other variable
 
-            """, fork.Arrow(z, x).Arrow(z, y).Build().ImpliedIndependencies(10, Token).ToString(), ignoreLineEndingDifferences: true);
+            """, fork.Build().ImpliedIndependencies(10, Token).ToString(), ignoreLineEndingDifferences: true);
     }
 
     [Fact]
     public void AGraphThatImpliesNoIndependenceSaysSo()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("a");
-        var b = builder.Observed("b");
-        var cause = builder.Latent("cause");
+        var a = builder.AddObservedVariable("a");
+        var b = builder.AddObservedVariable("b");
+        var cause = builder.AddLatentVariable("cause");
+        builder.AddArrow(cause, a);
+        builder.AddArrow(cause, b);
 
         Assert.Equal("The graph implies no independence between observed variables.\n",
-            builder.Arrow(cause, a).Arrow(cause, b).Build().ImpliedIndependencies(10, Token).ToString());
+            builder.Build().ImpliedIndependencies(10, Token).ToString());
     }
 
     [Fact]
@@ -313,7 +324,7 @@ public sealed class GraphContentTests
         var builder = new DagBuilder();
         for (var i = 0; i < 7; i++)
         {
-            builder.Observed($"x{i}");
+            builder.AddObservedVariable($"x{i}");
         }
 
         var graph = builder.Build();
@@ -342,8 +353,8 @@ public sealed class GraphContentTests
     public void AnIdInAListOfIndependenciesCannotStartALineOrMarkup()
     {
         var builder = new DagBuilder();
-        builder.Observed("a\n\n# b `c`");
-        builder.Observed("<b>");
+        builder.AddObservedVariable("a\n\n# b `c`");
+        builder.AddObservedVariable("<b>");
         var report = builder.Build().ImpliedIndependencies(1, Token);
 
         Assert.EndsWith("- a\\n\\n# b `c` and <b> are unconditionally independent\n", report.ToString(), StringComparison.Ordinal);
@@ -385,14 +396,21 @@ public sealed class GraphContentTests
     private static (TotalEffectQuestion Question, Dictionary<string, DagVariable> Variables) Tutoring()
     {
         var builder = new DagBuilder();
-        var prior = builder.Observed("prior");
-        var tutoring = builder.Observed("tutoring");
-        var practice = builder.Observed("practice");
-        var passed = builder.Observed("passed");
-        var reply = builder.Observed("reply");
-        var skill = builder.Latent("skill");
-        var graph = builder.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, practice).Arrow(practice, passed)
-            .Arrow(tutoring, passed).Arrow(tutoring, reply).Arrow(passed, reply).Arrow(skill, practice).Build();
+        var prior = builder.AddObservedVariable("prior");
+        var tutoring = builder.AddObservedVariable("tutoring");
+        var practice = builder.AddObservedVariable("practice");
+        var passed = builder.AddObservedVariable("passed");
+        var reply = builder.AddObservedVariable("reply");
+        var skill = builder.AddLatentVariable("skill");
+        builder.AddArrow(prior, tutoring);
+        builder.AddArrow(prior, passed);
+        builder.AddArrow(tutoring, practice);
+        builder.AddArrow(practice, passed);
+        builder.AddArrow(tutoring, passed);
+        builder.AddArrow(tutoring, reply);
+        builder.AddArrow(passed, reply);
+        builder.AddArrow(skill, practice);
+        var graph = builder.Build();
         return (graph.TotalEffect(tutoring, passed), graph.Variables.ToDictionary(variable => variable.Id));
     }
 }
