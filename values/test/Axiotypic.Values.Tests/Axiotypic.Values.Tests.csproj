@@ -6,6 +6,11 @@
   <ItemGroup>
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Compile Include="../../../core/test/Axiotypic.Core.Tests/SharedCase.cs" Link="SharedCase.cs" />
+    <Compile Include="../../../content/test/Axiotypic.Content.Guide.Tests/GuidePage.cs" Link="GuidePage.cs" />
+    <!-- A test looks for each example of the guide in these two files, which the compiler has checked. -->
+    <Content Include="../../Units-and-missing-values.md" Link="Units-and-missing-values.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Units/UnitsGuideExamples.cs" Link="UnitsGuideExamples.cs" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Axiotypic.Values.FSharp.Tests/UnitsGuideExamples.fs" Link="UnitsGuideExamples.fs" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Axiotypic.Testing" />
     <Content Include="Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="System.Globalization" />

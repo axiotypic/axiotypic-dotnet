@@ -11,6 +11,8 @@
     <Compile Include="QuantityFactoryTests.fs" />
     <Compile Include="UnitBindingsTests.fs" />
     <Compile Include="UnitOrderTests.fs" />
+    <Compile Include="UnitsGuideExamples.fs" />
+    <Compile Include="UnitsGuideTests.fs" />
     <Compile Include="ValueParserTests.fs" />
     <Compile Include="VolumeTests.fs" />
     <Compile Include="CollectionConversionTests.fs" />
