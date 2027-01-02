@@ -202,8 +202,84 @@ In C#, the same function is `async (line, token) => await file.WriteLineAsync(li
   `ProcessCanceledException`. Your function can still get a few more lines. To report a failure, throw your own
   exception. The run then stops the program and what it started, and throws your exception.
 
-The command cannot also have an `OnLine`. Unlike this function, `OnLine` is synchronous. An `async` lambda there returns
-at its first `await`, so the run does not wait for the rest or see its exceptions.
+The command cannot also have an `OnLine` or an `OnLineAsync`. They are for runs that
+[keep every line](#deal-with-each-line-and-keep-it).
+
+## Deal with each line and keep it
+
+`RunAsync` can pass on each line as it arrives and still return all of them. Set `OnLine` to a synchronous function, or
+`OnLineAsync` to one that the run waits for. This program writes the output of a build to a log as it arrives. If the
+build fails, it shows the output too. `dotnet build` writes its errors to standard output:
+
+```csharp
+using Axiotypic.Processes;
+
+await using var log = new StreamWriter("build.log") { AutoFlush = true };
+var command = new ProcessCommand("dotnet", ["build"])
+{
+    OnLineAsync = async (line, token) => await log.WriteLineAsync(line.Content.AsMemory(), token),
+};
+
+ProcessTextResult result = await new ProcessRunner().RunAsync(command);
+if (!result.IsSuccess)
+{
+    Console.Error.WriteLine(result.StandardOutput);
+}
+
+return result.ExitCode;
+```
+
+The same run in F#:
+
+```fsharp
+open System
+open System.IO
+open System.Threading.Tasks
+open Axiotypic.Processes
+
+let build (runner: IProcessRunner) (path: string) cancellationToken =
+    task {
+        use log = new StreamWriter(path, AutoFlush = true)
+
+        let command =
+            ProcessCommand(
+                "dotnet",
+                [ "build" ],
+                OnLineAsync = (fun line token -> ValueTask(log.WriteLineAsync(line.Content.AsMemory(), token)))
+            )
+
+        let! result = runner.RunAsync(command, cancellationToken)
+
+        if not result.IsSuccess then
+            eprintfn $"{result.StandardOutput}"
+
+        return result.ExitCode
+    }
+```
+
+**Do not set `OnLine` to an `async` lambda.** It compiles, but it returns as soon as it has to wait. The run does not wait
+for the rest, so calls can overlap and go on after the run. The run cannot catch an exception from the rest either, and
+such an exception can end your own program. Use `OnLineAsync` instead:
+
+| Old | New |
+| --- | --- |
+| `OnLine = async line => await SaveAsync(line)` | `OnLineAsync = async (line, token) => await SaveAsync(line, token)` |
+
+A command cannot have both. `RunAsync` then throws an `ArgumentException` before it starts the program.
+
+`OnLineAsync` gets its lines in the same way as [the function of
+`RunForEachLineAsync`](#process-each-line-without-keeping-it). The same rules apply to the order of calls, to a slow
+function, to which token to use and to a function that throws. These points differ, because the run also keeps the lines:
+
+- **Memory.** The result holds every line, and a line has no limit of its own. Use `RunForEachLineAsync` if the output may
+  not fit in memory.
+- **What is kept.** The run keeps each line before it passes the line on. So if your function throws, the line that it got
+  is in the `Result` of a `ProcessStopException`.
+- **After a timeout or a cancellation.** The token is canceled at the same time as for `RunForEachLineAsync`. Your function
+  then gets no more lines, but the run still keeps what is left of the output.
+- **Missed lines.** If your function missed a line or gave up on one, `IsOutputIncomplete` is `true`, even if the result
+  has every line. If the program had already ended with code 0, the run returns that result and does not throw. Call
+  `EnsureCompleteOutput` to check.
 
 ## How a program is found
 
@@ -231,14 +307,16 @@ A program that is missing gives a `ProgramNotFoundException`. One that is there 
 | `Input` | None. Standard input closes at once, even for `RunInTerminalAsync`. |
 | `Encoding` | UTF-8, for the input and the output |
 | `Redact` | None. It gets each line before the line is kept or passed on, and returns what to keep. |
-| `OnLine` | None. It gets each line as it arrives, marked with its stream. Only for `RunAsync`. |
+| `OnLine` | None. A synchronous function that gets each line as it arrives, marked with its stream. Only for `RunAsync`. |
+| `OnLineAsync` | None. The same, but the run [waits for it](#deal-with-each-line-and-keep-it). Only for `RunAsync`, and not together with `OnLine`. |
 | `Timeout` | No limit. A timeout starts after the program starts. |
 | `GracePeriod` | 3 seconds for the program to end by itself when the run has to stop it. `TimeSpan.Zero` kills it at once. |
 | `StopTimeout` | 10 seconds for a killed program to end |
 
-If `Redact` or `OnLine` throws during the run, the runner stops the program and rethrows the exception. If something could
-not be stopped, the runner throws a `ProcessStopException` with your exception as its `InnerException`. A callback still
-busy after `StopTimeout` can outlive the run. The runner cannot report an exception thrown after it returns.
+If `Redact`, `OnLine` or `OnLineAsync` throws during the run, the runner stops the program and rethrows the exception.
+If something could not be stopped, the runner throws a `ProcessStopException` with your exception as its
+`InnerException`. A callback still busy after `StopTimeout` can outlive the run. The runner cannot report an exception
+thrown after it returns.
 
 `Redact` gets one line at a time, so a secret that spans lines reaches it in pieces. Remove each line of such a secret.
 Within one run the callbacks take turns. If two runs share a command, they can call the same function at the same time.
@@ -263,9 +341,9 @@ such files if the kernel predates 5.11 or a container blocks the system call tha
 | `RunForBytesAsync` | The bytes of each stream, unchanged |
 | `RunInTerminalAsync` | None. The program writes straight to the terminal. |
 
-`Redact` and `OnLine` work on lines, so the last two methods refuse a command that has either. `RunAsync` and
-`RunForBytesAsync` keep all of the output in memory, even when `OnLine` has dealt with it. Use them only when the output
-fits in memory. A program can produce a large amount of output before a timeout expires.
+`Redact`, `OnLine` and `OnLineAsync` work on lines, so the last two methods refuse a command that has any of them.
+`RunAsync` and `RunForBytesAsync` keep all of the output in memory, even when `OnLine` or `OnLineAsync` has dealt with it.
+Use them only when the output fits in memory. A program can produce a large amount of output before a timeout expires.
 
 A run in the terminal ends when the program does. Any other run ends when the program has ended and nothing holds its
 output open. If the program leaves another one running that can still write to the same output, the run waits for that
@@ -319,11 +397,11 @@ If the runner sees both a timeout and cancellation when it starts to stop the pr
 Canceling during cleanup does not change a timeout. A failure while reading output or running a callback takes
 precedence over either if the runner observes it before it finishes cleanup.
 
-`IsOutputIncomplete` is `true` if the result may lack some of the output. This happens when `OnLine` or `Redact` is
-still busy after `StopTimeout`, or when something that is still running holds the output open. It also happens when the
-program succeeded and the run then stopped something that the program had left behind, which could have written more.
-[Check it](#check-a-result) before you rely on the output of a run that has a timeout or that you canceled, even if the
-run succeeded.
+`IsOutputIncomplete` is `true` if the result may lack some of the output. This happens when `Redact`, `OnLine` or
+`OnLineAsync` is still busy after `StopTimeout`, or when something that is still running holds the output open. It also
+happens when the program succeeded and the run then stopped something that the program had left behind, which could have
+written more. It is `true` as well if `OnLineAsync` missed a line or gave up on one. [Check it](#check-a-result) before
+you rely on the output of a run that has a timeout or that you canceled, even if the run succeeded.
 
 The runner first asks the program and its descendants to end. They have `GracePeriod` to clean up, for example to remove
 a lock file. The run still reads their output in that time. It goes on as soon as they have all ended. If the program
@@ -384,7 +462,8 @@ to cancel the run. A program that `RunInTerminalAsync` starts does get it.
 Take an `IProcessRunner`, and give a test one of its own. The results and exceptions have public constructors. To test what
 your code does with partial output, set `IsOutputIncomplete = true` on a result. `RunForEachLineAsync` has a default
 implementation that throws a `NotSupportedException`, so a runner that you wrote for an earlier version needs no change
-until your code calls it.
+until your code calls it. Your runner has to call `Redact`, `OnLine` and `OnLineAsync` itself if the code under test relies
+on them.
 
 ```csharp
 internal sealed class FakeRunner : IProcessRunner

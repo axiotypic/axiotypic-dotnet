@@ -8,8 +8,8 @@ namespace Axiotypic.Processes;
 /// exception that ended the run is the <see cref="Exception.InnerException"/>.
 /// </summary>
 /// <remarks>
-/// The exception is most often from <see cref="ProcessCommand.OnLine"/> or <see cref="ProcessCommand.Redact"/>. If
-/// everything was stopped, the run throws that exception itself. A timeout and a cancellation have exceptions of their own,
+/// The exception is most often from <see cref="ProcessCommand.OnLine"/>, <see cref="ProcessCommand.OnLineAsync"/> or
+/// <see cref="ProcessCommand.Redact"/>. If everything was stopped, the run throws that exception itself. A timeout and a cancellation have exceptions of their own,
 /// which also say whether everything was stopped.
 /// </remarks>
 public sealed class ProcessStopException : Exception

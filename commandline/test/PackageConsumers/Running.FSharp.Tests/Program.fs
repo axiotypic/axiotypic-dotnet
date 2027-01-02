@@ -57,6 +57,24 @@ let check () =
     streamed.EnsureSuccess()
     written.ToString() = $"one{Environment.NewLine}two{Environment.NewLine}" |> require "each line as it arrived"
 
+    use saved = new StringWriter()
+
+    let awaited =
+        run
+            (ProcessCommand(
+                "git",
+                [ "stripspace" ],
+                Input = "one\ntwo\n",
+                OnLineAsync = (fun line token -> ValueTask(saved.WriteLineAsync(line.Content.AsMemory(), token)))
+            ))
+            CancellationToken.None
+
+    awaited.EnsureSuccess()
+    awaited.EnsureCompleteOutput()
+
+    (awaited.StandardOutput, saved.ToString()) = ("one\ntwo", written.ToString())
+    |> require "each line as it arrived, and a copy in the result"
+
     try
         run (ProcessCommand("axiotypic-no-such-program")) CancellationToken.None |> ignore
         failwith "Expected no such program."

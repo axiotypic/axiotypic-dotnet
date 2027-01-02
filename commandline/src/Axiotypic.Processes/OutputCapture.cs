@@ -19,6 +19,12 @@ internal abstract class OutputCapture<TResult>
     /// </summary>
     public virtual bool MustBeComplete => false;
 
+    /// <summary>
+    /// Whether a function of the caller's gave up because the run was stopped, although the reading went on. It can change
+    /// only while the output is read.
+    /// </summary>
+    public virtual bool HasMissedLine => false;
+
     /// <summary>Whether nothing more is kept or passed on. It changes only under <see cref="Gate"/>.</summary>
     protected bool IsClosed => _isClosed;
 
