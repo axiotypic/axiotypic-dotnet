@@ -79,6 +79,10 @@ This applies to text, JSON, files and messages that a caller may have received f
   caller change an instance that others share, even through a cast.
 - **Call a new API from F# too.** An overload that is clear in C# can be ambiguous in F#. Show both languages in the
   documentation.
+- **End the name of a choice of handling in `Handling`.** Do this for an enum that a caller uses to choose what the
+  library does in a special case, such as `MissingValueHandling`. A property that holds the choice takes the same name,
+  apart from a prefix that its own type makes clear. `UnsupportedText` could be a text, and `UnsupportedTextHandling`
+  cannot.
 - **Keep F# libraries thin.** They call the C# library and return its types. Their signature files hold the public API
   and its documentation.
 
