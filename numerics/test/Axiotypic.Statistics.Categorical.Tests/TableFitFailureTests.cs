@@ -12,6 +12,22 @@ public sealed class TableFitFailureTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void GetRegularFitOrThrowReturnsTheSameFitAndKeepsFailureDetails()
+    {
+        var regular = Assert.IsType<TableFitResult.Regular>(
+            LogLinear.Fit(TableBasisTests.StructuralTable(), new LogLinearOptions(), Token));
+        Assert.Same(regular.Fit, regular.GetRegularFitOrThrow());
+
+        var spec = Pairs([0, 1, 1, 1, 1, 1, 1, 0]);
+        var failure = Assert.IsType<TableFitResult.Failure>(LogLinear.Fit(spec, new LogLinearOptions(), Token));
+        var exception = Assert.Throws<InvalidOperationException>(failure.GetRegularFitOrThrow);
+        Assert.Contains(nameof(TableFitError.Separated), exception.Message, StringComparison.Ordinal);
+        Assert.Equal(spec, failure.Spec);
+        Assert.Equal(TableFitError.Separated, failure.Error);
+        Assert.NotNull(failure.Rejection);
+    }
+
+    [Fact]
     public void OppositeZerosReportSeparationEvenWithPositivePairMargins()
     {
         var spec = Pairs([0, 1, 1, 1, 1, 1, 1, 0]);

@@ -638,6 +638,7 @@ Axiotypic.Statistics.Categorical.TableFitError.WorkspaceLimit = 0 -> Axiotypic.S
 Axiotypic.Statistics.Categorical.TableFitResult
 Axiotypic.Statistics.Categorical.TableFitResult.Extended
 Axiotypic.Statistics.Categorical.TableFitResult.Extended.Fit.get -> Axiotypic.Statistics.Categorical.ExtendedTableFit!
+Axiotypic.Statistics.Categorical.TableFitResult.GetRegularFitOrThrow() -> Axiotypic.Statistics.Categorical.TableFit!
 Axiotypic.Statistics.Categorical.TableFitResult.Failure
 Axiotypic.Statistics.Categorical.TableFitResult.Failure.Basis.get -> Axiotypic.Statistics.Categorical.TableBasis?
 Axiotypic.Statistics.Categorical.TableFitResult.Failure.Cell.get -> int?

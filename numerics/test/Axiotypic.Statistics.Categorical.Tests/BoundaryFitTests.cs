@@ -27,7 +27,10 @@ public sealed class BoundaryFitTests
         {
             foreach (var coding in new[] { CodingOptions.Treatment, CodingOptions.Sum })
             {
-                var fit = Extended(LogLinear.Fit(Model(table, Pairs, plan), Extend with { Coding = coding }, Token));
+                var result = LogLinear.Fit(Model(table, Pairs, plan), Extend with { Coding = coding }, Token);
+                Assert.Contains("boundary", Assert.Throws<InvalidOperationException>(result.GetRegularFitOrThrow).Message,
+                    StringComparison.OrdinalIgnoreCase);
+                var fit = Extended(result);
                 Assert.Equal([0, 7], fit.Support.ForcedZeros.ToArray());
                 Assert.Equal((7, 6), (fit.NominalBasis.ColumnRank.Rank, fit.FaceBasis.ColumnRank.Rank));
                 Assert.Equal((1, 0), (fit.NominalDegreesOfFreedom, fit.FaceDegreesOfFreedom));

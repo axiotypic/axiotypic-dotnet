@@ -31,8 +31,11 @@ let private fit counts options =
 let ``synthetic injury profiles retain the declared event under sum coding`` () =
     let options = LogLinearOptions(Counts = CountFitOptions(RankTolerance = Nullable 1e-13), Coding = CodingOptions.Sum)
     let c, result = fit [| 46L; 9L; 34L; 29L; 32L; 19L; 28L; 37L |] options
+    let ordinary = result.GetRegularFitOrThrow()
+
     match result with
     | :? TableFitResult.Regular as ok ->
+        Assert.Same(ok.Fit, ordinary)
         Assert.Equal(7, ok.Fit.Rank)
         Assert.Equal(3, ok.Fit.ParameterCount)
         Assert.Equal(1, ok.Fit.DegreesOfFreedom)
@@ -45,6 +48,9 @@ let ``synthetic injury profiles retain the declared event under sum coding`` () 
 [<Fact>]
 let ``a separating direction is a failure with its solver record`` () =
     let _, result = fit [| 0L; 1L; 1L; 1L; 1L; 1L; 1L; 0L |] (LogLinearOptions())
+    let error = Assert.Throws<InvalidOperationException>(fun () -> result.GetRegularFitOrThrow() |> ignore)
+    Assert.Contains("Separated", error.Message, StringComparison.Ordinal)
+
     match result with
     | :? TableFitResult.Failure as failure ->
         Assert.Equal(TableFitError.Separated, failure.Error)

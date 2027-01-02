@@ -24,13 +24,7 @@ var options = new LogLinearOptions
     Counts = new CountFitOptions { RankTolerance = 1e-13 }
 };
 
-var result = LogLinear.Fit(spec, options, CancellationToken.None);
-var injuryFit = result switch
-{
-    TableFitResult.Regular ok => ok.Fit,
-    TableFitResult.Failure failure => throw new InvalidOperationException(failure.Error.ToString()),
-    _ => throw new InvalidOperationException("Expected a regular fit.")
-};
+var injuryFit = LogLinear.Fit(spec, options, CancellationToken.None).GetRegularFitOrThrow();
 Console.WriteLine(string.Join(", ", injuryFit.ConditionalProbabilities(c, "severe")));
 ```
 
@@ -53,12 +47,7 @@ let terms = GeneratorSet.Maximal(Generator.Of(a, c), Generator.Of(b, c))
 let spec = LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(a, b))
 let options = LogLinearOptions(Counts = CountFitOptions(RankTolerance = Nullable 1e-13), Coding = CodingOptions.Sum)
 
-let injuryFit =
-    match LogLinear.Fit(spec, options, CancellationToken.None) with
-    | :? TableFitResult.Regular as ok -> ok.Fit
-    | :? TableFitResult.Failure as failure -> failwithf "%A" failure.Error
-    | _ -> failwith "Expected a regular fit"
-
+let injuryFit = LogLinear.Fit(spec, options, CancellationToken.None).GetRegularFitOrThrow()
 let severe = injuryFit.ConditionalProbabilities(c, "severe")
 Console.WriteLine(String.Join(", ", severe))
 ```
@@ -85,14 +74,12 @@ var model = LogLinearSpec.Create(counts, main, SamplingPlan.FixedTotal);
 double[] scores = [1, 2, 3, 4];
 var product = ScoreTerms.LinearByLinear(row, scores, column, scores);
 var slopes = ScoreTerms.SlopesByLevel(column, scores, row);
-if (LogLinear.FitScored(model, [product]) is TableFitResult.Regular common &&
-    LogLinear.FitScored(model, [slopes]) is TableFitResult.Regular separate)
-{
-    var odds = common.Fit.Basis.Contrast([0, 1, 4, 5], [1, -1, -1, 1]);
-    var estimate = SamplingInference.From(common.Fit).Estimate(odds)[0];
-    var test = TableComparison.Nested(common.Fit, separate.Fit, NestedStatistic.LikelihoodRatio);
-    Console.WriteLine($"{Math.Exp(estimate.Estimate):F2} {test.Statistic:F3} {test.DegreesOfFreedom}"); // 2.00 0.238 2
-}
+var common = LogLinear.FitScored(model, [product]).GetRegularFitOrThrow();
+var separate = LogLinear.FitScored(model, [slopes]).GetRegularFitOrThrow();
+var odds = common.Basis.Contrast([0, 1, 4, 5], [1, -1, -1, 1]);
+var estimate = SamplingInference.From(common).Estimate(odds)[0];
+var test = TableComparison.Nested(common, separate, NestedStatistic.LikelihoodRatio);
+Console.WriteLine($"{Math.Exp(estimate.Estimate):F2} {test.Statistic:F3} {test.DegreesOfFreedom}"); // 2.00 0.238 2
 ```
 
 ```fsharp
@@ -106,16 +93,13 @@ let scores = [| 1.; 2.; 3.; 4. |]
 let product = ScoreTerms.LinearByLinear(row, scores, column, scores)
 let slopes = ScoreTerms.SlopesByLevel(column, scores, row)
 
-let fit effect = LogLinear.FitScored(model, ReadOnlySpan [| effect |])
-
-match fit product, fit slopes with
-| (:? TableFitResult.Regular as common), (:? TableFitResult.Regular as separate) ->
-    let cells = ReadOnlySpan [| 0; 1; 4; 5 |]
-    let odds = common.Fit.Basis.Contrast(cells, ReadOnlySpan [| 1.; -1.; -1.; 1. |])
-    let estimate = SamplingInference.From(common.Fit).Estimate(odds)[0]
-    let test = TableComparison.Nested(common.Fit, separate.Fit, NestedStatistic.LikelihoodRatio)
-    printfn $"%.2f{exp estimate.Estimate} %.3f{test.Statistic} %d{test.DegreesOfFreedom}" // 2.00 0.238 2
-| _ -> failwith "Expected two regular fits"
+let fit effect = LogLinear.FitScored(model, ReadOnlySpan [| effect |]).GetRegularFitOrThrow()
+let common, separate = fit product, fit slopes
+let cells = ReadOnlySpan [| 0; 1; 4; 5 |]
+let odds = common.Basis.Contrast(cells, ReadOnlySpan [| 1.; -1.; -1.; 1. |])
+let estimate = SamplingInference.From(common).Estimate(odds)[0]
+let test = TableComparison.Nested(common, separate, NestedStatistic.LikelihoodRatio)
+printfn $"%.2f{exp estimate.Estimate} %.3f{test.Statistic} %d{test.DegreesOfFreedom}" // 2.00 0.238 2
 ```
 
 The second model allows a different slope on the column scores in each row. It gains only 0.238 in deviance for two
@@ -571,19 +555,15 @@ printfn $"%.3f{probability.Estimate} %.3f{probability.StandardError}" // 0.200 0
 above, and ask whether severity needs its interaction with ejection. The smaller model is the null hypothesis.
 
 ```csharp
-if (LogLinear.Fit(spec.Reduce(Generator.Of(b, c)), options, CancellationToken.None) is TableFitResult.Regular smaller)
-{
-    var test = TableComparison.Nested(smaller.Fit, injuryFit, NestedStatistic.LikelihoodRatio);
-    Console.WriteLine($"{test.Statistic:F3} {test.DegreesOfFreedom} {test.PValue:F6}"); // 15.466 1 0.000084
-}
+var smaller = LogLinear.Fit(spec.Reduce(Generator.Of(b, c)), options, CancellationToken.None).GetRegularFitOrThrow();
+var test = TableComparison.Nested(smaller, injuryFit, NestedStatistic.LikelihoodRatio);
+Console.WriteLine($"{test.Statistic:F3} {test.DegreesOfFreedom} {test.PValue:F6}"); // 15.466 1 0.000084
 ```
 
 ```fsharp
-match LogLinear.Fit(spec.Reduce(Generator.Of(b, c)), options, CancellationToken.None) with
-| :? TableFitResult.Regular as smaller ->
-    let test = TableComparison.Nested(smaller.Fit, injuryFit, NestedStatistic.LikelihoodRatio)
-    printfn $"%.3f{test.Statistic} %d{test.DegreesOfFreedom} %.6f{test.PValue}" // 15.466 1 0.000084
-| _ -> failwith "Expected a regular fit"
+let smaller = LogLinear.Fit(spec.Reduce(Generator.Of(b, c)), options, CancellationToken.None).GetRegularFitOrThrow()
+let test = TableComparison.Nested(smaller, injuryFit, NestedStatistic.LikelihoodRatio)
+printfn $"%.3f{test.Statistic} %d{test.DegreesOfFreedom} %.6f{test.PValue}" // 15.466 1 0.000084
 ```
 
 - `LikelihoodRatio` is the difference between the two deviances. `Pearson` compares the two sets of fitted counts. It is
@@ -618,17 +598,13 @@ var first = TableAxis.Create<string>("first", levels);
 var second = TableAxis.Create<string>("second", levels);
 var ratings = CountTable.Create([first, second], [62, 14, 7, 23, 41, 18, 5, 29, 36]);
 var every = GeneratorSet.Maximal(Generator.Of(first, second));
-if (LogLinear.Fit(LogLinearSpec.Create(ratings, every, SamplingPlan.FixedTotal)) is TableFitResult.Regular full)
-{
-    var equation = full.Fit.Basis.Contrast([1, 5, 6, 3, 7, 2], [1, 1, 1, -1, -1, -1]).EqualTo();
-    var wald = SamplingInference.From(full.Fit).WaldTest(equation);
-    Console.WriteLine($"{wald.Statistic:F3} {wald.NumeratorDegreesOfFreedom} {wald.PValue:F3}"); // 3.132 1 0.077
-    if (LogLinear.FitRestricted(full.Fit, equation) is TableFitResult.Regular quasi)
-    {
-        var ratio = TableComparison.Nested(quasi.Fit, full.Fit, NestedStatistic.LikelihoodRatio);
-        Console.WriteLine($"{ratio.Statistic:F3} {ratio.DegreesOfFreedom} {ratio.PValue:F3}"); // 3.188 1 0.074
-    }
-}
+var full = LogLinear.Fit(LogLinearSpec.Create(ratings, every, SamplingPlan.FixedTotal)).GetRegularFitOrThrow();
+var equation = full.Basis.Contrast([1, 5, 6, 3, 7, 2], [1, 1, 1, -1, -1, -1]).EqualTo();
+var wald = SamplingInference.From(full).WaldTest(equation);
+Console.WriteLine($"{wald.Statistic:F3} {wald.NumeratorDegreesOfFreedom} {wald.PValue:F3}"); // 3.132 1 0.077
+var quasi = LogLinear.FitRestricted(full, equation).GetRegularFitOrThrow();
+var ratio = TableComparison.Nested(quasi, full, NestedStatistic.LikelihoodRatio);
+Console.WriteLine($"{ratio.Statistic:F3} {ratio.DegreesOfFreedom} {ratio.PValue:F3}"); // 3.188 1 0.074
 ```
 
 ```fsharp
@@ -638,19 +614,14 @@ let second = TableAxis.Create("second", levels)
 let ratings = CountTable.Create([| first; second |], [| 62L; 14L; 7L; 23L; 41L; 18L; 5L; 29L; 36L |])
 let every = GeneratorSet.Maximal(Generator.Of(first, second))
 
-match LogLinear.Fit(LogLinearSpec.Create(ratings, every, SamplingPlan.FixedTotal)) with
-| :? TableFitResult.Regular as full ->
-    let cells = ReadOnlySpan [| 1; 5; 6; 3; 7; 2 |]
-    let equation = full.Fit.Basis.Contrast(cells, ReadOnlySpan [| 1.0; 1.0; 1.0; -1.0; -1.0; -1.0 |]).EqualTo()
-    let wald = SamplingInference.From(full.Fit).WaldTest(equation)
-    printfn $"%.3f{wald.Statistic} %d{wald.NumeratorDegreesOfFreedom} %.3f{wald.PValue}" // 3.132 1 0.077
-
-    match LogLinear.FitRestricted(full.Fit, equation) with
-    | :? TableFitResult.Regular as quasi ->
-        let ratio = TableComparison.Nested(quasi.Fit, full.Fit, NestedStatistic.LikelihoodRatio)
-        printfn $"%.3f{ratio.Statistic} %d{ratio.DegreesOfFreedom} %.3f{ratio.PValue}" // 3.188 1 0.074
-    | _ -> failwith "Expected a regular fit"
-| _ -> failwith "Expected a regular fit"
+let full = LogLinear.Fit(LogLinearSpec.Create(ratings, every, SamplingPlan.FixedTotal)).GetRegularFitOrThrow()
+let cells = ReadOnlySpan [| 1; 5; 6; 3; 7; 2 |]
+let equation = full.Basis.Contrast(cells, ReadOnlySpan [| 1.0; 1.0; 1.0; -1.0; -1.0; -1.0 |]).EqualTo()
+let wald = SamplingInference.From(full).WaldTest(equation)
+printfn $"%.3f{wald.Statistic} %d{wald.NumeratorDegreesOfFreedom} %.3f{wald.PValue}" // 3.132 1 0.077
+let quasi = LogLinear.FitRestricted(full, equation).GetRegularFitOrThrow()
+let ratio = TableComparison.Nested(quasi, full, NestedStatistic.LikelihoodRatio)
+printfn $"%.3f{ratio.Statistic} %d{ratio.DegreesOfFreedom} %.3f{ratio.PValue}" // 3.188 1 0.074
 ```
 
 - Pass one target for each equation to `EqualTo` if the values are not zero. For an odds ratio of 2, the target is
@@ -675,8 +646,7 @@ This example ranks four models for severity in the injury table.
 TableFit Fit(params Generator[] generators)
 {
     var model = LogLinearSpec.Create(table, GeneratorSet.Maximal(generators), SamplingPlan.FixedBy(a, b));
-    return LogLinear.Fit(model, options, CancellationToken.None) is TableFitResult.Regular regular
-        ? regular.Fit : throw new InvalidOperationException("Expected a regular fit.");
+    return LogLinear.Fit(model, options, CancellationToken.None).GetRegularFitOrThrow();
 }
 
 var smallest = Fit(Generator.Of(c));
@@ -699,9 +669,7 @@ let fit generators =
     let model =
         LogLinearSpec.Create(table, GeneratorSet.Maximal(List.toArray generators), SamplingPlan.FixedBy(a, b))
 
-    match LogLinear.Fit(model, options, CancellationToken.None) with
-    | :? TableFitResult.Regular as regular -> regular.Fit
-    | _ -> failwith "Expected a regular fit"
+    LogLinear.Fit(model, options, CancellationToken.None).GetRegularFitOrThrow()
 
 let smallest = fit [ Generator.Of c ]
 
@@ -823,26 +791,22 @@ the counts of a larger model instead. Fit that model by maximum likelihood and c
 ```csharp
 var sparse = CountTable.Create([a, b, c], [9, 21, 4, 7, 5, 8, 12, 0]);
 var wider = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(b, c));
-if (LogLinear.Fit(LogLinearSpec.Create(sparse, wider, SamplingPlan.FixedTotal)) is TableFitResult.Regular larger)
-{
-    var one = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(c));
-    var small = LogLinearSpec.Create(sparse, one, SamplingPlan.FixedTotal);
-    var within = CategoricalWls.FitWithin(larger.Fit, small).GetFitOrThrow();
-    Console.WriteLine($"{within.SumOfSquares:F3} {within.DegreesOfFreedom} {within.PValue:F3}"); // 7.767 1 0.005
-}
+var larger = LogLinear.Fit(LogLinearSpec.Create(sparse, wider, SamplingPlan.FixedTotal)).GetRegularFitOrThrow();
+var one = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(c));
+var small = LogLinearSpec.Create(sparse, one, SamplingPlan.FixedTotal);
+var within = CategoricalWls.FitWithin(larger, small).GetFitOrThrow();
+Console.WriteLine($"{within.SumOfSquares:F3} {within.DegreesOfFreedom} {within.PValue:F3}"); // 7.767 1 0.005
 ```
 
 ```fsharp
 let sparse = CountTable.Create([| a; b; c |], [| 9L; 21L; 4L; 7L; 5L; 8L; 12L; 0L |])
 let wider = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(b, c))
 
-match LogLinear.Fit(LogLinearSpec.Create(sparse, wider, SamplingPlan.FixedTotal)) with
-| :? TableFitResult.Regular as larger ->
-    let one = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(c))
-    let small = LogLinearSpec.Create(sparse, one, SamplingPlan.FixedTotal)
-    let within = CategoricalWls.FitWithin(larger.Fit, small).GetFitOrThrow()
-    printfn $"%.3f{within.SumOfSquares} %d{within.DegreesOfFreedom} %.3f{within.PValue}" // 7.767 1 0.005
-| _ -> failwith "Expected a regular fit"
+let larger = LogLinear.Fit(LogLinearSpec.Create(sparse, wider, SamplingPlan.FixedTotal)).GetRegularFitOrThrow()
+let one = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(c))
+let small = LogLinearSpec.Create(sparse, one, SamplingPlan.FixedTotal)
+let within = CategoricalWls.FitWithin(larger, small).GetFitOrThrow()
+printfn $"%.3f{within.SumOfSquares} %d{within.DegreesOfFreedom} %.3f{within.PValue}" // 7.767 1 0.005
 ```
 
 This statistic tests the smaller model within the larger one. It equals the Wald test on the larger fit, and its degrees
@@ -1316,11 +1280,9 @@ var split = SplitCategories.Recode(crashes, injury, injured, degree, [(0, 0), (1
 Console.WriteLine(string.Join(", ", split.Counts.ToArray())); // 30, 0, 14, 6, 50, 0, 6, 4
 
 var unrelated = GeneratorSet.Maximal(Generator.Of(road), Generator.Of(injured, degree));
-if (LogLinear.Fit(LogLinearSpec.Create(split, unrelated, SamplingPlan.FixedBy(road))) is TableFitResult.Regular whole)
-{
-    var (pooled, within) = SplitCategories.Partition(whole.Fit, degree);
-    Console.WriteLine($"{whole.Fit.Deviance:F3} = {pooled:F3} + {within:F3}"); // 7.837 = 7.541 + 0.296
-}
+var whole = LogLinear.Fit(LogLinearSpec.Create(split, unrelated, SamplingPlan.FixedBy(road))).GetRegularFitOrThrow();
+var (pooled, within) = SplitCategories.Partition(whole, degree);
+Console.WriteLine($"{whole.Deviance:F3} = {pooled:F3} + {within:F3}"); // 7.837 = 7.541 + 0.296
 ```
 
 ```fsharp
@@ -1335,11 +1297,9 @@ printfn "%A" (split.Counts.ToArray()) // [|30L; 0L; 14L; 6L; 50L; 0L; 6L; 4L|]
 
 let unrelated = GeneratorSet.Maximal(Generator.Of road, Generator.Of(injured, degree))
 
-match LogLinear.Fit(LogLinearSpec.Create(split, unrelated, SamplingPlan.FixedBy road)) with
-| :? TableFitResult.Regular as whole ->
-    let struct (pooled, within) = SplitCategories.Partition(whole.Fit, degree)
-    printfn $"{whole.Fit.Deviance:F3} = {pooled:F3} + {within:F3}" // 7.837 = 7.541 + 0.296
-| _ -> failwith "Expected a regular fit"
+let whole = LogLinear.Fit(LogLinearSpec.Create(split, unrelated, SamplingPlan.FixedBy road)).GetRegularFitOrThrow()
+let struct (pooled, within) = SplitCategories.Partition(whole, degree)
+printfn $"{whole.Deviance:F3} = {pooled:F3} + {within:F3}" // 7.837 = 7.541 + 0.296
 ```
 
 The model says that the road has no relation to the injury. It has two degrees of freedom, and the same fitted counts and
@@ -1369,8 +1329,8 @@ var binary = PairedComparison.BradleyTerry(items, pairs, Coding.Sum()).GetFitOrT
 Console.WriteLine($"{binary.FittedValues[0]:F1}"); // 0.8
 
 var contests = SplitCategories.PairWinner(items, pairs);
-if (LogLinear.Fit(contests) is TableFitResult.Regular result)
-    Console.WriteLine($"{result.Fit.ConditionalProbabilities(items, "C")[0]:F1}"); // 0.8
+var result = LogLinear.Fit(contests).GetRegularFitOrThrow();
+Console.WriteLine($"{result.ConditionalProbabilities(items, "C")[0]:F1}"); // 0.8
 ```
 
 ```fsharp
@@ -1381,9 +1341,8 @@ printfn "%.1f" binary.FittedValues[0] // 0.8
 
 let contests = SplitCategories.PairWinner(items, ReadOnlySpan pairs)
 
-match LogLinear.Fit(contests) with
-| :? TableFitResult.Regular as result -> printfn "%.1f" (result.Fit.ConditionalProbabilities(items, "C")[0])
-| _ -> failwith "Expected a regular fit"
+let result = LogLinear.Fit(contests).GetRegularFitOrThrow()
+printfn "%.1f" (result.ConditionalProbabilities(items, "C")[0])
 ```
 
 Adding the same number to all scores leaves the odds unchanged. By default A has score zero. Use

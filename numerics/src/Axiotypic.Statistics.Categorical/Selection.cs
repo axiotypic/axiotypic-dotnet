@@ -100,12 +100,7 @@ public static partial class Selection
     }
 
     private static TableFit FitRegular(LogLinearSpec spec, LogLinearOptions options, CancellationToken token) =>
-        LogLinear.Fit(spec, options, token) switch
-        {
-            TableFitResult.Regular result => result.Fit,
-            TableFitResult.Extended => throw new InvalidOperationException("A boundary fit has no ordinary test."),
-            TableFitResult.Failure failure => throw new InvalidOperationException(FailureMessage(failure))
-        };
+        LogLinear.Fit(spec, options, token).GetRegularFitOrThrow();
 
     internal static string FailureMessage(TableFitResult.Failure failure)
     {

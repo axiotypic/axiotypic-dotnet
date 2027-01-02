@@ -7,9 +7,20 @@ using Axiotypic.Statistics.Regression;
 namespace Axiotypic.Statistics.Categorical;
 
 /// <summary>A table estimate or a structured failure. Cancellation throws before a result is returned.</summary>
+/// <remarks>Match the cases to inspect a boundary fit or failure, or call <see cref="GetRegularFitOrThrow"/> when only an
+/// ordinary fit is useful.</remarks>
 public closed class TableFitResult
 {
     private TableFitResult() { }
+
+    /// <summary>Returns the ordinary table fit, or throws an exception that gives the reason there is none.</summary>
+    /// <exception cref="InvalidOperationException">There is no ordinary table fit.</exception>
+    public TableFit GetRegularFitOrThrow() => this switch
+    {
+        Regular regular => regular.Fit,
+        Extended => throw new InvalidOperationException("A boundary fit has no ordinary table fit."),
+        Failure failure => throw new InvalidOperationException(Selection.FailureMessage(failure))
+    };
 
 #pragma warning disable CA1034 // Keep the three closed cases scoped to TableFitResult for C# and F# pattern matching.
     /// <summary>A finite fit on the declared active cells.</summary>

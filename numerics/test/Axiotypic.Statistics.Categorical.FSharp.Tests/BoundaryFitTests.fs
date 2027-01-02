@@ -30,6 +30,9 @@ let private boundary spec =
 
 [<Fact>]
 let ``a boundary fit has two counts of degrees of freedom`` () =
+    let result = LogLinear.Fit(spec, extend, token ())
+    let error = Assert.Throws<InvalidOperationException>(fun () -> result.GetRegularFitOrThrow() |> ignore)
+    Assert.Contains("boundary", error.Message, StringComparison.OrdinalIgnoreCase)
     let fit = boundary spec
     Assert.Equal<int>([| 0; 7 |], fit.Support.ForcedZeros.ToArray())
     Assert.Equal((1, 0), (fit.NominalDegreesOfFreedom, fit.FaceDegreesOfFreedom))
