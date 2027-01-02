@@ -34,9 +34,24 @@ public sealed class FixedWidthSizeTests
     [Fact]
     public async Task AFileTenTimesAsLongNeedsNoMoreMemory()
     {
-        var (_, small) = await ReadAsync(Records / 10, 10_000);
-        var (_, large) = await ReadAsync(Records, 10_000);
+        long small = await MedianPeakAsync(Records / 10, 10_000);
+        long large = await MedianPeakAsync(Records, 10_000);
         Assert.InRange(large, 0, small + 200_000);
+    }
+
+    // Other code in the process can add live memory during one read. The test platform first sends its telemetry about 30
+    // seconds after the process starts. That loads the networking libraries, which keep about 250 KB. It happens once, but
+    // a reader that keeps memory does so in every read, so the median still shows it.
+    private static async Task<long> MedianPeakAsync(int records, int batchSize)
+    {
+        var peaks = new long[3];
+        for (int i = 0; i < peaks.Length; i++)
+        {
+            (_, peaks[i]) = await ReadAsync(records, batchSize).ConfigureAwait(false);
+        }
+
+        Array.Sort(peaks);
+        return peaks[peaks.Length / 2];
     }
 
     private static async Task<(Totals Totals, long Peak)> ReadAsync(int records, int batchSize)
