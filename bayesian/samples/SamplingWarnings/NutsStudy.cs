@@ -69,7 +69,9 @@ internal static class NutsStudy
             Enumerable.Range(0, t.Chains).Select(posterior.Ebfmi).ToArray(),
             check.Unavailable.Select(x => x.ToString()!).ToArray(), below3, below6);
         var fit = new Fit(t, results.ToArray(), diagnostics);
-        if (check.Passed == fit.Warning || !fit.Complete)
+        // The check also warns if warm-up was too short to learn the scales. This study compares warnings about the draws, so it leaves that out.
+        var clean = check.Unavailable.Count == 0 && check.Findings.All(finding => finding.Diagnostic == SamplingDiagnostic.WarmupSteps);
+        if (clean == fit.Warning || !fit.Complete)
         {
             throw new InvalidDataException($"CheckSampling or quantity count disagrees for {t}.");
         }

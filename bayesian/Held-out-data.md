@@ -258,9 +258,11 @@ printf "%O" report
 
 `Original` keeps every score and Pareto warning. `Score` replaces only units whose training fit passed
 `CheckSampling` and gave a finite log predictive density. A fit with [one chain](Convergence.md#explore-with-one-chain)
-cannot pass, so set `Chains` to at least two in the options of every refit. For a group the calculation sums log likelihoods
-within each draw, then takes the log of the mean joint likelihood across draws. A replacement still has Monte
-Carlo error. It supplies neither a predictive percentile nor an estimate of a posterior quantity.
+cannot pass, so set `Chains` to at least two in the options of every refit. Nor can one with
+[fewer than 20 warm-up steps](Convergence.md#give-warm-up-enough-steps), unless `AdaptMass` is false. For a group the
+calculation sums log likelihoods within each draw, then takes the log of the mean joint likelihood across draws. A
+replacement still has Monte Carlo error. It supplies neither a predictive percentile nor an estimate of a posterior
+quantity.
 
 Inspect `attempt.Check.Findings` and `attempt.Check.Unavailable` when a check ran, and `attempt.Failure` if
 building, fitting or scoring stopped. Cancellation returns completed work. `Canceled` and `NotStarted` identify

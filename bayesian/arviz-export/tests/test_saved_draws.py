@@ -274,6 +274,26 @@ def test_the_groups_of_a_table_cannot_be_the_columns_of_a_design(path, name, ind
     assert_refused(file.write(path), "InvalidReference")
 
 
+@pytest.mark.parametrize("side", ["rowSchema", "columnSchema"])
+def test_calculated_coefficients_cannot_have_the_groups_of_a_table(path, side):
+    # The coefficients have three names, and the group has three keys, so only the two sources of labels conflict.
+    file = SavedFile("standardized")
+    file.content["schemas"].append(copy.deepcopy(SavedFile("table").content["schemas"][1]))
+    dimension = file.content["dimensions"][file.content["variables"][2]["dimension"]]
+    dimension.update({"elementNames": ["a", "b", "c"], side: 1})
+    assert "groups of a table" in assert_refused(file.write(path), "InvalidValue")
+
+
+@pytest.mark.parametrize("version", [4, 5])
+def test_a_column_needs_a_dimension_with_groups(path, version):
+    file = SavedFile("standardized")
+    file.content["version"] = version
+    if version < 5:
+        del file.arrays[file.content["sampler"].pop("tuning")["inverseMass"]["array"]]
+    file.content["variables"][2]["column"] = 0
+    assert "has no groups" in assert_refused(file.write(path), "InvalidValue")
+
+
 def test_the_shares_of_several_groups_cannot_be_groups_themselves(path):
     file = SavedFile("categories")
     dimension = file.content["dimensions"][0]
@@ -313,6 +333,23 @@ def test_a_hierarchical_model_shows_its_keys_and_columns():
     # Element 2 of the file is the school B.
     values = SavedFile("hierarchical").values("values.5").reshape(4, 200, 4)
     assert np.array_equal(posterior["school.slope2.effect"].sel(school="B"), values[:, :, 2])
+
+
+def test_standardized_coefficients_share_the_columns_of_the_design():
+    posterior = read_draws(FILES / "standardized.axiotypic")["posterior"]
+    beta, z = posterior["beta"], posterior["beta.z"]
+    assert beta.dims == z.dims == ("chain", "draw", "coefficient")
+    assert posterior["coefficient"].values.tolist() == ["Intercept", "dose", "age"]
+    # The intercept has a scale of 5, and the two slopes share one that the model estimates.
+    for column, scale in (("Intercept", 5), ("dose", posterior["spread"]), ("age", posterior["spread"])):
+        np.testing.assert_allclose(beta.sel(coefficient=column), scale * z.sel(coefficient=column), rtol=1e-14)
+
+
+def test_only_version_5_has_the_design_of_a_calculation(path):
+    file = SavedFile("standardized")
+    file.content["version"] = 4
+    del file.arrays[file.content["sampler"].pop("tuning")["inverseMass"]["array"]]
+    assert "column" in assert_refused(file.write(path), "MissingField")
 
 
 def test_dimensions_share_a_name_only_with_the_same_labels():
@@ -740,7 +777,7 @@ def test_only_the_numbers_1_to_5_are_versions(path, version):
 def test_a_file_without_the_new_fields_reads_the_same_in_later_versions(path, name):
     file = SavedFile(name)
     newer = {"bounded": 2, "curve": 2, "counts": 3, "normal": 4, "shares": 4, "grouped": 4, "limited": 5, "table": 5}
-    newer["categories"] = 5
+    newer["categories"] = newer["standardized"] = 5
     first = newer.get(name, 1)
     assert file.content["version"] == first
     for version in range(first, 6):
@@ -793,6 +830,16 @@ def test_what_warm_up_learned_starts_in_version_5_and_stays_out_of_the_tree(path
     file = SavedFile("limited")
     del file.content["sampler"]["tuning"], file.arrays["sampler.inverseMass"]
     assert_same_bits(read_draws(FILES / "limited.axiotypic"), read_draws(file.write(path)))
+
+
+def test_the_marks_of_units_without_trials_start_in_version_5_and_stay_out_of_the_tree(path):
+    file = SavedFile("pooled")
+    file.content["version"] = 5
+    file.content["logLikelihoods"][1]["withoutTrials"] = {"array": "logLikelihoods.withoutTrials.1"}
+    file.arrays["logLikelihoods.withoutTrials.1"] = ["U8", [2], bytes([0, 1])]
+    assert_same_bits(read_draws(FILES / "pooled.axiotypic"), read_draws(file.write(path)))
+    file.content["version"] = 4
+    assert "withoutTrials" in assert_refused(file.write(path), "UnknownField")
 
 
 def test_version_1_has_no_bounds_and_one_transform_for_each_parameter(path):
@@ -1071,6 +1118,11 @@ def remove_energy(content):
     content["moveCount"] = content["sampler"].pop("energy")
 
 
+def remove_column_in_version_5(content):
+    content["version"] = 5
+    del content["variables"][3]["column"]
+
+
 @pytest.mark.parametrize(
     ("name", "change", "word"),
     [
@@ -1117,6 +1169,11 @@ def remove_energy(content):
         ("categories", set_field("dimensions", 0, "columnSchema", value=1), "DimensionMismatch"),
         ("categories", set_field("schemas", 0, "groups", 0, "keys", value=[1, 2, 3, 4]), "DimensionMismatch"),
         ("categories", set_field("schemas", 0, "groups", 0, "keys", value=[]), "DimensionMismatch"),
+        ("standardized", set_field("schemas", 0, "columns", value=["one"]), "DimensionMismatch"),
+        ("standardized", set_field("variables", 2, "schema", value=1), "InvalidReference"),
+        ("standardized", set_field("variables", 2, "schema", value="0"), "InvalidReference"),
+        ("hierarchical", lambda content: content["variables"][3].pop("column"), "MissingField"),
+        ("hierarchical", remove_column_in_version_5, "MissingField"),
         ("shares", set_field("version", value=3), "UnknownType"),
         ("shares", set_field("parameters", 0, "length", value=3), "DimensionMismatch"),
         ("shares", set_field("parameters", 0, "lower", value=0), "InvalidValue"),

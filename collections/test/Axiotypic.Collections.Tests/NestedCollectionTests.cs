@@ -12,8 +12,8 @@ public class NestedCollectionTests
 {
     private static readonly Dictionary<string, Func<Link[], object>> s_kinds = new()
     {
-        ["ValueCollection"] = items => new ValueCollection<Link>(items),
-        ["ReadOnlyValueCollection"] = items => new ReadOnlyValueCollection<Link>(items),
+        ["ValueList"] = items => new ValueList<Link>(items),
+        ["ReadOnlyValueList"] = items => new ReadOnlyValueList<Link>(items),
         ["ValueSet"] = items => new ValueSet<Link>(items),
         ["ReadOnlyValueSet"] = items => new ReadOnlyValueSet<Link>(items),
         ["ValueDictionary"] = items => new ValueDictionary<string, Link>(Entries(items)),
@@ -72,9 +72,9 @@ public class NestedCollectionTests
         Assert.True(left.Equals(right));
         Assert.Equal(left.GetHashCode(), right.GetHashCode());
 
-        static ReadOnlyValueCollection<object> Nested()
+        static ReadOnlyValueList<object> Nested()
         {
-            ReadOnlyValueCollection<object> items = [1];
+            ReadOnlyValueList<object> items = [1];
             for (var depth = 0; depth < 1000; depth++)
             {
                 items = [items];

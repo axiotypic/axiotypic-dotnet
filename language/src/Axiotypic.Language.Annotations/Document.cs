@@ -32,7 +32,7 @@ public record Document : IRepeatableHash64, IJsonOnSerializing
     /// <remarks>JSON serialization and repeatable hashing throw a <see cref="FormatException"/> if a derived
     /// collection later contains a null sentence.</remarks>
     [JsonPropertyName("sentences")]
-    public required ReadOnlyValueCollection<Sentence> Sentences { get; init => field = NonNullItems.OrEmpty(value); } = [];
+    public required ReadOnlyValueList<Sentence> Sentences { get; init => field = NonNullItems.OrEmpty(value); } = [];
 
     // A derived collection can reflect changes to its backing list after initialization.
 #pragma warning disable CA1033 // Only the serializer calls this, so a derived type does not need it.

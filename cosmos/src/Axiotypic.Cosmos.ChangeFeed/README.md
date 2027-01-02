@@ -194,6 +194,83 @@ where `-1` leaves other items in place.
 To store records elsewhere, register an `IChangeFeedQuarantineStore` as a keyed singleton whose key is
 the processor name. The processor then needs no quarantine container.
 
+### Create a record yourself
+
+The processor creates its own records. If you pass one of yours to `CosmosChangeFeedQuarantineStore`, set `Document` and
+leave out `DocumentHash`. The store computes the hash from the document as you give it, and saves both. You can then
+store the same record again, and the first one is kept.
+
+```csharp
+var store = new CosmosChangeFeedQuarantineStore(client.GetContainer("shop", "orders-quarantine"));
+var now = DateTimeOffset.UtcNow;
+
+var record = new QuarantinedChangeFeedItem
+{
+    Id = QuarantinedChangeFeedItem.CreateId("orders-search", source),
+    Partition = source.Partition,
+    Processor = "orders-search",
+    ProcessorVersion = "1",
+    Source = source, // From ChangeFeedItemProvenance.TryRead
+    Reason = "The order has no total.",
+    FirstFailure = now,
+    LastFailure = now,
+    Quarantined = now,
+    Attempts = [],
+    Document = document,
+};
+
+await store.QuarantineAsync(record, cancellationToken);
+```
+
+To leave out the document, for example because it is too large, store a copy without it. The copy has the document's hash,
+and the store accepts it even if an earlier record has the document:
+
+```csharp
+await store.QuarantineAsync(record.WithoutDocument(), cancellationToken);
+```
+
+In F#:
+
+```fsharp
+let record =
+    QuarantinedChangeFeedItem(
+        Id = QuarantinedChangeFeedItem.CreateId("orders-search", source),
+        Partition = source.Partition,
+        Processor = "orders-search",
+        ProcessorVersion = "1",
+        Source = source,
+        Reason = "The order has no total.",
+        FirstFailure = now,
+        LastFailure = now,
+        Quarantined = now,
+        Attempts = [||],
+        Document = document
+    )
+
+task { do! store.QuarantineAsync(record.WithoutDocument(), cancellationToken) }
+```
+
+If you have only the hash of the document, set `DocumentTruncated` and `DocumentHash`. `ComputeDocumentHash` computes it
+from the document as it was delivered. White space and escapes change the hash, and Cosmos does not keep them. So if an
+earlier record has the document, the store may be unable to check it against the hash alone, and then refuses the new
+record.
+
+Up to version 0.27.0, the store saved some records that it then refused when they arrived again. Now it throws an
+`ArgumentException` and writes nothing. Change a record that it refuses as follows:
+
+| Record | Change |
+| --- | --- |
+| No document, and `DocumentTruncated` is not set | Set `Document`, and call `WithoutDocument` to leave it out |
+| No document and no valid `DocumentHash` | Call `WithoutDocument` on a record that has the document |
+| A document, and `DocumentTruncated` is set | Remove one of them |
+| A `DocumentHash` of other text, such as the document before you edited it | Leave out `DocumentHash`, or leave out the document |
+| A document that is JSON `null` or undefined | Call `WithoutDocument` |
+| An `Id` that the SDK cannot read back, such as one with `/`, `%20` or a space at the end | Use `CreateId` |
+
+A record that is already stored with its document but no hash is accepted if its document matches. One that is stored
+with neither does not show which document it is of, so the store throws an `InvalidOperationException` when the item
+arrives again. Delete that record, then store a new one.
+
 ## Leases, names and start positions
 
 - **Processor name.** It is the start of each lease's ID, so it identifies the position in the feed. A processor with a

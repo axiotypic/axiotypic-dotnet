@@ -13,8 +13,8 @@ namespace Axiotypic.Collections.Generic;
 public sealed class CopiedSourceTests
 {
     public static TheoryData<string> ListCopies => new(
-        "ReadOnlyValueCollection constructor",
-        "ReadOnlyValueCollection.CreateRange",
+        "ReadOnlyValueList constructor",
+        "ReadOnlyValueList.CreateRange",
         "ReadOnlyListCollection constructor",
         "ReadOnlyListCollection.CreateRange");
 
@@ -66,10 +66,10 @@ public sealed class CopiedSourceTests
             expected,
             new List<string>(expected),
             new HashSet<string>(expected),
-            new ReadOnlyValueCollection<string>(expected),
+            new ReadOnlyValueList<string>(expected),
             new ReadOnlyListCollection<string>(expected),
             new ListCollection<string>(expected),
-            new ValueCollection<string>(expected),
+            new ValueList<string>(expected),
             new LinkedList<string>(expected),
             expected.Select(item => item),
             expected.Where(item => item.Length == 1),
@@ -101,15 +101,15 @@ public sealed class CopiedSourceTests
     public void ACollectionThatOwnsSuchAListCannotPassTheArrayToIt(string name)
     {
         var source = new KeepingList { "a", "b" };
-        CheckIndependent(name, source, ReadOnlyValueCollection.CreateUnsafe(source));
+        CheckIndependent(name, source, ReadOnlyValueList.CreateUnsafe(source));
     }
 
     [Fact]
     public void ACopyUsedAsAKeyStaysInItsDictionary()
     {
         var source = new KeepingList { "a" };
-        var value = new ReadOnlyValueCollection<string>((IEnumerable<string>)source);
-        var map = new Dictionary<ReadOnlyValueCollection<string>, int> { [value] = 1 };
+        var value = new ReadOnlyValueList<string>((IEnumerable<string>)source);
+        var map = new Dictionary<ReadOnlyValueList<string>, int> { [value] = 1 };
 
         source.Overwrite();
 
@@ -172,8 +172,8 @@ public sealed class CopiedSourceTests
     // The tests can see the internal constructors that take over a List<T>. IEnumerable<T> selects the public ones.
     private static IReadOnlyList<T> Copy<T>(string name, IEnumerable<T> items) => name switch
     {
-        "ReadOnlyValueCollection constructor" => new ReadOnlyValueCollection<T>(items),
-        "ReadOnlyValueCollection.CreateRange" => ReadOnlyValueCollection.CreateRange(items),
+        "ReadOnlyValueList constructor" => new ReadOnlyValueList<T>(items),
+        "ReadOnlyValueList.CreateRange" => ReadOnlyValueList.CreateRange(items),
         "ReadOnlyListCollection constructor" => new ReadOnlyListCollection<T>(items),
         "ReadOnlyListCollection.CreateRange" => ReadOnlyListCollection.CreateRange(items),
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, null)

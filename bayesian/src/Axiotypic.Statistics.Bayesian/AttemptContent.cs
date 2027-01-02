@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Content;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
@@ -27,11 +28,18 @@ internal static class AttemptContent
                 options.Text($"Incomplete. {state} accounts for {count} of {attempts.Count} attempts.")));
         }
 
-        // Such a fit can fail without a finding, so its status alone does not say what to change.
-        return !attempts.Any(attempt => status(attempt) == RefitStatus.CheckFailed && settings(attempt).Chains == 1) ? content
-            : content.Add(new CalloutBlock(CalloutKind.Warning,
+        // With these settings every fit fails, whatever its draws are. The status alone does not say what to change.
+        NutsOptions[] failed = [.. attempts.Where(attempt => status(attempt) == RefitStatus.CheckFailed).Select(settings)];
+        if (failed.Any(item => item.Chains == 1))
+        {
+            content = content.Add(new CalloutBlock(CalloutKind.Warning,
                 "A fit with one chain cannot pass its sampling check, because nothing shows whether a chain from another start would " +
                 "agree. Set Chains to at least two."));
+        }
+
+        return failed.FirstOrDefault(item => item.IsWarmupTooShortForScales) is not { } brief ? content
+            : content.Add(new CalloutBlock(CalloutKind.Warning, options.Text(
+                $"A fit with {brief.Warmup} warm-up {(brief.Warmup == 1 ? "step" : "steps")} cannot pass its sampling check, because the sampler needs at least {MassAdaptation.MinimumIterations} to learn a scale for each parameter. Raise Warmup, preferably to its default of 500.")));
     }
 
     /// <summary>Says that the fits did not calculate the priors and inputs again, if that is so.</summary>

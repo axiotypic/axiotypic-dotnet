@@ -12,7 +12,7 @@ internal static class NonNullItems
     /// not check the items of a collection for null.
     /// </summary>
     /// <exception cref="ArgumentException">An item is <see langword="null"/>.</exception>
-    public static ReadOnlyValueCollection<T> OrEmpty<T>(ReadOnlyValueCollection<T>? value)
+    public static ReadOnlyValueList<T> OrEmpty<T>(ReadOnlyValueList<T>? value)
         where T : class
     {
         if (value is null)

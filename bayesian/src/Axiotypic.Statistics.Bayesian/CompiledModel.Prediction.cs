@@ -418,7 +418,7 @@ public sealed partial class CompiledModel
         {
             var output = outputs[i];
             variables[start + i] = new VariableDraws(chains, draws, output.Name, output.Expression.Length,
-                output.Dimension, null, true)
+                output.Dimension, output.Schema, true)
             {
                 EffectColumn = output.EffectColumn,
             };

@@ -7,6 +7,7 @@ using Axiotypic.Content;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Distributions;
+using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
@@ -404,6 +405,33 @@ public sealed class ModelRankingTests
         {
             var model = new Model();
             model.Deterministic("z", model.Parameter("mu", new Normal(0, 1), place) * 2, place);
+            return model.PredictExpectedResponse(model.SamplePrior(20, 1, token), token);
+        }
+    }
+
+    // Standardized coefficients are a calculation, so the expected responses include them and not those of the other form.
+    [Theory]
+    [InlineData(ParameterCoordinates.Values, false)]
+    [InlineData(ParameterCoordinates.Values, true)]
+    [InlineData(ParameterCoordinates.Standardized, false)]
+    [InlineData(ParameterCoordinates.Standardized, true)]
+    public void AMixHasNoCoefficientsOfDifferentPredictors(ParameterCoordinates coordinates, bool oneHasMore)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var low = PredictRegression(new DesignMatrixBuilder().Intercept().Continuous<double>("dose", [-1, 0, 2, 4]));
+        var other = new DesignMatrixBuilder().Intercept().Continuous<double>("weight", [3, -1, 0.5, 2]);
+        var high = PredictRegression(oneHasMore ? other.Continuous<double>("age", [0.5, -1, 1, 0]) : other);
+        Assert.Equal(coordinates == ParameterCoordinates.Standardized, low.Variables.Any(variable => variable.Name == "beta"));
+        var mix = Ranking().MixPredictions([KeyValuePair.Create("low", low), KeyValuePair.Create("high", high)], 1, token);
+        Assert.Equal(["y"], mix.Variables.Select(variable => variable.Name));
+        Assert.Equal(["high", "low"], mix.Models.Distinct().Order());
+
+        Predictions PredictRegression(DesignMatrixBuilder columns)
+        {
+            var design = columns.Build();
+            var model = new Model();
+            var beta = model.Coefficients("beta", design.Schema, new Normal(0, 1), coordinates);
+            model.Observe("y", new RegressionSpec(design, Response.Gaussian([0.1, 0.9, 3.2, 5.1]), Link.Identity), beta, 1);
             return model.PredictExpectedResponse(model.SamplePrior(20, 1, token), token);
         }
     }

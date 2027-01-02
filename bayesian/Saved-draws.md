@@ -64,10 +64,15 @@ model.ObserveGaussianProcess("y", x, y, model.Parameter("length", new HalfNormal
 var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
 ```
 
-If you call `Keep` before you save, keep every parameter, every group effect such as `school.slope.effect` or the
-effects from `ZeroSumEffects` and `ZeroSumTable`, every latent curve and the coefficients of every approximate curve,
-such as `trend.coefficients`. Draws in memory need only the parameters. After a reload the model also needs the others,
-to check that it matches the file.
+If you call `Keep` before you save, keep every parameter and these calculations:
+
+- every group effect, such as `school.slope.effect` or the effects from `ZeroSumEffects` and `ZeroSumTable`
+- the coefficients that you declared with [`ParameterCoordinates.Standardized`](Priors.md#estimate-the-scale-of-several-slopes),
+  such as `beta`, because the file has their design there and not with the sampled values `beta.z`
+- every latent curve, and the coefficients of every approximate curve, such as `trend.coefficients`
+
+Draws in memory need only the parameters. After a reload the model also needs the calculations, to check that it matches
+the file.
 
 `PredictExpectedResponse`, `Simulate`, `PredictExpectedResponseWithNewGroups` and `PredictGaussianProcess` compare
 the model with the file. A mismatch in any of the following causes an `ArgumentException`.
@@ -388,6 +393,10 @@ likelihoods out too, so call it before `WithLogLikelihoods`. Updates also leave 
 For a [censored response](Likelihoods.md#fit-censored-and-truncated-values), the saved score keeps
 `LikelihoodKind.Censored`. Each exact measurement contributes a log density. Each wider range contributes a log
 probability. Compare fits only when they used the same reports and entry limits in the same row order.
+
+The file also marks each unit [without trials](Model-comparison.md#compare-predictive-accuracy), so the standard error
+still leaves it out. A file from an earlier preview of version 5, or from an older version, has no marks. Its scores
+count every unit.
 
 **The file does not hold the responses, but it can reveal them.** A reader who knows the model can often work out each
 response from its log likelihoods and the parameters. `TrainingData` is therefore `Derived`. If you call `ByGroup` first,

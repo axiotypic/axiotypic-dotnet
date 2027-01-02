@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 /// Runs the F# code in bayesian/Custom-models.md, under "Find the best-fit estimates" and "Find the peak of the posterior",
-/// and calls FindBestFit from F#.
+/// and calls FitMaximumLikelihood from F#.
 module Axiotypic.Statistics.Bayesian.FSharp.Tests.BestFitTests
 
 open System
@@ -28,7 +28,10 @@ let ``The recall example prints the estimates in the guide`` () =
         }
         |> build
 
-    let fit = model.FindBestFit(BestFitOptions 1UL).GetFitOrThrow()
+    let options = BestFitOptions 1UL
+    let token = TestContext.Current.CancellationToken
+    let result = model.FitMaximumLikelihood(options = options, initialPositions = null, cancellationToken = token)
+    let fit = result.GetFitOrThrow()
 
     Assert.Equal<string list>(
         [ "start: 0.834 ± 0.039"; "rate: 0.110 ± 0.016" ],
@@ -58,7 +61,7 @@ let ``The two models without an ordinary fit give the reasons in the guide`` () 
         |> build
 
     let describe (model: Model) =
-        match model.FindBestFit(BestFitOptions 1UL).Value with
+        match model.FitMaximumLikelihood(BestFitOptions 1UL).Value with
         | :? BestFit as fit ->
             fit.Estimates |> Seq.map (fun e -> $"{e.Name} = {e.Value} ({e.Position})") |> String.concat ", "
         | :? FlatLikelihood -> "The data do not settle every parameter."
@@ -104,13 +107,13 @@ let ``The best fit and the peaks on two scales are the fractions in the guide`` 
         1. / (1. + exp -search.Point.Span[0])
 
     // The C# test says where the fractions come from.
-    let fit = model.FindBestFit(BestFitOptions 1UL).GetFitOrThrow()
+    let fit = model.FitMaximumLikelihood(BestFitOptions 1UL).GetFitOrThrow()
     Assert.Equal(6. / 9., fit["chance"].Value, 1e-5)
     Assert.Equal(7. / 11., peak byHand, 1e-5)
     Assert.Equal(8. / 13., peak model, 1e-5)
 
 let private name (model: Model) =
-    match model.FindBestFit(BestFitOptions 1434UL).Value with
+    match model.FitMaximumLikelihood(BestFitOptions 1434UL).Value with
     | :? BestFit as fit ->
         let estimate = fit.Estimates[0]
 
@@ -130,24 +133,24 @@ let ``The searches start at values on the scales of the model`` () =
     free.Observe("recalled", Binomial share, Response.Binomial([| 51; 44; 35; 22; 12 |], 60))
 
     let first = readOnlyDict [ "rate", [| 0.1 |] ]
-    let fit = free.FindBestFit(BestFitOptions 1UL, [| first |]).GetFitOrThrow()
+    let fit = free.FitMaximumLikelihood(BestFitOptions 1UL, [| first |]).GetFitOrThrow()
     let rate = fit["rate"]
     Assert.Equal("0.110 ± 0.016", $"{rate.Value:F3} ± {rate.StandardError:F3}")
     Assert.Equal((32, 32), (fit.SearchesThatAgree, fit.Searches))
 
     let own = [| for value in [ 0.05; 0.2 ] -> readOnlyDict [ "rate", [| value |] ] |]
-    let again = free.Compile().FindBestFit(BestFitOptions(1UL, Searches = 2), own).GetFitOrThrow()
+    let again = free.Compile().FitMaximumLikelihood(BestFitOptions(1UL, Searches = 2), own).GetFitOrThrow()
     Assert.Equal(rate.Value, again["rate"].Value, 1e-5)
 
     // A null by position still means no starting positions, and then a parameter without a prior has nowhere to start.
     let error =
         Assert.Throws<System.InvalidOperationException>(fun () ->
-            free.FindBestFit(BestFitOptions 1UL, null, TestContext.Current.CancellationToken) |> ignore)
+            free.FitMaximumLikelihood(BestFitOptions 1UL, null, TestContext.Current.CancellationToken) |> ignore)
 
     Assert.StartsWith("'rate' has no prior", error.Message)
 
 [<Fact>]
-let ``FindBestFit gives each case of the result`` () =
+let ``FitMaximumLikelihood gives each case of the result`` () =
     let hits (count: int) =
         bayes {
             let! p = parameter "p" (Beta(1., 1.))

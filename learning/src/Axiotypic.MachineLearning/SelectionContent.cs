@@ -9,23 +9,25 @@ namespace Axiotypic.MachineLearning;
 internal static class SelectionContent
 {
     internal static RichContent Plans(ContentOptions options, int best, IReadOnlyList<PlanScores> scores,
-        ComparedScore compared, string? primaryName) =>
-        Plans(options, best, scores.Count, scores[0].Metrics, primaryName ?? "Score", repeated: false,
+        ComparedScore compared, string? primaryName, LabelRule? labels) =>
+        Plans(options, labels, best, scores.Count, scores[0].Metrics, primaryName ?? "Score", repeated: false,
             (plan, measure) => measure == 0 ? scores[plan].PooledScore : scores[plan].Metrics[measure].PooledScore.Value,
             compared == ComparedScore.MeanOfFolds ? plan => scores[plan].MeanFoldScore : null,
             scores[0].Thresholds is null ? null : plan => scores[plan].Thresholds!.LabelRule);
 
-    internal static RichContent RepeatedPlans(ContentOptions options, int best, IReadOnlyList<RepeatedPlanScores> scores)
+    internal static RichContent RepeatedPlans(ContentOptions options, int best, IReadOnlyList<RepeatedPlanScores> scores,
+        LabelRule? labels)
     {
         var metrics = scores[0].Repetitions[0].Metrics;
-        return Plans(options, best, scores.Count, metrics, metrics[0].Score.Name, repeated: true,
+        return Plans(options, labels, best, scores.Count, metrics, metrics[0].Score.Name, repeated: true,
             (plan, measure) => measure == 0 ? scores[plan].MeanPooledScore :
                 CrossValidationResult.Mean([.. scores[plan].Repetitions.Select(run => run.Metrics[measure].PooledScore.Value)]),
             metrics[0].Score.Compared == ComparedScore.MeanOfFolds ? plan => scores[plan].MeanFoldScore : null, null);
     }
 
-    private static RichContent Plans(ContentOptions options, int best, int count, IReadOnlyList<MetricScores> metrics,
-        string primaryName, bool repeated, Func<int, int, double> pooled, Func<int, double>? foldMean, Func<int, LabelRule>? rule)
+    private static RichContent Plans(ContentOptions options, LabelRule? labels, int best, int count,
+        IReadOnlyList<MetricScores> metrics, string primaryName, bool repeated, Func<int, int, double> pooled,
+        Func<int, double>? foldMean, Func<int, LabelRule>? rule)
     {
         ArgumentNullException.ThrowIfNull(options);
         var shown = Math.Min(count, options.MaxRows ?? count);
@@ -42,6 +44,7 @@ internal static class SelectionContent
             "The best score is optimistic because it helped choose the plan.",
             "Plan numbers start at zero.",
         ];
+        AddLabels(notes, labels);
         if (rule is not null)
         {
             // Rounding a cutoff or changing the tie rule can change the winner's decisions.
@@ -72,7 +75,8 @@ internal static class SelectionContent
     }
 
     internal static RichContent Repetitions<TModel>(ContentOptions options,
-        IReadOnlyList<ValidationRepetition<TModel>> runs, IReadOnlyList<RepeatedFoldSelection>? selections)
+        IReadOnlyList<ValidationRepetition<TModel>> runs, IReadOnlyList<RepeatedFoldSelection>? selections,
+        LabelRule? labels)
     {
         ArgumentNullException.ThrowIfNull(options);
         var count = runs.Count;
@@ -83,6 +87,7 @@ internal static class SelectionContent
         [
             "Repeated predictions for the same row are dependent. Repetitions are not independent observations.",
         ];
+        AddLabels(notes, labels);
         if (selections is not null)
         {
             // A split sequence uses the same number of splits in every repetition.
@@ -109,6 +114,14 @@ internal static class SelectionContent
             Omitted = shown < count ? new OmittedRows(shown, count - shown) : null,
             CanDropColumns = true,
         });
+    }
+
+    private static void AddLabels(List<RichText> notes, LabelRule? labels)
+    {
+        if (labels is not null)
+        {
+            notes.Add(labels.DescribeLabels());
+        }
     }
 
     private static void AddScores(List<ContentColumn<int>> columns, List<RichText> notes, string name,

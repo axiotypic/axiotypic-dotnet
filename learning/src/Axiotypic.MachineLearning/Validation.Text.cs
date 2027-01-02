@@ -66,7 +66,7 @@ public static partial class Validation
         var run = FitOptions.Resolve(options);
         var all = CheckDocuments(documents, targets, cancellationToken);
         return Run(all.Length, targets, split, (actual, predicted, _) => metric(actual, predicted), run,
-            FoldFitOf(plan, all, cancellationToken), keepModels: false, cancellationToken);
+            FoldFitOf(plan, all, cancellationToken), rule: null, keepModels: false, cancellationToken);
     }
 
     /// <summary>Scores the same predictions several ways, learning the words and any word weights or scales within

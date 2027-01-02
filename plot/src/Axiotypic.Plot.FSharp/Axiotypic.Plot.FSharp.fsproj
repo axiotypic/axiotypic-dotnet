@@ -15,6 +15,8 @@
     <Compile Include="Axis.fs" />
     <Compile Include="Panel.fsi" />
     <Compile Include="Panel.fs" />
+    <Compile Include="SurfacePanel.fsi" />
+    <Compile Include="SurfacePanel.fs" />
     <Compile Include="Plots.fsi" />
     <Compile Include="Plots.fs" />
     <Compile Include="MeasuredPlot.fsi" />
