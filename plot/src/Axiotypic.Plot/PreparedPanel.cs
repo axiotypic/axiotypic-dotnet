@@ -322,7 +322,7 @@ internal sealed record FractionColumn(string Name, ImmutableArray<ExactNumber> V
         var value = Values[row];
         var rounded = value.ToDouble();
         return !double.IsFinite(rounded) || (rounded == 0 && !value.IsZero) ? value.ToString()
-            : ExactNumber.FromDouble(rounded) != value && ExactNumber.FromInteger(value.RoundToInteger()) == value ? value.RoundToInteger()
+            : value.IsInteger && ExactNumber.FromDouble(rounded) != value ? value.RoundToInteger()
             : rounded;
     }
 

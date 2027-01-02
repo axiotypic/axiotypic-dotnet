@@ -31,7 +31,8 @@ module Axis =
     /// A UTC time axis for DateTimeOffset, UTC DateTime or DateTime64 observations.
     val utc: Axis
 
-    /// A UTC time axis with two increasing instants as its limits.
+    /// A UTC time axis with two increasing instants as its limits. Raises ArgumentException for an unsupported
+    /// instant or a finish that does not follow the start.
     val utcBetween:
         start: 'Start -> finish: 'End -> Axis
             when 'Start: struct

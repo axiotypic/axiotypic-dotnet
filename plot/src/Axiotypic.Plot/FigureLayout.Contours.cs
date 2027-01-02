@@ -26,7 +26,7 @@ internal sealed partial class FigureLayout
         ImmutableArray<PlotDiagnostic>.Builder problems, CancellationToken cancellationToken)
     {
         var drawn = new Dictionary<string, DrawnContours>(StringComparer.Ordinal);
-        var layers = new List<(PreparedLayer Layer, List<(LabeledLine Line, double Level)> Lines, Dictionary<double, string> Names)>();
+        var layers = new List<(PreparedLayer Layer, List<(LabeledLine Line, double Level, string Name)> Lines)>();
         var room = new LabelRoom(area);
         var valid = true;
         var widest = 0.0;
@@ -37,28 +37,38 @@ internal sealed partial class FigureLayout
                 continue;
             }
 
-            var lines = new List<(LabeledLine Line, double Level)>();
+            var lines = new List<(LabeledLine Line, double Level, string Name)>();
+            ImmutableArray<string> names = default;
+            var index = 0;
             foreach (var line in source.Lines)
             {
                 foreach (var part in FindParts(layer, line.Points, x!, y!, cancellationToken))
                 {
+                    if (names.IsDefault)
+                    {
+                        // Only strokes that reach the plot area need room around labels.
+                        widest = Math.Max(widest, layer.Style.LineWidth);
+                        names = _ticks.Localize(ContourLevels.Write(source.Levels));
+                    }
+
+                    // The tracer visits levels in order. Skip any without a visible line and
+                    // measure the others before placement so that all labels have the same height.
+                    if (lines.Count == 0 || lines[^1].Level != line.Level)
+                    {
+                        while (source.Levels[index] < line.Level)
+                        {
+                            index++;
+                        }
+
+                        _ = text.Measure(names[index]);
+                    }
+
                     room.Add(part);
-                    lines.Add((part, line.Level));
+                    lines.Add((part, line.Level, names[index]));
                 }
             }
 
-            // Measure every level now, so that all labels get the same height.
-            var names = new Dictionary<double, string>();
-            var written = _ticks.Localize(ContourLevels.Write(source.Levels));
-            foreach (var level in lines.Select(line => line.Level).Distinct())
-            {
-                var name = written[source.Levels.IndexOf(level)];
-                _ = text.Measure(name);
-                names.Add(level, name);
-            }
-
-            widest = Math.Max(widest, layer.Style.LineWidth);
-            layers.Add((layer, lines, names));
+            layers.Add((layer, lines));
         }
 
         // The caller placed these, so they come first.
@@ -69,14 +79,13 @@ internal sealed partial class FigureLayout
 
         // The round end of a line goes into the gap by half its width.
         var margin = LevelMargin + (widest / 2);
-        foreach (var (layer, lines, names) in layers)
+        foreach (var (layer, lines) in layers)
         {
             var path = new PathBuilder();
             var labels = ImmutableArray.CreateBuilder<PlacedLabel>();
             var unlabeled = new List<double>();
-            foreach (var (line, level) in lines)
+            foreach (var (line, level, name) in lines)
             {
-                var name = names[level];
                 var found = room.TryTake(line, new(text.Measure(name), text.Ascent + text.Descent), margin, cancellationToken);
                 line.AddTo(path, found?.Hidden);
                 if (found is { } place)

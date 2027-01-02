@@ -39,32 +39,42 @@ module MeasuredPlot =
     let lineDecimal (x: decimal<'X> array) (y: decimal<'Y> array) : MeasuredPanel<'X, 'Y> =
         Plots.line (plainDecimal x) (plainDecimal y) |> start
 
-    let private limits previous range =
-        let axis = Axis.linearBetween range
+    let private range (lower: 'T) (upper: 'T) : Range<'T> =
+        // Keep the checks in the order of Range and Axis, but name the arguments of the measured functions.
+        if 'T.IsNaN lower then raise (ArgumentOutOfRangeException(nameof lower, lower, "A limit cannot be NaN."))
+        if 'T.IsNaN upper then raise (ArgumentOutOfRangeException(nameof upper, upper, "A limit cannot be NaN."))
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(lower, upper, nameof lower)
+        if not ('T.IsFinite lower) then invalidArg (nameof lower) "A limit must be finite."
+        if not ('T.IsFinite upper) then invalidArg (nameof upper) "A limit must be finite."
+
+        Range<'T>(lower, upper)
+
+    let private limits previous lower upper =
+        let axis = Axis.linearBetween (range lower upper)
 
         match previous with
         | ValueNone -> ValueSome axis
         | ValueSome source -> ValueSome(axis.WithTicksFrom source)
 
     let withXLimits (lower: float<'X>) (upper: float<'X>) (panel: MeasuredPanel<'X, 'Y>) : MeasuredPanel<'X, 'Y> =
-        { panel with X = limits panel.X (Range<float>(float lower, float upper)) }
+        { panel with X = limits panel.X (float lower) (float upper) }
 
     let withYLimits (lower: float<'Y>) (upper: float<'Y>) (panel: MeasuredPanel<'X, 'Y>) : MeasuredPanel<'X, 'Y> =
-        { panel with Y = limits panel.Y (Range<float>(float lower, float upper)) }
+        { panel with Y = limits panel.Y (float lower) (float upper) }
 
     let withXLimitsDecimal
         (lower: decimal<'X>)
         (upper: decimal<'X>)
         (panel: MeasuredPanel<'X, 'Y>)
         : MeasuredPanel<'X, 'Y> =
-        { panel with X = limits panel.X (Range<decimal>(decimal lower, decimal upper)) }
+        { panel with X = limits panel.X (decimal lower) (decimal upper) }
 
     let withYLimitsDecimal
         (lower: decimal<'Y>)
         (upper: decimal<'Y>)
         (panel: MeasuredPanel<'X, 'Y>)
         : MeasuredPanel<'X, 'Y> =
-        { panel with Y = limits panel.Y (Range<decimal>(decimal lower, decimal upper)) }
+        { panel with Y = limits panel.Y (decimal lower) (decimal upper) }
 
     let private change setting axis = ValueSome(setting (ValueOption.defaultValue Axis.linear axis))
 
