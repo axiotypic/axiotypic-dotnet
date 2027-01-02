@@ -244,6 +244,27 @@ public sealed class NumericScalingTests
     }
 
     [Fact]
+    public void ScalingAnExtremeQueryLeavesRoomToSubtractTheMedian()
+    {
+        var branch = Hours.ImputeMedian().ScaleByInterquartileRange();
+        foreach (var max in new[] { double.MaxValue, -double.MaxValue })
+        {
+            var scaled = Transform(branch, [double.Epsilon, max], -max);
+            Assert.Equal(-3 * Math.Sign(max), Assert.Single(scaled), 1e-15);
+        }
+    }
+
+    [Fact]
+    public void ScalingAnExtremeTrainingRowLeavesRoomToSubtractTheMedian()
+    {
+        const double max = double.MaxValue;
+        var branch = Hours.ImputeMedian().ScaleByInterquartileRange();
+        // The median is about max / 16 and the interquartile range is about 3 * max / 8.
+        var scaled = Transform(branch, [-max, double.Epsilon, max / 8, max / 8], -max);
+        Assert.Equal(-17.0 / 6, Assert.Single(scaled), 1e-15);
+    }
+
+    [Fact]
     public void ATinyMedianKeepsItsPrecisionWhenTheInterquartileRangeIsNormal()
     {
         const double unit = double.Epsilon;

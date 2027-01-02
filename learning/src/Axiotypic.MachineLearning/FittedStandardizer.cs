@@ -130,10 +130,11 @@ public sealed class FittedStandardizer
         }
         else
         {
-            // Changing units or subtracting numbers of opposite signs can overflow before division.
-            // Halve first, then restore the factor of two after dividing.
-            var half = double.IsFinite(scaled) ? scaled * 0.5 : (x * 0.5) * _inputScaling!.Multipliers[column];
-            result = 2 * ((half - (_means[column] * 0.5) - (remainder * 0.5)) / _scales[column]);
+            // Halving leaves room to subtract a center of the opposite sign. If doubling the input to
+            // preserve a half unit already overflowed, halve once more before applying the multiplier.
+            var factor = double.IsFinite(scaled) ? 2.0 : 4.0;
+            var reduced = double.IsFinite(scaled) ? scaled / factor : (x / factor) * _inputScaling!.Multipliers[column];
+            result = factor * ((reduced - (_means[column] / factor) - (remainder / factor)) / _scales[column]);
         }
 
         if (!double.IsFinite(result))
