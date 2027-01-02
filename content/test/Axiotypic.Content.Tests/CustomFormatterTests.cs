@@ -80,6 +80,20 @@ public sealed class CustomFormatterTests
     }
 
     [Fact]
+    public void AFormattableStringGoesToItWholeAndThenInParts()
+    {
+        FormattableString text = $"{RichText.Strong("dose")} {1.5} {1.5:F2}";
+        var parts = new ContentOptions { FormatProvider = new CustomProvider((format, value) => value is double ? $"<{format}>" : null) };
+        var whole = new ContentOptions { FormatProvider = new CustomProvider((format, value) => value is FormattableString ? $"whole {format}" : null) };
+
+        Assert.Equal(@"**dose** \<> \<F2>" + "\n", MarkdownContentWriter.Render(text, parts));
+        Assert.Equal(parts.Format(text), parts.Text($"{text}"));
+        Assert.Equal(parts.Format(text), parts.Text($"{text:x}"));
+        Assert.Equal("whole \n", TextContentWriter.Render(text, whole));
+        Assert.Equal("whole  whole x", whole.Text($"{text} {text:x}").ToString());
+    }
+
+    [Fact]
     public void ItNeverReplacesContentOrNothing()
     {
         var options = new ContentOptions { FormatProvider = new CustomProvider((_, _) => "custom") };

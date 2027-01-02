@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using Axiotypic.Content;
 using Axiotypic.Drawing;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
 
@@ -41,8 +42,8 @@ public sealed class PlotLayout : IContentSource
     /// layer has a part inside that of its panel, even if it shows nothing.
     /// </para>
     /// <para>
-    /// Points, bars, bins and rectangles have item numbers. The number is the zero-based row in the caller's data. A category
-    /// that Plot counted, or a bin, has its place in the layer's table instead. A row that shows nothing, such as a bar of no
+    /// Points, bars, bins, rectangles and cells have item numbers. The number is the zero-based row in the caller's data. A category
+    /// that Plot counted, a bin or a cell of a heat map has its place in the layer's table instead. A row that shows nothing, such as a bar of no
     /// height, has no shape, and the other rows keep their numbers. The pattern on a bar has the number of the bar.
     /// Other marks have no numbers.
     /// </para>
@@ -127,12 +128,7 @@ public sealed class PlotLayout : IContentSource
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(idPrefix);
         SvgText.CheckIdPrefix(idPrefix, nameof(idPrefix));
-        SvgWriter.Write(Picture, stream, new()
-        {
-            Title = string.IsNullOrWhiteSpace(_title) ? "Plot" : SvgText.ToXml(_title),
-            Description = SvgText.ToXml(_description),
-            IdPrefix = idPrefix,
-        });
+        SvgWriter.Write(Picture, stream, DescribeSvg(idPrefix));
     }
 
     /// <summary>Describes the layout as an image with the title and the description of its figure.</summary>
@@ -148,6 +144,73 @@ public sealed class PlotLayout : IContentSource
 
     /// <summary>Writes the title and the description of the figure as text.</summary>
     public override string ToString() => FigureContent.Text(_title, _description);
+
+    /// <summary>Gives each SVG file of this layout the same title and description.</summary>
+    internal SvgOptions DescribeSvg(string idPrefix) => new()
+    {
+        Title = string.IsNullOrWhiteSpace(_title) ? "Plot" : SvgText.ToXml(_title),
+        Description = SvgText.ToXml(_description),
+        IdPrefix = idPrefix,
+    };
+
+    /// <summary>Finds the parts of the drawing that hold the layers with some keys, in every panel. Gives each part once.</summary>
+    /// <param name="keys">The keys of the layers.</param>
+    /// <param name="parameterName">The caller's name for the list.</param>
+    /// <param name="cancellationToken">Stops reading the list.</param>
+    /// <exception cref="ArgumentException">No panel has a layer with one of the keys.</exception>
+    internal HashSet<string> FindParts(IEnumerable<string> keys, string parameterName, CancellationToken cancellationToken)
+    {
+        var wanted = ReadOnce(keys, cancellationToken);
+        var found = Layers.Where(layer => wanted.Contains(layer.Key)).ToArray();
+        wanted.ExceptWith(found.Select(layer => layer.Key));
+        return wanted.Count == 0
+            ? NameParts(found)
+            : throw new ArgumentException(
+                $"The figure has no layer with the key '{MessageText.Describe(wanted.First())}'.", parameterName);
+    }
+
+    /// <summary>Finds the parts of the drawing that hold some layers of chosen panels. Gives each part once.</summary>
+    /// <param name="layers">The key of the panel and the key of the layer, for each layer.</param>
+    /// <param name="parameterName">The caller's name for the list.</param>
+    /// <param name="cancellationToken">Stops reading the list.</param>
+    /// <exception cref="ArgumentException">The figure has no such panel, or the panel has no such layer.</exception>
+    internal HashSet<string> FindParts(
+        IEnumerable<(string PanelKey, string Key)> layers, string parameterName, CancellationToken cancellationToken)
+    {
+        var wanted = ReadOnce(layers, cancellationToken);
+        var found = Layers.Where(wanted.Contains).ToArray();
+        wanted.ExceptWith(found);
+        if (wanted.Count == 0)
+        {
+            return NameParts(found);
+        }
+
+        var (panelKey, key) = wanted.First();
+        throw new ArgumentException(
+            $"No panel with the key '{MessageText.Describe(panelKey)}' has a layer with the key '{MessageText.Describe(key)}'.",
+            parameterName);
+    }
+
+    // The key of the panel and of the layer, for each layer of the figure. Each name of a part comes from such a pair.
+    private IEnumerable<(string PanelKey, string Key)> Layers =>
+        Figure.Panels.SelectMany(panel => panel.Layers.Select(layer => (panel.Key, layer.Key)));
+
+    // The caller can build the list as it is read, so check for cancellation before the first item and after each one.
+    private static HashSet<T> ReadOnce<T>(IEnumerable<T> items, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var read = new HashSet<T>();
+        foreach (var item in items)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _ = read.Add(item);
+        }
+
+        return read;
+    }
+
+    private static HashSet<string> NameParts((string PanelKey, string Key)[] layers) =>
+        [.. layers.Select(layer => PanelPainter.NamePart(layer.PanelKey, layer.Key))];
 }
 
 /// <summary>What a text on the page is for.</summary>
@@ -174,8 +237,11 @@ internal enum LabelRole
     /// <summary>The title of a color bar, which reads upward.</summary>
     ColorTitle,
 
-    /// <summary>The text beside the sample of a point whose color value is missing.</summary>
+    /// <summary>The text beside the sample of a point or a cell whose number is missing.</summary>
     ColorMissing,
+
+    /// <summary>The number in a cell of a heat map.</summary>
+    Cell,
 }
 
 /// <summary>The room for one text.</summary>

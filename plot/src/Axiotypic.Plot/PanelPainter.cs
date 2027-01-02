@@ -56,7 +56,7 @@ internal sealed record LegendEntry(
         var places = new Dictionary<(int? Series, LayerStyle Style), List<int>>();
         foreach (var layer in layers)
         {
-            if (string.IsNullOrWhiteSpace(layer.Title) || layer.Kind == MarkKind.Text)
+            if (string.IsNullOrWhiteSpace(layer.Title) || layer.Kind is MarkKind.Text or MarkKind.HeatMap)
             {
                 continue;
             }
@@ -137,6 +137,13 @@ internal static partial class PanelPainter
     /// <summary>Gets the number of colors that series take in turn.</summary>
     public static int ColorCount => _colors.Length;
 
+    /// <summary>Gives the name of a layer's part of the drawing.</summary>
+    /// <remarks>
+    /// A layer can have any key, also that of a panel. A panel has no slash in its key, so no layer has the name of a panel or
+    /// of a layer in another one.
+    /// </remarks>
+    public static string NamePart(string panel, string layer) => $"{panel}/{layer}";
+
     public static PictureBuilder Paint(
         PreparedPanel panel,
         SizeD size,
@@ -162,11 +169,10 @@ internal static partial class PanelPainter
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            // Name every layer, even one that shows nothing, so that a reader can find it again in the next layout. A layer can
-            // have any key, also that of a panel. A panel has no slash in its key, so the two names always differ.
+            // Name every layer, even one that shows nothing, so that a reader can find it again in the next layout.
             var marks = new PictureBuilder(size);
             PaintLayer(marks, layer, area, x, y, style, findContours, drawTexts, cancellationToken);
-            builder.DrawPart(marks.Build(), $"{panel.Key}/{layer.Key}");
+            builder.DrawPart(marks.Build(), NamePart(panel.Key, layer.Key));
         }
 
         return builder;
@@ -201,6 +207,14 @@ internal static partial class PanelPainter
                 var from = vertical ? new PointD(position, area.Y) : new PointD(area.X, position);
                 var to = vertical ? new PointD(position, area.Bottom) : new PointD(area.Right, position);
                 builder.DrawLine(from, to, Stroke(layer, color));
+            }
+        }
+        else if (layer.Kind == MarkKind.HeatMap)
+        {
+            if (x is not null && y is not null)
+            {
+                PaintCells(builder, layer, area, x, y, color, style, cancellationToken);
+                drawTexts(builder, layer.Key, color);
             }
         }
         else if (x is not null && y is not null)
@@ -238,9 +252,11 @@ internal static partial class PanelPainter
     /// It is opaque, because an edge takes the opacity of its layer instead. Nothing here knows what is behind a page that is not
     /// opaque, so the page color of the theme stands in for it.
     /// </remarks>
-    private static Rgba32 Edge(FigureStyle style)
+    private static Rgba32 Edge(FigureStyle style) => Blend(Page(style), Background(style.Theme));
+
+    /// <summary>Mixes a color with the opaque one under it.</summary>
+    private static Rgba32 Blend(Rgba32 over, Rgba32 under)
     {
-        var (over, under) = (Page(style), Background(style.Theme));
         return new(Mix(over.R, under.R), Mix(over.G, under.G), Mix(over.B, under.B), byte.MaxValue);
 
         byte Mix(byte top, byte bottom) =>

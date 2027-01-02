@@ -1,19 +1,1 @@
 #nullable enable
-Axiotypic.MachineLearning.GaussianProcesses.EstimatedLengthScaleGaussianProcessRegressor
-Axiotypic.MachineLearning.GaussianProcesses.EstimatedLengthScaleGaussianProcessRegressor.InitialKernel.get -> Axiotypic.Statistics.GaussianProcesses.Kernel!
-Axiotypic.MachineLearning.GaussianProcesses.EstimatedLengthScaleGaussianProcessRegressor.NoiseVariance.get -> double
-Axiotypic.MachineLearning.GaussianProcesses.EstimatedLengthScaleGaussianProcessRegressor.Options.get -> Axiotypic.Numerics.Optimization.LbfgsOptions!
-Axiotypic.MachineLearning.GaussianProcesses.EstimatedLengthScaleGaussianProcessRegressor.Trend.get -> Axiotypic.MachineLearning.GaussianProcesses.LinearTrend?
-Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.LengthScaleEstimate.get -> Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate?
-Axiotypic.MachineLearning.GaussianProcesses.JointStudentTPrediction.HasCovariance.get -> bool
-Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate
-Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.Converged.get -> bool
-Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.Factorizations.get -> int
-Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.GradientNorm.get -> double
-Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.InitialLengthScale.get -> double
-Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.InitialLogMarginalLikelihood.get -> double
-Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.Iterations.get -> int
-Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.LengthScale.get -> double
-Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.LogMarginalLikelihood.get -> double
-Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.Status.get -> Axiotypic.Numerics.Optimization.SolverStatus
-static Axiotypic.MachineLearning.GaussianProcesses.GaussianProcessRegressors.EstimatedLengthScale(Axiotypic.Statistics.GaussianProcesses.Kernel! initialKernel, double noiseVariance, Axiotypic.MachineLearning.GaussianProcesses.LinearTrend? trend = null, Axiotypic.Numerics.Optimization.LbfgsOptions? options = null) -> Axiotypic.MachineLearning.GaussianProcesses.EstimatedLengthScaleGaussianProcessRegressor!

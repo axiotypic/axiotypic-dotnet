@@ -4,21 +4,20 @@ Plot can draw observations, a fitted line, an uncertainty band and residuals. It
 contributed to each result. Matplotlib also lets authors label an unusual point and put a correlation matrix beside the
 fit.
 
-Plot directly supports eight of the 16 entries in Matplotlib's first two [plot groups][catalog]. Callers can build five
-more by combining existing layers. One of those five also uses the Statistics library. The three gaps are a
-two-dimensional histogram, a plot that groups points in hexagons and a pie chart. The remaining 21 entries cover grids,
-fields and 3D. Plot directly supports two of them, lines of equal value and surfaces. The other 19 need capabilities
-outside Plot.
+Plot directly supports nine of the 16 entries in Matplotlib's first two [plot groups][catalog]. Callers can build four
+more by combining existing layers. The three gaps are a two-dimensional histogram, a plot that groups points in hexagons
+and a pie chart. The remaining 21 entries cover grids, fields and 3D. Plot directly supports three of them, which are
+lines of equal value, surfaces and the cells of a matrix. The other 18 need capabilities outside Plot.
 
 ## What the counts mean
 
 This review compares the December 29, 2026 checkout at `4c8750e6c` with Matplotlib 3.11.2. It includes features that had
-yet to ship at that date, such as `Axis.WithMargin`. It also counts `Mark.Contours` and `Plots.Surface`, which came
-later. For the current choices of major ticks, see [numeric ticks](plotting-api.md#numeric-ticks) and [UTC
-axes](plotting-api.md#utc-axes). The sources for Axiotypic are the [public Plot API][api], [changes since
-release][changes], [F# functions][fsharp], [raster package][raster] and [paired examples][gallery]. For Matplotlib it
-uses the [plot catalog][catalog] and the [Axes reference][axes]. The catalog lists common commands. It omits some
-everyday tasks, such as adding text and setting ticks.
+yet to ship at that date, such as `Axis.WithMargin`. It also counts `Mark.Contours`, `Plots.Surface`, `Plots.Violin` and
+`Mark.HeatMap`, which came later. For the current choices of major ticks, see [numeric
+ticks](plotting-api.md#numeric-ticks) and [UTC axes](plotting-api.md#utc-axes). The sources for Axiotypic are the
+[public Plot API][api], [changes since release][changes], [F# functions][fsharp], [raster package][raster] and [paired
+examples][gallery]. For Matplotlib it uses the [plot catalog][catalog] and the [Axes reference][axes]. The catalog lists
+common commands. It omits some everyday tasks, such as adding text and setting ticks.
 
 - **Direct** means a public Plot method draws the defining feature. The table gives limits on the options.
 - **Combine** means a caller can make a basic version by arranging layers, reshaping values, doing simple arithmetic
@@ -29,11 +28,11 @@ everyday tasks, such as adding text and setting ticks.
 | Matplotlib group | Direct | Combine | Gap | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Pairs of values | 4 | 3 | 0 | 7 |
-| Statistical distributions | 4 | 2 | 3 | 9 |
-| Gridded data | 1 | 0 | 6 | 7 |
+| Statistical distributions | 5 | 1 | 3 | 9 |
+| Gridded data | 2 | 0 | 5 | 7 |
 | Irregular grids | 0 | 0 | 4 | 4 |
 | 3D and volumes | 1 | 0 | 9 | 10 |
-| **Total** | **10** | **5** | **22** | **37** |
+| **Total** | **12** | **4** | **21** | **37** |
 
 Each entry counts once, including separate 2D and 3D versions of a command. These counts say little about how often
 people can finish a figure. The ability to label a point or bar matters across many charts. Ten 3D commands may
@@ -56,7 +55,7 @@ A layer is one set of shapes in a panel. For example, points and a fitted line a
 | `hist` | Direct | `Plots.Histogram` takes explicit edges. The prepared table gives counts and densities. [Matplotlib][hist] also accepts bin rules and weights and can calculate cumulative counts. |
 | `boxplot` | Direct | `Plots.BoxPlot` draws vertical boxes by group, with whiskers and outliers. [Matplotlib][box] offers horizontal boxes, notches and a choice of whisker rules. |
 | `errorbar` | Direct | `Mark.RangeX` and `Mark.RangeY` take endpoints and optional caps. Add points for estimates. [Matplotlib][errors] takes distances from estimates and also handles one-sided limits. |
-| `violinplot` | Combine | Estimate a [density curve][density], scale the heights, then fill between their negatives and positives with `Mark.Band`. This draws a horizontal violin. Choose the smoothing and width explicitly before comparing shapes with [Matplotlib][violin]. |
+| `violinplot` | Direct | `Plots.Violin` draws vertical violins by group with equal areas or equal widths, from a [density curve][density]. It marks the median and the quartiles. [Matplotlib][violin] offers horizontal and one-sided violins. |
 | `eventplot` | Combine | Draw one short uncapped vertical range per event. Choose a row center and a length for each group. |
 | `hist2d`, `hexbin` | Gap | Group points into rectangular or hexagonal cells and map the count or another statistic to color. Transparent points cannot report a count per cell. |
 | `pie` | Gap | Plot has no sector mark or angular axis. |
@@ -66,11 +65,12 @@ A layer is one set of shapes in a panel. For example, points and a fitted line a
 
 `Mark.Contours` [draws the lines][contours] of `contour` from a grid or a function. It labels them with their levels, as
 `clabel` does, but the text stays level. All levels share one color. `Plots.Surface` [draws the surface][surface] of
-`plot_surface` in one color, with no other layer in its box. Plot has nothing for the rest of this group.
+`plot_surface` in one color, with no other layer in its box. `Mark.HeatMap` [draws the cells][heat-maps] of `imshow` for
+a matrix with labels. It cannot take a photograph. Plot has nothing for the rest of this group.
 
 | Matplotlib | What Plot would need |
 | --- | --- |
-| `imshow`, `pcolormesh` | A matrix or mesh layer with cell positions, missing cells and a scale that maps values to colors. A bitmap export renders a finished figure. It cannot take an image as a data layer. |
+| `pcolormesh` | Cells with edges at measured positions. |
 | `contourf` | Fill the regions between levels, with a scale that maps values to colors. |
 | `barbs`, `quiver`, `streamplot` | Draw vectors with direction and magnitude or trace paths through a field. |
 | `triplot`, `tripcolor`, `tricontour`, `tricontourf` | Build or accept a triangular mesh and use its connectivity. Plot can draw edges the caller already knows. [Matplotlib][tri] can find the triangles from points alone. |
@@ -128,7 +128,7 @@ coincide. Logarithms and square roots use double precision.
 | [Stock levels][step-example] | The first level stayed at 8 until hour 2. | Use `StepPosition.End` and `step(where="post")`. The Matplotlib default changes at the earlier position. |
 | Estimate 4 with limits 2 and 7 | Both drew endpoints at 2 and 7. | Give Plot the endpoints. Give Matplotlib the distances `yerr=[[2], [3]]`. |
 
-We also drew the five combinations above in C# and read each resulting SVG as XML. All five layouts returned no
+We also drew the four combinations above in C# and read each resulting SVG as XML. All four layouts returned no
 diagnostics. We rendered the corresponding Matplotlib commands. These checks establish that the examples draw.
 They do not establish identical defaults, statistical estimates or behavior on every input.
 
@@ -147,7 +147,7 @@ They do not establish identical defaults, statistical estimates or behavior on e
 | Show a third variable | Color points by a number, with a [color bar][color-values] for a panel or a grid. Split the observations across layers for a few groups. No numeric scale for size. | Map numbers to color using a [normalization rule][norms], show the scale with a [color bar][colorbars] and vary the area of each point. |
 | Change the coordinate system | Cartesian panels. `PlotScale` maps numeric values and instants to and from page positions. | [Transforms][transforms] can mix data and page coordinates. [Projections][projections] include polar and several geographic views. |
 | Explain a figure in text | `Prepare` supplies a summary. SVG includes a title and description. The caller can override the description. [Content][content] can embed the figure in a report. | The [SVG writer][svg] accepts a title and description as metadata. The author supplies the explanation. |
-| Export for print or screen | SVG with outlined labels. [Plot.Raster][raster] adds pixels and PNG from the same layout, subject to size and work limits. | [File writers][backends] include PNG, SVG, PDF and PostScript. A dense layer can be [rasterized][mixed] inside a vector file so text stays sharp. |
+| Export for print or screen | SVG with outlined labels. [Plot.Raster][raster] adds pixels and PNG from the same layout, subject to size and work limits. It can also draw chosen layers as images inside SVG. | [File writers][backends] include PNG, SVG, PDF and PostScript. A dense layer can be [rasterized][mixed] inside a vector file so text stays sharp. |
 | Explore a figure | A host application can use the scales and replace layers. Plot supplies no navigation window, mouse events or animation loop. | [Interactive windows][interactive] support pan, zoom and input events. [Widgets][widgets] and [animation][animation] support changing the view or the data. |
 
 One concrete test used the [fitted line example][fit]. We passed the three residuals, 9, −10 and 1, to Matplotlib
@@ -179,15 +179,13 @@ these two examples would test improvements that apply to many plots. We have no 
 1. **Label the largest absolute residual.** Give a label a data position and an offset in page units. Make the label
    follow the point when the page changes size. Allow text in the margin and report a label that leaves the page.
    The [implementation plan](plotting-feature-plan.md) pairs this example with controls for ticks and grid lines.
-2. **Compare two matrices on one color scale.** Reuse the [scale and color bar for points][color-values] for a heat map.
-   In two panels with different ranges, the same value should have the same color. A missing cell should look different
-   from zero. A reader should be able to recover the row, column and value from the prepared table. The same design can
-   support counts in two-dimensional bins.
+2. **Count in two-dimensional bins.** [Heat maps][heat-maps] and a [shared color bar][color-values] already compare two
+   matrices on one scale. Bins need edges at measured positions and a count for each cell.
 
-If authors need to compare a large main panel with small diagnostics, unequal panels and a shared color bar matter
-next. For dense printed figures, try a bitmap layer inside SVG and test the need for PDF. If users mostly explore
-live data, test pan, zoom and selection in a host application first. A request for those features changes the order
-more than another count of chart types would.
+If authors need to compare a large main panel with small diagnostics, unequal panels and a shared color bar matter next.
+For dense printed figures, try a [bitmap layer inside SVG][bitmap-layers] and test the need for PDF. If users mostly
+explore live data, test pan, zoom and selection in a host application first. A request for those features changes the
+order more than another count of chart types would.
 
 [api]: ../plot/src/Axiotypic.Plot/PublicAPI.Shipped.txt
 [changes]: ../plot/src/Axiotypic.Plot/PublicAPI.Unshipped.txt
@@ -195,6 +193,7 @@ more than another count of chart types would.
 [fsharp]: ../plot/src/Axiotypic.Plot.FSharp/README.md
 [units]: ../plot/src/Axiotypic.Plot.FSharp/README.md#check-the-units-of-the-limits
 [raster]: ../plot/src/Axiotypic.Plot.Raster/README.md
+[bitmap-layers]: ../plot/samples/BitmapLayers/README.md
 [scale]: ../plot/src/Axiotypic.Plot/PlotScale.cs
 [interval]: ../plot/src/Axiotypic.Plot/README.md#label-an-uncertainty-band
 [content]: ../plot/src/Axiotypic.Plot/README.md#put-a-figure-in-a-page
@@ -206,6 +205,7 @@ more than another count of chart types would.
 [histogram-example]: ../plot/samples/Histogram/
 [precision]: ../plot/samples/DecimalSecondsAndLargeIntegers/
 [contours]: ../plot/src/Axiotypic.Plot/README.md#draw-lines-of-equal-value
+[heat-maps]: ../plot/src/Axiotypic.Plot/README.md#draw-heat-maps
 [surface]: ../plot/src/Axiotypic.Plot/README.md#draw-a-surface
 [ecdf-example]: ../plot/samples/Ecdf/
 [box-example]: ../plot/samples/BoxPlots/

@@ -43,7 +43,7 @@ public sealed class PlotDiagnostic
     /// <remarks>
     /// For a step of an empirical distribution it is the first row with that value. A Q–Q plot reports the row before sorting.
     /// A calculated value such as a count, quartile or fitted endpoint has no source row. Neither does a rule, a contour or a sampled
-    /// function. For a value of a surface it is the row of the surface's table.
+    /// function. For a value of a surface or of a matrix it is the row of its table.
     /// </remarks>
     public int? Row { get; }
 

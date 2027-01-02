@@ -9,10 +9,10 @@ and Linux you can also run either file directly, for example `./plot/samples/His
 | Topic | Samples |
 | --- | --- |
 | Fit and count | [Fitted line](samples/FittedLine/), [Residuals](samples/Residuals/), [Histogram](samples/Histogram/), [Ordered counts](samples/OrderedCounts/) |
-| Distributions | [Empirical cumulative distribution](samples/Ecdf/), [Box plots](samples/BoxPlots/), [Q–Q plot](samples/QqPlot/), [Function curve](samples/FunctionCurve/) |
+| Distributions | [Empirical cumulative distribution](samples/Ecdf/), [Box plots](samples/BoxPlots/), [Violin plots](samples/Violins/), [Q–Q plot](samples/QqPlot/), [Function curve](samples/FunctionCurve/) |
 | Fitted models | [Residual quantiles](samples/ResidualQuantiles/), [Dose curves](samples/DoseCurves/) |
 | Two inputs | [Lines of equal value](samples/Contours/), [surface](samples/Surface/) |
-| Colors | [Colored points](samples/ColoredPoints/), [Shared color bar](samples/SharedColors/) |
+| Colors | [Heat map](samples/HeatMap/), [Colored points](samples/ColoredPoints/), [Shared color bar](samples/SharedColors/) |
 | Axes | [UTC dates](samples/UtcAxis/), [Nonlinear axes](samples/NonlinearAxes/), [Minor ticks](samples/MinorTicks/), [Measured limits](samples/MeasuredLimits/), [Equal units](samples/EqualUnits/), [Decimal seconds and large integers](samples/DecimalSecondsAndLargeIntegers/) |
 | Intervals | [Rules and rectangles](samples/RulesAndRectangles/), [Estimates and ranges](samples/EstimatesAndRanges/), [Band with a missing bound](samples/BandWithAMissingBound/), [Uncertainty band](samples/UncertaintyBand/), [Filled area](samples/FilledArea/) |
 | Missing values | [Mask and option](samples/MaskAndOption/), [Complete pairs from records](samples/RecordSelectorsKeepOnlyCompletePairs/), [No complete rows](samples/NoCompleteRows/) |
@@ -21,6 +21,7 @@ and Linux you can also run either file directly, for example `./plot/samples/His
 | Lines and legends | [Step line](samples/StepLine/), [Styled lines](samples/StyledLines/), [Markers and dashes](samples/MarkersAndDashes/), [Shared legend](samples/SharedLegend/) |
 | Labels | [Labeled points](samples/LabeledPoints/) |
 | Grids | [Independent panels](samples/IndependentPanels/), [Shared panels](samples/SharedPanels/) |
+| Output | [Dense layers as images in SVG](samples/BitmapLayers/) |
 | Views in an app | [Select, pan and zoom](samples/SelectAndZoom/) |
 
 By default, Plot adds a [margin](src/Axiotypic.Plot/README.md#change-the-margin-around-the-data) of 5% at each end of
@@ -51,6 +52,9 @@ The [sample tests](test/Axiotypic.Plot.Samples.Tests/PlotSampleTests.cs) run eac
 check the SVG page size, title and description and compare the file byte for byte with the gallery figure. The test of
 the sample with two views sends both programs the same commands, then compares their text and files.
 
+[Bitmap layer tests](test/Axiotypic.Plot.Tests/BitmapLayerTests.cs) draw chosen layers as images in SVG. They check the
+order, the clips and the pixels, and that a request without layers gives the same bytes as before.
+
 | C# test | F# function | What to look for | Expected table |
 | --- | --- | --- | --- |
 | `FittedLine` | `fit` | Fixed limits and a fitted line after changing the arrays | [Text](test/Axiotypic.Plot.Tests/ExpectedText/fitted-line.txt) |
@@ -65,6 +69,7 @@ the sample with two views sends both programs the same commands, then compares t
 | `Surface` | `surface` | The same kind of error as the height of a surface, with its lowest point in view | [Text](test/Axiotypic.Plot.Tests/ExpectedText/surface.txt) |
 | `Ecdf` | `ecdf` | Tied readings, cumulative probabilities as percentages and both tails | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ecdf.txt) |
 | `BoxPlots` | `boxes` | Waiting times by route with linear quartiles and an outlier | [Text](test/Axiotypic.Plot.Tests/ExpectedText/boxes.txt) |
+| `Violins` | `violins` | Two violins of equal area that stop at zero, and three points for a route with too few waits | [Text](test/Axiotypic.Plot.Tests/ExpectedText/violins.txt) |
 | `QqPlot` | `quantiles` | Tied scores against standard normal quantiles, with original row indices | [Text](test/Axiotypic.Plot.Tests/ExpectedText/quantiles.txt) |
 | `UtcAxis` | `utc` | A tick with the full date at each forecast in UTC, with the original offsets in the table | [Text](test/Axiotypic.Plot.Tests/ExpectedText/utc.txt) |
 | `NonlinearAxes` | `nonlinear` | A logarithmic dose axis and a square-root count axis in the original units, with grid lines on both | [Text](test/Axiotypic.Plot.Tests/ExpectedText/nonlinear.txt) |
@@ -78,6 +83,7 @@ the sample with two views sends both programs the same commands, then compares t
 | `IndependentPanels` | `grid` | Different units, a blank cell and repeated layer keys | [Text](test/Axiotypic.Plot.Tests/ExpectedText/grid.txt) |
 | `SharedPanels` | `sharedGrid` | Common axes and one legend for two sensors | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared-grid.txt) |
 | `ColoredPoints` | `coloredPoints` | Points colored by a number, with one missing and one above the limits | [Text](test/Axiotypic.Plot.Tests/ExpectedText/colored-points.txt) |
+| `HeatMap` | `heatMap` | Cells colored around zero with their numbers, and lines in the cell without one | [Text](test/Axiotypic.Plot.Tests/ExpectedText/heat-map.txt) |
 | `SharedColors` | `sharedColors` | One color bar for two panels, where equal numbers have equal colors | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared-colors.txt) |
 | `DecimalSecondsAndLargeIntegers` | `precise`, `readPositions` | Map page positions back to neighbors at 2⁵³ on a reversed axis and to a decimal midpoint | [Text](test/Axiotypic.Plot.Tests/ExpectedText/precise.txt) |
 | `MaskAndOption` | `gap` | A missing row leaves two points with no line between them | [Text](test/Axiotypic.Plot.Tests/ExpectedText/gap.txt) |
@@ -125,7 +131,11 @@ pixels at the edges of the bins.
 
 [Color scale tests](test/Axiotypic.Plot.Tests/ColorScaleTests.cs) check the numbers, the limits and what panels must
 agree on. [Color bar tests](test/Axiotypic.Plot.Tests/ColorBarTests.cs) read the colors of points and of the bar from
-the pixels.
+the pixels. [Heat map tests](test/Axiotypic.Plot.Tests/HeatMapTests.cs) compare the cells with the published stops of
+the scale, the ticks of the bar with the cells, and a missing cell with its key.
+
+[Violin tests](test/Axiotypic.Plot.Tests/ViolinTests.cs) check the area or width of each shape, its outline against the
+density, and that no shape goes beyond its limits.
 
 [Label tests](test/Axiotypic.Plot.Tests/LabelTests.cs) check the SVG bytes against a fixed digest, exercise a declined
 script and check the source range of each replacement. [Interval tests](test/Axiotypic.Plot.Tests/IntervalTests.cs)

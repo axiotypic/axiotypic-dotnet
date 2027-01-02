@@ -69,7 +69,9 @@ public sealed partial class UpdateModel
         // Also says which runs moved every element since the last search for a step size.
         private (NutsTrajectory? Trajectory, bool[] Moved) Run((int Parent, double[] Position)[] starts, LeapfrogIntegrator integrator)
         {
+            // Each run borrows its state until its next transition, so no other run can use the same workspace.
             var states = new LeapfrogState[starts.Length];
+            var workspaces = Array.ConvertAll(starts, _ => new NutsWorkspace(integrator, maxDepth));
             var moments = Array.ConvertAll(starts, _ => new RunningVariance(target.CoordinateCount));
             for (var i = 0; i < states.Length; i++)
             {
@@ -77,6 +79,7 @@ public sealed partial class UpdateModel
                 states[i] = integrator.CreateState(starts[i].Position, new double[integrator.CoordinateCount]);
             }
 
+            var before = new double[target.CoordinateCount];
             var moved = Array.ConvertAll(starts, _ => new bool[target.CoordinateCount]);
             if (Search(starts, states) is not { } first)
             {
@@ -92,8 +95,11 @@ public sealed partial class UpdateModel
                 for (var i = 0; i < states.Length; i++)
                 {
                     target.SelectParent(starts[i].Parent);
-                    var transition = trajectory.Transition(states[i], rng, token);
-                    MarkMoved(states[i], transition.State, moved[i]);
+
+                    // The transition can overwrite the state that it starts from.
+                    states[i].Position.CopyTo(before);
+                    var transition = trajectory.Transition(states[i], rng, workspaces[i], token);
+                    MarkMoved(before, transition.State.Position, moved[i]);
                     states[i] = transition.State;
                     acceptance += transition.MeanAcceptance;
                     _divergences += transition.Termination == NutsTermination.Divergence ? 1 : 0;
@@ -117,6 +123,7 @@ public sealed partial class UpdateModel
                     {
                         // The cached density belongs to the fitted row of this run, which never changes.
                         states[i] = integrator.Adopt(states[i]);
+                        workspaces[i] = new NutsWorkspace(integrator, maxDepth);
                         moments[i] = new RunningVariance(target.CoordinateCount);
                     }
 
@@ -144,11 +151,11 @@ public sealed partial class UpdateModel
             bool[] Moved() => Array.ConvertAll(moved, elements => !elements.Contains(false));
         }
 
-        private static void MarkMoved(LeapfrogState before, LeapfrogState after, bool[] moved)
+        private static void MarkMoved(ReadOnlySpan<double> before, ReadOnlySpan<double> after, bool[] moved)
         {
             for (var j = 0; j < moved.Length; j++)
             {
-                moved[j] |= before.Position[j] != after.Position[j];
+                moved[j] |= before[j] != after[j];
             }
         }
 
@@ -169,7 +176,7 @@ public sealed partial class UpdateModel
                 var moved = new bool[target.CoordinateCount];
                 if (trial.Integrator.TryStep(end, step))
                 {
-                    MarkMoved(trial, end, moved);
+                    MarkMoved(trial.Position, end.Position, moved);
                 }
 
                 if (!moved.Contains(false))

@@ -91,7 +91,13 @@ public sealed class LeapfrogIntegrator
 
     /// <summary>Copies the initial coordinates, evaluates the target once and caches the gradient.</summary>
     public LeapfrogState CreateState(ReadOnlySpan<double> position, ReadOnlySpan<double> momentum)
+        => CreateState(position, momentum, null);
+
+    internal LeapfrogState CreateState(ReadOnlySpan<double> position, ReadOnlySpan<double> momentum,
+        LeapfrogState? destination)
     {
+        // A state from another mass can have the same length, and would then pair this energy with that mass.
+        System.Diagnostics.Debug.Assert(destination is null || destination.Integrator == this);
         if (position.Length != CoordinateCount || !Numerics.VectorKernels.AllFinite(position))
         {
             throw new ArgumentException("Supply a finite position for each coordinate.", nameof(position));
@@ -99,7 +105,7 @@ public sealed class LeapfrogIntegrator
 
         ValidateMomentum(momentum);
 
-        var state = new LeapfrogState(this);
+        var state = destination ?? new LeapfrogState(this);
         if (!TryStart(state, position, momentum, out var rejection))
         {
             throw new ArgumentException(rejection.Process?.FailureMessage

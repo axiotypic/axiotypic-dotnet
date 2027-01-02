@@ -13,6 +13,8 @@ namespace Axiotypic.Plot.Tests;
 /// <summary>Selects, pans and zooms with a sequence of positions and keys, as an app would.</summary>
 public class ViewStateTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private static readonly SizeD _page = new(640, 480);
 
     private static readonly Axis _ten = Axis.Linear(new Range<int>(0, 10));
@@ -282,7 +284,7 @@ public class ViewStateTests
     {
         var figure = Figure.Single(
             Panel.Create(Mark.Histogram<double>([0, 1, 1, 2, 4], Bins.Edges<double>([0, 1, 4]), HistogramScale.Count).WithKey("readings"), Mark.Points([1, 3], [1, 2])))
-            .Prepare();
+            .Prepare(Token);
         var (summary, svg, png) = (figure.Summary, Svg(figure), Png(figure));
         var table = figure.GetTable("readings");
         string[] values = [.. table.Names.SelectMany(name => table.ExactValues(name))];
@@ -329,11 +331,11 @@ public class ViewStateTests
     {
         var layer = Mark.Points([1, double.NaN, 3], [4, 5.0, 6]).WithKey("data");
         var figure = Figure.Single(Panel.Create(layer, Mark.Points([2], [2]).WithKey("other")).WithX(_ten).WithY(_ten));
-        var view = ViewState.Create(figure.Prepare()).Apply(ViewAction.SelectLast).Apply(ViewAction.ZoomOut);
+        var view = ViewState.Create(figure.Prepare(Token)).Apply(ViewAction.SelectLast).Apply(ViewAction.ZoomOut);
         Assert.Equal(2, view.Selection!.Row);
 
         // Equal values in another array, with another style.
-        var restyled = view.WithFigure(figure.ReplaceLayer("data", Mark.Points([1, double.NaN, 3], [4, 5.0, 6]).WithTitle("Data")).Prepare());
+        var restyled = view.WithFigure(figure.ReplaceLayer("data", Mark.Points([1, double.NaN, 3], [4, 5.0, 6]).WithTitle("Data")).Prepare(Token));
         Assert.Equal(2, restyled.Selection!.Row);
         Assert.NotEqual(view.Selection, restyled.Selection);
         AssertLimits(restyled, (-1.25, 11.25), (-1.25, 11.25));
@@ -348,11 +350,11 @@ public class ViewStateTests
             Mark.Points([1, 2.0, 3], [4, 5.0, 6]),
             Mark.Line([1, double.NaN, 3], [4, 5.0, 6]),
         ];
-        Assert.All(others, other => Assert.Null(view.WithFigure(figure.ReplaceLayer("data", other).Prepare()).Selection));
-        Assert.Null(view.WithFigure(Figure.Single(Panel.Create(layer.WithKey("new")).WithX(_ten).WithY(_ten)).Prepare()).Selection);
+        Assert.All(others, other => Assert.Null(view.WithFigure(figure.ReplaceLayer("data", other).Prepare(Token)).Selection));
+        Assert.Null(view.WithFigure(Figure.Single(Panel.Create(layer.WithKey("new")).WithX(_ten).WithY(_ten)).Prepare(Token)).Selection);
 
         // A change of another layer leaves this one.
-        var beside = view.WithFigure(figure.ReplaceLayer("other", Mark.Points([7], [7])).Prepare());
+        var beside = view.WithFigure(figure.ReplaceLayer("other", Mark.Points([7], [7])).Prepare(Token));
         Assert.Equal(2, beside.Selection!.Row);
     }
 
@@ -361,21 +363,21 @@ public class ViewStateTests
     {
         var bins = Bins.Edges<double>([0, 1, 4]);
         var figure = Figure.Single(Panel.Create(Mark.Histogram<double>([0, 1, 1, 2, 4], bins, HistogramScale.Density).WithKey("data")));
-        var view = ViewState.Create(figure.Prepare()).Apply(ViewAction.SelectLast);
+        var view = ViewState.Create(figure.Prepare(Token)).Apply(ViewAction.SelectLast);
 
-        Assert.Equal(1, view.WithFigure(figure.ReplaceLayer("data", Mark.Histogram<double>([0, 1, 1, 2, 4], bins, HistogramScale.Density)).Prepare()).Selection!.Bin);
+        Assert.Equal(1, view.WithFigure(figure.ReplaceLayer("data", Mark.Histogram<double>([0, 1, 1, 2, 4], bins, HistogramScale.Density)).Prepare(Token)).Selection!.Bin);
         // The bins have the same counts, but the first has row 1 and not row 0.
         var swapped = figure.ReplaceLayer("data", Mark.Histogram<double>([1, 0, 1, 2, 4], bins, HistogramScale.Density));
-        Assert.Null(view.WithFigure(swapped.Prepare()).Selection);
+        Assert.Null(view.WithFigure(swapped.Prepare(Token)).Selection);
     }
 
     [Fact]
     public void AnAxisWithOtherLimitsShowsAllOfThem()
     {
         var figure = Figure.Single(Plots.Points([1, 3], [4, 6]).WithX(_ten).WithY(_ten));
-        var view = ViewState.Create(figure.Prepare()).Apply(ViewAction.ZoomIn);
+        var view = ViewState.Create(figure.Prepare(Token)).Apply(ViewAction.ZoomIn);
 
-        var wider = Figure.Single(Plots.Points([1, 3], [4, 6]).WithX(Axis.Linear(new Range<int>(0, 20))).WithY(_ten)).Prepare();
+        var wider = Figure.Single(Plots.Points([1, 3], [4, 6]).WithX(Axis.Linear(new Range<int>(0, 20))).WithY(_ten)).Prepare(Token);
 
         AssertLimits(view.WithFigure(wider), (0, 20), (1, 9));
         Assert.Same(view, view.WithFigure(view.Figure));
@@ -385,7 +387,7 @@ public class ViewStateTests
     public void PanelsThatShareAnAxisMoveTogether()
     {
         var panel = Plots.Points([5], [5]).WithX(_ten).WithY(_ten);
-        var figure = Figure.Grid(2, 2, panel, panel, panel, panel).WithSharedX(AxisSharing.Column).Prepare();
+        var figure = Figure.Grid(2, 2, panel, panel, panel, panel).WithSharedX(AxisSharing.Column).Prepare(Token);
         var view = ViewState.Create(figure).Apply(ViewAction.NextPanel);
         Assert.Equal("panel-2", view.Panel);
 
@@ -397,7 +399,7 @@ public class ViewStateTests
         Assert.Equal(4, FixedTextLayout.Create(view.VisibleFigure).Panels.Length);
 
         // The new figure shares across the grid, where the two columns had different ranges.
-        var shared = view.WithFigure(Figure.Grid(2, 2, panel, panel, panel, panel).WithSharedX().Prepare());
+        var shared = view.WithFigure(Figure.Grid(2, 2, panel, panel, panel, panel).WithSharedX().Prepare(Token));
         Assert.All(shared.VisibleFigure.Panels, each => Assert.Equal((0, 10), Limits(each.X)));
         Assert.Equal((1, 9), Limits(shared.VisibleFigure.Panels[1].Y));
         Assert.Equal("panel-2", shared.Panel);
@@ -406,7 +408,7 @@ public class ViewStateTests
     [Fact]
     public void AClickMovesTheKeysToItsPanel()
     {
-        var figure = Figure.Grid(1, 2, Plots.Points([1, 2], [1, 2]).WithX(_ten).WithY(_ten), Plots.Points([6, 7], [6, 7]).WithX(_ten).WithY(_ten)).Prepare();
+        var figure = Figure.Grid(1, 2, Plots.Points([1, 2], [1, 2]).WithX(_ten).WithY(_ten), Plots.Points([6, 7], [6, 7]).WithX(_ten).WithY(_ten)).Prepare(Token);
         var view = ViewState.Create(figure);
         var layout = FixedTextLayout.Create(figure);
 
@@ -500,7 +502,7 @@ public class ViewStateTests
     [Fact]
     public void AQuantilePlotGivesTheRowOfTheObservation()
     {
-        var figure = Gallery.quantiles().Prepare();
+        var figure = Gallery.quantiles().Prepare(Token);
         var view = ViewState.Create(figure);
         var (_, layer) = figure.Panels[0].Layers.Select((layer, i) => (i, layer)).Single(pair => pair.layer.Kind == MarkKind.Points);
 
@@ -596,7 +598,7 @@ public class ViewStateTests
     {
         // Only the first panel sets them, and both show them.
         var panel = Plots.Points([5], [5]).WithX(_ten).WithY(_ten);
-        var figure = Figure.Grid(1, 2, panel.WithX(_ten.WithMinorTicks([0.5, 5.5, 10.5])), panel).WithSharedX().Prepare();
+        var figure = Figure.Grid(1, 2, panel.WithX(_ten.WithMinorTicks([0.5, 5.5, 10.5])), panel).WithSharedX().Prepare(Token);
         var view = ViewState.Create(figure);
 
         Assert.Equal([(0.5, 0.05), (5.5, 0.55)], Ticks(view, 0));
@@ -619,7 +621,7 @@ public class ViewStateTests
     {
         var first = Panel.Create(Mark.Points([1, 5, 9], [1, 5, 9]).WithColorValues([-10, 0, 10]));
         var second = Panel.Create(Mark.Points([1, 5], [1, 5]).WithColorValues([0, 10]));
-        var view = ViewState.Create(Figure.Grid(1, 2, first, second).WithSharedColorScale(shared).Prepare());
+        var view = ViewState.Create(Figure.Grid(1, 2, first, second).WithSharedColorScale(shared).Prepare(Token));
         var whole = Labels(view);
         Assert.NotEmpty(whole);
 
@@ -642,7 +644,7 @@ public class ViewStateTests
         Assert.Equal(0, view.WithFigure(Prepare([12, 18, null], ColorScale.Around(15))).Selection?.Row);
         Assert.Null(view.WithFigure(Prepare([12, 19, null], ColorScale.LowToHigh())).Selection);
         Assert.Null(view.WithFigure(Prepare([12, 18, 0], ColorScale.LowToHigh())).Selection);
-        Assert.Null(view.WithFigure(Figure.Single(Plots.Points([1, 2, 3], [1, 2, 3])).Prepare()).Selection);
+        Assert.Null(view.WithFigure(Figure.Single(Plots.Points([1, 2, 3], [1, 2, 3])).Prepare(Token)).Selection);
 
         static PreparedFigure Prepare(int?[] colors, ColorScale scale) =>
             Figure.Single(Panel.Create(Mark.Points([1, 2, 3], [1, 2, 3]).WithColorValues(Column.FromNullable(colors))).WithColorScale(scale)).Prepare();
@@ -653,7 +655,7 @@ public class ViewStateTests
     {
         var start = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
         var panel = Plots.Points([start, start.AddYears(8)], [1, 2]).WithX(Axis.Utc().WithTickFormat(TickFormat.Year));
-        var view = ViewState.Create(Figure.Single(panel).Prepare());
+        var view = ViewState.Create(Figure.Single(panel).Prepare(Token));
 
         // The axis is still several years long.
         view = view.Apply(ViewAction.ZoomIn).Apply(ViewAction.ZoomIn);
@@ -702,7 +704,7 @@ public class ViewStateTests
             Mark.Points([1, double.NaN, 3, 4], [5.5, 6, 7.25, 8]).WithKey("samples"),
             Mark.Histogram<double>([0, 1, 1, 2, 4], Bins.Edges<double>([0, 1, 4]), HistogramScale.Count).WithKey("readings"));
         var figure = Figure.Single(panel);
-        var view = ViewState.Create(figure.Prepare());
+        var view = ViewState.Create(figure.Prepare(Token));
         var layout = Layout(view.VisibleFigure, _page);
         var steps = new List<ViewState>();
 
@@ -712,7 +714,7 @@ public class ViewStateTests
         steps.Add(view);
         view = view.Apply(ViewAction.SelectNextLayer);
         steps.Add(view);
-        view = view.Select(null).WithFigure(figure.WithTitle("Changed").Prepare());
+        view = view.Select(null).WithFigure(figure.WithTitle("Changed").Prepare(Token));
         steps.Add(view);
 
         var other = Gallery.viewSteps();
@@ -847,7 +849,7 @@ public class ViewStateTests
         var doubles = Plots.Points([0.6], [5]).WithX(axis).WithY(_ten);
         var singles = Plots.Points<NaFloat<float>, int>([NaFloat<float>.Na, 0.6f], [5, 5]).WithX(axis).WithY(_ten);
         var alone = View(doubles);
-        var shared = ViewState.Create(Figure.Grid(1, 2, doubles, singles).WithSharedX().Prepare());
+        var shared = ViewState.Create(Figure.Grid(1, 2, doubles, singles).WithSharedX().Prepare(Token));
         for (var step = 0; step < 4; step++)
         {
             (alone, shared) = (alone.Apply(ViewAction.PanLeft), shared.Apply(ViewAction.PanLeft));

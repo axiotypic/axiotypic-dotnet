@@ -270,6 +270,46 @@ let boxes () =
     |> Figure.single
     |> Figure.withTitle "Waiting times by route"
 
+let heatMap () =
+    // A row for each school and a column for each term. NaN marks a term without a test.
+    let change = [| -1.; -0.25; 0.5; 0.; nan; 0.75; 0.25; 0.5; 1. |]
+    let matrix = ReadOnlyTensorSpan<float>(change, ReadOnlySpan [| 3n; 3n |])
+
+    Mark.heatMapOfMatrix [| "Autumn"; "Spring"; "Summer" |] [| "Ash Road"; "Bridge"; "Castle" |] &matrix
+    |> Mark.withCellLabels TickFormat.Automatic
+    |> Mark.withKey "change"
+    |> Panel.single
+    |> Panel.withX (Axis.category |> Axis.withTitle "Term")
+    |> Panel.withY (Axis.category |> Axis.withTitle "School")
+    |> Panel.withColorScale (
+        ColorScale.around 0. |> ColorScale.withTitle "Change in score" |> ColorScale.withMissingLabel "No test"
+    )
+    |> Figure.single
+    |> Figure.withTitle "Change in reading score by school and term"
+
+let violins () =
+    let north = [| 2; 3; 3; 4; 4; 4; 5; 5; 6; 7; 8; 14 |]
+    let south = [| 3; 4; 6; 7; 8; 9; 9; 10; 10; 11; 12; 13 |]
+    let west = [| 5; 6; 6 |]
+
+    let routes =
+        Array.concat
+            [
+                Array.replicate north.Length "North"
+                Array.replicate south.Length "South"
+                Array.replicate west.Length "West"
+            ]
+
+    // A wait cannot be negative.
+    let options = ViolinOptions(Density = KernelDensityOptions(Lower = 0.))
+
+    Mark.violinByWith options routes (Array.concat [ north; south; west ])
+    |> Mark.withKey "waits"
+    |> Panel.single
+    |> Panel.withY (Axis.linearBetween (Range<int>(0, 20)) |> Axis.withTitle "Wait (min)")
+    |> Figure.single
+    |> Figure.withTitle "Distribution of waiting times by route"
+
 let histogram () =
     [| 0.; 1.; 1.; 2.; 4. |]
     |> Mark.histogram (Bins.edges [| 0.; 1.; 4. |]) HistogramScale.Density
@@ -426,6 +466,29 @@ let shared () =
     |> Figure.single
     |> Figure.withTheme PlotTheme.Dark
     |> Figure.withDescription "Sales by region"
+
+/// Two translucent clouds of points with a line between them. The bitmap tests and the sample turn both clouds into images.
+let clouds count =
+    let dose = Array.init count (fun i -> 10. * float i / float (count - 1))
+
+    let readings key color (noise: float -> float) =
+        Mark.points dose (dose |> Array.mapi (fun i x -> 2. * x + noise (float i)))
+        |> Mark.withKey key
+        |> Mark.withColor color
+        |> Mark.withOpacity 0.05
+
+    let limit = Mark.ruleY 10. |> Mark.withKey "limit" |> Mark.withLineWidth 3.
+
+    Panel.create
+        [
+            readings "morning" Colors.SteelBlue sin
+            limit
+            readings "evening" Colors.Maroon (fun i -> 1. + cos (2. * i))
+        ]
+    |> Panel.withX (Axis.linear |> Axis.withTitle "Dose")
+    |> Panel.withY (Axis.linear |> Axis.withTitle "Response")
+
+let dense () = clouds 20_000 |> Figure.single |> Figure.withTitle "Response by dose"
 
 /// The views after a click, a zoom with a drag, a key and a new figure.
 let viewSteps () =

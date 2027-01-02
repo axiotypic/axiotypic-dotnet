@@ -128,9 +128,21 @@ Use [Drawing.Raster](../drawing/src/Axiotypic.Drawing.Raster/README.md) and call
 bitmap. To inspect a bitmap without copying, call `bitmap.GetRowSpan(row)`. Its `ReadOnlySpan<byte>` holds one
 row of RGBA bytes and is valid until the bitmap is disposed.
 
-`WriteSvg` produces a vector drawing. A later [mixed export](plotting-rendering.md#bitmap-and-vector-export)
-can select layers by key, for example the observations in a scatter plot, and retain vector axes, text and the fitted
-line. Keep this choice on the export request so the same figure can still produce a fully vector file.
+`WriteSvg` produces a vector drawing. With Plot.Raster, a [mixed export](plotting-rendering.md#mixed-svg-output)
+selects layers by key, for example the observations in a scatter plot, and retains vector axes, text and the fitted
+line. The choice is part of the export request, so the same figure can still produce a fully vector file.
+
+```csharp
+using Axiotypic.Plot.Raster;
+
+figure.WriteSvg(svg, ["observations"], scale: 300.0 / 96);
+```
+
+```fsharp
+open Axiotypic.Plot.Raster
+
+figure.WriteSvg(svg, [ "observations" ], scale = 300. / 96.)
+```
 
 ### Small public surface
 
@@ -502,8 +514,28 @@ The name keeps amounts apart from groups. `WithColorValues` takes numbers and ha
 route, belongs in `ColorBy`.
 
 A `ColorScale` has no colors of its own. It says which numbers it covers and whether they have a middle value. The theme
-chooses the [colors](../plot/eng/Color-scales.md), as it does for a series. Other layers that turn numbers into colors,
-such as cells of a matrix, can use the same scale and bar.
+chooses the [colors](../plot/eng/Color-scales.md), as it does for a series. Every layer that turns numbers into colors
+uses the same scale and bar.
+
+### Heat maps
+
+Use `Mark.HeatMap` to show a [table of numbers as colored cells](../plot/samples/HeatMap/).
+
+| Input | C# | F# |
+| --- | --- | --- |
+| Matrix with a row for each y and a column for each x | `Mark.HeatMap(x, y, values)` | `Mark.heatMapOfMatrix x y &values` |
+| Arrays with a row for each cell | `Mark.HeatMap(x, y, values)` | `Mark.heatMap x y values` |
+| Columns with a row for each cell | `Mark.HeatMap(x, y, values)` | `Mark.heatMapColumns x y values` |
+
+* **Categories only.** Both axes show categories, even for numeric labels. Cells with edges at measured positions would
+  need the edges as input, and a matrix of labels has none.
+* **The first row at the top.** A reader compares the picture with the printed matrix. `Axis.Reverse` turns it around,
+  as it does for any axis.
+* **Missing and zero.** A missing cell has lines and never a color of the scale. A pair that no row has is missing too.
+  Calling it zero would invent a number.
+* **One number for each cell.** Two rows for one cell fail preparation. A mean or a sum is the caller's decision.
+* **Cell labels are a request.** `WithCellLabels` writes the numbers. Without it a large matrix stays readable, and the
+  table has every number either way.
 
 Report a fixed color on a layer with color values during preparation and not in the call. The two calls can then come in
 either order with the same result. Sharing by row or by column is left out until a figure needs it.

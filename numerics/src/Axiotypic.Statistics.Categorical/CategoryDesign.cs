@@ -1,13 +1,15 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 
 namespace Axiotypic.Statistics.Categorical;
 
 // Map the free coefficients to one row per logit. For adjacent odds, the rows are sums
-// of successive contrasts against the final class. For cumulative odds the last row is unused.
+// of successive contrasts against the final class. For cumulative odds the last row is unused
+// and slopes enter with a minus sign, so that a positive slope favors higher classes.
 internal sealed class CategoryDesign
 {
     private readonly int[][]? _columns;
@@ -173,7 +175,8 @@ internal sealed class CategoryDesign
     {
         foreach (var (intercept, slope, _) in ShiftableSlopes())
         {
-            var origin = _origins[slope];
+            // Cumulative slopes multiply the origin minus the predictor.
+            var origin = Cumulative ? -_origins[slope] : _origins[slope];
             if (origin == 0)
                 continue;
             // b = B bCentered. Covariance transforms by B, while score and
@@ -195,7 +198,10 @@ internal sealed class CategoryDesign
         }
     }
 
-    internal void Fill(ReadOnlySpan<double> row, Span<double> basis)
+    internal void Fill(ReadOnlySpan<double> row, Span<double> basis) => Fill(row, _origins, basis);
+
+    // The generic form also maps designs in whole numbers, without rounding.
+    internal void Fill<T>(ReadOnlySpan<T> row, ReadOnlySpan<T> origins, Span<T> basis) where T : INumber<T>
     {
         basis.Clear();
         if (_columns != null)
@@ -204,7 +210,7 @@ internal sealed class CategoryDesign
             for (var c = 0; c < Classes; c++)
                 foreach (var column in _columns[c])
                 {
-                    basis[c * Rank + index] = row[column] - _origins[index];
+                    basis[c * Rank + index] = row[column] - origins[index];
                     index++;
                 }
             return;
@@ -214,18 +220,18 @@ internal sealed class CategoryDesign
         for (var cut = 0; cut < cuts; cut++)
         {
             var block = basis.Slice(cut * Rank, Rank);
-            block[cut] = 1;
+            block[cut] = T.One;
             var index = cuts;
             for (var j = FirstSlope(Spec.Design); j < row.Length; j++)
             {
                 if (Constraints != null && Constraints.Columns.Contains(j))
                 {
-                    block[index + cut] = row[j] - _origins[index + cut];
+                    block[index + cut] = origins[index + cut] - row[j];
                     index += cuts;
                 }
                 else
                 {
-                    block[index] = row[j] - _origins[index];
+                    block[index] = Cumulative ? origins[index] - row[j] : row[j] - origins[index];
                     index++;
                 }
             }

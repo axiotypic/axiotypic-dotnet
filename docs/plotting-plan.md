@@ -131,7 +131,7 @@ reference. A host can translate prepared data without a new dependency in Plot.
 Plot writes labels as glyph outlines, so a figure looks the same in every viewer and in a PNG. Use SVG for scalable
 figures and PNG for dense plots at a known display or print size. In a [size
 comparison](plotting-rendering.md#bitmap-and-vector-export) the smaller format changed with point count and compression.
-The caller chooses. Follow with mixed output that rasterizes selected layers within an SVG.
+The caller chooses. [Mixed output](plotting-rendering.md#mixed-svg-output) draws selected layers as images within an SVG.
 
 ## Feature priorities
 
@@ -143,7 +143,7 @@ a separate cost review. These are portable capabilities. Native coverage has its
 | Inputs | C# and F# arrays, spans, typed series, frame columns, options and masks, measured F# limits | Records, measured projections, temporal axes, grouping and explicit wide input | Live sources with bounded retention and backpressure |
 | Composition | One Cartesian panel, layered points, straight lines, rules, category bars and interval rectangles | Area, step, range, ribbon, error bars, text, grouped and stacked bars, shared-scale grids and facets | Insets, secondary axes with explicit transforms, custom coordinates |
 | Scales and guides | Linear, category and ordinal positions, fixed domains, axis titles, ticks, light and dark themes, legend, names and descriptions | UTC instants, calendar labels, log, continuous color and size, color bars, manual ticks and annotations | Symmetric log, broken axes, polar and sector marks |
-| Statistics | Category counts, explicit-edge histograms, fitted lines from existing regressions | ECDF, box plots and outliers, Q–Q, distribution and function curves, uncertainty bands, residual plots | Density estimation, violin, smoothers and bootstrap displays after numerical review |
+| Statistics | Category counts, explicit-edge histograms, fitted lines from existing regressions | ECDF, box plots and outliers, Q–Q, distribution and function curves, uncertainty bands, residual plots, violin plots | Smoothers and bootstrap displays after numerical review |
 | Matrices and models | Rank-one tensor inputs and mixed-type columns | Rank-two heat maps, correlation matrices, dendrograms with matching leaf order | Contour, vector field, posterior diagnostics and prediction displays |
 | Hosts and output | SVG stream with outlined labels, a default face for the short path, exact data table and summary, separate experimental native trial | In-memory bitmap and PNG stream, then SVG with selected bitmap layers, optional SVG text elements, PDF, notebook display, pan, zoom, hover, keyboard selection | Linked brushing, streaming, HTML adapter, animation |
 | Specialist plots | Reuse points and intervals where possible | Evaluate demand for financial and timeline charts | [3D surfaces](plotting-api.md#surfaces) have an approved design. Maps, networks and volume rendering each need one |

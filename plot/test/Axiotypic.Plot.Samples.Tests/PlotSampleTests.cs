@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Xml.Linq;
+using Axiotypic.Plot.Raster;
 using Gallery = Axiotypic.Plot.FSharp.Tests.Gallery;
 using ModelGallery = Axiotypic.Plot.FSharp.Tests.ModelGallery;
 
@@ -10,6 +11,15 @@ namespace Axiotypic.Plot.Samples;
 [Trait("Tier", "Functional")]
 public sealed class PlotSampleTests
 {
+    [Fact]
+    public Task BitmapLayers()
+    {
+        var figure = Gallery.dense();
+        using var mixed = new MemoryStream();
+        figure.WriteSvg(mixed, ["morning", "evening"], scale: 3.125, cancellationToken: TestContext.Current.CancellationToken);
+        return CheckBothAsync("BitmapLayers", mixed.ToArray(), "Response by dose", "morning (Points), 20000 rows.");
+    }
+
     [Fact]
     public Task FittedLine() =>
         CheckBothAsync("FittedLine", Gallery.fit(), "Response by dose", "Least squares (Line)");
@@ -45,6 +55,23 @@ public sealed class PlotSampleTests
     [Fact]
     public Task BoxPlots() =>
         CheckBothAsync("BoxPlots", Gallery.boxes(), "Waiting times by route", "2 boxes, 9 observations, 1 outlier, 0 omitted.");
+
+    [Fact]
+    public Task Violins() =>
+        CheckBothAsync(
+            "Violins",
+            Gallery.violins(),
+            "Distribution of waiting times by route",
+            "waits (violin plot, equal areas, Silverman bandwidth 1.022 to 1.43, lower limit 0, linear quartiles), 2 shapes, 1 category as points, "
+            + "27 observations, 0 omitted.");
+
+    [Fact]
+    public Task HeatMap() =>
+        CheckBothAsync(
+            "HeatMap",
+            Gallery.heatMap(),
+            "Change in reading score by school and term",
+            "change (heat map), 3 rows and 3 columns of cells, 1 without a value.");
 
     [Fact]
     public Task UtcAxis() =>
@@ -290,9 +317,11 @@ public sealed class PlotSampleTests
         }
     }
 
-    private static async Task CheckBothAsync(string name, Figure figure, string title, string detail, params string[] table)
+    private static Task CheckBothAsync(string name, Figure figure, string title, string detail, params string[] table) =>
+        CheckBothAsync(name, Gallery.write(figure), title, detail, table);
+
+    private static async Task CheckBothAsync(string name, byte[] expected, string title, string detail, params string[] table)
     {
-        var expected = Gallery.write(figure);
         var directory = Directory.CreateTempSubdirectory();
         try
         {

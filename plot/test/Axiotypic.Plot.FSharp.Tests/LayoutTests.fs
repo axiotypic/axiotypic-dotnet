@@ -107,6 +107,38 @@ let ``Layout and TryLayout use the same cancellation token`` () =
     Assert.Equal(source.Token, error.CancellationToken)
 
 [<Fact>]
+let ``Preparation with a token gives the same figure and raises with that token`` () =
+    let figure = Plots.points [| 0; 1; 10 |] [| 10.; -7.; 22. |] |> Figure.single
+    use source = new Threading.CancellationTokenSource()
+    let expected = figure |> Figure.prepare
+    let size = SizeD(320., 240.)
+    let draw (prepared: PreparedFigure) = prepared.Layout(size, style) |> write
+    Assert.Equal<byte[]>(draw expected, figure |> Figure.prepareWith source.Token |> draw)
+
+    match figure |> Figure.tryPrepareWith source.Token with
+    | Ok result -> Assert.Equal<byte[]>(draw expected, draw result)
+    | Error diagnostics -> Assert.Fail diagnostics[0].Message
+
+    let invalid = Plots.points [| 0 |] [| infinity |] |> Figure.single
+
+    match invalid |> Figure.tryPrepare, invalid |> Figure.tryPrepareWith source.Token with
+    | Error problems, Error others ->
+        Assert.Equal<string seq>(problems |> Seq.map _.Message, others |> Seq.map _.Message)
+    | _ -> Assert.Fail "An infinite value is a problem."
+
+    source.Cancel()
+
+    let throwing =
+        Assert.Throws<OperationCanceledException>(fun () -> invalid |> Figure.prepareWith source.Token |> ignore)
+
+    Assert.Equal(source.Token, throwing.CancellationToken)
+
+    let trying =
+        Assert.Throws<OperationCanceledException>(fun () -> invalid |> Figure.tryPrepareWith source.Token |> ignore)
+
+    Assert.Equal(source.Token, trying.CancellationToken)
+
+[<Fact>]
 let ``A figure from F# gives the same bytes as the same figure through the C# types`` () =
     let figure =
         Figure
@@ -137,6 +169,42 @@ let ``The README page gives each figure its own names`` () =
     Assert.Contains("id=\"dose-symbol1\"", html, StringComparison.Ordinal)
     Assert.Contains("id=\"weight-symbol1\"", html, StringComparison.Ordinal)
     Assert.DoesNotContain("id=\"symbol", html, StringComparison.Ordinal)
+
+[<Fact>]
+let ``A list of keys turns layers into images on a figure and on its layout`` () =
+    let figure = Gallery.clouds 50 |> Figure.single |> Figure.withTitle "Response by dose"
+    let layout = figure.Layout()
+
+    let save (write: Stream -> unit) =
+        use stream = new MemoryStream()
+        write stream
+        Text.Encoding.UTF8.GetString(stream.ToArray())
+
+    let images (file: string) = file.Split("<image ").Length - 1
+    let both = [ "morning"; "evening" ]
+    let direct = save (fun stream -> figure.WriteSvg(stream, both, 2.))
+
+    Assert.Equal(2, images direct)
+    Assert.Equal(direct, save (fun stream -> layout.WriteSvg(stream, both, scale = 2.)))
+    Assert.Equal(1, images (save (fun stream -> layout.WriteSvg(stream, [| "evening" |], scale = 2.))))
+
+    // A pair of keys chooses a layer in one panel.
+    Assert.Equal(
+        1,
+        images (save (fun stream -> layout.WriteSvg(stream, [ struct ("panel-1", "evening") ], scale = 2.)))
+    )
+    Assert.Equal(
+        1,
+        images (save (fun stream -> figure.WriteSvg(stream, [ struct ("panel-1", "evening") ], scale = 2.)))
+    )
+
+    // The methods that write only vectors keep their meaning beside the new ones.
+    Assert.Equal(save (fun stream -> figure.WriteSvg(stream)), save (fun stream -> figure.WriteSvg(stream, [], 2.)))
+
+    Assert.Equal(
+        save (fun stream -> layout.WriteSvg(stream, "a-")),
+        save (fun stream -> layout.WriteSvg(stream, [], 2., idPrefix = "a-"))
+    )
 
 [<Fact>]
 let ``A figure and its layout share the same raster scale`` () =

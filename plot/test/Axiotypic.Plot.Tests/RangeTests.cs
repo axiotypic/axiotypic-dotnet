@@ -10,6 +10,8 @@ namespace Axiotypic.Plot.Tests;
 
 public class RangeTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -24,7 +26,7 @@ public class RangeTests
             : Mark.RangeY(positions, lower, upper, caps: false);
         var values = Axis.Linear().WithMargin(0);
         var panel = Panel.Create(layer);
-        var prepared = Figure.Single(horizontal ? panel.WithX(values) : panel.WithY(values)).Prepare();
+        var prepared = Figure.Single(horizontal ? panel.WithX(values) : panel.WithY(values)).Prepare(Token);
         var table = prepared.GetTable("layer-1");
         Assert.Equal(["position", "lower", "upper"], table.Names);
         Assert.Equal([10, 70, 40], table.Values<int>("position"));
@@ -58,7 +60,7 @@ public class RangeTests
         var positions = Column.FromNullable<int>([null, -20, 5, 8, 90]);
         var lower = Column.FromNullable<int>([-10, null, 2, 4, -50]);
         var upper = Column.FromNullable<int>([30, 20, 3, 7, null]);
-        var prepared = Figure.Single(Panel.Create(Mark.RangeY(positions, lower, upper, caps: true))).Prepare();
+        var prepared = Figure.Single(Panel.Create(Mark.RangeY(positions, lower, upper, caps: true))).Prepare(Token);
         var table = prepared.GetTable("layer-1");
         Assert.Equal([0, 1, 4], table.OmittedRows);
         Assert.Equal([2, 3], table.SourceRows.Select(rows => Assert.Single(rows)));
@@ -95,7 +97,7 @@ public class RangeTests
     {
         var layer = Mark.RangeX([1, 2, 3, 4, 5, 8], [-1, 2, 3, -2, 6, 1], [2, 5, 3, 8, 7, 3], caps: true);
         var panel = Panel.Create(layer).WithX(Axis.Linear(new Range<int>(0, 4)).Reverse()).WithY(Axis.Linear(new Range<int>(0, 5)));
-        var prepared = Figure.Single(panel).Prepare();
+        var prepared = Figure.Single(panel).Prepare(Token);
         Assert.Equal([-1, 2, 3, -2, 6, 1], prepared.GetTable("layer-1").Values<int>("lower"));
         var layout = FixedTextLayout.Create(prepared);
         var area = layout.Panels[0].PlotArea;
@@ -121,7 +123,7 @@ public class RangeTests
         long[] upper = [first + 1];
         var layer = Mark.RangeY([0], [first], upper, caps: true);
         upper[0] = first;
-        var prepared = Figure.Single(Panel.Create(layer).WithY(Axis.Linear().Reverse().WithMargin(0))).Prepare();
+        var prepared = Figure.Single(Panel.Create(layer).WithY(Axis.Linear().Reverse().WithMargin(0))).Prepare(Token);
         Assert.Contains("1 interval.", prepared.Summary, StringComparison.Ordinal);
         Assert.Equal(["9007199254740993"], prepared.GetTable("layer-1").ExactValues("upper"));
         var layout = FixedTextLayout.Create(prepared);
@@ -138,7 +140,7 @@ public class RangeTests
     public void ARangeWithNoCompleteRowsHasAnEmptyTableAndNoLimits()
     {
         var layer = Mark.RangeY([0, 1], [double.NaN, 4], [2, double.NaN], caps: true);
-        var prepared = Figure.Single(Panel.Create(layer)).Prepare();
+        var prepared = Figure.Single(Panel.Create(layer)).Prepare(Token);
         Assert.True(prepared.IsEmpty);
         var table = prepared.GetTable("layer-1");
         Assert.Empty(table.Values<int>("position"));
@@ -155,7 +157,7 @@ public class RangeTests
     {
         var layer = Mark.RangeX(["stage"], [0.0], [double.Epsilon], caps: false);
         var panel = Panel.Create(layer).WithY(Axis.Category()).WithX(Axis.Linear(new Range<double>(0, 1)));
-        var prepared = Figure.Single(panel).Prepare();
+        var prepared = Figure.Single(panel).Prepare(Token);
         Assert.Equal(["stage"], prepared.GetTable("layer-1").Values<string>("position"));
         var layout = FigureLayout.Create(
             prepared, new(640, 480), new FixedTextMeasurer(), out var diagnostics, TestContext.Current.CancellationToken);
@@ -171,7 +173,7 @@ public class RangeTests
     {
         var layer = Mark.RangeY([1], [2], [3], caps: true).WithTitle("Limits")
             .WithColor(Colors.Red).WithOpacity(0.5).WithLineWidth(4);
-        var layout = FixedTextLayout.Create(Figure.Single(Panel.Create(layer)).Prepare());
+        var layout = FixedTextLayout.Create(Figure.Single(Panel.Create(layer)).Prepare(Token));
         var svg = XDocument.Parse(SvgFile.Write(layout.Picture));
         var red = svg.Descendants().Where(e => e.Attribute("stroke")?.Value == "#ff0000");
         Assert.Collection(red, CheckStroke, CheckStroke);
@@ -190,7 +192,7 @@ public class RangeTests
         var bars = Mark.RangeY([1, 2], [1, 2], [3, 2], caps: true)
             .WithColor(Colors.Red).WithOpacity(0.5).WithLineWidth(4).WithDashes(LineDashes.Dotted);
         var panel = Panel.Create(Mark.RuleY(0).WithTitle("Low"), Mark.RuleY(4).WithTitle("High"), bars).WithX(Axis.Linear(new Range<int>(0, 3)));
-        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
+        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare(Token));
         var axes = Assert.Single(layout.Panels);
         using var bitmap = Rasterizer.Render(layout.Picture, cancellationToken: TestContext.Current.CancellationToken);
         var center = bitmap.GetRowSpan((int)axes.Y!.ToPosition(2)).Slice(4 * (int)axes.X!.ToPosition(2), 4);

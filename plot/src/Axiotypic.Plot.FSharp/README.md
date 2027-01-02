@@ -59,6 +59,10 @@ Use `Plots.violin values` or `Plots.violinBy categories values` to see the shape
 For limits, a bandwidth or equal widths, pass `ViolinOptions` to `Plots.violinWith` or `Plots.violinByWith`.
 The [violin plot table][violins] gives the bandwidth, the width and the quartiles.
 
+Use `Plots.heatMapOfMatrix x y &values` to show a [matrix as colored cells][heat-maps]. Use `Plots.heatMap x y values`
+or `Plots.heatMapColumns` if each cell has a row. `Mark.withCellLabels TickFormat.Automatic` writes the numbers in the
+cells.
+
 Use `Plots.area baseline x y` or `Mark.areaColumns baseline x y` to [fill an area to a baseline][area].
 The curve can cross the baseline. A missing observation breaks the fill.
 
@@ -68,10 +72,11 @@ row out. Choose the side and the distance with `Mark.withTextPlacement TextPlace
 Use `Mark.uncertaintyBand interval x lower upper` or `Mark.uncertaintyBandColumns` to describe the
 [level and coverage of supplied bounds][uncertainty]. The prepared table retains the interval.
 
-Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, step lines, fitted lines, sampled functions, contours,
-ECDFs, ranges, box plots and rules also take `Mark.withLineWidth` and `Mark.withDashes`. Points, residuals, Q–Q plots
-and box plots take `Mark.withMarker` and `Mark.withMarkerSize`. Bars, counts, histograms and rectangles take
-`Mark.withFillPattern`. See [how to style a layer][layer-style] for ranges, defaults and a complete example.
+Use `Mark.withOpacity` on any layer, and `Mark.withColor` on any but a heat map. Lines, step lines, fitted lines,
+sampled functions, contours, ECDFs, ranges, box plots and rules also take `Mark.withLineWidth` and `Mark.withDashes`.
+Points, residuals, Q–Q plots and box plots take `Mark.withMarker` and `Mark.withMarkerSize`. Bars, counts, histograms
+and rectangles take `Mark.withFillPattern`. See [how to style a layer][layer-style] for ranges, defaults and a complete
+example.
 
 Use `Mark.withColorValues numbers` or `Mark.withColorValuesColumn` to [color points by a number][color-values]. Choose
 the scale with `Panel.withColorScale`, such as `ColorScale.lowToHigh` or `ColorScale.around 0.` for differences with a
@@ -107,6 +112,7 @@ Use `Panel.withEqualUnits true` to [give one unit the same length on both axes][
 
 `Figure.prepare` checks a figure and raises `PlotException` if it finds a problem. `Figure.tryPrepare` returns a
 `Result` whose error lists the problems found. See [the example in both languages][check-a-figure-before-drawing-it].
+`Figure.prepareWith` and `Figure.tryPrepareWith` do the same with a [cancellation token][cancel].
 
 `Figure.tryLayout` draws a prepared figure on a page of one size, and returns a `Result` in the same way. The Plot
 README has [an example in both languages][draw-a-figure].
@@ -175,6 +181,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [step]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-step-line
 [quantiles]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-sample-and-theoretical-quantiles
 [violins]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-violin-plots
+[heat-maps]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-heat-maps
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots
 [residuals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-residuals-against-fitted-values
 [app]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#fit-a-figure-into-an-app
@@ -192,6 +199,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [uncertainty]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#label-an-uncertainty-band
 [layer-style]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#style-a-layer
 [check-a-figure-before-drawing-it]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#check-a-figure-before-drawing-it
+[cancel]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#cancel-a-long-preparation
 [draw-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-figure
 [png]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#export-a-png
 [hold-the-data-in-columns]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#hold-the-data-in-columns
