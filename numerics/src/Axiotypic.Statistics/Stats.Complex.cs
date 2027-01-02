@@ -95,7 +95,8 @@ public static partial class Stats
     /// <param name="mean">The center for the differences. Omit it to compute the mean.</param>
     /// <remarks>
     /// The real part is the variance of the real parts less the variance of the imaginary parts. The imaginary part is
-    /// twice their covariance. To divide by <c>n - 1</c>, use <c>PseudoVariance</c>. A single finite value gives zero.
+    /// twice their covariance. To divide by <c>n - 1</c>, use <c>PseudoVariance</c>. A single finite value has zero
+    /// spread about its own mean.
     /// A NaN or an infinity in either part of a value or of <paramref name="mean"/> gives NaN in both parts. For finite
     /// numbers each part of the result is finite if it fits in a <see cref="double"/>. Otherwise it is an infinity with
     /// the sign of the exact result.

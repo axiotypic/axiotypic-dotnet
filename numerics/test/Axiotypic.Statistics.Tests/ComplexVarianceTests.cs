@@ -112,6 +112,53 @@ public sealed class ComplexVarianceTests
         Assert.Equal(new Complex(double.PositiveInfinity, 2), different.PopulationPseudoVariance(mean));
     }
 
+    [Fact]
+    public void SquaresThatCancelExactlyGiveZeroRatherThanInfinity()
+    {
+        // 9 + 16 - 25 is zero. Each square rounds, and the rounding errors times two to the power of 1200 overflow.
+        var u = Math.ScaleB(1 + Math.ScaleB(1.0, -26), 600);
+        Complex[] values = [new(3 * u, 0), new(4 * u, 0), new(0, 5 * u)];
+        Assert.Equal(Complex.Zero, values.PseudoVariance(Complex.Zero));
+        Assert.Equal(Complex.Zero, values.PopulationPseudoVariance(Complex.Zero));
+
+        // The opposite values bring the mean to zero.
+        Complex[] balanced = [.. values, .. values.Select(value => -value)];
+        Assert.Equal(Complex.Zero, balanced.PseudoVariance());
+        Assert.Equal(Complex.Zero, balanced.PopulationPseudoVariance());
+    }
+
+    [Fact]
+    public void ASmallProductSurvivesTheScaleOfLargerValues()
+    {
+        // The first two products are zero. The third is one, but two to the power of -1200 once both parts are scaled.
+        var large = Math.ScaleB(1.0, 600);
+        Complex[] values = [new(large, 0), new(0, large), new(1, 1)];
+        Assert.Equal(new Complex(0, 1), values.PseudoVariance(Complex.Zero));
+        Assert.Equal(new Complex(0, 2.0 / 3.0), values.PopulationPseudoVariance(Complex.Zero));
+
+        // The opposite values bring the mean to zero, so the products add up to two.
+        Complex[] balanced = [.. values, .. values.Select(value => -value)];
+        Assert.Equal(new Complex(0, 0.8), balanced.PseudoVariance());
+        Assert.Equal(new Complex(0, 2.0 / 3.0), balanced.PopulationPseudoVariance());
+    }
+
+    [Fact]
+    public void AlmostEqualSquaresKeepTheirDifference()
+    {
+        // About zero the squares add up to (1 + 2⁻⁴⁰)² - 1, which is 2⁻³⁹ + 2⁻⁸⁰ and fits in a double.
+        Complex[] values = [1 + Math.ScaleB(1.0, -40), Complex.ImaginaryOne];
+        var expected = Math.ScaleB(1.0, -39) + Math.ScaleB(1.0, -80);
+        Assert.Equal(new Complex(expected, 0), values.PseudoVariance(Complex.Zero));
+        Assert.Equal(new Complex(expected / 2, 0), values.PopulationPseudoVariance(Complex.Zero));
+    }
+
+    [Fact]
+    public void ASingleValueHasSpreadAboutAnotherCenter()
+    {
+        Assert.Equal(Complex.One, Stats.PopulationPseudoVariance([Complex.One], Complex.Zero));
+        Assert.Equal(1.0, Stats.PopulationComplexVariance([Complex.One], Complex.Zero));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

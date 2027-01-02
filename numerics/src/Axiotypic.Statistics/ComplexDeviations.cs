@@ -13,6 +13,12 @@ namespace Axiotypic.Statistics;
 /// </summary>
 internal readonly ref struct ComplexDeviations : IDisposable
 {
+    // Below this share of its largest possible size, a part of the pseudo-variance is calculated exactly. The products
+    // round before they are added, and scaling can make what should cancel too large or what should remain zero.
+    private const double SmallestShare = 1.0 / (1 << 20);
+
+    private readonly ReadOnlySpan<Complex> _values;
+    private readonly Complex? _mean;
     private readonly double[] _real;
     private readonly double[] _imaginary;
     private readonly int _length;
@@ -24,6 +30,8 @@ internal readonly ref struct ComplexDeviations : IDisposable
 
     public ComplexDeviations(ReadOnlySpan<Complex> values, Complex? mean)
     {
+        _values = values;
+        _mean = mean;
         _length = values.Length;
         _real = ArrayPool<double>.Shared.Rent(_length);
         _imaginary = ArrayPool<double>.Shared.Rent(_length);
@@ -75,21 +83,88 @@ internal readonly ref struct ComplexDeviations : IDisposable
         var (exponent, realScale, imaginaryScale) = GetCommonScale();
         var squares = new NeumaierSum<double>();
         var products = new NeumaierSum<double>();
+        var magnitudes = 0.0;
+        var realSquares = 0.0;
+        var imaginarySquares = 0.0;
         for (var i = 0; i < _length; i++)
         {
             // Subtracting before multiplying keeps the digits when the two parts are close in size.
             var real = _real[i] * realScale;
             var imaginary = _imaginary[i] * imaginaryScale;
             squares.Add((real - imaginary) * (real + imaginary));
+            magnitudes += (real * real) + (imaginary * imaginary);
 
             // The product can fit even when one square is too large and the other rounds to zero. It uses the scales
             // of the two parts, not the common one.
             products.Add(_real[i] * _imaginary[i]);
+            realSquares += _real[i] * _real[i];
+            imaginarySquares += _imaginary[i] * _imaginary[i];
         }
 
+        // If one part has no spread, nothing cancels in the squares and every product is zero.
+        var difference = squares.GetSum();
+        var product = products.GetSum();
+        if (_realExponent is { } realExponent && _imaginaryExponent is { } imaginaryExponent)
+        {
+            return Math.Abs(difference) < SmallestShare * magnitudes
+                || Math.Abs(product) < SmallestShare * Math.Sqrt(realSquares * imaginarySquares)
+                ? GetExactPseudoVariance(divisor)
+                : new Complex(
+                    Math.ScaleB(difference / divisor, 2 * exponent),
+                    Math.ScaleB(2 * product / divisor, realExponent + imaginaryExponent));
+        }
+
+        return new Complex(Math.ScaleB(difference / divisor, 2 * exponent), 0.0);
+    }
+
+    /// <summary>Adds the products as whole numbers of units, and rounds each part of the result once.</summary>
+    private Complex GetExactPseudoVariance(int divisor)
+    {
+        // A supplied center is the last element, so that the units are small enough for it too. Without one it is zero.
+        var real = new double[_length + 1];
+        var imaginary = new double[_length + 1];
+        for (var i = 0; i < _length; i++)
+        {
+            real[i] = _values[i].Real;
+            imaginary[i] = _values[i].Imaginary;
+        }
+
+        real[_length] = _mean?.Real ?? 0.0;
+        imaginary[_length] = _mean?.Imaginary ?? 0.0;
+        var realUnits = new ExactUnits<double>(real);
+        var imaginaryUnits = new ExactUnits<double>(imaginary);
+        var realCenter = realUnits.Count(real[_length]);
+        var imaginaryCenter = imaginaryUnits.Count(imaginary[_length]);
+
+        BigInteger sumX = 0, sumY = 0, sumXX = 0, sumYY = 0, sumXY = 0;
+        for (var i = 0; i < _length; i++)
+        {
+            var x = realUnits.Count(real[i]) - realCenter;
+            var y = imaginaryUnits.Count(imaginary[i]) - imaginaryCenter;
+            sumX += x;
+            sumY += y;
+            sumXX += x * x;
+            sumYY += y * y;
+            sumXY += x * y;
+        }
+
+        // Without a supplied center these become n times the sums about the mean.
+        var n = 1;
+        if (_mean is null)
+        {
+            n = _length;
+            sumXX = (n * sumXX) - (sumX * sumX);
+            sumYY = (n * sumYY) - (sumY * sumY);
+            sumXY = (n * sumXY) - (sumX * sumY);
+        }
+
+        var scaleX = realUnits.PerOne;
+        var scaleY = imaginaryUnits.PerOne;
+        var scale = scaleX * scaleY;
+        var count = (BigInteger)n * divisor;
         return new Complex(
-            Math.ScaleB(squares.GetSum() / divisor, 2 * exponent),
-            Math.ScaleB(2 * products.GetSum() / divisor, (_realExponent ?? 0) + (_imaginaryExponent ?? 0)));
+            ExactUnits.Divide((sumXX * scaleY * scaleY) - (sumYY * scaleX * scaleX), count * scale * scale),
+            ExactUnits.Divide(2 * sumXY, count * scale));
     }
 
     public void Dispose()
