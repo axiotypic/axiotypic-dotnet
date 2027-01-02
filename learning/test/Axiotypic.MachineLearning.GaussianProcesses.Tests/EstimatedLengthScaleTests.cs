@@ -124,6 +124,100 @@ public sealed class EstimatedLengthScaleTests
         }
     }
 
+    // With a zero second response, the second weight comes entirely from the tiny covariance. Changing the units
+    // of the responses can make that covariance subnormal or zero, even with normal pivots.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-505)]
+    [InlineData(-511)]
+    public void SlopeKeepsAWeightFromATinyCovariance(int power)
+    {
+        var kernel = Kernels.Matern52(Math.ScaleB(1, 2 * power), 1);
+        var slope = Slope(kernel, 0, null, Rows(1, 0, 20), [Math.ScaleB(1, 55 + power), 0]);
+        var expected = TwoSiteSlope(20, Math.ScaleB(1, 55), 0, 0, 1);
+        Assert.Equal(1, slope / expected, 1e-12);
+    }
+
+    // The contrast of repeated measurements is independent of the length scale. It can make the two weights
+    // enormous and opposite, hiding their sum. Test both the ordinary and the refined factorization.
+    [Theory]
+    [InlineData(0.5, 38, 110)]
+    [InlineData(0.5, 75, 225)]
+    [InlineData(1e-10, 75, 225)]
+    [InlineData(1e-12, 75, 225)]
+    public void SlopeIgnoresTheDifferenceBetweenRepeatedMeasurements(double noise, double distance, int power)
+    {
+        var z = Math.ScaleB(1, power);
+        var kernel = Kernels.Matern52(1, 1);
+        var expected = TwoSiteSlope(distance, z, 0, noise, 2);
+        var x = Rows(1, 0, distance, distance);
+        Assert.Equal(1, Slope(kernel, noise, null, x, [z, 0, 0]) / expected, 1e-12);
+        Assert.Equal(1, Slope(kernel, noise, null, x, [z, z, -z]) / expected, 1e-12);
+    }
+
+    [Fact]
+    public void SlopeUsesTheMeanOfAllRepeatsButTheLikelihoodKeepsTheirDifferences()
+    {
+        // The three copies of (75, 1) have mean 1. A sum in input order loses the 3.
+        const double noise = 1e-10;
+        var z = Math.ScaleB(1, 225);
+        var x = Rows(2, 75, 1, 75, 1, 0, 1, 75, 1);
+        double[] y = [z, 3, z, -z];
+        var kernel = Kernels.Matern52(1, 1);
+        var model = GaussianProcessRegressors.EstimatedLengthScale(kernel, noise,
+            options: new LbfgsOptions { MaxEvaluations = 1 })
+            .Fit(x, y, cancellationToken: Token);
+        Assert.Equal(1, model.LengthScaleEstimate!.GradientNorm / TwoSiteSlope(75, z, 1, noise, 3), 1e-12);
+        Assert.Equal(Exact(kernel, noise).Fit(x, y, cancellationToken: Token).LogMarginalLikelihood,
+            model.LogMarginalLikelihood);
+    }
+
+    [Theory]
+    [InlineData(-30, -76)]
+    [InlineData(0, -62)]
+    public void SlopeKeepsThePartOfARepeatedMeanBetweenTwoDoubles(int noisePower, int distancePower)
+    {
+        var noise = Math.ScaleB(1, noisePower);
+        var d = Math.ScaleB(1, distancePower);
+        var z = Math.ScaleB(1, 50);
+        var slope = Slope(Kernels.Exponential(1, 1), noise, null, Rows(1, 0, d, d),
+            [(1 + noise) * z, z, Math.BitIncrement(z)]);
+
+        // The second site has mean z + 1/8 and noise variance noise/2. Eliminate the first site, writing
+        // 1 - exp(-d) as d (relative error below 2^-62). Allow 1e-12 for the products and divisions.
+        var determinant = noise * (1.5 + noise / 2) + 2 * d;
+        var second = (1 + noise) * (0.125 + z * d) / determinant;
+        var first = z - second / (1 + noise);
+        Assert.Equal(d * (first * second + 1 / determinant), slope, 1e-12);
+    }
+
+    [Fact]
+    public void SlopeKeepsAnExponentialDistanceWhoseSquareRoundsToZero()
+    {
+        // The two sites have noisy variances 2 and 1.5. Their covariance is 1 to more than 800 bits.
+        // The weights are 3z/4 and -z/2. The derivative is d to the same accuracy, and d z² = 1.
+        var d = Math.ScaleB(1, -900);
+        var z = Math.ScaleB(1, 450);
+        var slope = Slope(Kernels.Exponential(1, 1), 1, null, Rows(1, 0, d, d), [z, z, -z]);
+        Assert.Equal(0.375, slope, 1e-14);
+    }
+
+    // Invert the 2 × 2 covariance of the first response and the mean at the second site by hand. Averaging
+    // divides only the noise variance by the number of repeats. The Matérn 5/2 variance and length scale are 1.
+    // The slope contains up to two exponentials with t < 170, so allow 1e-12 for rounding t and the products.
+    private static double TwoSiteSlope(double distance, double first, double mean, double noise, int repeats)
+    {
+        var t = Math.Sqrt(5) * distance;
+        var covariance = (1 + t + t * t / 3) * Math.Exp(-t);
+        var derivative = t * t * (1 + t) / 3 * Math.Exp(-t);
+        var a = 1 + noise;
+        var b = 1 + noise / repeats;
+        var determinant = a * b - covariance * covariance;
+        var left = (b * first - covariance * mean) / determinant;
+        var right = (a * mean - covariance * first) / determinant;
+        return Math.Abs(derivative * (left * right + covariance / determinant));
+    }
+
     [Theory]
     [InlineData(SquaredExponential, 20, 9.3274441370202466955e-19)]
     [InlineData(Exponential, 170, 4.2362935239363901478e-6)]
