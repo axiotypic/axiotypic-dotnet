@@ -39,6 +39,10 @@ public static class LogisticEstimation
     /// <param name="prior">The prior for the coefficients in training schema order, including any intercept.</param>
     /// <param name="options">The NUTS settings and seed.</param>
     /// <param name="cancellationToken">Cancels sampling and the calculation of the posterior estimates.</param>
+    /// <returns>
+    /// A result that always has posterior draws, because a call that cannot sample throws. The draws can still have sampling
+    /// warnings. Call <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/> on its posterior before you use them.
+    /// </returns>
     /// <exception cref="ArgumentNullException">The comparison, prior or options are null.</exception>
     /// <exception cref="ArgumentException">The outcome is not Bernoulli, the prior does not fit the design or the settings are invalid.</exception>
     /// <exception cref="InvalidOperationException">The model cannot compile or sampling cannot start.</exception>

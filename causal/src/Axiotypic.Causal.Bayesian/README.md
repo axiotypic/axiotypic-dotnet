@@ -132,6 +132,51 @@ for divergences and trajectories reaching the depth limit. Check the rank-normal
 size of `Posterior["difference"].Summary()` before interpreting the result. The seed fixes the streams, though
 rounding can change draws across processors.
 
+## Tell the checks apart
+
+Three questions have separate answers. A yes to one says nothing about the next.
+
+| Question | Where to look | If the answer is no |
+| --- | --- | --- |
+| Did the observation pass its checks? | `OutcomeBinding.TryGetPlan` | There is no plan, so there is nothing to sample. `Report` and `DataReport` say why. |
+| Are there posterior draws? | `SampleLogistic` returned | It threw an exception instead. `Posterior` is never null. |
+| Did the sampling check pass? | `Posterior.CheckSampling().Passed` | The draws and `Summary` are still there. Read `Findings` and `Unavailable` in the check before you use them. |
+
+`SampleLogistic` throws `OperationCanceledException` if you cancel it, `ArgumentException` if the outcome, prior or settings
+are invalid, and `InvalidOperationException` if the model cannot compile or sampling cannot start.
+
+This function handles an observation that did not pass its checks, draws that did not pass the sampling check and draws
+that did. Add it to the end of the first example.
+
+```csharp
+Console.WriteLine(Describe(question.AdjustFor(s).BindOutcome(recipe, students), new NutsOptions(8128)));
+
+static string Describe(OutcomeBinding binding, NutsOptions options)
+{
+    if (!binding.TryGetPlan(out var plan))
+    {
+        return $"Not sampled.\n{binding.Report}\n{binding.DataReport}";
+    }
+
+    var result = plan.Compare(treated: 1, control: 0).SampleLogistic(new Normal(0, 2), options);
+    var check = result.Posterior.CheckSampling();
+    return check.Passed ? $"{result}" : $"Read the sampling check first.\n{check}\n{result}";
+}
+```
+
+```fsharp
+let describe (binding: OutcomeBinding) options =
+    match binding.TryGetPlan() with
+    | true, NonNull plan ->
+        let comparison = plan.Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0)
+        let result = comparison.SampleLogistic(normal, options)
+        let check = result.Posterior.CheckSampling()
+        if check.Passed then $"{result}" else $"Read the sampling check first.\n{check}\n{result}"
+    | _ -> $"Not sampled.\n{binding.Report}\n{binding.DataReport}"
+
+printfn "%s" (describe (question.AdjustFor([| s |]).BindOutcome(recipe, students)) (NutsOptions(8128UL)))
+```
+
 ## Cancel a comparison
 
 Pass a `CancellationToken` to `SampleLogistic` to stop sampling or the calculation of the estimates. After sampling,

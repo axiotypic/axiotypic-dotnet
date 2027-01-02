@@ -23,7 +23,12 @@ public sealed class LogisticResult : IContentSource
     /// <summary>Gets the check of the fitted specification, which passed. It says nothing about sampler convergence.</summary>
     public ModelCheck Report => Comparison.Plan.Report;
 
-    /// <summary>Gets the joint draws of beta, control, treated and difference.</summary>
+    /// <summary>Gets the joint draws of beta, control, treated and difference. Every result has them.</summary>
+    /// <remarks>
+    /// Having draws does not mean that the sampler worked well. Neither does a <see cref="Report"/> that passed, which covers
+    /// only the specification. Read <see cref="SamplingCheck.Passed"/> from
+    /// <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/>.
+    /// </remarks>
     public Posterior Posterior { get; }
 
     // Model.Sample always records its run. Only draws from elsewhere have no record.
