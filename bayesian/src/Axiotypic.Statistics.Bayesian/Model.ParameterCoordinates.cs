@@ -265,6 +265,11 @@ public sealed partial class Model
         return Deterministic(name, values, dimension);
     }
 
+    // Group effects only use their name as a prefix, so a variable or other group effects can have the same one.
+    private CoordinateChoice GiveOwnName(CoordinateChoice choice) =>
+        choice.OwnName is { } own && (_names.Contains(choice.Name) || _choices.Count(other => other.Name == choice.Name) > 1)
+            ? choice with { Name = own } : choice;
+
     // If both inputs are numbers, the two forms differ only in their units, which warm-up learns anyway.
     private void AddChoice(string name, CoordinateKind kind, bool standardized, Expr sampled, Expr location, Expr scale)
     {

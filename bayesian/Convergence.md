@@ -346,6 +346,11 @@ first. Eight other kinds of fault need a change of the model. They ended without
   same region. An ordinary fit has this limit too. Take two equal peaks where each chain finds one of them at random. Four
   chains all find the same one in 1 of 8 fits, and eight chains in 1 of 128. Use more chains if you expect separate
   regions.
+- **A later fit can lose a region that an earlier chain had found.** The library compares the fit that passes with the earlier
+  chains, one value at a time. It cannot see a region that lies inside the range of the fit for every value. Take a
+  posterior with two rings, one inside the other. A fit that stays on the outer ring covers the whole range of both
+  values, so the series passes. If the first fit had a high R-hat, compare its chains before you trust the pass. `Sample`
+  with the same options gives its draws again.
 - **`RegionMissed` can be a false alarm.** A chain that stuck far out in a tail looks like one that found a region. Compare
   the chains before you decide.
 - **Several tries raise the chance of a pass.** Report the series with the result. `ToString()` gives a table that you

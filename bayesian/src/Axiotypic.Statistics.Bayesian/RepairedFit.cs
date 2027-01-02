@@ -30,7 +30,11 @@ public sealed class RepairedFit : IContentSource
     public RepairOutcome Outcome { get; }
 
     /// <summary>Gets whether <see cref="Outcome"/> is <see cref="RepairOutcome.Passed"/>.</summary>
-    /// <remarks>A pass cannot establish that the sampler reached every region. All the chains of all the fits can miss the same one.</remarks>
+    /// <remarks>
+    /// A pass cannot establish that the sampler reached every region. All the chains of all the fits can miss the same one. And the
+    /// comparison with the earlier fits looks at one quantity at a time, so it can overlook a region that only a combination of values
+    /// sets apart.
+    /// </remarks>
     public bool Passed => Outcome == RepairOutcome.Passed;
 
     /// <summary>Gets the record of <see cref="Fit"/>. It is one of the <see cref="Attempts"/>.</summary>

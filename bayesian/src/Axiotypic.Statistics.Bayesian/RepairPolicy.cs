@@ -23,8 +23,9 @@ public sealed class RepairPolicy
 
     /// <summary>Gets the most work that the later fits may do together, as a multiple of the work of the first. The default is 10.</summary>
     /// <remarks>
-    /// Each leapfrog step is one unit of work, because it needs one gradient. A fit that reaches the limit stops. The first fit has no
-    /// limit. If it has fewer steps than the defaults of 500 and 1,000, its work is scaled up to that length.
+    /// Each leapfrog step is one unit of work, because it needs one gradient. The few gradients that find a starting point and a step
+    /// size for a later fit count too. A fit that reaches the limit stops. The first fit has no limit. If it has fewer steps than the
+    /// defaults of 500 and 1,000, its work is scaled up to that length.
     /// </remarks>
     public double MaxRelativeWork { get; init; } = 10;
 

@@ -131,6 +131,32 @@ public sealed class SamplerCoordinatesTests
     public void GroupEffectsFindTheirPopulationValuesInTheRegression() =>
         Compare(Schools(3, correlated: true, population: true, form: null), Schools(3, correlated: true, population: true, Values));
 
+    // Without a population value for any column, the group means vary around zero, as in the model that declares them.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void GroupEffectsWithoutPopulationValuesVaryAroundZero(bool correlated)
+    {
+        Compare(Declare(null), Declare(GroupCoordinates.GroupMeans));
+        Compare(Declare(GroupCoordinates.GroupMeans), Declare(null));
+
+        Model Declare(GroupCoordinates? form)
+        {
+            var (age, study) = (Series.Create(s_age, name: "age"), Series.Create(s_study, name: "study"));
+            var school = Series.Create(["B", "A", "C", "B", "C", "A"], name: "school", categories: new CategorySet<string>(["A", "B", "C"]));
+            var spec = Gaussian(Series.Create([1.2, -0.3, 0.4, 2.5, 0.1, -1], name: "y")).On(Intercept
+                + Varying(age + study, school, correlated ? Covariance.Unstructured : Covariance.Diagonal));
+            HalfNormal[] scales = [new(1), new(0.5)];
+            var prior = correlated ? GaussianGroupPrior.Correlated(scales, CorrelationPrior.Lkj(2)) : GaussianGroupPrior.Diagonal(scales);
+            var model = new Model();
+            var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 1));
+            var effects = form is { } choice ? model.GroupEffects("school", spec.Varying[0], prior, beta, choice)
+                : model.GroupEffects("school", spec.Varying[0], prior);
+            model.Observe("y", spec, beta, 1, varying: [effects]);
+            return model;
+        }
+    }
+
     // The position, the log density and its gradient all match those of the model that declares the other form.
     private static void Compare(Model declared, Model other)
     {

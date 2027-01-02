@@ -142,23 +142,25 @@ public sealed partial class Model
         var result = new GroupEffect(block, design, block.Groups, Array.AsReadOnly(effects), standard, scales, omega?.Cholesky);
         CoordinatePart[] means = [.. _choices.Skip(choices).SelectMany(choice => choice.Parts)];
         _choices.RemoveRange(choices, _choices.Count - choices);
-        _choices.Add(new CoordinateChoice(name, CoordinateKind.Group, standardized: population is null)
+        _choices.Add(new CoordinateChoice(name, CoordinateKind.Group, IsStandardized: population is null)
         {
             Parts = means,
             Effects = population is null ? result : null,
+            OwnName = $"{paths[0]}.effect",
         });
         return result;
     }
 
-    // Standard normal values do not say which coefficients the group means lie around. A regression that uses both does. Any
-    // answer gives the same posterior, so the first one that fits is enough.
+    // Standard normal values do not say which coefficients the group means lie around. The regression that uses both does. If it
+    // has no coefficient for a column, the means of that column lie around zero, as in DeclareGroupMeans.
     private void FindPopulation(GroupEffect[] effects, CoefficientExpr population)
     {
         foreach (var effect in effects)
         {
-            if (_choices.Find(choice => choice.Parts.Length == 0 && choice.Effects == effect) is { } choice)
+            var index = _choices.FindIndex(choice => choice.Effects == effect);
+            if (index >= 0)
             {
-                choice.Parts = LinkGroupMeans(effect, population);
+                _choices[index] = _choices[index] with { Parts = LinkGroupMeans(effect, population), Effects = null };
             }
         }
     }
@@ -166,11 +168,6 @@ public sealed partial class Model
     private static CoordinatePart[] LinkGroupMeans(GroupEffect effect, CoefficientExpr population)
     {
         Expr?[] centers = [.. effect.Design.Schema.Columns.Select(column => PopulationValue(population, column))];
-        if (Array.TrueForAll(centers, center => center is null))
-        {
-            return [];
-        }
-
         // Column i of θ_g = β + diag(scale) L z_g, as in DeclareGroupMeans.
         var standard = effect.Standard;
         var parts = new CoordinatePart[centers.Length];

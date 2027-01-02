@@ -23,7 +23,9 @@ public sealed class RepairAttempt
     /// <summary>Gets the form in which the sampler moved the values of each declaration that has two forms.</summary>
     /// <remarks>
     /// For group effects, <see cref="ParameterCoordinates.Values"/> stands for <see cref="GroupCoordinates.GroupMeans"/>. For effects
-    /// that add up to zero, it stands for <see cref="ZeroSumCoordinates.EffectScale"/>.
+    /// that add up to zero, it stands for <see cref="ZeroSumCoordinates.EffectScale"/>. Each key is the name of a declaration. If group
+    /// effects share their name with something else in the model, their key is the name of their first effect, such as
+    /// <c>school.intercept.effect</c>.
     /// </remarks>
     public IReadOnlyDictionary<string, ParameterCoordinates> Coordinates { get; }
 
@@ -37,10 +39,14 @@ public sealed class RepairAttempt
     public double LowestEffectiveSampleSize { get; internal init; } = double.NaN;
 
     /// <summary>Gets how many leapfrog steps all chains took, with their warm-up. Each step needs one gradient.</summary>
+    /// <remarks>If <see cref="Failure"/> is not null, it also counts the gradients that found a starting point and a step size.</remarks>
     public long LeapfrogSteps { get; internal init; }
 
     /// <summary>Gets why the fit gave no draws, or null if it did.</summary>
     public Exception? Failure { get; internal init; }
+
+    // How many gradients a repair needed in all, with those for its starting points and step sizes. The first fit has no count.
+    internal long Work { get; init; }
 
     // How many effective draws of the slowest quantity each gradient gave.
     internal double Efficiency => LowestEffectiveSampleSize / LeapfrogSteps;

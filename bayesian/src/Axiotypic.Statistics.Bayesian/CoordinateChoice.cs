@@ -8,20 +8,19 @@ namespace Axiotypic.Statistics.Bayesian;
 /// The sampled values are either the values themselves or standardized ones. Each part links them with
 /// <c>value = location + scale × standardized</c>.
 /// </remarks>
-internal sealed class CoordinateChoice(string name, CoordinateKind kind, bool standardized)
+/// <param name="Name">The name that the caller gave to the declaration. In a compiled model, no two choices have the same one.</param>
+/// <param name="Kind">What was declared.</param>
+/// <param name="IsStandardized">Whether the model itself declares the standardized form.</param>
+internal sealed record CoordinateChoice(string Name, CoordinateKind Kind, bool IsStandardized)
 {
-    /// <summary>Gets the name that the caller gave to the declaration.</summary>
-    internal string Name => name;
-    internal CoordinateKind Kind => kind;
-
-    /// <summary>Gets whether the model itself declares the standardized form.</summary>
-    internal bool IsStandardized => standardized;
-
     /// <summary>Gets the sampled vectors. It is empty while the model cannot give the other form.</summary>
-    internal CoordinatePart[] Parts { get; set; } = [];
+    internal CoordinatePart[] Parts { get; init; } = [];
 
-    /// <summary>Gets the group effects that wait for their population coefficients, or null.</summary>
+    /// <summary>Gets the group effects that wait for the regression that uses them, or null.</summary>
     internal GroupEffect? Effects { get; init; }
+
+    /// <summary>Gets a name that nothing else in the model can have, or null if <see cref="Name"/> is one already.</summary>
+    internal string? OwnName { get; init; }
 
     /// <summary>Gets the enumeration that the declaration takes for its form.</summary>
     internal string Type => Kind switch

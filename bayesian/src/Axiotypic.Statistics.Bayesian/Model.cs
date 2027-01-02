@@ -681,7 +681,7 @@ public sealed partial class Model
         {
             DeclaredPriors = [.. _priors],
             InputChecks = [.. _inputChecks],
-            CoordinateChoices = [.. _choices.Where(choice => choice.Parts.Length > 0)],
+            CoordinateChoices = [.. _choices.Where(choice => choice.Parts.Length > 0).Select(GiveOwnName)],
             Owner = _owner,
         };
     }

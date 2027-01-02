@@ -38,7 +38,8 @@ internal sealed record ChainRegion(double LogDensity, (double Low, double High)[
     /// <summary>Says whether a fit missed a region that one of these chains found.</summary>
     /// <remarks>
     /// A chain that never reached the posterior can also lie outside the range of a sound fit. Its log density is below that of every
-    /// draw there, and so it does not count.
+    /// draw there, and so it does not count. The comparison takes one quantity at a time. So it does not see a region that lies within
+    /// the range of every quantity of the fit, such as a ring inside another.
     /// </remarks>
     internal static bool IsMissed(Posterior fit, IEnumerable<ChainRegion> earlier)
     {

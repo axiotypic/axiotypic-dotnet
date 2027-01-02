@@ -162,6 +162,33 @@ public sealed class SampleWithRepairsTests
         Assert.Contains("stopped (WorkLimitException)", little.ToString(), StringComparison.Ordinal);
     }
 
+    // The last change that the policy allows stops at the limit. Nothing is left to try, but more work could still have helped.
+    [Fact]
+    public void TheLastChangeCanReachTheLimit()
+    {
+        var policy = new RepairPolicy { AllowSettings = false, MaxRelativeWork = 0.1 };
+        var result = Schools(Values).SampleWithRepairs(new NutsOptions(1), policy, Token);
+        Assert.Equal("The fit reached the limit on its work.", result.Attempts[1].Failure?.Message);
+        Assert.Equal(RepairOutcome.LimitReached, result.Outcome);
+    }
+
+    // Each fit needs a few gradients before its first step, to find a starting point and a step size. They count as work too.
+    [Fact]
+    public void EveryGradientOfARepairCountsTowardTheLimit()
+    {
+        // The second repair of this series is stopped halfway, whatever the first one took.
+        var options = new NutsOptions(1) { Warmup = 10, Draws = 50 };
+        var steps = Schools(Values).SampleWithRepairs(options, cancellationToken: Token).Attempts.Select(attempt => attempt.LeapfrogSteps).ToArray();
+        var limit = steps[1] + (steps[2] / 2);
+        var policy = new RepairPolicy { MaxRelativeWork = (limit + 0.5) / (25.0 * steps[0]) };
+        var result = Schools(Values).SampleWithRepairs(options, policy, Token);
+        Assert.Equal(RepairOutcome.LimitReached, result.Outcome);
+        Assert.Equal(3, result.Attempts.Count);
+        Assert.Equal(steps[1], result.Attempts[1].LeapfrogSteps);
+        Assert.InRange(result.Attempts[2].LeapfrogSteps, limit - steps[1] - 200, limit - steps[1] - 4);
+        Assert.Equal(limit, result.Attempts.Sum(attempt => attempt.Work));
+    }
+
     // No run can pass with so few warm-up steps, so that change comes first and stays.
     [Fact]
     public void ARunThatIsTooShortGrowsToTheDefaultLength()
@@ -203,6 +230,52 @@ public sealed class SampleWithRepairsTests
         var effects = model.GroupEffects("group", spec.Varying[0], GaussianGroupPrior.Diagonal(new HalfNormal(5)));
         model.Observe("y", spec, beta, 1, varying: [effects]);
         var result = model.SampleWithRepairs(new NutsOptions(1), cancellationToken: Token);
+        Assert.True(result.Passed, result.ToString());
+        Assert.False(result.Attempts[0].Passed);
+        Assert.Contains("declare group with GroupCoordinates.GroupMeans", result.ToString(), StringComparison.Ordinal);
+    }
+
+    // Group effects take their name as a prefix, so a parameter or other group effects can have the same one.
+    [Theory]
+    [InlineData("level", "level")]
+    [InlineData("school", "school")]
+    public void DeclarationsCanShareAName(string parameter, string expected)
+    {
+        double[] x = [-1, 0.5, 1, -0.5, 2, -2];
+        var school = Series.Create(["a", "a", "b", "b", "c", "c"], name: "school", categories: new CategorySet<string>(["a", "b", "c"]));
+        var spec = Gaussian(Series.Create([1.2, 0.3, 0.9, 1.4, 2.1, -0.2], name: "y")).On(Intercept + Varying(Intercept, school)
+            + Varying(Effect(Series.Create(x, name: "x")), school));
+        var model = new Model();
+        var level = model.Parameter(parameter, new Normal(model.Parameter("mean", new Normal(0, 1)), 1));
+        var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(level, 1));
+        var prior = GaussianGroupPrior.Diagonal(new HalfNormal(1));
+        model.Observe("y", spec, beta, 1,
+            varying: [model.GroupEffects("school", spec.Varying[0], prior), model.GroupEffects("school", spec.Varying[1], prior)]);
+        var policy = new RepairPolicy { AllowCoordinates = false, AllowSettings = false };
+        var result = model.SampleWithRepairs(new NutsOptions(1) { Warmup = 50, Draws = 50 }, policy, Token);
+        Assert.Equal(["beta", expected, "school.intercept.effect", "school.slope.effect"],
+            result.Attempts[0].Coordinates.Keys.Order(StringComparer.Ordinal));
+    }
+
+    // The regression has no common slope, so the slopes of the groups vary around zero.
+    [Fact]
+    public void GroupSlopesWithoutACommonSlopeChangeForm()
+    {
+        const int Groups = 10, Rows = 1000;
+        var random = new Philox(6);
+        double Next() => NormalDistribution.Standard.Sample(random);
+        double[] slopes = [.. Enumerable.Range(0, Groups).Select(_ => 2 * Next())];
+        double[] x = [.. Enumerable.Range(0, Rows).Select(_ => Next())];
+        var group = Series.Create([.. Enumerable.Range(0, Rows).Select(i => $"g{i % Groups}")], name: "group",
+            categories: new CategorySet<string>([.. Enumerable.Range(0, Groups).Select(i => $"g{i}")]));
+        var y = Series.Create([.. Enumerable.Range(0, Rows).Select(i => 1 + (slopes[i % Groups] * x[i]) + Next())], name: "y");
+        var spec = Gaussian(y).On(Intercept + Varying(Effect(Series.Create(x, name: "x")), group));
+        var model = new Model();
+        var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 5));
+        var effects = model.GroupEffects("group", spec.Varying[0], GaussianGroupPrior.Diagonal(new HalfNormal(5)));
+        model.Observe("y", spec, beta, 1, varying: [effects]);
+        var result = model.SampleWithRepairs(new NutsOptions(1), cancellationToken: Token);
+        Assert.Contains("group", result.Attempts[0].Coordinates.Keys);
         Assert.True(result.Passed, result.ToString());
         Assert.False(result.Attempts[0].Passed);
         Assert.Contains("declare group with GroupCoordinates.GroupMeans", result.ToString(), StringComparison.Ordinal);

@@ -937,6 +937,9 @@ The last column has one fit of the same data in the better form, without repairs
   ordinary fits passed on one peak too. Repairs did not add to this risk here, and they cannot remove it. More chains
   lower it.
 - **Close peaks can be joined.** With close means, 26 series ended in a pass on both peaks, against 11 ordinary fits.
+- **The comparison looks at one value at a time.** The peaks here differ in the range of at least one value, so it can see
+  them. It would overlook a region inside the range of every value, such as a ring inside another. No model here tests
+  that.
 - **The comparison can raise a false alarm.** In the first three parts of the test, 415 repaired fits passed every check,
   and one of them ended as `RegionMissed`. One chain of an earlier fit had spent more than a tenth of its draws far out
   in a tail.

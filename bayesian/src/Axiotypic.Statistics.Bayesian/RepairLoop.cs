@@ -54,16 +54,23 @@ internal sealed class RepairLoop
                 return End(best, RepairOutcome.NoChangeLeft);
             }
 
-            var spent = _attempts.Skip(1).Sum(attempt => attempt.LeapfrogSteps);
-            var left = limit - spent;
+            var left = limit - _attempts.Sum(attempt => attempt.Work);
             if (left < (proposal.Change == RepairChange.Length ? best.Attempt.LeapfrogSteps * Growth(best.Plan, changed) : 1))
             {
                 return End(best, RepairOutcome.LimitReached);
             }
 
-            var next = Fit(changed, best, proposal.Change, (long)Math.Min(left, long.MaxValue));
+            // The target counts its evaluations only if it has a limit, so even a policy without one gives it a number.
+            var most = (long)Math.Min(left, long.MaxValue / 2);
+            var next = Fit(changed, best, proposal.Change, most);
             if (next is null)
             {
+                // This can be the last change, and then only the limit shows that more work could still have helped.
+                if (_attempts[^1].Work >= most)
+                {
+                    return End(best, RepairOutcome.LimitReached);
+                }
+
                 continue;
             }
 
@@ -126,6 +133,7 @@ internal sealed class RepairLoop
             {
                 Failure = error is AggregateException { InnerExceptions: [var cause, ..] } ? cause : error,
                 LeapfrogSteps = target.Evaluations,
+                Work = target.Evaluations,
             });
             return null;
         }
@@ -147,6 +155,7 @@ internal sealed class RepairLoop
             Passed = check.Passed,
             Warnings = [.. check.Findings.Select(finding => finding.Diagnostic).Concat(check.Unavailable.Select(missing => missing.Diagnostic)).Distinct().Order()],
             LeapfrogSteps = steps,
+            Work = target.Evaluations,
             LowestEffectiveSampleSize = FindLowestEss(fit),
             Regions = check.Passed ? [] : ChainRegion.Find(fit),
         };
