@@ -128,9 +128,21 @@ Use [Drawing.Raster](../drawing/src/Axiotypic.Drawing.Raster/README.md) and call
 bitmap. To inspect a bitmap without copying, call `bitmap.GetRowSpan(row)`. Its `ReadOnlySpan<byte>` holds one
 row of RGBA bytes and is valid until the bitmap is disposed.
 
-`WriteSvg` produces a vector drawing. A later [mixed export](plotting-rendering.md#bitmap-and-vector-export)
-can select layers by key, for example the observations in a scatter plot, and retain vector axes, text and the fitted
-line. Keep this choice on the export request so the same figure can still produce a fully vector file.
+`WriteSvg` produces a vector drawing. With Plot.Raster, a [mixed export](plotting-rendering.md#mixed-svg-output)
+selects layers by key, for example the observations in a scatter plot, and retains vector axes, text and the fitted
+line. The choice is part of the export request, so the same figure can still produce a fully vector file.
+
+```csharp
+using Axiotypic.Plot.Raster;
+
+figure.WriteSvg(svg, ["observations"], scale: 300.0 / 96);
+```
+
+```fsharp
+open Axiotypic.Plot.Raster
+
+figure.WriteSvg(svg, [ "observations" ], scale = 300. / 96.)
+```
 
 ### Small public surface
 
@@ -319,6 +331,13 @@ Find a table by the key of the layer that produced it. `GetTable` throws an argu
 without a table or a key used in several panels. `TryGetTable` returns false in each case. Use
 `result.GetTable("panel-2", "heights")` or the corresponding overload of `TryGetTable` to select a panel. For a layer
 replacement, use `figure.ReplaceLayer("panel-2", "heights", bars)` or `Figure.replaceLayerIn` in F#.
+
+To find the tables without knowing their keys, go through `result.Tables`. Each entry has the panel key, the layer key
+and the table. An entry holds the table and not only its keys, because a surface has no panel key to look it up with.
+
+The table gives its `RowCount`, its `Names` and, from `GetColumnType`, the type of each column. Use `TryGetValues<T>` to
+read the columns whose types your code handles. Finding a type is not enough to read its values. A category can have a
+key of the caller's own type, and code that learns such a type only at run time needs reflection to call the method.
 
 The table has lower bound, upper bound, count and density columns. The counts are 1 and 4. The
 density heights are 1/5 and 4/15. The areas sum to one. Inspect these values without decoding a
@@ -681,7 +700,8 @@ as in `Func<Panel, Figure> make = Figure.Single;` or `let make: Panel -> Figure 
 
 **What the lists hold.** `Figure.Surface` returns the surface, or null for a figure with 2D panels. `Figure.Panels`,
 `Figure.PanelKeys` and `PlotLayout.Panels` are empty for a surface. A `PanelLayout` turns a page position back into an x
-and a y. A position on a surface has no single answer.
+and a y. A position on a surface has no single answer. `PreparedFigure.Tables` has one entry, with the key `surface` and
+a null panel key.
 
 **Members that read the lists.** These must not take an empty list to mean an empty figure. `PreparedFigure.IsEmpty` is
 true only if no cell has all four values. Two figures are equal only if their surfaces are equal too. `Rows` and

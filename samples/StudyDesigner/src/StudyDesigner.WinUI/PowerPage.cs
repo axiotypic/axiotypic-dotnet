@@ -4,6 +4,7 @@
 using Microsoft.UI.Reactor;
 using Microsoft.UI.Reactor.Core;
 using StudyDesigner.Core;
+using StudyDesigner.Core.Kinds;
 using StudyDesigner.Core.Pages;
 using StudyDesigner.Core.Simulation;
 using static Microsoft.UI.Reactor.Factories;
@@ -18,9 +19,9 @@ internal sealed class PowerPage : Component<PowerPageProps>
 {
     public override Element Render()
     {
-        var (inputs, update) = (Props.Inputs, Props.Update);
+        var inputs = Props.Draft.Inputs;
         var (plan, setPlan) = UseState<StudyPage?>(null);
-        var (simulation, setSimulation) = UseState<SimulationState?>(null);
+        var (simulation, setSimulation) = UseState<PageSimulation?>(null);
         var (error, setError) = UseState<Exception?>(null);
         var (isCodeOpen, setIsCodeOpen) = UseState(false);
         var planning = UseRef<LatestWork<StudyInputs, StudyPage>?>(null);
@@ -34,12 +35,15 @@ internal sealed class PowerPage : Component<PowerPageProps>
         }
 
         var isComplete = inputs.GetProblems().IsEmpty;
-        var isPlan = inputs.Analysis == AnalysisKind.PValue;
+
+        // A kind of study needs either a calculation, which follows each edit, or a simulation, which waits for the person.
+        var newSimulation = isComplete ? inputs.Kind.CreateSimulation(inputs) : null;
+        var isCalculated = isComplete && newSimulation is null;
         UseEffect(() =>
         {
-            var planner = new StudyPlanner();
+            var calculator = new StudyCalculator();
             var work = new LatestWork<StudyInputs, StudyPage>(
-                (request, token) => PlanPage.Create(planner.Plan(request, token)), setPlan, setError);
+                calculator.Calculate, setPlan, setError);
             // One processor stays free for the window.
             var runner = new SimulationRunner(setSimulation, setError, int.Max(1, Environment.ProcessorCount - 1));
             (planning.Current, simulating.Current) = (work, runner);
@@ -51,7 +55,7 @@ internal sealed class PowerPage : Component<PowerPageProps>
         });
         UseEffect(() =>
         {
-            if (isComplete && isPlan)
+            if (isCalculated)
             {
                 planning.Current!.Request(inputs);
             }
@@ -67,18 +71,18 @@ internal sealed class PowerPage : Component<PowerPageProps>
         }, inputs);
 
         var page = !isComplete ? StudyPage.ForProblems(inputs)
-            : isPlan ? plan
-            : SimulationPage.Create(simulation?.IsFor(inputs) == true ? simulation with { Inputs = inputs } : new(inputs));
+            : newSimulation is null ? plan
+            : (simulation?.IsFor(inputs) == true ? simulation : newSimulation).CreatePage(inputs);
 
         // A plan takes a moment, so after an edit the page still shows the one for the earlier inputs.
         var isCurrent = page?.Inputs == inputs;
         var isWide = windowWidth >= Parts.WideWindow;
         var resultsWidth = windowWidth - (2 * Parts.PagePadding) - (isWide ? Parts.InputsWidth + Parts.Gap : 0);
-        var form = Component<InputsPanel, InputsPanelProps>(new(inputs, update));
+        var form = Component<InputsPanel, InputsPanelProps>(new(Props.Draft, Props.Update));
         var results = page is null
             ? Empty()
             : Component<ResultsPanel, ResultsPanelProps>(new(page, resultsWidth,
-                    () => simulating.Current!.Start(inputs), () => simulating.Current!.Stop()))
+                    () => simulating.Current!.Start(newSimulation!), () => simulating.Current!.Stop()))
                 .Opacity(isCurrent ? 1 : 0.5).OpacityTransition(TimeSpan.FromMilliseconds(200)).ItemStatus(isCurrent ? "" : "Updating");
 
         return Grid([GridSize.Star()], [GridSize.Star()],
@@ -87,7 +91,7 @@ internal sealed class PowerPage : Component<PowerPageProps>
                     isCurrent && page is { Tiles.IsEmpty: false } ? () => (StudyReport.ToMarkdown(page), StudyReport.ToHtml(page)) : null,
                     isComplete ? () => setIsCodeOpen(true) : null),
                 Parts.Split(isWide, [GridSize.Px(Parts.InputsWidth), GridSize.Star()], form, results)).Padding(Parts.PagePadding)),
-            Component<CodeDialog, CodeDialogProps>(new(isCodeOpen && isComplete ? StudyCode.Create(inputs) : null,
+            Component<CodeDialog, CodeDialogProps>(new(isCodeOpen && isComplete ? inputs.Kind.CreateCode(inputs) : null,
                 () => setIsCodeOpen(false))));
     }
 

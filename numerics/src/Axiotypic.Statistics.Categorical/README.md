@@ -1598,19 +1598,18 @@ differences that small. `NotConverged` then usually means one of three things:
   column. To restrict the model, give `classColumns` one list per class, empty for the reference. `LogOdds`
   uses the full covariance across classes and rows. Changing the reference preserves predictions for the
   unrestricted design. With restrictions, changing the reference can change the model.
-  If a class never occurs at one level of a factor, a finite estimate may not exist. The result can then be
-  `NotConverged` instead of `Separated`, because the solver tests only the directions of its own steps.
 - **Comparisons.** `AdjacentLogit.Contrast` uses an existing fit. `AdjacentLogit.Fit` estimates common slopes for
   successive pairs. `Pool` drops classes outside the two lists. In the example the first stage compares
   Undecided with decided, then the second compares Yes with No among those who decided. The product of the
   conditional likelihoods includes all multinomial constants. `OneVsRest.Fit` gives separate binary results
   whose probabilities need not sum to one.
-- **Ordered classes.** Put classes in increasing order on the axis. `CumulativeLogit.Fit` models the log odds
-  of a response at or below each cut as a threshold plus a common linear predictor. The thresholds replace
-  any design intercept. `OrdinalConstraints.Nonparallel` allows selected slopes to vary and restricts prediction
-  to the training rows and a finite set of additional rows. The cuts must stay ordered on all those rows, including
-  empty profiles. An optimum on a crossing boundary gives no regular fit. `CumulativeLogit.Separate` fits each
-  partition on its own. The fitted curves may cross.
+- **Ordered classes.** Put classes in increasing order on the axis. `CumulativeLogit.Fit` models the log odds of a
+  response at or below each cut as a threshold minus a common linear predictor. A positive shared slope therefore favors
+  higher classes, as in the Bayesian `OrderedLogistic`. The thresholds replace any design intercept.
+  `OrdinalConstraints.Nonparallel` allows selected slopes to vary and restricts prediction to the training rows and a
+  finite set of additional rows. The cuts must stay ordered on all those rows, including empty profiles. An optimum on a
+  crossing boundary gives no regular fit. `CumulativeLogit.Separate` fits each partition on its own. The fitted curves
+  may cross. In these fits a positive slope raises the odds of a class at or below the cut.
 - **Retrospective samples.** When class totals are fixed, include an intercept and use `RetrospectiveLogit.Fit`.
   `Partial` models sample class given profile. The extended likelihood gives each observed profile a free intercept.
   Eliminating it gives the same slopes. `ProfileProbabilities()` gives profile probabilities within each class. Empty

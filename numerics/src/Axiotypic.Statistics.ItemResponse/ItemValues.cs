@@ -23,6 +23,14 @@ internal sealed record ItemValues(double[] Slopes, double[] Intercepts)
         }
     }
 
+    /// <summary>Copies the values, and gives one item the values of another.</summary>
+    internal ItemValues Copy(int from, int to)
+    {
+        var (slopes, intercepts) = ((double[])Slopes.Clone(), (double[])Intercepts.Clone());
+        (slopes[to], intercepts[to]) = (slopes[from], intercepts[from]);
+        return new(slopes, intercepts);
+    }
+
     /// <summary>Copies the values without those of one item.</summary>
     internal ItemValues Without(int item) => new(
         [.. Slopes[..item], .. Slopes[(item + 1)..]], [.. Intercepts[..item], .. Intercepts[(item + 1)..]]);

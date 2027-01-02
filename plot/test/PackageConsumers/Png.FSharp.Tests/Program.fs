@@ -28,3 +28,10 @@ for scale in [ 1; 2 ] do
     if width <> 240 * scale || height <> 160 * scale then failwith "Wrong PNG dimensions."
 
     Console.WriteLine(Convert.ToHexString(png, 16, 8))
+
+let mixed = new MemoryStream()
+layout.WriteSvg(mixed, [ "layer-1" ], scale = 2.)
+let images = Text.Encoding.UTF8.GetString(mixed.ToArray()).Split("<image ").Length - 1
+
+if not mixed.CanWrite || images <> 1 then failwith "Expected one image in an open stream."
+Console.WriteLine images

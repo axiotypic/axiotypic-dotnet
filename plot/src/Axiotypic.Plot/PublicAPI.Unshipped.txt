@@ -10,3 +10,12 @@ Axiotypic.Plot.PlotScale.Contains(System.DateTimeOffset value) -> bool
 Axiotypic.Plot.PlotScale.Contains<T>(T value) -> bool
 Axiotypic.Plot.PlotScale.IsReversed.get -> bool
 Axiotypic.Plot.PlotScale.Kind.get -> Axiotypic.Plot.AxisKind
+Axiotypic.Plot.PreparedFigure.Tables.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PreparedTableEntry!>
+Axiotypic.Plot.PreparedTable.GetColumnType(string! name) -> System.Type!
+Axiotypic.Plot.PreparedTable.HasExactValues(string! name) -> bool
+Axiotypic.Plot.PreparedTable.RowCount.get -> int
+Axiotypic.Plot.PreparedTable.TryGetValues<T>(string! name, out System.Collections.Immutable.ImmutableArray<T> values) -> bool
+Axiotypic.Plot.PreparedTableEntry
+Axiotypic.Plot.PreparedTableEntry.Key.get -> string!
+Axiotypic.Plot.PreparedTableEntry.PanelKey.get -> string?
+Axiotypic.Plot.PreparedTableEntry.Table.get -> Axiotypic.Plot.PreparedTable!

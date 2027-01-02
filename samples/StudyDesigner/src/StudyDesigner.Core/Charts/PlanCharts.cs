@@ -17,9 +17,9 @@ internal static class PlanCharts
 
     private static StudyChart Estimates(StudyPlan plan)
     {
-        var (gain, limit) = (plan.Inputs.Gain, plan.CriticalEstimate);
+        var (gain, limit) = (plan.Study.Expected.Gain, plan.CriticalEstimate);
         var (nothing, expected) = (new EstimateCurve(plan, 0), new EstimateCurve(plan, gain));
-        var twoSided = plan.Inputs.Claim == StudyClaim.GainOrLoss;
+        var twoSided = plan.Study.TTest.Claim == StudyClaim.GainOrLoss;
         var first = double.Min(double.Min(nothing.First, expected.First), twoSided ? -1.1 * limit : 0);
         var last = double.Max(double.Max(nothing.Last, expected.Last), 1.1 * limit);
 
@@ -37,13 +37,13 @@ internal static class PlanCharts
             labels.Add(new(Percent(expected.GetShareAbove(limit)), ChartLabel.At(center, at), places));
         }
 
-        var size = Size(plan.Inputs.Design, plan.Inputs.PlannedSize);
+        var size = plan.Study.Words.Describe(plan.Study.TTest.PlannedSize);
         var counts = twoSided
             ? $"With {size}, an estimate above {Rounded(limit)} points counts as a gain, and one below {Rounded(-limit)} as a loss. " +
                 $"If the gain is {Entered(gain)}, {Percent(expected.GetShareAbove(limit))} of studies find a gain and " +
-                $"{Percent(expected.GetShareBelow(-limit))} a loss. If there is none, {Percent(plan.Inputs.Level)} find one or the other."
+                $"{Percent(expected.GetShareBelow(-limit))} a loss. If there is none, {Percent(plan.Study.TTest.Level)} find one or the other."
             : $"With {size}, an estimate above {Rounded(limit)} points counts as a gain. That happens in " +
-                $"{Percent(plan.Planned.Power)} of studies if the gain is {Entered(gain)}, and in {Percent(plan.Inputs.Level)} if there is none.";
+                $"{Percent(plan.Planned.Power)} of studies if the gain is {Entered(gain)}, and in {Percent(plan.Study.TTest.Level)} if there is none.";
         return new("estimates", "What one study might estimate",
             $"{counts} Each estimate is scaled to the planned spread, because the test uses the spread that each study finds.",
             palette =>
@@ -91,14 +91,14 @@ internal static class PlanCharts
 
     private static StudyChart Sizes(StudyPlan plan)
     {
-        var inputs = plan.Inputs;
-        var (size, target) = (inputs.PlannedSize, inputs.Target);
+        var study = plan.Study;
+        var (size, target) = (study.TTest.PlannedSize, study.Target.Target);
         var largest = NiceNumber.AtLeast(plan.BySize[^1].Size);
         List<(double X, double Y, ChartColor Color)> markers = [(size, plan.Planned.Power, ChartColor.Power)];
         var labels = ImmutableArray.CreateBuilder<ChartLabel>();
         var power = plan.Planned.Power;
         var isUncertain = plan.ProbabilityOfSuccess is not null;
-        labels.Add(ChartLabel.ForLine($"Target {Target(inputs)}", target));
+        labels.Add(ChartLabel.ForLine($"Target {Target(study.Target)}", target));
         labels.Add(new(Percent(power), ChartLabel.At(size, power),
             plan.ProbabilityOfSuccess > power
                 ? [LabelPlace.BelowRight, LabelPlace.Right, LabelPlace.Below]
@@ -120,7 +120,7 @@ internal static class PlanCharts
             var color = isUncertain ? ChartColor.Success : ChartColor.Power;
             var chance = isUncertain ? plan.SizeForSuccess!.Value.Probability : plan.SizeForPower.Probability;
             markers.Add((enough, chance, color));
-            labels.Add(new(Size(inputs.Design, enough), ChartLabel.At(enough, chance),
+            labels.Add(new(study.Words.Describe(enough), ChartLabel.At(enough, chance),
                 [LabelPlace.Below, LabelPlace.BelowLeft, LabelPlace.BelowRight, LabelPlace.Above], ChartLabel.MarkerGap));
         }
 
@@ -149,17 +149,17 @@ internal static class PlanCharts
                 }
 
                 layers.AddRange(markers.SelectMany(marker => ChartMarks.Marker(marker.X, marker.Y, marker.Color, palette)));
-                return Panel.Create([.. layers]).WithX(ChartMarks.Amounts(0, largest, SizeName(inputs.Design)))
+                return Panel.Create([.. layers]).WithX(ChartMarks.Amounts(0, largest, study.Words.Name))
                     .WithY(ChartMarks.Chances());
             })
         {
             Legend = isUncertain
                 ?
                 [
-                    new($"Power, if the gain is {Entered(inputs.Gain)}", ChartColor.Power),
+                    new($"Power, if the gain is {Entered(study.Expected.Gain)}", ChartColor.Power),
                     new("Probability of success", ChartColor.Success),
                 ]
-                : [new($"Power, if the gain is {Entered(inputs.Gain)}", ChartColor.Power)],
+                : [new($"Power, if the gain is {Entered(study.Expected.Gain)}", ChartColor.Power)],
             Labels = labels.ToImmutable(),
             Markers = [.. markers.Select(marker => (marker.X, marker.Y))],
         };
@@ -167,11 +167,11 @@ internal static class PlanCharts
 
     private static string SizesSubtitle(StudyPlan plan)
     {
-        var inputs = plan.Inputs;
-        var target = Target(inputs);
+        var study = plan.Study;
+        var target = Target(study.Target);
         var forPower = plan.SizeForPower.Size is { } size
-            ? $"If the gain is exactly {Entered(inputs.Gain)}, {Size(inputs.Design, size)} {(inputs.Design == StudyDesign.TwoGroups ? "is" : "are")} enough for {target}."
-            : $"If the gain is exactly {Entered(inputs.Gain)}, no size up to {Count(plan.SizeForPower.LargestSize)} reaches {target}.";
+            ? $"If the gain is exactly {Entered(study.Expected.Gain)}, {study.Words.Describe(size)} {study.Words.Verb} enough for {target}."
+            : $"If the gain is exactly {Entered(study.Expected.Gain)}, no size up to {Count(plan.SizeForPower.LargestSize)} reaches {target}.";
         return plan.SizeForSuccess switch
         {
             null => forPower,
@@ -204,7 +204,7 @@ internal static class PlanCharts
         }
 
         return new("found", "Which plausible gains the study would find",
-            $"All the gains you think plausible, split by whether a study with {Size(plan.Inputs.Design, plan.Inputs.PlannedSize)} " +
+            $"All the gains you think plausible, split by whether a study with {plan.Study.Words.Describe(plan.Study.TTest.PlannedSize)} " +
             $"would find them. It finds {Percent(success)} overall and tends to miss the small ones.",
             palette =>
             {
@@ -232,24 +232,24 @@ internal static class PlanCharts
 
     private static StudyChart Differences(StudyPlan plan)
     {
-        var inputs = plan.Inputs;
+        var study = plan.Study;
         var x = plan.ByGain.Select(point => point.Gain).ToArray();
         var (power, less) = (plan.Planned.Power, plan.PowerWithLargerSpread);
-        var spread = Entered(inputs.StandardDeviation);
+        var spread = Entered(study.Expected.StandardDeviation);
         var (smaller, larger) = (Rounded(plan.SmallerSpread), Rounded(plan.LargerSpread));
         var above = Reaches(point => point.SmallerSpread, 0.6);
         var below = Reaches(point => point.LargerSpread, 0.35);
         return new("differences", "If the gain or the spread is different",
-            $"Power with {Size(inputs.Design, inputs.PlannedSize)}. If the standard deviation is {larger} and not {spread}, power " +
-            $"for a gain of {Entered(inputs.Gain)} falls from {Percent(power)} to {Percent(less)}.",
+            $"Power with {study.Words.Describe(study.TTest.PlannedSize)}. If the standard deviation is {larger} and not {spread}, power " +
+            $"for a gain of {Entered(study.Expected.Gain)} falls from {Percent(power)} to {Percent(less)}.",
             palette => Panel.Create(
                 [
-                    ChartMarks.Across(inputs.Target),
+                    ChartMarks.Across(study.Target.Target),
                     ChartMarks.Curve(x, plan.ByGain.Select(point => point.SmallerSpread), ChartColor.Muted, palette),
                     ChartMarks.Curve(x, plan.ByGain.Select(point => point.LargerSpread), ChartColor.Muted, palette),
                     ChartMarks.Curve(x, plan.ByGain.Select(point => point.AsPlanned), ChartColor.Power, palette),
-                    .. ChartMarks.Marker(inputs.Gain, less, ChartColor.Muted, palette),
-                    .. ChartMarks.Marker(inputs.Gain, power, ChartColor.Power, palette),
+                    .. ChartMarks.Marker(study.Expected.Gain, less, ChartColor.Muted, palette),
+                    .. ChartMarks.Marker(study.Expected.Gain, power, ChartColor.Power, palette),
                 ])
                 .WithX(ChartMarks.Amounts(0, x[^1], "True gain (points)")).WithY(ChartMarks.Chances()))
         {
@@ -260,13 +260,13 @@ internal static class PlanCharts
             ],
             Labels =
             [
-                ChartLabel.ForLine($"Target {Target(inputs)}", inputs.Target),
-                new(Percent(less), ChartLabel.At(inputs.Gain, less),
+                ChartLabel.ForLine($"Target {Target(study.Target)}", study.Target.Target),
+                new(Percent(less), ChartLabel.At(study.Expected.Gain, less),
                     [LabelPlace.BelowRight, LabelPlace.Right, LabelPlace.Below], ChartLabel.MarkerGap - 3),
                 new($"SD {smaller}", ChartLabel.At(above.Gain, above.SmallerSpread), [LabelPlace.Left, LabelPlace.AboveLeft], 8),
                 new($"SD {larger}", ChartLabel.At(below.Gain, below.LargerSpread), [LabelPlace.BelowRight, LabelPlace.Right], 5),
             ],
-            Markers = [(inputs.Gain, power), (inputs.Gain, less)],
+            Markers = [(study.Expected.Gain, power), (study.Expected.Gain, less)],
         };
 
         GainPoint Reaches(Func<GainPoint, double> value, double height) =>

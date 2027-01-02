@@ -100,6 +100,7 @@ jobs:
         Axiotypic.Statistics.ItemResponse.AbilityCheckSimulationTests
         Axiotypic.Statistics.ItemResponse.ItemCheckSimulationTests
         Axiotypic.Statistics.ItemResponse.ItemFitSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemGroupCheckSimulationTests
         Axiotypic.Statistics.ItemResponse.ItemPairCheckSimulationTests
         Axiotypic.Statistics.ItemResponse.PersonCheckSimulationTests
 
@@ -193,8 +194,9 @@ jobs:
     uses: ./.github/workflows/build.yml
     # Run analyzers once. Windows Arm64 covers F# scripts on Arm64. It alone runs the published posteriors and the
     # simulations of item response models in AbilityCheckSimulationTests, ItemCheckSimulationTests,
-    # ItemFitSimulationTests, ItemPairCheckSimulationTests and PersonCheckSimulationTests, which take many minutes of
-    # processor time. Keep the runner as the only matrix value because the rules for main name each check.
+    # ItemFitSimulationTests, ItemGroupCheckSimulationTests, ItemPairCheckSimulationTests and
+    # PersonCheckSimulationTests, which take many minutes of processor time. Keep the runner as the only matrix value
+    # because the rules for main name each check.
     with:
       runner: ${{ matrix.runner }}
       analyzers: ${{ matrix.runner == 'ubuntu-26.04-arm' }}
@@ -206,6 +208,7 @@ jobs:
         Axiotypic.Statistics.ItemResponse.AbilityCheckSimulationTests
         Axiotypic.Statistics.ItemResponse.ItemCheckSimulationTests
         Axiotypic.Statistics.ItemResponse.ItemFitSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemGroupCheckSimulationTests
         Axiotypic.Statistics.ItemResponse.ItemPairCheckSimulationTests
         Axiotypic.Statistics.ItemResponse.PersonCheckSimulationTests' || '' }}
       fsharp-scripts: ${{ matrix.runner != 'ubuntu-26.04-arm' }}
@@ -230,6 +233,7 @@ jobs:
         Axiotypic.Statistics.ItemResponse.AbilityCheckSimulationTests
         Axiotypic.Statistics.ItemResponse.ItemCheckSimulationTests
         Axiotypic.Statistics.ItemResponse.ItemFitSimulationTests
+        Axiotypic.Statistics.ItemResponse.ItemGroupCheckSimulationTests
         Axiotypic.Statistics.ItemResponse.ItemPairCheckSimulationTests
         Axiotypic.Statistics.ItemResponse.PersonCheckSimulationTests
       skip: ${{ needs.changes.outputs.prose-only == 'true' }}
