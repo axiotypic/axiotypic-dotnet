@@ -71,6 +71,28 @@ names the parameter, so `Passed` is false. `Findings` still has the problems of 
 holds for draws that you save after `Keep` and load again. You can drop a `Deterministic` output, because the parameters
 determine it.
 
+## Cancel a check
+
+A check copies, sorts and ranks the draws of every quantity, so it can take a while on a fit with many of them. To stop
+it early, pass a `CancellationToken` after the limits. Use `null` for the default limits. The call still runs on the
+calling thread.
+
+```csharp
+var usual = posterior.CheckSampling(null, token);
+var strict = posterior.CheckSampling(options: new SamplingCheckOptions(maxRHat: 1.005), cancellationToken: token);
+```
+
+```fsharp
+let usual = posterior.CheckSampling(null, token)
+let strict = posterior.CheckSampling(options = SamplingCheckOptions(maxRHat = 1.005), cancellationToken = token)
+```
+
+The call reads the token before any work, before it reads the transitions of each chain, before it copies the draws of
+each quantity, between the steps of the ranking and before it returns. A step that has started finishes first. The copy
+of one quantity is one step, and so is its sort. If the call sees the request, it throws `OperationCanceledException`
+with your token. You get no partial findings, and you can check the same fit again. Without a request, the findings are
+the same as those of a call without a token.
+
 ## Explore with one chain
 
 With one chain, R-hat compares the two halves of that chain. This can show drift, but not whether a chain from another
@@ -128,9 +150,10 @@ but none of 22 with another fault.
 
 **The warning shows which form of group effects to try.** The *centered* form samples the mean of each group. The
 *noncentered* form samples standard normal values, and a scale turns them into deviations. Both have the same posterior.
-[`GroupEffects`](Groups.md#choose-what-the-sampler-moves) offers both, and uses the noncentered form by default. We
-[fitted both forms][repairs] to simulated groups, and tried five changes on each fit that failed. The table counts the
-fits that then passed.
+[`GroupEffects`](Groups.md#choose-what-the-sampler-moves) offers both, and uses the noncentered form by default.
+[`Parameter`](Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior) offers both for a normal or Student t
+prior, and uses the centered form by default. We [fitted both forms][repairs] to simulated groups, and tried five
+changes on each fit that failed. The table counts the fits that then passed.
 
 | Fit that failed | Fits | Another seed | Target 0.95 | Target 0.99 | Four times longer | Other form |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -140,6 +163,13 @@ fits that then passed.
 
 These are all normal models with one level of groups, so treat the table as a guide. The last row is too small to rank
 the changes. Another seed can hide a few divergences without solving their cause, so raise the target acceptance instead.
+
+A [later test][rule-test] added Student t effects and success counts. The other form passed for 99 of 113 centered fits
+with divergences, and for 103 of 108 noncentered fits with only R-hat or ESS warnings.
+
+**Slopes with an estimated scale need the target too.** [`Coefficients`](Priors.md#estimate-the-scale-of-several-slopes)
+offers both forms. In a [test on slopes][slope-test], 65 noncentered fits had divergences. A target of 0.99 repaired 59,
+another seed 21 and the centered form 19.
 
 **Centering a predictor changes the intercept.** Take the predictor minus its mean. The intercept is then the expected
 response at the mean, so give it a prior for that value. With the year as a predictor, this repaired 8 of 8 fits.
@@ -275,17 +305,17 @@ Each result gives the `Estimate`, its `MonteCarloStandardError` (MCSE) and its o
 For example, `spread.Estimate` describes posterior variation in the water probability. Its MCSE estimates how
 much that **standard deviation** would vary across separate runs. The summary table still gives MCSE for the mean.
 
-For a quantity selected from `fit.Quantities`, the same methods use its element index automatically. The
+A quantity from `fit.GetQuantity` has the same methods, and they apply to its own element. The
 [Precision sample][precision-sample] checks each number against a tolerance in its own units. A probability can
 meet its tolerance while an interval endpoint from the same fit needs a longer run.
 
 ```csharp
-var selected = fit.Quantities.Single(q => q.Name == "p");
+var selected = fit.GetQuantity("p");
 var enough = selected.QuantilePrecision(0.95).MeetsTolerance(0.01);
 ```
 
 ```fsharp
-let selected = fit.Quantities |> Seq.find (fun q -> q.Name = "p")
+let selected = fit.GetQuantity "p"
 let enough = selected.QuantilePrecision(0.95).MeetsTolerance 0.01
 ```
 
@@ -313,18 +343,18 @@ calculation.
 ## Inspect one quantity
 
 ```csharp
-var values = new double[posterior.Chains * posterior.Draws];
+var values = new double[posterior.TotalDraws];
 var chains = new System.Numerics.Tensors.TensorSpan<double>(
-    values, [posterior.Chains, posterior.Draws]);
+    values, [posterior.Chains, posterior.DrawsPerChain]);
 coefficients.CopyDrawsTo(1, chains);
 var (rHat, ess) = ChainDiagnostics.Evaluate(chains);
 var (rankRHat, bulkEss, tailEss) = ChainDiagnostics.EvaluateRanks(chains);
 ```
 
 [ChainDiagnostics][chain-diagnostics] takes one scalar quantity across chains. A single chain's `[draw, element]`
-view has a different meaning. The methods accept strided `[chain, draw]` views. `SplitRHat` and `EffectiveSampleSize`
-also accept equal-length arrays. Unweighted summaries use sample standard deviation, linearly interpolated equal-tailed
-bounds (90% by default) and Monte Carlo standard error of the mean.
+view has a different meaning. The methods accept strided `[chain, draw]` views. `ClassicSplitRHat` and
+`MeanEffectiveSampleSize` also accept equal-length arrays. Unweighted summaries use sample standard deviation,
+linearly interpolated equal-tailed bounds (90% by default) and Monte Carlo standard error of the mean.
 
 `Evaluate` works on the original scale of the draws. It splits each chain in two, omitting the central draw for odd
 lengths. Split R-hat compares pooled and within-chain variation. The
@@ -332,8 +362,8 @@ lengths. Split R-hat compares pooled and within-chain variation. The
 paired autocorrelations with Geyer's initial monotone sequence. It stops at the first pair whose sum is zero or negative.
 If the autocorrelation at that pair's even lag is positive, it counts once. `ess_mean` in R's `posterior` also stops a
 few lags before the end of each half chain, so the two can differ when chains are short or mix slowly. Anticorrelation
-can give ESS above the draw count. The cap is N log₁₀ N for N draws after splitting. With weights, `EffectiveSampleSize`
-estimates precision for a self-normalized weighted mean using
+can give ESS above the draw count. The cap is N log₁₀ N for N draws after splitting. With weights,
+`MeanEffectiveSampleSize` estimates precision for a self-normalized weighted mean using
 [Owen's importance sampling analysis](https://artowen.su.domains/mc/), section 9.2. Equal positive weights give the
 ordinary split estimate when each chain has at least four draws.
 
@@ -388,6 +418,13 @@ let logDensityRanks = ChainDiagnostics.EvaluateRanks logDensities
 Compare the R-hat and both sample sizes with the limits for a quantity in the
 [first table](#check-convergence-and-sampling-precision).
 
+**If you need a quantity that depends on many values together, name it as a `Deterministic` output.** Examples are a
+total or a sum of squares. The default check then covers it. In [a study of the log density][log-density-study], it
+warned on 3 of 4,264 fits of sound models that passed the default check. It warned often in a model where 50 values
+shared a scale that had no name. With the sum of squares as an output, the default check gave that warning itself. It
+also warned on a third of the passing fits of a model with very long tails, but those were no less accurate than the
+others.
+
 ## Check that the chains reach the edges
 
 R-hat and the effective sample sizes can look good when the chains rarely visit the edges of a posterior. The energy
@@ -427,10 +464,13 @@ energies. `Sampler` is null for draws that began with the prior. A [saved file](
 [depth-limit]: ../docs/bayesian-diagnosis/README.md#a-higher-depth-limit
 [trial]: ../docs/bayesian-diagnosis/README.md
 [one-chain-trial]: https://github.com/axiotypic/axiotypic-dotnet/issues/1832
+[rule-test]: ../docs/bayesian-diagnosis/README.md#do-the-ranges-hold-for-other-data
+[slope-test]: ../docs/bayesian-diagnosis/README.md#do-the-ranges-hold-for-the-slopes-of-a-regression
 [repairs]: ../docs/bayesian-diagnosis/README.md#which-change-repairs-a-hierarchy
 [compare-chains]: Sampling.md#find-out-why-chains-disagree
 [learned]: Sampling.md#see-what-warm-up-learned
 [rhat-study]: ../docs/bayesian-rhat/README.md
+[log-density-study]: ../docs/bayesian-log-density/README.md
 [stan-global]: https://mc-stan.org/docs/2_40/reference-manual/analysis.html#convergence-is-global
 [rhat-decision]: https://github.com/axiotypic/axiotypic-dotnet/issues/949
 [precision-globe]: samples/Globe/README.md

@@ -29,7 +29,8 @@ public static partial class Validation
     /// <returns>The winner refitted on all rows, its held-out probabilities and the scores used to choose it.</returns>
     /// <exception cref="ArgumentException">There are no plans, two plans have other classes or another order, the data
     /// have the wrong shape, a feature, label or weight is not valid, the split does not suit the rows, a training set
-    /// lacks a class, or a score does not support several classes.</exception>
+    /// lacks a class, the rows times the classes exceed the maximum array length, or a score does not support several
+    /// classes.</exception>
     /// <exception cref="NotSupportedException">The fits need weights and a plan cannot use them.</exception>
     /// <exception cref="InvalidOperationException">A fit or score failed, or a primary score is NaN. The message names
     /// the plan, and the fold if one failed.</exception>

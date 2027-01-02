@@ -11,6 +11,13 @@ public sealed partial class VariableDraws
     // Require observations on both sides before using the local normal approximation.
     private const int MinimumTailCount = 5;
 
+    /// <summary>Estimates an event probability and its Monte Carlo error for a scalar.</summary>
+    /// <remarks>Follows the same rules as <see cref="ProbabilityPrecision(Func{double, bool}, int)"/>.</remarks>
+    /// <exception cref="ArgumentNullException">The predicate is null.</exception>
+    /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
+    public MonteCarloPrecision ProbabilityPrecision(Func<double, bool> predicate) =>
+        ProbabilityPrecision(predicate, OnlyElement());
+
     /// <summary>Estimates an event probability and its Monte Carlo error from chains of zeros and ones.</summary>
     /// <remarks>
     /// A draw contributes one when the predicate is true and zero otherwise. The average estimates the probability.
@@ -21,7 +28,7 @@ public sealed partial class VariableDraws
     /// </remarks>
     /// <exception cref="ArgumentNullException">The predicate is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">There is no such element.</exception>
-    public MonteCarloPrecision ProbabilityPrecision(Func<double, bool> predicate, int element = 0)
+    public MonteCarloPrecision ProbabilityPrecision(Func<double, bool> predicate, int element)
     {
         ArgumentNullException.ThrowIfNull(predicate);
         if (PrecisionInput(element, out var values) is { } failure)
@@ -61,7 +68,13 @@ public sealed partial class VariableDraws
         return MonteCarloPrecision.Create(estimate, size, Stats.StandardDeviation<double>(values) / Math.Sqrt(size));
     }
 
-    /// <summary>Estimates a quantile and its Monte Carlo error. Use 0.5 for the median.</summary>
+    /// <summary>Estimates a quantile of a scalar and its Monte Carlo error. Use 0.5 for the median.</summary>
+    /// <remarks>Follows the same rules as <see cref="QuantilePrecision(double, int)"/>.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The probability is outside [0, 1] or NaN.</exception>
+    /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
+    public MonteCarloPrecision QuantilePrecision(double probability) => QuantilePrecision(probability, OnlyElement());
+
+    /// <summary>Estimates a quantile of one element and its Monte Carlo error. Use 0.5 for the median.</summary>
     /// <remarks>
     /// Follows <see href="https://doi.org/10.1214/20-BA1221">Vehtari et al. (2021)</see>, section 4.4 of the
     /// <see href="https://arxiv.org/abs/1903.08008v5">arXiv version</see>.
@@ -70,7 +83,7 @@ public sealed partial class VariableDraws
     /// scales. The error uses nearby order statistics and assumes a locally continuous distribution.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The probability is outside [0, 1] or NaN, or there is no such element.</exception>
-    public MonteCarloPrecision QuantilePrecision(double probability, int element = 0)
+    public MonteCarloPrecision QuantilePrecision(double probability, int element)
     {
         if (probability is not (>= 0 and <= 1))
         {
@@ -117,14 +130,19 @@ public sealed partial class VariableDraws
         return MonteCarloPrecision.Create(estimate, size, error);
     }
 
-    /// <summary>Estimates the sample standard deviation and its Monte Carlo error.</summary>
+    /// <summary>Estimates the sample standard deviation of a scalar and its Monte Carlo error.</summary>
+    /// <remarks>Follows the same rules as <see cref="StandardDeviationPrecision(int)"/>.</remarks>
+    /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
+    public MonteCarloPrecision StandardDeviationPrecision() => StandardDeviationPrecision(OnlyElement());
+
+    /// <summary>Estimates the sample standard deviation of one element and its Monte Carlo error.</summary>
     /// <remarks>
     /// Needs two or more unweighted chains of at least twelve ordered draws. Uses the effective sample size of
     /// squared deviations from the pooled mean and a first-order approximation for the square root, like
     /// <see href="https://mc-stan.org/posterior/reference/mcse_sd.html">mcse_sd</see> in the posterior package for R.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">There is no such element.</exception>
-    public MonteCarloPrecision StandardDeviationPrecision(int element = 0)
+    public MonteCarloPrecision StandardDeviationPrecision(int element)
     {
         if (PrecisionInput(element, out var values) is { } failure)
         {
@@ -199,7 +217,7 @@ public sealed partial class VariableDraws
             return PrecisionFailure.InsufficientDraws;
         }
 
-        values = Draws(element);
+        values = ToArray(element);
         return Numerics.VectorKernels.AllFinite(values) ? null : PrecisionFailure.NumericalFailure;
     }
 

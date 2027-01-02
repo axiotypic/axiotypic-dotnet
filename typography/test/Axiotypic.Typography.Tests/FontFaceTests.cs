@@ -811,6 +811,60 @@ public class FontFaceTests
         }
     }
 
+    [Theory]
+    [InlineData("DejaVuSans.ttf", 6241)]
+    [InlineData("NotoSansMath-Regular.ttf", 5014)]
+    public void GlyphIdsRunFromZeroToOneLessThanTheCount(string file, int count)
+    {
+        var face = LoadFile(file);
+
+        Assert.Equal(count, face.GlyphCount);
+        Assert.NotNull(face.GetOutline(0));
+        Assert.NotNull(face.GetOutline(count - 1));
+        Assert.Throws<ArgumentOutOfRangeException>("glyphId", () => face.GetOutline(-1));
+        Assert.Throws<ArgumentOutOfRangeException>("glyphId", () => face.GetOutline(count));
+    }
+
+    // The fontTools library read these numbers from the files. U+1D4A9 is a script capital N.
+    [Theory]
+    [InlineData("DejaVuSans.ttf", 'A', 36)]
+    [InlineData("NotoSansMath-Regular.ttf", 'A', 4)]
+    [InlineData("NotoSansMath-Regular.ttf", 0x1D4A9, 1347)]
+    public void ACharacterInTheMapHasAGlyph(string file, int scalar, int expected)
+    {
+        Assert.True(LoadFile(file).TryGetGlyphId(new Rune(scalar), out var glyphId));
+        Assert.Equal(expected, glyphId);
+    }
+
+    [Theory]
+    [InlineData("DejaVuSans.ttf", 0x1D4A9)]
+    [InlineData("DejaVuSans.ttf", 0)]
+    [InlineData("NotoSansMath-Regular.ttf", 0x10FFFF)]
+    public void ACharacterThatTheMapLacksGivesFalseAndZero(string file, int scalar)
+    {
+        var glyphId = -1;
+
+        Assert.False(LoadFile(file).TryGetGlyphId(new Rune(scalar), out glyphId));
+        Assert.Equal(0, glyphId);
+    }
+
+    [Fact]
+    public void AMapToGlyphZeroOrToAGlyphThatTheFontLacksGivesFalseAndZero()
+    {
+        // The font has glyphs 0 and 1. The map gives A, B and C the glyphs 0, 1 and 2.
+        var file = new TrueTypeFile(s_triangle, s_triangle);
+        file.Tables["cmap"] = CharacterMap((3, 10, Groups(('A', 'C', 0))));
+        var face = file.Load();
+
+        Assert.Equal([(false, 0), (true, 1), (false, 0)], "ABC".EnumerateRunes().Select(Find));
+
+        (bool Found, int GlyphId) Find(Rune scalar)
+        {
+            var found = face.TryGetGlyphId(scalar, out var glyphId);
+            return (found, glyphId);
+        }
+    }
+
     private static byte[] Damage(byte[] good, Generator random)
     {
         byte[] bytes = [.. good];

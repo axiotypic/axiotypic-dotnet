@@ -23,10 +23,24 @@ public readonly record struct JointDraw
     /// <summary>Gets the zero-based draw index within the chain.</summary>
     public int Draw { get; }
     /// <summary>Gets the selected scalar or vector element at this draw.</summary>
+    /// <param name="name">The name of the variable.</param>
+    /// <param name="element">The zero-based position of the element. A scalar has only element 0.</param>
     /// <exception cref="InvalidOperationException">The draw is uninitialized.</exception>
     /// <exception cref="KeyNotFoundException">The draw set has no variable with this name.</exception>
-    /// <exception cref="IndexOutOfRangeException">The element index is outside the variable.</exception>
-    public double this[string name, int element] => Row(name)[element];
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The element index is negative, or is not less than the number of elements in the variable.
+    /// </exception>
+    public double this[string name, int element]
+    {
+        get
+        {
+            var row = Row(name);
+            ArgumentOutOfRangeException.ThrowIfNegative(element);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(element, row.Length);
+            return row[element];
+        }
+    }
+
     /// <summary>Gets a scalar value. For a vector supply an explicit element index.</summary>
     /// <exception cref="InvalidOperationException">The draw is uninitialized.</exception>
     /// <exception cref="KeyNotFoundException">The draw set has no variable with this name.</exception>

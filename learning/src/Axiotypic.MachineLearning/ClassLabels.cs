@@ -161,14 +161,23 @@ public sealed record ClassLabels
         return best;
     }
 
-    // Names the classes at some positions, in declared order, for a message.
+    // Names the classes at some positions, in declared order, for a message. Two long labels can look the same once they
+    // are shortened, so those also get their positions.
     internal string Describe(IReadOnlyList<int> positions)
     {
         const int MostNamed = 10;
-        var names = string.Join(", ", positions.Take(MostNamed).Select(i => $"'{MessageText.Describe(Labels[i])}'"));
+        var names = string.Join(", ", positions.Take(MostNamed).Select(Name));
         var more = positions.Count > MostNamed
             ? string.Create(CultureInfo.InvariantCulture, $" and {positions.Count - MostNamed} more")
             : "";
         return $"{(positions.Count == 1 ? "class" : "classes")} {names}{more}";
+
+        string Name(int position)
+        {
+            var place = Labels[position].Length > MessageText.MaxLength
+                ? string.Create(CultureInfo.InvariantCulture, $" at position {position}")
+                : "";
+            return $"'{MessageText.Describe(Labels[position])}'{place}";
+        }
     }
 }

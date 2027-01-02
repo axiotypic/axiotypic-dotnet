@@ -80,6 +80,21 @@ internal static class Tables
         output.WriteLine($"Over both files, both forms passed in {allGaps.Count} pairs. Gap in the mean of tau, in standard errors: "
             + $"root mean square {Text(Math.Sqrt(allGaps.Average(z => z * z)))}, largest {Text(allGaps.Max(Math.Abs))}.");
 
+        WriteRule(folder, "forms-rule.csv", ("Groups", "groups"), ("Rows per group", "rowsPerGroup"), output);
+        WriteRule(folder, "slopes-rule.csv", ("Slopes", "slopes"), ("Rows", "rows"), output);
+
+        // The first fits are those of slopes-rule.csv, which has the share and the other form.
+        var slopes = Read(folder, "slopes-rule.csv").ToDictionary(r => (r["data"], r["slopes"], r["rows"], r["seed"], r["form"]));
+        output.WriteLine("\n| slope-repairs.csv: data share | Warnings | Failed | again | target095 | target099 | Values |\n| --- | --- | --- | --- | --- | --- | --- |");
+        foreach (var g in Read(folder, "slope-repairs.csv")
+            .Select(r => (Row: r, Share: Share(slopes[(r["data"], r["slopes"], r["rows"], r["seed"], "Standardized")]),
+                Values: slopes[(r["data"], r["slopes"], r["rows"], r["seed"], "Values")]["passed"]))
+            .GroupBy(r => (r.Share, Warnings(r.Row["findings"]))).OrderBy(g => g.Key.Share, StringComparer.Ordinal).ThenBy(g => g.Key.Item2, StringComparer.Ordinal))
+        {
+            output.WriteLine($"| {g.Key.Share} | {g.Key.Item2} | {g.Count()} | {g.Count(r => r.Row["again"] == "1")} | {g.Count(r => r.Row["target095"] == "1")} | "
+                + $"{g.Count(r => r.Row["target099"] == "1")} | {g.Count(r => r.Values == "1")} |");
+        }
+
         output.WriteLine("\n| refits.csv | Failed | Passed on simulated data |\n| --- | --- | --- |");
         foreach (var g in Read(folder, "refits.csv").Where(r => r["twinPassed"] != "NaN").GroupBy(r => r["form"]).OrderBy(g => g.Key))
         {
@@ -162,6 +177,38 @@ internal static class Tables
                 + $"{g.Count(r => Value(r, "estimatedGain") > 2 * Value(r, "estimatedGainError"))} | {g.Count(r => Value(r, "gainOnNewRows") < 0)} |");
         }
     }
+
+    // Compares the two forms of the library in one file, in total and within each range of the share.
+    private static void WriteRule(string folder, string file, (string Title, string Column) size, (string Title, string Column) rows, TextWriter output)
+    {
+        // The share comes from the standardized fit, as above. The limits were set before these fits.
+        var tested = Read(folder, file).GroupBy(r => (Data: r["data"], Size: r[size.Column], Rows: r[rows.Column], Seed: r["seed"]))
+            .Select(p => (p.Key, Values: p.Single(r => r["form"] == "Values"), Other: p.Single(r => r["form"] == "Standardized"))).ToArray();
+        foreach (var (title, kind) in new (string, Func<(string Data, string Size, string Rows, string Seed), string>)[]
+            { ("Data", k => k.Data), (size.Title, k => k.Size), ("All", _ => "all") })
+        {
+            output.WriteLine($"\n| {file}: {title} | Data share | Pairs | Values passed | Standardized passed | Neither passed |\n| --- | --- | --- | --- | --- | --- |");
+            foreach (var g in tested.GroupBy(p => (Kind: kind(p.Key), Share: Share(p.Other)))
+                .OrderBy(g => Array.FindIndex(tested, p => kind(p.Key) == g.Key.Kind)).ThenBy(g => g.Key.Share, StringComparer.Ordinal))
+            {
+                output.WriteLine($"| {g.Key.Kind} | {g.Key.Share} | {g.Count()} | {g.Count(p => p.Values["passed"] == "1")} | {g.Count(p => p.Other["passed"] == "1")} | "
+                    + $"{g.Count(p => p.Values["passed"] == "0" && p.Other["passed"] == "0")} |");
+            }
+        }
+
+        output.WriteLine($"\n| {file}: {size.Column} | {rows.Title} | Data share | Values passed | Standardized passed |\n| --- | --- | --- | --- | --- |");
+        foreach (var g in tested.Where(p => p.Key.Data != "unequal").GroupBy(p => (p.Key.Size, p.Key.Rows)))
+        {
+            output.WriteLine($"| {g.Key.Size} | {g.Key.Rows} | {Median(g.Select(p => p.Other), "dataShare")} | {Passed(g.Select(p => p.Values))} | {Passed(g.Select(p => p.Other))} |");
+        }
+
+        double[] distances = [.. tested.Where(p => p.Values["passed"] == "1" && p.Other["passed"] == "1")
+            .Select(p => (Value(p.Values, "scaleMean") - Value(p.Other, "scaleMean")) / double.Hypot(Value(p.Values, "scaleError"), Value(p.Other, "scaleError")))];
+        output.WriteLine($"\nBoth forms passed in {distances.Length} pairs. Gap in the mean of tau, in standard errors: "
+            + $"root mean square {Text(Math.Sqrt(distances.Average(z => z * z)))}, largest {Text(distances.Max(Math.Abs))}.");
+    }
+
+    private static string Share(Dictionary<string, string> row) => Value(row, "dataShare") switch { <= 0.5 => "0.5 or less", <= 0.9 => "0.5 to 0.9", _ => "Above 0.9" };
 
     private static string Warnings(string findings) => findings == "Divergences" ? "Divergences only"
         : findings.Contains("Divergences", StringComparison.Ordinal) ? "Divergences and others"

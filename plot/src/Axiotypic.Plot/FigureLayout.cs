@@ -320,20 +320,27 @@ internal sealed partial class FigureLayout
 
     private ImmutableArray<Tick> Localize(ImmutableArray<Tick> ticks)
     {
+        var labels = Localize([.. ticks.Select(tick => tick.Label)]);
+        return [.. ticks.Select((tick, i) => tick with { Label = labels[i] })];
+    }
+
+    /// <summary>Writes the numbers of one axis or contour layer in the culture. No two of them are the same.</summary>
+    private ImmutableArray<string> Localize(ImmutableArray<string> numbers)
+    {
         var format = _text.Culture.NumberFormat;
         if (format.NegativeSign == "-" && format.PositiveSign == "+" && format.NumberDecimalSeparator == ".")
         {
-            return ticks;
+            return numbers;
         }
 
-        // A custom sign can disappear or make two different values read alike. Keep the whole axis consistent.
+        // A custom sign can disappear or make two different values read alike. Keep the whole axis or layer consistent.
         if (string.IsNullOrWhiteSpace(format.NegativeSign))
         {
-            return ticks;
+            return numbers;
         }
 
-        var localized = ImmutableArray.CreateRange(ticks, tick => tick with { Label = _text.Format(tick.Label) });
-        return localized.Select(tick => tick.Label).Distinct(StringComparer.Ordinal).Count() == ticks.Length ? localized : ticks;
+        var localized = ImmutableArray.CreateRange(numbers, _text.Format);
+        return localized.Distinct(StringComparer.Ordinal).Count() == numbers.Length ? localized : numbers;
     }
 
     private IEnumerable<ImmutableArray<Tick>> Sparse(PreparedDomain domain, PreparedScale scale)
@@ -673,6 +680,13 @@ internal sealed partial class FigureLayout
             return null;
         }
 
+        var levels = _text.ForPanel();
+        if (PlaceLevels(levels, area, x, y, style.Theme, texts.Values.SelectMany(layer => layer), diagnostics, cancellationToken)
+            is not { } contours)
+        {
+            return null;
+        }
+
         // The picture uses local coordinates. An offset can make distinct positions round together on the page.
         var placed = new RectD(bounds.X + area.X, bounds.Y + area.Y, area.Width, area.Height);
         var pageX = bounds.X == 0 ? x : Scale(_panel.X, placed.X, placed.Right);
@@ -683,7 +697,8 @@ internal sealed partial class FigureLayout
         CheckStyles(series, _ => _panel.Key, diagnostics);
         var labels = PlaceLabels(margins, area, x, y);
         var builder = PanelPainter.Paint(
-            _panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, style, page, DrawTexts, cancellationToken);
+            _panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, style, page,
+            layer => contours[layer].Path, DrawTexts, cancellationToken);
         foreach (var label in labels)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -700,14 +715,16 @@ internal sealed partial class FigureLayout
         var picture = new PictureBuilder(_size);
         picture.DrawPart(builder.Build(), _panel.Key);
         return new(
-            picture.Build(), new(_panel.Key, bounds, placed, pageX, pageY), [.. labels, .. texts.Values.SelectMany(layer => layer)],
+            picture.Build(), new(_panel.Key, bounds, placed, pageX, pageY),
+            [.. labels, .. texts.Values.SelectMany(layer => layer), .. contours.Values.SelectMany(layer => layer.Labels)],
             diagnostics.DrainToImmutable());
 
         void DrawTexts(PictureBuilder marks, string layer, Rgba32 color)
         {
-            foreach (var label in texts[layer])
+            var (content, source) = contours.TryGetValue(layer, out var lines) ? (lines.Labels, levels) : (texts[layer], measurer);
+            foreach (var label in content)
             {
-                measurer.Draw(marks, label, color);
+                source.Draw(marks, label, color);
             }
         }
 

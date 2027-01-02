@@ -71,7 +71,7 @@ The result is Beta(7, 4), with mean 7 / (7 + 4) = 7/11. This gives a check on th
 For each draw of `p`, `PredictExpectedResponse` gives the mean number of hits, 9p. `Simulate` gives a whole number from
 nine new tosses at that probability. The means in `expected` and `after` should both be about 63/11, but `after` also
 includes the variation from one set of tosses to the next. `Summary()` uses the weight of each draw. The weights are equal
-here, but [an update changes them][core-update], and `Draws() |> Array.average` would ignore them.
+here, but [an update changes them][core-update], and `ToArray() |> Array.average` would ignore them.
 
 The No-U-Turn Sampler (NUTS) uses the slope of the log density to explore the posterior. This example runs
 four sequences called chains. Each retains 2,000 draws after warm-up. Check [sampling diagnostics][core-convergence]
@@ -243,8 +243,8 @@ let program =
 
 let model = build program
 let posterior = model.Sample(NutsOptions(42UL))
-let means = posterior["sensor.mu"].Draws()
-let next = model.Simulate(posterior, 43UL).["future.reading"].Draws()
+let means = posterior["sensor.mu"].ToArray()
+let next = model.Simulate(posterior, 43UL).["future.reading"].ToArray()
 ```
 
 `observeValues` adds evidence. The scoped `outcomeValues` declares a future reading from the same sensor without adding
@@ -302,12 +302,12 @@ let struct (model, (usual, noise)) =
 
 let fit = model.Sample(NutsOptions 7UL)
 model.Outcome("usual reading", normal usual noise, 1)
-let expected = model.PredictExpectedResponse(fit).["usual reading"].Draws()
+let expected = model.PredictExpectedResponse(fit).["usual reading"].ToArray()
 ```
 
 The `struct` pattern unpacks the pair returned by `buildWith`. Its first item is the model. Its second is the
 ordinary F# pair of expressions returned by the program. Adding an `Outcome` leaves the fitted density unchanged.
-Here `expected` contains the same values as `fit["usual"].Draws()`. Use `Simulate` to include measurement noise.
+Here `expected` contains the same values as `fit["usual"].ToArray()`. Use `Simulate` to include measurement noise.
 See an [example in both languages][loops].
 
 ## Priors
@@ -471,7 +471,7 @@ let model =
 let fit = model.Sample(NutsOptions 42UL)
 let expected = model.PredictExpectedResponse(fit).["next"]
 let simulated = model.Simulate(fit, 43UL).["next"]
-let second = simulated.Draws(1)
+let second = simulated.ToArray(1)
 ```
 
 Divide each shape by the sum k to get its mean proportion. Here these are 0.3, 0.4 and 0.3. The fit estimates
@@ -554,14 +554,15 @@ let detections (strength: Expr) (counts: PoissonResponse) =
 ```
 
 For counts that vary more than a Poisson model allows, use `NegativeBinomial(mean, precision)` with the same
-counts. Its variance is `mean + mean² / precision`.
+counts. Its variance is `mean + mean² / precision`. `Gamma` takes a rate. For a scale, use `Gamma.FromShapeAndScale`. See
+[how the names compare with PyMC, R and SciPy][core-rate-or-scale].
 
 ```fsharp
 let visits (events: PoissonResponse) =
     bayes {
-        let! mean = parameter "mean" (Gamma(2., 1.))
+        let! mean = parameter "mean" (Gamma(shape = 2., rate = 1.))
         let! precision = parameter "precision" (Exponential(rate = 0.5))
-        do! observeCounts "events" (NegativeBinomial(mean, precision)) events
+        do! observeCounts "events" (NegativeBinomial(mean = mean, precision = precision)) events
     }
 ```
 
@@ -613,7 +614,7 @@ let curve =
 
 let draws = (build curve).Sample(NutsOptions(42UL))
 let predictions = draws.PredictCurve("trend", ReadOnlySpan<float> [| 1.; 3. |])
-let atOne = predictions["trend"].Draws(0)
+let atOne = predictions["trend"].ToArray(0)
 ```
 
 `atOne` holds the curve value at time 1 for each draw, without new measurement noise. Use `FittedCurve` for an
@@ -658,7 +659,7 @@ let line = Intercept + Effect age
 let spec = Binomial(hits, 10).On(line + Varying(line, school))
 let model = schools spec |> build
 let prior = model.SamplePrior(1000, 42UL)
-let slopes = prior["school.slope.effect"].Draws(0)
+let slopes = prior["school.slope.effect"].ToArray(0)
 ```
 
 The declared order starts with school A, even though the first row is for B. The values in `slopes` are A's deviations
@@ -731,9 +732,11 @@ For reliable fits, compare bulk and tail ESS per second for the quantities you n
 differ from the target.
 
 If warnings persist or estimates shift, rescale predictors with very different units. For weakly informed groups,
-try noncentered effects, multiplying standard normal deviations by the group scale. The [C# guide][core-target]
-links to the experiments. Pin the target for an existing analysis, for example `TargetAcceptance = 0.8` for the
-former default. Changing the target can change the draws even with the same seed. Saved fits record the setting.
+try noncentered effects. `parameterOnWith` and `parameterByWith` [take this choice][core-form] as
+`ParameterCoordinates.Standardized`. `coefficientsWith` takes it [for slopes with an estimated scale][core-slopes]. The
+[C# guide][core-target] links to the experiments. Pin the target for an existing analysis, for example
+`TargetAcceptance = 0.8` for the former default. Changing the target can change the draws even with the same seed. Saved
+fits record the setting.
 
 ## Check the sampler
 
@@ -849,7 +852,7 @@ open System.Numerics.Tensors
 
 let scoreGroups (fit: Posterior) (y: float[]) (keys: int[]) (terms: float[]) (refits: (int * float) list) =
     let groups = Array.distinct keys |> Array.length
-    let shape = ReadOnlySpan [| nativeint fit.Chains; nativeint fit.Draws; nativeint groups |]
+    let shape = ReadOnlySpan [| nativeint fit.Chains; nativeint fit.DrawsPerChain; nativeint groups |]
     let joint = ReadOnlyTensorSpan<float>(terms, shape)
     let likelihood =
         PointwiseLogLikelihood.FromValues(
@@ -872,7 +875,7 @@ For counts, randomize ties with an independent uniform draw per row.
 
 ```fsharp
 let calibration (rows: PointwiseLogLikelihood) (simulated: float[]) (uniforms: float[]) =
-    let shape = ReadOnlySpan [| nativeint rows.Source.Chains; nativeint rows.Source.Draws; nativeint rows.Units.Count |]
+    let shape = ReadOnlySpan [| nativeint rows.Source.Chains; nativeint rows.Source.DrawsPerChain; nativeint rows.Units.Count |]
     let predictions = ReadOnlyTensorSpan<float>(simulated, shape)
     let pit = rows.LooPit(predictions, ReadOnlySpan uniforms)
     pit |> Seq.map (fun row -> row.Unit, row.Value, row.HasWarning)
@@ -920,7 +923,7 @@ let scored = posterior.WithLogLikelihoods(model.LogLikelihood(posterior, "readin
 save path scored
 let loaded = load path
 let score = loaded.LogLikelihood("readings").Loo()
-let replay = (build program).Simulate(loaded, 43UL).["future.reading"].Draws()
+let replay = (build program).Simulate(loaded, 43UL).["future.reading"].ToArray()
 ```
 
 The file contains the draws. Keep the model code and data too. Here `build program` recreates the sensor
@@ -946,6 +949,8 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [core]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md
 [core-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#predict-the-next-nine-tosses
 [core-warning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#choose-what-to-change-after-a-warning
+[core-slopes]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#estimate-the-scale-of-several-slopes
+[core-form]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior
 [core-target]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md#choose-a-target-acceptance
 [core-update]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Updates.md
 [core-convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md
@@ -975,6 +980,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [core-custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md#define-a-distribution
 [core-custom-counts]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md#define-a-distribution-of-counts
 [core-priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#use-log-normal-and-beta-priors
+[core-rate-or-scale]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#choose-a-rate-or-a-scale
 [core-beta-binomial]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-that-vary-more-than-a-binomial
 [core-categories]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#divide-a-total-among-categories
 [core-probability]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-with-any-probability

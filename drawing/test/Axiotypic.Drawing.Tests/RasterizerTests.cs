@@ -122,7 +122,7 @@ public class RasterizerTests
         var child = new PictureBuilder(new(2, 2));
         child.DrawPath(path.Build(), new(Colors.Black, 6) { Cap = LineCap.Square });
         var page = new PictureBuilder(new(12, 12));
-        page.DrawPicture(child.Build(), Affine2D.Translation(7.5, 7.5));
+        page.DrawPicture(child.Build(), Affine2D.CreateTranslation(7.5, 7.5));
         using var image = Rasterizer.Render(page.Build(), cancellationToken: Token);
         // The cap reaches three units back along the diagonal, ending at x + y = 15 - 3 sqrt(2).
         Assert.Equal(0, image.GetRowSpan(4)[(4 * 4) + 3]);
@@ -234,7 +234,10 @@ public class RasterizerTests
         var child = new PictureBuilder(new(20, 14));
         child.DrawPicture(group.Build(), new(-1, 0, 0.25, 1, 17, 0), new(3, 3, 14, 7));
         var page = new PictureBuilder(new(24, 24));
-        page.DrawPicture(child.Build(), Affine2D.RotationDegrees(20).Then(Affine2D.Translation(5, 0)), new(6, 0, 12, 8));
+        page.DrawPicture(
+            child.Build(),
+            Affine2D.CreateRotationDegrees(20).Then(Affine2D.CreateTranslation(5, 0)),
+            new(6, 0, 12, 8));
         Compare(page.Build());
     }
 

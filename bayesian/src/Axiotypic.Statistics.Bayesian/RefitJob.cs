@@ -29,13 +29,13 @@ internal sealed class RefitJob
     internal SamplingCheck? Check { get; private set; }
     internal Exception? Failure { get; private set; }
 
-    internal Posterior? CheckedFit(CompiledModel training, SamplingCheckOptions? checks, CancellationToken token)
+    // A test can request a stop when a phase of the check starts. A check that stops early leaves Check null.
+    internal Posterior? CheckedFit(CompiledModel training, SamplingCheckOptions? checks, CancellationToken token,
+        Action<SummaryPhase>? started = null)
     {
         token.ThrowIfCancellationRequested();
         var fit = training.Sample(Options, cancellationToken: token);
-        token.ThrowIfCancellationRequested();
-        Check = fit.CheckSampling(checks);
-        token.ThrowIfCancellationRequested();
+        Check = fit.CheckSamplingCore(checks, new SummaryCancellation(token, started));
         return Check.Passed ? fit : null;
     }
 

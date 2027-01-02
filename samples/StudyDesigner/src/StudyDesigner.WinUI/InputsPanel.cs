@@ -5,7 +5,6 @@ using Microsoft.UI.Reactor;
 using Microsoft.UI.Reactor.Core;
 using StudyDesigner.Core;
 using StudyDesigner.Core.Pages;
-using Windows.Globalization.NumberFormatting;
 using static Microsoft.UI.Reactor.Factories;
 
 namespace StudyDesigner.WinUI;
@@ -15,9 +14,6 @@ internal sealed class InputsPanel : Component<InputsPanelProps>
 {
     private const int LargestSliderSize = 200;
 
-    // The texts of the page are in US English, so its numbers are too.
-    private static readonly DecimalFormatter s_format = new(new[] { "en-US" }, "US") { FractionDigits = 0, IsGrouped = false };
-
     public override Element Render()
     {
         var inputs = Props.Inputs;
@@ -26,8 +22,9 @@ internal sealed class InputsPanel : Component<InputsPanelProps>
         return VStack(Parts.Gap, Truth(), Analysis(), inputs.Analysis == AnalysisKind.PValue ? Size() : Simulation());
 
         Element Truth() => Parts.Section("What is true",
-            ComboBox([.. InputLabels.Designs], (int)inputs.Design, i => update(old => old with { Design = (StudyDesign)i }))
+            ComboBox([.. InputLabels.GetDesigns(inputs)], (int)inputs.Design, i => update(old => Choose(old, i)))
                 .Header("Design").HAlign(Microsoft.UI.Xaml.HorizontalAlignment.Stretch),
+            When(InputLabels.Regression(inputs) is not null, () => Parts.Note(InputLabels.Regression(inputs)!)),
             Pair(
                 Number("Gain (points)", nameof(StudyInputs.Gain), inputs.Gain, static (old, value) => old with { Gain = value }),
                 Number(InputLabels.Spread(inputs.Design), nameof(StudyInputs.StandardDeviation), inputs.StandardDeviation,
@@ -39,7 +36,8 @@ internal sealed class InputsPanel : Component<InputsPanelProps>
 
         Element Analysis() => Parts.Section("How the study will be analyzed",
             RadioButtons(["p-value", "Posterior probability"], (int)inputs.Analysis,
-                i => update(old => old with { Analysis = (AnalysisKind)i })).AutomationName("Analysis"),
+                i => update(old => old with { Analysis = (AnalysisKind)i })).AutomationName("Analysis")
+                .IsEnabled(inputs.Design != StudyDesign.Regression),
             inputs.Analysis == AnalysisKind.PValue
                 ? VStack(12,
                     ComboBox(["Gains only (one-sided)", "Gains or losses (two-sided)"], (int)inputs.Claim,
@@ -63,7 +61,7 @@ internal sealed class InputsPanel : Component<InputsPanelProps>
                 Slider(double.IsNaN(inputs.Size) ? 2 : double.Clamp(inputs.Size, 2, LargestSliderSize), 2, LargestSliderSize,
                         size => update(old => old with { Size = size }))
                     .Header(InputLabels.Size(inputs.Design)),
-                NumberBox(inputs.Size, size => update(old => old with { Size = size })).NumberFormatter(s_format)
+                NumberBox(inputs.Size, size => update(old => old with { Size = size })).NumberFormatter(Parts.WholeNumber)
                     .AutomationName(InputLabels.Size(inputs.Design))
                     .VAlign(Microsoft.UI.Xaml.VerticalAlignment.Bottom)),
             Problem(nameof(StudyInputs.Size)),
@@ -83,7 +81,7 @@ internal sealed class InputsPanel : Component<InputsPanelProps>
             static (old, value) => old with { TargetPercent = value });
 
         Element Number(string label, string field, double value, Func<StudyInputs, double, StudyInputs> change) =>
-            WithProblem(field, NumberBox(value, entered => update(old => change(old, entered)), label).NumberFormatter(s_format));
+            WithProblem(field, NumberBox(value, entered => update(old => change(old, entered)), label).NumberFormatter(Parts.WholeNumber));
 
         Element WithProblem(string field, Element control) => VStack(4, control, Problem(field));
 
@@ -93,6 +91,11 @@ internal sealed class InputsPanel : Component<InputsPanelProps>
                 ? Parts.Note(message).Foreground(Theme.SystemCritical).LiveRegion()
                 : Empty();
     }
+
+    // The app can only plan a p-value for a regression.
+    private static StudyInputs Choose(StudyInputs old, int design) => (StudyDesign)design == StudyDesign.Regression
+        ? old with { Design = StudyDesign.Regression, Analysis = AnalysisKind.PValue }
+        : old with { Design = (StudyDesign)design };
 
     private static GridElement Pair(Element first, Element second) =>
         Parts.SideBySide(12, [GridSize.Star(), GridSize.Star()], first, second);

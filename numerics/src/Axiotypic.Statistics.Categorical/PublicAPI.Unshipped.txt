@@ -406,6 +406,21 @@ Axiotypic.Statistics.Categorical.OneVsRest
 Axiotypic.Statistics.Categorical.OrdinalConstraints
 Axiotypic.Statistics.Categorical.OrdinalConstraints.Columns.get -> System.ReadOnlySpan<int>
 Axiotypic.Statistics.Categorical.OrdinalConstraints.Domain.get -> Axiotypic.Statistics.Modeling.DesignMatrix?
+Axiotypic.Statistics.Categorical.PairedComparison
+Axiotypic.Statistics.Categorical.PairedComparison.Deconstruct(out int First, out int Second, out int FirstWins, out int SecondWins, out int Ties) -> void
+Axiotypic.Statistics.Categorical.PairedComparison.Equals(Axiotypic.Statistics.Categorical.PairedComparison other) -> bool
+Axiotypic.Statistics.Categorical.PairedComparison.First.get -> int
+Axiotypic.Statistics.Categorical.PairedComparison.First.init -> void
+Axiotypic.Statistics.Categorical.PairedComparison.FirstWins.get -> int
+Axiotypic.Statistics.Categorical.PairedComparison.FirstWins.init -> void
+Axiotypic.Statistics.Categorical.PairedComparison.PairedComparison() -> void
+Axiotypic.Statistics.Categorical.PairedComparison.PairedComparison(int First, int Second, int FirstWins, int SecondWins, int Ties = 0) -> void
+Axiotypic.Statistics.Categorical.PairedComparison.Second.get -> int
+Axiotypic.Statistics.Categorical.PairedComparison.Second.init -> void
+Axiotypic.Statistics.Categorical.PairedComparison.SecondWins.get -> int
+Axiotypic.Statistics.Categorical.PairedComparison.SecondWins.init -> void
+Axiotypic.Statistics.Categorical.PairedComparison.Ties.get -> int
+Axiotypic.Statistics.Categorical.PairedComparison.Ties.init -> void
 Axiotypic.Statistics.Categorical.ProfileLikelihood
 Axiotypic.Statistics.Categorical.ProfileLikelihood.Allocate(Axiotypic.Statistics.Modeling.DesignMatrix! rows, System.ReadOnlySpan<double> priors) -> double[]!
 Axiotypic.Statistics.Categorical.ProfileLikelihood.ClassTotals.get -> System.ReadOnlySpan<long>
@@ -454,12 +469,17 @@ Axiotypic.Statistics.Categorical.SearchMove.Term.get -> Axiotypic.Statistics.Mod
 Axiotypic.Statistics.Categorical.SearchMove.Test.get -> Axiotypic.Statistics.ChiSquaredTestResult?
 Axiotypic.Statistics.Categorical.SearchTrace
 Axiotypic.Statistics.Categorical.SearchTrace.CacheBytes.get -> long
+Axiotypic.Statistics.Categorical.SearchTrace.Candidates.get -> Axiotypic.Statistics.Categorical.CandidateSet!
 Axiotypic.Statistics.Categorical.SearchTrace.Complete.get -> bool
+Axiotypic.Statistics.Categorical.SearchTrace.Dispersion.get -> double?
 Axiotypic.Statistics.Categorical.SearchTrace.Exploratory.get -> bool
 Axiotypic.Statistics.Categorical.SearchTrace.Fits.get -> int
 Axiotypic.Statistics.Categorical.SearchTrace.Models.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Categorical.TableFit!>!
 Axiotypic.Statistics.Categorical.SearchTrace.Moves.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Categorical.SearchMove!>!
+Axiotypic.Statistics.Categorical.SearchTrace.Options.get -> Axiotypic.Statistics.Categorical.SelectionOptions!
 Axiotypic.Statistics.Categorical.SearchTrace.Start.get -> Axiotypic.Statistics.Categorical.TableFit?
+Axiotypic.Statistics.Categorical.SearchTrace.StartSpec.get -> Axiotypic.Statistics.Modeling.Tables.LogLinearSpec!
+Axiotypic.Statistics.Categorical.SearchTrace.StepwiseDirection.get -> Axiotypic.Statistics.Categorical.SearchDirection?
 Axiotypic.Statistics.Categorical.SearchTrace.StoppingReason.get -> string!
 Axiotypic.Statistics.Categorical.SearchTrace.Visits.get -> int
 Axiotypic.Statistics.Categorical.Selection
@@ -665,6 +685,7 @@ override Axiotypic.Statistics.Categorical.LogLinearOptions.ToString() -> string!
 override Axiotypic.Statistics.Categorical.MapOptions.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Categorical.MapOptions.GetHashCode() -> int
 override Axiotypic.Statistics.Categorical.MapOptions.ToString() -> string!
+override Axiotypic.Statistics.Categorical.PairedComparison.GetHashCode() -> int
 override Axiotypic.Statistics.Categorical.SearchMove.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Categorical.SearchMove.GetHashCode() -> int
 override Axiotypic.Statistics.Categorical.SearchMove.ToString() -> string!
@@ -737,7 +758,11 @@ static Axiotypic.Statistics.Categorical.MultipleCorrespondenceAnalysis.Fit(Axiot
 static Axiotypic.Statistics.Categorical.OneVsRest.Fit(Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec! spec, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Regression.BinomialFit!>[]!
 static Axiotypic.Statistics.Categorical.OrdinalConstraints.Nonparallel(Axiotypic.Statistics.Modeling.DesignMatrix! domain, System.ReadOnlySpan<int> columns) -> Axiotypic.Statistics.Categorical.OrdinalConstraints!
 static Axiotypic.Statistics.Categorical.OrdinalConstraints.Proportional.get -> Axiotypic.Statistics.Categorical.OrdinalConstraints!
+static Axiotypic.Statistics.Categorical.PairedComparison.BradleyTerry(Axiotypic.Statistics.Modeling.Tables.TableAxis! items, System.ReadOnlySpan<Axiotypic.Statistics.Categorical.PairedComparison> pairs, Axiotypic.Statistics.Modeling.Coding? coding = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Regression.BinomialFit!>
+static Axiotypic.Statistics.Categorical.PairedComparison.operator !=(Axiotypic.Statistics.Categorical.PairedComparison left, Axiotypic.Statistics.Categorical.PairedComparison right) -> bool
+static Axiotypic.Statistics.Categorical.PairedComparison.operator ==(Axiotypic.Statistics.Categorical.PairedComparison left, Axiotypic.Statistics.Categorical.PairedComparison right) -> bool
 static Axiotypic.Statistics.Categorical.RecursiveSpec.Create(params Axiotypic.Statistics.Modeling.Tables.LogLinearSpec![]! stages) -> Axiotypic.Statistics.Categorical.RecursiveSpec!
+static Axiotypic.Statistics.Categorical.RecursiveSpec.TryCreate(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec![]! stages, out Axiotypic.Statistics.Categorical.RecursiveSpec? spec, out string? ineligibility) -> bool
 static Axiotypic.Statistics.Categorical.ResidualMap.Fit(Axiotypic.Statistics.Modeling.Tables.CountTable! table, Axiotypic.Statistics.Categorical.MapOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.ResidualMap!
 static Axiotypic.Statistics.Categorical.RetrospectiveLogit.Fit(Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec! spec, System.ReadOnlySpan<double> samplingFractions = default(System.ReadOnlySpan<double>), System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Categorical.ProfileLikelihood!>
 static Axiotypic.Statistics.Categorical.SamplingInference.From(Axiotypic.Statistics.Categorical.TableFit! fit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.SamplingInference!
@@ -761,6 +786,7 @@ static Axiotypic.Statistics.Categorical.Selection.TestOrder(Axiotypic.Statistics
 static Axiotypic.Statistics.Categorical.Selection.TestOrder(Axiotypic.Statistics.Categorical.CandidateSet! candidates, int order, Axiotypic.Statistics.Categorical.NestedStatistic statistic, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Statistics.ChiSquaredTestResult
 static Axiotypic.Statistics.Categorical.SelectionOptions.operator !=(Axiotypic.Statistics.Categorical.SelectionOptions? left, Axiotypic.Statistics.Categorical.SelectionOptions? right) -> bool
 static Axiotypic.Statistics.Categorical.SelectionOptions.operator ==(Axiotypic.Statistics.Categorical.SelectionOptions? left, Axiotypic.Statistics.Categorical.SelectionOptions? right) -> bool
+static Axiotypic.Statistics.Categorical.SplitCategories.PairWinner(Axiotypic.Statistics.Modeling.Tables.TableAxis! items, System.ReadOnlySpan<Axiotypic.Statistics.Categorical.PairedComparison> pairs, int maxCells = 1048576, int maxColumns = 1024) -> Axiotypic.Statistics.Modeling.Tables.LogLinearSpec!
 static Axiotypic.Statistics.Categorical.SplitCategories.Partition(Axiotypic.Statistics.Categorical.ExtendedTableFit! fit, Axiotypic.Statistics.Modeling.Tables.TableAxis! child) -> (double Pooled, double Within)
 static Axiotypic.Statistics.Categorical.SplitCategories.Partition(Axiotypic.Statistics.Categorical.TableFit! fit, Axiotypic.Statistics.Modeling.Tables.TableAxis! child) -> (double Pooled, double Within)
 static Axiotypic.Statistics.Categorical.SplitCategories.Recode(Axiotypic.Statistics.Modeling.Tables.CountTable! table, Axiotypic.Statistics.Modeling.Tables.TableAxis! category, Axiotypic.Statistics.Modeling.Tables.TableAxis! parent, Axiotypic.Statistics.Modeling.Tables.TableAxis! child, System.ReadOnlySpan<(int Parent, int Child)> levels, int maxCells = 1048576) -> Axiotypic.Statistics.Modeling.Tables.CountTable!
@@ -777,3 +803,5 @@ static Axiotypic.Statistics.Categorical.TableDiagnostics.From(Axiotypic.Statisti
 static Axiotypic.Statistics.Categorical.TableDiagnostics.FromExtended(Axiotypic.Statistics.Categorical.ExtendedTableFit! fit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.TableDiagnostics!
 ~override Axiotypic.Statistics.Categorical.CellDiagnostic.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.Categorical.CellDiagnostic.ToString() -> string
+~override Axiotypic.Statistics.Categorical.PairedComparison.Equals(object obj) -> bool
+~override Axiotypic.Statistics.Categorical.PairedComparison.ToString() -> string

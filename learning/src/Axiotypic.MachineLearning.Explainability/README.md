@@ -130,8 +130,9 @@ ask for that scale directly. The probability change for a given increase in log 
 ## Rank inputs across rows
 
 Print the regression result to see the mean absolute SHAP value of each input, largest first. The table uses
-zero-based input numbers. A group of columns counts as one input. The note gives the method, number of explained
-rows and base value. To show up to five inputs in a Markdown report, set `MaxRows` on the writer.
+zero-based input numbers. A group of columns counts as one input. The notes give the method, the scale, the number
+of explained and reference rows and the base value. For a classifier they also give the positive label. To show up
+to five inputs in a Markdown report, set `MaxRows` on the writer.
 
 ```csharp
 Console.Write(result);
@@ -146,6 +147,34 @@ let markdown = MarkdownContentWriter.Render(result, ContentOptions(MaxRows = 5))
 If an input adds 2 to one prediction and subtracts 4 from another, its mean absolute contribution is 3.
 Use `GetValues(row)` to see the direction in each row. The default table shows up to 20 inputs and reports
 how many it left out. The row limit affects only the display. Every query contributes to the ranking.
+
+To use these numbers in code, call `GetMeanAbsoluteContribution(input)`. It returns the value before the table rounds
+it. In the next example the fitted model is `y = x` and the reference mean is 2. The rows at 0 and 4 get contributions
+of −2 and +2. Their mean is zero and their mean absolute value is 2.
+
+```csharp
+var ends = Tensor.Create<double>([0, 4], [2, 1]);
+var line = Regressors.OrdinaryLeastSquares().Fit(ends, [0, 4]);
+var opposite = Shap.Linear(line, ends, ends);
+var signed = (opposite.Values[0, 0] + opposite.Values[1, 0]) / 2; // 0
+var size = opposite.GetMeanAbsoluteContribution(0); // 2
+Console.WriteLine($"{size:F2} on the {opposite.Output} scale");
+Console.WriteLine($"{exactProbability.GetMeanAbsoluteContribution(0):F4} on the {exactProbability.Output} scale"); // 0.2279
+```
+
+```fsharp
+let ends = Tensor.Create([| 0.; 4. |], ReadOnlySpan [| 2n; 1n |])
+let line = Regressors.OrdinaryLeastSquares().Fit(ends, [| 0.; 4. |])
+let opposite = Shap.Linear(line, ends, ends)
+let signed = (opposite.GetValues(0)[0] + opposite.GetValues(1)[0]) / 2. // 0
+let size = opposite.GetMeanAbsoluteContribution 0 // 2
+printfn "%.2f on the %O scale" size opposite.Output
+printfn "%.4f on the %O scale" (exactProbability.GetMeanAbsoluteContribution 0) exactProbability.Output // 0.2279
+```
+
+`Output` gives the scale of the value. On the `Prediction` scale it has the units of the target, so 2 means two of those
+units. On the `Probability` scale, 0.2279 means 22.79 percentage points. On the `LogOdds` scale it is a change in log
+odds. Do not compare values from different scales.
 
 `Shap.Permutation` samples the orders of the inputs, so its contributions have random error. If the true contribution is
 zero, any error makes its absolute value larger. So the mean absolute value tends to be too large, and a note says so.

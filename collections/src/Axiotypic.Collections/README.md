@@ -31,8 +31,9 @@ Console.WriteLine(view.Contains(42)); // True
 For the value collections in the table, `Equals` compares contents. In C#, `==` does the same when both operands have
 the declared collection type. If both operands are declared as `object`, `==` compares references.
 
-A `ValueSet<T>` never equals a `ReadOnlyValueSet<T>`. Two subclasses that inherit the same equality method can
-compare equal. For example, `ReadOnlyKeyedValueCollection<TKey, TValue>` compares values in order and ignores the keys.
+A `ValueSet<T>` never equals a `ReadOnlyValueSet<T>`. A subclass compares as its base class does, so an instance of
+either can equal one of the other. Two subclasses of `ReadOnlyKeyedValueCollection<TKey, TValue>` can be equal even if
+they give the same values different keys.
 
 Use `DictionaryEqualityComparer<TKey, TValue>.Default` to compare dictionaries of different types.
 
@@ -55,12 +56,127 @@ let same =
     DictionaryEqualityComparer<string, int>.Default.Equals(counts :> IReadOnlyDictionary<_, _>, saved) // true
 ```
 
-Dictionary equality uses the default equality of keys and values. For example, `"a"` and `"A"` are distinct even if
-lookups ignore case. Keep the contents of a value collection fixed while you use it as a dictionary key or a set item.
-Changing its contents can change its hash code.
+Three rules decide whether contents match:
+
+- **Lookup.** `ContainsKey`, `TryGetValue` and the `Contains` method of a set use the comparer of the collection.
+- **Equality.** `Equals`, `==` and `GetHashCode` of a dictionary use the default equality of keys and values. For
+  example, `"a"` and `"A"` are distinct even if lookups ignore case. Two sets must have equal comparers, and then their
+  items match by that comparer.
+- **`SetEquals`.** It uses the comparer of the set that you call it on and ignores the other one. `x.SetEquals(y)` and
+  `y.SetEquals(x)` can therefore differ.
+
+Keep the contents of a value collection fixed while you use it as a dictionary key or a set item. Changing its contents
+can change its hash code, and lookups then miss it. This also applies to an item inside a read-only collection, and to a
+list or set that a subclass passes with `CollectionOwnership.Transfer` and still edits. The `==` of the mutable types
+`ValueCollection<T>`, `ValueSet<T>` and `ValueDictionary<TKey, TValue>` compares contents too. Use `ReferenceEquals` to
+ask whether two variables hold the same object.
 
 If collections are nested too deeply for the stack, or one contains itself, comparing, hashing or writing them can
 throw `InsufficientExecutionStackException`.
+
+### Compare by another rule
+
+You can derive from every value collection except `ValueCollection<T>` and `ValueDictionary<TKey, TValue>`, which are
+sealed. A subclass can add members, but it cannot override `Equals` or `GetHashCode`. Otherwise `x.Equals(y)` and
+`y.Equals(x)` could differ, or equal objects could have different hash codes. Do not implement `IEquatable<T>` again or
+declare another `==` in a subclass, because the compiler cannot stop that from causing the same faults.
+
+To compare by another rule, write an `IEqualityComparer<T>` and pass it to the dictionary, set or query that needs it.
+This one ignores the case of keys:
+
+```csharp
+using Axiotypic.Collections.Generic;
+
+ReadOnlyValueDictionary<string, int> lower = new([new("a", 1)]);
+ReadOnlyValueDictionary<string, int> upper = new([new("A", 1)]);
+var comparer = new IgnoreKeyCase();
+Console.WriteLine(lower == upper);                // False
+Console.WriteLine(comparer.Equals(lower, upper)); // True
+var seen = new HashSet<ReadOnlyValueDictionary<string, int>>(comparer) { lower };
+Console.WriteLine(seen.Contains(upper));          // True
+
+sealed class IgnoreKeyCase : IEqualityComparer<ReadOnlyValueDictionary<string, int>>
+{
+    public bool Equals(ReadOnlyValueDictionary<string, int>? x, ReadOnlyValueDictionary<string, int>? y)
+        => ReferenceEquals(x, y) || (x is not null && y is not null && Entries(x).SequenceEqual(Entries(y)));
+
+    public int GetHashCode(ReadOnlyValueDictionary<string, int> obj)
+    {
+        var hash = new HashCode();
+        foreach (var entry in Entries(obj))
+        {
+            hash.Add(entry);
+        }
+
+        return hash.ToHashCode();
+    }
+
+    // Sort the entries, because equal dictionaries can list them in different orders.
+    private static IEnumerable<(string Key, int Value)> Entries(ReadOnlyValueDictionary<string, int> source)
+        => source.Select(entry => (Key: entry.Key.ToUpperInvariant(), entry.Value))
+            .OrderBy(entry => entry.Key, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Value);
+}
+```
+
+```fsharp
+open System
+open System.Collections.Generic
+open Axiotypic.Collections.Generic
+
+// Sort the entries, because equal dictionaries can list them in different orders.
+let entries (source: ReadOnlyValueDictionary<string, int>) =
+    source
+    |> Seq.map (fun entry -> struct (entry.Key.ToUpperInvariant(), entry.Value))
+    |> Seq.toArray
+    |> Array.sortWith (fun (struct (key1, value1)) (struct (key2, value2)) ->
+        match String.CompareOrdinal(key1, key2) with
+        | 0 -> compare value1 value2
+        | order -> order)
+
+let ignoreKeyCase =
+    { new IEqualityComparer<ReadOnlyValueDictionary<string, int>> with
+        member _.Equals(x, y) =
+            match x, y with
+            | NonNull x, NonNull y -> entries x = entries y
+            | Null, Null -> true
+            | _ -> false
+
+        member _.GetHashCode source =
+            let mutable hash = HashCode()
+
+            for entry in entries source do
+                hash.Add entry
+
+            hash.ToHashCode() }
+
+let lower = ReadOnlyValueDictionary<string, int>([ KeyValuePair("a", 1) ])
+let upper = ReadOnlyValueDictionary<string, int>([ KeyValuePair("A", 1) ])
+let same = ignoreKeyCase.Equals(lower, upper) // true
+let seen = HashSet([ lower ], ignoreKeyCase)
+let found = seen.Contains upper // true
+```
+
+### Migrate a subclass that overrides equality
+
+Earlier versions let a subclass override `Equals` and `GetHashCode`. Such a class no longer compiles, and one that was
+compiled against an earlier version fails to load.
+
+1. Move the rule to an `IEqualityComparer<T>`, and delete the overrides. A subclass that only repeated the rule of its
+   base class needs no comparer.
+2. Pass the comparer to each `Dictionary`, `HashSet`, `Distinct` or `GroupBy` that relied on the rule.
+3. Replace each comparison and each hash that needs the old rule. The compiler does not find them. They still compile,
+   and use the rule of the base class. If a type that holds the collection replaces only one of the two, its equal
+   values can have different hashes, and a `HashSet` or `Dictionary` then fails to find them.
+
+| Language | Old code | New code |
+| --- | --- | --- |
+| C# | `x == y` or `x.Equals(y)` | `comparer.Equals(x, y)` |
+| C# | `x != y` | `!comparer.Equals(x, y)` |
+| C# | `x.GetHashCode()` | `comparer.GetHashCode(x)` |
+| F# | `x = y` or `x.Equals y` | `comparer.Equals(x, y)` |
+| F# | `x <> y` | `not (comparer.Equals(x, y))` |
+| F# | `hash x` or `x.GetHashCode()` | `comparer.GetHashCode x` |
 
 ## Views and copies
 
@@ -74,6 +190,11 @@ the source leaves the snapshot intact. If an item is a reference, both collectio
 `ListCollection<T>.InsertRange` and `AddRange` can read from the list they change. They use pooled storage to
 finish queries such as `list.Where(x => x > 0)` before changing the list. Inserting a view can also rent a buffer.
 An array or a plain `List<T>` needs no temporary copy.
+
+The constructors and `CreateRange` methods of `ReadOnlyValueCollection<T>` and `ReadOnlyListCollection<T>` never give
+the source access to the new collection's storage. An array, a plain `List<T>` or `HashSet<T>`, or one of this library's
+own lists is copied once. Any other source, including a query or a subclass, is copied through a temporary array.
+`ReadOnlyListCollection.CreateRange` shares the storage of another `ReadOnlyListCollection<T>` instead.
 
 The argument's declared type selects the constructor. `Set<T>` wraps an `ISet<T>` and `ReadOnlyWrappedSet<T>` wraps
 an `IReadOnlySet<T>`. The `IEnumerable<T>` overloads copy items with the default comparer. The `ISet<T>` overload
@@ -138,6 +259,70 @@ To correct a subclass that has this fault, add the selector to its call of the b
 collection needs no change. A class that derives from your subclass and overrides `GetKeyForItem` does. Its override no
 longer sets the keys, so add a constructor to your subclass that takes a selector, and pass one from the derived class.
 Keep `base(source)` in a copy constructor that takes over the keys of a source of the same type.
+
+## Give a subclass a list or set that you already have
+
+A class that derives from `ReadOnlyValueCollection<T>`, `ReadOnlyValueSet<T>` or `ValueSet<T>` can pass its own
+`List<T>` or `HashSet<T>` to the base constructor. A `CollectionOwnership` value says what happens to it:
+
+- **`Copy`** copies the items. You can go on using the original. A copied set keeps its comparer.
+- **`Transfer`** stores the items in that list or set, without a copy. Do not use the original again. A later change to
+  it would also change the collection, and its hash code.
+
+```csharp
+using Axiotypic.Collections.Generic;
+
+// The set is new and nothing else refers to it, so the collection can take it over.
+sealed class Names(IEnumerable<string> names)
+    : ReadOnlyValueSet<string>(new HashSet<string>(names, StringComparer.OrdinalIgnoreCase), CollectionOwnership.Transfer);
+
+// The caller keeps the list, so the collection copies it.
+sealed class Scores(List<int> scores) : ReadOnlyValueCollection<int>(scores, CollectionOwnership.Copy);
+```
+
+```fsharp
+open System
+open System.Collections.Generic
+open Axiotypic.Collections.Generic
+
+// The set is new and nothing else refers to it, so the collection can take it over.
+type Names(names: seq<string>) =
+    inherit ReadOnlyValueSet<string>(HashSet<string>(names, StringComparer.OrdinalIgnoreCase), CollectionOwnership.Transfer)
+
+// The caller keeps the list, so the collection copies it.
+type Scores(scores: List<int>) =
+    inherit ReadOnlyValueCollection<int>(scores, CollectionOwnership.Copy)
+```
+
+A class that derives from `ListCollection<T>` and passes a `List<T>` always shares it. A change to either shows in both.
+To copy the items instead, cast the list to `IEnumerable<T>`.
+
+### Update constructor calls from 0.27.0
+
+| Call in 0.27.0 | Call now |
+| --- | --- |
+| `new ListCollection<int>(count: 10)` | `new ListCollection<int>(capacity: 10)` |
+| `: ReadOnlyValueCollection<int>(items, noCopy: true)` | `: ReadOnlyValueCollection<int>(items, CollectionOwnership.Transfer)` |
+| `: ReadOnlyValueSet<int>(set, noCopy: true)` | `: ReadOnlyValueSet<int>(set, CollectionOwnership.Transfer)` |
+| `: ValueSet<int>(set, noCopy: true)` | `: ValueSet<int>(set, CollectionOwnership.Transfer)` |
+| `: base(isReadOnly)` in a class that derives from `ReadOnlyKeyedValueCollection<TKey, TValue>` | `: base()` |
+
+In F#, make the same changes:
+
+| Call in 0.27.0 | Call now |
+| --- | --- |
+| `ListCollection<int>(count = 10)` | `ListCollection<int>(capacity = 10)` |
+| `inherit ReadOnlyValueCollection<int>(items, noCopy = true)` | `inherit ReadOnlyValueCollection<int>(items, CollectionOwnership.Transfer)` |
+| `inherit ReadOnlyValueSet<int>(set, noCopy = true)` | `inherit ReadOnlyValueSet<int>(set, CollectionOwnership.Transfer)` |
+| `inherit ValueSet<int>(set, noCopy = true)` | `inherit ValueSet<int>(set, CollectionOwnership.Transfer)` |
+| `inherit ReadOnlyKeyedValueCollection<string, int>(true)` | `inherit ReadOnlyKeyedValueCollection<string, int>()` |
+
+- **Capacity.** The constructor still creates an empty list. A negative capacity now names `capacity` in
+  `ArgumentOutOfRangeException.ParamName`.
+- **Ownership.** `noCopy` accepted only `true`. Use `CollectionOwnership.Copy` if your class does not own the list or set.
+- **Keyed collections.** Both values of `isReadOnly` created the same read-only collection.
+- **Rebuild.** Rebuild each subclass that called a constructor with `noCopy` or `isReadOnly`. A compiled call to one of
+  them throws `MissingMethodException`.
 
 ## Migrate writes to a mutable collection
 
@@ -241,6 +426,9 @@ let noCounts = ReadOnlyValueDictionary<string, int>.Empty
   comparison to a read-only type, change the other side too. For dictionaries, you can use
   `DictionaryEqualityComparer<TKey, TValue>.Default` instead.
 - **Identity.** If code compares a reference with `Empty` to find out whether there are items, test `Count == 0`.
+- **JSON.** System.Text.Json can read a `ListCollection<T>` but not a `ReadOnlyListCollection<T>`. If a property is read
+  from JSON, use `ReadOnlyValueCollection<T>`, which compares its contents, or keep `ListCollection<T>` and call its
+  constructor. The other read-only types in the table can be read.
 - **Compiled programs.** A program built against an earlier version throws `MissingFieldException` when it reads one of
   these fields. Rebuild it.
 - **`IsReadOnly`.** It is now always `false` on these four types. `ValueSet<T>` has it as a public property, as the
@@ -313,12 +501,23 @@ Read-only value collections report `IsReadOnly` through `ICollection<T>`. Attemp
 interface, `IList`, `ISet<T>` or `IDictionary<TKey, TValue>` throw `NotSupportedException`. The dictionary extension
 `TryAdd` returns `false` for an existing key and throws for a new one.
 
-System.Text.Json reads value lists and sets from arrays and both kinds of value dictionary from objects.
-The converters build the collection before returning it. For a keyed collection, register the converter described
-above or supply your own. If you use a generated `JsonSerializerContext`, include a `[JsonSerializable]` entry for
-each custom key, value or item type. A converter on a collection hides those types from the source generator.
-Built-in types such as `string`, `int` and `int?` need no entry. If a collection holds a nullable custom type such as
-`Grade?`, name that type in the entry: `[JsonSerializable(typeof(Grade?))]`.
+System.Text.Json reads value lists and sets from arrays and both kinds of value dictionary from objects. The converters
+build the collection before returning it. For a keyed collection, register the converter described above or supply your
+own. If you use a generated `JsonSerializerContext`, include a `[JsonSerializable]` entry for each custom key, value or
+item type. A converter on a collection hides those types from the source generator. If a collection holds a nullable
+custom type such as `Grade?`, name that type in the entry: `[JsonSerializable(typeof(Grade?))]`.
+
+These types, and the nullable form of each value type, need no entry:
+
+- **Integers:** `byte`, `sbyte`, `short`, `ushort`, `int`, `uint`, `long`, `ulong`, `Int128` and `UInt128`.
+- **Other numbers:** `Half`, `BFloat16`, `float`, `double`, `decimal`, `Decimal32`, `Decimal64` and `Decimal128`.
+- **Dates and times:** `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly` and `TimeSpan`.
+- **Others:** `string`, `char`, `bool`, `Guid`, `Uri`, `Version`, `byte[]` and `JsonElement`.
+
+If a collection holds `object`, add an entry for `object` to read it, and one for the type of each value to write it. The
+value types above need no entry for writing if you call
+[`WithValueCollections()`](#describe-the-contents-to-systemtextjson). By default, non-null values read as `object` become
+`JsonElement`. The analyzer below does not report these entries.
 
 If an entry is missing, reading and writing throw `NotSupportedException`. The package has an analyzer that finds this
 when you build a C# project:
@@ -415,14 +614,128 @@ Pass `StringComparer.Ordinal` for the same order and lookups across cultures.
 
 ## Display
 
-`CollectionWriter.WriteToString` uses the current culture and leaves quotes and control characters unescaped.
-`MaximumCount` limits the number of items. Each item can still be any length. Use a serializer to exchange data.
-Escape untrusted text before you display it in a terminal or log.
+`CollectionWriter.WriteToString` writes a collection as text to read. Use a serializer to exchange data.
+
+By default, it uses the current culture, writes null in the same way as an empty string, and leaves quotes and control
+characters unescaped. For a notebook, set options that show what is missing and what was left out:
+
+```csharp
+using System.Globalization;
+using Axiotypic.Collections.Generic;
+
+var display = new CollectionOutputOptions
+{
+    FormatProvider = CultureInfo.InvariantCulture,
+    NullText = "null",
+    EscapeText = true,
+    RecognizeAllNumericTypes = true,
+    MaximumCount = 3,
+    ShowTruncation = true,
+};
+
+double?[] scores = [1.5, null, 2, 4, 5];
+string?[] notes = [null, "", "say \"hi\""];
+Console.WriteLine(CollectionWriter.WriteToString(scores, display)); // [1.5,null,2,... (2 more)]
+Console.WriteLine(CollectionWriter.WriteToString(notes, display));  // [null,"","say \"hi\""]
+```
+
+```fsharp
+open System
+open System.Globalization
+open Axiotypic.Collections.Generic
+
+let display =
+    CollectionOutputOptions(
+        FormatProvider = CultureInfo.InvariantCulture,
+        NullText = "null",
+        EscapeText = true,
+        RecognizeAllNumericTypes = true,
+        MaximumCount = 3,
+        ShowTruncation = true
+    )
+
+let scores = [| Nullable 1.5; Nullable(); Nullable 2.0; Nullable 4.0; Nullable 5.0 |]
+printfn "%s" (CollectionWriter.WriteToString(scores, display)) // [1.5,null,2,... (2 more)]
+```
+
+- **Limits.** `MaximumCount` limits the number of items. Each item can still be any length. The writer never reads an
+  item past the limit. It gives the number left for an array, a collection type from `System.Collections.Generic`, or a
+  list, value set or value dictionary from this library. For anything else, such as a LINQ query or a derived class, the
+  marker is `... (limit reached)`, and there may be no more items.
+- **Numbers.** By default, only the primitive number types and `decimal` go without quotes. `RecognizeAllNumericTypes`
+  adds nullable numbers and the other .NET number types, such as `Half`, `Int128` and `Decimal64`. Numbers in a
+  collection of `object` keep their quotes. Set `NullText` too, or a missing number writes nothing.
+- **Decimal commas.** A comma always separates the items. In a culture with a decimal comma, 1.5 and 2.5 become
+  `[1,5,2,5]`. Set `FormatProvider` to the invariant culture to avoid this.
+- **Nested collections.** The options do not apply inside an item that is itself a collection. Write each inner
+  collection with the options first. Then write the results with new options, in which you set only
+  `QuoteNonNumericValues` to `false`. If you reuse the first options, `EscapeText` escapes the inner text twice.
+- **Untrusted text.** Set `EscapeText` to `true`, or escape the text yourself, before you display it in a terminal or
+  log. `EscapeText` leaves `NullText` and the numeric types as they are.
 
 ## Array builder
 
 The experimental `Axiotypic.Collections.Memory.ArrayBuilder<T>` can grow from a caller's span into pooled storage.
-Suppress `AXIOTYPIC001` to use it. Pass the builder by reference and dispose it once. Its `Buffer` contains only
-written elements and stays valid until the next resize or disposal. `ToArray()` copies those elements. `ToMemory()`
-and `ToReadOnlyMemory()` share an owned array and copy a rented array or a caller's span. The builder clears pooled
-arrays that contain references. It does not erase bytes or other values without references.
+Suppress `AXIOTYPIC001` to use it. F# reports warning 57 instead. Dispose the builder once.
+
+To let another method change the builder, pass it with `ref`. C# does not allow that for a `using` variable, so declare
+an ordinary variable and call `Dispose` in a `finally` block. A method that only reads the builder can take it with
+`in`. Do not call `Add`, `AddRange`, `DrainToMemory` or `Dispose` through an `in` or `ref readonly` parameter. C# runs
+them on a copy, and two copies can return the same rented array to the pool.
+
+```csharp
+#pragma warning disable AXIOTYPIC001 // The builder stays in this method.
+using var builder = new ArrayBuilder<int>(stackalloc int[64], rentFromPool: true);
+#pragma warning restore AXIOTYPIC001
+builder.Add(1);
+builder.AddRange([2, 3]);
+Memory<int> items = builder.DrainToMemory(); // Valid after the builder is disposed
+```
+
+```fsharp
+#nowarn "57"
+
+open Axiotypic.Collections.Memory
+
+let build () =
+    // A mutable binding stops F# from copying the builder before each call.
+    let mutable builder = new ArrayBuilder<int>(64, rentFromPool = true)
+
+    try
+        builder.Add 1
+        builder.AddRange [| 2; 3 |]
+        builder.DrainToMemory() // Valid after the builder is disposed
+    finally
+        builder.Dispose()
+```
+
+Each way to read the items has one rule, whatever storage the builder uses:
+
+| Member | What you get | How long it lasts |
+| --- | --- | --- |
+| `WrittenSpan` | A view of the builder's storage | Until the builder next grows, drains or is disposed |
+| `ToArray()` | A new copy, which converts to `Memory<T>` or `ReadOnlyMemory<T>` | As long as you keep it |
+| `DrainToMemory()` | The items themselves. The builder is left empty. | As long as you keep it |
+
+`DrainToMemory()` passes on an array that the builder allocated without copying it. It has to copy a rented array or a
+caller's span. No member returns memory over a rented array. Call it on the builder's own variable or on a `ref`
+parameter. Through an `in` or `ref readonly` parameter, use `ToArray()`.
+
+`AddRange` takes an array, a span or any other sequence. A span can be part of the builder's own storage, as in
+`builder.AddRange(builder.WrittenSpan)`. A null array or sequence throws `ArgumentNullException`. C# converts a null
+string to an empty span, so for an `ArrayBuilder<char>` it adds nothing.
+
+The builder clears pooled arrays that contain references. It does not erase bytes or other values without references.
+
+### Update code written for 0.27.0
+
+| 0.27.0 | Now |
+| --- | --- |
+| `Buffer` | `WrittenSpan` |
+| `BufferAllocated` | Removed. For a builder that started in your span, use `builder.Count > 0 && !builder.WrittenSpan.Overlaps(span)`. It is true once the items have moved to an array. |
+| `ToMemory()` or `ToReadOnlyMemory()` on the last use of a local builder or a `ref` parameter | `DrainToMemory()`, which avoids a copy |
+| `ToMemory()` or `ToReadOnlyMemory()` anywhere else, including an `in` or `ref readonly` parameter | `ToArray()`, which copies. Do not use `DrainToMemory()` there. |
+| `ToMemory()` to edit the builder's items | No replacement. Edit your own copy from `ToArray()`. |
+| C#: `AddRange` with a sequence that also converts to an array, such as `StringValues` | C# now converts it. An empty `StringValues` becomes a null array, which throws. To add nothing instead, use `AddRange((IEnumerable<string?>)values)`. |
+| F#: `AddRange` with a literal whose items need a conversion, such as `[ 1; "a" ]` for an `ArrayBuilder<obj>` | Give the literal a type, as in `AddRange([ 1; "a" ]: obj list)`. Without one it no longer compiles. |
+| The static class `ArrayBuilder` | Removed. It had no public members. |

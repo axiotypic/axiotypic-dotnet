@@ -23,17 +23,17 @@ coordinate from the values that the distribution allows. It adds the change of v
 
 ```csharp
 var priors = new Model();
-var shift = priors.Parameter("shift", new Normal(0, 1));
+var shift = priors.Parameter("shift", new Normal(mean: 0, standardDeviation: 1));
 var width = priors.Parameter("width", new HalfNormal(2));
-var share = priors.Parameter("share", new Beta(2, 8), new Dimension("clinic", 3));
+var share = priors.Parameter("share", new Beta(alpha: 2, beta: 8), new Dimension("clinic", 3));
 ```
 
 ```fsharp
 let priors =
     bayes {
-        let! shift = parameter "shift" (Normal(0., 1.))
+        let! shift = parameter "shift" (Normal(mean = 0., standardDeviation = 1.))
         let! width = parameter "width" (HalfNormal 2.)
-        let! share = parameterOn "share" (Dimension("clinic", 3)) (Beta(2., 8.))
+        let! share = parameterOn "share" (Dimension("clinic", 3)) (Beta(alpha = 2., beta = 8.))
         return shift, width, share
     }
 ```
@@ -45,7 +45,43 @@ coefficient positive, including the intercept.
 
 ## Choose a rate or a scale
 
-`Gamma(shape, rate)` has mean `shape / rate` and variance `shape / rate²`. The rate is the reciprocal of the scale.
+The second number of a gamma distribution is a rate here and in PyMC. SciPy takes its reciprocal, the scale. If you pass
+one for the other, you still get a valid distribution, so no error tells you. Name the arguments when you copy a model
+from another library, and check the mean.
+
+| Here | Mean | Variance | PyMC | R | SciPy |
+| --- | --- | --- | --- | --- | --- |
+| `Normal(mean: m, standardDeviation: s)` | m | s² | `Normal(mu=m, sigma=s)` | `dnorm(x, mean = m, sd = s)` | `norm(loc=m, scale=s)` |
+| `Beta(alpha: a, beta: b)` | a/(a + b) | ab/((a + b)²(a + b + 1)) | `Beta(alpha=a, beta=b)` | `dbeta(x, shape1 = a, shape2 = b)` | `beta(a=a, b=b)` |
+| `Gamma(shape: a, rate: b)` | a/b | a/b² | `Gamma(alpha=a, beta=b)` | `dgamma(x, shape = a, rate = b)` | `gamma(a=a, scale=1/b)` |
+| `Gamma.FromShapeAndScale(shape: a, scale: s)` | a s | a s² | `Gamma(alpha=a, beta=1/s)` | `dgamma(x, shape = a, scale = s)` | `gamma(a=a, scale=s)` |
+| `NegativeBinomial(mean: m, precision: r)` | m | m + m²/r | `NegativeBinomial(mu=m, alpha=r)` | `dnbinom(x, mu = m, size = r)` | `nbinom(n=r, p=r/(r + m))` |
+
+- **A normal distribution takes a standard deviation.** PyMC also accepts `tau`, which is 1/s².
+  Calculate s first and pass it here. Use `1.0 / Math.Sqrt(tau)` if `tau` is a number. If it is a parameter or another
+  expression, use `1.0 / Functions.Sqrt(tau)`.
+- **The precision of a negative binomial is not 1/variance.** A larger precision brings the variance closer to the mean.
+  Some programs report a dispersion d with variance m + d m². Pass `1 / d` here.
+- **The third argument differs too.** In R, `dgamma(x, 2, 4)` sets the rate to 4. In SciPy, `gamma.pdf(x, 2, 4)` moves the
+  distribution up by 4 and leaves the scale at 1.
+
+Both lines below give a mean of 0.5 and a variance of 0.125. A rate of 0.25 would give a mean of 8.
+
+```csharp
+var byRate = new Gamma(shape: 2, rate: 4);
+var byScale = Gamma.FromShapeAndScale(shape: 2, scale: 0.25);
+```
+
+```fsharp
+let byRate = Gamma(shape = 2., rate = 4.)
+let byScale = Gamma.FromShapeAndScale(shape = 2., scale = 0.25)
+```
+
+`FromShapeAndScale` takes numbers or expressions, like the constructor. In F#, convert a calculation first, as in
+`Gamma.FromShapeAndScale(2., DistributionInput.FromExpr(a * b))`. The calculations use the scale itself and not a rounded
+reciprocal. A constant shape or scale that is not positive throws `ArgumentOutOfRangeException`. If an expression gives
+one, a fit rejects the position, and a prior draw, a prediction or an update throws `ArithmeticException`.
+
 `Exponential(rate)` uses the same calculation and random draws as `Gamma(1, rate)`. At rate 2, the mean waiting time
 is 1/2 and the chance of waiting longer than one time unit is exp(−2). `InverseGamma(shape, scale)` takes
 [a scale](#use-an-inverse-gamma-prior-for-a-length-scale).
@@ -59,7 +95,7 @@ but `PredictExpectedResponse` throws `ArithmeticException` if any row has ν ≤
 ```csharp
 var errors = new Model();
 var rate = errors.Parameter("rate", new Exponential(rate: 2));
-var scale = errors.Parameter("scale", new Gamma(2, rate));
+var scale = errors.Parameter("scale", new Gamma(shape: 2, rate: rate));
 var width = errors.Parameter("width", new HalfStudentT(1, 5));
 var center = errors.Parameter("center", new Normal(0, width));
 errors.Observe("y", new StudentT(4, center, scale), [0.1, 0.4, -0.5, 8.2]);
@@ -69,7 +105,7 @@ errors.Observe("y", new StudentT(4, center, scale), [0.1, 0.4, -0.5, 8.2]);
 let errors =
     bayes {
         let! rate = parameter "rate" (Exponential(rate = 2.))
-        let! scale = parameter "scale" (Gamma(2., rate))
+        let! scale = parameter "scale" (Gamma(shape = 2., rate = rate))
         let! width = parameter "width" (HalfStudentT(1., 5.))
         let! center = parameter "center" (Normal(0., width))
         do! observeValues "y" (StudentT(4., center, scale)) [| 0.1; 0.4; -0.5; 8.2 |]
@@ -337,6 +373,74 @@ var draws = sites.SamplePrior(draws: 100, seed: 7); // draws common first, then 
 - `ModelScope` and `UpdateModel` accept the same arguments. In an update the scale can be a fitted
   value, such as `batch.Fitted("common")`.
 
+## Estimate the scale of several slopes
+
+With many predictors, you may expect most slopes to be small without knowing how small. Give the slopes one shared scale
+and let the model estimate it. Each slope is then pulled toward zero, and the data decide how strongly. Put the
+predictors in comparable units first, because one scale treats all slopes alike.
+
+```csharp
+var design = new DesignMatrixBuilder().Intercept()
+    .Continuous<double>("sleep", [-1.2, 0.4, 0.9, -0.3, 1.5, -0.8, 0.1, -0.6])
+    .Continuous<double>("practice", [0.3, -1.1, 1.4, 0.2, -0.5, 1.0, -1.6, 0.3])
+    .Continuous<double>("noise", [0.7, 1.2, -0.4, -1.5, 0.1, 0.6, -0.9, 0.2]).Build();
+var scores = Response.Gaussian([-0.1, -0.4, 2.3, 0.9, 0.8, 1.1, -1.2, 0.2]);
+var model = new Model();
+var spread = model.Parameter("spread", new HalfNormal(1));
+var prior = new Normal(0, Functions.Concat(5, spread, spread, spread));
+var beta = model.Coefficients("beta", design.Schema, prior, ParameterCoordinates.Standardized);
+model.Observe("score", new RegressionSpec(design, scores, Link.Identity), beta, standardDeviation: 1);
+```
+
+```fsharp
+let design =
+    DesignMatrixBuilder().Intercept()
+        .Continuous<float>("sleep", [| -1.2; 0.4; 0.9; -0.3; 1.5; -0.8; 0.1; -0.6 |])
+        .Continuous<float>("practice", [| 0.3; -1.1; 1.4; 0.2; -0.5; 1.0; -1.6; 0.3 |])
+        .Continuous<float>("noise", [| 0.7; 1.2; -0.4; -1.5; 0.1; 0.6; -0.9; 0.2 |]).Build()
+let scores = Response.Gaussian([| -0.1; -0.4; 2.3; 0.9; 0.8; 1.1; -1.2; 0.2 |])
+let spec = RegressionSpec(design, scores, Link.Identity)
+let model =
+    bayes {
+        let! spread = parameter "spread" (halfNormal 1.)
+        let prior = Normal(0., Functions.Concat(Expr.FromDouble 5., spread, spread, spread))
+        let! beta = coefficientsWith "beta" design.Schema prior ParameterCoordinates.Standardized
+        do! observeGaussian "score" spec beta (Expr.FromDouble 1.)
+    }
+```
+
+The prior has one scale for each column, in order. The intercept comes first and keeps a fixed scale of 5, because the
+spread of the slopes says nothing about it.
+
+**The last argument of `Coefficients` chooses what the sampler moves.** `ParameterCoordinates.Values` moves the
+coefficients, as a call without the argument does. `ParameterCoordinates.Standardized` moves each coefficient divided by
+its scale, and saves those values as `beta.z`. The model is the same. `beta` keeps its columns, so summaries,
+contrasts and predictions work in the same way.
+
+- **With few rows, start with `Standardized`.** If it gives divergences, set `TargetAcceptance = 0.99`.
+- **With many rows, use `Values`.** They also suit a standardized fit that has only R-hat or ESS warnings.
+
+We [fitted both forms][slope-test] to 360 simulated datasets. A row was a reading with a standard deviation of 1, or one
+yes or no answer. With more slopes each true slope was smaller, so the signal had the same size. Each cell counts the
+fits that passed `CheckSampling` at the default settings, out of 24.
+
+| Rows | 5 slopes, standardized | 5 slopes, values | 12 slopes, standardized | 12 slopes, values | 50 slopes, standardized | 50 slopes, values |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 23 | 0 | 12 | 0 | 8 | 0 |
+| 16 | 19 | 6 | 17 | 7 | 19 | 0 |
+| 64 | 18 | 19 | 23 | 17 | 21 | 7 |
+| 256 | 17 | 24 | 20 | 23 | 23 | 19 |
+| 1,024 | 5 | 24 | 16 | 24 | 22 | 24 |
+
+Of the 97 standardized fits that failed, 65 had divergences. A target of 0.99 repaired 59 of those, and another seed
+alone repaired 21. The other 32 had only R-hat or ESS warnings, and the values themselves passed for 29 of them.
+
+The calls that [depend on the form](Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior) are the same as for
+other parameters. For example, starting values belong to `beta.z`. The prior must be `Normal` or `StudentT`.
+
+To save a smaller file that the model can still predict from, keep the coefficients as well as the sampled values:
+`fit.Keep("spread", "beta.z", "beta")`. The design belongs to `beta`, and a [reloaded fit](Saved-draws.md) needs it.
+
 ## Pair the inputs of a distribution
 
 An input with one value for each element pairs with the elements by position. If the input and the new parameter have the
@@ -417,7 +521,7 @@ static double ExtremeFraction(RealDistribution prior)
     var deviation = model.Parameter("newGroup", new Normal(0, 1));
     var p = Functions.Logistic(average + (spread * deviation));
     model.Outcome("successes", new Binomial(p), [10]);
-    var counts = model.Simulate(model.SamplePrior(50_000, 31), 32)["successes"].Draws();
+    var counts = model.Simulate(model.SamplePrior(50_000, 31), 32)["successes"].ToArray();
     return counts.Count(k => k is 0 or 10) / (double)counts.Length;
 }
 
@@ -436,7 +540,7 @@ let extremeFraction (prior: RealDistribution) =
             do! outcomeSuccesses "successes" (Binomial p) [| 10 |]
         }
         |> build
-    let counts = model.Simulate(model.SamplePrior(50_000, 31UL), 32UL).["successes"].Draws()
+    let counts = model.Simulate(model.SamplePrior(50_000, 31UL), 32UL).["successes"].ToArray()
     counts |> Array.averageBy (fun k -> if k = 0. || k = 10. then 1. else 0.)
 
 let halfNormal = extremeFraction (HalfNormal 1.)
@@ -519,3 +623,4 @@ not identify a prior or a likelihood. For a different question, what observation
 seeing the data, use [prior predictive simulation](Predictions.md#predict-means-and-simulate-outcomes).
 
 [quickstart-csharp]: samples/QuickStart/QuickStart.cs
+[slope-test]: ../docs/bayesian-diagnosis/README.md#do-the-ranges-hold-for-the-slopes-of-a-regression

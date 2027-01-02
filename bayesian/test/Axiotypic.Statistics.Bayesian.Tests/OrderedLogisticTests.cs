@@ -190,7 +190,7 @@ public sealed class OrderedLogisticTests
             });
     }
 
-    // The same data as a logistic regression. FindBestFit ignores the priors, so any other program that fits the model by
+    // The same data as a logistic regression. FitMaximumLikelihood ignores the priors, so any other program that fits the model by
     // maximum likelihood should give these probabilities of yes.
     [Fact]
     public void TheYesOrNoExampleMatchesMaximumLikelihood()
@@ -208,7 +208,7 @@ public sealed class OrderedLogisticTests
 
         // Chosen before the first comparison, as in FindBestFitTests: 1e-5 standard errors for the estimates and 1e-8 for
         // the fit. The standard errors are near 0.3 and 1.4.
-        var best = model.FindBestFit(new BestFitOptions(1448), cancellationToken: Token).GetFitOrThrow();
+        var best = model.FitMaximumLikelihood(new BestFitOptions(1448), cancellationToken: Token).GetFitOrThrow();
         Assert.Equal(example.GetProperty("logLikelihood").GetDouble(), best.LogLikelihood, 1e-8);
         Assert.Equal(slope, best["slope"].Value, 3e-6);
         Assert.Equal(threshold, best["cut.first"].Value, 1.4e-5);

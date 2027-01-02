@@ -13,6 +13,8 @@ namespace Axiotypic.Causal;
 /// </summary>
 public sealed class GaussianNetworkTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private const double Tolerance = 1e-12;
 
     /// <summary>A network with its moments and the regression of each variable on all that precede it.</summary>
@@ -94,7 +96,7 @@ public sealed class GaussianNetworkTests
     public void TwoOpenPathsCancelExactly()
     {
         var network = Network.Cancellation;
-        var paths = network.Graph.SimplePaths(network["X"], network["Y"], 10).ToArray();
+        var paths = network.Graph.SimplePaths(network["X"], network["Y"], 10, Token).ToArray();
 
         Assert.Equal(2, paths.Length);
         Assert.All(paths, path => Assert.Equal(network["X"], path[0]));

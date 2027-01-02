@@ -142,7 +142,8 @@ public sealed class GroupCoordinatesTests
         var expected = Fit(Declare(2, correlated, null).Model);
         var actual = Fit(Declare(2, correlated, GroupCoordinates.StandardNormal).Model);
         Assert.Equal(expected.Variables.Select(v => v.Name), actual.Variables.Select(v => v.Name));
-        Assert.All(expected.Variables, variable => Assert.Equal(variable.Draws(), actual[variable.Name].Draws()));
+        Assert.All(expected.Quantities, quantity =>
+            Assert.Equal(quantity.Draws(), actual.GetQuantity(quantity.Variable.Name, quantity.Element).Draws()));
     }
 
     [Fact]
@@ -157,7 +158,8 @@ public sealed class GroupCoordinatesTests
         _ = model.GroupEffects("school", spec.Varying[0], GaussianGroupPrior.Diagonal(new HalfNormal(1)), beta,
             GroupCoordinates.GroupMeans);
         var draws = model.SamplePrior(5, 3, Token);
-        Assert.Equal(draws["school.intercept.mean"].Draws(), draws["school.intercept.effect"].Draws());
+        Assert.All([0, 1], group =>
+            Assert.Equal(draws["school.intercept.mean"].Draws(group), draws["school.intercept.effect"].Draws(group)));
     }
 
     // With the scales and the correlation of its own draw, each pair of effects gives back two standard normal values.
@@ -216,7 +218,8 @@ public sealed class GroupCoordinatesTests
 
         // A file has the same draws, and a model declared again gives the same predictions.
         var again = Extend(Declare(2, true, GroupCoordinates.GroupMeans)).PredictExpectedResponseWithNewGroups(Reload(fit), 9, Token);
-        Assert.All(means.Variables, variable => Assert.Equal(variable.Draws(), again[variable.Name].Draws()));
+        Assert.All(means.Quantities, quantity =>
+            Assert.Equal(quantity.Draws(), again.GetQuantity(quantity.Variable.Name, quantity.Element).Draws()));
 
         static Model Extend(Schools schools)
         {
@@ -240,7 +243,7 @@ public sealed class GroupCoordinatesTests
     [InlineData(2, true, GroupCoordinates.GroupMeans)]
     public void NeitherFormHasASingleBestFit(int columns, bool correlated, GroupCoordinates coordinates)
     {
-        var result = Declare(columns, correlated, coordinates).Model.FindBestFit(new BestFitOptions(1), cancellationToken: Token);
+        var result = Declare(columns, correlated, coordinates).Model.FitMaximumLikelihood(new BestFitOptions(1), cancellationToken: Token);
         Assert.IsType<FlatLikelihood>(result.Value);
     }
 

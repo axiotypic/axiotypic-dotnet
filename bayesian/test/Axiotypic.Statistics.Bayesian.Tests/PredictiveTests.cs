@@ -94,7 +94,7 @@ public sealed class PredictiveTests
         Assert.Equal(3, repeated["y"].Length);
         Assert.Equal(prior["mu"].Draws(), predicted["y"].Draws(2));
         Assert.Equal(repeated["y"].Draws(1), model.Simulate(prior, 673, token)["y"].Draws(1));
-        var y = repeated["y"].Draws();
+        var y = repeated["y"].Draws(0);
         var other = repeated["y"].Draws(1);
         // Marginal variance 4 + 1. Differencing cancels mu and leaves two independent errors.
         Assert.InRange(y.Average(), 2.94, 3.06);

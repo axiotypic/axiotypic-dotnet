@@ -49,6 +49,7 @@ public sealed class SavedTextPipelineTests
         var expected = Wrap("none", Start + WordsStep + ScalerStep + RidgeStep, [s_scales, s_slopes]);
         Assert.Equal(expected, Save(scaled));
         Assert.Equal(SavedTrainingData.None, scaled.TrainingData);
+        AssertForeseesTrainingData(SavedTrainingData.None, scaled.TryGetSavedTrainingData, scaled.Save);
         var loaded = Load<SparseRidgeRegressionModel>(expected);
         Assert.Equal(["café", "the"], loaded.WordCounter.Words);
         Assert.Equal([2, 0.5], loaded.Scaler!.Scales);
@@ -185,8 +186,11 @@ public sealed class SavedTextPipelineTests
         AssertNotSaved("LimitExceeded. ", pipeline, new() { MaxManifestBytes = 64 });
 
         var scaled = SparsePipeline.Start(Transforms.ScaleSparse()).Then(Regressors.SparseRidge(1));
-        AssertNotSaved("UnknownStep. ", TextPipeline.Start(Transforms.CountWords()).Then(scaled)
-            .Fit(["a", "b"], [1, 2], cancellationToken: Token));
+        var nested = TextPipeline.Start(Transforms.CountWords()).Then(scaled)
+            .Fit(["a", "b"], [1, 2], cancellationToken: Token);
+        AssertNotSaved("UnknownStep. ", nested);
+        Assert.Throws<NotSupportedException>(() => nested.TrainingData);
+        AssertHasNoSavedForm(nested.TryGetSavedTrainingData);
 
         static void AssertNotSaved<TModel>(string start, FittedTextPipeline<TModel> pipeline, SavedFileLimits? limits = null)
             where TModel : ISparseRegressionModel

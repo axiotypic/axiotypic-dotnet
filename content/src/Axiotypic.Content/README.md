@@ -54,7 +54,11 @@ languages. It shows how to:
   every format
 - [describe your own type](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#describe-your-own-type)
   or [one that you do not own](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#describe-a-type-that-you-do-not-own)
-- [show content in F# Interactive](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#show-content-in-f-interactive)
+- [show a result while you explore](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#show-a-result-while-you-explore),
+  in a terminal, [F# Interactive](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#show-content-in-f-interactive)
+  or a notebook that takes HTML
+- [choose when a value becomes text](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#choose-when-a-value-becomes-text),
+  so that you can still change its culture or its rows
 
 **No writer escapes the markup in a `RawBlock`.** Read
 [how to write values that somebody else gave you](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#write-values-that-somebody-else-gave-you)

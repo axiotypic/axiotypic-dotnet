@@ -121,12 +121,6 @@ internal static class DiagramDrawing
     {
         var box = DiagramLabel.Measure(TextLayout.SingleLine(text, style));
         scale = Math.Min(scale, Math.Min(width / box.Width, height / box.Height));
-        return scale < LeastScale ? null : TextLayout.SingleLine(text, new TextStyle(style.Face, style.Size * scale)
-        {
-            FallbackFaces = style.FallbackFaces,
-            UnsupportedText = style.UnsupportedText,
-            Language = style.Language,
-            Features = style.Features,
-        });
+        return scale < LeastScale ? null : TextLayout.SingleLine(text, style.WithSize(style.Size * scale));
     }
 }
