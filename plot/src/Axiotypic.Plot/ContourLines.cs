@@ -182,24 +182,10 @@ internal sealed record ContourLines(
             var (start, end) = across ? (positions[column], positions[column + 1]) : (positions[row], positions[row + 1]);
             for (; k + 1 < candidates.Length && candidates[k + 1] <= high; k++)
             {
-                if (Share(candidates[k], candidates[k + 1]) && (candidates[k + 1] < high || LeavesCorner(offset) || LeavesCorner(-offset)))
+                if (Share(candidates[k], candidates[k + 1]) && (candidates[k + 1] < high || HasLineAt(values[from] == high ? from : to)))
                 {
                     return true;
                 }
-            }
-
-            // A level equal to the higher end can touch just that corner. The tracer drops such a point.
-            // If only the opposite corner is also high, use the same saddle rule as JoinSides.
-            bool LeavesCorner(int step)
-            {
-                if (!HasCompleteCell(step < 0 ? from + step : from))
-                {
-                    return false;
-                }
-
-                var (near, far) = values[from] == high ? (from, to) : (to, from);
-                var (adjacent, opposite) = (values[near + step], values[far + step]);
-                return adjacent >= high || (opposite >= high && IsMeanAbove([low, high, adjacent, opposite], high));
             }
 
             bool Share(double first, double second)
@@ -222,6 +208,32 @@ internal sealed record ContourLines(
         return false;
 
         bool IsInside(ExactNumber value) => value.CompareTo(scale.Domain.Start) >= 0 && value.CompareTo(scale.Domain.End) <= 0;
+
+        // The tracer drops an isolated point, but a line can leave the vertex through any of its four cells.
+        bool HasLineAt(int vertex)
+        {
+            var level = values[vertex];
+            return LeavesThrough(1, columns) || LeavesThrough(-1, columns) || LeavesThrough(1, -columns) || LeavesThrough(-1, -columns);
+
+            bool LeavesThrough(int dx, int dy)
+            {
+                if (!HasCompleteCell(vertex + Math.Min(0, dx) + Math.Min(0, dy)))
+                {
+                    return false;
+                }
+
+                // Each lower neighbor gives a crossing at the vertex. With two, only a saddle can
+                // connect them to other sides of the cell. Use the same rule as JoinSides.
+                var (x, y) = (values[vertex + dx], values[vertex + dy]);
+                if ((x < level) != (y < level))
+                {
+                    return true;
+                }
+
+                var opposite = values[vertex + dx + dy];
+                return x < level && opposite >= level && IsMeanAbove([level, x, opposite, y], level);
+            }
+        }
 
         // Takes the corner with the lowest row and column, which can be outside the grid.
         bool HasCompleteCell(int corner) =>

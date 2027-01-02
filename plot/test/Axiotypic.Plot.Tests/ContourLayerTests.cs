@@ -282,6 +282,41 @@ public class ContourLayerTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALineCanLeaveTheCornerThroughTheNextCell(bool across)
+    {
+        // Level -1 reaches the edge just before 1. Level 0 touches the first cell only at 1,
+        // but continues through the second cell. Transpose the grid to check both axes.
+        double[] values = [-1e18, 0, 1, -0.5, -0.5, -0.5];
+        var layer = across
+            ? Mark.Contours([0, 1, 2], [0, 1], new ReadOnlyTensorSpan<double>(values, [2, 3]), [-1, 0])
+            : Mark.Contours([0, 1], [0, 1, 2], new ReadOnlyTensorSpan<double>(values, [3, 2], [1, 3]), [-1, 0]);
+        var prepared = Figure.Single(Panel.Create(layer)).Prepare();
+
+        Assert.Empty(prepared.GetTable("layer-1").EmptyLevels);
+        _ = FigureLayout.Create(prepared, new(640, 480), new FixedTextMeasurer(), out var problems, TestContext.Current.CancellationToken);
+        var warning = Assert.Single(WithoutLabels(problems));
+        Assert.Equal((PlotDiagnosticCode.PrecisionLoss, across ? "x" : "y"), (warning.Code, warning.Channel));
+    }
+
+    [Theory]
+    [InlineData(-0.5, true)]
+    [InlineData(1, false)]
+    public void ALineInADiagonalCellCountsOnlyAtTheSharedCorner(double above, bool shares)
+    {
+        // Only the lower left and upper right cells are complete. In the upper right cell,
+        // level 0 either leaves (1, 1) or cuts across the far corner without reaching (1, 1).
+        var values = Tensor([-0.5, -0.5, double.NaN, -1e18, 0, 1, double.NaN, above, -0.5]);
+        var layer = Mark.Contours(_three, _three, values, [-1, 0]);
+        var prepared = Figure.Single(Panel.Create(layer)).Prepare();
+
+        Assert.Empty(prepared.GetTable("layer-1").EmptyLevels);
+        _ = FigureLayout.Create(prepared, new(640, 480), new FixedTextMeasurer(), out var problems, TestContext.Current.CancellationToken);
+        Assert.Equal(shares, problems.Any(problem => problem.Code == PlotDiagnosticCode.PrecisionLoss && problem.Channel == "x"));
+    }
+
+    [Theory]
     [InlineData(1, false)]
     [InlineData(2e18, true)]
     public void ACornerInASaddleCountsOnlyWhenALineLeavesIt(double opposite, bool shares)
