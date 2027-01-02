@@ -44,7 +44,7 @@ public static class StudyReport
         ArgumentNullException.ThrowIfNull(writer);
         writer.WriteHeading(1, "Power and assurance");
         writer.WriteHeading(2, "Assumptions");
-        writer.WriteTable(GetAssumptions(page.Inputs), new("Assumption", row => row.Name), new("Value", row => row.Value));
+        writer.WriteTable(page.Inputs.Kind.GetAssumptions(page.Inputs), new("Assumption", row => row.Name), new("Value", row => row.Value));
 
         writer.WriteHeading(2, "Results");
         if (page.Notice is { } notice)
@@ -76,42 +76,5 @@ public static class StudyReport
                 [.. table.Headings.Select((heading, i) => new ContentColumn<System.Collections.Immutable.ImmutableArray<string>>(
                     heading, row => row[i]))]);
         }
-    }
-
-    private static IEnumerable<(string Name, string Value)> GetAssumptions(StudyInputs inputs)
-    {
-        yield return ("Design", Name(inputs.Design));
-        if (inputs is { Design: StudyDesign.Regression, Regression: { } regression })
-        {
-            yield return ("Regression", regression.ToFormula());
-            yield return ("Meaning of the gain", InputLabels.Regression(inputs)!);
-            yield return ("Spread of the coefficient", $"{regression.Spread.ToString("0.######", Culture)} times the standard deviation " +
-                "of scores. The standard error is about this divided by the square root of the number of people.");
-        }
-
-        yield return ("Expected gain", Points(inputs.Gain));
-        yield return ("Standard deviation of plausible gains",
-            inputs.GainIsUncertain ? Points(inputs.GainStandardDeviation) : "None. The gain is exactly the one that is expected.");
-        yield return (inputs.Design == StudyDesign.Paired ? "Standard deviation of changes" : "Standard deviation of scores",
-            Points(inputs.StandardDeviation));
-        if (inputs.Analysis == AnalysisKind.PValue)
-        {
-            yield return ("Analysis", (inputs.Claim == StudyClaim.GainOnly ? "One-sided t test" : "Two-sided t test")
-                + (inputs is not { Design: StudyDesign.Regression, Regression: { } tested } ? ""
-                    : inputs.Claim == StudyClaim.GainOrLoss ? " of the cause's coefficient"
-                    : $" for a {(tested.LowersOutcome ? "negative" : "positive")} coefficient of the cause"));
-            yield return ("Significance level", Entered(inputs.Level));
-            yield return (SizeName(inputs.Design), Count(inputs.PlannedSize));
-        }
-        else
-        {
-            yield return ("Analysis", "Bayesian model");
-            yield return ("Prior for the gain", $"Normal, mean {Entered(inputs.PriorMean)}, SD {Entered(inputs.PriorStandardDeviation)}");
-            yield return ("Claims a gain if", $"its probability is above {Entered(inputs.ClaimAbove)}");
-            yield return ("A narrow interval is", $"at most {Points(inputs.NarrowWidth)}");
-            yield return ("Simulated studies", $"{Count((int)inputs.Studies)} for each size and truth, with seed {inputs.Seed.ToString("F0", Culture)}");
-        }
-
-        yield return ("Target chance of success", Target(inputs));
     }
 }

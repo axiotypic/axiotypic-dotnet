@@ -3,7 +3,7 @@
 
 using Microsoft.UI.Reactor;
 using Microsoft.UI.Reactor.Core;
-using StudyDesigner.Core;
+using StudyDesigner.Core.Kinds;
 using StudyDesigner.WinUI.Causal;
 using static Microsoft.UI.Reactor.Factories;
 
@@ -12,10 +12,12 @@ namespace StudyDesigner.WinUI;
 /// <summary>The window: a title bar, the names of the two pages, and the page in front.</summary>
 internal sealed class App : Component
 {
+    private static readonly StudyDraft s_new = new(StudyKinds.All);
+
     public override Element Render()
     {
         var (shown, show) = UseState(0);
-        var (study, updateStudy) = UseReducer(new StudyInputs());
+        var (study, updateStudy) = UseReducer(s_new);
 
         // Both pages stay, so that a person finds each one as they left it.
         return Grid([GridSize.Star()], [GridSize.Auto, GridSize.Auto, GridSize.Star()],
@@ -26,7 +28,7 @@ internal sealed class App : Component
                     .IsVisible(shown == 0).Grid(row: 2),
                 ErrorBoundary(Component<CausalGraphPage, CausalGraphPageProps>(new(shown == 1, page =>
                 {
-                    updateStudy(old => page.CreateStudy(old) ?? old);
+                    updateStudy(old => page.CreateStudy(old.GetPart(new ExpectedGain())) is { } handed ? old.Open(handed) : old);
                     show(0);
                 })), Failure).IsVisible(shown == 1).Grid(row: 2))
             .Backdrop(BackdropKind.Mica);

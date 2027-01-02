@@ -64,12 +64,12 @@ This page covers the layout of the repository, the checks that CI runs and the t
 - **`main`.** The builds and lint do not run after a merge, because `main` moves to a commit that the merge queue has
   already checked. The site is built and published, and the packages that the change can affect are checked.
 - **Each night, and before a release.** The [full checks](../.github/workflows/full.yml) run every test on every runner,
-  including the sample tests. Six slow test classes run on all five builds here, but only on Windows Arm64 for a pull
+  including the sample tests. Seven slow test classes run on all five builds here, but only on Windows Arm64 for a pull
   request. They are [PublishedPosteriorTests](numerical-validation.md#what-the-posterior-check-does), and
-  `AbilityCheckSimulationTests`, `ItemCheckSimulationTests`, `ItemFitSimulationTests`, `ItemPairCheckSimulationTests` and
-  `PersonCheckSimulationTests` for item response models. The full checks add the tests that need a SQL Server, every
-  sample in a clean checkout and the packages of every family. If a pull request breaks something that its own checks
-  left out, it shows here, up to a day later.
+  `AbilityCheckSimulationTests`, `ItemCheckSimulationTests`, `ItemFitSimulationTests`, `ItemGroupCheckSimulationTests`,
+  `ItemPairCheckSimulationTests` and `PersonCheckSimulationTests` for item response models. The full checks add the
+  tests that need a SQL Server, every sample in a clean checkout and the packages of every family. If a pull request
+  breaks something that its own checks left out, it shows here, up to a day later.
 - **Prose.** CI skips the five builds for changes confined to Markdown, `.qmd` files, `site/references.bib` and
   `cspell.config.yaml`, except for Markdown that the compiler or tests read. The engineering tests check links in package
   READMEs. Other tests run for a README only if a project links it as test data. Lint still compiles the plotting

@@ -25,7 +25,7 @@ public class SharedCaseTests
         Assert.Contains(section.Cases, row => row.Seed == ulong.MaxValue);
         Assert.All(section.Cases, row =>
         {
-            var inputs = new StudyInputs { Design = row.Design, StandardDeviation = row.StandardDeviation };
+            var inputs = new StudyExample { Design = row.Design, StandardDeviation = row.StandardDeviation }.ToMeans();
             var report = StudySimulation.Run([row.Size], row.Replicate + 1, row.Seed,
                 (size, random) =>
                 {
@@ -79,13 +79,13 @@ public class SharedCaseTests
         Assert.Equal([StudyDesign.TwoGroups, StudyDesign.OneGroup], section.Cases.Select(row => row.Design).Distinct());
         Assert.All(section.Cases, row =>
         {
-            var inputs = new StudyInputs
+            var inputs = new StudyExample
             {
                 Design = row.Design,
                 StandardDeviation = row.StandardDeviation,
                 PriorMean = row.PriorMean,
                 PriorStandardDeviation = row.PriorStandardDeviation,
-            };
+            }.ToMeans();
             var model = PosteriorSimulation.CreateModel(inputs, new StudyData(row.Changed, row.Usual)).Compile();
             var gradient = new double[model.CoordinateCount];
             var logDensity = model.Evaluate(row.Coordinates, gradient);

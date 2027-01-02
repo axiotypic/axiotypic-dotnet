@@ -129,6 +129,7 @@ Axiotypic.Statistics.ItemResponse.ItemChecks.ToDataFrame() -> Axiotypic.DataFram
 Axiotypic.Statistics.ItemResponse.ItemFit
 Axiotypic.Statistics.ItemResponse.ItemFit.Bank.get -> Axiotypic.Statistics.ItemResponse.ItemBank!
 Axiotypic.Statistics.ItemResponse.ItemFit.CheckAbility(Axiotypic.Statistics.ItemResponse.ItemResponses! responses, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? groups = null, int maxDegreeOfParallelism = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.ItemResponse.AbilityChecks!
+Axiotypic.Statistics.ItemResponse.ItemFit.CheckGroups(Axiotypic.Statistics.ItemResponse.ItemResponses! responses, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! groups, System.Collections.Generic.IEnumerable<string!>? linkingItems = null, int maxDegreeOfParallelism = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.ItemResponse.ItemGroupChecks!
 Axiotypic.Statistics.ItemResponse.ItemFit.CheckItems(Axiotypic.Statistics.ItemResponse.ItemResponses! responses, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? groups = null, int maxDegreeOfParallelism = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.ItemResponse.ItemChecks!
 Axiotypic.Statistics.ItemResponse.ItemFit.CheckPairs(Axiotypic.Statistics.ItemResponse.ItemResponses! responses, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? groups = null, int maxDegreeOfParallelism = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.ItemResponse.ItemPairChecks!
 Axiotypic.Statistics.ItemResponse.ItemFit.Groups.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.ItemResponse.AbilityGroup!>!
@@ -162,6 +163,27 @@ Axiotypic.Statistics.ItemResponse.ItemFitResult.Failure.Unresolved.get -> System
 Axiotypic.Statistics.ItemResponse.ItemFitResult.Fitted
 Axiotypic.Statistics.ItemResponse.ItemFitResult.Fitted.Fit.get -> Axiotypic.Statistics.ItemResponse.ItemFit!
 Axiotypic.Statistics.ItemResponse.ItemFitResult.GetFitOrThrow() -> Axiotypic.Statistics.ItemResponse.ItemFit!
+Axiotypic.Statistics.ItemResponse.ItemGroupCheck
+Axiotypic.Statistics.ItemResponse.ItemGroupCheck.ChanceDifference.get -> double
+Axiotypic.Statistics.ItemResponse.ItemGroupCheck.DifficultyDifference.get -> double
+Axiotypic.Statistics.ItemResponse.ItemGroupCheck.DifficultyDifferenceError.get -> double
+Axiotypic.Statistics.ItemResponse.ItemGroupCheck.DiscriminationDifference.get -> double
+Axiotypic.Statistics.ItemResponse.ItemGroupCheck.DiscriminationDifferenceError.get -> double
+Axiotypic.Statistics.ItemResponse.ItemGroupCheck.FirstAnswerCount.get -> int
+Axiotypic.Statistics.ItemResponse.ItemGroupCheck.Name.get -> string!
+Axiotypic.Statistics.ItemResponse.ItemGroupCheck.PValue.get -> double
+Axiotypic.Statistics.ItemResponse.ItemGroupCheck.SecondAnswerCount.get -> int
+Axiotypic.Statistics.ItemResponse.ItemGroupChecks
+Axiotypic.Statistics.ItemResponse.ItemGroupChecks.Count.get -> int
+Axiotypic.Statistics.ItemResponse.ItemGroupChecks.FirstGroup.get -> string!
+Axiotypic.Statistics.ItemResponse.ItemGroupChecks.GetEnumerator() -> System.Collections.Generic.IEnumerator<Axiotypic.Statistics.ItemResponse.ItemGroupCheck!>!
+Axiotypic.Statistics.ItemResponse.ItemGroupChecks.SecondGroup.get -> string!
+Axiotypic.Statistics.ItemResponse.ItemGroupChecks.TestedCount.get -> int
+Axiotypic.Statistics.ItemResponse.ItemGroupChecks.this[int index].get -> Axiotypic.Statistics.ItemResponse.ItemGroupCheck!
+Axiotypic.Statistics.ItemResponse.ItemGroupChecks.this[string! item].get -> Axiotypic.Statistics.ItemResponse.ItemGroupCheck!
+Axiotypic.Statistics.ItemResponse.ItemGroupChecks.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.ItemResponse.ItemGroupChecks.ToDataFrame() -> Axiotypic.DataFrames.ReadOnlyDataFrame!
+Axiotypic.Statistics.ItemResponse.ItemGroupChecks.UnresolvedLinks.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.ItemResponse.UnresolvedItem!>!
 Axiotypic.Statistics.ItemResponse.ItemModel
 Axiotypic.Statistics.ItemResponse.ItemModel.Rasch = 0 -> Axiotypic.Statistics.ItemResponse.ItemModel
 Axiotypic.Statistics.ItemResponse.ItemModel.TwoParameter = 1 -> Axiotypic.Statistics.ItemResponse.ItemModel
@@ -212,6 +234,7 @@ Axiotypic.Statistics.ItemResponse.UnresolvedItem.YesCount.get -> int
 Axiotypic.Statistics.ItemResponse.UnresolvedReason
 Axiotypic.Statistics.ItemResponse.UnresolvedReason.FlatLikelihood = 2 -> Axiotypic.Statistics.ItemResponse.UnresolvedReason
 Axiotypic.Statistics.ItemResponse.UnresolvedReason.NoPositiveDiscrimination = 3 -> Axiotypic.Statistics.ItemResponse.UnresolvedReason
+Axiotypic.Statistics.ItemResponse.UnresolvedReason.OneGroup = 4 -> Axiotypic.Statistics.ItemResponse.UnresolvedReason
 Axiotypic.Statistics.ItemResponse.UnresolvedReason.TooFewAnswers = 0 -> Axiotypic.Statistics.ItemResponse.UnresolvedReason
 Axiotypic.Statistics.ItemResponse.UnresolvedReason.UnlimitedDiscrimination = 1 -> Axiotypic.Statistics.ItemResponse.UnresolvedReason
 override Axiotypic.Statistics.ItemResponse.AbilityCheck.ToString() -> string!
@@ -232,6 +255,8 @@ override Axiotypic.Statistics.ItemResponse.ItemCheck.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.ItemCheckLevel.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.ItemChecks.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.ItemFit.ToString() -> string!
+override Axiotypic.Statistics.ItemResponse.ItemGroupCheck.ToString() -> string!
+override Axiotypic.Statistics.ItemResponse.ItemGroupChecks.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.ItemPairCheck.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.ItemPairChecks.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.PersonCheck.ToString() -> string!

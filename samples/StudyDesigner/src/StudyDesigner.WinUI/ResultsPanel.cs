@@ -39,8 +39,8 @@ internal sealed class ResultsPanel : Component<ResultsPanelProps>
 
         if (page.Table is { } table)
         {
-            // The charts of a t test show the same numbers, so its table is closed until somebody wants it.
-            parts.Add(page.Inputs.Analysis == Core.AnalysisKind.PValue
+            // A table that repeats the charts is closed until somebody wants it.
+            parts.Add(table.RepeatsCharts
                 ? Expander(table.Title, Table(table), isTableOpen, setIsTableOpen)
                     .HAlign(Microsoft.UI.Xaml.HorizontalAlignment.Stretch)
                     .Set(static expander => expander.HorizontalContentAlignment = Microsoft.UI.Xaml.HorizontalAlignment.Stretch)

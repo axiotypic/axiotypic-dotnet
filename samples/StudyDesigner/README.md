@@ -94,5 +94,20 @@ more in some studies than in others, so the power is an average over that. This 
 
 The window builds on Windows only, so `Axiotypic.slnx` has the core and its tests but not the window.
 
+### Add a kind of study
+
+Each kind of study is a module in [Kinds](src/StudyDesigner.Core/Kinds/): its inputs, their checks, its form, its
+calculation or simulation, the assumptions in its report and the code that it shows. Nothing else in the app asks which
+kind it has. To add one:
+
+1. Write a record for its inputs that derives from `StudyInputs`. Use the parts that other kinds have too, such as
+   `ExpectedGain` and `TargetChance`, and override `Share` and `Take` to give and to take over these parts. What a person
+   enters in a shared part then carries over from one kind to the next.
+2. Write a class that derives from `StudyKind<TInputs>`. It describes the form as data, with fields for a number, a list,
+   a switch, a choice and a small table. The window draws any such form.
+3. Add it to the list in [StudyKinds.cs](src/StudyDesigner.Core/Kinds/StudyKinds.cs).
+
+[PrecisionStudy.cs](test/StudyDesigner.Core.Tests/Kinds/PrecisionStudy.cs) in the tests is a small example.
+
 [dagitty]: https://www.dagitty.net/
 [reactor]: https://microsoft.github.io/microsoft-ui-reactor/latest/

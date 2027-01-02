@@ -50,6 +50,7 @@ Near(difference.Draws().Average(), rows[2].Value);
 Near(difference.Quantile(0.025), rows[2].Lower.GetValueOrDefault(double.NaN));
 Near(difference.Quantile(0.975), rows[2].Upper.GetValueOrDefault(double.NaN));
 Check(rows[2].Interval == EffectInterval.Credible, "The difference has a credible interval.");
+Check(rows[2].Uncertainty is { Level: 0.95 }, "The row must carry the level of its interval.");
 Check(rows[2].Treated == "tutoring = 1" && rows[2].Control == "tutoring = 0", rows[2].Treated);
 Check(rows[2].Target == "All 200 training rows, equally weighted", rows[2].Target);
 Console.WriteLine($"{rows[2].Interval} interval for {rows[2].Target}");

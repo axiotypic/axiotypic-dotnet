@@ -10,8 +10,9 @@ namespace Axiotypic.Statistics.Categorical;
 public static class CumulativeLogit
 {
     /// <summary>Fits a joint ordered likelihood. Thresholds replace the design intercept.</summary>
-    /// <remarks>The linear predictor is threshold plus slope times predictor. Slopes are shared unless selected
-    /// in <paramref name="constraints"/>. Only strictly ordered interior solutions give estimates. A maximum
+    /// <remarks>The probability of a class at or below cut k is Logistic(threshold k - predictor), where the predictor
+    /// is the sum of the slopes times the design columns. A positive slope therefore favors higher classes. Slopes are
+    /// shared unless selected in <paramref name="constraints"/>. Only strictly ordered interior solutions give estimates. A maximum
     /// on a crossing boundary gives no fit.</remarks>
     /// <returns>A fit or a structured failure. An empty category gives <see cref="Separated"/>, even if the cuts
     /// around it would meet at a finite value. So does a direction that keeps the cuts in order and increases the likelihood
@@ -30,7 +31,9 @@ public static class CumulativeLogit
     }
 
     /// <summary>Fits separate binary summaries for each prefix versus the remaining classes, in class order.</summary>
-    /// <remarks>These fits can cross. They have no joint likelihood or joint covariance.</remarks>
+    /// <remarks>These fits can cross. They have no joint likelihood or joint covariance. In each one, a positive
+    /// slope raises the odds of a class at or below its cut. In <see cref="Fit"/>, a positive shared slope favors higher
+    /// classes.</remarks>
     public static FitResult<BinomialFit>[] Separate(CategoricalResponseSpec spec, CancellationToken cancellationToken = default) =>
         BinaryComparison.Partitions(spec, cumulative: true, cancellationToken);
 }

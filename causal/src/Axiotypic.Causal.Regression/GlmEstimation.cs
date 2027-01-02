@@ -72,14 +72,16 @@ public static class GlmEstimation
         var difference = rows[2];
         // The gradient gives the standard error. Center the interval on the paired probability difference.
         double standardError = fit.Estimate(gradient)[0].StandardError;
+        // A tail of 0.025 on each side leaves the level of 0.95 recorded below.
         double radius = NormalDistribution.Standard.UpperQuantile(0.025) * standardError;
         if (!double.IsFinite(radius))
         {
             throw new OverflowException("The confidence interval overflowed.");
         }
 
-        var interval = new EffectRow(difference.Measure, difference.Value, difference.Treated, difference.Control,
-            difference.Target, EffectInterval.Confidence, difference.Value - radius, difference.Value + radius);
+        var interval = new EffectRow(difference.Measure, difference.Value,
+            new() { Treated = difference.Treated, Control = difference.Control, Target = difference.Target },
+            UncertaintyInterval.Confidence(level: 0.95, lower: difference.Value - radius, upper: difference.Value + radius));
         cancellation.Check(PredictionStep.Interval);
         return new(comparison, result, [rows[0], rows[1], interval], standardError);
     }
