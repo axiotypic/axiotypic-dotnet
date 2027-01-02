@@ -571,14 +571,15 @@ Accepting the plan settled the first seven of these choices. The others came lat
      a format has none either. The notes that a table writes itself never go to it.
 
    `ContentFormatters.With<T>` stays. It can return any content, and an `ICustomFormatter` gives only a string.
-9. A review of three property names changed one of them:
-   - **`TableBlock.OmittedRows` replaces `Omitted`.** A table can also lose columns, which `CanDropColumns` controls, so
-     `table.Omitted.Count` did not say what it counts. The libraries that make long tables set this property, so many
-     readers meet it. `Omitted` stays as an obsolete name for the same value until a release before 1.0.0 removes it.
-   - **`ContentColumn<TRow>.Value` stays.** `TableBlock.Create` is its only reader here, and callers pass the function to
-     the constructor without naming the property. The type of the property already shows that it is a function.
-   - **`RawBlock.Otherwise` stays.** Few programs read it, and mostly to write a format of their own. A new name for the
-     property alone would no longer match the constructor's `otherwise`, and a new name for both would break callers that
-     write `otherwise: list`.
+9. Three properties have clearer names. Each old name stays as an obsolete name for the same value, until a release before
+   1.0.0 removes it:
+   - **`TableBlock.OmittedRows` replaces `Omitted`.** It counts rows. A table can also lose columns, which
+     `CanDropColumns` controls.
+   - **`ContentColumn<TRow>.ValueSelector` replaces `Value`.** It holds a function to apply to a row, and not a value.
+   - **`RawBlock.Fallback` replaces `Otherwise`.** A writer uses this content if it does not accept the media type of the
+     markup.
+
+   The constructors still call these arguments `value` and `otherwise`. A parameter cannot have an obsolete second name,
+   so a new one would stop callers that write `otherwise: list` from compiling, with no warning first.
 
 [handler]: https://learn.microsoft.com/dotnet/csharp/advanced-topics/performance/interpolated-string-handler

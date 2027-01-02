@@ -402,7 +402,7 @@ public abstract class ContentWriter : IDisposable
 
     /// <summary>Writes one block. No paragraph is open, and the block has its final heading level.</summary>
     /// <param name="block">
-    /// The block. For a <see cref="RawBlock"/> of another format, write the blocks in <see cref="RawBlock.Otherwise"/>.
+    /// The block. For a <see cref="RawBlock"/> of another format, write the blocks in <see cref="RawBlock.Fallback"/>.
     /// </param>
     protected abstract void WriteCore(Block block);
 

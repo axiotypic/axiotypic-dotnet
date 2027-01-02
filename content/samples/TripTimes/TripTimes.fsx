@@ -75,7 +75,7 @@ let formatters =
         match List.ofSeq content.Blocks with
         | [ :? RawBlock as diagram ] ->
             let markup = diagram.Markup.Replace("```mermaid\n", "```{mermaid}\n", StringComparison.Ordinal)
-            RichContent.Create(RawBlock(diagram.MediaType, markup, diagram.Otherwise))
+            RichContent.Create(RawBlock(diagram.MediaType, markup, diagram.Fallback))
         | _ -> content)
 
 let markdown = MarkdownContentWriter.Render(graph, ContentOptions(Formatters = formatters))

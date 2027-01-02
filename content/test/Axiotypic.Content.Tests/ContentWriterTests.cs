@@ -491,7 +491,7 @@ public sealed class ContentWriterTests
         {
             HeadingBlock heading => $"#{heading.Level} {heading.Text}",
             ParagraphBlock paragraph => string.Join('|', paragraph.Lines),
-            RawBlock raw => "raw " + Describe(raw.Otherwise.Blocks[0]),
+            RawBlock raw => "raw " + Describe(raw.Fallback.Blocks[0]),
             _ => block.GetType().Name,
         };
     }

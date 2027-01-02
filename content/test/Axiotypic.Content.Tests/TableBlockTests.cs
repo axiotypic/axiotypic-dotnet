@@ -257,6 +257,18 @@ public sealed class TableBlockTests
     }
 
     [Fact]
+    public void TheObsoleteNameForTheFunctionOfAColumnGivesTheSameFunction()
+    {
+        Func<int, object?> twice = number => number * 2;
+        var column = new ContentColumn<int>("a", twice);
+
+        Assert.Same(twice, column.ValueSelector);
+#pragma warning disable CS0618 // This checks the obsolete name.
+        Assert.Same(twice, column.Value);
+#pragma warning restore CS0618
+    }
+
+    [Fact]
     public void ATableRefusesRowsThatDoNotMatchItsColumns()
     {
         Assert.Throws<ArgumentException>("columns", () => new TableBlock([], []));

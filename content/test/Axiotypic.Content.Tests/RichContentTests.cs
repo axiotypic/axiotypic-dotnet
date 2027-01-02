@@ -10,6 +10,18 @@ public sealed class RichContentTests
     private static readonly ContentOptions s_american = s_german with { FormatProvider = CultureInfo.GetCultureInfo("en-US") };
 
     [Fact]
+    public void TheObsoleteNameForTheFallbackOfARawBlockGivesTheSameContent()
+    {
+        var other = RichContent.Create(new ParagraphBlock("other"));
+        var raw = new RawBlock("text/html", "<hr>", other);
+
+        Assert.Same(other, raw.Fallback);
+#pragma warning disable CS0618 // This checks the obsolete name.
+        Assert.Same(other, raw.Otherwise);
+#pragma warning restore CS0618
+    }
+
+    [Fact]
     public void ContentKeepsItsNumbersAndTheWriterLimitsTheColumns()
     {
         var content = RichContent.Create(new TableBlock(

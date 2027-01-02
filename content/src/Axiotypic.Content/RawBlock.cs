@@ -21,7 +21,7 @@ public sealed class RawBlock : Block
         ArgumentException.ThrowIfNullOrWhiteSpace(mediaType);
         ArgumentNullException.ThrowIfNull(markup);
         ArgumentNullException.ThrowIfNull(otherwise);
-        (MediaType, Markup, Otherwise) = (mediaType, markup, otherwise);
+        (MediaType, Markup, Fallback) = (mediaType, markup, otherwise);
     }
 
     /// <summary>The format of the markup.</summary>
@@ -31,7 +31,11 @@ public sealed class RawBlock : Block
     public string Markup { get; }
 
     /// <summary>What a writer for any other format writes.</summary>
-    public RichContent Otherwise { get; }
+    public RichContent Fallback { get; }
+
+    /// <summary>The same as <see cref="Fallback"/>, which replaces it.</summary>
+    [Obsolete("Use Fallback instead. It is the same content.")]
+    public RichContent Otherwise => Fallback;
 
     /// <summary>Whether the markup has this format. The case does not matter, and nor does a parameter such as the character set.</summary>
     internal bool IsOfType(string mediaType) =>
@@ -46,7 +50,7 @@ public sealed class RawBlock : Block
     internal IEnumerable<Block> Alternatives(string? mediaType = null, CancellationToken cancellationToken = default)
     {
         var pending = new Stack<ImmutableArray<Block>.Enumerator>();
-        var blocks = Otherwise.Blocks.GetEnumerator();
+        var blocks = Fallback.Blocks.GetEnumerator();
         do
         {
             while (blocks.MoveNext())
@@ -55,7 +59,7 @@ public sealed class RawBlock : Block
                 if (blocks.Current is RawBlock raw && (mediaType is null || !raw.IsOfType(mediaType)))
                 {
                     pending.Push(blocks);
-                    blocks = raw.Otherwise.Blocks.GetEnumerator();
+                    blocks = raw.Fallback.Blocks.GetEnumerator();
                 }
                 else
                 {

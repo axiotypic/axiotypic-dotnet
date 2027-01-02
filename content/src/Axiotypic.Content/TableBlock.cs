@@ -149,7 +149,7 @@ public sealed class TableBlock : Block
             throw new ArgumentException(columns.Length is 0 ? "A table needs a column." : "A column is missing.", nameof(columns));
         }
 
-        object?[][] values = [.. rows.Select(row => columns.Select(column => column.Value(row)).ToArray())];
+        object?[][] values = [.. rows.Select(row => columns.Select(column => column.ValueSelector(row)).ToArray())];
         var headings = new TableHeading[columns.Length];
         var cells = new RichText[values.Length][];
         for (var row = 0; row < cells.Length; row++)

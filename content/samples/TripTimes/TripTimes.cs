@@ -53,7 +53,7 @@ var formatters = ContentFormatters.Empty.With<Dag>((dag, options) =>
     }
 
     var markup = diagram.Markup.Replace("```mermaid\n", "```{mermaid}\n", StringComparison.Ordinal);
-    return RichContent.Create(new RawBlock(diagram.MediaType, markup, diagram.Otherwise));
+    return RichContent.Create(new RawBlock(diagram.MediaType, markup, diagram.Fallback));
 });
 var markdown = MarkdownContentWriter.Render(graph, new ContentOptions { Formatters = formatters });
 File.WriteAllText(Path.Combine(directory.FullName, "_route.md"), markdown);
