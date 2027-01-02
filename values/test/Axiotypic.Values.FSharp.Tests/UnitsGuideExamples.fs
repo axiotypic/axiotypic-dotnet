@@ -29,12 +29,16 @@ let readMissingVolumes (output: TextWriter) =
 
     let liters = [ "1 L"; "1000 mL"; "" ] |> List.map (read >> Option.map _.GetValueIn(UnitOfVolume.Liter))
 
+    // List.average throws for an empty list, so this gives None when there is nothing to average.
+    let mean (values: float list) = if List.isEmpty values then None else Some(List.average values)
+
     let observed = List.choose id liters
-    let complete = if List.contains None liters then None else Some(List.average observed)
+    let complete = if List.contains None liters then None else mean observed
 
     printfn $"{observed.Length} of {liters.Length} observed" // 2 of 3 observed
-    printfn "%g" (List.average observed) // 1, the mean of the two observed volumes
+    printfn "%A" (mean observed) // Some 1.0, the mean of the two observed volumes
     printfn "%A" complete // None, because one is missing
+    printfn "%A" (mean []) // None, as if nobody had observed a volume
     printfn "%g" (liters |> List.averageBy (Option.defaultValue 0.0)) // 0.666667, which reads the missing volume as zero
 
 let leaveOutUnsetVolumes (output: TextWriter) =
@@ -42,8 +46,19 @@ let leaveOutUnsetVolumes (output: TextWriter) =
 
     let loaded = [ Volume.FromLiters 1.0; Unchecked.defaultof<Volume>; Volume.FromLiters 0.0 ]
     let volumes = loaded |> List.filter (fun v -> not (isNull v.Units))
+    let liters = volumes |> List.map _.GetValueIn(UnitOfVolume.Liter)
+    let mean = if List.isEmpty liters then None else Some(List.average liters)
 
-    printfn "%g" (volumes |> List.averageBy _.GetValueIn(UnitOfVolume.Liter)) // 0.5, the mean of 1 and 0
+    printfn "%A" mean // Some 0.5, the mean of 1 and 0
+
+let orderVolumes (output: TextWriter) =
+    let printfn format = fprintfn output format
+
+    let volumes = [ Volume.FromLiters 1.0; Volume.FromMilliliters 250.0 ]
+    let ordered = volumes |> List.sortWith (fun a b -> a.CompareTo b)
+
+    printfn "%b" (volumes[1].CompareTo volumes[0] < 0) // true
+    printfn "%s" (ordered |> List.map string |> String.concat ", ") // 250 mL, 1 L
 
 let compareLengths (output: TextWriter) =
     let printfn format = fprintfn output format

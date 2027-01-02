@@ -103,12 +103,16 @@ let read cell =
 
 let liters = [ "1 L"; "1000 mL"; "" ] |> List.map (read >> Option.map _.GetValueIn(UnitOfVolume.Liter))
 
+// List.average throws for an empty list, so this gives None when there is nothing to average.
+let mean (values: float list) = if List.isEmpty values then None else Some(List.average values)
+
 let observed = List.choose id liters
-let complete = if List.contains None liters then None else Some(List.average observed)
+let complete = if List.contains None liters then None else mean observed
 
 printfn $"{observed.Length} of {liters.Length} observed" // 2 of 3 observed
-printfn "%g" (List.average observed) // 1, the mean of the two observed volumes
+printfn "%A" (mean observed) // Some 1.0, the mean of the two observed volumes
 printfn "%A" complete // None, because one is missing
+printfn "%A" (mean []) // None, as if nobody had observed a volume
 printfn "%g" (liters |> List.averageBy (Option.defaultValue 0.0)) // 0.666667, which reads the missing volume as zero
 ```
 
@@ -123,8 +127,8 @@ Libraries differ in what they do with a missing value by default:
 - **Return missing.** `mean` does this in R, and `numpy.mean` does it for NaN. To get this in .NET, check for a missing
   value first, as above.
 
-If no volume was observed, LINQ returns `null` for nullable numbers. `List.average` throws `ArgumentException` for an
-empty list, so check the count first.
+If nobody observed a volume, there is no mean. LINQ returns `null` for nullable numbers. `List.average` and
+`List.averageBy` throw `ArgumentException` for an empty list, so the F# examples check for one first.
 
 ### Find volumes that were never set
 
@@ -148,8 +152,10 @@ open Axiotypic.Values.Units
 
 let loaded = [ Volume.FromLiters 1.0; Unchecked.defaultof<Volume>; Volume.FromLiters 0.0 ]
 let volumes = loaded |> List.filter (fun v -> not (isNull v.Units))
+let liters = volumes |> List.map _.GetValueIn(UnitOfVolume.Liter)
+let mean = if List.isEmpty liters then None else Some(List.average liters)
 
-printfn "%g" (volumes |> List.averageBy _.GetValueIn(UnitOfVolume.Liter)) // 0.5, the mean of 1 and 0
+printfn "%A" mean // Some 0.5, the mean of 1 and 0
 ```
 
 `Length` and `Mass` have no unset state. Their default is a valid zero, so nothing can warn you about a length that
@@ -160,9 +166,33 @@ nobody set. Use `Length?` or `Mass?` from the start. The README of the package l
 
 | You compare | Convert first? |
 | --- | --- |
-| Two `Length`, `Mass` or `Volume` values with `==`, `<` or a sort | No. The type compares them in one unit. |
+| Two `Length`, `Mass` or `Volume` values | No. Equality and `CompareTo` use one unit. |
 | The `Amount` of two volumes | Yes |
-| Two `DecimalQuantity` values | Yes. `==` compares them as stored, and there is no `<`. Convert both, then compare `Amount`. |
+| Two `DecimalQuantity` values | Yes. Equality compares them as stored, and they have no order. Convert both, then compare `Amount`. |
+
+To put lengths, masses or volumes in order, C# has `<`, `>` and the sorts of LINQ. In F#, `<`, `List.sort` and `List.max`
+do not compile for these types, so call `CompareTo`.
+
+```csharp
+using System;
+using System.Linq;
+using Axiotypic.Values.Units;
+
+Volume[] volumes = [Volume.FromLiters(1), Volume.FromMilliliters(250)];
+
+Console.WriteLine(volumes[1] < volumes[0]); // True
+Console.WriteLine(string.Join(", ", volumes.Order())); // 250 mL, 1 L
+```
+
+```fsharp
+open Axiotypic.Values.Units
+
+let volumes = [ Volume.FromLiters 1.0; Volume.FromMilliliters 250.0 ]
+let ordered = volumes |> List.sortWith (fun a b -> a.CompareTo b)
+
+printfn "%b" (volumes[1].CompareTo volumes[0] < 0) // true
+printfn "%s" (ordered |> List.map string |> String.concat ", ") // 250 mL, 1 L
+```
 
 A `double` cannot hold every decimal number, so a conversion can change the last digit. Two lengths that are equal on
 paper can then differ. If the numbers were written as decimals, compare `DecimalQuantity` values in one unit. If they

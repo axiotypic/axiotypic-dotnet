@@ -43,6 +43,7 @@ public class UnitsGuideTests
         Assert.Equal(
             ["2 of 3 observed", "1", "", "0.6666666666666666"], Written(examples => examples.ReadMissingVolumes()));
         Assert.Equal(["0.5"], Written(examples => examples.LeaveOutUnsetVolumes()));
+        Assert.Equal(["True", "250 mL, 1 L"], Written(examples => examples.OrderVolumes()));
         Assert.Equal(["False", "False", "True"], Written(examples => examples.CompareLengths()));
         Assert.Equal(["0.25", "Inexact", "0.33", "WrongKind"], Written(examples => examples.ConvertDecimals()));
         Assert.Equal(["2", "1", "True"], Written(examples => examples.ReadDates()));

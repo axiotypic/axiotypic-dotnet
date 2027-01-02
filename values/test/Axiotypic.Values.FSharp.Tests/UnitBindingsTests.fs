@@ -193,7 +193,11 @@ let ``grams and millimeters bind the units that Mass and Length store`` () =
 [<InlineData("ForgedBinding.fsx", "(8,1): error FS0800")>]
 [<InlineData("RoundedMinutesAsSeconds.fsx", "(12,21): error FS0001")>]
 [<InlineData("KilogramsAsGrams.fsx", "(8,43): error FS0001")>]
-let ``the compiler rejects an invalid binding at the offending expression`` (file: string, diagnostic: string) : Task =
+[<InlineData("LessThanVolume.fsx", "(6,1): error FS0193")>]
+[<InlineData("SortedVolumes.fsx", "(6,13): error FS0193")>]
+let ``the compiler rejects an invalid binding or comparison at the offending expression``
+    (file: string, diagnostic: string)
+    : Task =
     task {
         let start = ProcessStartInfo("dotnet", UseShellExecute = false, RedirectStandardError = true)
         start.ArgumentList.Add "fsi"

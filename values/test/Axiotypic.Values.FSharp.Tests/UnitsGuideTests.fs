@@ -18,8 +18,9 @@ let private written example =
 [<Fact>]
 let ``each example writes what its comments say`` () =
     Assert.Equal<string>([ "true"; "500.5"; "1" ], written averageVolumes)
-    Assert.Equal<string>([ "2 of 3 observed"; "1"; "None"; "0.666667" ], written readMissingVolumes)
-    Assert.Equal<string>([ "0.5" ], written leaveOutUnsetVolumes)
+    Assert.Equal<string>([ "2 of 3 observed"; "Some 1.0"; "None"; "None"; "0.666667" ], written readMissingVolumes)
+    Assert.Equal<string>([ "Some 0.5" ], written leaveOutUnsetVolumes)
+    Assert.Equal<string>([ "true"; "250 mL, 1 L" ], written orderVolumes)
     Assert.Equal<string>([ "false"; "false"; "true" ], written compareLengths)
     Assert.Equal<string>([ "0.25"; "Inexact"; "0.33"; "WrongKind" ], written convertDecimals)
     Assert.Equal<string>([ "2"; "1"; "true" ], written readDates)

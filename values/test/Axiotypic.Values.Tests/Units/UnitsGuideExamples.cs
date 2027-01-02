@@ -52,6 +52,14 @@ internal sealed class UnitsGuideExamples(TextWriter output)
         Console.WriteLine(volumes.Average(v => v?.GetValueIn(UnitOfVolume.Liter))); // 0.5, the mean of 1 and 0
     }
 
+    public void OrderVolumes()
+    {
+        Volume[] volumes = [Volume.FromLiters(1), Volume.FromMilliliters(250)];
+
+        Console.WriteLine(volumes[1] < volumes[0]); // True
+        Console.WriteLine(string.Join(", ", volumes.Order())); // 250 mL, 1 L
+    }
+
     public void CompareLengths()
     {
         Console.WriteLine(Length.FromMeters(1.001) == Length.FromMillimeters(1001)); // False, because of rounding
