@@ -3,19 +3,19 @@ Axiotypic.Sql.Deployment.AppliedRelease
 Axiotypic.Sql.Deployment.AppliedRelease.<Clone>$() -> Axiotypic.Sql.Deployment.AppliedRelease!
 Axiotypic.Sql.Deployment.AppliedRelease.AppliedAt.get -> System.DateTimeOffset
 Axiotypic.Sql.Deployment.AppliedRelease.AppliedAt.init -> void
-Axiotypic.Sql.Deployment.AppliedRelease.AppliedRelease(string? Repository, string? Release, string? Commit, string? DacpacSha256, System.DateTimeOffset AppliedAt, string? RunUrl) -> void
+Axiotypic.Sql.Deployment.AppliedRelease.AppliedRelease(string? Repository, string? Tag, string? Commit, string? DacpacSha256, System.DateTimeOffset AppliedAt, string? RunUrl) -> void
 Axiotypic.Sql.Deployment.AppliedRelease.Commit.get -> string?
 Axiotypic.Sql.Deployment.AppliedRelease.Commit.init -> void
 Axiotypic.Sql.Deployment.AppliedRelease.DacpacSha256.get -> string?
 Axiotypic.Sql.Deployment.AppliedRelease.DacpacSha256.init -> void
-Axiotypic.Sql.Deployment.AppliedRelease.Deconstruct(out string? Repository, out string? Release, out string? Commit, out string? DacpacSha256, out System.DateTimeOffset AppliedAt, out string? RunUrl) -> void
+Axiotypic.Sql.Deployment.AppliedRelease.Deconstruct(out string? Repository, out string? Tag, out string? Commit, out string? DacpacSha256, out System.DateTimeOffset AppliedAt, out string? RunUrl) -> void
 Axiotypic.Sql.Deployment.AppliedRelease.Equals(Axiotypic.Sql.Deployment.AppliedRelease? other) -> bool
-Axiotypic.Sql.Deployment.AppliedRelease.Release.get -> string?
-Axiotypic.Sql.Deployment.AppliedRelease.Release.init -> void
 Axiotypic.Sql.Deployment.AppliedRelease.Repository.get -> string?
 Axiotypic.Sql.Deployment.AppliedRelease.Repository.init -> void
 Axiotypic.Sql.Deployment.AppliedRelease.RunUrl.get -> string?
 Axiotypic.Sql.Deployment.AppliedRelease.RunUrl.init -> void
+Axiotypic.Sql.Deployment.AppliedRelease.Tag.get -> string?
+Axiotypic.Sql.Deployment.AppliedRelease.Tag.init -> void
 Axiotypic.Sql.Deployment.AppliedStep
 Axiotypic.Sql.Deployment.AppliedStep.<Clone>$() -> Axiotypic.Sql.Deployment.AppliedStep!
 Axiotypic.Sql.Deployment.AppliedStep.AppliedAt.get -> System.DateTimeOffset
@@ -149,8 +149,8 @@ Axiotypic.Sql.Deployment.DatabaseStatus.Target.init -> void
 Axiotypic.Sql.Deployment.DatabaseStatus.ToJson() -> string!
 Axiotypic.Sql.Deployment.DataLossIssue
 Axiotypic.Sql.Deployment.DataLossIssue.<Clone>$() -> Axiotypic.Sql.Deployment.DataLossIssue!
-Axiotypic.Sql.Deployment.DataLossIssue.Authorizable.get -> bool
-Axiotypic.Sql.Deployment.DataLossIssue.Authorizable.init -> void
+Axiotypic.Sql.Deployment.DataLossIssue.CanBeAuthorized.get -> bool
+Axiotypic.Sql.Deployment.DataLossIssue.CanBeAuthorized.init -> void
 Axiotypic.Sql.Deployment.DataLossIssue.Classification.get -> Axiotypic.Sql.Deployment.DataLossKind
 Axiotypic.Sql.Deployment.DataLossIssue.Classification.init -> void
 Axiotypic.Sql.Deployment.DataLossIssue.Column.get -> string?
@@ -200,9 +200,10 @@ Axiotypic.Sql.Deployment.DeploymentVerdict.Artifacts.get -> System.Collections.G
 Axiotypic.Sql.Deployment.DeploymentVerdict.Artifacts.init -> void
 Axiotypic.Sql.Deployment.DeploymentVerdict.Command.get -> string!
 Axiotypic.Sql.Deployment.DeploymentVerdict.Command.init -> void
-Axiotypic.Sql.Deployment.DeploymentVerdict.Database.get -> string!
-Axiotypic.Sql.Deployment.DeploymentVerdict.Database.init -> void
+Axiotypic.Sql.Deployment.DeploymentVerdict.DatabaseId.get -> string!
+Axiotypic.Sql.Deployment.DeploymentVerdict.DatabaseId.init -> void
 Axiotypic.Sql.Deployment.DeploymentVerdict.DeploymentVerdict() -> void
+Axiotypic.Sql.Deployment.DeploymentVerdict.EnsurePermitted() -> void
 Axiotypic.Sql.Deployment.DeploymentVerdict.Environment.get -> string!
 Axiotypic.Sql.Deployment.DeploymentVerdict.Environment.init -> void
 Axiotypic.Sql.Deployment.DeploymentVerdict.Equals(Axiotypic.Sql.Deployment.DeploymentVerdict? other) -> bool
@@ -210,6 +211,8 @@ Axiotypic.Sql.Deployment.DeploymentVerdict.Failure.get -> string?
 Axiotypic.Sql.Deployment.DeploymentVerdict.Failure.init -> void
 Axiotypic.Sql.Deployment.DeploymentVerdict.Gates.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.Deployment.GateResult!>!
 Axiotypic.Sql.Deployment.DeploymentVerdict.Gates.init -> void
+Axiotypic.Sql.Deployment.DeploymentVerdict.GetRefusalReasons() -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Sql.Deployment.DeploymentVerdict.IsPermitted.get -> bool
 Axiotypic.Sql.Deployment.DeploymentVerdict.LibraryVersion.get -> string!
 Axiotypic.Sql.Deployment.DeploymentVerdict.LibraryVersion.init -> void
 Axiotypic.Sql.Deployment.DeploymentVerdict.Outcome.get -> Axiotypic.Sql.Deployment.DeploymentOutcome
@@ -222,13 +225,15 @@ Axiotypic.Sql.Deployment.DeploymentVerdict.Report.get -> Axiotypic.Sql.Deploymen
 Axiotypic.Sql.Deployment.DeploymentVerdict.Report.init -> void
 Axiotypic.Sql.Deployment.DeploymentVerdict.SchemaVersion.get -> int
 Axiotypic.Sql.Deployment.DeploymentVerdict.SchemaVersion.init -> void
-Axiotypic.Sql.Deployment.DeploymentVerdict.SqlpackageVersion.get -> string?
-Axiotypic.Sql.Deployment.DeploymentVerdict.SqlpackageVersion.init -> void
+Axiotypic.Sql.Deployment.DeploymentVerdict.SqlPackageVersion.get -> string?
+Axiotypic.Sql.Deployment.DeploymentVerdict.SqlPackageVersion.init -> void
 Axiotypic.Sql.Deployment.DeploymentVerdict.Target.get -> Axiotypic.Sql.Deployment.VerdictTarget!
 Axiotypic.Sql.Deployment.DeploymentVerdict.Target.init -> void
 Axiotypic.Sql.Deployment.DeploymentVerdict.ToJson() -> string!
 Axiotypic.Sql.Deployment.DeploymentVerdict.UpgradeCheck.get -> Axiotypic.Sql.Deployment.UpgradeCheckSection?
 Axiotypic.Sql.Deployment.DeploymentVerdict.UpgradeCheck.init -> void
+Axiotypic.Sql.Deployment.DeploymentVerdict.VerdictWriteError.get -> string?
+Axiotypic.Sql.Deployment.DeploymentVerdict.VerdictWriteError.init -> void
 Axiotypic.Sql.Deployment.DropDisposition
 Axiotypic.Sql.Deployment.DropDisposition.Rebuilt = 2 -> Axiotypic.Sql.Deployment.DropDisposition
 Axiotypic.Sql.Deployment.DropDisposition.Recreated = 1 -> Axiotypic.Sql.Deployment.DropDisposition
@@ -239,8 +244,8 @@ Axiotypic.Sql.Deployment.EnvironmentSettings.EnvironmentSettings() -> void
 Axiotypic.Sql.Deployment.EnvironmentSettings.Equals(Axiotypic.Sql.Deployment.EnvironmentSettings? other) -> bool
 Axiotypic.Sql.Deployment.EnvironmentSettings.PublishProfile.get -> string?
 Axiotypic.Sql.Deployment.EnvironmentSettings.PublishProfile.init -> void
-Axiotypic.Sql.Deployment.EnvironmentSettings.ReportProfile.get -> string?
-Axiotypic.Sql.Deployment.EnvironmentSettings.ReportProfile.init -> void
+Axiotypic.Sql.Deployment.EnvironmentSettings.UpgradeComparisonProfile.get -> string?
+Axiotypic.Sql.Deployment.EnvironmentSettings.UpgradeComparisonProfile.init -> void
 Axiotypic.Sql.Deployment.GateOutcome
 Axiotypic.Sql.Deployment.GateOutcome.Passed = 1 -> Axiotypic.Sql.Deployment.GateOutcome
 Axiotypic.Sql.Deployment.GateOutcome.Refused = 0 -> Axiotypic.Sql.Deployment.GateOutcome
@@ -278,10 +283,10 @@ Axiotypic.Sql.Deployment.PriorRelease.Message.init -> void
 Axiotypic.Sql.Deployment.PriorRelease.Order.get -> Axiotypic.Sql.Deployment.ReleaseOrder
 Axiotypic.Sql.Deployment.PriorRelease.Order.init -> void
 Axiotypic.Sql.Deployment.PriorRelease.PriorRelease() -> void
-Axiotypic.Sql.Deployment.PriorRelease.Release.get -> string?
-Axiotypic.Sql.Deployment.PriorRelease.Release.init -> void
 Axiotypic.Sql.Deployment.PriorRelease.Repository.get -> string?
 Axiotypic.Sql.Deployment.PriorRelease.Repository.init -> void
+Axiotypic.Sql.Deployment.PriorRelease.Tag.get -> string?
+Axiotypic.Sql.Deployment.PriorRelease.Tag.init -> void
 Axiotypic.Sql.Deployment.PublishPhase
 Axiotypic.Sql.Deployment.PublishPhase.Checking = 0 -> Axiotypic.Sql.Deployment.PublishPhase
 Axiotypic.Sql.Deployment.PublishPhase.Confirming = 3 -> Axiotypic.Sql.Deployment.PublishPhase
@@ -296,8 +301,8 @@ Axiotypic.Sql.Deployment.PublishRequest.AllowDataLoss.get -> bool
 Axiotypic.Sql.Deployment.PublishRequest.AllowDataLoss.init -> void
 Axiotypic.Sql.Deployment.PublishRequest.AllowDestructive.get -> bool
 Axiotypic.Sql.Deployment.PublishRequest.AllowDestructive.init -> void
-Axiotypic.Sql.Deployment.PublishRequest.Database.get -> string!
-Axiotypic.Sql.Deployment.PublishRequest.Database.init -> void
+Axiotypic.Sql.Deployment.PublishRequest.DatabaseId.get -> string!
+Axiotypic.Sql.Deployment.PublishRequest.DatabaseId.init -> void
 Axiotypic.Sql.Deployment.PublishRequest.Environment.get -> string!
 Axiotypic.Sql.Deployment.PublishRequest.Environment.init -> void
 Axiotypic.Sql.Deployment.PublishRequest.Equals(Axiotypic.Sql.Deployment.PublishRequest? other) -> bool
@@ -367,11 +372,11 @@ Axiotypic.Sql.Deployment.ReleaseSection.Dacpac.init -> void
 Axiotypic.Sql.Deployment.ReleaseSection.Equals(Axiotypic.Sql.Deployment.ReleaseSection? other) -> bool
 Axiotypic.Sql.Deployment.ReleaseSection.Prior.get -> Axiotypic.Sql.Deployment.PriorRelease?
 Axiotypic.Sql.Deployment.ReleaseSection.Prior.init -> void
-Axiotypic.Sql.Deployment.ReleaseSection.Release.get -> string!
-Axiotypic.Sql.Deployment.ReleaseSection.Release.init -> void
 Axiotypic.Sql.Deployment.ReleaseSection.ReleaseSection() -> void
 Axiotypic.Sql.Deployment.ReleaseSection.Repository.get -> string!
 Axiotypic.Sql.Deployment.ReleaseSection.Repository.init -> void
+Axiotypic.Sql.Deployment.ReleaseSection.Tag.get -> string!
+Axiotypic.Sql.Deployment.ReleaseSection.Tag.init -> void
 Axiotypic.Sql.Deployment.ReportAlert
 Axiotypic.Sql.Deployment.ReportAlert.<Clone>$() -> Axiotypic.Sql.Deployment.ReportAlert!
 Axiotypic.Sql.Deployment.ReportAlert.Deconstruct(out string! Name, out System.Collections.Generic.IReadOnlyList<string!>! Issues) -> void
@@ -394,15 +399,15 @@ Axiotypic.Sql.Deployment.ReportItem.Value.get -> string!
 Axiotypic.Sql.Deployment.ReportItem.Value.init -> void
 Axiotypic.Sql.Deployment.ReportOperation
 Axiotypic.Sql.Deployment.ReportOperation.<Clone>$() -> Axiotypic.Sql.Deployment.ReportOperation!
-Axiotypic.Sql.Deployment.ReportOperation.Deconstruct(out string! Name, out bool Destructive, out System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.Deployment.ReportItem!>! Items) -> void
-Axiotypic.Sql.Deployment.ReportOperation.Destructive.get -> bool
-Axiotypic.Sql.Deployment.ReportOperation.Destructive.init -> void
+Axiotypic.Sql.Deployment.ReportOperation.Deconstruct(out string! Name, out bool IsDestructive, out System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.Deployment.ReportItem!>! Items) -> void
 Axiotypic.Sql.Deployment.ReportOperation.Equals(Axiotypic.Sql.Deployment.ReportOperation? other) -> bool
+Axiotypic.Sql.Deployment.ReportOperation.IsDestructive.get -> bool
+Axiotypic.Sql.Deployment.ReportOperation.IsDestructive.init -> void
 Axiotypic.Sql.Deployment.ReportOperation.Items.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.Deployment.ReportItem!>!
 Axiotypic.Sql.Deployment.ReportOperation.Items.init -> void
 Axiotypic.Sql.Deployment.ReportOperation.Name.get -> string!
 Axiotypic.Sql.Deployment.ReportOperation.Name.init -> void
-Axiotypic.Sql.Deployment.ReportOperation.ReportOperation(string! Name, bool Destructive, System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.Deployment.ReportItem!>! Items) -> void
+Axiotypic.Sql.Deployment.ReportOperation.ReportOperation(string! Name, bool IsDestructive, System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.Deployment.ReportItem!>! Items) -> void
 Axiotypic.Sql.Deployment.ReportRequest
 Axiotypic.Sql.Deployment.ReportRequest.<Clone>$() -> Axiotypic.Sql.Deployment.ReportRequest!
 Axiotypic.Sql.Deployment.ReportRequest.AllowDataLoss.get -> bool
@@ -411,8 +416,8 @@ Axiotypic.Sql.Deployment.ReportRequest.AllowDestructive.get -> bool
 Axiotypic.Sql.Deployment.ReportRequest.AllowDestructive.init -> void
 Axiotypic.Sql.Deployment.ReportRequest.DacpacPath.get -> string?
 Axiotypic.Sql.Deployment.ReportRequest.DacpacPath.init -> void
-Axiotypic.Sql.Deployment.ReportRequest.Database.get -> string!
-Axiotypic.Sql.Deployment.ReportRequest.Database.init -> void
+Axiotypic.Sql.Deployment.ReportRequest.DatabaseId.get -> string!
+Axiotypic.Sql.Deployment.ReportRequest.DatabaseId.init -> void
 Axiotypic.Sql.Deployment.ReportRequest.Environment.get -> string!
 Axiotypic.Sql.Deployment.ReportRequest.Environment.init -> void
 Axiotypic.Sql.Deployment.ReportRequest.Equals(Axiotypic.Sql.Deployment.ReportRequest? other) -> bool
@@ -491,11 +496,13 @@ Axiotypic.Sql.Deployment.SqlDeployer.CheckUpgradeAsync(Axiotypic.Sql.Deployment.
 Axiotypic.Sql.Deployment.SqlDeployer.GetStatusAsync(Axiotypic.Sql.Deployment.SqlServerTarget! target, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axiotypic.Sql.Deployment.DatabaseStatus!>!
 Axiotypic.Sql.Deployment.SqlDeployer.PublishAsync(Axiotypic.Sql.Deployment.PublishRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axiotypic.Sql.Deployment.DeploymentVerdict!>!
 Axiotypic.Sql.Deployment.SqlDeployer.ReportAsync(Axiotypic.Sql.Deployment.ReportRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axiotypic.Sql.Deployment.DeploymentVerdict!>!
+Axiotypic.Sql.Deployment.SqlDeployer.SqlDeployer() -> void
 Axiotypic.Sql.Deployment.SqlDeployer.SqlDeployer(Axiotypic.Sql.Deployment.SqlDeploymentSettings! settings, System.IO.TextWriter? log = null) -> void
 Axiotypic.Sql.Deployment.SqlDeploymentException
 Axiotypic.Sql.Deployment.SqlDeploymentException.SqlDeploymentException() -> void
 Axiotypic.Sql.Deployment.SqlDeploymentException.SqlDeploymentException(string! message) -> void
 Axiotypic.Sql.Deployment.SqlDeploymentException.SqlDeploymentException(string! message, System.Exception! innerException) -> void
+Axiotypic.Sql.Deployment.SqlDeploymentException.Verdict.get -> Axiotypic.Sql.Deployment.DeploymentVerdict?
 Axiotypic.Sql.Deployment.SqlDeploymentSettings
 Axiotypic.Sql.Deployment.SqlDeploymentSettings.<Clone>$() -> Axiotypic.Sql.Deployment.SqlDeploymentSettings!
 Axiotypic.Sql.Deployment.SqlDeploymentSettings.Bundle.get -> Axiotypic.Sql.Deployment.BundleSettings!
@@ -539,10 +546,10 @@ Axiotypic.Sql.Deployment.SqlProjectProblem.Message.get -> string!
 Axiotypic.Sql.Deployment.SqlProjectProblem.Message.init -> void
 Axiotypic.Sql.Deployment.SqlProjectProblem.SqlProjectProblem(string! File, string! Message) -> void
 Axiotypic.Sql.Deployment.SqlServerTarget
-Axiotypic.Sql.Deployment.SqlServerTarget.Database.get -> string!
+Axiotypic.Sql.Deployment.SqlServerTarget.DatabaseName.get -> string!
 Axiotypic.Sql.Deployment.SqlServerTarget.Redact(string! text) -> string!
 Axiotypic.Sql.Deployment.SqlServerTarget.Server.get -> string!
-Axiotypic.Sql.Deployment.SqlServerTarget.SqlServerTarget(string! server, string! database, Axiotypic.Sql.Deployment.SqlSignIn! signIn) -> void
+Axiotypic.Sql.Deployment.SqlServerTarget.SqlServerTarget(string! server, string! databaseName, Axiotypic.Sql.Deployment.SqlSignIn! signIn) -> void
 Axiotypic.Sql.Deployment.SqlSignIn
 Axiotypic.Sql.Deployment.StepPlanKind
 Axiotypic.Sql.Deployment.StepPlanKind.Carried = 1 -> Axiotypic.Sql.Deployment.StepPlanKind
@@ -573,8 +580,8 @@ Axiotypic.Sql.Deployment.UpgradeCheckRequest
 Axiotypic.Sql.Deployment.UpgradeCheckRequest.<Clone>$() -> Axiotypic.Sql.Deployment.UpgradeCheckRequest!
 Axiotypic.Sql.Deployment.UpgradeCheckRequest.DacpacPath.get -> string!
 Axiotypic.Sql.Deployment.UpgradeCheckRequest.DacpacPath.init -> void
-Axiotypic.Sql.Deployment.UpgradeCheckRequest.Database.get -> string!
-Axiotypic.Sql.Deployment.UpgradeCheckRequest.Database.init -> void
+Axiotypic.Sql.Deployment.UpgradeCheckRequest.DatabaseId.get -> string!
+Axiotypic.Sql.Deployment.UpgradeCheckRequest.DatabaseId.init -> void
 Axiotypic.Sql.Deployment.UpgradeCheckRequest.Environment.get -> string!
 Axiotypic.Sql.Deployment.UpgradeCheckRequest.Environment.init -> void
 Axiotypic.Sql.Deployment.UpgradeCheckRequest.Equals(Axiotypic.Sql.Deployment.UpgradeCheckRequest? other) -> bool
@@ -598,8 +605,8 @@ Axiotypic.Sql.Deployment.UpgradeCheckSection.Notes.get -> System.Collections.Gen
 Axiotypic.Sql.Deployment.UpgradeCheckSection.Notes.init -> void
 Axiotypic.Sql.Deployment.UpgradeCheckSection.Previous.get -> Axiotypic.Sql.Deployment.DacpacSummary?
 Axiotypic.Sql.Deployment.UpgradeCheckSection.Previous.init -> void
-Axiotypic.Sql.Deployment.UpgradeCheckSection.Seed.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.Deployment.SeededTable!>!
-Axiotypic.Sql.Deployment.UpgradeCheckSection.Seed.init -> void
+Axiotypic.Sql.Deployment.UpgradeCheckSection.SeedingResults.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.Deployment.SeededTable!>!
+Axiotypic.Sql.Deployment.UpgradeCheckSection.SeedingResults.init -> void
 Axiotypic.Sql.Deployment.UpgradeCheckSection.Stages.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.Deployment.UpgradeStage!>!
 Axiotypic.Sql.Deployment.UpgradeCheckSection.Stages.init -> void
 Axiotypic.Sql.Deployment.UpgradeCheckSection.Steps.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.Deployment.CheckedStep!>!
@@ -792,6 +799,7 @@ static Axiotypic.Sql.Deployment.DataLossIssue.operator !=(Axiotypic.Sql.Deployme
 static Axiotypic.Sql.Deployment.DataLossIssue.operator ==(Axiotypic.Sql.Deployment.DataLossIssue? left, Axiotypic.Sql.Deployment.DataLossIssue? right) -> bool
 static Axiotypic.Sql.Deployment.DefaultCollationColumn.operator !=(Axiotypic.Sql.Deployment.DefaultCollationColumn? left, Axiotypic.Sql.Deployment.DefaultCollationColumn? right) -> bool
 static Axiotypic.Sql.Deployment.DefaultCollationColumn.operator ==(Axiotypic.Sql.Deployment.DefaultCollationColumn? left, Axiotypic.Sql.Deployment.DefaultCollationColumn? right) -> bool
+static Axiotypic.Sql.Deployment.DeploymentVerdict.JsonTypeInfo.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.Sql.Deployment.DeploymentVerdict!>!
 static Axiotypic.Sql.Deployment.DeploymentVerdict.operator !=(Axiotypic.Sql.Deployment.DeploymentVerdict? left, Axiotypic.Sql.Deployment.DeploymentVerdict? right) -> bool
 static Axiotypic.Sql.Deployment.DeploymentVerdict.operator ==(Axiotypic.Sql.Deployment.DeploymentVerdict? left, Axiotypic.Sql.Deployment.DeploymentVerdict? right) -> bool
 static Axiotypic.Sql.Deployment.EnvironmentSettings.operator !=(Axiotypic.Sql.Deployment.EnvironmentSettings? left, Axiotypic.Sql.Deployment.EnvironmentSettings? right) -> bool
@@ -816,6 +824,8 @@ static Axiotypic.Sql.Deployment.ReportItem.operator !=(Axiotypic.Sql.Deployment.
 static Axiotypic.Sql.Deployment.ReportItem.operator ==(Axiotypic.Sql.Deployment.ReportItem? left, Axiotypic.Sql.Deployment.ReportItem? right) -> bool
 static Axiotypic.Sql.Deployment.ReportOperation.operator !=(Axiotypic.Sql.Deployment.ReportOperation? left, Axiotypic.Sql.Deployment.ReportOperation? right) -> bool
 static Axiotypic.Sql.Deployment.ReportOperation.operator ==(Axiotypic.Sql.Deployment.ReportOperation? left, Axiotypic.Sql.Deployment.ReportOperation? right) -> bool
+static Axiotypic.Sql.Deployment.ReportRequest.ForDacpac(string! databaseId, string! environment, Axiotypic.Sql.Deployment.SqlServerTarget! target, string! dacpacPath, string! outputDirectory) -> Axiotypic.Sql.Deployment.ReportRequest!
+static Axiotypic.Sql.Deployment.ReportRequest.ForRelease(string! databaseId, string! environment, Axiotypic.Sql.Deployment.SqlServerTarget! target, Axiotypic.Sql.Deployment.ReleaseRequest! release, string! outputDirectory) -> Axiotypic.Sql.Deployment.ReportRequest!
 static Axiotypic.Sql.Deployment.ReportRequest.operator !=(Axiotypic.Sql.Deployment.ReportRequest? left, Axiotypic.Sql.Deployment.ReportRequest? right) -> bool
 static Axiotypic.Sql.Deployment.ReportRequest.operator ==(Axiotypic.Sql.Deployment.ReportRequest? left, Axiotypic.Sql.Deployment.ReportRequest? right) -> bool
 static Axiotypic.Sql.Deployment.ReportSection.operator !=(Axiotypic.Sql.Deployment.ReportSection? left, Axiotypic.Sql.Deployment.ReportSection? right) -> bool
