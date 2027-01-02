@@ -81,11 +81,11 @@ public record Token
     /// with <c>token with { Words = [...] }</c>.
     /// </summary>
     [JsonPropertyName("words")]
-    public ReadOnlyValueCollection<Word> Words
+    public ReadOnlyValueList<Word> Words
     {
         get;
         // An edit would leave Sentence.Words out of date.
-        init => field = FixedValueCollection<Word>.From(NonNullItems.OrEmpty(value));
+        init => field = FixedValueList<Word>.From(NonNullItems.OrEmpty(value));
     } = [];
 
     /// <summary>

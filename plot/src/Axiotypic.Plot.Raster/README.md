@@ -82,8 +82,8 @@ The F# code also uses the `Axiotypic.Plot.FSharp` package.
 - **Scale.** A logical inch is 96 units, so this scale gives 300 pixels per inch at the size of the page. Zoom in further
   and the image shows its pixels.
 - **Layers.** A key selects the layer in every panel that has it. For one panel, put the key of the panel in front, as in
-  `panel-2/observations`. A name that matches no layer throws `ArgumentException`. Without names, the file is the same
-  as from `WriteSvg(stream)`.
+  `panel-2/observations`. If a layer has such a text as its own key, the layer in the named panel comes first. A name that
+  matches no layer throws `ArgumentException`. Without names, the file is the same as from `WriteSvg(stream)`.
 - **Order.** Selected layers of a panel with nothing drawn between them share one image. A shape between them stays
   between two images.
 - **File size.** An image can make the file larger. In one [comparison][measurements] it did so at 1,000 points and saved
@@ -96,12 +96,15 @@ The F# code also uses the `Axiotypic.Plot.FSharp` package.
 
 ## Limits
 
-A bitmap can have at most 65,536 pixels per side and 64 million pixels overall. The [renderer][raster] also limits each
-stroke contour to 500,000 vertices and the whole picture to two million nonhorizontal edges. A stepped line can need more
-edges than a straight line with as many observations. A larger scale can add edges at rounded corners. If the renderer
-throws `InvalidOperationException` because a figure exceeds a limit, write the SVG without images or draw fewer points.
+A bitmap can have at most 65,536 pixels per side and 64 million pixels overall. A larger one throws
+`ArgumentOutOfRangeException`. The [renderer][raster] also limits each stroke contour to 500,000 vertices and the whole
+picture to two million nonhorizontal edges. A stepped line can need more edges than a straight line with as many
+observations. A larger scale can add edges at rounded corners. If a figure exceeds one of these limits, the renderer
+throws `RasterizationException`. Write the figure as SVG without images or draw fewer points. The `Reason` of the
+exception [says what to change][reasons].
 
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
+[reasons]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Raster/README.md#handle-a-picture-that-cannot-be-rendered
 [raster]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Raster/README.md
 [measurements]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/benchmarks/Bitmap-layers.md
 [large-images]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Raster/README.md#put-a-dense-part-in-an-svg-file-as-a-bitmap

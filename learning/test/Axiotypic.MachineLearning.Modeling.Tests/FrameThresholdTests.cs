@@ -64,6 +64,7 @@ public sealed class FrameThresholdTests
             options with { MaxDegreeOfParallelism = 1 }, Person, Token);
         Assert.Equal(serial.Outer.Predictions, result.Outer.Predictions);
         Assert.Equal(serial.Decisions, result.Decisions);
+        Assert.Equal((positive, negative), (result.Outer.PositiveLabel, result.Outer.NegativeLabel));
 
         var folds = Splits.Repeat(outer, 1).Draw(data.RowCount, options.Seed!.Value);
         var probabilities = new double[data.RowCount];

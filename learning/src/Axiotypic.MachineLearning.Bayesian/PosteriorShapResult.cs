@@ -4,7 +4,6 @@
 using System.Numerics.Tensors;
 using Axiotypic.Content;
 using Axiotypic.MachineLearning.Explainability;
-using Axiotypic.MachineLearning.Modeling;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Bayesian;
@@ -22,7 +21,8 @@ namespace Axiotypic.MachineLearning.Bayesian;
 /// This addition also works for weighted means across draws. Use <see cref="SummarizeBaseValue"/>
 /// for the starting point and <see cref="SummarizeContribution"/> for the direction and size of each
 /// change. Interval endpoints can come from different draws, so use <see cref="SummarizePrediction"/>
-/// to find the prediction's interval. To rank inputs by magnitude, use <see cref="ToContent"/>.
+/// to find the prediction's interval. To rank inputs by magnitude, use <see cref="ToContent"/> or
+/// <see cref="SummarizeMeanAbsoluteContribution"/>.
 /// </para>
 /// <para>
 /// The result owns its arrays. All indices start at zero. The read-only views preserve the source's
@@ -352,18 +352,98 @@ public sealed class PosteriorShapResult : IContentSource
             _weights, level);
     }
 
+    /// <summary>Summarizes the average size of one input's contributions across the queries, ignoring sign.</summary>
+    /// <param name="input">Zero-based index into <see cref="InputNames"/>.</param>
+    /// <param name="level">Central probability strictly between zero and one. The default 0.95
+    /// uses the 2.5th and 97.5th percentiles.</param>
+    /// <returns>The weighted mean and central credible interval of the mean absolute contribution, on
+    /// <see cref="Scale"/>. <see cref="PosteriorShapSummary.ProbabilityPositive"/> is the fraction of posterior weight
+    /// on draws whose computed mean absolute contribution is greater than zero.</returns>
+    /// <remarks>
+    /// <para>
+    /// For each draw, take the absolute contribution at every query and average them with equal weight.
+    /// Then summarize these averages using the draw weights. Averaging over draws first would let
+    /// contributions of opposite sign cancel.
+    /// </para>
+    /// <para>
+    /// For example, one draw with weight 0.25 gives two queries contributions of −2 and +2, and another with weight
+    /// 0.75 gives them +4 and −4. The averages within the draws are 2 and 4, so the mean is 0.25 × 2 + 0.75 × 4 = 3.5.
+    /// The central 50% interval runs from 2 to 4. At each query the signed means are 2.5 and −2.5.
+    /// </para>
+    /// <para>
+    /// <see cref="ToContent"/> ranks the inputs by this mean at the default level and rounds only for display.
+    /// The interval describes uncertainty in the average for this set of queries. It does not measure how much
+    /// the contributions vary from query to query.
+    /// </para>
+    /// <para>
+    /// A positive magnitude does not mean that the input raised a prediction. For direction, use
+    /// <see cref="PosteriorShapSummary.ProbabilityPositive"/> from <see cref="SummarizeContribution"/>.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// List each input with its mean magnitude and central 90% interval. In C#, call <c>Magnitudes.Print(result)</c>.
+    /// <code language="csharp">
+    /// using System;
+    /// using Axiotypic.MachineLearning.Bayesian;
+    ///
+    /// public static class Magnitudes
+    /// {
+    ///     public static void Print(PosteriorShapResult result)
+    ///     {
+    ///         for (var i = 0; i &lt; result.InputNames.Length; i++)
+    ///         {
+    ///             var size = result.SummarizeMeanAbsoluteContribution(i, level: 0.90);
+    ///             Console.WriteLine($"{result.InputNames[i]} on the {result.Scale} scale " +
+    ///                 $"{size.Mean:G4} (central {size.Level:P0} interval {size.Lower:G4} to {size.Upper:G4})");
+    ///         }
+    ///     }
+    /// }
+    /// </code>
+    /// In F#, <c>magnitudes result</c> returns the name and summary of each input, largest mean first.
+    /// <code language="fsharp">
+    /// open Axiotypic.MachineLearning.Bayesian
+    ///
+    /// let magnitudes (result: PosteriorShapResult) =
+    ///     result.InputNames.ToArray()
+    ///     |&gt; List.ofArray
+    ///     |&gt; List.mapi (fun input name -&gt; name, result.SummarizeMeanAbsoluteContribution(input, level = 0.90))
+    ///     |&gt; List.sortByDescending (fun (_, size) -&gt; size.Mean)
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentOutOfRangeException">The input index is invalid or <paramref name="level"/>
+    /// is outside the open interval (0, 1).</exception>
+    public PosteriorShapSummary SummarizeMeanAbsoluteContribution(int input, double level = 0.95)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(input);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(input, _names.Length);
+        var stride = QueryCount * _names.Length;
+        var means = new double[_weights.Length];
+        for (var draw = 0; draw < means.Length; draw++)
+        {
+            // A draw with zero weight can hold NaN, and the summary skips it.
+            if (_weights[draw] > 0)
+            {
+                means[draw] = ShapReport.MeanAbsolute(_values.AsSpan(draw * stride, stride), input, _names.Length);
+            }
+        }
+
+        return PosteriorShapSummary.CalculateInPlace(means, _weights, level);
+    }
+
     /// <summary>Ranks inputs by the typical size of their contributions across the queries.</summary>
     /// <param name="options">Formatting and display settings. <see cref="ContentOptions.MaxRows"/>
     /// limits how many inputs appear. Set it to null to show all inputs.</param>
     /// <returns>A table in descending order of posterior mean magnitude, with a central 95% credible
-    /// interval for each magnitude. Ties keep the order in <see cref="InputNames"/>.</returns>
+    /// interval for each magnitude. Ties keep the order in <see cref="InputNames"/>. The notes give the posterior
+    /// mean of the base value if all the queries share it.</returns>
     /// <remarks>
     /// For each draw, average the absolute contributions over all queries, giving each query equal
     /// weight. Then summarize these averages using the posterior weights. For example, changes of
     /// −2 and +2 on two queries have mean magnitude 2 even though their signed mean is zero.
     /// Even for one query, taking the absolute value before averaging draws matters. Contributions
     /// of −2 and +2 in two equally weighted draws still give a mean magnitude of 2.
-    /// Use <see cref="SummarizeContribution"/> to check direction for a particular query.
+    /// Use <see cref="SummarizeContribution"/> to check direction for a particular query and
+    /// <see cref="SummarizeMeanAbsoluteContribution"/> for the values before rounding or another level.
     /// The interval describes uncertainty in the mean magnitude for this set of queries. It does
     /// not measure how much the contributions vary from query to query. Limiting the displayed rows
     /// still requires ranking all inputs, using the stored contributions without scoring the model again.
@@ -376,9 +456,8 @@ public sealed class PosteriorShapResult : IContentSource
     {
         ArgumentNullException.ThrowIfNull(options);
         var shown = Math.Min(_names.Length, options.MaxRows ?? _names.Length);
-        var means = new double[_weights.Length];
         var ranked = Enumerable.Range(0, _names.Length)
-            .Select(i => (Name: _names[i], Summary: Summarize(i)))
+            .Select(i => (Name: _names[i], Summary: SummarizeMeanAbsoluteContribution(i)))
             .OrderByDescending(item => item.Summary.Mean)
             .Take(shown);
         var table = TableBlock.Create(options, ranked,
@@ -386,37 +465,49 @@ public sealed class PosteriorShapResult : IContentSource
             new("Posterior mean", item => item.Summary.Mean),
             new("Lower", item => item.Summary.Lower),
             new("Upper", item => item.Summary.Upper));
+
+        var digits = table.RoundedDigits;
+        RichText baseline = "The base value varies between queries.";
+        if (QueriesShareBaseValues())
+        {
+            var (baseValue, baseDigits) = ShapReport.Number(options, SummarizeBaseValue(0).Mean);
+            baseline = options.Text($"The posterior mean of the base value is {baseValue}.");
+            digits ??= baseDigits;
+        }
+
         return RichContent.Create(new TableBlock(table)
         {
             Title = "Mean absolute SHAP across queries",
             Notes =
             [
-                FormulaShapResult.Description(options, Method, Scale, QueryCount, ReferenceCount),
+                ShapReport.Description(options, Method, Scale, QueryCount, ReferenceCount),
+                baseline,
                 "The mean and central 95% credible interval use the posterior weights of the draws.",
                 "Each limit is the first draw where the cumulative weight reaches the percentile (InvertedCdf).",
             ],
+            RoundedDigits = digits,
             Omitted = shown < _names.Length ? new OmittedRows(shown, _names.Length - shown) : null,
         });
-
-        PosteriorShapSummary Summarize(int input)
-        {
-            var stride = QueryCount * _names.Length;
-            for (var draw = 0; draw < _weights.Length; draw++)
-            {
-                if (_weights[draw] > 0)
-                {
-                    means[draw] = FormulaShapResult.MeanAbsolute(_values.AsSpan(draw * stride, stride), input, _names.Length);
-                }
-            }
-
-            return PosteriorShapSummary.Calculate(means, 0, 1, _weights, 0.95);
-        }
     }
 
     /// <summary>Formats the input ranking from <see cref="ToContent"/> as plain text.</summary>
     /// <returns>The table of mean absolute contributions with 95% intervals, using the invariant
     /// culture and the display limits in <see cref="ContentOptions.Default"/> (up to 20 inputs).</returns>
     public override string ToString() => TextContentWriter.Render(this);
+
+    private bool QueriesShareBaseValues()
+    {
+        for (var draw = 0; draw < _weights.Length; draw++)
+        {
+            var values = _baseValues.AsSpan(draw * QueryCount, QueryCount);
+            if (_weights[draw] > 0 && values.ContainsAnyExcept(values[0]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private void CheckRow(int row)
     {

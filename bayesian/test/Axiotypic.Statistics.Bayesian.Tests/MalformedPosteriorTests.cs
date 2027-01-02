@@ -204,6 +204,12 @@ public sealed class MalformedPosteriorTests
     [InlineData("hierarchical", "InvalidValue", "variables.8", "schema", null)]
     [InlineData("hierarchical", "InvalidValue", "variables.8", "schema", "1")]
     [InlineData("hierarchical", "DimensionMismatch", "variables.8", "column", "2")]
+    [InlineData("standardized", "DimensionMismatch", "schemas.0", "columns", "[\"a\"]")]
+    [InlineData("standardized", "DimensionMismatch", "variables.2", "schema", "1")]
+    [InlineData("standardized", "DimensionMismatch", "variables.3", "schema", "0")]
+    [InlineData("standardized", "DimensionMismatch", "parameters.0", "schema", "0")]
+    [InlineData("standardized", "InvalidValue", "variables.2", "schema", "\"0\"")]
+    [InlineData("standardized", "InvalidValue", "variables.2", "column", "0")]
     [InlineData("hierarchical", "DimensionMismatch", "variables.8", "column", "-1")]
     [InlineData("hierarchical", "InvalidValue", "variables.8", "dimension", null)]
     [InlineData("hierarchical", "DimensionMismatch", "dimensions.2", "name", "\"other\"")]
@@ -326,6 +332,29 @@ public sealed class MalformedPosteriorTests
         }));
         Assert.StartsWith("InvalidValue. ", error.Message, StringComparison.Ordinal);
         Assert.Contains("$.content.parameters[0].dimension", error.Message, StringComparison.Ordinal);
+    }
+
+    // The coefficients have two names, and the group has two keys, so only the two sources of labels conflict.
+    [Theory]
+    [InlineData("rowSchema")]
+    [InlineData("columnSchema")]
+    public void CalculatedCoefficientsCannotHaveTheGroupsOfATable(string side)
+    {
+        var error = Assert.Throws<FormatException>(Change(Save(ExampleDraws["standardized"]()), (manifest, _) =>
+        {
+            var content = manifest["content"]!;
+            content["schemas"]!.AsArray().Add(JsonNode.Parse("""
+                {
+                  "format": "axiotypic.design-schema", "version": 1, "intercept": false, "inputs": [], "terms": [], "columns": [],
+                  "groups": [{ "name": "size", "type": "string", "comparer": "ordinal", "keys": ["a", "b"] }]
+                }
+                """));
+            var dimension = content["dimensions"]![(int)content["variables"]![2]!["dimension"]!]!;
+            dimension["elementNames"] = new JsonArray("a", "b");
+            dimension[side] = 1;
+        }));
+        Assert.StartsWith("InvalidValue. ", error.Message, StringComparison.Ordinal);
+        Assert.Contains("$.content.variables[2].dimension", error.Message, StringComparison.Ordinal);
     }
 
     // The six shares have a group each, so the lengths agree and only the kind of the parameter is wrong.

@@ -48,23 +48,20 @@ public static class PosteriorSimulation
         var beliefs = new NormalDistribution(inputs.Gain, inputs.GainIsUncertain ? inputs.GainStandardDeviation : 1);
         var uncertain = inputs.GainIsUncertain ? Simulate(beliefs.Sample) : null;
         StudySimulationReport<StudyAnswer>[] all = uncertain is null ? [nothing, expected] : [nothing, expected, uncertain];
+        var found = CountGoals(expected, inputs.ClaimAbove, inputs.NarrowWidth);
+        var uncertainFound = uncertain is null ? null : CountGoals(uncertain, inputs.ClaimAbove, inputs.NarrowWidth);
         return new()
         {
             Size = size,
-            FalseClaims = SimulatedShare.Count(nothing, Claims),
-            Claims = SimulatedShare.Count(expected, Claims),
-            NarrowClaims = SimulatedShare.Count(expected, answer => Claims(answer) && IsNarrow(answer)),
-            Narrow = SimulatedShare.Count(expected, IsNarrow),
-            Success = uncertain is null ? null : SimulatedShare.Count(uncertain, Claims, static gain => gain > 0),
-            UncertainNarrowClaims =
-                uncertain is null ? null : SimulatedShare.Count(uncertain, answer => Claims(answer) && IsNarrow(answer)),
+            FalseClaims = CountGoals(nothing, inputs.ClaimAbove, inputs.NarrowWidth).Claims,
+            Claims = found.Claims,
+            NarrowClaims = found.NarrowClaims,
+            Narrow = found.Narrow,
+            Success = uncertainFound?.Success,
+            UncertainNarrowClaims = uncertainFound?.NarrowClaims,
             WithoutAnswer = all.Sum(report => report.Failed),
             Studies = StudiesPerSize(inputs),
         };
-
-        bool Claims(StudyAnswer answer) => answer.ProbabilityOfGain > inputs.ClaimAbove;
-
-        bool IsNarrow(StudyAnswer answer) => answer.Width <= inputs.NarrowWidth;
 
         StudySimulationReport<StudyAnswer> Simulate(Func<IRandomSource, double> drawGain)
         {
@@ -82,6 +79,23 @@ public static class PosteriorSimulation
             ThrowIfBroken(report);
             return report;
         }
+    }
+
+    /// <summary>Counts the studies that reach each goal. Only a claim of a gain that is there is a success.</summary>
+    /// <param name="report">The simulated studies of one size.</param>
+    /// <param name="claimAbove">A study claims a gain if its probability is above this.</param>
+    /// <param name="narrowWidth">An interval that is no wider than this is narrow.</param>
+    internal static GoalShares CountGoals(StudySimulationReport<StudyAnswer> report, double claimAbove, double narrowWidth)
+    {
+        return new(
+            SimulatedShare.Count(report, Claims),
+            SimulatedShare.Count(report, IsNarrow),
+            SimulatedShare.Count(report, answer => Claims(answer) && IsNarrow(answer)),
+            SimulatedShare.Count(report, Claims, static gain => gain > 0));
+
+        bool Claims(StudyAnswer answer) => answer.ProbabilityOfGain > claimAbove;
+
+        bool IsNarrow(StudyAnswer answer) => answer.Width <= narrowWidth;
     }
 
     /// <summary>
@@ -114,7 +128,10 @@ public static class PosteriorSimulation
         return new(gain.Probability(points => points > 0), gain.Quantile(0.975) - gain.Quantile(0.025));
     }
 
-    private static Model CreateModel(StudyInputs inputs, StudyData data)
+    /// <summary>Declares the model that analyzes one study.</summary>
+    /// <param name="inputs">The inputs, which give the priors.</param>
+    /// <param name="data">The scores of the study.</param>
+    internal static Model CreateModel(StudyInputs inputs, StudyData data)
     {
         var model = new Model();
         var gain = model.Parameter("gain", new Normal(inputs.PriorMean, inputs.PriorStandardDeviation));

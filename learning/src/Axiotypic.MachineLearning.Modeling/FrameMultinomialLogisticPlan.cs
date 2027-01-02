@@ -103,8 +103,8 @@ public sealed class FrameMultinomialLogisticPlan
     /// </example>
     /// <exception cref="ArgumentNullException"><paramref name="train"/> or <paramref name="target"/> is null.</exception>
     /// <exception cref="ArgumentException">The frame is empty, a required column is incompatible, two roles
-    /// share a name, a label is missing or unknown, a class has no row, the options are invalid or a feature cannot be
-    /// prepared.</exception>
+    /// share a name, a label is missing or unknown, a class has no row, the rows times the classes exceed the
+    /// maximum array length, the options are invalid or a feature cannot be prepared.</exception>
     /// <exception cref="OverflowException">The matrix is too large or scaling exceeds the numeric range.</exception>
     /// <exception cref="InvalidOperationException">The classifier could not reach its tolerance or represent
     /// a slope.</exception>

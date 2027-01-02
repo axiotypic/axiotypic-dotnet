@@ -521,6 +521,42 @@ let ``the kernel and candidate views stay with the plan and model`` () =
     Assert.Same(model.Candidates, model.Candidates)
     Assert.Equal(26. / 9., model.Predict(column [| 2. |])[0], 1e-14)
 
+[<Theory>]
+[<InlineData(false, 0., 1.25)>]
+[<InlineData(true, 2.5, 3.75)>]
+let ``a joint prediction says whether it has a covariance`` (noisy: bool) (atZero: float) (atOne: float) =
+    // The C# test AZeroCovarianceDiffersFromAnUnavailableOne derives the values.
+    let kernels = [| Kernels.Linear 1. |]
+    let masses = [| 1. |]
+    let queries = column [| 0.; 1. |]
+    let predict degrees =
+        let prior = VarianceScalePrior(degreesOfFreedom = degrees, scale = 1.)
+        let plan = GaussianProcessRegressors.UnknownScale(kernels, masses, relativeNoiseVariance = 1., scale = prior)
+        let model = plan.Fit(column [| 1. |], [| 2. |])
+        if noisy then
+            struct (model.PredictJointObservations queries, model.PredictObservations queries)
+        else
+            struct (model.PredictJointLatent queries, model.PredictLatent queries)
+
+    let struct (available, marginals) = predict 3.
+    Assert.True available.HasCovariance
+    let covariance = available.Covariance
+    Assert.Equal<nativeint>([| 2n; 2n |], covariance.Lengths.ToArray())
+    Assert.Equal(0., covariance[[| 0n; 1n |]])
+    Assert.Equal(0., covariance[[| 1n; 0n |]])
+    Assert.Equal(atZero, covariance[[| 0n; 0n |]], 1e-14)
+    Assert.Equal(atOne, covariance[[| 1n; 1n |]], 1e-14)
+    Assert.Equal(marginals.Variance[0], covariance[[| 0n; 0n |]], 1e-14)
+    Assert.Equal(marginals.Variance[1], covariance[[| 1n; 1n |]], 1e-14)
+
+    let struct (unavailable, marginals) = predict 1.
+    Assert.False unavailable.HasCovariance
+    Assert.Equal(Double.PositiveInfinity, marginals.Variance[1])
+    let quartile = marginals.Quantile(query = 1, probability = 0.75)
+    let draws = unavailable.Sample(10_000, Philox(1UL))
+    let below = Seq.init draws.Count (fun i -> if draws.Draw(i)[1] <= quartile then 1. else 0.) |> Seq.average
+    Assert.Equal(0.75, below, 0.02)
+
 [<Fact>]
 let ``a standardized constant feature contributes no signal to a linear GP`` () =
     let x = column (Array.create 95 1e20)

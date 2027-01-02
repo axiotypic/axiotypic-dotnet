@@ -12,9 +12,10 @@ namespace Axiotypic.MachineLearning.Explainability.Plot;
 /// <summary>Drawing and reporting options shared by <see cref="ShapWaterfall"/> and <see cref="ShapDistribution"/>.</summary>
 /// <remarks>
 /// Use <see cref="Layout"/> to draw the chart, <see cref="ToString"/> for a plain text description
-/// or a content writer to include the chart in a report. Labels are formatted for display. Read the
-/// steps or series on the chart for the values before label rounding. Both keep the original input
-/// names. The chart escapes line breaks and backslashes in labels so each fits on a single line.
+/// or a content writer to include the chart in a report. Labels are formatted for display and show
+/// probabilities as percentages. Read the steps or series on the chart for the values of the
+/// explanation, without conversion or rounding. Both keep the original input names. The chart
+/// escapes line breaks and backslashes in labels so each fits on a single line.
 /// </remarks>
 public abstract class ShapChart : IContentSource
 {
@@ -34,7 +35,13 @@ public abstract class ShapChart : IContentSource
 
     /// <summary>The underlying Plot figure for inspecting layers or choosing a page size and text style.</summary>
     /// <remarks>The figure has a fixed default page size. Use the chart's <see cref="Layout"/> to
-    /// measure its labels and allow extra room for long names or many inputs.</remarks>
+    /// measure its labels and allow extra room for long names or many inputs.
+    /// <para>
+    /// The positions and tables of the figure match its drawn axis. For probabilities they are percentages
+    /// and percentage points, 100 times the values on the chart. A prediction of 0.55 is at 55.
+    /// To calculate with the probabilities, use the steps or series of the chart.
+    /// </para>
+    /// </remarks>
     public Figure Figure { get; }
 
     /// <summary>Measures the labels and draws the chart with the default Plot fonts and invariant number formatting.</summary>
@@ -89,6 +96,7 @@ public abstract class ShapChart : IContentSource
     /// <c>HtmlContentWriter.Render(chart)</c> includes the image. Plain text uses the title and description.
     /// <see cref="ContentOptions.MaxRows"/> limits each table separately and leaves every mark in
     /// the chart. To show fewer steps, set <c>maxInputs</c> when calling <see cref="ShapPlot.Waterfall"/>.
+    /// The tables use the units of the drawn axis, as <see cref="Figure"/> does.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     /// <exception cref="PlotException">The figure cannot be prepared.</exception>
@@ -107,6 +115,9 @@ public abstract class ShapChart : IContentSource
     /// <remarks>The description lists the axis and row labels. A distribution's labels give the mean
     /// magnitudes. For individual signed changes, read <see cref="ShapSeries.Values"/>.</remarks>
     public override string ToString() => Figure.ToString();
+
+    /// <summary>Gets the factor from the scale of the explanation to the units of the drawn axis.</summary>
+    private protected static double DrawnScale(bool probability) => probability ? 100 : 1;
 
     private protected static string Format(double value, bool signed = false)
     {

@@ -1536,8 +1536,9 @@ needs a higher limit.
 Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 2 adds the transform `scaledLogit`
 with its bounds, an array of transforms for a block whose columns differ, and the settings of an approximate curve.
 Version 3 adds `responses`. Version 4 adds `stickBreaking` for proportions. Version 5 adds one-sided bounds, separate
-transforms for elements without a design schema, the log likelihood kind `censored`, the groups of the rows and columns
-of a table or of the categories of proportions, and the `tuning` of the sampler.
+transforms for elements without a design schema, the log likelihood kind `censored`, the field `withoutTrials` of a log
+likelihood, the groups of the rows and columns of a table or of the categories of proportions, the design of calculated
+coefficients, and the `tuning` of the sampler.
 
 The library writes version 5 and reads versions 1 to 5. Package version 0.23.0 reads only version 1.
 Versions 0.24.0 and 0.25.0 read versions 1 and 2. Versions 0.26.0 and 0.27.0 read versions 1 to 3.
@@ -1624,7 +1625,7 @@ a dimension and a schema, its labels are the columns of the schema.
 | Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows none of the others; `elementNames`, a different name for each element, in order; `rowSchema` and `columnSchema`, the positions of the groups of the rows and the columns of a table, which need `elementNames` for its cells and allow neither `trainingRows` nor `curve`; `trainingRows`, which is `true` if there is one value for each training row; and `curve`, the [settings of an approximate curve](#the-settings-of-a-curve), which allows neither groups nor `trainingRows`. |
 | Parameter | `name`, `length` and `transform`. The transform is `identity`, `log`, `logit`, `scaledLogit`, `stickBreaking`, `lowerLog`, `upperLog` or an array. The rules below give the bounds. Optional fields are `dimension`, `schema` for the columns of a design and `proportionGroups` for grouped proportions. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. Every transform except `identity` also requires `coordinates`, the values on the scale where the sampler works. |
-| Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
+| Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. From version 5, coefficients that the model calculates have `schema` and no `column`. |
 | Variable that was imported | `name`, `length`, `values` and `imported`, which is `true`. Nothing says whether it is a parameter or a calculation. If it has the coefficients of a curve, `curveBasis` gives the `center` and `halfWidth` of the interval of its basis functions. |
 
 When transforms or bounds differ across elements, `transform` is an array with one entry per element in order.
@@ -1633,6 +1634,13 @@ Versions 2 to 4 require a design schema for such an array. For example,
 2 and 5. Use an object for an entry with explicit bounds and a name for any other entry. The block keeps coordinates
 for every element. When all elements share a transform and bounds, put the transform name and any bounds on the
 parameter itself.
+
+**The design of calculated coefficients.** A model can sample standardized values and calculate the coefficients of a
+design from them. The parameter with the standardized values has only the names of the columns. The calculation has
+`schema`, the position of the design, and one value for each of its columns in order. Its dimension cannot have `schema`,
+`rowSchema` or `columnSchema`. Version 4 and earlier cannot hold such a calculation, and a file of those versions needs
+`column` with every `schema` of a calculation. Early builds of version 5 did not write this form or read it. None of them
+was a stable release.
 
 **Shape of the draws.** The arrays `values` and `coordinates` have the shape chains, draws, elements. The coordinates are
 saved because the logarithm of a rounded value is not always the coordinate that produced it.
@@ -1673,9 +1681,13 @@ prediction must have the same bounds.
 | `length` | The number of observations or groups |
 | `groups` | Optional. An `int32` array with the key of each group, if the values are totals for groups. |
 | `values` | The log likelihoods, with the shape chains, draws, observations or groups |
+| `withoutTrials` | Optional, from version 5, and only for `probability`. A `uint8` array with a 1 for each observation or group that has no trials at all, and a 0 for each other one. Absent if there is no 1. |
 
 For `censored`, at least one measurement has a reported range. Each such row contributes a log probability and
 each exact value contributes a log density. The file omits the reports and the limits for entry into the sample.
+
+The standard error of a score leaves out the units that `withoutTrials` marks. Early builds of version 5 did not write
+the field, and no stable release did. A file without it still loads, and its scores then count every unit.
 
 **Diagnostics.** Each kind of diagnostics has its own part:
 
