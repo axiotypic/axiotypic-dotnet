@@ -10,6 +10,8 @@ namespace Axiotypic.Plot.Tests;
 
 public class BarLayoutTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void OverlayIsTheDefaultAndPanelEditsKeepTheChoice()
     {
@@ -18,7 +20,7 @@ public class BarLayoutTests
         var grouped = panel.WithBarLayout(BarLayout.Grouped);
         Assert.Equal(panel, panel.WithBarLayout(BarLayout.Overlay));
         Assert.NotEqual(panel, grouped);
-        Assert.False(Figure.Single(panel).Prepare().TryGetTable("first", out _));
+        Assert.False(Figure.Single(panel).Prepare(Token).TryGetTable("first", out _));
         Assert.Throws<ArgumentOutOfRangeException>(() => panel.WithBarLayout((BarLayout)99));
 
         var next = Mark.Bars(["A"], [3]);
@@ -26,8 +28,8 @@ public class BarLayoutTests
         Panel Edit(Panel p) => p.Add(next).WithX(Axis.Category()).WithY(Axis.Linear()).ReplaceLayer("first", replacement);
         var edited = Edit(grouped);
         Assert.Equal(Edit(panel).WithBarLayout(BarLayout.Grouped), edited);
-        Assert.Equal([4], Figure.Single(edited).Prepare().GetTable("first").Values<int>("height"));
-        Assert.Equal([2], Figure.Single(grouped).Prepare().GetTable("first").Values<int>("height"));
+        Assert.Equal([4], Figure.Single(edited).Prepare(Token).GetTable("first").Values<int>("height"));
+        Assert.Equal([2], Figure.Single(grouped).Prepare(Token).GetTable("first").Values<int>("height"));
     }
 
     [Theory]
@@ -40,7 +42,7 @@ public class BarLayoutTests
         var panel = Panel.Create(first, Mark.RuleY(1), second).WithBarLayout(BarLayout.Grouped)
             .WithX(reversed ? Axis.Category().Reverse() : Axis.Category())
             .WithY(Axis.Linear(new Range<int>(-1, 3)));
-        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
+        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare(Token));
         BarGeometry.Check(layout, "#0000ff", reversed ? 0.52 : 0.12, 0, reversed ? 0.88 : 0.48, 0.75);
         BarGeometry.Check(layout, "#ff0000", reversed ? 0.12 : 0.52, 0.75, reversed ? 0.48 : 0.88, 1);
     }
@@ -51,10 +53,10 @@ public class BarLayoutTests
         var empty = Mark.Bars(Column.Copy(["unused"]), Column.FromNullable<int>([null]));
         var bars = Mark.Bars(["A"], [5]).WithColor(Colors.Blue);
         var single = Panel.Create(bars).WithBarLayout(BarLayout.Grouped).WithY(Axis.Linear().WithMargin(0));
-        BarGeometry.Check(FixedTextLayout.Create(Figure.Single(single).Prepare()), "#0000ff", 0.1, 0, 0.9, 1);
+        BarGeometry.Check(FixedTextLayout.Create(Figure.Single(single).Prepare(Token)), "#0000ff", 0.1, 0, 0.9, 1);
 
         var pair = Figure.Single(
-            Panel.Create(empty, bars).WithBarLayout(BarLayout.Grouped).WithY(Axis.Linear().WithMargin(0))).Prepare();
+            Panel.Create(empty, bars).WithBarLayout(BarLayout.Grouped).WithY(Axis.Linear().WithMargin(0))).Prepare(Token);
         Assert.Equal([0], pair.GetTable("layer-1").OmittedRows);
         Assert.Contains("series 2 of 2", pair.Summary, StringComparison.Ordinal);
         var layout = FixedTextLayout.Create(pair);
@@ -74,7 +76,7 @@ public class BarLayoutTests
         var bars = Mark.Bars(["A"], [2]).WithTitle("Total");
         var counts = Mark.Counts(Column.Copy(["A", "A"])).WithTitle("Count").WithColor(Colors.Blue).WithOpacity(0.5);
         var panel = Panel.Create(bars, counts).WithBarLayout(choice);
-        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
+        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare(Token));
         Assert.Equal(["Total", "Count"], layout.Labels.Where(l => l.Role == LabelRole.Legend).Select(l => l.Text));
         var elements = XDocument.Parse(SvgFile.Write(layout.Picture)).Descendants().ToArray();
         Assert.Equal(2, elements.Count(e => e.Attribute("fill")?.Value == "#0000ff" && e.Attribute("fill-opacity")?.Value == "0.502"));
@@ -90,7 +92,7 @@ public class BarLayoutTests
         var observations = Column.FromSeries(new Series<int>([70, 40, 70]).WithCategories(levels));
         var bars = Mark.Bars(categories, Column.FromNullable<long>([large, null, 3])).WithTitle("Total");
         var counts = Mark.Counts(observations, MissingValues.Omit).WithTitle("Count");
-        var prepared = Figure.Single(Panel.Create(bars, counts).WithBarLayout(BarLayout.Grouped)).Prepare();
+        var prepared = Figure.Single(Panel.Create(bars, counts).WithBarLayout(BarLayout.Grouped)).Prepare(Token);
         var table = prepared.GetTable("layer-1");
         Assert.Equal([70, 10], table.Values<int>("category"));
         Assert.Equal([large, 3], table.Values<long>("height"));

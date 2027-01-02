@@ -363,7 +363,7 @@ public class ColorPreparationTests
         Assert.Equal("10 to 40", colors.Scale!.Limits.Describe());
 
         var rows = new CompleteRows(runs, color.Length);
-        var table = new PreparedTable([rows.Keep("x", Column.Copy(x)), color.Keep("color", rows)], rows);
+        var table = new PreparedTable([rows.Keep("x", Column.Copy(x), default), color.Keep("color", rows, default)], rows, default);
         Assert.Equal([0, 2, 3], table.Values<double>("x"));
         Assert.Equal([true, false, true], table.Present("color"));
         Assert.Equal(["10", "NaN", "40"], table.ExactValues("color"));
