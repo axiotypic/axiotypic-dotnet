@@ -410,6 +410,55 @@ public sealed class UnknownScaleTests
         Assert.Equal(0.5, observed.UpperProbability(0, 0), 1e-15);
     }
 
+    // The distance from the center, in scales, exceeds the largest double. In the first case the difference itself does, and
+    // in the second only its quotient by the scale. The tails still fit, because 1.01 degrees of freedom make them heavy.
+    // The squared scale is 0.01 / 1.01 × 1.5 times that of the prior. The incomplete beta function of mpmath gave these
+    // values with 60 digits. The second one is subnormal, so it has only about 11 digits.
+    [Theory]
+    [InlineData(-1e308, 1e200, 1e308, 1.5718355738847146e-212)]
+    [InlineData(0, 1e-20, 1e298, 3.1655371097996022e-313)]
+    public void ATailKeepsItsProbabilityWhenTheDistanceOverflows(double center, double scale, double value, double expected)
+    {
+        foreach (var sign in new[] { 1, -1 })
+        {
+            var observed = GaussianProcessRegressors.UnknownScale([Kernels.Constant(1)], [1], 1,
+                    new VarianceScalePrior(0.01, scale), LinearTrend.Independent([sign * center, 0], [0, 0]))
+                .Fit(Rows(1, 0), [sign * center], cancellationToken: Token).PredictObservations(Rows(1, 0), Token);
+            var (tail, rest) = (observed.UpperProbability(0, sign * value), observed.CumulativeProbability(0, sign * value));
+            if (sign < 0)
+            {
+                (tail, rest) = (rest, tail);
+            }
+
+            Assert.Equal(1, tail / expected, 1e-9);
+            Assert.Equal(1, rest);
+        }
+    }
+
+    [Fact]
+    public void ACertainEventHasProbabilityOneForEveryNumberOfKernels()
+    {
+        // Seven equal masses add up to slightly less than one.
+        var kernels = Enumerable.Repeat(Kernels.Constant(1), 7).ToArray();
+        double[] masses = [1, 1, 1, 1, 1, 1, 1];
+        var prior = new VarianceScalePrior(4, 1);
+        var model = GaussianProcessRegressors.UnknownScale(kernels, masses, 1, prior)
+            .Fit(Rows(1, 0), [0], cancellationToken: Token);
+        Assert.NotEqual(1, model.Candidates.Sum(candidate => candidate.PosteriorMass));
+        var uncertain = model.PredictLatent(Rows(1, 0), Token);
+        Assert.Equal(1, uncertain.UpperProbability(0, double.NegativeInfinity));
+        Assert.Equal(0, uncertain.UpperProbability(0, double.PositiveInfinity));
+        Assert.Equal(0, uncertain.CumulativeProbability(0, double.NegativeInfinity));
+        Assert.Equal(1, uncertain.CumulativeProbability(0, double.PositiveInfinity));
+
+        // Without noise every kernel knows that the value is 2.
+        var known = GaussianProcessRegressors.UnknownScale(kernels, masses, 0, prior)
+            .Fit(Rows(1, 0), [2], cancellationToken: Token).PredictLatent(Rows(1, 0), Token);
+        Assert.Equal(1, known.UpperProbability(0, Math.BitDecrement(2.0)));
+        Assert.Equal(0, known.UpperProbability(0, 2));
+        Assert.Equal(1, known.CumulativeProbability(0, 2));
+    }
+
     // One reading of 2 at x = 1 of a line through the origin, with as much noise as slope variance. The slope has mean 1
     // and relative variance 1/2. For ν degrees of freedom the squared scale is s² = (ν - 1 + 2²/2) / ν, and a relative
     // covariance c becomes ν s² c / (ν - 2). At ν = 4 that is 2.5 c. At ν = 2 it does not exist, and s² = 1.5.

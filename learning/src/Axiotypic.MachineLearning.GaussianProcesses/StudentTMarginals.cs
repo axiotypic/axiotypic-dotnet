@@ -177,6 +177,7 @@ public sealed class StudentTMarginals
     private double Tail(int query, double value, bool upper)
     {
         var sum = 0.0;
+        var certain = true;
         for (var i = 0; i < _candidates.Length; i++)
         {
             if (_candidates[i].PosteriorMass == 0)
@@ -193,13 +194,23 @@ public sealed class StudentTMarginals
             else
             {
                 var distance = (value - mean) / scale;
-                tail = upper ? _standard.UpperProbability(distance) : _standard.CumulativeProbability(distance);
+                var distribution = _standard;
+                if (double.IsInfinity(distance) && double.IsFinite(value))
+                {
+                    // The difference or the quotient overflowed, but with few degrees of freedom the tail can still be positive.
+                    // With a location and a scale, the distribution keeps such a distance as a product.
+                    (distribution, distance) = (new StudentTDistribution(DegreesOfFreedom, mean, scale), value);
+                }
+
+                tail = upper ? distribution.UpperProbability(distance) : distribution.CumulativeProbability(distance);
             }
 
             sum += _candidates[i].PosteriorMass * tail;
+            certain &= tail == 1;
         }
 
-        return Math.Min(1, sum);
+        // The rounded masses can add up to slightly less than one.
+        return certain ? 1 : Math.Min(1, sum);
     }
 
     // The quantile of the mixture lies between those of its parts. Bisection also handles a part without uncertainty,
