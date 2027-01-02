@@ -29,7 +29,7 @@ public static partial class Validation
         IReadOnlyList<string> documents, double[] targets, ValidationSplit split, FitOptions? options = null,
         CancellationToken cancellationToken = default)
         where TModel : ISparseRegressionModel
-        => CrossValidate(plan, documents, targets, split, Metrics.RootMeanSquaredError, options, cancellationToken);
+        => Validate(plan, documents, targets, split, DefaultScoring, options, cancellationToken);
 
     /// <summary>Fits and tests a plan on each fold of a split of documents, and scores each fold and all the predictions
     /// together.</summary>
@@ -55,19 +55,7 @@ public static partial class Validation
         IReadOnlyList<string> documents, double[] targets, ValidationSplit split, RegressionMetric metric,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : ISparseRegressionModel
-    {
-        ArgumentNullException.ThrowIfNull(plan);
-        ArgumentNullException.ThrowIfNull(documents);
-        ArgumentNullException.ThrowIfNull(targets);
-        ArgumentNullException.ThrowIfNull(split);
-        ArgumentNullException.ThrowIfNull(metric);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var run = FitOptions.Resolve(options);
-        var all = CheckDocuments(documents, targets, cancellationToken);
-        return Run(all.Length, targets, split, (actual, predicted, _) => metric(actual, predicted), run,
-            FoldFitOf(plan, all, cancellationToken), rule: null, keepModels: false, cancellationToken);
-    }
+        => Validate(plan, documents, targets, split, Unnamed(metric), options, cancellationToken);
 
     /// <summary>Scores the same predictions several ways, learning the words and any word weights or scales within
     /// each fold.</summary>
@@ -227,6 +215,23 @@ public static partial class Validation
         => new(Candidates(plans, documents, targets, new Scoring(scores, classifier: false), cancellationToken)
             .Evaluate(outerSplit, innerSplit, options));
 #pragma warning restore RS0026, RS0027
+
+    private static CrossValidationResult Validate<TModel>(TextRegressionPipeline<TModel> plan,
+        IReadOnlyList<string> documents, double[] targets, ValidationSplit split, Scoring scoring, FitOptions? options,
+        CancellationToken cancellationToken)
+        where TModel : ISparseRegressionModel
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(documents);
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(split);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var run = FitOptions.Resolve(options);
+        var all = CheckDocuments(documents, targets, cancellationToken);
+        return Run(all.Length, targets, split, scoring, run, FoldFitOf(plan, all, cancellationToken), rule: null,
+            keepModels: false, cancellationToken);
+    }
 
     private static void RejectTextFitWeights(object _) =>
         throw new NotSupportedException("The WordCounter step cannot fit with row weights. Use WeightUse.ScoreOnly.");
