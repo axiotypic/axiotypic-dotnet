@@ -19,7 +19,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// A sum over many rows runs a block of rows at a time. The blocks depend only on the model.
 /// </para>
 /// </remarks>
-public sealed partial class CompiledModel : IDiagnosedLogDensity
+public sealed partial class CompiledModel : ISharedLogDensity
 {
     private readonly Step[] _steps;
     private readonly List<ModelParameter>? _freeVectors;
@@ -156,6 +156,11 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
 
     double IDiagnosedLogDensity.Evaluate(ReadOnlySpan<double> position, Span<double> gradient, out Rejection rejection)
         => Evaluate(position, gradient, workers: 1, out rejection);
+
+    bool ISharedLogDensity.RepaysWorkers => RepaysWorkers;
+
+    double ISharedLogDensity.Evaluate(ReadOnlySpan<double> position, Span<double> gradient, int workers, out Rejection rejection)
+        => Evaluate(position, gradient, workers, out rejection);
 
     // The number of workers does not change the result.
     internal double Evaluate(ReadOnlySpan<double> position, Span<double> gradient, int workers, out Rejection rejection)

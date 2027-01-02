@@ -20,6 +20,9 @@ internal static class Hierarchies
 
     internal const string RuleHeader = "data,groups,rowsPerGroup,seed,form,passed,findings,dataShare,ess,stepsPerDraw,scaleMean,scaleError";
 
+    // The degrees of freedom of the Student t effects.
+    private const double Freedom = 4;
+
     private static readonly int[] s_groups = [8, 30];
     private static readonly double[] s_rowsPerGroup = [0.25, 0.5, 1, 2, 4, 8, 16, 64, 256];
     private static readonly bool[] s_centered = [false, true];
@@ -125,28 +128,8 @@ internal static class Hierarchies
         from form in Enum.GetValues<ParameterCoordinates>()
         select (data, groups, rows, seed, form), j =>
         {
-            const double Freedom = 4;
-            var r = new Philox(((ulong)Array.IndexOf(s_data, j.data) << 48) + (ulong)(20_000_000 + (100_000 * j.groups) + (1000 * j.rows) + j.seed));
             var student = j.data == "student";
-            var effects = new StudentTDistribution(Freedom);
-            int[] rows = [.. Enumerable.Range(0, j.groups).Select(i => j.rows > 0 ? j.rows : s_ruleRows[i % s_ruleRows.Length])];
-            double[] truth = [.. rows.Select(_ => 0.5 + (student ? effects.Sample(r) : NormalDistribution.Standard.Sample(r)))];
-            var m = new Model();
-            var mu = m.Parameter("mu", new Normal(0, 2));
-            var tau = m.Parameter("tau", new HalfNormal(2));
-            var theta = m.Parameter("theta", student ? new StudentT(Freedom, mu, tau) : new Normal(mu, tau), new Dimension("group", j.groups), j.form);
-            if (j.data == "successes")
-            {
-                int[] successes = [.. truth.Zip(rows, (t, n) => Enumerable.Range(0, n).Count(_ => r.NextDouble() < 1 / (1 + Math.Exp(-t))))];
-                m.Observe("y", new Binomial(Functions.Logistic(theta)), Response.Binomial(successes, rows));
-            }
-            else
-            {
-                double[] errors = [.. rows.Select(n => 2 / Math.Sqrt(n))];
-                m.Observe("y", new Normal(theta, Expr.Constant(errors)), [.. truth.Zip(errors, (t, e) => t + (e * NormalDistribution.Standard.Sample(r)))]);
-            }
-
-            var fit = m.Sample(Options(j.seed, j.form == ParameterCoordinates.Values));
+            var fit = Declare(j.data, j.groups, j.rows, j.seed, j.form).Sample(Options(j.seed, j.form == ParameterCoordinates.Values));
             var check = fit.CheckSampling();
 
             // As in Signals, with the variance of a Student t effect in place of its squared scale.
@@ -166,6 +149,32 @@ internal static class Hierarchies
             return FormattableString.Invariant($"{j.data},{j.groups},{j.rows},{j.seed},{j.form},{(check.Passed ? 1 : 0)},{findings},")
                 + FormattableString.Invariant($"{1 - (left / between):G3},{ess:F0},{steps:F1},{scale.Mean:G6},{scale.MonteCarloStandardError:G4}");
         });
+
+    // A size of 0 gives the groups unequal numbers of rows.
+    internal static Model Declare(string data, int count, int size, int seed, ParameterCoordinates form)
+    {
+        var r = new Philox(((ulong)Array.IndexOf(s_data, data) << 48) + (ulong)(20_000_000 + (100_000 * count) + (1000 * size) + seed));
+        var student = data == "student";
+        var effects = new StudentTDistribution(Freedom);
+        int[] rows = [.. Enumerable.Range(0, count).Select(i => size > 0 ? size : s_ruleRows[i % s_ruleRows.Length])];
+        double[] truth = [.. rows.Select(_ => 0.5 + (student ? effects.Sample(r) : NormalDistribution.Standard.Sample(r)))];
+        var m = new Model();
+        var mu = m.Parameter("mu", new Normal(0, 2));
+        var tau = m.Parameter("tau", new HalfNormal(2));
+        var theta = m.Parameter("theta", student ? new StudentT(Freedom, mu, tau) : new Normal(mu, tau), new Dimension("group", count), form);
+        if (data == "successes")
+        {
+            int[] successes = [.. truth.Zip(rows, (t, n) => Enumerable.Range(0, n).Count(_ => r.NextDouble() < 1 / (1 + Math.Exp(-t))))];
+            m.Observe("y", new Binomial(Functions.Logistic(theta)), Response.Binomial(successes, rows));
+        }
+        else
+        {
+            double[] errors = [.. rows.Select(n => 2 / Math.Sqrt(n))];
+            m.Observe("y", new Normal(theta, Expr.Constant(errors)), [.. truth.Zip(errors, (t, e) => t + (e * NormalDistribution.Standard.Sample(r)))]);
+        }
+
+        return m;
+    }
 
     // A random intercept through GroupEffects, against the same model with the deviations or the group means as parameters.
     // The last form keeps the intercept of the regression. Its effect is a sampled group mean minus that intercept.

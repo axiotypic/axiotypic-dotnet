@@ -3,12 +3,12 @@
 
 namespace Axiotypic.Statistics.Bayesian.Sampling;
 
-/// <summary>Evaluates a compiled model with a share of the workers that the running chains leave free.</summary>
+/// <summary>Evaluates a model with a share of the workers that the running chains leave free.</summary>
 /// <remarks>
 /// The share grows when a chain finishes. It can change at any time, because the number of workers does not change
 /// a value or a gradient.
 /// </remarks>
-internal sealed class SpareWorkerTarget(CompiledModel model, int limit) : IDiagnosedLogDensity
+internal sealed class SpareWorkerTarget(ISharedLogDensity model, int limit) : IDiagnosedLogDensity
 {
     // The starting points are drawn one at a time, so the first evaluations can use every worker.
     private int _running = 1;

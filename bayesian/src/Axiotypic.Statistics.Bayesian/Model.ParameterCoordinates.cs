@@ -7,6 +7,9 @@ namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class Model
 {
+    // The declarations that the sampler can move in two forms, in the order of the model.
+    private readonly List<CoordinateChoice> _choices = [];
+
     /// <summary>Declares one parameter or a vector of parameters, and chooses what the sampler moves.</summary>
     /// <param name="name">
     /// The name of the values. <see cref="ParameterCoordinates.Standardized"/> adds <c>.z</c> to it for the sampled values.
@@ -251,13 +254,29 @@ public sealed partial class Model
         }
 
         // The values have the groups and names of their own dimension, as a sampled parameter does, and not those of the inputs.
-        var values = scale.WithoutDimension() * Parameter(sampled, standard, sampledDimension);
+        var standardized = Parameter(sampled, standard, sampledDimension);
+        AddChoice(name, CoordinateKind.Parameter, standardized: true, standardized, location, scale);
+        var values = scale.WithoutDimension() * standardized;
         if (location is not { Operation: Operation.Constant, Length: 1 } || location.Data![0] != 0)
         {
             values = location.WithoutDimension() + values;
         }
 
         return Deterministic(name, values, dimension);
+    }
+
+    // Group effects only use their name as a prefix, so a variable or other group effects can have the same one.
+    private CoordinateChoice GiveOwnName(CoordinateChoice choice) =>
+        choice.OwnName is { } own && (_names.Contains(choice.Name) || _choices.Count(other => other.Name == choice.Name) > 1)
+            ? choice with { Name = own } : choice;
+
+    // If both inputs are numbers, the two forms differ only in their units, which warm-up learns anyway.
+    private void AddChoice(string name, CoordinateKind kind, bool standardized, Expr sampled, Expr location, Expr scale)
+    {
+        if (location.Operation != Operation.Constant || scale.Operation != Operation.Constant)
+        {
+            _choices.Add(new CoordinateChoice(name, kind, standardized) { Parts = [new(sampled, location, scale)] });
+        }
     }
 
     // The density reads the location and the scale of sampled values. A best fit leaves the density of a prior out.

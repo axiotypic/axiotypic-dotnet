@@ -138,6 +138,11 @@ public sealed partial class Model
         var (target, density) = prior.PriorTerms(coordinates, values);
         _priors.Add(new(density, prior));
         AddPrior(target);
+        if (prior.Standardize() is var (_, location, scale))
+        {
+            AddChoice(name, CoordinateKind.Parameter, standardized: false, coordinates, location, scale);
+        }
+
         return values;
     }
 
@@ -486,6 +491,7 @@ public sealed partial class Model
         {
             Regression = new(spec, coefficients, effects, standardDeviation, additionalPredictor, predictor),
         };
+        FindPopulation(effects, coefficients);
     }
 
     private static void CheckScale([NotNull] Expr? standardDeviation)
@@ -675,6 +681,7 @@ public sealed partial class Model
         {
             DeclaredPriors = [.. _priors],
             InputChecks = [.. _inputChecks],
+            CoordinateChoices = [.. _choices.Where(choice => choice.Parts.Length > 0).Select(GiveOwnName)],
             Owner = _owner,
         };
     }

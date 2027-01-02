@@ -17,7 +17,7 @@ dotnet run --file docs/bayesian-diagnosis/Trial.cs -c Release -- known 201 8
 
 Replace `known 201 8` with one of these to write the other files. `tables docs/bayesian-diagnosis` prints the tables on
 this page. Most commands take one to four minutes on four cores. `published`, `chains`, `pilot`,
-`calibration` and `faults` take longer.
+`calibration`, `faults` and the four `loop` commands take longer.
 
 | Arguments | File |
 | --- | --- |
@@ -39,6 +39,10 @@ this page. Most commands take one to four minutes on four cores. `published`, `c
 | `slopes 401 8` | [slopes-rule.csv](slopes-rule.csv) |
 | `slope-repairs 401 8` | [slope-repairs.csv](slope-repairs.csv) |
 | `selection 1 120` | [selection.csv](selection.csv) |
+| `loop 2301 10` | [loop-faults.csv](loop-faults.csv) |
+| `loop-crossed 2301 40` | [loop-crossed.csv](loop-crossed.csv) |
+| `loop-forms 501 8` | [loop-forms.csv](loop-forms.csv) |
+| `loop-peaks 2301 200` | [loop-peaks.csv](loop-peaks.csv) |
 
 The last argument is the path to a copy of the larger golf dataset from the [Stan case study][golf]. This folder does
 not copy it, because our [rule on real data](../numerical-validation.md#where-real-data-comes-from) asks for agreement
@@ -527,6 +531,9 @@ notes that bad fits also take the longest.
 The pilot missed 25. Ten came from the product of two parameters and seven from the exponentials with close rates. So a
 quiet pilot is a reason to go on, and not a reason to stop checking.
 
+[`SampleWithRepairs`](#can-the-library-repair-a-fit-by-itself) runs no pilot. A pilot adds 27% of a fit every time, and
+it saves one fit at most, when the first would fail. So it pays only if more than about 27% of first fits fail.
+
 ## Which form suits a hierarchy
 
 Each of 8 or 30 groups has a mean drawn from a normal distribution with standard deviation 1. Rows have variance 1.
@@ -853,6 +860,94 @@ limits. They are in [faults.csv](faults.csv).
   omitted groups pass every check in the test. The groups with 100 rows, the model with two faults and the planet are too
   slow. The published putts are not in this repository, and the two models of simulated putts add no new kind of sign.
 
+## Can the library repair a fit by itself?
+
+`SampleWithRepairs` fits again with one change at a time while a fit fails its checks. It changes only the sampler's
+settings and the form in which the sampler moves values, so the model stays the same. The [guide][repair-guide] gives
+the order of the changes.
+
+Trial runs on datasets 1 to 64 and 1001 to 1003 set the rules. We then wrote [the plan and its marks][repair-plan], and
+ran the test on datasets that nothing had used. A *series* is one call, with its first fit and every repair. *Work*
+counts the leapfrog steps of the later fits and divides them by those of the first.
+
+A review then found faults in how a series counts its work and reports its end. We fixed them and ran the whole test
+again. Three of the 1,790 series now end as `LimitReached` and not as `NoChangeLeft`. Nothing else changed.
+
+| Data | Series | First fit failed | Then passed | Mark | Work, median |
+| --- | --- | --- | --- | --- | --- |
+| Hierarchies, values themselves | 256 | 93 | 91 | | 0.82 |
+| Hierarchies, standardized | 256 | 88 | 88 | | 0.37 |
+| Slopes, values themselves | 144 | 50 | 49 | | 1.33 |
+| Slopes, standardized | 144 | 37 | 35 | | 0.49 |
+| All hierarchies and slopes | 800 | 268 | 263 (98%) | 90% | 0.67 |
+| Two groupings, each in the wrong form | 80 | 80 | 74 (93%) | 75% | 1.96 |
+| Eight faults that need another model | 80 | 77 | 2 (2.6%) | At most 5% | 1.67 |
+
+- **A hierarchy in its slower form ends in a pass.** For 236 of the 263 repaired series, the other form was the only
+  change. The five failures all had divergences that remained at a target of 0.99.
+- **The repair often costs less than the first fit.** A fit in the wrong form takes many small steps.
+- **Two groupings need more changes.** The warnings do not say which grouping is at fault. The library changes both at
+  once if the data suggest it. That was the first change in 39 of the 80 series, and the only one that 25 needed.
+- **The eight faults end in "not solved".** Four of them have separate peaks. The others are a predictor that separates
+  the outcomes, a mean and a spread from two values, an effect for each row, and two exponentials with close rates. Two
+  series passed. One was a fit of the exponentials, and it agreed with a longer fit. The other was wrong. All four chains
+  had found the same one of two mirrored peaks, and a longer run gave enough draws to pass.
+
+Other faults on this page can sample well without a change of the model, at a price. Running longer repaired all 8
+failed fits with a Cauchy prior, and all 10 that were too short. A depth limit of 12 repaired all 10 fits with nearly
+equal predictors. Where only the sum of two parameters matters, 9 of 10 passed, with about 7 times more work than the
+first fit. The intended change of the model gives [far more for each step](#known-faults). None of 10 passed with
+standardized groups that the model writes out by hand, because the library cannot see that they have another form.
+
+### Do the repaired fits give the right answer?
+
+We compared the means and the 5% and 95% quantiles of each repaired fit with a fit that had another seed and four times
+as many draws. If the standard errors were exact, 0.27% of the differences would exceed 3 of them. The mark was 1%.
+
+| Data | Repaired fits | Differences | Beyond 3 standard errors |
+| --- | --- | --- | --- |
+| Hierarchies and slopes | 257 | 17,742 | 75 (0.42%) |
+| Two groupings | 74 | 16,560 | 85 (0.51%) |
+| Faults | 77 | 2,031 | 7 (0.34%) |
+
+The mark held, but the rates are above 0.27%. As a control, 27 pairs of ordinary fits of two groupings gave 0.28%. So
+the standard errors of a repaired fit can be slightly too small.
+
+Values in one fit move together, so large differences come in clusters. Three datasets with two groupings had 29 of the
+85. We compared their repaired fits with 160,000 draws in the better form. That leaves 123 differences for each dataset,
+for the values that both forms name. Of these, 1, 4 and 0 were beyond 3. So most of the 29 came from two errors that
+added up, and one of the repaired fits was a little off.
+
+Six more repaired fits had no reference that passed its own checks.
+
+### What if the posterior has two peaks?
+
+Here a hierarchy starts in its slower form, and the same model has two equal peaks. The repair of the hierarchy removes
+its warnings. If all four chains then sit on one peak, the fit passes and is wrong.
+
+| Two peaks from | Series | First fit on both peaks | Then passed on one peak | First fit on one peak | Then passed on one peak | Ordinary fits that passed on one peak |
+| --- | --- | --- | --- | --- | --- | --- |
+| A mixture with free labels | 200 | 185 | 0 | 15 | 14 | 15 |
+| A product of two parameters | 200 | 176 | 0 | 24 | 23 | 23 |
+| A mixture with close means | 200 | 190 | 0 | 10 | 7 | 11 |
+
+The last column has one fit of the same data in the better form, without repairs. All passes on one peak are wrong.
+
+- **If the first fit had found both peaks, no series passed on one.** The mark was at most 2% of those 551 series. In 9
+  of the 600, a later fit did pass on one peak. The library compares each fit that passes with the chains of the earlier
+  ones, so all 9 ended as `RegionMissed`.
+- **If every chain of the first fit had found the same peak, most series passed.** That was 44 of 49, and 49 of the 600
+  ordinary fits passed on one peak too. Repairs did not add to this risk here, and they cannot remove it. More chains
+  lower it.
+- **Close peaks can be joined.** With close means, 26 series ended in a pass on both peaks, against 11 ordinary fits.
+- **The comparison looks at one value at a time.** The peaks here differ in the range of at least one value, so it can see
+  them. It would overlook a region inside the range of every value, such as a ring inside another. No model here tests
+  that.
+- **The comparison can raise a false alarm.** In the first three parts of the test, 415 repaired fits passed every check,
+  and one of them ended as `RegionMissed`. One chain of an earlier fit had spent more than a tenth of its draws far out
+  in a tail. Very precise data make this more likely. In a later check, eight standardized groups had a spread about
+  1,000 times their standard errors, and 6 of 20 seeds raised the alarm. At about 30, 100 and 300 times, no seed did.
+
 ## Limits
 
 - One author wrote the rules, the code and most faults. That favors the rules.
@@ -867,6 +962,8 @@ limits. They are in [faults.csv](faults.csv).
 [article]: https://arxiv.org/abs/2011.01808
 [book]: https://avehtari.github.io/Bayesian-Workflow/
 [chain-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8221536128
+[repair-guide]: ../../bayesian/Convergence.md#let-the-library-try-the-changes
+[repair-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/2535
 [rule-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/2351
 [second-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8224751835
 [third-plan]: https://github.com/axiotypic/axiotypic-dotnet/issues/1546#issuecomment-8227334171

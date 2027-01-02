@@ -176,7 +176,54 @@ internal static class Tables
             output.WriteLine($"| {g.Key} | {Mean(g, "estimatedGain")} | {Mean(g, "gainOnNewRows")} | {g.Count(r => Value(r, "estimatedGain") > 0)} of {g.Count()} | "
                 + $"{g.Count(r => Value(r, "estimatedGain") > 2 * Value(r, "estimatedGainError"))} | {g.Count(r => Value(r, "gainOnNewRows") < 0)} |");
         }
+
+        WriteLoop(folder, output);
     }
+
+    // The series of repairs. Work is that of the later fits, divided by the work of the first.
+    private static void WriteLoop(string folder, TextWriter output)
+    {
+        var (forms, crossed, faults) = (Read(folder, "loop-forms.csv"), Read(folder, "loop-crossed.csv"), Read(folder, "loop-faults.csv"));
+        output.WriteLine("\n| Series of repairs | Series | First fit failed | Then passed | Work, median | Work, 9 in 10 below |\n| --- | --- | --- | --- | --- | --- |");
+        foreach (var g in forms.GroupBy(r => (Slopes: r["case"].StartsWith("independent", StringComparison.Ordinal)
+                || r["case"].StartsWith("correlated", StringComparison.Ordinal) || r["case"].StartsWith("yes", StringComparison.Ordinal), Form: r["case"].Split('-')[^1]))
+            .Select(g => (Name: $"{(g.Key.Slopes ? "Slopes" : "Groups")}, {g.Key.Form}", Rows: g.ToArray()))
+            .Append((Name: "Groups and slopes", Rows: forms))
+            .Concat(crossed.Concat(faults).GroupBy(r => r["case"]).Select(g => (Name: g.Key, Rows: g.ToArray())))
+            .Append((Name: "The eight faults", Rows: [.. faults.Where(r => r["case"] is "two-modes" or "sign-flip" or "planet" or "two-answers" or "separation" or "two-values"
+                or "row-effects" or "exponentials-close")])))
+        {
+            var failed = g.Rows.Where(r => r["first"] == "0").ToArray();
+            double[] work = [.. failed.Select(r => Value(r, "relativeWork")).Order()];
+            output.WriteLine($"| {g.Name} | {g.Rows.Length} | {failed.Length} | {failed.Count(r => r["outcome"] == "Passed")} | "
+                + (work.Length == 0 ? "| |" : $"{Text(Middle(work))} | {Text(work[work.Length * 9 / 10])} |"));
+        }
+
+        output.WriteLine("\n| Agreement | Repaired passes | Differences | Beyond 3 standard errors | Largest |\n| --- | --- | --- | --- | --- |");
+        foreach (var (name, rows) in new[] { ("Groups and slopes", forms), ("Crossed groups", crossed), ("Faults", faults) })
+        {
+            var compared = rows.Where(r => r["outcome"] == "Passed" && r["reference"] == "1").ToArray();
+            output.WriteLine($"| {name} | {compared.Length} | {compared.Sum(r => Value(r, "compared"))} | {compared.Sum(r => Value(r, "far"))} | {Text(compared.Max(r => Value(r, "worst")))} |");
+        }
+
+        output.WriteLine("\n| loop-peaks.csv | First fit on | Series | Passed on one peak | Passed on both | Region missed, on one peak | Region missed, on both |\n| --- | --- | --- | --- | --- | --- | --- |");
+        var peaks = Read(folder, "loop-peaks.csv");
+        foreach (var g in peaks.GroupBy(r => (r["case"], Both: !OnOnePeak(r, "firstOrder"))).OrderBy(g => g.Key))
+        {
+            output.WriteLine($"| {g.Key.Item1} | {(g.Key.Both ? "both peaks" : "one peak")} | {g.Count()} | {Count("Passed", true)} | {Count("Passed", false)} | {Count("RegionMissed", true)} | {Count("RegionMissed", false)} |");
+            int Count(string outcome, bool one) => g.Count(r => r["outcome"] == outcome && OnOnePeak(r, "order") == one);
+        }
+
+        output.WriteLine("\n| loop-peaks.csv: one ordinary fit | Fits | Passed on one peak | Passed on both |\n| --- | --- | --- | --- |");
+        foreach (var g in peaks.GroupBy(r => r["case"]))
+        {
+            var passed = g.Where(r => r["single"] == "1").ToArray();
+            output.WriteLine($"| {g.Key} | {g.Count()} | {passed.Count(r => OnOnePeak(r, "singleOrder"))} | {passed.Count(r => !OnOnePeak(r, "singleOrder"))} |");
+        }
+    }
+
+    // Swapping the peaks changes nothing, so each peak must have half of the draws.
+    private static bool OnOnePeak(Dictionary<string, string> row, string name) => Value(row, name) is < 0.05 or > 0.95;
 
     // Compares the two forms of the library in one file, in total and within each range of the share.
     private static void WriteRule(string folder, string file, (string Title, string Column) size, (string Title, string Column) rows, TextWriter output)

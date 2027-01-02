@@ -121,6 +121,8 @@ row was a reading with standard deviation 2, or one success or failure. Each cel
 - **With 5 groups, both forms can fail.** So few groups say little about the spread. See [what else to
   change](Convergence.md#choose-what-to-change-after-a-warning).
 
+[`SampleWithRepairs`](Convergence.md#let-the-library-try-the-changes) tries the other form for you when a fit fails.
+
 Some calls depend on the form:
 
 - **Starting values** name the sampled values. In the standardized form, give one for `level.z` and not for `level`.

@@ -70,7 +70,7 @@ internal static class Slopes
     private static NutsOptions Options(int seed, ParameterCoordinates form) =>
         new((ulong)(seed + (form == ParameterCoordinates.Values ? 500_000 : 0))) { MaxDegreeOfParallelism = 1 };
 
-    private static Model Declare(string data, int slopes, int rows, int seed, ParameterCoordinates form)
+    internal static Model Declare(string data, int slopes, int rows, int seed, ParameterCoordinates form)
     {
         var r = new Philox(((ulong)(10 + Array.IndexOf(s_data, data)) << 48) + (ulong)(30_000_000 + (1_000_000 * slopes) + (1000L * rows) + seed));
         double Next() => NormalDistribution.Standard.Sample(r);

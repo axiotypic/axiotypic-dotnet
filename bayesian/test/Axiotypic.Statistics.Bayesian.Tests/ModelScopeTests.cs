@@ -15,7 +15,7 @@ public sealed class ModelScopeTests
         const BindingFlags declared = BindingFlags.Instance | BindingFlags.DeclaredOnly | BindingFlags.Public;
         // Root starts the first scope. Compilation, inference and evaluation use the whole model.
         var declarations = typeof(Model).GetMethods(declared).Where(method => method.Name is not (
-            "get_Root" or nameof(Model.Compile) or nameof(Model.Sample) or nameof(Model.SamplePrior)
+            "get_Root" or nameof(Model.Compile) or nameof(Model.Sample) or nameof(Model.SampleWithRepairs) or nameof(Model.SamplePrior)
             or nameof(Model.FindBestFit) or nameof(Model.FitMaximumLikelihood)
             or nameof(Model.CheckDerivatives) or nameof(Model.CompareChains)
             or nameof(Model.CheckPredictions) or nameof(Model.CheckStatistics) or nameof(Model.CheckSuppliedStatistics)

@@ -194,7 +194,7 @@ advice.
 
 | Advice | What the trial found | What to do |
 | --- | --- | --- |
-| Fit fast and fail fast | A pilot of 200 + 200 steps raised an alarm for 132 of 157 fits that later failed, and for 1 of 307 that passed | Start the loop with a pilot, and never report from it |
+| Fit fast and fail fast | A pilot of 200 + 200 steps raised an alarm for 132 of 157 fits that later failed, and for 1 of 307 that passed | Never report from a pilot. One costs about a quarter of a fit, so it saves work only if more than about a quarter of first fits fail. `SampleWithRepairs` runs none |
 | Fit data simulated from the model | The new fit passed after 14 of 14 failures with a misfit, 3 of 69 with another fault, and 19 of 78 where the model was right. On [models from other people](bayesian-diagnosis/refit-test/README.md) it could not tell a misfit from a sound model | Show it in the guide, with its limits. Add no method |
 | Find out why chains disagree | Two numbers were right in the 30 fits of four intended cases. In 27 others they were wrong in 4, would mislead in 6 and gave no name in 17. Three later rules each had a test on [other models](bayesian-diagnosis/README.md#a-test-on-models-from-other-people), and none passed. The third missed one mark by one fit, with 4 wrong names in 242 fits | Report the numbers and their limits with each name, as a hint. Say *unknown* if they conflict. `CheckSampling` does not point to this |
 | Choose better starting points. The [book][book] suggests the prior | The prior repaired 0 of 8 fits of a planet's orbit and 5 of 18 golf fits. Starts nearer the answer repaired 8 of 8 and 17 of 18 | No option for the prior, or for [another random range](bayesian-diagnosis/README.md#a-value-or-a-narrower-range). Let a caller name values on the scale of the model, and draw the others again where the model has no value |
@@ -214,7 +214,9 @@ use them, so test their value before adding a rule.
 
 ## How a model could evolve
 
-The library can run this loop with a person at the marked steps:
+The library can run this loop with a person at the marked steps.
+[`SampleWithRepairs`](../bayesian/Convergence.md#let-the-library-try-the-changes) does steps 2 to 4 for changes to
+settings and coordinates, but fits no simulated data:
 
 1. Read the model graph. Simulate data from the prior and check that they are plausible.
 2. Fit, then run `CheckSampling`.

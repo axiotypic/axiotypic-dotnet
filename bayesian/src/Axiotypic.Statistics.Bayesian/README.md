@@ -153,6 +153,7 @@ only when every check ran and found no problem. That does not prove that the sam
 chains can miss the same one. A fit with one chain never passes, because nothing shows whether another start would
 agree. Nor does a fit with fewer than 20 warm-up steps, unless `AdaptMass` is false. The sampler cannot then learn a scale
 for each parameter. The [guide][convergence] lists the limits and says what to do about each warning.
+[`SampleWithRepairs`][repairs] tries those changes that leave the model as it is, and records each fit.
 
 - R-hat compares variation across and within chains. Values near 1 suggest agreement.
 - Neighboring draws can be similar. Effective sample size (ESS) estimates how many independent draws would give
@@ -677,6 +678,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [curves]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md
 [custom-models]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md
 [convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md
+[repairs]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#let-the-library-try-the-changes
 [draws]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md
 [migration]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md#move-from-0270
 [sampling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md
