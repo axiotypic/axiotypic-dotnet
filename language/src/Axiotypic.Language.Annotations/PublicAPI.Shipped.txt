@@ -1,7 +1,7 @@
 #nullable enable
 Axiotypic.Language.Annotations.AttributeValue
 Axiotypic.Language.Annotations.AttributeValue.<Clone>$() -> Axiotypic.Language.Annotations.AttributeValue!
-Axiotypic.Language.Annotations.AttributeValue.AttributeValue(Axiotypic.CharSequence name, Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.CharSequence>! values) -> void
+Axiotypic.Language.Annotations.AttributeValue.AttributeValue(Axiotypic.CharSequence name, Axiotypic.Collections.Generic.ReadOnlyValueList<Axiotypic.CharSequence>! values) -> void
 Axiotypic.Language.Annotations.AttributeValue.AttributeValue(Axiotypic.CharSequence name, System.Collections.Generic.IEnumerable<Axiotypic.CharSequence>! values) -> void
 Axiotypic.Language.Annotations.AttributeValue.Equals(Axiotypic.Language.Annotations.AttributeValue? other) -> bool
 Axiotypic.Language.Annotations.AttributeValue.GetRepeatableHashCode() -> ulong
@@ -9,7 +9,7 @@ Axiotypic.Language.Annotations.AttributeValue.Name.get -> Axiotypic.CharSequence
 Axiotypic.Language.Annotations.AttributeValue.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Axiotypic.Language.Annotations.AttributeValue.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
 Axiotypic.Language.Annotations.AttributeValue.Value.get -> Axiotypic.CharSequence
-Axiotypic.Language.Annotations.AttributeValue.Values.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.CharSequence>!
+Axiotypic.Language.Annotations.AttributeValue.Values.get -> Axiotypic.Collections.Generic.ReadOnlyValueList<Axiotypic.CharSequence>!
 Axiotypic.Language.Annotations.AttributeValueSerializer
 Axiotypic.Language.Annotations.Document
 Axiotypic.Language.Annotations.Document.Document() -> void
@@ -19,7 +19,7 @@ Axiotypic.Language.Annotations.Document.Id.get -> string?
 Axiotypic.Language.Annotations.Document.Id.init -> void
 Axiotypic.Language.Annotations.Document.Language.get -> Axiotypic.Globalization.LanguageTag?
 Axiotypic.Language.Annotations.Document.Language.init -> void
-Axiotypic.Language.Annotations.Document.Sentences.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Language.Annotations.Sentence!>!
+Axiotypic.Language.Annotations.Document.Sentences.get -> Axiotypic.Collections.Generic.ReadOnlyValueList<Axiotypic.Language.Annotations.Sentence!>!
 Axiotypic.Language.Annotations.Document.Sentences.init -> void
 Axiotypic.Language.Annotations.IAnnotator
 Axiotypic.Language.Annotations.IAnnotator.AnnotateTextAsync(Axiotypic.Globalization.LanguageTag language, string! text, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axiotypic.Language.Annotations.Document!>!
@@ -62,7 +62,7 @@ Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.ReadOnlyWordFe
 Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Axiotypic.Language.Annotations.ReadOnlyWordFeatureValueCollection.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
 Axiotypic.Language.Annotations.Sentence
-Axiotypic.Language.Annotations.Sentence.Comments.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<string!>!
+Axiotypic.Language.Annotations.Sentence.Comments.get -> Axiotypic.Collections.Generic.ReadOnlyValueList<string!>!
 Axiotypic.Language.Annotations.Sentence.Comments.init -> void
 Axiotypic.Language.Annotations.Sentence.DocumentId.get -> string?
 Axiotypic.Language.Annotations.Sentence.DocumentId.init -> void
@@ -77,11 +77,11 @@ Axiotypic.Language.Annotations.Sentence.Sentence() -> void
 Axiotypic.Language.Annotations.Sentence.Sentence(Axiotypic.Language.Annotations.Sentence! original) -> void
 Axiotypic.Language.Annotations.Sentence.Text.get -> string!
 Axiotypic.Language.Annotations.Sentence.Text.init -> void
-Axiotypic.Language.Annotations.Sentence.Tokens.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Language.Annotations.Token!>!
+Axiotypic.Language.Annotations.Sentence.Tokens.get -> Axiotypic.Collections.Generic.ReadOnlyValueList<Axiotypic.Language.Annotations.Token!>!
 Axiotypic.Language.Annotations.Sentence.Tokens.init -> void
 Axiotypic.Language.Annotations.Sentence.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Axiotypic.Language.Annotations.Sentence.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
-Axiotypic.Language.Annotations.Sentence.Words.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Language.Annotations.Word!>!
+Axiotypic.Language.Annotations.Sentence.Words.get -> Axiotypic.Collections.Generic.ReadOnlyValueList<Axiotypic.Language.Annotations.Word!>!
 Axiotypic.Language.Annotations.Serialization.JsonKeyedCollectionConverter<TCollection, TItem, TItemConverter>
 Axiotypic.Language.Annotations.Serialization.JsonKeyedCollectionConverter<TCollection, TItem, TItemConverter>.JsonKeyedCollectionConverter() -> void
 Axiotypic.Language.Annotations.Serialization.JsonStringAttributeValueConverter
@@ -109,7 +109,7 @@ Axiotypic.Language.Annotations.Token.ToString(string? format, System.IFormatProv
 Axiotypic.Language.Annotations.Token.ToStringInvariant() -> string!
 Axiotypic.Language.Annotations.Token.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
 Axiotypic.Language.Annotations.Token.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
-Axiotypic.Language.Annotations.Token.Words.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Language.Annotations.Word!>!
+Axiotypic.Language.Annotations.Token.Words.get -> Axiotypic.Collections.Generic.ReadOnlyValueList<Axiotypic.Language.Annotations.Word!>!
 Axiotypic.Language.Annotations.Token.Words.init -> void
 Axiotypic.Language.Annotations.TokenIndex
 Axiotypic.Language.Annotations.TokenIndex.CompareTo(Axiotypic.Language.Annotations.TokenIndex other) -> int
@@ -247,9 +247,9 @@ Axiotypic.Language.Annotations.WordFeature.Layer.get -> Axiotypic.Values.AlphaNu
 Axiotypic.Language.Annotations.WordFeature.Name.get -> Axiotypic.Values.AlphaNumericCode
 Axiotypic.Language.Annotations.WordFeature.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Axiotypic.Language.Annotations.WordFeature.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
-Axiotypic.Language.Annotations.WordFeature.Values.get -> Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Values.AlphaNumericCode>!
-Axiotypic.Language.Annotations.WordFeature.WordFeature(Axiotypic.Values.AlphaNumericCode name, Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Values.AlphaNumericCode>! values) -> void
-Axiotypic.Language.Annotations.WordFeature.WordFeature(Axiotypic.Values.AlphaNumericCode name, Axiotypic.Values.AlphaNumericCode? layer, Axiotypic.Collections.Generic.ReadOnlyValueCollection<Axiotypic.Values.AlphaNumericCode>! values) -> void
+Axiotypic.Language.Annotations.WordFeature.Values.get -> Axiotypic.Collections.Generic.ReadOnlyValueList<Axiotypic.Values.AlphaNumericCode>!
+Axiotypic.Language.Annotations.WordFeature.WordFeature(Axiotypic.Values.AlphaNumericCode name, Axiotypic.Collections.Generic.ReadOnlyValueList<Axiotypic.Values.AlphaNumericCode>! values) -> void
+Axiotypic.Language.Annotations.WordFeature.WordFeature(Axiotypic.Values.AlphaNumericCode name, Axiotypic.Values.AlphaNumericCode? layer, Axiotypic.Collections.Generic.ReadOnlyValueList<Axiotypic.Values.AlphaNumericCode>! values) -> void
 Axiotypic.Language.Annotations.WordFeature.WordFeature(Axiotypic.Values.AlphaNumericCode name, Axiotypic.Values.AlphaNumericCode? layer, System.Collections.Generic.IEnumerable<Axiotypic.Values.AlphaNumericCode>! values) -> void
 Axiotypic.Language.Annotations.WordFeature.WordFeature(Axiotypic.Values.AlphaNumericCode name, System.Collections.Generic.IEnumerable<Axiotypic.Values.AlphaNumericCode>! values) -> void
 Axiotypic.Language.Annotations.WordFeatureCollection
@@ -305,6 +305,7 @@ override Axiotypic.Language.Annotations.Serialization.JsonKeyedCollectionConvert
 override Axiotypic.Language.Annotations.Serialization.JsonStringAttributeValueConverter.GetMaxCharCountToWrite(Axiotypic.Language.Annotations.AttributeValue! value) -> int
 override Axiotypic.Language.Annotations.Serialization.JsonStringReadOnlyWordFeatureCollectionConverter.GetMaxCharCountToWrite(Axiotypic.Language.Annotations.ReadOnlyWordFeatureCollection! value) -> int
 override Axiotypic.Language.Annotations.Serialization.JsonStringTokenIdentifierConverter.GetMaxCharCountToWrite(Axiotypic.Language.Annotations.TokenIndex value) -> int
+override Axiotypic.Language.Annotations.Serialization.JsonStringTokenIdentifierConverter.TryFormat(Axiotypic.Language.Annotations.TokenIndex value, System.Span<char> data, out int charsWritten) -> bool
 override Axiotypic.Language.Annotations.Serialization.JsonStringWordFeatureCollectionConverter.GetMaxCharCountToWrite(Axiotypic.Language.Annotations.WordFeatureCollection! value) -> int
 override Axiotypic.Language.Annotations.Serialization.JsonStringWordFeatureConverter.GetMaxCharCountToWrite(Axiotypic.Language.Annotations.WordFeature! value) -> int
 override Axiotypic.Language.Annotations.Token.Equals(object? obj) -> bool
