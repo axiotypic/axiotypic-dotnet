@@ -46,9 +46,10 @@ internal static class GalleryFigures
         void Save(string name, Figure figure, int height = 540)
         {
             var path = Path.Combine(directory, name + ".svg");
-            using var stream = File.Create(path);
+            // A canceled layout must not leave an empty file.
             var layout = figure.Layout(new SizeD(864, height), Figure.DefaultTextStyle(14),
                 CultureInfo.InvariantCulture, token);
+            using var stream = File.Create(path);
             layout.WriteSvg(stream);
             output.WriteLine(path);
             output.WriteLine(figure);
