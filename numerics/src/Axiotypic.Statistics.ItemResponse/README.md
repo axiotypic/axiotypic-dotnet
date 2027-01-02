@@ -590,14 +590,61 @@ Some numbers are rounded to 6 significant digits or to a whole number.
 - **One faulty item also moves the others a little.** The faulty item is one of the links when the check looks at a good
   one. In those 150 sets, 7% of the good items had a p-value below 0.05. Start with the smallest p-value, leave that item
   out, and fit and check again.
-- **Some items have no p-value.** The check needs at least five yes and five no answers from each group. Without the item,
-  the groups must still share another one. If the answers of one group run against ability, there is a p-value but no
-  difference in difficulty. A few weak links can also leave an item without a p-value, even one that is clearly faulty.
-  This happens if they contradict it so much that the second fit has no result. Look at every blank row, and name more
-  links if you can.
+- **Some items have no p-value,** and [the check says why](#see-why-an-item-has-no-p-value).
 
 A difference is no proof that an item is unfair. Perhaps one school taught the topic and the other did not. Someone has
 to read the item and decide. The library removes nothing and changes no score.
+
+#### See why an item has no p-value
+
+Sometimes the answers cannot tell whether an item works in the same way in both groups. Its row in the table is then
+blank, or has no difference in difficulty. `BlankReason` says why, and so do the text of the check and a note under the
+table. It is null if the item has both numbers.
+
+Suppose that nobody asked the children in the south about "jump":
+
+```csharp
+int[] asked = [.. Enumerable.Range(0, names.Count).Where(row => heard[row] != "jump" || towns[names[row]] == "north")];
+var fewer = ItemResponses.Create(Series.Create([.. asked.Select(row => names[row])]),
+    Series.Create([.. asked.Select(row => heard[row])]), Series.Create([.. asked.Select(row => known[row])]));
+var fewerFit = ItemResponseModel.Fit(fewer, ItemModel.Rasch, towns).GetFitOrThrow();
+foreach (var check in fewerFit.CheckGroups(fewer, towns, linkingItems: ["milk", "dog", "ball"]))
+{
+    if (check.BlankReason is not null)
+    {
+        Console.WriteLine(check);
+    }
+}
+```
+
+```fsharp
+let showBlank (fit: ItemFit) (answers: ItemResponses) (groups: Dictionary<string, string>) (links: string list) =
+    for check in fit.CheckGroups(answers, groups, links) do
+        match Option.ofNullable check.BlankReason with
+        | Some ItemGroupBlankReason.TooFewAnswers -> printfn "%s needs more answers" check.Name
+        | Some _ -> printfn "%O" check
+        | None -> ()
+```
+
+```text
+jump: no p-value, because a group gave fewer than five yes or fewer than five no answers
+```
+
+The F# function prints `jump needs more answers` for the same answers.
+
+| Reason | What it means | What you can do |
+| --- | --- | --- |
+| `TooFewAnswers` | In at least one group, fewer than five people said yes, or fewer than five said no. | Collect more answers. |
+| `OnlyLink` | The groups share no other item, so nothing else says how far apart they are. | Nothing with these answers. This item alone links the groups. |
+| `NoSeparateFit` | The fit with values of the item's own in each group has no result. | Collect more answers, or look at the item. |
+| `NoSharedFit` | The fit with the same values in both groups has no result. | Look at the item, and name more links. |
+| `NoLinkFit` | The links could not be fitted together with the other items, so no item has a p-value. | Name more links, or other ones. `UnresolvedLinks` can say which link failed. |
+| `NoDifficulty` | More ability does not make a yes more likely in one of the groups, so the item has no difficulty there. It still has a p-value. | Look at the item. Perhaps someone coded its answers the wrong way round. |
+
+**A blank row does not show that an item is faulty, or that it is good.** We simulated 8 items in the two-parameter
+model with two named links. With groups of 100 and 120 people, 33 of 3,031 checks of good items were blank. With 400 and
+500 people, none of 2,399 were. Then we turned the answers to one item round in one group of these larger sizes. In the
+105 sets where the first fit kept that item, 63 of its checks were blank with two links, and 4 with four links.
 
 ### Look at the shape of ability
 

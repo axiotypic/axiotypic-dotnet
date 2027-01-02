@@ -153,11 +153,17 @@ public sealed class ItemGroupCheckTests
             Assert.InRange(check.DiscriminationDifference, -5, -1.5);
             Assert.Equal(double.NaN, check.DifficultyDifference);
             Assert.Equal(double.NaN, check.DifficultyDifferenceError);
-            Assert.Matches(@"^word 4: no difficulty in one of the groups, discrimination lower for south by \d\.\d\d, with a p-value of ", check.ToString());
+            Assert.Equal(ItemGroupBlankReason.NoDifficulty, check.BlankReason);
+            Assert.Matches(@"^word 4: no difficulty to compare, because more ability does not make a yes more likely in one of the groups, discrimination lower for south by \d\.\d\d, with a p-value of ", check.ToString());
         }
 
         // Two weak links cannot hold the scale of the south in place if it has to fit this item too. Then there is no second fit.
-        Assert.Equal(double.NaN, Check(["word 0", "word 2"]).PValue);
+        var blank = Check(["word 0", "word 2"]);
+        Assert.Equal(double.NaN, blank.PValue);
+        Assert.Equal(ItemGroupBlankReason.NoSharedFit, blank.BlankReason);
+        Assert.Equal("word 4: no p-value, because the fit with the same values in both groups has no result", blank.ToString());
+        Assert.Contains("The difference in difficulty is blank for word 4, because more ability does not make a yes more likely in one of the groups.",
+            fit.CheckGroups(responses, groups, cancellationToken: Token).ToString(), StringComparison.Ordinal);
 
         ItemGroupCheck Check(string[]? links) =>
             fit.CheckGroups(responses, groups, links, cancellationToken: Token)["word 4"];
@@ -178,6 +184,8 @@ public sealed class ItemGroupCheckTests
 
         Assert.Equal("south", reversed.FirstGroup);
         Assert.Equal(hasPValue, !double.IsNaN(checks["word 4"].PValue));
+        Assert.Equal(hasPValue ? ItemGroupBlankReason.NoDifficulty : ItemGroupBlankReason.NoSharedFit, checks["word 4"].BlankReason);
+        Assert.Equal(checks.Select(check => check.BlankReason), checks.Select(check => reversed[check.Name].BlankReason));
         Assert.All(checks, check => Assert.Equal(Math.Log(check.PValue), Math.Log(reversed[check.Name].PValue), 1e-5));
     }
 
@@ -205,8 +213,12 @@ public sealed class ItemGroupCheckTests
         Assert.All(names.Select(name => checks[name]), check => Assert.All(
             [check.DifficultyDifference, check.DifficultyDifferenceError, check.DiscriminationDifference,
                 check.DiscriminationDifferenceError, check.ChanceDifference, check.PValue], number => Assert.Equal(double.NaN, number)));
-        Assert.Equal("word 2: the answers cannot tell whether it is harder for a group", checks["word 2"].ToString());
-        Assert.Contains("A blank means that the answers cannot tell.", checks.ToString(), StringComparison.Ordinal);
+        Assert.All(checks, check =>
+            Assert.Equal(names.Contains(check.Name) ? ItemGroupBlankReason.TooFewAnswers : null, check.BlankReason));
+        Assert.Equal("word 2: no p-value, because a group gave fewer than five yes or fewer than five no answers", checks["word 2"].ToString());
+        Assert.Contains("The p-value is blank for word 5, word 2, because a group gave fewer than five yes or fewer than five no answers.",
+            checks.ToString(), StringComparison.Ordinal);
+        Assert.Contains("A blank does not show that an item is faulty.", checks.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -219,6 +231,13 @@ public sealed class ItemGroupCheckTests
 
         Assert.Equal(0, checks.TestedCount);
         Assert.Equal((400, 500), (checks["word 4"].FirstAnswerCount, checks["word 4"].SecondAnswerCount));
+        Assert.All(checks, check => Assert.Equal(
+            check.Name == "word 4" ? ItemGroupBlankReason.OnlyLink : ItemGroupBlankReason.TooFewAnswers, check.BlankReason));
+        Assert.Equal("word 4: no p-value, because the groups share no other item", checks["word 4"].ToString());
+
+        // A note names five of the seven other items, and the limit on the rows does not change it.
+        Assert.Contains("The p-value is blank for word 0, word 1, word 2, word 3, word 5 and 2 more, because a group gave ",
+            TextContentWriter.Render(checks, new ContentOptions { MaxRows = 1 }), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -239,6 +258,9 @@ public sealed class ItemGroupCheckTests
         var checks = Check(answers, ItemModel.TwoParameter, links);
 
         Assert.Equal(double.NaN, checks["word 7"].PValue);
+        Assert.Equal(ItemGroupBlankReason.NoSeparateFit, checks["word 7"].BlankReason);
+        Assert.Equal(ItemGroupBlankReason.NoSeparateFit, Check(answers, ItemModel.TwoParameter)["word 7"].BlankReason);
+        Assert.Equal("word 7: no p-value, because the fit with values of its own in each group has no result", checks["word 7"].ToString());
         Assert.Equal(6, checks.Count);
         Assert.Equal(5, checks.Count(check => check.PValue > 0.001));
     }
@@ -282,6 +304,25 @@ public sealed class ItemGroupCheckTests
         Assert.All(checks, check => Assert.Equal(expected[check.Name].PValue, check.PValue, 1e-9));
         Assert.Equal(0, alone.TestedCount);
         Assert.Equal("word 2", Assert.Single(alone.UnresolvedLinks).Name);
+        Assert.All(alone, check => Assert.Equal(ItemGroupBlankReason.NoLinkFit, check.BlankReason));
+        Assert.Equal("word 0: no p-value, because the links could not be fitted together with the other items", alone["word 0"].ToString());
+    }
+
+    [Fact]
+    public void AnItemWithTooFewAnswersSaysSoEvenIfTheLinksFail()
+    {
+        // Nobody in the south was asked item 2, and nobody in the north was asked item 5. Other links cannot help item 5.
+        var answers = Simulate(seed: 113, keep: (group, _, item) => item switch
+        {
+            2 => group == 0,
+            5 => group == 1,
+            _ => true,
+        });
+
+        var checks = Check(answers, ItemModel.Rasch, ["word 2"]);
+
+        Assert.All(checks, check => Assert.Equal(
+            check.Name == "word 5" ? ItemGroupBlankReason.TooFewAnswers : ItemGroupBlankReason.NoLinkFit, check.BlankReason));
     }
 
     [Fact]
@@ -419,9 +460,16 @@ public sealed class ItemGroupCheckTests
         return rows.ToResponses();
     }
 
-    private static ItemGroupChecks Check(GroupedAnswers answers, ItemModel model, string[]? links = null, int threads = 1) =>
-        ItemResponseModel.Fit(answers.Responses, model, answers.Groups, cancellationToken: Token).GetFitOrThrow()
+    private static ItemGroupChecks Check(GroupedAnswers answers, ItemModel model, string[]? links = null, int threads = 1)
+    {
+        var checks = ItemResponseModel.Fit(answers.Responses, model, answers.Groups, cancellationToken: Token).GetFitOrThrow()
             .CheckGroups(answers.Responses, answers.Groups, links, threads, Token);
+
+        // In every test, an item has a reason exactly if one of its two main numbers is missing.
+        Assert.All(checks, check => Assert.Equal(
+            double.IsNaN(check.PValue) || double.IsNaN(check.DifficultyDifference), check.BlankReason is not null));
+        return checks;
+    }
 
     private static (string, double, double, double, double, double, double) Describe(ItemGroupCheck check) => (check.Name,
         check.DifficultyDifference, check.DifficultyDifferenceError, check.DiscriminationDifference, check.DiscriminationDifferenceError,

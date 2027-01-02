@@ -163,7 +163,15 @@ Axiotypic.Statistics.ItemResponse.ItemFitResult.Failure.Unresolved.get -> System
 Axiotypic.Statistics.ItemResponse.ItemFitResult.Fitted
 Axiotypic.Statistics.ItemResponse.ItemFitResult.Fitted.Fit.get -> Axiotypic.Statistics.ItemResponse.ItemFit!
 Axiotypic.Statistics.ItemResponse.ItemFitResult.GetFitOrThrow() -> Axiotypic.Statistics.ItemResponse.ItemFit!
+Axiotypic.Statistics.ItemResponse.ItemGroupBlankReason
+Axiotypic.Statistics.ItemResponse.ItemGroupBlankReason.NoDifficulty = 5 -> Axiotypic.Statistics.ItemResponse.ItemGroupBlankReason
+Axiotypic.Statistics.ItemResponse.ItemGroupBlankReason.NoLinkFit = 4 -> Axiotypic.Statistics.ItemResponse.ItemGroupBlankReason
+Axiotypic.Statistics.ItemResponse.ItemGroupBlankReason.NoSeparateFit = 2 -> Axiotypic.Statistics.ItemResponse.ItemGroupBlankReason
+Axiotypic.Statistics.ItemResponse.ItemGroupBlankReason.NoSharedFit = 3 -> Axiotypic.Statistics.ItemResponse.ItemGroupBlankReason
+Axiotypic.Statistics.ItemResponse.ItemGroupBlankReason.OnlyLink = 1 -> Axiotypic.Statistics.ItemResponse.ItemGroupBlankReason
+Axiotypic.Statistics.ItemResponse.ItemGroupBlankReason.TooFewAnswers = 0 -> Axiotypic.Statistics.ItemResponse.ItemGroupBlankReason
 Axiotypic.Statistics.ItemResponse.ItemGroupCheck
+Axiotypic.Statistics.ItemResponse.ItemGroupCheck.BlankReason.get -> Axiotypic.Statistics.ItemResponse.ItemGroupBlankReason?
 Axiotypic.Statistics.ItemResponse.ItemGroupCheck.ChanceDifference.get -> double
 Axiotypic.Statistics.ItemResponse.ItemGroupCheck.DifficultyDifference.get -> double
 Axiotypic.Statistics.ItemResponse.ItemGroupCheck.DifficultyDifferenceError.get -> double

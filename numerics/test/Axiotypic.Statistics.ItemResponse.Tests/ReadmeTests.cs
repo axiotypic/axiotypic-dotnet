@@ -183,6 +183,15 @@ public sealed class ReadmeTests
         Assert.Equal("tree: harder for north by 0.18, with a p-value of 0.12", linked["tree"].ToString());
         Assert.Equal(-0.236, linked["snow"].ChanceDifference, 0.0005);
         Assert.Contains("Each difference is south minus north, for people of equal ability.", linked.ToString(), StringComparison.Ordinal);
+
+        int[] asked = [.. Enumerable.Range(0, names.Count).Where(row => heard[row] != "jump" || towns[names[row]] == "north")];
+        var fewer = ItemResponses.Create(Series.Create([.. asked.Select(row => names[row])]),
+            Series.Create([.. asked.Select(row => heard[row])]), Series.Create([.. asked.Select(row => known[row])]));
+        var fewerFit = ItemResponseModel.Fit(fewer, ItemModel.Rasch, towns, cancellationToken: Token).GetFitOrThrow();
+        var checks = fewerFit.CheckGroups(fewer, towns, linkingItems: ["milk", "dog", "ball"], cancellationToken: Token);
+
+        Assert.Equal(["jump: no p-value, because a group gave fewer than five yes or fewer than five no answers"],
+            checks.Where(check => check.BlankReason is not null).Select(check => check.ToString()));
     }
 
     [Fact]

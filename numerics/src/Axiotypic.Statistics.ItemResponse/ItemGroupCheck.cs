@@ -11,9 +11,8 @@ namespace Axiotypic.Statistics.ItemResponse;
 /// </para>
 /// <para>
 /// Look at the sizes first, and then at the p-value. With thousands of people a difference can be too small to matter and still
-/// have a tiny p-value. The sizes and the p-value are NaN if the answers cannot tell. This happens if fewer than five people of
-/// a group said yes, or fewer than five said no. It also happens if one of the two fits has no result, which a clear fault can
-/// cause when there are few links.
+/// have a tiny p-value. The sizes and the p-value are NaN if the answers cannot tell. <see cref="BlankReason"/> says why. Good
+/// items can have no p-value too.
 /// </para>
 /// </remarks>
 public sealed class ItemGroupCheck
@@ -35,6 +34,7 @@ public sealed class ItemGroupCheck
         DiscriminationDifferenceError = evidence.DiscriminationError;
         ChanceDifference = evidence.Chance;
         PValue = evidence.PValue;
+        BlankReason = evidence.BlankReason;
     }
 
     /// <summary>Gets the name of the item.</summary>
@@ -85,17 +85,41 @@ public sealed class ItemGroupCheck
     /// <remarks>In a two-parameter fit it covers both the difficulty and the discrimination.</remarks>
     public double PValue { get; }
 
+    /// <summary>
+    /// Gets why <see cref="PValue"/> or <see cref="DifficultyDifference"/> is NaN. It is null if both are numbers.
+    /// </summary>
+    /// <remarks>
+    /// With <see cref="ItemGroupBlankReason.NoDifficulty"/> only the difference in difficulty and its error are NaN. With any other
+    /// reason the p-value and all the sizes are.
+    /// </remarks>
+    public ItemGroupBlankReason? BlankReason { get; }
+
+    /// <summary>The reason as the end of a sentence, or null if there is none.</summary>
+    internal string? ReasonText => BlankReason switch
+    {
+        null => null,
+        ItemGroupBlankReason.TooFewAnswers => "a group gave fewer than five yes or fewer than five no answers",
+        ItemGroupBlankReason.OnlyLink => "the groups share no other item",
+        ItemGroupBlankReason.NoSeparateFit => "the fit with values of its own in each group has no result",
+        ItemGroupBlankReason.NoSharedFit => "the fit with the same values in both groups has no result",
+        ItemGroupBlankReason.NoLinkFit => "the links could not be fitted together with the other items",
+        _ => "more ability does not make a yes more likely in one of the groups",
+    };
+
     /// <summary>Writes the name, the differences that the p-value covers and the p-value in the invariant culture.</summary>
-    /// <remarks>These are the difference in difficulty and, in a two-parameter fit, the difference in discrimination.</remarks>
+    /// <remarks>
+    /// These are the difference in difficulty and, in a two-parameter fit, the difference in discrimination. If the p-value or the
+    /// difference in difficulty is NaN, the text says why.
+    /// </remarks>
     public override string ToString()
     {
         if (double.IsNaN(PValue))
         {
-            return $"{Name}: the answers cannot tell whether it is harder for a group";
+            return $"{Name}: no p-value, because {ReasonText}";
         }
 
-        var size = double.IsNaN(DifficultyDifference)
-            ? "no difficulty in one of the groups"
+        var size = BlankReason is ItemGroupBlankReason.NoDifficulty
+            ? $"no difficulty to compare, because {ReasonText}"
             : FormattableString.Invariant(
                 $"harder for {(DifficultyDifference < 0 ? _firstGroup : _secondGroup)} by {Math.Abs(DifficultyDifference):F2}");
 

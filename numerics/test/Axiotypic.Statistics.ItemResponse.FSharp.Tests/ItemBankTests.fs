@@ -178,6 +178,28 @@ let ``an item can be checked in two groups`` () =
         Assert.Equal<string>([ "car" ], getUnequal result.Fit [ "dog"; "milk"; "jump" ])
     | result -> failwith (string result)
 
+    // Nobody asks the second group about "ball".
+    let asked =
+        Array.zip3 people items ticks
+        |> Array.filter (fun (person, item, _) -> item <> "ball" || person.StartsWith "north")
+
+    let fewer =
+        let people, items, ticks = Array.unzip3 asked
+        ItemResponses.Create(Series.Create people, Series.Create items, Series.Create ticks)
+
+    let blanks =
+        let fit = ItemResponseModel.Fit(fewer, ItemModel.Rasch, groups).GetFitOrThrow()
+
+        [
+            for check in fit.CheckGroups(fewer, groups, [ "dog"; "milk"; "jump" ]) do
+                match Option.ofNullable check.BlankReason with
+                | Some ItemGroupBlankReason.TooFewAnswers -> $"{check.Name} needs more answers"
+                | Some _ -> string check
+                | None -> ()
+        ]
+
+    Assert.Equal<string>([ "ball needs more answers" ], blanks)
+
 [<Fact>]
 let ``the answers of each person can be checked`` () =
     let quiz =
