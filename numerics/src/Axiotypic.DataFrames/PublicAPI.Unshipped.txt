@@ -1,4 +1,6 @@
 #nullable enable
+*REMOVED*Axiotypic.DataFrames.ReadOnlySeries<T>.Slice(int start, int length, bool copy) -> Axiotypic.DataFrames.ReadOnlySeries<T>!
+*REMOVED*Axiotypic.DataFrames.Series<T>.Slice(int start, int length, bool copy) -> Axiotypic.DataFrames.Series<T>!
 Axiotypic.DataFrames.ClosedSide
 Axiotypic.DataFrames.ClosedSide.Left = 0 -> Axiotypic.DataFrames.ClosedSide
 Axiotypic.DataFrames.ClosedSide.Right = 1 -> Axiotypic.DataFrames.ClosedSide

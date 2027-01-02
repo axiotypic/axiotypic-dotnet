@@ -22,7 +22,7 @@ public interface IReadOnlySeries<T>
 
     /// <summary>
     /// Returns a slice of this series sharing the underlying storage and
-    /// metadata. See <see cref="ReadOnlySeries{T}.Slice(int, int, bool)"/> for
+    /// metadata. See <see cref="ReadOnlySeries{T}.SliceWithCopiedMetadata"/> for
     /// the variant that copies metadata.
     /// </summary>
     /// <param name="start">Zero-based start index of the slice.</param>

@@ -25,8 +25,8 @@ namespace Axiotypic.DataFrames;
 /// <b>not</b> subscribe to changes. Mutating the set after it has been attached can
 /// therefore leave a series holding values that are no longer members of the set.
 /// Treat a set attached to any <see cref="Series{T}"/> as effectively read-only, or
-/// pass <c>copy: true</c> to <see cref="Series{T}.Slice(int, int, bool)"/> to take
-/// an isolated copy.
+/// call <see cref="Series{T}.SliceWithCopiedMetadata"/> for a slice with its own
+/// copy of the set.
 /// </para>
 /// </remarks>
 [CollectionBuilder(typeof(CategorySet), nameof(CategorySet.Create))]

@@ -335,25 +335,6 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
             _memory.Slice(start, length), Name, _categories, _valueLabels, skipCategoryValidation: true);
     }
 
-    /// <summary>
-    /// Returns a slice that shares element storage even when metadata is copied.
-    /// </summary>
-    /// <param name="start">Start index of the slice.</param>
-    /// <param name="length">Length of the slice.</param>
-    /// <param name="copy">
-    /// When <see langword="false"/>, the returned slice shares its
-    /// <see cref="Categories"/> and <see cref="ValueLabels"/> references with the
-    /// source (matching <see cref="Slice(int, int)"/>). When <see langword="true"/>,
-    /// the slice receives deep copies.
-    /// </param>
-    /// <exception cref="NumericsArgumentException"><paramref name="copy"/> is <see langword="true"/>, and the series is
-    /// categorical and holds an element that is not in its category set.</exception>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public ReadOnlySeries<T> Slice(int start, int length, bool copy)
-    {
-        return copy ? SliceWithCopiedMetadata(start, length) : Slice(start, length);
-    }
-
     /// <summary>Returns a slice with its own elements, categories and value labels, keeping the series name.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The requested range is outside the series.</exception>
     /// <exception cref="NumericsArgumentException">A categorical slice contains a value outside its categories.</exception>
@@ -364,7 +345,7 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
 
     /// <summary>
     /// Returns a slice that shares the elements and copies the categories and value labels, keeping the series name.
-    /// Equivalent to <c>Slice(start, length, copy: true)</c>.
+    /// Call <see cref="CopySlice"/> to copy the elements too.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The requested range is outside the series.</exception>
     /// <exception cref="NumericsArgumentException">A categorical slice contains a value outside its categories.</exception>
