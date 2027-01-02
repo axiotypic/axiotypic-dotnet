@@ -64,8 +64,12 @@ removed.
   `ReadOnlySet<T>` in .NET.
 - **Why `CreateRange` ignores the comparer of its source.** A source declared as `IEnumerable<T>` can hide one, so the
   result would depend on what the caller cannot see. The caller passes the comparer instead.
-- **Why derived classes keep the constructors.** `CategorySet<T>` and `ReadOnlyCategorySet<T>` need both, and keep their
-  behavior. `CategorySet<T>` relies on the copy of a `ReadOnlyValueSet<T>` to stay editable.
+- **Why derived classes keep the constructors.** `CategorySet<T>` and `ReadOnlyCategorySet<T>` need both.
+  `CategorySet<T>` relies on the copy of a `ReadOnlyValueSet<T>` to stay editable.
+- **What still changes silently.** The declared type still chooses in a derived class. Because `WrappedSet<T>` and
+  `ValueSet<T>` now implement `IReadOnlySet<T>`, `new ReadOnlyCategorySet<T>(set)` shares one of these sets, where it used
+  to copy it. So does any other class that passes one to the base constructor of `ReadOnlyWrappedSet<T>`. The
+  [README](../collections/src/Axiotypic.Collections/README.md#call-wrap-or-createrange-for-a-set) says how to copy it.
 
 ### Lists compared by reference
 
