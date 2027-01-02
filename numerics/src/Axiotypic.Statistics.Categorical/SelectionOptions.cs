@@ -13,7 +13,7 @@ public sealed record SelectionOptions
     public long MaxCacheBytes { get; init; } = LogLinearOptions.DefaultMaxWorkspaceBytes;
 
     /// <summary>Gets the controls for each candidate. Nonregular fits cannot enter a comparison.</summary>
-    public LogLinearOptions FitOptions { get; init; } = new() { Boundary = BoundaryPolicy.Extend };
+    public LogLinearOptions FitOptions { get; init; } = new() { BoundaryHandling = BoundaryHandling.Extend };
 
     /// <summary>Gets the statistic for comparisons between neighbors.</summary>
     public NestedStatistic Statistic { get; init; }

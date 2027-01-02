@@ -15,8 +15,8 @@ public sealed class BoundaryFailureTests
 {
     private const string Pairs = "AB AC BC";
 
-    private static readonly LogLinearOptions Extend = new() { Boundary = BoundaryPolicy.Extend };
-    private static readonly IpfOptions ExtendMargins = new() { Boundary = BoundaryPolicy.Extend };
+    private static readonly LogLinearOptions Extend = new() { BoundaryHandling = BoundaryHandling.Extend };
+    private static readonly IpfOptions ExtendMargins = new() { BoundaryHandling = BoundaryHandling.Extend };
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -24,7 +24,7 @@ public sealed class BoundaryFailureTests
     public void OnlyAnExplicitPolicyUsesTheFace()
     {
         var (fits, margins) = (new LogLinearOptions(), new IpfOptions());
-        Assert.Equal((BoundaryPolicy.Reject, BoundaryPolicy.Reject), (fits.Boundary, margins.Boundary));
+        Assert.Equal((BoundaryHandling.Reject, BoundaryHandling.Reject), (fits.BoundaryHandling, margins.BoundaryHandling));
         Assert.Equal((new SupportOptions(), new SupportOptions()), (fits.Support, margins.Support));
 
         var table = Corners();
@@ -154,7 +154,7 @@ public sealed class BoundaryFailureTests
         Assert.Equal(BoundaryEstimateStatus.Divergent, fit.Estimate(fit.NominalBasis.Contrast([0], [1]))[0].Status);
 
         static LogLinearOptions WithTolerance(double tolerance) =>
-            new() { Boundary = BoundaryPolicy.Extend, Counts = new CountFitOptions { RankTolerance = tolerance } };
+            new() { BoundaryHandling = BoundaryHandling.Extend, Counts = new CountFitOptions { RankTolerance = tolerance } };
     }
 
     [Fact]
@@ -254,9 +254,9 @@ public sealed class BoundaryFailureTests
     {
         var spec = Model(Corners(), Pairs, SamplingPlan.Poisson);
         var problem = Problem(Corners(), Pairs);
-        const BoundaryPolicy unknown = (BoundaryPolicy)2;
-        Assert.Throws<ArgumentOutOfRangeException>("Boundary", () => LogLinear.Fit(spec, Extend with { Boundary = unknown }, Token));
-        Assert.Throws<ArgumentOutOfRangeException>("Boundary", () => Ipf.Fit(problem, ExtendMargins with { Boundary = unknown }, Token));
+        const BoundaryHandling unknown = (BoundaryHandling)2;
+        Assert.Throws<ArgumentOutOfRangeException>("BoundaryHandling", () => LogLinear.Fit(spec, Extend with { BoundaryHandling = unknown }, Token));
+        Assert.Throws<ArgumentOutOfRangeException>("BoundaryHandling", () => Ipf.Fit(problem, ExtendMargins with { BoundaryHandling = unknown }, Token));
         Assert.Throws<ArgumentNullException>("Support", () => LogLinear.Fit(spec, Extend with { Support = null! }, Token));
         Assert.Throws<ArgumentNullException>("Support", () => Ipf.Fit(problem, ExtendMargins with { Support = null! }, Token));
         var none = new SupportOptions { MaxCells = 0 };

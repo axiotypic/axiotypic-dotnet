@@ -16,7 +16,7 @@ public enum MarginFitError
     /// <summary>The full table has no possible cell, or every possible cell is a forced zero.</summary>
     EmptySupport,
     /// <summary>A total is zero, but it has possible cells. The largest likelihood would need fitted counts of zero there, so
-    /// there is no finite fit. <see cref="BoundaryPolicy.Extend"/> accepts this.</summary>
+    /// there is no finite fit. <see cref="BoundaryHandling.Extend"/> accepts this.</summary>
     EmptySlice,
     /// <summary>The fit needs more sweeps or precision, the totals force a zero count, or the totals conflict in a way that
     /// a pairwise comparison cannot detect.</summary>

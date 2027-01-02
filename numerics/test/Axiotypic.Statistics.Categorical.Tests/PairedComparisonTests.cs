@@ -151,7 +151,7 @@ public sealed class PairedComparisonTests
         pairs[2] = new(1, 2, 2, 0);
         Assert.Equal(new Separated(0), Fit());
         var spec = SplitCategories.PairWinner(items, pairs);
-        var extend = new LogLinearOptions { Boundary = BoundaryPolicy.Extend };
+        var extend = new LogLinearOptions { BoundaryHandling = BoundaryHandling.Extend };
         var boundary = BoundaryFitTests.Extended(LogLinear.Fit(spec, extend, Token));
         Assert.Equal([10], boundary.Support.ForcedZeros.ToArray());
         pairs[2] = new(1, 2, 0, 2);

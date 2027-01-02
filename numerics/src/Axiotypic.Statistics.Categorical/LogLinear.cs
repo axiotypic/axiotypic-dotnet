@@ -12,7 +12,7 @@ namespace Axiotypic.Statistics.Categorical;
 /// <summary>Fits a hierarchical table on its active cells with a log link and a Poisson solver.</summary>
 /// <remarks>
 /// Zeros in the data can force some fitted counts to zero. The largest likelihood then has no finite coefficients. By default
-/// that is a failure. With <see cref="BoundaryPolicy.Extend"/> the fit first proves which cells those are, leaves them out,
+/// that is a failure. With <see cref="BoundaryHandling.Extend"/> the fit first proves which cells those are, leaves them out,
 /// and fits the model to the others. Fienberg and Rinaldo (2012) call the result the extended maximum likelihood estimate.
 /// https://doi.org/10.1214/12-AOS986
 /// </remarks>
@@ -23,13 +23,13 @@ public static class LogLinear
 
     /// <summary>Fits the model with the given controls.</summary>
     /// <param name="spec">The table, the model and the sampling plan.</param>
-    /// <param name="options">The controls. <see cref="LogLinearOptions.Boundary"/> decides whether a fitted count of zero is a
+    /// <param name="options">The controls. <see cref="LogLinearOptions.BoundaryHandling"/> decides whether a fitted count of zero is a
     /// failure.</param>
     /// <param name="cancellationToken">A token that can stop the fit.</param>
     /// <returns>A finite fit, a boundary fit if the options ask for one and the data need it, or the reason why there is neither.
     /// </returns>
     /// <remarks>
-    /// With <see cref="BoundaryPolicy.Extend"/>, a table with a count of zero in an active cell first needs a complete answer
+    /// With <see cref="BoundaryHandling.Extend"/>, a table with a count of zero in an active cell first needs a complete answer
     /// from <see cref="SupportAnalysis"/>. If a limit stops the search, the result is a failure, even if a finite fit exists.
     /// A table with no such zero always has a finite fit, so it needs no search.
     /// </remarks>
@@ -47,7 +47,7 @@ public static class LogLinear
     /// <remarks>
     /// Include both categorical main effects for linear-by-linear association. For separate associations within layers,
     /// include the interaction of each main effect with the layer. Use only scores chosen independently of these counts
-    /// for ordinary inference. With <see cref="BoundaryPolicy.Extend"/>, the categorical margins alone must prove which cells
+    /// for ordinary inference. With <see cref="BoundaryHandling.Extend"/>, the categorical margins alone must prove which cells
     /// are forced to zero. The scored model must have a regular fit to the other cells.
     /// </remarks>
     /// <exception cref="ArgumentException">A score term is missing, uses another table's axes or exceeds the term or
@@ -93,7 +93,7 @@ public static class LogLinear
                 return new TableFitResult.Failure(TableFitError.CountOverflow, spec, options, bytes, cell: cell);
         }
 
-        if (options.Boundary == BoundaryPolicy.Reject || !hasZero)
+        if (options.BoundaryHandling == BoundaryHandling.Reject || !hasZero)
             return FitActive(spec, scores, width, options, bytes.Value, cancellationToken);
 
         var support = SupportAnalysis.Find(spec, options.Support.Within(options.MaxWorkspaceBytes), cancellationToken);

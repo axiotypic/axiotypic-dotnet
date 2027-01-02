@@ -13,8 +13,8 @@ public sealed class BoundaryFitTests
 {
     private const string Pairs = "AB AC BC";
 
-    private static readonly LogLinearOptions Extend = new() { Boundary = BoundaryPolicy.Extend };
-    private static readonly IpfOptions ExtendMargins = new() { Boundary = BoundaryPolicy.Extend };
+    private static readonly LogLinearOptions Extend = new() { BoundaryHandling = BoundaryHandling.Extend };
+    private static readonly IpfOptions ExtendMargins = new() { BoundaryHandling = BoundaryHandling.Extend };
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

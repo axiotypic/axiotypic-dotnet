@@ -20,9 +20,9 @@ public sealed record LogLinearOptions
     public CodingOptions Coding { get; init; } = CodingOptions.Treatment;
 
     /// <summary>Gets what to do if the largest likelihood needs a fitted count of zero in a possible cell.</summary>
-    public BoundaryPolicy Boundary { get; init; } = BoundaryPolicy.Reject;
+    public BoundaryHandling BoundaryHandling { get; init; } = BoundaryHandling.Reject;
 
-    /// <summary>Gets the limits on the search for forced zeros, which only <see cref="BoundaryPolicy.Extend"/> uses.</summary>
+    /// <summary>Gets the limits on the search for forced zeros, which only <see cref="BoundaryHandling.Extend"/> uses.</summary>
     /// <remarks>The search must also stay within <see cref="MaxWorkspaceBytes"/>.</remarks>
     public SupportOptions Support { get; init; } = new();
 
@@ -35,8 +35,8 @@ public sealed record LogLinearOptions
         ArgumentNullException.ThrowIfNull(Counts);
         ArgumentNullException.ThrowIfNull(Coding);
         ArgumentNullException.ThrowIfNull(Support);
-        if (!Enum.IsDefined(Boundary))
-            throw new ArgumentOutOfRangeException(nameof(Boundary), Boundary, "Expected a defined policy.");
+        if (!Enum.IsDefined(BoundaryHandling))
+            throw new ArgumentOutOfRangeException(nameof(BoundaryHandling), BoundaryHandling, "Expected a defined policy.");
         Support.Validate();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxWorkspaceBytes);
         Counts.Validate();

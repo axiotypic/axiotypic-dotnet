@@ -19,7 +19,7 @@ let private corners = CountTable.Create([| a; b; c |], counts)
 
 let private pairs = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(a, c), Generator.Of(b, c))
 let private spec = LogLinearSpec.Create(corners, pairs, SamplingPlan.FixedTotal)
-let private extend = LogLinearOptions(Boundary = BoundaryPolicy.Extend)
+let private extend = LogLinearOptions(BoundaryHandling = BoundaryHandling.Extend)
 
 let private near (expected: float) (actual: float) = Assert.Equal(expected, actual, 1e-10 + 1e-8 * abs expected)
 
@@ -67,7 +67,7 @@ let ``margins give the same boundary fit`` () =
     let margins = [| corners.Project(a, b); corners.Project(a, c); corners.Project(b, c) |]
     let problem = MarginProblem.Create([| a; b; c |], margins)
 
-    match Ipf.Fit(problem, IpfOptions(Boundary = BoundaryPolicy.Extend), token ()) with
+    match Ipf.Fit(problem, IpfOptions(BoundaryHandling = BoundaryHandling.Extend), token ()) with
     | :? MarginFitResult.Extended as result ->
         Assert.Equal<int>([| 0; 7 |], result.Fit.Support.ForcedZeros.ToArray())
         Assert.Equal((7, 6), (result.Fit.NominalRank, result.Fit.FaceRank))
@@ -78,7 +78,7 @@ let ``margins give the same boundary fit`` () =
 
 [<Fact>]
 let ``a search that stops early gives no fit`` () =
-    let limited = LogLinearOptions(Boundary = BoundaryPolicy.Extend, Support = SupportOptions(MaxPivots = 1))
+    let limited = LogLinearOptions(BoundaryHandling = BoundaryHandling.Extend, Support = SupportOptions(MaxPivots = 1))
 
     match LogLinear.Fit(spec, limited, token ()) with
     | :? TableFitResult.Failure as failure ->

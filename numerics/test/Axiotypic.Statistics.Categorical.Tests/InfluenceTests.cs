@@ -311,7 +311,7 @@ public sealed class InfluenceTests
         var b = Axis("B");
         var table = CountTable.Create([a, b], [0, 2, 3, 4]);
         var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b)), SamplingPlan.Poisson);
-        var options = new LogLinearOptions { Boundary = BoundaryPolicy.Extend };
+        var options = new LogLinearOptions { BoundaryHandling = BoundaryHandling.Extend };
         var face = Assert.IsType<TableFitResult.Extended>(LogLinear.Fit(spec, options, Token)).Fit;
         var diagnostics = TableDiagnostics.FromExtended(face, Token);
         Assert.Equal("Forced zero.", diagnostics.Series[0].Ineligibility);

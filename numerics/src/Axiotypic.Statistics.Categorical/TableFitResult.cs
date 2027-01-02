@@ -22,7 +22,7 @@ public closed class TableFitResult
     }
 
     /// <summary>A fit with at least one fitted count of zero in a possible cell, and the proof that it must be zero.</summary>
-    /// <remarks>Only a request with <see cref="BoundaryPolicy.Extend"/> can have this result.</remarks>
+    /// <remarks>Only a request with <see cref="BoundaryHandling.Extend"/> can have this result.</remarks>
     public sealed class Extended : TableFitResult
     {
         internal Extended(ExtendedTableFit fit) => Fit = fit;
@@ -89,7 +89,7 @@ public closed class TableFitResult
 
         /// <summary>Gets the result of the search for forced zeros, or null if there was none.</summary>
         /// <remarks>
-        /// <see cref="BoundaryPolicy.Extend"/> starts a search if an active cell has a count of zero. For
+        /// <see cref="BoundaryHandling.Extend"/> starts a search if an active cell has a count of zero. For
         /// <see cref="TableFitError.SupportIndeterminate"/> this has the limit that stopped it. For a later failure it has
         /// the proof, which stays valid.
         /// </remarks>

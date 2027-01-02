@@ -4,7 +4,7 @@
 namespace Axiotypic.Statistics.Categorical;
 
 /// <summary>What a <see cref="CompleteIndicator"/> does with a row that lacks the level of some factor.</summary>
-public enum MissingLevels
+public enum MissingLevelHandling
 {
     /// <summary>Refuse the data.</summary>
     Refuse = 0,

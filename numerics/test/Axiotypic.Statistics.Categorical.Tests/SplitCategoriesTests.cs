@@ -19,7 +19,7 @@ public sealed class SplitCategoriesTests
 
     private static readonly long[] Counts = [20, 15, 30, 10, 25, 12, 28, 15, 18, 20, 22, 5, 30, 9, 35, 16];
 
-    private static readonly LogLinearOptions Extend = new() { Boundary = BoundaryPolicy.Extend };
+    private static readonly LogLinearOptions Extend = new() { BoundaryHandling = BoundaryHandling.Extend };
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 

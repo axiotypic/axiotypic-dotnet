@@ -21,7 +21,7 @@ public static class MatrixIpf
     /// <summary>Cycles through the columns in design order, checking all totals after every complete sweep.</summary>
     /// <param name="problem">The design, totals, optional log offset and optional starting counts.</param>
     /// <param name="options">Limits on the sweeps, scaled error and numerical workspace. The boundary policy must be
-    /// <see cref="BoundaryPolicy.Reject"/>.</param>
+    /// <see cref="BoundaryHandling.Reject"/>.</param>
     /// <param name="cancellationToken">A token that can stop the fit.</param>
     /// <remarks>
     /// Each nonzero column and its total are divided by the largest absolute value in the column. The rank counts singular
@@ -29,7 +29,7 @@ public static class MatrixIpf
     /// enough room to correct the remaining errors without making a count zero.
     /// </remarks>
     /// <returns>Positive fitted counts or a failure with the errors of any completed sweeps.</returns>
-    /// <exception cref="ArgumentException">The options ask for <see cref="BoundaryPolicy.Extend"/>.</exception>
+    /// <exception cref="ArgumentException">The options ask for <see cref="BoundaryHandling.Extend"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An option is outside its range.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the fit.</exception>
     public static MatrixFitResult Fit(SufficientStatistics problem, IpfOptions options, CancellationToken cancellationToken = default)
@@ -38,7 +38,7 @@ public static class MatrixIpf
         ArgumentNullException.ThrowIfNull(options);
         cancellationToken.ThrowIfCancellationRequested();
         options.Validate();
-        if (options.Boundary != BoundaryPolicy.Reject)
+        if (options.BoundaryHandling != BoundaryHandling.Reject)
         {
             throw new ArgumentException("There is no search for forced zeros of an arbitrary design. Use Ipf if the totals " +
                 "are margins of a table.", nameof(options));

@@ -14,7 +14,7 @@ namespace Axiotypic.Statistics.Categorical;
 /// <remarks>https://doi.org/10.1007/978-3-031-69038-9. Search probabilities do not account for model selection.</remarks>
 public static partial class Selection
 {
-    private static readonly LogLinearOptions DefaultTestOptions = new() { Boundary = BoundaryPolicy.Extend };
+    private static readonly LogLinearOptions DefaultTestOptions = new() { BoundaryHandling = BoundaryHandling.Extend };
 
     /// <summary>Tests a prespecified linear hypothesis last, keeping every other free direction in the full fit.</summary>
     public static WaldTestResult TestLast(TableFit fit, LinearHypothesis hypothesis, CancellationToken cancellationToken = default) =>
@@ -27,7 +27,7 @@ public static partial class Selection
         CancellationToken cancellationToken) => Partial(full, term, statistic, DefaultTestOptions, cancellationToken);
 
     /// <summary>Tests a maximal term using the supplied fit and support controls for both models.</summary>
-    /// <remarks>Omitting the options requests a support check with <see cref="BoundaryPolicy.Extend"/>.</remarks>
+    /// <remarks>Omitting the options requests a support check with <see cref="BoundaryHandling.Extend"/>.</remarks>
     /// <exception cref="ArgumentException">The term cannot be removed, the controls are invalid or the comparison is ineligible.</exception>
     /// <exception cref="InvalidOperationException">A fit is nonregular or fails.</exception>
     public static ChiSquaredTestResult Partial(LogLinearSpec full, Generator term,
@@ -47,7 +47,7 @@ public static partial class Selection
         Marginal(experiment, term, statistic, DefaultTestOptions, cancellationToken);
 
     /// <summary>Tests an interaction in its margin using the supplied fit and support controls.</summary>
-    /// <remarks>Omitting the options requests a support check with <see cref="BoundaryPolicy.Extend"/>.
+    /// <remarks>Omitting the options requests a support check with <see cref="BoundaryHandling.Extend"/>.
     /// Coding choices refer to the full experiment. Only choices for axes in the margin apply.</remarks>
     /// <exception cref="ArgumentException">The margin omits a conditioning axis, the experiment has an offset,
     /// the controls are invalid or the comparison is ineligible.</exception>
@@ -79,7 +79,7 @@ public static partial class Selection
         TestOrder(candidates, order, statistic, DefaultTestOptions, cancellationToken);
 
     /// <summary>Tests all optional terms of one order using the supplied fit and support controls.</summary>
-    /// <remarks>Omitting the options requests a support check with <see cref="BoundaryPolicy.Extend"/>.</remarks>
+    /// <remarks>Omitting the options requests a support check with <see cref="BoundaryHandling.Extend"/>.</remarks>
     /// <exception cref="ArgumentException">The order is not positive, does not add estimable terms or the controls are invalid.</exception>
     /// <exception cref="InvalidOperationException">A fit is nonregular or fails.</exception>
     public static ChiSquaredTestResult TestOrder(CandidateSet candidates, int order,
