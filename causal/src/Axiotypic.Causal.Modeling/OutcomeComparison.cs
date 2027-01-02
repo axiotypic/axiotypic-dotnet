@@ -86,10 +86,22 @@ public sealed class OutcomeComparison
 
         Plan.Specification.ValidatePrediction(TreatedRows, coefficients, null);
         var beta = coefficients.AsReadOnlySpan();
+        double control = Mean(ControlRows, beta);
+        double treated = Mean(TreatedRows, beta);
+        double difference = Dot(contrast.RowSpan(0), beta);
+        // If one result needs exact products, rounding the products in either of the others can
+        // erase the same treatment effect. Recompute all three together.
+        if (!double.IsFinite(control) || !double.IsFinite(treated) || !double.IsFinite(difference))
+        {
+            control = ExactMean(ControlRows, beta);
+            treated = ExactMean(TreatedRows, beta);
+            difference = ExactDot(contrast.RowSpan(0), beta);
+        }
+
         return [
-            new(EffectMeasure.ControlMean, Mean(ControlRows, beta), TreatedLabel, ControlLabel, Plan.Target),
-            new(EffectMeasure.TreatedMean, Mean(TreatedRows, beta), TreatedLabel, ControlLabel, Plan.Target),
-            new(EffectMeasure.MeanDifference, Dot(contrast.RowSpan(0), beta), TreatedLabel, ControlLabel, Plan.Target)
+            new(EffectMeasure.ControlMean, control, TreatedLabel, ControlLabel, Plan.Target),
+            new(EffectMeasure.TreatedMean, treated, TreatedLabel, ControlLabel, Plan.Target),
+            new(EffectMeasure.MeanDifference, difference, TreatedLabel, ControlLabel, Plan.Target)
         ];
     }
 
@@ -125,6 +137,7 @@ public sealed class OutcomeComparison
         Plan.Specification.ValidatePrediction(TreatedRows, coefficients, null);
         var beta = coefficients.AsReadOnlySpan();
         double commonChange = ContrastRowCount == 1 ? LogitChange(TreatedRows.RowSpan(0), ControlRows.RowSpan(0)) : 0;
+        double? exactCommonChange = null;
         int count = TreatedRows.RowCount;
         var treated = new NeumaierSum<double>();
         var control = new NeumaierSum<double>();
@@ -134,12 +147,24 @@ public sealed class OutcomeComparison
             cancellation.CheckRow(PredictionStep.Difference, i);
             var first = TreatedRows.RowSpan(i);
             var second = ControlRows.RowSpan(i);
-            var (p, q) = Tails(Dot(first, beta));
-            var (r, s) = Tails(Dot(second, beta));
+            double firstLogit = Dot(first, beta);
+            double secondLogit = Dot(second, beta);
+            double delta = ContrastRowCount == 1 ? commonChange : LogitChange(first, second);
+            // The probabilities, their paired difference and its gradient need the same products.
+            if (!double.IsFinite(firstLogit) || !double.IsFinite(secondLogit) || !double.IsFinite(delta))
+            {
+                firstLogit = ExactDot(first, beta);
+                secondLogit = ExactDot(second, beta);
+                delta = ContrastRowCount == 1
+                    ? exactCommonChange ??= ExactLogitChange(first, second)
+                    : ExactLogitChange(first, second);
+            }
+
+            var (p, q) = Tails(firstLogit);
+            var (r, s) = Tails(secondLogit);
             treated.Add(p);
             control.Add(r);
 
-            double delta = ContrastRowCount == 1 ? commonChange : LogitChange(first, second);
             // p - r = ps - qr and ps / qr = exp(delta). Use their sum and tanh to avoid
             // subtracting nearly equal probabilities, even when both have rounded to one.
             double paired = (p * s + q * r) * Math.Tanh(delta / 2);
@@ -167,14 +192,12 @@ public sealed class OutcomeComparison
                 sum.Add((treated[column] - control[column]) * coefficients[column]);
             }
 
-            double delta = sum.GetSum();
-            if (double.IsFinite(delta))
-            {
-                return delta;
-            }
+            return sum.GetSum();
+        }
 
-            // A design difference or subtotal overflowed. Subtracting the rounded logits can lose
-            // the entire change, so accumulate the treatment products separately.
+        double ExactLogitChange(ReadOnlySpan<double> treated, ReadOnlySpan<double> control)
+        {
+            // The design difference can overflow and subtracting rounded logits can lose the entire change.
             var exact = new ExactProductSum();
             foreach (int column in _treatmentColumns)
             {
@@ -228,13 +251,12 @@ public sealed class OutcomeComparison
             sum.Add(row[i] * beta[i]);
         }
 
-        double result = sum.GetSum();
-        if (double.IsFinite(result))
-        {
-            return result;
-        }
+        return sum.GetSum();
+    }
 
-        result = ExactDotProduct.Compute(row, beta).GetSum();
+    private static double ExactDot(ReadOnlySpan<double> row, ReadOnlySpan<double> beta)
+    {
+        double result = ExactDotProduct.Compute(row, beta).GetSum();
         return double.IsFinite(result) ? result
             : throw new OverflowException("The linear predictor or contrast exceeds the range of a double.");
     }
@@ -247,16 +269,16 @@ public sealed class OutcomeComparison
             sum.Add(Dot(rows.RowSpan(i), beta));
         }
 
-        if (double.IsFinite(sum.GetSum()))
-        {
-            return sum.GetSum() / rows.RowCount;
-        }
+        return sum.GetSum() / rows.RowCount;
+    }
 
+    private static double ExactMean(DesignMatrix rows, ReadOnlySpan<double> beta)
+    {
         // Rescaling a subtotal that overflowed can lose small terms between opposite predictions.
         var exact = new ExactDouble.FiniteSum();
         for (int i = 0; i < rows.RowCount; i++)
         {
-            exact.Add(Dot(rows.RowSpan(i), beta));
+            exact.Add(ExactDot(rows.RowSpan(i), beta));
         }
 
         return exact.Scale(1, rows.RowCount);

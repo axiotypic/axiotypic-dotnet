@@ -391,6 +391,39 @@ public sealed class ComparisonTests
         Assert.Equal(-forward[2].Value, reverse[2].Value);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OverflowingPredictorsKeepTheFiniteTreatmentDifference(bool gaussian)
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var s = builder.Observed("s");
+        var u = builder.Observed("u");
+        var y = builder.Observed("y");
+        var question = builder.Arrow(t, y).Arrow(s, y).Arrow(u, y).Build().TotalEffect(t, y);
+        DataFrame frame = [
+            Series.Create([0, 3], name: "t"),
+            Series.Create([1, 1], name: "s"),
+            Series.Create([2, 2], name: "u"),
+            Series.Create([0, 1], name: "y")
+        ];
+        var terms = Formula.Intercept + Formula.Continuous<int>("t") * Formula.Continuous<int>("s")
+            + Formula.Continuous<int>("u");
+        var recipe = gaussian ? Formula.Gaussian<int>("y").On(terms) : Formula.Bernoulli("y").On(terms);
+        var plan = question.BindOutcome(recipe, frame).RequirePlan();
+        // The baseline cancels after overflowing. The treatment slopes add to -1, but multiplying
+        // each by three first rounds the two products to equal magnitudes.
+        var beta = plan.Specification.Design.Schema.BindCoefficients(
+            [1e308, 6_500_000_000_000_002, 1e308, -6_500_000_000_000_003, -1e308]);
+        var rows = plan.Compare(3, 0).Predict(beta);
+        double control = gaussian ? 0 : 0.5;
+        double treated = gaussian ? -3 : 1 / (1 + Math.Exp(3));
+        Assert.Equal(control, rows[0].Value, 1e-15);
+        Assert.Equal(treated, rows[1].Value, 1e-15);
+        Assert.Equal(treated - control, rows[2].Value, 1e-15);
+    }
+
     [Fact]
     public void OpposingGaussianInteractionsPreserveTheMiddleStratum()
     {

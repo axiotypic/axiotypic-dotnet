@@ -128,6 +128,42 @@ public sealed class FitLogisticTests
         Assert.Equal(expected, complete);
     }
 
+    [Theory]
+    [InlineData(1e308)]
+    [InlineData(-1e308)]
+    public void AnOverflowingTreatmentDifferenceUsesExactProductsForProbabilitiesAndGradients(double level)
+    {
+        DataFrame data = [
+            Series.Create([-level, level], name: "t"),
+            Series.Create([1, 1], name: "s"),
+            Series.Create([0, 1], name: "y")
+        ];
+        var terms = Formula.Continuous<double>("t") * Formula.Continuous<int>("s");
+        var plan = Question().BindOutcome(Formula.Bernoulli("y").On(Formula.Intercept + terms), data).RequirePlan();
+        var comparison = plan.Compare(level, -level);
+        const double Treatment = 1.0000000000000002e-292;
+        const double Interaction = -1.0000000000000003e-292;
+        var beta = comparison.TreatedRows.Schema.BindCoefficients([0, Treatment, 0, Interaction]);
+
+        // With s = 1 the two coefficients add exactly. Multiplying each by the level first rounds
+        // the products to equal and opposite values, losing the entire logit.
+        double logit = level * (Treatment + Interaction);
+        double treated = 1 / (1 + Math.Exp(-logit));
+        double control = 1 / (1 + Math.Exp(logit));
+        var rows = comparison.Predict(beta);
+        Assert.Equal(control, rows[0].Value, 1e-15);
+        Assert.Equal(treated, rows[1].Value, 1e-15);
+        Assert.Equal(treated - control, rows[2].Value, 1e-15);
+
+        // Opposite logits have equal slopes. The treatment and interaction columns both change by twice the level.
+        _ = comparison.PredictLogistic(beta, new(Token), out var gradient);
+        var weights = gradient.RowSpan(0);
+        Assert.Equal(0, weights[0], 1e-15);
+        Assert.Equal(2 * treated * control, weights[1] / level, 1e-15);
+        Assert.Equal(0, weights[2], 1e-15);
+        Assert.Equal(weights[1], weights[3]);
+    }
+
     [Fact]
     public void PredictionsAndGradientsNeedNoBufferProportionalToTheRowCount()
     {
@@ -170,24 +206,23 @@ public sealed class FitLogisticTests
         int[] passes = [15, 30, 90, 180];
         int[] outcome = [.. rows.Select(row =>
             (row < 150 ? row : row - 150) / 2 < passes[2 * (row < 150 ? 0 : 1) + row % 2] ? 1 : 0)];
-        var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var s = builder.Observed("s");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
         DataFrame data = [Series.Create(treatment, name: "t"), Series.Create(stratum, name: "s"), Series.Create(outcome, name: "y")];
         var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<double>("t") * Formula.Continuous<int>("s"));
-        return question.BindOutcome(recipe, data).RequirePlan().Compare(high, 0d);
+        return Question().BindOutcome(recipe, data).RequirePlan().Compare(high, 0d);
     }
 
     private static OutcomeComparison Compare(Series outcome, int[] covariate, RegressionFormula recipe)
+    {
+        DataFrame data = [Series.Create([0, 0, 1, 1], name: "t"), Series.Create(covariate, name: "s"), outcome];
+        return Question().BindOutcome(recipe, data).RequirePlan().Compare(1, 0);
+    }
+
+    private static TotalEffectQuestion Question()
     {
         var builder = new DagBuilder();
         var t = builder.Observed("t");
         var s = builder.Observed("s");
         var y = builder.Observed("y");
-        var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
-        DataFrame data = [Series.Create([0, 0, 1, 1], name: "t"), Series.Create(covariate, name: "s"), outcome];
-        return question.BindOutcome(recipe, data).RequirePlan().Compare(1, 0);
+        return builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
     }
 }
