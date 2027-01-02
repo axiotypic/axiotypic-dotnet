@@ -199,6 +199,32 @@ public sealed class ResponseFitTests
     }
 
     [Fact]
+    public void C31LargeCountsConvergeAlthoughRoundingHidesTheLastGains()
+    {
+        // Near the maximum a step changes the loss by less than its rounding error, which grows with the counts.
+        // The reference maximizes each likelihood separately with 60 digits.
+        var spec = Example([[5920, 604, 3525], [4899, 588, 4469], [3892, 583, 5484], [2983, 551, 6458]], [0, 1, 2, 3]);
+        var nominal = MultinomialLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        Check(nominal, [-2.2973888664276937, 0.1998150098886855, -0.51954783032910257, 0.43050444390586994],
+            [0.0013085489650684644, 0.00039781493288703703, 0.00031359649392854297, 9.315097259529667e-5]);
+        var cumulative = CumulativeLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        Check(cumulative, [0.36576038373770059, 0.61156475827742894, 0.40541230954151068],
+            [0.00027988112829149938, 0.00028606730366232501, 8.2048121710635742e-5]);
+        var adjacent = AdjacentLogit.Fit(spec, Token).GetFitOrThrow();
+        Check(adjacent, [2.3199748655169699, -1.8007416669109149, -0.21531110510799812],
+            [0.00052201077974517098, 0.00055085223204699232, 2.3283778087531668e-5]);
+        var retrospective = RetrospectiveLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        AllNear(nominal.Coefficients, retrospective.Partial.Coefficients);
+
+        static void Check(CategoryFit fit, double[] coefficients, double[] variances)
+        {
+            AllNear(coefficients, fit.Coefficients);
+            for (var j = 0; j < variances.Length; j++)
+                Assert.Equal(1, fit.Covariance[j, j] / variances[j], 1e-8);
+        }
+    }
+
+    [Fact]
     public void C37TwoClassesAgreeWithGroupedLogisticIncludingCovarianceAndConstants()
     {
         var spec = Example([[4, 6], [7, 13], [8, 4], [1, 0]], [-2, 0, 1, 1.5]);
@@ -207,13 +233,17 @@ public sealed class ResponseFitTests
         var ordinal = CumulativeLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
         foreach (var fit in new[] { nominal, ordinal })
         {
+            // The ordinal model subtracts the slope, so a positive one favors the second class.
+            double[] signs = [1, fit == ordinal ? -1 : 1];
             Near(binary.LogLikelihood, fit.LogLikelihood);
             Near(binary.Deviance, fit.Deviance);
             Assert.Equal(binary.DegreesOfFreedom, fit.DegreesOfFreedom);
-            AllNear(binary.Coefficients.AsReadOnlySpan(), fit.Coefficients);
             for (var j = 0; j < 2; j++)
+            {
+                Near(signs[j] * binary.Coefficients[j], fit.Coefficients[j]);
                 for (var h = 0; h < 2; h++)
-                    Near(binary.Covariance[j, h], fit.Covariance[j, h]);
+                    Near(signs[j] * signs[h] * binary.Covariance[j, h], fit.Covariance[j, h]);
+            }
         }
     }
 
@@ -229,10 +259,11 @@ public sealed class ResponseFitTests
         const double variance = 5.0 / 6;
         foreach (var fit in new[] { nominal, ordinal, adjacent })
         {
+            var sign = fit == ordinal ? -1 : 1;
             Near(2 * variance, fit.Covariance[1, 1]);
-            Near(-(2 * shift + 1) * variance, fit.Covariance[0, 1]);
+            Near(-sign * (2 * shift + 1) * variance, fit.Covariance[0, 1]);
             Near(((shift + 1) * (shift + 1) + shift * shift) * variance, fit.Covariance[0, 0]);
-            Near((2 * shift + 1) / variance, fit.Information[0, 1]);
+            Near(sign * (2 * shift + 1) / variance, fit.Information[0, 1]);
             Near((2 * shift + 1) * Math.Log(1.5), Math.Abs(fit.Coefficients[0]));
             var odds = fit.LogOdds(spec.Design, 1, 0);
             AllNear([Math.Log(1.5), -Math.Log(1.5)], odds.Values);

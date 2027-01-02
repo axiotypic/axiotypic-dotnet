@@ -1517,12 +1517,14 @@ estimates, check for missing data, rank deficiency, separation and failure to co
   Undecided with decided, then the second compares Yes with No among those who decided. The product of the
   conditional likelihoods includes all multinomial constants. `OneVsRest.Fit` gives separate binary results
   whose probabilities need not sum to one.
-- **Ordered classes.** Put classes in increasing order on the axis. `CumulativeLogit.Fit` models the log odds
-  of a response at or below each cut as a threshold plus a common linear predictor. The thresholds replace
-  any design intercept. `OrdinalConstraints.Nonparallel` allows selected slopes to vary and restricts prediction
-  to the training rows and a finite set of additional rows. The cuts must stay ordered on all those rows, including
-  empty profiles. An optimum on a crossing boundary gives no regular fit. `CumulativeLogit.Separate` fits each
-  partition on its own. The fitted curves may cross.
+- **Ordered classes.** Put classes in increasing order on the axis. `CumulativeLogit.Fit` models the log odds of a
+  response at or below each cut as a threshold minus a common linear predictor. A positive slope therefore favors
+  higher classes, as in the Bayesian `OrderedLogistic`. The thresholds replace any design intercept.
+  `OrdinalConstraints.Nonparallel` allows selected slopes to vary and restricts prediction to the training rows and a
+  finite set of additional rows. The cuts must stay ordered on all those rows, including empty profiles. An optimum on
+  a crossing boundary gives no regular fit. `CumulativeLogit.Separate` fits each partition on its own. The fitted
+  curves may cross. Their slopes have the opposite sign, because each fit models the log odds of a class at or below
+  the cut.
 - **Retrospective samples.** When class totals are fixed, include an intercept and use `RetrospectiveLogit.Fit`.
   `Partial` models sample class given profile. The extended likelihood gives each observed profile a free intercept.
   Eliminating it gives the same slopes. `ProfileProbabilities()` gives profile probabilities within each class. Empty

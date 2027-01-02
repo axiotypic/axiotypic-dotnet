@@ -7,7 +7,8 @@ using Axiotypic.Statistics.Modeling.Tables;
 namespace Axiotypic.Statistics.Categorical;
 
 // Map the free coefficients to one row per logit. For adjacent odds, the rows are sums
-// of successive contrasts against the final class. For cumulative odds the last row is unused.
+// of successive contrasts against the final class. For cumulative odds the last row is unused
+// and slopes enter with a minus sign, so that a positive slope favors higher classes.
 internal sealed class CategoryDesign
 {
     private readonly int[][]? _columns;
@@ -173,7 +174,8 @@ internal sealed class CategoryDesign
     {
         foreach (var (intercept, slope, _) in ShiftableSlopes())
         {
-            var origin = _origins[slope];
+            // Cumulative slopes multiply the origin minus the predictor.
+            var origin = Cumulative ? -_origins[slope] : _origins[slope];
             if (origin == 0)
                 continue;
             // b = B bCentered. Covariance transforms by B, while score and
@@ -220,12 +222,12 @@ internal sealed class CategoryDesign
             {
                 if (Constraints != null && Constraints.Columns.Contains(j))
                 {
-                    block[index + cut] = row[j] - _origins[index + cut];
+                    block[index + cut] = _origins[index + cut] - row[j];
                     index += cuts;
                 }
                 else
                 {
-                    block[index] = row[j] - _origins[index];
+                    block[index] = Cumulative ? _origins[index] - row[j] : row[j] - _origins[index];
                     index++;
                 }
             }

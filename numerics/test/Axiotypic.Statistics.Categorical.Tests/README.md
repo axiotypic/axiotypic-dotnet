@@ -705,6 +705,11 @@ and degrees of freedom exactly. For probabilities, logits, covariance, likelihoo
   In two further examples the observed cumulative odds follow the specified model exactly. They attain
   the maximum over all probability vectors and therefore the constrained maximum. The nonparallel slopes
   are log(2) and log(1.5), so the logits cross before x reaches six.
+- The C17 check of the slope's sign uses `yesOrNo` in `ordered_logistic.json` of the Bayesian tests. That file has the
+  threshold, slope and probabilities of a separate maximum likelihood fit to ten answers.
+- Counts of about 10,000 per row check that rounding does not stop a fit near its maximum. A separate program maximizes
+  the nominal, cumulative and adjacent likelihoods by Newton's method with 60 digits, and takes the derivatives by
+  finite differences. The same program gives the C17 reference for a first step that goes too far.
 - For the C17 boundary check the first odds are 2ˣ/4 and the second are 1. They coincide at x = 2.
   With parallel cuts a distance log(4) apart, the middle mass divided by the smaller outer mass tends
   to 4 − 1 in either tail. The derivative of the log ratio with respect to the gap tends to 4/3.
@@ -718,6 +723,8 @@ and degrees of freedom exactly. For probabilities, logits, covariance, likelihoo
   and six class coefficients. Compare its fitted means, deviance, log density ratios and covariance at
   new rows. For fixed class sizes a and b subtract 1/a + 1/b from every entry of the log ratio covariance.
   In a binary sample inclusion probabilities of 1/4 and 1/2 change intercept odds from 3 to 1.5.
+- For three C18 classes, dividing each count by its sampling fraction gives the population odds at two profiles. The
+  model fits both exactly, so the line through the two log odds gives the population intercept.
 - With only an intercept the C18 profile distributions coincide. Each log density ratio and its covariance
   row are exactly zero. With equal class proportions at x = ±1, the slope contributes uncertainty away from
   the mean but none at x = 0.
