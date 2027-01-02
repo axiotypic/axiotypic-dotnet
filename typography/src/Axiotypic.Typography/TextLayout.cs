@@ -99,7 +99,11 @@ public static class TextLayout
         ArgumentNullException.ThrowIfNull(style);
         try
         {
-            return new LineBuilder(text, style, cancellationToken).TryBuild(out line, out diagnostics);
+            // The caller's variables change only once layout ends, so a canceled call leaves what they held.
+            var isSet = new LineBuilder(text, style, cancellationToken).TryBuild(out var result, out var problems);
+            line = result;
+            diagnostics = problems;
+            return isSet;
         }
         catch (TypographyException exception)
         {
