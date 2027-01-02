@@ -197,9 +197,11 @@ public sealed partial class UpdateModel
     /// <param name="options">The standard deviation and your own deviations, where the model has them.</param>
     /// <remarks>
     /// An update takes the same options as a model, except for <see cref="RegressionObservationOptions.Varying"/>. A
-    /// <see cref="GroupEffect"/> belongs to the model that declared it, and an update is another model. Read the fitted
-    /// deviations with <see cref="Fitted"/>, look up the group of each row with <see cref="Functions.ByRow"/> and set
-    /// <see cref="RegressionObservationOptions.AdditionalPredictor"/>.
+    /// <see cref="GroupEffect"/> belongs to the model that declared it, and an update is another model. Set
+    /// <see cref="RegressionObservationOptions.AdditionalPredictor"/> to the sum of the effects of the varying columns. For
+    /// each column, read the fitted deviations with <see cref="Fitted"/> and look up the group of each row with
+    /// <see cref="Functions.ByRow"/>. Multiply a varying slope by its column of the design of the varying
+    /// block for the new rows, with <see cref="Functions.DesignColumn"/>. A varying intercept needs no multiplication.
     /// </remarks>
     /// <exception cref="ArgumentNullException">An argument is null, or Gaussian observations have no standard deviation.</exception>
     /// <exception cref="ArgumentException">

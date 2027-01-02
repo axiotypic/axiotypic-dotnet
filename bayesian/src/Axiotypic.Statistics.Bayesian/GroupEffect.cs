@@ -93,7 +93,7 @@ public sealed partial class GroupEffect
         }
     }
 
-    private void CheckSharedColumns(DesignMatrix rows)
+    private void CheckSharedColumns(DesignMatrix rows, string parameter)
     {
         foreach (var input in Design.Schema.Inputs)
         {
@@ -108,7 +108,7 @@ public sealed partial class GroupEffect
             {
                 if (Design[i, local] != rows[i, shared])
                 {
-                    throw new ArgumentException($"Inconsistent prediction rows for '{input.Name}' at row {i}.", nameof(rows));
+                    throw new ArgumentException($"Inconsistent prediction rows for '{input.Name}' at row {i}.", parameter);
                 }
             }
         }
@@ -144,8 +144,8 @@ public sealed partial class GroupEffect
                     throw new ArgumentException("Map group effects to the prediction rows with ForRows.", parameter);
                 }
 
-                effect.Groups.ValidateRows(rows);
-                effect.CheckSharedColumns(rows);
+                effect.Groups.ValidateRows(rows, parameter);
+                effect.CheckSharedColumns(rows, parameter);
                 for (var j = 0; j < i; j++)
                 {
                     var other = varying[j];
@@ -154,9 +154,9 @@ public sealed partial class GroupEffect
                         throw new ArgumentException("Supply the same row membership for each use of a grouping.", parameter);
                     }
 
-                    effect.Groups.ValidateRows(other.Design);
-                    other.Groups.ValidateRows(effect.Design);
-                    effect.CheckSharedColumns(other.Design);
+                    effect.Groups.ValidateRows(other.Design, parameter);
+                    other.Groups.ValidateRows(effect.Design, parameter);
+                    effect.CheckSharedColumns(other.Design, parameter);
                 }
             }
 

@@ -39,11 +39,10 @@ public sealed class RegressionOptionsTests
             }, response == "binomial" ? [10, 20] : [], response == "Gaussian" ? 1.5 : null);
         }
 
-        public static GroupEffect ForNewRows(GroupEffect fitted)
-        {
-            var groups = (GroupIndex<string>)fitted.Block.Groups;
-            return fitted.ForRows(fitted.Design.Schema.Transform(2), groups.Map(["C", "A"]));
-        }
+        public static GroupEffect ForNewRows(GroupEffect fitted) => ForNewRows(fitted, fitted.Design.Schema.Transform(2));
+
+        public static GroupEffect ForNewRows(GroupEffect fitted, DesignMatrix local) =>
+            fitted.ForRows(local, ((GroupIndex<string>)fitted.Block.Groups).Map(["C", "A"]));
     }
 
     /// <summary>Checks the density, its slope, the scores and both kinds of prediction, bit for bit.</summary>
@@ -270,6 +269,42 @@ public sealed class RegressionOptionsTests
     }
 
     [Fact]
+    public void TheModelCopiesTheTrialsOnceWithOrWithoutOptions()
+    {
+        const int Rows = 20_000;
+        var design = new DesignMatrixBuilder(Rows).Intercept().Build();
+        var trials = Enumerable.Repeat(5, Rows).ToArray();
+        var spec = new RegressionSpec(design, Response.Binomial(new int[Rows], 5), Link.Logit);
+        var options = new RegressionOutcomeOptions { Trials = trials };
+        var named = AllocationCounter.Allocated(Prepare, m => Declare(m, false));
+        var grouped = AllocationCounter.Allocated(Prepare, m => Declare(m, true));
+
+        // Another copy would add 80,000 bytes.
+        Assert.InRange(named, Rows * sizeof(int), long.MaxValue);
+        Assert.InRange(grouped - named, -1_000, 1_000);
+
+        (Model Model, CoefficientExpr Beta) Prepare()
+        {
+            var model = new Model();
+            return (model, model.Coefficients("beta", design.Schema, new Normal(0, 1)));
+        }
+
+        object Declare((Model Model, CoefficientExpr Beta) target, bool grouped)
+        {
+            if (grouped)
+            {
+                target.Model.OutcomeWithOptions("next", spec, design, target.Beta, options);
+            }
+            else
+            {
+                target.Model.Outcome("next", spec, design, target.Beta, trials: trials);
+            }
+
+            return target.Model;
+        }
+    }
+
+    [Fact]
     public void ANullListOrNullOptionsAreRefused()
     {
         var data = Case.Create("Poisson", false);
@@ -408,6 +443,38 @@ public sealed class RegressionOptionsTests
         var expected = model.PredictExpectedResponse(draws, token)["rate"];
         var actual = update.PredictExpectedResponse(draws, token)["rate"];
         for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(expected.Draws(i), actual.Draws(i));
+        }
+    }
+
+    [Fact]
+    public void AnUpdateAddsAFittedSlopeTimesThePredictorOfEachRow()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var data = Case.Create("Poisson", false);
+        var (population, groups) = (data.Spec, GroupIndex.Create(Series.Create(["B", "A", "B"], name: "school"), ["A", "B", "C"]));
+        var spec = population.WithVarying(groups, population.Design, Covariance.Diagonal);
+        var model = new Model();
+        var beta = model.Coefficients("beta", population.Design.Schema, new Normal(0, 1));
+        var prior = GaussianGroupPrior.Diagonal(new HalfNormal(1), new HalfNormal(1));
+        var effect = model.GroupEffects("school", spec.Varying[0], prior);
+        var draws = model.SamplePrior(5, 1, token);
+        model.Outcome("rate", spec, data.Rows, beta, data.Offset, varying: [Case.ForNewRows(effect, data.Rows)]);
+
+        // As the documentation says: look up each column, multiply the slope by its predictor and add.
+        var schools = groups.Map(["C", "A"]);
+        var update = draws.BeginUpdate();
+        var intercept = Functions.ByRow(schools, update.Fitted("school.intercept.effect"));
+        var slope = Functions.ByRow(schools, update.Fitted("school.slope.effect"));
+        update.OutcomeWithOptions("rate", population, data.Rows, update.FittedCoefficients("beta"), new()
+        {
+            Offset = data.Offset,
+            AdditionalPredictor = intercept + (slope * Functions.DesignColumn(data.Rows, draws["school.slope.effect"].EffectColumn!)),
+        });
+        var expected = model.PredictExpectedResponse(draws, token)["rate"];
+        var actual = update.PredictExpectedResponse(draws, token)["rate"];
+        for (var i = 0; i < 2; i++)
         {
             Assert.Equal(expected.Draws(i), actual.Draws(i));
         }

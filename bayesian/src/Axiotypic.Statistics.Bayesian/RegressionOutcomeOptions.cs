@@ -25,6 +25,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </remarks>
 public sealed record RegressionOutcomeOptions
 {
+    private readonly int[] _trials = [];
+
     /// <summary>Gets the offsets of the new rows.</summary>
     public Offset? Offset { get; init; }
 
@@ -33,7 +35,19 @@ public sealed record RegressionOutcomeOptions
     /// The options copy the list that you set. To use a span, write <c>[.. span]</c>. The default is an empty list.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The list is null.</exception>
-    public IReadOnlyList<int> Trials { get; init => field = RegressionObservationOptions.Copy(value, nameof(Trials)); } = [];
+    public IReadOnlyList<int> Trials
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value, nameof(Trials));
+            _trials = [.. value];
+            field = Array.AsReadOnly(_trials);
+        }
+    } = [];
+
+    /// <summary>Gets the same counts as <see cref="Trials"/> without another copy of them.</summary>
+    internal ReadOnlySpan<int> TrialCounts => _trials;
 
     /// <summary>Gets the standard deviation of Gaussian data, common to all rows or with one value per row.</summary>
     public Expr? StandardDeviation { get; init; }

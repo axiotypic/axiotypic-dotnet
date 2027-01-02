@@ -78,13 +78,14 @@ public abstract class GroupIndex
     internal abstract bool CanMatch(DesignInput input);
 
     /// <summary>Checks row alignment and the encoding of a predictor that also serves as this grouping.</summary>
-    internal void ValidateRows(DesignMatrix design)
+    /// <param name="design">The rows to compare with the group of each row.</param>
+    /// <param name="parameter">The name of the caller's input, for the error.</param>
+    internal void ValidateRows(DesignMatrix design, string parameter = "design")
     {
         ArgumentNullException.ThrowIfNull(design);
         if (design.RowCount != RowCount)
         {
-            throw new ArgumentException($"Supply one group '{MessageText.Describe(Name)}' per design row.",
-                nameof(design));
+            throw new ArgumentException($"Supply one group '{MessageText.Describe(Name)}' per design row.", parameter);
         }
 
         if (design.Schema.FindMainEffect(Name) is not { } term)
@@ -99,7 +100,7 @@ public abstract class GroupIndex
         var expected = new double[shared.ColumnCount];
         for (var row = 0; row < RowCount; row++)
         {
-            ValidateRow(shared, row, design.RowSpan(row).Slice(first, expected.Length), expected, nameof(design));
+            ValidateRow(shared, row, design.RowSpan(row).Slice(first, expected.Length), expected, parameter);
         }
     }
 

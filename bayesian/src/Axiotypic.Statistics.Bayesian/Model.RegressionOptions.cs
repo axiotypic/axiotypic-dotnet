@@ -84,7 +84,7 @@ public sealed partial class Model
         RegressionOutcomeOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        RegressionOutcome(name, spec, rows, coefficients, options.Offset, [.. options.Trials], options.StandardDeviation,
+        RegressionOutcome(name, spec, rows, coefficients, options.Offset, options.TrialCounts, options.StandardDeviation,
             options.AdditionalPredictor, [.. options.Varying], RegressionNames.Options);
     }
 }
