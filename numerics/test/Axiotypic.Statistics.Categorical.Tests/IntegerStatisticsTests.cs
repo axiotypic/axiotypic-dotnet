@@ -36,9 +36,9 @@ public sealed class IntegerStatisticsTests
         const int Cells = 2 * 1024 * 3;
         var table = CountTable.Create(Axes(2, 1, 1024, 3), new long[Cells]);
         TableAxis[] axes = [table.Axes[3], table.Axes[1], table.Axes[0]];
-        var before = AllocationCounter.Start();
         var statistics = IntegerStatistics.FromMargin(table, axes);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        // The call allocates before it makes the weights, so a background collection can add about 8 KB to a single count.
+        var allocated = AllocationCounter.Allocated(() => IntegerStatistics.FromMargin(table, axes));
 
         // D varies fastest in the table, A in the margin. B has only one level.
         Assert.Equal(6, statistics.Count);
