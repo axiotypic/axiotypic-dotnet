@@ -6,15 +6,19 @@ using System.Text;
 
 namespace Axiotypic.Plot;
 
-/// <summary>Says how an axis writes the numbers beside its ticks. A format never changes, and threads can share one.</summary>
+/// <summary>Says how an axis writes the numbers or dates beside its ticks. A format never changes, and threads can share one.</summary>
 /// <remarks>
 /// <para>
-/// Give one to <see cref="Axis.WithTickFormat"/>. The layout culture supplies the signs, the decimal separator and the place of
-/// the percent sign. Tables, summaries and positions keep the original numbers.
+/// Give one to <see cref="Axis.WithTickFormat"/>. The layout culture supplies the signs, the decimal separator, the place of
+/// the percent sign and the names of months. Tables, summaries and positions keep the original values.
+/// </para>
+/// <para>
+/// <see cref="Fixed"/> and <see cref="Percent"/> are for numbers. <see cref="Year"/>, <see cref="MonthAndYear"/>,
+/// <see cref="Date"/>, <see cref="Time"/> and <see cref="DateAndTime"/> are for a UTC axis, and always write UTC.
 /// </para>
 /// <para>Two formats are equal when they are of the same kind and have the same number of decimal places.</para>
 /// </remarks>
-public sealed class TickFormat
+public sealed partial class TickFormat
 {
     // Where the culture puts the sign and the percent symbol, in the order that NumberFormatInfo numbers them.
     private static readonly string[] _positivePercent = ["n %", "n%", "%n", "% n"];
@@ -33,7 +37,7 @@ public sealed class TickFormat
         _scale = ExactNumber.PowerOfTen(decimals + (percent ? 2 : 0));
     }
 
-    /// <summary>Gets the format of an axis that has no other. It writes as many digits as the ticks need.</summary>
+    /// <summary>Gets the format of an axis that has no other. It writes as many digits, or as much of the date and time, as the ticks need.</summary>
     public static TickFormat Automatic { get; } = new(percent: false, -1);
 
     /// <summary>Makes a format with this number of decimal places. With two, 0.5 reads 0.50.</summary>
@@ -53,13 +57,13 @@ public sealed class TickFormat
 
     /// <summary>Says whether another format is of the same kind and has the same number of decimal places.</summary>
     public override bool Equals(object? obj) =>
-        obj is TickFormat other && _percent == other._percent && _decimals == other._decimals;
+        obj is TickFormat other && _percent == other._percent && _decimals == other._decimals && _calendar == other._calendar;
 
     /// <inheritdoc/>
-    public override int GetHashCode() => HashCode.Combine(_percent, _decimals);
+    public override int GetHashCode() => HashCode.Combine(_percent, _decimals, _calendar);
 
-    /// <summary>Says whether the format can write a number without rounding it.</summary>
-    internal bool IsExact(ExactNumber value) => (value * _scale).IsInteger;
+    /// <summary>Says whether the format can write a number without rounding it, or an instant without cutting it short.</summary>
+    internal bool IsExact(ExactNumber value) => _calendar is { } calendar ? IsExact(calendar, value) : (value * _scale).IsInteger;
 
     /// <summary>Writes the numbers of one axis. If the culture could mislead a reader, all of them are invariant.</summary>
     internal string[] Write(IReadOnlyList<ExactNumber> values, CultureInfo culture)

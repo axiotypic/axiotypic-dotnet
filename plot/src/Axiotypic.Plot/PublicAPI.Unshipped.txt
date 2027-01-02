@@ -113,7 +113,12 @@ static Axiotypic.Plot.Plots.Violin<T>(T[]! values, Axiotypic.Plot.ViolinOptions?
 static Axiotypic.Plot.Plots.Violin<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Violin<TKey, T>(TKey[]! categories, T[]! values, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.TickFormat.Automatic.get -> Axiotypic.Plot.TickFormat!
+static Axiotypic.Plot.TickFormat.Date.get -> Axiotypic.Plot.TickFormat!
+static Axiotypic.Plot.TickFormat.DateAndTime.get -> Axiotypic.Plot.TickFormat!
 static Axiotypic.Plot.TickFormat.Fixed(int decimals) -> Axiotypic.Plot.TickFormat!
+static Axiotypic.Plot.TickFormat.MonthAndYear.get -> Axiotypic.Plot.TickFormat!
 static Axiotypic.Plot.TickFormat.Percent(int decimals) -> Axiotypic.Plot.TickFormat!
+static Axiotypic.Plot.TickFormat.Time.get -> Axiotypic.Plot.TickFormat!
+static Axiotypic.Plot.TickFormat.Year.get -> Axiotypic.Plot.TickFormat!
 static Axiotypic.Plot.ViolinOptions.operator !=(Axiotypic.Plot.ViolinOptions? left, Axiotypic.Plot.ViolinOptions? right) -> bool
 static Axiotypic.Plot.ViolinOptions.operator ==(Axiotypic.Plot.ViolinOptions? left, Axiotypic.Plot.ViolinOptions? right) -> bool
