@@ -143,9 +143,14 @@ internal sealed record Joint(string[] Names, double[] Mean, NumericMatrix<double
     /// <summary>The distribution of the other variables after observing one without error.</summary>
     public Joint Given(string name, double value)
     {
+        var variance = VarianceOf(name);
+        if (variance == 0)
+        {
+            throw new InvalidOperationException("The observed variable is already fixed.");
+        }
+
         string[] rest = [.. Names.Where(other => other != name)];
         var surprise = value - MeanOf(name);
-        var variance = VarianceOf(name);
         var covariance = new NumericMatrix<double>(rest.Length, rest.Length);
         for (var i = 0; i < rest.Length; i++)
         {
@@ -205,12 +210,26 @@ internal sealed record Joint(string[] Names, double[] Mean, NumericMatrix<double
     /// </summary>
     public (double Mean, double Covariance) LargestErrors(double[][] draws)
     {
+        if (draws.Length != Names.Length || draws.Any(values => values.Length < 2 || values.Length != draws[0].Length))
+        {
+            throw new ArgumentException("Supply the same number of draws for every variable, at least two.", nameof(draws));
+        }
+
+        var scales = new double[draws.Length];
+        for (var i = 0; i < draws.Length; i++)
+        {
+            scales[i] = Math.Sqrt(Covariance[i, i]);
+            if (scales[i] == 0)
+            {
+                throw new InvalidOperationException("A fixed variable has no standardized error.");
+            }
+        }
+
         var means = Array.ConvertAll(draws, values => values.Average());
         var (meanError, covarianceError) = (0.0, 0.0);
         for (var i = 0; i < draws.Length; i++)
         {
-            var scale = Math.Sqrt(Covariance[i, i]);
-            meanError = Math.Max(meanError, Math.Abs(means[i] - Mean[i]) / scale);
+            meanError = Math.Max(meanError, Math.Abs(means[i] - Mean[i]) / scales[i]);
             for (var j = 0; j <= i; j++)
             {
                 var sum = 0.0;
@@ -220,7 +239,7 @@ internal sealed record Joint(string[] Names, double[] Mean, NumericMatrix<double
                 }
 
                 var error = Math.Abs(sum / (draws[i].Length - 1) - Covariance[i, j]);
-                covarianceError = Math.Max(covarianceError, error / (scale * Math.Sqrt(Covariance[j, j])));
+                covarianceError = Math.Max(covarianceError, error / (scales[i] * scales[j]));
             }
         }
 

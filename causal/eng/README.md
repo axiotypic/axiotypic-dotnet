@@ -15,7 +15,8 @@ To run all three checks on the same package build, use the combined command that
 dotnet run --project eng/src/Axiotypic.Engineering -- check-family causal
 ```
 
-The [package contract](PackageContract.jsonc) lists the packages, their dependencies and the graph of each consumer. The
+The [package contract](PackageContract.jsonc) lists the packages, their dependencies and the graph of each consumer.
+The SDK compares all five packages with the baseline release named in the contract. The
 [consumer applications](../test/PackageConsumers) use only package references and run outside the solution.
 
 | Consumer | References | Checks |
@@ -54,23 +55,21 @@ independent calculations.
 | Mean scores, their difference, its standard error and its interval | [Group means](../test/Axiotypic.Causal.Regression.Tests/ReferenceValues/README.md#gaussian-scores) and `lm` in R | 1e-10 |
 | Posterior means of the difference and of its square | [Numerical integration](../test/Axiotypic.Causal.Bayesian.Tests/ReferenceValues/README.md) | 3.48 combined standard errors |
 
-The second command publishes every consumer as ordinary, trimmed and Native AOT programs, and all three must print the
-same text. The third publishes seven of them for the browser. The regression programs print each value to six decimals.
-The Bayesian programs print no draws, because the last bits of a sum can change the path of the sampler. They check the
-draws in every form and print only what must be the same.
+The `check-trimming` command publishes every consumer as ordinary, trimmed and Native AOT programs. All three must print
+the same text. The `check-browser` command publishes seven of them for the browser. The regression programs print each
+value to six decimals. The Bayesian programs print no draws, because the last bits of a sum can change the path of the
+sampler. They check the draws in every form and print only what must be the same.
 
 The sampler uses seed 8128, with four chains of 1,000 draws after a warm-up of 500. There must be no divergence and no
 trajectory at the depth limit, and R-hat must be at most 1.01. The two comparisons share a nominal false alarm
 probability of at most 0.001. If a check fails, look for the cause. Another seed would hide it.
 
-Every consumer below Modeling.Tests in the table, except Diagram.FSharp.Tests, compiles the
+Modeling.FSharp.Tests, the Regression and Bayesian consumers and Effects.Tests compile the
 [C#](../samples/TutoringStudy.cs) or [F#](../samples/TutoringStudy.fs) file that the samples use. The package checks
 reject project references, but these files are source code.
 
 ## What the checks leave out
 
-- **An API comparison.** The baseline release has none of these packages, so the checks print a warning and skip it.
-  Advance the baseline after the first release that has them.
 - **Sampling in the browser.** The three programs that draw samples are not in `browserConsumers`. They give the same
   output there, but each takes about four minutes in Node.js, against two seconds as an ordinary program. The
   checks stop a program after five minutes. To check one there, add it to `browserConsumers` and run `check-browser`.

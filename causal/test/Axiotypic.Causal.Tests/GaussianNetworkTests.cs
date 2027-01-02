@@ -228,6 +228,35 @@ public sealed class GaussianNetworkTests
     }
 
     [Fact]
+    public void AfterSettingXWeCanStillObserveMButCannotObserveXAgain()
+    {
+        // X stays at 3. Given M = 4, Y = 3 × 4 + 2 + w.
+        var joint = Network.Fork.Set("X", 3).Joint();
+        var observed = joint.Given("M", 4);
+
+        Assert.Equal(["X", "Y"], observed.Names);
+        AssertClose([3, 14], observed.Mean);
+        AssertClose([[0, 0], [0, 1]], observed.Covariance);
+        Assert.Throws<InvalidOperationException>(() => joint.Given("X", 3));
+    }
+
+    [Fact]
+    public void AFixedVariableHasNoStandardizedError()
+    {
+        var network = Network.Fork.Set("X", 3);
+        Assert.Throws<InvalidOperationException>(() => network.Joint().LargestErrors(network.Draw(2, 82502)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void SampleCovarianceNeedsAtLeastTwoDraws(int count)
+    {
+        var fork = Network.Fork;
+        Assert.Throws<ArgumentException>("draws", () => fork.Joint().LargestErrors(fork.Draw(count, 82502)));
+    }
+
+    [Fact]
     public void AnInterventionMustNameAnExistingVariable()
     {
         Assert.Throws<ArgumentException>("name", () => Network.Fork.Set("x", 3));

@@ -591,10 +591,11 @@ Use `Axiotypic.Numerics.Optimization` for double-precision searches. `Lbfgs.Mini
 function. Supply a callback that returns the loss and fills a gradient span. For lower or upper bounds on
 individual parameters, pass the same callback to `LbfgsB.Minimize`. Equal bounds fix a parameter.
 
-`LevenbergMarquardt.Minimize` fits a nonlinear model by minimizing half the sum of squared
-residuals. Supply the residuals and their row-major Jacobian, or supply just the residuals
-and let the solver estimate derivatives by finite differences. Use `LevenbergMarquardt.MinimizeBounded`
-to keep every evaluation within parameter limits. The result identifies which bounds the fit reached.
+`LevenbergMarquardt.Minimize` fits a nonlinear model by minimizing half the sum of squared residuals. Supply the
+residuals and their row-major Jacobian, or supply just the residuals and let the solver estimate derivatives by finite
+differences. Use `LevenbergMarquardt.MinimizeBounded` to keep every evaluation within parameter limits. The result
+identifies which bounds the fit reached. To let a caller stop either fit, pass options (or `null` for the defaults) and
+a `CancellationToken` as the last two arguments.
 
 `ScalarMinimization.Brent` minimizes a unimodal function on a closed interval.
 `RootFinding.Brent` and `RootFinding.Bisection` find a zero of a continuous function.
@@ -618,6 +619,11 @@ For [mini-batch training](https://github.com/axiotypic/axiotypic-dotnet/blob/mai
 create a rule with `Optimizers.Sgd` or `Optimizers.Adam`. Call `Start` with the initial
 `float` or `double` parameters, then pass each gradient to `Step`. The state supports
 frozen blocks, global norm clipping, per-step learning rates and independent copies for replay.
+
+The losses and `Start` accept only `float` and `double`. In generic code, check `Losses.IsSupported<T>()` and
+`StochasticOptimizer.IsSupported<T>()` before you allocate a gradient. See
+[how to choose a precision](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Optimization.md#choose-a-precision-in-generic-code)
+in C# and F#.
 
 ## Missing values
 

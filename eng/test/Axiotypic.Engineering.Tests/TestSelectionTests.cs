@@ -169,11 +169,19 @@ public sealed class TestSelectionTests : IDisposable
         Rejected.With("Cannot compare HEAD with missing.", () => TestSelection.SelectSince(_checkout, "missing"));
     }
 
-    /// <summary>Tests of the data frames check this page, so a change to it alone must run them.</summary>
-    [Fact]
-    public void SelectsTheTestsOfAPageThatTheyRead()
+    /// <summary>A change to the page alone must reach the tests that read it.</summary>
+    [Theory]
+    [Trait("Tier", "Functional")]
+    [InlineData("docs/data-frame-json.md", "Axiotypic.DataFrames.Tests")]
+    [InlineData("content/Guide.md", "Axiotypic.Content.Guide.Tests")]
+    [InlineData("content/src/Axiotypic.Content/README.md", "Axiotypic.Content.FSharp.Tests")]
+    [InlineData("core/src/Axiotypic.Core/README.md", EngineeringTests)]
+    [InlineData("content/test/Axiotypic.Content.Tests/Pages/EveryBlock.md", "Axiotypic.Content.Tests")]
+    [InlineData("plot/eng/Color-scales.md", "Axiotypic.Plot.Tests")]
+    [InlineData("site/examples/_trip-times.md", "Axiotypic.Content.Samples.Tests")]
+    [InlineData("site/examples/_route.md", "Axiotypic.Content.Samples.Tests")]
+    public void SelectsTheTestsOfAPageThatTheyRead(string page, string project)
     {
-        const string page = "docs/data-frame-json.md";
         AddProject("first/test/First.Tests/First.Tests.csproj", $"""<Content Include="../../../{page}" />""");
         _directory.Write(page, "A page");
         var repository = new GitRepository(_directory.Path);
@@ -183,9 +191,12 @@ public sealed class TestSelectionTests : IDisposable
         repository.Commit("1.0.0");
         Assert.Equal($"{EngineeringTests},First.Tests", Names(TestSelection.SelectSince(_checkout, "HEAD^1")));
 
-        Assert.Contains(
-            "Axiotypic.DataFrames.Tests",
-            Names(TestSelection.SelectChanged(TemporaryDirectory.Source, [page])).Split(','));
+        var selected = Names(TestSelection.SelectChanged(TemporaryDirectory.Source, [page])).Split(',');
+        Assert.Contains(project, selected);
+        if (project == EngineeringTests)
+        {
+            Assert.Single(selected);
+        }
     }
 
     [Theory]
@@ -295,7 +306,8 @@ public sealed class TestSelectionTests : IDisposable
     [Fact]
     public void TheWorkflowLeavesOutTheSameProse()
     {
-        var workflow = File.ReadAllText(TemporaryDirectory.Source.PathTo(".github", "workflows", "ci.yml"));
+        var text = File.ReadAllText(TemporaryDirectory.Source.PathTo(".github", "workflows", "ci.yml"));
+        var workflow = string.Join(' ', text.ReplaceLineEndings("\n").Split("\\\n", StringSplitOptions.TrimEntries));
 
         Assert.Contains(
             $"-- . {string.Join(' ', TestSelection.Prose.Select(prose => $"':!{prose}'"))} &&", workflow, StringComparison.Ordinal);

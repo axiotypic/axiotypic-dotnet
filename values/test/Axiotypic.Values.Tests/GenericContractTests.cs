@@ -82,7 +82,7 @@ public class GenericContractTests
 
         static bool AreEqualValues<TValue, T>(TValue left, TValue right)
             where TValue : struct, IEquatableValue<TValue, T>
-            where T : IEquatable<T>, IEqualityOperators<T, T, bool>, ISpanFormattable, ISpanParsable<T>
+            where T : IEquatable<T>, ISpanFormattable, ISpanParsable<T>
             => left == right && left.Equals(right);
     }
 

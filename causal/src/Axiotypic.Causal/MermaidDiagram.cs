@@ -16,7 +16,7 @@ internal static class MermaidDiagram
     /// <summary>The code block, or null if the graph is empty or is larger than Mermaid draws by default.</summary>
     public static string? TryWrite(Dag graph)
     {
-        if (graph.Variables.Count == 0 || graph.Variables.Sum(variable => (long)graph.Children(variable).Count) > MaxArrows)
+        if (graph.Variables.Count == 0 || graph.Arrows.Count > MaxArrows)
         {
             return null;
         }

@@ -133,10 +133,10 @@ Every other token must be an exact decimal number. This rule covers values, cate
 tagged cells. For a bare array, `SeriesValuesJsonReader.ReadNaDecimalValues` applies the same rule. A plain
 `decimal` vector rejects null. Both readers reject quoted numbers and `"NA"`.
 
-The CSV reader checks the configured missing tokens first. [CsvDecimal](../numerics/src/Axiotypic.DataFrames.Csv/CsvDecimal.cs)
-reads the sign and decimal separator for the chosen culture. It shares the exact digit check in
-[Utf8JsonNumberReader][digits] with the JSON reader. Both accept `10e-29` as `1e-28` and reject `1e-29`.
-They remove trailing zeros only when needed to fit. Both writers drop the minus sign on decimal zero.
+The CSV reader checks the configured missing tokens first. [TextDecimal][text] reads the sign and decimal separator
+for the chosen culture. It shares the exact digit check in [Utf8JsonNumberReader][digits] with the JSON reader.
+Both readers accept `10e-29` as `1e-28` and reject `1e-29`. They remove trailing zeros only when needed to fit.
+Both writers drop the minus sign on decimal zero.
 
 The [Arrow adapter](../numerics/src/Axiotypic.DataFrames.Arrow/README.md) writes one scale for the whole
 `decimal128` column. All values must fit 38 digits at that scale. The number of trailing zeros can change.
@@ -189,6 +189,7 @@ save before writing anything.
 [measured]: ../site/guides/measurements/select-observations.qmd
 [scalar]: ../core/src/Axiotypic.Core/Text/Json/Serialization/NaValueJsonConverter.cs
 [number]: ../numerics/src/Axiotypic.DataFrames/Serialization/SeriesJsonScalar.cs
+[text]: ../numerics/src/Axiotypic.DataFrames.Import/TextDecimal.cs
 [digits]: ../core/src/Axiotypic.Core/Text/Json/Utf8JsonNumberReader.cs
 [builder]: ../numerics/src/Axiotypic.Statistics.Modeling/DesignMatrixBuilder.cs
 [plot]: ../plot/src/Axiotypic.Plot/NumberReader.cs

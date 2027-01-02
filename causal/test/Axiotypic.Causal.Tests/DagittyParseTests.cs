@@ -106,6 +106,7 @@ public sealed class DagittyParseTests
     {
         Assert.NotSame(expected, actual);
         Assert.Equal(Variables(expected), Variables(actual));
+        Assert.Equal(Arrows(expected), Arrows(actual));
         Assert.Equal(Ids(expected.Treatments), Ids(actual.Treatments));
         Assert.Equal(Ids(expected.Outcomes), Ids(actual.Outcomes));
         Assert.Equal(Ids(expected.Adjusted), Ids(actual.Adjusted));
@@ -116,6 +117,9 @@ public sealed class DagittyParseTests
             $"{v.Id} {v.IsLatent} <- {string.Join(',', document.Graph.Parents(v).Select(p => p.Index))}");
 
         static IEnumerable<string> Ids(IEnumerable<DagVariable> variables) => variables.Select(v => v.Id);
+
+        static IEnumerable<(int, int)> Arrows(Dagitty document) =>
+            document.Graph.Arrows.Select(arrow => (arrow.From.Index, arrow.To.Index));
 
         static IEnumerable<(string, (double, double))> Places(Dagitty document) => document.Graph.Variables
             .Where(document.Positions.ContainsKey).Select(v => (v.Id, document.Positions[v]));

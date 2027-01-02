@@ -8,7 +8,7 @@ namespace Axiotypic.Drawing;
 /// <summary>Records what to paint, then makes a <see cref="Picture"/> from it.</summary>
 /// <remarks>
 /// <para>
-/// Later marks cover earlier ones. The builder copies the points and rectangles that it is given. It leaves out marks
+/// Later marks cover earlier ones. The builder copies the points, rectangles and item numbers it receives. It leaves out marks
 /// that plainly paint nothing, such as an empty path, a fill whose points are all in line, a transparent color or a pen
 /// with no width.
 /// </para>
@@ -207,7 +207,8 @@ public sealed class PictureBuilder
     /// <summary>Fills a path by its <see cref="Path2D.FillRule"/>, and records which item each contour shows.</summary>
     /// <param name="path">The shape. An open contour is filled as if it were closed.</param>
     /// <param name="items">
-    /// One number for each contour, in the order of their calls to <see cref="PathBuilder.MoveTo"/>. They can have any value.
+    /// One number for each <see cref="PathCommand.Move"/> in the built path, in order. A move with no following
+    /// command leaves no contour. The numbers can have any value.
     /// </param>
     /// <param name="color">The color.</param>
     /// <exception cref="ArgumentException">The numbers are not as many as the contours.</exception>

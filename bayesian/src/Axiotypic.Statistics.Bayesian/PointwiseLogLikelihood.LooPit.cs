@@ -22,12 +22,16 @@ public sealed partial class PointwiseLogLikelihood
     /// For a reported count range, all predictions between the inclusive limits count as ties.
     /// See <see href="https://doi.org/10.1080/10618600.1996.10474708">Dunn and Smyth (1996)</see>, section 3, for counts, and
     /// <see href="https://arxiv.org/abs/2603.02928">Tesso and Vehtari (2026)</see>, section 2.4, for the use of left-out data.
+    /// A row without trials can only have a count of 0, so its value is the supplied uniform draw. It never has a warning, and
+    /// <see cref="LooPitValue.HasNoTrials"/> marks it, so that <c>CheckCalibration</c> leaves it out.
     /// Supply simulated responses, not conditional means. Exact refit scores do not change the predictions or weights.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// The likelihood lacks a single measured value per unit or has fewer than two draws.
     /// </exception>
-    /// <exception cref="ArgumentException">The shape is wrong, a prediction is nonfinite or the uniforms are invalid.</exception>
+    /// <exception cref="ArgumentException">
+    /// The shape is wrong, a prediction is nonfinite, a prediction for a row without trials is not 0 or the uniforms are invalid.
+    /// </exception>
     public IReadOnlyList<LooPitValue> LooPit(ReadOnlyTensorSpan<double> predictions, ReadOnlySpan<double> uniforms = default,
         CancellationToken cancellationToken = default)
     {
@@ -55,6 +59,7 @@ public sealed partial class PointwiseLogLikelihood
 
         var threshold = ParetoLeaveOneOut.Threshold(size);
         var result = new LooPitValue[Units.Count];
+        var withoutTrials = FindUnitsWithoutTrials();
         var column = new double[size];
         var scratch = new double[size];
         for (var i = 0; i < Units.Count; i++)
@@ -66,6 +71,7 @@ public sealed partial class PointwiseLogLikelihood
                 throw new ArgumentOutOfRangeException(nameof(uniforms), $"Expected a value in [0, 1] at row {i}.");
             }
 
+            var hasNoTrials = withoutTrials is not null && withoutTrials[i];
             PrepareColumn(i, column, scratch);
             var efficiency = RelativeEfficiency(scratch);
             var lower = observations[i];
@@ -81,12 +87,23 @@ public sealed partial class PointwiseLogLikelihood
                         throw new ArgumentException($"Invalid prediction at chain {c}, draw {d}, row {i}.", nameof(predictions));
                     }
 
+                    if (hasNoTrials && prediction != 0)
+                    {
+                        throw new ArgumentException($"Expected a prediction of 0 at chain {c}, draw {d}, row {i}, " +
+                            "because the row has no trials. Check the order of the observations.", nameof(predictions));
+                    }
+
                     scratch[index++] = prediction < lower ? 1 : prediction <= upper ? tie : 0;
                 }
             }
 
             var (value, k) = WeightedFraction(column, scratch, efficiency);
-            result[i] = new LooPitValue(Units[i], value, k, k >= threshold);
+
+            // Every prediction ties when there are no trials. Return the uniform itself, without the rounding of the average.
+            result[i] = new LooPitValue(Units[i], hasNoTrials ? tie : value, k, !hasNoTrials && k >= threshold)
+            {
+                HasNoTrials = hasNoTrials,
+            };
         }
 
         return Array.AsReadOnly(result);
