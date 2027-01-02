@@ -29,6 +29,8 @@ public static class LogisticEstimation
     /// <summary>
     /// Samples the checked Bernoulli observation with a prior on its design coefficients.
     /// Each draw averages paired predictions over the same, equally weighted training rows.
+    /// Every returned result has posterior draws. Cancellation or a failure throws.
+    /// To handle a rejected observation before sampling, use <see cref="OutcomeBinding.TryGetPlan"/>.
     /// </summary>
     /// <remarks>
     /// The fit uses only the predictors in the checked specification. To use another one, include it in the formula, then
@@ -39,6 +41,10 @@ public static class LogisticEstimation
     /// <param name="prior">The prior for the coefficients in training schema order, including any intercept.</param>
     /// <param name="options">The NUTS settings and seed.</param>
     /// <param name="cancellationToken">Cancels sampling and the calculation of the posterior estimates.</param>
+    /// <returns>
+    /// The comparison, its posterior draws and the estimates. The draws can have sampling warnings. Call
+    /// <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/> on the posterior before you use them.
+    /// </returns>
     /// <exception cref="ArgumentNullException">The comparison, prior or options are null.</exception>
     /// <exception cref="ArgumentException">The outcome is not Bernoulli, the prior does not fit the design or the settings are invalid.</exception>
     /// <exception cref="InvalidOperationException">The model cannot compile or sampling cannot start.</exception>

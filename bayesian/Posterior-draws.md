@@ -349,7 +349,7 @@ const double level = 0.9;
 var table = fit.Summary(level);
 var figure = BayesPlots.Forest(fit.Quantities, new SummaryOptions(level));
 var contribution = explanation.SummarizeContribution(row: 0, input: 0, level: level);
-var difference = effect.Posterior!["difference"].Summary(level: level);
+var difference = effect.Posterior["difference"].Summary(level: level);
 Console.WriteLine($"{difference.IntervalKind} {difference.IntervalLevel:P0} interval, {difference.QuantileMethod}");
 Console.WriteLine($"{difference.Lower:G4} to {difference.Upper:G4}");
 ```
@@ -360,12 +360,9 @@ let table = fit.Summary level
 let figure = BayesPlots.Forest(fit.Quantities, SummaryOptions level)
 let contribution = explanation.SummarizeContribution(0, 0, level = level)
 
-match effect.Posterior with
-| null -> ()
-| posterior ->
-    let difference = posterior["difference"].Summary(level = level)
-    printfn "%O %O interval, %O" difference.IntervalKind difference.IntervalLevel difference.QuantileMethod
-    printfn "%.4g to %.4g" difference.Lower difference.Upper
+let difference = effect.Posterior["difference"].Summary(level = level)
+printfn "%O %O interval, %O" difference.IntervalKind difference.IntervalLevel difference.QuantileMethod
+printfn "%.4g to %.4g" difference.Lower difference.Upper
 ```
 
 Each result says how its endpoints were chosen:

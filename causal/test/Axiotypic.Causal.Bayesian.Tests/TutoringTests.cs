@@ -35,6 +35,8 @@ public sealed class TutoringTests
         Assert.Equal(options, posterior.Options);
         Assert.Equal(0, posterior.Divergences);
         Assert.Equal(0, posterior.MaximumDepthHits);
+        var sampling = posterior.CheckSampling(null, TestContext.Current.CancellationToken);
+        Assert.True(sampling.Passed, sampling.ToString());
         Assert.True(posterior["difference"].IsDeterministic);
         CheckDraws(posterior);
 

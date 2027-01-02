@@ -38,6 +38,23 @@ public sealed class ObservationTests
     }
 
     [Fact]
+    public void DrawsWithSamplingWarningsStillHaveAPosteriorAndAPassingReport()
+    {
+        // The sampling check always warns about fewer than 20 warm-up steps, whatever the draws are.
+        var options = new NutsOptions(8128) { Chains = 2, Warmup = 10, Draws = 8 };
+        TestContext.Current.TestOutputHelper?.WriteLine($"Seed {options.Seed}.");
+
+        var result = Compare().SampleLogistic(new Normal(0, 2), options, TestContext.Current.CancellationToken);
+
+        Assert.True(result.Report.Passed);
+        Assert.Equal(16, result.Posterior["difference"].Draws().Length);
+        Assert.Equal(3, result.Summary.Count);
+        var check = result.Posterior.CheckSampling(null, TestContext.Current.CancellationToken);
+        Assert.False(check.Passed);
+        Assert.Contains(check.Findings, finding => finding.Diagnostic == SamplingDiagnostic.WarmupSteps);
+    }
+
+    [Fact]
     public void CancellationBeforeSamplingStopsTheFit()
     {
         var comparison = Compare();
