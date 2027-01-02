@@ -185,7 +185,7 @@ return an unverified report, even with a canceled token. Without one, or with `n
 
 Update every Axiotypic package to the same version, then recompile every project that calls `SampleLogistic`. This includes
 a project that stores the result with `var` or `let`, or that never passed a predictor. A program compiled against 0.27.0
-throws `TypeLoadException` when it reaches the call.
+fails when it reaches the call, because the method that it was compiled for is gone.
 
 | Old code | Change |
 | --- | --- |

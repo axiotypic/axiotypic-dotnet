@@ -219,9 +219,9 @@ diagnostics did not change.
 | `GlmEstimation` | `LogisticFitEstimation` |
 
 Update every Axiotypic package to the same version, rename as above, then recompile every project that calls `FitGlm`. This
-includes a project that stores the result with `var` or `let`. A program compiled against 0.27.0 throws
-`TypeLoadException` when it reaches the call. If you also use `Axiotypic.Causal.Bayesian`, make
-[its changes][bayesian-upgrade] at the same time.
+includes a project that stores the result with `var` or `let`. A program compiled against 0.27.0 fails
+when it reaches the call, because the method that it was compiled for is gone. If you also use `Axiotypic.Causal.Bayesian`,
+make [its changes][bayesian-upgrade] at the same time.
 
 `FitLogistic` has an optional cancellation token. C# does not leave it out when you pass the method itself, so use a
 lambda there. F# leaves it out, so there you only change the names.
