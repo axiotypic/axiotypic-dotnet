@@ -137,7 +137,7 @@ public sealed class CategoryLookupTests
     public void OrdinaryOwnedStorageHasKnownEquality()
     {
         var mutable = new CategorySet<string> { "a", "b" };
-        var readOnly = new ReadOnlyCategorySet<string>(["b", "a"]);
+        var readOnly = new ReadOnlyCategorySet<string>(["b", "a"], ordered: false);
         Assert.Equal(0, new CategoryLookup<string>(mutable, ["a", "b"]).IndexOf("a"));
         Assert.Equal(1, new CategoryLookup<string>(readOnly, ["a", "b"]).IndexOf("b"));
     }

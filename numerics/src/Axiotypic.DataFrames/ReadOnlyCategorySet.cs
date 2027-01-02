@@ -12,6 +12,11 @@ public static class ReadOnlyCategorySet
     /// An empty unordered set yields the shared empty set unless it has a sort order,
     /// a recognized non-default equality comparer or an explicitly supplied comparer.
     /// </summary>
+    /// <remarks>
+    /// The view shows later changes to <paramref name="set"/>, and is ordered if <paramref name="set"/> is an ordered
+    /// category set, of this library or another. The shared empty set never changes. To keep a view of a set that is
+    /// empty now, pass its comparer to the other overload.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="set"/> is <see langword="null"/>.</exception>
     public static ReadOnlyCategorySet<T> Create<T>(IReadOnlySet<T> set)
         where T : IEquatable<T>
@@ -59,7 +64,7 @@ public static class ReadOnlyCategorySet
             return ReadOnlyCategorySet<T>.Empty;
         }
 
-        return new ReadOnlyCategorySet<T>(span.ToArray());
+        return new ReadOnlyCategorySet<T>(span.ToArray(), ordered: false);
     }
 
     /// <summary>

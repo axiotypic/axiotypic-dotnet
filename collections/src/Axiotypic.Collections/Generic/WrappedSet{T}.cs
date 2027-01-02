@@ -81,7 +81,9 @@ public class WrappedSet<T> : ISet<T>, IReadOnlySet<T>
     /// </summary>
     public ReadOnlyWrappedSet<T> AsReadOnly()
     {
-        return ReadOnlyWrappedSet.Wrap(_inner as IReadOnlySet<T> ?? new System.Collections.ObjectModel.ReadOnlySet<T>(_inner));
+        // A view of the inner set could find other items, because a subclass can replace the members of ISet<T> and
+        // inherit those of IReadOnlySet<T>. This set sends the members of both to ISet<T>.
+        return ReadOnlyWrappedSet.Wrap(this);
     }
 
     /// <inheritdoc/>
@@ -168,6 +170,12 @@ public class WrappedSet<T> : ISet<T>, IReadOnlySet<T>
     /// </summary>
     private IEnumerable<T> PrepareForRemoval(IEnumerable<T> other)
     {
+        // The inner set rejects the change, so do not read items that can have side effects or never end.
+        if (_inner.IsReadOnly)
+        {
+            return other;
+        }
+
         // HashSet<T> allows a removal while something enumerates it.
         if (_inner is HashSet<T>)
         {

@@ -124,7 +124,7 @@ public sealed class CategorySet<T> : WrappedSet<T>, ICategorySet<T>
     /// <summary>Returns a read-only view that shares this category set's storage.</summary>
     public new ReadOnlyCategorySet<T> AsReadOnly()
     {
-        return new ReadOnlyCategorySet<T>(this);
+        return new ReadOnlyCategorySet<T>(this, Comparers);
     }
 
     /// <summary>Creates a copy with its own storage, which is ordered if this set is.</summary>

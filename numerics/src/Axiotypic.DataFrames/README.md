@@ -1037,9 +1037,25 @@ bool comesFirst = stages.Compare("not_yet", "achieved") < 0; // true
 Only an ordered set has positions. `IndexOf`, the indexer and `Compare` throw `InvalidOperationException` for an
 unordered set. An ordered set refuses a category listed twice, null and a missing value. `Add` makes the new
 category the highest, and removing a category moves the higher ones down. A collection expression gives an
-unordered set, as does a constructor that takes only a plain sequence. A set or view made over an ordered category
-set, of this library or another, shares its order. To copy an ordered read-only set, call `ToCategorySet`, because
-the `CategorySet<T>` constructor reads it as a plain sequence.
+unordered set, as does the `CategorySet<T>` constructor that takes only a plain sequence. A set or view made over an
+ordered category set, of this library or another, shares its order. To copy an ordered read-only set, call
+`ToCategorySet`, because the `CategorySet<T>` constructor reads it as a plain sequence.
+
+There are two ways to make a `ReadOnlyCategorySet<T>` from a set. `ReadOnlyCategorySet.Create(set)` gives a view, which
+shows later changes to the set and keeps its order and comparer. `new ReadOnlyCategorySet<T>(set, ordered: false)` copies
+the categories without an order and uses the default comparer. In F#, write
+`ReadOnlyCategorySet<T>(set, ordered = false)`. Copy the set if you will change it while a series uses the categories.
+`Create` returns a fixed empty set when the set is empty, unordered and uses the default comparer. For a view that shows
+later additions to it, pass its comparer: `ReadOnlyCategorySet.Create(set, set.Comparer)`.
+
+Up to 0.28.0, `ReadOnlyCategorySet<T>` also had constructors that took only a set or only a sequence. They shared or
+copied the categories according to the declared type of the argument. Replace `new ReadOnlyCategorySet<T>(x)` by what it
+did:
+
+- If `x` was declared as a type with `IReadOnlySet<T>`, such as `HashSet<T>` or `CategorySet<T>`, the old call shared the
+  set. Call `ReadOnlyCategorySet.Create(x)`.
+- If `x` was declared as `WrappedSet<T>`, `ValueSet<T>` or any other sequence, the old call copied it. Add
+  `ordered: false`.
 
 `CategoryMin`, `CategoryMax`, `CategoryMedian` and `CategoryQuantile` need ordered categories. A quantile is the
 lowest category whose cumulative share of the elements reaches the probability, which is `QuantileMethod.InvertedCdf`

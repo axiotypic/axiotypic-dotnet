@@ -154,6 +154,51 @@ public sealed class SetWrappingTests
     }
 
     [Fact]
+    public void AWrapperAroundAReadOnlySetRejectsBulkChangesBeforeItReadsTheItems()
+    {
+        ISet<int>[] sources =
+        [
+            new ReadOnlyValueSet<int>([1]),
+            new System.Collections.ObjectModel.ReadOnlySet<int>(new HashSet<int> { 1 }),
+            WrappedSet.Wrap(new ReadOnlyValueSet<int>([1])),
+        ];
+
+        Action<WrappedSet<int>, IEnumerable<int>>[] changes =
+        [
+            (set, other) => set.UnionWith(other),
+            (set, other) => set.ExceptWith(other),
+            (set, other) => set.IntersectWith(other),
+            (set, other) => set.SymmetricExceptWith(other),
+        ];
+
+        foreach (var source in sources)
+        {
+            var wrapper = WrappedSet.Wrap(source);
+            Assert.All(changes, change => Assert.Throws<NotSupportedException>(() => change(wrapper, Unreadable())));
+        }
+
+        static IEnumerable<int> Unreadable()
+        {
+            Assert.Fail("The set read the items.");
+            yield return 1;
+        }
+    }
+
+    [Fact]
+    public void AReadOnlyViewUsesTheSameMembershipRulesAsTheWrapper()
+    {
+        // The subclasses replace members of ISet<T> only, and inherit those of IReadOnlySet<T>.
+        ISet<int>[] sources = [new AnyValueSet { 1 }, new AnyWrappedSet { 1 }, new AnyHashSet { 1 }];
+
+        foreach (var source in sources)
+        {
+            var wrapper = WrappedSet.Wrap(source);
+            Assert.Contains(42, (IReadOnlySet<int>)wrapper);
+            Assert.Contains(42, wrapper.AsReadOnly());
+        }
+    }
+
+    [Fact]
     public void AWrapperNeverCopiesAReadOnlyValueSet()
     {
         // The subclass still changes the storage that it handed over, which only a shared set can show.
@@ -314,6 +359,21 @@ public sealed class SetWrappingTests
 
     private sealed class CustomReadOnlyValueSet(HashSet<string> set)
         : ReadOnlyValueSet<string>(set, CollectionOwnership.Transfer);
+
+    private sealed class AnyValueSet : ValueSet<int>, ISet<int>
+    {
+        bool ICollection<int>.Contains(int item) => true;
+    }
+
+    private sealed class AnyWrappedSet : WrappedSet<int>, ISet<int>
+    {
+        bool ICollection<int>.Contains(int item) => true;
+    }
+
+    private sealed class AnyHashSet : HashSet<int>, ISet<int>
+    {
+        bool ICollection<int>.Contains(int item) => true;
+    }
 
     private sealed class DerivedSet : WrappedSet<string>
     {

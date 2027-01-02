@@ -185,7 +185,7 @@ public class CoverageJsonCategorySetTests
         var exception = Assert.Throws<JsonException>(() => Write(new CategorySet<Guid>([Guid.Empty])));
 
         Assert.Contains("Unsupported series type", exception.Message, StringComparison.Ordinal);
-        _ = Assert.Throws<JsonException>(() => Write(new ReadOnlyCategorySet<TimeSpan>([TimeSpan.Zero])));
+        _ = Assert.Throws<JsonException>(() => Write(new ReadOnlyCategorySet<TimeSpan>([TimeSpan.Zero], ordered: false)));
     }
 
     [Fact]

@@ -64,11 +64,15 @@ removed.
   `ReadOnlySet<T>` in .NET.
 - **Why `CreateRange` ignores the comparer of its source.** A source declared as `IEnumerable<T>` can hide one, so the
   result would depend on what the caller cannot see. The caller passes the comparer instead.
-- **Why derived classes keep the constructors.** `CategorySet<T>` and `ReadOnlyCategorySet<T>` need both.
-  `CategorySet<T>` relies on the copy of a `ReadOnlyValueSet<T>` to stay editable.
+- **Why derived classes keep the constructors.** `CategorySet<T>` shares a set or copies a sequence through them. It
+  relies on the copy of a `ReadOnlyValueSet<T>` to stay editable.
+- **Why `ReadOnlyCategorySet<T>` lost two constructors.** They chose in the same way, so
+  `new ReadOnlyCategorySet<T>(values)` would have changed from a copy of a `ValueSet<T>` to a live view. A series could
+  then hold a value that its categories no longer list. `ReadOnlyCategorySet.Create(set)` shares, and the constructor
+  that also takes `ordered` copies.
 - **What still changes silently.** The declared type still chooses in a derived class. Because `WrappedSet<T>` and
-  `ValueSet<T>` now implement `IReadOnlySet<T>`, `new ReadOnlyCategorySet<T>(set)` shares one of these sets, where it used
-  to copy it. So does any other class that passes one to the base constructor of `ReadOnlyWrappedSet<T>`. The
+  `ValueSet<T>` now implement `IReadOnlySet<T>`, a class that passes one of these sets to the base constructor of
+  `ReadOnlyWrappedSet<T>` now shares it, where it used to copy it. The
   [README](../collections/src/Axiotypic.Collections/README.md#call-wrap-or-createrange-for-a-set) says how to copy it.
 
 ### Lists compared by reference

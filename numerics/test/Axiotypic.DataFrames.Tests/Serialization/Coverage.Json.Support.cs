@@ -525,7 +525,7 @@ internal sealed class CoverageJsonTypeCase<T> : CoverageJsonTypeCase
 
     public override IReadOnlyCategorySet CreateReadOnlyCategorySet()
     {
-        return new ReadOnlyCategorySet<T>(_values);
+        return new ReadOnlyCategorySet<T>(_values, ordered: false);
     }
 
     public override ValueLabelCollection CreateLabels()

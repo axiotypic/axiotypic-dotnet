@@ -462,7 +462,7 @@ The following code uses the four arrays from the example.
 ReadOnlyDataFrame observations =
 [
     ReadOnlySeries.Create(ages, name: "age"),
-    ReadOnlySeries.Create(groups, name: "group", categories: new ReadOnlyCategorySet<string>(["A", "B", "C"])),
+    ReadOnlySeries.Create(groups, name: "group", categories: ["A", "B", "C"]),
     ReadOnlySeries.Create(successes, name: "successes"),
     ReadOnlySeries.Create(trials, name: "trials")
 ];

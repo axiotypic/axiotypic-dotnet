@@ -27,7 +27,7 @@ public class CoverageDataReadOnlyCategorySetTests
     {
         var source = new List<int> { 1, 2, 2 };
 
-        var set = new ReadOnlyCategorySet<int>(source);
+        var set = new ReadOnlyCategorySet<int>(source, ordered: false);
         source.Add(3);
 
         Assert.Equal(2, set.Count);
@@ -37,11 +37,11 @@ public class CoverageDataReadOnlyCategorySetTests
     }
 
     [Fact]
-    public void AValueSetIsSharedUnlessTheCallSaysWhetherTheCategoriesAreOrdered()
+    public void CreateSharesAValueSetAndTheConstructorCopiesIt()
     {
         Axiotypic.Collections.Generic.ValueSet<int> source = [1];
 
-        var view = new ReadOnlyCategorySet<int>(source);
+        var view = ReadOnlyCategorySet.Create(source);
         var copy = new ReadOnlyCategorySet<int>(source, ordered: false);
         _ = source.Add(2);
 

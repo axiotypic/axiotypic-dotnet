@@ -479,8 +479,9 @@ which has effects that the compiler does not always report:
 - **Classes that derive from `ReadOnlyWrappedSet<T>`.** If yours passes a `WrappedSet<T>` or a `ValueSet<T>` to the base
   constructor, it used to copy the set and now shares it. To copy it, write `base(new HashSet<T>(x))` in C#, or
   `inherit ReadOnlyWrappedSet<T>(HashSet<T>(x))` in F#.
-- **`ReadOnlyCategorySet<T>` in Axiotypic.DataFrames.** `new ReadOnlyCategorySet<T>(x)` has the same change. To copy the
-  set, write `new ReadOnlyCategorySet<T>(x, ordered: false)` in C#, or `ReadOnlyCategorySet<T>(x, ordered = false)` in F#.
+- **`ReadOnlyCategorySet<T>` in Axiotypic.DataFrames.** `new ReadOnlyCategorySet<T>(x)` no longer compiles, so it cannot
+  change from a copy to a shared set. Call `ReadOnlyCategorySet.Create(x)` to share the set. To copy it, write
+  `new ReadOnlyCategorySet<T>(x, ordered: false)` in C#, or `ReadOnlyCategorySet<T>(x, ordered = false)` in F#.
 - **Overloads for both interfaces.** If a method has one overload for `ISet<T>` and one for `IReadOnlySet<T>`, such as
   `Assert.Contains` in xUnit, a call with one of these sets is now ambiguous and the compiler reports it. Cast the set:
   `Assert.Contains(1, (IReadOnlySet<int>)x)`, or `x :> IReadOnlySet<int>` in F#.

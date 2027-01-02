@@ -25,7 +25,7 @@ public sealed class SeriesStorageCoverageTests
 
     private static ReadOnlyCategorySet<int> ReadOnlyCategories(params int[] values)
     {
-        return new ReadOnlyCategorySet<int>((IEnumerable<int>)values);
+        return new ReadOnlyCategorySet<int>(values, ordered: false);
     }
 
     private static ReadOnlyValueLabelCollection<int> ReadOnlyLabels(int value, string label)
