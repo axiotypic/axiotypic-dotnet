@@ -669,7 +669,7 @@ public class ViewStateTests
             view = view.Apply(ViewAction.ZoomIn);
         }
 
-        Assert.False(view.VisibleFigure.TryLayout(_page, Figure.DefaultTextStyle(), out _, out var diagnostics));
+        Assert.False(view.VisibleFigure.TryLayout(_page, Figure.CreateDefaultTextStyle(), out _, out var diagnostics));
         Assert.Equal((PlotDiagnosticCode.InvalidData, "x"), (Assert.Single(diagnostics).Code, diagnostics[0].Channel));
     }
 
@@ -979,7 +979,7 @@ public class ViewStateTests
     private static ViewState View(Panel panel) => ViewState.Create(Figure.Single(panel).Prepare());
 
     private static PlotLayout Layout(PreparedFigure figure, SizeD size) =>
-        figure.Layout(size, Figure.DefaultTextStyle(), CultureInfo.InvariantCulture);
+        figure.Layout(size, Figure.CreateDefaultTextStyle(), CultureInfo.InvariantCulture);
 
     private static PointD At(PlotLayout layout, double x, double y, int panel = 0) =>
         new(layout.Panels[panel].X!.ToPosition(x), layout.Panels[panel].Y!.ToPosition(y));

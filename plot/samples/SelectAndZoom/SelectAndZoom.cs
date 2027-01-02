@@ -63,7 +63,7 @@ foreach (var command in commands)
 // Keep the old view if the new one does not fit the page.
 void Show(int index, ViewState view, SizeD page)
 {
-    if (!view.VisibleFigure.TryLayout(page, Figure.DefaultTextStyle(), out var layout, out var diagnostics))
+    if (!view.VisibleFigure.TryLayout(page, Figure.CreateDefaultTextStyle(), out var layout, out var diagnostics))
     {
         Console.WriteLine(diagnostics[0].Message);
         return;

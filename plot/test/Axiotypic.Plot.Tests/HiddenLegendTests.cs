@@ -111,7 +111,7 @@ public class HiddenLegendTests
 
         static ImmutableArray<PlotDiagnostic> Layout(Figure figure, bool fits)
         {
-            Assert.Equal(fits, figure.Prepare().TryLayout(_size, Figure.DefaultTextStyle(), out _, out var diagnostics));
+            Assert.Equal(fits, figure.Prepare().TryLayout(_size, Figure.CreateDefaultTextStyle(), out _, out var diagnostics));
             return diagnostics;
         }
     }
@@ -133,7 +133,7 @@ public class HiddenLegendTests
         {
             foreach (var show in new[] { true, false })
             {
-                var layout = figure.WithLegend(show).Layout(_size, Figure.DefaultTextStyle(), CultureInfo.InvariantCulture);
+                var layout = figure.WithLegend(show).Layout(_size, Figure.CreateDefaultTextStyle(), CultureInfo.InvariantCulture);
                 var warning = Assert.Single(layout.Diagnostics);
                 Assert.Equal((PlotDiagnosticCode.IndistinctSeries, panel, "series-6"), (warning.Code, warning.Panel, warning.Layer));
             }

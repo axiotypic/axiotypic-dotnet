@@ -32,7 +32,7 @@ Contains(effects.Summary, "All 200 training rows, equally weighted");
 
 // Put the graph that justifies the adjustment beside the estimates.
 var report = comparison.Plan.Report;
-var style = Figure.DefaultTextStyle(14);
+var style = Figure.CreateDefaultTextStyle(14);
 var diagram = CausalPlot.Diagram(report.Graph).Highlight(report).Layout(new SizeD(340, 400), style);
 Contains(diagram.Summary, "prior [observed] [adjusted]");
 Contains(diagram.Summary, "prior -> tutoring\nprior -> passed\ntutoring -> passed");

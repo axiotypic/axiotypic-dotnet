@@ -71,7 +71,7 @@ do
 let save directory =
     let folder = Directory.CreateDirectory(directory)
     use output = File.Create(Path.Combine(folder.FullName, "ChainPredictions.svg"))
-    let style = Figure.DefaultTextStyle(14.)
+    let style = Figure.CreateDefaultTextStyle(14.)
     let layout = BayesPlots.Trace(trace).Layout(SizeD(800., 560.), style, CultureInfo.InvariantCulture)
     layout.WriteSvg(output)
 

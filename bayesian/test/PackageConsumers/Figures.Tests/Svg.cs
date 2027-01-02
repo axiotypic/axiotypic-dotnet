@@ -34,7 +34,7 @@ internal sealed class Svg
     internal static Svg Write(Figure figure, double width, double height)
     {
         using var output = new MemoryStream();
-        figure.Layout(new SizeD(width, height), Figure.DefaultTextStyle(14), CultureInfo.InvariantCulture).WriteSvg(output);
+        figure.Layout(new SizeD(width, height), Figure.CreateDefaultTextStyle(14), CultureInfo.InvariantCulture).WriteSvg(output);
         return new Svg(output.ToArray());
     }
 

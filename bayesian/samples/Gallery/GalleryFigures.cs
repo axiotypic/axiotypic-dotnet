@@ -47,7 +47,7 @@ internal static class GalleryFigures
         {
             var path = Path.Combine(directory, name + ".svg");
             using var stream = File.Create(path);
-            var layout = figure.Layout(new SizeD(864, height), Figure.DefaultTextStyle(14),
+            var layout = figure.Layout(new SizeD(864, height), Figure.CreateDefaultTextStyle(14),
                 CultureInfo.InvariantCulture);
             layout.WriteSvg(stream);
             output.WriteLine(path);

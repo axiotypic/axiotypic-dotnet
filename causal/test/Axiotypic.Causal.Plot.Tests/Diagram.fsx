@@ -39,7 +39,7 @@ let draw (view: DiagramLayout) =
     SvgWriter.Write(view.Picture, stream)
     write (stream.ToArray())
 
-let render (spec: DagDiagram) = draw (spec.Layout(SizeD(320., 180.), Figure.DefaultTextStyle 14.))
+let render (spec: DagDiagram) = draw (spec.Layout(SizeD(320., 180.), Figure.CreateDefaultTextStyle 14.))
 
 render (diagram.Highlight(nonNull trail))
 
@@ -88,10 +88,10 @@ let sideways =
         .WithLabel(prior, "Prior attainment")
         .WithMaximumLabelWidth(80.)
 
-let intervention = sideways.Intervene(tutoring, value = 1.).Layout(Figure.DefaultTextStyle 14.)
+let intervention = sideways.Intervene(tutoring, value = 1.).Layout(Figure.CreateDefaultTextStyle 14.)
 
-draw (sideways.Layout(Figure.DefaultTextStyle 14.))
+draw (sideways.Layout(Figure.CreateDefaultTextStyle 14.))
 draw intervention
 
-for view in [ reordered.Layout(SizeD(320., 180.), Figure.DefaultTextStyle 14.); intervention ] do
+for view in [ reordered.Layout(SizeD(320., 180.), Figure.CreateDefaultTextStyle 14.); intervention ] do
     write (Text.Encoding.UTF8.GetBytes view.Summary)

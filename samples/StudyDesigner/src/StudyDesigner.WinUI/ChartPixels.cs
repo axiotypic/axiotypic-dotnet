@@ -50,7 +50,7 @@ internal sealed record ChartPixels(byte[] Bytes, int Width, int Height, double S
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf");
         if (!File.Exists(path))
         {
-            return Figure.DefaultTextStyle(12);
+            return Figure.CreateDefaultTextStyle(12);
         }
 
         using var file = File.OpenRead(path);

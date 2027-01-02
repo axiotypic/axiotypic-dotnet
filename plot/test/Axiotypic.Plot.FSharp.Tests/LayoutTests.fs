@@ -40,7 +40,7 @@ let ``The default style draws mathematical letters at any size`` () =
         |> Figure.single
         |> Figure.prepare
 
-    match formula |> Figure.tryLayout (SizeD(320., 240.)) (Figure.DefaultTextStyle 9.) with
+    match formula |> Figure.tryLayout (SizeD(320., 240.)) (Figure.CreateDefaultTextStyle 9.) with
     | Ok layout -> Assert.Empty layout.Diagnostics
     | Error diagnostics -> Assert.Fail diagnostics[0].Message
 

@@ -370,8 +370,7 @@ public sealed class Figure : IContentSource
     /// letter in <c>𝒩(μ, σ²)</c>.
     /// </para>
     /// <para>
-    /// This is not a shared setting. Each call makes a new style, and no call changes how other figures are drawn. To give
-    /// several figures the same style, keep the result and pass it to each layout.
+    /// Each call makes a new style. To give several figures the same style, keep the result and pass it to each layout.
     /// </para>
     /// <para>
     /// The first call loads both fonts, unless something else has loaded them. A figure that is drawn with a style of your
@@ -381,13 +380,14 @@ public sealed class Figure : IContentSource
     /// <param name="size">The em size, in logical units. It is positive and finite. The default is 12.</param>
     /// <returns>A new style with the two fonts and the size.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is not positive and finite.</exception>
-    public static TextStyle DefaultTextStyle(double size = 12)
+    public static TextStyle CreateDefaultTextStyle(double size = 12)
     {
         return new(DejaVuSans.Regular, size) { FallbackFaces = [NotoSansMath.Regular] };
     }
 
     /// <summary>
-    /// Prepares and draws a 640 by 480 page with <see cref="DefaultTextStyle"/> at 12 logical units and invariant tick labels.
+    /// Prepares and draws a 640 by 480 page with <see cref="CreateDefaultTextStyle"/> at 12 logical units and invariant tick
+    /// labels.
     /// </summary>
     /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
     public PlotLayout Layout()
@@ -409,7 +409,7 @@ public sealed class Figure : IContentSource
     }
 
     private static PlotLayout DefaultLayout(PreparedFigure figure, CancellationToken cancellationToken) =>
-        figure.Layout(new(640, 480), DefaultTextStyle(), CultureInfo.InvariantCulture, cancellationToken);
+        figure.Layout(new(640, 480), CreateDefaultTextStyle(), CultureInfo.InvariantCulture, cancellationToken);
 
     /// <summary>Prepares and draws the figure at the given size and style with invariant tick labels.</summary>
     /// <inheritdoc cref="Layout(SizeD, TextStyle, CultureInfo)"/>

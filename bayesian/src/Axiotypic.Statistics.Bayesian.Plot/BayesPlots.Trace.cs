@@ -56,7 +56,7 @@ public static partial class BayesPlots
     /// var expected = model.PredictExpectedResponse(fit).Quantities[0];
     /// var trace = fit.Trace(expected);
     /// var figure = BayesPlots.Trace(trace);
-    /// var layout = figure.Layout(new SizeD(800, 720), Figure.DefaultTextStyle());
+    /// var layout = figure.Layout(new SizeD(800, 720), Figure.CreateDefaultTextStyle());
     /// using var file = File.Create("hits.svg");
     /// layout.WriteSvg(file);
     /// </code>
@@ -76,7 +76,7 @@ public static partial class BayesPlots
     /// let expected = model.PredictExpectedResponse(fit).Quantities[0]
     /// let trace = fit.Trace(expected)
     /// let figure = BayesPlots.Trace(trace)
-    /// let layout = figure.Layout(SizeD(800., 720.), Figure.DefaultTextStyle())
+    /// let layout = figure.Layout(SizeD(800., 720.), Figure.CreateDefaultTextStyle())
     ///
     /// let save () =
     ///     use file = File.Create "hits.svg"

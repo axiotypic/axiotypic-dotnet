@@ -42,7 +42,7 @@ if not (draws.Posterior.CheckSampling().Passed) then
 
 let effects = CausalPlot.Effects(fit.Summary, draws.Summary)
 let directory = Directory.CreateDirectory(defaultArg (Array.tryItem 1 fsi.CommandLineArgs) "artifacts/causal")
-let style = Figure.DefaultTextStyle 14.
+let style = Figure.CreateDefaultTextStyle 14.
 let size = SizeD(840., 400.)
 
 do

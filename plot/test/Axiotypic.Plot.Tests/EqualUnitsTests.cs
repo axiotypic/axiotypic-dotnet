@@ -42,7 +42,7 @@ public class EqualUnitsTests
         foreach (var page in new SizeD[] { new(640, 480), new(480, 640) })
         {
             var layout = Figure.Single(panel.WithEqualUnits()).Prepare(Token)
-                .Layout(page, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token);
+                .Layout(page, Figure.CreateDefaultTextStyle(12), CultureInfo.InvariantCulture, Token);
             var placed = Assert.Single(layout.Panels);
             CheckUnits(placed);
             Assert.Equal((right - left) / (high - low), placed.PlotArea.Width / placed.PlotArea.Height, Tolerance);
