@@ -196,8 +196,16 @@ let ``Minor ticks keep their units and can be removed`` () =
 
     Assert.Equal(plain, MeasuredPlot.toPanel cleared)
 
-/// Runs a script that must not compile, with references to Plot and its F# library alone. Returns what the compiler says.
-let private reject (file: string) =
+[<Theory>]
+[<Trait("Tier", "Functional")>]
+[<InlineData("SecondsAsDistanceLimit.fsx", 29, "<m>", "<s>")>]
+[<InlineData("DistanceAsTimeLimitDecimal.fsx", 36, "<s>", "<m>")>]
+[<InlineData("SecondsAsDistanceTicks.fsx", 31, "<m>", "<s>")>]
+[<InlineData("SecondsAsDistanceMinorTicks.fsx", 36, "<m>", "<s>")>]
+[<InlineData("EqualUnitsOfTimeAndDistance.fsx", 34, "<s,s>", "<s,m>")>]
+let ``The compiler rejects limits, ticks and equal units that mix the units of the two axes``
+    (file: string, column: int, expected: string, given: string)
+    : Task =
     task {
         let start = ProcessStartInfo("dotnet", UseShellExecute = false, RedirectStandardError = true)
         start.ArgumentList.Add "fsi"
@@ -215,38 +223,12 @@ let private reject (file: string) =
         let! errors = compiler.StandardError.ReadToEndAsync timeout.Token
         do! compiler.WaitForExitAsync timeout.Token
         Assert.NotEqual(0, compiler.ExitCode)
-        return errors
-    }
-
-[<Theory>]
-[<Trait("Tier", "Functional")>]
-[<InlineData("SecondsAsDistanceLimit.fsx", 29, "<m>", "<s>")>]
-[<InlineData("DistanceAsTimeLimitDecimal.fsx", 36, "<s>", "<m>")>]
-[<InlineData("SecondsAsDistanceTicks.fsx", 31, "<m>", "<s>")>]
-[<InlineData("SecondsAsDistanceMinorTicks.fsx", 36, "<m>", "<s>")>]
-[<InlineData("EqualUnitsOfTimeAndDistance.fsx", 34, "<s,s>", "<s,m>")>]
-let ``The compiler rejects limits, ticks and equal units that mix the units of the two axes``
-    (file: string, column: int, expected: string, given: string)
-    : Task =
-    task {
-        let! errors = reject file
 
         // Check the location and units without relying on the compiler's wording.
         Assert.Contains($"{file}(9,{column})", errors)
         Assert.Contains("FS0001", errors)
         Assert.Contains(expected, errors)
         Assert.Contains(given, errors)
-    }
-
-[<Fact>]
-[<Trait("Tier", "Functional")>]
-let ``The compiler rejects a file with bitmap layers when the raster package is missing`` () : Task =
-    task {
-        let! errors = reject "BitmapLayersWithoutRaster.fsx"
-
-        // FS0505 says that no WriteSvg takes three arguments.
-        Assert.Contains("BitmapLayersWithoutRaster.fsx(9,1)", errors)
-        Assert.Contains("FS0505", errors)
     }
 
 [<Fact>]

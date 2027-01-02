@@ -467,29 +467,6 @@ let shared () =
     |> Figure.withTheme PlotTheme.Dark
     |> Figure.withDescription "Sales by region"
 
-/// Two translucent clouds of points with a line between them. The bitmap tests and the sample turn both clouds into images.
-let clouds count =
-    let dose = Array.init count (fun i -> 10. * float i / float (count - 1))
-
-    let readings key color (noise: float -> float) =
-        Mark.points dose (dose |> Array.mapi (fun i x -> 2. * x + noise (float i)))
-        |> Mark.withKey key
-        |> Mark.withColor color
-        |> Mark.withOpacity 0.05
-
-    let limit = Mark.ruleY 10. |> Mark.withKey "limit" |> Mark.withLineWidth 3.
-
-    Panel.create
-        [
-            readings "morning" Colors.SteelBlue sin
-            limit
-            readings "evening" Colors.Maroon (fun i -> 1. + cos (2. * i))
-        ]
-    |> Panel.withX (Axis.linear |> Axis.withTitle "Dose")
-    |> Panel.withY (Axis.linear |> Axis.withTitle "Response")
-
-let dense () = clouds 20_000 |> Figure.single |> Figure.withTitle "Response by dose"
-
 /// The views after a click, a zoom with a drag, a key and a new figure.
 let viewSteps () =
     let samples = Mark.points [| 1.; nan; 3.; 4. |] [| 5.5; 6.; 7.25; 8. |] |> Mark.withKey "samples"

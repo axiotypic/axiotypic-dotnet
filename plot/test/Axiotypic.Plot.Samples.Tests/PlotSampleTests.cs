@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Xml.Linq;
-using Axiotypic.Plot.Raster;
 using Gallery = Axiotypic.Plot.FSharp.Tests.Gallery;
 using ModelGallery = Axiotypic.Plot.FSharp.Tests.ModelGallery;
 
@@ -11,15 +10,6 @@ namespace Axiotypic.Plot.Samples;
 [Trait("Tier", "Functional")]
 public sealed class PlotSampleTests
 {
-    [Fact]
-    public Task BitmapLayers()
-    {
-        var figure = Gallery.dense();
-        using var mixed = new MemoryStream();
-        figure.WriteSvg(mixed, ["morning", "evening"], scale: 3.125, cancellationToken: TestContext.Current.CancellationToken);
-        return CheckBothAsync("BitmapLayers", mixed.ToArray(), "Response by dose", "morning (Points), 20000 rows.");
-    }
-
     [Fact]
     public Task FittedLine() =>
         CheckBothAsync("FittedLine", Gallery.fit(), "Response by dose", "Least squares (Line)");
@@ -317,11 +307,9 @@ public sealed class PlotSampleTests
         }
     }
 
-    private static Task CheckBothAsync(string name, Figure figure, string title, string detail, params string[] table) =>
-        CheckBothAsync(name, Gallery.write(figure), title, detail, table);
-
-    private static async Task CheckBothAsync(string name, byte[] expected, string title, string detail, params string[] table)
+    private static async Task CheckBothAsync(string name, Figure figure, string title, string detail, params string[] table)
     {
+        var expected = Gallery.write(figure);
         var directory = Directory.CreateTempSubdirectory();
         try
         {

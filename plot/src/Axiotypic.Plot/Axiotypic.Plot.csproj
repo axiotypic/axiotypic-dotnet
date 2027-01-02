@@ -7,8 +7,6 @@
   <ItemGroup>
     <!-- F# builds a column from unpacked options and keeps tick requests when measured limits change. -->
     <InternalsVisibleTo Include="Axiotypic.Plot.FSharp" />
-    <!-- Raster writes the same title and description as Plot and finds the parts of the layers. -->
-    <InternalsVisibleTo Include="Axiotypic.Plot.Raster" />
     <!-- What a column holds is not public. The tests check it. -->
     <InternalsVisibleTo Include="Axiotypic.Plot.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Plot.FSharp.Tests" />

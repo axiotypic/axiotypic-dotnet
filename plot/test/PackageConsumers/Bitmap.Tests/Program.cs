@@ -3,7 +3,6 @@
 
 using System;
 using System.IO;
-using System.Text;
 using Axiotypic.Drawing.Raster;
 using Axiotypic.Plot;
 using Axiotypic.Plot.Raster;
@@ -40,17 +39,3 @@ foreach (var scale in new[] { 1, 2 })
 
     Console.WriteLine(Convert.ToHexString(point));
 }
-
-// The axes and labels stay vectors around one image of the points.
-using var vector = new MemoryStream();
-using var mixed = new MemoryStream();
-layout.WriteSvg(vector);
-layout.WriteSvg(mixed, ["layer-1"], scale: 2);
-if (Images(vector) != 0 || Images(mixed) != 1)
-{
-    throw new InvalidOperationException("Expected one image in the mixed SVG alone.");
-}
-
-Console.WriteLine(Images(mixed));
-
-static int Images(MemoryStream file) => Encoding.UTF8.GetString(file.ToArray()).Split("<image ").Length - 1;
