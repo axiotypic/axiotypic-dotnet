@@ -7,17 +7,18 @@ and put a correlation matrix beside the fit.
 Plot directly supports eight of the 16 entries in Matplotlib's first two [plot groups][catalog]. Callers can build five
 more by combining existing layers. One of those five also uses the Statistics library. The three gaps are a
 two-dimensional histogram, a plot that groups points in hexagons and a pie chart. The remaining 21 entries cover grids,
-fields and 3D. Plot directly supports one of them, lines of equal value. The other 20 need capabilities outside Plot.
+fields and 3D. Plot directly supports two of them, lines of equal value and surfaces. The other 19 need capabilities
+outside Plot.
 
 ## What the counts mean
 
 This review compares the December 29, 2026 checkout at `4c8750e6c` with Matplotlib 3.11.2. It includes features that had
-yet to ship at that date, such as `Axis.WithMargin`. It also counts `Mark.Contours`, which came later. For the current
-choices of major ticks, see [numeric ticks](plotting-api.md#numeric-ticks) and [UTC axes](plotting-api.md#utc-axes). The
-sources for Axiotypic are the [public Plot API][api], [changes since release][changes], [F# functions][fsharp], [raster
-package][raster] and [paired examples][gallery]. For Matplotlib it uses the [plot catalog][catalog] and the [Axes
-reference][axes]. The catalog lists common commands. It omits some everyday tasks, such as adding text and setting
-ticks.
+yet to ship at that date, such as `Axis.WithMargin`. It also counts `Mark.Contours` and `Plots.Surface`, which came
+later. For the current choices of major ticks, see [numeric ticks](plotting-api.md#numeric-ticks) and [UTC
+axes](plotting-api.md#utc-axes). The sources for Axiotypic are the [public Plot API][api], [changes since
+release][changes], [F# functions][fsharp], [raster package][raster] and [paired examples][gallery]. For Matplotlib it
+uses the [plot catalog][catalog] and the [Axes reference][axes]. The catalog lists common commands. It omits some
+everyday tasks, such as adding text and setting ticks.
 
 - **Direct** means a public Plot method draws the defining feature. The table gives limits on the options.
 - **Combine** means a caller can make a basic version by arranging layers, reshaping values, doing simple arithmetic
@@ -31,8 +32,8 @@ ticks.
 | Statistical distributions | 4 | 2 | 3 | 9 |
 | Gridded data | 1 | 0 | 6 | 7 |
 | Irregular grids | 0 | 0 | 4 | 4 |
-| 3D and volumes | 0 | 0 | 10 | 10 |
-| **Total** | **9** | **5** | **23** | **37** |
+| 3D and volumes | 1 | 0 | 9 | 10 |
+| **Total** | **10** | **5** | **22** | **37** |
 
 Each entry counts once, including separate 2D and 3D versions of a command. These counts say little about how often
 people can finish a figure. The ability to label a point or bar matters across many charts. Ten 3D commands may
@@ -64,7 +65,8 @@ A layer is one set of shapes in a panel. For example, points and a fitted line a
 ### Grids, fields and 3D
 
 `Mark.Contours` [draws the lines][contours] of `contour` from a grid or a function. It labels them with their levels, as
-`clabel` does, but the text stays level. All levels share one color. Plot has no layer for the rest of this group.
+`clabel` does, but the text stays level. All levels share one color. `Plots.Surface` [draws the surface][surface] of
+`plot_surface` in one color, with no other layer in its box. Plot has nothing for the rest of this group.
 
 | Matplotlib | What Plot would need |
 | --- | --- |
@@ -73,7 +75,7 @@ A layer is one set of shapes in a panel. For example, points and a fitted line a
 | `barbs`, `quiver`, `streamplot` | Draw vectors with direction and magnitude or trace paths through a field. |
 | `triplot`, `tripcolor`, `tricontour`, `tricontourf` | Build or accept a triangular mesh and use its connectivity. Plot can draw edges the caller already knows. [Matplotlib][tri] can find the triangles from points alone. |
 | 3D `plot`, `scatter`, `bar3d`, `stem`, `fill_between`, `quiver` | Project three coordinates onto a page and handle the viewing angle and depth. |
-| 3D `plot_surface`, `plot_trisurf`, `plot_wireframe`, `voxels` | Represent surfaces, meshes or occupied cells in space and decide what is visible from the chosen view. |
+| 3D `plot_trisurf`, `plot_wireframe`, `voxels` | Represent triangular meshes, lines alone or occupied cells in space and decide what is visible from the chosen view. |
 
 ## What the same data showed
 
@@ -206,6 +208,7 @@ order more than another count of chart types would.
 [histogram-example]: ../plot/samples/Histogram/
 [precision]: ../plot/samples/DecimalSecondsAndLargeIntegers/
 [contours]: ../plot/src/Axiotypic.Plot/README.md#draw-lines-of-equal-value
+[surface]: ../plot/src/Axiotypic.Plot/README.md#draw-a-surface
 [ecdf-example]: ../plot/samples/Ecdf/
 [box-example]: ../plot/samples/BoxPlots/
 [count-example]: ../plot/samples/OrderedCounts/

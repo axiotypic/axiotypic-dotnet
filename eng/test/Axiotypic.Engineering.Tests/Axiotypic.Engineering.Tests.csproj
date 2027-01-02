@@ -21,6 +21,7 @@
     <Compile Include="../../benchmarks/suite/*.cs" LinkBase="Scripts/benchmarks/suite" />
     <Compile Include="../../benchmarks/weekly/WeeklyRun.cs" LinkBase="Scripts/benchmarks/weekly" />
     <Compile Include="../../SolutionFormatter.cs" LinkBase="Scripts" />
+    <Compile Include="../../ReadmeExample.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/ApiReference.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/Bibliography.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/CheckReport.cs" LinkBase="Scripts" />

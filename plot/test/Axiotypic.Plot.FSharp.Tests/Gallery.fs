@@ -185,6 +185,17 @@ let contours () =
     |> Figure.single
     |> Figure.withTitle "Error of a line by slope and intercept"
 
+let surface () =
+    let error slope intercept = sqrt (0.5 + 2. * (slope - 0.5) ** 2. / 3. + intercept * intercept)
+
+    Plots.surfaceFunction (Range<float>(-2., 3.)) (Range<float>(-1.5, 1.5)) 51 31 error
+    |> SurfacePanel.withX (Axis.linear |> Axis.withTitle "Slope")
+    |> SurfacePanel.withY (Axis.linear |> Axis.withTitle "Intercept")
+    |> SurfacePanel.withZ (Axis.linearBetween (Range<float>(0., 3.)) |> Axis.withTitle "Error")
+    |> SurfacePanel.withView 30. 30.
+    |> Figure.ofSurface
+    |> Figure.withTitle "Error by slope and intercept"
+
 let boxes () =
     let routes = [| "North"; "South"; "North"; "South"; "North"; "South"; "North"; "South"; "North" |]
     let minutes = [| 2; 3; 3; 5; 4; 7; 5; 9; 14 |]

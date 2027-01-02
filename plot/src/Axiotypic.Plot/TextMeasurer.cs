@@ -122,7 +122,7 @@ internal sealed class LabelMeasurer(TextStyle style, CultureInfo culture, Cancel
     {
         var measurement = Get(label.Text);
         var origin = label.Baseline;
-        if (label.Role == LabelRole.YTitle)
+        if (label.IsTurned)
         {
             var rotated = new PictureBuilder(default);
             rotated.DrawText(measurement.Line!, new(measurement.Offset, 0), ink);

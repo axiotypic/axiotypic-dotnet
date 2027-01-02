@@ -55,7 +55,7 @@ public sealed class BoostedTreesRegressionModel : RegressionModel
     /// cuts and leaf values can reveal details of small training samples. With zero trees the file reports
     /// <see cref="SavedTrainingData.None"/> but still stores the starting prediction, which can itself
     /// equal a training target. In both cases it lists the codes in <see cref="Categories"/>.</remarks>
-    public SavedTrainingData TrainingData => Nodes.Length > 0 ? SavedTrainingData.Derived : SavedTrainingData.None;
+    public SavedTrainingData TrainingData => _ensemble.TrainingData;
 
     /// <summary>Gets the training codes for each marked column in increasing column order.
     /// The list is empty when every column is numeric.</summary>
@@ -79,7 +79,7 @@ public sealed class BoostedTreesRegressionModel : RegressionModel
     /// <exception cref="FormatException">The file is damaged, has an unknown version, exceeds a limit
     /// or contains a different kind of model.</exception>
     public static BoostedTreesRegressionModel Load(Stream source, SavedFileLimits? limits = null) =>
-        BoostedTreesFormat.Load(source, limits ?? SavedFileLimits.Default);
+        BoostedTreesFormat.LoadRegression(source, limits ?? SavedFileLimits.Default);
 
     /// <summary>Counts rows containing category codes that the model never saw during training.</summary>
     /// <param name="features">A matrix with the training columns in their original order and the same category codes.</param>
@@ -100,7 +100,7 @@ public sealed class BoostedTreesRegressionModel : RegressionModel
     /// <exception cref="ArgumentNullException"><paramref name="destination"/> is null.</exception>
     /// <exception cref="NotSupportedException">The file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
-        BoostedTreesFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
+        BoostedTreesFormat.Save(destination, _ensemble, null, limits ?? SavedFileLimits.Default);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">A marked column contains a value other than NaN or an integer

@@ -564,10 +564,10 @@ fitted line on either transformed axis gives `AxisTypeMismatch`. Sample the func
 
 ## Surfaces
 
-**The approved design for [#1817](https://github.com/axiotypic/axiotypic-dotnet/issues/1817).** A surface shows the
-shape of a value over two inputs in one picture. It hides part of itself, so it explains better than it measures. The
-guide sends readers who need values to the lines of equal value in
-[#1816](https://github.com/axiotypic/axiotypic-dotnet/issues/1816).
+A [surface](../plot/samples/Surface/) shows the shape of a value over two inputs in one picture. It hides part of
+itself, so it explains better than it measures. The [guide](../plot/src/Axiotypic.Plot/README.md#draw-a-surface) sends
+readers who need values to the [lines of equal value](#lines-of-equal-value). `WithFloorLines` is approved for
+[#1817](https://github.com/axiotypic/axiotypic-dotnet/issues/1817) but not yet written.
 
 Fit a line to the points (−1, −1), (0, 1) and (1, 0). These examples draw the root mean squared error for each slope and
 intercept, with lines of equal error on the floor.
@@ -605,9 +605,9 @@ let errors = bowl.Prepare().GetTable("surface")
 ```
 
 For values that already exist, call `Plots.Surface(x, y, values)` or `Plots.surface x y &values`. The tensor has a row
-for each y and a column for each x. #1816 settles the types of these arguments, the order of the samples and the rules
-for missing values. If it changes them, the surface takes the same change. A surface needs at least two positions along
-each axis, because a single row has no cells. Fewer throw an argument error.
+for each y and a column for each x. The types of these arguments, the order of the samples and the rules for missing
+values are those of the lines of equal value. A surface needs at least two positions along each axis, because a single
+row has no cells. Fewer throw an argument error.
 
 ### Where a surface lives
 
@@ -622,12 +622,10 @@ values. Title, description, theme, tables, SVG and PNG work as for any figure. A
 and an overload of `Grid` that takes it. That change first has to settle what a shared axis or legend means beside a
 surface.
 
-**What the overloads break.** In C#, `Figure.Single(null!)` no longer compiles, because both overloads accept a bare
-null. Cast it to `Panel`. One test needs this change. Code that stores the method without a type also stops compiling,
-in both languages. Give the type, as in `Func<Panel, Figure> make = Figure.Single;` or
-`let make: Panel -> Figure = Figure.Single`. The [stub](plotting-contracts/README.md) is an extension, so the check of
-the examples does not show these errors. The later overload of `Grid` has a similar effect on a call with no cells, such
-as `Figure.Grid(1, 1)`. That call always throws today.
+**What the overloads break.** In C#, `Figure.Single(null!)` does not compile, because both overloads accept a bare null.
+Cast it to `Panel`. Code that stores the method without a type also stops compiling, in both languages. Give the type,
+as in `Func<Panel, Figure> make = Figure.Single;` or `let make: Panel -> Figure = Figure.Single`. The later overload of
+`Grid` has a similar effect on a call with no cells, such as `Figure.Grid(1, 1)`. That call always throws today.
 
 **What the lists hold.** `Figure.Surface` returns the surface, or null for a figure with 2D panels. `Figure.Panels`,
 `Figure.PanelKeys` and `PlotLayout.Panels` are empty for a surface. A `PanelLayout` turns a page position back into an x
@@ -660,7 +658,7 @@ gives its position.
   `InvalidData`. This applies even outside fixed limits, as in 2D. Then cut the surface where it leaves the box, as a
   line is cut in 2D. If fixed z limits leave out a value that the axis can place, the layout succeeds with one
   `OutsideLimits` warning. It names the position farthest outside, taking the first in row order from a tie, and counts
-  the others. `OutsideLimits` is a new code.
+  the others.
 * **Floor lines.** `WithFloorLines()` chooses the levels and `WithFloorLines(levels)` takes them. Both draw the lines of
   #1816 under the surface. They have no labels, because the surface could cover one. The table `floor` is the table of
   #1816 for the same grid and levels. It has a row for each point, with its level, line number, x and y.
@@ -668,9 +666,11 @@ gives its position.
   come first. `OmittedRows` lists the missing positions. The row of a diagnostic is a row of this table.
 * **Summary.** State the ranges, the size of the grid, the missing positions and both angles. Give the lowest and
   highest values to four significant digits, including final zeros, with their positions. The example gives 0.7071 and
-  2.630. #1817 writes the second as 2.6300, with one digit more. List up to ten equal values, then count the rest.
-* **Color.** `WithColor` sets the fill. The lines on the surface take a darker shade of it. Throw `ArgumentException`
-  for a color that is not opaque, because hidden cells would show through it.
+  2.630. List up to ten equal values, then count the rest.
+* **Color.** `WithColor` sets the fill. The default is the light blue of the first series on the dark theme, in both
+  themes, because the lines are hard to see on the darker blue of the light theme. The lines on the surface take a
+  darker shade of it. Throw `ArgumentException` for a color that is not opaque, because hidden cells would show through
+  it.
 
 The [rendering page](plotting-rendering.md#a-surface-in-a-box) gives the projection, the paint order and the label
 rules.

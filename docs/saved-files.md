@@ -191,11 +191,12 @@ it.
 - **A reader rejects an unknown format or version.** It checks these before the other fields and before the types of
   the arrays, so a file from a newer library gives that error and not "unknown field".
 - **A writer writes only the newest version.** An older library therefore cannot read a file from a newer one if the
-  format has changed. There are four exceptions. An [analysis plan](#the-fields-of-an-analysis-plan) without a reference
-  population or a method with code of its own, [boosted trees](#the-fields-of-boosted-trees) without categories, and a
-  sampling record that names no target and no starting values for only some parameters keep an earlier version, because
-  a newer one only adds a part that they do not have. A [text pipeline](#the-fields-of-a-text-pipeline) or
-  [classifier](#the-fields-of-a-text-classifier) gets the oldest version that has its steps.
+  format has changed. There are four exceptions. An [analysis plan](#the-fields-of-an-analysis-plan) without a
+  reference population or a method with code of its own, a regression model of [boosted
+  trees](#the-fields-of-boosted-trees), and a sampling record that names no target and no starting values for only
+  some parameters keep an earlier version, because a newer one only adds a part that they do not have. A [text
+  pipeline](#the-fields-of-a-text-pipeline) or [classifier](#the-fields-of-a-text-classifier) gets the oldest version
+  that has its steps.
 - **A newer library must read every version that a stable release has written.** Previews and builds of `main` carry no
   promise. If a version changed after such a build, its files may not load, and the error may name a field and not the
   version.
@@ -1446,9 +1447,15 @@ with `UnsupportedContent` for the other kind, and the message names the right me
 
 MachineLearning also owns `axiotypic.boosted-trees`, for a sequence of regression trees.
 `Axiotypic.MachineLearning.Trees` writes it. A prediction starts at `start` and adds the value of the leaf that a row
-reaches in each tree, in order. Version 2 adds [columns of categories](#columns-of-categories), and changes nothing else.
-The library writes version 2 for a model with such a column and version 1 for any other, and reads both. This model has
-two trees and six nodes:
+reaches in each tree, in order. There are three versions, and the library reads them all:
+
+| Version | The library writes it for |
+| --- | --- |
+| 1 | A regression model in which every feature is a number |
+| 2 | A regression model with [columns of categories](#columns-of-categories) |
+| 3 | A [classifier for two labels](#boosted-trees-for-two-labels), with or without such columns |
+
+This regression model has two trees and six nodes:
 
 ```json
 {
@@ -1488,7 +1495,8 @@ ends. Each node has exactly one parent, except the first of each tree.
 **Training data.** The file says `derived`, or `none` for a model without trees. The numbers of the splits are the edges
 of bins, and come from the training rows: each is halfway between two values of a feature, equals one, or is the next
 `float64` below one. If the split only separates missing values from the others, the number is the largest finite
-`float64`. A leaf with one row can reveal its target. `start` is the mean or the median of the training targets.
+`float64`. A leaf with one row can reveal its target. For regression, `start` is the mean or the median of the training
+targets.
 
 **What is left out.** The file does not hold the settings of the fit, the row counts of the leaves, or the scores and
 rows of early stopping. A loaded model can predict but not continue training.
@@ -1496,8 +1504,8 @@ rows of early stopping. A loaded model can predict but not continue training.
 ### Columns of categories
 
 A column can hold [categories](../learning/src/Axiotypic.MachineLearning.Trees/README.md#split-on-categories), which the
-caller gives as whole numbers. A file of version 2 lists each of these columns in `categories`, after `start`. There is
-at least one:
+caller gives as whole numbers. The file lists each of these columns in `categories`. Version 2 always has this field, and
+version 3 leaves it out if every feature is a number. There is at least one column in the list:
 
 ```json
 "categories": [
@@ -1530,6 +1538,34 @@ names with the file.
 
 **Size.** The keys are in the manifest, so the limit of 16 MiB allows more than a million of them. A model with more
 needs a higher limit.
+
+### Boosted trees for two labels
+
+A classifier has all the fields above and one more, `labelRule`, after `start`. It is the same object as in
+[a classifier](#the-fields-of-a-classifier):
+
+```json
+"start": -1.25,
+"labelRule": { "positiveLabel": 2, "negativeLabel": 7, "threshold": 0.3, "tieIsPositive": false }
+```
+
+**Meaning.** `start` is the log odds of `positiveLabel` before any tree. The value of a leaf is a change in the log odds,
+with the learning rate included. For each row, `start` plus the value of one leaf from each tree gives the final log odds
+f. The probability of `positiveLabel` is 1 / (1 + exp(−f)), and the label rule turns that into a label. The gains are
+those of the approximation to the log loss that chose the splits.
+
+**Checks.** The labels are finite and differ, and the threshold is from 0 to 1. The reader checks the trees and the
+categories as in a regression model.
+
+**Training data.** The value follows the same rule. `start` is the log odds of the positive share of the training weight.
+A leaf with few rows can reveal their labels.
+
+**A chosen threshold.** After [choosing a threshold](machine-learning-api.md#choose-and-test-a-decision-threshold), call
+`Save` on the selection. It writes the refitted trees with the chosen rule. Saving the model itself keeps the rule of
+the plan.
+
+**Loading.** `BoostedTreesRegressionModel.Load` reads versions 1 and 2, and `BoostedTreesClassificationModel.Load` reads
+version 3. Each fails with `UnsupportedContent` for the other kind, and the message names the right method.
 
 ## The fields of a posterior
 
