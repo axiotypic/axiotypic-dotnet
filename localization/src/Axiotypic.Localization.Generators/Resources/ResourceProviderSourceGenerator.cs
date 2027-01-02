@@ -85,6 +85,9 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
                 case ParenthesizedExpressionSyntax parenthesized:
                     expression = parenthesized.Expression;
                     break;
+                case CheckedExpressionSyntax wrapper:
+                    expression = wrapper.Expression;
+                    break;
                 case PostfixUnaryExpressionSyntax postfix when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression):
                     expression = postfix.Operand;
                     break;

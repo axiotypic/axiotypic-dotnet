@@ -560,10 +560,14 @@ public sealed class ResourceProviderOptionsTests
         AssertCompiles(run.Compilation);
     }
 
-    [Fact]
-    public void AResourceTypeCanUseTheNullForgivingOperator()
+    [Theory]
+    [InlineData("(typeof(Strings)!)")]
+    [InlineData("checked(typeof(Strings))")]
+    [InlineData("unchecked(typeof(Strings))")]
+    [InlineData("checked((unchecked(typeof(Strings)))!)")]
+    public void AResourceTypeCanUseAnEquivalentExpression(string expression)
     {
-        var provider = Provider.Replace("typeof(Strings)", "(typeof(Strings)!)", StringComparison.Ordinal);
+        var provider = Provider.Replace("typeof(Strings)", expression, StringComparison.Ordinal);
 
         var run = Run(provider, Restext, new Dictionary<string, string>());
 
