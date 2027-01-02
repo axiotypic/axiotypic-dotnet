@@ -43,6 +43,11 @@ public static partial class ColumnStatistics
     /// mean can then differ in their last digits, and the result can be a very large negative number in place of
     /// negative infinity.
     /// </para>
+    /// <para>
+    /// Scores and their differences can be too small for a <see cref="double"/>, as those of a <see cref="Decimal128"/>
+    /// can. They keep their digits if every score in the table is below 1e-200 in size. Beside larger scores they can
+    /// lose digits or count as zero.
+    /// </para>
     /// </remarks>
     /// <param name="ratings">The table, with one subject in each row and one rater in each column. It needs at least
     /// two of each.</param>
@@ -124,6 +129,20 @@ public static partial class ColumnStatistics
         ReadOnlySpan<T> ratings, int rows, int columns, IntraclassCorrelationForm form)
         where T : struct, INumber<T>
     {
+        if (NumericsNumberHelper.HasValuesBelowDouble<T>() && TryGetSmallScale(ratings, out var decimalExponent))
+        {
+            // Scaling up by a power of ten does not round. Every score gets the same one, so the result stays the same.
+            using var scaledBuffer = new PooledBuffer<Decimal128>(ratings.Length);
+            var scaled = scaledBuffer.Values;
+
+            for (var i = 0; i < scaled.Length; i++)
+            {
+                scaled[i] = Decimal128.ScaleB(NumericsNumberHelper.ConvertToDecimal128(ratings[i]), decimalExponent);
+            }
+
+            return GetIntraclassCorrelation<Decimal128>(scaled, rows, columns, form);
+        }
+
         // Raters can be so far apart that a double cannot hold the small differences between the scores of one. Those
         // differences decide how the rows vary and what is left, and adding a number to a column changes neither. So
         // measure them from an origin for each column. Only the differences between the raters need a common one.
@@ -195,6 +214,42 @@ public static partial class ColumnStatistics
                 : double.NaN,
             Form = form,
         };
+    }
+
+    /// <summary>
+    /// Gets the power of ten to multiply decimal scores by if all are so small that differences between them may not fit
+    /// in a <see cref="double"/>.
+    /// </summary>
+    /// <returns><see langword="false"/> if a score is larger or missing, or if every score is zero.</returns>
+    private static bool TryGetSmallScale<T>(ReadOnlySpan<T> ratings, out int decimalExponent)
+        where T : struct, INumber<T>
+    {
+        // A Decimal128 has 34 digits. So if a score is at least this large, its difference from another is zero or at
+        // least 1e-234, which a double holds with all its digits.
+        var limit = T.CreateChecked(1e-200);
+        var largest = T.Zero;
+        decimalExponent = 0;
+
+        foreach (var score in ratings)
+        {
+            var size = T.Abs(score);
+
+            // This stops at the first score of an ordinary table that is not zero. NaN stops it too.
+            if (!(size < limit))
+            {
+                return false;
+            }
+
+            largest = T.Max(largest, size);
+        }
+
+        if (T.IsZero(largest))
+        {
+            return false;
+        }
+
+        decimalExponent = ExactOffsets.GetDecimalExponent(NumericsNumberHelper.ConvertToDecimal128(largest));
+        return true;
     }
 
     private static double GetIntraclassCorrelation(

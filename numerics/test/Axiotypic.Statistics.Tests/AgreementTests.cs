@@ -233,13 +233,97 @@ public sealed class AgreementTests
         Assert.Equal(double.Epsilon, Stats.ConcordanceCorrelation(y, x));
     }
 
-    [Fact]
-    public void Concordance_ReadsDifferencesTooSmallForADoubleAsNone()
+    [Theory]
+    [InlineData(-300)]
+    [InlineData(-315)]
+    [InlineData(-322)]
+    [InlineData(-324)]
+    [InlineData(-325)]
+    [InlineData(-390)]
+    [InlineData(-6170)]
+    public void Concordance_OfDecimalsTooSmallForADouble_IsTheSameInAnyUnit(int power)
     {
-        Decimal128[] x = [.. Enumerable.Range(1, 3).Select(v => Decimal128.ScaleB(v, -400))];
-        Decimal128[] y = [.. Enumerable.Range(2, 3).Select(v => Decimal128.ScaleB(v, -400))];
+        // Times 4, the covariance is 23.5, the variances are 21 and 30.75, and the squared distance of the means is 2.25.
+        int[] x = [1, 2, 4, 7];
+        int[] y = [2, 3, 3, 9];
+        var (wideX, wideY) = (Scale(x, power), Scale(y, power));
+        Assert.Equal(47.0 / 54.0, Stats.ConcordanceCorrelation<Decimal128, Decimal128, double>(wideX, wideY));
 
-        // Both then count as constants, which differ. They are 4/7 if the unit is one.
+        if (power < -398)
+        {
+            return;
+        }
+
+        var (narrowX, narrowY) = (Array.ConvertAll(wideX, v => (Decimal64)v), Array.ConvertAll(wideY, v => (Decimal64)v));
+        Assert.Equal(47.0 / 54.0, Stats.ConcordanceCorrelation<Decimal64, Decimal64, double>(narrowX, narrowY));
+        Assert.Equal(47.0 / 54.0, Stats.ConcordanceCorrelation<Decimal64, Decimal128, double>(narrowX, wideY));
+
+        var optionalX = Array.ConvertAll(narrowX, v => (NaFloat<Decimal64>)v);
+        var optionalY = Array.ConvertAll(narrowY, v => (NaFloat<Decimal64>)v);
+        Assert.Equal(
+            47.0 / 54.0,
+            Stats.ConcordanceCorrelation<NaFloat<Decimal64>, NaFloat<Decimal64>, double>(optionalX, optionalY));
+    }
+
+    [Theory]
+    [InlineData(-315, -10)]
+    [InlineData(-330, -100)]
+    [InlineData(-330, -321)]
+    [InlineData(-6100, -5900)]
+    public void Concordance_OfDecimalsInDifferentUnits_MatchesTheExactAnswer(int small, int large)
+    {
+        int[] x = [1, 2, 4, 7];
+        int[] y = [2, 3, 3, 9];
+        var expected = ExactAssociation.ConcordanceCorrelation(
+            Array.ConvertAll(x, v => (ExactFraction)v),
+            Array.ConvertAll(y, v => new ExactFraction(v * BigInteger.Pow(10, large - small), 1)))!.Value.ToDouble();
+        var (smallX, largeY) = (Scale(x, small), Scale(y, large));
+
+        Assert.NotEqual(0.0, expected);
+        Assert.Equal(
+            expected, Stats.ConcordanceCorrelation<Decimal128, Decimal128, double>(smallX, largeY), 1e-15 * expected);
+        Assert.Equal(
+            expected, Stats.ConcordanceCorrelation<Decimal128, Decimal128, double>(largeY, smallX), 1e-15 * expected);
+    }
+
+    [Fact]
+    public void Concordance_OfATinyDecimalSequenceAndDoubles_KeepsItsDigits()
+    {
+        // In units of 1e-330, the first sequence is 1, 2, 4, 7. The smallest double is about 4,940,656 of those.
+        var x = Scale([1, 2, 4, 7], -330);
+        double[] y = [.. new[] { 2, 3, 3, 9 }.Select(v => v * double.Epsilon)];
+        var unit = new ExactFraction(1, BigInteger.Pow(10, 330));
+        var expected = ExactAssociation.ConcordanceCorrelation(
+            [unit, 2 * unit, 4 * unit, 7 * unit], Exact(y))!.Value.ToDouble();
+
+        Assert.InRange(expected, 1e-8, 1e-6);
+        Assert.Equal(expected, Stats.ConcordanceCorrelation<Decimal128, double, double>(x, y), 1e-15 * expected);
+        Assert.Equal(expected, Stats.ConcordanceCorrelation<double, Decimal128, double>(y, x), 1e-15 * expected);
+
+        // Two different constants, of which only one is zero as a double.
+        Assert.Equal(0.0, Stats.ConcordanceCorrelation<Decimal128, double, double>(Scale([5, 5], -330), [0, 0]));
+    }
+
+    [Fact]
+    public void Concordance_KeepsTinyDifferencesBetweenLargerDecimals()
+    {
+        // Only the differences are too small for a double. The values themselves are not.
+        var origin = Decimal128.ScaleB(1, -300);
+        var x = Array.ConvertAll(Scale([1, 2, 4, 7], -330), v => origin + v);
+        var y = Array.ConvertAll(Scale([12, 13, 13, 19], -330), v => origin + v);
+        var expected = ExactAssociation.ConcordanceCorrelation([1, 2, 4, 7], [12, 13, 13, 19])!.Value.ToDouble();
+
+        Assert.Equal(expected, Stats.ConcordanceCorrelation<Decimal128, Decimal128, double>(x, y), Tolerance);
+    }
+
+    [Fact]
+    public void Concordance_CountsTinyDifferencesBesideMuchLargerOnesAsNone()
+    {
+        // In units of 1e-280, the exact answer is 16e-50 over a little more than 24.
+        var tiny = Decimal128.ScaleB(2, -330);
+        Decimal128[] x = [Decimal128.ScaleB(4, -280), tiny, -tiny];
+        Decimal128[] y = Scale([0, 2, -2], -280);
+
         Assert.Equal(0.0, Stats.ConcordanceCorrelation<Decimal128, Decimal128, double>(x, y));
     }
 
@@ -502,6 +586,94 @@ public sealed class AgreementTests
         }
     }
 
+    [Theory]
+    [InlineData(-300)]
+    [InlineData(-315)]
+    [InlineData(-322)]
+    [InlineData(-324)]
+    [InlineData(-325)]
+    [InlineData(-390)]
+    [InlineData(-6170)]
+    public void Intraclass_OfDecimalsTooSmallForADouble_IsTheSameInAnyUnit(int power)
+    {
+        // The last two give minus infinity or NaN for some forms, because the rows have the same mean.
+        Check([1, 2, 2, 3, 4, 3, 7, 9], 2);
+        Check([.. s_published.Select(v => (int)v)], 4);
+        Check([1, 2, 2, 1], 2);
+        Check([1, 2, 6, 2, 1, 6], 3);
+
+        var example = new ReadOnlyTensorSpan<Decimal128>(Scale([1, 2, 2, 3, 4, 3, 7, 9], power), [4, 2]);
+        Assert.Equal(
+            188.0 / 209.0,
+            ColumnStatistics.IntraclassCorrelation(example, IntraclassCorrelationForm.AgreementSingle).Value);
+
+        void Check(int[] ratings, int columns)
+        {
+            ExactFraction[][] exact = [.. ratings.Select(v => (ExactFraction)v).Chunk(columns)];
+            var wide = Scale(ratings, power);
+
+            foreach (var form in Enum.GetValues<IntraclassCorrelationForm>())
+            {
+                var (numerator, denominator) = ExactAssociation.IntraclassCorrelation(exact, form);
+                var expected = GetQuotient(numerator, denominator);
+                AssertClose(expected, GetValue(wide, columns, form));
+
+                if (power >= -398)
+                {
+                    var narrow = Array.ConvertAll(wide, v => (Decimal64)v);
+                    AssertClose(expected, GetValue(narrow, columns, form));
+                    AssertClose(
+                        expected, GetValue(Array.ConvertAll(narrow, v => (NaFloat<Decimal64>)v), columns, form));
+                }
+            }
+        }
+
+        static double GetValue<T>(T[] ratings, int columns, IntraclassCorrelationForm form)
+            where T : struct, INumber<T>
+        {
+            var table = new ReadOnlyTensorSpan<T>(ratings, [ratings.Length / columns, columns]);
+            return ColumnStatistics.IntraclassCorrelation(table, form).Value;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Forms))]
+    public void Intraclass_OfTinyDecimalsWithAMissingScoreOrNoSpread_IsNaN(IntraclassCorrelationForm form)
+    {
+        NaFloat<Decimal64> tiny = Decimal64.ScaleB(1, -390);
+        NaFloat<Decimal64>[] missing = [tiny, tiny + tiny, NaFloat<Decimal64>.Na, tiny];
+        NaFloat<Decimal64>[] constant = [tiny, tiny, tiny, tiny];
+
+        Assert.Equal(double.NaN, GetValue(missing));
+        Assert.Equal(double.NaN, GetValue(constant));
+        Assert.Equal(double.NaN, GetValue(new NaFloat<Decimal64>[4]));
+
+        double GetValue(NaFloat<Decimal64>[] ratings)
+        {
+            return ColumnStatistics.IntraclassCorrelation(
+                new ReadOnlyTensorSpan<NaFloat<Decimal64>>(ratings, [2, 2]), form).Value;
+        }
+    }
+
+    [Fact]
+    public void Intraclass_CountsTinyScoresBesideMuchLargerOnesAsZero()
+    {
+        // The second rater gives 1e140 times as much, so the exact answer is 2e-140. If both give tiny scores, that is
+        // the answer.
+        const IntraclassCorrelationForm Form = IntraclassCorrelationForm.ConsistencySingle;
+
+        Assert.Equal(0.0, GetValue(-330, -190));
+        Assert.Equal(2e-140, GetValue(-350, -210), 1e-155);
+
+        static double GetValue(int first, int second)
+        {
+            var (x, y) = (Scale([1, 3, 4], first), Scale([1, 3, 4], second));
+            Decimal128[] ratings = [x[0], y[0], x[1], y[1], x[2], y[2]];
+            return ColumnStatistics.IntraclassCorrelation(
+                new ReadOnlyTensorSpan<Decimal128>(ratings, [3, 2]), Form).Value;
+        }
+    }
+
     [Fact]
     public void Intraclass_MatchesTheExactAnswer()
     {
@@ -593,6 +765,11 @@ public sealed class AgreementTests
     private static double[] Sample(Philox random, int count, int digits, double offset)
     {
         return [.. Enumerable.Range(0, count).Select(_ => offset + Math.Round(random.NextDouble() * 3, digits))];
+    }
+
+    private static Decimal128[] Scale(int[] values, int power)
+    {
+        return Array.ConvertAll(values, v => Decimal128.ScaleB(v, power));
     }
 
     private static ExactFraction[] Exact(double[] values)
