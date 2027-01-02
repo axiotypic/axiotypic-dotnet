@@ -381,7 +381,7 @@ After version 0.28.0, `QuantileBins` is `CreateQuantileBins`, because each call 
 results and exceptions are the same. Update every Axiotypic package that you use to the same version, rename each call and
 rebuild your code. Code compiled with the old name fails with the new package.
 
-| Up to 0.28.0, in C# and F# | Now |
+| In 0.28.0, in C# and F# | Now |
 | --- | --- |
 | `training.Column(score).QuantileBins(3)` | `training.Column(score).CreateQuantileBins(3)` |
 
