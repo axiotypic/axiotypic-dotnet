@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Net;
 using Axiotypic.Content;
@@ -100,6 +101,60 @@ internal sealed class GuideExamples(TextWriter output)
         MarkdownContentWriter.Save(
             "docs/report.md", page => page.Write(figure), new ImageFolder($"docs/images/{run}", $"images/{run}"));
     }
+
+#pragma warning disable CA2007 // The examples are for a program, which seldom needs ConfigureAwait.
+    public static Task SaveAfterAWait(Task<DataFrame> loading)
+    {
+        return SaveWhenReadyAsync(loading);
+
+        static async Task SaveWhenReadyAsync(Task<DataFrame> loading)
+        {
+            var trial = await loading;
+            HtmlContentWriter.Save("report.html", new HtmlPage("Dose study"), page => page.Write(trial));
+        }
+    }
+
+    public static Task SaveWhileWaiting(Func<string, CancellationToken, Task<DataFrame>> load, CancellationToken cancellationToken)
+    {
+        return SaveSitesAsync(load, cancellationToken);
+
+        static async Task SaveSitesAsync(
+            Func<string, CancellationToken, Task<DataFrame>> load, CancellationToken cancellationToken)
+        {
+            await TextContentWriter.SaveAsync("sites.txt", WriteAsync, cancellationToken: cancellationToken);
+            await MarkdownContentWriter.SaveAsync("sites.md", WriteAsync, cancellationToken: cancellationToken);
+            await HtmlContentWriter.SaveAsync(
+                "sites.html", new HtmlPage("Sites"), WriteAsync, cancellationToken: cancellationToken);
+
+            async Task WriteAsync(ContentWriter page, CancellationToken token)
+            {
+                foreach (var site in new[] { "North", "South" })
+                {
+                    page.WriteHeading(1, site);
+                    page.Write(await load(site, token));
+                }
+            }
+        }
+    }
+
+    public static Task<ImmutableArray<string>> SaveAnAwaitedImage(Func<CancellationToken, Task<byte[]>> download, CancellationToken cancellationToken)
+    {
+        return SavePhotoAsync(download, cancellationToken);
+
+        static Task<ImmutableArray<string>> SavePhotoAsync(
+            Func<CancellationToken, Task<byte[]>> download, CancellationToken cancellationToken) =>
+            MarkdownContentWriter.SaveWithImagesAsync(
+                "docs/photo.md",
+                async (page, token) =>
+                {
+                    var bytes = await download(token);
+                    var png = ImageSource.Png(image => image.Write(bytes));
+                    page.Write(new ImageBlock("The North site.", png) { Title = "North" });
+                },
+                new ImageFolder("docs/photos", "photos"),
+                cancellationToken: cancellationToken);
+    }
+#pragma warning restore CA2007
 
     public void WriteACallout()
     {

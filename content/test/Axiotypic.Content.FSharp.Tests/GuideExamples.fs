@@ -9,6 +9,8 @@ open System
 open System.Globalization
 open System.IO
 open System.Net
+open System.Threading
+open System.Threading.Tasks
 open Axiotypic.Content
 open Axiotypic.DataFrames
 open Axiotypic.Drawing.Raster
@@ -101,6 +103,58 @@ let saveARun (figure: ImageBlock) =
         "docs/report.md",
         (fun page -> page.Write figure),
         ImageFolder($"docs/images/{run}", $"images/{run}")
+    )
+
+let saveWhenReady (loading: Task<DataFrame>) =
+    task {
+        let! trial = loading
+        HtmlContentWriter.Save("report.html", HtmlPage "Dose study", (fun page -> page.Write trial))
+    }
+
+let saveSites (load: string -> CancellationToken -> Task<DataFrame>) (cancellationToken: CancellationToken) =
+    let write (page: ContentWriter) (token: CancellationToken) =
+        task {
+            for site in [ "North"; "South" ] do
+                page.WriteHeading(1, site)
+                let! results = load site token
+                page.Write results
+        }
+
+    task {
+        do!
+            TextContentWriter.SaveAsync(
+                "sites.txt",
+                (fun page token -> write page token),
+                cancellationToken = cancellationToken
+            )
+
+        do!
+            MarkdownContentWriter.SaveAsync(
+                "sites.md",
+                (fun page token -> write page token),
+                cancellationToken = cancellationToken
+            )
+
+        do!
+            HtmlContentWriter.SaveAsync(
+                "sites.html",
+                HtmlPage "Sites",
+                (fun page token -> write page token),
+                cancellationToken = cancellationToken
+            )
+    }
+
+let savePhoto (download: CancellationToken -> Task<byte array>) (cancellationToken: CancellationToken) =
+    MarkdownContentWriter.SaveWithImagesAsync(
+        "docs/photo.md",
+        (fun page token ->
+            task {
+                let! bytes = download token
+                let png = ImageSource.Png(fun image -> image.Write bytes)
+                page.Write(ImageBlock("The North site.", png, Title = "North"))
+            }),
+        ImageFolder("docs/photos", "photos"),
+        cancellationToken = cancellationToken
     )
 
 let writeACallout (Console: GuideConsole) =

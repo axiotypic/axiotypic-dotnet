@@ -254,6 +254,13 @@ public abstract class ContentWriter : IDisposable
   that ends the page. In a trial, half a report had taken the place of a good one and ended with `</html>`. `Save` knows
   that the document is complete when the function returns. It then puts the new file in the place of the old one, after
   any images. The writer could have had a method to call at the end, but a caller who forgets it would lose the report.
+- **`SaveAsync` takes a function that returns a task.** C# turns an `async` lambda for `Save` into a method that returns
+  at its first wait, and `Save` then takes half a report to be complete. `SaveAsync` awaits the function before it ends
+  the document. It has a name of its own, so no existing call changes its meaning. `Save` still accepts an `async`
+  lambda, because to refuse one can break callers.
+- **The function for an image stays synchronous.** A writer asks for the image in the middle of `Write`, which returns
+  nothing to await. An asynchronous image would need an asynchronous form of every method that writes a value. A caller
+  awaits the bytes inside `SaveAsync` instead, and gives the image a function that copies them.
 
 ### 3. Build the console writer ourselves
 
