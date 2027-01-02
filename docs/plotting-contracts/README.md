@@ -82,6 +82,7 @@ The libraries needed members that the approved signatures lacked.
 | `PlotLayout.Panels`, a list of `PanelLayout` | `Figure.Panels` is a list too, so a grid needs no other type. |
 | `Key`, `PlotArea`, `X` and `Y` on `PanelLayout` | `PlotArea` places things relative to the panel. A scale is null when its axis has no limits. |
 | `PlotScale.ToPosition` | It turns a value of any number type into a position on the page. `FromPosition<T>` gives the value at a position. |
+| `PlotScale.Contains`, `Kind` and `IsReversed` | A value beyond a limit can share its position, so a caller could not tell which values are inside. The kind says which of the other methods to call. |
 | `Source.Column<T>(int)`, and `Source.columnAt` in F# | The [API page](../plotting-api.md#typed-input-paths) asks for columns by name or position. Two columns can share a name. |
 | `MeasuredPlot.points` and `MeasuredPlot.withXLimits` | A scatter plot and the horizontal axis have units too. |
 | `lineDecimal`, `pointsDecimal`, `withXLimitsDecimal` and `withYLimitsDecimal` in `MeasuredPlot` | The [API page](../plotting-api.md#units-and-measurement-scales) asks for a decimal path. |

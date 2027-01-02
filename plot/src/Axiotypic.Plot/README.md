@@ -858,11 +858,70 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   values round to the same position, layout reports `PrecisionLoss` once per affected axis. To read a page coordinate,
   use `FromPositionUtc` for instants and `FromPosition<T>` otherwise. Integer results round to the nearest whole number,
   with ties to even. `Axis.Reverse()` reverses the direction without changing the limits.
+- **Values within the limits.** `Contains` [says whether a value is within the limits](#check-whether-a-value-is-within-the-limits).
+  A position cannot always show this.
 - **No data.** An axis with no limits has no ticks, and its scale is null.
 - **Another renderer.** Pass a `PictureSink` to `layout.Picture.Replay` to
   [draw the figure another way](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing/README.md#draw-it-another-way).
   It receives the key of each panel and layer as a name. A point, bar or rectangle has its zero-based input row as its
   item number. For a counted category or histogram bin, the item number is the row in the layer's table.
+
+### Check whether a value is within the limits
+
+Call `Contains` on a scale before you place your own label or marker. It compares the value with the limits without
+rounding. A position cannot replace it, because a value just beyond a limit can share the position of the limit.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Plot;
+
+const long end = 9_007_199_254_740_992;
+var panel = Plots.Points([0, end, end + 1], [0, 1, 2]).WithX(Axis.Linear(new Range<long>(0, end)));
+var x = Figure.Single(panel).Layout().Panels[0].X!;
+
+Console.WriteLine(x.ToPosition(end) == x.ToPosition(end + 1)); // True
+Console.WriteLine(x.Contains(end)); // True
+Console.WriteLine(x.Contains(end + 1)); // False
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Plot.FSharp
+
+let last = 9_007_199_254_740_992L
+
+let layout =
+    Plots.points [| 0L; last; last + 1L |] [| 0; 1; 2 |]
+    |> Panel.withX (Axis.linearBetween (Range<int64>(0L, last)))
+    |> Figure.single
+    |> _.Layout()
+
+match layout.Panels[0].X with
+| Null -> ()
+| NonNull x ->
+    printfn $"{x.ToPosition last = x.ToPosition(last + 1L)}" // True
+    printfn $"{x.Contains last}" // True
+    printfn $"{x.Contains(last + 1L)}" // False
+```
+
+The limits are those of the layout. They include any margin, the data of panels that share the axis and the zoom of a
+view. A value equal to a limit is inside, and reversing the axis changes nothing.
+
+| Value | Result |
+| --- | --- |
+| Missing or infinite | `false` |
+| Zero or negative on a logarithmic axis, or negative on a square-root axis | `false`, where `ToPosition` throws |
+| A zero-based index on a category axis | `true` from half a step before the first category to half a step after the last |
+| An instant on a UTC axis | Compared in UTC to the 100 ns tick |
+| A number on a UTC axis, a `DateTime` that is not UTC, or a type that the axis does not take | Throws `ArgumentException` |
+| A `DateTime` in UTC or a `DateTimeOffset` on any other axis | Throws `InvalidOperationException` |
+
+`Contains` checks one axis. It does not say whether a mark is drawn, which can also depend on the other axis, a missing
+value in the same row and the style. Part of a bar or a line can be visible when its own value is outside.
+
+`Kind` gives the kind of the axis as an `AxisKind`. Use `FromPositionUtc` if it is `Utc`, and `FromPosition<T>`
+otherwise. `IsReversed` is true if larger values are further left or further down the page. The vertical axis of a heat
+map starts at the top, so there it is true unless you reverse the axis.
 
 ### Place the legend
 

@@ -60,6 +60,51 @@ let ``The point at one is a tenth of the way across`` () =
         Assert.Empty layout.Diagnostics
 
 [<Fact>]
+let ``A scale tells its limits apart from values at the same position`` () =
+    let last = 9_007_199_254_740_992L
+
+    let check axis reversed =
+        let layout =
+            Plots.points [| 0L; last; last + 1L |] [| 0; 1; 2 |] |> Panel.withX axis |> Figure.single |> _.Layout()
+
+        match (Seq.exactlyOne layout.Panels).X with
+        | Null -> Assert.Fail "The axis has limits, so it needs a scale."
+        | NonNull x ->
+            Assert.Equal(x.ToPosition last, x.ToPosition(last + 1L))
+            Assert.True(x.Contains last)
+            Assert.False(x.Contains(last + 1L))
+            Assert.Equal(reversed, x.IsReversed)
+
+            match x.Kind with
+            | AxisKind.Linear -> ()
+            | kind -> Assert.Fail $"The axis is {kind}."
+
+    let axis = Axis.linearBetween (Range<int64>(0L, last))
+    check axis false
+    check (Axis.reverse axis) true
+
+[<Fact>]
+let ``A UTC scale takes each type of instant`` () =
+    let start = DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero)
+    let finish = start.AddDays 1.
+
+    let layout =
+        Plots.points [| start; finish |] [| 1; 2 |]
+        |> Panel.withX (Axis.utcBetween start finish)
+        |> Figure.single
+        |> _.Layout()
+
+    match (Seq.exactlyOne layout.Panels).X with
+    | Null -> Assert.Fail "The axis has limits, so it needs a scale."
+    | NonNull x ->
+        Assert.Equal(AxisKind.Utc, x.Kind)
+        Assert.True(x.Contains finish)
+        Assert.True(x.Contains finish.UtcDateTime)
+        Assert.True(x.Contains(DateTime64 finish))
+        Assert.False(x.Contains(finish.AddTicks 1L))
+        Assert.False(x.Contains(finish.UtcDateTime.AddTicks 1L))
+
+[<Fact>]
 let ``An error about a position reports the argument of the caller`` () =
     let layout =
         Plots.points [| 0.; 100. |] [| 0.; 100. |]

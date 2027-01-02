@@ -593,8 +593,8 @@ Each limit can have its own type. This lets Plot reject a local or unspecified `
 conversion to `DateTimeOffset` could supply the machine's offset.
 
 Use `DateTimeOffset`, UTC `DateTime` or `DateTime64` on either axis. Keep the input type, offset and source row
-in tables. Compare instants in UTC when ordering bands and range bounds. `ToPosition` accepts each instant type
-and `FromPositionUtc` returns a `DateTimeOffset` with offset zero.
+in tables. Compare instants in UTC when ordering bands and range bounds. `ToPosition` and `Contains`
+accept each instant type, and `FromPositionUtc` returns a `DateTimeOffset` with offset zero.
 
 Use `Axis.WithUtcTicks(dates)` or `Axis.withUtcTicks dates` to place calendar labels at chosen instants. The
 [forecast example](../plot/samples/UtcAxis/) shows both languages and a [date format](#tick-formats). For literal
