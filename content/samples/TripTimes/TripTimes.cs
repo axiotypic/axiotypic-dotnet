@@ -38,10 +38,13 @@ page.WriteBlock(new ImageBlock(Description, ImageSource.Svg(figure.WriteSvg)) { 
 page.Write(fit);
 
 var builder = new DagBuilder();
-var route = builder.Observed("Route");
-var kilometers = builder.Observed("Distance");
-var minutes = builder.Observed("Time");
-var graph = builder.Arrow(route, kilometers).Arrow(route, minutes).Arrow(kilometers, minutes).Build();
+var route = builder.AddObservedVariable("Route");
+var kilometers = builder.AddObservedVariable("Distance");
+var minutes = builder.AddObservedVariable("Time");
+builder.AddArrow(route, kilometers);
+builder.AddArrow(route, minutes);
+builder.AddArrow(kilometers, minutes);
+var graph = builder.Build();
 
 // Keep the graph's escaped labels and its fallback list. Only the opening fence differs in Quarto.
 var formatters = ContentFormatters.Empty.With<Dag>((dag, options) =>

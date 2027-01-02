@@ -30,10 +30,12 @@ using Axiotypic.Drawing;
 using Axiotypic.Plot;
 
 var builder = new DagBuilder();
-var interest = builder.Latent("interest");
-var study = builder.Observed("study");
-var result = builder.Observed("result");
-var graph = builder.Arrow(interest, study).Arrow(interest, result).Build();
+var interest = builder.AddLatentVariable("interest");
+var study = builder.AddObservedVariable("study");
+var result = builder.AddObservedVariable("result");
+builder.AddArrow(interest, study);
+builder.AddArrow(interest, result);
+var graph = builder.Build();
 
 var layout = DagLayout.Layered(graph).Pin(interest, x: 160, y: 40);
 var diagram = CausalPlot.Diagram(graph).WithLayout(layout).WithLabel(study, "Study time");
@@ -58,10 +60,12 @@ open Axiotypic.Drawing
 open Axiotypic.Plot
 
 let builder = DagBuilder()
-let interest = builder.Latent "interest"
-let study = builder.Observed "study"
-let result = builder.Observed "result"
-let graph = builder.Arrow(interest, study).Arrow(interest, result).Build()
+let interest = builder.AddLatentVariable "interest"
+let study = builder.AddObservedVariable "study"
+let result = builder.AddObservedVariable "result"
+builder.AddArrow(interest, study)
+builder.AddArrow(interest, result)
+let graph = builder.Build()
 
 let layout = DagLayout.Layered(graph).Pin(interest, x = 160., y = 40.)
 let diagram = CausalPlot.Diagram(graph).WithLayout(layout).WithLabel(study, "Study time")
@@ -112,10 +116,13 @@ variable we adjusted for. The labels inside the other nodes identify the treatme
 
 ```csharp
 var exam = new DagBuilder();
-var prior = exam.Observed("prior");
-var tutoring = exam.Observed("tutoring");
-var passed = exam.Observed("passed");
-var dag = exam.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed).Build();
+var prior = exam.AddObservedVariable("prior");
+var tutoring = exam.AddObservedVariable("tutoring");
+var passed = exam.AddObservedVariable("passed");
+exam.AddArrow(prior, tutoring);
+exam.AddArrow(prior, passed);
+exam.AddArrow(tutoring, passed);
+var dag = exam.Build();
 var question = dag.TotalEffect(tutoring, passed);
 var original = CausalPlot.Diagram(dag);
 var problem = original.Highlight(question.CheckAdjustment());
@@ -128,10 +135,13 @@ var intervention = adjusted.Intervene(tutoring, value: 1);
 
 ```fsharp
 let exam = DagBuilder()
-let prior = exam.Observed "prior"
-let tutoring = exam.Observed "tutoring"
-let passed = exam.Observed "passed"
-let dag = exam.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed).Build()
+let prior = exam.AddObservedVariable "prior"
+let tutoring = exam.AddObservedVariable "tutoring"
+let passed = exam.AddObservedVariable "passed"
+exam.AddArrow(prior, tutoring)
+exam.AddArrow(prior, passed)
+exam.AddArrow(tutoring, passed)
+let dag = exam.Build()
 let question = dag.TotalEffect(tutoring, passed)
 let original = CausalPlot.Diagram dag
 let problem = original.Highlight(question.CheckAdjustment [||])

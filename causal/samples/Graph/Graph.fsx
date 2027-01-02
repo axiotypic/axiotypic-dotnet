@@ -10,11 +10,14 @@ open Axiotypic.Causal
 open Axiotypic.Content
 
 let builder = DagBuilder()
-let invitation = builder.Observed "invitation"
-let interest = builder.Latent "interest"
-let reply = builder.Observed "reply"
-let followUp = builder.Observed "follow-up"
-let dag = builder.Arrow(invitation, reply).Arrow(interest, reply).Arrow(reply, followUp).Build()
+let invitation = builder.AddObservedVariable "invitation"
+let interest = builder.AddLatentVariable "interest"
+let reply = builder.AddObservedVariable "reply"
+let followUp = builder.AddObservedVariable "follow-up"
+builder.AddArrow(invitation, reply)
+builder.AddArrow(interest, reply)
+builder.AddArrow(reply, followUp)
+let dag = builder.Build()
 
 // The arrows meet at reply. Conditioning on its descendant opens the trail.
 let separated = dag.IsDSeparated(invitation, interest)

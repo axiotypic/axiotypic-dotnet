@@ -18,13 +18,16 @@ open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Distributions
 
 let graph = DagBuilder()
-let motivation = graph.Latent "motivation"
-let tutoring = graph.Observed "tutoring"
-let score = graph.Observed "score"
+let motivation = graph.AddLatentVariable "motivation"
+let tutoring = graph.AddObservedVariable "tutoring"
+let score = graph.AddObservedVariable "score"
 
 // In a trial, chance decides who gets tutoring, so motivation does not affect it. In the records, it may.
-let trial = graph.Arrow(motivation, score).Arrow(tutoring, score).Build()
-let records = graph.Arrow(motivation, tutoring).Build()
+graph.AddArrow(motivation, score)
+graph.AddArrow(tutoring, score)
+let trial = graph.Build()
+graph.AddArrow(motivation, tutoring)
+let records = graph.Build()
 
 Console.WriteLine(records.TotalEffect(tutoring, score).HasAdjustmentSet()) // False
 Console.WriteLine(trial.TotalEffect(tutoring, score).HasAdjustmentSet()) // True

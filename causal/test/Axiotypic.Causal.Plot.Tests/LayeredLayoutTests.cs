@@ -16,11 +16,15 @@ public sealed class LayeredLayoutTests
     public void EqualRanksUseVariableDeclarationOrderEvenWhenArrowsWereAddedInReverse()
     {
         var builder = new DagBuilder();
-        var outcome = builder.Observed("outcome");
-        var left = builder.Observed("z");
-        var right = builder.Observed("a");
-        var cause = builder.Latent("cause");
-        var graph = builder.Arrow(right, outcome).Arrow(left, outcome).Arrow(cause, right).Arrow(cause, left).Build();
+        var outcome = builder.AddObservedVariable("outcome");
+        var left = builder.AddObservedVariable("z");
+        var right = builder.AddObservedVariable("a");
+        var cause = builder.AddLatentVariable("cause");
+        builder.AddArrow(right, outcome);
+        builder.AddArrow(left, outcome);
+        builder.AddArrow(cause, right);
+        builder.AddArrow(cause, left);
+        var graph = builder.Build();
         var diagram = CausalPlot.Diagram(graph);
         var view = diagram.Layout(Page, Style);
         var repeat = diagram.Layout(Page, Style);
@@ -54,8 +58,8 @@ public sealed class LayeredLayoutTests
     public void LongLabelsKeepTheirFullAdvanceAndScaleWithTheCallersFont()
     {
         var builder = new DagBuilder();
-        var first = builder.Observed("x");
-        builder.Observed("y");
+        var first = builder.AddObservedVariable("x");
+        builder.AddObservedVariable("y");
         const string Label = "Time spent on independent practice";
         var diagram = CausalPlot.Diagram(builder.Build()).WithLabel(first, Label);
         var small = diagram.Layout(Page, Style);
@@ -74,12 +78,16 @@ public sealed class LayeredLayoutTests
     public void LongArrowsPassOutsideIntermediateNodesAndUseDifferentLanes()
     {
         var builder = new DagBuilder();
-        var prior = builder.Observed("prior");
-        var study = builder.Observed("study");
-        var practice = builder.Observed("practice");
-        var result = builder.Observed("result");
-        var graph = builder.Arrow(prior, study).Arrow(study, practice).Arrow(practice, result)
-            .Arrow(prior, result).Arrow(study, result).Build();
+        var prior = builder.AddObservedVariable("prior");
+        var study = builder.AddObservedVariable("study");
+        var practice = builder.AddObservedVariable("practice");
+        var result = builder.AddObservedVariable("result");
+        builder.AddArrow(prior, study);
+        builder.AddArrow(study, practice);
+        builder.AddArrow(practice, result);
+        builder.AddArrow(prior, result);
+        builder.AddArrow(study, result);
+        var graph = builder.Build();
         var view = CausalPlot.Diagram(graph).Layout(Page, Style);
         var direct = view.Arrows.Single(arrow => arrow.From == prior && arrow.To == result);
         var other = view.Arrows.Single(arrow => arrow.From == study && arrow.To == result);
@@ -100,10 +108,13 @@ public sealed class LayeredLayoutTests
     public void ALongArrowFitsAtEitherPageEdgeWithExactlyOneEmOfClearance(double em, bool left)
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("a");
-        var b = builder.Observed("b");
-        var c = builder.Observed("c");
-        var graph = builder.Arrow(a, b).Arrow(b, c).Arrow(a, c).Build();
+        var a = builder.AddObservedVariable("a");
+        var b = builder.AddObservedVariable("b");
+        var c = builder.AddObservedVariable("c");
+        builder.AddArrow(a, b);
+        builder.AddArrow(b, c);
+        builder.AddArrow(a, c);
+        var graph = builder.Build();
         var diagram = CausalPlot.Diagram(graph);
 
         var style = new TextStyle(DejaVuSans.Regular, em);
@@ -123,9 +134,10 @@ public sealed class LayeredLayoutTests
     public void SavedPositionsAreCopiedAndMatchByOrdinalIdAcrossBuilders()
     {
         var builder = new DagBuilder();
-        var root = builder.Observed("A");
-        var leaf = builder.Observed("a");
-        var graph = builder.Arrow(root, leaf).Build();
+        var root = builder.AddObservedVariable("A");
+        var leaf = builder.AddObservedVariable("a");
+        builder.AddArrow(root, leaf);
+        var graph = builder.Build();
         var automatic = DagLayout.Layered(graph);
         var fixedRoot = automatic.Pin(root, x: 160, y: 40);
         var view = CausalPlot.Diagram(graph).WithLayout(fixedRoot).Layout(Page, Style);
@@ -133,7 +145,8 @@ public sealed class LayeredLayoutTests
         Assert.NotEqual(view.Positions["A"], CausalPlot.Diagram(graph).WithLayout(automatic).Layout(Page, Style).Positions["A"]);
 
         var copy = new DagBuilder();
-        var next = copy.Arrow(copy.Observed("A"), copy.Observed("a")).Build();
+        copy.AddArrow(copy.AddObservedVariable("A"), copy.AddObservedVariable("a"));
+        var next = copy.Build();
         var saved = new Dictionary<string, PointD>(view.Positions, StringComparer.Ordinal);
         var restored = DagLayout.Layered(next).WithPositions(saved);
         saved.Clear();
@@ -148,11 +161,14 @@ public sealed class LayeredLayoutTests
     public void APageWithExactlyEnoughHeightCanReuseItsOwnPositions()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("a");
-        var b = builder.Observed("b");
-        var c = builder.Observed("c");
-        var d = builder.Observed("d");
-        var graph = builder.Arrow(a, b).Arrow(b, c).Arrow(c, d).Build();
+        var a = builder.AddObservedVariable("a");
+        var b = builder.AddObservedVariable("b");
+        var c = builder.AddObservedVariable("c");
+        var d = builder.AddObservedVariable("d");
+        builder.AddArrow(a, b);
+        builder.AddArrow(b, c);
+        builder.AddArrow(c, d);
+        var graph = builder.Build();
         var diagram = CausalPlot.Diagram(graph);
         // Four 34.625 unit nodes, three gaps of 1.6 em and two margins of 0.25 em at 16 units per em.
         var page = new SizeD(200, 223.3);
@@ -170,11 +186,11 @@ public sealed class LayeredLayoutTests
     public void ALongChainCanReuseItsPositionsOnTheChosenPage(int count, double em, double height)
     {
         var builder = new DagBuilder();
-        var previous = builder.Observed("v0");
+        var previous = builder.AddObservedVariable("v0");
         for (int i = 1; i < count; i++)
         {
-            var next = builder.Observed($"v{i}");
-            builder.Arrow(previous, next);
+            var next = builder.AddObservedVariable($"v{i}");
+            builder.AddArrow(previous, next);
             previous = next;
         }
 
@@ -194,11 +210,14 @@ public sealed class LayeredLayoutTests
     public void AChainFarFromThePageOriginCanReuseItsPositionsButStillNeedsTheMinimumGap()
     {
         var builder = new DagBuilder();
-        var first = builder.Observed("v0");
-        var second = builder.Observed("v1");
-        var third = builder.Observed("v2");
-        var last = builder.Observed("v3");
-        var graph = builder.Arrow(first, second).Arrow(second, third).Arrow(third, last).Build();
+        var first = builder.AddObservedVariable("v0");
+        var second = builder.AddObservedVariable("v1");
+        var third = builder.AddObservedVariable("v2");
+        var last = builder.AddObservedVariable("v3");
+        builder.AddArrow(first, second);
+        builder.AddArrow(second, third);
+        builder.AddArrow(third, last);
+        var graph = builder.Build();
         var diagram = CausalPlot.Diagram(graph);
         var layout = DagLayout.Layered(graph).Pin(first, 100, 131_072.0125);
         var view = diagram.WithLayout(layout).Layout(Style);
@@ -215,7 +234,7 @@ public sealed class LayeredLayoutTests
     public void APageWithExactlyEnoughWidthCanReuseItsOwnPositions()
     {
         var builder = new DagBuilder();
-        builder.Observed("x");
+        builder.AddObservedVariable("x");
         var graph = builder.Build();
         var diagram = CausalPlot.Diagram(graph);
         var style = new TextStyle(DejaVuSans.Regular, 10.2);
@@ -233,8 +252,8 @@ public sealed class LayeredLayoutTests
     public void PinsReserveSpaceAndConflictsAreReportedInsteadOfMovingNodes()
     {
         var builder = new DagBuilder();
-        var left = builder.Observed("left");
-        var right = builder.Observed("right");
+        var left = builder.AddObservedVariable("left");
+        var right = builder.AddObservedVariable("right");
         var graph = builder.Build();
         var layout = DagLayout.Layered(graph).Pin(left, 250, 150);
         var diagram = CausalPlot.Diagram(graph);
@@ -247,7 +266,8 @@ public sealed class LayeredLayoutTests
         Assert.Throws<InvalidOperationException>(() => diagram.WithLayout(layout.Pin(right, 0, 40)).Layout(Page, Style));
         Assert.Throws<ArgumentOutOfRangeException>(() => layout.Pin(left, double.NaN, 0));
 
-        var connected = builder.Arrow(left, right).Build();
+        builder.AddArrow(left, right);
+        var connected = builder.Build();
         var reversed = DagLayout.Layered(connected).Pin(left, 100, 200).Pin(right, 200, 100);
         Assert.Throws<InvalidOperationException>(() => CausalPlot.Diagram(connected).WithLayout(reversed).Layout(Page, Style));
     }
@@ -260,7 +280,7 @@ public sealed class LayeredLayoutTests
         {
             var builder = new DagBuilder();
             DagVariable[] variables =
-                [builder.Observed("A"), builder.Observed("B"), builder.Observed("C"), builder.Observed("D")];
+                [builder.AddObservedVariable("A"), builder.AddObservedVariable("B"), builder.AddObservedVariable("C"), builder.AddObservedVariable("D")];
             int bit = 1;
             for (int i = 0; i < variables.Length; i++)
             {
@@ -268,7 +288,7 @@ public sealed class LayeredLayoutTests
                 {
                     if ((mask & bit) != 0)
                     {
-                        builder.Arrow(variables[i], variables[j]);
+                        builder.AddArrow(variables[i], variables[j]);
                     }
 
                     bit <<= 1;

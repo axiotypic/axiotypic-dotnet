@@ -20,4 +20,14 @@ public sealed class DagFault
     /// and target for an arrow fault, or the variables of a directed cycle with its start repeated at the end.
     /// </summary>
     public IReadOnlyList<DagVariable> Variables { get; }
+
+    /// <summary>
+    /// Returns the code and the variables, such as <c>DuplicateId: a</c>, <c>SelfLoop: a -> a</c> or
+    /// <c>Cycle: a -> b -> a</c>.
+    /// </summary>
+    /// <remarks>
+    /// A latent variable says so, and each control character in an ID shows as an escape, as in <see cref="Dag.ToString"/>.
+    /// Quotation marks enclose a blank ID.
+    /// </remarks>
+    public override string ToString() => $"{Code}: {string.Join(" -> ", Variables.Select(GraphText.ShownOrQuoted))}";
 }

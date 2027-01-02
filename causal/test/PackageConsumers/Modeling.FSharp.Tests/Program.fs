@@ -27,22 +27,20 @@ let decision (report: ModelCheck) =
         String.Join(", ", findings |> Seq.map finding)
 
 let builder = DagBuilder()
-let prior = builder.Observed "prior"
-let tutoring = builder.Observed "tutoring"
-let practice = builder.Observed "practice"
-let passed = builder.Observed "passed"
-let reply = builder.Observed "reply"
+let prior = builder.AddObservedVariable "prior"
+let tutoring = builder.AddObservedVariable "tutoring"
+let practice = builder.AddObservedVariable "practice"
+let passed = builder.AddObservedVariable "passed"
+let reply = builder.AddObservedVariable "reply"
 
-let graph =
-    builder
-        .Arrow(prior, tutoring)
-        .Arrow(prior, passed)
-        .Arrow(tutoring, practice)
-        .Arrow(practice, passed)
-        .Arrow(tutoring, passed)
-        .Arrow(tutoring, reply)
-        .Arrow(passed, reply)
-        .Build()
+builder.AddArrow(prior, tutoring)
+builder.AddArrow(prior, passed)
+builder.AddArrow(tutoring, practice)
+builder.AddArrow(practice, passed)
+builder.AddArrow(tutoring, passed)
+builder.AddArrow(tutoring, reply)
+builder.AddArrow(passed, reply)
+let graph = builder.Build()
 
 let question = graph.TotalEffect(tutoring, passed)
 let students = DataFrame()

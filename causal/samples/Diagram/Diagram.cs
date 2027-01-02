@@ -15,10 +15,12 @@ using var page = new ConsoleContentWriter(Console.Out);
 
 // An unmeasured interest in the subject can affect both study time and the exam result.
 var builder = new DagBuilder();
-var interest = builder.Latent("interest");
-var study = builder.Observed("study");
-var result = builder.Observed("result");
-var graph = builder.Arrow(interest, study).Arrow(interest, result).Build();
+var interest = builder.AddLatentVariable("interest");
+var study = builder.AddObservedVariable("study");
+var result = builder.AddObservedVariable("result");
+builder.AddArrow(interest, study);
+builder.AddArrow(interest, result);
+var graph = builder.Build();
 var layout = DagLayout.Layered(graph).Pin(interest, x: 160, y: 40);
 var diagram = CausalPlot.Diagram(graph).WithLayout(layout).WithLabel(study, "Study time");
 if (!graph.IsDSeparated(study, result, [], out var trail))
@@ -32,10 +34,13 @@ Save("interest.svg", "A common cause of study time and exam results", diagram.La
 
 // Prior attainment is a measured common cause. Compare the two ways to block the path through it.
 var exam = new DagBuilder();
-var prior = exam.Observed("prior");
-var tutoring = exam.Observed("tutoring");
-var passed = exam.Observed("passed");
-var dag = exam.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed).Build();
+var prior = exam.AddObservedVariable("prior");
+var tutoring = exam.AddObservedVariable("tutoring");
+var passed = exam.AddObservedVariable("passed");
+exam.AddArrow(prior, tutoring);
+exam.AddArrow(prior, passed);
+exam.AddArrow(tutoring, passed);
+var dag = exam.Build();
 var question = dag.TotalEffect(tutoring, passed);
 var original = CausalPlot.Diagram(dag);
 var open = question.CheckAdjustment();

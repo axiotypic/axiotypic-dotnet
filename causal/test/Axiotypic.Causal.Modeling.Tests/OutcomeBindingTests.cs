@@ -17,10 +17,12 @@ public sealed class OutcomeBindingTests
     public void PostTreatmentInputBlocksThePlanButLeavesThePassingReportIntact()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var y = builder.Observed("y");
-        var s = builder.Observed("s");
-        var question = builder.Arrow(t, y).Arrow(t, s).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable("y");
+        var s = builder.AddObservedVariable("s");
+        builder.AddArrow(t, y);
+        builder.AddArrow(t, s);
+        var question = builder.Build().TotalEffect(t, y);
         var frame = Frame();
         var binding = question.BindOutcome(Recipe, frame);
         Assert.True(binding.Report.Passed);
@@ -35,11 +37,14 @@ public sealed class OutcomeBindingTests
     public void SupportIsCheckedForJointStrataEvenWhenEachMarginalHasBothLevels()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var y = builder.Observed("y");
-        var a = builder.Observed("s");
-        var b = builder.Observed("b");
-        var graph = builder.Arrow(t, y).Arrow(a, y).Arrow(b, y).Build();
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable("y");
+        var a = builder.AddObservedVariable("s");
+        var b = builder.AddObservedVariable("b");
+        builder.AddArrow(t, y);
+        builder.AddArrow(a, y);
+        builder.AddArrow(b, y);
+        var graph = builder.Build();
         var frame = Frame();
         frame.Add(Series.Create([0, 1, 1, 0], name: "b"));
         var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Treatment + Baseline + Formula.Continuous<int>("b"));
@@ -248,7 +253,7 @@ public sealed class OutcomeBindingTests
     {
         var question = Question();
         var frame = Frame();
-        var foreign = new DagBuilder().Observed("t");
+        var foreign = new DagBuilder().AddObservedVariable("t");
         var names = VariableMap.Create().Map(foreign, "t");
         Assert.Throws<ArgumentException>(() => question.BindOutcome(Recipe, frame, names));
         var ambiguous = VariableMap.Create().Map(question.Outcome, "s");
@@ -269,9 +274,10 @@ public sealed class OutcomeBindingTests
     public void UnsupportedQuestionsKeepTheSameDiagnosticEvenWithMatchingColumns(bool latentTreatment)
     {
         var builder = new DagBuilder();
-        var t = latentTreatment ? builder.Latent("t") : builder.Observed("t");
-        var y = latentTreatment ? builder.Observed("y") : builder.Latent("y");
-        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var t = latentTreatment ? builder.AddLatentVariable("t") : builder.AddObservedVariable("t");
+        var y = latentTreatment ? builder.AddObservedVariable("y") : builder.AddLatentVariable("y");
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         var frame = Frame();
         var check = question.CheckOutcome(Recipe.Bind(frame));
         var binding = question.BindOutcome(Recipe, frame);
@@ -291,10 +297,12 @@ public sealed class OutcomeBindingTests
     public void ALatentEndpointDoesNotHideAMissingRow(bool latentTreatment)
     {
         var builder = new DagBuilder();
-        var t = latentTreatment ? builder.Latent("t") : builder.Observed("t");
-        var y = latentTreatment ? builder.Observed("y") : builder.Latent("y");
-        var baseline = builder.Observed("baseline");
-        var question = builder.Arrow(t, y).Arrow(baseline, y).Build().TotalEffect(t, y);
+        var t = latentTreatment ? builder.AddLatentVariable("t") : builder.AddObservedVariable("t");
+        var y = latentTreatment ? builder.AddObservedVariable("y") : builder.AddLatentVariable("y");
+        var baseline = builder.AddObservedVariable("baseline");
+        builder.AddArrow(t, y);
+        builder.AddArrow(baseline, y);
+        var question = builder.Build().TotalEffect(t, y);
         var map = VariableMap.Create().Map(baseline, "s");
         var frame = Frame();
         frame["s"] = Series.Create<NaInt<int>>([0, 0, NaInt<int>.Na, 1]);
@@ -389,10 +397,12 @@ public sealed class OutcomeBindingTests
     private static TotalEffectQuestion Question()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var y = builder.Observed("y");
-        var s = builder.Observed("s");
-        return builder.Arrow(t, y).Arrow(s, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable("y");
+        var s = builder.AddObservedVariable("s");
+        builder.AddArrow(t, y);
+        builder.AddArrow(s, y);
+        return builder.Build().TotalEffect(t, y);
     }
 
     [Theory]

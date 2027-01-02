@@ -11,13 +11,16 @@ using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Distributions;
 
 var graph = new DagBuilder();
-var motivation = graph.Latent("motivation");
-var tutoring = graph.Observed("tutoring");
-var score = graph.Observed("score");
+var motivation = graph.AddLatentVariable("motivation");
+var tutoring = graph.AddObservedVariable("tutoring");
+var score = graph.AddObservedVariable("score");
 
 // In a trial, chance decides who gets tutoring, so motivation does not affect it. In the records, it may.
-var trial = graph.Arrow(motivation, score).Arrow(tutoring, score).Build();
-var records = graph.Arrow(motivation, tutoring).Build();
+graph.AddArrow(motivation, score);
+graph.AddArrow(tutoring, score);
+var trial = graph.Build();
+graph.AddArrow(motivation, tutoring);
+var records = graph.Build();
 
 Console.WriteLine(records.TotalEffect(tutoring, score).HasAdjustmentSet()); // False
 Console.WriteLine(trial.TotalEffect(tutoring, score).HasAdjustmentSet());   // True

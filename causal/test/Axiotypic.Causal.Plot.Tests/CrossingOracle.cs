@@ -14,7 +14,7 @@ internal static class CrossingOracle
         for (int mask = 0; mask < 1 << (count * (count - 1) / 2); mask++)
         {
             var builder = new DagBuilder();
-            DagVariable[] variables = [.. Enumerable.Range(0, count).Select(i => builder.Observed(((char)('A' + i)).ToString()))];
+            DagVariable[] variables = [.. Enumerable.Range(0, count).Select(i => builder.AddObservedVariable(((char)('A' + i)).ToString()))];
             int bit = 1;
             for (int i = 0; i < count; i++)
             {
@@ -22,7 +22,7 @@ internal static class CrossingOracle
                 {
                     if ((mask & bit) != 0)
                     {
-                        builder.Arrow(variables[i], variables[j]);
+                        builder.AddArrow(variables[i], variables[j]);
                     }
                 }
             }

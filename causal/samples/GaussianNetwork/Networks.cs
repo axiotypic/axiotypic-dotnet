@@ -29,10 +29,10 @@ internal sealed class Network
         var builder = new DagBuilder();
         foreach (var equation in _equations)
         {
-            var variable = builder.Observed(equation.Name);
+            var variable = builder.AddObservedVariable(equation.Name);
             foreach (var (parent, _) in equation.Terms)
             {
-                builder.Arrow(_variables[parent], variable);
+                builder.AddArrow(_variables[parent], variable);
             }
 
             _variables.Add(equation.Name, variable);

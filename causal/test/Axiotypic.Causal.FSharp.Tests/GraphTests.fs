@@ -82,10 +82,13 @@ let ``An ID finds the handle that queries accept`` () =
 [<Fact>]
 let ``The arrows of a graph and of a finding have named ends`` () =
     let builder = DagBuilder()
-    let prior = builder.Observed "prior"
-    let tutoring = builder.Observed "tutoring"
-    let passed = builder.Observed "passed"
-    let graph = builder.Arrow(prior, tutoring).Arrow(tutoring, passed).Arrow(prior, passed).Build()
+    let prior = builder.AddObservedVariable "prior"
+    let tutoring = builder.AddObservedVariable "tutoring"
+    let passed = builder.AddObservedVariable "passed"
+    builder.AddArrow(prior, tutoring)
+    builder.AddArrow(tutoring, passed)
+    builder.AddArrow(prior, passed)
+    let graph = builder.Build()
     let ends (arrows: DagArrow seq) = [ for arrow in arrows -> arrow.From.Id, arrow.To.Id ]
 
     Assert.Equal<string * string>([ "prior", "tutoring"; "tutoring", "passed"; "prior", "passed" ], ends graph.Arrows)
@@ -96,19 +99,23 @@ let ``The arrows of a graph and of a finding have named ends`` () =
     Assert.True((finding.Arrows[0] = graph.Arrows[0]))
 
     let direct = DagBuilder()
-    let t = direct.Observed "T"
-    let y = direct.Observed "Y"
-    let rejected = direct.Arrow(t, y).Build().TotalEffect(t, y).CheckFrontDoor [||]
+    let t = direct.AddObservedVariable "T"
+    let y = direct.AddObservedVariable "Y"
+    direct.AddArrow(t, y)
+    let rejected = direct.Build().TotalEffect(t, y).CheckFrontDoor [||]
     Assert.Equal<string * string>([ "T", "Y" ], ends (Assert.Single rejected.Report.Diagnostics).Arrows)
 
 [<Fact>]
 let ``A conditioned descendant opens the trail through a latent collider`` () =
     let builder = DagBuilder()
-    let a = builder.Observed "A"
-    let b = builder.Observed "B"
-    let c = builder.Latent "C"
-    let d = builder.Observed "D"
-    let graph = builder.Arrow(a, c).Arrow(b, c).Arrow(c, d).Build()
+    let a = builder.AddObservedVariable "A"
+    let b = builder.AddObservedVariable "B"
+    let c = builder.AddLatentVariable "C"
+    let d = builder.AddObservedVariable "D"
+    builder.AddArrow(a, c)
+    builder.AddArrow(b, c)
+    builder.AddArrow(c, d)
+    let graph = builder.Build()
 
     Assert.Equal<DagVariable>([| a; b; c; d |], graph.TopologicalOrder)
     Assert.Equal<DagVariable>([| a; b |], graph.Parents c)
@@ -177,12 +184,24 @@ let ``A causal path differs from an open trail and from an adjustment set`` () =
     Assert.False(confounded.HasAdjustmentSet())
 
 [<Fact>]
+let ``Arrows added in a loop need no ignore`` () =
+    let builder = DagBuilder()
+    let variables = [| for id in [ "A"; "B"; "C" ] -> builder.AddObservedVariable id |]
+
+    for cause, effect in Array.pairwise variables do
+        builder.AddArrow(cause, effect)
+
+    let arrows = builder.Build().Arrows |> Seq.map string
+    Assert.Equal<string>([| "A -> B"; "B -> C" |], arrows)
+
+[<Fact>]
 let ``Both build methods report the same faults and the builder can recover`` () =
     let builder = DagBuilder()
-    let earlier = builder.Observed("A", System.Nullable 1)
-    let later = builder.Observed("a", System.Nullable 2)
-    let original = builder.Arrow(earlier, later).Build()
-    builder.Arrow(later, earlier) |> ignore
+    let earlier = builder.AddObservedVariable("A", System.Nullable 1)
+    let later = builder.AddObservedVariable("a", System.Nullable 2)
+    builder.AddArrow(earlier, later)
+    let original = builder.Build()
+    builder.AddArrow(later, earlier)
 
     let success, graph, faults = builder.TryBuild()
     Assert.False success
@@ -197,22 +216,20 @@ let ``Both build methods report the same faults and the builder can recover`` ()
 [<Fact>]
 let ``Prior attainment suffices for the total effect of tutoring`` () =
     let builder = DagBuilder()
-    let prior = builder.Observed "prior"
-    let tutoring = builder.Observed "tutoring"
-    let practice = builder.Observed "practice"
-    let passed = builder.Observed "passed"
-    let reply = builder.Observed "reply"
+    let prior = builder.AddObservedVariable "prior"
+    let tutoring = builder.AddObservedVariable "tutoring"
+    let practice = builder.AddObservedVariable "practice"
+    let passed = builder.AddObservedVariable "passed"
+    let reply = builder.AddObservedVariable "reply"
 
-    let dag =
-        builder
-            .Arrow(prior, tutoring)
-            .Arrow(prior, passed)
-            .Arrow(tutoring, practice)
-            .Arrow(practice, passed)
-            .Arrow(tutoring, passed)
-            .Arrow(tutoring, reply)
-            .Arrow(passed, reply)
-            .Build()
+    builder.AddArrow(prior, tutoring)
+    builder.AddArrow(prior, passed)
+    builder.AddArrow(tutoring, practice)
+    builder.AddArrow(practice, passed)
+    builder.AddArrow(tutoring, passed)
+    builder.AddArrow(tutoring, reply)
+    builder.AddArrow(passed, reply)
+    let dag = builder.Build()
 
     let question = dag.TotalEffect(tutoring, passed)
     let choices = question.MinimalAdjustmentSets(maxResults = 1)
@@ -258,14 +275,17 @@ let ``A formula tells an unavailable optimal set from an empty set that passes``
         | formula -> $"{formula.Variables.Count} variables"
 
     let builder = DagBuilder()
-    let t = builder.Observed "T"
-    let d = builder.Observed "D"
-    let y = builder.Observed "Y"
-    let question = builder.Arrow(y, d).Arrow(d, t).Build().TotalEffect(t, y)
+    let t = builder.AddObservedVariable "T"
+    let d = builder.AddObservedVariable "D"
+    let y = builder.AddObservedVariable "Y"
+    builder.AddArrow(y, d)
+    builder.AddArrow(d, t)
+    let question = builder.Build().TotalEffect(t, y)
     let direct = DagBuilder()
-    let cause = direct.Observed "T"
-    let effect = direct.Observed "Y"
-    let accepted = direct.Arrow(cause, effect).Build().TotalEffect(cause, effect).OptimalAdjustmentSet()
+    let cause = direct.AddObservedVariable "T"
+    let effect = direct.AddObservedVariable "Y"
+    direct.AddArrow(cause, effect)
+    let accepted = direct.Build().TotalEffect(cause, effect).OptimalAdjustmentSet()
 
     Assert.False(question.OptimalAdjustmentSet().HasFormula)
     Assert.True accepted.HasFormula
@@ -276,11 +296,15 @@ let ``A formula tells an unavailable optimal set from an empty set that passes``
 [<Fact>]
 let ``A front-door formula can exist when no adjustment set works`` () =
     let builder = DagBuilder()
-    let t = builder.Observed "T"
-    let m = builder.Observed "M"
-    let y = builder.Observed "Y"
-    let u = builder.Latent "U"
-    let dag = builder.Arrow(t, m).Arrow(m, y).Arrow(u, t).Arrow(u, y).Build()
+    let t = builder.AddObservedVariable "T"
+    let m = builder.AddObservedVariable "M"
+    let y = builder.AddObservedVariable "Y"
+    let u = builder.AddLatentVariable "U"
+    builder.AddArrow(t, m)
+    builder.AddArrow(m, y)
+    builder.AddArrow(u, t)
+    builder.AddArrow(u, y)
+    let dag = builder.Build()
     let question = dag.TotalEffect(t, y)
     let check = question.CheckFrontDoor [| m |]
     let found = question.FindFrontDoorSet()
@@ -292,8 +316,10 @@ let ``A front-door formula can exist when no adjustment set works`` () =
     Assert.Equal((nonNull check.Formula).Expression, (nonNull found.Formula).Expression)
     Assert.NotEmpty((nonNull found.Formula).SupportRequirement)
 
-    let v = builder.Latent "V"
-    let confounded = builder.Arrow(v, t).Arrow(v, m).Build().TotalEffect(t, y)
+    let v = builder.AddLatentVariable "V"
+    builder.AddArrow(v, t)
+    builder.AddArrow(v, m)
+    let confounded = builder.Build().TotalEffect(t, y)
     let rejected = confounded.CheckFrontDoor [| m |]
     Assert.True found.HasFormula
     Assert.Null rejected.Formula
@@ -308,22 +334,20 @@ let ``A front-door formula can exist when no adjustment set works`` () =
 [<Fact>]
 let ``The tutoring graph implies three independencies`` () =
     let builder = DagBuilder()
-    let prior = builder.Observed "prior"
-    let tutoring = builder.Observed "tutoring"
-    let practice = builder.Observed "practice"
-    let passed = builder.Observed "passed"
-    let reply = builder.Observed "reply"
+    let prior = builder.AddObservedVariable "prior"
+    let tutoring = builder.AddObservedVariable "tutoring"
+    let practice = builder.AddObservedVariable "practice"
+    let passed = builder.AddObservedVariable "passed"
+    let reply = builder.AddObservedVariable "reply"
 
-    let dag =
-        builder
-            .Arrow(prior, tutoring)
-            .Arrow(prior, passed)
-            .Arrow(tutoring, practice)
-            .Arrow(practice, passed)
-            .Arrow(tutoring, passed)
-            .Arrow(tutoring, reply)
-            .Arrow(passed, reply)
-            .Build()
+    builder.AddArrow(prior, tutoring)
+    builder.AddArrow(prior, passed)
+    builder.AddArrow(tutoring, practice)
+    builder.AddArrow(practice, passed)
+    builder.AddArrow(tutoring, passed)
+    builder.AddArrow(tutoring, reply)
+    builder.AddArrow(passed, reply)
+    let dag = builder.Build()
 
     let token = TestContext.Current.CancellationToken
     let statements (report: IndependenceReport) =
@@ -356,9 +380,10 @@ let ``The tutoring graph implies three independencies`` () =
 [<Fact>]
 let ``A graph and a report print as text and Markdown`` () =
     let builder = DagBuilder()
-    let skill = builder.Latent "skill"
-    let score = builder.Observed "score"
-    let dag = builder.Arrow(skill, score).Build()
+    let skill = builder.AddLatentVariable "skill"
+    let score = builder.AddObservedVariable "score"
+    builder.AddArrow(skill, score)
+    let dag = builder.Build()
     let report = dag.TotalEffect(skill, score).Report
 
     Assert.Equal("- skill (latent) -> score\n", string dag)

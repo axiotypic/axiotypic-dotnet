@@ -14,9 +14,10 @@ public sealed class BindingTests
     private static TotalEffectQuestion Question(string outcome = "y")
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var y = builder.Observed(outcome);
-        return builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable(outcome);
+        builder.AddArrow(t, y);
+        return builder.Build().TotalEffect(t, y);
     }
 
     [Fact]
@@ -136,9 +137,10 @@ public sealed class BindingTests
     public void AResponseColumnCannotMakeALatentMechanismObserved(MechanismMode mode)
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var hidden = builder.Latent("hidden");
-        var graph = builder.Arrow(t, hidden).Build();
+        var t = builder.AddObservedVariable("t");
+        var hidden = builder.AddLatentVariable("hidden");
+        builder.AddArrow(t, hidden);
+        var graph = builder.Build();
         var spec = new RegressionSpec(Design(), Response.Gaussian(Series.Create([0d, 1], name: "y")), Link.Identity);
         var check = graph.CheckMechanism(hidden, spec, VariableMap.Create().Map(hidden, "y"), mode);
 
@@ -159,11 +161,12 @@ public sealed class BindingTests
     public void TheVaryingGroupAndLocalPredictorAreVisibleWithoutCountingTheGroupAsAdjustment()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var y = builder.Observed("y");
-        var school = builder.Observed("school");
-        var age = builder.Observed("age");
-        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable("y");
+        var school = builder.AddObservedVariable("school");
+        var age = builder.AddObservedVariable("age");
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         var groups = GroupIndex.Create(Series.Create(["a", "b"], name: "school"), ["a", "b"]);
         var local = new DesignMatrixBuilder().Intercept().Continuous<int>("age", [8, 9]).Build();
         var spec = new RegressionSpec(Design(), Response.Gaussian(Series.Create([1d, 2], name: "y")), Link.Identity)
@@ -185,9 +188,10 @@ public sealed class BindingTests
     public void MatchingNamesCannotTurnALatentEndpointIntoAnObservedVariable(bool latentT, bool latentY)
     {
         var builder = new DagBuilder();
-        var t = latentT ? builder.Latent("t") : builder.Observed("t");
-        var y = latentY ? builder.Latent("y") : builder.Observed("y");
-        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var t = latentT ? builder.AddLatentVariable("t") : builder.AddObservedVariable("t");
+        var y = latentY ? builder.AddLatentVariable("y") : builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         var spec = new RegressionSpec(Design(), Response.Gaussian(Series.Create([1d, 2], name: "y")), Link.Identity);
         var check = question.CheckOutcome(spec);
         Assert.False(check.Passed);

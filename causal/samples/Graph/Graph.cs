@@ -7,11 +7,14 @@ using Axiotypic.Causal;
 using Axiotypic.Content;
 
 var builder = new DagBuilder();
-var invitation = builder.Observed("invitation");
-var interest = builder.Latent("interest");
-var reply = builder.Observed("reply");
-var followUp = builder.Observed("follow-up");
-var dag = builder.Arrow(invitation, reply).Arrow(interest, reply).Arrow(reply, followUp).Build();
+var invitation = builder.AddObservedVariable("invitation");
+var interest = builder.AddLatentVariable("interest");
+var reply = builder.AddObservedVariable("reply");
+var followUp = builder.AddObservedVariable("follow-up");
+builder.AddArrow(invitation, reply);
+builder.AddArrow(interest, reply);
+builder.AddArrow(reply, followUp);
+var dag = builder.Build();
 
 using var page = new ConsoleContentWriter(Console.Out);
 page.Write(dag);

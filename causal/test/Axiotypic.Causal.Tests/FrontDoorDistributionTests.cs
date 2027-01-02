@@ -16,14 +16,21 @@ public sealed class FrontDoorDistributionTests
     {
         // U confounds T and Y. V makes A and B dependent even given T.
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var a = builder.Observed("A");
-        var b = builder.Observed("B");
-        var y = builder.Observed("Y");
-        var u = builder.Latent("U");
-        var v = builder.Latent("V");
-        var dag = builder.Arrow(u, t).Arrow(u, y).Arrow(t, a).Arrow(t, b)
-            .Arrow(v, a).Arrow(v, b).Arrow(a, y).Arrow(b, y).Build();
+        var t = builder.AddObservedVariable("T");
+        var a = builder.AddObservedVariable("A");
+        var b = builder.AddObservedVariable("B");
+        var y = builder.AddObservedVariable("Y");
+        var u = builder.AddLatentVariable("U");
+        var v = builder.AddLatentVariable("V");
+        builder.AddArrow(u, t);
+        builder.AddArrow(u, y);
+        builder.AddArrow(t, a);
+        builder.AddArrow(t, b);
+        builder.AddArrow(v, a);
+        builder.AddArrow(v, b);
+        builder.AddArrow(a, y);
+        builder.AddArrow(b, y);
+        var dag = builder.Build();
         var formula = dag.TotalEffect(t, y).FindFrontDoorSet().Formula!;
         Assert.Equal([a, b], formula.Variables);
 

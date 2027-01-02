@@ -63,10 +63,13 @@ do
     page.Write(fit)
 
 let builder = DagBuilder()
-let route = builder.Observed "Route"
-let kilometers = builder.Observed "Distance"
-let minutes = builder.Observed "Time"
-let graph = builder.Arrow(route, kilometers).Arrow(route, minutes).Arrow(kilometers, minutes).Build()
+let route = builder.AddObservedVariable "Route"
+let kilometers = builder.AddObservedVariable "Distance"
+let minutes = builder.AddObservedVariable "Time"
+builder.AddArrow(route, kilometers)
+builder.AddArrow(route, minutes)
+builder.AddArrow(kilometers, minutes)
+let graph = builder.Build()
 
 // Keep the graph's escaped labels and its fallback list. Only the opening fence differs in Quarto.
 let formatters =

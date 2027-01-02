@@ -118,10 +118,13 @@ public sealed class TutoringTests
     private static OutcomeComparison Compare(JsonElement data)
     {
         var builder = new DagBuilder();
-        var prior = builder.Observed("prior");
-        var tutoring = builder.Observed("tutoring");
-        var passed = builder.Observed("passed");
-        var graph = builder.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed).Build();
+        var prior = builder.AddObservedVariable("prior");
+        var tutoring = builder.AddObservedVariable("tutoring");
+        var passed = builder.AddObservedVariable("passed");
+        builder.AddArrow(prior, tutoring);
+        builder.AddArrow(prior, passed);
+        builder.AddArrow(tutoring, passed);
+        var graph = builder.Build();
         var counts = data.GetProperty("total");
         var rows = (from cell in Enumerable.Range(0, counts.GetArrayLength())
                     from row in Enumerable.Range(0, counts[cell].GetInt32())

@@ -167,10 +167,10 @@ public sealed class DagReferenceTests
     {
         var builder = new DagBuilder();
         var variables = graph.Variables.ToDictionary(item => item.Name,
-            item => item.Latent ? builder.Latent(item.Name) : builder.Observed(item.Name), StringComparer.Ordinal);
+            item => item.Latent ? builder.AddLatentVariable(item.Name) : builder.AddObservedVariable(item.Name), StringComparer.Ordinal);
         foreach (var edge in graph.Arrows)
         {
-            builder.Arrow(variables[edge.From], variables[edge.To]);
+            builder.AddArrow(variables[edge.From], variables[edge.To]);
         }
 
         return builder.Build();

@@ -52,9 +52,10 @@ public sealed class GlmTests
     public void TheWriterEscapesTheTreatmentNameOnce()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("x|y\n\u202Ez");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("x|y\n\u202Ez");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         DataFrame data = [Series.Create([0, 0, 1, 1], name: "t"), Series.Create([0, 1, 1, 0], name: "y")];
         var formula = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<int>("t"));
         var result = question.BindOutcome(formula, data, VariableMap.Create().Map(t, "t")).RequirePlan().Compare(1, 0).FitGlm();
@@ -68,10 +69,13 @@ public sealed class GlmTests
     public void TheGradientUsesTheTrainingScaleAndTheProportionOfRowsInEachStratum()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var s = builder.Observed("s");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var s = builder.AddObservedVariable("s");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(s, t);
+        builder.AddArrow(s, y);
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         DataFrame data = [
             Series.Create([2, 2, 2, 2, 5, 5, 5, 5, 2, 2, 5, 5], name: "t"),
             Series.Create([0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], name: "s"),
@@ -94,9 +98,10 @@ public sealed class GlmTests
     public void TheGradientRetainsTheChangeBetweenAdjacentTreatmentValues()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         double next = Math.BitIncrement(1);
         DataFrame data = [
             Series.Create([1d, 1, 1, 1, next, next, next, next], name: "t"),
@@ -177,10 +182,13 @@ public sealed class GlmTests
         int[] stratum = [.. Enumerable.Range(0, 96).Select(row => row < 16 ? 0 : 1)];
         int[] outcome = [.. Enumerable.Range(0, 96).Select(row => row < 8 || row is 16 or 17 ? 1 : 0)];
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var s = builder.Observed("s");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var s = builder.AddObservedVariable("s");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(s, t);
+        builder.AddArrow(s, y);
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         DataFrame data = [Series.Create(treatment, name: "t"), Series.Create(stratum, name: "s"), Series.Create(outcome, name: "y")];
         var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<double>("t") * Formula.Continuous<int>("s"));
         var result = question.BindOutcome(recipe, data).RequirePlan().Compare(1e308, 0d).FitGlm();
@@ -210,25 +218,27 @@ public sealed class GlmTests
     private static OutcomePlan Plan(double[] treatment, int[] outcome)
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var y = builder.Observed("y");
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable("y");
         DataFrame data = [Series.Create(treatment, name: "t"), Series.Create(outcome, name: "y")];
         var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<double>("t"));
-        return builder.Arrow(t, y).Build().TotalEffect(t, y).BindOutcome(recipe, data).RequirePlan();
+        builder.AddArrow(t, y);
+        return builder.Build().TotalEffect(t, y).BindOutcome(recipe, data).RequirePlan();
     }
 
     private static OutcomeComparison Compare(int[] treatment, int[] outcome, int[]? baseline = null)
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var y = builder.Observed("y");
-        builder.Arrow(t, y);
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
         DataFrame data = [Series.Create(treatment, name: "t"), Series.Create(outcome, name: "y")];
         var terms = Formula.Intercept + Formula.Continuous<int>("t");
         if (baseline is not null)
         {
-            var s = builder.Observed("s");
-            builder.Arrow(s, t).Arrow(s, y);
+            var s = builder.AddObservedVariable("s");
+            builder.AddArrow(s, t);
+            builder.AddArrow(s, y);
             data.Add(Series.Create(baseline, name: "s"));
             terms += Formula.Continuous<int>("s");
         }

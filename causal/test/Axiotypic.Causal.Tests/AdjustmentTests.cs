@@ -15,9 +15,10 @@ public sealed class AdjustmentTests
     public void AnArrowAloneNeedsObservedEndpointsAndNoAdjustment(bool latentTreatment, bool latentOutcome)
     {
         var builder = new DagBuilder();
-        var t = latentTreatment ? builder.Latent("T") : builder.Observed("T");
-        var y = latentOutcome ? builder.Latent("Y") : builder.Observed("Y");
-        var dag = builder.Arrow(t, y).Build();
+        var t = latentTreatment ? builder.AddLatentVariable("T") : builder.AddObservedVariable("T");
+        var y = latentOutcome ? builder.AddLatentVariable("Y") : builder.AddObservedVariable("Y");
+        builder.AddArrow(t, y);
+        var dag = builder.Build();
         var question = dag.TotalEffect(t, y);
         var check = question.CheckAdjustment();
         var choices = question.MinimalAdjustmentSets(1, Token);
@@ -75,10 +76,12 @@ public sealed class AdjustmentTests
     public void ReversingAChainCanRequireADescendantOfTheOutcome()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var d = builder.Observed("D");
-        var y = builder.Observed("Y");
-        var question = builder.Arrow(y, d).Arrow(d, t).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("T");
+        var d = builder.AddObservedVariable("D");
+        var y = builder.AddObservedVariable("Y");
+        builder.AddArrow(y, d);
+        builder.AddArrow(d, t);
+        var question = builder.Build().TotalEffect(t, y);
         Assert.True(question.IsSupported);
         Assert.Equal(AdjustmentCode.NoCausalPath, Assert.Single(question.Report.Diagnostics).Code);
         var empty = question.CheckAdjustment();
@@ -95,10 +98,12 @@ public sealed class AdjustmentTests
     public void AFormulaTellsAnUnavailableSetFromAnAcceptedEmptySetAndARejectedOne()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var d = builder.Observed("D");
-        var y = builder.Observed("Y");
-        var question = builder.Arrow(y, d).Arrow(d, t).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("T");
+        var d = builder.AddObservedVariable("D");
+        var y = builder.AddObservedVariable("Y");
+        builder.AddArrow(y, d);
+        builder.AddArrow(d, t);
+        var question = builder.Build().TotalEffect(t, y);
 
         // Without a causal path there is no optimal set to check, so the report is the one that describes the endpoints.
         var unavailable = question.OptimalAdjustmentSet();
@@ -113,9 +118,10 @@ public sealed class AdjustmentTests
         Assert.False(rejected.Report.Passed);
 
         var direct = new DagBuilder();
-        var cause = direct.Observed("T");
-        var effect = direct.Observed("Y");
-        var accepted = direct.Arrow(cause, effect).Build().TotalEffect(cause, effect).OptimalAdjustmentSet();
+        var cause = direct.AddObservedVariable("T");
+        var effect = direct.AddObservedVariable("Y");
+        direct.AddArrow(cause, effect);
+        var accepted = direct.Build().TotalEffect(cause, effect).OptimalAdjustmentSet();
         Assert.True(accepted.HasFormula);
         Assert.Empty(accepted.Formula.Variables);
         Assert.True(accepted.Report.Passed);
@@ -125,13 +131,19 @@ public sealed class AdjustmentTests
     public void TheTutoringQuestionDistinguishesConfoundingMediationAndSelection()
     {
         var builder = new DagBuilder();
-        var prior = builder.Observed("prior");
-        var tutoring = builder.Observed("tutoring");
-        var practice = builder.Observed("practice");
-        var passed = builder.Observed("passed");
-        var reply = builder.Observed("reply");
-        var dag = builder.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, practice)
-            .Arrow(practice, passed).Arrow(tutoring, passed).Arrow(tutoring, reply).Arrow(passed, reply).Build();
+        var prior = builder.AddObservedVariable("prior");
+        var tutoring = builder.AddObservedVariable("tutoring");
+        var practice = builder.AddObservedVariable("practice");
+        var passed = builder.AddObservedVariable("passed");
+        var reply = builder.AddObservedVariable("reply");
+        builder.AddArrow(prior, tutoring);
+        builder.AddArrow(prior, passed);
+        builder.AddArrow(tutoring, practice);
+        builder.AddArrow(practice, passed);
+        builder.AddArrow(tutoring, passed);
+        builder.AddArrow(tutoring, reply);
+        builder.AddArrow(passed, reply);
+        var dag = builder.Build();
         var question = dag.TotalEffect(tutoring, passed);
 
         var unadjusted = Assert.Single(question.CheckAdjustment().Report.Diagnostics);
@@ -171,16 +183,21 @@ public sealed class AdjustmentTests
     public void AHarmlessTreatmentDescendantPassesButADescendantOfAMediatorFails()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var m = builder.Observed("M");
-        var y = builder.Observed("Y");
-        var d = builder.Observed("D");
-        var first = builder.Arrow(t, y).Arrow(t, d).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("T");
+        var m = builder.AddObservedVariable("M");
+        var y = builder.AddObservedVariable("Y");
+        var d = builder.AddObservedVariable("D");
+        builder.AddArrow(t, y);
+        builder.AddArrow(t, d);
+        var first = builder.Build().TotalEffect(t, y);
         var check = first.CheckAdjustment(d);
         Assert.True(check.Report.Passed);
         Assert.Equal(AdjustmentCode.TreatmentDescendant, Assert.Single(check.Report.Diagnostics).Code);
 
-        var second = builder.Arrow(t, m).Arrow(m, y).Arrow(m, d).Build().TotalEffect(t, y);
+        builder.AddArrow(t, m);
+        builder.AddArrow(m, y);
+        builder.AddArrow(m, d);
+        var second = builder.Build().TotalEffect(t, y);
         var failed = second.CheckAdjustment(d);
         Assert.False(failed.Report.Passed);
         var finding = Assert.Single(failed.Report.Diagnostics, item => item.Code == AdjustmentCode.MediatorDescendant);
@@ -192,14 +209,20 @@ public sealed class AdjustmentTests
     public void OnlyTheHarmlessDescendantHasAnAdvisoryWhenOtherInputsOpenPaths()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var y = builder.Observed("Y");
-        var a = builder.Observed("A");
-        var b = builder.Observed("B");
-        var c = builder.Observed("C");
-        var d = builder.Observed("D");
-        var question = builder.Arrow(t, y).Arrow(t, a).Arrow(t, b).Arrow(t, d)
-            .Arrow(c, a).Arrow(c, b).Arrow(c, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("T");
+        var y = builder.AddObservedVariable("Y");
+        var a = builder.AddObservedVariable("A");
+        var b = builder.AddObservedVariable("B");
+        var c = builder.AddObservedVariable("C");
+        var d = builder.AddObservedVariable("D");
+        builder.AddArrow(t, y);
+        builder.AddArrow(t, a);
+        builder.AddArrow(t, b);
+        builder.AddArrow(t, d);
+        builder.AddArrow(c, a);
+        builder.AddArrow(c, b);
+        builder.AddArrow(c, y);
+        var question = builder.Build().TotalEffect(t, y);
         var check = question.CheckAdjustment(a, b, d);
         Assert.False(check.Report.Passed);
         Assert.Single(check.Report.Diagnostics, item => item.Code == AdjustmentCode.OpenedCollider);
@@ -212,14 +235,18 @@ public sealed class AdjustmentTests
     public void AColliderFindingNamesEveryInputThatKeepsTheReportedPathOpen()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var y = builder.Observed("Y");
-        var collider = builder.Observed("C");
-        var first = builder.Observed("A");
-        var second = builder.Observed("B");
-        var other = builder.Observed("D");
-        var question = builder.Arrow(t, y).Arrow(t, collider).Arrow(y, collider)
-            .Arrow(collider, first).Arrow(first, second).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("T");
+        var y = builder.AddObservedVariable("Y");
+        var collider = builder.AddObservedVariable("C");
+        var first = builder.AddObservedVariable("A");
+        var second = builder.AddObservedVariable("B");
+        var other = builder.AddObservedVariable("D");
+        builder.AddArrow(t, y);
+        builder.AddArrow(t, collider);
+        builder.AddArrow(y, collider);
+        builder.AddArrow(collider, first);
+        builder.AddArrow(first, second);
+        var question = builder.Build().TotalEffect(t, y);
 
         var check = question.CheckAdjustment(second, other, first);
         var opened = Assert.Single(check.Report.Diagnostics, item => item.Code == AdjustmentCode.OpenedCollider);
@@ -235,12 +262,17 @@ public sealed class AdjustmentTests
     public void AConditionedDescendantCanOpenAHiddenCausalArrowAtACollider()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var y = builder.Observed("Y");
-        var m = builder.Observed("M");
-        var a = builder.Observed("A");
-        var child = builder.Observed("child");
-        var question = builder.Arrow(t, m).Arrow(m, y).Arrow(a, m).Arrow(a, y).Arrow(m, child).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("T");
+        var y = builder.AddObservedVariable("Y");
+        var m = builder.AddObservedVariable("M");
+        var a = builder.AddObservedVariable("A");
+        var child = builder.AddObservedVariable("child");
+        builder.AddArrow(t, m);
+        builder.AddArrow(m, y);
+        builder.AddArrow(a, m);
+        builder.AddArrow(a, y);
+        builder.AddArrow(m, child);
+        var question = builder.Build().TotalEffect(t, y);
         var check = question.CheckAdjustment(child);
         var opened = Assert.Single(check.Report.Diagnostics, d => d.Code == AdjustmentCode.OpenedCollider);
         Assert.Equal([child], opened.Variables);
@@ -253,10 +285,13 @@ public sealed class AdjustmentTests
     public void ALatentCommonCausePreventsAdjustmentEvenWithEveryObservedVariable()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var y = builder.Observed("Y");
-        var u = builder.Latent("U");
-        var question = builder.Arrow(u, t).Arrow(u, y).Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("T");
+        var y = builder.AddObservedVariable("Y");
+        var u = builder.AddLatentVariable("U");
+        builder.AddArrow(u, t);
+        builder.AddArrow(u, y);
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         Assert.True(question.IsSupported);
         Assert.False(question.HasAdjustmentSet());
         Assert.Equal(AdjustmentCode.LatentInput, Assert.Single(question.CheckAdjustment(u).Report.Diagnostics).Code);
@@ -274,15 +309,19 @@ public sealed class AdjustmentTests
     public void TheOptimalSetCanDifferFromAMinimalSetOrBeUnavailable()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var y = builder.Observed("Y");
-        var m = builder.Observed("M");
-        var p = builder.Observed("P");
-        var u = builder.Latent("U");
-        var question = builder.Arrow(t, m).Arrow(m, y).Arrow(p, m).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("T");
+        var y = builder.AddObservedVariable("Y");
+        var m = builder.AddObservedVariable("M");
+        var p = builder.AddObservedVariable("P");
+        var u = builder.AddLatentVariable("U");
+        builder.AddArrow(t, m);
+        builder.AddArrow(m, y);
+        builder.AddArrow(p, m);
+        var question = builder.Build().TotalEffect(t, y);
         Assert.Empty(question.FindAdjustmentSet().Formula!.Variables);
         Assert.Equal([p], question.OptimalAdjustmentSet().Formula!.Variables);
-        var hidden = builder.Arrow(u, y).Build().TotalEffect(t, y);
+        builder.AddArrow(u, y);
+        var hidden = builder.Build().TotalEffect(t, y);
         Assert.True(hidden.HasAdjustmentSet());
         Assert.Null(hidden.OptimalAdjustmentSet().Formula);
     }
@@ -291,11 +330,15 @@ public sealed class AdjustmentTests
     public void TheLimitDoesNotChangeExistenceOrConfuseAnExactFitWithTruncation()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var y = builder.Observed("Y");
-        var a = builder.Observed("A");
-        var b = builder.Observed("B");
-        var question = builder.Arrow(t, y).Arrow(a, t).Arrow(a, b).Arrow(b, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("T");
+        var y = builder.AddObservedVariable("Y");
+        var a = builder.AddObservedVariable("A");
+        var b = builder.AddObservedVariable("B");
+        builder.AddArrow(t, y);
+        builder.AddArrow(a, t);
+        builder.AddArrow(a, b);
+        builder.AddArrow(b, y);
+        var question = builder.Build().TotalEffect(t, y);
         var zero = question.MinimalAdjustmentSets(0, Token);
         Assert.True(zero.HasAdjustmentSet);
         Assert.False(zero.IsComplete);
@@ -314,17 +357,20 @@ public sealed class AdjustmentTests
     public void AShortListDoesNotExploreEveryCombinationOfIndependentPaths()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var y = builder.Observed("Y");
+        var t = builder.AddObservedVariable("T");
+        var y = builder.AddObservedVariable("Y");
         // Each of 64 paths has two choices, giving 2^64 minimal sets.
         for (var i = 0; i < 64; i++)
         {
-            var a = builder.Observed($"A{i}");
-            var b = builder.Observed($"B{i}");
-            builder.Arrow(a, t).Arrow(a, b).Arrow(b, y);
+            var a = builder.AddObservedVariable($"A{i}");
+            var b = builder.AddObservedVariable($"B{i}");
+            builder.AddArrow(a, t);
+            builder.AddArrow(a, b);
+            builder.AddArrow(b, y);
         }
 
-        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         var choices = question.MinimalAdjustmentSets(3, Token);
         Assert.False(choices.IsComplete);
         Assert.Equal(3, choices.Sets.Count);
@@ -336,12 +382,13 @@ public sealed class AdjustmentTests
     public void ArgumentsAreCheckedAndTheInputIsCopiedInDeclarationOrder()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var y = builder.Observed("Y");
-        var a = builder.Observed("A");
-        var b = builder.Observed("B");
-        var foreign = new DagBuilder().Observed("A");
-        var dag = builder.Arrow(t, y).Build();
+        var t = builder.AddObservedVariable("T");
+        var y = builder.AddObservedVariable("Y");
+        var a = builder.AddObservedVariable("A");
+        var b = builder.AddObservedVariable("B");
+        var foreign = new DagBuilder().AddObservedVariable("A");
+        builder.AddArrow(t, y);
+        var dag = builder.Build();
         Assert.Throws<ArgumentException>("outcome", () => dag.TotalEffect(t, t));
         Assert.Throws<ArgumentException>("treatment", () => dag.TotalEffect(foreign, y));
         Assert.Throws<ArgumentException>("outcome", () => dag.TotalEffect(t, foreign));

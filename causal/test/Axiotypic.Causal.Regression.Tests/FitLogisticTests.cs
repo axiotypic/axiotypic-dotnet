@@ -220,9 +220,12 @@ public sealed class FitLogisticTests
     private static TotalEffectQuestion Question()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var s = builder.Observed("s");
-        var y = builder.Observed("y");
-        return builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var s = builder.AddObservedVariable("s");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(s, t);
+        builder.AddArrow(s, y);
+        builder.AddArrow(t, y);
+        return builder.Build().TotalEffect(t, y);
     }
 }

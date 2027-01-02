@@ -9,14 +9,19 @@ using Axiotypic.Causal;
 
 // Prior attainment affects tutoring and the result. Practice carries part of the effect. Both affect who replies.
 var builder = new DagBuilder();
-var prior = builder.Observed("prior");
-var tutoring = builder.Observed("tutoring");
-var practice = builder.Observed("practice");
-var passed = builder.Observed("passed");
-var reply = builder.Observed("reply");
-var graph = builder.Arrow(prior, tutoring).Arrow(prior, passed)
-    .Arrow(tutoring, practice).Arrow(practice, passed).Arrow(tutoring, passed)
-    .Arrow(tutoring, reply).Arrow(passed, reply).Build();
+var prior = builder.AddObservedVariable("prior");
+var tutoring = builder.AddObservedVariable("tutoring");
+var practice = builder.AddObservedVariable("practice");
+var passed = builder.AddObservedVariable("passed");
+var reply = builder.AddObservedVariable("reply");
+builder.AddArrow(prior, tutoring);
+builder.AddArrow(prior, passed);
+builder.AddArrow(tutoring, practice);
+builder.AddArrow(practice, passed);
+builder.AddArrow(tutoring, passed);
+builder.AddArrow(tutoring, reply);
+builder.AddArrow(passed, reply);
+var graph = builder.Build();
 Console.WriteLine(graph.ToString());
 
 // These answers match dagitty. See ReferenceValues/graphs.json in the tests of Axiotypic.Causal.
@@ -46,11 +51,14 @@ Rejected(
 
 // The invitation and an unmeasured interest meet at the reply. Conditioning on its descendant opens the trail.
 var letters = new DagBuilder();
-var invitation = letters.Observed("invitation");
-var interest = letters.Latent("interest");
-var answer = letters.Observed("reply");
-var followUp = letters.Observed("follow-up");
-var dag = letters.Arrow(invitation, answer).Arrow(interest, answer).Arrow(answer, followUp).Build();
+var invitation = letters.AddObservedVariable("invitation");
+var interest = letters.AddLatentVariable("interest");
+var answer = letters.AddObservedVariable("reply");
+var followUp = letters.AddObservedVariable("follow-up");
+letters.AddArrow(invitation, answer);
+letters.AddArrow(interest, answer);
+letters.AddArrow(answer, followUp);
+var dag = letters.Build();
 Check(dag.IsDSeparated(invitation, interest, []), "The invitation does not depend on interest.");
 Check(!dag.IsDSeparated(invitation, interest, [followUp], out var trail), "The follow-up opens the trail.");
 Same([invitation, answer, interest], trail!.Variables);
@@ -64,13 +72,17 @@ Console.WriteLine($"Opened by {Names(trail.OpeningRoute(answer))}");
 
 // An unmeasured common cause leaves no valid choice. A cycle is not a graph of causes.
 var hidden = new DagBuilder();
-var cause = hidden.Latent("u");
-var treatment = hidden.Observed("t");
-var outcome = hidden.Observed("y");
-var confounded = hidden.Arrow(cause, treatment).Arrow(cause, outcome).Arrow(treatment, outcome).Build().TotalEffect(treatment, outcome);
+var cause = hidden.AddLatentVariable("u");
+var treatment = hidden.AddObservedVariable("t");
+var outcome = hidden.AddObservedVariable("y");
+hidden.AddArrow(cause, treatment);
+hidden.AddArrow(cause, outcome);
+hidden.AddArrow(treatment, outcome);
+var confounded = hidden.Build().TotalEffect(treatment, outcome);
 Check(!confounded.HasAdjustmentSet(), "Nothing measured blocks the path through u.");
 Same([AdjustmentCode.NoAdjustmentSet], confounded.FindAdjustmentSet().Report.Diagnostics.Select(d => d.Code));
-Check(!hidden.Arrow(outcome, cause).TryBuild(out _, out var faults), "A cycle must not build.");
+hidden.AddArrow(outcome, cause);
+Check(!hidden.TryBuild(out _, out var faults), "A cycle must not build.");
 Same([DagFaultCode.Cycle], faults.Select(fault => fault.Code));
 Console.WriteLine($"Refused {string.Join(", ", faults.Select(fault => fault.Code))}");
 

@@ -76,7 +76,7 @@ public sealed class DagittyReferenceTests
             random.Shuffle(ids);
             var builder = new DagBuilder();
             var variables = ids.Take(random.Next(ids.Length + 1))
-                .Select(id => random.Next(3) == 0 ? builder.Latent(id) : builder.Observed(id)).ToArray();
+                .Select(id => random.Next(3) == 0 ? builder.AddLatentVariable(id) : builder.AddObservedVariable(id)).ToArray();
             random.Shuffle(variables);
             var density = random.NextDouble();
             for (var i = 0; i < variables.Length; i++)
@@ -85,7 +85,7 @@ public sealed class DagittyReferenceTests
                 {
                     if (random.NextDouble() < density)
                     {
-                        builder.Arrow(variables[j], variables[i]);
+                        builder.AddArrow(variables[j], variables[i]);
                     }
                 }
             }

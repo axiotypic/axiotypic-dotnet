@@ -16,10 +16,13 @@ open Xunit
 
 let private comparisonForTutoring () =
     let builder = DagBuilder()
-    let t = builder.Observed "tutoring"
-    let s = builder.Observed "prior"
-    let y = builder.Observed "passed"
-    let question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y)
+    let t = builder.AddObservedVariable "tutoring"
+    let s = builder.AddObservedVariable "prior"
+    let y = builder.AddObservedVariable "passed"
+    builder.AddArrow(s, t)
+    builder.AddArrow(s, y)
+    builder.AddArrow(t, y)
+    let question = builder.Build().TotalEffect(t, y)
 
     let cell prior tutoring passes count = Array.init count (fun i -> prior, tutoring, if i < passes then 1 else 0)
     let rows = Array.concat [ cell 0 0 4 20; cell 0 1 32 80; cell 1 0 56 80; cell 1 1 16 20 ]

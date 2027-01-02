@@ -1,4 +1,7 @@
 #nullable enable
+Axiotypic.Causal.DagBuilder.AddArrow(Axiotypic.Causal.DagVariable! from, Axiotypic.Causal.DagVariable! to) -> void
+Axiotypic.Causal.DagBuilder.AddLatentVariable(string! id, int? time = null) -> Axiotypic.Causal.DagVariable!
+Axiotypic.Causal.DagBuilder.AddObservedVariable(string! id, int? time = null) -> Axiotypic.Causal.DagVariable!
 Axiotypic.Causal.EffectLabels
 Axiotypic.Causal.EffectLabels.<Clone>$() -> Axiotypic.Causal.EffectLabels!
 Axiotypic.Causal.EffectLabels.Control.get -> string!
@@ -21,6 +24,7 @@ Axiotypic.Causal.UncertaintyInterval.Kind.get -> Axiotypic.Causal.EffectInterval
 Axiotypic.Causal.UncertaintyInterval.Level.get -> double?
 Axiotypic.Causal.UncertaintyInterval.Lower.get -> double
 Axiotypic.Causal.UncertaintyInterval.Upper.get -> double
+override Axiotypic.Causal.DagFault.ToString() -> string!
 override Axiotypic.Causal.EffectLabels.Equals(object? obj) -> bool
 override Axiotypic.Causal.EffectLabels.GetHashCode() -> int
 override Axiotypic.Causal.EffectLabels.ToString() -> string!
@@ -34,3 +38,6 @@ static Axiotypic.Causal.UncertaintyInterval.Credible(double level, double lower,
 static Axiotypic.Causal.UncertaintyInterval.operator !=(Axiotypic.Causal.UncertaintyInterval? left, Axiotypic.Causal.UncertaintyInterval? right) -> bool
 static Axiotypic.Causal.UncertaintyInterval.operator ==(Axiotypic.Causal.UncertaintyInterval? left, Axiotypic.Causal.UncertaintyInterval? right) -> bool
 static Axiotypic.Causal.UncertaintyInterval.WithUnknownLevel(Axiotypic.Causal.EffectInterval kind, double lower, double upper) -> Axiotypic.Causal.UncertaintyInterval!
+*REMOVED*Axiotypic.Causal.DagBuilder.Arrow(Axiotypic.Causal.DagVariable! from, Axiotypic.Causal.DagVariable! to) -> Axiotypic.Causal.DagBuilder!
+*REMOVED*Axiotypic.Causal.DagBuilder.Latent(string! id, int? time = null) -> Axiotypic.Causal.DagVariable!
+*REMOVED*Axiotypic.Causal.DagBuilder.Observed(string! id, int? time = null) -> Axiotypic.Causal.DagVariable!

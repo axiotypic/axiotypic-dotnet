@@ -38,10 +38,13 @@ using Axiotypic.DataFrames;
 using Axiotypic.Statistics;
 
 var builder = new DagBuilder();
-var t = builder.Observed("tutoring");
-var s = builder.Observed("prior");
-var y = builder.Observed("passed");
-var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+var t = builder.AddObservedVariable("tutoring");
+var s = builder.AddObservedVariable("prior");
+var y = builder.AddObservedVariable("passed");
+builder.AddArrow(s, t);
+builder.AddArrow(s, y);
+builder.AddArrow(t, y);
+var question = builder.Build().TotalEffect(t, y);
 
 var rows = new List<(int Prior, int Tutoring, int Passed)>();
 foreach (var (prior, tutoring, passes, count) in new[] { (0, 0, 4, 20), (0, 1, 32, 80), (1, 0, 56, 80), (1, 1, 16, 20) })
@@ -75,10 +78,13 @@ open Axiotypic.DataFrames
 open Axiotypic.Statistics
 
 let builder = DagBuilder()
-let t = builder.Observed "tutoring"
-let s = builder.Observed "prior"
-let y = builder.Observed "passed"
-let question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y)
+let t = builder.AddObservedVariable "tutoring"
+let s = builder.AddObservedVariable "prior"
+let y = builder.AddObservedVariable "passed"
+builder.AddArrow(s, t)
+builder.AddArrow(s, y)
+builder.AddArrow(t, y)
+let question = builder.Build().TotalEffect(t, y)
 
 let cell prior tutoring passes count = Array.init count (fun i -> prior, tutoring, if i < passes then 1 else 0)
 let rows = Array.concat [ cell 0 0 4 20; cell 0 1 32 80; cell 1 0 56 80; cell 1 1 16 20 ]
@@ -172,10 +178,13 @@ effect of tutoring differ between those groups. Use the same imports as in the p
 
 ```csharp
 var builder = new DagBuilder();
-var t = builder.Observed("tutoring");
-var s = builder.Observed("prior");
-var y = builder.Observed("score");
-var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+var t = builder.AddObservedVariable("tutoring");
+var s = builder.AddObservedVariable("prior");
+var y = builder.AddObservedVariable("score");
+builder.AddArrow(s, t);
+builder.AddArrow(s, y);
+builder.AddArrow(t, y);
+var question = builder.Build().TotalEffect(t, y);
 DataFrame students = [
     Series.Create([0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], name: "prior"),
     Series.Create([0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1], name: "tutoring"),
@@ -192,10 +201,13 @@ Console.WriteLine(result);
 
 ```fsharp
 let builder = DagBuilder()
-let t = builder.Observed "tutoring"
-let s = builder.Observed "prior"
-let y = builder.Observed "score"
-let question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y)
+let t = builder.AddObservedVariable "tutoring"
+let s = builder.AddObservedVariable "prior"
+let y = builder.AddObservedVariable "score"
+builder.AddArrow(s, t)
+builder.AddArrow(s, y)
+builder.AddArrow(t, y)
+let question = builder.Build().TotalEffect(t, y)
 let students = DataFrame()
 students.Add(Series.Create([| 0; 0; 0; 0; 0; 0; 0; 0; 1; 1; 1; 1 |], name = "prior"))
 students.Add(Series.Create([| 0; 0; 1; 1; 1; 1; 1; 1; 0; 0; 1; 1 |], name = "tutoring"))

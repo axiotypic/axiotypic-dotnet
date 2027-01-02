@@ -174,9 +174,10 @@ public sealed class ReportContentTests
     public void ASourceIsShownWhenNoVariableHasItsName()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         // The response is in a column with another name, the predictor `extra` is not in the graph, and a value is missing.
         var design = new DesignMatrixBuilder().Continuous<double>("t", [0, double.NaN]).Continuous<int>("extra", [1, 0]).Build();
         var spec = new RegressionSpec(design, Response.Gaussian(Series.Create([1d, 2], name: "score")), Link.Identity);
@@ -270,9 +271,10 @@ public sealed class ReportContentTests
     public void ANameCannotStartALine()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("t\n\n# a");
-        var y = builder.Observed("y");
-        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("t\n\n# a");
+        var y = builder.AddObservedVariable("y");
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         var design = new DesignMatrixBuilder().Continuous<int>("t\n\n# a", [0, 1]).Continuous<int>("b\u001B[2J\n\n# c", [1, 0]).Build();
         var check = question.CheckOutcome(new RegressionSpec(design, Response.Bernoulli(Series.Create([0, 1], name: "y")), Link.Logit));
 
@@ -311,13 +313,19 @@ public sealed class ReportContentTests
     private static (TotalEffectQuestion Question, Dictionary<string, DagVariable> Variables) Question()
     {
         var builder = new DagBuilder();
-        var prior = builder.Observed("prior");
-        var tutoring = builder.Observed("tutoring");
-        var practice = builder.Observed("practice");
-        var passed = builder.Observed("passed");
-        var reply = builder.Observed("reply");
-        var graph = builder.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, practice).Arrow(practice, passed)
-            .Arrow(tutoring, passed).Arrow(tutoring, reply).Arrow(passed, reply).Build();
+        var prior = builder.AddObservedVariable("prior");
+        var tutoring = builder.AddObservedVariable("tutoring");
+        var practice = builder.AddObservedVariable("practice");
+        var passed = builder.AddObservedVariable("passed");
+        var reply = builder.AddObservedVariable("reply");
+        builder.AddArrow(prior, tutoring);
+        builder.AddArrow(prior, passed);
+        builder.AddArrow(tutoring, practice);
+        builder.AddArrow(practice, passed);
+        builder.AddArrow(tutoring, passed);
+        builder.AddArrow(tutoring, reply);
+        builder.AddArrow(passed, reply);
+        var graph = builder.Build();
         return (graph.TotalEffect(tutoring, passed), graph.Variables.ToDictionary(variable => variable.Id));
     }
 }

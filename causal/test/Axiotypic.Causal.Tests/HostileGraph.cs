@@ -37,7 +37,7 @@ internal sealed class HostileGraph
             var name = NextName(random);
             if (!string.IsNullOrWhiteSpace(name) && names.Add(name))
             {
-                variables.Add(random.Next(3) == 0 ? builder.Latent(name) : builder.Observed(name));
+                variables.Add(random.Next(3) == 0 ? builder.AddLatentVariable(name) : builder.AddObservedVariable(name));
             }
         }
 
@@ -53,7 +53,7 @@ internal sealed class HostileGraph
                 if (random.NextDouble() < density)
                 {
                     arrows.Add((order[from], order[to]));
-                    builder.Arrow(variables[order[from]], variables[order[to]]);
+                    builder.AddArrow(variables[order[from]], variables[order[to]]);
                 }
             }
         }

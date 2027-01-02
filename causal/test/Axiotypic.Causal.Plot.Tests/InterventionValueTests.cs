@@ -29,12 +29,15 @@ public sealed class InterventionValueTests
     public InterventionValueTests()
     {
         var builder = new DagBuilder();
-        _cause = builder.Latent("u");
-        _treatment = builder.Observed("t");
-        _strata = builder.Observed("s");
-        _outcome = builder.Observed("y");
-        _graph = builder.Arrow(_cause, _treatment).Arrow(_strata, _treatment).Arrow(_strata, _outcome)
-            .Arrow(_treatment, _outcome).Build();
+        _cause = builder.AddLatentVariable("u");
+        _treatment = builder.AddObservedVariable("t");
+        _strata = builder.AddObservedVariable("s");
+        _outcome = builder.AddObservedVariable("y");
+        builder.AddArrow(_cause, _treatment);
+        builder.AddArrow(_strata, _treatment);
+        builder.AddArrow(_strata, _outcome);
+        builder.AddArrow(_treatment, _outcome);
+        _graph = builder.Build();
         _diagram = CausalPlot.Diagram(_graph);
     }
 
@@ -181,7 +184,7 @@ public sealed class InterventionValueTests
     [Fact]
     public void AForeignOrNullTreatmentIsRejectedBeforeTheValue()
     {
-        var foreign = new DagBuilder().Observed("t");
+        var foreign = new DagBuilder().AddObservedVariable("t");
         Assert.Throws<ArgumentException>("treatment", () => _diagram.InterveneAt(foreign, "yes"));
         Assert.Throws<ArgumentException>("treatment", () => _diagram.InterveneAt(foreign, double.NaN));
         Assert.Throws<ArgumentNullException>("treatment", () => _diagram.InterveneAt(null!, "yes"));

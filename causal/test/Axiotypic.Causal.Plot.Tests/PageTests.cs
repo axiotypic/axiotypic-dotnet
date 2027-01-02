@@ -98,7 +98,7 @@ public sealed partial class PageTests
         for (int trial = 0; trial < 200; trial++)
         {
             var builder = new DagBuilder();
-            DagVariable[] variables = [.. Enumerable.Range(0, 7).Select(i => builder.Observed(new string('x', random.Next(1, 12)) + i))];
+            DagVariable[] variables = [.. Enumerable.Range(0, 7).Select(i => builder.AddObservedVariable(new string('x', random.Next(1, 12)) + i))];
             var graph = builder.Build();
             var diagram = CausalPlot.Diagram(graph);
             // The nodes of a diagram that runs from left to right have equal heights, so pin these more closely.
@@ -137,11 +137,15 @@ public sealed partial class PageTests
     public void TheChosenPageUsesTheNarrowerOfTheTwoSetsOfLayers()
     {
         var builder = new DagBuilder();
-        var first = builder.Observed("A");
-        var middle = builder.Observed("B");
-        var other = builder.Observed("C");
-        var last = builder.Observed("D");
-        var graph = builder.Arrow(first, middle).Arrow(first, last).Arrow(middle, last).Arrow(other, last).Build();
+        var first = builder.AddObservedVariable("A");
+        var middle = builder.AddObservedVariable("B");
+        var other = builder.AddObservedVariable("C");
+        var last = builder.AddObservedVariable("D");
+        builder.AddArrow(first, middle);
+        builder.AddArrow(first, last);
+        builder.AddArrow(middle, last);
+        builder.AddArrow(other, last);
+        var graph = builder.Build();
         var diagram = CausalPlot.Diagram(graph);
 
         // Each node is 3 em wide here. With "other" beside "first", that layer has two nodes, one gap and two margins.
@@ -165,10 +169,12 @@ public sealed partial class PageTests
     public void ALongerLabelFitsBesideAPinNearThePageEdgeOrTheNextLayer(DiagramDirection direction, double first, double last)
     {
         var builder = new DagBuilder();
-        var pinned = builder.Observed("a");
-        var free = builder.Observed("b");
-        var effect = builder.Observed("c");
-        var graph = builder.Arrow(pinned, effect).Arrow(free, effect).Build();
+        var pinned = builder.AddObservedVariable("a");
+        var free = builder.AddObservedVariable("b");
+        var effect = builder.AddObservedVariable("c");
+        builder.AddArrow(pinned, effect);
+        builder.AddArrow(free, effect);
+        var graph = builder.Build();
         bool down = direction == DiagramDirection.TopToBottom;
         var layout = DagLayout.Layered(graph).WithDirection(direction)
             .Pin(pinned, down ? 80 : first, down ? first : 80)
@@ -192,8 +198,9 @@ public sealed partial class PageTests
     public void ACaptionGetsRoomForItsNormalSize()
     {
         var builder = new DagBuilder();
-        var treatment = builder.Observed("a");
-        var graph = builder.Arrow(treatment, builder.Observed("b")).Build();
+        var treatment = builder.AddObservedVariable("a");
+        builder.AddArrow(treatment, builder.AddObservedVariable("b"));
+        var graph = builder.Build();
         foreach (var direction in Enum.GetValues<DiagramDirection>())
         {
             var diagram = CausalPlot.Diagram(graph).WithLayout(DagLayout.Layered(graph).WithDirection(direction));
@@ -215,10 +222,13 @@ public sealed partial class PageTests
     public void ACaptionClearsAnArrowThatSkipsAColumn()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("a");
-        var b = builder.Observed("b");
-        var c = builder.Observed("c");
-        var graph = builder.Arrow(a, b).Arrow(b, c).Arrow(a, c).Build();
+        var a = builder.AddObservedVariable("a");
+        var b = builder.AddObservedVariable("b");
+        var c = builder.AddObservedVariable("c");
+        builder.AddArrow(a, b);
+        builder.AddArrow(b, c);
+        builder.AddArrow(a, c);
+        var graph = builder.Build();
         var layout = DagLayout.Layered(graph).WithDirection(DiagramDirection.LeftToRight)
             .Pin(a, 45, 30).Pin(b, 175, 30).Pin(c, 305, 30);
         var original = CausalPlot.Diagram(graph).WithLayout(layout);
@@ -249,10 +259,10 @@ public sealed partial class PageTests
     public void AChainFromLeftToRightIsWiderThanItIsHighAndEveryArrowPointsRight()
     {
         var builder = new DagBuilder();
-        DagVariable[] variables = [.. Enumerable.Range(0, 5).Select(i => builder.Observed($"step {i}"))];
+        DagVariable[] variables = [.. Enumerable.Range(0, 5).Select(i => builder.AddObservedVariable($"step {i}"))];
         for (int i = 1; i < variables.Length; i++)
         {
-            builder.Arrow(variables[i - 1], variables[i]);
+            builder.AddArrow(variables[i - 1], variables[i]);
         }
 
         var graph = builder.Build();
@@ -295,9 +305,10 @@ public sealed partial class PageTests
     public void ACaptionReportsWhenThePageCannotGrowAtTheChosenScale()
     {
         var builder = new DagBuilder();
-        var a = builder.Observed("a");
-        var b = builder.Observed("b");
-        var graph = builder.Arrow(a, b).Build();
+        var a = builder.AddObservedVariable("a");
+        var b = builder.AddObservedVariable("b");
+        builder.AddArrow(a, b);
+        var graph = builder.Build();
         var layout = DagLayout.Layered(graph).Pin(a, 50, 25).Pin(b, 50, 1e18);
         var diagram = CausalPlot.Diagram(graph).WithLayout(layout).Intervene(a, value: 1);
         var error = Assert.Throws<InvalidOperationException>(() => diagram.Layout(Style));
@@ -309,17 +320,19 @@ public sealed partial class PageTests
     public void AWideLayerKeepsItsPinAndFitsBeforeTheCrossingSearch()
     {
         var builder = new DagBuilder();
-        var pin = builder.Observed("x");
-        var first = builder.Observed("a");
-        var second = builder.Observed("b");
+        var pin = builder.AddObservedVariable("x");
+        var first = builder.AddObservedVariable("a");
+        var second = builder.AddObservedVariable("b");
         for (int i = 0; i < 5_000; i++)
         {
-            builder.Observed($"v{i}");
+            builder.AddObservedVariable($"v{i}");
         }
 
-        var left = builder.Observed("left");
-        var right = builder.Observed("right");
-        var graph = builder.Arrow(first, right).Arrow(second, left).Build();
+        var left = builder.AddObservedVariable("left");
+        var right = builder.AddObservedVariable("right");
+        builder.AddArrow(first, right);
+        builder.AddArrow(second, left);
+        var graph = builder.Build();
         var layout = DagLayout.Layered(graph).Pin(pin, 3_000, 40);
         var view = CausalPlot.Diagram(graph).WithLayout(layout).Layout(Style);
         Assert.Equal(new PointD(3_000, 40), view.Positions[pin.Id]);

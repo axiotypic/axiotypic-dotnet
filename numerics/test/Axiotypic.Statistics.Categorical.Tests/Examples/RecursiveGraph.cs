@@ -33,12 +33,16 @@ static RecursiveSpec Stages(Dag graph, CountTable table, SamplingPlan firstPlan)
 }
 
 var builder = new DagBuilder();
-var m = builder.Observed("M");
-var d = builder.Observed("D");
-var w = builder.Observed("W");
-var t = builder.Observed("T");
-var graph = builder.Arrow(m, w).Arrow(m, t).Arrow(d, t).Build();
-if (builder.Arrow(t, m).TryBuild(out _, out var faults) || !faults.Any(fault => fault.Code == DagFaultCode.Cycle))
+var m = builder.AddObservedVariable("M");
+var d = builder.AddObservedVariable("D");
+var w = builder.AddObservedVariable("W");
+var t = builder.AddObservedVariable("T");
+builder.AddArrow(m, w);
+builder.AddArrow(m, t);
+builder.AddArrow(d, t);
+var graph = builder.Build();
+builder.AddArrow(t, m);
+if (builder.TryBuild(out _, out var faults) || !faults.Any(fault => fault.Code == DagFaultCode.Cycle))
     throw new InvalidOperationException("The graph must reject the cycle between M and T.");
 
 var axes = graph.Variables.Select(v => TableAxis.Create<int>(v.Id, [0, 1])).ToArray();

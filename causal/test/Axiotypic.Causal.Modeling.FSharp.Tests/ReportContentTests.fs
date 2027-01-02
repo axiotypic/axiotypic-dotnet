@@ -11,20 +11,17 @@ open Axiotypic.DataFrames
 open Xunit
 
 let private builder = DagBuilder()
-let private prior = builder.Observed "prior"
-let private tutoring = builder.Observed "tutoring"
-let private passed = builder.Observed "passed"
-let private reply = builder.Observed "reply"
+let private prior = builder.AddObservedVariable "prior"
+let private tutoring = builder.AddObservedVariable "tutoring"
+let private passed = builder.AddObservedVariable "passed"
+let private reply = builder.AddObservedVariable "reply"
 
-let private question =
-    builder
-        .Arrow(prior, tutoring)
-        .Arrow(prior, passed)
-        .Arrow(tutoring, passed)
-        .Arrow(tutoring, reply)
-        .Arrow(passed, reply)
-        .Build()
-        .TotalEffect(tutoring, passed)
+builder.AddArrow(prior, tutoring)
+builder.AddArrow(prior, passed)
+builder.AddArrow(tutoring, passed)
+builder.AddArrow(tutoring, reply)
+builder.AddArrow(passed, reply)
+let private question = builder.Build().TotalEffect(tutoring, passed)
 
 let private t = Formula.Continuous<int>("tutoring")
 let private s = Formula.Continuous<int>("prior")

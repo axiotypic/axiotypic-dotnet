@@ -52,20 +52,20 @@ of that variable and average the comparisons over a chosen population.
 using Axiotypic.Causal;
 
 var graph = new DagBuilder();
-var prior = graph.Observed("prior");
-var tutoring = graph.Observed("tutoring");
-var practice = graph.Observed("practice");
-var passed = graph.Observed("passed");
-var reply = graph.Observed("reply");
+var prior = graph.AddObservedVariable("prior");
+var tutoring = graph.AddObservedVariable("tutoring");
+var practice = graph.AddObservedVariable("practice");
+var passed = graph.AddObservedVariable("passed");
+var reply = graph.AddObservedVariable("reply");
 
-var dag = graph.Arrow(prior, tutoring)
-    .Arrow(prior, passed)
-    .Arrow(tutoring, practice)
-    .Arrow(practice, passed)
-    .Arrow(tutoring, passed)
-    .Arrow(tutoring, reply)
-    .Arrow(passed, reply)
-    .Build();
+graph.AddArrow(prior, tutoring);
+graph.AddArrow(prior, passed);
+graph.AddArrow(tutoring, practice);
+graph.AddArrow(practice, passed);
+graph.AddArrow(tutoring, passed);
+graph.AddArrow(tutoring, reply);
+graph.AddArrow(passed, reply);
+var dag = graph.Build();
 
 var parents = dag.Parents(passed);                           // prior, tutoring, practice
 var question = dag.TotalEffect(tutoring, passed);
@@ -74,8 +74,8 @@ var check = question.CheckAdjustment(prior);                 // Pass
 ```
 
 An observed variable is one the researcher can measure. Only a check that uses it needs a column. To explore the
-alternative explanation, declare `graph.Latent("resources")` and add arrows from it to tutoring and passing before
-building the graph. A latent variable stays in every path search. For adjustment, the researcher must observe the
+alternative explanation, call `graph.AddLatentVariable("resources")` and add arrows from it to tutoring and passing
+before building the graph. A latent variable stays in every path search. For adjustment, the researcher must observe the
 treatment, the outcome and every variable in the adjustment set. In this alternative graph no observed set blocks the
 path through resources.
 

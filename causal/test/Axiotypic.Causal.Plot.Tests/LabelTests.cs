@@ -20,8 +20,9 @@ public sealed class LabelTests
     public void ALineBreakDrawsTwoLinesInsideTheOutline(DiagramDirection direction, bool isTreatment)
     {
         var builder = new DagBuilder();
-        var tutoring = builder.Observed("tutoring");
-        var graph = builder.Arrow(tutoring, builder.Observed("passed")).Build();
+        var tutoring = builder.AddObservedVariable("tutoring");
+        builder.AddArrow(tutoring, builder.AddObservedVariable("passed"));
+        var graph = builder.Build();
         var diagram = CausalPlot.Diagram(graph).WithLabel(tutoring, "Weekly\ntutoring")
             .WithLayout(DagLayout.Layered(graph).WithDirection(direction));
         var view = (isTreatment ? diagram.Intervene(tutoring, value: 1) : diagram).Layout(Style);
@@ -95,7 +96,7 @@ public sealed class LabelTests
         Assert.Equal(["one two", "three four"], Lines("one two\nthree four", 100));
 
         var builder = new DagBuilder();
-        builder.Observed("hours of tutoring");
+        builder.AddObservedVariable("hours of tutoring");
         var diagram = CausalPlot.Diagram(builder.Build());
         var whole = diagram.Layout(Style);
         var broken = diagram.WithMaximumLabelWidth(70).Layout(Style);
@@ -117,7 +118,7 @@ public sealed class LabelTests
     private static DiagramLayout Draw(string label, double? width)
     {
         var builder = new DagBuilder();
-        var variable = builder.Observed("x");
+        var variable = builder.AddObservedVariable("x");
         var diagram = CausalPlot.Diagram(builder.Build()).WithLabel(variable, label);
         return (width is { } largest ? diagram.WithMaximumLabelWidth(largest) : diagram).Layout(Style);
     }

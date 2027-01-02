@@ -7,9 +7,10 @@ namespace Axiotypic.Causal;
 
 /// <summary>Collects variable and arrow declarations for a directed acyclic graph.</summary>
 /// <remarks>
-/// Validation takes place at build time so a single call can report independent faults. A successful build saves the
-/// current declarations. After a failed build, inspect the same declarations again or call <see cref="DiscardChanges"/>
-/// to resume editing from the last successful build. Previously built graphs never change.
+/// The methods that add a variable or an arrow refuse only null. <see cref="Build"/> and <see cref="TryBuild"/> check the
+/// declarations, so a single call can report independent faults. A successful build saves the current declarations. After a
+/// failed build, <see cref="DagFault.Variables"/> names the declarations at fault. Call <see cref="DiscardChanges"/> to
+/// resume editing from the last successful build. Previously built graphs never change.
 /// </remarks>
 public sealed class DagBuilder
 {
@@ -18,27 +19,43 @@ public sealed class DagBuilder
     private int _savedVariables;
     private int _savedArrows;
 
-    /// <summary>Declares an observed variable and returns its handle.</summary>
+    /// <summary>Adds an observed variable and returns its handle.</summary>
     /// <param name="id">A nonblank ID unique to this builder under ordinal, case-sensitive comparison.</param>
     /// <param name="time">Optional measurement order. An arrow may join equal times or omit either time.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
-    public DagVariable Observed(string id, int? time = null) => Declare(id, false, time);
+    /// <remarks>
+    /// This method accepts a blank ID and one that another variable has. The next build reports them as
+    /// <see cref="DagFaultCode.EmptyId"/> and <see cref="DagFaultCode.DuplicateId"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is null. The call adds nothing.</exception>
+    public DagVariable AddObservedVariable(string id, int? time = null) => Declare(id, false, time);
 
-    /// <summary>Declares a latent variable and returns its handle.</summary>
+    /// <summary>Adds a latent variable and returns its handle.</summary>
     /// <param name="id">A nonblank ID unique to this builder under ordinal, case-sensitive comparison.</param>
     /// <param name="time">Optional measurement order. An arrow may join equal times or omit either time.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
-    public DagVariable Latent(string id, int? time = null) => Declare(id, true, time);
+    /// <remarks>
+    /// This method accepts a blank ID and one that another variable has. The next build reports them as
+    /// <see cref="DagFaultCode.EmptyId"/> and <see cref="DagFaultCode.DuplicateId"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="id"/> is null. The call adds nothing.</exception>
+    public DagVariable AddLatentVariable(string id, int? time = null) => Declare(id, true, time);
 
-    /// <summary>Declares an arrow from a cause to a direct effect and returns this builder.</summary>
-    /// <remarks>Both handles must belong to this builder. The build reports invalid arrows.</remarks>
-    /// <exception cref="ArgumentNullException">An endpoint is null.</exception>
-    public DagBuilder Arrow(DagVariable from, DagVariable to)
+    /// <summary>Adds an arrow from a cause to a direct effect.</summary>
+    /// <param name="from">The cause, a variable of this builder.</param>
+    /// <param name="to">The direct effect, a variable of this builder.</param>
+    /// <remarks>
+    /// This method accepts an arrow that is not valid. The next build checks the arrows. The fault is
+    /// <see cref="DagFaultCode.ForeignHandle"/> for a variable of another builder or a discarded one,
+    /// <see cref="DagFaultCode.SelfLoop"/> for an arrow from a variable to itself,
+    /// <see cref="DagFaultCode.DuplicateArrow"/> for a repeated arrow, <see cref="DagFaultCode.TimeOrder"/> for an arrow to an
+    /// earlier measurement, and <see cref="DagFaultCode.Cycle"/> for arrows that lead from a variable back to itself. A build
+    /// reports at most one cycle, even if there are several.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">An endpoint is null. The call adds nothing.</exception>
+    public void AddArrow(DagVariable from, DagVariable to)
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
         _arrows.Add(new(from, to));
-        return this;
     }
 
     /// <summary>

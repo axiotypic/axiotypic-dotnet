@@ -37,13 +37,13 @@ public class BuildBenchmarks
     {
         var builder = new DagBuilder();
         DagVariable[] variables = [.. Enumerable.Range(0, Arrows / 10)
-            .Select(i => builder.Observed(i.ToString(CultureInfo.InvariantCulture)))];
+            .Select(i => builder.AddObservedVariable(i.ToString(CultureInfo.InvariantCulture)))];
         var left = Arrows;
         for (var distance = 1; left > 0; distance++)
         {
             for (var i = distance; i < variables.Length && left > 0; i++, left--)
             {
-                builder.Arrow(variables[i - distance], variables[i]);
+                builder.AddArrow(variables[i - distance], variables[i]);
             }
         }
 

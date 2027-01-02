@@ -33,11 +33,14 @@ on the process that generated the data.
 using Axiotypic.Causal;
 
 var builder = new DagBuilder();
-var invitation = builder.Observed("invitation");
-var interest = builder.Latent("interest");
-var reply = builder.Observed("reply");
-var followUp = builder.Observed("follow-up");
-var dag = builder.Arrow(invitation, reply).Arrow(interest, reply).Arrow(reply, followUp).Build();
+var invitation = builder.AddObservedVariable("invitation");
+var interest = builder.AddLatentVariable("interest");
+var reply = builder.AddObservedVariable("reply");
+var followUp = builder.AddObservedVariable("follow-up");
+builder.AddArrow(invitation, reply);
+builder.AddArrow(interest, reply);
+builder.AddArrow(reply, followUp);
+var dag = builder.Build();
 
 var independent = dag.IsDSeparated(invitation, interest); // true
 var stillIndependent = dag.IsDSeparated(invitation, interest, [followUp]); // false
@@ -54,11 +57,14 @@ if (dag.TryFindOpenTrail(invitation, interest, [followUp], out var trail))
 open Axiotypic.Causal
 
 let builder = DagBuilder()
-let invitation = builder.Observed "invitation"
-let interest = builder.Latent "interest"
-let reply = builder.Observed "reply"
-let followUp = builder.Observed "follow-up"
-let dag = builder.Arrow(invitation, reply).Arrow(interest, reply).Arrow(reply, followUp).Build()
+let invitation = builder.AddObservedVariable "invitation"
+let interest = builder.AddLatentVariable "interest"
+let reply = builder.AddObservedVariable "reply"
+let followUp = builder.AddObservedVariable "follow-up"
+builder.AddArrow(invitation, reply)
+builder.AddArrow(interest, reply)
+builder.AddArrow(reply, followUp)
+let dag = builder.Build()
 
 let independent = dag.IsDSeparated(invitation, interest) // true
 let stillIndependent = dag.IsDSeparated(invitation, interest, [| followUp |]) // false
@@ -86,14 +92,19 @@ fixed. Adding survey reply would open `tutoring -> reply <- passed`.
 using Axiotypic.Causal;
 
 var builder = new DagBuilder();
-var prior = builder.Observed("prior");
-var tutoring = builder.Observed("tutoring");
-var practice = builder.Observed("practice");
-var passed = builder.Observed("passed");
-var reply = builder.Observed("reply");
-var dag = builder.Arrow(prior, tutoring).Arrow(prior, passed)
-    .Arrow(tutoring, practice).Arrow(practice, passed).Arrow(tutoring, passed)
-    .Arrow(tutoring, reply).Arrow(passed, reply).Build();
+var prior = builder.AddObservedVariable("prior");
+var tutoring = builder.AddObservedVariable("tutoring");
+var practice = builder.AddObservedVariable("practice");
+var passed = builder.AddObservedVariable("passed");
+var reply = builder.AddObservedVariable("reply");
+builder.AddArrow(prior, tutoring);
+builder.AddArrow(prior, passed);
+builder.AddArrow(tutoring, practice);
+builder.AddArrow(practice, passed);
+builder.AddArrow(tutoring, passed);
+builder.AddArrow(tutoring, reply);
+builder.AddArrow(passed, reply);
+var dag = builder.Build();
 
 var question = dag.TotalEffect(tutoring, passed);
 var check = question.CheckAdjustment(prior);
@@ -111,22 +122,20 @@ foreach (var finding in selection.Report.Diagnostics)
 open Axiotypic.Causal
 
 let builder = DagBuilder()
-let prior = builder.Observed "prior"
-let tutoring = builder.Observed "tutoring"
-let practice = builder.Observed "practice"
-let passed = builder.Observed "passed"
-let reply = builder.Observed "reply"
+let prior = builder.AddObservedVariable "prior"
+let tutoring = builder.AddObservedVariable "tutoring"
+let practice = builder.AddObservedVariable "practice"
+let passed = builder.AddObservedVariable "passed"
+let reply = builder.AddObservedVariable "reply"
 
-let dag =
-    builder
-        .Arrow(prior, tutoring)
-        .Arrow(prior, passed)
-        .Arrow(tutoring, practice)
-        .Arrow(practice, passed)
-        .Arrow(tutoring, passed)
-        .Arrow(tutoring, reply)
-        .Arrow(passed, reply)
-        .Build()
+builder.AddArrow(prior, tutoring)
+builder.AddArrow(prior, passed)
+builder.AddArrow(tutoring, practice)
+builder.AddArrow(practice, passed)
+builder.AddArrow(tutoring, passed)
+builder.AddArrow(tutoring, reply)
+builder.AddArrow(passed, reply)
+let dag = builder.Build()
 
 let question = dag.TotalEffect(tutoring, passed)
 let check = question.CheckAdjustment [| prior |]
@@ -244,11 +253,15 @@ T <- U -> Y
 using Axiotypic.Causal;
 
 var builder = new DagBuilder();
-var t = builder.Observed("T");
-var m = builder.Observed("M");
-var y = builder.Observed("Y");
-var u = builder.Latent("U");
-var dag = builder.Arrow(t, m).Arrow(m, y).Arrow(u, t).Arrow(u, y).Build();
+var t = builder.AddObservedVariable("T");
+var m = builder.AddObservedVariable("M");
+var y = builder.AddObservedVariable("Y");
+var u = builder.AddLatentVariable("U");
+builder.AddArrow(t, m);
+builder.AddArrow(m, y);
+builder.AddArrow(u, t);
+builder.AddArrow(u, y);
+var dag = builder.Build();
 var question = dag.TotalEffect(t, y);
 var adjustment = question.HasAdjustmentSet(); // false
 var check = question.CheckFrontDoor(m);
@@ -266,11 +279,15 @@ if (found.HasFormula)
 open Axiotypic.Causal
 
 let builder = DagBuilder()
-let t = builder.Observed "T"
-let m = builder.Observed "M"
-let y = builder.Observed "Y"
-let u = builder.Latent "U"
-let dag = builder.Arrow(t, m).Arrow(m, y).Arrow(u, t).Arrow(u, y).Build()
+let t = builder.AddObservedVariable "T"
+let m = builder.AddObservedVariable "M"
+let y = builder.AddObservedVariable "Y"
+let u = builder.AddLatentVariable "U"
+builder.AddArrow(t, m)
+builder.AddArrow(m, y)
+builder.AddArrow(u, t)
+builder.AddArrow(u, y)
+let dag = builder.Build()
 let question = dag.TotalEffect(t, y)
 let adjustment = question.HasAdjustmentSet() // false
 let check = question.CheckFrontDoor [| m |]
@@ -539,9 +556,14 @@ both occur. Both `Id` and `ToString()` of a variable return the original text. E
 to logs or terminals. An optional integer `time` orders measurements. An arrow cannot go backward when both endpoints
 have a time. Equal times are allowed.
 
+`AddObservedVariable`, `AddLatentVariable` and `AddArrow` accept a declaration that is not valid, such as a second variable
+with the same ID. The build then reports every independent fault together, but at most one cycle. If there are several,
+correct the one that it reports and build again to find the next.
+
 `TryBuild(out var dag, out var faults)` returns false and a null graph on failure. Inspect each fault's `Code` and
 `Variables` to find the rejected declaration. A cycle repeats its start at the end. The builder checks time order even
-when it finds a cycle. `Build()` throws a `DagBuildException` with the same faults.
+when it finds a cycle. `Build()` throws a `DagBuildException` with the same faults. Its message gives only the codes. To
+name the variables too, print each fault, which gives text such as `DuplicateId: a` or `Cycle: a -> b -> a`.
 
 Every successful build saves a new snapshot. Edits leave earlier graphs unchanged. Use `DiscardChanges()` to undo all
 declarations since the last successful build. Before the first success it clears the builder.

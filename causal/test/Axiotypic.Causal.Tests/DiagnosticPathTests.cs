@@ -59,8 +59,8 @@ public sealed class DiagnosticPathTests
     public void AFindingWithoutAPathHasEmptyLists()
     {
         var builder = new DagBuilder();
-        var treatment = builder.Observed("treatment");
-        var outcome = builder.Observed("outcome");
+        var treatment = builder.AddObservedVariable("treatment");
+        var outcome = builder.AddObservedVariable("outcome");
         var question = builder.Build().TotalEffect(treatment, outcome);
 
         var adjustment = Assert.Single(question.Report.Diagnostics);
@@ -215,10 +215,11 @@ public sealed class DiagnosticPathTests
     {
         var builder = new DagBuilder();
         DagVariable[] variables = [.. Enumerable.Range(0, count)
-            .Select(i => builder.Observed(i.ToString(CultureInfo.InvariantCulture)))];
+            .Select(i => builder.AddObservedVariable(i.ToString(CultureInfo.InvariantCulture)))];
         for (var i = 1; i < count; i++)
         {
-            _ = i <= turn ? builder.Arrow(variables[i], variables[i - 1]) : builder.Arrow(variables[i - 1], variables[i]);
+            var (from, to) = i <= turn ? (i, i - 1) : (i - 1, i);
+            builder.AddArrow(variables[from], variables[to]);
         }
 
         return builder.Build();

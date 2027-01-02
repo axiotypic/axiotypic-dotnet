@@ -51,9 +51,10 @@ public sealed class AdjustmentCancellationTests
     public void CancellationPrecedesAResultButNotAnInvalidLimit(bool latent)
     {
         var builder = new DagBuilder();
-        var t = latent ? builder.Latent("T") : builder.Observed("T");
-        var y = builder.Observed("Y");
-        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var t = latent ? builder.AddLatentVariable("T") : builder.AddObservedVariable("T");
+        var y = builder.AddObservedVariable("Y");
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         var canceled = new CancellationToken(canceled: true);
         Assert.Throws<ArgumentOutOfRangeException>("maxResults", () => question.MinimalAdjustmentSets(-1, canceled));
         foreach (var limit in new[] { 0, 1 })
@@ -71,10 +72,13 @@ public sealed class AdjustmentCancellationTests
     public void AStoppedExistenceCheckCannotReportThatNoSetExists()
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var y = builder.Observed("Y");
-        var u = builder.Latent("U");
-        var question = builder.Arrow(u, t).Arrow(u, y).Arrow(t, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("T");
+        var y = builder.AddObservedVariable("Y");
+        var u = builder.AddLatentVariable("U");
+        builder.AddArrow(u, t);
+        builder.AddArrow(u, y);
+        builder.AddArrow(t, y);
+        var question = builder.Build().TotalEffect(t, y);
         using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var error = Assert.Throws<OperationCanceledException>(() => question.MinimalAdjustmentSets(0, variable =>
         {
@@ -99,11 +103,15 @@ public sealed class AdjustmentCancellationTests
     public void CancellationDuringTraversalLeavesTheQuestionReusable(int limit, int branch, string variable)
     {
         var builder = new DagBuilder();
-        var t = builder.Observed("T");
-        var y = builder.Observed("Y");
-        var a = builder.Observed("A");
-        var b = builder.Observed("B");
-        var question = builder.Arrow(t, y).Arrow(a, t).Arrow(a, b).Arrow(b, y).Build().TotalEffect(t, y);
+        var t = builder.AddObservedVariable("T");
+        var y = builder.AddObservedVariable("Y");
+        var a = builder.AddObservedVariable("A");
+        var b = builder.AddObservedVariable("B");
+        builder.AddArrow(t, y);
+        builder.AddArrow(a, t);
+        builder.AddArrow(a, b);
+        builder.AddArrow(b, y);
+        var question = builder.Build().TotalEffect(t, y);
 
         // The path T <- A -> B -> Y first yields A, then B. Each branch starts from T.
         using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
