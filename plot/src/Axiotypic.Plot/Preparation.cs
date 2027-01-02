@@ -329,6 +329,7 @@ internal sealed partial class ScalePreparation(
     private bool _smallestFromDouble;
     private bool _largestFromDouble;
     private bool _hasOnlyIntegers = true;
+    private bool _hasSingles;
     private bool _hasCounts;
     private bool _hasOtherLayers;
     private string? _title = axis?.Title;
@@ -545,6 +546,7 @@ internal sealed partial class ScalePreparation(
             Include(reader.ToExact(smallest), reader.IsBinaryFloat);
             Include(reader.ToExact(largest), reader.IsBinaryFloat);
             _hasOnlyIntegers &= reader.IsInteger;
+            _hasSingles |= typeof(T) == typeof(float) || typeof(T) == typeof(NaFloat<float>);
         }
     }
 
@@ -569,11 +571,15 @@ internal sealed partial class ScalePreparation(
         {
             HasColumnTitle = columnTitle is not null,
             Reversed = _reversed,
+            HasSingles = _hasSingles,
             WholeNumbers = _hasCounts && !_hasOtherLayers,
             Categories = categories,
+            CategoryKeys = _categoryKeys,
             RequestedTicks = domain is null ? null : _sharedTicks?.Positions ?? Ticks?.Project(domain, _kind),
+            TickRequest = Ticks,
             LiteralTickLabels = Ticks?.Literal == true,
             MinorTicks = domain is null ? [] : _sharedMinorTicks?.Positions ?? MinorTicks?.Project(domain, _kind) ?? [],
+            MinorTickRequest = MinorTicks,
             GridLines = axis?.GridLines == true,
             MinorGridLines = axis?.MinorGridLines == true,
             TickFormat = _format,

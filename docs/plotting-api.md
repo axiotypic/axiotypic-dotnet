@@ -141,8 +141,9 @@ line. Keep this choice on the export request so the same figure can still produc
 | `Panel` | Ordered layers with shared coordinate scales and guides | `Panel.Create(points, line)` or `Plots.Points(x, y).Add(line)` |
 | `Figure` | One or more panels, page title, description, layout, theme, background and choice of legend | `Figure.Single(panel)`, `Figure.Grid(1, 2, left, right)` |
 | `PreparedFigure` | Validated domains, resolved layers, accessible data and diagnostics | Inspect counts, render repeatedly or bind to a host |
-| `PlotLayout` | Drawing picture and the transforms between values and positions, for one logical size, with the labels that show a replacement glyph. Hit regions arrive with hover and selection, their first users. | Write the same picture to SVG and PNG |
-| `ViewState` (proposed) | Per-view selection, visibility and viewport | Reset zoom without changing the figure |
+| `PlotLayout` | Drawing picture and the transforms between values and positions, for one logical size, with the labels that show a replacement glyph. It also finds the points and bins at a position. | Write the same picture to SVG and PNG |
+| `ViewState` | The selected item and the visible range of each axis, for one [view](#views) | Reset zoom without changing the figure |
+| `PlotItem` | One point or bin, with its panel, layer, source rows and exact values | Describe a selection to a screen reader |
 
 `Plots` and `Mark` are factories. With arrays, `Plots.Line(x, y)` means
 `Panel.Create(Mark.Line(x, y))`, so the two give equal panels. Both copy the arrays into columns. Figures, panels, layers,
@@ -705,6 +706,56 @@ gives its position.
 
 The [rendering page](plotting-rendering.md#a-surface-in-a-box) gives the projection, the paint order and the label
 rules.
+
+## Views
+
+A view says which part of a prepared figure to show and which mark is selected. `ViewState` is immutable, as a figure
+is. Each action returns another view, so an app can keep several views of one figure, and a test can replay a list of
+positions and keys without a window.
+
+```csharp
+var view = ViewState.Create(prepared);
+var layout = view.VisibleFigure.Layout(new SizeD(640, 480), style);
+var position = layout.Panels[0].PlotArea.Center;
+view = view.SelectAt(layout, position).Zoom(layout, position, 1.25).Apply(ViewAction.SelectNext);
+```
+
+```fsharp
+let start = View.create prepared
+let layout = start.VisibleFigure.Layout(SizeD(640., 480.), style)
+let position = layout.Panels[0].PlotArea.Center
+
+let view =
+    start
+    |> View.selectAt layout position
+    |> View.zoom layout position 1.25
+    |> View.apply ViewAction.SelectNext
+```
+
+* **A range is not a filter.** `VisibleFigure` has the same layers and tables with other axis limits, so a zoom cannot
+  change a count or a fit. It is a `PreparedFigure`, so every way to draw one works for a view.
+* **The range is a share of the axis.** The view keeps the two ends as shares of the prepared axis, in proportion to the
+  distance on the page. Panning and zooming then work alike on linear, logarithmic, square-root and UTC axes. The limits
+  come from the prepared ones each time, and a whole range gives exactly those back.
+* **The layout finds marks and the view keeps one.** `FindItems` needs page positions. A selection is a row or a bin, so
+  it stays correct after a resize or a reversed axis. The keys need no layout at all.
+* **A bin has no row of its own.** `Row` is null for a bin. `SourceRows` has every row that the bin counts, from the
+  table that preparation made.
+* **A limit is inside the range.** A `decimal`, `double` or `float` with the same text as a limit stays visible. The
+  `float` 0.6 is slightly more than 0.6, so a limit that reads 0.6 includes both. `Half` and `BFloat16` round too much
+  for this. The reported limits are rounded, so a pointer action works from the limits that the layout drew.
+* **The keys select only what is drawn.** They have no page, so the painter skips a histogram bar by a rule that needs
+  none. It skips a bar of at most a billionth of either axis. It also skips one that a limit cuts to at most a hundred
+  thousandth, because such a bar only touches the limit.
+* **A changed layer clears the selection.** `WithFigure` keeps it only if the key, the kind and all values of the layer
+  are the same. On an axis of categories it compares their keys and labels too. Without keys for the observations,
+  nothing says that row 3 of the new data is the same observation as before.
+* **Hosts own the input.** Plot has no events, timers or key bindings. It names the actions in `ViewAction`, and the
+  host decides what starts each one.
+
+The [sample](../plot/samples/SelectAndZoom/) has two views and reads its input as commands. Lines, bars and the other
+marks have no items yet. Linked views, selection by a rectangle and a spatial index for very large scatter plots are
+also left for later. `FindItems` looks at every point.
 
 ## Units and measurement scales
 
