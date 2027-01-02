@@ -87,6 +87,7 @@ For your own text, use `Axis.utc |> Axis.withUtcTickLabels dates labels`. Supply
 UTC order, even on a reversed axis. Use `Axis.withAutomaticTicks` to clear the request.
 
 Use `Axis.withTickFormat (TickFormat.Percent 0)` or `TickFormat.Fixed 2` to [format the numbers beside the ticks][format].
+On a UTC axis use `Axis.withTickFormat TickFormat.Date` or another [date or time format][dates].
 
 Use `Axis.withGridLines true` to [continue each tick across the plot area][grid-lines].
 
@@ -163,6 +164,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [grid-lines]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-grid-lines
 [equal-units]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-distances-in-any-direction
 [format]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#format-tick-labels
+[dates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#format-dates-and-times
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [compose-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compose-a-figure
 [area]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#fill-an-area-to-a-baseline

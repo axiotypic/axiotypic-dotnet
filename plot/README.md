@@ -25,7 +25,8 @@ ignore the margin setting. The [residual plot](samples/Residuals/) shows how to
 [choose numeric ticks and labels](src/Axiotypic.Plot/README.md#choose-numeric-ticks) without changing the axis limits.
 It also has a [grid line](src/Axiotypic.Plot/README.md#draw-grid-lines) at each of those ticks.
 The [cumulative distribution](samples/Ecdf/) shows how to
-[write tick labels as percentages](src/Axiotypic.Plot/README.md#format-tick-labels).
+[write tick labels as percentages](src/Axiotypic.Plot/README.md#format-tick-labels), and the
+[UTC axis](samples/UtcAxis/) shows how to [write them as dates](src/Axiotypic.Plot/README.md#format-dates-and-times).
 
 An axis has [ticks at whole numbers only](src/Axiotypic.Plot/README.md#read-counts-from-the-axis) when every layer on it
 is a count or a histogram on the count scale. A thin line separates neighboring bins of a histogram. It is
@@ -58,7 +59,7 @@ They check the SVG page size, title and description and compare the file byte fo
 | `Ecdf` | `ecdf` | Tied readings, cumulative probabilities as percentages and both tails | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ecdf.txt) |
 | `BoxPlots` | `boxes` | Waiting times by route with linear quartiles and an outlier | [Text](test/Axiotypic.Plot.Tests/ExpectedText/boxes.txt) |
 | `QqPlot` | `quantiles` | Tied scores against standard normal quantiles, with original row indices | [Text](test/Axiotypic.Plot.Tests/ExpectedText/quantiles.txt) |
-| `UtcAxis` | `utc` | A labeled tick at each forecast date in UTC, with the original offsets in the table | [Text](test/Axiotypic.Plot.Tests/ExpectedText/utc.txt) |
+| `UtcAxis` | `utc` | A tick with the full date at each forecast in UTC, with the original offsets in the table | [Text](test/Axiotypic.Plot.Tests/ExpectedText/utc.txt) |
 | `NonlinearAxes` | `nonlinear` | A logarithmic dose axis and a square-root count axis in the original units, with grid lines on both | [Text](test/Axiotypic.Plot.Tests/ExpectedText/nonlinear.txt) |
 | `EqualUnits` | `equalUnits` | Two legs of a route, where the second is twice as long on the page in another direction | [Text](test/Axiotypic.Plot.Tests/ExpectedText/equal-units.txt) |
 | `RulesAndRectangles` | `intervals` | Intervals and two solid reference lines in the color of the axes | [Text](test/Axiotypic.Plot.Tests/ExpectedText/intervals.txt) |

@@ -18,7 +18,14 @@ internal sealed class TickWriter(TextMeasurer text)
     {
         if (scale.Kind == ScaleKind.Utc)
         {
-            return UtcTicks.Choices(domain, MaxIntervals, text.Culture).Reverse();
+            ImmutableArray<ImmutableArray<Tick>> clear = [.. ListUtc(domain, MaxIntervals, scale.TickFormat)];
+
+            // If every choice misleads, keep those with a fault that FindMisleadingLabel can name. Times of day always have one: the
+            // axis is then at least a day long, and the ticks of any step from 12 hours up repeat a time.
+            return clear.IsEmpty && scale.TickFormat is { } calendar
+                ? UtcTicks.Choices(domain, MaxIntervals, text.Culture, calendar).Reverse()
+                    .Where(ticks => FindMisleadingLabel(ticks, calendar, automatic: true) is not null)
+                : clear.Reverse();
         }
 
         if (scale.TickFormat is { } format && ListExact(domain, scale, format) is { IsEmpty: false } exact)
@@ -29,6 +36,10 @@ internal sealed class TickWriter(TextMeasurer text)
         // If the format rounds a tick of every choice, keep them all. FindMisleadingLabel then finds one of those ticks.
         return Ticks.ListSparse(domain, scale.Kind, scale.WholeNumbers).Select(ticks => Write(ticks, scale));
     }
+
+    /// <summary>Lists the choices of automatic ticks on a UTC axis that do not mislead a reader, in the order that layout tries them.</summary>
+    public IEnumerable<ImmutableArray<Tick>> ListUtc(PreparedDomain domain, int intervals, TickFormat? format) =>
+        UtcTicks.Choices(domain, intervals, text.Culture, format).Where(ticks => format?.IsClear(ticks) != false);
 
     /// <summary>Lists the choices of automatic ticks on a numeric axis whose labels a format does not round, from many ticks to few.</summary>
     // Rounded labels on evenly spaced ticks look uneven, such as 0, 3, 5 and 8 for steps of 2.5.
@@ -67,7 +78,7 @@ internal sealed class TickWriter(TextMeasurer text)
 
         if (scale.Kind == ScaleKind.Utc && !scale.LiteralTickLabels)
         {
-            return UtcTicks.Label(requested, domain, text.Culture);
+            return UtcTicks.Label(requested, domain, text.Culture, scale.TickFormat);
         }
 
         var ticks = ImmutableArray.CreateRange(requested, tick => new Tick(tick.Value, tick.Fraction, tick.Label!));
@@ -106,23 +117,26 @@ internal sealed class TickWriter(TextMeasurer text)
         return localized.Distinct(StringComparer.Ordinal).Count() == numbers.Length ? localized : numbers;
     }
 
-    /// <summary>Describes two ticks with one label or, if there are none, an automatic tick whose label is rounded.</summary>
+    /// <summary>Describes two ticks with one label or, if there are none, an automatic tick whose label is rounded or cut short.</summary>
     public static string? FindMisleadingLabel(ImmutableArray<Tick> ticks, TickFormat format, bool automatic)
     {
-        const string rounding = "No automatic ticks fit the format without rounding. ";
+        var reason = format.IsUtc
+            ? "No automatic ticks have clear labels in this format. "
+            : "No automatic ticks fit the format without rounding. ";
 
-        // Rounding keeps the order, so equal labels are neighbors.
-        for (var i = 1; i < ticks.Length; i++)
+        // Equal numbers are neighbors, but the same time can come back a day later.
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var tick in ticks)
         {
-            if (ticks[i].Label == ticks[i - 1].Label)
+            if (!seen.Add(tick.Label))
             {
-                var label = MessageText.Describe(ticks[i].Label);
-                return automatic ? $"{rounding}Two ticks would both read '{label}'" : $"Two chosen ticks both read '{label}'";
+                var label = MessageText.Describe(tick.Label);
+                return automatic ? $"{reason}Two ticks would both read '{label}'" : $"Two chosen ticks both read '{label}'";
             }
         }
 
         return !automatic ? null : ticks.Where(tick => !format.IsExact(tick.Value))
-            .Select(tick => $"{rounding}The tick at {tick.Value} would read '{MessageText.Describe(tick.Label)}'")
+            .Select(tick => $"{reason}The tick at {(format.IsUtc ? UtcInstant.Describe(tick.Value) : tick.Value.ToString())} would read '{MessageText.Describe(tick.Label)}'")
             .FirstOrDefault();
     }
 
