@@ -83,7 +83,8 @@ The F# code also uses the `Axiotypic.Plot.FSharp` package.
   and the image shows its pixels.
 - **Layers.** A key selects the layer in every panel that has it. To select it in one panel, give the
   [keys of the panel and the layer](#choose-a-layer-in-one-panel). A key that matches no layer throws `ArgumentException`.
-  Without keys, the file is the same as from `WriteSvg(stream)`.
+  Without keys, the file is the same as from `WriteSvg(stream)`. Text that a selected layer draws, such as the labels in
+  the cells of a heat map, becomes part of its image.
 - **Order.** Selected layers of a panel with nothing drawn between them share one image. A shape between them stays
   between two images.
 - **File size.** An image can make the file larger. In one [comparison][measurements] it did so at 1,000 points and saved

@@ -13,7 +13,10 @@ public static class CumulativeLogit
     /// <remarks>The linear predictor is threshold plus slope times predictor. Slopes are shared unless selected
     /// in <paramref name="constraints"/>. Only strictly ordered interior solutions give estimates. A maximum
     /// on a crossing boundary gives no fit.</remarks>
-    /// <returns>A fit or a structured failure. An empty category gives <see cref="Separated"/>.</returns>
+    /// <returns>A fit or a structured failure. An empty category gives <see cref="Separated"/>, even if the cuts
+    /// around it would meet at a finite value. So does a direction that keeps the cuts in order and increases the likelihood
+    /// without end. Any other maximum on a crossing boundary gives <see cref="NotConverged"/>. The search for a direction is
+    /// the same as in <see cref="MultinomialLogit.Fit"/>.</returns>
     /// <exception cref="ArgumentException">The domain uses a different schema or the dense workspace exceeds 256 MiB.</exception>
     public static FitResult<CategoryFit> Fit(CategoricalResponseSpec spec, OrdinalConstraints? constraints = null,
         CancellationToken cancellationToken = default)

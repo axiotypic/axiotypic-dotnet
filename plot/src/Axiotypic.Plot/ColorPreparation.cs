@@ -6,7 +6,7 @@ using System.Globalization;
 
 namespace Axiotypic.Plot;
 
-/// <summary>Finds the range of the numbers that give the points of a panel their colors.</summary>
+/// <summary>Finds the range of the numbers that give the points and cells of a panel their colors.</summary>
 /// <param name="panel">The key of the panel.</param>
 /// <param name="title">The caller's title for the color bar, or null to use the name of the columns.</param>
 /// <param name="fixedLimits">The limits that the caller fixed, or null to find them from the numbers.</param>
@@ -183,7 +183,7 @@ internal readonly record struct ColorMiddle(ExactNumber Value, bool FromDouble)
     }
 }
 
-/// <summary>Gives each number the level of its color. The points and the color bar both use this.</summary>
+/// <summary>Gives each number the level of its color. The points, the cells and the color bar all use this.</summary>
 internal sealed class PreparedColorScale
 {
     private readonly PlotScale _limits;

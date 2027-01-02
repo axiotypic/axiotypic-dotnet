@@ -23,7 +23,7 @@ internal sealed class IntegerSimplex : IFeasibilitySolver
 
         bool Check<T>() where T : struct, IBinaryInteger<T>
         {
-            var tableau = new Tableau<T>(problem, options, 0, cancellationToken);
+            var tableau = new Tableau<T, long>(problem, options, 0, cancellationToken);
             return tableau.SelectEquations() is null && tableau.Pivots == rank;
         }
     }
@@ -45,7 +45,7 @@ internal sealed class IntegerSimplex : IFeasibilitySolver
     internal static FeasibilityAnswer Solve<T>(FeasibilityProblem problem, SupportOptions options, ref int pivots,
         CancellationToken cancellationToken) where T : struct, IBinaryInteger<T>
     {
-        var tableau = new Tableau<T>(problem, options, pivots, cancellationToken);
+        var tableau = new Tableau<T, long>(problem, options, pivots, cancellationToken);
         try
         {
             return tableau.Solve();
@@ -54,6 +54,22 @@ internal sealed class IntegerSimplex : IFeasibilitySolver
         {
             pivots = tableau.Pivots;
         }
+    }
+
+    /// <summary>Looks for a proof that the equations have no solution.</summary>
+    /// <param name="problem">The equations, with coefficients of any length.</param>
+    /// <param name="budget">The work that the search can still do. Each pivot takes away its size, allowing for the length of
+    /// the numbers.</param>
+    /// <param name="cancellationToken">A token that can stop the search.</param>
+    /// <returns>The proof, the limit that ended the search, or null if there is a solution.</returns>
+    internal static FeasibilityAnswer? FindContradiction(FeasibilityProblem<BigInteger> problem, ref long budget,
+        CancellationToken cancellationToken)
+    {
+        var options = new SupportOptions { MaxConstraints = problem.Targets.Length, MaxPivots = int.MaxValue };
+        var tableau = new Tableau<BigInteger, BigInteger>(problem, options, 0, cancellationToken) { Budget = budget };
+        var answer = tableau.SelectEquations() ?? tableau.FindPoint();
+        budget = tableau.Budget;
+        return answer;
     }
 
     /// <summary>The equations solved for one basic cell each, all multiplied by the same positive number.</summary>
@@ -71,12 +87,14 @@ internal sealed class IntegerSimplex : IFeasibilitySolver
     /// this cannot cycle. https://doi.org/10.1287/moor.2.2.103
     /// </para>
     /// </remarks>
-    private sealed class Tableau<T> where T : struct, IBinaryInteger<T>
+    private sealed class Tableau<T, TValue>
+        where T : struct, IBinaryInteger<T>
+        where TValue : struct, IBinaryInteger<TValue>
     {
         // The basic variable of a row that has no cell yet. It comes before every cell when ties are broken.
         private const int Artificial = -1;
 
-        private readonly FeasibilityProblem _problem;
+        private readonly FeasibilityProblem<TValue> _problem;
         private readonly SupportOptions _options;
         private readonly CancellationToken _cancellationToken;
         private readonly int _cells;
@@ -90,7 +108,8 @@ internal sealed class IntegerSimplex : IFeasibilitySolver
         private BigInteger _sumScale = 1;
         private int _points;
 
-        internal Tableau(FeasibilityProblem problem, SupportOptions options, int pivots, CancellationToken cancellationToken)
+        internal Tableau(FeasibilityProblem<TValue> problem, SupportOptions options, int pivots,
+            CancellationToken cancellationToken)
         {
             _problem = problem;
             _options = options;
@@ -105,12 +124,17 @@ internal sealed class IntegerSimplex : IFeasibilitySolver
 
         internal int Pivots { get; private set; }
 
+        // A limit on the work in all. The number of pivots alone says little when the numbers grow long.
+        internal long Budget { get; set; } = long.MaxValue;
+
+        private bool IsSpent => Pivots == _options.MaxPivots || Budget <= 0;
+
         internal FeasibilityAnswer Solve() => SelectEquations() ?? FindPoint() ?? Extend();
 
         // Keep the equations that do not follow from earlier ones, each solved for its first cell.
         internal FeasibilityAnswer? SelectEquations()
         {
-            var coefficients = new List<(int Cell, long Value)>[_problem.Targets.Length];
+            var coefficients = new List<(int Cell, TValue Value)>[_problem.Targets.Length];
             for (var i = 0; i < coefficients.Length; i++)
                 coefficients[i] = [];
             for (var cell = 0; cell < _cells; cell++)
@@ -147,7 +171,7 @@ internal sealed class IntegerSimplex : IFeasibilitySolver
 
                 if (_rows.Count == _options.MaxConstraints)
                     return Stop(SupportError.ConstraintLimit);
-                if (Pivots == _options.MaxPivots)
+                if (IsSpent)
                     return Stop(SupportError.PivotLimit);
 
                 row[_cells + _rows.Count] = _scale;
@@ -163,7 +187,7 @@ internal sealed class IntegerSimplex : IFeasibilitySolver
         }
 
         // Add one artificial unknown to every equation with a negative basic cell, then reduce it to zero.
-        private FeasibilityAnswer? FindPoint()
+        internal FeasibilityAnswer? FindPoint()
         {
             var lowest = -1;
             for (var i = 0; i < _rows.Count; i++)
@@ -174,7 +198,7 @@ internal sealed class IntegerSimplex : IFeasibilitySolver
 
             if (lowest < 0)
                 return null;
-            if (Pivots == _options.MaxPivots)
+            if (IsSpent)
                 return Stop(SupportError.PivotLimit);
 
             // This pivot has the multiplier itself as its pivot element, so the multiplier stays the same.
@@ -194,7 +218,7 @@ internal sealed class IntegerSimplex : IFeasibilitySolver
                 // No cell can reduce it. The row then says that numbers of zero or less add up to a positive one.
                 if (entering < 0)
                     return Contradiction(Combination(_rows[lowest]), positive: true);
-                if (Pivots == _options.MaxPivots)
+                if (IsSpent)
                     return Stop(SupportError.PivotLimit);
                 Pivot(Leaving(entering), entering);
             }
@@ -219,7 +243,7 @@ internal sealed class IntegerSimplex : IFeasibilitySolver
                     return new FeasibilityAnswer(witness, scale, weights, null, Pivots);
                 }
 
-                if (Pivots == _options.MaxPivots)
+                if (IsSpent)
                     return Stop(SupportError.PivotLimit);
 
                 var leaving = Leaving(entering);
@@ -270,6 +294,8 @@ internal sealed class IntegerSimplex : IFeasibilitySolver
             Pivots++;
             var pivot = _rows[pivotRow];
             var element = pivot[entering];
+            long digits = 1 + (Math.Max(_scale.GetShortestBitLength(), element.GetShortestBitLength()) / 64);
+            Budget -= (long)_rows.Count * pivot.Length * (8 + (digits * digits));
             for (var i = 0; i < _rows.Count; i++)
             {
                 if (i != pivotRow)

@@ -97,6 +97,13 @@ module Plots =
     let boxPlotByColumns (missing: MissingValues) (categories: Column<'Key>) (values: Column<'T>) : Panel =
         Plots.BoxPlot(categories, values, missing)
 
+    let heatMap (x: 'X array) (y: 'Y array) (values: 'T array) : Panel = Plots.HeatMap<'X, 'Y, 'T>(x, y, values)
+
+    let heatMapColumns (x: Column<'X>) (y: Column<'Y>) (values: Column<'T>) : Panel = Plots.HeatMap(x, y, values)
+
+    let heatMapOfMatrix (x: 'X array) (y: 'Y array) (values: inref<ReadOnlyTensorSpan<'T>>) : Panel =
+        Plots.HeatMap(x, y, &values)
+
     let violin (values: 'T array) : Panel = Plots.Violin values
 
     let violinWith (options: ViolinOptions) (values: 'T array) : Panel = Plots.Violin(values, options)

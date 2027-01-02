@@ -270,6 +270,46 @@ let boxes () =
     |> Figure.single
     |> Figure.withTitle "Waiting times by route"
 
+let heatMap () =
+    // A row for each school and a column for each term. NaN marks a term without a test.
+    let change = [| -1.; -0.25; 0.5; 0.; nan; 0.75; 0.25; 0.5; 1. |]
+    let matrix = ReadOnlyTensorSpan<float>(change, ReadOnlySpan [| 3n; 3n |])
+
+    Mark.heatMapOfMatrix [| "Autumn"; "Spring"; "Summer" |] [| "Ash Road"; "Bridge"; "Castle" |] &matrix
+    |> Mark.withCellLabels TickFormat.Automatic
+    |> Mark.withKey "change"
+    |> Panel.single
+    |> Panel.withX (Axis.category |> Axis.withTitle "Term")
+    |> Panel.withY (Axis.category |> Axis.withTitle "School")
+    |> Panel.withColorScale (
+        ColorScale.around 0. |> ColorScale.withTitle "Change in score" |> ColorScale.withMissingLabel "No test"
+    )
+    |> Figure.single
+    |> Figure.withTitle "Change in reading score by school and term"
+
+let violins () =
+    let north = [| 2; 3; 3; 4; 4; 4; 5; 5; 6; 7; 8; 14 |]
+    let south = [| 3; 4; 6; 7; 8; 9; 9; 10; 10; 11; 12; 13 |]
+    let west = [| 5; 6; 6 |]
+
+    let routes =
+        Array.concat
+            [
+                Array.replicate north.Length "North"
+                Array.replicate south.Length "South"
+                Array.replicate west.Length "West"
+            ]
+
+    // A wait cannot be negative.
+    let options = ViolinOptions(Density = KernelDensityOptions(Lower = 0.))
+
+    Mark.violinByWith options routes (Array.concat [ north; south; west ])
+    |> Mark.withKey "waits"
+    |> Panel.single
+    |> Panel.withY (Axis.linearBetween (Range<int>(0, 20)) |> Axis.withTitle "Wait (min)")
+    |> Figure.single
+    |> Figure.withTitle "Distribution of waiting times by route"
+
 let histogram () =
     [| 0.; 1.; 1.; 2.; 4. |]
     |> Mark.histogram (Bins.edges [| 0.; 1.; 4. |]) HistogramScale.Density
@@ -449,6 +489,31 @@ let clouds count =
     |> Panel.withY (Axis.linear |> Axis.withTitle "Response")
 
 let dense () = clouds 20_000 |> Figure.single |> Figure.withTitle "Response by dose"
+
+/// The views after a click, a zoom with a drag, a key and a new figure.
+let viewSteps () =
+    let samples = Mark.points [| 1.; nan; 3.; 4. |] [| 5.5; 6.; 7.25; 8. |] |> Mark.withKey "samples"
+
+    let readings =
+        Mark.histogram (Bins.edges [| 0.; 1.; 4. |]) HistogramScale.Count [| 0.; 1.; 1.; 2.; 4. |]
+        |> Mark.withKey "readings"
+
+    let figure = Panel.create [ samples; readings ] |> Figure.single
+    let view = figure |> Figure.prepare |> View.create
+    let layout = view.VisibleFigure.Layout(SizeD(640., 480.), Figure.DefaultTextStyle())
+
+    let at (x: float) (y: float) =
+        match layout.Panels[0].X, layout.Panels[0].Y with
+        | NonNull across, NonNull up -> PointD(across.ToPosition x, up.ToPosition y)
+        | _ -> invalidOp "The panel has no scales."
+
+    let selected = view |> View.selectAt layout (at 3. 7.25)
+    let moved = selected |> View.zoom layout (at 3. 7.25) 2. |> View.pan layout (at 3. 7.) (at 2. 7.)
+    let next = moved |> View.apply ViewAction.SelectNextLayer
+
+    let changed = next |> View.select None |> View.withFigure (figure |> Figure.withTitle "Changed" |> Figure.prepare)
+
+    [| selected; moved; next; changed |]
 
 let write (figure: Figure) =
     use output = new MemoryStream()
