@@ -372,7 +372,8 @@ public sealed class ResponseFitTests
     [InlineData(2)]
     public void C31AClassMissingFromOneProfileGivesNoEstimates(int reference)
     {
-        // The last class never occurs at x = 0, so its fitted probability there falls toward zero without a limit.
+        // The intercept and slope let the two profiles vary independently. At x = 0, the last class's
+        // probability approaches zero as its log odds against either observed class tend to negative infinity.
         // The solver may report this as separation or as a failure to converge, but never as a fit.
         var spec = Example([[5, 2, 0], [3, 4, 6]], [0, 1]);
         var result = MultinomialLogit.Fit(spec, reference, cancellationToken: Token);
