@@ -31,8 +31,9 @@ namespace Axiotypic.Plot;
 /// A box plot has one row per observed category. Its outliers column
 /// holds an immutable array of the original values for each box, in the order of <see cref="OutlierRows"/>.
 /// A violin plot has one row per observed category. The shape column says density or points. The width is the greatest
-/// width of a shape, as a fraction of a category. The density column holds the <see cref="Statistics.DensityCurve"/> behind
-/// each outline, not a number. A category drawn as points has NaN for its bandwidth and width, and a curve without points.
+/// width of a shape, as a fraction of a category, before the limits of the axis cut the shape. The density column holds the
+/// <see cref="Statistics.DensityCurve"/> behind each outline, not a number. A category drawn as points has NaN for its
+/// bandwidth and width, and a curve without points.
 /// </remarks>
 public sealed class PreparedTable
 {

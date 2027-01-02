@@ -1949,7 +1949,8 @@ for shape, curve in Seq.zip shapes curves do
 - **Bandwidth.** This is the bandwidth of the curve, in the unit of the values. It is NaN for `points`, even if you set
   `Density.Bandwidth`.
 - **Width.** This is the greatest width of the shape, as a fraction of the space for a category. It is not a density. Where
-  the density is half its greatest height, the shape is half as wide. It is NaN for `points`.
+  the density is half its greatest height, the shape is half as wide. The width is that of the whole shape, before the
+  limits of the vertical axis cut it. If they hide the widest part, what you see is narrower. It is NaN for `points`.
 - **Other columns.** The `count`, `lowerQuartile`, `median` and `upperQuartile` come from the values, so they are there
   for both shapes. Read the quartiles and the median with `Values<double>` or `ExactValues`. The `scale` is a
   `ViolinScale`, and the `method` is a `QuantileMethod`. `SourceRows` lists the original indices for each category.
