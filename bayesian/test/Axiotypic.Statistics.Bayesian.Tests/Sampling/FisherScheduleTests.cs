@@ -148,7 +148,7 @@ public sealed class FisherScheduleTests
     }
 
     [Fact]
-    public void EveryRefreshIsChargedButExtraRefreshesDoNotTriggerSearches()
+    public void ExtraRefreshesEvaluateNothingAndDoNotTriggerSearches()
     {
         var target = Target.Gaussian(rotated: false);
         var options = Fit.Options(92) with { Warmup = 200, Draws = 30, InitialStepSize = 0.25 };
@@ -162,7 +162,7 @@ public sealed class FisherScheduleTests
             Assert.Equal(8, work.Searches);
             Assert.Equal(mode == MassAdaptationMode.SmoothFisher ? 204 : 8, work.MetricRefreshes);
             Assert.Equal(trial.Fit.CountedCalls, trial.Fit.StartAttempts + work.WarmupCalls + work.SamplingCalls);
-            Assert.Equal(work.WarmupCalls - work.WarmupSteps - work.MetricRefreshes, work.MinSearchCalls);
+            Assert.Equal(work.WarmupCalls - work.WarmupSteps, work.MinSearchCalls);
             var serial = NutsSampler.SampleRecordedCore(target.Model, options, null, mode, token);
             var parallel = NutsSampler.SampleRecordedCore(target.Model, options with { MaxDegreeOfParallelism = 4 },
                 null, mode, token);

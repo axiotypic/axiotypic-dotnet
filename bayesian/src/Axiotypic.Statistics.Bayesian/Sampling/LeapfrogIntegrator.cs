@@ -145,6 +145,21 @@ public sealed class LeapfrogIntegrator
         return copy;
     }
 
+    // The same position at rest, for an integrator that changes only the mass. The mass affects only the kinetic energy,
+    // so the density and gradient of the source still hold. The source keeps its owner and its buffers.
+    internal LeapfrogState Adopt(LeapfrogState source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (!ReferenceEquals(source.Integrator._target, _target))
+        {
+            throw new ArgumentException("The state belongs to another target.", nameof(source));
+        }
+
+        // A new state starts with zero momentum.
+        var state = new LeapfrogState(this);
+        return WithMomentum(source, state.TrialMomentum, state);
+    }
+
     private void ValidateMomentum(ReadOnlySpan<double> momentum)
     {
         if (momentum.Length != CoordinateCount || !Numerics.VectorKernels.AllFinite(momentum))

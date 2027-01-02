@@ -40,8 +40,9 @@ moment by a power of two. Carry the rounding error in the discounted mean to the
 Use n = S²/Q in the existing regularization `(n × estimate + 0.005) / (n + 5)`. This effective weight counts
 the influence of the weights alone and makes no adjustment for autocorrelation. When all weights are one,
 the divisor and the effective weight reduce to the usual sample divisor and count. The running state uses
-constant storage per coordinate. Each refresh constructs a new diagonal and evaluates the current position
-once. The sampler discards superseded metrics.
+constant storage per coordinate. Each refresh constructs a new diagonal. In these runs it also evaluated the
+current position once. The sampler now keeps that evaluation, so a new run makes one call fewer for each refresh.
+The sampler discards superseded metrics.
 
 ## Schedules and costs
 

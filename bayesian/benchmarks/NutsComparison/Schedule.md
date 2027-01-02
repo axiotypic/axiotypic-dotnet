@@ -111,10 +111,11 @@ eight or sixteen restarts. Smooth updates cost 196 and 1,388 extra evaluations p
 trajectories offset that cost against the windowed control at 200 transitions, but only partly at 500.
 Changing the weights alone changed the trajectories too.
 
-Each row totals 15 fits. Steps count attempted warm-up leapfrog steps. Each refresh costs one call. A divergent
-trajectory can stop before the last evaluation, so subtracting steps and refreshes from warm-up calls gives a
-lower bound on search calls. Adding warm-up divergences gives the upper bound. Warm-up calls already include
-searches and refreshes. Hits count trajectories at the depth limit.
+Each row totals 15 fits. Steps count attempted warm-up leapfrog steps. Each refresh cost one call in these runs. The
+sampler now keeps the evaluation, so a new run makes one call fewer for each refresh. A divergent trajectory can stop
+before the last evaluation, so subtracting steps and refreshes from warm-up calls gives a lower bound on search calls.
+Adding warm-up divergences gives the upper bound. Warm-up calls already include searches and refreshes. Hits count
+trajectories at the depth limit.
 
 | Warm-up | Schedule | Steps | Refreshes | Search calls | Warm-up calls | Warm-up divergences | Warm-up hits | Retained divergences | Retained hits |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
