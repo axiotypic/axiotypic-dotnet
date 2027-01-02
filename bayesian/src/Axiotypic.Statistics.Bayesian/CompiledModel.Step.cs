@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -17,6 +18,13 @@ public sealed partial class CompiledModel
     private readonly record struct Step(Expr Node, int Start, int Left, int Right, bool LeftActive, bool RightActive,
         bool[]? ActiveInputs, RowBlocks? Blocks, RowSum? Sum, bool Late, bool AllowsLogOfZero, bool[]? LogSumInputs)
     {
+        // Whether ForwardWhole runs the operation, because it cannot run for a range of its rows. ForwardRows runs the others.
+        private bool IsWhole { get; } = Node.Operation is Operation.Parameter or Operation.Fitted
+            or Operation.GaussianProcess or Operation.MultivariateNormal or Operation.SpectralWeights
+            or Operation.LogProportions or Operation.ZeroSum or Operation.Multinomial or Operation.MultinomialOfLog
+            or Operation.Custom or Operation.Concat or Operation.CumulativeSum or Operation.Sum or Operation.LogSumExp
+            or Operation.Categorical or Operation.Thresholds;
+
         internal void Forward(ReadOnlySpan<double> position, Span<double> values, Span<double> output)
         {
             if (Sum is not null)
@@ -27,12 +35,31 @@ public sealed partial class CompiledModel
 
             var x = values.Slice(Left, Node.Left?.Length ?? 0);
             var y = Node.Right is { } right ? values.Slice(Right, right.Length) : default;
+            if (!IsWhole)
+            {
+                ForwardRows(Node, 0, x, y, output);
+            }
+            else if (!ForwardWhole(position, values, x, y, output))
+            {
+                return;
+            }
+
+            RefuseOverflow(x, y, output, 0, output.Length);
+        }
+
+        // Returns whether the result needs the check for an overflow. Keep these operations out of Forward and Reverse, which
+        // run for every step. There, the code of one operation makes the steps of all the others slower, and a model with few
+        // rows spends much of its time between the steps.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private bool ForwardWhole(ReadOnlySpan<double> position, Span<double> values, ReadOnlySpan<double> x,
+            ReadOnlySpan<double> y, Span<double> output)
+        {
             switch (Node.Operation)
             {
                 case Operation.Parameter:
                 case Operation.Fitted:
                     position.Slice(Node.Offset, Node.Length).CopyTo(output);
-                    return;
+                    return false;
                 case Operation.GaussianProcess:
                     var process = Node.Process!;
                     process.Forward(x, y, values[(Start - process.WorkspaceLength)..Start], output);
@@ -60,7 +87,7 @@ public sealed partial class CompiledModel
                 case Operation.Concat:
                     x.CopyTo(output);
                     y.CopyTo(output[x.Length..]);
-                    return;
+                    return false;
                 case Operation.CumulativeSum:
                     var total = new CompensatedSum();
                     for (var i = 0; i < x.Length; i++)
@@ -75,19 +102,18 @@ public sealed partial class CompiledModel
                     break;
                 case Operation.LogSumExp:
                     output[0] = LogSumKernels.LogSumExp(x);
-                    return;
+                    return false;
                 case Operation.Categorical:
                     Node.Categorical!.Forward(x, Node.Indices, Node.Data, output);
                     break;
                 case Operation.Thresholds:
                     OrderedLogisticKernels.Thresholds(x, y, output);
-                    return;
+                    return false;
                 default:
-                    ForwardRows(Node, 0, x, y, output);
-                    break;
+                    throw new InvalidOperationException("Unknown graph operation.");
             }
 
-            RefuseOverflow(x, y, output, 0, output.Length);
+            return true;
         }
 
         /// <summary>Checks consecutive rows of this step. Every span holds all rows.</summary>
@@ -401,6 +427,20 @@ public sealed partial class CompiledModel
             var dy = RightActive ? derivatives.Slice(Right, Node.Right!.Length) : default;
             ReadOnlySpan<double> x = values.Slice(Left, width);
             ReadOnlySpan<double> y = Node.Right is { } right ? values.Slice(Right, right.Length) : default;
+            if (IsWhole)
+            {
+                ReverseWhole(values, derivatives, upstream, x, y, dx, dy);
+                return;
+            }
+
+            ReverseRows(Node, 0, upstream, values.Slice(Start, Node.Length), x, y, LeftActive ? dx : default, dy);
+        }
+
+        // The reverse of ForwardWhole.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void ReverseWhole(Span<double> values, Span<double> derivatives, ReadOnlySpan<double> upstream,
+            ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> dx, Span<double> dy)
+        {
             switch (Node.Operation)
             {
                 case Operation.GaussianProcess:
@@ -434,12 +474,12 @@ public sealed partial class CompiledModel
                 case Operation.Concat:
                     if (LeftActive)
                     {
-                        VectorKernels.Accumulate(dx, upstream[..width]);
+                        VectorKernels.Accumulate(dx, upstream[..x.Length]);
                     }
 
                     if (RightActive)
                     {
-                        VectorKernels.Accumulate(dy, upstream[width..]);
+                        VectorKernels.Accumulate(dy, upstream[x.Length..]);
                     }
 
                     return;
@@ -463,11 +503,10 @@ public sealed partial class CompiledModel
                     Node.Categorical!.Reverse(x, Node.Indices, upstream, dx);
                     return;
                 case Operation.Thresholds:
-                    OrderedLogisticKernels.AccumulateThresholdDerivatives(upstream, width, LeftActive ? dx : default, dy);
+                    OrderedLogisticKernels.AccumulateThresholdDerivatives(upstream, x.Length, LeftActive ? dx : default, dy);
                     return;
                 default:
-                    ReverseRows(Node, 0, upstream, values.Slice(Start, Node.Length), x, y, LeftActive ? dx : default, dy);
-                    return;
+                    throw new InvalidOperationException("Unknown graph operation.");
             }
         }
 
