@@ -90,6 +90,28 @@ public sealed class InterpolationTests
         RichText Cell(object value) => TableBlock.Create(options, [value], new ContentColumn<object>("a", item => item)).Rows[0][0];
     }
 
+    /// <summary>A value without text can stand between the two characters of a line break. A carriage return in a value is no part of one.</summary>
+    [Theory]
+    [InlineData(null, "<p>a<br>\n<strong>b</strong></p>\n")]
+    [InlineData("", "<p>a<br>\n<strong>b</strong></p>\n")]
+    [InlineData("x", "<p>a\\rx<br>\n<strong>b</strong></p>\n")]
+    [InlineData("\r", "<p>a\\r\\r<br>\n<strong>b</strong></p>\n")]
+    public void ALineBreakAroundAnEmptyValueIsOneLineBreak(string? value, string expected)
+    {
+        var bold = RichText.Strong("b");
+        FormattableString text = $"a\r{value}{value}\n{bold}";
+        FormattableString single = $"a\r{value}\n{bold}";
+        FormattableString fromValue = $"a{"\r"}\n{bold}";
+
+        Assert.Equal(expected, HtmlContentWriter.Render(single));
+        Assert.Equal(expected, Html(page => page.Write(single)));
+        Assert.Equal(expected, Html(page => page.Write(ContentOptions.Default.GetContent(single))));
+        Assert.Equal(expected, Html(page => page.WriteFormat(single)));
+        Assert.Equal(Html(page => page.WriteFormat(text)), HtmlContentWriter.Render(text));
+        Assert.Equal("<p>a\\r<br>\n<strong>b</strong></p>\n", HtmlContentWriter.Render(fromValue));
+        Assert.Equal("<p>a\\r<br>\n<strong>b</strong></p>\n", Html(page => page.WriteFormat(fromValue)));
+    }
+
     [Fact]
     public void AFormattableStringJoinsTheLineAndCanHaveAWidth()
     {

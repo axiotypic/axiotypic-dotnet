@@ -9,7 +9,7 @@ namespace Axiotypic.Content;
 /// <summary>Reads the format that a compiler makes from an interpolated string, such as <c>Mean {0:F2}</c>.</summary>
 internal static class CompositeText
 {
-    /// <summary>The text and the values, in order.</summary>
+    /// <summary>The text and the values, in order. A value without text is left out.</summary>
     /// <param name="text">The interpolated string.</param>
     /// <param name="options">The culture and the formatters for the values.</param>
     /// <param name="name">The public parameter that the string came in, for an error.</param>
@@ -40,10 +40,17 @@ internal static class CompositeText
                 throw Invalid();
             }
 
+            var value = Value(format.AsSpan(index + 1, end - index - 1));
+            index = end;
+            if (value.Runs.IsEmpty)
+            {
+                // The text on both sides is then one piece, which can hold the two characters of a line break.
+                continue;
+            }
+
             parts.Add(new LinePart(literal.ToString(), IsLiteral: true));
             literal.Clear();
-            parts.Add(new LinePart(Value(format.AsSpan(index + 1, end - index - 1)), IsLiteral: false));
-            index = end;
+            parts.Add(new LinePart(value, IsLiteral: false));
         }
 
         parts.Add(new LinePart(literal.ToString(), IsLiteral: true));

@@ -120,8 +120,11 @@ public sealed class FormatPrecedenceTests
         // The usual content that a formatter asks for has the styles too.
         Assert.Equal("**dose** 1.50\n\nnote\n", MarkdownContentWriter.Render(text, adds));
 
-        // These take the text itself and not a value.
+        // These take the text itself and not a value. A value inside it follows the usual order, where a format comes first.
         Assert.Equal("dose 1.50", replaces.Format(text).ToString());
+        Assert.Equal("replacement", replaces.Format($"{text}").ToString());
+        Assert.Equal("dose 1.50", replaces.Format($"{text:x}").ToString());
+        Assert.Equal("dose 1.50", replaces.Text($"{text:x}").ToString());
         Assert.Equal("dose 1.50\n", WrittenWith(replaces, page => page.WriteFormat(text)));
     }
 
