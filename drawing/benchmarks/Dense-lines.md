@@ -45,7 +45,8 @@ with one bit for each sample. Blend the mask with the page once, at the end.
 - **Fewer records.** A sharp round join is one record instead of about 18 edges. Its edges exist only while it is
   painted, and there is nothing to sort.
 - **The limits stay.** A record counts as two edges, which is the fewest that it needed before, and takes no more
-  memory. The limits on steps, vertices and work in the scanlines stay too.
+  memory. A join whose corners are level has no edges and covers nothing, so it gets no record. The limits on steps,
+  vertices and work in the scanlines stay too.
 - **Short paths do not change.** A path with fewer than 256 points keeps the list of edges, and so does one with extreme
   coordinates.
 
@@ -56,9 +57,13 @@ mask already makes that test.
 
 We set this before comparing any images. Against the images from commit 9c7edfb:
 
-- a channel may differ by at most 4 of 255, which is one of the 64 samples in a pixel;
+- a channel may differ by at most 4 of 255, which is one of the 64 samples in a pixel on an opaque page;
 - at most one pixel in 10,000 may differ;
 - a picture of a path with few points must be the same in every pixel.
+
+The comparison uses the channels as the renderer writes them, where the color is not multiplied by the alpha. On a
+transparent page this is stricter than one sample. A pixel that gains its first sample goes from a color of zero to the
+full color of the pen, and would fail.
 
 ## The results
 
@@ -81,6 +86,9 @@ entry is the mean of the two medians.
 | Line, walk, 100,000 values | 499 | 251 |
 | Points, 100,000 values | 645 | 608 |
 
+- **The order matters.** These are the times to paint only the line, without the page or the PNG. In the order of the
+  path, 10,000 values took 403 ms and 100,000 took 3,959 ms. Painting every 32nd segment first took 116 ms and 303 ms.
+  Every 64th, which we use, took 116 ms and 261 ms.
 - **Few values gain little.** With 1,000 values, few blocks fill up, so there is little to skip. The differences for 100
   values and for the points are within the noise of the machine, because neither uses the new code.
 - **Very fine, level lines on a huge page are slower.** 60,000 nearly level segments a third of a pixel wide, on a page

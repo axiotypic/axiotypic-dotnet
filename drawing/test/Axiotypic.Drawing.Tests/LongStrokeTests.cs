@@ -179,6 +179,30 @@ public class LongStrokeTests
         Assert.Equal(RasterizationFailureReason.TooManyEdges, error.Reason);
     }
 
+    [Fact]
+    public void AJoinWithoutHeightDoesNotCountTowardTheLimitOnEdges()
+    {
+        // Where an upright line turns straight back, the three corners of a bevel are level. Two edges for each of these
+        // joins would bring the two lines to 2.4 million.
+        var path = new PathBuilder();
+        path.MoveTo(new(1, 1));
+        for (var i = 1; i < 300_000; i++)
+        {
+            path.LineTo(new(1, 1 + (i % 2)));
+        }
+
+        var line = path.Build();
+        var page = new PictureBuilder(new(4, 4));
+        page.DrawPath(line, new(Colors.Black, 1) { Join = LineJoin.Bevel });
+        page.DrawPath(line, new(Colors.Black, 1) { Join = LineJoin.Bevel });
+
+        using var bitmap = Rasterizer.Render(page.Build(), cancellationToken: Token);
+
+        // The line covers half of each of the two pixels beside it, twice.
+        Assert.Equal([191, 191, 0, 0], Enumerable.Range(0, 4).Select(x => (int)bitmap.GetRowSpan(1)[(x * 4) + 3]));
+        Assert.Equal([0, 0, 0, 0], Enumerable.Range(0, 4).Select(x => (int)bitmap.GetRowSpan(2)[(x * 4) + 3]));
+    }
+
     [Theory]
     [InlineData(LineJoin.Bevel, 1, 400)]
     [InlineData(LineJoin.Round, 2_000_000, 1_000_000)]

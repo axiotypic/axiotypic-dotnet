@@ -15,7 +15,7 @@ internal sealed class StrokeParts
     /// <summary>The fewest points of a path for which this is used. Shorter paths keep a list of edges.</summary>
     internal const int MinimumPoints = 256;
 
-    // Every part has at least two nonhorizontal edges when it is drawn as edges. It takes no more memory than they do.
+    // Every part with any height has at least two nonhorizontal edges when it is drawn as edges. It takes no more memory than they do.
     private const int EdgesPerPart = 2;
 
     // Turning the radius and making an edge takes about as long as finding this many crossings.
@@ -48,6 +48,12 @@ internal sealed class StrokeParts
     {
         if (path.Points.Length < minimumPoints)
         {
+            return null;
+        }
+
+        if (transform is { M12: 0, M22: 0 })
+        {
+            // Everything is level. There are no edges, so there is nothing to keep either.
             return null;
         }
 
@@ -85,8 +91,15 @@ internal sealed class StrokeParts
     /// <summary>Adds the sector of a round join or cap, or the triangle of a bevel if there are no steps.</summary>
     internal void AddFan(PointD center, VectorD start, VectorD end, double angle, int steps)
     {
-        Count();
         var y = _transform.Transform(center).Y;
+        if (steps < 2 && y == _transform.Transform(center + start).Y && y == _transform.Transform(center + end).Y)
+        {
+            // The corners of this triangle are level, for example where an upright line turns straight back. It covers
+            // nothing and has no edges to count.
+            return;
+        }
+
+        Count();
         var margin = _reach.Y + Slack;
         _arcs.Add(new(center, start, end, angle, steps, y - margin, y + margin));
     }
