@@ -105,14 +105,15 @@ public class PlotLayoutTests
     [Fact]
     public void ACategoryLabelMustFitEvenWhenItHasNoNeighbors()
     {
-        var prepared = Figure.Single(Plots.Bars(["A single category"], [1])).Prepare(Token);
+        var prepared = Figure.Single(Plots.Bars(["A_single_category"], [1])).Prepare(Token);
 
-        // The 102-unit label needs a page of at least 118 units including the margins.
-        Assert.Null(FigureLayout.Create(prepared, new(117, 200), _text, out var faults, Token));
+        // The 102-unit label is one word. It needs a page of at least 118 units including the margins, and it is too long to turn.
+        Assert.Null(FigureLayout.Create(prepared, new(117, 100), _text, out var faults, Token));
         var fault = Assert.Single(faults);
         Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, fault.Code);
         Assert.Equal("x", fault.Channel);
-        var page = new SizeD(118, 200);
+        Assert.Contains("'A_single_category'", fault.Message, StringComparison.Ordinal);
+        var page = new SizeD(118, 100);
         var layout = FigureLayout.Create(prepared, page, _text, out _, Token);
         Assert.NotNull(layout);
         CheckLabels(layout, page);
@@ -123,7 +124,8 @@ public class PlotLayoutTests
     {
         var first = Mark.RuleY(0).WithTitle("Low").WithLineWidth(8);
         var second = Mark.RuleY(1).WithTitle("High").WithLineWidth(8);
-        var prepared = Figure.Single(Panel.Create(first, second)).Prepare(Token);
+        // Beside the plot, the samples are one above the other.
+        var prepared = Figure.Single(Panel.Create(first, second)).WithLegendPlacement(LegendPlacement.Right).Prepare(Token);
         var layout = FigureLayout.Create(prepared, _page, new FixedTextMeasurer(1, 1, 1), out _, Token);
         Assert.NotNull(layout);
         var labels = layout.Labels.Where(label => label.Role == LabelRole.Legend).ToArray();

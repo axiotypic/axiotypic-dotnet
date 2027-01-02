@@ -21,7 +21,7 @@ internal sealed record PreparedPanel(string Key, PreparedScale X, PreparedScale 
     /// <summary>Gets whether one unit has the same length on both axes, which are then linear.</summary>
     public bool EqualUnits { get; init; }
 
-    /// <summary>Gets the color bar of the panel, or null if no layer has color values. A grid can draw one bar for all its panels instead.</summary>
+    /// <summary>Gets the color bar of the panel, or null if no layer takes colors from numbers. A grid can draw one bar for all its panels instead.</summary>
     public PreparedColorBar? ColorBar { get; init; }
 }
 
@@ -48,11 +48,20 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
 
     public ImmutableArray<string> Categories { get; init; } = [];
 
+    /// <summary>Gets the keys of the categories in the caller's type and in the same order, or null if there are none.</summary>
+    public PreparedColumn? CategoryKeys { get; init; }
+
+    /// <summary>Gets whether a layer places <see cref="float"/> values on the axis.</summary>
+    public bool HasSingles { get; init; }
+
     /// <summary>Gets whether automatic ticks must be whole numbers because every layer on the axis shows counts.</summary>
     public bool WholeNumbers { get; init; }
 
     /// <summary>Null asks layout to choose ticks. An empty array draws none.</summary>
     public ImmutableArray<TickPosition>? RequestedTicks { get; init; }
+
+    /// <summary>Gets every tick that the caller chose, also those outside the limits, so that a view can show them. Null if there are none.</summary>
+    public TickRequest? TickRequest { get; init; }
 
     public bool LiteralTickLabels { get; init; }
 
@@ -61,6 +70,9 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
 
     /// <summary>Gets the minor ticks inside the limits, in increasing order. Layout leaves out any that meets a major tick.</summary>
     public ImmutableArray<TickPosition> MinorTicks { get; init; } = [];
+
+    /// <summary>Gets every minor tick, also those outside the limits, so that a view can show them. Null if there are none.</summary>
+    public TickRequest? MinorTickRequest { get; init; }
 
     /// <summary>Gets whether this panel draws a line at each major tick. Panels that share the scale can differ.</summary>
     public bool GridLines { get; init; }
@@ -82,9 +94,28 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End)
     /// <summary>Gets whether the end is a double, or was calculated from one.</summary>
     public bool EndFromDouble { get; init; }
 
+    /// <summary>Gets the limits to write for a reader, or null to write these. They differ by less than anyone can see.</summary>
+    public PreparedDomain? Shown { get; init; }
+
     public bool Equals(PreparedDomain? other) => other is not null && Start == other.Start && End == other.End;
 
     public override int GetHashCode() => HashCode.Combine(Start, End);
+
+    /// <summary>
+    /// Rounds a calculated limit to a decimal that keeps at least six significant digits of a smaller number. It also finds the
+    /// double nearest to that decimal, or null if no double keeps those digits.
+    /// </summary>
+    /// <param name="limit">The limit.</param>
+    /// <param name="detail">A positive number that the limit must still show, such as its distance from another limit.</param>
+    public static (ExactNumber Rounded, ExactNumber? Double) Round(ExactNumber limit, ExactNumber detail)
+    {
+        var unit = ExactNumber.PowerOfTen(detail.FloorLog10() - 5);
+        var rounded = Nearest(limit);
+        var number = rounded.ToDouble();
+        return (rounded, double.IsFinite(number) && Nearest(ExactNumber.FromDouble(number)) == rounded ? ExactNumber.FromDouble(number) : null);
+
+        ExactNumber Nearest(ExactNumber value) => ExactNumber.FromInteger((value / unit).RoundToInteger()) * unit;
+    }
 
     /// <summary>Writes the limits for a reader, such as "1.2 to 3".</summary>
     /// <remarks>
@@ -92,6 +123,11 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End)
     /// </remarks>
     public string Describe()
     {
+        if (Shown is { } shownLimits)
+        {
+            return shownLimits.Describe();
+        }
+
         if (!StartFromDouble && !EndFromDouble)
         {
             return $"{Start} to {End}";
@@ -131,6 +167,7 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End)
 /// <param name="Channels">
 /// Position columns in paint order. Ranges and bands have a position first, then the lower and upper bounds.
 /// A filled area has a position, the curve height and the baseline. Stacked bars have a position, a start and an end.
+/// A heat map has one position for each column of cells, then one for each row of cells.
 /// </param>
 /// <param name="Runs">
 /// The rows to draw, in order. A row with a missing value in any channel is in none of them. A line joins the rows of one
@@ -155,7 +192,7 @@ internal sealed record PreparedLayer(
 
     /// <summary>
     /// Gets the place of the layer in the figure or panel, which chooses its color. The layers of one series share a place. It is
-    /// null for text and for a rule without a title, which are part of the frame and not a series.
+    /// null for text, for a heat map and for a rule without a title, which are part of the frame and not a series.
     /// </summary>
     public int? Series { get; init; }
 
@@ -167,7 +204,7 @@ internal sealed record PreparedLayer(
 
     public LayerStyle Style { get; init; } = LayerStyle.Default;
 
-    /// <summary>Gets the numbers that give each point its color, or null if the whole layer has one color.</summary>
+    /// <summary>Gets the numbers that give each point or cell its color, or null if the whole layer has one color.</summary>
     public PointColors? Colors { get; init; }
 
     public bool Caps { get; init; }
@@ -194,7 +231,8 @@ internal sealed record PreparedLayer(
     /// Gets the number that a drawing gives to the mark of a row: the caller's row, or the place of a category or bin if the
     /// caller has no such row. It tells the marks of a layer apart, and does not depend on which of them are drawn.
     /// </summary>
-    public int ItemAt(int row) => FindSourceRow(row) ?? row;
+    /// <remarks>A cell of a heat map always has its own place, because some cells can have no row in the caller's data.</remarks>
+    public int ItemAt(int row) => Source is HeatMapSource ? row : FindSourceRow(row) ?? row;
 
     /// <summary>
     /// Finds the caller's row for a row of the channels. It returns the first of several rows with an equal value, and null for a
@@ -208,6 +246,7 @@ internal sealed record PreparedLayer(
             (QuantileSource, _) or (_, MarkKind.Ecdf) => Table!.SourceRows[row][0],
             (_, MarkKind.BoxPlot) => FindOutlier(),
             (ViolinSource violins, _) => FindPoint(violins),
+            (HeatMapSource cells, _) => cells.FindRow(row),
             _ => null,
         };
 
@@ -343,6 +382,10 @@ internal sealed record FractionColumn(string Name, ImmutableArray<ExactNumber> V
     }
 
     public override ExactNumber ReadExact(int row) => Values[row];
+
+    public bool Equals(FractionColumn? other) => base.Equals(other) && Values.AsSpan().SequenceEqual(other.Values.AsSpan());
+
+    public override int GetHashCode() => HashCode.Combine(base.GetHashCode(), Values.Length);
 
     public override ShortNumber ReadShort(int row) => Values[row].ToShort();
 }

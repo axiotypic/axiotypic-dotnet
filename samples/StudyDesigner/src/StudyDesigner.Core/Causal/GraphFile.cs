@@ -38,7 +38,7 @@ public static partial class GraphFile
                 Outcome = inputs.Outcome is { } outcome ? graph[outcome].Name : null,
                 People = double.IsFinite(inputs.People) ? inputs.People : null,
                 TargetPercent = double.IsFinite(inputs.TargetPercent) ? inputs.TargetPercent : null,
-                Lines = graph.Lines > graph.MostLines ? graph.Lines : null,
+                Lines = graph.Lines > graph.FewestLines ? graph.Lines : null,
             },
             SavedContext.Default.SavedStudy);
     }

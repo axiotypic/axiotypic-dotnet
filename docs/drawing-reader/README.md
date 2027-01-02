@@ -145,7 +145,8 @@ them on and gives them no meaning. Plot uses these:
 | Point of a Q–Q plot | The row of the observation, not its rank |
 | Bar of a count | The category's row in the layer's table |
 | Bin of a histogram | The bin, with empty bins counted |
-| Pattern on any of these | The number of its bar or bin |
+| Cell of a heat map | The cell's row in the layer's table, along the first row of cells and then the next |
+| Pattern on any of these | The number of its bar, bin or cell |
 
 The pattern needs its own because it is a separate picture. A short bar can fall between two lines of the pattern and
 have none, so the order of the pictures does not tell which bar each belongs to.

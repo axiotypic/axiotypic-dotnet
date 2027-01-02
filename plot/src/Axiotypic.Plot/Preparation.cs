@@ -101,13 +101,13 @@ internal sealed partial class PanelPreparation(
 
     public ColorPreparation Colors => _colors;
 
-    /// <summary>Gets whether a layer takes the colors of its points from numbers.</summary>
+    /// <summary>Gets whether a layer takes the colors of its points or cells from numbers.</summary>
     public bool HasColorValues => HasColors(panel);
 
     /// <summary>Gets whether the panel has a say in a color scale that it shares. A panel without numbers can set its limits.</summary>
     public bool UsesColors => panel.ColorScale is not null || HasColorValues;
 
-    public static bool HasColors(Panel panel) => panel.Layers.Any(layer => layer.ColorValues is not null);
+    public static bool HasColors(Panel panel) => panel.Layers.Any(layer => layer.ColorValues is not null || layer.Data.IsHeatMap);
 
     /// <summary>Checks the axes and the color scale, and reads the layers.</summary>
     /// <param name="series">Numbers the series.</param>
@@ -341,6 +341,7 @@ internal sealed partial class ScalePreparation(
     private bool _smallestFromDouble;
     private bool _largestFromDouble;
     private bool _hasOnlyIntegers = true;
+    private bool _hasSingles;
     private bool _hasCounts;
     private bool _hasOtherLayers;
     private string? _title = axis?.Title;
@@ -558,6 +559,7 @@ internal sealed partial class ScalePreparation(
             Include(reader.ToExact(smallest), reader.IsBinaryFloat);
             Include(reader.ToExact(largest), reader.IsBinaryFloat);
             _hasOnlyIntegers &= reader.IsInteger;
+            _hasSingles |= typeof(T) == typeof(float) || typeof(T) == typeof(NaFloat<float>);
         }
     }
 
@@ -582,11 +584,15 @@ internal sealed partial class ScalePreparation(
         {
             HasColumnTitle = columnTitle is not null,
             Reversed = _reversed,
+            HasSingles = _hasSingles,
             WholeNumbers = _hasCounts && !_hasOtherLayers,
             Categories = categories,
+            CategoryKeys = _categoryKeys,
             RequestedTicks = domain is null ? null : _sharedTicks?.Positions ?? Ticks?.Project(domain, _kind, cancellation),
+            TickRequest = Ticks,
             LiteralTickLabels = Ticks?.Literal == true,
             MinorTicks = domain is null ? [] : _sharedMinorTicks?.Positions ?? MinorTicks?.Project(domain, _kind, cancellation) ?? [],
+            MinorTickRequest = MinorTicks,
             GridLines = axis?.GridLines == true,
             MinorGridLines = axis?.MinorGridLines == true,
             TickFormat = _format,

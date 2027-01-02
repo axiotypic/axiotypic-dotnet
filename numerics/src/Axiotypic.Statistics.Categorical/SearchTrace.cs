@@ -14,6 +14,8 @@ public sealed class SearchTrace
     {
         Candidates = search.Candidates;
         Options = search.Options;
+        Method = search.Method;
+        Cutoffs = search.Cutoffs;
         StepwiseDirection = search.StepwiseDirection;
         StartSpec = search.StartSpec;
         Start = search.Start;
@@ -32,6 +34,13 @@ public sealed class SearchTrace
 
     /// <summary>Gets the immutable controls used for the search, including defaults and budgets.</summary>
     public SelectionOptions Options { get; }
+
+    /// <summary>Gets the procedure that ran.</summary>
+    public SearchMethod Method { get; }
+
+    /// <summary>Gets the deviance ceiling used for each optional order by <see cref="Selection.Aitkin"/>, or null for another
+    /// method.</summary>
+    public IReadOnlyDictionary<int, double>? Cutoffs { get; }
 
     /// <summary>Gets the direction for <see cref="Selection.Stepwise"/>, or null for an edge or branching search.</summary>
     public SearchDirection? StepwiseDirection { get; }

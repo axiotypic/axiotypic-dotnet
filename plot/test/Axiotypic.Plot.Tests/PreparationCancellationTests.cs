@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Numerics.Tensors;
 using Axiotypic.DataFrames;
 using Axiotypic.Plot.Raster;
 using Axiotypic.Statistics.Distributions;
@@ -19,7 +20,8 @@ public class PreparationCancellationTests
     // gaps and the limits of two axes, which makes three. Ticks that the caller sets add one, even for two panels that share
     // them. Minor ticks add one too, and two more to compare them with the major ones. Shared categories add one for each panel,
     // to compare the labels. Contours read the corner of each cell, the two sides of each position twice and any missing values.
-    // A surface reads its values, and looks for a cell with four of them. The values that a statistic sorts are in _sorted.
+    // A heat map finds the row behind each cell, and then writes the number and both labels of the cell. A matrix has its cells
+    // in order. A surface reads its values, and looks for a cell with four of them. The values that a statistic sorts are in _sorted.
     private static readonly Dictionary<string, (int Scans, Func<int, Figure> Create)> _marks = new()
     {
         ["points"] = (3, n => Single(Mark.Points(Rising(n), Mixed(n)))),
@@ -61,6 +63,10 @@ public class PreparationCancellationTests
         ["contours"] = (5, n => Single(Mark.Contours((x, y) => x + y, new(0, 1), new(0, 1), 2, n / 2, [0.9]))),
         ["contours with a gap"] = (6, n => Single(Mark.Contours(
             (x, y) => x + y == 0 ? double.NaN : x + y, new(0, 1), new(0, 1), 2, n / 2, [0.9]))),
+        ["heat map"] = (11, n => Single(Mark.HeatMap(Keys(n), OneRow(n), Mixed(n)))),
+        ["heat map of a matrix"] = (7, n => Single(Mark.HeatMap<string, string, double>(Keys(n), ["row"], Tensor.Create(Mixed(n), [1, n])))),
+        ["heat map without some labels"] = (13, n => Single(Mark.HeatMap(
+            Column.Copy(Keys(2 * n), [.. Enumerable.Range(0, 2 * n).Select(i => i < n)]), Column.Copy(OneRow(2 * n)), Column.Copy(Mixed(2 * n))))),
         ["surface"] = (1, n => Figure.Single(Plots.Surface((x, y) => x + y, new(0, 1), new(0, 1), 2, n / 2))),
         ["surface without a cell"] = (2, n => Figure.Single(Plots.Surface((x, y) => x == 0 ? double.NaN : y, new(0, 1), new(0, 1), 2, n / 2))),
     };
@@ -290,6 +296,8 @@ public class PreparationCancellationTests
     private static double[] WithOutliers(int count) => [.. Enumerable.Range(0, count).Select(i => i % 6 == 0 ? 7.0 * i : 1)];
 
     private static Column<double> WithGaps(int count) => Column.Copy(Mixed(count), [.. Enumerable.Range(0, count).Select(i => i % 3 != 2)]);
+
+    private static string[] OneRow(int count) => [.. Enumerable.Repeat("row", count)];
 
     private static string[] Keys(int count) => [.. Enumerable.Range(0, count).Select(i => i.ToString(CultureInfo.InvariantCulture))];
 

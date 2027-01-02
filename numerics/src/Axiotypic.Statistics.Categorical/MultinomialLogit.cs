@@ -17,7 +17,17 @@ public static class MultinomialLogit
     /// <param name="cancellationToken">Cancels between iterations and profiles.</param>
     /// <returns>The joint fit, or a missing data, rank, separation or convergence failure. An absent class gives
     /// <see cref="Separated"/> when its intercept can vary freely relative to all observed classes.
-    /// The separation check can miss a direction and give <see cref="NotConverged"/>.</returns>
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// If the steps stop without a maximum or a separating direction, an exact search looks for such a direction. It uses
+    /// the design values exactly as stored. For example, 0.1 + 0.2 and 0.3 are different doubles, so they do not tie.
+    /// </para>
+    /// <para>
+    /// The result is <see cref="NotConverged"/> if the search finds that a maximum exists, or reaches its limit on work
+    /// or memory. Large problems can reach it, mainly those with many coefficients on continuous predictors.
+    /// </para>
+    /// </remarks>
     /// <exception cref="ArgumentException">A class or column selection is invalid or the dense workspace exceeds 256 MiB.</exception>
     public static FitResult<CategoryFit> Fit(CategoricalResponseSpec spec, int referenceClass = 0,
         IReadOnlyList<int[]>? classColumns = null, CancellationToken cancellationToken = default)

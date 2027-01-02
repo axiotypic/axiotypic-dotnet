@@ -11,6 +11,7 @@ Axiotypic.Plot.Figure.Surface.get -> Axiotypic.Plot.SurfacePanel?
 Axiotypic.Plot.Figure.TryPrepare(System.Threading.CancellationToken cancellationToken, out Axiotypic.Plot.PreparedFigure? prepared, out System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PlotDiagnostic!> diagnostics) -> bool
 Axiotypic.Plot.Figure.WithBackground(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WithLegend(bool show = true) -> Axiotypic.Plot.Figure!
+Axiotypic.Plot.Figure.WithLegendPlacement(Axiotypic.Plot.LegendPlacement placement) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WithSharedColorScale(bool shared = true) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.CrossedLines = 4 -> Axiotypic.Plot.FillPattern
@@ -19,6 +20,7 @@ Axiotypic.Plot.FillPattern.FallingLines = 2 -> Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.HorizontalLines = 5 -> Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.Plain = 0 -> Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.RisingLines = 1 -> Axiotypic.Plot.FillPattern
+Axiotypic.Plot.Layer.WithCellLabels(Axiotypic.Plot.TickFormat? format = null) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithColorValues<T>(Axiotypic.Plot.Column<T>! values) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithColorValues<T>(T[]! values) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithDashes(Axiotypic.Plot.LineDashes dashes) -> Axiotypic.Plot.Layer!
@@ -26,6 +28,9 @@ Axiotypic.Plot.Layer.WithFillPattern(Axiotypic.Plot.FillPattern pattern) -> Axio
 Axiotypic.Plot.Layer.WithMarker(Axiotypic.Plot.MarkerShape shape) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithMarkerSize(double diameter) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithTextPlacement(Axiotypic.Plot.TextPlacement placement, double distance = 6) -> Axiotypic.Plot.Layer!
+Axiotypic.Plot.LegendPlacement
+Axiotypic.Plot.LegendPlacement.Below = 0 -> Axiotypic.Plot.LegendPlacement
+Axiotypic.Plot.LegendPlacement.Right = 1 -> Axiotypic.Plot.LegendPlacement
 Axiotypic.Plot.LineDashes
 Axiotypic.Plot.LineDashes.DashDot = 4 -> Axiotypic.Plot.LineDashes
 Axiotypic.Plot.LineDashes.DashDotDot = 5 -> Axiotypic.Plot.LineDashes
@@ -50,6 +55,18 @@ Axiotypic.Plot.Panel.WithEqualUnits(bool equal = true) -> Axiotypic.Plot.Panel!
 Axiotypic.Plot.PlotDiagnostic.Overlapped.get -> Axiotypic.Plot.OverlappedLabel?
 Axiotypic.Plot.PlotDiagnosticCode.OutsideLimits = 6 -> Axiotypic.Plot.PlotDiagnosticCode
 Axiotypic.Plot.PlotDiagnosticCode.OverlappingLabels = 7 -> Axiotypic.Plot.PlotDiagnosticCode
+Axiotypic.Plot.PlotItem
+Axiotypic.Plot.PlotItem.Bin.get -> int?
+Axiotypic.Plot.PlotItem.Equals(Axiotypic.Plot.PlotItem? other) -> bool
+Axiotypic.Plot.PlotItem.Layer.get -> string!
+Axiotypic.Plot.PlotItem.Names.get -> System.Collections.Immutable.ImmutableArray<string!>
+Axiotypic.Plot.PlotItem.Panel.get -> string!
+Axiotypic.Plot.PlotItem.Row.get -> int?
+Axiotypic.Plot.PlotItem.SourceRows.get -> System.Collections.Immutable.ImmutableArray<int>
+Axiotypic.Plot.PlotItem.Value<T>(string! name) -> T
+Axiotypic.Plot.PlotItem.ValueText(string! name) -> string!
+Axiotypic.Plot.PlotLayout.FindItems(Axiotypic.Drawing.PointD position) -> System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PlotItem!>
+Axiotypic.Plot.PlotLayout.GetBounds(Axiotypic.Plot.PlotItem! item) -> Axiotypic.Drawing.RectD?
 Axiotypic.Plot.PreparedTable.EmptyLevels.get -> System.Collections.Immutable.ImmutableArray<double>
 Axiotypic.Plot.PreparedTable.Present(string! name) -> System.Collections.Immutable.ImmutableArray<bool>
 Axiotypic.Plot.SurfacePanel
@@ -66,6 +83,34 @@ Axiotypic.Plot.TextPlacement.Center = 4 -> Axiotypic.Plot.TextPlacement
 Axiotypic.Plot.TextPlacement.Left = 2 -> Axiotypic.Plot.TextPlacement
 Axiotypic.Plot.TextPlacement.Right = 3 -> Axiotypic.Plot.TextPlacement
 Axiotypic.Plot.TickFormat
+Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewAction.ClearSelection = 6 -> Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewAction.NextPanel = 7 -> Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewAction.PanDown = 12 -> Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewAction.PanLeft = 9 -> Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewAction.PanRight = 10 -> Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewAction.PanUp = 11 -> Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewAction.PreviousPanel = 8 -> Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewAction.Reset = 15 -> Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewAction.SelectFirst = 2 -> Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewAction.SelectLast = 3 -> Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewAction.SelectNext = 0 -> Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewAction.SelectNextLayer = 4 -> Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewAction.SelectPrevious = 1 -> Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewAction.SelectPreviousLayer = 5 -> Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewAction.ZoomIn = 13 -> Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewAction.ZoomOut = 14 -> Axiotypic.Plot.ViewAction
+Axiotypic.Plot.ViewState
+Axiotypic.Plot.ViewState.Apply(Axiotypic.Plot.ViewAction action) -> Axiotypic.Plot.ViewState!
+Axiotypic.Plot.ViewState.Figure.get -> Axiotypic.Plot.PreparedFigure!
+Axiotypic.Plot.ViewState.Pan(Axiotypic.Plot.PlotLayout! layout, Axiotypic.Drawing.PointD from, Axiotypic.Drawing.PointD to) -> Axiotypic.Plot.ViewState!
+Axiotypic.Plot.ViewState.Panel.get -> string!
+Axiotypic.Plot.ViewState.Select(Axiotypic.Plot.PlotItem? item) -> Axiotypic.Plot.ViewState!
+Axiotypic.Plot.ViewState.SelectAt(Axiotypic.Plot.PlotLayout! layout, Axiotypic.Drawing.PointD position) -> Axiotypic.Plot.ViewState!
+Axiotypic.Plot.ViewState.Selection.get -> Axiotypic.Plot.PlotItem?
+Axiotypic.Plot.ViewState.VisibleFigure.get -> Axiotypic.Plot.PreparedFigure!
+Axiotypic.Plot.ViewState.WithFigure(Axiotypic.Plot.PreparedFigure! figure) -> Axiotypic.Plot.ViewState!
+Axiotypic.Plot.ViewState.Zoom(Axiotypic.Plot.PlotLayout! layout, Axiotypic.Drawing.PointD position, double factor) -> Axiotypic.Plot.ViewState!
 Axiotypic.Plot.ViolinOptions
 Axiotypic.Plot.ViolinOptions.<Clone>$() -> Axiotypic.Plot.ViolinOptions!
 Axiotypic.Plot.ViolinOptions.Density.get -> Axiotypic.Statistics.KernelDensityOptions!
@@ -79,6 +124,9 @@ Axiotypic.Plot.ViolinScale.EqualArea = 0 -> Axiotypic.Plot.ViolinScale
 Axiotypic.Plot.ViolinScale.EqualWidth = 1 -> Axiotypic.Plot.ViolinScale
 override Axiotypic.Plot.ColorScale.Equals(object? obj) -> bool
 override Axiotypic.Plot.ColorScale.GetHashCode() -> int
+override Axiotypic.Plot.PlotItem.Equals(object? obj) -> bool
+override Axiotypic.Plot.PlotItem.GetHashCode() -> int
+override Axiotypic.Plot.PlotItem.ToString() -> string!
 override Axiotypic.Plot.SurfacePanel.Equals(object? obj) -> bool
 override Axiotypic.Plot.SurfacePanel.GetHashCode() -> int
 override Axiotypic.Plot.SurfacePanel.ToString() -> string!
@@ -99,6 +147,9 @@ static Axiotypic.Plot.Figure.Single(Axiotypic.Plot.SurfacePanel! panel) -> Axiot
 static Axiotypic.Plot.Mark.Contours(double[]! x, double[]! y, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, double[]? levels = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Contours(System.Func<double, double, double>! function, Axiotypic.Range<double> x, Axiotypic.Range<double> y, int xCount, int yCount, double[]? levels = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Counts<T>(T[]! values) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.HeatMap<TX, TY, T>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, Axiotypic.Plot.Column<T>! values) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.HeatMap<TX, TY, T>(TX[]! x, TY[]! y, T[]! values) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.HeatMap<TX, TY, T>(TX[]! x, TY[]! y, in System.Numerics.Tensors.ReadOnlyTensorSpan<T> values) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Line<T, TX, TY>(System.Collections.Generic.IEnumerable<T>! rows, System.Func<T, TX>! x, System.Func<T, TY>! y) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Line<TX, TY>(TX[]! x, TY[]! y) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Points<T, TX, TY>(System.Collections.Generic.IEnumerable<T>! rows, System.Func<T, TX>! x, System.Func<T, TY>! y) -> Axiotypic.Plot.Layer!
@@ -112,6 +163,9 @@ static Axiotypic.Plot.Mark.Violin<TKey, T>(TKey[]! categories, T[]! values, Axio
 static Axiotypic.Plot.Plots.Bars<T, THeight>(Axiotypic.Plot.Column<T>! categories, Axiotypic.Plot.Column<THeight>! heights) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Counts<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Counts<T>(T[]! values) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.HeatMap<TX, TY, T>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, Axiotypic.Plot.Column<T>! values) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.HeatMap<TX, TY, T>(TX[]! x, TY[]! y, T[]! values) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.HeatMap<TX, TY, T>(TX[]! x, TY[]! y, in System.Numerics.Tensors.ReadOnlyTensorSpan<T> values) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Histogram<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.Bins! bins, Axiotypic.Plot.HistogramScale scale, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Histogram<T>(T[]! values, Axiotypic.Plot.Bins! bins, Axiotypic.Plot.HistogramScale scale) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Line<T, TX, TY>(System.Collections.Generic.IEnumerable<T>! rows, System.Func<T, TX>! x, System.Func<T, TY>! y) -> Axiotypic.Plot.Panel!
@@ -129,5 +183,6 @@ static Axiotypic.Plot.TickFormat.MonthAndYear.get -> Axiotypic.Plot.TickFormat!
 static Axiotypic.Plot.TickFormat.Percent(int decimals) -> Axiotypic.Plot.TickFormat!
 static Axiotypic.Plot.TickFormat.Time.get -> Axiotypic.Plot.TickFormat!
 static Axiotypic.Plot.TickFormat.Year.get -> Axiotypic.Plot.TickFormat!
+static Axiotypic.Plot.ViewState.Create(Axiotypic.Plot.PreparedFigure! figure) -> Axiotypic.Plot.ViewState!
 static Axiotypic.Plot.ViolinOptions.operator !=(Axiotypic.Plot.ViolinOptions? left, Axiotypic.Plot.ViolinOptions? right) -> bool
 static Axiotypic.Plot.ViolinOptions.operator ==(Axiotypic.Plot.ViolinOptions? left, Axiotypic.Plot.ViolinOptions? right) -> bool
