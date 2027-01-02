@@ -1,11 +1,26 @@
 #nullable enable
+Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress
+Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.Advance(Microsoft.Azure.Cosmos.Headers! responseHeaders) -> Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress
+Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.CosmosSessionProgress() -> void
+Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.CosmosSessionProgress(string? token, string? ownerId) -> void
+Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.Equals(Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress other) -> bool
+Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.OwnerId.get -> string?
+Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.Token.get -> string?
 Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenExtensions
 Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenHandler
 Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenHandler.CosmosSessionTokenHandler() -> void
 Axiotypic.Cosmos.SessionTokens.CosmosSessionTokens
+override Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.GetHashCode() -> int
+override Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.ToString() -> string!
 override Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenHandler.SendAsync(Microsoft.Azure.Cosmos.RequestMessage! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Microsoft.Azure.Cosmos.ResponseMessage!>!
+static Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.FromHeaders(Microsoft.Azure.Cosmos.Headers! responseHeaders) -> Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress
+static Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.operator !=(Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress left, Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress right) -> bool
+static Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.operator ==(Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress left, Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress right) -> bool
 static Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenExtensions.AddSessionTokenMerging(this Microsoft.Azure.Cosmos.CosmosClientOptions! options) -> Microsoft.Azure.Cosmos.CosmosClientOptions!
 static Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenExtensions.GetSessionTokenOwner(this Microsoft.Azure.Cosmos.Headers! headers) -> string?
 static Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenExtensions.MergeSessionToken(this Microsoft.Azure.Cosmos.RequestOptions! options, string? token, Microsoft.Azure.Cosmos.Headers! responseHeaders) -> string?
+static Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenExtensions.SetSessionProgress(this Microsoft.Azure.Cosmos.ItemRequestOptions! options, Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress progress) -> void
+static Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenExtensions.SetSessionProgress(this Microsoft.Azure.Cosmos.QueryRequestOptions! options, Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress progress) -> void
 static Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenExtensions.SetSessionTokenOwner(this Microsoft.Azure.Cosmos.RequestOptions! options, string? ownerId) -> void
 static Axiotypic.Cosmos.SessionTokens.CosmosSessionTokens.TryMerge(string? first, string? second, out string? merged) -> bool
+~override Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.Equals(object obj) -> bool
