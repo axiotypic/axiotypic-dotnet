@@ -835,15 +835,10 @@ After version 0.28.0, `Figure.DefaultTextStyle` is `Figure.CreateDefaultTextStyl
 The argument, its default and the result are the same. Update every Axiotypic package that you use to the same version,
 rename each call and rebuild your code. Code that was compiled with the old name fails with the new package.
 
-```csharp
-var style = Figure.DefaultTextStyle(size: 14);       // Up to 0.28.0
-var style = Figure.CreateDefaultTextStyle(size: 14); // Later versions
-```
-
-```fsharp
-let style = Figure.DefaultTextStyle 14.       // Up to 0.28.0
-let style = Figure.CreateDefaultTextStyle 14. // Later versions
-```
+| Language | Up to 0.28.0 | Now |
+| --- | --- | --- |
+| C# | `Figure.DefaultTextStyle(size: 14)` | `Figure.CreateDefaultTextStyle(size: 14)` |
+| F# | `Figure.DefaultTextStyle 14.` | `Figure.CreateDefaultTextStyle 14.` |
 
 `figure.Layout()` prepares and draws the default page once. Reuse the layout to write several formats with the same
 ticks and margins. To draw at several page sizes, call `figure.Prepare()` once and lay out the result at each size.
