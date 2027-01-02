@@ -9,8 +9,8 @@ public class ReadOnlyWrappedSetTests
     public void Views_TrackAnInitiallyEmptySetAndPreserveItsComparer()
     {
         var inner = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var wrapped = ReadOnlyWrappedSet.Create(inner);
-        var set = new WrappedSet<string>(inner);
+        var wrapped = ReadOnlyWrappedSet.Wrap(inner);
+        var set = WrappedSet.Wrap(inner);
         var view = set.AsReadOnly();
 
         _ = set.Add("one");
@@ -29,12 +29,12 @@ public class ReadOnlyWrappedSetTests
     }
 
     [Fact]
-    public void EnumerableConstructor_EnumeratesSourceOnceAndDisposesEnumerator()
+    public void CreateRange_EnumeratesSourceOnceAndDisposesEnumerator()
     {
         var enumerations = 0;
         var disposals = 0;
 
-        var set = new ReadOnlyWrappedSet<int>(Items());
+        var set = ReadOnlyWrappedSet.CreateRange(Items());
 
         Assert.True(set.SetEquals([1, 2, 3]));
         Assert.Equal(1, enumerations);

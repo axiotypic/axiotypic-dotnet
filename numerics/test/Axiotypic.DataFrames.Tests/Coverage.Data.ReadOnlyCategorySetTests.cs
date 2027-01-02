@@ -36,6 +36,19 @@ public class CoverageDataReadOnlyCategorySetTests
         Assert.DoesNotContain(3, set);
     }
 
+    [Fact]
+    public void AValueSetIsSharedUnlessTheCallSaysWhetherTheCategoriesAreOrdered()
+    {
+        Axiotypic.Collections.Generic.ValueSet<int> source = [1];
+
+        var view = new ReadOnlyCategorySet<int>(source);
+        var copy = new ReadOnlyCategorySet<int>(source, ordered: false);
+        _ = source.Add(2);
+
+        Assert.Equal(2, view.Count);
+        Assert.Equal([1], copy);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

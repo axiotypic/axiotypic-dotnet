@@ -17,7 +17,7 @@ public class ValueSetTests
 
         Assert.True(added);
         _ = Assert.Single(set);
-        Assert.Contains(42, set);
+        Assert.Contains(42, (IReadOnlySet<int>)set);
     }
 
     [Fact]
@@ -38,9 +38,9 @@ public class ValueSetTests
         var set = new ValueSet<int>(s_seedItemsWithDuplicates);
 
         Assert.Equal(3, set.Count);
-        Assert.Contains(1, set);
-        Assert.Contains(2, set);
-        Assert.Contains(3, set);
+        Assert.Contains(1, (IReadOnlySet<int>)set);
+        Assert.Contains(2, (IReadOnlySet<int>)set);
+        Assert.Contains(3, (IReadOnlySet<int>)set);
     }
 
     [Fact]
@@ -52,12 +52,12 @@ public class ValueSetTests
         _ = copy.Add(99);
 
         Assert.Equal(3, source.Count);
-        Assert.DoesNotContain(99, source);
+        Assert.DoesNotContain(99, (IReadOnlySet<int>)source);
         Assert.Equal(4, copy.Count);
-        Assert.Contains(1, copy);
-        Assert.Contains(2, copy);
-        Assert.Contains(3, copy);
-        Assert.Contains(99, copy);
+        Assert.Contains(1, (IReadOnlySet<int>)copy);
+        Assert.Contains(2, (IReadOnlySet<int>)copy);
+        Assert.Contains(3, (IReadOnlySet<int>)copy);
+        Assert.Contains(99, (IReadOnlySet<int>)copy);
     }
 
     [Fact]
@@ -111,8 +111,8 @@ public class ValueSetTests
     public void Contains_FindsItem()
     {
         var set = new ValueSet<int>([1, 2, 3]);
-        Assert.Contains(1, set);
-        Assert.DoesNotContain(99, set);
+        Assert.Contains(1, (IReadOnlySet<int>)set);
+        Assert.DoesNotContain(99, (IReadOnlySet<int>)set);
     }
 
     [Fact]
@@ -185,7 +185,7 @@ public class ValueSetTests
         var set = new ValueSet<int>([1, 2, 3]);
         set.IntersectWith([2, 3, 4]);
         Assert.Equal(2, set.Count);
-        Assert.Contains(2, set);
+        Assert.Contains(2, (IReadOnlySet<int>)set);
     }
 
     [Fact]
@@ -194,9 +194,9 @@ public class ValueSetTests
         var set = new ValueSet<int>([1, 2, 3]);
         set.SymmetricExceptWith([3, 4]);
         Assert.Equal(3, set.Count);
-        Assert.Contains(1, set);
-        Assert.Contains(2, set);
-        Assert.Contains(4, set);
+        Assert.Contains(1, (IReadOnlySet<int>)set);
+        Assert.Contains(2, (IReadOnlySet<int>)set);
+        Assert.Contains(4, (IReadOnlySet<int>)set);
     }
 
     [Fact]
