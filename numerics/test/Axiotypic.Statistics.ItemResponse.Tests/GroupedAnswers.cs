@@ -14,13 +14,22 @@ internal sealed record GroupedAnswers(ItemResponses Responses, IReadOnlyDictiona
     /// <param name="groups">The name of each group, the number of people and their normal curve.</param>
     /// <param name="keep">Decides who gets which item, from the places of the group, the person and the item.</param>
     public static GroupedAnswers Simulate(ItemBank bank, ulong seed, (string Name, int People, double Mean, double Deviation)[] groups,
+        Func<int, int, int, bool> keep) =>
+        Simulate([.. groups.Select(_ => bank)], seed, groups, keep);
+
+    /// <summary>Simulates groups in which the same items can have different values.</summary>
+    /// <param name="banks">The items for each group, with the same names in each.</param>
+    /// <param name="seed">The seed of the first group. Each other group adds a million.</param>
+    /// <param name="groups">The name of each group, the number of people and their normal curve.</param>
+    /// <param name="keep">Decides who gets which item, from the places of the group, the person and the item.</param>
+    public static GroupedAnswers Simulate(ItemBank[] banks, ulong seed, (string Name, int People, double Mean, double Deviation)[] groups,
         Func<int, int, int, bool> keep)
     {
         var rows = new AnswerRows();
         var groupOfPerson = new Dictionary<string, string>();
         foreach (var (place, group) in groups.Index())
         {
-            var responses = bank.WithPrior(AbilityPrior.Normal(group.Mean, group.Deviation)).Simulate(group.People,
+            var responses = banks[place].WithPrior(AbilityPrior.Normal(group.Mean, group.Deviation)).Simulate(group.People,
                 seed + 1_000_000 * (ulong)place, cancellationToken: TestContext.Current.CancellationToken);
             for (var person = 0; person < responses.People.Count; person++)
             {

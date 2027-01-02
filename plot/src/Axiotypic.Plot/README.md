@@ -1164,6 +1164,36 @@ reading its rows. For one output at the default page size, call `figure.WritePng
 [Drawing.Raster][raster] also accepts a caller-owned buffer. For interactive figures in the browser, use SVG to
 avoid rendering a dense bitmap on the UI thread.
 
+### Keep dense points small in SVG
+
+The same package can draw chosen layers as images inside an SVG file. Name the layers by
+[key](#replace-a-layer-by-its-key). The labels, axes and other layers stay as shapes. Here the layer with the key
+`observations` becomes an image with 300 pixels per inch.
+
+```csharp
+using Axiotypic.Plot;
+using Axiotypic.Plot.Raster;
+
+static void WriteMixed(PlotLayout layout)
+{
+    using var svg = File.Create("dose.svg");
+    layout.WriteSvg(svg, ["observations"], scale: 300.0 / 96);
+}
+```
+
+```fsharp
+open System.IO
+open Axiotypic.Plot
+open Axiotypic.Plot.Raster
+
+let writeMixed (layout: PlotLayout) =
+    use svg = File.Create "dose.svg"
+    layout.WriteSvg(svg, [ "observations" ], scale = 300. / 96.)
+```
+
+An image does not always make the file smaller. The [Plot.Raster guide][plot.raster] says when it helps and how to choose
+a layer in a single panel.
+
 ## Count observations and draw intervals
 
 A histogram takes explicit edges. An observation on an edge belongs to the interval that starts there, except that

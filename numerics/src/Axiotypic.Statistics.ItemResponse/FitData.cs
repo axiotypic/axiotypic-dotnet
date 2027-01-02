@@ -52,6 +52,8 @@ internal sealed class FitData
     /// <summary>The number of people in each group. It is 0 if none of them answered any of the items.</summary>
     internal int[] GroupCounts { get; }
 
+    internal int GetAnswerCount(int item) => ItemStarts[item + 1] - ItemStarts[item];
+
     /// <summary>
     /// Sorts the items into sets that no person links. Two items are linked if a person answered both, or if a chain of such
     /// pairs joins them.
@@ -215,5 +217,65 @@ internal sealed class FitData
 
         return new FitData([.. personStarts], personItems, personAnswers, itemStarts, itemPeople, itemAnswers, yesCounts,
             [.. personGroups], groupCounts);
+    }
+
+    /// <summary>Arranges the same answers under other items, so that an item can have a place of its own in each group.</summary>
+    /// <param name="places">
+    /// For each group, the new place of each item, or −1 to leave out the answers of that group to it.
+    /// </param>
+    /// <param name="itemCount">The number of new places.</param>
+    internal FitData Rearrange(int[][] places, int itemCount)
+    {
+        var personStarts = new List<int>(PersonCount + 1) { 0 };
+        var personGroups = new List<int>(PersonCount);
+        var groupCounts = new int[GroupCounts.Length];
+        var personItems = new int[PersonItems.Length];
+        var personAnswers = new bool[PersonItems.Length];
+        var itemStarts = new int[itemCount + 1];
+        var yesCounts = new int[itemCount];
+        var at = 0;
+        for (var person = 0; person < PersonCount; person++)
+        {
+            var start = at;
+            for (var i = PersonStarts[person]; i < PersonStarts[person + 1]; i++)
+            {
+                if (places[Groups[person]][PersonItems[i]] is >= 0 and var item)
+                {
+                    personItems[at] = item;
+                    personAnswers[at++] = PersonAnswers[i];
+                    itemStarts[item + 1]++;
+                    yesCounts[item] += PersonAnswers[i] ? 1 : 0;
+                }
+            }
+
+            if (at > start)
+            {
+                Array.Sort(personItems, personAnswers, start, at - start);
+                personStarts.Add(at);
+                personGroups.Add(Groups[person]);
+                groupCounts[Groups[person]]++;
+            }
+        }
+
+        for (var item = 0; item < itemCount; item++)
+        {
+            itemStarts[item + 1] += itemStarts[item];
+        }
+
+        var itemPeople = new int[at];
+        var itemAnswers = new bool[at];
+        var next = itemStarts.AsSpan(0, itemCount).ToArray();
+        for (var person = 0; person < personGroups.Count; person++)
+        {
+            for (var i = personStarts[person]; i < personStarts[person + 1]; i++)
+            {
+                var item = personItems[i];
+                itemPeople[next[item]] = person;
+                itemAnswers[next[item]++] = personAnswers[i];
+            }
+        }
+
+        return new FitData([.. personStarts], personItems[..at], personAnswers[..at], itemStarts, itemPeople, itemAnswers,
+            yesCounts, [.. personGroups], groupCounts);
     }
 }
