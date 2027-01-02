@@ -132,3 +132,28 @@ let ``the outcome step copies the trials and names a setting that does not fit``
         { OutcomeOptions.Default with Trials = trials; StandardDeviation = Some(Expr.FromDouble 1.) }
     let offset = Offset.Fixed(ReadOnlySpan [| 1.; 2.; 3. |])
     refuses "options.Offset" { OutcomeOptions.Default with Trials = trials; Offset = Some offset }
+
+[<Fact>]
+let ``an update takes its own options`` () =
+    let model = Model()
+    model.Coefficients("beta", design.Schema, Normal(0., 1.)) |> ignore
+    let draws = model.SamplePrior(20, 3UL)
+    let shift = Expr.FromDouble 0.25
+    let results declare =
+        let update = draws.BeginUpdate()
+        declare update (update.FittedCoefficients "beta")
+        update.RetainAll()
+        let updated = update.Update(seed = 5UL)
+        let means = update.PredictExpectedResponse(updated)["next"]
+        updated.Weights(), [ for row in 0..2 -> means.Draws(row) ]
+    let named =
+        results (fun update beta ->
+            update.Observe("y", hits, beta, additionalPredictor = shift)
+            update.Outcome("next", hits, design, beta, trials = ReadOnlySpan trials, additionalPredictor = shift))
+    let options =
+        results (fun update beta ->
+            let observed = RegressionUpdateObservationOptions(AdditionalPredictor = shift)
+            update.ObserveWithOptions("y", hits, beta, observed)
+            let future = RegressionUpdateOutcomeOptions(Trials = trials, AdditionalPredictor = shift)
+            update.OutcomeWithOptions("next", hits, design, beta, future))
+    Assert.Equal(named, options)

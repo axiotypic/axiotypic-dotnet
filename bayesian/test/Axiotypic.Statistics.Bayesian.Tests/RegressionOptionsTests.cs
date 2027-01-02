@@ -139,7 +139,7 @@ public sealed class RegressionOptionsTests
     [InlineData("binomial")]
     [InlineData("Poisson")]
     [InlineData("Gaussian")]
-    public void AnUpdateTakesTheSameOptions(string response)
+    public void OptionsGiveTheUpdateOfTheNamedArguments(string response)
     {
         var token = TestContext.Current.CancellationToken;
         var data = Case.Create(response, false);
@@ -266,6 +266,13 @@ public sealed class RegressionOptionsTests
         Assert.Throws<NotSupportedException>(() => ((IList<int>)future.Trials)[0] = 1);
         Assert.Throws<NotSupportedException>(() => ((IList<GroupEffect>)observed.Varying)[0] = effect);
         Assert.Null(future.AdditionalPredictor);
+
+        int[] counts = [3, 4];
+        var update = new RegressionUpdateOutcomeOptions { Trials = counts };
+        counts[0] = 99;
+        Assert.Equal([3, 4], update.Trials);
+        Assert.Equal([3, 4], (update with { AdditionalPredictor = 1 }).Trials);
+        Assert.Throws<NotSupportedException>(() => ((IList<int>)update.Trials)[0] = 1);
     }
 
     [Fact]
@@ -313,6 +320,7 @@ public sealed class RegressionOptionsTests
         Assert.Throws<ArgumentNullException>("Varying", () => new RegressionObservationOptions { Varying = null! });
         Assert.Throws<ArgumentNullException>("Varying", () => new RegressionOutcomeOptions { Varying = null! });
         Assert.Throws<ArgumentNullException>("Trials", () => new RegressionOutcomeOptions { Trials = null! });
+        Assert.Throws<ArgumentNullException>("Trials", () => new RegressionUpdateOutcomeOptions { Trials = null! });
         Assert.Throws<ArgumentNullException>("options", () => model.ObserveWithOptions("y", data.Spec, beta, null!));
         Assert.Throws<ArgumentNullException>("options", () => model.Root.ObserveWithOptions("y", data.Spec, beta, null!));
         Assert.Throws<ArgumentNullException>("options", () => model.OutcomeWithOptions("y", data.Spec, data.Rows, beta, null!));
@@ -410,8 +418,53 @@ public sealed class RegressionOptionsTests
         }
     }
 
+    [Theory]
+    [InlineData("binomial")]
+    [InlineData("Poisson")]
+    [InlineData("Gaussian")]
+    public void AnErrorInAnUpdateNamesTheSettingAndLeavesTheNameAvailable(string response)
+    {
+        var data = Case.Create(response, false);
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Coefficients("beta", data.Spec.Design.Schema, new Normal(0, 1));
+        var draws = model.SamplePrior(5, 1, token);
+        var update = draws.BeginUpdate();
+        var beta = update.FittedCoefficients("beta");
+        var observed = new RegressionUpdateObservationOptions { StandardDeviation = data.StandardDeviation };
+        var future = new RegressionUpdateOutcomeOptions
+        {
+            Offset = data.Offset,
+            Trials = data.Trials,
+            StandardDeviation = data.StandardDeviation,
+        };
+        var tooLong = Expr.Constant([1, 2, 3, 4]);
+
+        Assert.Throws<ArgumentException>("options.AdditionalPredictor",
+            () => update.ObserveWithOptions("y", data.Spec, beta, observed with { AdditionalPredictor = tooLong }));
+        Refuses("options.AdditionalPredictor", future with { AdditionalPredictor = tooLong });
+        Assert.Throws<ArgumentException>("options.StandardDeviation",
+            () => update.ObserveWithOptions("y", data.Spec, beta, observed with { StandardDeviation = tooLong }));
+        Refuses("options.StandardDeviation", future with { StandardDeviation = tooLong });
+        Refuses("options.Trials", future with { Trials = [1, 2, 3] });
+        Refuses("options.Offset", future with { Offset = Offset.Fixed([1]) });
+
+        update.ObserveWithOptions("y", data.Spec, beta, observed);
+        update.OutcomeWithOptions("next", data.Spec, data.Rows, beta, future);
+        var expected = draws.BeginUpdate();
+        var original = expected.FittedCoefficients("beta");
+        expected.Observe("y", data.Spec, original, data.StandardDeviation);
+        expected.RetainAll();
+        update.RetainAll();
+        Assert.Equal(expected.Update(seed: 2, cancellationToken: token).Weights(),
+            update.Update(seed: 2, cancellationToken: token).Weights());
+
+        void Refuses(string setting, RegressionUpdateOutcomeOptions options) => Assert.Throws<ArgumentException>(setting,
+            () => update.OutcomeWithOptions("next", data.Spec, data.Rows, beta, options));
+    }
+
     [Fact]
-    public void AnUpdateRefusesGroupEffects()
+    public void AnUpdateAddsFittedGroupEffectsAsAnAdditionalPredictor()
     {
         var data = Case.Create("Poisson", true);
         var population = new RegressionSpec(data.Spec.Design, data.Spec.Response, data.Spec.Link, data.Spec.Offset);
@@ -423,15 +476,10 @@ public sealed class RegressionOptionsTests
         var update = draws.BeginUpdate();
         var beta = update.FittedCoefficients("beta");
 
-        foreach (var spec in new[] { data.Spec, population })
-        {
-            Assert.Throws<ArgumentException>("options.Varying",
-                () => update.ObserveWithOptions("y", spec, beta, new() { Varying = [effect] }));
-            Assert.Throws<ArgumentException>("options.Varying",
-                () => update.OutcomeWithOptions("y", spec, data.Rows, beta, new() { Offset = data.Offset, Varying = [effect] }));
-        }
-
+        // A specification with varying blocks needs group effects, which an update cannot take.
         Assert.Throws<InvalidOperationException>(() => update.ObserveWithOptions("y", data.Spec, beta, new()));
+        Assert.Throws<InvalidOperationException>(
+            () => update.OutcomeWithOptions("y", data.Spec, data.Rows, beta, new() { Offset = data.Offset }));
 
         // Adding the fitted deviations by row, as the documentation says, gives the means of the original model.
         model.Outcome("rate", data.Spec, data.Spec.Design, original, data.Spec.Offset, varying: [effect]);
@@ -483,10 +531,10 @@ public sealed class RegressionOptionsTests
     [Fact]
     public void TheBuildersAndTheOptionsUseTheSameNamesInTheSameOrder()
     {
-        foreach (var (method, options) in new[]
+        foreach (var (method, options, updateOptions) in new[]
         {
-            (nameof(Model.Observe), typeof(RegressionObservationOptions)),
-            (nameof(Model.Outcome), typeof(RegressionOutcomeOptions)),
+            (nameof(Model.Observe), typeof(RegressionObservationOptions), typeof(RegressionUpdateObservationOptions)),
+            (nameof(Model.Outcome), typeof(RegressionOutcomeOptions), typeof(RegressionUpdateOutcomeOptions)),
         })
         {
             var expected = Names(typeof(Model), method, false);
@@ -495,17 +543,30 @@ public sealed class RegressionOptionsTests
             Assert.Equal(expected.SkipLast(1), Names(typeof(UpdateModel), method, false));
             Assert.Equal("varying", expected[^1]);
 
-            string[] settings = [.. options.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-                .Select(property => char.ToLowerInvariant(property.Name[0]) + property.Name[1..])];
+            var settings = Settings(options);
             Assert.Equal(expected[^settings.Length..], settings);
-            foreach (var builder in new[] { typeof(Model), typeof(ModelScope), typeof(UpdateModel) })
+            Assert.Equal(settings.SkipLast(1), Settings(updateOptions));
+            // Neither type converts to the other, so the compiler refuses the options of a model in an update.
+            Assert.False(options.IsAssignableTo(updateOptions) || updateOptions.IsAssignableTo(options));
+            foreach (var (builder, type) in new[]
+            {
+                (typeof(Model), options), (typeof(ModelScope), options), (typeof(UpdateModel), updateOptions),
+            })
             {
                 Assert.Equal([.. expected[..^settings.Length], "options"], Names(builder, method + "WithOptions", true));
+                Assert.Equal(type, Parameters(builder, method + "WithOptions", true)[^1].ParameterType);
             }
         }
 
-        static string[] Names(Type builder, string method, bool options) => [.. Assert.Single(builder.GetMethods(),
+        static string[] Settings(Type options) =>
+            [.. options.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Select(property => char.ToLowerInvariant(property.Name[0]) + property.Name[1..])];
+
+        static string[] Names(Type builder, string method, bool options) =>
+            [.. Parameters(builder, method, options).Select(parameter => parameter.Name!)];
+
+        static ParameterInfo[] Parameters(Type builder, string method, bool options) => Assert.Single(builder.GetMethods(),
             m => m.Name == method && m.GetParameters()[1].ParameterType == typeof(RegressionSpec)
-                && (m.GetParameters()[^1].Name == "options") == options).GetParameters().Select(parameter => parameter.Name!)];
+                && (m.GetParameters()[^1].Name == "options") == options).GetParameters();
     }
 }

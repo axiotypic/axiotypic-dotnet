@@ -217,12 +217,15 @@ clinics.OutcomeWithOptions("large", visits, design, slopes, options [| 50; 50; 5
   the setting, such as `options.Trials`.
 - **Separate names.** The methods with options are not overloads of `Observe` and `Outcome`. An overload would take over
   calls that pass `null` or `default` for the first optional argument, such as `model.Observe("y", spec, beta, null)`.
-- **Updates.** [`BeginUpdate`](Updates.md#add-a-new-group) has all four methods, but none of them takes group effects. A
-  group effect belongs to the model that declared it. Use a specification without varying blocks, and pass the group
-  effects as the additional predictor. Read the fitted deviations of each varying column with `Fitted`, and look up the
-  group of each row with `Functions.ByRow(groups, deviations)`. That is the whole effect of a varying intercept. Multiply
-  a varying slope by its column of the design of the varying block for the new rows, with `Functions.DesignColumn`. Then
-  add the results. The [prediction from saved draws](Saved-draws.md) does this for an intercept and a slope.
+- **Updates.** [`BeginUpdate`](Updates.md#add-a-new-group) has all four methods, but none of them takes group effects,
+  because a group effect belongs to the model that declared it. Its methods with options take a
+  `RegressionUpdateObservationOptions` or a `RegressionUpdateOutcomeOptions`. These types have no `Varying`, so the
+  compiler refuses a group effect.
+- **Group effects in an update.** Use a specification without varying blocks, and pass the group effects as the
+  additional predictor. Read the fitted deviations of each varying column with `Fitted`, and look up the group of each
+  row with `Functions.ByRow(groups, deviations)`. That is the whole effect of a varying intercept. Multiply a varying
+  slope by its column of the design of the varying block for the new rows, with `Functions.DesignColumn`. Then add the
+  results. The [prediction from saved draws](Saved-draws.md) does this for an intercept and a slope.
 - **New groups.** [`OutcomeWithNewGroups`](Groups.md#predict-for-previously-unseen-groups) takes one mapping per varying
   block in place of `varying`, and no additional predictor. It has no version with options.
 - **F# steps.** In a `bayes` expression, `observeWith` and `outcome` take F# records with the same fields. They call the

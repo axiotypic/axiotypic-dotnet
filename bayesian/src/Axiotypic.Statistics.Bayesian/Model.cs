@@ -447,7 +447,7 @@ public sealed partial class Model
         ObserveRegression(name, spec, coefficients, standardDeviation, additionalPredictor, [.. varying ?? []],
             RegressionNames.Arguments);
 
-    private void ObserveRegression(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation,
+    internal void ObserveRegression(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation,
         Expr? additionalPredictor, GroupEffect[] effects, RegressionNames names)
     {
         ArgumentNullException.ThrowIfNull(spec);

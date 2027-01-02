@@ -196,24 +196,25 @@ public sealed partial class UpdateModel
     /// <param name="coefficients">The coefficients of the design, such as <see cref="FittedCoefficients"/> gives.</param>
     /// <param name="options">The standard deviation and your own deviations, where the model has them.</param>
     /// <remarks>
-    /// An update takes the same options as a model, except for <see cref="RegressionObservationOptions.Varying"/>. A
-    /// <see cref="GroupEffect"/> belongs to the model that declared it, and an update is another model. Set
-    /// <see cref="RegressionObservationOptions.AdditionalPredictor"/> to the sum of the effects of the varying columns. For
-    /// each column, read the fitted deviations with <see cref="Fitted"/> and look up the group of each row with
+    /// An update has its own options, without group effects. A <see cref="GroupEffect"/> belongs to the model that declared
+    /// it, and an update is another model. To include fitted group effects, set
+    /// <see cref="RegressionUpdateObservationOptions.AdditionalPredictor"/> to the sum of the effects of the varying
+    /// columns. For each column, read the fitted deviations with <see cref="Fitted"/> and look up the group of each row with
     /// <see cref="Functions.ByRow"/>. Multiply a varying slope by its column of the design of the varying
     /// block for the new rows, with <see cref="Functions.DesignColumn"/>. A varying intercept needs no multiplication.
     /// </remarks>
     /// <exception cref="ArgumentNullException">An argument is null, or Gaussian observations have no standard deviation.</exception>
     /// <exception cref="ArgumentException">
-    /// The options have group effects, the name is blank or in use, or an input does not fit the specification or this update.
+    /// The name is blank or in use, or an input does not fit the specification or this update. For a setting, the error
+    /// names it after the argument, such as <c>options.StandardDeviation</c>.
     /// </exception>
     /// <exception cref="InvalidOperationException">The specification has varying blocks.</exception>
     public void ObserveWithOptions(string name, RegressionSpec spec, CoefficientExpr coefficients,
-        RegressionObservationOptions options)
+        RegressionUpdateObservationOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        RefuseGroupEffects(options.Varying);
-        _graph.ObserveWithOptions(name, spec, coefficients, options);
+        _graph.ObserveRegression(name, spec, coefficients, options.StandardDeviation, options.AdditionalPredictor, [],
+            RegressionNames.Options);
     }
 
     /// <summary>Adds a custom scalar log likelihood increment on the declared parameter scales.</summary>
@@ -262,30 +263,21 @@ public sealed partial class UpdateModel
     /// <param name="coefficients">The coefficients of the design, such as <see cref="FittedCoefficients"/> gives.</param>
     /// <param name="options">The inputs that the new rows need, such as trials for binomial data.</param>
     /// <remarks>
-    /// An update takes the same options as a model, except for <see cref="RegressionOutcomeOptions.Varying"/>. For group
-    /// effects, set <see cref="RegressionOutcomeOptions.AdditionalPredictor"/> as <see cref="ObserveWithOptions"/> explains.
+    /// An update has its own options, without group effects. To include fitted group effects, set
+    /// <see cref="RegressionUpdateOutcomeOptions.AdditionalPredictor"/> as <see cref="ObserveWithOptions"/> explains.
     /// </remarks>
     /// <exception cref="ArgumentNullException">An argument is null, or a Gaussian outcome has no standard deviation.</exception>
     /// <exception cref="ArgumentException">
-    /// The options have group effects, the name is blank or in use, or an input does not fit the specification, the rows or
-    /// this update.
+    /// The name is blank or in use, or an input does not fit the specification, the rows or this update. For a setting, the
+    /// error names it after the argument, such as <c>options.Trials</c>.
     /// </exception>
     /// <exception cref="InvalidOperationException">The specification has varying blocks.</exception>
     public void OutcomeWithOptions(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
-        RegressionOutcomeOptions options)
+        RegressionUpdateOutcomeOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        RefuseGroupEffects(options.Varying);
-        _graph.OutcomeWithOptions(name, spec, rows, coefficients, options);
-    }
-
-    private static void RefuseGroupEffects(IReadOnlyList<GroupEffect> varying)
-    {
-        if (varying.Count != 0)
-        {
-            throw new ArgumentException("An update takes no group effects. Use a specification without varying blocks, and add " +
-                "the deviations with AdditionalPredictor.", RegressionNames.Options.Varying);
-        }
+        _graph.RegressionOutcome(name, spec, rows, coefficients, options.Offset, options.TrialCounts,
+            options.StandardDeviation, options.AdditionalPredictor, [], RegressionNames.Options);
     }
 
     /// <summary>Returns this batch's named calculations and expected responses for each joint draw.</summary>
