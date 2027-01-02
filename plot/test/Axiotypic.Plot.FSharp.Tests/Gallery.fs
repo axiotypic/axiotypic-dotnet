@@ -27,6 +27,18 @@ let equalUnits () =
     |> Figure.single
     |> Figure.withTitle "Two legs of a route"
 
+let labeledPoints () =
+    let number = [| 1..12 |]
+    let energy = [| 13.60m; 24.59m; 5.39m; 9.32m; 8.30m; 11.26m; 14.53m; 13.62m; 17.42m; 21.56m; 5.14m; 7.65m |]
+    let symbols: (string | null) array = [| "H"; "He"; "Li"; "Be"; "B"; "C"; "N"; "O"; "F"; "Ne"; "Na"; "Mg" |]
+
+    Plots.points number energy
+    |> Panel.add (Mark.text number energy symbols |> Mark.withKey "symbols")
+    |> Panel.withX (Axis.linear |> Axis.withTitle "Atomic number")
+    |> Panel.withY (Axis.linear |> Axis.withTitle "First ionization energy (eV)")
+    |> Figure.single
+    |> Figure.withTitle "Energy to remove an electron"
+
 let grid () =
     let height =
         Mark.rangeY false [| 1; 2 |] [| 10; 20 |] [| 15; 25 |]
