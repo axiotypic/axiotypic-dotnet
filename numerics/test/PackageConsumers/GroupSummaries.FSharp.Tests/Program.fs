@@ -37,4 +37,6 @@ check "score_median" [| 6.; 7. |]
 check "score_quantile" [| 5.5; 6.5 |]
 if Seq.toArray (groups.RunningTotal(score)) <> [| 5.; 8.; 14.; 12.; 18. |] then
     failwith "Unexpected running total by site"
+if Seq.toArray (groups.RollingCountPresent(score, 2)) <> [| 1; 1; 2; 2; 2 |] then
+    failwith "Unexpected count of recent scores by site"
 Console.WriteLine("Score medians for A and B are 6 and 7.")

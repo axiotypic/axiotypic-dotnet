@@ -220,6 +220,16 @@ The `score_lag` column holds `[| nan; nan; 10.; 50. |]`. The `score_mean` column
 See the [visit example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#compare-visits-within-each-participant)
 for tied ranks, missing scores and decimal results.
 
+`RollingCountPresent` counts the scores that each participant has recorded in their last few visits. A window of three
+covers the current visit and the two before it.
+
+```fsharp
+let recent = byParticipant.RollingCountPresent(score, 3) // 1, 1, 2, 2
+```
+
+See [recent readings](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#count-recent-readings)
+for gaps, the first visits and rows without a participant.
+
 `RunningTotal` adds up each participant's scores so far, in the original row order.
 
 ```fsharp

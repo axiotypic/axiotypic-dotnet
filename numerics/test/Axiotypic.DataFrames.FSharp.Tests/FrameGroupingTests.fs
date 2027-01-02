@@ -113,6 +113,26 @@ let ``a previous visit and the mean belong to the same participant`` () =
     Assert.Equal<float>([| 10.5; 10.5; 51.; 51. |], compared.Column<float>("score_mean"))
 
 [<Fact>]
+let ``rolling counts show how many of the last visits have a reading`` () =
+    let participant = Col.Named<string>("participant")
+    let stage = Col.Named<NaValue<string>>("stage")
+    let recorded (value: string) = NaValue<string>.op_Implicit value
+    let low, high, gap = recorded "low", recorded "high", NaValue<string>.Na
+    let data =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| "A"; "B"; "A"; "C"; "B"; "A"; "A"; "B"; "C" |], "participant"),
+            ReadOnlySeries.Create([| 2.; 10.; nan; nan; 12.; 4.; 8.; nan; nan |], "hours"),
+            ReadOnlySeries.Create([| low; gap; gap; high; low; low; gap; high; gap |], "stage")
+        )
+    let groups = data |> Frame.groupByColumns [ participant ]
+    let result =
+        data
+        |> Frame.withSeries (groups.RollingCountPresent(hours, 3))
+        |> Frame.withSeries (groups.RollingCountPresent(stage, window = 2))
+    Assert.Equal<int>([| 1; 1; 1; 0; 2; 2; 2; 2; 0 |], result.Column<int>("hours_rolling_present"))
+    Assert.Equal<int>([| 1; 0; 1; 1; 1; 1; 1; 2; 1 |], result.Column<int>("stage_rolling_present"))
+
+[<Fact>]
 let ``running totals stay within each participant and choose their type from the column`` () =
     let participant = Col.Named<string>("participant")
     let hours = Col.Named<float>("hours")
