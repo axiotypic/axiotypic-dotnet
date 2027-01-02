@@ -43,18 +43,18 @@ DESCRIPTION = (
     "power of each variable's place, from 0, among the ones to choose from. faults are the reasons for bias in order, "
     "and the app explains the first. fix is a variable to add to the choice or to take out, or null if neither helps. "
     "obstacle is the reason that no choice removes. A remedy measures a variable, or chooses the cause at random. In "
-    "the second, arrows has the effects in the standard deviations of the new study, rounded to six decimals. "
-    "predictions are the pairs without a link among people who are alike in some variables. Each of plans sends the "
-    "current choice to the planner. before has the settings that the planner had. Its standardDeviation is the points "
-    "in one standard deviation of the outcome, or null for an empty box. inputs is what the planner then has, or null "
-    "if it gets nothing. It keeps the points, and the other settings in before change to those of the graph page. Its "
-    "gain is never negative, and lowersOutcome says that a lower outcome is the gain. In results, standardError is "
-    "spread, in points, divided by the square root of people less the adjusted variables and 3. Its square is the "
-    "average over many studies. criticalEstimate is the smallest estimate that is significant with that standard "
-    "error. smallestGain has the target power with the people of the study. sizeForPower is the size with the target "
-    "power, and sizeForSuccess the one with the same chance averaged over the plausible gains, both up to 1,000,000. "
-    "tolerances are the largest absolute differences. A value without one must be equal: counts, sizes, names, order, "
-    "what is valid and why something is missing."
+    "the second, arrows has the effects in the standard deviations of the new study. Do not round them, because paths "
+    "that cancel would then leave a small effect. predictions are the pairs without a link among people who are alike "
+    "in some variables. Each of plans sends the current choice to the planner. before has the settings that the "
+    "planner had. Its standardDeviation is the points in one standard deviation of the outcome, or null for an empty "
+    "box. inputs is what the planner then has, or null if it gets nothing. It keeps the points, and the other settings "
+    "in before change to those of the graph page. Its gain is never negative, and lowersOutcome says that a lower "
+    "outcome is the gain. In results, standardError is spread, in points, divided by the square root of people less "
+    "the adjusted variables and 3. Its square is the average over many studies. criticalEstimate is the smallest "
+    "estimate that is significant with that standard error. smallestGain has the target power with the people of the "
+    "study. sizeForPower is the size with the target power, and sizeForSuccess the one with the same chance averaged "
+    "over the plausible gains, both up to 1,000,000. tolerances are the largest absolute differences. A value without "
+    "one must be equal: counts, sizes, names, order, what is valid and why something is missing."
 )
 
 # Set from the precision of the methods, before any comparison. Linear algebra on a few variables loses a few digits,
@@ -276,8 +276,7 @@ def get_remedies(graph, study):
     variances = np.diag(changed.total() @ np.diag(chance) @ changed.total().T)
     spreads = dict(zip(graph.names, np.sqrt(variances), strict=True))
     changed.arrows = [
-        (source, target, round(float(effect * spreads[source] / spreads[target]), 6))
-        for source, target, effect in arrows
+        (source, target, float(effect * spreads[source] / spreads[target])) for source, target, effect in arrows
     ]
     remedies.append(
         {
