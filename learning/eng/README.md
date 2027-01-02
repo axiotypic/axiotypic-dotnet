@@ -121,9 +121,6 @@ unpublished, so the checks print a warning and skip them.
 
 The checks also leave out:
 
-- **An API comparison for both adapters.** The baseline release, 0.27.0, did not publish MachineLearning.Bayesian or
-  MachineLearning.Explainability.Plot, so the checks print a warning and skip the comparison. Advance the baseline after
-  the first release that has them.
 - **Most of Statistics.Bayesian.** The PosteriorShap programs sample one logistic model, so they say nothing about other
   models in the trimmed, Native AOT or browser forms.
 - **The look of the figures.** The ShapPlots programs check numbers and labels.
