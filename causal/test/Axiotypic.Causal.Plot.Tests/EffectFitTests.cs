@@ -85,8 +85,8 @@ public sealed class EffectFitTests
         var description = root.Element(svg + "desc")!.Value;
         Assert.Contains("All 200 training rows, equally weighted", description, StringComparison.Ordinal);
         Assert.Contains("tutoring = 1 minus tutoring = 0", description, StringComparison.Ordinal);
-        Assert.Contains("Confidence interval", description, StringComparison.Ordinal);
-        Assert.Contains("Credible interval", description, StringComparison.Ordinal);
+        Assert.Contains("95% confidence interval", description, StringComparison.Ordinal);
+        Assert.Contains("95% credible interval", description, StringComparison.Ordinal);
         Assert.Contains("0.45", description, StringComparison.Ordinal);
         Assert.Contains("0.6", description, StringComparison.Ordinal);
         Assert.NotEmpty(root.Descendants(svg + "path"));

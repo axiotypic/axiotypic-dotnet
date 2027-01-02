@@ -58,6 +58,7 @@ near (Array.average (difference.Draws())) change.Value
 near (difference.Quantile 0.025) (change.Lower.GetValueOrDefault nan)
 near (difference.Quantile 0.975) (change.Upper.GetValueOrDefault nan)
 check (change.Interval = EffectInterval.Credible) "The difference has a credible interval."
+check ((nonNull change.Uncertainty).Level = Nullable 0.95) "The row must carry the level of its interval."
 check (change.Target = comparison.Plan.Target) change.Target
 Console.WriteLine("Credible interval for " + change.Target)
 

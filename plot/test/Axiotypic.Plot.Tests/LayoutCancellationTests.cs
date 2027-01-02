@@ -242,6 +242,8 @@ public class LayoutCancellationTests
 
     private sealed record ObservedColumn(PreparedColumn Inner, Action OnRead) : PreparedColumn(Inner.Name)
     {
+        public override Type ValueType => Inner.ValueType;
+
         public override bool IsNumeric => Inner.IsNumeric;
 
         public override int Length => Inner.Length;
