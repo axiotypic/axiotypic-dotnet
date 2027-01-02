@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using System.IO.Pipes;
 
 namespace Axiotypic.Processes.Tests;
 
@@ -33,45 +34,60 @@ internal static class ProgramReading
         }
         catch (TimeoutException exception)
         {
+            var writers = OperatingSystem.IsLinux() ? FindWriters(program) : [];
+
             // One that is paused would stay so for good, and could hold up whatever waits for the output of the tests.
-            var left = OperatingSystem.IsLinux() ? FindWithStates(program.Id) : [];
             program.Kill(entireProcessTree: true);
-            left.ForEach(process => _ = UnixSignal.Send(process.Id, UnixSignal.Kill));
-            var states = left is [] ? "" : $" What was left of it: {string.Join(", ", left.Select(process => process.State))}.";
+            foreach (var id in writers.Keys)
+            {
+                // The handle stays with this process, even if that ends and another gets its number. So look again once it is open.
+                using var handle = LinuxProcess.Open(id, out _);
+                if (!handle.IsInvalid && FindWriters(program, id).Count > 0)
+                {
+                    _ = LinuxProcess.Signal(handle, UnixSignal.Kill);
+                }
+            }
+
+            var states = writers.Count is 0 ? "" : $" What could still write to it: {string.Join(", ", writers.Values)}.";
             throw new TimeoutException($"The output of process {program.Id} did not come within {limit}.{states}", exception);
         }
     }
 
     /// <summary>
-    /// A program, what is below it and what is in a session that one of them started, as Linux shows them: number, name and
-    /// state. T is paused, D is blocked and Z has ended.
+    /// What has the output of a program open, and so can hold up a read. That is often the program itself, but what it started
+    /// can outlive it, and then nothing else may link the two. Each number comes with what Linux shows first for it: the number,
+    /// the name and the state. T is paused, and D is blocked.
     /// </summary>
-    private static List<(int Id, string State)> FindWithStates(int program)
+    /// <param name="program">The program, whose output this process reads.</param>
+    /// <param name="candidates">The processes to look at, or none to look at all.</param>
+    private static Dictionary<int, string> FindWriters(Process program, params IReadOnlyList<int> candidates)
     {
-        List<LinuxProcess> all = [.. LinuxProcess.Ids().Select(LinuxProcess.Find).OfType<LinuxProcess>()];
-        HashSet<int> ids = [program];
-        int count;
-        do
+        var output = ((PipeStream)program.StandardOutput.BaseStream).SafePipeHandle.DangerousGetHandle();
+        var pipe = new FileInfo($"/proc/self/fd/{output}").LinkTarget;
+        Dictionary<int, string> writers = [];
+        foreach (var id in candidates is [] ? LinuxProcess.Ids() : candidates)
         {
-            count = ids.Count;
-            ids.UnionWith(all.Where(process => ids.Contains(process.Parent) || ids.Contains(process.Session)).Select(process => process.Id).ToList());
-        }
-        while (ids.Count > count);
+            // This process reads the pipe. Until it runs its program, what another test starts is a copy of this process, and has
+            // the pipe open too.
+            if (id == Environment.ProcessId || (id != program.Id && LinuxProcess.Find(id)?.Parent == Environment.ProcessId))
+            {
+                continue;
+            }
 
-        List<(int, string)> found = [];
-        foreach (var id in ids)
-        {
             try
             {
-                var text = File.ReadAllText($"/proc/{id}/stat");
-                found.Add((id, text[..(text.LastIndexOf(')', StringComparison.Ordinal) + 3)]));
+                if (Array.Exists(Directory.GetFiles($"/proc/{id}/fd"), file => new FileInfo(file).LinkTarget == pipe))
+                {
+                    var text = File.ReadAllText($"/proc/{id}/stat");
+                    writers[id] = text[..(text.LastIndexOf(')', StringComparison.Ordinal) + 3)];
+                }
             }
-            catch (IOException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                // It has ended since.
+                // It has ended, or belongs to another user.
             }
         }
 
-        return found;
+        return writers;
     }
 }
