@@ -6,7 +6,7 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
 
-/// <summary>The values behind a prepared layer. Get one from <see cref="PreparedFigure.GetTable(string)"/>.</summary>
+/// <summary>The values behind a prepared layer. Get one from <see cref="PreparedFigure.GetTable(string)"/> or <see cref="PreparedFigure.Tables"/>.</summary>
 /// <remarks>
 /// A fitted line has one row with the intercept and slope. Counts have one row per category. A histogram has one row
 /// per bin if any observation falls within the edges, otherwise it has no columns and no rows. Ranges and bands keep
@@ -45,6 +45,7 @@ public sealed class PreparedTable
     internal PreparedTable(ImmutableArray<PreparedColumn> columns)
     {
         Columns = columns;
+        Names = ImmutableArray.CreateRange(columns, column => column.Name);
     }
 
     internal PreparedTable(ImmutableArray<PreparedColumn> columns, CompleteRows rows, PreparationCancellation cancellation)
@@ -74,8 +75,15 @@ public sealed class PreparedTable
         OmittedRows = bars.OmittedRows;
     }
 
-    /// <summary>Gets the column names in table order.</summary>
-    public ImmutableArray<string> Names => ImmutableArray.CreateRange(Columns, column => column.Name);
+    /// <summary>Gets the column names in table order. Every read returns the same array.</summary>
+    public ImmutableArray<string> Names { get; }
+
+    /// <summary>Gets the number of rows in the table, which is the length of each column.</summary>
+    /// <remarks>
+    /// It can differ from the length of <see cref="SourceRows"/>, which is empty for some tables. A fitted line has one row and no
+    /// source rows. A histogram with no observation within its edges has no rows.
+    /// </remarks>
+    public int RowCount => Columns.IsEmpty ? 0 : Columns[0].Length;
 
     /// <summary>Gets the original zero-based row indices contributing to each prepared row, when available.</summary>
     public ImmutableArray<ImmutableArray<int>> SourceRows
@@ -110,6 +118,23 @@ public sealed class PreparedTable
     /// <remarks>It is empty for every other table, and when each level has a line.</remarks>
     public ImmutableArray<double> EmptyLevels { get; internal init; } = [];
 
+    /// <summary>Gets the type argument that <see cref="Values{T}"/> and <see cref="TryGetValues{T}"/> accept for a column.</summary>
+    /// <remarks>
+    /// It is <see cref="double"/> for a column of fractions, such as the density of a histogram or the median of a box plot. The
+    /// outliers of a box plot have the type <see cref="ImmutableArray{T}"/> of the observations. The density of a violin plot has
+    /// the type <see cref="Statistics.DensityCurve"/>. Categories have the type of their keys.
+    /// </remarks>
+    /// <param name="name">One of <see cref="Names"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException">The table has no such column.</exception>
+    public Type GetColumnType(string name) => Find(name).ValueType;
+
+    /// <summary>Says whether <see cref="ExactValues"/> accepts a column, which must be numeric.</summary>
+    /// <param name="name">One of <see cref="Names"/>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException">The table has no such column.</exception>
+    public bool HasExactValues(string name) => Find(name).IsNumeric;
+
     /// <summary>Gets a column by name. Read density, probability, box positions and stack bounds as double or use ExactValues.</summary>
     /// <remarks>A row without a color value and a cell without a value have a placeholder here, such as 0. Use <see cref="Present"/> to tell them apart.</remarks>
     /// <exception cref="ArgumentNullException">The name is null.</exception>
@@ -117,18 +142,51 @@ public sealed class PreparedTable
     public ImmutableArray<T> Values<T>(string name)
         where T : notnull
     {
-        var column = Find(name);
+        return TryRead<T>(Find(name), out var values)
+            ? values
+            : throw new ArgumentException($"Column '{MessageText.Describe(name)}' does not contain {typeof(T).Name} values.", nameof(name));
+    }
+
+    /// <summary>Looks for a column with a name and a type.</summary>
+    /// <remarks>The type must be the one that <see cref="GetColumnType"/> returns. A base type or an interface does not match.</remarks>
+    /// <typeparam name="T">The type of the values.</typeparam>
+    /// <param name="name">The name of the column, with the same capitalization.</param>
+    /// <param name="values">What <see cref="Values{T}"/> returns on success, or an empty array otherwise. It is never a default array.</param>
+    /// <returns>
+    /// False if the table has no column with the name, or if the column has another type. A column without rows gives true and an
+    /// empty array.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    public bool TryGetValues<T>(string name, out ImmutableArray<T> values)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (FindOrDefault(name) is { } column)
+        {
+            return TryRead(column, out values);
+        }
+
+        values = [];
+        return false;
+    }
+
+    private static bool TryRead<T>(PreparedColumn column, out ImmutableArray<T> values)
+        where T : notnull
+    {
         if (column is PreparedColumn<T> typed)
         {
-            return typed.Values.Values;
+            values = typed.Values.Values;
+            return true;
         }
 
         if (column is FractionColumn fractions && typeof(T) == typeof(double))
         {
-            return (ImmutableArray<T>)(object)ImmutableArray.CreateRange(fractions.Values, value => value.ToDouble());
+            values = (ImmutableArray<T>)(object)ImmutableArray.CreateRange(fractions.Values, value => value.ToDouble());
+            return true;
         }
 
-        throw new ArgumentException($"Column '{MessageText.Describe(name)}' does not contain {typeof(T).Name} values.", nameof(name));
+        values = [];
+        return false;
     }
 
     /// <summary>Gets exact values as invariant decimals or fractions, with NaN for missing numbers.</summary>
@@ -158,9 +216,11 @@ public sealed class PreparedTable
     private PreparedColumn Find(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return Columns.FirstOrDefault(column => column.Name == name)
+        return FindOrDefault(name)
             ?? throw new ArgumentException($"The table has no column named '{MessageText.Describe(name)}'.", nameof(name));
     }
+
+    private PreparedColumn? FindOrDefault(string name) => Columns.FirstOrDefault(column => column.Name == name);
 
     /// <summary>Gets the columns. They have equal lengths.</summary>
     internal ImmutableArray<PreparedColumn> Columns { get; }

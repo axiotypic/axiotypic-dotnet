@@ -67,8 +67,17 @@ Axiotypic.Plot.PlotItem.Value<T>(string! name) -> T
 Axiotypic.Plot.PlotItem.ValueText(string! name) -> string!
 Axiotypic.Plot.PlotLayout.FindItems(Axiotypic.Drawing.PointD position) -> System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PlotItem!>
 Axiotypic.Plot.PlotLayout.GetBounds(Axiotypic.Plot.PlotItem! item) -> Axiotypic.Drawing.RectD?
+Axiotypic.Plot.PreparedFigure.Tables.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PreparedTableEntry!>
 Axiotypic.Plot.PreparedTable.EmptyLevels.get -> System.Collections.Immutable.ImmutableArray<double>
+Axiotypic.Plot.PreparedTable.GetColumnType(string! name) -> System.Type!
+Axiotypic.Plot.PreparedTable.HasExactValues(string! name) -> bool
 Axiotypic.Plot.PreparedTable.Present(string! name) -> System.Collections.Immutable.ImmutableArray<bool>
+Axiotypic.Plot.PreparedTable.RowCount.get -> int
+Axiotypic.Plot.PreparedTable.TryGetValues<T>(string! name, out System.Collections.Immutable.ImmutableArray<T> values) -> bool
+Axiotypic.Plot.PreparedTableEntry
+Axiotypic.Plot.PreparedTableEntry.Key.get -> string!
+Axiotypic.Plot.PreparedTableEntry.PanelKey.get -> string?
+Axiotypic.Plot.PreparedTableEntry.Table.get -> Axiotypic.Plot.PreparedTable!
 Axiotypic.Plot.SurfacePanel
 Axiotypic.Plot.SurfacePanel.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Plot.SurfacePanel.WithColor(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.SurfacePanel!
