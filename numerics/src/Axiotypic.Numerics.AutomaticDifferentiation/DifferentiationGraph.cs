@@ -91,13 +91,23 @@ public sealed class DifferentiationGraph
         return Append(Operation.GatherRows, indices.Length, value.Columns, value, indices: picked);
     }
 
+    /// <summary>Returns whether <see cref="Compile{T}"/> accepts <typeparamref name="T"/>.</summary>
+    /// <typeparam name="T">The type that a plan would calculate with.</typeparam>
+    /// <returns>True for float and double. For any other type, <see cref="Compile{T}"/> throws
+    /// <see cref="NotSupportedException"/>.</returns>
+    /// <remarks>The answer is the same for every graph. Other operations can support other types.</remarks>
+    public static bool IsSupported<T>() where T : struct, IFloatingPointIeee754<T> =>
+        typeof(T) == typeof(double) || typeof(T) == typeof(float);
+
     /// <summary>Freezes the current slots and the operations needed for one output in float or double precision.</summary>
+    /// <typeparam name="T">Single or double precision. Generic code can check <see cref="IsSupported{T}"/> first.</typeparam>
+    /// <param name="output">The matrix that the plan calculates.</param>
     /// <exception cref="NotSupportedException"><typeparamref name="T"/> is neither float nor double.</exception>
     /// <exception cref="OverflowException">The workspace would exceed <see cref="int.MaxValue"/> elements.</exception>
     public DifferentiationPlan<T> Compile<T>(Variable output) where T : struct, IFloatingPointIeee754<T>
     {
         Check(output);
-        if (typeof(T) != typeof(double) && typeof(T) != typeof(float))
+        if (!IsSupported<T>())
         {
             throw new NotSupportedException("Use float or double precision.");
         }

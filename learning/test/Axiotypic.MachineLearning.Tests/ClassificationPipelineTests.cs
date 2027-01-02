@@ -52,6 +52,14 @@ public sealed class ClassificationPipelineTests
     }
 
     [Fact]
+    public void AModelWithReversedLabelsIsRefused()
+    {
+        var classifier = new Recorder(new LabelRule()) { ModelRule = new(0, 1) };
+        var plan = Pipeline.Start(Transforms.Standardize()).Then(classifier);
+        Assert.Throws<InvalidOperationException>(() => plan.Fit(Column([1, 2]), [0, 1], cancellationToken: Token));
+    }
+
+    [Fact]
     public void InvalidInputsAreRefused()
     {
         var pipeline = Pipeline.Start(Transforms.Standardize());
@@ -74,6 +82,8 @@ public sealed class ClassificationPipelineTests
 
         public ulong? Seed { get; private set; }
 
+        public LabelRule? ModelRule { get; init; }
+
         protected override Model FitCore(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,
             FitOptions options, CancellationToken cancellationToken)
         {
@@ -81,7 +91,7 @@ public sealed class ClassificationPipelineTests
             features.FlattenTo(Features);
             Targets = [.. targets.ToArray().Select(t => t == 1 ? LabelRule.PositiveLabel : LabelRule.NegativeLabel)];
             Seed = options.Seed;
-            return new Model(LabelRule);
+            return new Model(ModelRule ?? LabelRule);
         }
 
         internal sealed class Model(LabelRule rule) : BinaryClassificationModel(1, rule)

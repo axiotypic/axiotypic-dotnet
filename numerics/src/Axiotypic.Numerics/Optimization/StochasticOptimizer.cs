@@ -24,8 +24,17 @@ public sealed class StochasticOptimizer
     internal double Epsilon { get; }
     internal bool IsAdam => Epsilon > 0;
 
+    /// <summary>Returns whether <see cref="Start{T}"/> accepts parameters of type <typeparamref name="T"/>.</summary>
+    /// <typeparam name="T">The type of the parameters and gradients.</typeparam>
+    /// <returns>True for float and double. For any other type, <see cref="Start{T}"/> throws
+    /// <see cref="NotSupportedException"/>.</returns>
+    /// <remarks>The answer is the same for every update rule. Other operations can support other types.</remarks>
+    public static bool IsSupported<T>() where T : struct, IFloatingPointIeee754<T> =>
+        typeof(T) == typeof(double) || typeof(T) == typeof(float);
+
     /// <summary>Starts with copies of the finite parameters and block layout and zero optimizer history.</summary>
-    /// <typeparam name="T">Single or double precision. Moment calculations use double precision.</typeparam>
+    /// <typeparam name="T">Single or double precision. Generic code can check <see cref="IsSupported{T}"/> first.
+    /// Moment calculations use double precision.</typeparam>
     /// <param name="initial">Nonempty vector. Give each shared parameter just one slot.</param>
     /// <param name="blocks">A partition of the vector with at least one trainable block.
     /// An empty span selects a single trainable block covering the entire vector.</param>
@@ -36,7 +45,7 @@ public sealed class StochasticOptimizer
     public OptimizerState<T> Start<T>(ReadOnlySpan<T> initial, ReadOnlySpan<ParameterBlock> blocks = default)
         where T : struct, IFloatingPointIeee754<T>
     {
-        if (typeof(T) != typeof(double) && typeof(T) != typeof(float))
+        if (!IsSupported<T>())
         {
             throw new NotSupportedException("Use float or double parameters.");
         }

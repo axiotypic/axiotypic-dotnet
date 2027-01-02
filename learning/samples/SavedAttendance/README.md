@@ -1,8 +1,8 @@
 # Save a predictor and use it in another program
 
-The [C# app](SavedAttendance.cs) and [F# script](SavedAttendance.fsx) use the same file format.
-The program that saves the file fits ridge regression on all five [attendance records](../Attendance/README.md).
-The program that loads it sees only the file and two new visits. It has no need for the training scores.
+The [C# app](SavedAttendance.cs) and [F# script](SavedAttendance.fsx) use the same file format. Their
+[C#](../AttendanceStudy.cs) and [F#](../AttendanceStudy.fs) helpers fit ridge regression on all five
+[attendance records](../Attendance/README.md). The reader needs only the file and two new visits.
 
 ## Run the examples
 

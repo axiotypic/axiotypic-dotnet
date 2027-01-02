@@ -54,6 +54,59 @@ let derivative () =
     pass.Backward().Parameters.ToArray()
 ```
 
+## Choose a precision in generic code
+
+`Compile` accepts `float` and `double`, and throws `NotSupportedException` for another type such as `Half`. Call
+`DifferentiationGraph.IsSupported<T>()` to find out first. It needs no graph. The answer covers only `Compile`, so a
+training loop also asks `Losses` and `StochasticOptimizer`, as in the
+[optimization guide](../../Optimization.md#choose-a-precision-in-generic-code).
+
+Both examples return the derivative of x², which is 6 at 3. They calculate with `double` because `Half` is not
+supported.
+
+```csharp
+using System.Numerics;
+using Axiotypic.Numerics.AutomaticDifferentiation;
+
+double slope = Slope<Half>(3); // 6
+
+static double Slope<T>(double at) where T : struct, IFloatingPointIeee754<T>
+{
+    if (!DifferentiationGraph.IsSupported<T>())
+    {
+        return Slope<double>(at);
+    }
+
+    var graph = new DifferentiationGraph();
+    var x = graph.Input(1, 1);
+    var plan = graph.Compile<T>(graph.Multiply(x, x));
+    var pass = plan.Forward([T.CreateChecked(at)], [], new T[plan.WorkspaceLength]);
+    return double.CreateChecked(pass.Backward().Inputs[0]);
+}
+```
+
+```fsharp
+open System
+open System.Numerics
+open Axiotypic.Numerics.AutomaticDifferentiation
+
+let rec slope<'T when 'T: struct and 'T: (new: unit -> 'T) and 'T :> ValueType and 'T :> IFloatingPointIeee754<'T>>
+    (at: double)
+    : double =
+    if not (DifferentiationGraph.IsSupported<'T>()) then
+        slope<double> at
+    else
+        let graph = DifferentiationGraph()
+        let x = graph.Input(1, 1)
+        let plan = graph.Compile<'T>(graph.Multiply(x, x))
+        let workspace = Array.zeroCreate<'T> plan.WorkspaceLength
+        let input = [| 'T.CreateChecked at |]
+        let pass = plan.Forward(ReadOnlySpan<'T>(input), ReadOnlySpan<'T>.Empty, workspace.AsSpan())
+        Double.CreateChecked(pass.Backward().Inputs[0])
+
+let atThree = slope<Half> 3.0 // 6.0
+```
+
 ## Shapes and derivatives
 
 All shapes have two positive dimensions. A scalar is 1 × 1. Inputs and parameters each have their own flat buffer. Slots
