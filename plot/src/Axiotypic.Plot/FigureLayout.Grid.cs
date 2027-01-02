@@ -162,6 +162,7 @@ internal sealed partial class FigureLayout
 
         // Include ink from tick labels in the common line height before committing to any panel's margins.
         var placements = new (FigureLayout Layout, Margins Margins)[spaces.Length];
+        Margins[]? first = null;
         var narrow = false;
         var names = new NameShape[spaces.Length];
         while (true)
@@ -208,14 +209,15 @@ internal sealed partial class FigureLayout
                 continue;
             }
 
-            if (placements.All(item => item.Margins.X.Fits && (item.Margins.Y.Fits || item.Margins.Names == NameShape.OneLine)))
+            if (placements.All(item => item.Margins.Fits))
             {
                 return placements;
             }
 
+            first ??= [.. placements.Select(item => item.Margins)];
             if (narrow && !TryNextNames())
             {
-                return placements;
+                return [.. placements.Select((item, i) => (item.Layout, FindCause(first[i], item.Margins)))];
             }
 
             narrow = !narrow;
@@ -229,7 +231,15 @@ internal sealed partial class FigureLayout
             {
                 var next = names[group.First()];
                 if (next == NameShape.Turned || !placements[group.First()].Layout.HasNames
-                    || !group.Any(i => !placements[i].Margins.X.Fits || (next != NameShape.OneLine && !placements[i].Margins.Y.Fits)))
+                    || group.All(i => placements[i].Margins.Fits))
+                {
+                    continue;
+                }
+
+                // Several lines are higher than one, so names that are only too high on one line must turn.
+                var fitsAcross = group.All(i => placements[i].Margins.X.Fits);
+                if (next == NameShape.OneLine && fitsAcross
+                    && !group.Any(i => !placements[i].Margins.Y.Fits && placements[i].Layout.IsLowerTurned(spaces[i])))
                 {
                     continue;
                 }
@@ -237,7 +247,7 @@ internal sealed partial class FigureLayout
                 changed = true;
                 foreach (var i in group)
                 {
-                    names[i] = next + 1;
+                    names[i] = next == NameShape.OneLine && fitsAcross ? NameShape.Turned : next + 1;
                 }
             }
 

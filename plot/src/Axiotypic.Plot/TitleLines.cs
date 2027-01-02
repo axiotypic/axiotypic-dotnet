@@ -75,16 +75,20 @@ internal sealed record TitleLines(ImmutableArray<string> Lines, double Need, int
         return tried with { Lines = whole.Lines };
     }
 
-    /// <summary>Lists the shortest lines for a title on at most one line, at most two lines and so on.</summary>
+    /// <summary>The number of choices that <see cref="ListShortest"/> can give.</summary>
+    public const int MaxChoices = MaxLines + 1;
+
+    /// <summary>
+    /// Lists the title as it is, then its shortest lines on one line without the spaces around it, on at most two lines and so on.
+    /// </summary>
     /// <remarks>
-    /// Break the title first, because that limits the work for one that is far too long. If the result is one line, it leaves out
-    /// any spaces around the title that did not fit.
+    /// Break the title first, because that limits the work for one that is far too long. The choices do not depend on the room,
+    /// except that a title that does not fit has only the first.
     /// </remarks>
     public ImmutableArray<LineChoice> ListShortest(string title, TextMeasurer text)
     {
-        var choices = ImmutableArray.CreateBuilder<LineChoice>(MaxLines);
-        var whole = Lines.Length == 1 ? Lines[0] : title;
-        choices.Add(new([whole], text.Measure(whole)));
+        var choices = ImmutableArray.CreateBuilder<LineChoice>(MaxChoices);
+        choices.Add(new([title], text.Measure(title)));
         if (!Fits)
         {
             return choices.DrainToImmutable();
@@ -92,7 +96,7 @@ internal sealed record TitleLines(ImmutableArray<string> Lines, double Need, int
 
         var words = FindWords(title);
         var search = new Search(title, words, text);
-        for (var count = 2; count <= Math.Min(MaxLines, words.Length); count++)
+        for (var count = 1; count <= Math.Min(MaxLines, words.Length); count++)
         {
             var (lines, longest) = search.Split(count);
             choices.Add(longest < choices[^1].Length ? new(lines, longest) : choices[^1]);
@@ -100,6 +104,9 @@ internal sealed record TitleLines(ImmutableArray<string> Lines, double Need, int
 
         return choices.DrainToImmutable();
     }
+
+    /// <summary>Returns the words with one space between them. Two titles with the same words can look the same after a break.</summary>
+    public static string JoinWords(string title) => string.Join(' ', FindWords(title).Select(word => title[word]));
 
     /// <summary>Returns the title without the spaces at its ends and in its two widest gaps.</summary>
     private static string RemoveWidestGaps(string title, Range[] words)

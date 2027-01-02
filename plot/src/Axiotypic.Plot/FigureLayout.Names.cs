@@ -36,7 +36,7 @@ internal sealed partial class FigureLayout
     private Margins ChooseMargins(SharedSpace? space = null, AxisRequest? request = null)
     {
         var first = ChooseMargins(space, request, space?.Names ?? NameShape.OneLine);
-        if (space is not null || first.X.Fits || !HasNames)
+        if (space is not null || first.Fits || !HasNames)
         {
             return first;
         }
@@ -51,9 +51,17 @@ internal sealed partial class FigureLayout
             }
         }
 
-        // If even one line is too high, the names are not the cause. Say only what else they need.
-        return first.Y.Fits ? margins : first with { X = margins.X };
+        return FindCause(first, margins);
     }
+
+    /// <summary>Returns the margins to report, from those for names on one line and those for the last shape.</summary>
+    /// <remarks>If even one line is too high, the names are not the cause. Then say only what else they need.</remarks>
+    private static Margins FindCause(Margins first, Margins last) =>
+        last.Fits || first.Y.Fits ? last : first.X.Fits ? first : first with { X = last.X };
+
+    /// <summary>Returns whether the names on one line set the height of the strip below the plot, and would take less if they turned.</summary>
+    private bool IsLowerTurned(SharedSpace space) =>
+        HasNames && XLabelHeight(NameShape.Turned) < _lineHeight && space.Bottom <= BottomStrip(NameShape.OneLine);
 
     private static ImmutableArray<Tick> ListCategories(PreparedScale scale)
     {
@@ -67,6 +75,12 @@ internal sealed partial class FigureLayout
         if (names == NameShape.Turned)
         {
             return Arrange(_ => _lineHeight, ticks.Length * _lineHeight) with { ReadsUpward = true };
+        }
+
+        // A break hides how many spaces were there, so names that differ only in their spaces would look the same.
+        if (ticks.Select(tick => TitleLines.JoinWords(tick.Label)).Distinct(StringComparer.Ordinal).Count() < ticks.Length)
+        {
+            return new(ticks, left, right - after - left, double.PositiveInfinity);
         }
 
         // Each name stays within its share of the axis. It then never reaches past the axis or another name.

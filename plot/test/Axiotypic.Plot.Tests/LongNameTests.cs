@@ -214,6 +214,94 @@ public class LongNameTests
         CheckLabels(layout, _page);
     }
 
+    [Fact]
+    public void AnEntryInASingleColumnBreaksOnlyIfItMust()
+    {
+        // The page leaves 156 units for an entry. Only the first is longer.
+        string[] titles = ["Average income before taxes", "Average monthly income"];
+        foreach (var height in new[] { 116, 300 })
+        {
+            var page = new SizeD(200, height);
+            var layout = Titled(titles).Prepare().Layout(page, _style, CultureInfo.InvariantCulture, Token);
+            Assert.Equal(["Average income", "before taxes", "Average monthly income"], Labels(layout, LabelRole.Legend).Select(label => label.Text));
+            CheckLabels(layout, page);
+        }
+    }
+
+    [Fact]
+    public void ALegendOnTheRightCanLeaveOutTheSpacesAroundATitle()
+    {
+        var title = "School" + new string(' ', 20);
+        var prepared = Titled(title).WithLegendPlacement(LegendPlacement.Right).Prepare();
+
+        // The title takes 156 units with its spaces, which is all that the page of 200 leaves for it.
+        Assert.Equal("School", Assert.Single(Labels(Create(prepared, new(199, 200)), LabelRole.Legend)).Text);
+        Assert.Equal("School", Assert.Single(Labels(Create(prepared, new(200, 200)), LabelRole.Legend)).Text);
+        Assert.Equal(title, Assert.Single(Labels(Create(prepared, new(500, 200)), LabelRole.Legend)).Text);
+    }
+
+    [Fact]
+    public void ALegendOnTheRightUsesTheFewestColumnsThatFit()
+    {
+        // Two columns need 3 rows and 252 units. Three columns are narrower, because the two long titles share one.
+        var figure = Titled("ABCDEFGHIJKLMNO", "a", "b", "abcdefghijklmno", "c", "d").WithLegendPlacement(LegendPlacement.Right);
+        var legend = Labels(Create(figure.Prepare(), new(640, 80)), LabelRole.Legend);
+        Assert.Equal(2, legend.Select(label => label.Box.X).Distinct().Count());
+
+        // On a narrow page the plot needs the width.
+        legend = Labels(Create(figure.Prepare(), new(300, 80)), LabelRole.Legend);
+        Assert.Equal(3, legend.Select(label => label.Box.X).Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData(false, 61, 64)]
+    [InlineData(true, 130, 136)]
+    public void ShortNamesTurnWhenOneLineIsTooHigh(bool grid, double narrow, double wide)
+    {
+        // A turned letter is lower than a line of text, so it leaves more height for the vertical axis.
+        var panel = Plots.Bars(["A", "B"], [1, 2]);
+        var prepared = (grid ? Figure.Grid(1, 2, panel, panel).WithSharedX() : Figure.Single(panel)).Prepare();
+        foreach (var page in new SizeD[] { new(narrow, 58), new(wide, 58), new(4 * wide, 58) })
+        {
+            var layout = prepared.Layout(page, _style, CultureInfo.InvariantCulture, Token);
+            Assert.All(Labels(layout, LabelRole.XTick), label => Assert.True(label.IsTurned));
+            CheckLabels(layout, page);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AVerticalAxisThatFitsInNoShapeIsNamed(bool grid)
+    {
+        foreach (var names in new string[][] { ["A", "B"], ["Northern", "Southern"] })
+        {
+            var panel = Plots.Bars(names, [1, 2]);
+            var faults = Fail(grid ? Figure.Grid(1, 2, panel, panel).WithSharedX() : Figure.Single(panel), new(500, 30));
+            Assert.Equal(grid ? 2 : 1, faults.Length);
+            Assert.All(faults, fault => Assert.Equal("y", fault.Channel));
+            Assert.All(faults, fault => Assert.StartsWith("The y axis of panel", fault.Message, StringComparison.Ordinal));
+        }
+    }
+
+    [Theory]
+    [InlineData("North East", "North  East")]
+    [InlineData("North East", "North East ")]
+    public void NamesThatDifferOnlyInTheirSpacesDoNotBreak(string first, string second)
+    {
+        // A break would hide the difference, even if only one of the names has a break.
+        var prepared = Figure.Single(Plots.Bars([first, second], [1, 2])).Prepare();
+        var turned = 0;
+        for (var width = 100; width <= 260; width++)
+        {
+            var labels = Labels(prepared.Layout(new(width, 200), _style, CultureInfo.InvariantCulture, Token), LabelRole.XTick);
+            Assert.Equal([first, second], labels.Select(label => label.Text));
+            turned += labels[0].IsTurned ? 1 : 0;
+        }
+
+        Assert.InRange(turned, 1, 160);
+    }
+
     [Theory]
     [InlineData(LegendPlacement.Below)]
     [InlineData(LegendPlacement.Right)]
@@ -223,18 +311,20 @@ public class LongNameTests
         var (drawn, refused, turned, broken) = (0, 0, 0, 0);
         for (var i = 0; i < 40; i++)
         {
-            var names = Enumerable.Range(0, 1 + random.NextInt32(6)).Select(item => $"{(char)('a' + item)}{Words()}").ToArray();
+            // Some figures have only one-letter names, which are lower when they turn. Some titles have spaces around them.
+            var brief = i % 4 == 0;
+            var names = Enumerable.Range(0, 1 + random.NextInt32(6)).Select(item => $"{(char)('a' + item)}{(brief ? "" : Words())}").ToArray();
             var heights = names.Select((_, item) => item + 1).ToArray();
             var layers = Enumerable.Range(0, random.NextInt32(6)).Select(item =>
-                Mark.Bars(Column.Copy(names), Column.Copy(heights)).WithTitle($"{item}{Words()}")).Prepend(Mark.Bars(Column.Copy(names), Column.Copy(heights)));
+                Mark.Bars(Column.Copy(names), Column.Copy(heights)).WithTitle($"{item}{Words()}{new string(' ', random.NextInt32(3) * random.NextInt32(12))}")).Prepend(Mark.Bars(Column.Copy(names), Column.Copy(heights)));
             var prepared = Figure.Single(Panel.Create([.. layers])).WithLegendPlacement(placement).Prepare();
             var before = new bool[30];
-            for (var width = 50; width <= 400; width += 14)
+            for (var width = 50; width <= 400; width += 10)
             {
                 var fits = false;
                 for (var row = 0; row < before.Length; row++)
                 {
-                    var page = new SizeD(width, 50 + (9 * row));
+                    var page = new SizeD(width, 36 + (9 * row));
                     var layout = FigureLayout.Create(prepared, page, _text, out var faults, Token);
                     Assert.False(layout is null && (fits || before[row]), $"Figure {i} is refused on a page of {page}, but not on a smaller one.");
                     before[row] = fits = layout is not null;

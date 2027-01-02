@@ -701,8 +701,9 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   lines of similar length. It uses the fewest lines that fit, and never breaks inside a word or at a no-break space.
   Summaries and tables keep the title as you wrote it.
 - **Long category names.** On a horizontal axis, names that do not fit on one line break at spaces, into up to three
-  lines. If that is not enough, all the names of the axis turn by 90 degrees and read upward. Summaries and tables keep
-  the names as you wrote them.
+  lines. If that is not enough, all the names of the axis turn by 90 degrees and read upward. Names that differ only in
+  their spaces turn and do not break, because a break would hide the difference. One-letter names can turn on a very low
+  page, where that leaves more height for the plot. Summaries and tables keep the names as you wrote them.
 - **Automatic ticks.** Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11.
   An axis of counts has [whole numbers only](#read-counts-from-the-axis), and can have fewer than 2.
   A logarithmic axis favors powers of ten. A square-root axis favors equally spaced roots.

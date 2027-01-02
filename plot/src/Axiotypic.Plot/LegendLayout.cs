@@ -11,11 +11,13 @@ namespace Axiotypic.Plot;
 /// <para>
 /// A choice has a number of columns and the most lines that an entry can have. Each column is as wide as its widest entry. An entry
 /// takes the fewest lines that fit its column. The size of a choice therefore does not depend on the page, and a larger page allows
-/// every choice that a smaller one does.
+/// every choice that a smaller one does. The one exception is a single column below the plot. It uses the width of the page, so a
+/// wider page can only make it lower.
 /// </para>
 /// <para>
 /// A legend prefers entries on one line. It breaks them when they do not fit, or when the legend would take more than half of the
-/// page from the plot. A compact legend takes the least that it can from the plot.
+/// page from the plot. Below the plot it prefers the fewest rows, and beside it the fewest columns. A compact legend takes the
+/// least that it can from the plot.
 /// </para>
 /// </remarks>
 internal sealed class LegendLayout
@@ -120,35 +122,35 @@ internal sealed class LegendLayout
         var below = request.Placement == LegendPlacement.Below;
         Choice? least = null;
         Choice? lowest = null;
-        for (var breaks = 0; breaks < TitleLines.MaxLines; breaks++)
+        for (var breaks = 0; breaks < TitleLines.MaxChoices; breaks++)
         {
-            // Below the plot, prefer more columns. Beside it, prefer fewer.
             Choice? best = null;
             var most = table.FindMostColumns(breaks, room.Width);
             for (var i = 0; i < most; i++)
             {
-                var choice = table.Measure(below ? most - i : i + 1, breaks);
+                // Of two legends with the same height, the one with more columns comes first.
+                var choice = table.Measure(below ? most - i : i + 1, breaks, below ? room.Width : 0);
 
                 // An entry that is too wide has its own message, so the last choice can be wider than the page.
-                if (!(choice.Width <= room.Width) && (choice.Columns > 1 || breaks < TitleLines.MaxLines - 1))
+                if (!(choice.Width <= room.Width) && (choice.Columns > 1 || breaks < TitleLines.MaxChoices - 1))
                 {
                     continue;
                 }
 
                 lowest = lowest is null || choice.Height < lowest.Height ? choice : lowest;
-                if ((below || choice.Height - Gap <= room.Height) && (best is null || Depth(choice) < Depth(best)))
+                if (!below && !(choice.Height - Gap <= room.Height))
+                {
+                    continue;
+                }
+
+                least = least is null || Depth(choice) < Depth(least) ? choice : least;
+                if (Depth(choice) <= (below ? room.Height : room.Width) / 2 && (best is null || (below && choice.Height < best.Height)))
                 {
                     best = choice;
                 }
             }
 
-            if (best is null)
-            {
-                continue;
-            }
-
-            least = least is null || Depth(best) < Depth(least) ? best : least;
-            if (!request.Compact && Depth(best) <= (below ? room.Height : room.Width) / 2)
+            if (!request.Compact && best is not null)
             {
                 return (best, true);
             }
@@ -165,7 +167,7 @@ internal sealed class LegendLayout
     private sealed record Choice(int Columns, double[] TextWidths, double Width, double Height);
 
     /// <summary>Measures the legend for a number of columns.</summary>
-    /// <param name="options">The shortest lines of each entry, for one line, two lines and so on.</param>
+    /// <param name="options">The choices for each entry. See <see cref="TitleLines.ListShortest"/>.</param>
     /// <param name="before">The width of a sample and the gap after it.</param>
     /// <param name="lineHeight">The height of a line.</param>
     /// <param name="rowHeight">The height of a row in which each entry has one line.</param>
@@ -187,12 +189,19 @@ internal sealed class LegendLayout
             return options.Length;
         }
 
-        public Choice Measure(int columns, int breaks)
+        /// <summary>Measures a choice. A single column takes as much of the spare width as helps an entry to use fewer lines.</summary>
+        public Choice Measure(int columns, int breaks, double spare)
         {
             var widths = new double[columns];
             for (var i = 0; i < options.Length; i++)
             {
                 widths[i % columns] = Math.Max(widths[i % columns], Shortest(i, breaks));
+            }
+
+            if (columns == 1)
+            {
+                widths[0] = options.SelectMany(entry => entry).Select(option => option.Length)
+                    .Where(length => before + length <= spare).Append(widths[0]).Max();
             }
 
             var height = 0.0;

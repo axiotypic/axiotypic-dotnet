@@ -383,16 +383,21 @@ shrink or cut it. Shared axes reserve the deepest and widest titles of their gro
 
 **Long category names.** On a horizontal axis, try the names on one line, then on up to two lines, then on up to three,
 then turned by 90 degrees. Use the first choice that fits, for all the names of the axis. On several lines, each name
-must fit its own share of the axis, less half a line. It uses the fewest lines that do. A turned name ends at its tick
-and reads upward, like a vertical title. Each choice needs another margin, so choose the vertical ticks again for it. If
-none fits, report the width that the turned names need, or quote the longest name with the height that it needs.
+must fit its own share of the axis, less half a line. It uses the fewest lines that do. Do not break names that differ
+only in their spaces, because they would then look the same. A turned name ends at its tick and reads upward, like a
+vertical title. Each choice needs another margin, so choose the vertical ticks again for it. A choice fits only if both
+axes do. Turned one-letter names are lower than a line of text, so they can fit a page that is too low for one line. If
+none fits, report the width that the turned names need, or quote the longest name with the height that it needs. If the
+page is too low even for names on one line, report the vertical axis.
 
 **Legends.** Arrange the entries in rows, from left to right. Each column is as wide as its widest entry, and an entry
 takes the fewest lines that fit its column. Below the plot, use as many columns as fit the width. On the right, use as
-few as fit the height. First try one line for each entry, then up to two, then up to three. Stop when the legend fits and
-takes at most half of the page from the plot. If none does, or if the rest of the figure then does not fit, use the
-choice that takes least from the plot. The size of a choice does not depend on the page, so a larger page allows every
-choice that a smaller one does. Treat a shared legend in the same way, with the grid in the place of the plot.
+few as fit the height. First try one line for each entry, then one line without the spaces around the title, then up to
+two lines, then up to three. Stop when the legend fits and takes at most half of the page from the plot. If none does,
+or if the rest of the figure then does not fit, use the choice that takes least from the plot. The size of a choice does
+not depend on the page, so a larger page allows every choice that a smaller one does. The exception is a single column
+below the plot. It uses the width of the page, so that an entry breaks only if it must, and a wider page can only make
+it lower. Treat a shared legend in the same way, with the grid in the place of the plot.
 
 **Independent panels.** Reserve the measured figure title once. Divide the rest of the page into equal cells with eight
 logical units between neighbors. Count cells from one, left to right and then top to bottom. A blank reserves its space
