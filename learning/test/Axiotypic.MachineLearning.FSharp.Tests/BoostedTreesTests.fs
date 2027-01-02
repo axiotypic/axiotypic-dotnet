@@ -47,6 +47,25 @@ let TreeShapUsesTheSameReferenceForBothModels () =
     Assert.Equal(-5., single.GetValues(0)[0])
 
 [<Fact>]
+let ATableTakesOneTypedColumnAtATime () =
+    // The example in the package guide.
+    let ages = [| 1f; 2f; 3f; 4f; 5f; nanf |]
+    let sites = [| 0y; 1y; 0y; 1y; 0y; -1y |]
+    let y = [| 0.; 10.; 0.; 10.; 0.; 10. |]
+    let builder = BinnedTableBuilder(rowCount = 6)
+    builder.AddNumbers(ReadOnlySpan ages)
+    builder.AddCategories(ReadOnlySpan sites)
+    let table = builder.Build()
+    let categories = CategoryColumns([ 1 ], minRows = 1, shrinkage = 0.)
+    let tree = TreeRegressors.RegressionTree(maxLeaves = 2, categories = categories)
+    let plan = TreeRegressors.BoostedTrees(trees = 1, learningRate = 1., tree = tree)
+    let model = plan.FitTable(table, y)
+    Assert.Equal<float>([| 0.; 10. |], model.Predict(matrix 2 [| 9.; 0.; 9.; 1. |]))
+    let scores = ValidationScores(ValidationScore.RootMeanSquaredError)
+    let validation = plan.CrossValidateTable(scores, table, y, Splits.KFold 3)
+    Assert.Equal(3, validation.FoldScores.Count)
+
+[<Fact>]
 let TreeShapSharesAnEffectBetweenTwoInputsThatOnlyActTogether () =
     // The example in the package guide.
     let x = matrix 2 [| 0.; 0.; 0.; 1.; 1.; 0.; 1.; 1. |]

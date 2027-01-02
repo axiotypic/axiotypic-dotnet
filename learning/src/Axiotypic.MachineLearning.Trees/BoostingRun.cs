@@ -14,12 +14,20 @@ internal sealed record BoostingSettings(IBoostingLoss Loss, RegressionTreeRegres
 // The state of one fit. Every tree shares the bins, which come from all the training rows.
 internal sealed class BoostingRun
 {
-    // Predicting rows outside the sample walks the tree for each row. Check between blocks of those walks.
+    // Predicting rows outside the sample walks the tree for each row. Check between blocks of those walks, which workers share.
     private const int PredictionBlock = 4096;
 
     private readonly BoostingSettings _plan;
     private readonly IBoostingLoss _loss;
     private readonly BinnedColumn[] _columns;
+
+    // The row of the bins for each training row, or null if a fit uses every row of the bins.
+    private readonly int[]? _sourceRows;
+
+    // For each column of categories with a bin for every code, the bins that the training rows have. They are null without
+    // source rows, because the categories then come from the training rows.
+    private readonly bool[]?[]? _foundBins;
+    private readonly ParallelOptions _workers;
     private readonly TreeBuilder _builder;
     private readonly CancellationToken _cancellationToken;
     private readonly ulong _seed;
@@ -34,38 +42,57 @@ internal sealed class BoostingRun
     private readonly int[] _candidates;
     private readonly int _sampledRows;
     private readonly List<BoostedNode> _nodes = [];
+
+    // The last bin that goes left at each node that splits on a number.
+    private readonly List<byte> _cuts = [];
     private readonly List<double> _gains = [];
     private readonly List<int> _roots = [];
     private readonly List<CategoryBins> _sets = [];
     private readonly CategoryEncoder _encoder;
 
     // The inputs are checked apart from the categories, and the weights are all above 0. Without weights every row counts once.
-    internal BoostingRun(BoostingSettings plan, in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,
-        ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken)
+    // The run keeps the targets and weights, so the caller must not change them.
+    internal BoostingRun(BoostingSettings plan, in ReadOnlyTensorSpan<double> features, double[] targets, double[]? weights,
+        FitOptions options, CancellationToken cancellationToken)
+        : this(plan, CreateColumns(plan, features, weights, options, cancellationToken), null, targets, weights, options,
+            cancellationToken)
+    {
+    }
+
+    // Trains on some rows of a table, which are in increasing order, or on all of them. The targets and weights belong to the
+    // training rows only.
+    internal BoostingRun(BoostingSettings plan, BinnedTable table, int[]? sourceRows, double[] targets, double[]? weights,
+        FitOptions options, CancellationToken cancellationToken)
+        : this(plan, table.Columns, sourceRows, targets, weights, options, cancellationToken)
+    {
+    }
+
+    private BoostingRun(BoostingSettings plan, BinnedColumn[] columns, int[]? sourceRows, double[] targets, double[]? weights,
+        FitOptions options, CancellationToken cancellationToken)
     {
         _plan = plan;
         _cancellationToken = cancellationToken;
         _loss = plan.Loss;
         _seed = options.Seed!.Value;
-        _width = (int)features.Lengths[1];
-        _targets = targets.ToArray();
-        _weights = weights.IsEmpty ? null : weights.ToArray();
+        _width = columns.Length;
+        _columns = columns;
+        _sourceRows = sourceRows;
+        _targets = targets;
+        _weights = weights;
         _errors = new double[targets.Length];
         _curvatures = _loss.HasCurvature ? new double[targets.Length] : [];
         _leafErrors = _loss.UsesMedian ? new double[targets.Length] : [];
         _leafWeights = _loss.UsesMedian && _weights is not null ? new double[targets.Length] : [];
         _sampledRows = CountShare(plan.RowShare, targets.Length);
         _candidates = [.. Enumerable.Range(0, _width)];
-        var workers = new ParallelOptions
-        {
-            MaxDegreeOfParallelism = options.MaxDegreeOfParallelism,
-            CancellationToken = cancellationToken,
-        };
-        plan.Tree.Categories?.Check(features);
-        _columns = BinnedColumn.Create(features, plan.Tree.Categories, weights, workers);
-        _encoder = BinnedColumn.GetEncoder(_columns, _width);
-        _builder = new TreeBuilder(plan.Tree, _columns, targets.Length, _weights, workers,
-            _loss.HasCurvature ? _curvatures : null);
+        _workers = CreateWorkers(options, cancellationToken);
+        _foundBins = sourceRows is null ? null : FindBins(columns, sourceRows, _workers);
+        _encoder = _foundBins is null ? BinnedColumn.GetEncoder(columns, _width)
+            : new CategoryEncoder(_width, [.. columns.Select((column, i) => _foundBins[i] is { } found
+                ? column.Categories!.Restrict(found, targets.Length) : column.Categories).OfType<TrainingCategories>()]);
+        _builder = new TreeBuilder(plan.Tree, columns, targets.Length, _weights, _workers,
+            _loss.HasCurvature ? _curvatures : null, sourceRows);
+        cancellationToken.ThrowIfCancellationRequested();
         Start = _loss.GetCenter(targets, weights);
         _predictions = new double[targets.Length];
         Array.Fill(_predictions, Start);
@@ -79,7 +106,7 @@ internal sealed class BoostingRun
         _cancellationToken.ThrowIfCancellationRequested();
         SampleRows();
         var candidates = SampleColumns();
-        _loss.GetSteps(_targets, _predictions, _errors, _curvatures);
+        GetSteps();
         _cancellationToken.ThrowIfCancellationRequested();
         _builder.Fit(_errors, _sampledRows, candidates);
         var root = _nodes.Count;
@@ -94,6 +121,7 @@ internal sealed class BoostingRun
             {
                 _nodes.Add(new BoostedNode(node.Threshold, root + node.Left, node.Column, node.MissingLeft,
                     node.Set == 0 ? 0 : firstSet + node.Set));
+                _cuts.Add(node.Cut);
                 continue;
             }
 
@@ -106,23 +134,24 @@ internal sealed class BoostingRun
             }
 
             _nodes.Add(new BoostedNode(value, 0, 0, false));
-            foreach (var row in rows)
+            _cuts.Add(0);
+            var first = _builder.Starts[i];
+            ForBlocks(node.Rows, (start, end) =>
             {
-                _predictions[row] += value;
-            }
+                foreach (var row in _builder.Rows[(first + start)..(first + end)])
+                {
+                    _predictions[row] += value;
+                }
+            });
         }
 
-        var remaining = _builder.Rows[_sampledRows..];
-        for (var i = 0; i < remaining.Length; i++)
+        ForBlocks(_targets.Length - _sampledRows, (start, end) =>
         {
-            if (i % PredictionBlock == 0)
+            foreach (var row in _builder.Rows[(_sampledRows + start)..(_sampledRows + end)])
             {
-                _cancellationToken.ThrowIfCancellationRequested();
+                _predictions[row] += GetValue(root, _sourceRows is null ? row : _sourceRows[row]);
             }
-
-            var row = remaining[i];
-            _predictions[row] += _nodes[root + FindLeaf(row)].Number;
-        }
+        });
     }
 
     // Replaces the categories of other rows by their bins, and counts the rows with a new category. The features are dense, one row
@@ -157,22 +186,154 @@ internal sealed class BoostingRun
         }
     }
 
+    // Moves predictions for other rows of the table by the last tree.
+    internal void AddLastTree(int[] tableRows, double[] predictions)
+    {
+        var root = _roots[^1];
+        ForBlocks(tableRows.Length, (start, end) =>
+        {
+            for (var i = start; i < end; i++)
+            {
+                predictions[i] += GetValue(root, tableRows[i]);
+            }
+        });
+    }
+
+    // Predicts other rows of the table with the first trees. The bins lead to the same leaves as the values, and the trees add up
+    // in the same order, so a model of these trees gives the same bits.
+    internal double[] Predict(int trees, int[] tableRows)
+    {
+        var predictions = new double[tableRows.Length];
+        ForBlocks(tableRows.Length, (start, end) =>
+        {
+            predictions.AsSpan(start..end).Fill(Start);
+            for (var tree = 0; tree < trees; tree++)
+            {
+                for (var i = start; i < end; i++)
+                {
+                    predictions[i] += GetValue(_roots[tree], tableRows[i]);
+                }
+            }
+        });
+        return predictions;
+    }
+
+    // Counts the other rows of the table that have a category which no training row has.
+    internal NewCategoryCounts CountNewCategories(int[] tableRows)
+    {
+        var byColumn = new int[_width];
+        var isNew = new bool[tableRows.Length];
+        for (var column = 0; column < _width; column++)
+        {
+            if (_foundBins?[column] is not { } found)
+            {
+                continue;
+            }
+
+            _cancellationToken.ThrowIfCancellationRequested();
+            var codes = _columns[column].Codes;
+            for (var i = 0; i < tableRows.Length; i++)
+            {
+                var code = codes[tableRows[i]];
+                if (code != BinnedColumn.Missing && !found[code])
+                {
+                    byColumn[column]++;
+                    isNew[i] = true;
+                }
+            }
+        }
+
+        return new NewCategoryCounts(isNew.AsSpan().Count(true), byColumn);
+    }
+
     // Keeps the first trees only.
     internal BoostedEnsemble GetEnsemble(int trees)
     {
         var count = trees == _roots.Count ? _nodes.Count : _roots[trees];
         var gains = new double[_width];
-        var sets = 0;
+        var sets = new List<CategoryBins>();
         for (var i = 0; i < count; i++)
         {
-            if (_nodes[i].Left != 0)
+            var node = _nodes[i];
+            if (node.Left != 0)
             {
-                gains[_nodes[i].Column] += _gains[i];
-                sets = Math.Max(sets, _nodes[i].Set);
+                gains[node.Column] += _gains[i];
+            }
+
+            CollectionsMarshal.SetCount(sets, Math.Max(sets.Count, node.Set));
+            if (node.Set != 0)
+            {
+                var set = _sets[node.Set - 1];
+                sets[node.Set - 1] = _foundBins?[node.Column] is { } found ? set.Renumber(found) : set;
             }
         }
 
-        return new BoostedEnsemble(Start, [.. _roots[..trees]], [.. _nodes[..count]], gains, [.. _sets[..sets]], _encoder);
+        return new BoostedEnsemble(Start, [.. _roots[..trees]], [.. _nodes[..count]], gains, [.. sets], _encoder);
+    }
+
+    private static ParallelOptions CreateWorkers(FitOptions options, CancellationToken cancellationToken) => new()
+    {
+        MaxDegreeOfParallelism = options.MaxDegreeOfParallelism,
+        CancellationToken = cancellationToken,
+    };
+
+    private static BinnedColumn[] CreateColumns(BoostingSettings plan, in ReadOnlyTensorSpan<double> features, double[]? weights,
+        FitOptions options, CancellationToken cancellationToken)
+    {
+        plan.Tree.Categories?.Check(features);
+        return BinnedColumn.Create(features, plan.Tree.Categories, weights, CreateWorkers(options, cancellationToken));
+    }
+
+    // With more codes than bins, some codes share the bin for missing values, and the bins cannot tell which of them occur. Such a
+    // column keeps the categories of the whole table.
+    private static bool[]?[] FindBins(BinnedColumn[] columns, int[] rows, ParallelOptions workers)
+    {
+        var found = new bool[]?[columns.Length];
+        Parallel.For(0, columns.Length, workers, i =>
+        {
+            if (columns[i].Categories is { PooledCodes.Count: 0 })
+            {
+                found[i] = columns[i].FindBins(rows);
+            }
+        });
+        return found;
+    }
+
+    private void GetSteps()
+    {
+        var overflowed = 0;
+        ForBlocks(_targets.Length, (start, end) =>
+        {
+            var curvatures = _loss.HasCurvature ? _curvatures.AsSpan(start..end) : [];
+            if (!_loss.TryGetSteps(_targets.AsSpan(start..end), _predictions.AsSpan(start..end), _errors.AsSpan(start..end),
+                curvatures))
+            {
+                Interlocked.Exchange(ref overflowed, 1);
+            }
+        });
+        if (overflowed != 0)
+        {
+            throw new OverflowException("The targets are so far apart that an error is outside the finite double range.");
+        }
+    }
+
+    // Each row has its own result, so the number of workers cannot change any.
+    private void ForBlocks(int rows, Action<int, int> work)
+    {
+        var blocks = (int)(((long)rows + PredictionBlock - 1) / PredictionBlock);
+        if (blocks > 1 && _workers.MaxDegreeOfParallelism != 1)
+        {
+            Parallel.For(0, blocks, _workers, Run);
+            return;
+        }
+
+        for (var block = 0; block < blocks; block++)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            Run(block);
+        }
+
+        void Run(int block) => work(block * PredictionBlock, (int)Math.Min(rows, (block + 1L) * PredictionBlock));
     }
 
     // At least one row or column, to the nearest.
@@ -241,18 +402,20 @@ internal sealed class BoostingRun
         return _loss.GetCenter(_leafErrors.AsSpan(0, rows.Length), _weights is null ? [] : _leafWeights.AsSpan(0, rows.Length));
     }
 
-    // Follows the bins of a training row through the last tree of the builder.
-    private int FindLeaf(int row)
+    // Follows the bins of one row through a tree to what its leaf adds.
+    private double GetValue(int root, int binRow)
     {
-        var index = 0;
-        while (_builder.Nodes[index] is { Left: not 0 } node)
+        var nodes = CollectionsMarshal.AsSpan(_nodes);
+        var index = root;
+        while (nodes[index].Left != 0)
         {
-            var code = _columns[node.Column].Codes[row];
-            var left = node.Set == 0 ? (code == BinnedColumn.Missing ? node.MissingLeft : code <= node.Cut)
-                : _builder.CategorySets[node.Set - 1].Contains(code);
+            ref readonly var node = ref nodes[index];
+            var code = _columns[node.Column].Codes[binRow];
+            var left = node.Set != 0 ? _sets[node.Set - 1].Contains(code)
+                : code == BinnedColumn.Missing ? node.MissingLeft : code <= _cuts[index];
             index = left ? node.Left : node.Left + 1;
         }
 
-        return index;
+        return nodes[index].Number;
     }
 }

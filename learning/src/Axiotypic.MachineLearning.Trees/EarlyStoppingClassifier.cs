@@ -134,14 +134,89 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
         return FitCore(features, targets, weights, progress, options, cancellationToken);
     }
 
-    private BoostedTreesClassificationModel FitCore(Tensor<double> features, double[] targets, double[]? weights,
-        BoostingProgress? progress, FitOptions? options, CancellationToken cancellationToken)
+    /// <summary>Fits to a table and selects how many trees to keep using held-out rows.</summary>
+    /// <param name="table">The features. Its category columns must be the ones that the plan marks.</param>
+    /// <param name="targets">One label per row, matching the label rule. Both labels must occur among the training rows with positive weight. Keep the array unchanged until the call returns.</param>
+    /// <param name="weights">One finite nonnegative weight per row, or null for equal weights.
+    /// Training and holdout must each have positive total weight. Keep the array unchanged until the call returns.</param>
+    /// <param name="progress">A fresh monitor for this fit, or null. Other threads can poll
+    /// <see cref="BoostingProgress.Read"/>.</param>
+    /// <param name="options">Optional seed and positive worker limit. The default uses one worker.</param>
+    /// <param name="cancellationToken">A token for canceling the fit.</param>
+    /// <returns>The selected classifier and its early stopping report. The model can retain zero trees.</returns>
+    /// <remarks>
+    /// The split and the scores work as they do for a matrix. The table's ranges come from all of its rows, including the
+    /// held-out ones. Their targets do not affect the ranges, and each tree learns from the training rows alone.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">The table, targets, weights, holdout or options are invalid.</exception>
+    /// <exception cref="InvalidOperationException">The monitor has already been used or a watched score is undefined.</exception>
+    /// <exception cref="NotSupportedException">A watched score cannot use the supplied weights.</exception>
+    /// <exception cref="OverflowException">A weight or tree update is outside the supported numeric range.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the fit. No partial model is returned.</exception>
+    public BoostedTreesClassificationModel FitTable(BinnedTable table, double[] targets, double[]? weights = null,
+        BoostingProgress? progress = null, FitOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        CheckWeightsSupported(weights);
+        cancellationToken.ThrowIfCancellationRequested();
+        var settings = FitOptions.Resolve(options);
+        BinnedTable.Check(table, Plan.Tree, targets, weights);
+        var encoded = LabelRule.EncodeTargets(targets);
+        progress?.Begin(Plan.Trees);
+        return FitRows(table, new TableRows(null, encoded, weights), progress, settings, cancellationToken).Model;
+    }
+
+    /// <summary>Fits this plan once per fold of a table and scores the held-out predictions.</summary>
+    /// <remarks>
+    /// Each fold selects its rows from the same table by number and makes no second copy of the features. Folds run at the same time,
+    /// up to the worker limit, and each needs its own working memory. Use fewer workers to need less.
+    /// <para>The folds share the ranges of each column of numbers, which come from all the rows. The held-out rows therefore
+    /// affect where a threshold can lie, but their targets do not. To learn the ranges from the training rows alone, build a
+    /// table for each fold or use <c>Validation.CrossValidate</c> with a matrix. Each fold lists its own categories, unless a column
+    /// has more than 254. The 254 categories to keep then come from all the rows.</para>
+    /// <para>Early stopping draws its holdout from the training rows of each fold.</para>
+    /// <para>A holdout tied to labels, such as <see cref="Splits.StratifiedHoldout"/>, needs the labels of every row of the
+    /// table. Each fold then draws it again from its own training rows.</para>
+    /// </remarks>
+    /// <param name="scores">The scores to report, and optional row weights, training scores, timings and fold models.</param>
+    /// <param name="table">The features. Its category columns must be the ones that the plan marks.</param>
+    /// <param name="targets">One label per row, matching the label rule. The training rows of each fold need both labels. Keep the array unchanged until the call returns.</param>
+    /// <param name="split">The rule for the rows that each fold holds out.</param>
+    /// <param name="options">Seed and worker limit for the run, or null for the defaults.</param>
+    /// <param name="cancellationToken">A token for canceling the run.</param>
+    /// <returns>Held-out predictions in row order, the scores of each fold and a pooled score.</returns>
+    /// <exception cref="ArgumentNullException">A required argument is null.</exception>
+    /// <exception cref="ArgumentException">The table, targets, weights, split or options are invalid.</exception>
+    /// <exception cref="NotSupportedException">The scores have fitting weights that a watched score cannot use.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the run.</exception>
+    public CrossValidationResult<BoostedTreesClassificationModel> CrossValidateTable(ValidationScores scores, BinnedTable table,
+        double[] targets, ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(scores);
+        ArgumentNullException.ThrowIfNull(split);
+        cancellationToken.ThrowIfCancellationRequested();
+        CheckWeightsSupported(scores.FitWeights);
+        BinnedTable.Check(table, Plan.Tree, targets, scores.FitWeights);
+        return TableValidation.Run(scores, LabelRule, table, targets, split, options, (rows, settings) =>
+        {
+            var plan = new EarlyStoppingClassifier(Plan, Holdout.HoldoutForRows(table.RowCount, rows.Numbers!), Patience, _scores,
+                StopOnAnyScore);
+            return plan.FitRows(table, rows, null, settings, cancellationToken);
+        }, cancellationToken);
+    }
+
+    private void CheckWeightsSupported(double[]? weights)
     {
         if (weights is not null && _unsupportedScore is { } unsupported)
         {
             throw new NotSupportedException($"The score '{unsupported.Name}' does not support row weights.");
         }
+    }
 
+    private BoostedTreesClassificationModel FitCore(Tensor<double> features, double[] targets, double[]? weights,
+        BoostingProgress? progress, FitOptions? options, CancellationToken cancellationToken)
+    {
+        CheckWeightsSupported(weights);
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
         cancellationToken.ThrowIfCancellationRequested();
@@ -156,23 +231,48 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
         }
 
         var encoded = LabelRule.EncodeTargets(targets);
-        var divided = StoppingRows.Divide(Holdout, features, weights, settings.Seed!.Value);
+        var divided = StoppingRows.Divide(Holdout, rows, weights, settings.Seed!.Value, nameof(features));
         var (training, heldOut) = divided;
-        var trainingTargets = RowWeights.Select(encoded, training);
-        if (LabelRule.FindOnlyLabel(training.Length, BinaryTargets.CountPositive(trainingTargets)) is { } label)
-        {
-            throw new ArgumentException($"Every row to train on has the label {label}, but a classifier needs rows with both "
-                + "labels. A stratified holdout keeps some of each.", nameof(targets));
-        }
-
+        var trainingTargets = SelectTrainingTargets(encoded, training, nameof(targets));
         var run = new BoostingRun(Plan.Settings,
             DenseData.CopyRows(view, training, cancellationToken).AsReadOnlyTensorSpan([training.Length, width]),
             trainingTargets, Plan.WeighPositives(trainingTargets, divided.SelectTrainingWeights(weights)), settings,
             cancellationToken);
         var heldOutFeatures = DenseData.CopyRows(view, heldOut, cancellationToken);
-        var newCategories = run.Encode(heldOutFeatures);
-        var heldOutTargets = RowWeights.Select(encoded, heldOut);
-        var heldOutWeights = weights is null ? null : RowWeights.Select(weights, heldOut);
+        return Train(run, logOdds => run.AddLastTree(heldOutFeatures, logOdds), heldOut, RowWeights.Select(encoded, heldOut),
+            weights is null ? null : RowWeights.Select(weights, heldOut), run.Encode(heldOutFeatures), progress,
+            cancellationToken);
+    }
+
+    // The targets are 1 or 0, and the holdout must be for these rows.
+    private TableFit<BoostedTreesClassificationModel> FitRows(BinnedTable table, TableRows rows, BoostingProgress? progress,
+        FitOptions options, CancellationToken cancellationToken)
+    {
+        var divided = StoppingRows.Divide(Holdout, rows.Targets.Length, rows.Weights, options.Seed!.Value, nameof(table));
+        var (training, heldOut) = divided;
+        var trainingTargets = SelectTrainingTargets(rows.Targets, training, "targets");
+        var run = new BoostingRun(Plan.Settings, table, rows.SelectNumbers(training), trainingTargets,
+            Plan.WeighPositives(trainingTargets, divided.SelectTrainingWeights(rows.Weights)), options, cancellationToken);
+        var scored = rows.Select(heldOut);
+        var model = Train(run, logOdds => run.AddLastTree(scored.Numbers!, logOdds), heldOut, scored.Targets, scored.Weights,
+            run.CountNewCategories(scored.Numbers!), progress, cancellationToken);
+        return new TableFit<BoostedTreesClassificationModel>(model, run, model.TreeCount);
+    }
+
+    private double[] SelectTrainingTargets(double[] encoded, int[] training, string parameter)
+    {
+        var targets = RowWeights.Select(encoded, training);
+        return LabelRule.FindOnlyLabel(training.Length, BinaryTargets.CountPositive(targets)) is { } label
+            ? throw new ArgumentException($"Every row to train on has the label {label}, but a classifier needs rows with both "
+                + "labels. A stratified holdout keeps some of each.", parameter)
+            : targets;
+    }
+
+    // Adds trees until a score runs out of patience. The caller moves the held-out log odds by the last tree.
+    private BoostedTreesClassificationModel Train(BoostingRun run, Action<double[]> addLastTree, int[] heldOut,
+        double[] heldOutTargets, double[]? heldOutWeights, NewCategoryCounts newCategories, BoostingProgress? progress,
+        CancellationToken cancellationToken)
+    {
         var logOdds = new double[heldOut.Length];
         Array.Fill(logOdds, run.Start);
         var probabilities = new double[heldOut.Length];
@@ -184,7 +284,7 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
         for (var trees = 1; trees <= Plan.Trees && ended < 0; trees++)
         {
             run.AddTree();
-            run.AddLastTree(heldOutFeatures, logOdds);
+            addLastTree(logOdds);
             Score();
             for (var i = 0; i < best.Length; i++)
             {

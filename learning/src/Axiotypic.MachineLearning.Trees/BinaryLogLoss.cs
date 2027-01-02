@@ -23,7 +23,8 @@ internal sealed class BinaryLogLoss : IBoostingLoss
 
     // With the probability p, minus the slope is y − p and the curvature is p(1 − p). Their ratio is 1/p for a positive row and
     // −1/(1 − p) for a negative one. Both follow from exp(−|f|) for the log odds f, without a difference that cancels.
-    public void GetSteps(double[] targets, double[] predictions, double[] steps, double[] curvatures)
+    public bool TryGetSteps(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions, Span<double> steps,
+        Span<double> curvatures)
     {
         for (var i = 0; i < predictions.Length; i++)
         {
@@ -40,5 +41,7 @@ internal sealed class BinaryLogLoss : IBoostingLoss
             steps[i] = positive ? size : -size;
             curvatures[i] = small / ((1 + small) * (1 + small));
         }
+
+        return true;
     }
 }

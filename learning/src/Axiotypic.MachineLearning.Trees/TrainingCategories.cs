@@ -156,6 +156,23 @@ public sealed class TrainingCategories
         return new TrainingCategories(column, codes, bins, (int)Math.Min(TableLimit, 16L * codes.Length));
     }
 
+    // Leaves out the categories that none of the given number of rows has. Every code has a bin of its own, and the remaining
+    // codes get the bins that Learn would give them.
+    internal TrainingCategories Restrict(ReadOnlySpan<bool> found, int rows)
+    {
+        var codes = new List<int>();
+        for (var i = 0; i < _codes.Length; i++)
+        {
+            if (found[i])
+            {
+                codes.Add(_codes[i]);
+            }
+        }
+
+        return new TrainingCategories(Column, [.. codes], [.. Enumerable.Range(0, codes.Count).Select(bin => (byte)bin)],
+            (int)Math.Min(TableLimit, 16L * rows));
+    }
+
     // The codes are not negative, apart from -1 for a missing one. This needs only one column at a time and no doubles, so that a
     // caller can supply a column of integers. Without weights every row counts once.
     internal static TrainingCategories Learn(int column, ReadOnlySpan<int> rows, ReadOnlySpan<double> weights)

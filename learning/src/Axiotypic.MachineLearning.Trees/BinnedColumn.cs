@@ -1,7 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
+using System.Numerics;
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.MachineLearning.Trees;
 
@@ -12,6 +15,9 @@ internal sealed class BinnedColumn
     internal const byte Missing = 254;
     private const int SampleLimit = 65_536;
     private const int Buckets = 4096;
+
+    // A column is converted to doubles in blocks of this many rows. It is at least the size of a sample.
+    private const int ColumnBlock = 1 << 20;
     private readonly byte[]? _firstCut;
     private readonly double _scale;
 
@@ -172,6 +178,117 @@ internal sealed class BinnedColumn
     // Gets the categories that a model needs to read new rows.
     internal static CategoryEncoder GetEncoder(BinnedColumn[] columns, int width) =>
         new(width, [.. columns.Select(column => column.Categories).OfType<TrainingCategories>()]);
+
+    // Bins one column of numbers, which has at least one row. A matrix that holds the same values gives the same cuts and codes.
+    internal static BinnedColumn CreateNumbers<T>(ReadOnlySpan<T> values, int column, ParallelOptions workers)
+        where T : struct, INumberBase<T>
+    {
+        var rows = values.Length;
+        var block = new double[Math.Min(rows, ColumnBlock)];
+        var sampleRows = Math.Min(rows, SampleLimit);
+        var count = 0;
+        for (var i = 0; i < sampleRows; i++)
+        {
+            Keep(values, (int)((long)i * rows / sampleRows));
+        }
+
+        if (rows > sampleRows && count == 0)
+        {
+            // As for a matrix, systematic sampling can coincide with a pattern of missing rows.
+            for (var row = 0; row < rows && count < sampleRows; row++)
+            {
+                Keep(values, row);
+            }
+        }
+
+        workers.CancellationToken.ThrowIfCancellationRequested();
+        var binned = new BinnedColumn(rows, FindCuts(block.AsSpan(0, count), rows > sampleRows));
+        for (var start = 0; start < rows;)
+        {
+            workers.CancellationToken.ThrowIfCancellationRequested();
+            var length = Math.Min(block.Length, rows - start);
+            Convert(values.Slice(start, length), start, column, block);
+            Encode([binned], block, start, length, workers);
+
+            // A whole block more could pass the largest int after the last rows of a very long column.
+            start += length;
+        }
+
+        return binned;
+
+        void Keep(ReadOnlySpan<T> source, int row)
+        {
+            var value = ToDouble(source[row], row, column);
+            if (!double.IsNaN(value))
+            {
+                block[count++] = value;
+            }
+        }
+    }
+
+    // Bins one column of whole numbers from 0, or -1 for a missing category. Every row counts once. The buffer has room for one
+    // code per row, and the call overwrites it.
+    internal static BinnedColumn CreateCategories<T>(ReadOnlySpan<T> values, int column, int[] codes,
+        CancellationToken cancellationToken)
+        where T : struct, IBinaryInteger<T>
+    {
+        for (var row = 0; row < values.Length; row++)
+        {
+            var code = int.CreateSaturating(values[row]);
+            if (code < -1 || T.CreateTruncating(code) != values[row])
+            {
+                throw InvalidCode(values[row], row);
+            }
+
+            codes[row] = code;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var categories = TrainingCategories.Learn(column, codes, []);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new BinnedColumn(codes, categories);
+
+        ArgumentException InvalidCode(T code, int row) => new(string.Create(CultureInfo.InvariantCulture,
+            $"Column {column} has the category {code} at row {row}. A category is a whole number from 0 to "
+            + $"{int.MaxValue}, or -1 if it is missing."), nameof(values));
+    }
+
+    // Finds which bins some rows use. A missing value uses the bin for missing values.
+    internal bool[] FindBins(ReadOnlySpan<int> rows)
+    {
+        var found = new bool[Missing + 1];
+        foreach (var row in rows)
+        {
+            found[Codes[row]] = true;
+        }
+
+        return found;
+    }
+
+    private static double ToDouble<T>(T value, int row, int column) where T : struct, INumberBase<T> =>
+        NumericInput.ToDouble(value, "values", row, column, acceptsMissingFeatures: true);
+
+    private static void Convert<T>(ReadOnlySpan<T> values, int start, int column, double[] destination)
+        where T : struct, INumberBase<T>
+    {
+        // These types convert in bulk. Only a float can become infinite or NaN, and it then was before.
+        if (typeof(T) == typeof(double) || typeof(T) == typeof(float) || typeof(T) == typeof(int) || typeof(T) == typeof(short)
+            || typeof(T) == typeof(ushort) || typeof(T) == typeof(byte) || typeof(T) == typeof(sbyte))
+        {
+            var block = destination.AsSpan(0, values.Length);
+            PinnedPrimitives.ConvertChecked(values, block);
+            if (!TensorPrimitives.IsInfinityAny<double>(block))
+            {
+                return;
+            }
+        }
+
+        // Converts the other types, and names a value that is not valid.
+        for (var i = 0; i < values.Length; i++)
+        {
+            destination[i] = ToDouble(values[i], start + i, column);
+        }
+    }
 
     // Reads one column at a time.
     private static void CreateCategories(in ReadOnlyTensorSpan<double> features, CategoryColumns categories,

@@ -342,6 +342,15 @@ public static partial class Validation
         return scoring;
     }
 
+    // Another package supplies the fit for a set of source rows. Its targets are checked, unless a rule gives two labels.
+    internal static CrossValidationResult<TModel> RunRows<TModel>(ValidationScores scores, LabelRule? rule, double[] targets,
+        ValidationSplit split, FitOptions? options, FoldFit<TModel> fit, CancellationToken cancellationToken)
+    {
+        var scoring = new Scoring(scores, classifier: rule is not null);
+        scoring.CheckRows(targets.Length);
+        return RunNamed(scoring, targets, split, options, fit, cancellationToken, rule);
+    }
+
     private static CrossValidationResult<TModel> RunNamed<TModel>(Scoring scoring, double[] targets, ValidationSplit split,
         FitOptions? options, FoldFit<TModel> fit, CancellationToken cancellationToken, LabelRule? rule = null)
     {

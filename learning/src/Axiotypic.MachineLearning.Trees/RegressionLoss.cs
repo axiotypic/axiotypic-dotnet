@@ -271,17 +271,20 @@ public sealed class RegressionLoss : IBoostingLoss
     double IBoostingLoss.GetCenter(ReadOnlySpan<double> targets, ReadOnlySpan<double> weights) => GetCenter(targets, weights);
 
     // Turns each error into the value that the next tree learns, which is minus the slope of the loss.
-    void IBoostingLoss.GetSteps(double[] targets, double[] predictions, double[] steps, double[] curvatures)
+    bool IBoostingLoss.TryGetSteps(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions, Span<double> steps,
+        Span<double> curvatures)
     {
         PinnedPrimitives.Subtract(targets, predictions, steps);
         if (!TensorPrimitives.IsFiniteAll<double>(steps))
         {
-            throw new OverflowException("The targets are so far apart that an error is outside the finite double range.");
+            return false;
         }
 
         for (var i = 0; i < steps.Length; i++)
         {
             steps[i] = UsesMedian ? Math.Sign(steps[i]) : Math.Clamp(steps[i], -_threshold, _threshold);
         }
+
+        return true;
     }
 }

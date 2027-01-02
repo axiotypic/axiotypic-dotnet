@@ -29,6 +29,25 @@ public sealed class GuideExampleTests
     }
 
     [Fact]
+    public void ATableTakesOneTypedColumnAtATime()
+    {
+        float[] ages = [1, 2, 3, 4, 5, float.NaN];
+        sbyte[] sites = [0, 1, 0, 1, 0, -1];
+        double[] y = [0, 10, 0, 10, 0, 10];
+        var builder = new BinnedTableBuilder(rowCount: 6);
+        builder.AddNumbers<float>(ages, Token);
+        builder.AddCategories<sbyte>(sites, Token);
+        var table = builder.Build();
+        var categories = new CategoryColumns([1], minRows: 1, shrinkage: 0);
+        var tree = TreeRegressors.RegressionTree(maxLeaves: 2, categories: categories);
+        var plan = TreeRegressors.BoostedTrees(trees: 1, learningRate: 1, tree: tree);
+        var model = plan.FitTable(table, y, cancellationToken: Token);
+        Assert.Equal([0.0, 10], model.Predict(Tensor.Create<double>([9, 0, 9, 1], [2, 2])));
+        var scores = new ValidationScores(ValidationScore.RootMeanSquaredError);
+        Assert.Equal(3, plan.CrossValidateTable(scores, table, y, Splits.KFold(3), cancellationToken: Token).FoldScores.Count);
+    }
+
+    [Fact]
     public void ASingleTreeGivesTheShareOfPositives()
     {
         // An uneven split, so that the overall share p = 0.4 differs from 0.5

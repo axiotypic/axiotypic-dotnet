@@ -414,6 +414,110 @@ total is less than twice this minimum, the tree cannot split. For instance, a to
 the default minimum of 1. Dividing each weight by the mean weight makes the total equal the row count. Changing this
 scale also changes the influence of fixed penalties.
 
+### Train on tens of millions of rows
+
+A feature matrix needs eight bytes per value, so 33.5 million rows and 48 columns take 12.9 GB before a fit starts. A
+`BinnedTable` keeps one byte per value, which makes 1.6 GB. Add one column at a time, each with its own type. After each
+call you can release the column and load the next, so the whole matrix never has to exist. The table can hold more
+values than one .NET array.
+
+Here the site decides the target. The code -1 marks a missing site, and `NaN` a missing age.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning;
+using Axiotypic.MachineLearning.Trees;
+
+float[] ages = [1, 2, 3, 4, 5, float.NaN];
+sbyte[] sites = [0, 1, 0, 1, 0, -1];
+double[] y = [0, 10, 0, 10, 0, 10];
+var builder = new BinnedTableBuilder(rowCount: 6);
+builder.AddNumbers<float>(ages);
+builder.AddCategories<sbyte>(sites);
+var table = builder.Build();
+
+var categories = new CategoryColumns([1], minRows: 1, shrinkage: 0);
+var tree = TreeRegressors.RegressionTree(maxLeaves: 2, categories: categories);
+var plan = TreeRegressors.BoostedTrees(trees: 1, learningRate: 1, tree: tree);
+var model = plan.FitTable(table, y);
+var predictions = model.Predict(Tensor.Create<double>([9, 0, 9, 1], [2, 2])); // 0, 10
+
+var scores = new ValidationScores(ValidationScore.RootMeanSquaredError);
+var validation = plan.CrossValidateTable(scores, table, y, Splits.KFold(3));
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning
+open Axiotypic.MachineLearning.Trees
+
+let ages = [| 1f; 2f; 3f; 4f; 5f; nanf |]
+let sites = [| 0y; 1y; 0y; 1y; 0y; -1y |]
+let y = [| 0.; 10.; 0.; 10.; 0.; 10. |]
+let builder = BinnedTableBuilder(rowCount = 6)
+builder.AddNumbers(ReadOnlySpan ages)
+builder.AddCategories(ReadOnlySpan sites)
+let table = builder.Build()
+
+let categories = CategoryColumns([ 1 ], minRows = 1, shrinkage = 0.)
+let tree = TreeRegressors.RegressionTree(maxLeaves = 2, categories = categories)
+let plan = TreeRegressors.BoostedTrees(trees = 1, learningRate = 1., tree = tree)
+let model = plan.FitTable(table, y)
+let rows = Tensor.Create([| 9.; 0.; 9.; 1. |], ReadOnlySpan<nativeint>([| 2n; 2n |]))
+let predictions = model.Predict rows // 0, 10
+
+let scores = ValidationScores(ValidationScore.RootMeanSquaredError)
+let validation = plan.CrossValidateTable(scores, table, y, Splits.KFold 3)
+```
+
+Mark the same columns in the plan's `CategoryColumns` as you add with `AddCategories`. `FitTable` and
+`CrossValidateTable` work for regression and classification, with a fixed number of trees or with `StopEarly`. Both
+take weights, a seed, a worker limit and a cancellation token. `FitTable` also takes a `BoostingProgress`.
+
+For the same values and seed, `FitTable` gives the same model as `Fit`, bit for bit. There are two exceptions, because a
+table counts every row once when it chooses its bins. Weights do not affect which 254 categories it keeps in a longer
+list, and rows of weight 0 or rows held out for early stopping still affect the bins.
+
+#### Share one table between folds
+
+Every fold of `CrossValidateTable` reads the same table and selects its rows by number. What does a fold then learn
+about the rows that it holds out?
+
+- The cuts between bins come from the numbers in all the rows. The held-out values of a feature can therefore move the
+  place of a threshold, but the held-out targets cannot.
+- Each fold lists the categories of its own training rows, as with a matrix. A category that only held-out rows have
+  counts as new. In a column with more than 254 categories, all the rows decide which 254 to keep.
+
+To learn the bins from the training rows alone, pass a matrix to `Validation.CrossValidate`, or build one table for
+each fold.
+
+#### Plan the memory
+
+The table takes one byte per row and column. A fit adds the working memory below for each training row. Add the eight
+bytes per row of your own targets, and as much again for weights.
+
+| Fit | Bytes per training row |
+| --- | ---: |
+| Squared or Huber loss | 40 |
+| Squared or Huber loss, weighted | 56 |
+| Classification | 72 |
+| Classification, weighted | 96 |
+| Classification with a `positiveWeight` other than 1 | 104 |
+
+- The absolute loss adds up to 40 bytes, mostly for the copies that find the median of all the targets and of each leaf.
+- A fold, and a fit with early stopping, adds up to 24 bytes to list its rows and copy their targets and weights. So do
+  weights that include 0, because the fit then selects the other rows.
+- The builder holds four more bytes per row while it adds categories.
+- The trees take at most about 200 bytes per leaf, so 1,000 trees of 31 leaves need about 6 MB.
+
+So classification with 33.5 million rows and 48 columns needs 1.6 GB for the table, 2.4 GB for the fit and 0.3 GB for
+the targets, or 4.3 GB in total. In [one run](../../benchmarks/Large-trees.md) the process reached 4.9 GB, which includes
+the columns that it made and memory that .NET had yet to collect.
+
+Folds that run at the same time each need their own working memory. At most `MaxDegreeOfParallelism` folds run
+together, so a lower limit needs less memory. If there are more workers than folds, each fold uses several.
+
 ### See which columns matter
 
 For each column, `SplitCounts` counts splits and `TotalGains` sums their gains in the trees the model kept. A gain

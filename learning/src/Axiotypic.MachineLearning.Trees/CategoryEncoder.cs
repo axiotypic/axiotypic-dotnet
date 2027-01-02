@@ -100,4 +100,25 @@ internal struct CategoryBins
         var bit = 1UL << bin;
         this[bin >> 6] = contains ? this[bin >> 6] | bit : this[bin >> 6] & ~bit;
     }
+
+    // Moves the bins that were found to the first places and leaves the others out. Every other bin follows missing values.
+    internal readonly CategoryBins Renumber(ReadOnlySpan<bool> found)
+    {
+        var renumbered = default(CategoryBins);
+        if (Contains(BinnedColumn.Missing))
+        {
+            renumbered.IncludeAll();
+        }
+
+        var next = 0;
+        for (var bin = 0; bin < BinnedColumn.Missing; bin++)
+        {
+            if (found[bin])
+            {
+                renumbered.Set(next++, Contains(bin));
+            }
+        }
+
+        return renumbered;
+    }
 }
