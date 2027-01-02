@@ -387,29 +387,20 @@ public class RasterizerTests
     {
         using var owner = new BlockingOwner();
         using var bitmap = new RasterBitmap(new(1, 1), owner);
+        var first = Task.Run(bitmap.Dispose, Token);
         try
         {
-            var first = Task.Run(bitmap.Dispose, Token);
-            await owner.FirstDisposalStarted.Task.WaitAsync(Token);
+            await owner.FirstDisposalStarted.Task.WaitAsync(TimeSpan.FromSeconds(30), Token);
             var second = Task.Run(bitmap.Dispose, Token);
-
-            try
-            {
-                await second.WaitAsync(Token);
-            }
-            finally
-            {
-                owner.ReleaseFirstDisposal.TrySetResult();
-            }
-
-            await first.WaitAsync(Token);
-
-            Assert.Equal(1, owner.Disposals);
+            await second.WaitAsync(TimeSpan.FromSeconds(30), Token);
         }
         finally
         {
             owner.ReleaseFirstDisposal.TrySetResult();
         }
+
+        await first.WaitAsync(TimeSpan.FromSeconds(30), Token);
+        Assert.Equal(1, owner.Disposals);
     }
 
     [Fact]
