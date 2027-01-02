@@ -96,6 +96,13 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
         {
             problem = "the class must not be static, abstract or generic";
         }
+        else if (converter.InstanceConstructors.Any(constructor => !constructor.IsImplicitlyDeclared
+            && (constructor.Parameters.IsEmpty || constructor.DeclaringSyntaxReferences.Any(
+                reference => reference.GetSyntax(ct) is ClassDeclarationSyntax))))
+        {
+            // A primary constructor on any part would require this(...) instead of the generated base(...) call.
+            problem = "the generator supplies the constructor. Remove the primary or parameterless constructor";
+        }
         else if (ValueTypesGenerator.FindFileLocalType(converter) is { } fileLocal)
         {
             problem = $"'{fileLocal.Name}' must not be file-local";
@@ -143,6 +150,11 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
             }
         }
 
+        if (problem is null && IsGeneratedMember(converter.Name, spec.Mapping))
+        {
+            problem = "the class name matches a generated member. Rename the converter";
+        }
+
         if (problem is not null)
         {
             spec.Diagnostic = EquatableDiagnostic.Create(
@@ -151,6 +163,14 @@ public sealed class EfCoreValueConverterGenerator : IIncrementalGenerator
 
         return spec;
     }
+
+    private static bool IsGeneratedMember(string name, StoreMapping mapping) => name switch
+    {
+        "Default" or "ToStore" or "FromStore" or "EnsureReadable" => true,
+        "GetUnderlying" or "FromUnderlying" => mapping is StoreMapping.Underlying or StoreMapping.ViaUnderlying,
+        "FormatInvariant" or "ParseInvariant" => mapping == StoreMapping.String,
+        _ => false,
+    };
 
     private static bool AreIntegersOfSameSize(ITypeSymbol left, ITypeSymbol right)
     {

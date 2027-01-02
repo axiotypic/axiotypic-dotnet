@@ -4,6 +4,7 @@
 using System.Xml.Linq;
 using Axiotypic.Plot.Raster;
 using Gallery = Axiotypic.Plot.FSharp.Tests.Gallery;
+using ModelGallery = Axiotypic.Plot.FSharp.Tests.ModelGallery;
 
 namespace Axiotypic.Plot.Samples;
 
@@ -91,6 +92,22 @@ public sealed class PlotSampleTests
         CheckBothAsync("QqPlot", Gallery.quantiles(), "Normal quantile comparison", "(Q–Q plot, midpoint probabilities), 4 observations, 0 omitted.");
 
     [Fact]
+    public Task ResidualQuantiles() =>
+        CheckBothAsync(
+            "ResidualQuantiles",
+            ModelGallery.residualQuantiles(),
+            "Residuals of defects by machine and day",
+            "cells (Q–Q plot, midpoint probabilities), 20 observations, 0 omitted.");
+
+    [Fact]
+    public Task DoseCurves() =>
+        CheckBothAsync(
+            "DoseCurves",
+            ModelGallery.doseCurves(),
+            "Two curves for the same responses",
+            "Probit (sampled function), 121 samples, 0 nonfinite.");
+
+    [Fact]
     public Task Ecdf() =>
         CheckBothAsync("Ecdf", Gallery.ecdf(), "Observed values", "Readings (empirical cumulative distribution), 6 observations, 3 jumps.");
 
@@ -153,6 +170,22 @@ public sealed class PlotSampleTests
             Gallery.sharedGrid(),
             "Plot",
             "X shared across the grid. Y shared by row. Shared legend.");
+
+    [Fact]
+    public Task ColoredPoints() =>
+        CheckBothAsync(
+            "ColoredPoints",
+            Gallery.coloredPoints(),
+            "Soil moisture by position",
+            "samples (points colored by value), 6 rows, 1 without a color value, 1 above the color limits.");
+
+    [Fact]
+    public Task SharedColors() =>
+        CheckBothAsync(
+            "SharedColors",
+            Gallery.sharedColors(),
+            "Plot",
+            "Colors show Residual (mm) from -10 to 10, with the middle color at 0.");
 
     [Fact]
     public Task DecimalSecondsAndLargeIntegers() =>

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Modeling.Tables;
 
@@ -58,6 +59,8 @@ public sealed class CompleteIndicator
     private CompleteIndicator(TableAxis[] axes, int[] starts, int[] columns, long[] frequencies, int[] rowByInput)
     {
         _axes = axes;
+        // The indicator owns the array. A read-only wrapper would expose it through ICollection.SyncRoot.
+        Axes = ImmutableCollectionsMarshal.AsImmutableArray(axes);
         _starts = starts;
         _columns = columns;
         _frequencies = frequencies;
@@ -79,7 +82,7 @@ public sealed class CompleteIndicator
         }
     }
 
-    /// <summary>Gives a row to each cell of a table with counts. The count is the frequency.</summary>
+    /// <summary>Creates one row per positive count in table order. The count is the frequency.</summary>
     /// <param name="table">The counts. Its axes are the factors.</param>
     /// <exception cref="ArgumentException">The table has no counts.</exception>
     /// <exception cref="OverflowException">There are more columns, or more ones, than Int32 can count.</exception>
@@ -90,17 +93,22 @@ public sealed class CompleteIndicator
             throw new ArgumentException("The table has no counts.", nameof(table));
         TableAxis[] axes = [.. table.Axes];
         var starts = Starts(axes, new bool[axes.Length]);
-        var frequencies = table.Counts.ToArray().Where(count => count > 0).ToArray();
-        var columns = new int[checked(frequencies.Length * axes.Length)];
-        var rowByInput = new int[table.Counts.Length];
-        Array.Fill(rowByInput, -1);
-        for (int cell = 0, row = 0; cell < rowByInput.Length; cell++)
+        var counts = table.Counts;
+        var rows = counts.Length - counts.Count(0L);
+        var columns = new int[checked(rows * axes.Length)];
+        var frequencies = new long[rows];
+        var rowByInput = new int[counts.Length];
+        for (int cell = 0, row = 0; cell < counts.Length; cell++)
         {
-            if (table.Counts[cell] == 0)
+            if (counts[cell] == 0)
+            {
+                rowByInput[cell] = -1;
                 continue;
-            var levels = table.GetCoordinates(cell);
+            }
+
+            frequencies[row] = counts[cell];
             for (var axis = 0; axis < axes.Length; axis++)
-                columns[row * axes.Length + axis] = starts[axis] + levels[axis];
+                columns[row * axes.Length + axis] = starts[axis] + table.Layout.Level(cell, axis);
             rowByInput[cell] = row++;
         }
 
@@ -197,7 +205,7 @@ public sealed class CompleteIndicator
     }
 
     /// <summary>Gets the factors.</summary>
-    public IReadOnlyList<TableAxis> Axes => _axes.AsReadOnly();
+    public IReadOnlyList<TableAxis> Axes { get; }
 
     /// <summary>Gets the number of rows.</summary>
     public int RowCount => _frequencies.Length;

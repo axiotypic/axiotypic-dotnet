@@ -272,6 +272,45 @@ public sealed class ResponseFitTests
     }
 
     [Fact]
+    public void C31ASparseFitWithADifferentPredictorInEachClassMatchesSixtyDigitArithmetic()
+    {
+        // Nine profiles have one trial, two have more and one has none.
+        double[] x = [-1.5, -1.1, -0.8, -0.4, -0.1, 0.2, 0.5, 0.7, 1, 1.3, 1.6, 2];
+        double[] z = [0.3, -1.2, 0.9, 1.4, -0.5, -0.9, 0.1, 1.1, -1.6, 0.6, -0.2, 0.8];
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", x).Continuous<double>("z", z).Build();
+        var response = Response.Multinomial([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 0, 0], [0, 0, 0], [0, 1, 0],
+            [1, 1, 0], [0, 0, 1], [0, 1, 0], [0, 1, 2], [1, 0, 0], [0, 0, 1]]);
+        var spec = CategoricalResponseSpec.Create(IpfTests.Axis("choice", 3), response, design);
+        var fit = MultinomialLogit.Fit(spec, 2, [[0, 1], [0, 2], []], Token).GetFitOrThrow();
+
+        Assert.Equal(18, fit.DegreesOfFreedom);
+        Near(14.889202094981385, fit.Deviance);
+        Near(-8.9486784442669667, fit.LogLikelihood);
+        AllNear([0.12033393442288937, -0.74320028618522343, 0.33937960720132281, -2.6941703458308354], fit.Coefficients);
+        double[][] covariance =
+        [
+            [0.57799963728925202, -0.17060612678253254, 0.22592406072694222, -0.083621146309827029],
+            [-0.17060612678253254, 0.42323985103730584, -0.028837235438479161, 0.095628618499323983],
+            [0.22592406072694222, -0.028837235438479161, 0.75915290339192766, -0.31050583705647978],
+            [-0.083621146309827029, 0.095628618499323983, -0.31050583705647978, 1.8881078375350777],
+        ];
+        for (var i = 0; i < 4; i++)
+            for (var j = 0; j < 4; j++)
+                Near(covariance[i][j], fit.Covariance[i, j]);
+
+        // Neither new row is a training profile.
+        var next = design.Schema.Transform(DataFrame.Create(Series.Create([0.4, -2], name: "x"),
+            Series.Create([-0.3, 1.5], name: "z")));
+        AllNear([0.16794978254559536, 0.6315909239232838, 0.20045929353112084,
+            0.82953805066347104, 0.0041052168283051752, 0.16635673250822379], fit.Predict(next));
+        var odds = fit.LogOdds(next, 0, 1);
+        AllNear([-1.3245768910017734, 5.3086104183382665], odds.Values);
+        Near(1.1686190705840079, odds.Covariance[0, 0]);
+        Near(-0.46312173343802107, odds.Covariance[0, 1]);
+        Near(7.2866996619626426, odds.Covariance[1, 1]);
+    }
+
+    [Fact]
     public void AnAbsentClassCanHaveAFiniteMaximumWithoutAFreeIntercept()
     {
         var spec = WithoutIntercept([[1, 0], [1, 0]], [-1, 1]);
@@ -325,6 +364,24 @@ public sealed class ResponseFitTests
         Assert.IsType<RankDeficient>(MultinomialLogit.Fit(alias, cancellationToken: Token).Value);
         Assert.Throws<OperationCanceledException>(() =>
             MultinomialLogit.Fit(absent, cancellationToken: new CancellationToken(true)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void C31AClassMissingFromOneProfileGivesNoEstimates(int reference)
+    {
+        // The intercept and slope let the two profiles vary independently. At x = 0, the last class's
+        // probability approaches zero as its log odds against either observed class tend to negative infinity.
+        // The solver may report this as separation or as a failure to converge, but never as a fit.
+        var spec = Example([[5, 2, 0], [3, 4, 6]], [0, 1]);
+        var result = MultinomialLogit.Fit(spec, reference, cancellationToken: Token);
+        Assert.True(result.Value is Separated or NotConverged, $"Found {result.Value}.");
+        // One trial of that class at x = 0 makes the maximum finite.
+        var observed = Example([[5, 2, 1], [3, 4, 6]], [0, 1]);
+        var fit = MultinomialLogit.Fit(observed, reference, cancellationToken: Token).GetFitOrThrow();
+        AllNear([5.0 / 8, 2.0 / 8, 1.0 / 8, 3.0 / 13, 4.0 / 13, 6.0 / 13], fit.Predict(observed.Design));
     }
 
     [Fact]

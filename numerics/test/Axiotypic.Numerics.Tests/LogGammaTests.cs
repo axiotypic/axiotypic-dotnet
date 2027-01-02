@@ -49,6 +49,17 @@ public sealed class LogGammaTests
     }
 
     [Fact]
+    public void ExpMinusOneKeepsTheLastBitWhenHalfTheArgumentIsSubnormal()
+    {
+        // For these x, the terms after x in exp(x) - 1 add up to less than half the smallest positive double.
+        foreach (var x in new[] { double.Epsilon, 3 * double.Epsilon, Math.BitIncrement(DoubleConstants.SmallestNormal) })
+        {
+            Assert.Equal(x, GammaFunctions.ExpMinusOne(x));
+            Assert.Equal(-x, GammaFunctions.ExpMinusOne(-x));
+        }
+    }
+
+    [Fact]
     public void OnlyThePoleOverflowsForTheSmallestArgument()
     {
         const double Z = double.Epsilon;

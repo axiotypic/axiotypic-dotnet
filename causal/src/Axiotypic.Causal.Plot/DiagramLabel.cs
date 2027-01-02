@@ -14,8 +14,8 @@ internal sealed class DiagramLabel
     internal DiagramLabel(string text, TextStyle style, double maximumWidth)
     {
         Text = text;
-        // These are the characters that TextLayout refuses. ReplaceLineEndings covers all of them but the vertical tab.
-        Lines = [.. text.Replace('\v', '\n').ReplaceLineEndings("\n").Split('\n')
+        // Normalize CRLF first so a carriage return followed by a vertical tab still gives two breaks.
+        Lines = [.. text.ReplaceLineEndings("\n").Replace('\v', '\n').Split('\n')
             .SelectMany(line => Break(line, style, maximumWidth))];
         Width = Lines.Max(line => Measure(line).Width);
         LineHeight = Lines.Max(line => Measure(line).Height);

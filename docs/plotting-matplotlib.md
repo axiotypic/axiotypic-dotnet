@@ -1,8 +1,8 @@
 # How Axiotypic.Plot compares with Matplotlib
 
 Plot can draw observations, a fitted line, an uncertainty band and residuals. Its tables show which observations
-contributed to each result. Matplotlib also lets authors label an unusual point, color each point by its residual
-and put a correlation matrix beside the fit.
+contributed to each result. Matplotlib also lets authors label an unusual point and put a correlation matrix beside the
+fit.
 
 Plot directly supports eight of the 16 entries in Matplotlib's first two [plot groups][catalog]. Callers can build five
 more by combining existing layers. One of those five also uses the Statistics library. The three gaps are a
@@ -47,7 +47,7 @@ A layer is one set of shapes in a panel. For example, points and a fitted line a
 | Matplotlib | Match | How to do it in Plot and where the result differs |
 | --- | --- | --- |
 | `plot` | Direct | `Plots.Line` joins rows in order and leaves gaps at missing pairs. Add a point layer to show markers too. |
-| `scatter` | Direct | `Plots.Points` draws pairs. Matplotlib can also read marker areas and colors from two more columns in [one call][scatter]. Plot sets color per layer and assigns marker shapes by series. |
+| `scatter` | Direct | `Plots.Points` draws pairs. Matplotlib can also read marker areas and colors from two more columns in [one call][scatter]. Plot takes [color values][color-values] in a second call. It sets one marker size per layer and assigns marker shapes by series. |
 | `bar` | Direct | `Plots.Bars` draws vertical category bars. `BarLayout` groups or stacks series. Matplotlib also supports numeric positions, variable widths, per-bar baselines and horizontal bars. |
 | `stem` | Combine | Draw uncapped `RangeY` intervals from zero to the values, points at the values and a zero rule. For negatives, put the value at the lower end. |
 | `fill_between` | Direct | `Mark.Area` fills to a baseline. `Mark.Band` takes ordered bounds at increasing positions. Matplotlib can [fill selected regions][fill] and interpolate where curves cross. |
@@ -144,16 +144,15 @@ They do not establish identical defaults, statistical estimates or behavior on e
 | Label a point or bar | Figure and axis titles, series names and a figure description. A layer title is a legend entry. The caller must add other labels with a separate tool such as [Drawing][drawing]. | [Annotations][annotations] can follow a data point, keep a fixed offset on the page and draw an arrow. `bar_label` labels bars. [Mathtext][math] lays out formulas. |
 | Compare panels | Equal cells, blanks, independent axes or sharing by row, column or grid, and a shared legend. | [Layouts][layouts] can also span cells, nest panels and use unequal widths. [Constrained layout][constrained] allows space for legends and color bars. |
 | Distinguish series | Light and dark themes, layer color, opacity and selected line widths. Six automatic combinations of shapes, dashes and patterns. Layout can warn about indistinguishable series. | Choose markers, colors, dashes, hatching, legend positions and reusable [style sheets][styles]. |
-| Show a third variable | Split the observations across layers for a few groups. No public numeric scale for color or size. | Map numbers to color using a [normalization rule][norms], show the scale with a [color bar][colorbars] and vary the area of each point. |
+| Show a third variable | Color points by a number, with a [color bar][color-values] for a panel or a grid. Split the observations across layers for a few groups. No numeric scale for size. | Map numbers to color using a [normalization rule][norms], show the scale with a [color bar][colorbars] and vary the area of each point. |
 | Change the coordinate system | Cartesian panels. `PlotScale` maps numeric values and instants to and from page positions. | [Transforms][transforms] can mix data and page coordinates. [Projections][projections] include polar and several geographic views. |
 | Explain a figure in text | `Prepare` supplies a summary. SVG includes a title and description. The caller can override the description. [Content][content] can embed the figure in a report. | The [SVG writer][svg] accepts a title and description as metadata. The author supplies the explanation. |
 | Export for print or screen | SVG with outlined labels. [Plot.Raster][raster] adds pixels and PNG from the same layout, subject to size and work limits. It can also draw chosen layers as images inside SVG. | [File writers][backends] include PNG, SVG, PDF and PostScript. A dense layer can be [rasterized][mixed] inside a vector file so text stays sharp. |
 | Explore a figure | A host application can use the scales and replace layers. Plot supplies no navigation window, mouse events or animation loop. | [Interactive windows][interactive] support pan, zoom and input events. [Widgets][widgets] and [animation][animation] support changing the view or the data. |
 
 One concrete test used the [fitted line example][fit]. We passed the three residuals, 9, −10 and 1, to Matplotlib
-as point colors, set three marker areas, added a color bar and labeled the middle point. In Plot a caller could
-highlight that observation with a second point layer. The work grows with the number of colors, and the reader still
-needs a key that explains the numbers. A shared color scale would solve the same problem for points and matrix cells.
+as point colors, set three marker areas, added a color bar and labeled the middle point. Plot can color the points by
+the same numbers and add a [color bar][color-values]. All points of a layer have one size.
 
 ## What the catalog misses about statistical work
 
@@ -180,10 +179,10 @@ these two examples would test improvements that apply to many plots. We have no 
 1. **Label the largest absolute residual.** Give a label a data position and an offset in page units. Make the label
    follow the point when the page changes size. Allow text in the margin and report a label that leaves the page.
    The [implementation plan](plotting-feature-plan.md) pairs this example with controls for ticks and grid lines.
-2. **Compare two matrices on one color scale.** First map a numeric column to point colors and draw the color bar.
-   Then reuse that scale for a heat map. In two panels with different ranges, the same value should have the same
-   color. A missing cell should look different from zero. A reader should be able to recover the row, column and
-   value from the prepared table. The same design can support counts in two-dimensional bins.
+2. **Compare two matrices on one color scale.** Reuse the [scale and color bar for points][color-values] for a heat map.
+   In two panels with different ranges, the same value should have the same color. A missing cell should look different
+   from zero. A reader should be able to recover the row, column and value from the prepared table. The same design can
+   support counts in two-dimensional bins.
 
 If authors need to compare a large main panel with small diagnostics, unequal panels and a shared color bar matter next.
 For dense printed figures, try a [bitmap layer inside SVG][bitmap-layers] and test the need for PDF. If users mostly
@@ -242,6 +241,7 @@ order more than another count of chart types would.
 [styles]: https://matplotlib.org/stable/users/explain/customizing.html
 [norms]: https://matplotlib.org/stable/users/explain/colors/colormapnorms.html
 [colorbars]: https://matplotlib.org/stable/users/explain/axes/colorbar_placement.html
+[color-values]: ../plot/src/Axiotypic.Plot/README.md#color-points-by-a-number
 [transforms]: https://matplotlib.org/stable/users/explain/artists/transforms_tutorial.html
 [projections]: https://matplotlib.org/stable/api/projections_api.html
 [svg]: https://matplotlib.org/stable/api/backend_svg_api.html

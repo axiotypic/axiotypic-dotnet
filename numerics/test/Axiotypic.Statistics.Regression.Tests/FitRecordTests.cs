@@ -89,12 +89,13 @@ public sealed class FitRecordTests
     [Fact]
     public void ARecordOfVersionOneHasTheOnlyFormulaOfItsTime()
     {
-        // Version 0.25.0 wrote this record. Its options had no choice of formula, and the default has changed since.
+        // Version 0.25.0 wrote this record. Its options had no choice of formula. That default and the limit have changed since.
         var bytes = File.ReadAllBytes(Path.Combine("SavedFits", "mixed-record.v1.fit"));
         var record = Load(bytes);
         var expected = new MixedFitOptions
         {
             Method = MixedModelMethod.AdaptiveQuadrature,
+            MaxIterations = 300,
             CovarianceMethod = MixedCovarianceMethod.KnownVariances,
         };
         Assert.Equal(expected, record.Mixed);
