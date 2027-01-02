@@ -19,10 +19,15 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
 
     internal bool ConstantAcrossRow { get; private set; } = true;
 
-    internal static Shape Create(Path2D path, Affine2D transform, Pen? pen, WorkLimit limit)
+    /// <summary>Prepares a fill, or a stroke if there is a pen.</summary>
+    /// <remarks>
+    /// A stroke leaves out edges that no sample can see. Set <paramref name="whole"/> to keep them. The result is the same
+    /// either way.
+    /// </remarks>
+    internal static Shape Create(Path2D path, Affine2D transform, Pen? pen, WorkLimit limit, bool whole = false)
     {
         var shape = new Shape(transform, pen is null ? path.FillRule : FillRule.NonZero, limit);
-        var stroke = pen is null ? null : new Stroke(shape, pen, transform, limit);
+        var stroke = pen is null ? null : new Stroke(shape, pen, transform, limit, whole);
         var points = path.Points;
         var start = default(PointD);
         var last = start;

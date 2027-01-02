@@ -194,6 +194,116 @@ public class CoverageTests
         PointD Point() => new(Math.Round(random.Next(-30, width + 30) * 16) / 16, Math.Round(random.Next(-6, height + 6) * 16) / 16);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3.125)]
+    public void AScanlineCrossesOnlyTheSidesOfAnOutlinedDisc(double scale)
+    {
+        // The marker of a titled layer in Plot. A ring has at most four sides on a scanline.
+        var disc = new PathBuilder();
+        disc.AddCircle(default, 3.75);
+        var limit = new WorkLimit(TestContext.Current.CancellationToken);
+        var shape = Shape.Create(disc.Build(), Affine2D.CreateScale(scale), new(Colors.White, 1.5), limit);
+
+        var crossings = shape.Edges.Sum(edge => edge.Bottom - edge.Top) / (2 * 4.5 * scale);
+
+        // The points where two of the eight curves meet can keep a few more. With every bar and join whole, there are over 25.
+        Assert.InRange(crossings, 3.5, 8);
+    }
+
+    [Fact]
+    public void LeavingOutTheEdgesInsideAStrokeCoversTheSameSamples()
+    {
+        const int Size = 48;
+        var random = new GeneratedNumbers(11);
+        var (shorter, visible) = (0, 0);
+        for (var i = 0; i < 300; i++)
+        {
+            var path = new PathBuilder();
+            var transform = Affine2D.Identity;
+            var offset = new PointD(random.Next(0, Size), random.Next(0, Size));
+            var width = Math.Pow(10, random.Next(-0.5, 1));
+            switch (i % 3)
+            {
+                case 0:
+                    // Samples are at odd multiples of 1/16. Many of them lie exactly on the diagonals of a disc centered on one.
+                    path.AddCircle(default, random.Next(1, 15));
+                    offset = new(Math.Round(offset.X * 16) / 16, Math.Round(offset.Y * 16) / 16);
+                    break;
+                case 1:
+                    path.AddEllipse(default, random.Next(1, 15), random.Next(1, 15));
+                    transform = new(random.Next(-2, 2), random.Next(-2, 2), random.Next(-2, 2), random.Next(-2, 2), 0, 0);
+                    break;
+                default:
+                    // Whole coordinates give cusps, straight curves and repeated points.
+                    path.MoveTo(Corner());
+                    path.CubicTo(Corner(), Corner(), Corner());
+                    path.QuadraticTo(Corner(), Corner());
+                    if (i % 2 == 0)
+                    {
+                        path.Close();
+                    }
+
+                    break;
+            }
+
+            var pen = new Pen(Colors.Black, width)
+            {
+                Join = (LineJoin)(i / 3 % 3),
+                Cap = (LineCap)(i / 9 % 3),
+                Dashes = i % 7 == 0 ? [random.Next(1, 9), random.Next(1, 5)] : [],
+            };
+            var (isVisible, isShorter) = CompareWithWholeStroke(path.Build(), transform, pen, Size, offset, $"Picture {i}");
+            visible += isVisible ? 1 : 0;
+            shorter += isShorter ? 1 : 0;
+        }
+
+        // The comparison means something only if most strokes show and many of them have fewer edges.
+        Assert.InRange(visible, 225, 300);
+        Assert.InRange(shorter, 120, 300);
+
+        PointD Corner() => new(Math.Round(random.Next(-5, 5)) * 4, Math.Round(random.Next(-5, 5)) * 4);
+    }
+
+    [Fact]
+    public void AnSWithALevelMiddleCoversTheSameSamples()
+    {
+        // The curves meet with the same direction and turn opposite ways, so the joins there have no common inner side.
+        const int Size = 48;
+        var random = new GeneratedNumbers(12);
+        for (var i = 0; i < 200; i++)
+        {
+            var path = new PathBuilder();
+            path.MoveTo(new(-12, random.Next(-12, 12)));
+            path.CubicTo(new(-8, random.Next(-12, 12)), new(random.Next(-8, -1), 0), default);
+            path.CubicTo(new(random.Next(1, 8), 0), new(8, random.Next(-12, 12)), new(12, random.Next(-12, 12)));
+            var offset = new PointD(random.Next(20, 28), random.Next(20, 28));
+            var (isVisible, _) = CompareWithWholeStroke(
+                path.Build(), Affine2D.Identity, new(Colors.Black, random.Next(4, 10)), Size, offset, $"Curve {i}");
+            Assert.True(isVisible);
+        }
+    }
+
+    [Theory]
+    [InlineData(1e12)]
+    [InlineData(5e13)]
+    public void AStrokeThatRoundsFarAwayCoversTheSameSamplesOnThePage(double far)
+    {
+        // The transform brings the ellipse back to the page, where its small coordinates no longer show how far it rounded.
+        // At the second distance, coordinates are 1/128 apart. Twice as far, they are too coarse to subdivide a curve.
+        const int Size = 48;
+        var random = new GeneratedNumbers(13);
+        var transform = Affine2D.CreateTranslation(-far, -far / 4);
+        for (var i = 0; i < 100; i++)
+        {
+            var path = new PathBuilder();
+            path.AddEllipse(new(far + 24, (far / 4) + 24), random.Next(4, 20), random.Next(4, 20));
+            var (isVisible, _) = CompareWithWholeStroke(
+                path.Build(), transform, new(Colors.Black, random.Next(0.5, 6)), Size, default, $"Ellipse {i}");
+            Assert.True(isVisible);
+        }
+    }
+
     [Fact]
     public void EdgesThatHaveEndedDoNotMakeSparseRowsDense()
     {
@@ -258,5 +368,23 @@ public class CoverageTests
 
         // No pixel is darker than the pen, however often the line crosses it.
         Assert.Equal(120, Enumerable.Range(0, bitmap.Height).Max(y => bitmap.GetRowSpan(y).ToArray().Where((_, i) => i % 4 == 3).Max()));
+    }
+
+    private static (bool IsVisible, bool IsShorter) CompareWithWholeStroke(
+        Path2D path, Affine2D transform, Pen pen, int size, PointD offset, string name)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var whole = Shape.Create(path, transform, pen, new(token), whole: true);
+        var sides = Shape.Create(path, transform, pen, new(token));
+        var expected = Paint(whole);
+        Assert.True(expected.AsSpan().SequenceEqual(Paint(sides)), $"{name} differs.");
+        return (expected.Any(pixel => pixel.W is > 0 and < 1), sides.Edges.Count < whole.Edges.Count * 3 / 4);
+
+        Vector4[] Paint(Shape shape)
+        {
+            var pixels = new Vector4[size * size];
+            new Scanlines(size, new(token), token).Paint(pixels, 0, shape, offset, null, Vector4.One);
+            return pixels;
+        }
     }
 }

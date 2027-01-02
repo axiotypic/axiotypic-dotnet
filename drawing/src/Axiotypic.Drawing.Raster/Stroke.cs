@@ -4,7 +4,7 @@
 namespace Axiotypic.Drawing.Raster;
 
 /// <summary>Expands a stroke in path coordinates, before any shear or nonuniform scale.</summary>
-internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit limit)
+internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit limit, bool whole = false)
 {
     private const int MaximumVertices = 500_000;
     private const int MaximumFanEdges = 65_536;
@@ -17,6 +17,9 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
 
     // The sagitta of a chord is at most radius * angle² / 8. Bound the device radius for any direction.
     private readonly double _angle = MaximumAngle(transform, pen.Width);
+
+    // No direction across the path brings half the pen to fewer pixels than this.
+    private readonly double _narrowest = pen.Width / 2 * Narrowest(transform);
 
     internal int Count => _vertices.Count;
 
@@ -75,6 +78,13 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
             + double.Hypot(length * transform.M21, length * transform.M22);
     }
 
+    private static double Narrowest(Affine2D transform)
+    {
+        // Divide before multiplying so that the determinant cannot overflow.
+        var stretch = Stretch(transform, 1);
+        return Math.Abs((transform.M11 * (transform.M22 / stretch)) - (transform.M12 * (transform.M21 / stretch)));
+    }
+
     private static double MaximumAngle(Affine2D transform, double width)
     {
         return Math.Min(Math.PI / 4, Math.Sqrt(16 * Shape.Tolerance / Stretch(transform, width)));
@@ -116,19 +126,31 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
             var point = vertex.Point;
             var next = vertices[i == last ? 0 : i + 1].Point;
             var arriving = vertex.Before ?? previous;
-            if (i > 0 || closed)
-            {
-                Join(point, previous, arriving, LineJoin.Round);
-            }
-
             if (i == last && !closed)
             {
+                End(point, Normal(previous));
+                Join(point, previous, arriving, LineJoin.Round);
                 Cap(point, arriving);
                 break;
             }
 
             var along = Unit(next - point);
             var leaving = vertex.After ?? along;
+            if (!whole && (i > 0 || closed) && (!vertex.Corner || arriving == leaving)
+                && CanBend(vertices[i == 0 ? last : i - 1].Point, point, next, previous, arriving, leaving, along))
+            {
+                Bend(point, previous, arriving, leaving, along);
+                Sides(point, next, Normal(along));
+                previous = along;
+                continue;
+            }
+
+            if (i > 0 || closed)
+            {
+                End(point, Normal(previous));
+                Join(point, previous, arriving, LineJoin.Round);
+            }
+
             if (i == 0 && !closed)
             {
                 Cap(point, -leaving);
@@ -139,9 +161,75 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
             }
 
             Join(point, leaving, along, LineJoin.Round);
-            Bar(point, next, Normal(along));
+            End(point, -Normal(along));
+            Sides(point, next, Normal(along));
             previous = along;
         }
+    }
+
+    // Each segment is a bar. Draw its two sides here, and its ends where it meets its neighbors.
+    private void Sides(PointD a, PointD b, VectorD normal)
+    {
+        shape.Add(a - normal, b - normal);
+        shape.Add(b + normal, a + normal);
+    }
+
+    private void End(PointD center, VectorD normal)
+    {
+        shape.Add(center - normal, center);
+        shape.Add(center, center + normal);
+    }
+
+    /// <summary>Decides whether <see cref="Bend"/> covers the same samples as the ends of two bars and the joins between them.</summary>
+    /// <remarks>
+    /// The bars overlap on the inner side of the turn, and <see cref="Bend"/> takes one from the winding in a triangle
+    /// there. Nothing changes if both bars cover the triangle and no other triangle needs the same part of either bar.
+    /// So each triangle stays within its half of each bar. Its corners must also lie inside the bars by much more than
+    /// the coordinates can round. The joins must all turn the same way, or they would not share one inner side.
+    /// </remarks>
+    private bool CanBend(
+        PointD before, PointD center, PointD after, VectorD previous, VectorD arriving, VectorD leaving, VectorD along)
+    {
+        const double Half = 0.495;
+        const double Rounding = 1e-9;
+        var cross = Cross(previous, along);
+        var dot = Dot(previous, along);
+
+        // A distant point can come back to the page. Its pixel is then small, but it was rounded at the size of the terms.
+        var terms = Math.Abs(center.X * transform.M11) + Math.Abs(center.Y * transform.M21) + Math.Abs(transform.OffsetX)
+            + Math.Abs(center.X * transform.M12) + Math.Abs(center.Y * transform.M22) + Math.Abs(transform.OffsetY);
+        return dot > 0
+            && TurnsWith(previous, arriving, cross) && TurnsWith(arriving, leaving, cross) && TurnsWith(leaving, along, cross)
+            && _radius * Math.Abs(cross) < Half * Math.Min((center - before).Length, (after - center).Length)
+            && (1 - dot) * _narrowest > Rounding * (1 + terms);
+    }
+
+    // A flattened curve has many vertices. Without the edges that meet at each one, a scanline crosses only the two sides.
+    private void Bend(PointD center, VectorD previous, VectorD arriving, VectorD leaving, VectorD along)
+    {
+        Outside(previous, arriving);
+        Outside(arriving, leaving);
+        Outside(leaving, along);
+        var (start, end, _) = Turn(previous, along);
+        shape.Add(center - end, center - start);
+
+        void Outside(VectorD before, VectorD after)
+        {
+            if (before != after)
+            {
+                var (first, last, angle) = Turn(before, after);
+                Arc(center, first, last, angle);
+            }
+        }
+    }
+
+    private static double Cross(VectorD a, VectorD b) => (a.X * b.Y) - (a.Y * b.X);
+
+    private static double Dot(VectorD a, VectorD b) => (a.X * b.X) + (a.Y * b.Y);
+
+    private static bool TurnsWith(VectorD before, VectorD after, double cross)
+    {
+        return before == after || Cross(before, after) * cross > 0;
     }
 
     private void Bar(PointD a, PointD b, VectorD normal)
@@ -169,12 +257,11 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
             return;
         }
 
-        var cross = (before.X * after.Y) - (before.Y * after.X);
-        var dot = (before.X * after.X) + (before.Y * after.Y);
-        var (a, b) = cross >= 0 ? (-Normal(before), -Normal(after)) : (Normal(after), Normal(before));
+        var dot = Dot(before, after);
+        var (a, b, angle) = Turn(before, after);
         if (join == LineJoin.Round)
         {
-            Fan(center, a, b, Math.Atan2(Math.Abs(cross), dot));
+            Fan(center, a, b, angle);
         }
         else if (join == LineJoin.Miter && 1 / Math.Sqrt(Math.Max(0, (1 + dot) / 2)) <= pen.MiterLimit)
         {
@@ -186,7 +273,22 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         }
     }
 
+    /// <summary>Gets the two ends of the outer side of a turn, in the order that winds the same way as a bar.</summary>
+    private (VectorD Start, VectorD End, double Angle) Turn(VectorD before, VectorD after)
+    {
+        var cross = Cross(before, after);
+        var angle = Math.Atan2(Math.Abs(cross), Dot(before, after));
+        return cross >= 0 ? (-Normal(before), -Normal(after), angle) : (Normal(after), Normal(before), angle);
+    }
+
     private void Fan(PointD center, VectorD start, VectorD end, double angle)
+    {
+        shape.Add(center, center + start);
+        Arc(center, start, end, angle);
+        shape.Add(center + end, center);
+    }
+
+    private void Arc(PointD center, VectorD start, VectorD end, double angle)
     {
         var steps = Math.Ceiling(angle / _angle);
         if (!(steps <= MaximumFanEdges))
@@ -196,7 +298,6 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         }
 
         var last = center + start;
-        shape.Add(center, last);
         for (var i = 1; i < steps; i++)
         {
             var (sin, cos) = Math.SinCos(angle * i / steps);
@@ -206,7 +307,6 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         }
 
         shape.Add(last, center + end);
-        shape.Add(center + end, center);
     }
 
     private void Dash(bool closed)
