@@ -180,7 +180,8 @@ let save (runner: IProcessRunner) (path: string) cancellationToken =
 In C#, the same function is `async (line, token) => await file.WriteLineAsync(line.Content.AsMemory(), token)`.
 
 - **Order.** The run makes one call at a time, whichever stream the line is from. Lines from one stream keep their
-  order. Two lines from different streams can swap places.
+  order. Two lines from different streams can swap places. If you combine several functions into one delegate with `+`,
+  the run calls each in order and waits for it before it calls the next.
 - **A slow function.** The run stops reading until the function has finished. Once the operating system holds no more of
   its output, the program has to wait. That time counts toward `Timeout`.
 - **Memory.** The run holds at most one line from each stream, and less than 150 KB of buffers for each. A line can
@@ -198,6 +199,9 @@ In C#, the same function is `async (line, token) => await file.WriteLineAsync(li
   limit of your own. If you use the token of the run there instead, the function stops as soon as the run is canceled
   and misses the last lines. Do not combine the two. The run cannot tell why a combined token was canceled, so after a
   cancellation it would throw the exception of your function and not a `ProcessCanceledException`.
+- **Giving up on a line.** A function that returns has dealt with its line. If it gives up on one because its token was
+  canceled, let the `OperationCanceledException` reach the run. If you catch it and return, the run cannot tell that the
+  last line was missed.
 - **Ending early.** To stop once you have what you need, cancel the token that you passed to the run and catch the
   `ProcessCanceledException`. Your function can still get a few more lines. To report a failure, throw your own
   exception. The run then stops the program and what it started, and throws your exception.
@@ -269,7 +273,8 @@ A command cannot have both. `RunAsync` then throws an `ArgumentException` before
 
 `OnLineAsync` gets its lines in the same way as [the function of
 `RunForEachLineAsync`](#process-each-line-without-keeping-it). The same rules apply to the order of calls, to a slow
-function, to which token to use and to a function that throws. These points differ, because the run also keeps the lines:
+function, to which token to use and to a function that gives up or throws. These points differ, because the run also
+keeps the lines:
 
 - **Memory.** The result holds every line, and a line has no limit of its own. Use `RunForEachLineAsync` if the output may
   not fit in memory.

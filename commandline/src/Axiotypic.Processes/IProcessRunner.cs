@@ -45,7 +45,8 @@ public interface IProcessRunner
     /// <remarks>
     /// <para>
     /// The run waits for each call to finish before it makes the next, whichever stream the line is from. Lines from one
-    /// stream keep their order. Two lines from different streams can swap places. Calls can come on any thread.
+    /// stream keep their order. Two lines from different streams can swap places. Calls can come on any thread. If the delegate
+    /// combines several functions, the run calls each in order and waits for it before it calls the next.
     /// </para>
     /// <para>
     /// If the function is slow, the run stops reading, and the program has to wait once the operating system holds no more of
@@ -60,6 +61,10 @@ public interface IProcessRunner
     /// got is then canceled, and it gets no more. If it then throws an <see cref="OperationCanceledException"/>, or throws one
     /// with <paramref name="cancellationToken"/> before that, the run throws its usual exception for the timeout or the
     /// cancellation. If the other stream cannot be read, the token is canceled at once. A run that ends by itself does not cancel it.
+    /// </para>
+    /// <para>
+    /// A function that returns has dealt with its line. If it gives up on a line, let the
+    /// <see cref="OperationCanceledException"/> reach the run. Otherwise the run cannot tell that the last line was missed.
     /// </para>
     /// <para>
     /// If the function throws anything else, the run stops the program and what it started, and then throws that exception.

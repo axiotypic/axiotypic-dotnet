@@ -154,7 +154,12 @@ public sealed class ProcessCommand
     /// </para>
     /// <para>
     /// If the function is slow, the run stops reading, and the program has to wait once the operating system holds no more of
-    /// its output. That time counts toward <see cref="Timeout"/>.
+    /// its output. That time counts toward <see cref="Timeout"/>. If the delegate combines several functions, the run calls each
+    /// in order and waits for it before it calls the next.
+    /// </para>
+    /// <para>
+    /// A function that returns has dealt with its line. If it gives up on a line, let the
+    /// <see cref="OperationCanceledException"/> reach the run. Otherwise the run cannot tell that the last line was missed.
     /// </para>
     /// <para>
     /// After a timeout or a cancellation, the function still gets lines until <see cref="GracePeriod"/> is over, or until

@@ -68,7 +68,7 @@ internal sealed class LineStream(
             // Removing a secret can take until after the run, when the caller expects no more calls.
             GiveUpToken.ThrowIfCancellationRequested();
             hasToken = true;
-            await onLine(passed, GiveUpToken).ConfigureAwait(false);
+            await CallAsync(onLine, passed).ConfigureAwait(false);
             return true;
         }
         catch (Exception exception)

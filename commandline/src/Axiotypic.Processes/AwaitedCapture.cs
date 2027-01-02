@@ -53,6 +53,27 @@ internal abstract class AwaitedCapture<TResult>(CancellationToken cancellationTo
         (_giveUp.IsCancellationRequested && (hasToken || exception.CancellationToken == _giveUp.Token))
         || (cancellationToken.IsCancellationRequested && exception.CancellationToken == cancellationToken);
 
+    /// <summary>Calls the function, or each in turn if the delegate combines several, and waits for it.</summary>
+    /// <remarks>
+    /// A combined delegate returns only what its last function returns. The run could not wait for the others or see their
+    /// exceptions.
+    /// </remarks>
+    protected async ValueTask CallAsync(Func<ProcessOutputLine, CancellationToken, ValueTask> onLine, ProcessOutputLine line)
+    {
+        if (onLine.HasSingleTarget)
+        {
+            await onLine(line, GiveUpToken).ConfigureAwait(false);
+            return;
+        }
+
+        foreach (var function in Delegate.EnumerateInvocationList(onLine))
+        {
+            // The one before can take until after the run, when the caller expects no more calls.
+            GiveUpToken.ThrowIfCancellationRequested();
+            await function(line, GiveUpToken).ConfigureAwait(false);
+        }
+    }
+
     protected void GiveUp()
     {
         _ = Interlocked.CompareExchange(ref _toldAt, Stopwatch.GetTimestamp(), 0);

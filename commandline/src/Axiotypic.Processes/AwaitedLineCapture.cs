@@ -13,15 +13,21 @@ namespace Axiotypic.Processes;
 /// <param name="command">The command, for what removes secrets.</param>
 /// <param name="onLineAsync">The caller's function.</param>
 /// <param name="cancellationToken">The token of the run, which the function may use in place of the one that it gets.</param>
+#pragma warning disable CA1001 // Nothing asks the field for a wait handle, and the function can give up after the run.
 internal sealed class AwaitedLineCapture(
     ProcessCommand command, Func<ProcessOutputLine, CancellationToken, ValueTask> onLineAsync, CancellationToken cancellationToken)
     : AwaitedCapture<ProcessTextResult>(cancellationToken)
+#pragma warning restore CA1001
 {
     private readonly List<ProcessOutputLine> _lines = [];
+
+    private readonly CancellationTokenSource _stop = new();
 
     private volatile bool _hasMissedLine;
 
     public override bool HasMissedLine => _hasMissedLine;
+
+    public override CancellationToken StopToken => _stop.Token;
 
     public override ProcessTextResult CreateResult(int exitCode, bool isStopIncomplete, bool isOutputIncomplete) =>
         new(command.Program, exitCode, _lines) { IsStopIncomplete = isStopIncomplete, IsOutputIncomplete = isOutputIncomplete };
@@ -90,13 +96,15 @@ internal sealed class AwaitedLineCapture(
 
         try
         {
-            await onLineAsync(line, GiveUpToken).ConfigureAwait(false);
+            await CallAsync(onLineAsync, line).ConfigureAwait(false);
         }
         catch (OperationCanceledException exception) when (IsAnswer(exception, hasToken: true))
         {
             _hasMissedLine = true;
-            // The function can have used the token of the run, and have given up before it was told.
+            // The function can have used the token of the run, and have given up before it was told. Something else that the
+            // caller registered with that token can keep the run from hearing of the cancellation, so tell the run too.
             GiveUp();
+            _ = _stop.CancelAsync();
         }
     }
 }

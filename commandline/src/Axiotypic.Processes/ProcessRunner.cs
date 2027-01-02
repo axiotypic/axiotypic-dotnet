@@ -72,7 +72,7 @@ public sealed class ProcessRunner : IProcessRunner
         var input = command.Encoding.GetBytes(command.Input ?? "");
         // The caller can cancel during the search or while the input is encoded.
         cancellationToken.ThrowIfCancellationRequested();
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, capture.StopToken);
         using var finished = new CancellationTokenSource();
         using var program = RunningProgram.Start(path, command, capture.IsCaptured);
         limit.CancelAfter(command.Timeout);

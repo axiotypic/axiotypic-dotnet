@@ -356,6 +356,138 @@ public sealed class ProcessAwaitedLinesTests
         Assert.True(result.IsOutputIncomplete);
     }
 
+    // What the caller registered with the token of the run can wait for the program to end. The run must not wait for it.
+    [Fact]
+    public async Task A_caller_that_gives_up_before_the_run_is_told_stops_the_program()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var canceling = Task.CompletedTask;
+        var hasEndedFirst = false;
+        var command = new ProcessCommand(TestProgram.FullPath, ["id", "wait"])
+        {
+            OnLineAsync = async (line, _) =>
+            {
+                var isCanceling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                // .NET usually calls the last one that registered first. If the run is told first, this can only pass too easily.
+                cancellation.Token.Register(() =>
+                {
+                    isCanceling.SetResult();
+                    hasEndedFirst = SpinWait.SpinUntil(() => !TestProgram.IsRunning(TestProgram.Id(line.Content)), TimeSpan.FromSeconds(15));
+                });
+                canceling = cancellation.CancelAsync();
+                await isCanceling.Task;
+                throw new OperationCanceledException(cancellation.Token);
+            },
+        };
+
+        var result = await CanceledAsync(command, cancellation.Token);
+        await canceling;
+
+        Assert.True(hasEndedFirst);
+        Assert.True(result.IsOutputIncomplete);
+    }
+
+    // No later line shows that the function missed something, so only what it does with its last line can.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_caller_that_returns_has_dealt_with_the_last_line_and_one_that_throws_has_not(bool throws)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var command = new ProcessCommand(TestProgram.FullPath, ["id"])
+        {
+            GracePeriod = TimeSpan.Zero,
+            StopTimeout = s_never,
+            OnLineAsync = async (line, token) =>
+            {
+                await WaitUntilAsync(() => !TestProgram.IsRunning(TestProgram.Id(line.Content)));
+                await cancellation.CancelAsync();
+                await Task.Delay(Timeout.Infinite, token).ConfigureAwait(throws ? ConfigureAwaitOptions.None : ConfigureAwaitOptions.SuppressThrowing);
+            },
+        };
+
+        var result = await s_runner.RunAsync(command, cancellation.Token).InTime();
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Single(result.Lines);
+        Assert.Equal(throws, result.IsOutputIncomplete);
+    }
+
+    // A delegate of several functions returns only what the last one returns.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Each_function_of_a_combined_delegate_is_waited_for_in_order(bool keepsLines)
+    {
+        var steps = new ConcurrentQueue<string>();
+        Func<ProcessOutputLine, CancellationToken, ValueTask> save = async (line, token) =>
+        {
+            await Task.Delay(50, token);
+            steps.Enqueue($"saved {line.Content}");
+        };
+        Func<ProcessOutputLine, CancellationToken, ValueTask> display = (line, _) =>
+        {
+            steps.Enqueue($"displayed {line.Content}");
+            return ValueTask.CompletedTask;
+        };
+
+        await RunAsync(keepsLines, ["out:one", "out:two"], save + display, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["saved one", "displayed one", "saved two", "displayed two"], steps);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_exception_from_the_first_function_of_a_combined_delegate_ends_the_run(bool keepsLines)
+    {
+        var expected = new InvalidDataException("From the caller.");
+        var calls = 0;
+        Func<ProcessOutputLine, CancellationToken, ValueTask> save = async (_, token) =>
+        {
+            await Task.Delay(1, token);
+            throw expected;
+        };
+        Func<ProcessOutputLine, CancellationToken, ValueTask> display = (_, _) =>
+        {
+            calls++;
+            return ValueTask.CompletedTask;
+        };
+
+        var actual = await Assert.ThrowsAsync<InvalidDataException>(() => RunAsync(keepsLines, ["out:one", "wait"], save + display, TestContext.Current.CancellationToken));
+
+        Assert.Same(expected, actual);
+        Assert.Equal(0, calls);
+    }
+
+    // The caller may have closed what the second function uses.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_next_function_of_a_combined_delegate_is_not_called_after_the_run(bool keepsLines)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var release = new TaskCompletionSource();
+        var calls = 0;
+        Func<ProcessOutputLine, CancellationToken, ValueTask> save = async (_, _) =>
+        {
+            await cancellation.CancelAsync();
+            await release.Task;
+        };
+        Func<ProcessOutputLine, CancellationToken, ValueTask> display = (_, _) =>
+        {
+            calls++;
+            return ValueTask.CompletedTask;
+        };
+
+        await Assert.ThrowsAsync<ProcessCanceledException>(() => RunAsync(keepsLines, ["out:one", "wait"], save + display, cancellation.Token));
+        release.SetResult();
+
+        // The wait is for a call that must not come.
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        Assert.Equal(0, calls);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -496,6 +628,22 @@ public sealed class ProcessAwaitedLinesTests
     }
 
     private static Task<ProcessTextResult> RunAsync(ProcessCommand command) => s_runner.RunAsync(command, TestContext.Current.CancellationToken).InTime();
+
+    /// <summary>Passes each line to the function in one of the two ways that there are.</summary>
+    private static async Task<ProcessResult> RunAsync(
+        bool keepsLines, string[] steps, Func<ProcessOutputLine, CancellationToken, ValueTask> onLine, CancellationToken cancellationToken)
+    {
+        var command = new ProcessCommand(TestProgram.FullPath, steps)
+        {
+            GracePeriod = TimeSpan.Zero,
+            StopTimeout = TimeSpan.FromSeconds(1),
+            OnLineAsync = keepsLines ? onLine : null,
+        };
+
+        return keepsLines
+            ? await s_runner.RunAsync(command, cancellationToken).InTime()
+            : await s_runner.RunForEachLineAsync(command, onLine, cancellationToken).InTime();
+    }
 
     private static async Task<ProcessResult> CanceledAsync(ProcessCommand command, CancellationToken cancellationToken) =>
         (await Assert.ThrowsAsync<ProcessCanceledException>(() => s_runner.RunAsync(command, cancellationToken).InTime())).Result;

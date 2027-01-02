@@ -25,6 +25,12 @@ internal abstract class OutputCapture<TResult>
     /// </summary>
     public virtual bool HasMissedLine => false;
 
+    /// <summary>
+    /// Canceled when the run must stop the program, because a function of the caller's has seen the cancellation of the run.
+    /// The reading goes on.
+    /// </summary>
+    public virtual CancellationToken StopToken => CancellationToken.None;
+
     /// <summary>Whether nothing more is kept or passed on. It changes only under <see cref="Gate"/>.</summary>
     protected bool IsClosed => _isClosed;
 
