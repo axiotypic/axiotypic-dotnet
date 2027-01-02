@@ -27,14 +27,23 @@ public sealed class CausalGraph
     // The narrowest drawing has space for three boxes side by side.
     private const int LongestLine = 3;
 
-    private CausalGraph(ImmutableArray<GraphVariable> variables, ImmutableArray<GraphArrow> arrows) =>
+    private CausalGraph(ImmutableArray<GraphVariable> variables, ImmutableArray<GraphArrow> arrows, int lines)
+    {
         (Variables, Arrows) = (variables, arrows);
+        Lines = int.Max(lines, MostLines);
+    }
 
     /// <summary>The variables, in the order in which they were added.</summary>
     public ImmutableArray<GraphVariable> Variables { get; }
 
     /// <summary>The arrows, in the order in which they were added.</summary>
     public ImmutableArray<GraphArrow> Arrows { get; }
+
+    /// <summary>
+    /// How many lines of variables the drawing has space for. Only <see cref="Arrange"/> makes it smaller. If an edit did, the boxes
+    /// would move together and leave no space for the arrows between them.
+    /// </summary>
+    internal int Lines { get; }
 
     /// <summary>Whether another variable fits.</summary>
     public bool HasSpace => Variables.Length < MostVariables;
@@ -52,7 +61,7 @@ public sealed class CausalGraph
     {
         ArgumentNullException.ThrowIfNull(variables);
         ArgumentNullException.ThrowIfNull(arrows);
-        var graph = new CausalGraph([], []);
+        var graph = new CausalGraph([], [], 0);
         foreach (var variable in variables)
         {
             if (!graph.HasSpace)
@@ -66,7 +75,7 @@ public sealed class CausalGraph
                 throw new ArgumentException($"{variable.Name}: {problem}", nameof(variables));
             }
 
-            graph = new(graph.Variables.Add(At(variable with { Name = variable.Name.Trim() }, variable.X, variable.Y)), []);
+            graph = new(graph.Variables.Add(At(variable with { Name = variable.Name.Trim() }, variable.X, variable.Y)), [], 0);
         }
 
         foreach (var arrow in arrows)
@@ -117,7 +126,7 @@ public sealed class CausalGraph
             .First(name => GetNameProblem(id, name) is null);
         var (x, y) = FindSpace();
         var variable = new GraphVariable(id, name, IsMeasured: true, x, y);
-        return (new(Variables.Add(variable), Arrows), variable);
+        return (new(Variables.Add(variable), Arrows, Lines), variable);
     }
 
     /// <summary>Changes a name.</summary>
@@ -139,16 +148,20 @@ public sealed class CausalGraph
     /// <param name="y">The new place, from 0 at the top to 1 at the bottom.</param>
     public CausalGraph Move(int id, double x, double y) => Replace(At(this[id], x, y));
 
-    /// <summary>Puts each variable where another graph has it.</summary>
+    /// <summary>Puts each variable where another graph has it, in a drawing of the same height.</summary>
     /// <param name="other">The other graph.</param>
     internal CausalGraph WithPlacesOf(CausalGraph other) => new(
         [.. Variables.Select(variable => other.Find(variable.Id) is { } placed ? variable with { X = placed.X, Y = placed.Y } : variable)],
-        Arrows);
+        Arrows, other.Lines);
+
+    /// <summary>Asks for space for at least this many lines. A graph never needs more than one for each variable it can have.</summary>
+    /// <param name="lines">The number of lines.</param>
+    internal CausalGraph WithLines(int lines) => new(Variables, Arrows, int.Min(lines, MostVariables));
 
     /// <summary>Removes a variable and its arrows.</summary>
     /// <param name="id">The variable.</param>
     public CausalGraph Remove(int id) => new(
-        Variables.Remove(this[id]), Arrows.RemoveAll(arrow => arrow.From == id || arrow.To == id));
+        Variables.Remove(this[id]), Arrows.RemoveAll(arrow => arrow.From == id || arrow.To == id), Lines);
 
     /// <summary>Why the graph cannot have an arrow, or null if it can.</summary>
     /// <param name="from">The cause.</param>
@@ -191,7 +204,7 @@ public sealed class CausalGraph
     /// <exception cref="ArgumentException">The graph cannot have the arrow.</exception>
     public CausalGraph Add(int from, int to, double effect) => GetArrowProblem(from, to) is { } problem
         ? throw new ArgumentException($"{problem.Title}. {problem.Message}", nameof(to))
-        : new(Variables, Arrows.Add(new(from, to, Check(effect))));
+        : new(Variables, Arrows.Add(new(from, to, Check(effect))), Lines);
 
     /// <summary>Changes the effect of an arrow.</summary>
     /// <param name="from">The cause.</param>
@@ -221,18 +234,18 @@ public sealed class CausalGraph
     /// <summary>Removes an arrow.</summary>
     /// <param name="from">The cause.</param>
     /// <param name="to">What it affects.</param>
-    public CausalGraph Remove(int from, int to) => new(Variables, Arrows.Remove(GetArrow(from, to)));
+    public CausalGraph Remove(int from, int to) => new(Variables, Arrows.Remove(GetArrow(from, to)), Lines);
 
     /// <summary>Removes every arrow to a variable, as if chance alone decided it.</summary>
     /// <param name="id">The variable.</param>
-    public CausalGraph RemoveCauses(int id) => new(Variables, Arrows.RemoveAll(arrow => arrow.To == id));
+    public CausalGraph RemoveCauses(int id) => new(Variables, Arrows.RemoveAll(arrow => arrow.To == id), Lines);
 
     /// <summary>Puts each variable below its causes. Axiotypic.Causal.Plot chooses the places.</summary>
     public CausalGraph Arrange()
     {
         if (Variables.Length < 2)
         {
-            return this;
+            return Lines == MostLines ? this : new(Variables, Arrows, 0);
         }
 
         // Only the places matter here, so each variable gets the same short label. A real name can be too wide for a page, or have
@@ -251,7 +264,7 @@ public sealed class CausalGraph
                 line.Zip(MoveApart([.. line.Select(variable => Share(places[variable.Name].X, left, right))]),
                     (variable, x) => At(variable, x, Share(i, 0, lines.Count - 1))))
             .ToDictionary(variable => variable.Id);
-        return new([.. Variables.Select(variable => arranged[variable.Id])], Arrows);
+        return new([.. Variables.Select(variable => arranged[variable.Id])], Arrows, 0);
 
         static double Share(double value, double first, double last) => last - first < 1e-6 ? 0.5 : (value - first) / (last - first);
 
@@ -384,9 +397,9 @@ public sealed class CausalGraph
         Find(from, to) ?? throw new KeyNotFoundException($"The graph has no arrow from {from} to {to}.");
 
     private CausalGraph Replace(GraphVariable variable) =>
-        new([.. Variables.Select(old => old.Id == variable.Id ? variable : old)], Arrows);
+        new([.. Variables.Select(old => old.Id == variable.Id ? variable : old)], Arrows, Lines);
 
-    private CausalGraph Replace(GraphArrow old, GraphArrow arrow) => new(Variables, Arrows.Replace(old, arrow));
+    private CausalGraph Replace(GraphArrow old, GraphArrow arrow) => new(Variables, Arrows.Replace(old, arrow), Lines);
 
     // The place that is farthest from every variable. The page is wider than it is high, so a step across counts for more.
     private (double X, double Y) FindSpace() => (
