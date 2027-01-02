@@ -139,7 +139,7 @@ line. Keep this choice on the export request so the same figure can still produc
 | `Column<T>` | An owned snapshot of typed values, validity and metadata | Select once from a frame and reuse in several layers |
 | `Layer` | A mark and its input channels, title and styling | `Mark.Points(x, y)`, `Mark.RuleY(0.0)` |
 | `Panel` | Ordered layers with shared coordinate scales and guides | `Panel.Create(points, line)` or `Plots.Points(x, y).Add(line)` |
-| `Figure` | One or more panels, page title, description, layout, theme, background and choice of legend | `Figure.Single(panel)`, `Figure.Grid(1, 2, left, right)` |
+| `Figure` | One or more panels, page title, description, layout, theme, background, choice of legend and its placement | `Figure.Single(panel)`, `Figure.Grid(1, 2, left, right)` |
 | `PreparedFigure` | Validated domains, resolved layers, accessible data and diagnostics | Inspect counts, render repeatedly or bind to a host |
 | `PlotLayout` | Drawing picture and the transforms between values and positions, for one logical size, with the labels that show a replacement glyph. It also finds the points and bins at a position. | Write the same picture to SVG and PNG |
 | `ViewState` | The selected item and the visible range of each axis, for one [view](#views) | Reset zoom without changing the figure |
@@ -164,7 +164,8 @@ pattern only between layers that can use it.
 An app that embeds a figure can supply [the page and the
 legend](../plot/src/Axiotypic.Plot/README.md#fit-a-figure-into-an-app). `WithBackground` takes one color, which can be
 transparent, and leaves the ink to the theme. `WithLegend(false)` hides every legend of the figure. The two are choices
-of the figure and not of a writer, so SVG and bitmaps agree. Keep the title of a layer apart from its place in a legend.
+of the figure and not of a writer, so SVG and bitmaps agree. `WithLegendPlacement` puts the legends below the plot areas
+or to their right. Keep the title of a layer apart from its place in a legend.
 It also names the series in the summary, the tables and the warnings.
 
 Use IDs for matching data, layers, axes and panels. Generate deterministic local defaults for a single snapshot.
@@ -872,6 +873,7 @@ Keep the following behaviors in the paired example suite from the first release.
 | Project records with a different coordinate missing in each of two rows | Keep only complete pairs at their original row numbers |
 | Supply an F# measured limit in the wrong unit | The compiler rejects the call |
 | Put text on a linear axis and infinity in the other column | Both languages report the same data errors and locations |
+| Draw long category names and long legend entries, below the plot and on the right | Same tables, summaries and SVG bytes |
 | Lay out a figure on a page too small for either axis | Both languages report `NotEnoughSpace` for each axis |
 | Render from C# and F# using the same font bytes and dimensions | Identical layout, SVG bytes and diagnostics on the same runtime |
 | Render with no style on a machine with no installed fonts | The default face draws every label, with identical SVG bytes on every platform |

@@ -11,8 +11,9 @@ namespace Axiotypic.Plot;
 /// <remarks>
 /// <para>
 /// <b>The color bar.</b> It takes a strip on the right of a panel or of the whole grid. Everything else is then laid out as on a page
-/// without the strip, except that a title above and a legend below keep the full width. From left to right, the strip has a gap, the
-/// bar, its tick labels and its title. A key for missing values is below the bar.
+/// without the strip, except that a title above and a legend below keep the full width. A legend on the right has its own strip
+/// outside that of the bar. From left to right, the strip has a gap, the bar, its tick labels and its title. A key for missing
+/// values is below the bar.
 /// </para>
 /// <para>
 /// The strip has room for the widest labels that the bar can have at any height. Its width therefore never depends on the height

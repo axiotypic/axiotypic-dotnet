@@ -9,6 +9,7 @@ Axiotypic.Plot.ColorScale.WithTitle(string! title) -> Axiotypic.Plot.ColorScale!
 Axiotypic.Plot.Figure.Surface.get -> Axiotypic.Plot.SurfacePanel?
 Axiotypic.Plot.Figure.WithBackground(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WithLegend(bool show = true) -> Axiotypic.Plot.Figure!
+Axiotypic.Plot.Figure.WithLegendPlacement(Axiotypic.Plot.LegendPlacement placement) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WithSharedColorScale(bool shared = true) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.CrossedLines = 4 -> Axiotypic.Plot.FillPattern
@@ -24,6 +25,9 @@ Axiotypic.Plot.Layer.WithFillPattern(Axiotypic.Plot.FillPattern pattern) -> Axio
 Axiotypic.Plot.Layer.WithMarker(Axiotypic.Plot.MarkerShape shape) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithMarkerSize(double diameter) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithTextPlacement(Axiotypic.Plot.TextPlacement placement, double distance = 6) -> Axiotypic.Plot.Layer!
+Axiotypic.Plot.LegendPlacement
+Axiotypic.Plot.LegendPlacement.Below = 0 -> Axiotypic.Plot.LegendPlacement
+Axiotypic.Plot.LegendPlacement.Right = 1 -> Axiotypic.Plot.LegendPlacement
 Axiotypic.Plot.LineDashes
 Axiotypic.Plot.LineDashes.DashDot = 4 -> Axiotypic.Plot.LineDashes
 Axiotypic.Plot.LineDashes.DashDotDot = 5 -> Axiotypic.Plot.LineDashes

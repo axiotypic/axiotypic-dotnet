@@ -70,3 +70,7 @@ module Figure =
     /// Whether to draw the legends. Set false to hide them and keep the titles of the layers, when the app draws a legend of
     /// its own.
     val withLegend: show: bool -> figure: Figure -> Figure
+
+    /// Puts the legends below the plot areas, which is the default, or to the right of them. A shared legend goes on that
+    /// side of the grid.
+    val withLegendPlacement: placement: LegendPlacement -> figure: Figure -> Figure
