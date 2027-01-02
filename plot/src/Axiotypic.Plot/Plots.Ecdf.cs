@@ -13,7 +13,7 @@ public static partial class Plots
     }
 
     /// <summary>Makes a panel with the empirical cumulative distribution of a column.</summary>
-    public static Panel Ecdf<T>(Column<T> values, MissingValues missing = MissingValues.Reject)
+    public static Panel Ecdf<T>(Column<T> values, MissingObservationHandling missing = MissingObservationHandling.Reject)
         where T : notnull
     {
         return Panel.Create(Mark.Ecdf(values, missing));

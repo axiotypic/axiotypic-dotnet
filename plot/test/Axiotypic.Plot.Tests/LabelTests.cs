@@ -89,7 +89,7 @@ public class LabelTests
     {
         var axis = Axis.Linear().WithTitle("a漢");
         var figure = Figure.Single(Plots.Line([0, 1], [1, 2]).WithX(axis).WithY(axis));
-        var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
+        var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
         Assert.True(figure.Prepare(Token).TryLayout(new(640, 480), style, out var layout, out var diagnostics));
         Assert.Equal(diagnostics, layout.Diagnostics);
         Assert.Equal(["x", "y"], diagnostics.Select(problem => problem.Channel));
@@ -165,7 +165,7 @@ public class LabelTests
     {
         var layer = Mark.RuleX(1).WithKey("x\u0001<one>\U0001F4C8");
         var figure = Figure.Single(Panel.Create(layer)).WithTitle("A\u0002B");
-        var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
+        var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
         using var output = new MemoryStream();
         figure.Layout(new(640, 480), style, CultureInfo.InvariantCulture).WriteSvg(output);
         output.Position = 0;
@@ -190,7 +190,7 @@ public class LabelTests
     {
         var rule = Mark.RuleY(1).WithTitle("Value 漢");
         var panel = Panel.Create(rule, rule, rule.WithLineWidth(4));
-        var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
+        var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
         var layout = Figure.Single(panel).Prepare(Token).Layout(new(640, 480), style, CultureInfo.InvariantCulture, Token);
         Assert.Equal(2, layout.Labels.Count(label => label.Role == LabelRole.Legend));
         Assert.Equal(["legend", "legend"], layout.Diagnostics.Select(problem => problem.Channel));

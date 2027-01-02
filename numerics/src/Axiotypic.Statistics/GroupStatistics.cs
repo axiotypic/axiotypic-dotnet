@@ -15,32 +15,32 @@ public static class GroupStatistics
 #pragma warning disable RS0026
     /// <summary>Computes sample variance with divisor <c>n - 1</c>. Fewer than two values give NaN.</summary>
     /// <exception cref="ArgumentException">The column is not numeric.</exception>
-    public static GroupSummary Variance<T>(this ColumnRef<T> column, Missing missing = Missing.Propagate)
+    public static GroupSummary Variance<T>(this ColumnRef<T> column, MissingValueHandling missing = MissingValueHandling.Propagate)
         where T : struct, INumberBase<T> =>
         FrameColumnExtensions.NumericSummary(column, "_variance", missing, SampleVarianceOf<T>);
 
     /// <summary>Computes the sample variance of decimals. Fewer than two values give NaN.</summary>
-    public static GroupSummary Variance(this ColumnRef<NaValue<decimal>> column, Missing missing = Missing.Propagate) =>
+    public static GroupSummary Variance(this ColumnRef<NaValue<decimal>> column, MissingValueHandling missing = MissingValueHandling.Propagate) =>
         FrameColumnExtensions.NumericSummary(column, "_variance", missing, SampleVarianceOf<decimal>);
 
     /// <summary>Computes sample standard deviation. Fewer than two values give NaN.</summary>
     /// <exception cref="ArgumentException">The column is not numeric.</exception>
-    public static GroupSummary StandardDeviation<T>(this ColumnRef<T> column, Missing missing = Missing.Propagate)
+    public static GroupSummary StandardDeviation<T>(this ColumnRef<T> column, MissingValueHandling missing = MissingValueHandling.Propagate)
         where T : struct, INumberBase<T> =>
         FrameColumnExtensions.NumericSummary(column, "_standard_deviation", missing, SampleDeviationOf<T>);
 
     /// <summary>Computes the sample standard deviation of decimals. Fewer than two values give NaN.</summary>
-    public static GroupSummary StandardDeviation(this ColumnRef<NaValue<decimal>> column, Missing missing = Missing.Propagate) =>
+    public static GroupSummary StandardDeviation(this ColumnRef<NaValue<decimal>> column, MissingValueHandling missing = MissingValueHandling.Propagate) =>
         FrameColumnExtensions.NumericSummary(column, "_standard_deviation", missing, SampleDeviationOf<decimal>);
 
     /// <summary>Returns the middle value, or the mean of the two middle values for an even group size.</summary>
     /// <exception cref="ArgumentException">The column is not numeric.</exception>
-    public static GroupSummary Median<T>(this ColumnRef<T> column, Missing missing = Missing.Propagate)
+    public static GroupSummary Median<T>(this ColumnRef<T> column, MissingValueHandling missing = MissingValueHandling.Propagate)
         where T : struct, INumber<T> =>
         FrameColumnExtensions.NumericSummary(column, "_median", missing, static values => Stats.Median<T, double>(values));
 
     /// <summary>Returns the middle decimal or the mean of the two middle decimals as a double.</summary>
-    public static GroupSummary Median(this ColumnRef<NaValue<decimal>> column, Missing missing = Missing.Propagate) =>
+    public static GroupSummary Median(this ColumnRef<NaValue<decimal>> column, MissingValueHandling missing = MissingValueHandling.Propagate) =>
         FrameColumnExtensions.NumericSummary(column, "_median", missing, static values => Stats.Median<decimal, double>(values));
 
     /// <summary>Computes a quantile at a probability from zero to one. The default interpolates linearly.</summary>
@@ -48,7 +48,7 @@ public static class GroupStatistics
     /// <exception cref="ArgumentOutOfRangeException">The probability is NaN or outside the interval,
     /// or the method or missing value rule is unknown.</exception>
     public static GroupSummary Quantile<T>(this ColumnRef<T> column, double probability,
-        QuantileMethod method = QuantileMethod.Linear, Missing missing = Missing.Propagate)
+        QuantileMethod method = QuantileMethod.Linear, MissingValueHandling missing = MissingValueHandling.Propagate)
         where T : struct, INumberBase<T> =>
         FrameColumnExtensions.NumericSummary(column, "_quantile", missing, QuantileOf<T>(probability, method));
 
@@ -56,7 +56,7 @@ public static class GroupStatistics
     /// <exception cref="ArgumentOutOfRangeException">The probability is NaN or outside the interval,
     /// or the method or missing value rule is unknown.</exception>
     public static GroupSummary Quantile(this ColumnRef<NaValue<decimal>> column, double probability,
-        QuantileMethod method = QuantileMethod.Linear, Missing missing = Missing.Propagate) =>
+        QuantileMethod method = QuantileMethod.Linear, MissingValueHandling missing = MissingValueHandling.Propagate) =>
         FrameColumnExtensions.NumericSummary(column, "_quantile", missing, QuantileOf<decimal>(probability, method));
 #pragma warning restore RS0026
 

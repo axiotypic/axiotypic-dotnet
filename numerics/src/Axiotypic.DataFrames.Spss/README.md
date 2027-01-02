@@ -35,7 +35,7 @@ foreach (var variable in data.Variables)
 
 var clinic = Col.Named<string>("clinic");
 var satisfaction = Col.Named<double>("satisfaction");
-Console.WriteLine(data.Frame.GroupByColumns(clinic).Summarize(satisfaction.Mean(Missing.Omit).As("mean")));
+Console.WriteLine(data.Frame.GroupByColumns(clinic).Summarize(satisfaction.Mean(MissingValueHandling.Omit).As("mean")));
 
 if (data.Variable(satisfaction).ReasonColumn is { } name)
 {
@@ -61,7 +61,7 @@ let run () =
 
     let clinic = Col.Named<string> "clinic"
     let satisfaction = Col.Named<float> "satisfaction"
-    let means = data.Frame.GroupByColumns(clinic).Summarize(satisfaction.Mean(Missing.Omit).As "mean")
+    let means = data.Frame.GroupByColumns(clinic).Summarize(satisfaction.Mean(MissingValueHandling.Omit).As "mean")
     printfn $"{means}"
 
     match data.Variable(satisfaction).ReasonColumn with
@@ -111,7 +111,7 @@ that a code means a missing answer. By default, such a code becomes a missing va
 second column, right after the first, holds the reason. That is the label, or the code if it has no label. It is NA for
 an answer, and for a gap that has no reason.
 
-| `SpssOptions.MissingCodes` | A code for a missing answer | Column of reasons |
+| `SpssOptions.MissingCodeHandling` | A code for a missing answer | Column of reasons |
 | --- | --- | --- |
 | `AddReasons`, the default | A missing value | Yes, with the name of the column and `_reason` |
 | `OmitReasons` | A missing value | No |
@@ -231,8 +231,8 @@ The writer checks the whole dataset before the first byte. If the file would los
 - **Times.** SPSS stores the clock time without a time zone. It counts seconds in a `double`, so a time can round by
   about a microsecond today and up to 16 microseconds in year 9999. The writer refuses the last 152 ticks of that year
   because they round to year 10000, outside the range of `DateTime`.
-- **Two codes with one label.** A reason that fits both is an error. Read the file with `SpssMissingCodes.Keep` to keep
-  the codes themselves.
+- **Two codes with one label.** A reason that fits both is an error. Read the file with `SpssMissingCodeHandling.Keep`
+  to keep the codes themselves.
 
 ## Errors and limits
 

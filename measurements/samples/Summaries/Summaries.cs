@@ -25,7 +25,7 @@ byte median = answers.Series.CategoryMedian();
 // The second score is missing, so its 0 is only a placeholder.
 var score = Variable.Numeric(
     new DefinitionId("score", 1), MeasurementScale.Interval, new NumericDomain<double>(0, 10));
-var scores = MeasuredColumn.Project(score, [10.0, 0.0], [true, false], "score", MissingPolicy.Preserve);
+var scores = MeasuredColumn.Project(score, [10.0, 0.0], [true, false], "score", MissingRowHandling.Preserve);
 double mean = scores.PresentValues().Mean();
 
 var pair = MeasuredColumn.Bind(score, [1.0, 2.0], "score");

@@ -32,7 +32,7 @@ public sealed class FrameGroupingTests
     {
         var code = Col.Named<char>("code");
         Assert.Throws<ArgumentException>("column", () => code.Mean());
-        Assert.Throws<ArgumentException>("column", () => code.Mean(Missing.Omit));
+        Assert.Throws<ArgumentException>("column", () => code.Mean(MissingValueHandling.Omit));
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public sealed class FrameGroupingTests
         var bySite = groups.Summarize(
             Rows.Count().As("participants"),
             hours.CountPresent().As("recorded"),
-            hours.Mean(Missing.Omit).As("mean_hours"));
+            hours.Mean(MissingValueHandling.Omit).As("mean_hours"));
         Assert.Equal(2, groups.Count);
         Assert.Equal([0, 3, 4], groups.Members(0).Indices);
         Assert.Equal([1, 2], groups.Members(1).Indices);
@@ -97,7 +97,7 @@ public sealed class FrameGroupingTests
         Assert.Equal(" A ", frame.Column(site)[0]);
 
         var sorted = clean.SortRows(site.Descending(MissingPlacement.Last), hours.Descending(MissingPlacement.First));
-        var again = sorted.GroupByColumns(site).Summarize(Rows.Count(), hours.Mean(Missing.Omit));
+        var again = sorted.GroupByColumns(site).Summarize(Rows.Count(), hours.Mean(MissingValueHandling.Omit));
         Assert.Equal(["B", "A"], again.Column(site).ToArray());
         Assert.Equal([2, 3], again.Column<int>("count").ToArray());
         Assert.Equal([1.0, 1], again.Column<double>("hours_mean").ToArray());
@@ -168,7 +168,7 @@ public sealed class FrameGroupingTests
         Assert.Equal(expected.Select(g => g.ToArray()),
             Enumerable.Range(0, groups.Count).Select(group => groups.Members(group).Indices.ToArray()));
 
-        var counts = groups.Summarize(value.CountDistinct(), value.CountDistinct(Missing.Omit).As("present"));
+        var counts = groups.Summarize(value.CountDistinct(), value.CountDistinct(MissingValueHandling.Omit).As("present"));
         Assert.Equal<NaInt<int>>([NaInt<int>.Na, 1, NaInt<int>.Na, 2], counts.Column<NaInt<int>>("value_distinct").ToArray());
         Assert.Equal<NaInt<int>>([2, 1, NaInt<int>.Na, 2], counts.Column<NaInt<int>>("present").ToArray());
     }
@@ -250,8 +250,8 @@ public sealed class FrameGroupingTests
         NaInt<int>[] counts = [1, NaInt<int>.Na, 2, NaInt<int>.Na, 4];
         var frame = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(sites, "site"), ReadOnlySeries.Create(fees, "fee"),
             ReadOnlySeries.Create(counts, "n"));
-        var result = frame.GroupByColumns(site).Summarize(Rows.Count(), n.Mean(Missing.Omit),
-            fee.Mean(Missing.Omit), fee.CountPresent());
+        var result = frame.GroupByColumns(site).Summarize(Rows.Count(), n.Mean(MissingValueHandling.Omit),
+            fee.Mean(MissingValueHandling.Omit), fee.CountPresent());
         Assert.Equal([2, 2, 1], result.Column<int>("count").ToArray());
         Assert.Equal([2, 0, 1], result.Column<int>("fee_present").ToArray());
         Assert.Equal([1.5, double.NaN, 4], result.Column<double>("n_mean").ToArray());
@@ -275,7 +275,7 @@ public sealed class FrameGroupingTests
         var means = groups.Summarize(fee.Mean(), exact.Mean());
         Assert.False(means.Column<NaValue<decimal>>("fee_mean")[0].HasValue);
         Assert.Equal(5m / 3m, means.Column<NaValue<decimal>>("exact_mean")[0].Value);
-        Assert.Throws<OverflowException>(() => groups.Summarize(fee.Mean(Missing.Omit)));
+        Assert.Throws<OverflowException>(() => groups.Summarize(fee.Mean(MissingValueHandling.Omit)));
     }
 
     [Fact]
@@ -285,7 +285,7 @@ public sealed class FrameGroupingTests
         var key = Col.Named<int>("key");
         var frame = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([1, 1, 2, 2], "key"),
             ReadOnlySeries.Create([double.MaxValue, double.MaxValue, double.NaN, double.NaN], "v"));
-        var result = frame.GroupByColumns(key).Summarize(value.Mean(Missing.Omit), value.CountPresent());
+        var result = frame.GroupByColumns(key).Summarize(value.Mean(MissingValueHandling.Omit), value.CountPresent());
         Assert.Equal([double.MaxValue, double.NaN], result.Column<double>("v_mean").ToArray());
         Assert.Equal([2, 0], result.Column<int>("v_present").ToArray());
     }
@@ -315,7 +315,7 @@ public sealed class FrameGroupingTests
         Assert.Throws<ArgumentException>(() => frame.GroupByColumns(Col.Named<string>("unknown")));
         Assert.Throws<ArgumentException>(() => frame.SortRows());
         Assert.Throws<ArgumentException>(() => frame.DropMissing());
-        Assert.Throws<ArgumentOutOfRangeException>(() => number.Mean((Missing)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => number.Mean((MissingValueHandling)99));
         Assert.Throws<ArgumentOutOfRangeException>(() => key.Ascending((MissingPlacement)99));
         Assert.Throws<ArgumentOutOfRangeException>(() => frame.DistinctRows((DuplicateRetention)99, key));
     }

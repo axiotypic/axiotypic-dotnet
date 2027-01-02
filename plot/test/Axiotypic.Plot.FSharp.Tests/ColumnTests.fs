@@ -59,7 +59,8 @@ let ``Categories given in order agree with a series`` () =
     Assert.Equal(series, direct)
 
     let table =
-        (column |> Plots.countsColumn MissingValues.Reject |> Figure.single |> Figure.prepare).GetTable "layer-1"
+        (column |> Plots.countsColumn MissingObservationHandling.Reject |> Figure.single |> Figure.prepare).GetTable
+            "layer-1"
     Assert.Equal<string>([ "Started"; "Processing"; "Completed" ], table.Values<string> "category")
     Assert.Equal<int>([ 1; 0; 1 ], table.Values<int> "count")
 
@@ -67,7 +68,8 @@ let ``Categories given in order agree with a series`` () =
 let ``The cases of a union can be categories`` () =
     let column = [| Completed; Started; Completed |] |> Column.ofCategorical [| Started; Processing; Completed |]
     let table =
-        (column |> Plots.countsColumn MissingValues.Reject |> Figure.single |> Figure.prepare).GetTable "layer-1"
+        (column |> Plots.countsColumn MissingObservationHandling.Reject |> Figure.single |> Figure.prepare).GetTable
+            "layer-1"
     Assert.Equal<int>([ 1; 0; 2 ], table.Values<int> "count")
 
 [<Fact>]
@@ -75,7 +77,9 @@ let ``A null in an array of text has no category`` () =
     // The module function cannot take this array, because 'T | null excludes a value type such as int.
     let values: (string | null) array = [| "a"; null |]
     let column = Column.Categorical(values, [| "a"; "b" |])
-    let table = (column |> Plots.countsColumn MissingValues.Omit |> Figure.single |> Figure.prepare).GetTable "layer-1"
+    let table =
+        (column |> Plots.countsColumn MissingObservationHandling.Omit |> Figure.single |> Figure.prepare).GetTable
+            "layer-1"
 
     Assert.Equal<int>([ 1; 0 ], table.Values<int> "count")
     Assert.Equal<int>([ 1 ], table.OmittedRows)

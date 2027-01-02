@@ -77,7 +77,7 @@ let ``typed records and a reordered result set preserve zero, missing values and
 
             let clean = frame.WithColumn(site.Trim())
             let groups = clean.GroupByColumns(site)
-            let summary = groups.Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(Missing.Omit))
+            let summary = groups.Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(MissingValueHandling.Omit))
             Assert.Equal<string>([| "A"; "B" |], summary.Column(site))
             Assert.Equal<int>([| 3; 2 |], summary.Column<int>("count"))
             Assert.Equal<int>([| 2; 2 |], summary.Column<int>("hours_present"))
@@ -91,7 +91,9 @@ let ``typed records and a reordered result set preserve zero, missing values and
 
             let changed = clean.WithColumn(ReadOnlySeries.Create<float>(durations, "hours"))
             let emptyB =
-                changed.GroupByColumns(site).Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(Missing.Omit))
+                changed
+                    .GroupByColumns(site)
+                    .Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(MissingValueHandling.Omit))
             Assert.Equal<string>([| "A"; "B" |], emptyB.Column(site))
             Assert.Equal<int>([| 3; 2 |], emptyB.Column<int>("count"))
             Assert.Equal<int>([| 2; 0 |], emptyB.Column<int>("hours_present"))

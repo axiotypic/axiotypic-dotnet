@@ -188,7 +188,7 @@ let participant = Col.Named<string>("participant")
 let latest =
     clinic
     |> Frame.joinAsOf
-        ExactTimes.Exclude
+        ExactTimeHandling.Exclude
         (TimeSpan.FromMinutes 3.)
         7
         (Col.Named<DateTimeOffset>("visited"))

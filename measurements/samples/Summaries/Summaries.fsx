@@ -30,7 +30,7 @@ let median = answers.Series.CategoryMedian()
 
 // The second score is missing, so its 0 is only a placeholder.
 let score = Variable.Numeric(DefinitionId("score", 1), MeasurementScale.Interval, NumericDomain(0.0, 10.0))
-let scores = MeasuredColumn.Project(score, [| 10.0; 0.0 |], [| true; false |], "score", MissingPolicy.Preserve)
+let scores = MeasuredColumn.Project(score, [| 10.0; 0.0 |], [| true; false |], "score", MissingRowHandling.Preserve)
 let mean = scores.PresentValues().Mean<float>()
 
 let pair = MeasuredColumn.Bind(score, [| 1.0; 2.0 |], "score")

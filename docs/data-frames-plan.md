@@ -200,8 +200,8 @@ in Statistics so that DataFrames stays independent of it. Call `Stats` on the or
 in numeric summaries. Propagate missing values unless the caller asks to omit them. Keep groups with no present
 values and report missing results. Sample variance and standard deviation also need at least two values.
 
-For sites A and B, check score sums of 18 and 14, minima of 5 and 6, maxima of 7 and 8, medians of 6 and 7,
-and sample standard deviations of 1 and √2. With `Missing.Omit`, fee totals are 7.50 and 12.50 and the counts of
+For sites A and B, check score sums of 18 and 14, minima of 5 and 6, maxima of 7 and 8, medians of 6 and 7, and sample
+standard deviations of 1 and √2. With `MissingValueHandling.Omit`, fee totals are 7.50 and 12.50 and the counts of
 distinct fees are 2 and 1. With the default rule, B has a missing fee total. Check that a custom sum matches the
 built-in sum in C# and F#.
 
@@ -220,9 +220,9 @@ lags and differences bit for bit with the series methods in the
 [visit example](../numerics/src/Axiotypic.DataFrames/README.md#compare-visits-within-each-participant).
 
 For running totals, use groups `[A, B, A, C, B, A, A, B, C]` and values `[2, NA, NA, NA, 10, NA, 5, NA, NA]`. With
-`Missing.Omit`, expect `[2, NA, NA, NA, 10, NA, 7, NA, NA]`. By default, only the first row has a total. Compare random
-data with a loop over each group's members. A total that overflows before a gap must throw, although by default the
-grouped sum of the same values is missing.
+`MissingValueHandling.Omit`, expect `[2, NA, NA, NA, 10, NA, 7, NA, NA]`. By default, only the first row has a total.
+Compare random data with a loop over each group's members. A total that overflows before a gap must throw, although by
+default the grouped sum of the same values is missing.
 
 For filling, use the same groups and values with a limit of 1. Forward, expect `[2, NA, 2, NA, 10, NA, 5, 10, NA]`.
 Backward, expect `[2, 10, NA, NA, 10, 5, 5, NA, NA]`. C stays missing. A filled value must not start the limit again.

@@ -273,7 +273,7 @@ void CheckVisits(string source, ReadOnlyDataFrame visits)
         string.Join(' ', visits.Column(visited).Select(day => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))), source);
     Require("5f0c1f0a-0000-4000-8000-000000000005", visits.Column(person)[4], source);
     var bySite = visits.WithColumn(site.Trim()).GroupByColumns(site)
-        .Summarize(Axiotypic.DataFrames.Rows.Count(), hours.CountPresent(), hours.Mean(Missing.Omit));
+        .Summarize(Axiotypic.DataFrames.Rows.Count(), hours.CountPresent(), hours.Mean(MissingValueHandling.Omit));
     Require("A B", string.Join(' ', bySite.Column(site)), source);
     Require("3 2", string.Join(' ', bySite.Column<int>("count")), source);
     Require("2 2", string.Join(' ', bySite.Column<int>("hours_present")), source);

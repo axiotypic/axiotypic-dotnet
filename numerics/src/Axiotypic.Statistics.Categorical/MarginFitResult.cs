@@ -19,7 +19,7 @@ public closed class MarginFitResult
     }
 
     /// <summary>A fit with a count of zero in at least one possible cell, and the proof that it must be zero.</summary>
-    /// <remarks>Only a request with <see cref="BoundaryPolicy.Extend"/> can have this result.</remarks>
+    /// <remarks>Only a request with <see cref="BoundaryHandling.Extend"/> can have this result.</remarks>
     public sealed class Extended : MarginFitResult
     {
         internal Extended(ExtendedMarginFit fit) => Fit = fit;

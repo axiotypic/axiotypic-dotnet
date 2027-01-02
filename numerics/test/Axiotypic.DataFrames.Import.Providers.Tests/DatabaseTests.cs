@@ -69,7 +69,7 @@ public abstract class DatabaseTests
 
         AssertVisits([visits]);
         var bySite = visits.WithColumn(Site.Trim()).GroupByColumns(Site)
-            .Summarize(Rows.Count(), Hours.CountPresent(), Hours.Mean(Missing.Omit));
+            .Summarize(Rows.Count(), Hours.CountPresent(), Hours.Mean(MissingValueHandling.Omit));
         Assert.Equal(["A", "B"], bySite.Column(Site));
         Assert.Equal([3, 2], bySite.Column<int>("count"));
         Assert.Equal([2, 2], bySite.Column<int>("hours_present"));

@@ -91,7 +91,7 @@ public class BarLayoutTests
         var categories = Column.FromSeries(new Series<int>([70, 40, 10]).WithCategories(levels));
         var observations = Column.FromSeries(new Series<int>([70, 40, 70]).WithCategories(levels));
         var bars = Mark.Bars(categories, Column.FromNullable<long>([large, null, 3])).WithTitle("Total");
-        var counts = Mark.Counts(observations, MissingValues.Omit).WithTitle("Count");
+        var counts = Mark.Counts(observations, MissingObservationHandling.Omit).WithTitle("Count");
         var prepared = Figure.Single(Panel.Create(bars, counts).WithBarLayout(BarLayout.Grouped)).Prepare(Token);
         var table = prepared.GetTable("layer-1");
         Assert.Equal([70, 10], table.Values<int>("category"));

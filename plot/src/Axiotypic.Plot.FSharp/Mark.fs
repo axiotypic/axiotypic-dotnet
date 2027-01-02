@@ -77,12 +77,16 @@ module Mark =
 
     let qqPlot (distribution: ContinuousDistribution) (values: 'T array) : Layer = Mark.QqPlot(values, distribution)
 
-    let qqPlotColumn (distribution: ContinuousDistribution) (missing: MissingValues) (values: Column<'T>) : Layer =
+    let qqPlotColumn
+        (distribution: ContinuousDistribution)
+        (missing: MissingObservationHandling)
+        (values: Column<'T>)
+        : Layer =
         Mark.QqPlot(values, distribution, missing)
 
     let ecdf (values: 'T array) : Layer = Mark.Ecdf<'T>(values)
 
-    let ecdfColumn (missing: MissingValues) (values: Column<'T>) : Layer = Mark.Ecdf(values, missing)
+    let ecdfColumn (missing: MissingObservationHandling) (values: Column<'T>) : Layer = Mark.Ecdf(values, missing)
 
     let points (x: 'X array) (y: 'Y array) : Layer = Mark.Points(x, y)
 
@@ -135,22 +139,27 @@ module Mark =
     let histogram (bins: Bins) (scale: HistogramScale) (values: 'T array) : Layer =
         Mark.Histogram<'T>(values, bins, scale)
 
-    let histogramColumn (bins: Bins) (scale: HistogramScale) (missing: MissingValues) (values: Column<'T>) : Layer =
+    let histogramColumn
+        (bins: Bins)
+        (scale: HistogramScale)
+        (missing: MissingObservationHandling)
+        (values: Column<'T>)
+        : Layer =
         Mark.Histogram(values, bins, scale, missing)
 
-    let counts (missing: MissingValues) (values: Column<'T>) : Layer = Mark.Counts(values, missing)
+    let counts (missing: MissingObservationHandling) (values: Column<'T>) : Layer = Mark.Counts(values, missing)
 
     let countsArray (values: 'T array) : Layer = Mark.Counts<'T>(values)
 
-    let countsColumn (missing: MissingValues) (values: Column<'T>) : Layer = Mark.Counts(values, missing)
+    let countsColumn (missing: MissingObservationHandling) (values: Column<'T>) : Layer = Mark.Counts(values, missing)
 
     let boxPlot (values: 'T array) : Layer = Mark.BoxPlot values
 
-    let boxPlotColumn (missing: MissingValues) (values: Column<'T>) : Layer = Mark.BoxPlot(values, missing)
+    let boxPlotColumn (missing: MissingObservationHandling) (values: Column<'T>) : Layer = Mark.BoxPlot(values, missing)
 
     let boxPlotBy (categories: 'Key array) (values: 'T array) : Layer = Mark.BoxPlot(categories, values)
 
-    let boxPlotByColumns (missing: MissingValues) (categories: Column<'Key>) (values: Column<'T>) : Layer =
+    let boxPlotByColumns (missing: MissingObservationHandling) (categories: Column<'Key>) (values: Column<'T>) : Layer =
         Mark.BoxPlot(categories, values, missing)
 
     let heatMap (x: 'X array) (y: 'Y array) (values: 'T array) : Layer = Mark.HeatMap<'X, 'Y, 'T>(x, y, values)
@@ -164,7 +173,7 @@ module Mark =
 
     let violinWith (options: ViolinOptions) (values: 'T array) : Layer = Mark.Violin(values, options)
 
-    let violinColumn (options: ViolinOptions) (missing: MissingValues) (values: Column<'T>) : Layer =
+    let violinColumn (options: ViolinOptions) (missing: MissingObservationHandling) (values: Column<'T>) : Layer =
         Mark.Violin(values, missing, options)
 
     let violinBy (categories: 'Key array) (values: 'T array) : Layer = Mark.Violin(categories, values)
@@ -174,7 +183,7 @@ module Mark =
 
     let violinByColumns
         (options: ViolinOptions)
-        (missing: MissingValues)
+        (missing: MissingObservationHandling)
         (categories: Column<'Key>)
         (values: Column<'T>)
         : Layer =

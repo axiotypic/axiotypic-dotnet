@@ -20,7 +20,7 @@ public sealed class GroupSummaryTests
         var groups = visits.WithColumn(site.Trim()).GroupByColumns(site);
         var result = groups.Summarize(score.Sum(), score.Min(), score.Max(), score.Variance(),
             score.StandardDeviation(), score.Median(), score.Quantile(0.25),
-            fee.Sum(), fee.Sum(Missing.Omit).As("known"), fee.CountDistinct(Missing.Omit), fee.CountDistinct().As("all"));
+            fee.Sum(), fee.Sum(MissingValueHandling.Omit).As("known"), fee.CountDistinct(MissingValueHandling.Omit), fee.CountDistinct().As("all"));
 
         Assert.Equal(["A", "B"], result.Column(site).ToArray());
         Assert.Equal<NaInt<long>>([18L, 14L], result.Column<NaInt<long>>("score_sum").ToArray());
@@ -43,9 +43,9 @@ public sealed class GroupSummaryTests
         var frame = DataFrame.Create(Series.Create([1, 2, 1, 2, 3], "id"),
             Series.Create([double.NaN, 0, double.NaN, double.NaN, 4], "x"));
         var groups = frame.GroupByColumns(Col.Named<int>("id"));
-        var result = groups.Summarize(x.Sum(Missing.Omit), x.Min(Missing.Omit), x.Max(Missing.Omit),
-            x.Median(Missing.Omit), x.Quantile(1, missing: Missing.Omit), x.CountDistinct(Missing.Omit),
-            x.Variance(Missing.Omit), x.StandardDeviation(Missing.Omit), x.CountPresent());
+        var result = groups.Summarize(x.Sum(MissingValueHandling.Omit), x.Min(MissingValueHandling.Omit), x.Max(MissingValueHandling.Omit),
+            x.Median(MissingValueHandling.Omit), x.Quantile(1, missing: MissingValueHandling.Omit), x.CountDistinct(MissingValueHandling.Omit),
+            x.Variance(MissingValueHandling.Omit), x.StandardDeviation(MissingValueHandling.Omit), x.CountPresent());
 
         Assert.Equal([1, 2, 3], result.Column<int>("id").ToArray());
         Assert.Equal([0, 1, 1], result.Column<int>("x_present").ToArray());
@@ -95,7 +95,7 @@ public sealed class GroupSummaryTests
             Series.Create(["A", "a", "a", "A", "B", "a"], "key", levels),
             Series.Create([0d, 3, -0d, 3, double.NaN, -1], "number"));
         var groups = frame.GroupByColumns(Col.Named<int>("id"));
-        var result = groups.Summarize(key.CountDistinct(), number.CountDistinct(Missing.Omit));
+        var result = groups.Summarize(key.CountDistinct(), number.CountDistinct(MissingValueHandling.Omit));
         Assert.Equal<NaInt<int>>([2, 1], result.Column<NaInt<int>>("key_distinct").ToArray());
         Assert.Equal<NaInt<int>>([1, 2], result.Column<NaInt<int>>("number_distinct").ToArray());
         Assert.Throws<InvalidOperationException>(() => groups.Summarize(key.Min()));
@@ -112,7 +112,7 @@ public sealed class GroupSummaryTests
         var frame = DataFrame.Create(Series.Create([1, 1, 1], "id"),
             Series.Create([end, start, end], "date"), Series.Create(["a", null!, "Z"], "text"));
         var result = frame.GroupByColumns(Col.Named<int>("id")).Summarize(
-            date.Min(), date.Max(), text.Min(Missing.Omit), text.Max(Missing.Omit), text.Max().As("strict"));
+            date.Min(), date.Max(), text.Min(MissingValueHandling.Omit), text.Max(MissingValueHandling.Omit), text.Max().As("strict"));
         Assert.Equal(start, result.Column<DateTime>("date_min")[0]);
         Assert.Equal(end, result.Column<DateTime>("date_max")[0]);
         Assert.Equal("Z", result.Column<string>("text_min")[0]);
@@ -145,11 +145,11 @@ public sealed class GroupSummaryTests
         var fee = Col.Named<NaValue<decimal>>("fee");
         var n = Col.Named<NaInt<int>>("n");
         var groups = frame.GroupByColumns(Col.Named<int>("id"));
-        var result = groups.Summarize(fee.Sum(), n.Sum(), n.Sum(Missing.Omit).As("known"));
+        var result = groups.Summarize(fee.Sum(), n.Sum(), n.Sum(MissingValueHandling.Omit).As("known"));
         Assert.False(result.Column<NaValue<decimal>>("fee_sum")[0].HasValue);
         Assert.True(result.Column<NaInt<long>>("n_sum")[0].IsNa);
         Assert.Equal<NaInt<long>>(2147483649L, result.Column<NaInt<long>>("known")[0]);
-        Assert.Throws<OverflowException>(() => groups.Summarize(fee.Sum(Missing.Omit)));
+        Assert.Throws<OverflowException>(() => groups.Summarize(fee.Sum(MissingValueHandling.Omit)));
     }
 
     [Fact]
@@ -164,15 +164,15 @@ public sealed class GroupSummaryTests
         {
             calls.Add(values.ToArray());
             return Stats.SumChecked<double>(values);
-        }, Missing.Omit);
-        var result = groups.Summarize(sum.As("custom"), x.Sum(Missing.Omit), x.Summarize("first", values => values[0]));
+        }, MissingValueHandling.Omit);
+        var result = groups.Summarize(sum.As("custom"), x.Sum(MissingValueHandling.Omit), x.Summarize("first", values => values[0]));
         Assert.Equal([[3d, 2], [8d, 1]], calls.ToArray());
         Assert.Equal([double.NaN, 8, double.NaN], result.Column<double>("first").ToArray());
         Assert.Equal(result.Column<double>("x_sum").ToArray(), result.Column<double>("custom").ToArray());
         Assert.Throws<InvalidOperationException>(() => groups.Summarize(x.Summarize("length", values => values.Length)));
         var error = new FormatException();
         Assert.Same(error, Assert.Throws<FormatException>(() =>
-            groups.Summarize(x.Summarize<double>("fail", _ => throw error, Missing.Omit))));
+            groups.Summarize(x.Summarize<double>("fail", _ => throw error, MissingValueHandling.Omit))));
         Assert.Throws<ArgumentException>("name", () => x.Summarize(" ", values => values.Length));
         Assert.Throws<ArgumentNullException>("calculate", () => x.Summarize<double>("x", null!));
         Assert.Throws<ArgumentException>(() => x.Summarize("unsupported", _ => Guid.Empty));

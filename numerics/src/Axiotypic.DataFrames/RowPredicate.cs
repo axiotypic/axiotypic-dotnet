@@ -11,9 +11,9 @@ namespace Axiotypic.DataFrames;
 public sealed class RowPredicate
 {
     private readonly Func<PredicateColumns, Func<int, Trilean>> _bind;
-    private readonly UnknownRowPolicy? _unknown;
+    private readonly UnknownRowHandling? _unknown;
 
-    internal RowPredicate(Func<PredicateColumns, Func<int, Trilean>> bind, UnknownRowPolicy? unknown)
+    internal RowPredicate(Func<PredicateColumns, Func<int, Trilean>> bind, UnknownRowHandling? unknown)
     {
         if (unknown.HasValue && !Enum.IsDefined(unknown.Value))
         {
@@ -46,7 +46,7 @@ public sealed class RowPredicate
         var columns = new PredicateColumns(index);
         var test = _bind(columns);
         columns.Load();
-        return RowSelection.Where(index.RowCount, test, _unknown ?? UnknownRowPolicy.Reject);
+        return RowSelection.Where(index.RowCount, test, _unknown ?? UnknownRowHandling.Reject);
     }
 
     private RowPredicate Combine(RowPredicate other, bool conjunction)

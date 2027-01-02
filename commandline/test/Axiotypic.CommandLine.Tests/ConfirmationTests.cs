@@ -7,15 +7,15 @@ namespace Axiotypic.CommandLine.Tests;
 
 public sealed class ConfirmationTests
 {
-    private static readonly NonInteractiveConfirmation[] s_policies = Enum.GetValues<NonInteractiveConfirmation>();
+    private static readonly NonInteractiveConfirmationHandling[] s_policies = Enum.GetValues<NonInteractiveConfirmationHandling>();
     private static readonly bool[] s_either = [false, true];
 
-    public static MatrixTheoryData<NonInteractiveConfirmation, bool> PoliciesAndAnswers => new(s_policies, s_either);
+    public static MatrixTheoryData<NonInteractiveConfirmationHandling, bool> PoliciesAndAnswers => new(s_policies, s_either);
 
-    public static MatrixTheoryData<NonInteractiveConfirmation, string, bool> PoliciesAndConsoles =>
+    public static MatrixTheoryData<NonInteractiveConfirmationHandling, string, bool> PoliciesAndConsoles =>
         new(s_policies, ["input", "error", "input and error"], s_either);
 
-    public static MatrixTheoryData<NonInteractiveConfirmation, string, bool> PoliciesAndLines =>
+    public static MatrixTheoryData<NonInteractiveConfirmationHandling, string, bool> PoliciesAndLines =>
         new(s_policies, ["y\n", "YES\r\n", "yes", "n\n", "\n", ""], s_either);
 
     [Theory]
@@ -38,7 +38,7 @@ public sealed class ConfirmationTests
         parsed.InvocationConfiguration.Error = error;
         parsed.InvocationConfiguration.Output = output;
 
-        Assert.Equal(expected, await Confirmation.AskAsync(parsed, "Drop 'x\n\u001B\u202Ey'?", yes, NonInteractiveConfirmation.AssumeYes,
+        Assert.Equal(expected, await Confirmation.AskAsync(parsed, "Drop 'x\n\u001B\u202Ey'?", yes, NonInteractiveConfirmationHandling.AssumeYes,
             inputRedirected: false, errorRedirected: false, input, TestContext.Current.CancellationToken));
 
         Assert.Equal(@"Drop 'x\n\u001B\u202Ey'? [y/N] ", error.ToString());
@@ -47,7 +47,7 @@ public sealed class ConfirmationTests
 
     [Theory]
     [MemberData(nameof(PoliciesAndConsoles))]
-    public async Task Without_the_option_or_a_terminal_the_policy_decides(NonInteractiveConfirmation policy, string redirected, bool defaultsToYes)
+    public async Task Without_the_option_or_a_terminal_the_policy_decides(NonInteractiveConfirmationHandling policy, string redirected, bool defaultsToYes)
     {
         var inputRedirected = redirected is "input" or "input and error";
         var errorRedirected = redirected is "error" or "input and error";
@@ -58,7 +58,7 @@ public sealed class ConfirmationTests
         parsed.InvocationConfiguration.Error = error;
         var token = TestContext.Current.CancellationToken;
 
-        if (policy == NonInteractiveConfirmation.RequireExplicitYes)
+        if (policy == NonInteractiveConfirmationHandling.RequireExplicitYes)
         {
             var exception = await Assert.ThrowsAsync<ConfirmationRequiredException>(() =>
                 Confirmation.AskAsync(parsed, "Proceed?", yes, policy, inputRedirected, errorRedirected, input, token));
@@ -66,7 +66,7 @@ public sealed class ConfirmationTests
         }
         else
         {
-            Assert.Equal(policy == NonInteractiveConfirmation.AssumeYes,
+            Assert.Equal(policy == NonInteractiveConfirmationHandling.AssumeYes,
                 await Confirmation.AskAsync(parsed, "Proceed?", yes, policy, inputRedirected, errorRedirected, input, token));
         }
 
@@ -75,10 +75,10 @@ public sealed class ConfirmationTests
     }
 
     [Theory]
-    [InlineData(NonInteractiveConfirmation.RequireExplicitYes, 70)]
-    [InlineData(NonInteractiveConfirmation.Decline, 1)]
-    [InlineData(NonInteractiveConfirmation.AssumeYes, 0)]
-    public async Task Custom_writers_without_a_reader_leave_the_answer_to_the_policy(NonInteractiveConfirmation policy, int expected)
+    [InlineData(NonInteractiveConfirmationHandling.RequireExplicitYes, 70)]
+    [InlineData(NonInteractiveConfirmationHandling.Decline, 1)]
+    [InlineData(NonInteractiveConfirmationHandling.AssumeYes, 0)]
+    public async Task Custom_writers_without_a_reader_leave_the_answer_to_the_policy(NonInteractiveConfirmationHandling policy, int expected)
     {
         foreach (var input in new[] { null, Console.In })
         {
@@ -98,7 +98,7 @@ public sealed class ConfirmationTests
     [Theory]
     [MemberData(nameof(PoliciesAndLines))]
     public async Task A_supplied_reader_answers_under_every_policy(
-        NonInteractiveConfirmation policy, string text, bool defaultsToYes)
+        NonInteractiveConfirmationHandling policy, string text, bool defaultsToYes)
     {
         using var input = new StringReader(text);
         using var error = new StringWriter();
@@ -112,7 +112,7 @@ public sealed class ConfirmationTests
 
     [Theory]
     [MemberData(nameof(PoliciesAndAnswers))]
-    public async Task The_option_overrules_every_policy_and_a_supplied_reader(NonInteractiveConfirmation policy, bool answer)
+    public async Task The_option_overrules_every_policy_and_a_supplied_reader(NonInteractiveConfirmationHandling policy, bool answer)
     {
         using var input = new StringReader(answer ? "no" : "yes");
         using var error = new StringWriter();
@@ -152,7 +152,7 @@ public sealed class ConfirmationTests
         using var input = new AsynchronousReader(answer);
         using var error = new StringWriter();
 
-        Assert.Equal(expected, await Asking(NonInteractiveConfirmation.RequireExplicitYes)
+        Assert.Equal(expected, await Asking(NonInteractiveConfirmationHandling.RequireExplicitYes)
             .RunAsync([], input, TextWriter.Null, error, TestContext.Current.CancellationToken));
         Assert.Equal("Proceed? [y/N] ", error.ToString());
     }
@@ -166,7 +166,7 @@ public sealed class ConfirmationTests
         using var output = new StringWriter();
         try
         {
-            Assert.Equal(75, await Asking(NonInteractiveConfirmation.AssumeYes).RunAsync([], input, output, error, stop.Token));
+            Assert.Equal(75, await Asking(NonInteractiveConfirmationHandling.AssumeYes).RunAsync([], input, output, error, stop.Token));
             Assert.StartsWith("Proceed? [y/N] ", error.ToString(), StringComparison.Ordinal);
             Assert.Empty(output.ToString());
         }
@@ -193,7 +193,7 @@ public sealed class ConfirmationTests
             () => Confirmation.AskAsync(parsed, "Proceed?", yes, default, token),
             () => Confirmation.AskAsync(parsed, "Proceed?", yes, false, token),
             () => Confirmation.AskAsync(parsed, "Proceed?", yes, cancellationToken: token),
-            () => Confirmation.AskAsync(parsed, "Proceed?", yes, nonInteractive: NonInteractiveConfirmation.RequireExplicitYes, token),
+            () => Confirmation.AskAsync(parsed, "Proceed?", yes, nonInteractive: NonInteractiveConfirmationHandling.RequireExplicitYes, token),
         ];
         foreach (var refusal in refusals)
         {
@@ -202,8 +202,8 @@ public sealed class ConfirmationTests
 
         Assert.True(await Confirmation.AskAsync(parsed, "Proceed?", yes, true, token));
         Assert.True(await Confirmation.AskAsync(parsed, "Proceed?", yes, allowNonInteractive: true, cancellationToken: token));
-        Assert.True(await Confirmation.AskAsync(parsed, "Proceed?", yes, nonInteractive: NonInteractiveConfirmation.AssumeYes, cancellationToken: token));
-        Assert.False(await Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmation.Decline, token));
+        Assert.True(await Confirmation.AskAsync(parsed, "Proceed?", yes, nonInteractive: NonInteractiveConfirmationHandling.AssumeYes, cancellationToken: token));
+        Assert.False(await Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmationHandling.Decline, token));
         Assert.Empty(error.ToString());
     }
 
@@ -215,9 +215,9 @@ public sealed class ConfirmationTests
         var token = TestContext.Current.CancellationToken;
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>("nonInteractive",
-            () => Confirmation.AskAsync(parsed, "Proceed?", yes, (NonInteractiveConfirmation)3, token));
+            () => Confirmation.AskAsync(parsed, "Proceed?", yes, (NonInteractiveConfirmationHandling)3, token));
         await Assert.ThrowsAsync<ArgumentNullException>("input",
-            () => Asking(NonInteractiveConfirmation.Decline).RunAsync([], null!, TextWriter.Null, TextWriter.Null, token));
+            () => Asking(NonInteractiveConfirmationHandling.Decline).RunAsync([], null!, TextWriter.Null, TextWriter.Null, token));
     }
 
     [Theory]
@@ -233,7 +233,7 @@ public sealed class ConfirmationTests
         parsed.InvocationConfiguration.Error = error;
         var token = TestContext.Current.CancellationToken;
 
-        Assert.Equal(expected, await Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmation.RequireExplicitYes, false, false, input, token));
+        Assert.Equal(expected, await Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmationHandling.RequireExplicitYes, false, false, input, token));
         Assert.Equal(expected, await Confirmation.AskAsync(parsed, "Proceed?", yes, cancellationToken: token));
         Assert.Equal(expected ? "no" : "yes", await input.ReadLineAsync(token));
         Assert.Empty(error.ToString());
@@ -251,8 +251,8 @@ public sealed class ConfirmationTests
 
         Assert.True(parsed.GetValue(yes));
         await Assert.ThrowsAsync<ConfirmationRequiredException>(() =>
-            Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmation.RequireExplicitYes, true, false, input, token));
-        Assert.False(await Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmation.RequireExplicitYes, false, false, input, token));
+            Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmationHandling.RequireExplicitYes, true, false, input, token));
+        Assert.False(await Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmationHandling.RequireExplicitYes, false, false, input, token));
         Assert.Equal("Proceed? [y/N] ", error.ToString());
     }
 
@@ -270,7 +270,7 @@ public sealed class ConfirmationTests
         {
             var canceled = await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             {
-                var pending = Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmation.RequireExplicitYes, false, false, input, stop.Token);
+                var pending = Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmationHandling.RequireExplicitYes, false, false, input, stop.Token);
                 await input.Started.Task.WaitAsync(limit, TestContext.Current.CancellationToken);
                 await stop.CancelAsync();
                 await pending.WaitAsync(limit, TestContext.Current.CancellationToken);
@@ -294,7 +294,7 @@ public sealed class ConfirmationTests
         var yes = new Option<bool>("--yes");
         var root = new RootCommand { yes };
         root.SetAction(async (parsed, _) =>
-            await Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmation.RequireExplicitYes, false, false, input, default) ? 0 : 1);
+            await Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmationHandling.RequireExplicitYes, false, false, input, default) ? 0 : 1);
         var runner = new CommandLineRunner(root) { ParseErrorExitCode = 64, FailureExitCode = 70, CancellationExitCode = 75 };
         try
         {
@@ -329,7 +329,7 @@ public sealed class ConfirmationTests
     }
 
     /// <summary>A tool that returns 0 for a yes and 1 for a no.</summary>
-    private static CommandLineRunner Asking(NonInteractiveConfirmation policy, bool defaultsToYes = false)
+    private static CommandLineRunner Asking(NonInteractiveConfirmationHandling policy, bool defaultsToYes = false)
     {
         var yes = new Option<bool>("--yes") { DefaultValueFactory = _ => defaultsToYes };
         var root = new RootCommand { yes };

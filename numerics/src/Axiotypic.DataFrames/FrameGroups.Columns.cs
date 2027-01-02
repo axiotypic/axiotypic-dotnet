@@ -128,43 +128,43 @@ public sealed partial class FrameGroups
     /// <exception cref="ArgumentException">The column does not match or is not numeric.</exception>
     /// <exception cref="InvalidOperationException">The column is categorical.</exception>
     public ReadOnlySeries<double> Mean<T>(ColumnRef<T> column) where T : struct, IBinaryNumber<T> =>
-        Mean(column, Missing.Propagate);
+        Mean(column, MissingValueHandling.Propagate);
 
     /// <summary>Repeats each group's arithmetic mean on all its rows, including rows with missing values.</summary>
-    /// <remarks><see cref="Missing.Propagate"/> makes the mean missing if any value is missing.
-    /// <see cref="Missing.Omit"/> uses present values only. A group with no present values has a missing mean.</remarks>
+    /// <remarks><see cref="MissingValueHandling.Propagate"/> makes the mean missing if any value is missing.
+    /// <see cref="MissingValueHandling.Omit"/> uses present values only. A group with no present values has a missing mean.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The missing value rule is unknown.</exception>
     /// <inheritdoc cref="Mean{T}(ColumnRef{T})"/>
-    public ReadOnlySeries<double> Mean<T>(ColumnRef<T> column, Missing missing)
+    public ReadOnlySeries<double> Mean<T>(ColumnRef<T> column, MissingValueHandling missing)
         where T : struct, IBinaryNumber<T> =>
         RepeatMean<double>(column, column.Mean(missing));
 
     /// <inheritdoc cref="Mean{T}(ColumnRef{T})"/>
     public ReadOnlySeries<double> Mean<T>(ColumnRef<NaFloat<T>> column)
         where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T> =>
-        Mean(column, Missing.Propagate);
+        Mean(column, MissingValueHandling.Propagate);
 
-    /// <inheritdoc cref="Mean{T}(ColumnRef{T}, Missing)"/>
-    public ReadOnlySeries<double> Mean<T>(ColumnRef<NaFloat<T>> column, Missing missing)
+    /// <inheritdoc cref="Mean{T}(ColumnRef{T}, MissingValueHandling)"/>
+    public ReadOnlySeries<double> Mean<T>(ColumnRef<NaFloat<T>> column, MissingValueHandling missing)
         where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T> =>
         RepeatMean<double>(column, column.Mean(missing));
 
     /// <inheritdoc cref="Mean{T}(ColumnRef{T})"/>
     /// <exception cref="OverflowException">The decimal mean overflows.</exception>
-    public ReadOnlySeries<NaValue<decimal>> Mean(ColumnRef<decimal> column) => Mean(column, Missing.Propagate);
+    public ReadOnlySeries<NaValue<decimal>> Mean(ColumnRef<decimal> column) => Mean(column, MissingValueHandling.Propagate);
 
-    /// <inheritdoc cref="Mean{T}(ColumnRef{T}, Missing)"/>
+    /// <inheritdoc cref="Mean{T}(ColumnRef{T}, MissingValueHandling)"/>
     /// <exception cref="OverflowException">The decimal mean overflows.</exception>
-    public ReadOnlySeries<NaValue<decimal>> Mean(ColumnRef<decimal> column, Missing missing) =>
+    public ReadOnlySeries<NaValue<decimal>> Mean(ColumnRef<decimal> column, MissingValueHandling missing) =>
         RepeatMean<NaValue<decimal>>(column, column.Mean(missing));
 
     /// <inheritdoc cref="Mean{T}(ColumnRef{T})"/>
     /// <exception cref="OverflowException">The decimal mean overflows.</exception>
-    public ReadOnlySeries<NaValue<decimal>> Mean(ColumnRef<NaValue<decimal>> column) => Mean(column, Missing.Propagate);
+    public ReadOnlySeries<NaValue<decimal>> Mean(ColumnRef<NaValue<decimal>> column) => Mean(column, MissingValueHandling.Propagate);
 
-    /// <inheritdoc cref="Mean{T}(ColumnRef{T}, Missing)"/>
+    /// <inheritdoc cref="Mean{T}(ColumnRef{T}, MissingValueHandling)"/>
     /// <exception cref="OverflowException">The decimal mean overflows.</exception>
-    public ReadOnlySeries<NaValue<decimal>> Mean(ColumnRef<NaValue<decimal>> column, Missing missing) =>
+    public ReadOnlySeries<NaValue<decimal>> Mean(ColumnRef<NaValue<decimal>> column, MissingValueHandling missing) =>
         RepeatMean<NaValue<decimal>>(column, column.Mean(missing));
 
     private ReadOnlySeries<T> RepeatMean<T>(ColumnRef column, GroupSummary summary) where T : IEquatable<T>

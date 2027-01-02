@@ -77,7 +77,7 @@ let ``an absent decimal differs from zero and unknown predicates have an explici
     Assert.Equal(0M, known[0].Value)
     Assert.Equal(2uy, known[1].Value.Scale)
     let positive (v: NaValue<decimal>) = if v.IsNa then Nullable() else Nullable(v.Value > 0M)
-    let rule = fee.MatchesNullable(positive, UnknownRowPolicy.Keep)
+    let rule = fee.MatchesNullable(positive, UnknownRowHandling.Keep)
     let result = frame |> Frame.filterRows rule |> Frame.column fee
     Assert.True(result[0].IsNa)
     Assert.Equal(12.50M, result[1].Value)
@@ -149,7 +149,7 @@ let ``nullable conditions apply one policy to the final result`` () =
             hours,
             limit,
             (fun h n -> if Double.IsNaN h then Nullable() else Nullable(h > float n)),
-            UnknownRowPolicy.Discard
+            UnknownRowHandling.Discard
         )
     let atA =
         Col.MatchesNullable(site, hours, limit, fun s h n -> if s = "A" then Nullable(h > float n) else Nullable())

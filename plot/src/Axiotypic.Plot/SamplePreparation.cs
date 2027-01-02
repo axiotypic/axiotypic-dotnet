@@ -20,7 +20,7 @@ internal sealed partial class PanelPreparation
     /// <summary>Splits numeric observations by category and puts both on the axes. Returns null after a fault.</summary>
     /// <remarks>The messages call the layer by the last argument, such as "box plot".</remarks>
     private Samples<TKey, T>? GroupSamples<TKey, T>(
-        Layer layer, Column<TKey> categories, Column<T> values, MissingValues missing, string mark)
+        Layer layer, Column<TKey> categories, Column<T> values, MissingObservationHandling missing, string mark)
         where TKey : notnull
         where T : notnull
     {
@@ -65,7 +65,7 @@ internal sealed partial class PanelPreparation
                 return true;
             }
 
-            if (missing == MissingValues.Reject)
+            if (missing == MissingObservationHandling.Reject)
             {
                 faults.Add(new(PlotDiagnosticCode.InvalidData, $"A {mark} needs a category and a value or explicit omission.",
                     key, layer.Key, hasCategory ? "y" : "x", row));

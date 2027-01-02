@@ -46,7 +46,7 @@ let write (page: ContentWriter) (heading: string) (report: CrossValidationReport
             raise (InvalidOperationException($"Fold {attempt.Fold} ended with {attempt.Status}.", attempt.Failure))
 
 let kept (model: Model) =
-    model.CrossValidate("gain", ReadOnlySpan<int> folds, options, HeldOutInputs.KeepAsFitted, workers = 2)
+    model.CrossValidate("gain", ReadOnlySpan<int> folds, options, HeldOutInputHandling.KeepAsFitted, workers = 2)
 
 do
     use page = new ConsoleContentWriter(Console.Out)

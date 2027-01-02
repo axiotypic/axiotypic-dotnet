@@ -247,7 +247,7 @@ public sealed class MultipleCorrespondenceAnalysisTests
     public void AMissingLevelCanHaveAPoint()
     {
         var indicator = CompleteIndicator.FromRows(Axes(2, 2, 3), [0, 1, 2, 1, -1, 0, 1, 0, 1, 0, -1, 1, 0, 0, 0, 1, 1, 2, 0, 1, 0],
-            missing: MissingLevels.AddCategory);
+            missing: MissingLevelHandling.AddCategory);
         var analysis = Fit(indicator);
         Assert.Equal((5, 5.0 / 3, 8), (analysis.Rank, analysis.TotalInertia, analysis.Categories.Principal.RowCount));
         Assert.Equal(7.0 / 2 - 1, analysis.Categories.SquaredDistances[indicator.GetColumn(1, -1)], 1e-10);

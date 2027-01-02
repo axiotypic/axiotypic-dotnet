@@ -147,7 +147,7 @@ internal abstract class SavOutputColumn
         [] => throw RejectRow(row, $"has the reason '{MessageText.Describe(reason)}', which is not a missing code in its description, or the "
             + "label of one."),
         _ => throw RejectRow(row, $"has the reason '{MessageText.Describe(reason)}', which fits more than one missing code. To keep these codes "
-            + $"apart, read the file with {nameof(SpssMissingCodes)}.{nameof(SpssMissingCodes.Keep)}."),
+            + $"apart, read the file with {nameof(SpssMissingCodeHandling)}.{nameof(SpssMissingCodeHandling.Keep)}."),
     };
 
     private protected string? Reason(ReadOnlySeries<NaValue<string>>? reasons, int row, bool isMissing) =>

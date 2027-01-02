@@ -30,7 +30,7 @@ public abstract class Forecaster
     /// value.</param>
     /// <remarks>
     /// This counts rows and does not look at dates. <see cref="Resampler"/> leaves out empty periods by default, and a
-    /// season of 12 rows can then be more than a year. Set <see cref="ResamplingOptions.EmptyPeriods"/> to give every
+    /// season of 12 rows can then be more than a year. Set <see cref="ResamplingOptions.EmptyPeriodHandling"/> to give every
     /// period a row.
     /// </remarks>
     /// <exception cref="ArgumentException">The history holds an infinite value, or too few values for the

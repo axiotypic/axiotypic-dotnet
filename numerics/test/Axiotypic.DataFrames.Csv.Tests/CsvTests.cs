@@ -80,7 +80,7 @@ public sealed class CsvTests
 
             var clean = frame.WithColumn(site.Trim());
             var groups = clean.GroupByColumns(site);
-            var summary = groups.Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(Missing.Omit));
+            var summary = groups.Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(MissingValueHandling.Omit));
             Assert.Equal(["A", "B"], summary.Column(site).ToArray());
             Assert.Equal([3, 2], summary.Column<int>("count").ToArray());
             Assert.Equal([2, 2], summary.Column<int>("hours_present").ToArray());
@@ -95,7 +95,7 @@ public sealed class CsvTests
             }
 
             var emptyB = clean.WithColumn(ReadOnlySeries.Create(durations, "hours")).GroupByColumns(site)
-                .Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(Missing.Omit));
+                .Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(MissingValueHandling.Omit));
             Assert.Equal(["A", "B"], emptyB.Column(site).ToArray());
             Assert.Equal([3, 2], emptyB.Column<int>("count").ToArray());
             Assert.Equal([2, 0], emptyB.Column<int>("hours_present").ToArray());

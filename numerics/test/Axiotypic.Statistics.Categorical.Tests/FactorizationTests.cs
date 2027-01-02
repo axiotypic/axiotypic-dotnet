@@ -334,7 +334,7 @@ public sealed class FactorizationTests
         var first = LogLinearSpec.Create(table.Project(a), GeneratorSet.Maximal(Generator.Of(a)), SamplingPlan.FixedTotal);
         var last = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b)), SamplingPlan.FixedBy(a));
         var spec = RecursiveSpec.Create(first, last);
-        var fit = StageFit.Combine(spec, new LogLinearOptions { Boundary = BoundaryPolicy.Extend }, Token);
+        var fit = StageFit.Combine(spec, new LogLinearOptions { BoundaryHandling = BoundaryHandling.Extend }, Token);
         Assert.Same(first, Assert.Single(fit.Stages).Spec);
         Assert.IsType<TableFitResult.Extended>(fit.Rejection);
         Assert.True(fit.JointProbabilities.IsEmpty);
@@ -369,7 +369,7 @@ public sealed class FactorizationTests
         var b = Axis("B");
         var table = CountTable.Create([a, b], [0, 4, 6, 2, 0, 0], CellMask.Create([true, true, true, true, true, false]));
         var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b)), SamplingPlan.FixedTotal);
-        var options = new LogLinearOptions { Boundary = BoundaryPolicy.Extend };
+        var options = new LogLinearOptions { BoundaryHandling = BoundaryHandling.Extend };
         var fit = Assert.IsType<TableFitResult.Extended>(LogLinear.Fit(spec, options, Token)).Fit;
         Assert.Equal(CellSupport.Supported, fit.Support.Cells[0]);
         Assert.Equal(2.0, fit.FittedCounts[0], 1e-9);
@@ -389,7 +389,7 @@ public sealed class FactorizationTests
         var table = CountTable.Create([a, b], [0, 0, 5, 15, 10, 10]);
         var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b)), SamplingPlan.FixedTotal);
         var association = ScoreTerms.LinearByLinear(a, [10, 11, 12], b, [3, 4], center);
-        var options = new LogLinearOptions { Boundary = BoundaryPolicy.Extend };
+        var options = new LogLinearOptions { BoundaryHandling = BoundaryHandling.Extend };
 
         var fit = Assert.IsType<TableFitResult.Extended>(LogLinear.FitScored(spec, [association], options, Token)).Fit;
 
@@ -413,7 +413,7 @@ public sealed class FactorizationTests
         var terms = GeneratorSet.Maximal(Generator.Of(a, b), Generator.Of(a, c), Generator.Of(b, c));
         var spec = LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal);
         Assert.IsType<TableFitResult.Failure>(LogLinear.Fit(spec));
-        var options = new LogLinearOptions { Boundary = BoundaryPolicy.Extend };
+        var options = new LogLinearOptions { BoundaryHandling = BoundaryHandling.Extend };
         var fit = Assert.IsType<TableFitResult.Extended>(LogLinear.Fit(spec, options, Token)).Fit;
         Assert.Equal([0, 7], fit.Support.ForcedZeros.ToArray());
         Assert.Equal(1, fit.NominalDegreesOfFreedom);

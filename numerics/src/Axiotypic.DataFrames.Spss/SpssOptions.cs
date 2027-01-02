@@ -10,7 +10,7 @@ public sealed record SpssOptions
 {
     /// <summary>Gets what to do with a code that the file declares as missing. By default, it becomes a missing value, and a
     /// second column holds the reason.</summary>
-    public SpssMissingCodes MissingCodes { get; init; } = SpssMissingCodes.AddReasons;
+    public SpssMissingCodeHandling MissingCodeHandling { get; init; } = SpssMissingCodeHandling.AddReasons;
 
     /// <summary>Gets the text to add to the name of a column to name its column of reasons. Change it if the file already has
     /// a variable with such a name.</summary>
@@ -44,9 +44,9 @@ public sealed record SpssOptions
     {
         ArgumentNullException.ThrowIfNull(Limits);
         ArgumentNullException.ThrowIfNull(ReasonSuffix);
-        if (!Enum.IsDefined(MissingCodes))
+        if (!Enum.IsDefined(MissingCodeHandling))
         {
-            throw new ArgumentOutOfRangeException(nameof(MissingCodes), MissingCodes, "Unknown way to treat missing codes.");
+            throw new ArgumentOutOfRangeException(nameof(MissingCodeHandling), MissingCodeHandling, "Unknown way to treat missing codes.");
         }
 
         ArgumentOutOfRangeException.ThrowIfNegative(MaxBytes);

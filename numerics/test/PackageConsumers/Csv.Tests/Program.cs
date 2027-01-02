@@ -207,7 +207,7 @@ void CheckSummary(string label, ReadOnlyDataFrame frame, int recordedAtB)
     var summary = clean.GroupByColumns(site).Summarize(
         Rows.Count().As("participants"),
         hours.CountPresent().As("recorded"),
-        hours.Mean(Missing.Omit).As("mean_hours"));
+        hours.Mean(MissingValueHandling.Omit).As("mean_hours"));
     double[] means = [1, recordedAtB == 0 ? double.NaN : 1];
     var (sites, participants) = (summary.Column(site), summary.Column<int>("participants"));
     var (recorded, meanHours) = (summary.Column<int>("recorded"), summary.Column<double>("mean_hours"));

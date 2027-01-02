@@ -180,10 +180,12 @@ are 6 and 8. The median is halfway between them, and the lower quartile is a qua
 To choose a different quantile rule, pass it after the probability, as in
 `score.Quantile(0.25, QuantileMethod.InvertedCdf)`. Use `As` for distinct names when requesting several quantiles.
 
-All four methods return `double` columns and reject category codes. By default, one missing score makes the
-group's result NaN. Use `score.Variance(Missing.Omit)` or `score.Quantile(0.25, missing: Missing.Omit)` in C#
-and `score.Quantile(0.25, missing = Missing.Omit)` in F# to use recorded scores. A group with no recorded scores
-keeps its row and gets NaN. The [DataFrames guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#summarize-a-column-by-group)
+All four methods return `double` columns and reject category codes. By default, one missing score makes the group's
+result NaN. Use `score.Variance(MissingValueHandling.Omit)` or
+`score.Quantile(0.25, missing: MissingValueHandling.Omit)` in C# and
+`score.Quantile(0.25, missing = MissingValueHandling.Omit)` in F# to use recorded scores. A group with no recorded
+scores keeps its row and gets NaN. The
+[DataFrames guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#summarize-a-column-by-group)
 shows how to add a calculation of your own.
 
 ## Mode and variance

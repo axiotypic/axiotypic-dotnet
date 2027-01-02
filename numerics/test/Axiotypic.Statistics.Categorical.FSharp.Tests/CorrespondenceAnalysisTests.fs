@@ -85,13 +85,13 @@ let ``a person with a missing answer is refused, left out or given a category`` 
 
     let indicator missing = CompleteIndicator.FromRows(axes, ReadOnlySpan answers, missing = missing)
 
-    Assert.Throws<ArgumentException>("levels", (fun () -> indicator MissingLevels.Refuse |> ignore)) |> ignore
+    Assert.Throws<ArgumentException>("levels", (fun () -> indicator MissingLevelHandling.Refuse |> ignore)) |> ignore
 
-    let omitted = (indicator MissingLevels.OmitRow).Merge()
+    let omitted = (indicator MissingLevelHandling.OmitRow).Merge()
     Assert.Equal<int>([| 0; -1; 1; 0 |], omitted.RowByInput.ToArray())
     Assert.Equal<int64>([| 2L; 1L |], omitted.Frequencies.ToArray())
 
-    let added = indicator MissingLevels.AddCategory
+    let added = indicator MissingLevelHandling.AddCategory
     Assert.Equal((4, 5, 4), (added.RowCount, added.ColumnCount, added.GetColumn(1, -1)))
 
     let analysis = MultipleCorrespondenceAnalysis.Fit(added, cancellationToken = TestContext.Current.CancellationToken)

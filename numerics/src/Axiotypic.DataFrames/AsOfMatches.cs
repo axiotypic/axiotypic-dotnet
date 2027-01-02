@@ -54,7 +54,7 @@ internal static class AsOfMatches
     /// </summary>
     /// <exception cref="ArgumentException">Times go back within a group.</exception>
     internal static int[] Find(ReadOnlySpan<long> leftTimes, ReadOnlySpan<NaInt<int>> leftGroups,
-        ReadOnlySpan<long> rightTimes, ReadOnlySpan<NaInt<int>> rightGroups, ExactTimes exactTimes, TimeSpan maxAge)
+        ReadOnlySpan<long> rightTimes, ReadOnlySpan<NaInt<int>> rightGroups, ExactTimeHandling exactTimes, TimeSpan maxAge)
     {
         int groups = Math.Max(CountGroups(leftGroups), CountGroups(rightGroups));
         CheckOrder(leftTimes, leftGroups, groups, "left");
@@ -101,7 +101,7 @@ internal static class AsOfMatches
 
             int group = (int)leftGroups[row];
             long time = leftTimes[row];
-            long latest = exactTimes == ExactTimes.Include ? time : time - 1;
+            long latest = exactTimes == ExactTimeHandling.Include ? time : time - 1;
             ref int position = ref positions[group];
             while (position < ends[group + 1] && rightTimes[members[position]] <= latest)
             {

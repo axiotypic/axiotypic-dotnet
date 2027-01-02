@@ -573,7 +573,7 @@ For a [surface](#draw-a-surface) it is a row of the table, and the panel and the
 
 | In the data | What `Prepare` does |
 | --- | --- |
-| A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. A mark that calculates a statistic, such as a histogram, a box plot or a violin plot, reports `InvalidData` unless you pass `MissingValues.Omit`. |
+| A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. A mark that calculates a statistic, such as a histogram, a box plot or a violin plot, reports `InvalidData` unless you pass `MissingObservationHandling.Omit`. |
 | An infinite value | Reports `InvalidData` on a complete row. A box plot and a violin plot also reject infinity on an incomplete row. A sampled function treats a nonfinite result as a gap. Contours and surfaces treat a nonfinite value as missing. |
 | Text, dates, `char`, `bool` or categories on a numeric axis | Reports `AxisTypeMismatch`. An axis that you do not set is linear, so dates need `Axis.Utc()`. A series with declared categories gets a category axis by default. |
 | No complete rows to draw | Keeps any declared categories and fixed limits. A numeric axis with no limits of its own then has none. |
@@ -896,8 +896,8 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 `Layout` returns the same result or throws a `PlotException` with the diagnostics.
 
 - **Text.** Typography measures the outlines that Drawing paints. If it declines a label, `UnsupportedLabel` gives the
-  text in `Label` and the reason and range in `Text`. With `UnsupportedText.Replace`, check `layout.Diagnostics` for
-  replacements. Pass a culture after the style to localize tick labels. SVG coordinates always use a point.
+  text in `Label` and the reason and range in `Text`. With `UnsupportedTextHandling.Replace`, check `layout.Diagnostics`
+  for replacements. Pass a culture after the style to localize tick labels. SVG coordinates always use a point.
 - **Arabic and Persian numbers.** Persian and most Arabic cultures write decimals with U+066B, which Typography
   declines as Arabic script. Signs can also include unsupported characters. `Layout` then reports `UnsupportedLabel`
   for each such tick. Pass `CultureInfo.InvariantCulture`, or replace `NumberDecimalSeparator`, `NegativeSign` and
@@ -1321,8 +1321,8 @@ declared order and includes zero counts. So does a column for which you [set the
 With no declared categories, as in an array, the order is the first appearance of each value. Blank or repeated category
 labels give `InvalidData`.
 
-Counts and histograms reject missing values. To omit them, pass a column and `MissingValues.Omit` to `Counts` or
-`Histogram`. The table then lists them in `OmittedRows`.
+Counts and histograms reject missing values. To omit them, pass a column and `MissingObservationHandling.Omit` to
+`Counts` or `Histogram`. The table then lists them in `OmittedRows`.
 
 In F#, `countsArray` takes an array and `countsColumn` takes a column in both `Plots` and `Mark`. `Plots.counts` takes a
 series, but `Mark.counts` takes a column, like `Mark.countsColumn`.
@@ -1378,7 +1378,7 @@ open Axiotypic.Plot.FSharp
 
 let order = [| "Started"; "Processing"; "Completed" |]
 let stages = [| "Completed"; "Started"; "Completed" |] |> Column.ofCategorical order
-let figure = stages |> Plots.countsColumn MissingValues.Reject |> Figure.single
+let figure = stages |> Plots.countsColumn MissingObservationHandling.Reject |> Figure.single
 let counts = (Figure.prepare figure).GetTable("layer-1").Values<int>("count") // 1, 0, 2
 ```
 
@@ -1774,8 +1774,8 @@ with `ExactValues`, or as an approximation with `Values<double>`.
 An empty sample has no jumps or limits. A constant sample jumps to one. A logarithmic probability axis cannot
 show zero. Preparation rejects that axis and infinite readings.
 
-To omit missing readings, pass a column and `MissingValues.Omit` to `Mark.Ecdf` or use
-`Mark.ecdfColumn MissingValues.Omit`. The table lists their indices in `OmittedRows`.
+To omit missing readings, pass a column and `MissingObservationHandling.Omit` to `Mark.Ecdf` or use
+`Mark.ecdfColumn MissingObservationHandling.Omit`. The table lists their indices in `OmittedRows`.
 
 ## Draw box plots
 
@@ -1805,7 +1805,7 @@ let row = table.OutlierRows[0][0]
 For [grouped samples][box-plots], pass categories
 first with `Mark.BoxPlot(categories, values)` or `Mark.boxPlotBy categories values`. The axis follows the declared
 category order or the first appearance of each category. Unused declared levels keep their ticks. A missing category
-or value fails preparation by default. Pass columns and `MissingValues.Omit` to `Mark.BoxPlot` or use
+or value fails preparation by default. Pass columns and `MissingObservationHandling.Omit` to `Mark.BoxPlot` or use
 `Mark.boxPlotColumn` or `Mark.boxPlotByColumns` in F# to record incomplete rows in `OmittedRows` and leave them out.
 
 Each table row gives the `category`, `count` and `method` (`QuantileMethod.Linear`). The five positions are
@@ -1921,7 +1921,7 @@ original index. In this example the indices are 2, 1, 3 and 0. The probabilities
 the distribution supplies quantiles as doubles.
 
 Use `Plots.QqPlot` or `Plots.qqPlot` to make a panel in one call. Missing observations fail preparation by default.
-To omit them, pass a column and `MissingValues.Omit` to `Mark.QqPlot` or `Mark.qqPlotColumn`. The table lists
+To omit them, pass a column and `MissingObservationHandling.Omit` to `Mark.QqPlot` or `Mark.qqPlotColumn`. The table lists
 the skipped indices in `OmittedRows`. An empty sample has no points. A single observation pairs with the median.
 Preparation rejects infinite observations and nonfinite theoretical quantiles.
 
@@ -2682,7 +2682,7 @@ string?[] groups = ["A", null, "B", "A"];
 var column = Column.FromNullable(groups);
 
 // The bars count A twice and B once. Without Omit, the null is an error.
-var figure = Figure.Single(Panel.Create(Mark.Counts(column, MissingValues.Omit)));
+var figure = Figure.Single(Panel.Create(Mark.Counts(column, MissingObservationHandling.Omit)));
 ```
 
 ```fsharp
@@ -2693,7 +2693,7 @@ let groups: (string | null) array = [| "A"; null; "B"; "A" |]
 let column = Column.FromNullable groups
 
 // The bars count A twice and B once. Without Omit, the null is an error.
-let figure = Mark.counts MissingValues.Omit column |> Panel.single |> Figure.single
+let figure = Mark.counts MissingObservationHandling.Omit column |> Panel.single |> Figure.single
 ```
 
 F# needs the type of the values when the array or span does not show it, as in `Column.FromNullable<float> [||]` and

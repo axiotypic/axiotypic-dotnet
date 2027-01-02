@@ -246,7 +246,7 @@ var family = CandidateSet.Create(lower, upper);
 var chain = Decomposable.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal));
 var controls = new LogLinearOptions
 {
-    Boundary = BoundaryPolicy.Extend,
+    BoundaryHandling = BoundaryHandling.Extend,
     Support = new SupportOptions { MaxCells = 512 }
 };
 var pairs = Selection.TestOrder(family, 2, options: controls);
@@ -264,7 +264,7 @@ let lower = LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal)
 let upper = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b, c)), SamplingPlan.FixedTotal)
 let family = CandidateSet.Create(lower, upper)
 let chain = Decomposable.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal))
-let controls = LogLinearOptions(Boundary = BoundaryPolicy.Extend, Support = SupportOptions(MaxCells = 512))
+let controls = LogLinearOptions(BoundaryHandling = BoundaryHandling.Extend, Support = SupportOptions(MaxCells = 512))
 let pairs = Selection.TestOrder(family, 2, options = controls)
 let path = Selection.Stepwise(family, SearchDirection.Forward)
 
@@ -383,7 +383,7 @@ and no test. The two searches can end at different models.
 
 - `Selection.Marginal` tests an interaction in its margin. `Partial` adjusts for the other terms in a specified model.
   `TestOrder` tests the optional terms of an order together. All three accept `LogLinearOptions` for both fits.
-  By default they check for forced zeros with `BoundaryPolicy.Extend`. If the support search hits a limit,
+  By default they check for forced zeros with `BoundaryHandling.Extend`. If the support search hits a limit,
   the exception names the limit and the amount requested. `TestLast` takes an explicit linear hypothesis.
 - `Selection.Stepwise` can add terms, remove terms or alternate. Choose cutoffs or compare AIC or Cₚ. For Cₚ
   the upper model must have positive residual degrees of freedom and a positive dispersion estimate. The trace
@@ -1214,16 +1214,17 @@ step of the search.
 
 ## Fit on the boundary
 
-If some zeros are forced, no finite coefficients have the largest likelihood. The fitted counts still have a limit. As the
-likelihood rises, the fitted counts of the forced zeros go to zero, and the others go to one set of positive counts.
-Set `Boundary` to `BoundaryPolicy.Extend` to ask for that limit. The fit first proves which cells are forced to zero.
-Then it leaves them out and fits the same model to the others. [Fienberg and Rinaldo
-(2012)](https://doi.org/10.1214/12-AOS986) call the result the extended maximum likelihood estimate.
+If some zeros are forced, no finite coefficients have the largest likelihood. The fitted counts still have a limit. As
+the likelihood rises, the fitted counts of the forced zeros go to zero, and the others go to one set of positive counts.
+Set `BoundaryHandling` to `BoundaryHandling.Extend` to ask for that limit. The fit first proves which cells are forced
+to zero. Then it leaves them out and fits the same model to the others.
+[Fienberg and Rinaldo (2012)](https://doi.org/10.1214/12-AOS986) call the result the extended maximum likelihood
+estimate.
 
 This example continues the last one.
 
 ```csharp
-var extend = new LogLinearOptions { Boundary = BoundaryPolicy.Extend };
+var extend = new LogLinearOptions { BoundaryHandling = BoundaryHandling.Extend };
 switch (LogLinear.Fit(LogLinearSpec.Create(sparse, pairs, SamplingPlan.FixedTotal), extend))
 {
     case TableFitResult.Regular { Fit: var regular }:
@@ -1243,7 +1244,7 @@ switch (LogLinear.Fit(LogLinearSpec.Create(sparse, pairs, SamplingPlan.FixedTota
 ```
 
 ```fsharp
-let extend = LogLinearOptions(Boundary = BoundaryPolicy.Extend)
+let extend = LogLinearOptions(BoundaryHandling = BoundaryHandling.Extend)
 
 match LogLinear.Fit(LogLinearSpec.Create(sparse, pairs, SamplingPlan.FixedTotal), extend) with
 | :? TableFitResult.Regular as regular -> printfn $"{regular.Fit.DegreesOfFreedom}"
@@ -1290,10 +1291,11 @@ means of cells 0, 3, 5 and 6 therefore equals that of cells 1, 2, 4 and 7. That 
 - The log means and the ranks must agree with the proof of the forced zeros. A `RankTolerance` that is much too large can
   break this, and the result is then `RankDeficient`.
 
-`IpfOptions.Boundary` does the same for a fit from margins. The result is `MarginFitResult.Extended`. Its counts equal
-those of `LogLinear` for any table with these margins. Margins alone do not show which counts were zero, so this always
-starts a search. The search can also prove that three or more margins contradict each other. That gives
-`ContradictoryMargins` instead of `NotConverged`. `MatrixIpf.Fit` refuses the policy, because it has no margins to search.
+`IpfOptions.BoundaryHandling` does the same for a fit from margins. The result is `MarginFitResult.Extended`. Its counts
+equal those of `LogLinear` for any table with these margins. Margins alone do not show which counts were zero, so this
+always starts a search. The search can also prove that three or more margins contradict each other. That gives
+`ContradictoryMargins` instead of `NotConverged`. `MatrixIpf.Fit` refuses the policy, because it has no margins to
+search.
 
 `LogLinear.FitScored` accepts the policy. The search uses only the margins, and its forced zeros stay zero for any scores.
 Scores can also force zeros that the margins do not. Then no finite fit to the other cells exists, and the result is a
@@ -1399,7 +1401,7 @@ tells us the relative scores of the groups. Otherwise, draw an arrow from each w
 If one item cannot reach another along the arrows, some group never lost to anyone outside it. Raising all its
 scores together always improves the likelihood. There is no finite best score, so the fit returns `Separated`.
 See [Hunter (2004), assumption 1](https://doi.org/10.1214/aos/1079120141). To examine the forced zeros, fit the table
-with [`BoundaryPolicy.Extend`](#fit-on-the-boundary).
+with [`BoundaryHandling.Extend`](#fit-on-the-boundary).
 
 ## Test with every possible table
 
@@ -1765,7 +1767,7 @@ suburbs and full-time hours at one end.
   answers at random. The category points are the same too. To look for a relation between three factors, fit a
   log-linear model.
 - **Rows of data.** `CompleteIndicator.FromRows` takes the position of each level, with −1 for a missing one.
-  `MissingLevels` says whether to refuse it, leave out the row, or give the factor a category for missing levels.
+  `MissingLevelHandling` says whether to refuse it, leave out the row, or give the factor a category for missing levels.
   Leaving out rows can change the picture if the missing answers have a pattern.
 - **Repeated rows.** Rows with the same categories have the same point. `Merge` puts them together, which takes less
   time and memory. `RowByInput` finds the row of each person.

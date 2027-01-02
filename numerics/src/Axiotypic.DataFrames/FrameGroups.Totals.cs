@@ -13,11 +13,11 @@ public sealed partial class FrameGroups
     /// <summary>Totals each group's integers up to and including each row.</summary>
     /// <returns>A new series in input order with the suffix <c>_running_total</c>.</returns>
     /// <remarks>
-    /// Sort by date before grouping to total visits in time order. With <see cref="Missing.Propagate"/>, a missing
-    /// value makes the total missing on its row and on every later row of the group. With <see cref="Missing.Omit"/>,
+    /// Sort by date before grouping to total visits in time order. With <see cref="MissingValueHandling.Propagate"/>, a missing
+    /// value makes the total missing on its row and on every later row of the group. With <see cref="MissingValueHandling.Omit"/>,
     /// only its own row is missing, and the total resumes at the next present value.
     /// <para>
-    /// The arithmetic is that of <see cref="FrameColumnExtensions.Sum{T}(ColumnRef{T}, Missing)"/>. Each row holds a
+    /// The arithmetic is that of <see cref="FrameColumnExtensions.Sum{T}(ColumnRef{T}, MissingValueHandling)"/>. Each row holds a
     /// total, so an overflow throws even if a later missing value would make the grouped sum missing, as it does by
     /// default. Missing values match within a key column. Rows share a total only when all grouping columns match.
     /// The result has its own storage and no categories or value labels.
@@ -28,18 +28,18 @@ public sealed partial class FrameGroups
     /// <exception cref="InvalidOperationException">The column is categorical.</exception>
     /// <exception cref="OverflowException">A value or total is outside the range of a signed 64-bit integer, or equals
     /// <see cref="long.MaxValue"/>, which represents NA.</exception>
-    public ReadOnlySeries<NaInt<long>> RunningTotal<T>(ColumnRef<T> column, Missing missing = Missing.Propagate)
+    public ReadOnlySeries<NaInt<long>> RunningTotal<T>(ColumnRef<T> column, MissingValueHandling missing = MissingValueHandling.Propagate)
         where T : struct, IBinaryInteger<T> =>
         AccumulateRows<T, NaInt<long>, NumberTotal<T, NaInt<long>>>(column, missing);
 
     /// <summary>Totals each group's numbers up to and including each row.</summary>
     /// <remarks>
-    /// Sort by date before grouping to total visits in time order. With <see cref="Missing.Propagate"/>, a missing
-    /// value makes the total missing on its row and on every later row of the group. With <see cref="Missing.Omit"/>,
+    /// Sort by date before grouping to total visits in time order. With <see cref="MissingValueHandling.Propagate"/>, a missing
+    /// value makes the total missing on its row and on every later row of the group. With <see cref="MissingValueHandling.Omit"/>,
     /// only its own row is missing, and the total resumes at the next present value.
     /// <para>
     /// The totals are doubles, added in input order as in
-    /// <see cref="FrameColumnExtensions.Sum{T}(ColumnRef{T}, Missing)"/>. A total that overflows becomes infinite and
+    /// <see cref="FrameColumnExtensions.Sum{T}(ColumnRef{T}, MissingValueHandling)"/>. A total that overflows becomes infinite and
     /// does not throw. Opposite infinities make it NaN, which stays on every later row that has a value. Missing
     /// values match within a key column. Rows share a total only when all grouping columns match. The result has its own
     /// storage and no categories or value labels.
@@ -49,39 +49,39 @@ public sealed partial class FrameGroups
     /// <exception cref="ArgumentException">The column does not match.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The missing value rule is unknown.</exception>
     /// <exception cref="InvalidOperationException">The column is categorical.</exception>
-    public ReadOnlySeries<double> RunningTotal(ColumnRef<double> column, Missing missing = Missing.Propagate) =>
+    public ReadOnlySeries<double> RunningTotal(ColumnRef<double> column, MissingValueHandling missing = MissingValueHandling.Propagate) =>
         AccumulateRows<double, double, NumberTotal<double, double>>(column, missing);
 
-    /// <inheritdoc cref="RunningTotal(ColumnRef{double}, Missing)"/>
-    public ReadOnlySeries<double> RunningTotal(ColumnRef<float> column, Missing missing = Missing.Propagate) =>
+    /// <inheritdoc cref="RunningTotal(ColumnRef{double}, MissingValueHandling)"/>
+    public ReadOnlySeries<double> RunningTotal(ColumnRef<float> column, MissingValueHandling missing = MissingValueHandling.Propagate) =>
         AccumulateRows<float, double, NumberTotal<float, double>>(column, missing);
 
-    /// <inheritdoc cref="RunningTotal(ColumnRef{double}, Missing)"/>
-    public ReadOnlySeries<double> RunningTotal(ColumnRef<Half> column, Missing missing = Missing.Propagate) =>
+    /// <inheritdoc cref="RunningTotal(ColumnRef{double}, MissingValueHandling)"/>
+    public ReadOnlySeries<double> RunningTotal(ColumnRef<Half> column, MissingValueHandling missing = MissingValueHandling.Propagate) =>
         AccumulateRows<Half, double, NumberTotal<Half, double>>(column, missing);
 
-    /// <inheritdoc cref="RunningTotal(ColumnRef{double}, Missing)"/>
-    public ReadOnlySeries<double> RunningTotal<T>(ColumnRef<NaFloat<T>> column, Missing missing = Missing.Propagate)
+    /// <inheritdoc cref="RunningTotal(ColumnRef{double}, MissingValueHandling)"/>
+    public ReadOnlySeries<double> RunningTotal<T>(ColumnRef<NaFloat<T>> column, MissingValueHandling missing = MissingValueHandling.Propagate)
         where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T> =>
         AccumulateRows<NaFloat<T>, double, NumberTotal<NaFloat<T>, double>>(column, missing);
 
     /// <summary>Totals each group's decimals up to and including each row.</summary>
-    /// <remarks><inheritdoc cref="RunningTotal{T}(ColumnRef{T}, Missing)" path="/remarks/node()"/></remarks>
+    /// <remarks><inheritdoc cref="RunningTotal{T}(ColumnRef{T}, MissingValueHandling)" path="/remarks/node()"/></remarks>
     /// <returns>A new series in input order with the suffix <c>_running_total</c>.</returns>
     /// <exception cref="ArgumentException">The column does not match.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The missing value rule is unknown.</exception>
     /// <exception cref="InvalidOperationException">The column is categorical.</exception>
     /// <exception cref="OverflowException">A total is outside the range of a decimal.</exception>
-    public ReadOnlySeries<NaValue<decimal>> RunningTotal(ColumnRef<decimal> column, Missing missing = Missing.Propagate) =>
+    public ReadOnlySeries<NaValue<decimal>> RunningTotal(ColumnRef<decimal> column, MissingValueHandling missing = MissingValueHandling.Propagate) =>
         AccumulateRows<decimal, NaValue<decimal>, DecimalTotal>(column, missing);
 
-    /// <inheritdoc cref="RunningTotal(ColumnRef{decimal}, Missing)"/>
+    /// <inheritdoc cref="RunningTotal(ColumnRef{decimal}, MissingValueHandling)"/>
     public ReadOnlySeries<NaValue<decimal>> RunningTotal(
-        ColumnRef<NaValue<decimal>> column, Missing missing = Missing.Propagate) =>
+        ColumnRef<NaValue<decimal>> column, MissingValueHandling missing = MissingValueHandling.Propagate) =>
         AccumulateRows<NaValue<decimal>, NaValue<decimal>, DecimalTotal>(column, missing);
 #pragma warning restore RS0026
 
-    private ReadOnlySeries<TResult> AccumulateRows<T, TResult, TTotal>(ColumnRef<T> column, Missing missing)
+    private ReadOnlySeries<TResult> AccumulateRows<T, TResult, TTotal>(ColumnRef<T> column, MissingValueHandling missing)
         where T : IEquatable<T>
         where TResult : IEquatable<TResult>
         where TTotal : struct, ITotal<T, TResult>
@@ -100,7 +100,7 @@ public sealed partial class FrameGroups
             {
                 var value = values[row];
                 bool gap = CategorySet.IsMissing(value);
-                stopped |= gap && missing == Missing.Propagate;
+                stopped |= gap && missing == MissingValueHandling.Propagate;
                 result[row] = gap || stopped ? absent : total.Add(value);
             }
         }

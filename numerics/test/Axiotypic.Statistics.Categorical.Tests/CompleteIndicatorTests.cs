@@ -129,14 +129,14 @@ public sealed class CompleteIndicatorTests
         var error = Assert.Throws<ArgumentException>("levels", () => CompleteIndicator.FromRows(axes, levels, frequencies));
         Assert.StartsWith("Row 1 lacks a level for axis 1.", error.Message, StringComparison.Ordinal);
 
-        var omitted = CompleteIndicator.FromRows(axes, levels, frequencies, MissingLevels.OmitRow);
+        var omitted = CompleteIndicator.FromRows(axes, levels, frequencies, MissingLevelHandling.OmitRow);
         Assert.Equal((2, 6, 5), (omitted.RowCount, omitted.ColumnCount, omitted.Total));
         Assert.Equal([0, -1, 1, -1], omitted.RowByInput.ToArray());
         Assert.Equal([3, 2], omitted.Frequencies.ToArray());
         Assert.Equal([1, 2, 4], omitted.Columns(1).ToArray());
 
         // A has every level known, so only B and C get a category.
-        var added = CompleteIndicator.FromRows(axes, levels, frequencies, MissingLevels.AddCategory);
+        var added = CompleteIndicator.FromRows(axes, levels, frequencies, MissingLevelHandling.AddCategory);
         Assert.Equal((4, 8, 11), (added.RowCount, added.ColumnCount, added.Total));
         Assert.Equal([0, 0, 1, 1, 1, 2, 2, 2], added.AxisByColumn.ToArray());
         Assert.Equal([0, 1, 0, 1, -1, 0, 1, -1], added.LevelByColumn.ToArray());
@@ -148,10 +148,10 @@ public sealed class CompleteIndicatorTests
         Assert.Equal([0, 1, 2, 3], added.Merge().RowByInput.ToArray());
 
         // The choice has no effect if nothing is missing.
-        var full = CompleteIndicator.FromRows(axes, levels.AsSpan(0, 3), missing: MissingLevels.AddCategory);
+        var full = CompleteIndicator.FromRows(axes, levels.AsSpan(0, 3), missing: MissingLevelHandling.AddCategory);
         Assert.Equal((1, 6, 1), (full.RowCount, full.ColumnCount, full.Total));
         Assert.Throws<ArgumentException>("levels",
-            () => CompleteIndicator.FromRows(axes, levels.AsSpan(3, 3), missing: MissingLevels.OmitRow));
+            () => CompleteIndicator.FromRows(axes, levels.AsSpan(3, 3), missing: MissingLevelHandling.OmitRow));
     }
 
     [Fact]
@@ -167,7 +167,7 @@ public sealed class CompleteIndicatorTests
         Assert.Throws<ArgumentException>("levels", () => CompleteIndicator.FromRows(axes, []));
         Assert.Throws<ArgumentException>("levels", () => CompleteIndicator.FromRows(axes, [0, 0, 1]));
         Assert.Throws<ArgumentException>("frequencies", () => CompleteIndicator.FromRows(axes, [0, 0, 1, 1], [1]));
-        Assert.Throws<ArgumentOutOfRangeException>("missing", () => CompleteIndicator.FromRows(axes, [0, 0], missing: (MissingLevels)3));
+        Assert.Throws<ArgumentOutOfRangeException>("missing", () => CompleteIndicator.FromRows(axes, [0, 0], missing: (MissingLevelHandling)3));
         foreach (var level in new[] { -2, 3 })
         {
             var error = Assert.Throws<ArgumentOutOfRangeException>("levels", () => CompleteIndicator.FromRows(axes, [0, 0, 1, level]));

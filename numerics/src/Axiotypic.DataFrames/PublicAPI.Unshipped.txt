@@ -1,1 +1,79 @@
 #nullable enable
+*REMOVED*Axiotypic.DataFrames.ColumnRef<T>.MatchesNullable(System.Func<T, bool?>! predicate, Axiotypic.DataFrames.UnknownRowPolicy unknown = Axiotypic.DataFrames.UnknownRowPolicy.Reject) -> Axiotypic.DataFrames.RowPredicate!
+*REMOVED*Axiotypic.DataFrames.ColumnRef<T>.Summarize<TResult>(string! name, System.Func<System.ReadOnlySpan<T>, TResult>! calculate, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+*REMOVED*Axiotypic.DataFrames.EmptyPeriods
+*REMOVED*Axiotypic.DataFrames.EmptyPeriods.Missing = 1 -> Axiotypic.DataFrames.EmptyPeriods
+*REMOVED*Axiotypic.DataFrames.EmptyPeriods.Omit = 0 -> Axiotypic.DataFrames.EmptyPeriods
+*REMOVED*Axiotypic.DataFrames.EmptyPeriods.Zero = 2 -> Axiotypic.DataFrames.EmptyPeriods
+*REMOVED*Axiotypic.DataFrames.ExactTimes
+*REMOVED*Axiotypic.DataFrames.ExactTimes.Exclude = 1 -> Axiotypic.DataFrames.ExactTimes
+*REMOVED*Axiotypic.DataFrames.ExactTimes.Include = 0 -> Axiotypic.DataFrames.ExactTimes
+*REMOVED*Axiotypic.DataFrames.FrameGroups.Mean(Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+*REMOVED*Axiotypic.DataFrames.FrameGroups.Mean(Axiotypic.DataFrames.ColumnRef<decimal>! column, Axiotypic.DataFrames.Missing missing) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+*REMOVED*Axiotypic.DataFrames.FrameGroups.Mean<T>(Axiotypic.DataFrames.ColumnRef<Axiotypic.Numerics.NaFloat<T>>! column, Axiotypic.DataFrames.Missing missing) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+*REMOVED*Axiotypic.DataFrames.FrameGroups.Mean<T>(Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+*REMOVED*Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+*REMOVED*Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<decimal>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+*REMOVED*Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<double>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+*REMOVED*Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<float>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+*REMOVED*Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<System.Half>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+*REMOVED*Axiotypic.DataFrames.FrameGroups.RunningTotal<T>(Axiotypic.DataFrames.ColumnRef<Axiotypic.Numerics.NaFloat<T>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+*REMOVED*Axiotypic.DataFrames.FrameGroups.RunningTotal<T>(Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.Numerics.NaInt<long>>!
+*REMOVED*Axiotypic.DataFrames.Missing
+*REMOVED*Axiotypic.DataFrames.Missing.Omit = 1 -> Axiotypic.DataFrames.Missing
+*REMOVED*Axiotypic.DataFrames.Missing.Propagate = 0 -> Axiotypic.DataFrames.Missing
+*REMOVED*Axiotypic.DataFrames.ResamplingOptions.EmptyPeriods.get -> Axiotypic.DataFrames.EmptyPeriods
+*REMOVED*Axiotypic.DataFrames.ResamplingOptions.EmptyPeriods.init -> void
+*REMOVED*Axiotypic.DataFrames.UnknownRowPolicy
+*REMOVED*Axiotypic.DataFrames.UnknownRowPolicy.Discard = 2 -> Axiotypic.DataFrames.UnknownRowPolicy
+*REMOVED*Axiotypic.DataFrames.UnknownRowPolicy.Keep = 1 -> Axiotypic.DataFrames.UnknownRowPolicy
+*REMOVED*Axiotypic.DataFrames.UnknownRowPolicy.Reject = 0 -> Axiotypic.DataFrames.UnknownRowPolicy
+*REMOVED*static Axiotypic.DataFrames.Col.MatchesNullable<TFirst, TSecond, TThird>(Axiotypic.DataFrames.ColumnRef<TFirst>! first, Axiotypic.DataFrames.ColumnRef<TSecond>! second, Axiotypic.DataFrames.ColumnRef<TThird>! third, System.Func<TFirst, TSecond, TThird, bool?>! predicate, Axiotypic.DataFrames.UnknownRowPolicy unknown = Axiotypic.DataFrames.UnknownRowPolicy.Reject) -> Axiotypic.DataFrames.RowPredicate!
+*REMOVED*static Axiotypic.DataFrames.Col.MatchesNullable<TFirst, TSecond>(Axiotypic.DataFrames.ColumnRef<TFirst>! first, Axiotypic.DataFrames.ColumnRef<TSecond>! second, System.Func<TFirst, TSecond, bool?>! predicate, Axiotypic.DataFrames.UnknownRowPolicy unknown = Axiotypic.DataFrames.UnknownRowPolicy.Reject) -> Axiotypic.DataFrames.RowPredicate!
+*REMOVED*static Axiotypic.DataFrames.DataFrameExtensions.JoinAsOf(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right) times, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right)[]! keys, Axiotypic.DataFrames.ExactTimes exactTimes, System.TimeSpan maxAge, int maxRows) -> Axiotypic.DataFrames.FrameJoin!
+*REMOVED*static Axiotypic.DataFrames.FrameColumnExtensions.CountDistinct<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+*REMOVED*static Axiotypic.DataFrames.FrameColumnExtensions.Max<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+*REMOVED*static Axiotypic.DataFrames.FrameColumnExtensions.Mean(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing) -> Axiotypic.DataFrames.GroupSummary!
+*REMOVED*static Axiotypic.DataFrames.FrameColumnExtensions.Mean<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing) -> Axiotypic.DataFrames.GroupSummary!
+*REMOVED*static Axiotypic.DataFrames.FrameColumnExtensions.Min<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+*REMOVED*static Axiotypic.DataFrames.FrameColumnExtensions.Sum(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+*REMOVED*static Axiotypic.DataFrames.FrameColumnExtensions.Sum<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+Axiotypic.DataFrames.ColumnRef<T>.MatchesNullable(System.Func<T, bool?>! predicate, Axiotypic.DataFrames.UnknownRowHandling unknown = Axiotypic.DataFrames.UnknownRowHandling.Reject) -> Axiotypic.DataFrames.RowPredicate!
+Axiotypic.DataFrames.ColumnRef<T>.Summarize<TResult>(string! name, System.Func<System.ReadOnlySpan<T>, TResult>! calculate, Axiotypic.DataFrames.MissingValueHandling missing = Axiotypic.DataFrames.MissingValueHandling.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+Axiotypic.DataFrames.EmptyPeriodHandling
+Axiotypic.DataFrames.EmptyPeriodHandling.Missing = 1 -> Axiotypic.DataFrames.EmptyPeriodHandling
+Axiotypic.DataFrames.EmptyPeriodHandling.Omit = 0 -> Axiotypic.DataFrames.EmptyPeriodHandling
+Axiotypic.DataFrames.EmptyPeriodHandling.Zero = 2 -> Axiotypic.DataFrames.EmptyPeriodHandling
+Axiotypic.DataFrames.ExactTimeHandling
+Axiotypic.DataFrames.ExactTimeHandling.Exclude = 1 -> Axiotypic.DataFrames.ExactTimeHandling
+Axiotypic.DataFrames.ExactTimeHandling.Include = 0 -> Axiotypic.DataFrames.ExactTimeHandling
+Axiotypic.DataFrames.FrameGroups.Mean(Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.MissingValueHandling missing) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.Mean(Axiotypic.DataFrames.ColumnRef<decimal>! column, Axiotypic.DataFrames.MissingValueHandling missing) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.Mean<T>(Axiotypic.DataFrames.ColumnRef<Axiotypic.Numerics.NaFloat<T>>! column, Axiotypic.DataFrames.MissingValueHandling missing) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.Mean<T>(Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.MissingValueHandling missing) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.MissingValueHandling missing = Axiotypic.DataFrames.MissingValueHandling.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<decimal>! column, Axiotypic.DataFrames.MissingValueHandling missing = Axiotypic.DataFrames.MissingValueHandling.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<double>! column, Axiotypic.DataFrames.MissingValueHandling missing = Axiotypic.DataFrames.MissingValueHandling.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<float>! column, Axiotypic.DataFrames.MissingValueHandling missing = Axiotypic.DataFrames.MissingValueHandling.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<System.Half>! column, Axiotypic.DataFrames.MissingValueHandling missing = Axiotypic.DataFrames.MissingValueHandling.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal<T>(Axiotypic.DataFrames.ColumnRef<Axiotypic.Numerics.NaFloat<T>>! column, Axiotypic.DataFrames.MissingValueHandling missing = Axiotypic.DataFrames.MissingValueHandling.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal<T>(Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.MissingValueHandling missing = Axiotypic.DataFrames.MissingValueHandling.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.Numerics.NaInt<long>>!
+Axiotypic.DataFrames.MissingValueHandling
+Axiotypic.DataFrames.MissingValueHandling.Omit = 1 -> Axiotypic.DataFrames.MissingValueHandling
+Axiotypic.DataFrames.MissingValueHandling.Propagate = 0 -> Axiotypic.DataFrames.MissingValueHandling
+Axiotypic.DataFrames.ResamplingOptions.EmptyPeriodHandling.get -> Axiotypic.DataFrames.EmptyPeriodHandling
+Axiotypic.DataFrames.ResamplingOptions.EmptyPeriodHandling.init -> void
+Axiotypic.DataFrames.UnknownRowHandling
+Axiotypic.DataFrames.UnknownRowHandling.Discard = 2 -> Axiotypic.DataFrames.UnknownRowHandling
+Axiotypic.DataFrames.UnknownRowHandling.Keep = 1 -> Axiotypic.DataFrames.UnknownRowHandling
+Axiotypic.DataFrames.UnknownRowHandling.Reject = 0 -> Axiotypic.DataFrames.UnknownRowHandling
+static Axiotypic.DataFrames.Col.MatchesNullable<TFirst, TSecond, TThird>(Axiotypic.DataFrames.ColumnRef<TFirst>! first, Axiotypic.DataFrames.ColumnRef<TSecond>! second, Axiotypic.DataFrames.ColumnRef<TThird>! third, System.Func<TFirst, TSecond, TThird, bool?>! predicate, Axiotypic.DataFrames.UnknownRowHandling unknown = Axiotypic.DataFrames.UnknownRowHandling.Reject) -> Axiotypic.DataFrames.RowPredicate!
+static Axiotypic.DataFrames.Col.MatchesNullable<TFirst, TSecond>(Axiotypic.DataFrames.ColumnRef<TFirst>! first, Axiotypic.DataFrames.ColumnRef<TSecond>! second, System.Func<TFirst, TSecond, bool?>! predicate, Axiotypic.DataFrames.UnknownRowHandling unknown = Axiotypic.DataFrames.UnknownRowHandling.Reject) -> Axiotypic.DataFrames.RowPredicate!
+static Axiotypic.DataFrames.DataFrameExtensions.JoinAsOf(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right) times, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right)[]! keys, Axiotypic.DataFrames.ExactTimeHandling exactTimes, System.TimeSpan maxAge, int maxRows) -> Axiotypic.DataFrames.FrameJoin!
+static Axiotypic.DataFrames.FrameColumnExtensions.CountDistinct<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.MissingValueHandling missing = Axiotypic.DataFrames.MissingValueHandling.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.Max<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.MissingValueHandling missing = Axiotypic.DataFrames.MissingValueHandling.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.Mean(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.MissingValueHandling missing) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.Mean<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.MissingValueHandling missing) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.Min<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.MissingValueHandling missing = Axiotypic.DataFrames.MissingValueHandling.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.Sum(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.MissingValueHandling missing = Axiotypic.DataFrames.MissingValueHandling.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.Sum<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.MissingValueHandling missing = Axiotypic.DataFrames.MissingValueHandling.Propagate) -> Axiotypic.DataFrames.GroupSummary!

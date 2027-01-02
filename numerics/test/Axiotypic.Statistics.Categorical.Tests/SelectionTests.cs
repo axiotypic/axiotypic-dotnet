@@ -104,7 +104,7 @@ public sealed class SelectionTests
         Assert.Contains("256", failure.Message, StringComparison.Ordinal);
         Assert.Contains("260", failure.Message, StringComparison.Ordinal);
         Assert.Throws<InvalidOperationException>(() => Selection.TestOrder(family, 2, cancellationToken: Token));
-        var options = new LogLinearOptions { Boundary = BoundaryPolicy.Extend, Support = new SupportOptions { MaxCells = 260 } };
+        var options = new LogLinearOptions { BoundaryHandling = BoundaryHandling.Extend, Support = new SupportOptions { MaxCells = 260 } };
         // Collapsing C leaves the 2 × 2 table [640, 650, 650, 650].
         var partial = Selection.Partial(upper, term, options: options, cancellationToken: Token);
         var order = Selection.TestOrder(family, 2, options: options, cancellationToken: Token);

@@ -263,7 +263,7 @@ public class TextTests
         Assert.False(figure.TryLayout(_page, _style, out _, out var problems));
         Check(Assert.Single(problems));
 
-        var replace = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
+        var replace = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
         var second = Figure.Single(Panel.Create(Mark.Text([1, 2, 3], [1, 2, 1], ["ok", "\uE000", null]).WithKey("names"))).Prepare(Token);
         Assert.True(second.TryLayout(_page, replace, out var layout, out problems));
         Check(Assert.Single(problems));

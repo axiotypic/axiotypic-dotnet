@@ -4,7 +4,7 @@
 namespace Axiotypic.DataFrames;
 
 /// <summary>How a group summary treats missing values. Neither choice removes rows from another summary.</summary>
-public enum Missing
+public enum MissingValueHandling
 {
     /// <summary>Return a missing result if any member is missing.</summary>
     Propagate,

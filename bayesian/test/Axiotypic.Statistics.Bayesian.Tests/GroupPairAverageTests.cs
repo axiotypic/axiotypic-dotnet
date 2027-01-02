@@ -1235,7 +1235,7 @@ public sealed class GroupPairAverageTests
         model.Observe("y", new Normal(inPrior ? level[people] : level[people] + other[people], 1), [0.2, -0.4, 0.9]);
         var options = new NutsOptions(1621) { Chains = 1, Warmup = 50, Draws = 20 };
         var score = model.LogLikelihood(model.Sample(options, cancellationToken: Token), "y", Token).Loo(Token);
-        var training = model.LeaveOut(score, 2, HeldOutInputs.KeepAsFitted).Training;
+        var training = model.LeaveOut(score, 2, HeldOutInputHandling.KeepAsFitted).Training;
         var fit = training.Sample(options, cancellationToken: Token);
         var error = Assert.Throws<ArgumentException>("averageOver", () => training.LogLikelihood(fit, "y", "level", Token));
         Assert.Contains("'y' also depends on 'other'", error.Message, StringComparison.Ordinal);

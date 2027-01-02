@@ -109,7 +109,7 @@ public static class Col
     /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
     public static RowPredicate MatchesNullable<TFirst, TSecond>(
         ColumnRef<TFirst> first, ColumnRef<TSecond> second, Func<TFirst, TSecond, bool?> predicate,
-        UnknownRowPolicy unknown = UnknownRowPolicy.Reject)
+        UnknownRowHandling unknown = UnknownRowHandling.Reject)
         where TFirst : IEquatable<TFirst> where TSecond : IEquatable<TSecond>
     {
         ArgumentNullException.ThrowIfNull(predicate);
@@ -121,7 +121,7 @@ public static class Col
     /// <exception cref="ArgumentOutOfRangeException">The policy is undefined.</exception>
     public static RowPredicate MatchesNullable<TFirst, TSecond, TThird>(
         ColumnRef<TFirst> first, ColumnRef<TSecond> second, ColumnRef<TThird> third,
-        Func<TFirst, TSecond, TThird, bool?> predicate, UnknownRowPolicy unknown = UnknownRowPolicy.Reject)
+        Func<TFirst, TSecond, TThird, bool?> predicate, UnknownRowHandling unknown = UnknownRowHandling.Reject)
         where TFirst : IEquatable<TFirst> where TSecond : IEquatable<TSecond> where TThird : IEquatable<TThird>
     {
         ArgumentNullException.ThrowIfNull(predicate);
@@ -130,7 +130,7 @@ public static class Col
 #pragma warning restore RS0026
 
     private static RowPredicate Test<TFirst, TSecond>(
-        ColumnRef<TFirst> first, ColumnRef<TSecond> second, Func<TFirst, TSecond, Trilean> test, UnknownRowPolicy? unknown)
+        ColumnRef<TFirst> first, ColumnRef<TSecond> second, Func<TFirst, TSecond, Trilean> test, UnknownRowHandling? unknown)
         where TFirst : IEquatable<TFirst> where TSecond : IEquatable<TSecond>
     {
         ArgumentNullException.ThrowIfNull(first);
@@ -145,7 +145,7 @@ public static class Col
 
     private static RowPredicate Test<TFirst, TSecond, TThird>(
         ColumnRef<TFirst> first, ColumnRef<TSecond> second, ColumnRef<TThird> third,
-        Func<TFirst, TSecond, TThird, Trilean> test, UnknownRowPolicy? unknown)
+        Func<TFirst, TSecond, TThird, Trilean> test, UnknownRowHandling? unknown)
         where TFirst : IEquatable<TFirst> where TSecond : IEquatable<TSecond> where TThird : IEquatable<TThird>
     {
         ArgumentNullException.ThrowIfNull(first);

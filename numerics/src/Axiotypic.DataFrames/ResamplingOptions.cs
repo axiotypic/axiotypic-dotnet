@@ -11,7 +11,7 @@ public sealed record ResamplingOptions
     /// The other choices give every period a row, from the first observation to the last one or to the period that
     /// holds <see cref="DataThrough"/>, whichever is later. A lag of one row is then a lag of one period.
     /// </remarks>
-    public EmptyPeriods EmptyPeriods { get; init; }
+    public EmptyPeriodHandling EmptyPeriodHandling { get; init; }
 
     /// <summary>The month that starts the year, from 1 to 12. Defaults to January.</summary>
     /// <remarks>
@@ -34,9 +34,9 @@ public sealed record ResamplingOptions
 
     internal static void Validate(ResamplingOptions options)
     {
-        if (!Enum.IsDefined(options.EmptyPeriods))
+        if (!Enum.IsDefined(options.EmptyPeriodHandling))
         {
-            throw new NotSupportedException($"Unsupported choice for empty periods: {options.EmptyPeriods}");
+            throw new NotSupportedException($"Unsupported choice for empty periods: {options.EmptyPeriodHandling}");
         }
 
         if (options.FirstMonthOfYear is < 1 or > 12)

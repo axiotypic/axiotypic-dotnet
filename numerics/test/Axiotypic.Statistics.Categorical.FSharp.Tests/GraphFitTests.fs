@@ -161,7 +161,7 @@ let ``term tests accept fit controls and positional cancellation tokens`` () =
     let token = TestContext.Current.CancellationToken
     let statistic = NestedStatistic.LikelihoodRatio
     let coding = CodingOptions.Treatment.With(c, Coding.Treatment(1))
-    let options = LogLinearOptions(Boundary = BoundaryPolicy.Extend, Coding = coding)
+    let options = LogLinearOptions(BoundaryHandling = BoundaryHandling.Extend, Coding = coding)
     let expected = Selection.Marginal(largest, term, statistic, token)
     let marginal = Selection.Marginal(largest, term, options = options, cancellationToken = token)
     let partial = Selection.Partial(pairs, term, options = options, cancellationToken = token)
@@ -193,7 +193,7 @@ let ``a trace preserves the start and controls even if the cache cannot hold the
 let ``a boundary estimate requires a certificate and a separate result`` () =
     let zero = CountTable.Create([| a; b |], [| 0L; 2L; 3L; 4L |])
     let spec = LogLinearSpec.Create(zero, GeneratorSet.Maximal(Generator.Of(a, b)), SamplingPlan.Poisson)
-    let options = LogLinearOptions(Boundary = BoundaryPolicy.Extend)
+    let options = LogLinearOptions(BoundaryHandling = BoundaryHandling.Extend)
     let result = Assert.IsType<TableFitResult.Extended>(LogLinear.Fit(spec, options))
     Assert.Equal(CellSupport.ForcedZero, result.Fit.Support.Cells[0])
     Assert.True(Double.IsNaN(TableDiagnostics.FromExtended(result.Fit).Series[0].CookDistance))

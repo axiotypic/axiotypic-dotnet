@@ -32,8 +32,8 @@ if Array.distinct attempts <> attempts || attempts <> keys response then
     invalidOp "Case and attempt keys must be unique and in the same order."
 
 // Keep the rows with a value in both columns.
-let x = MeasuredColumn.Project(predictor, "x", MissingPolicy.Omit)
-let y = MeasuredColumn.Project(response, "y", MissingPolicy.Omit)
+let x = MeasuredColumn.Project(predictor, "x", MissingRowHandling.Omit)
+let y = MeasuredColumn.Project(response, "y", MissingRowHandling.Omit)
 let frame = MeasuredFrame.CreateCompleteCases(x, y)
 let indices = frame.Columns[0].SourceIndices
 

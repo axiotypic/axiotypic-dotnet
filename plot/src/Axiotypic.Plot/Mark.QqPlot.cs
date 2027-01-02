@@ -16,7 +16,7 @@ public static partial class Mark
 
     /// <summary>Pairs each ordered observation on y with the theoretical quantile at its midpoint probability on x.</summary>
     /// <remarks>For zero-based rank i among n included observations the probability is (i + 0.5) / n. Ties keep input order.</remarks>
-    public static Layer QqPlot<T>(Column<T> values, ContinuousDistribution distribution, MissingValues missing = MissingValues.Reject)
+    public static Layer QqPlot<T>(Column<T> values, ContinuousDistribution distribution, MissingObservationHandling missing = MissingObservationHandling.Reject)
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -26,7 +26,7 @@ public static partial class Mark
     }
 }
 
-internal sealed record QqPlotData<T>(Column<T> Values, ContinuousDistribution Distribution, MissingValues Missing) : MarkData
+internal sealed record QqPlotData<T>(Column<T> Values, ContinuousDistribution Distribution, MissingObservationHandling Missing) : MarkData
     where T : notnull
 {
     public override bool SupportsMarker => true;

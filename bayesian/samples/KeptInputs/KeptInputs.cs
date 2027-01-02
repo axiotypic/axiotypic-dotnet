@@ -14,12 +14,12 @@ var options = new NutsOptions(72300) { Chains = 4, Warmup = 500, Draws = 2000 };
 using var page = new ConsoleContentWriter(Console.Out);
 
 // Someone recorded the hours without looking at the gains. Each fit can keep them.
-Write("Hours", Line(hours).CrossValidate("gain", folds, options, HeldOutInputs.KeepAsFitted, workers: 2));
+Write("Hours", Line(hours).CrossValidate("gain", folds, options, HeldOutInputHandling.KeepAsFitted, workers: 2));
 
 // Every average includes the gain of the pupil that a fit leaves out. The score is too high.
 var averages = Averages(gain, room);
 var leaking = Line([.. room.Select(r => averages[r])]);
-Write("Class average, kept", leaking.CrossValidate("gain", folds, options, HeldOutInputs.KeepAsFitted, workers: 2));
+Write("Class average, kept", leaking.CrossValidate("gain", folds, options, HeldOutInputHandling.KeepAsFitted, workers: 2));
 
 // The same model, with averages from the training pupils of each fit.
 Write("Class average, calculated again", leaking.CrossValidate("gain", folds, options, rebuild: Rebuild, workers: 2));

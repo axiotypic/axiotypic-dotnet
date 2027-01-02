@@ -28,7 +28,7 @@ public static partial class SeriesPrimitives
     /// <returns>A series of the same length and name. The first <paramref name="rows"/> values are missing.</returns>
     /// <remarks>
     /// This counts rows and does not look at dates. <see cref="Resampler"/> leaves out empty periods by default, and a
-    /// lag of one row can then skip a month. Set <see cref="ResamplingOptions.EmptyPeriods"/> to give every period a row.
+    /// lag of one row can then skip a month. Set <see cref="ResamplingOptions.EmptyPeriodHandling"/> to give every period a row.
     /// <para>
     /// The result has no categories or value labels. An integer result, such as <see cref="NaInt{T}"/>, drops the
     /// fraction of each value first.
@@ -110,7 +110,7 @@ public static partial class SeriesPrimitives
     /// </para>
     /// <para>
     /// This counts rows and does not look at dates. <see cref="Resampler"/> leaves out empty periods by default, and a
-    /// lag of one row can then skip a month. Set <see cref="ResamplingOptions.EmptyPeriods"/> to give every period a row.
+    /// lag of one row can then skip a month. Set <see cref="ResamplingOptions.EmptyPeriodHandling"/> to give every period a row.
     /// </para>
     /// <para>
     /// A <see cref="float"/> or <see cref="Half"/> result is the exact change, rounded once. The exception is the same as

@@ -22,7 +22,7 @@ var batch = ObservationBatch.Create(
     Observation.RecordQuantity(duration, new ObservationContext("case-2"), new DecimalQuantity(90m, KnownUnits.Second)));
 
 // Leave out the missing row. The indices still lead back to the batch.
-var result = MeasuredColumn.Project(batch, "duration", MissingPolicy.Omit);
+var result = MeasuredColumn.Project(batch, "duration", MissingRowHandling.Omit);
 decimal minutes = result.Values.Mean();
 var context = batch[result.SourceIndices[0]].Context;
 var reason = batch[result.Exclusions[0].SourceIndex].Reason;

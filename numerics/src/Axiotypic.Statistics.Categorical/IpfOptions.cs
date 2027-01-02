@@ -25,12 +25,12 @@ public sealed record IpfOptions
 
     /// <summary>Gets what <see cref="Ipf"/> does if the margins force a possible cell to zero.</summary>
     /// <remarks>
-    /// <see cref="MatrixIpf"/> accepts only <see cref="BoundaryPolicy.Reject"/>. The search for forced zeros needs margins, and
+    /// <see cref="MatrixIpf"/> accepts only <see cref="BoundaryHandling.Reject"/>. The search for forced zeros needs margins, and
     /// it cannot use the totals of an arbitrary design.
     /// </remarks>
-    public BoundaryPolicy Boundary { get; init; } = BoundaryPolicy.Reject;
+    public BoundaryHandling BoundaryHandling { get; init; } = BoundaryHandling.Reject;
 
-    /// <summary>Gets the limits on the search for forced zeros, which only <see cref="BoundaryPolicy.Extend"/> uses.</summary>
+    /// <summary>Gets the limits on the search for forced zeros, which only <see cref="BoundaryHandling.Extend"/> uses.</summary>
     /// <remarks>The search must also stay within <see cref="MaxWorkspaceBytes"/>.</remarks>
     public SupportOptions Support { get; init; } = new();
 
@@ -47,8 +47,8 @@ public sealed record IpfOptions
     internal void Validate()
     {
         ArgumentNullException.ThrowIfNull(Support);
-        if (!Enum.IsDefined(Boundary))
-            throw new ArgumentOutOfRangeException(nameof(Boundary), Boundary, "Expected a defined policy.");
+        if (!Enum.IsDefined(BoundaryHandling))
+            throw new ArgumentOutOfRangeException(nameof(BoundaryHandling), BoundaryHandling, "Expected a defined policy.");
         Support.Validate();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxSweeps);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxWorkspaceBytes);

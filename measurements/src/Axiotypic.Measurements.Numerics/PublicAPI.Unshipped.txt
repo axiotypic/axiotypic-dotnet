@@ -1,1 +1,19 @@
 #nullable enable
+*REMOVED*Axiotypic.Measurements.Numerics.ColumnProjection.MissingPolicy.get -> Axiotypic.Measurements.Numerics.MissingPolicy
+*REMOVED*Axiotypic.Measurements.Numerics.MissingPolicy
+*REMOVED*Axiotypic.Measurements.Numerics.MissingPolicy.Omit = 1 -> Axiotypic.Measurements.Numerics.MissingPolicy
+*REMOVED*Axiotypic.Measurements.Numerics.MissingPolicy.Preserve = 2 -> Axiotypic.Measurements.Numerics.MissingPolicy
+*REMOVED*Axiotypic.Measurements.Numerics.MissingPolicy.Reject = 0 -> Axiotypic.Measurements.Numerics.MissingPolicy
+*REMOVED*static Axiotypic.Measurements.Numerics.MeasuredColumn.Project<T>(Axiotypic.Measurements.IMeasuredValues<T>! source, string! name, Axiotypic.Measurements.Numerics.MissingPolicy policy, bool[]? selection = null) -> Axiotypic.Measurements.Numerics.ColumnProjection<T>!
+*REMOVED*static Axiotypic.Measurements.Numerics.MeasuredColumn.Project<T>(Axiotypic.Measurements.VariableDefinition<T>! definition, T[]! values, bool[]! present, string! name, Axiotypic.Measurements.Numerics.MissingPolicy policy) -> Axiotypic.Measurements.Numerics.ColumnProjection<T>!
+*REMOVED*static Axiotypic.Measurements.Numerics.MeasuredColumn.ProjectDouble(Axiotypic.Measurements.IMeasuredValues<decimal>! source, string! name, Axiotypic.Measurements.Numerics.MissingPolicy policy, bool[]? selection = null) -> Axiotypic.Measurements.Numerics.ColumnProjection<double>!
+*REMOVED*static Axiotypic.Measurements.Numerics.MeasuredColumn.ProjectDouble(Axiotypic.Measurements.VariableDefinition<decimal>! definition, decimal[]! values, bool[]! present, string! name, Axiotypic.Measurements.Numerics.MissingPolicy policy) -> Axiotypic.Measurements.Numerics.ColumnProjection<double>!
+Axiotypic.Measurements.Numerics.ColumnProjection.MissingRowHandling.get -> Axiotypic.Measurements.Numerics.MissingRowHandling
+Axiotypic.Measurements.Numerics.MissingRowHandling
+Axiotypic.Measurements.Numerics.MissingRowHandling.Omit = 1 -> Axiotypic.Measurements.Numerics.MissingRowHandling
+Axiotypic.Measurements.Numerics.MissingRowHandling.Preserve = 2 -> Axiotypic.Measurements.Numerics.MissingRowHandling
+Axiotypic.Measurements.Numerics.MissingRowHandling.Reject = 0 -> Axiotypic.Measurements.Numerics.MissingRowHandling
+static Axiotypic.Measurements.Numerics.MeasuredColumn.Project<T>(Axiotypic.Measurements.IMeasuredValues<T>! source, string! name, Axiotypic.Measurements.Numerics.MissingRowHandling policy, bool[]? selection = null) -> Axiotypic.Measurements.Numerics.ColumnProjection<T>!
+static Axiotypic.Measurements.Numerics.MeasuredColumn.Project<T>(Axiotypic.Measurements.VariableDefinition<T>! definition, T[]! values, bool[]! present, string! name, Axiotypic.Measurements.Numerics.MissingRowHandling policy) -> Axiotypic.Measurements.Numerics.ColumnProjection<T>!
+static Axiotypic.Measurements.Numerics.MeasuredColumn.ProjectDouble(Axiotypic.Measurements.IMeasuredValues<decimal>! source, string! name, Axiotypic.Measurements.Numerics.MissingRowHandling policy, bool[]? selection = null) -> Axiotypic.Measurements.Numerics.ColumnProjection<double>!
+static Axiotypic.Measurements.Numerics.MeasuredColumn.ProjectDouble(Axiotypic.Measurements.VariableDefinition<decimal>! definition, decimal[]! values, bool[]! present, string! name, Axiotypic.Measurements.Numerics.MissingRowHandling policy) -> Axiotypic.Measurements.Numerics.ColumnProjection<double>!

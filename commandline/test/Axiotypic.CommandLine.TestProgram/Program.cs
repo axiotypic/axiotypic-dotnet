@@ -178,7 +178,7 @@ progress.SetAction(async (parsed, cancellationToken) =>
 });
 
 var yes = new Option<bool>("--yes");
-var policy = new Option<NonInteractiveConfirmation>("--policy");
+var policy = new Option<NonInteractiveConfirmationHandling>("--policy");
 var changeEncoding = new Option<bool>("--change-encoding") { Description = "Make .NET replace Console.In, which the runner got, before asking." };
 var ask = new Command("ask", "Asks before it goes on.") { yes, policy, changeEncoding };
 ask.SetAction(async (parsed, cancellationToken) =>

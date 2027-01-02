@@ -14,8 +14,8 @@ public static partial class Plots
         return Panel.Create(Mark.Counts(values));
     }
 
-    /// <inheritdoc cref="Mark.Counts{T}(Column{T}, MissingValues)"/>
-    public static Panel Counts<T>(Column<T> values, MissingValues missing = MissingValues.Reject)
+    /// <inheritdoc cref="Mark.Counts{T}(Column{T}, MissingObservationHandling)"/>
+    public static Panel Counts<T>(Column<T> values, MissingObservationHandling missing = MissingObservationHandling.Reject)
         where T : notnull
     {
         return Panel.Create(Mark.Counts(values, missing));
@@ -53,9 +53,9 @@ public static partial class Plots
         return Panel.Create(Mark.Histogram(values, bins, scale));
     }
 
-    /// <inheritdoc cref="Mark.Histogram{T}(Column{T}, Bins, HistogramScale, MissingValues)"/>
+    /// <inheritdoc cref="Mark.Histogram{T}(Column{T}, Bins, HistogramScale, MissingObservationHandling)"/>
     public static Panel Histogram<T>(
-        Column<T> values, Bins bins, HistogramScale scale, MissingValues missing = MissingValues.Reject)
+        Column<T> values, Bins bins, HistogramScale scale, MissingObservationHandling missing = MissingObservationHandling.Reject)
         where T : notnull
     {
         return Panel.Create(Mark.Histogram(values, bins, scale, missing));

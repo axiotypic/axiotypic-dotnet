@@ -262,7 +262,7 @@ public class ViolinTests
         var values = Column.Copy<double>([.. _values, double.NaN, .. _values]);
         Assert.Equal(10, Assert.Single(Problems(Plots.Violin(keys, values))).Row);
 
-        var prepared = Prepare(Plots.Violin(keys, values, MissingValues.Omit));
+        var prepared = Prepare(Plots.Violin(keys, values, MissingObservationHandling.Omit));
         var table = prepared.GetTable("layer-1");
         Assert.Equal([40, 70], table.Values<int>("category"));
         Assert.Equal([10], table.OmittedRows);
@@ -321,7 +321,7 @@ public class ViolinTests
     [Fact]
     public void InvalidDataAndAxesFailPreparation()
     {
-        var infinite = Plots.Violin(Column.Copy<double>([1, double.PositiveInfinity]), MissingValues.Omit);
+        var infinite = Plots.Violin(Column.Copy<double>([1, double.PositiveInfinity]), MissingObservationHandling.Omit);
         Assert.Equal(1, Assert.Single(Problems(infinite)).Row);
         Assert.Equal(PlotDiagnosticCode.AxisTypeMismatch, Assert.Single(Problems(Plots.Violin(["A"]))).Code);
         foreach (var axis in new[] { Axis.Log10(), Axis.SquareRoot() })
@@ -346,7 +346,7 @@ public class ViolinTests
         Assert.Throws<ArgumentNullException>("categories", () => Mark.Violin((string[])null!, [1]));
         Assert.Throws<ArgumentNullException>("values", () => Plots.Violin(["A"], (int[])null!));
         Assert.Throws<ArgumentException>("categories", () => Mark.Violin(["A"], [1, 2]));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Mark.Violin(Column.Copy([1]), (MissingValues)9));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Mark.Violin(Column.Copy([1]), (MissingObservationHandling)9));
         Assert.Throws<ArgumentOutOfRangeException>("options", () => Mark.Violin([1], new ViolinOptions { Scale = (ViolinScale)9 }));
         Assert.Throws<ArgumentNullException>("options", () => Mark.Violin([1], new ViolinOptions { Density = null! }));
         Assert.Throws<ArgumentOutOfRangeException>("options", () => Mark.Violin([1], new ViolinOptions { Density = new() { Bandwidth = 0 } }));
@@ -383,7 +383,7 @@ public class ViolinTests
     [Fact]
     public void AnEmptyViolinLayerHasASampleInTheLegend()
     {
-        var empty = Mark.Violin(Column.Copy([double.NaN]), MissingValues.Omit).WithTitle("Empty");
+        var empty = Mark.Violin(Column.Copy([double.NaN]), MissingObservationHandling.Omit).WithTitle("Empty");
         var entries = LegendEntry.Group(Prepare(Panel.Create(empty, Mark.Violin(_values).WithTitle("Full"))).Panels[0].Layers);
         Assert.Equal(["Empty", "Full"], entries.Select(entry => entry.Layer.Title));
         Assert.All(entries, entry => Assert.True(entry.Fills));

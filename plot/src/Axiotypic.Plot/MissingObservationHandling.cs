@@ -4,7 +4,7 @@
 namespace Axiotypic.Plot;
 
 /// <summary>How a statistic handles missing observations. Infinities are always errors.</summary>
-public enum MissingValues
+public enum MissingObservationHandling
 {
     /// <summary>Report each missing row during preparation.</summary>
     Reject,

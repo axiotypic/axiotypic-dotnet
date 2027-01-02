@@ -181,7 +181,7 @@ module Frame =
     /// matches. Every left row stays once in input order, with right position -1 if nothing matches. Times that go back
     /// within a group raise ArgumentException.
     val joinAsOf:
-        exactTimes: ExactTimes ->
+        exactTimes: ExactTimeHandling ->
         maxAge: TimeSpan ->
         maxRows: int ->
         leftTime: ColumnRef ->

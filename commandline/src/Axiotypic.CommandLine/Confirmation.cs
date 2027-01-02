@@ -18,16 +18,16 @@ public static class Confirmation
     /// </param>
     /// <param name="allowNonInteractive">
     /// Whether to proceed if the option is absent and the command cannot ask. <see langword="false"/> means
-    /// <see cref="NonInteractiveConfirmation.RequireExplicitYes"/> and <see langword="true"/> means
-    /// <see cref="NonInteractiveConfirmation.AssumeYes"/>. The other overload takes these by name.
+    /// <see cref="NonInteractiveConfirmationHandling.RequireExplicitYes"/> and <see langword="true"/> means
+    /// <see cref="NonInteractiveConfirmationHandling.AssumeYes"/>. The other overload takes these by name.
     /// </param>
     /// <param name="cancellationToken">Stops waiting for the answer. By default the runner's token applies.</param>
-    /// <remarks><inheritdoc cref="AskAsync(ParseResult, string, Option{bool}, NonInteractiveConfirmation, CancellationToken)" path="/remarks/node()"/></remarks>
+    /// <remarks><inheritdoc cref="AskAsync(ParseResult, string, Option{bool}, NonInteractiveConfirmationHandling, CancellationToken)" path="/remarks/node()"/></remarks>
     /// <exception cref="ConfirmationRequiredException">The command needs consent and cannot ask for it.</exception>
     public static Task<bool> AskAsync(ParseResult parsed, string question, Option<bool> yes, bool allowNonInteractive = false,
         CancellationToken cancellationToken = default) =>
         AskAsync(parsed, question, yes,
-            allowNonInteractive ? NonInteractiveConfirmation.AssumeYes : NonInteractiveConfirmation.RequireExplicitYes, cancellationToken);
+            allowNonInteractive ? NonInteractiveConfirmationHandling.AssumeYes : NonInteractiveConfirmationHandling.RequireExplicitYes, cancellationToken);
 
     /// <summary>
     /// Returns whether the user agreed to the action in <paramref name="question"/>, with a choice of what happens when the
@@ -52,11 +52,11 @@ public static class Confirmation
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="nonInteractive"/> is not a named value.</exception>
     /// <exception cref="ConfirmationRequiredException">
-    /// The command cannot ask, and <paramref name="nonInteractive"/> is <see cref="NonInteractiveConfirmation.RequireExplicitYes"/>.
+    /// The command cannot ask, and <paramref name="nonInteractive"/> is <see cref="NonInteractiveConfirmationHandling.RequireExplicitYes"/>.
     /// </exception>
 #pragma warning disable RS0026 // The required choice separates the overloads. No call without it can select this one.
     [OverloadResolutionPriority(-1)] // A bare `default` in fourth place still means the Boolean, as before.
-    public static Task<bool> AskAsync(ParseResult parsed, string question, Option<bool> yes, NonInteractiveConfirmation nonInteractive,
+    public static Task<bool> AskAsync(ParseResult parsed, string question, Option<bool> yes, NonInteractiveConfirmationHandling nonInteractive,
         CancellationToken cancellationToken = default)
 #pragma warning restore RS0026
     {
@@ -74,7 +74,7 @@ public static class Confirmation
     }
 
     /// <summary>Asks with a console that a test describes. A reader that the host gave the runner comes before it.</summary>
-    internal static Task<bool> AskAsync(ParseResult parsed, string question, Option<bool> yes, NonInteractiveConfirmation nonInteractive,
+    internal static Task<bool> AskAsync(ParseResult parsed, string question, Option<bool> yes, NonInteractiveConfirmationHandling nonInteractive,
         bool inputRedirected, bool errorRedirected, TextReader? console, CancellationToken cancellationToken)
     {
         var invocation = parsed.InvocationConfiguration;
@@ -94,8 +94,8 @@ public static class Confirmation
         {
             return nonInteractive switch
             {
-                NonInteractiveConfirmation.AssumeYes => Task.FromResult(true),
-                NonInteractiveConfirmation.Decline => Task.FromResult(false),
+                NonInteractiveConfirmationHandling.AssumeYes => Task.FromResult(true),
+                NonInteractiveConfirmationHandling.Decline => Task.FromResult(false),
                 _ => throw new ConfirmationRequiredException($"Cannot ask for confirmation without a terminal. Pass {yes.Name} to proceed."),
             };
         }

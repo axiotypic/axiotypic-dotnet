@@ -85,7 +85,7 @@ DataFrame readings =
     Series.Create([.. new[] { 1, 4, 6, 6, 12 }.Select(minute => start.AddMinutes(minute).ToOffset(TimeSpan.FromHours(1)))], "measured"),
 ];
 var latest = clinic.JoinAsOf(readings.WithColumn(measured.AllowMissing()), (visited, measuredOrNa), [(participant, participant)],
-    ExactTimes.Include, TimeSpan.FromMinutes(3), maxRows: 7);
+    ExactTimeHandling.Include, TimeSpan.FromMinutes(3), maxRows: 7);
 if (latest.LeftRows is not [0, 1, 2, 3, 4, 5, 6] || latest.RightRows is not [0, 1, 3, 3, -1, -1, 4]
     || !latest.Frame.Column(measuredOrNa)[3].Value.EqualsExact(start.AddMinutes(6).ToOffset(TimeSpan.FromHours(1)))
     || !latest.Frame.Column(measuredOrNa)[4].IsNa)

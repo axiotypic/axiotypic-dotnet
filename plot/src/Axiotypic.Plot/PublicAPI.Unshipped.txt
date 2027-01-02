@@ -1,4 +1,26 @@
 #nullable enable
+*REMOVED*Axiotypic.Plot.MissingValues
+*REMOVED*Axiotypic.Plot.MissingValues.Omit = 1 -> Axiotypic.Plot.MissingValues
+*REMOVED*Axiotypic.Plot.MissingValues.Reject = 0 -> Axiotypic.Plot.MissingValues
+*REMOVED*static Axiotypic.Plot.Mark.BoxPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing) -> Axiotypic.Plot.Layer!
+*REMOVED*static Axiotypic.Plot.Mark.BoxPlot<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Layer!
+*REMOVED*static Axiotypic.Plot.Mark.Counts<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Layer!
+*REMOVED*static Axiotypic.Plot.Mark.Ecdf<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Layer!
+*REMOVED*static Axiotypic.Plot.Mark.Histogram<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.Bins! bins, Axiotypic.Plot.HistogramScale scale, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Layer!
+*REMOVED*static Axiotypic.Plot.Mark.QqPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Statistics.Distributions.ContinuousDistribution! distribution, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Layer!
+*REMOVED*static Axiotypic.Plot.Mark.Violin<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!
+*REMOVED*static Axiotypic.Plot.Mark.Violin<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!
+*REMOVED*static Axiotypic.Plot.Plots.BoxPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing) -> Axiotypic.Plot.Panel!
+*REMOVED*static Axiotypic.Plot.Plots.BoxPlot<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
+*REMOVED*static Axiotypic.Plot.Plots.Counts<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
+*REMOVED*static Axiotypic.Plot.Plots.Ecdf<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
+*REMOVED*static Axiotypic.Plot.Plots.Histogram<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.Bins! bins, Axiotypic.Plot.HistogramScale scale, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
+*REMOVED*static Axiotypic.Plot.Plots.QqPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Statistics.Distributions.ContinuousDistribution! distribution, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
+*REMOVED*static Axiotypic.Plot.Plots.Violin<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Panel!
+*REMOVED*static Axiotypic.Plot.Plots.Violin<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Panel!
+Axiotypic.Plot.MissingObservationHandling
+Axiotypic.Plot.MissingObservationHandling.Omit = 1 -> Axiotypic.Plot.MissingObservationHandling
+Axiotypic.Plot.MissingObservationHandling.Reject = 0 -> Axiotypic.Plot.MissingObservationHandling
 Axiotypic.Plot.PreparedFigure.Tables.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PreparedTableEntry!>
 Axiotypic.Plot.PreparedTable.GetColumnType(string! name) -> System.Type!
 Axiotypic.Plot.PreparedTable.HasExactValues(string! name) -> bool
@@ -8,3 +30,19 @@ Axiotypic.Plot.PreparedTableEntry
 Axiotypic.Plot.PreparedTableEntry.Key.get -> string!
 Axiotypic.Plot.PreparedTableEntry.PanelKey.get -> string?
 Axiotypic.Plot.PreparedTableEntry.Table.get -> Axiotypic.Plot.PreparedTable!
+static Axiotypic.Plot.Mark.BoxPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingObservationHandling missing) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.BoxPlot<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingObservationHandling missing = Axiotypic.Plot.MissingObservationHandling.Reject) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Counts<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingObservationHandling missing = Axiotypic.Plot.MissingObservationHandling.Reject) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Ecdf<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingObservationHandling missing = Axiotypic.Plot.MissingObservationHandling.Reject) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Histogram<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.Bins! bins, Axiotypic.Plot.HistogramScale scale, Axiotypic.Plot.MissingObservationHandling missing = Axiotypic.Plot.MissingObservationHandling.Reject) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.QqPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Statistics.Distributions.ContinuousDistribution! distribution, Axiotypic.Plot.MissingObservationHandling missing = Axiotypic.Plot.MissingObservationHandling.Reject) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Violin<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingObservationHandling missing = Axiotypic.Plot.MissingObservationHandling.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Violin<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingObservationHandling missing = Axiotypic.Plot.MissingObservationHandling.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Plots.BoxPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingObservationHandling missing) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.BoxPlot<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingObservationHandling missing = Axiotypic.Plot.MissingObservationHandling.Reject) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Counts<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingObservationHandling missing = Axiotypic.Plot.MissingObservationHandling.Reject) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Ecdf<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingObservationHandling missing = Axiotypic.Plot.MissingObservationHandling.Reject) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Histogram<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.Bins! bins, Axiotypic.Plot.HistogramScale scale, Axiotypic.Plot.MissingObservationHandling missing = Axiotypic.Plot.MissingObservationHandling.Reject) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.QqPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Statistics.Distributions.ContinuousDistribution! distribution, Axiotypic.Plot.MissingObservationHandling missing = Axiotypic.Plot.MissingObservationHandling.Reject) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Violin<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingObservationHandling missing = Axiotypic.Plot.MissingObservationHandling.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Violin<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingObservationHandling missing = Axiotypic.Plot.MissingObservationHandling.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Panel!

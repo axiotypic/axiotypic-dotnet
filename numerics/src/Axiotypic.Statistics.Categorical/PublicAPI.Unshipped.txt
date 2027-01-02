@@ -23,9 +23,9 @@ Axiotypic.Statistics.Categorical.BoundaryEstimateStatus
 Axiotypic.Statistics.Categorical.BoundaryEstimateStatus.Divergent = 1 -> Axiotypic.Statistics.Categorical.BoundaryEstimateStatus
 Axiotypic.Statistics.Categorical.BoundaryEstimateStatus.Finite = 0 -> Axiotypic.Statistics.Categorical.BoundaryEstimateStatus
 Axiotypic.Statistics.Categorical.BoundaryEstimateStatus.NotEstimable = 2 -> Axiotypic.Statistics.Categorical.BoundaryEstimateStatus
-Axiotypic.Statistics.Categorical.BoundaryPolicy
-Axiotypic.Statistics.Categorical.BoundaryPolicy.Extend = 1 -> Axiotypic.Statistics.Categorical.BoundaryPolicy
-Axiotypic.Statistics.Categorical.BoundaryPolicy.Reject = 0 -> Axiotypic.Statistics.Categorical.BoundaryPolicy
+Axiotypic.Statistics.Categorical.BoundaryHandling
+Axiotypic.Statistics.Categorical.BoundaryHandling.Extend = 1 -> Axiotypic.Statistics.Categorical.BoundaryHandling
+Axiotypic.Statistics.Categorical.BoundaryHandling.Reject = 0 -> Axiotypic.Statistics.Categorical.BoundaryHandling
 Axiotypic.Statistics.Categorical.CandidateSet
 Axiotypic.Statistics.Categorical.CandidateSet.AllOfOrder(int order) -> Axiotypic.Statistics.Modeling.Tables.LogLinearSpec!
 Axiotypic.Statistics.Categorical.CandidateSet.Largest.get -> Axiotypic.Statistics.Modeling.Tables.LogLinearSpec!
@@ -258,8 +258,8 @@ Axiotypic.Statistics.Categorical.IntegerStatistics.Multipliers.get -> System.Rea
 Axiotypic.Statistics.Categorical.Ipf
 Axiotypic.Statistics.Categorical.IpfOptions
 Axiotypic.Statistics.Categorical.IpfOptions.<Clone>$() -> Axiotypic.Statistics.Categorical.IpfOptions!
-Axiotypic.Statistics.Categorical.IpfOptions.Boundary.get -> Axiotypic.Statistics.Categorical.BoundaryPolicy
-Axiotypic.Statistics.Categorical.IpfOptions.Boundary.init -> void
+Axiotypic.Statistics.Categorical.IpfOptions.BoundaryHandling.get -> Axiotypic.Statistics.Categorical.BoundaryHandling
+Axiotypic.Statistics.Categorical.IpfOptions.BoundaryHandling.init -> void
 Axiotypic.Statistics.Categorical.IpfOptions.Equals(Axiotypic.Statistics.Categorical.IpfOptions? other) -> bool
 Axiotypic.Statistics.Categorical.IpfOptions.IpfOptions() -> void
 Axiotypic.Statistics.Categorical.IpfOptions.MaxSweeps.get -> int
@@ -273,8 +273,8 @@ Axiotypic.Statistics.Categorical.IpfOptions.Tolerance.init -> void
 Axiotypic.Statistics.Categorical.LogLinear
 Axiotypic.Statistics.Categorical.LogLinearOptions
 Axiotypic.Statistics.Categorical.LogLinearOptions.<Clone>$() -> Axiotypic.Statistics.Categorical.LogLinearOptions!
-Axiotypic.Statistics.Categorical.LogLinearOptions.Boundary.get -> Axiotypic.Statistics.Categorical.BoundaryPolicy
-Axiotypic.Statistics.Categorical.LogLinearOptions.Boundary.init -> void
+Axiotypic.Statistics.Categorical.LogLinearOptions.BoundaryHandling.get -> Axiotypic.Statistics.Categorical.BoundaryHandling
+Axiotypic.Statistics.Categorical.LogLinearOptions.BoundaryHandling.init -> void
 Axiotypic.Statistics.Categorical.LogLinearOptions.Coding.get -> Axiotypic.Statistics.Modeling.Tables.CodingOptions!
 Axiotypic.Statistics.Categorical.LogLinearOptions.Coding.init -> void
 Axiotypic.Statistics.Categorical.LogLinearOptions.Counts.get -> Axiotypic.Statistics.Regression.CountFitOptions!
@@ -376,10 +376,10 @@ Axiotypic.Statistics.Categorical.MatrixIpfMethod.IndicatorUpdates = 0 -> Axiotyp
 Axiotypic.Statistics.Categorical.MeanScale
 Axiotypic.Statistics.Categorical.MeanScale.Count = 0 -> Axiotypic.Statistics.Categorical.MeanScale
 Axiotypic.Statistics.Categorical.MeanScale.Log = 1 -> Axiotypic.Statistics.Categorical.MeanScale
-Axiotypic.Statistics.Categorical.MissingLevels
-Axiotypic.Statistics.Categorical.MissingLevels.AddCategory = 2 -> Axiotypic.Statistics.Categorical.MissingLevels
-Axiotypic.Statistics.Categorical.MissingLevels.OmitRow = 1 -> Axiotypic.Statistics.Categorical.MissingLevels
-Axiotypic.Statistics.Categorical.MissingLevels.Refuse = 0 -> Axiotypic.Statistics.Categorical.MissingLevels
+Axiotypic.Statistics.Categorical.MissingLevelHandling
+Axiotypic.Statistics.Categorical.MissingLevelHandling.AddCategory = 2 -> Axiotypic.Statistics.Categorical.MissingLevelHandling
+Axiotypic.Statistics.Categorical.MissingLevelHandling.OmitRow = 1 -> Axiotypic.Statistics.Categorical.MissingLevelHandling
+Axiotypic.Statistics.Categorical.MissingLevelHandling.Refuse = 0 -> Axiotypic.Statistics.Categorical.MissingLevelHandling
 Axiotypic.Statistics.Categorical.ModelCriteria
 Axiotypic.Statistics.Categorical.ModelCriteria.AdjustedRSquared.get -> double
 Axiotypic.Statistics.Categorical.ModelCriteria.Aic.get -> double
@@ -735,7 +735,7 @@ static Axiotypic.Statistics.Categorical.CategoricalWls.FitWithin(Axiotypic.Stati
 static Axiotypic.Statistics.Categorical.CategoricalWls.OneStep(Axiotypic.Statistics.Regression.CountFit! reference, Axiotypic.Statistics.Modeling.RegressionSpec! spec) -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Categorical.CategoricalWlsFit!>
 static Axiotypic.Statistics.Categorical.CellDiagnostic.operator !=(Axiotypic.Statistics.Categorical.CellDiagnostic left, Axiotypic.Statistics.Categorical.CellDiagnostic right) -> bool
 static Axiotypic.Statistics.Categorical.CellDiagnostic.operator ==(Axiotypic.Statistics.Categorical.CellDiagnostic left, Axiotypic.Statistics.Categorical.CellDiagnostic right) -> bool
-static Axiotypic.Statistics.Categorical.CompleteIndicator.FromRows(Axiotypic.Statistics.Modeling.Tables.TableAxis![]! axes, System.ReadOnlySpan<int> levels, System.ReadOnlySpan<long> frequencies = default(System.ReadOnlySpan<long>), Axiotypic.Statistics.Categorical.MissingLevels missing = Axiotypic.Statistics.Categorical.MissingLevels.Refuse) -> Axiotypic.Statistics.Categorical.CompleteIndicator!
+static Axiotypic.Statistics.Categorical.CompleteIndicator.FromRows(Axiotypic.Statistics.Modeling.Tables.TableAxis![]! axes, System.ReadOnlySpan<int> levels, System.ReadOnlySpan<long> frequencies = default(System.ReadOnlySpan<long>), Axiotypic.Statistics.Categorical.MissingLevelHandling missing = Axiotypic.Statistics.Categorical.MissingLevelHandling.Refuse) -> Axiotypic.Statistics.Categorical.CompleteIndicator!
 static Axiotypic.Statistics.Categorical.CompleteIndicator.FromTable(Axiotypic.Statistics.Modeling.Tables.CountTable! table) -> Axiotypic.Statistics.Categorical.CompleteIndicator!
 static Axiotypic.Statistics.Categorical.ConditionalProblem.Create(Axiotypic.Statistics.Categorical.MarginProblem! margins) -> Axiotypic.Statistics.Categorical.ConditionalProblem!
 static Axiotypic.Statistics.Categorical.ConditionalProblem.Create(Axiotypic.Statistics.Modeling.Tables.CountTable! table, Axiotypic.Statistics.Categorical.IntegerStatistics! statistics, Axiotypic.Statistics.Modeling.Offset? offset = null) -> Axiotypic.Statistics.Categorical.ConditionalProblem!

@@ -130,7 +130,7 @@ public sealed class DateOnlySeriesTests
         Assert.Equal<DateOnly>([new(2024, 2, 1), new(2024, 4, 1)], months.Column<DateOnly>("period"));
         Assert.Equal<double>([7, 8], months.Column<double>("value"));
 
-        var options = new ResamplingOptions { EmptyPeriods = EmptyPeriods.Zero, FirstMonthOfYear = 4, DataThrough = new(2024, 5, 2) };
+        var options = new ResamplingOptions { EmptyPeriodHandling = EmptyPeriodHandling.Zero, FirstMonthOfYear = 4, DataThrough = new(2024, 5, 2) };
         foreach (var frequency in Enum.GetValues<ResamplingFrequency>())
         {
             var expected = frame.Resample<double>("utc", "hours", frequency, ResamplingMethod.Sum, options);

@@ -56,7 +56,7 @@ page.Write(copy.Frame);
 
 // The file holds the number 98 for the reason "Don't know", as SPSS expects.
 file.Position = 0;
-var codes = SpssFrames.Read(file, new() { MissingCodes = SpssMissingCodes.Keep }).Frame.Column(satisfaction);
+var codes = SpssFrames.Read(file, new() { MissingCodeHandling = SpssMissingCodeHandling.Keep }).Frame.Column(satisfaction);
 page.WriteLine($"Satisfaction in the file: {string.Join(", ", codes)}");
 
 // Filter the rows, and the questions, codes and reasons stay with them.

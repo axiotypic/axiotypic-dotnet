@@ -72,7 +72,7 @@ public sealed partial class TextStyle
             FallbackFaces = FallbackFaces,
             Features = Features,
             Language = Language,
-            UnsupportedText = UnsupportedText,
+            UnsupportedTextHandling = UnsupportedTextHandling,
         };
     }
 
@@ -89,22 +89,25 @@ public sealed partial class TextStyle
         {
             Features = style.Features,
             Language = style.Language,
-            UnsupportedText = style.UnsupportedText,
+            UnsupportedTextHandling = style.UnsupportedTextHandling,
         }, this);
     }
 
     /// <summary>The em size, in the units of the page.</summary>
     public double Size { get; }
 
-    /// <summary>What to do with text that the library cannot set or the font lacks.</summary>
+    /// <summary>
+    /// What to do with text that the library cannot set or the font lacks.
+    /// <see cref="UnsupportedTextHandling.Reject"/> unless set.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a known choice.</exception>
-    public UnsupportedText UnsupportedText
+    public UnsupportedTextHandling UnsupportedTextHandling
     {
         get;
-        init => field = value is UnsupportedText.Reject or UnsupportedText.Replace
+        init => field = value is UnsupportedTextHandling.Reject or UnsupportedTextHandling.Replace
             ? value
             : throw new ArgumentOutOfRangeException(
-                nameof(value), value, $"Use a known choice for {nameof(UnsupportedText)}: Reject or Replace.");
+                nameof(value), value, $"Use a known choice for {nameof(UnsupportedTextHandling)}: Reject or Replace.");
     }
 
     /// <summary>

@@ -83,13 +83,14 @@ module Mark =
 
     /// A Q–Q plot with an explicit policy for missing observations.
     val qqPlotColumn:
-        distribution: ContinuousDistribution -> missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
+        distribution: ContinuousDistribution -> missing: MissingObservationHandling -> values: Column<'T> -> Layer
+            when 'T: not null
 
     /// Copies the observations for a right-continuous empirical cumulative distribution.
     val ecdf: values: 'T array -> Layer when 'T: not null
 
     /// The share of the sample at or below each distinct value, with an explicit missing value policy.
-    val ecdfColumn: missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
+    val ecdfColumn: missing: MissingObservationHandling -> values: Column<'T> -> Layer when 'T: not null
 
     /// A point for each pair of values. Copies both arrays. Raises ArgumentException for different lengths.
     val points: x: 'X array -> y: 'Y array -> Layer when 'X: not null and 'Y: not null
@@ -176,29 +177,30 @@ module Mark =
 
     /// Groups a column by exact edges, optionally omitting missing rows.
     val histogramColumn:
-        bins: Bins -> scale: HistogramScale -> missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
+        bins: Bins -> scale: HistogramScale -> missing: MissingObservationHandling -> values: Column<'T> -> Layer
+            when 'T: not null
 
     /// Counts the levels of a column, including unused categories. The same as countsColumn.
-    val counts: missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
+    val counts: missing: MissingObservationHandling -> values: Column<'T> -> Layer when 'T: not null
 
     /// Copies an array and counts each distinct value, in order of first appearance. Missing values fail preparation.
     val countsArray: values: 'T array -> Layer when 'T: not null
 
     /// Counts the levels of a column, including unused categories, with an explicit missing value policy.
-    val countsColumn: missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
+    val countsColumn: missing: MissingObservationHandling -> values: Column<'T> -> Layer when 'T: not null
 
     /// Copies a numeric sample for a vertical box plot with linear quartiles.
     val boxPlot: values: 'T array -> Layer when 'T: not null
 
     /// Draws a vertical box plot, optionally omitting missing values.
-    val boxPlotColumn: missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
+    val boxPlotColumn: missing: MissingObservationHandling -> values: Column<'T> -> Layer when 'T: not null
 
     /// Copies numeric observations for a box plot per category.
     val boxPlotBy: categories: 'Key array -> values: 'T array -> Layer when 'Key: not null and 'T: not null
 
     /// Draws a box per observed category, optionally omitting incomplete rows.
     val boxPlotByColumns:
-        missing: MissingValues -> categories: Column<'Key> -> values: Column<'T> -> Layer
+        missing: MissingObservationHandling -> categories: Column<'Key> -> values: Column<'T> -> Layer
             when 'Key: not null and 'T: not null
 
     /// Copies the arrays and draws a colored cell for each pair of a column label and a row label. The color scale of the panel turns
@@ -228,7 +230,8 @@ module Mark =
     val violinWith: options: ViolinOptions -> values: 'T array -> Layer when 'T: not null
 
     /// Draws a vertical violin plot, optionally omitting missing values.
-    val violinColumn: options: ViolinOptions -> missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
+    val violinColumn:
+        options: ViolinOptions -> missing: MissingObservationHandling -> values: Column<'T> -> Layer when 'T: not null
 
     /// Copies numeric observations for a violin per category with equal areas and the default density.
     val violinBy: categories: 'Key array -> values: 'T array -> Layer when 'Key: not null and 'T: not null
@@ -241,7 +244,11 @@ module Mark =
 
     /// Draws a violin per observed category, optionally omitting incomplete rows.
     val violinByColumns:
-        options: ViolinOptions -> missing: MissingValues -> categories: Column<'Key> -> values: Column<'T> -> Layer
+        options: ViolinOptions ->
+        missing: MissingObservationHandling ->
+        categories: Column<'Key> ->
+        values: Column<'T> ->
+            Layer
             when 'Key: not null and 'T: not null
 
     /// Draws a bar for each complete row. Raises ArgumentException for different lengths.

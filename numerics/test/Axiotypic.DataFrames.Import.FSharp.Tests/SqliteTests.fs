@@ -49,7 +49,10 @@ let ``a SQLite query gives the grouped results of the worked example`` hoursAtB 
         Assert.Equal(0, result.RejectedCount)
 
         let clean = result.Frame.WithColumn(site.Trim())
-        let summary = clean.GroupByColumns(site).Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(Missing.Omit))
+        let summary =
+            clean
+                .GroupByColumns(site)
+                .Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(MissingValueHandling.Omit))
         Assert.Equal<string>([| "A"; "B" |], summary.Column(site))
         Assert.Equal<int>([| 3; 2 |], summary.Column<int>("count"))
         Assert.Equal<int>([| 2; (if hoursAtB then 2 else 0) |], summary.Column<int>("hours_present"))

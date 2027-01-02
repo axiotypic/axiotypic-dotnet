@@ -73,7 +73,7 @@ static void Summarize(ContentWriter page, SpssDataset survey)
     page.Write(survey.Frame.GroupByColumns(clinic).Summarize(
         Rows.Count().As("people"),
         satisfaction.CountPresent().As("answered"),
-        satisfaction.Mean(Missing.Omit).As("mean")));
+        satisfaction.Mean(MissingValueHandling.Omit).As("mean")));
 
     // The file declares codes for a missing answer to this question, so there is a column of reasons.
     if (survey.Variable(satisfaction).ReasonColumn is { } name)

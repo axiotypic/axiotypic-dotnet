@@ -55,7 +55,7 @@ public class TextLayoutFailureTests
     [Fact]
     public void ALineBreakThrowsNothingWithReplacement()
     {
-        var diagnostics = AssertFailsWithoutThrowing("a\nb\t", new(s_noto, 12) { UnsupportedText = UnsupportedText.Replace });
+        var diagnostics = AssertFailsWithoutThrowing("a\nb\t", new(s_noto, 12) { UnsupportedTextHandling = UnsupportedTextHandling.Replace });
 
         Assert.Equal(TextDiagnosticCode.LineBreak, Assert.Single(diagnostics).Code);
     }
@@ -73,7 +73,7 @@ public class TextLayoutFailureTests
     [Fact]
     public void AReplacementThrowsNothing()
     {
-        var style = new TextStyle(s_noto, 12) { UnsupportedText = UnsupportedText.Replace };
+        var style = new TextStyle(s_noto, 12) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
         TextLine? line = null;
         ImmutableArray<TextDiagnostic> diagnostics = [];
 

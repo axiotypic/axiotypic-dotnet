@@ -165,7 +165,7 @@ an operation on the flag alone. Use the existing decimal reductions after checki
 
 The [grouped mean](../numerics/src/Axiotypic.DataFrames/README.md#clean-and-group-rows) returns a
 `NaValue<decimal>` column for both `decimal` and `NaValue<decimal>` inputs. `fee.Mean()` returns NA if any
-fee in the group is missing. `fee.Mean(Missing.Omit)` uses the recorded fees and returns NA when there are
+fee in the group is missing. `fee.Mean(MissingValueHandling.Omit)` uses the recorded fees and returns NA when there are
 none. Both use the checked arithmetic and rounding of the existing decimal mean. For example, adding
 `[decimal.MaxValue, 1m]` throws `OverflowException`. An empty frame gives zero groups.
 

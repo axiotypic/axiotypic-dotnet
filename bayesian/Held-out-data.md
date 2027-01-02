@@ -348,7 +348,7 @@ var lessons = new Model();
 var a = lessons.Parameter("a", new Normal(0, 2));
 var b = lessons.Parameter("b", new Normal(0, 2));
 lessons.Observe("gain", new Normal(a + b * hours, 1), gain);
-var report = lessons.CrossValidate("gain", pupils, new NutsOptions(72300), HeldOutInputs.KeepAsFitted);
+var report = lessons.CrossValidate("gain", pupils, new NutsOptions(72300), HeldOutInputHandling.KeepAsFitted);
 Console.WriteLine(report);
 ```
 
@@ -362,7 +362,7 @@ let b = lessons.Parameter("b", Normal(0., 2.))
 let mean = a + b * Expr.Constant(System.ReadOnlySpan hours)
 lessons.Observe("gain", Normal(mean, 1.), System.ReadOnlySpan<float> gain)
 let report =
-    lessons.CrossValidate("gain", System.ReadOnlySpan pupils, NutsOptions 72300UL, HeldOutInputs.KeepAsFitted)
+    lessons.CrossValidate("gain", System.ReadOnlySpan pupils, NutsOptions 72300UL, HeldOutInputHandling.KeepAsFitted)
 printf "%O" report
 ```
 
@@ -435,7 +435,7 @@ refer to different predictor values. Compare predictions at a fixed value instea
 name, shape and role. You are responsible for the calculation and its units.
 
 If an input has one value per row, `model.LeaveOut` alone refuses the model. If it is fair to
-[keep the inputs](#keep-the-inputs-of-a-regression), pass `split => model.LeaveOut(split, HeldOutInputs.KeepAsFitted)`.
+[keep the inputs](#keep-the-inputs-of-a-regression), pass `split => model.LeaveOut(split, HeldOutInputHandling.KeepAsFitted)`.
 
 The [batch examples](samples/Workflow) use an explicit builder for row-dependent inputs. They pass `requiredPopulations`
 to `InfluenceTarget` because both processes must remain represented. A deletion that removes the last member of a

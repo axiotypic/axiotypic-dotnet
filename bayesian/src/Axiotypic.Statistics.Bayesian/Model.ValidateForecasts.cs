@@ -106,7 +106,7 @@ public sealed partial class Model
             throw new OverflowException("The forecast schedule needs too many predictions.");
         }
 
-        rebuild ??= AutomaticRefit(target, HeldOutInputs.Refuse);
+        rebuild ??= AutomaticRefit(target, HeldOutInputHandling.Refuse);
         var first = last - origins + 1;
         var jobs = new RefitJob[origins];
         var attempts = new ForecastAttempt[origins];

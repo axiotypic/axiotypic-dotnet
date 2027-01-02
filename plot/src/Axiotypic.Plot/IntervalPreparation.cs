@@ -173,7 +173,7 @@ internal sealed partial class PanelPreparation
             runs, new GroupSource(), table);
     }
 
-    private ImmutableArray<int> Missing<T>(Layer layer, Column<T> values, MissingValues policy, string channel = "x")
+    private ImmutableArray<int> Missing<T>(Layer layer, Column<T> values, MissingObservationHandling policy, string channel = "x")
         where T : notnull
     {
         var rows = ImmutableArray.CreateBuilder<int>();
@@ -182,7 +182,7 @@ internal sealed partial class PanelPreparation
             cancellation.Check();
             if (!values.IsValid(i))
             {
-                if (policy == MissingValues.Reject)
+                if (policy == MissingObservationHandling.Reject)
                 {
                     faults.Add(new(PlotDiagnosticCode.InvalidData, "A statistic needs a value or explicit omission.",
                         key, layer.Key, channel, i));

@@ -89,7 +89,7 @@ public class DiagnosticRowTests
     {
         // The first row has no value, so a row number is not a place among the points.
         var tall = Axis.Linear(new Range<double>(0, Huge));
-        var points = Plots.Violin(Column.Copy(["a", "b", "b"]), Column.Copy([double.NaN, 3, 7]), MissingValues.Omit);
+        var points = Plots.Violin(Column.Copy(["a", "b", "b"]), Column.Copy([double.NaN, 3, 7]), MissingObservationHandling.Omit);
         Assert.Contains(Warn(points.WithY(tall)).Row, new int?[] { 1, 2 });
         Assert.Null(Warn(Plots.Violin([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]).WithY(tall)).Row);
     }

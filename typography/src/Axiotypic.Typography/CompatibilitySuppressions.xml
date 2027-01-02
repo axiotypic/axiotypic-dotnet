@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <!-- Issue 2018: UnsupportedText is now UnsupportedTextHandling, so that the name says that it chooses how to handle such text. -->
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Axiotypic.Typography.UnsupportedText</Target>
+    <Left>lib/net11.0/Axiotypic.Typography.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Typography.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Typography.TextStyle.get_UnsupportedText</Target>
+    <Left>lib/net11.0/Axiotypic.Typography.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Typography.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Typography.TextStyle.set_UnsupportedText(Axiotypic.Typography.UnsupportedText)</Target>
+    <Left>lib/net11.0/Axiotypic.Typography.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Typography.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

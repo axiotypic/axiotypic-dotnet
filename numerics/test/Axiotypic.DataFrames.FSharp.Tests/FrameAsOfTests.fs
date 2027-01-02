@@ -37,7 +37,8 @@ let private readings = readingsAt [ "A", 1, 10.; "B", 4, 20.; "A", 6, 30.; "A", 
 [<Fact>]
 let EachVisitGetsTheLatestReadingOfTheSameParticipant () =
     let latest =
-        visits |> Frame.joinAsOf ExactTimes.Include (TimeSpan.FromMinutes 3.) 7 visited measured byParticipant readings
+        visits
+        |> Frame.joinAsOf ExactTimeHandling.Include (TimeSpan.FromMinutes 3.) 7 visited measured byParticipant readings
     Assert.Equal<int>([| 0..6 |], latest.LeftRows)
     Assert.Equal<int>([| 0; 1; 3; 3; -1; -1; 4 |], latest.RightRows)
     Assert.Equal<DateTimeOffset>(visits.Column(visited), latest.Frame.Column(visited))
@@ -51,15 +52,15 @@ let EachVisitGetsTheLatestReadingOfTheSameParticipant () =
 let ExactMatchesAndTheAgeLimitAreChosenByTheCaller () =
     let rows exactTimes maxAge =
         (visits |> Frame.joinAsOf exactTimes maxAge 7 visited measured byParticipant readings).RightRows
-    Assert.Equal<int>([| 0; 1; -1; 3; -1; -1; 4 |], rows ExactTimes.Exclude (TimeSpan.FromMinutes 3.))
-    Assert.Equal<int>([| 0; 1; 0; 3; 3; -1; 4 |], rows ExactTimes.Exclude TimeSpan.MaxValue)
-    Assert.Equal<int>([| -1; -1; 3; -1; -1; -1; -1 |], rows ExactTimes.Include TimeSpan.Zero)
+    Assert.Equal<int>([| 0; 1; -1; 3; -1; -1; 4 |], rows ExactTimeHandling.Exclude (TimeSpan.FromMinutes 3.))
+    Assert.Equal<int>([| 0; 1; 0; 3; 3; -1; 4 |], rows ExactTimeHandling.Exclude TimeSpan.MaxValue)
+    Assert.Equal<int>([| -1; -1; 3; -1; -1; -1; -1 |], rows ExactTimeHandling.Include TimeSpan.Zero)
 
 [<Fact>]
 let AnEmptyKeyListPutsEveryRowOnOneTimeline () =
     let visits = visitsAt [ "A", 4; "B", 5; "C", 6 ]
     let readings = readings |> Frame.dropColumns [ participant ]
-    let latest = visits |> Frame.joinAsOf ExactTimes.Include TimeSpan.MaxValue 3 visited measured [] readings
+    let latest = visits |> Frame.joinAsOf ExactTimeHandling.Include TimeSpan.MaxValue 3 visited measured [] readings
     Assert.Equal<int>([| 1; 1; 3 |], latest.RightRows)
 
 [<Fact>]
@@ -74,14 +75,14 @@ let EveryKeyPairMustMatch () =
         |> withSite "place" [| known "South"; known "North"; unknown |]
     let keys: (ColumnRef * ColumnRef) list =
         [ participant, participant; Col.Named<NaValue<string>>("site"), Col.Named<NaValue<string>>("place") ]
-    let latest = visits |> Frame.joinAsOf ExactTimes.Include TimeSpan.MaxValue 3 visited measured keys readings
+    let latest = visits |> Frame.joinAsOf ExactTimeHandling.Include TimeSpan.MaxValue 3 visited measured keys readings
     Assert.Equal<int>([| 1; 0; -1 |], latest.RightRows)
 
 [<Fact>]
 let ErrorsNameTheSideAndTheLimit () =
     let join maxRows readings visits =
         visits
-        |> Frame.joinAsOf ExactTimes.Include TimeSpan.MaxValue maxRows visited measured byParticipant readings
+        |> Frame.joinAsOf ExactTimeHandling.Include TimeSpan.MaxValue maxRows visited measured byParticipant readings
         |> ignore
     let late = visitsAt [ "A", 4; "B", 1; "A", 3 ]
     let error = Assert.Throws<ArgumentException>("left", fun () -> late |> join 3 readings)

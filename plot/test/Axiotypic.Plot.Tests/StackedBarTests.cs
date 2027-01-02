@@ -68,8 +68,8 @@ public class StackedBarTests
         Column<int> Keys(params int[] values) => Column.FromSeries(new Series<int>(values).WithCategories(levels));
         var first = Mark.Bars(Keys(10, 70, 40), Column.Copy([1, 2, 3]));
         var second = Mark.Bars(Keys(70, 40, 10), Column.FromNullable<int>([4, null, 5]));
-        var counts = Mark.Counts(Keys(70, 40, 70), MissingValues.Omit);
-        var empty = Mark.Counts(Keys(), MissingValues.Omit);
+        var counts = Mark.Counts(Keys(70, 40, 70), MissingObservationHandling.Omit);
+        var empty = Mark.Counts(Keys(), MissingObservationHandling.Omit);
         var panel = Panel.Create(first, second, counts, empty).WithBarLayout(BarLayout.Stacked);
         var prepared = Figure.Single(panel).Prepare(Token);
         var bars = prepared.GetTable("layer-2");

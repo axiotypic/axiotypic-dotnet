@@ -17,7 +17,7 @@ public class TextStyleTests
 
         Assert.Same(s_face, style.Face);
         Assert.Equal(10.5, style.Size);
-        Assert.Equal(UnsupportedText.Reject, style.UnsupportedText);
+        Assert.Equal(UnsupportedTextHandling.Reject, style.UnsupportedTextHandling);
         Assert.Null(style.Language);
         Assert.Empty(style.Features);
         Assert.Empty(new TextStyle(s_face, 1) { Features = default }.Features);
@@ -103,11 +103,11 @@ public class TextStyleTests
     }
 
     [Theory]
-    [InlineData(UnsupportedText.Reject)]
-    [InlineData(UnsupportedText.Replace)]
-    public void AStyleKeepsItsChoiceForUnsupportedText(UnsupportedText choice)
+    [InlineData(UnsupportedTextHandling.Reject)]
+    [InlineData(UnsupportedTextHandling.Replace)]
+    public void AStyleKeepsItsChoiceForUnsupportedText(UnsupportedTextHandling choice)
     {
-        Assert.Equal(choice, new TextStyle(s_face, 1) { UnsupportedText = choice }.UnsupportedText);
+        Assert.Equal(choice, new TextStyle(s_face, 1) { UnsupportedTextHandling = choice }.UnsupportedTextHandling);
     }
 
     [Theory]
@@ -118,13 +118,13 @@ public class TextStyleTests
     [InlineData(int.MaxValue)]
     public void AnUndefinedChoiceForUnsupportedTextIsRefused(int number)
     {
-        var choice = (UnsupportedText)number;
+        var choice = (UnsupportedTextHandling)number;
 
         var error = Assert.Throws<ArgumentOutOfRangeException>(
-            "value", () => new TextStyle(s_face, 1) { UnsupportedText = choice });
+            "value", () => new TextStyle(s_face, 1) { UnsupportedTextHandling = choice });
 
         Assert.Equal(choice, error.ActualValue);
-        Assert.Contains(nameof(TextStyle.UnsupportedText), error.Message, StringComparison.Ordinal);
+        Assert.Contains(nameof(TextStyle.UnsupportedTextHandling), error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -180,7 +180,7 @@ public class TextStyleTests
             FallbackFaces = [TestFont.LoadNew("NotoSans-Regular.ttf"), TestFont.LoadNew("NotoSans-Regular.ttf")],
             Features = [new("tnum"), new("liga", 0)],
             Language = "sr-Cyrl",
-            UnsupportedText = UnsupportedText.Replace,
+            UnsupportedTextHandling = UnsupportedTextHandling.Replace,
         };
 
         var resized = style.WithSize(8.5);

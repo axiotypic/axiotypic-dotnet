@@ -56,7 +56,7 @@ public sealed class MultiColumnTests
     {
         var hours = Col.Named<double>("hours");
         DataFrame input = [Series.Create([0d, 2, 0, 2, double.NaN], "hours")];
-        var above = hours.MatchesNullable(h => double.IsNaN(h) ? null : h > 1, UnknownRowPolicy.Discard);
+        var above = hours.MatchesNullable(h => double.IsNaN(h) ? null : h > 1, UnknownRowHandling.Discard);
         Assert.Equal([1, 3], input.SelectRows(above).Indices.ToArray());
         Assert.Equal([0, 2], input.SelectRows(above.Not()).Indices.ToArray());
     }
@@ -77,7 +77,7 @@ public sealed class MultiColumnTests
         Assert.Equal([1, 2], seen);
 
         var keep = Col.MatchesNullable(Site, Before, After,
-            (s, b, a) => s == "B" ? null : a - b > 1, UnknownRowPolicy.Keep);
+            (s, b, a) => s == "B" ? null : a - b > 1, UnknownRowHandling.Keep);
         Assert.Equal([1, 2], input.SelectRows(keep).Indices.ToArray());
         Assert.Equal([1], input.SelectRows(keep.And(atA.Not())).Indices.ToArray());
         Assert.Equal([0, 1], input.SelectRows(atA.Not().Or(keep.Not())).Indices.ToArray());
@@ -110,8 +110,8 @@ public sealed class MultiColumnTests
     public void OnlyNullableConditionsRequireAgreementOnOnePolicy()
     {
         var plain = Col.Matches(Before, After, (b, a) => a > b);
-        var keep = Site.MatchesNullable(_ => null, UnknownRowPolicy.Keep);
-        var discard = After.MatchesNullable(_ => null, UnknownRowPolicy.Discard);
+        var keep = Site.MatchesNullable(_ => null, UnknownRowHandling.Keep);
+        var discard = After.MatchesNullable(_ => null, UnknownRowHandling.Discard);
         var reject = Before.MatchesNullable(_ => null);
         Assert.Throws<ArgumentException>("other", () => keep.And(discard));
         Assert.Throws<ArgumentException>("other", () => plain.And(discard).Not().Or(reject));
@@ -191,7 +191,7 @@ public sealed class MultiColumnTests
         Assert.Throws<ArgumentNullException>("transform", () => Col.Map<int, int, int>(Before, After, "x", null!));
         Assert.Throws<ArgumentNullException>("predicate", () => Col.Matches(Before, After, null!));
         Assert.Throws<ArgumentNullException>("predicate", () => Col.MatchesNullable(Site, Before, After, null!));
-        Assert.Throws<ArgumentOutOfRangeException>("unknown", () => Col.MatchesNullable(Before, After, (_, _) => null, (UnknownRowPolicy)42));
+        Assert.Throws<ArgumentOutOfRangeException>("unknown", () => Col.MatchesNullable(Before, After, (_, _) => null, (UnknownRowHandling)42));
         Assert.Throws<ArgumentNullException>("other", () => Site.IsPresent().And(null!));
         Assert.Throws<ArgumentNullException>("other", () => Before.IsPresent().Or(null!));
     }

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <!-- Issue 2599: MissingPolicy is now MissingRowHandling, with the same suffix as the other enums that choose how to handle a case. -->
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Axiotypic.Measurements.Numerics.MissingPolicy</Target>
+    <Left>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Measurements.Numerics.ColumnProjection.get_MissingPolicy</Target>
+    <Left>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Measurements.Numerics.MeasuredColumn.Project``1(Axiotypic.Measurements.IMeasuredValues{``0},System.String,Axiotypic.Measurements.Numerics.MissingPolicy,System.Boolean[])</Target>
+    <Left>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Measurements.Numerics.MeasuredColumn.Project``1(Axiotypic.Measurements.VariableDefinition{``0},``0[],System.Boolean[],System.String,Axiotypic.Measurements.Numerics.MissingPolicy)</Target>
+    <Left>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Measurements.Numerics.MeasuredColumn.ProjectDouble(Axiotypic.Measurements.IMeasuredValues{System.Decimal},System.String,Axiotypic.Measurements.Numerics.MissingPolicy,System.Boolean[])</Target>
+    <Left>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Measurements.Numerics.MeasuredColumn.ProjectDouble(Axiotypic.Measurements.VariableDefinition{System.Decimal},System.Decimal[],System.Boolean[],System.String,Axiotypic.Measurements.Numerics.MissingPolicy)</Target>
+    <Left>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Measurements.Numerics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

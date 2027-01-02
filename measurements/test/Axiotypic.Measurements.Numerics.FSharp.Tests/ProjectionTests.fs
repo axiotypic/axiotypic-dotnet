@@ -41,7 +41,7 @@ let ``survey arrays preserve ordering and unused levels`` () =
 [<Fact>]
 let ``present values distinguish a missing answer from zero and quantiles name the rule`` () =
     let score = Variable.Numeric(DefinitionId("score", 1), MeasurementScale.Interval, NumericDomain(0.0, 10.0))
-    let project values present = MeasuredColumn.Project(score, values, present, "score", MissingPolicy.Preserve)
+    let project values present = MeasuredColumn.Project(score, values, present, "score", MissingRowHandling.Preserve)
     let missing = project [| 10.0; 0.0 |] [| true; false |]
     let zero = project [| 10.0; 0.0 |] [| true; true |]
     Assert.Equal(10.0, missing.PresentValues().Mean<float>())
@@ -78,8 +78,8 @@ let ``complete cases require aligned attempts and keep the original row indices`
     Assert.True(keys x = keys y)
     let frame =
         MeasuredFrame.CreateCompleteCases(
-            MeasuredColumn.Project(x, "x", MissingPolicy.Preserve),
-            MeasuredColumn.Project(y, "y", MissingPolicy.Omit)
+            MeasuredColumn.Project(x, "x", MissingRowHandling.Preserve),
+            MeasuredColumn.Project(y, "y", MissingRowHandling.Omit)
         )
     Assert.Equal<int>([| 0; 3 |], frame.Columns[0].SourceIndices)
     Assert.Equal<int>([| 0; 3 |], frame.Columns[1].SourceIndices)
@@ -111,7 +111,7 @@ let ``measured means use the storage unit before attaching a measure`` () =
                 record "c" 30M<s>
             |]
         )
-    let exact = MeasuredColumn.Project(batch, "elapsed", MissingPolicy.Omit)
+    let exact = MeasuredColumn.Project(batch, "elapsed", MissingRowHandling.Omit)
     let unit = nonNull exact.SourceDefinition.StorageUnit
     let durations: decimal<s> array =
         exact.Values
@@ -121,7 +121,7 @@ let ``measured means use the storage unit before attaching a measure`` () =
     Assert.Equal(60M<s>, average)
     Assert.Equal<int>([| 0; 2 |], exact.SourceIndices)
     Assert.Equal(MissingReason.Declined, batch[exact.Exclusions[0].SourceIndex].Reason.Value)
-    let approximate = MeasuredColumn.ProjectDouble(batch, "estimate", MissingPolicy.Omit)
+    let approximate = MeasuredColumn.ProjectDouble(batch, "estimate", MissingRowHandling.Omit)
     Assert.Equal(ProjectionPrecision.Approximate, approximate.Precision)
     let frame = MeasuredFrame.Create(exact, approximate)
     Assert.Equal(2, frame.Data.Count)
@@ -132,13 +132,13 @@ let ``shared observation fixture retains attempts and validity`` () =
     let dataset = ObservationJson.ReadDataset(input, ObservationDatasetLimits(16384, 12, 2, 3, 2, 4))
     let durations = dataset.Batches[0] :?> ObservationBatch<decimal>
     let ratings = dataset.Batches[1] :?> ObservationBatch<byte>
-    let elapsed = MeasuredColumn.Project(durations, "duration", MissingPolicy.Preserve)
+    let elapsed = MeasuredColumn.Project(durations, "duration", MissingRowHandling.Preserve)
     let validity = nonNull elapsed.Present
     Assert.True(validity[0])
     Assert.False(validity[1])
-    let attempts = MeasuredColumn.Project(ratings, "rating", MissingPolicy.Reject, [| false; true |])
+    let attempts = MeasuredColumn.Project(ratings, "rating", MissingRowHandling.Reject, [| false; true |])
     Assert.Equal("attempt-2", ratings[attempts.SourceIndices[0]].Context.RecordKey)
     Assert.Equal(50uy, attempts.Values[0])
     let count = Variable.Numeric(DefinitionId("count", 1), MeasurementScale.Absolute, NumericDomain(0, 10))
-    let answers = MeasuredColumn.Project(count, [| 0; 42 |], [| true; false |], "count", MissingPolicy.Omit)
+    let answers = MeasuredColumn.Project(count, [| 0; 42 |], [| true; false |], "count", MissingRowHandling.Omit)
     Assert.Equal(0, Assert.Single(answers.Values))

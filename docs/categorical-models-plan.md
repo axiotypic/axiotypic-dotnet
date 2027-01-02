@@ -549,7 +549,7 @@ the positive-margin opposite-corner example and require Indeterminate for unveri
 
 ### Z4 Refit and report a boundary model
 
-[S13-Z4](https://github.com/axiotypic/axiotypic-dotnet/issues/1052) · LogLinear.Fit with BoundaryPolicy.Extend,
+[S13-Z4](https://github.com/axiotypic/axiotypic-dotnet/issues/1052) · LogLinear.Fit with BoundaryHandling.Extend,
 ExtendedTableFit, SplitCategories
 
 Opt in to support reduction, recompute rank and estimability on the face, refit by either solver, restore forced zeros

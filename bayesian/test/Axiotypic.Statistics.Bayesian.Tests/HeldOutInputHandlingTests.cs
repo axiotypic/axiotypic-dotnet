@@ -7,7 +7,7 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-public sealed class HeldOutInputsTests
+public sealed class HeldOutInputHandlingTests
 {
     private const string RowDependent =
         "Rebuild row-dependent inputs, learned transforms and custom likelihoods on training rows explicitly.";
@@ -45,7 +45,7 @@ public sealed class HeldOutInputsTests
         // the held-out value comes from the matrix formulas for that distribution.
         double[] exact = [-1.2883, -1.1067, -1.0224, -1.3447, -1.1506, -1.7198];
         var options = new NutsOptions(1650) { Chains = 4, Warmup = 1000, Draws = 10_000 };
-        var report = Line(s_y).CrossValidate("y", [0, 1, 2, 3, 4, 5], options, HeldOutInputs.KeepAsFitted, workers: 2,
+        var report = Line(s_y).CrossValidate("y", [0, 1, 2, 3, 4, 5], options, HeldOutInputHandling.KeepAsFitted, workers: 2,
             cancellationToken: Token);
         Assert.True(report.IsComplete);
         for (var i = 0; i < exact.Length; i++)
@@ -80,7 +80,7 @@ public sealed class HeldOutInputsTests
                 Draws = 400,
                 TargetAcceptance = 0.9,
             };
-            kept.Add(Scores(model.CrossValidate("y", folds, options, HeldOutInputs.KeepAsFitted, units, workers: 2,
+            kept.Add(Scores(model.CrossValidate("y", folds, options, HeldOutInputHandling.KeepAsFitted, units, workers: 2,
                 checks: SchedulingLimits, cancellationToken: Token)));
             rebuilt.Add(Scores(model.CrossValidate("y", folds, options with { Seed = options.Seed + 50 }, units, split =>
             {
@@ -201,7 +201,7 @@ public sealed class HeldOutInputsTests
         }
 
         // The same streams give the same draws up to rounding, so the scores need no allowance for sampling error.
-        var kept = model.CrossValidate("y", folds, Short, HeldOutInputs.KeepAsFitted, units, checks: SchedulingLimits,
+        var kept = model.CrossValidate("y", folds, Short, HeldOutInputHandling.KeepAsFitted, units, checks: SchedulingLimits,
             cancellationToken: Token);
         var rebuilt = model.CrossValidate("y", folds, Short, units, Rebuild, checks: SchedulingLimits, cancellationToken: Token);
         Assert.True(kept.IsComplete, kept.Attempts.Select(a => a.Failure?.Message).FirstOrDefault(m => m is not null));
@@ -382,7 +382,7 @@ public sealed class HeldOutInputsTests
         foreach (var error in new[]
         {
             Assert.Throws<InvalidOperationException>(() => model.CrossValidate("y", [0, 1, 2], Short, cancellationToken: Token)),
-            Assert.Throws<InvalidOperationException>(() => model.CrossValidate("y", [0, 1, 2], Short, HeldOutInputs.Refuse,
+            Assert.Throws<InvalidOperationException>(() => model.CrossValidate("y", [0, 1, 2], Short, HeldOutInputHandling.Refuse,
                 cancellationToken: Token)),
         })
         {
@@ -394,9 +394,9 @@ public sealed class HeldOutInputsTests
         foreach (var error in new[]
         {
             Assert.Throws<InvalidOperationException>(() => model.LeaveOut(score, 1)),
-            Assert.Throws<InvalidOperationException>(() => model.LeaveOut(score, 1, HeldOutInputs.Refuse)),
+            Assert.Throws<InvalidOperationException>(() => model.LeaveOut(score, 1, HeldOutInputHandling.Refuse)),
             Assert.Throws<InvalidOperationException>(() => model.RefitFlagged(score, Short, cancellationToken: Token)),
-            Assert.Throws<InvalidOperationException>(() => model.RefitFlagged(score, Short, HeldOutInputs.Refuse,
+            Assert.Throws<InvalidOperationException>(() => model.RefitFlagged(score, Short, HeldOutInputHandling.Refuse,
                 cancellationToken: Token)),
         })
         {
@@ -415,7 +415,7 @@ public sealed class HeldOutInputsTests
     {
         var model = Refused(reason);
         var score = reason == "process" ? Score(Refused("input")) : Score(model);
-        const HeldOutInputs Keep = HeldOutInputs.KeepAsFitted;
+        const HeldOutInputHandling Keep = HeldOutInputHandling.KeepAsFitted;
         foreach (var error in new[]
         {
             Assert.Throws<InvalidOperationException>(() => model.CrossValidate("y", [0, 1, 2], Short, Keep, cancellationToken: Token)),
@@ -435,7 +435,7 @@ public sealed class HeldOutInputsTests
     public void TheChoiceAcceptsTheModelsThatOnlyTheInputsRuledOut(string reason)
     {
         var model = Refused(reason);
-        var refit = model.LeaveOut(Score(model), 1, HeldOutInputs.KeepAsFitted);
+        var refit = model.LeaveOut(Score(model), 1, HeldOutInputHandling.KeepAsFitted);
         var fit = refit.Training.Sample(Short, cancellationToken: Token);
         Assert.Equal(2, refit.Training.LogLikelihood(fit, "y", Token).Units.Count);
         Assert.True(double.IsFinite(refit.LogPredictiveDensity(fit, Token)));
@@ -473,7 +473,7 @@ public sealed class HeldOutInputsTests
 
         // The other fits can use every parameter.
         var folds = use == "slope of a group" ? new[] { 0, 1, 0, 1, 0, 7 } : [0, 1, 0, 1, 7, 7];
-        var report = model.CrossValidate("y", folds, Short, HeldOutInputs.KeepAsFitted, checks: SchedulingLimits,
+        var report = model.CrossValidate("y", folds, Short, HeldOutInputHandling.KeepAsFitted, checks: SchedulingLimits,
             cancellationToken: Token);
         Assert.Equal([RefitStatus.Succeeded, RefitStatus.Succeeded, RefitStatus.Failed], report.Attempts.Select(a => a.Status));
         var error = Assert.IsType<InvalidOperationException>(report.Attempts[2].Failure);
@@ -559,11 +559,11 @@ public sealed class HeldOutInputsTests
         void Check()
         {
             var score = Score(model);
-            var error = Assert.Throws<InvalidOperationException>(() => model.LeaveOut(score, last, HeldOutInputs.KeepAsFitted));
+            var error = Assert.Throws<InvalidOperationException>(() => model.LeaveOut(score, last, HeldOutInputHandling.KeepAsFitted));
             Assert.StartsWith($"The training rows leave '{name}' unused, and it has no prior.", error.Message, StringComparison.Ordinal);
 
             // If the last row stays, the parameter has a use.
-            Assert.NotNull(model.LeaveOut(score, 0, HeldOutInputs.KeepAsFitted));
+            Assert.NotNull(model.LeaveOut(score, 0, HeldOutInputHandling.KeepAsFitted));
         }
     }
 
@@ -580,7 +580,7 @@ public sealed class HeldOutInputsTests
         // Without the second row, every report is exact.
         foreach (var (unit, kind) in new[] { (0, LikelihoodKind.Censored), (1, LikelihoodKind.Density) })
         {
-            var training = model.LeaveOut(score, unit, HeldOutInputs.KeepAsFitted).Training;
+            var training = model.LeaveOut(score, unit, HeldOutInputHandling.KeepAsFitted).Training;
             var fit = training.Sample(Short, cancellationToken: Token);
             Assert.Equal(kind, training.LogLikelihood(fit, "y", Token).Kind);
             var simulated = training.Simulate(fit, 7, Token)["y"];
@@ -603,7 +603,7 @@ public sealed class HeldOutInputsTests
         var model = new Model();
         model.Observe("y", new RegressionSpec(design, Response.Poisson([0, 1, 1, 2, 4]), Link.Log),
             model.Coefficients("beta", design.Schema, new Normal(0, 1)));
-        var training = model.LeaveOut(Score(model), 2, HeldOutInputs.KeepAsFitted).Training;
+        var training = model.LeaveOut(Score(model), 2, HeldOutInputHandling.KeepAsFitted).Training;
         var fit = training.Sample(Short, cancellationToken: Token);
         var expected = training.PredictExpectedResponse(fit, Token)["y"];
         ReadOnlyDataFrame rows = [ReadOnlySeries.Create([-1.5, -0.8, 0.6, 1.2], name: "x")];
@@ -622,7 +622,7 @@ public sealed class HeldOutInputsTests
         var center = model.FreeParameter("center");
         var effects = model.Parameter("effects", new Normal(center, 1), new Dimension("group", 3));
         model.Observe("y", new Normal(effects[(int[])[0, 1, 2, 2]], 1), [0.3, -0.2, 1.1, 0.7]);
-        var report = model.CrossValidate("y", [0, 1, 2, 2], Short, HeldOutInputs.KeepAsFitted, checks: SchedulingLimits,
+        var report = model.CrossValidate("y", [0, 1, 2, 2], Short, HeldOutInputHandling.KeepAsFitted, checks: SchedulingLimits,
             cancellationToken: Token);
         Assert.True(report.IsComplete);
     }
@@ -638,10 +638,10 @@ public sealed class HeldOutInputsTests
         static (double[] Draws, double Score) Run(double last)
         {
             var model = Line([.. s_y[..5], last]);
-            var refit = model.LeaveOut(Score(model), 5, HeldOutInputs.KeepAsFitted);
+            var refit = model.LeaveOut(Score(model), 5, HeldOutInputHandling.KeepAsFitted);
             var fit = refit.Training.Sample(Short, cancellationToken: Token);
             var report = model.CrossValidate("y", [1, 1, 1, 1, 1, 0], Short with { Seed = Short.Seed - 1 },
-                HeldOutInputs.KeepAsFitted, checks: SchedulingLimits, cancellationToken: Token);
+                HeldOutInputHandling.KeepAsFitted, checks: SchedulingLimits, cancellationToken: Token);
             var score = refit.LogPredictiveDensity(fit, Token);
             Assert.Equal(score, report.Pointwise[5].Elpd);
             return ([.. fit["a"].Draws(), .. fit["b"].Draws()], score);
@@ -680,7 +680,7 @@ public sealed class HeldOutInputsTests
                 model.Observe("y", law, counts.Select((k, i) => new CountRange(i < 32 ? k : first, k)).ToArray());
             }
 
-            var fit = model.LeaveOut(Score(model), 32, HeldOutInputs.KeepAsFitted).Training.Sample(Short, cancellationToken: Token);
+            var fit = model.LeaveOut(Score(model), 32, HeldOutInputHandling.KeepAsFitted).Training.Sample(Short, cancellationToken: Token);
             return fit["a"].Draws();
         }).ToArray();
         Assert.Equal(draws[0], draws[1]);
@@ -693,7 +693,7 @@ public sealed class HeldOutInputsTests
         int[] answers = [1, 1, 0, 0, 2];
         string[] questions = ["b", "c", "a", "b", "a"];
         var model = Declare(x, answers, questions);
-        var refit = model.LeaveOut(Score(model), 1, HeldOutInputs.KeepAsFitted);
+        var refit = model.LeaveOut(Score(model), 1, HeldOutInputHandling.KeepAsFitted);
         var byHand = Declare(refit.Split.Training(x), refit.Split.Training(answers), refit.Split.Training(questions)).Compile();
         var (expected, actual) = (new double[byHand.CoordinateCount], new double[byHand.CoordinateCount]);
         for (var shift = 0; shift < 20; shift++)
@@ -742,7 +742,7 @@ public sealed class HeldOutInputsTests
             double[][] start = [[Math.Log(5)], [Math.Log(5)]];
             var full = model.Sample(Short, start, Token);
             var score = model.LogLikelihood(full, "y", Token).Loo(Token);
-            var refit = model.LeaveOut(score, 4, HeldOutInputs.KeepAsFitted);
+            var refit = model.LeaveOut(score, 4, HeldOutInputHandling.KeepAsFitted);
             return refit.Training.Sample(Short with { Draws = 1000 }, start, Token)["theta"].Draws().Min();
         }
     }
@@ -759,7 +759,7 @@ public sealed class HeldOutInputsTests
         int[] trials = [4, 1, 6, 3, 5];
         string[] questions = ["b", "a", "a", "b", "c"];
         var model = Declare(new Model(), x, trials, questions);
-        var refit = model.LeaveOut(Score(model), 1, HeldOutInputs.KeepAsFitted);
+        var refit = model.LeaveOut(Score(model), 1, HeldOutInputHandling.KeepAsFitted);
         var fit = refit.Training.Sample(Short, cancellationToken: Token);
         var expected = Declare(new Model(), refit.Split.Training(x), refit.Split.Training(trials),
             refit.Split.Training(questions)).Compile();
@@ -828,16 +828,16 @@ public sealed class HeldOutInputsTests
         Assert.True(score.Pointwise[5].HasWarning);
 
         options = options with { Seed = 7400 };
-        var refits = model.RefitFlagged(score, options, HeldOutInputs.KeepAsFitted, cancellationToken: Token);
+        var refits = model.RefitFlagged(score, options, HeldOutInputHandling.KeepAsFitted, cancellationToken: Token);
         Assert.True(refits.IsComplete);
-        var training = model.LeaveOut(score, 5, HeldOutInputs.KeepAsFitted);
+        var training = model.LeaveOut(score, 5, HeldOutInputHandling.KeepAsFitted);
         var fit = training.Training.Sample(options with { Seed = 7405 }, cancellationToken: Token);
         Assert.Equal(training.LogPredictiveDensity(fit, Token), refits.Score.Pointwise[5].Elpd);
         Assert.Contains(KeptInputs, refits.ToString(), StringComparison.Ordinal);
 
         var quantity = new InfluenceTarget(target, "level", "level of the measurements");
         var influence = score.Influence(full, quantity, ["f"], options,
-            split => model.LeaveOut(split, HeldOutInputs.KeepAsFitted), cancellationToken: Token);
+            split => model.LeaveOut(split, HeldOutInputHandling.KeepAsFitted), cancellationToken: Token);
         Assert.Equal(fit["level"].Summary(0, 0.9, Token).Mean, influence.Rows[0].Omitted!.Mean);
         Assert.Contains(KeptInputs, influence.ToString(), StringComparison.Ordinal);
 
@@ -848,7 +848,7 @@ public sealed class HeldOutInputsTests
 
         // Two refits can treat their inputs in different ways.
         var mixed = score.Influence(full, quantity, ["e", "f"], options, split => split.HeldOutRows[0] == 5
-            ? model.LeaveOut(split, HeldOutInputs.KeepAsFitted) : Rebuild(split), cancellationToken: Token);
+            ? model.LeaveOut(split, HeldOutInputHandling.KeepAsFitted) : Rebuild(split), cancellationToken: Token);
         Assert.Contains("1 of 2 fits kept the priors and inputs", mixed.ToString(), StringComparison.Ordinal);
 
         RefitModel Rebuild(RefitSplit split)
@@ -863,14 +863,14 @@ public sealed class HeldOutInputsTests
     public void TheCrossValidationReportSaysThatTheInputsStayed()
     {
         var model = Line(s_y);
-        var kept = model.CrossValidate("y", [0, 0, 0, 1, 1, 1], Short, HeldOutInputs.KeepAsFitted, checks: SchedulingLimits,
+        var kept = model.CrossValidate("y", [0, 0, 0, 1, 1, 1], Short, HeldOutInputHandling.KeepAsFitted, checks: SchedulingLimits,
             cancellationToken: Token);
         Assert.Contains(KeptInputs + " If a prior or an input was calculated from the responses, the fit still uses the " +
             "held-out responses.", kept.ToString(), StringComparison.Ordinal);
 
         var common = new Model();
         common.Observe("y", new Normal(common.Parameter("a", new Normal(0, 2)), 1), s_y);
-        var refused = common.CrossValidate("y", [0, 0, 0, 1, 1, 1], Short, HeldOutInputs.Refuse, checks: SchedulingLimits,
+        var refused = common.CrossValidate("y", [0, 0, 0, 1, 1, 1], Short, HeldOutInputHandling.Refuse, checks: SchedulingLimits,
             cancellationToken: Token);
         Assert.True(refused.IsComplete);
         Assert.DoesNotContain("kept the priors", refused.ToString(), StringComparison.Ordinal);
@@ -895,7 +895,7 @@ public sealed class HeldOutInputsTests
     {
         var model = Line(s_y);
         var score = Score(model);
-        const HeldOutInputs Unknown = (HeldOutInputs)2;
+        const HeldOutInputHandling Unknown = (HeldOutInputHandling)2;
         Assert.Throws<ArgumentOutOfRangeException>("inputs", () => model.CrossValidate("y", [0, 1, 0, 1, 0, 1], Short, Unknown,
             cancellationToken: Token));
         Assert.Throws<ArgumentOutOfRangeException>("inputs", () => model.LeaveOut(score, 1, Unknown));

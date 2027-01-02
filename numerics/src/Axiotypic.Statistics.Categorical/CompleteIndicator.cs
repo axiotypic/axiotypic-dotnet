@@ -131,14 +131,14 @@ public sealed class CompleteIndicator
     /// <exception cref="OverflowException">The frequencies add up to more than Int64 can hold, or there are more columns than
     /// Int32 can count.</exception>
     public static CompleteIndicator FromRows(TableAxis[] axes, ReadOnlySpan<int> levels,
-        ReadOnlySpan<long> frequencies = default, MissingLevels missing = MissingLevels.Refuse)
+        ReadOnlySpan<long> frequencies = default, MissingLevelHandling missing = MissingLevelHandling.Refuse)
     {
         ArgumentNullException.ThrowIfNull(axes);
         if (axes.Length == 0 || Array.Exists(axes, axis => axis is null))
             throw new ArgumentException("There must be at least one axis, and none can be null.", nameof(axes));
         if (axes.DistinctBy(axis => axis.Name, StringComparer.Ordinal).Count() != axes.Length)
             throw new ArgumentException("Two axes have the same name.", nameof(axes));
-        if (missing is < MissingLevels.Refuse or > MissingLevels.AddCategory)
+        if (missing is < MissingLevelHandling.Refuse or > MissingLevelHandling.AddCategory)
             throw new ArgumentOutOfRangeException(nameof(missing), missing, "The choice for missing levels is unknown.");
         if (levels.IsEmpty || levels.Length % axes.Length != 0)
         {
@@ -169,17 +169,17 @@ public sealed class CompleteIndicator
 
                 if (level >= 0)
                     continue;
-                if (missing == MissingLevels.Refuse)
+                if (missing == MissingLevelHandling.Refuse)
                 {
-                    throw new ArgumentException($"Row {row} lacks a level for axis {axis}. {nameof(MissingLevels)} has other " +
+                    throw new ArgumentException($"Row {row} lacks a level for axis {axis}. {nameof(MissingLevelHandling)} has other " +
                         "choices.", nameof(levels));
                 }
 
                 complete = false;
-                lacks[axis] |= missing == MissingLevels.AddCategory;
+                lacks[axis] |= missing == MissingLevelHandling.AddCategory;
             }
 
-            rowByInput[row] = complete || missing == MissingLevels.AddCategory ? kept++ : -1;
+            rowByInput[row] = complete || missing == MissingLevelHandling.AddCategory ? kept++ : -1;
         }
 
         if (kept == 0)

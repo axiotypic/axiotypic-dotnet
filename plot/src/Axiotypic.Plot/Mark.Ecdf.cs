@@ -15,7 +15,7 @@ public static partial class Mark
 
     /// <summary>Draws the fraction of the sample at or below each value. An empty sample has no steps.</summary>
     /// <remarks>The prepared table gives the value, count and cumulative probability at each jump.</remarks>
-    public static Layer Ecdf<T>(Column<T> values, MissingValues missing = MissingValues.Reject)
+    public static Layer Ecdf<T>(Column<T> values, MissingObservationHandling missing = MissingObservationHandling.Reject)
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -24,7 +24,7 @@ public static partial class Mark
     }
 }
 
-internal sealed record EcdfData<T>(Column<T> Values, MissingValues Missing) : MarkData
+internal sealed record EcdfData<T>(Column<T> Values, MissingObservationHandling Missing) : MarkData
     where T : notnull
 {
     public override bool SupportsStroke => true;

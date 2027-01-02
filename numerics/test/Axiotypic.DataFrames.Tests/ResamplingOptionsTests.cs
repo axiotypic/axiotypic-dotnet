@@ -12,9 +12,9 @@ public sealed class ResamplingOptionsTests
 
     private static readonly DateTimeOffset[] s_months = [Utc(2024, 1), Utc(2024, 2), Utc(2024, 3), Utc(2024, 4)];
 
-    private static readonly ResamplingOptions s_missing = new() { EmptyPeriods = EmptyPeriods.Missing };
+    private static readonly ResamplingOptions s_missing = new() { EmptyPeriodHandling = EmptyPeriodHandling.Missing };
 
-    private static readonly ResamplingOptions s_zero = new() { EmptyPeriods = EmptyPeriods.Zero };
+    private static readonly ResamplingOptions s_zero = new() { EmptyPeriodHandling = EmptyPeriodHandling.Zero };
 
     // -------- Empty periods --------
 
@@ -157,7 +157,7 @@ public sealed class ResamplingOptionsTests
         {
             var options = new ResamplingOptions
             {
-                EmptyPeriods = EmptyPeriods.Zero,
+                EmptyPeriodHandling = EmptyPeriodHandling.Zero,
                 FirstMonthOfYear = month,
                 DataThrough = DateOnly.MaxValue,
             };
@@ -291,7 +291,7 @@ public sealed class ResamplingOptionsTests
     public void Options_ThatAreNullOrUndefined_Throw()
     {
         _ = Assert.Throws<ArgumentNullException>("options", () => Monthly([1, 2, 3], null!));
-        _ = Assert.Throws<NotSupportedException>(() => Monthly([1, 2, 3], new() { EmptyPeriods = (EmptyPeriods)9 }));
+        _ = Assert.Throws<NotSupportedException>(() => Monthly([1, 2, 3], new() { EmptyPeriodHandling = (EmptyPeriodHandling)9 }));
     }
 
     [Fact]

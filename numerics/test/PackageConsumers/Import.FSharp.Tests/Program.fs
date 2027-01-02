@@ -83,7 +83,7 @@ let checkSummary (label: string) recordedAtB (frame: ReadOnlyDataFrame) =
             [
                 Rows.Count().As("participants")
                 hours.CountPresent().As("recorded")
-                hours.Mean(Missing.Omit).As("mean_hours")
+                hours.Mean(MissingValueHandling.Omit).As("mean_hours")
             ]
     let sites = summary.Column(site)
     let participants = summary.Column<int>("participants")

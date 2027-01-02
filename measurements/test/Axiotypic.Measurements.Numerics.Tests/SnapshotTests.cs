@@ -21,7 +21,7 @@ public class SnapshotTests
             Observation.RecordStored(definition, new ObservationContext("a"), 1),
             Observation.Missing(definition, new ObservationContext("b"), MissingReason.Unknown));
         var dataset = ObservationDataset.Create(catalog, batch);
-        var column = MeasuredColumn.Project(batch, "rating", MissingPolicy.Omit);
+        var column = MeasuredColumn.Project(batch, "rating", MissingRowHandling.Omit);
         var frame = MeasuredFrame.Create(column);
 
         Assert.Multiple(

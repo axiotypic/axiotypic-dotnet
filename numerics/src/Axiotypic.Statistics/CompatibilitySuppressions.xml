@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <!-- Issue 2581: Missing in DataFrames is now MissingValueHandling, so the methods that take it have new signatures. -->
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Statistics.GroupStatistics.Median(Axiotypic.DataFrames.ColumnRef{Axiotypic.NaValue{System.Decimal}},Axiotypic.DataFrames.Missing)</Target>
+    <Left>lib/net11.0/Axiotypic.Statistics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Statistics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Statistics.GroupStatistics.Median``1(Axiotypic.DataFrames.ColumnRef{``0},Axiotypic.DataFrames.Missing)</Target>
+    <Left>lib/net11.0/Axiotypic.Statistics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Statistics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Statistics.GroupStatistics.Quantile(Axiotypic.DataFrames.ColumnRef{Axiotypic.NaValue{System.Decimal}},System.Double,Axiotypic.Statistics.QuantileMethod,Axiotypic.DataFrames.Missing)</Target>
+    <Left>lib/net11.0/Axiotypic.Statistics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Statistics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Statistics.GroupStatistics.Quantile``1(Axiotypic.DataFrames.ColumnRef{``0},System.Double,Axiotypic.Statistics.QuantileMethod,Axiotypic.DataFrames.Missing)</Target>
+    <Left>lib/net11.0/Axiotypic.Statistics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Statistics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Statistics.GroupStatistics.StandardDeviation(Axiotypic.DataFrames.ColumnRef{Axiotypic.NaValue{System.Decimal}},Axiotypic.DataFrames.Missing)</Target>
+    <Left>lib/net11.0/Axiotypic.Statistics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Statistics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Statistics.GroupStatistics.StandardDeviation``1(Axiotypic.DataFrames.ColumnRef{``0},Axiotypic.DataFrames.Missing)</Target>
+    <Left>lib/net11.0/Axiotypic.Statistics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Statistics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Statistics.GroupStatistics.Variance(Axiotypic.DataFrames.ColumnRef{Axiotypic.NaValue{System.Decimal}},Axiotypic.DataFrames.Missing)</Target>
+    <Left>lib/net11.0/Axiotypic.Statistics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Statistics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Statistics.GroupStatistics.Variance``1(Axiotypic.DataFrames.ColumnRef{``0},Axiotypic.DataFrames.Missing)</Target>
+    <Left>lib/net11.0/Axiotypic.Statistics.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Statistics.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

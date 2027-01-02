@@ -57,8 +57,8 @@ public class FactoryTests
         var bins = Bins.Edges([1, 2, 4]);
         var (g, cx, cy) = (Column.Copy(groups), Column.Copy(x), Column.Copy(y));
         const HistogramScale Scale = HistogramScale.Density;
-        const MissingValues Reject = MissingValues.Reject;
-        const MissingValues Omit = MissingValues.Omit;
+        const MissingObservationHandling Reject = MissingObservationHandling.Reject;
+        const MissingObservationHandling Omit = MissingObservationHandling.Omit;
 
         // Each row has the layer over columns, then every other call that must draw the same.
         (Layer Layer, Layer[] Layers, Panel[] Panels)[] calls =
@@ -137,7 +137,7 @@ public class FactoryTests
         ];
         Panel[] omitted =
         [
-            Plots.Counts(column, MissingValues.Omit), Plots.Histogram(column, bins, HistogramScale.Count, MissingValues.Omit),
+            Plots.Counts(column, MissingObservationHandling.Omit), Plots.Histogram(column, bins, HistogramScale.Count, MissingObservationHandling.Omit),
         ];
 
         Assert.All(rejected, panel =>
@@ -161,7 +161,7 @@ public class FactoryTests
         var column = Column.FromSeries(series);
 
         Assert.Equal(Plots.Counts(series), Plots.Counts(column));
-        foreach (var panel in new[] { Plots.Counts(column), Plots.Counts(column, MissingValues.Omit) })
+        foreach (var panel in new[] { Plots.Counts(column), Plots.Counts(column, MissingObservationHandling.Omit) })
         {
             var table = Figure.Single(panel).Prepare(Token).GetTable("layer-1");
             Assert.Equal([40, 10, 70], table.Values<int>("category"));
@@ -204,7 +204,7 @@ public class FactoryTests
         Assert.Equal(Mark.Line(x, y), Mark.Line(y: [3.0, 4], x: [1, 2]));
         Assert.Equal(Mark.Counts(x), Mark.Counts([1, 2]));
         Assert.Equal(Plots.Counts(x), Plots.Counts(values: [1, 2]));
-        Assert.Equal(Plots.Counts(cx, MissingValues.Omit), Plots.Counts(missing: MissingValues.Omit, values: cx));
+        Assert.Equal(Plots.Counts(cx, MissingObservationHandling.Omit), Plots.Counts(missing: MissingObservationHandling.Omit, values: cx));
         Assert.Equal(Plots.Bars(x, y), Plots.Bars(heights: cy, categories: cx));
         Assert.Equal(
             Plots.Histogram(y, bins, HistogramScale.Count),
@@ -438,8 +438,8 @@ public class FactoryTests
         var column = Column.Copy([1]);
         var bins = Bins.Edges([0, 1]);
 
-        Assert.Throws<ArgumentOutOfRangeException>("missing", () => Plots.Counts(column, (MissingValues)2));
-        Assert.Throws<ArgumentOutOfRangeException>("missing", () => Plots.Histogram(column, bins, HistogramScale.Count, (MissingValues)2));
+        Assert.Throws<ArgumentOutOfRangeException>("missing", () => Plots.Counts(column, (MissingObservationHandling)2));
+        Assert.Throws<ArgumentOutOfRangeException>("missing", () => Plots.Histogram(column, bins, HistogramScale.Count, (MissingObservationHandling)2));
         Assert.Throws<ArgumentOutOfRangeException>("scale", () => Plots.Histogram(column, bins, (HistogramScale)2));
         Assert.Throws<ArgumentOutOfRangeException>("scale", () => Plots.Histogram([1], bins, (HistogramScale)2));
     }

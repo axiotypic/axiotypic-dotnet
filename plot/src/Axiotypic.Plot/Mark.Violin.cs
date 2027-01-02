@@ -12,7 +12,7 @@ public static partial class Mark
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
 
     /// <summary>Copies a numeric sample for one vertical violin plot. Missing values fail preparation.</summary>
-    /// <inheritdoc cref="Violin{TKey, T}(Column{TKey}, Column{T}, MissingValues, ViolinOptions?)" path="/remarks"/>
+    /// <inheritdoc cref="Violin{TKey, T}(Column{TKey}, Column{T}, MissingObservationHandling, ViolinOptions?)" path="/remarks"/>
     /// <param name="values">The sample.</param>
     /// <param name="options">The scale and the density options, or null for equal areas and the default density.</param>
     /// <exception cref="ArgumentNullException">The array or the density options are null.</exception>
@@ -20,17 +20,17 @@ public static partial class Mark
     public static Layer Violin<T>(T[] values, ViolinOptions? options = null)
         where T : notnull
     {
-        return Violin(Column.Copy(values), MissingValues.Reject, options);
+        return Violin(Column.Copy(values), MissingObservationHandling.Reject, options);
     }
 
     /// <summary>Draws one violin for a numeric sample.</summary>
-    /// <inheritdoc cref="Violin{TKey, T}(Column{TKey}, Column{T}, MissingValues, ViolinOptions?)" path="/remarks"/>
+    /// <inheritdoc cref="Violin{TKey, T}(Column{TKey}, Column{T}, MissingObservationHandling, ViolinOptions?)" path="/remarks"/>
     /// <param name="values">The sample.</param>
     /// <param name="missing">Whether to refuse missing values or leave them out.</param>
     /// <param name="options">The scale and the density options, or null for equal areas and the default density.</param>
     /// <exception cref="ArgumentNullException">The column or the density options are null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The scale, the missing value policy or a density option is invalid.</exception>
-    public static Layer Violin<T>(Column<T> values, MissingValues missing = MissingValues.Reject, ViolinOptions? options = null)
+    public static Layer Violin<T>(Column<T> values, MissingObservationHandling missing = MissingObservationHandling.Reject, ViolinOptions? options = null)
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -38,7 +38,7 @@ public static partial class Mark
     }
 
     /// <summary>Copies numeric observations for a vertical violin per category. Missing rows fail preparation.</summary>
-    /// <inheritdoc cref="Violin{TKey, T}(Column{TKey}, Column{T}, MissingValues, ViolinOptions?)" path="/remarks"/>
+    /// <inheritdoc cref="Violin{TKey, T}(Column{TKey}, Column{T}, MissingObservationHandling, ViolinOptions?)" path="/remarks"/>
     /// <param name="categories">The category of each observation.</param>
     /// <param name="values">The observations.</param>
     /// <param name="options">The scale and the density options, or null for equal areas and the default density.</param>
@@ -51,7 +51,7 @@ public static partial class Mark
     {
         ArgumentNullException.ThrowIfNull(categories);
         ArgumentNullException.ThrowIfNull(values);
-        return Violin(Column.Copy(categories), Column.Copy(values), MissingValues.Reject, options);
+        return Violin(Column.Copy(categories), Column.Copy(values), MissingObservationHandling.Reject, options);
     }
 
     /// <summary>Draws the shape of the density of each observed category, with its median and middle half.</summary>
@@ -74,7 +74,7 @@ public static partial class Mark
     /// <exception cref="ArgumentException">The columns have different lengths.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The scale, the missing value policy or a density option is invalid.</exception>
     public static Layer Violin<TKey, T>(
-        Column<TKey> categories, Column<T> values, MissingValues missing = MissingValues.Reject, ViolinOptions? options = null)
+        Column<TKey> categories, Column<T> values, MissingObservationHandling missing = MissingObservationHandling.Reject, ViolinOptions? options = null)
         where TKey : notnull
         where T : notnull
     {
@@ -99,7 +99,7 @@ public static partial class Mark
 }
 
 internal sealed record ViolinData<TKey, T>(
-    Column<TKey> Categories, Column<T> Values, MissingValues Missing, ViolinOptions Options) : MarkData
+    Column<TKey> Categories, Column<T> Values, MissingObservationHandling Missing, ViolinOptions Options) : MarkData
     where TKey : notnull
     where T : notnull
 {

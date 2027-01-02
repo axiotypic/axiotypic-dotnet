@@ -300,7 +300,7 @@ public partial class FigureContentTests
     public void ATableSaysHowManyObservationsItLeavesOut()
     {
         var histogram = Mark.Histogram(
-            Column.Copy([-5, 0.5, 1.5, 9, 10, double.NaN]), Bins.Edges([0.0, 1, 2]), HistogramScale.Count, MissingValues.Omit);
+            Column.Copy([-5, 0.5, 1.5, 9, 10, double.NaN]), Bins.Edges([0.0, 1, 2]), HistogramScale.Count, MissingObservationHandling.Omit);
         var table = Assert.Single(Tables(Figure.Single(Panel.Create(histogram)), ContentOptions.Default));
         Assert.Equal(
             [

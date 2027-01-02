@@ -17,7 +17,7 @@ namespace Axiotypic.Statistics.Categorical;
 /// A finite fit exists only if a table of positive numbers has the given margins. See
 /// <see href="https://doi.org/10.1214/12-AOS986">Fienberg and Rinaldo (2012)</see>. If there is no such table, the steps can
 /// still bring the margins close to the given ones, while a count goes slowly to zero. <see cref="Fit(MarginProblem)"/> does not
-/// accept that as a fit. With <see cref="BoundaryPolicy.Extend"/> the fit first proves which cells must be zero, leaves them
+/// accept that as a fit. With <see cref="BoundaryHandling.Extend"/> the fit first proves which cells must be zero, leaves them
 /// out, and fits the others.
 /// </para>
 /// </remarks>
@@ -38,7 +38,7 @@ public static class Ipf
     /// The fit checks whether margins agree on shared totals and whether every positive total has a possible cell.
     /// If impossible cells make more totals depend on one another, the fit checks those equalities in whole numbers
     /// before accepting a result. A conflict at that stage gives <see cref="MarginFitError.NotConverged"/>.
-    /// With <see cref="BoundaryPolicy.Extend"/>, the search for forced zeros can prove that the margins contradict
+    /// With <see cref="BoundaryHandling.Extend"/>, the search for forced zeros can prove that the margins contradict
     /// one another before fitting starts. The result then gives <see cref="MarginFitError.ContradictoryMargins"/>.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">An option is outside its range.</exception>
@@ -65,7 +65,7 @@ public static class Ipf
         }
 
         var slices = new int[problem.Margins.Count][];
-        var extend = options.Boundary == BoundaryPolicy.Extend;
+        var extend = options.BoundaryHandling == BoundaryHandling.Extend;
         if (FindUnusableTotal(problem, cells, slices, cancellationToken) is { } total
             && !(extend && total.Error == MarginFitError.EmptySlice))
         {
