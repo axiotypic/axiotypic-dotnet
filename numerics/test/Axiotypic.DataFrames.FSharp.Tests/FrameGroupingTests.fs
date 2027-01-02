@@ -133,6 +133,34 @@ let ``rolling counts show how many of the last visits have a reading`` () =
     Assert.Equal<int>([| 1; 0; 1; 1; 1; 1; 1; 2; 1 |], result.Column<int>("stage_rolling_present"))
 
 [<Fact>]
+let ``rolling sums and means need enough readings and choose their type from the column`` () =
+    let participant = Col.Named<string>("participant")
+    let visits = Col.Named<int>("visits")
+    let fee = Col.Named<NaValue<decimal>>("fee")
+    let data =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| "A"; "B"; "A"; "C"; "B"; "A"; "A"; "B"; "C" |], "participant"),
+            ReadOnlySeries.Create([| 2.; 10.; nan; nan; 12.; 4.; 8.; nan; nan |], "hours"),
+            ReadOnlySeries.Create([| 1..9 |], "visits"),
+            ReadOnlySeries.Create(Array.init 9 (fun i -> NaValue<decimal>.op_Implicit(decimal i / 10M)), "fee")
+        )
+    let groups = data |> Frame.groupByColumns [ participant ]
+    let result =
+        data
+        |> Frame.withSeries (groups.RollingSum(hours, 3, 2))
+        |> Frame.withSeries (groups.RollingMean(hours, window = 3, minimumPresent = 2))
+    Assert.Equal<float>([| nan; nan; nan; nan; 22.; 6.; 12.; 22.; nan |], result.Column<float>("hours_rolling_sum"))
+    Assert.Equal<float>([| nan; nan; nan; nan; 11.; 3.; 6.; 11.; nan |], result.Column<float>("hours_rolling_mean"))
+    let sums = groups.RollingSum(visits, 2, 1) |> Seq.map NaInt<int64>.op_Explicit
+    Assert.Equal<int64>([| 1L; 2L; 4L; 4L; 7L; 9L; 13L; 13L; 13L |], sums)
+    Assert.Equal<float>([| 1.; 2.; 2.; 4.; 3.5; 4.5; 6.5; 6.5; 6.5 |], groups.RollingMean(visits, 2, 1))
+    let feeSums = groups.RollingSum(fee, 2, 2)
+    let feeMeans = groups.RollingMean(fee, 2, 2)
+    Assert.False(feeSums[0].HasValue)
+    Assert.Equal(1.1M, feeSums[6].Value)
+    Assert.Equal(0.55M, feeMeans[6].Value)
+
+[<Fact>]
 let ``running totals stay within each participant and choose their type from the column`` () =
     let participant = Col.Named<string>("participant")
     let hours = Col.Named<float>("hours")

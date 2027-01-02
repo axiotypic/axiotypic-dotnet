@@ -230,6 +230,17 @@ let recent = byParticipant.RollingCountPresent(score, 3) // 1, 1, 2, 2
 See [recent readings](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#count-recent-readings)
 for gaps, the first visits and rows without a participant.
 
+`RollingSum` and `RollingMean` use the same windows. The last argument is how many scores a window needs. With fewer, the
+result is missing.
+
+```fsharp
+let sums = byParticipant.RollingSum(score, 3, 2) // nan, nan, 21, 102
+let means = byParticipant.RollingMean(score, 3, 2) // nan, nan, 10.5, 51
+```
+
+See [rolling sums and means](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#sum-and-average-recent-readings)
+for result types, overflow and the cost of a long window.
+
 `RunningTotal` adds up each participant's scores so far, in the original row order.
 
 ```fsharp

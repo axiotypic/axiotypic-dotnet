@@ -40,6 +40,11 @@ if Seq.toArray (groups.RunningTotal(score)) <> [| 5.; 8.; 14.; 12.; 18. |] then
     failwith "Unexpected running total by site"
 if Seq.toArray (groups.RollingCountPresent(score, 2)) <> [| 1; 1; 2; 2; 2 |] then
     failwith "Unexpected count of recent scores by site"
+if
+    Seq.toArray (groups.RollingSum(score, 2, 1)) <> [| 5.; 8.; 14.; 12.; 13. |]
+    || Seq.toArray (groups.RollingMean(score, 2, 1)) <> [| 5.; 8.; 7.; 6.; 6.5 |]
+then
+    failwith "Unexpected sum or mean of recent scores by site"
 let stage = Col.Named<NaValue<string>>("stage")
 let na = NaValue<string>.Na
 let low = NaValue<string>.op_Implicit "low"

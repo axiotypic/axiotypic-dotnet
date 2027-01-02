@@ -1,2 +1,13 @@
 #nullable enable
 Axiotypic.DataFrames.FrameGroups.RollingCountPresent<T>(Axiotypic.DataFrames.ColumnRef<T>! column, int window) -> Axiotypic.DataFrames.ReadOnlySeries<int>!
+Axiotypic.DataFrames.FrameGroups.RollingMean(Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, int window, int minimumPresent) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.RollingMean(Axiotypic.DataFrames.ColumnRef<decimal>! column, int window, int minimumPresent) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.RollingMean<T>(Axiotypic.DataFrames.ColumnRef<Axiotypic.Numerics.NaFloat<T>>! column, int window, int minimumPresent) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RollingMean<T>(Axiotypic.DataFrames.ColumnRef<T>! column, int window, int minimumPresent) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RollingSum(Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, int window, int minimumPresent) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.RollingSum(Axiotypic.DataFrames.ColumnRef<System.Half>! column, int window, int minimumPresent) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RollingSum(Axiotypic.DataFrames.ColumnRef<decimal>! column, int window, int minimumPresent) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.RollingSum(Axiotypic.DataFrames.ColumnRef<double>! column, int window, int minimumPresent) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RollingSum(Axiotypic.DataFrames.ColumnRef<float>! column, int window, int minimumPresent) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RollingSum<T>(Axiotypic.DataFrames.ColumnRef<Axiotypic.Numerics.NaFloat<T>>! column, int window, int minimumPresent) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RollingSum<T>(Axiotypic.DataFrames.ColumnRef<T>! column, int window, int minimumPresent) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.Numerics.NaInt<long>>!
