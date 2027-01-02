@@ -89,8 +89,8 @@ public sealed record ContentOptions
     /// The target number of significant digits for a <see cref="double"/>, <see cref="float"/> or <see cref="Half"/> in a table
     /// if its column has no format. Below 1E+15 in magnitude, rounding stops at whole numbers. If rounding would give infinity,
     /// the number keeps its digits. The table has a note if rounding changed a number. The default is 6, and
-    /// <see langword="null"/> removes the limit. A number inside a sentence keeps its digits, because a sentence has no place for
-    /// the note.
+    /// <see langword="null"/> removes the limit. The limit does not apply to a number inside a sentence, because a sentence has
+    /// no place for the note.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The number is less than 1.</exception>
     public int? MaxDigits
