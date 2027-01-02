@@ -13,7 +13,7 @@ internal static class ProgramOutput
 {
     /// <summary>
     /// Reads the next line that a program writes, or <see langword="null"/> at the end. If there is none in time, this kills the
-    /// program and what is below it, and fails with what they were doing. A test never waits for a program that is paused.
+    /// program and what it started, and fails with what they were doing. A test never waits for a program that is paused.
     /// </summary>
     public static Task<string?> ReadLineAsync(this Process program, TimeSpan? limit = null) =>
         ReadAsync(program, program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken).AsTask(), limit);
@@ -36,29 +36,31 @@ internal static class ProgramOutput
         {
             var state = Describe(program);
             program.Kill(entireProcessTree: true);
+            if (!OperatingSystem.IsWindows() && program.StartInfo.StartDetached)
+            {
+                // If the program has ended, only its session shows what it left behind.
+                _ = new UnixSession(program.Id).Kill(program.HasExited);
+            }
+
             Assert.Fail($"The program did not write what the test waits for. {state}");
             throw;
         }
     }
 
     /// <summary>
-    /// What a program and everything below it do. On Linux, this is the state of each thread, and where in the kernel it waits. T is
-    /// paused, and D is blocked.
+    /// What a program, everything below it and everything in its session do. On Linux, this is the state of each thread, and where in
+    /// the kernel it waits. T is paused, and D is blocked.
     /// </summary>
     private static string Describe(Process program)
     {
-        if (program.HasExited)
-        {
-            return $"It ended with exit code {program.ExitCode}, and something else has its output open.";
-        }
-
+        var end = program.HasExited ? $"It ended with exit code {program.ExitCode}, and something else has its output open." : "It is still running.";
         if (!OperatingSystem.IsLinux())
         {
-            return "It is still running.";
+            return end;
         }
 
         var all = LinuxProcess.Ids().Select(LinuxProcess.Find).OfType<LinuxProcess>().ToDictionary(process => process.Id);
-        return string.Join(" ", all.Values.Where(IsBelow).Select(process => $"Process {process.Id}: {DescribeThreads(process.Id)}."));
+        return string.Join(" ", all.Values.Where(IsBelow).Select(process => $"Process {process.Id}: {DescribeThreads(process.Id)}.").Prepend(end));
 
         bool IsBelow(LinuxProcess process) =>
             process.Id == program.Id || process.Session == program.Id || (all.TryGetValue(process.Parent, out var parent) && IsBelow(parent));

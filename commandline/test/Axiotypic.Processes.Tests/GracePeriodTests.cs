@@ -438,20 +438,40 @@ public sealed class GracePeriodTests
         await TestProgram.AssertEndedAsync([program.Id, .. below.Ids]);
     }
 
-    [Fact]
-    public async Task A_program_that_is_paused_fails_the_test_that_waits_for_it()
+    // In the second case, the program has ended, and what it left behind has its output open.
+    [Theory]
+    [InlineData("id", "wait")]
+    [InlineData("start-and-exit:0", "id", "wait")]
+    public async Task A_program_that_is_paused_fails_the_test_that_waits_for_it(params string[] steps)
     {
+        ArgumentNullException.ThrowIfNull(steps);
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows what a process does.");
         const int StopSignal = 19;
-        using var program = StartTool("id", "wait");
+        using var program = StartTool(steps);
         var id = await program.ReadIdAsync();
-        Assert.True(UnixSignal.Send(id, StopSignal));
-        Assert.True(SpinWait.SpinUntil(() => LinuxProcess.GetStopProgress(id) is StopProgress.AtRest, s_long));
+        try
+        {
+            if (id != program.Id)
+            {
+                await program.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(s_long, TestContext.Current.CancellationToken);
+            }
 
-        var failure = await Assert.ThrowsAsync<Xunit.Sdk.FailException>(() => program.ReadLineAsync(limit: s_short));
+            Assert.True(UnixSignal.Send(id, StopSignal));
+            Assert.True(SpinWait.SpinUntil(() => LinuxProcess.GetStopProgress(id) is StopProgress.AtRest, s_long));
 
-        Assert.Contains($"Process {id}: T in ", failure.Message, StringComparison.Ordinal);
-        await TestProgram.AssertEndedAsync(id);
+            var failure = await Assert.ThrowsAsync<Xunit.Sdk.FailException>(() => program.ReadLineAsync(limit: s_short));
+
+            Assert.Contains($"Process {id}: T in ", failure.Message, StringComparison.Ordinal);
+            await TestProgram.AssertEndedAsync(id);
+        }
+        finally
+        {
+            // A paused program never ends by itself. The read kills it only when its time is up, and not if the test is canceled.
+            if (TestProgram.IsRunning(id))
+            {
+                _ = UnixSignal.Send(id, UnixSignal.Kill);
+            }
+        }
     }
 
     // A new process is a copy of the shell until it runs its program. The function of the shell for the request used to take it
