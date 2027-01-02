@@ -82,7 +82,7 @@ let differs =
         code,
         declared,
         (fun c d -> if c.HasValue then Nullable(c.Value <> d) else Nullable()),
-        UnknownRowPolicy.Discard
+        UnknownRowHandling.Discard
     )
 let mismatch = coded |> Frame.selectRows differs
 let positions (selection: RowSelection) =
@@ -138,7 +138,7 @@ let distinct frame =
         frame
         |> Frame.withColumn (code.Map("all", fun _ -> true))
         |> Frame.groupByColumns [ Col.Named<bool>("all") ]
-        |> Frame.summarize [ code.CountDistinct(Missing.Omit) ]
+        |> Frame.summarize [ code.CountDistinct(MissingValueHandling.Omit) ]
     summary.Column<NaInt<int>>("code_distinct")[0]
 let counts (table: ReadOnlyDataFrame) =
     Seq.zip (table.Column code) (table.Column count) |> Seq.map (fun (level, n) -> $"{level} {n}") |> list

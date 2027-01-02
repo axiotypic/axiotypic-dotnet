@@ -29,7 +29,7 @@ var coded = survey
     .WithColumn(id.Map("code", text => text is not null && pattern.Match(text) is { Success: true } match
         ? match.Groups[1].Value : NaValue<string>.Na))
     .WithColumn(id.Map("problem", text => text is null ? "missing" : pattern.IsMatch(text) ? NaValue<string>.Na : "malformed"));
-var differs = Col.MatchesNullable(code, declared, (c, d) => c.HasValue ? c.Value != d : null, UnknownRowPolicy.Discard);
+var differs = Col.MatchesNullable(code, declared, (c, d) => c.HasValue ? c.Value != d : null, UnknownRowHandling.Discard);
 var mismatch = coded.SelectRows(differs); // position 2
 ```
 
@@ -43,7 +43,7 @@ let differs =
         code,
         declared,
         (fun c d -> if c.HasValue then Nullable(c.Value <> d) else Nullable()),
-        UnknownRowPolicy.Discard
+        UnknownRowHandling.Discard
     )
 let mismatch = coded |> Frame.selectRows differs // position 2
 ```
@@ -88,9 +88,9 @@ let observed =
 - **Denominator.** The shares here divide by the three rows with a valid code. Report the one malformed and one missing
   row beside the table. With no valid codes, every share is NaN.
 - **Ties.** `SortRows` keeps tied rows in their earlier order, so the two approaches show ties in different orders.
-- **Distinct codes.** `CountDistinct(Missing.Omit)` gives 2, which confirms that one of the three levels is unused. It
-  summarizes groups, so a count for the whole frame needs a constant column to group by. `Profile()` gives the same 2
-  without one. With no valid codes, `CountDistinct` gives a missing result.
+- **Distinct codes.** `CountDistinct(MissingValueHandling.Omit)` gives 2, which confirms that one of the three levels is
+  unused. It summarizes groups, so a count for the whole frame needs a constant column to group by. `Profile()` gives
+  the same 2 without one. With no valid codes, `CountDistinct` gives a missing result.
 
 ### Proposal for a frequency table
 

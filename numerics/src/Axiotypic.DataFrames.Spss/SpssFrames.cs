@@ -12,7 +12,7 @@ namespace Axiotypic.DataFrames.Spss;
 /// date with a time an <see cref="NaValue{T}"/> of <see cref="DateTime"/>. A time of day or a length of time stays a
 /// number of seconds.</para>
 /// <para>A code that the file declares as missing, such as 99 for "Refused", becomes a missing value, and a second column
-/// gives the reason. <see cref="SpssOptions.MissingCodes"/> changes this. A text column that declares such codes becomes an
+/// gives the reason. <see cref="SpssOptions.MissingCodeHandling"/> changes this. A text column that declares such codes becomes an
 /// <see cref="NaValue{T}"/> of <see cref="string"/>, unless the codes are kept. The columns also have the labels of their
 /// values.</para>
 /// <para>A damaged or shortened file, a text that does not fit its encoding, and a file beyond the column or byte limit

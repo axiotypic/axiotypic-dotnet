@@ -34,7 +34,7 @@ internal abstract class SavCells
     {
         string name = column.Variable.Name;
         string source = options.Limits.Source ?? "spss";
-        bool omitsCodes = options.MissingCodes != SpssMissingCodes.Keep && column.Codes.HasMissing;
+        bool omitsCodes = options.MissingCodeHandling != SpssMissingCodeHandling.Keep && column.Codes.HasMissing;
         if (column.Codes is SavTextCodes texts)
         {
             return omitsCodes

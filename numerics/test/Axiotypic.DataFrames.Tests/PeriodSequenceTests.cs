@@ -94,13 +94,13 @@ public sealed class PeriodSequenceTests
     public void ThePeriodsOfTheResamplerAreRefusedOnlyWhenOneIsLeftOut()
     {
         DateTime[] dates = [new(2024, 1, 10), new(2024, 2, 20), new(2024, 4, 3)];
-        Assert.Throws<ArgumentException>("dates", () => Periods(EmptyPeriods.Omit));
-        Assert.Equal(4, Periods(EmptyPeriods.Zero).Count);
+        Assert.Throws<ArgumentException>("dates", () => Periods(EmptyPeriodHandling.Omit));
+        Assert.Equal(4, Periods(EmptyPeriodHandling.Zero).Count);
 
-        PeriodSequence Periods(EmptyPeriods empty)
+        PeriodSequence Periods(EmptyPeriodHandling empty)
         {
             var months = Resampler.Resample<double>(dates, [10, 20, 40], ResamplingFrequency.Monthly,
-                ResamplingMethod.Sum, new ResamplingOptions { EmptyPeriods = empty });
+                ResamplingMethod.Sum, new ResamplingOptions { EmptyPeriodHandling = empty });
             var starts = (IReadOnlySeries<DateTime>)months[Resampler.PeriodSeriesName]!;
             return PeriodSequence.Create(starts.AsReadOnlySpan(), ResamplingFrequency.Monthly);
         }

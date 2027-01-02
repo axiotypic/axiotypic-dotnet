@@ -43,8 +43,8 @@ public class ReferenceFileTests
     {
         var columns = Files.GetProperty(name).GetProperty("columns").EnumerateArray().ToArray();
         var data = Sav.Read(Sav.Fixture(name));
-        var omitted = Sav.Read(Sav.Fixture(name), new() { MissingCodes = SpssMissingCodes.OmitReasons });
-        var kept = Sav.Read(Sav.Fixture(name), new() { MissingCodes = SpssMissingCodes.Keep });
+        var omitted = Sav.Read(Sav.Fixture(name), new() { MissingCodeHandling = SpssMissingCodeHandling.OmitReasons });
+        var kept = Sav.Read(Sav.Fixture(name), new() { MissingCodeHandling = SpssMissingCodeHandling.Keep });
         Assert.Equal(columns.Length, omitted.Frame.ColumnCount);
         Assert.Equal(columns.Length, kept.Frame.ColumnCount);
         for (int i = 0; i < columns.Length; i++)

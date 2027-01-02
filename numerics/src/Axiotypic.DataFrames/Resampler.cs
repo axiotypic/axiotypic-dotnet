@@ -9,7 +9,7 @@ namespace Axiotypic.DataFrames;
 /// <summary>
 /// Aggregates chronologically ordered observations into calendar periods.
 /// Weekly periods start on Sunday. Periods without observations are omitted, unless
-/// <see cref="ResamplingOptions.EmptyPeriods"/> says otherwise.
+/// <see cref="ResamplingOptions.EmptyPeriodHandling"/> says otherwise.
 /// </summary>
 /// <remarks>
 /// When periods are omitted, the row before another can be from more than one period earlier. With values in January,
@@ -321,12 +321,12 @@ public static class Resampler
         // Adds the periods that start before a time and after the last period added.
         void AddEmptyPeriods(long end)
         {
-            while (options.EmptyPeriods != EmptyPeriods.Omit && nextPeriod < end)
+            while (options.EmptyPeriodHandling != EmptyPeriodHandling.Omit && nextPeriod < end)
             {
                 var period = GetPeriod(nextPeriod, frequency, options.FirstMonthOfYear);
 
                 // A type without a missing value throws at the first empty period, so later ones need no message.
-                Add(period, options.EmptyPeriods == EmptyPeriods.Zero
+                Add(period, options.EmptyPeriodHandling == EmptyPeriodHandling.Zero
                     ? TValue.Zero
                     : missing ??= NumericsNumberHelper.GetMissing<TValue>(
                         $"The period that starts on {DateOnly.FromDateTime(new DateTime(period.Start)):O}"));

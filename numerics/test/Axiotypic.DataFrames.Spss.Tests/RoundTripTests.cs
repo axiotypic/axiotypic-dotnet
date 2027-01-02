@@ -8,8 +8,8 @@ namespace Axiotypic.DataFrames.Spss.Tests;
 // Reads files, writes them and reads the result.
 public class RoundTripTests
 {
-    public static TheoryData<string, SpssMissingCodes> Files =>
-        [.. Sav.Fixtures().Where(name => name != "haven/datetime.sav").SelectMany(_ => Enum.GetValues<SpssMissingCodes>(), (name, codes) => (name, codes))];
+    public static TheoryData<string, SpssMissingCodeHandling> Files =>
+        [.. Sav.Fixtures().Where(name => name != "haven/datetime.sav").SelectMany(_ => Enum.GetValues<SpssMissingCodeHandling>(), (name, codes) => (name, codes))];
 
     // pyreadstat read the committed file, and ReferenceFileTests compares its values with ours.
     [Fact]
@@ -46,18 +46,18 @@ public class RoundTripTests
 
     [Theory]
     [MemberData(nameof(Files))]
-    public void KeepsWhatItRead(string name, SpssMissingCodes codes)
+    public void KeepsWhatItRead(string name, SpssMissingCodeHandling codes)
     {
-        var options = new SpssOptions { MissingCodes = codes };
+        var options = new SpssOptions { MissingCodeHandling = codes };
         var expected = Sav.Read(Sav.Fixture(name), options);
-        if (name is "codes.sav" or "written.sav" && codes == SpssMissingCodes.OmitReasons)
+        if (name is "codes.sav" or "written.sav" && codes == SpssMissingCodeHandling.OmitReasons)
         {
             // Without its reason, a missing text would be the same as an empty one.
             Assert.Contains("missing text in row", Assert.Throws<ArgumentException>(() => Sav.Write(expected)).Message, StringComparison.Ordinal);
             return;
         }
 
-        if (name == "codes.sav" && codes == SpssMissingCodes.AddReasons)
+        if (name == "codes.sav" && codes == SpssMissingCodeHandling.AddReasons)
         {
             // 97 and 98 both mean "No answer" in this column. Write the others.
             var error = Assert.Throws<ArgumentException>(() => Sav.Write(expected));

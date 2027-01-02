@@ -4,7 +4,7 @@
 namespace Axiotypic.DataFrames;
 
 /// <summary>What <see cref="Resampler"/> does with a period that has no observations.</summary>
-public enum EmptyPeriods
+public enum EmptyPeriodHandling
 {
     /// <summary>
     /// Leaves the period out, so the row before another can be from more than one period earlier.

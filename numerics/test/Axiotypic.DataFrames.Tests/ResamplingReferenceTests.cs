@@ -122,7 +122,7 @@ public sealed class ResamplingReferenceTests
             var frequency = Enum.Parse<ResamplingFrequency>(expected.GetProperty("frequency").GetString()!);
             var options = new ResamplingOptions
             {
-                EmptyPeriods = EmptyPeriods.Missing,
+                EmptyPeriodHandling = EmptyPeriodHandling.Missing,
                 FirstMonthOfYear = expected.GetProperty("firstMonthOfYear").GetInt32(),
             };
             DateTimeOffset[] periods =
@@ -145,7 +145,7 @@ public sealed class ResamplingReferenceTests
                 periods,
                 ReferenceFile.Doubles(expected.GetProperty("count")),
                 Resampler.Resample(
-                    dates, ones, frequency, ResamplingMethod.Sum, options with { EmptyPeriods = EmptyPeriods.Zero }),
+                    dates, ones, frequency, ResamplingMethod.Sum, options with { EmptyPeriodHandling = EmptyPeriodHandling.Zero }),
                 exact);
         }
     }

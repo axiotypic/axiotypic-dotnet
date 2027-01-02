@@ -37,10 +37,10 @@ foreach (var (label, survey) in new[]
 }
 
 // The caller can leave out the reasons, or keep the codes as ordinary values.
-var withoutReasons = Read("survey.sav", new() { MissingCodes = SpssMissingCodes.OmitReasons });
+var withoutReasons = Read("survey.sav", new() { MissingCodeHandling = SpssMissingCodeHandling.OmitReasons });
 Require(withoutReasons.Frame.ColumnCount == 6 && withoutReasons.Variable(wait).ReasonColumn is null, "There are reasons.");
 Same([1, 5, double.NaN, double.NaN, 4, 3, double.NaN], withoutReasons.Frame.Column(satisfaction), "without reasons");
-var kept = Read("survey.sav", new() { MissingCodes = SpssMissingCodes.Keep });
+var kept = Read("survey.sav", new() { MissingCodeHandling = SpssMissingCodeHandling.Keep });
 Same([1, 5, 98, 99, 4, 3, double.NaN], kept.Frame.Column(satisfaction), "kept codes");
 Same([12, 30.5, 950, 999, 900, 45, double.NaN], kept.Frame.Column(wait), "kept range");
 
@@ -84,7 +84,7 @@ using (var stream = new MemoryStream(bytes))
 // Write each file, and read the same values and descriptions again. The two codes with one label need their numbers.
 foreach (var name in new[] { "survey.sav", "codes.sav", "moments.sav" })
 {
-    var keep = new SpssOptions { MissingCodes = name == "codes.sav" ? SpssMissingCodes.Keep : SpssMissingCodes.AddReasons };
+    var keep = new SpssOptions { MissingCodeHandling = name == "codes.sav" ? SpssMissingCodeHandling.Keep : SpssMissingCodeHandling.AddReasons };
     var before = Read(name, keep);
     using var stream = new MemoryStream();
     await SpssFrames.WriteAsync(stream, before, ct);
@@ -153,7 +153,7 @@ void CheckSurvey(string label, SpssDataset survey)
 
     // Clinic A answered 1, 5, 98 and 99. With the codes as numbers, its mean would be 50.75.
     var means = frame.GroupByColumns(clinic).Summarize(
-        Rows.Count().As("people"), satisfaction.Mean(Missing.Omit).As("mean"));
+        Rows.Count().As("people"), satisfaction.Mean(MissingValueHandling.Omit).As("mean"));
     Same([4, 3], means.Column<int>("people"), $"{label}, people");
     Same([3, 3.5], means.Column<double>("mean"), $"{label}, means");
     var reasons = frame.FilterRows(whyNoAnswer.IsPresent()).GroupByColumns(whyNoAnswer).Summarize(Rows.Count().As("people"));

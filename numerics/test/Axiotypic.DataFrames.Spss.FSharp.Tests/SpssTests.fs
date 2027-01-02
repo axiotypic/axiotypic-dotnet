@@ -59,7 +59,7 @@ let ``reads codes, labels and reasons`` () =
 
     let range = data.Variable("wait").MissingRange
     Assert.Equal(Nullable(SpssMissingRange(900.0, 999.0)), range)
-    let options = SpssOptions(MissingCodes = SpssMissingCodes.Keep, ReasonSuffix = "_why")
+    let options = SpssOptions(MissingCodeHandling = SpssMissingCodeHandling.Keep, ReasonSuffix = "_why")
     use again = survey ()
     Assert.Equal(6, SpssFrames.Read(again, options).Frame.ColumnCount)
 

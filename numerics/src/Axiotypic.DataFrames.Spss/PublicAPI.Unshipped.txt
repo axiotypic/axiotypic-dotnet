@@ -1,1 +1,13 @@
 #nullable enable
+*REMOVED*Axiotypic.DataFrames.Spss.SpssMissingCodes
+*REMOVED*Axiotypic.DataFrames.Spss.SpssMissingCodes.AddReasons = 0 -> Axiotypic.DataFrames.Spss.SpssMissingCodes
+*REMOVED*Axiotypic.DataFrames.Spss.SpssMissingCodes.Keep = 2 -> Axiotypic.DataFrames.Spss.SpssMissingCodes
+*REMOVED*Axiotypic.DataFrames.Spss.SpssMissingCodes.OmitReasons = 1 -> Axiotypic.DataFrames.Spss.SpssMissingCodes
+*REMOVED*Axiotypic.DataFrames.Spss.SpssOptions.MissingCodes.get -> Axiotypic.DataFrames.Spss.SpssMissingCodes
+*REMOVED*Axiotypic.DataFrames.Spss.SpssOptions.MissingCodes.init -> void
+Axiotypic.DataFrames.Spss.SpssMissingCodeHandling
+Axiotypic.DataFrames.Spss.SpssMissingCodeHandling.AddReasons = 0 -> Axiotypic.DataFrames.Spss.SpssMissingCodeHandling
+Axiotypic.DataFrames.Spss.SpssMissingCodeHandling.Keep = 2 -> Axiotypic.DataFrames.Spss.SpssMissingCodeHandling
+Axiotypic.DataFrames.Spss.SpssMissingCodeHandling.OmitReasons = 1 -> Axiotypic.DataFrames.Spss.SpssMissingCodeHandling
+Axiotypic.DataFrames.Spss.SpssOptions.MissingCodeHandling.get -> Axiotypic.DataFrames.Spss.SpssMissingCodeHandling
+Axiotypic.DataFrames.Spss.SpssOptions.MissingCodeHandling.init -> void

@@ -100,7 +100,7 @@ the caller. A calculated column has its own storage and no categories or labels.
 Return `System.Nullable()` from a `MatchesNullable` test for an unknown answer. `And` skips the right test when the
 left is false. `Or` skips it when the left is true. Both test the right side when the left is unknown. `Not` preserves
 unknown. The default policy rejects the first unknown final result and reports the zero-based row number.
-Choose `UnknownRowPolicy.Keep` or `UnknownRowPolicy.Discard` to include or exclude those rows. Mixing policies raises
+Choose `UnknownRowHandling.Keep` or `UnknownRowHandling.Discard` to include or exclude those rows. Mixing policies raises
 `ArgumentException` when you combine the conditions. Boolean tests work with any policy.
 
 ## Clean and group rows
@@ -129,7 +129,7 @@ let bySite =
     |> Frame.summarize [
         Rows.Count().As("participants")
         hours.CountPresent().As("recorded")
-        hours.Mean(Missing.Omit).As("mean_hours")
+        hours.Mean(MissingValueHandling.Omit).As("mean_hours")
     ]
 
 let firstSite = clean |> Frame.takeRows (groups |> Frame.members 0)
@@ -138,7 +138,7 @@ let latest = clean |> Frame.distinctRows DuplicateRetention.Last [ site ]
 ```
 
 Site A has three participants and B has two. Both sites have two recorded durations with a mean of one hour.
-`hours.Mean()` would give NaN at A because one duration is missing. With `Missing.Omit` a site with no
+`hours.Mean()` would give NaN at A because one duration is missing. With `MissingValueHandling.Omit` a site with no
 recorded durations still has a row, with a recorded count of zero and a missing mean. Use
 `clean |> Frame.dropMissing [ hours ]` only when the whole analysis requires recorded durations.
 
@@ -213,7 +213,7 @@ let compared =
     |> Frame.withSeries (byParticipant.Lag<float>(score, 1))
     |> Frame.withSeries (byParticipant.Difference<float>(score, 1))
     |> Frame.withSeries (byParticipant.Rank(score))
-    |> Frame.withSeries (byParticipant.Mean(score, Missing.Omit))
+    |> Frame.withSeries (byParticipant.Mean(score, MissingValueHandling.Omit))
 ```
 
 The `score_lag` column holds `[| nan; nan; 10.; 50. |]`. The `score_mean` column holds `[| 10.5; 51.; 10.5; 51. |]`.
@@ -226,8 +226,9 @@ for tied ranks, missing scores and decimal results.
 let totals = byParticipant.RunningTotal(score) // 10, 50, 21, 102
 ```
 
-A missing score makes that participant's total missing from then on. Pass `Missing.Omit` as the second argument to leave
-only that row missing. See [running totals](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#total-the-readings-so-far)
+A missing score makes that participant's total missing from then on. Pass `MissingValueHandling.Omit` as the second
+argument to leave only that row missing. See
+[running totals](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#total-the-readings-so-far)
 for result types, overflow and rows without a participant.
 
 `FillForward` and `FillBackward` fill gaps from the same participant's nearest score, up to a number of rows that you give.
@@ -249,21 +250,23 @@ The custom sum calls `Stats.SumChecked` on each site's recorded values in input 
 let durations =
     groups
     |> Frame.summarize [
-        hours.Sum(Missing.Omit)
-        hours.Min(Missing.Omit)
-        hours.Max(Missing.Omit)
-        hours.CountDistinct(Missing.Omit)
-        hours.Summarize("total", (fun values -> Stats.SumChecked<float>(values)), Missing.Omit)
-        hours.Median(Missing.Omit)
+        hours.Sum(MissingValueHandling.Omit)
+        hours.Min(MissingValueHandling.Omit)
+        hours.Max(MissingValueHandling.Omit)
+        hours.CountDistinct(MissingValueHandling.Omit)
+        hours.Summarize("total", (fun values -> Stats.SumChecked<float>(values)), MissingValueHandling.Omit)
+        hours.Median(MissingValueHandling.Omit)
     ]
 let totals = durations.Column<float>("hours_sum") // 2, 2
 let same = durations.Column<float>("total") // 2, 2
 ```
 
-Without `Missing.Omit` each calculation gives a missing result at A. A site with no recorded durations keeps its
-row and has missing results even with `Missing.Omit`. The function only runs when it has values to use.
-See the [C# guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#summarize-a-column-by-group)
-for result types and category order. [Statistics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#summaries-by-group)
+Without `MissingValueHandling.Omit` each calculation gives a missing result at A. A site with no recorded durations
+keeps its row and has missing results even with `MissingValueHandling.Omit`. The function only runs when it has values
+to use. See the
+[C# guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#summarize-a-column-by-group)
+for result types and category order.
+[Statistics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#summaries-by-group)
 adds variance, standard deviation, median and quantiles.
 
 ## Combine and reshape frames
@@ -407,7 +410,7 @@ let measured = Col.Named<NaValue<DateTimeOffset>>("measured")
 let latest =
     clinic
     |> Frame.joinAsOf
-        ExactTimes.Include
+        ExactTimeHandling.Include
         (TimeSpan.FromMinutes 3.)
         4
         visited

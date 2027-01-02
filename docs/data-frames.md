@@ -186,7 +186,7 @@ var survey = await SpssFrames.ReadAsync(stream, ct);
 var columns = survey.Frame.Bind(FrameSchema.Create(clinic, satisfaction));
 var question = survey.Variable(satisfaction).Label; // How satisfied were you with your visit?
 var answered = columns.Column(satisfaction).Count(value => !double.IsNaN(value)); // 4 of 7
-var means = survey.Frame.GroupByColumns(clinic).Summarize(satisfaction.Mean(Missing.Omit).As("mean")); // 3 and 3.5
+var means = survey.Frame.GroupByColumns(clinic).Summarize(satisfaction.Mean(MissingValueHandling.Omit).As("mean")); // 3 and 3.5
 ```
 
 ```fsharp
@@ -199,7 +199,7 @@ let readSurvey (stream: System.IO.Stream) (ct: System.Threading.CancellationToke
         let columns = survey.Frame.Bind(FrameSchema.Create(clinic, satisfaction))
         let question = survey.Variable(satisfaction).Label // How satisfied were you with your visit?
         let answered = columns.Column(satisfaction) |> Seq.filter (System.Double.IsNaN >> not) |> Seq.length // 4 of 7
-        let means = survey.Frame.GroupByColumns(clinic).Summarize(satisfaction.Mean(Missing.Omit).As("mean")) // 3 and 3.5
+        let means = survey.Frame.GroupByColumns(clinic).Summarize(satisfaction.Mean(MissingValueHandling.Omit).As("mean")) // 3 and 3.5
         return question, answered, means
     }
 ```
@@ -317,7 +317,7 @@ var bySite = train
     .Summarize(
         Rows.Count().As("participants"),
         hours.CountPresent().As("recorded"),
-        hours.Mean(Missing.Omit).As("mean_hours"));
+        hours.Mean(MissingValueHandling.Omit).As("mean_hours"));
 ```
 
 ```fsharp
@@ -329,7 +329,7 @@ let bySite =
     |> Frame.summarize [
         Rows.Count().As("participants")
         hours.CountPresent().As("recorded")
-        hours.Mean(Missing.Omit).As("mean_hours")
+        hours.Mean(MissingValueHandling.Omit).As("mean_hours")
     ]
 ```
 

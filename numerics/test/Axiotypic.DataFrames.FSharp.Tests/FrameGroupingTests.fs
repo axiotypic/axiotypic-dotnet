@@ -29,7 +29,7 @@ let private summarize visits =
         [
             Rows.Count().As("participants")
             hours.CountPresent().As("recorded")
-            hours.Mean(Missing.Omit).As("mean_hours")
+            hours.Mean(MissingValueHandling.Omit).As("mean_hours")
         ]
 
 [<Fact>]
@@ -106,7 +106,7 @@ let ``a previous visit and the mean belong to the same participant`` () =
         |> Frame.withSeries (groups.Lag<float>(score, 1))
         |> Frame.withSeries (groups.Difference<float>(score, 1))
         |> Frame.withSeries (groups.Rank(score))
-        |> Frame.withSeries (groups.Mean(score, Missing.Omit))
+        |> Frame.withSeries (groups.Mean(score, MissingValueHandling.Omit))
     Assert.Equal<float>([| nan; 10.; nan; 50. |], compared.Column<float>("score_lag"))
     Assert.Equal<float>([| nan; 1.; nan; 2. |], compared.Column<float>("score_difference"))
     Assert.Equal<float>([| 1.; 2.; 1.; 2. |], compared.Column<float>("score_rank"))
@@ -130,9 +130,9 @@ let ``running totals stay within each participant and choose their type from the
     let result =
         data
         |> Frame.withSeries (groups.RunningTotal(hours))
-        |> Frame.withSeries (groups.RunningTotal(hours, Missing.Omit).WithName("known"))
+        |> Frame.withSeries (groups.RunningTotal(hours, MissingValueHandling.Omit).WithName("known"))
         |> Frame.withSeries (groups.RunningTotal(visits))
-        |> Frame.withSeries (groups.RunningTotal(fee, missing = Missing.Omit))
+        |> Frame.withSeries (groups.RunningTotal(fee, missing = MissingValueHandling.Omit))
     Assert.Equal<float>([| 2.; nan; nan; nan; nan; nan; nan; nan; nan |], result.Column<float>("hours_running_total"))
     Assert.Equal<float>([| 2.; nan; nan; nan; 10.; nan; 7.; nan; nan |], result.Column<float>("known"))
     let counts = result.Column<NaInt<int64>>("visits_running_total") |> Seq.map NaInt<int64>.op_Explicit
@@ -158,7 +158,7 @@ let ``filling uses the nearest reading of the same participant up to the limit``
     let forward = Col.Named<float>("hours_filled_forward")
     Assert.Equal<float>([| 2.; nan; 2.; nan; 10.; nan; 5.; 10.; nan |], filled.Column forward)
     Assert.Equal<float>([| 2.; 10.; nan; nan; 10.; 5.; 5.; nan; nan |], filled.Column<float>("hours_filled_backward"))
-    let totals = (filled |> Frame.groupByColumns [ participant ]).RunningTotal(forward, Missing.Omit)
+    let totals = (filled |> Frame.groupByColumns [ participant ]).RunningTotal(forward, MissingValueHandling.Omit)
     Assert.Equal<float>([| 2.; nan; 4.; nan; 10.; nan; 9.; 20.; nan |], totals)
 
 [<Fact>]
@@ -186,7 +186,7 @@ let ``decimal means propagate missing fees by default and never replace them wit
     let result =
         data
         |> Frame.groupByColumns [ site ]
-        |> Frame.summarize [ fee.Mean().As("all"); fee.Mean(Missing.Omit).As("known") ]
+        |> Frame.summarize [ fee.Mean().As("all"); fee.Mean(MissingValueHandling.Omit).As("known") ]
     let all = result.Column<NaValue<decimal>>("all")
     let known = result.Column<NaValue<decimal>>("known")
     Assert.False(all[0].HasValue)
@@ -201,8 +201,8 @@ let ``a custom sum receives the same present durations as the built in sum`` () 
         |> Frame.groupByColumns [ site ]
         |> Frame.summarize
             [
-                hours.Sum(Missing.Omit)
-                hours.Summarize("total", (fun values -> Stats.SumChecked<float>(values)), Missing.Omit)
+                hours.Sum(MissingValueHandling.Omit)
+                hours.Summarize("total", (fun values -> Stats.SumChecked<float>(values)), MissingValueHandling.Omit)
                 hours.Summarize("first", fun values -> values[0])
             ]
     Assert.Equal<float>([| 3.; nan |], result.Column<float>("hours_sum"))
@@ -233,9 +233,9 @@ let ``each site keeps its scores and its recorded fees`` () =
                 score.StandardDeviation()
                 score.Median()
                 score.Quantile(0.25)
-                fee.Sum(Missing.Omit)
-                fee.CountDistinct(Missing.Omit)
-                fee.Quantile(0.5, QuantileMethod.Linear, Missing.Omit)
+                fee.Sum(MissingValueHandling.Omit)
+                fee.CountDistinct(MissingValueHandling.Omit)
+                fee.Quantile(0.5, QuantileMethod.Linear, MissingValueHandling.Omit)
             ]
     Assert.Equal<float>([| 18.; 14. |], result.Column<float>("score_sum"))
     Assert.Equal<float>([| 5.; 6. |], result.Column<float>("score_min"))

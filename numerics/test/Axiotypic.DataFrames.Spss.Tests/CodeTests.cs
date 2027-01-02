@@ -16,7 +16,7 @@ public class CodeTests
     {
         var data = Survey(bigEndian).Read();
         var answers = data.Frame.Column(Col.Named<double>("Q"));
-        var means = data.Frame.GroupByColumns(Col.Named<double>("AFTER")).Summarize(Col.Named<double>("Q").Mean(Missing.Omit).As("mean"));
+        var means = data.Frame.GroupByColumns(Col.Named<double>("AFTER")).Summarize(Col.Named<double>("Q").Mean(MissingValueHandling.Omit).As("mean"));
         Assert.Equal([3.0], Sav.Values(means["mean"]!));
         Assert.Equal(2, answers.Count(double.IsNaN));
         Assert.Equal([null, null, "Don't know", "Refused"], Sav.Values(data, "Q_reason"));
@@ -53,7 +53,7 @@ public class CodeTests
         const int Count = 16_384;
         var bytes = new SavBuilder { Rows = Count }.WithMissing("Q", -2).Double(0, Count - 1)
             .EndOfDictionary().Double([.. Enumerable.Range(0, Count).Select(i => (double)i)]).ToArray();
-        var options = new SpssOptions { MissingCodes = SpssMissingCodes.OmitReasons };
+        var options = new SpssOptions { MissingCodeHandling = SpssMissingCodeHandling.OmitReasons };
         var data = Sav.Read(bytes, options);
         Assert.Single(data.Frame);
         Assert.Equal(Count, data.Frame.Column<double>("Q").Count(double.IsNaN));
@@ -69,12 +69,12 @@ public class CodeTests
     [Fact]
     public void KeepsOrOmitsWhatTheCallerAsks()
     {
-        var omitted = Survey().Read(new() { MissingCodes = SpssMissingCodes.OmitReasons });
+        var omitted = Survey().Read(new() { MissingCodeHandling = SpssMissingCodeHandling.OmitReasons });
         Assert.Equal([1.0, 5.0, null, null], Sav.Values(omitted, "Q"));
         Assert.Equal(2, omitted.Frame.ColumnCount);
         Assert.Null(omitted.Variable("Q").ReasonColumn);
 
-        var kept = Survey().Read(new() { MissingCodes = SpssMissingCodes.Keep });
+        var kept = Survey().Read(new() { MissingCodeHandling = SpssMissingCodeHandling.Keep });
         Assert.Equal([1.0, 5.0, 98.0, 99.0], Sav.Values(kept, "Q"));
         Assert.Equal(2, kept.Frame.ColumnCount);
         Assert.Null(kept.Variable("Q").ReasonColumn);
@@ -95,15 +95,15 @@ public class CodeTests
             file.Read(new() { ReasonSuffix = " (why)" }).Frame.Select(column => column.Name));
 
         // Without a column of reasons, the names do not clash.
-        Assert.Equal(2, file.Read(new() { MissingCodes = SpssMissingCodes.OmitReasons }).Frame.ColumnCount);
-        Assert.Equal(2, file.Read(new() { MissingCodes = SpssMissingCodes.Keep }).Frame.ColumnCount);
+        Assert.Equal(2, file.Read(new() { MissingCodeHandling = SpssMissingCodeHandling.OmitReasons }).Frame.ColumnCount);
+        Assert.Equal(2, file.Read(new() { MissingCodeHandling = SpssMissingCodeHandling.Keep }).Frame.ColumnCount);
     }
 
     [Fact]
     public void RefusesOptionsThatAreNotValid()
     {
         Assert.Throws<ArgumentNullException>("ReasonSuffix", () => Survey().Read(new() { ReasonSuffix = null! }));
-        Assert.Throws<ArgumentOutOfRangeException>("MissingCodes", () => Survey().Read(new() { MissingCodes = (SpssMissingCodes)3 }));
+        Assert.Throws<ArgumentOutOfRangeException>("MissingCodeHandling", () => Survey().Read(new() { MissingCodeHandling = (SpssMissingCodeHandling)3 }));
     }
 
     // Older files use the second most negative number for LOWEST and the most negative for no answer.
@@ -185,7 +185,7 @@ public class CodeTests
             data.Variable("T").Codes.Select(code => (code.Value.ToString(), code.Label, code.IsMissing)));
 
         // A column of texts that keeps its codes has no missing values.
-        var kept = file.Read(new() { MissingCodes = SpssMissingCodes.Keep }).Frame;
+        var kept = file.Read(new() { MissingCodeHandling = SpssMissingCodeHandling.Keep }).Frame;
         Assert.Equal("Yes", kept.Column(Col.Named<string>("S")).ValueLabels!["yes"]);
         Assert.Equal(["ref", "yes", ""], kept.Column(Col.Named<string>("S")));
     }
@@ -264,7 +264,7 @@ public class CodeTests
         Assert.Equal(new DateTime(2024, 3, 1), data.Variable("M").Codes[1].Value.ToDateTime());
 
         Assert.Equal(["Not known", "2024-02-29", null], Sav.Values(file.Read(new() { DropTimeFromDates = true }), "D_reason"));
-        var error = Assert.Throws<FrameImportException>(() => file.Read(new() { MissingCodes = SpssMissingCodes.Keep }));
+        var error = Assert.Throws<FrameImportException>(() => file.Read(new() { MissingCodeHandling = SpssMissingCodeHandling.Keep }));
         Assert.Equal(("D", 0, FrameImportReason.InvalidFormat), (error.Issue.Column, error.Issue.RecordIndex, error.Issue.Reason));
     }
 

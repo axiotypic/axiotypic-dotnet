@@ -353,7 +353,7 @@ internal sealed class SavDictionary
             SavCodes codes = record.Width > 0
                 ? TextCodes(record, labels, missing, name)
                 : NumberCodes(record, format.Kind, labels, name);
-            string? reasons = codes.HasMissing && options.MissingCodes == SpssMissingCodes.AddReasons ? name + options.ReasonSuffix : null;
+            string? reasons = codes.HasMissing && options.MissingCodeHandling == SpssMissingCodeHandling.AddReasons ? name + options.ReasonSuffix : null;
             columns.Add(new(new(name, label, levels[i], format, codes, reasons), format.Kind, parts, codes));
             if (_weight != 0 && record.FirstCell == _weight - 1 && record.Width == 0)
             {

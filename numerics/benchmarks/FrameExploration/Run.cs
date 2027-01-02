@@ -43,7 +43,7 @@ var coded = survey
     .WithColumn(id.Map("code", text => text is not null && pattern.Match(text) is { Success: true } match
         ? match.Groups[1].Value : NaValue<string>.Na))
     .WithColumn(id.Map("problem", text => text is null ? "missing" : pattern.IsMatch(text) ? NaValue<string>.Na : "malformed"));
-var differs = Col.MatchesNullable(code, declared, (c, d) => c.HasValue ? c.Value != d : null, UnknownRowPolicy.Discard);
+var differs = Col.MatchesNullable(code, declared, (c, d) => c.HasValue ? c.Value != d : null, UnknownRowHandling.Discard);
 var mismatch = coded.SelectRows(differs);
 Show($"code: {List(coded.Column(code))}");
 Show($"problem: {List(coded.Column(problem))}");
@@ -191,7 +191,7 @@ ReadOnlyDataFrame CountObserved(ReadOnlyDataFrame frame) =>
 NaInt<int> Distinct(ReadOnlyDataFrame frame) => frame
     .WithColumn(code.Map("all", _ => true))
     .GroupByColumns(Col.Named<bool>("all"))
-    .Summarize(code.CountDistinct(Missing.Omit))
+    .Summarize(code.CountDistinct(MissingValueHandling.Omit))
     .Column<NaInt<int>>("code_distinct")[0];
 
 static ReadOnlyDataFrame Codes(params NaValue<string>[] codes) => [ReadOnlySeries.Create(codes, "code")];

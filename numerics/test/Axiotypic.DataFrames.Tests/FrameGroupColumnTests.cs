@@ -58,7 +58,7 @@ public sealed class FrameGroupColumnTests
             groups.Difference(s_score, 2).ToArray());
         Assert.Equal([double.NaN, 9.5, double.NaN, double.NaN, 9.5, double.NaN, double.NaN], groups.Mean(s_score).ToArray());
         Assert.Equal([17.0 / 3, 9.5, 17.0 / 3, 17.0 / 3, 9.5, 17.0 / 3, double.NaN],
-            groups.Mean(s_score, Missing.Omit).ToArray());
+            groups.Mean(s_score, MissingValueHandling.Omit).ToArray());
     }
 
     [Fact]
@@ -125,9 +125,9 @@ public sealed class FrameGroupColumnTests
             Series.Create(fees, "fee"), Series.Create(amounts, "amount"));
         var groups = frame.GroupByColumns(s_participant);
         Assert.All(groups.Mean(fee), value => Assert.False(value.HasValue));
-        Assert.Equal<NaValue<decimal>>([fees[0], default, fees[0], default], groups.Mean(fee, Missing.Omit).ToArray());
+        Assert.Equal<NaValue<decimal>>([fees[0], default, fees[0], default], groups.Mean(fee, MissingValueHandling.Omit).ToArray());
         Assert.Equal([double.MaxValue, double.NaN, double.MaxValue, double.NaN], groups.Mean(amount).ToArray());
-        Assert.Equal([double.MaxValue, 4, double.MaxValue, 4], groups.Mean(amount, Missing.Omit).ToArray());
+        Assert.Equal([double.MaxValue, 4, double.MaxValue, 4], groups.Mean(amount, MissingValueHandling.Omit).ToArray());
     }
 
     [Fact]
@@ -147,7 +147,7 @@ public sealed class FrameGroupColumnTests
     public void OneVisitPerParticipantKeepsTheInputOrderAndAnAbsentScore()
     {
         var groups = Visits([3, 1, 2], [7, double.NaN, 5]).GroupByColumns(s_participant);
-        Assert.Equal([7.0, double.NaN, 5], groups.Mean(s_score, Missing.Omit).ToArray());
+        Assert.Equal([7.0, double.NaN, 5], groups.Mean(s_score, MissingValueHandling.Omit).ToArray());
         Assert.Equal([1.0, double.NaN, 1], groups.Rank(s_score).ToArray());
     }
 
@@ -161,7 +161,7 @@ public sealed class FrameGroupColumnTests
         Assert.Empty(groups.Mean(s_score));
         Assert.Throws<ArgumentOutOfRangeException>("rows", () => groups.Lag(s_score, 0));
         Assert.Throws<ArgumentOutOfRangeException>("rows", () => groups.Difference(s_score, -1));
-        Assert.Throws<ArgumentOutOfRangeException>("missing", () => groups.Mean(s_score, (Missing)20));
+        Assert.Throws<ArgumentOutOfRangeException>("missing", () => groups.Mean(s_score, (MissingValueHandling)20));
         Assert.Throws<ArgumentException>(() => groups.Lag<double, nint>(s_score, 1));
         Assert.Throws<ArgumentException>("column", () => groups.Rank(Col.Named<int>("score")));
         Assert.Throws<ArgumentException>("column", () => groups.Mean(Col.Named<double>("unknown")));

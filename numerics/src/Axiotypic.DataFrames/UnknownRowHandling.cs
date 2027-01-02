@@ -4,7 +4,7 @@
 namespace Axiotypic.DataFrames;
 
 /// <summary>How a filter handles an unknown predicate result.</summary>
-public enum UnknownRowPolicy
+public enum UnknownRowHandling
 {
     /// <summary>Fail at the first unknown result.</summary>
     Reject,

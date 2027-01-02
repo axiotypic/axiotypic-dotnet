@@ -4,7 +4,7 @@
 namespace Axiotypic.DataFrames.Spss;
 
 /// <summary>What to do with a code that the file declares as missing.</summary>
-public enum SpssMissingCodes
+public enum SpssMissingCodeHandling
 {
     /// <summary>Make it a missing value, and put the reason in a second column.</summary>
     AddReasons = 0,

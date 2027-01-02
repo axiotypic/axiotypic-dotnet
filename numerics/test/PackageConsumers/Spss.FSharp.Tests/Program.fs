@@ -64,7 +64,7 @@ let checkSurvey (label: string) (survey: SpssDataset) =
     |> same (label + ", no wait") [ "NA"; "NA"; "Left before being seen"; "Not recorded"; "900"; "NA"; "NA" ]
 
     // Clinic A answered 1, 5, 98 and 99. With the codes as numbers, its mean would be 50.75.
-    let means = frame.GroupByColumns(clinic).Summarize(satisfaction.Mean(Missing.Omit).As("mean"))
+    let means = frame.GroupByColumns(clinic).Summarize(satisfaction.Mean(MissingValueHandling.Omit).As("mean"))
     let clinics = means.Column clinic
     let mean = means.Column<float>("mean")
     same (label + ", means") [ 3.; 3.5 ] mean
@@ -88,7 +88,7 @@ let run () =
         checkSurvey "async survey" later
 
         // The caller can keep the codes, or name the columns of reasons.
-        let kept = read (SpssOptions(MissingCodes = SpssMissingCodes.Keep)) "survey.sav"
+        let kept = read (SpssOptions(MissingCodeHandling = SpssMissingCodeHandling.Keep)) "survey.sav"
         same "kept codes" [ 1.; 5.; 98.; 99.; 4.; 3.; nan ] (kept.Frame.Column satisfaction)
         let renamed = read (SpssOptions(ReasonSuffix = "_why")) "survey.sav"
         require (renamed.Variable(wait).ReasonColumn = "wait_why") "The column of reasons has another name."

@@ -34,7 +34,7 @@ let summarize (page: ContentWriter) (survey: SpssDataset) =
             .Summarize(
                 Rows.Count().As("people"),
                 satisfaction.CountPresent().As("answered"),
-                satisfaction.Mean(Missing.Omit).As("mean")
+                satisfaction.Mean(MissingValueHandling.Omit).As("mean")
             )
     )
 

@@ -616,7 +616,7 @@ public sealed class FrameBindingTests
         });
         ReadOnlyDataFrame right = [ReadOnlySeries.Create([DateTimeOffset.UnixEpoch], "measured")];
         var error = Assert.Throws<InvalidOperationException>(() => left.JoinAsOf(right, (visited, Col.Named<DateTimeOffset>("measured")), [],
-            ExactTimes.Include, TimeSpan.MaxValue, int.MaxValue));
+            ExactTimeHandling.Include, TimeSpan.MaxValue, int.MaxValue));
         Assert.Contains($"exceed {Array.MaxLength} rows", error.Message, StringComparison.Ordinal);
     }
 

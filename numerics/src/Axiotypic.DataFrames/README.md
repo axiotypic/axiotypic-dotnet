@@ -562,7 +562,7 @@ condition selects rows 1 and 3. Its negation selects rows 0 and 2.
 
 ```csharp
 var hours = Col.Named<double>("hours");
-var aboveOne = hours.MatchesNullable(h => double.IsNaN(h) ? null : h > 1, UnknownRowPolicy.Discard);
+var aboveOne = hours.MatchesNullable(h => double.IsNaN(h) ? null : h > 1, UnknownRowHandling.Discard);
 ```
 
 `And` skips the right test when the left is false. `Or` skips it when the left is true. An unknown left
@@ -596,7 +596,7 @@ var groups = clean.GroupByColumns(site);
 var bySite = groups.Summarize(
     Rows.Count().As("participants"),
     hours.CountPresent().As("recorded"),
-    hours.Mean(Missing.Omit).As("mean_hours"));
+    hours.Mean(MissingValueHandling.Omit).As("mean_hours"));
 
 var firstSite = clean.TakeRows(groups.Members(0)); // rows 0, 3 and 4
 var repeated = clean.GroupByColumns(site, hours).DuplicateRows(); // no repeated pairs
@@ -615,7 +615,7 @@ present value. Use `DescribeColumns()` for metadata alone.
 are missing, B still has two participants. Its recorded count is zero and its mean is missing. Calling
 `clean.DropMissing(hours)` before grouping would remove B and reduce the participant count at A.
 
-`Mean()` propagates missing entries. `Mean(Missing.Omit)` uses the present entries. Both reject category codes.
+`Mean()` propagates missing entries. `Mean(MissingValueHandling.Omit)` uses the present entries. Both reject category codes.
 The default names are `count`, `hours_present` and `hours_mean`. Use `As` to give each output a unique name.
 
 For `decimal` and `NaValue<decimal>` inputs, the result is `NaValue<decimal>`. The calculation uses the ordinary
@@ -710,15 +710,16 @@ hours and the longest lasted two. Use the same groups for all four calculations.
 
 ```csharp
 var durations = groups.Summarize(
-    hours.Sum(Missing.Omit),
-    hours.Min(Missing.Omit),
-    hours.Max(Missing.Omit),
-    hours.CountDistinct(Missing.Omit));
+    hours.Sum(MissingValueHandling.Omit),
+    hours.Min(MissingValueHandling.Omit),
+    hours.Max(MissingValueHandling.Omit),
+    hours.CountDistinct(MissingValueHandling.Omit));
 var totals = durations.Column<double>("hours_sum"); // 2, 2
 ```
 
-Each summary propagates missing values by default. With `Missing.Omit`, it uses only present values. A group with no
-present values has a missing result in all four columns. Use `CountPresent()` if you need a zero for that group.
+Each summary propagates missing values by default. With `MissingValueHandling.Omit`, it uses only present values. A
+group with no present values has a missing result in all four columns. Use `CountPresent()` if you need a zero for that
+group.
 
 | Calculation | Default name | Result |
 | --- | --- | --- |
@@ -739,9 +740,9 @@ to reproduce the sum and compute the median.
 
 ```csharp
 var comparison = groups.Summarize(
-    hours.Sum(Missing.Omit),
-    hours.Summarize("total", values => Stats.SumChecked<double>(values), Missing.Omit),
-    hours.Median(Missing.Omit));
+    hours.Sum(MissingValueHandling.Omit),
+    hours.Summarize("total", values => Stats.SumChecked<double>(values), MissingValueHandling.Omit),
+    hours.Median(MissingValueHandling.Omit));
 ```
 
 The function gets a read-only span of present values in input order. The span lasts for one call. The library skips
@@ -956,7 +957,7 @@ ReadOnlyDataFrame readings =
 
 var latest = clinic.JoinAsOf(readings.WithColumn(measured.AllowMissing()),
     (visited, Col.Named<NaValue<DateTimeOffset>>("measured")), [(participant, participant)],
-    ExactTimes.Include, maxAge: TimeSpan.FromMinutes(3), maxRows: 4);
+    ExactTimeHandling.Include, maxAge: TimeSpan.FromMinutes(3), maxRows: 4);
 var pressure = latest.Frame.Column<double>("pressure"); // 98, 85, 96, NaN
 var rows = latest.RightRows;                            // 0, 1, 3, -1
 ```
@@ -989,7 +990,7 @@ let latest =
         readings |> Frame.withColumn (measured.AllowMissing()),
         (visited, Col.Named<NaValue<DateTimeOffset>>("measured")),
         [| participant, participant |],
-        ExactTimes.Include,
+        ExactTimeHandling.Include,
         TimeSpan.FromMinutes 3.,
         4
     )
@@ -999,7 +1000,7 @@ let pressure = latest.Frame.Column<float>("pressure") // 98, 85, 96, nan
 - **Every visit stays once,** in its original order. A visit with no reading has right position -1. Several visits can
   use the same reading.
 - **The age limit.** A reading of exactly `maxAge` still matches. `TimeSpan.MaxValue` sets no limit.
-- **The same instant.** `ExactTimes.Include` accepts a reading taken at the time of the visit. `ExactTimes.Exclude`
+- **The same instant.** `ExactTimeHandling.Include` accepts a reading taken at the time of the visit. `ExactTimeHandling.Exclude`
   looks for an earlier one. Times compare as instants, so the offsets can differ.
 - **Ties.** If several readings share the latest instant, the last one in input order matches, as for A at minute 6
   above. To find such readings first, use `readings.GroupByColumns(participant, measured).DuplicateRows()`.
@@ -1203,7 +1204,7 @@ var compared = visits
     .WithColumn(groups.Lag(score, 1))
     .WithColumn(groups.Difference(score, 1))
     .WithColumn(groups.Rank(score))
-    .WithColumn(groups.Mean(score, Missing.Omit));
+    .WithColumn(groups.Mean(score, MissingValueHandling.Omit));
 ```
 
 ```fsharp
@@ -1225,7 +1226,7 @@ let compared =
     |> Frame.withSeries (groups.Lag<float>(score, 1))
     |> Frame.withSeries (groups.Difference<float>(score, 1))
     |> Frame.withSeries (groups.Rank(score))
-    |> Frame.withSeries (groups.Mean(score, Missing.Omit))
+    |> Frame.withSeries (groups.Mean(score, MissingValueHandling.Omit))
 ```
 
 | participant | score | score_lag | score_difference | score_rank | score_mean |
@@ -1244,7 +1245,7 @@ The series rules for result types apply within groups too. For a decimal fee, us
 `[5, 5, NaN, 7]` give ranks `[1.5, 1.5, NaN, 3]`. The missing score takes no place in the order.
 
 `Mean` uses the [grouped mean rules](#clean-and-group-rows). By default, a missing score makes the mean missing
-for every visit in that group. `Missing.Omit` averages the present scores and gives that mean to every visit,
+for every visit in that group. `MissingValueHandling.Omit` averages the present scores and gives that mean to every visit,
 even one without a score. If no score is present, the mean stays missing.
 
 ### Total the readings so far
@@ -1264,7 +1265,7 @@ var visits = ReadOnlyDataFrame.Create(
 
 var groups = visits.GroupByColumns(participant);
 var strict = groups.RunningTotal(hours);              // 2, then NaN on every other row
-var known = groups.RunningTotal(hours, Missing.Omit); // 2, NaN, NaN, NaN, 10, NaN, 7, NaN, NaN
+var known = groups.RunningTotal(hours, MissingValueHandling.Omit); // 2, NaN, NaN, NaN, 10, NaN, 7, NaN, NaN
 var report = visits.WithColumn(known);                // adds hours_running_total
 ```
 
@@ -1282,11 +1283,11 @@ let visits =
 
 let groups = visits |> Frame.groupByColumns [ participant ]
 let strict = groups.RunningTotal(hours) // 2, then nan on every other row
-let known = groups.RunningTotal(hours, Missing.Omit) // 2, nan, nan, nan, 10, nan, 7, nan, nan
+let known = groups.RunningTotal(hours, MissingValueHandling.Omit) // 2, nan, nan, nan, 10, nan, 7, nan, nan
 let report = visits |> Frame.withSeries known // adds hours_running_total
 ```
 
-- **Missing values.** By default, the first gap makes the participant's total missing from then on. With `Missing.Omit`,
+- **Missing values.** By default, the first gap makes the participant's total missing from then on. With `MissingValueHandling.Omit`,
   only the row of the gap is missing, and the total resumes at the next recorded value. A recorded zero is not a gap.
 - **Result types.** They are those of the [grouped sum](#summarize-a-column-by-group), with the same checks. Categorical
   columns are rejected.
@@ -1310,7 +1311,7 @@ var after = groups.FillBackward(hours, limit: 1);  // 2, 10, NaN, NaN, 10, 5, 5,
 // The groups still read the original hours. To total the filled values, add them and group again.
 var filled = visits.WithColumn(before);
 var total = filled.GroupByColumns(participant)
-    .RunningTotal(Col.Named<double>("hours_filled_forward"), Missing.Omit); // 2, NaN, 4, NaN, 10, NaN, 9, 20, NaN
+    .RunningTotal(Col.Named<double>("hours_filled_forward"), MissingValueHandling.Omit); // 2, NaN, 4, NaN, 10, NaN, 9, 20, NaN
 ```
 
 ```fsharp
@@ -1321,7 +1322,7 @@ let after = groups.FillBackward(hours, 1) // 2, 10, nan, nan, 10, 5, 5, nan, nan
 let filled = visits |> Frame.withSeries before
 let total =
     (filled |> Frame.groupByColumns [ participant ])
-        .RunningTotal(Col.Named<float>("hours_filled_forward"), Missing.Omit)
+        .RunningTotal(Col.Named<float>("hours_filled_forward"), MissingValueHandling.Omit)
 // 2, nan, 4, nan, 10, nan, 9, 20, nan
 ```
 
@@ -1362,7 +1363,7 @@ April with February. Pass `ResamplingOptions` to give every period a row before 
 ```csharp
 DateTime[] dates = [new(2024, 1, 10), new(2024, 2, 20), new(2024, 4, 3)];
 double[] income = [10, 20, 40];
-var options = new ResamplingOptions { EmptyPeriods = EmptyPeriods.Missing, DataThrough = new(2024, 4, 15) };
+var options = new ResamplingOptions { EmptyPeriodHandling = EmptyPeriodHandling.Missing, DataThrough = new(2024, 4, 15) };
 var months = Resampler.Resample<double>(
     dates, income, ResamplingFrequency.Monthly, ResamplingMethod.Sum, options);
 // value: 10, 20, NaN, 40
@@ -1372,15 +1373,16 @@ var months = Resampler.Resample<double>(
 ```fsharp
 let dates = [| DateTime(2024, 1, 10); DateTime(2024, 2, 20); DateTime(2024, 4, 3) |]
 let income = [| 10.0; 20.0; 40.0 |]
-let options = ResamplingOptions(EmptyPeriods = EmptyPeriods.Missing, DataThrough = DateOnly(2024, 4, 15))
+let options = ResamplingOptions(EmptyPeriodHandling = EmptyPeriodHandling.Missing, DataThrough = DateOnly(2024, 4, 15))
 let months =
     Resampler.Resample<float>(
         ReadOnlySpan dates, ReadOnlySpan income, ResamplingFrequency.Monthly, ResamplingMethod.Sum, options)
 ```
 
-- **Empty periods.** `EmptyPeriods.Missing` gives a period without observations NaN or NA. `EmptyPeriods.Zero` gives it
-  zero, which suits a sum of payments and rarely suits a mean or a balance. A `decimal` or plain integer cannot be
-  missing, so `Missing` throws `OverflowException` for one if a period is empty. Use `double` or `NaInt<T>` instead.
+- **Empty periods.** `EmptyPeriodHandling.Missing` gives a period without observations NaN or NA.
+  `EmptyPeriodHandling.Zero` gives it zero, which suits a sum of payments and rarely suits a mean or a balance. A
+  `decimal` or plain integer cannot be missing, so `Missing` throws `OverflowException` for one if a period is empty.
+  Use `double` or `NaInt<T>` instead.
 - **Start of the year.** `FirstMonthOfYear` moves the years and quarters. A period is known by its first day, so with 4,
   March 2024 is in the year that starts on 1 April 2023.
 - **How far the data runs.** A half-finished month looks like a fall in income. `DataThrough` is the last day that the

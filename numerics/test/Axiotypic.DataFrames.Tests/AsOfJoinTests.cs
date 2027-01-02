@@ -34,7 +34,7 @@ public sealed class AsOfJoinTests
     private static ReadOnlyDataFrame Readings() => Readings(("A", 1), ("B", 4), ("A", 6), ("A", 6), ("A", 12));
 
     private static FrameJoin Join(ReadOnlyDataFrame visits, ReadOnlyDataFrame readings, TimeSpan maxAge,
-        ExactTimes exactTimes = ExactTimes.Include) =>
+        ExactTimeHandling exactTimes = ExactTimeHandling.Include) =>
         visits.JoinAsOf(readings, (s_visited, s_measured), [(s_participant, s_participant)], exactTimes, maxAge, visits.RowCount);
 
     [Fact]
@@ -69,8 +69,8 @@ public sealed class AsOfJoinTests
     [Fact]
     public void ExcludingTheSameInstantLooksFurtherBack()
     {
-        Assert.Equal([0, 1, -1, 3, -1, -1, 4], Join(Visits(), Readings(), TimeSpan.FromMinutes(3), ExactTimes.Exclude).RightRows);
-        Assert.Equal([0, 1, 0, 3, 3, -1, 4], Join(Visits(), Readings(), TimeSpan.MaxValue, ExactTimes.Exclude).RightRows);
+        Assert.Equal([0, 1, -1, 3, -1, -1, 4], Join(Visits(), Readings(), TimeSpan.FromMinutes(3), ExactTimeHandling.Exclude).RightRows);
+        Assert.Equal([0, 1, 0, 3, 3, -1, 4], Join(Visits(), Readings(), TimeSpan.MaxValue, ExactTimeHandling.Exclude).RightRows);
         Assert.Equal([0, 1, 3, 3, 3, -1, 4], Join(Visits(), Readings(), TimeSpan.MaxValue).RightRows);
     }
 
@@ -96,8 +96,8 @@ public sealed class AsOfJoinTests
         var (left, visited) = Times(leftCanBeMissing, "visited", s_start.ToOffset(TimeSpan.FromHours(-5)));
         var (right, time) = Times(rightCanBeMissing, "time",
             s_start.AddTicks(-1).ToOffset(TimeSpan.FromHours(9)), s_start.ToOffset(TimeSpan.FromHours(2)), s_start.AddTicks(1));
-        Assert.Equal([1], left.JoinAsOf(right, (visited, time), [], ExactTimes.Include, TimeSpan.Zero, 1).RightRows);
-        var before = left.JoinAsOf(right, (visited, time), [], ExactTimes.Exclude, TimeSpan.MaxValue, 1);
+        Assert.Equal([1], left.JoinAsOf(right, (visited, time), [], ExactTimeHandling.Include, TimeSpan.Zero, 1).RightRows);
+        var before = left.JoinAsOf(right, (visited, time), [], ExactTimeHandling.Exclude, TimeSpan.MaxValue, 1);
         Assert.Equal([0], before.RightRows);
         var kept = rightCanBeMissing
             ? before.Frame.Column<NaValue<DateTimeOffset>>("time")[0].Value
@@ -118,10 +118,10 @@ public sealed class AsOfJoinTests
         var left = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([DateTimeOffset.MinValue, DateTimeOffset.MaxValue], "visited"));
         var right = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([DateTimeOffset.MinValue], "time"));
         var times = ((ColumnRef)s_visited, (ColumnRef)Col.Named<DateTimeOffset>("time"));
-        Assert.Equal([0, 0], left.JoinAsOf(right, times, [], ExactTimes.Include, TimeSpan.MaxValue, 2).RightRows);
+        Assert.Equal([0, 0], left.JoinAsOf(right, times, [], ExactTimeHandling.Include, TimeSpan.MaxValue, 2).RightRows);
         var nullable = right.WithColumn(Col.Named<DateTimeOffset>("time").AllowMissing());
         times.Item2 = Col.Named<NaValue<DateTimeOffset>>("time");
-        Assert.Equal([-1, 0], left.JoinAsOf(nullable, times, [], ExactTimes.Exclude, TimeSpan.MaxValue, 2).RightRows);
+        Assert.Equal([-1, 0], left.JoinAsOf(nullable, times, [], ExactTimeHandling.Exclude, TimeSpan.MaxValue, 2).RightRows);
     }
 
     [Theory]
@@ -135,7 +135,7 @@ public sealed class AsOfJoinTests
         {
             var (left, leftTimes, leftGroups) = Side(random.NextInt32(12), "visited", "visit");
             var (right, rightTimes, rightGroups) = Side(random.NextInt32(12), "measured", "row");
-            var exact = random.NextInt32(2) == 0 ? ExactTimes.Include : ExactTimes.Exclude;
+            var exact = random.NextInt32(2) == 0 ? ExactTimeHandling.Include : ExactTimeHandling.Exclude;
             var maxAge = random.NextInt32(4) == 0 ? TimeSpan.MaxValue : TimeSpan.FromMinutes(random.NextInt32(5));
             (ColumnRef, ColumnRef)[] keys = grouped ? [(s_participant, s_participant), (Col.Named<int>("site"), Col.Named<int>("site"))] : [];
             if (!grouped)
@@ -151,7 +151,7 @@ public sealed class AsOfJoinTests
                 for (int j = 0; j < rightTimes.Length; j++)
                 {
                     // A comparison with a missing time is false.
-                    bool eligible = exact == ExactTimes.Include ? rightTimes[j] <= leftTimes[i] : rightTimes[j] < leftTimes[i];
+                    bool eligible = exact == ExactTimeHandling.Include ? rightTimes[j] <= leftTimes[i] : rightTimes[j] < leftTimes[i];
                     if (eligible && leftTimes[i] - rightTimes[j] <= maxAge && (!grouped || (leftGroups[i] is not null && leftGroups[i] == rightGroups[j]))
                         && (expected[i] < 0 || rightTimes[j] >= rightTimes[expected[i]]))
                     {
@@ -283,7 +283,7 @@ public sealed class AsOfJoinTests
         var error = Assert.Throws<ArgumentException>("right", () => Match(-3));
         Assert.Contains("'time'", error.Message, StringComparison.Ordinal);
 
-        FrameJoin Match(double minute) => Visits(("A", minute)).JoinAsOf(readings, (s_visited, time), [], ExactTimes.Include, TimeSpan.MaxValue, 1);
+        FrameJoin Match(double minute) => Visits(("A", minute)).JoinAsOf(readings, (s_visited, time), [], ExactTimeHandling.Include, TimeSpan.MaxValue, 1);
     }
 
     [Fact]
@@ -291,29 +291,29 @@ public sealed class AsOfJoinTests
     {
         var keys = new[] { ((ColumnRef)s_participant, (ColumnRef)s_participant) };
         var error = Assert.Throws<InvalidOperationException>(() =>
-            Visits().JoinAsOf(Readings(), (s_visited, s_measured), keys, ExactTimes.Include, TimeSpan.MaxValue, maxRows: 6));
+            Visits().JoinAsOf(Readings(), (s_visited, s_measured), keys, ExactTimeHandling.Include, TimeSpan.MaxValue, maxRows: 6));
         Assert.Contains("6 rows at left row 6", error.Message, StringComparison.Ordinal);
-        Assert.Equal(7, Visits().JoinAsOf(Readings(), (s_visited, s_measured), keys, ExactTimes.Include, TimeSpan.MaxValue, 7).Frame.RowCount);
+        Assert.Equal(7, Visits().JoinAsOf(Readings(), (s_visited, s_measured), keys, ExactTimeHandling.Include, TimeSpan.MaxValue, 7).Frame.RowCount);
         Assert.Throws<ArgumentOutOfRangeException>("maxRows", () =>
-            Visits().JoinAsOf(Readings(), (s_visited, s_measured), keys, ExactTimes.Include, TimeSpan.MaxValue, -1));
+            Visits().JoinAsOf(Readings(), (s_visited, s_measured), keys, ExactTimeHandling.Include, TimeSpan.MaxValue, -1));
     }
 
     [Fact]
     public void InvalidArgumentsAreNamed()
     {
-        Assert.Throws<ArgumentOutOfRangeException>("exactTimes", () => Join(Visits(), Readings(), TimeSpan.Zero, (ExactTimes)2));
+        Assert.Throws<ArgumentOutOfRangeException>("exactTimes", () => Join(Visits(), Readings(), TimeSpan.Zero, (ExactTimeHandling)2));
         Check("times", (s_participant, s_measured), []);
         Check("times", (s_visited, s_reading), []);
         Check("left", (Col.Named<DateTimeOffset>("unknown"), s_measured), []);
         Check("right", (s_visited, Col.Named<DateTimeOffset>("measured")), []);
         var other = Visits(("A", 1)).RenameColumn(s_participant, "person");
         Assert.Throws<ArgumentException>("keys", () =>
-            other.JoinAsOf(other, (s_visited, s_visited), [(s_visited, s_visited)], ExactTimes.Include, TimeSpan.Zero, 1));
-        Assert.Throws<ArgumentNullException>("times", () => Visits().JoinAsOf(Readings(), (null!, s_measured), [], ExactTimes.Include, TimeSpan.Zero, 7));
-        Assert.Throws<ArgumentNullException>("keys", () => Visits().JoinAsOf(Readings(), (s_visited, s_measured), null!, ExactTimes.Include, TimeSpan.Zero, 7));
+            other.JoinAsOf(other, (s_visited, s_visited), [(s_visited, s_visited)], ExactTimeHandling.Include, TimeSpan.Zero, 1));
+        Assert.Throws<ArgumentNullException>("times", () => Visits().JoinAsOf(Readings(), (null!, s_measured), [], ExactTimeHandling.Include, TimeSpan.Zero, 7));
+        Assert.Throws<ArgumentNullException>("keys", () => Visits().JoinAsOf(Readings(), (s_visited, s_measured), null!, ExactTimeHandling.Include, TimeSpan.Zero, 7));
 
         static void Check(string parameter, (ColumnRef, ColumnRef) times, (ColumnRef, ColumnRef)[] keys) =>
-            Assert.Throws<ArgumentException>(parameter, () => Visits().JoinAsOf(Readings(), times, keys, ExactTimes.Include, TimeSpan.Zero, 7));
+            Assert.Throws<ArgumentException>(parameter, () => Visits().JoinAsOf(Readings(), times, keys, ExactTimeHandling.Include, TimeSpan.Zero, 7));
     }
 
     [Fact]
@@ -329,7 +329,7 @@ public sealed class AsOfJoinTests
         Assert.Throws<ArgumentException>("keys", () => Match(booked, measured));
 
         FrameJoin Match(ColumnRef left, ColumnRef right) =>
-            visits.JoinAsOf(readings, (s_visited, measured), [(left, right)], ExactTimes.Include, TimeSpan.Zero, 1);
+            visits.JoinAsOf(readings, (s_visited, measured), [(left, right)], ExactTimeHandling.Include, TimeSpan.Zero, 1);
     }
 
     [Fact]
@@ -348,7 +348,7 @@ public sealed class AsOfJoinTests
         amount.ValueLabels.Add(5, "high");
         var left = DataFrame.Create(Series.Create([s_start, s_start], "visited"), hours);
         var right = DataFrame.Create(Series.Create([s_start], "time"), amount);
-        var joined = left.JoinAsOf(right, (s_visited, Col.Named<DateTimeOffset>("time")), [], ExactTimes.Include, TimeSpan.Zero, 2);
+        var joined = left.JoinAsOf(right, (s_visited, Col.Named<DateTimeOffset>("time")), [], ExactTimeHandling.Include, TimeSpan.Zero, 2);
         hours[0] = 9;
         amount[0] = 9;
         amount.ValueLabels.Clear();

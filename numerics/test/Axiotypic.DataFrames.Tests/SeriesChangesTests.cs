@@ -52,7 +52,7 @@ public sealed class SeriesChangesTests
             [10, 20, 40],
             ResamplingFrequency.Monthly,
             ResamplingMethod.Sum,
-            new() { EmptyPeriods = EmptyPeriods.Missing });
+            new() { EmptyPeriodHandling = EmptyPeriodHandling.Missing });
 
         var change = months.GetRequiredNamedSeriesWithElementType<double>("value").Difference(1);
 

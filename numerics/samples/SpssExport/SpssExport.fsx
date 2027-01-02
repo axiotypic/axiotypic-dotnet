@@ -82,7 +82,8 @@ do
 
     // The file holds the number 98 for the reason "Don't know", as SPSS expects.
     file.Position <- 0L
-    let codes = SpssFrames.Read(file, SpssOptions(MissingCodes = SpssMissingCodes.Keep)).Frame.Column satisfaction
+    let codes =
+        SpssFrames.Read(file, SpssOptions(MissingCodeHandling = SpssMissingCodeHandling.Keep)).Frame.Column satisfaction
     page.WriteLine $"""Satisfaction in the file: {String.Join(", ", codes)}"""
 
     // Filter the rows, and the questions, codes and reasons stay with them.

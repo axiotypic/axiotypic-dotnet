@@ -16,8 +16,8 @@ public sealed class GroupStatisticsTests
             Series.Create([1e20, 4, 1, double.NaN, -5, -1e20, 0, 2], "x"));
         var groups = frame.GroupByColumns(Col.Named<int>("id"));
         double[][] values = [[1e20, 1, -1e20, 2], [4, -5, 0]];
-        var result = groups.Summarize(x.Sum(Missing.Omit), x.Variance(Missing.Omit), x.StandardDeviation(Missing.Omit),
-            x.Median(Missing.Omit), x.Variance().As("strict_variance"), x.StandardDeviation().As("strict_deviation"));
+        var result = groups.Summarize(x.Sum(MissingValueHandling.Omit), x.Variance(MissingValueHandling.Omit), x.StandardDeviation(MissingValueHandling.Omit),
+            x.Median(MissingValueHandling.Omit), x.Variance().As("strict_variance"), x.StandardDeviation().As("strict_deviation"));
 
         Assert.True(double.IsNaN(result.Column<double>("strict_variance")[0]));
         Assert.True(double.IsNaN(result.Column<double>("strict_deviation")[0]));
@@ -31,7 +31,7 @@ public sealed class GroupStatisticsTests
 
         foreach (var method in Enum.GetValues<QuantileMethod>())
         {
-            var quantiles = groups.Summarize(x.Quantile(0.3, method, Missing.Omit));
+            var quantiles = groups.Summarize(x.Quantile(0.3, method, MissingValueHandling.Omit));
             for (int i = 0; i < values.Length; i++)
             {
                 Assert.Equal(Stats.Quantile<double>(values[i], 0.3, method), quantiles.Column<double>("x_quantile")[i]);
@@ -46,8 +46,8 @@ public sealed class GroupStatisticsTests
         const decimal Origin = 10_000_000_000_000_000m;
         NaValue<decimal>[] input = [Origin, -Origin, default, Origin + 1, Origin + 1];
         var frame = DataFrame.Create(Series.Create([1, 2, 1, 2, 1], "id"), Series.Create(input, "x"));
-        var result = frame.GroupByColumns(Col.Named<int>("id")).Summarize(x.Variance(Missing.Omit),
-            x.StandardDeviation(Missing.Omit), x.Median(Missing.Omit), x.Quantile(0.5, missing: Missing.Omit));
+        var result = frame.GroupByColumns(Col.Named<int>("id")).Summarize(x.Variance(MissingValueHandling.Omit),
+            x.StandardDeviation(MissingValueHandling.Omit), x.Median(MissingValueHandling.Omit), x.Quantile(0.5, missing: MissingValueHandling.Omit));
         decimal[] pair = [Origin, Origin + 1];
         Assert.Equal(0.5, result.Column<double>("x_variance")[0]);
         Assert.Equal(Stats.Variance<decimal, double>(pair), result.Column<double>("x_variance")[0]);
@@ -93,9 +93,9 @@ public sealed class GroupStatisticsTests
         Assert.Throws<ArgumentOutOfRangeException>("probability", () => x.Quantile(double.NaN));
         Assert.Throws<ArgumentOutOfRangeException>("probability", () => x.Quantile(1.1));
         Assert.Throws<ArgumentOutOfRangeException>("method", () => x.Quantile(0.5, (QuantileMethod)99));
-        Assert.Throws<ArgumentOutOfRangeException>("missing", () => x.Quantile(0.5, missing: (Missing)99));
-        Assert.Throws<ArgumentOutOfRangeException>("missing", () => x.CountDistinct((Missing)99));
-        Assert.Throws<ArgumentOutOfRangeException>("missing", () => x.Min((Missing)99));
-        Assert.Throws<ArgumentOutOfRangeException>("missing", () => x.Summarize("n", values => values.Length, (Missing)99));
+        Assert.Throws<ArgumentOutOfRangeException>("missing", () => x.Quantile(0.5, missing: (MissingValueHandling)99));
+        Assert.Throws<ArgumentOutOfRangeException>("missing", () => x.CountDistinct((MissingValueHandling)99));
+        Assert.Throws<ArgumentOutOfRangeException>("missing", () => x.Min((MissingValueHandling)99));
+        Assert.Throws<ArgumentOutOfRangeException>("missing", () => x.Summarize("n", values => values.Length, (MissingValueHandling)99));
     }
 }

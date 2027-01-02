@@ -26,7 +26,7 @@ public sealed class FrameGroupTotalTests
         var propagated = groups.RunningTotal(s_score);
         Assert.Equal([2, Gap, Gap, Gap, Gap, Gap, Gap, Gap, Gap], propagated.ToArray());
         Assert.Equal("score_running_total", propagated.Name);
-        Assert.Equal([2, Gap, Gap, Gap, 10, Gap, 7, Gap, Gap], groups.RunningTotal(s_score, Missing.Omit).ToArray());
+        Assert.Equal([2, Gap, Gap, Gap, 10, Gap, 7, Gap, Gap], groups.RunningTotal(s_score, MissingValueHandling.Omit).ToArray());
     }
 
     [Fact]
@@ -34,7 +34,7 @@ public sealed class FrameGroupTotalTests
     {
         var groups = Group(["A", "B", "A", "B"], [0, double.NaN, 3, 0]);
         Assert.Equal([0, double.NaN, 3, double.NaN], groups.RunningTotal(s_score).ToArray());
-        Assert.Equal([0, double.NaN, 3, 0], groups.RunningTotal(s_score, Missing.Omit).ToArray());
+        Assert.Equal([0, double.NaN, 3, 0], groups.RunningTotal(s_score, MissingValueHandling.Omit).ToArray());
     }
 
     [Fact]
@@ -61,13 +61,13 @@ public sealed class FrameGroupTotalTests
         Assert.Empty(One<double>().RunningTotal(s_score));
         Assert.Empty(One<int>().RunningTotal(Col.Named<int>("score")));
         Assert.Equal([4.0], One(4.0).RunningTotal(s_score).ToArray());
-        Assert.Equal([double.NaN], One(double.NaN).RunningTotal(s_score, Missing.Omit).ToArray());
+        Assert.Equal([double.NaN], One(double.NaN).RunningTotal(s_score, MissingValueHandling.Omit).ToArray());
     }
 
     [Theory]
-    [InlineData(Missing.Propagate)]
-    [InlineData(Missing.Omit)]
-    public void TotalsMatchALoopOverEachGroupsMembers(Missing missing)
+    [InlineData(MissingValueHandling.Propagate)]
+    [InlineData(MissingValueHandling.Omit)]
+    public void TotalsMatchALoopOverEachGroupsMembers(MissingValueHandling missing)
     {
         const int Rows = 500;
         var random = new Pcg64Dxsm(1656);
@@ -102,7 +102,7 @@ public sealed class FrameGroupTotalTests
             bool missed = false;
             foreach (int row in groups.Members(group).Indices)
             {
-                missed = double.IsNaN(scores[row]) || (missed && missing == Missing.Propagate);
+                missed = double.IsNaN(scores[row]) || (missed && missing == MissingValueHandling.Propagate);
                 if (missed)
                 {
                     (countTotals[row], feeTotals[row], scoreTotals[row]) = (NaInt<long>.Na, NaValue<decimal>.Na, double.NaN);
@@ -125,7 +125,7 @@ public sealed class FrameGroupTotalTests
         for (int group = 0; group < groups.Count; group++)
         {
             var totals = groups.Members(group).Indices.Select(row => scoreTotals[row]);
-            Assert.Equal(missing == Missing.Propagate ? totals.Last() : totals.LastOrDefault(total => !double.IsNaN(total), double.NaN),
+            Assert.Equal(missing == MissingValueHandling.Propagate ? totals.Last() : totals.LastOrDefault(total => !double.IsNaN(total), double.NaN),
                 sums[group]);
         }
     }
@@ -136,20 +136,20 @@ public sealed class FrameGroupTotalTests
         Assert.Equal<NaInt<long>>([200L, 400L], One<byte>(200, 200).RunningTotal(Col.Named<byte>("score")).ToArray());
         Assert.Equal<NaInt<long>>([2147483647L, 4294967294L], One(int.MaxValue, int.MaxValue).RunningTotal(Col.Named<int>("score")).ToArray());
         Assert.Equal<NaInt<long>>([1L, NaInt<long>.Na, 4L],
-            One<NaInt<short>>(1, NaInt<short>.Na, 3).RunningTotal(Col.Named<NaInt<short>>("score"), Missing.Omit).ToArray());
+            One<NaInt<short>>(1, NaInt<short>.Na, 3).RunningTotal(Col.Named<NaInt<short>>("score"), MissingValueHandling.Omit).ToArray());
         Assert.Equal<NaInt<long>>([5L, 12L],
             One(new DateTime64(5), new DateTime64(7)).RunningTotal(Col.Named<DateTime64>("score")).ToArray());
         Assert.Equal([float.MaxValue, 2.0 * float.MaxValue], One(float.MaxValue, float.MaxValue).RunningTotal(Col.Named<float>("score")).ToArray());
         Assert.Equal([60000.0, 120000], One((Half)60000, (Half)60000).RunningTotal(Col.Named<Half>("score")).ToArray());
         Assert.Equal([1.5, double.NaN, 4],
-            One<NaFloat<double>>(1.5, NaFloat<double>.Na, 2.5).RunningTotal(Col.Named<NaFloat<double>>("score"), Missing.Omit).ToArray());
+            One<NaFloat<double>>(1.5, NaFloat<double>.Na, 2.5).RunningTotal(Col.Named<NaFloat<double>>("score"), MissingValueHandling.Omit).ToArray());
         Assert.Equal<NaValue<decimal>>([0.1m, 0.3m], One(0.1m, 0.2m).RunningTotal(Col.Named<decimal>("score")).ToArray());
     }
 
     [Theory]
-    [InlineData(Missing.Propagate, double.NaN)]
-    [InlineData(Missing.Omit, 4.0)]
-    public void EveryFloatingPointTypeFollowsTheMissingValueRule(Missing missing, double last)
+    [InlineData(MissingValueHandling.Propagate, double.NaN)]
+    [InlineData(MissingValueHandling.Omit, 4.0)]
+    public void EveryFloatingPointTypeFollowsTheMissingValueRule(MissingValueHandling missing, double last)
     {
         double[] expected = [1.5, double.NaN, last];
         Assert.Equal(expected, One(1.5, double.NaN, 2.5).RunningTotal(s_score, missing).ToArray());
@@ -194,7 +194,7 @@ public sealed class FrameGroupTotalTests
 
         var late = One<NaValue<decimal>>(1m, default, decimal.MaxValue, 1m);
         Assert.Equal<NaValue<decimal>>([1m, default, default, default], late.RunningTotal(fee).ToArray());
-        Assert.Throws<OverflowException>(() => late.RunningTotal(fee, Missing.Omit));
+        Assert.Throws<OverflowException>(() => late.RunningTotal(fee, MissingValueHandling.Omit));
     }
 
     [Fact]
@@ -203,7 +203,7 @@ public sealed class FrameGroupTotalTests
         Assert.Equal([double.MaxValue, double.PositiveInfinity, double.PositiveInfinity],
             One(double.MaxValue, double.MaxValue, -double.MaxValue).RunningTotal(s_score).ToArray());
         Assert.Equal([double.PositiveInfinity, double.NaN, double.NaN],
-            One(double.PositiveInfinity, double.NegativeInfinity, 1).RunningTotal(s_score, Missing.Omit).ToArray());
+            One(double.PositiveInfinity, double.NegativeInfinity, 1).RunningTotal(s_score, MissingValueHandling.Omit).ToArray());
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public sealed class FrameGroupTotalTests
         var groups = DataFrame.Create(Series.Create(["A", "A"], "site"), codes).GroupByColumns(s_site);
         Assert.Throws<InvalidOperationException>(() => groups.RunningTotal(s_score));
         Assert.Throws<ArgumentException>("column", () => One('a').RunningTotal(Col.Named<char>("score")));
-        Assert.Throws<ArgumentOutOfRangeException>("missing", () => One<double>().RunningTotal(s_score, (Missing)20));
+        Assert.Throws<ArgumentOutOfRangeException>("missing", () => One<double>().RunningTotal(s_score, (MissingValueHandling)20));
         Assert.Throws<ArgumentException>("column", () => One(1).RunningTotal(s_score));
         Assert.Throws<ArgumentException>("column", () => One(1.0).RunningTotal(Col.Named<double>("unknown")));
         Assert.Throws<ArgumentNullException>("column", () => One(1.0).RunningTotal((ColumnRef<double>)null!));

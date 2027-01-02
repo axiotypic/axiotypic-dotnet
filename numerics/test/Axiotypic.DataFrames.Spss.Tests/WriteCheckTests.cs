@@ -174,7 +174,7 @@ public class WriteCheckTests
         Refuses(Described([1.0], new("n") { MissingRange = new(double.NaN, 3) }), "does not go from a lower to a higher number");
         Refuses(Described(["a"], new("n") { MissingRange = new(1, 3) }), "SPSS allows up to three single codes for a text.");
         Refuses(Described(["a"], new("n") { Codes = [new("ninebytes", isMissing: true)] }), "A missing code of 'n' has 9 bytes in UTF-8. SPSS allows 8.");
-        var kept = Sav.Read(Sav.Write(Described([1.0, 4, 2], new("n") { Codes = four, MissingRange = new(2, 9) })), new() { MissingCodes = SpssMissingCodes.Keep });
+        var kept = Sav.Read(Sav.Write(Described([1.0, 4, 2], new("n") { Codes = four, MissingRange = new(2, 9) })), new() { MissingCodeHandling = SpssMissingCodeHandling.Keep });
         Assert.Equal(new SpssMissingRange(2, 9), kept.Variable("n").MissingRange);
         Assert.Equal(1.0, Assert.Single(kept.Variable("n").Codes).Value.ToFloat64());
     }
@@ -206,7 +206,7 @@ public class WriteCheckTests
         foreach (double code in new[] { Math.BitIncrement(-double.MaxValue), double.MaxValue })
         {
             var bytes = Sav.Write(WithReasons(variable, double.NaN, code.ToString(CultureInfo.InvariantCulture)));
-            var kept = Sav.Read(bytes, new() { MissingCodes = SpssMissingCodes.Keep });
+            var kept = Sav.Read(bytes, new() { MissingCodeHandling = SpssMissingCodeHandling.Keep });
             Assert.Equal(range, kept.Variable("n").MissingRange);
             Assert.Equal(code, kept.Frame.Column<double>("n")[0]);
         }

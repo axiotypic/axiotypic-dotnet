@@ -220,9 +220,9 @@ public sealed class FrameOperationsTests
         static bool? Positive(double value) => double.IsNaN(value) ? null : value > 0;
         var error = Assert.Throws<InvalidOperationException>(() => input.FilterRows(x.MatchesNullable(Positive)));
         Assert.Contains("row 1", error.Message, StringComparison.Ordinal);
-        Assert.Equal([1, 2], input.SelectRows(x.MatchesNullable(Positive, UnknownRowPolicy.Keep)).Indices.ToArray());
-        Assert.Equal([2], input.SelectRows(x.MatchesNullable(Positive, UnknownRowPolicy.Discard)).Indices.ToArray());
-        Assert.Throws<ArgumentOutOfRangeException>(() => x.MatchesNullable(Positive, (UnknownRowPolicy)42));
+        Assert.Equal([1, 2], input.SelectRows(x.MatchesNullable(Positive, UnknownRowHandling.Keep)).Indices.ToArray());
+        Assert.Equal([2], input.SelectRows(x.MatchesNullable(Positive, UnknownRowHandling.Discard)).Indices.ToArray());
+        Assert.Throws<ArgumentOutOfRangeException>(() => x.MatchesNullable(Positive, (UnknownRowHandling)42));
     }
 
     [Fact]

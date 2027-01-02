@@ -9,7 +9,7 @@ public static partial class FrameColumnExtensions
 {
     /// <summary>Counts distinct present values per group as <c>NaInt&lt;int&gt;</c>, with the same equality
     /// as <c>Profile</c>. Returns NA for an all-missing group or a propagated missing value.</summary>
-    public static GroupSummary CountDistinct<T>(this ColumnRef<T> column, Missing missing = Missing.Propagate)
+    public static GroupSummary CountDistinct<T>(this ColumnRef<T> column, MissingValueHandling missing = MissingValueHandling.Propagate)
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(column);
@@ -30,7 +30,7 @@ public static partial class FrameColumnExtensions
                     int code = codes[row];
                     if (code == missingCode)
                     {
-                        if (missing == Missing.Propagate)
+                        if (missing == MissingValueHandling.Propagate)
                         {
                             count = 0;
                             break;
@@ -53,16 +53,16 @@ public static partial class FrameColumnExtensions
     /// <summary>Returns the first minimum in each group, preserving the element type, categories and labels.</summary>
     /// <remarks>Uses the column's sort order. Unordered categories are rejected. A group with no present values
     /// or a propagated missing value has a missing minimum.</remarks>
-    public static GroupSummary Min<T>(this ColumnRef<T> column, Missing missing = Missing.Propagate)
+    public static GroupSummary Min<T>(this ColumnRef<T> column, MissingValueHandling missing = MissingValueHandling.Propagate)
         where T : IEquatable<T> => Extreme(column, missing, maximum: false);
 
     /// <summary>Returns the first maximum in each group, preserving the element type, categories and labels.</summary>
     /// <remarks>Uses the column's sort order. Unordered categories are rejected. A group with no present values
     /// or a propagated missing value has a missing maximum.</remarks>
-    public static GroupSummary Max<T>(this ColumnRef<T> column, Missing missing = Missing.Propagate)
+    public static GroupSummary Max<T>(this ColumnRef<T> column, MissingValueHandling missing = MissingValueHandling.Propagate)
         where T : IEquatable<T> => Extreme(column, missing, maximum: true);
 
-    private static GroupSummary Extreme<T>(ColumnRef<T> column, Missing missing, bool maximum)
+    private static GroupSummary Extreme<T>(ColumnRef<T> column, MissingValueHandling missing, bool maximum)
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(column);
@@ -90,7 +90,7 @@ public static partial class FrameColumnExtensions
                 {
                     if (CategorySet.IsMissing(values[row]))
                     {
-                        if (missing == Missing.Propagate)
+                        if (missing == MissingValueHandling.Propagate)
                         {
                             best = row;
                             break;

@@ -41,7 +41,7 @@ public static partial class DataFrameExtensions
     /// <exception cref="InvalidOperationException">The left frame has more rows than <paramref name="maxRows"/> or
     /// the maximum array length.</exception>
     public static FrameJoin JoinAsOf(this IReadOnlyDataFrame left, IReadOnlyDataFrame right,
-        (ColumnRef Left, ColumnRef Right) times, (ColumnRef Left, ColumnRef Right)[] keys, ExactTimes exactTimes,
+        (ColumnRef Left, ColumnRef Right) times, (ColumnRef Left, ColumnRef Right)[] keys, ExactTimeHandling exactTimes,
         TimeSpan maxAge, int maxRows)
     {
         ArgumentNullException.ThrowIfNull(left);
