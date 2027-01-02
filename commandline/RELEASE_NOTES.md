@@ -80,6 +80,20 @@ is new. The overload with `allowNonInteractive` stays and keeps its meaning. To 
 | `AskAsync(parsed, question, yes)` | No change, or add `NonInteractiveConfirmationHandling.RequireExplicitYes` |
 | `AskAsync(parsed, question, yes, allowNonInteractive: true)` | `AskAsync(parsed, question, yes, NonInteractiveConfirmationHandling.AssumeYes)` |
 
+**Breaking change.** In 0.28.0 this enum was called `NonInteractiveConfirmation`. The new name says that it chooses how
+to handle the case. Its members and their numbers have not changed. Use the new name in C# and F#:
+
+```csharp
+// Old
+await Confirmation.AskAsync(parsed, question, yes, NonInteractiveConfirmation.Decline, token)
+
+// New
+await Confirmation.AskAsync(parsed, question, yes, NonInteractiveConfirmationHandling.Decline, token)
+```
+
+Also rebuild programs and libraries that were compiled against the old overload. Without that, the call fails when it
+runs, because the old overload and its enum are gone.
+
 **Breaking change.** Because there are now two overloads, some code has to say which one it means:
 
 - **F#.** A helper that passes on a value whose type F# infers from `AskAsync` no longer compiles. The error is FS0041.
