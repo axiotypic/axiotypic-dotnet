@@ -139,7 +139,8 @@ let ``A formatter gets a character or an array only if the caller boxes it`` () 
 
     Assert.Equal("abc\n\none\n\nmany\n", output.ToString())
 
-/// Without box, this does not compile, because F# then gives the value the type of another overload.
+/// The default version of F# needs no box here. The preview version, which this repository uses, gives the value the type of
+/// another overload without it.
 let private writeAny (page: ContentWriter) (value: 'T) = page.Write(box value)
 
 let private writeAnyValue (page: ContentWriter) (value: 'T) = page.WriteValue value

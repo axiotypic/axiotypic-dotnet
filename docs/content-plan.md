@@ -207,7 +207,7 @@ public abstract class ContentWriter : IDisposable
   `WriteValue` is still a value, so a formatter can describe it.
 - **`WriteValue` asks the formatters whatever the type of the argument.** `Write` with a string or a `RichText` adds the
   text as it is, and `Write` with the same string as an `object` asks the formatters. A named method lets a caller choose
-  without a cast, and a generic function in F# can call it. Sending the string overloads to the formatters instead would
+  without a cast, and shows the choice in a generic method. Sending the string overloads to the formatters instead would
   change the words and the paragraphs of existing output. There is no `WriteLineValue`, because `WriteLine()` after
   `WriteValue` ends the line.
 - **The overloads have priorities, so that C# calls still compile.** The string comes first, because a `null` fits an array

@@ -1160,16 +1160,19 @@ The rows come from `trial.csv`.
 | --- | --- | --- | --- |
 | Text as it is | `Write(text)` with a string, a `RichText`, a character, an array of characters or a span | No | On the line |
 | A value inside a line | `Write($"{value}")`, or `WriteFormat $"{value}"` in F# | Yes | On the line, so its content must be one paragraph of one line |
-| A value of any type | `WriteValue(value)` | Yes | On the line if it is only text, such as a number with no formatter. Otherwise on its own |
+| A value of any type except a span | `WriteValue(value)` | Yes | On the line if it is only text, such as a number with no formatter. Otherwise on its own |
 | A block as it is | `WriteBlock(block)` | No | On its own |
 
 - **To end the line after a value,** call `WriteLine()` after `WriteValue`. `WriteLine(text)` asks no formatter about a
   string or a `RichText`, as `Write(text)` does.
-- **`Write` with any other type does the same as `WriteValue`.** That includes a string that you cast to `object`, or
-  pass to `box` in F#. `Render` takes one value and also asks the formatters, so `Write(text)` and `Render(text)` can
-  differ.
-- **In a generic method, use `WriteValue`.** C# chooses the `Write` for `object` there, even if the value is a string. In
-  F#, a generic function that calls `page.Write value` does not compile.
+- **`Write` does the same as `WriteValue` if the compiler chooses its overload for `object`.** It does so for a number, a
+  data frame, or a string that you cast to `object` or pass to `box` in F#. It does not for an `ArraySegment<char>`,
+  which becomes a span, so `Write` adds its characters as text and `WriteValue` asks the formatters.
+- **`WriteValue` cannot take a span,** because a span cannot become an `object`. Make a string or an array from it first.
+- **`Render` takes one value and also asks the formatters,** so `Write(text)` and `Render(text)` can differ.
+- **In a generic method, use `WriteValue` to make the choice clear.** In C# and F#, `Write` there takes the value as an
+  `object`, so it asks the formatters even about a string. F# with `LangVersion` set to `preview` does not compile that
+  call in SDK 11.0.101, because it chooses another overload.
 - **`WriteBlock` keeps the level of a heading, and `WriteValue` nests it.** After a heading of level 1,
   `WriteBlock(new HeadingBlock(2, "Doses"))` writes level 2, and the headings of later values go below it. `WriteValue`
   or `Write` with the same block writes level 3, and later values still go below level 1. Use `WriteBlock` for the

@@ -33,9 +33,10 @@ namespace Axiotypic.Content;
 /// </para>
 /// <para>
 /// <b>Text or a value.</b> The type of the argument at compile time chooses the overload of <c>Write</c>. A string, a
-/// <see cref="RichText"/>, a character, an array of characters or a span is text, which the writer adds as it is. Any other type is
-/// a value, which goes to the <see cref="ContentOptions.Formatters"/> first. So a generic method in C# that calls <c>Write</c>
-/// writes a string as a value. To write a value of any type with the formatters, call <see cref="WriteValue"/>. In an interpolated
+/// <see cref="RichText"/>, a character, an array of characters or a span is text, which the writer adds as it is. So is an
+/// argument that the compiler converts to one of these, such as an <see cref="ArraySegment{T}"/> of characters. Anything else is
+/// a value, which goes to the <see cref="ContentOptions.Formatters"/> first. So a generic method that calls <c>Write</c> writes a
+/// string as a value. To send a value to the formatters whatever its type, call <see cref="WriteValue"/>. In an interpolated
 /// string, your own part is text and the rest are values.
 /// </para>
 /// <para>
@@ -154,16 +155,16 @@ public abstract class ContentWriter : IDisposable
     /// <param name="value">The value. A <see langword="null"/> writes nothing.</param>
     /// <remarks>
     /// <para>
-    /// This does the same as <see cref="WriteValue"/>. The compiler chooses it only if the type of the argument has no overload of
-    /// its own. So a string or a <see cref="RichText"/> gets here if you cast it to <see cref="object"/>, or from a generic method
-    /// in C#.
+    /// This does the same as <see cref="WriteValue"/>. The compiler chooses it only if no other overload fits the argument. So a
+    /// string or a <see cref="RichText"/> gets here if you cast it to <see cref="object"/>, or from a generic method.
     /// </para>
     /// <para>
     /// Nothing is written if the value cannot give its content. If the text comes from <see cref="object.ToString"/>, a line break
     /// at its end is left out. So a line feed that you cast to <see cref="object"/> writes nothing.
     /// </para>
     /// <para>
-    /// A <see cref="FormattableString"/> that no formatter describes keeps its styles and links, as in <see cref="WriteFormat"/>.
+    /// A <see cref="FormattableString"/> keeps its styles and links, as in <see cref="WriteFormat"/>, unless a formatter, or an
+    /// <see cref="ICustomFormatter"/> in the <see cref="ContentOptions.FormatProvider"/>, gives the content of the whole string.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">
@@ -178,7 +179,10 @@ public abstract class ContentWriter : IDisposable
     /// Writes any value, and asks the <see cref="ContentOptions.Formatters"/> about it first. The type of the argument at compile
     /// time makes no difference, so a string and a <see cref="RichText"/> go to the formatters too.
     /// </summary>
-    /// <param name="value">The value. A <see langword="null"/> writes nothing, and no formatter gets it.</param>
+    /// <param name="value">
+    /// The value. A <see langword="null"/> writes nothing, and no formatter gets it. A span cannot become an <see cref="object"/>, so
+    /// make a string or an array from it first.
+    /// </param>
     /// <remarks>
     /// <para>
     /// <b>Where the value goes.</b> If no formatter fits, text, a number or a date joins the line. The content from a formatter, and
@@ -193,8 +197,11 @@ public abstract class ContentWriter : IDisposable
     /// <para>
     /// <b>Interpolated strings.</b> One that you pass here becomes a plain string first, as in
     /// <see cref="TextContentWriter.Render"/>. Its styles and links are then gone, and the formatters get the whole string. Use
-    /// <see cref="Write(ContentWriterHandler)"/> in C# or <see cref="WriteFormat"/> in F#, which ask about each value in it. A
-    /// <see cref="FormattableString"/> that no formatter describes keeps its styles and links.
+    /// <see cref="Write(ContentWriterHandler)"/> in C# or <see cref="WriteFormat"/> in F#, which ask about each value in it.
+    /// </para>
+    /// <para>
+    /// A <see cref="FormattableString"/> keeps its styles and links, unless a formatter, or an
+    /// <see cref="ICustomFormatter"/> in the <see cref="ContentOptions.FormatProvider"/>, gives the content of the whole string.
     /// </para>
     /// <para>
     /// Nothing is written if the value cannot give its content. If the text comes from <see cref="object.ToString"/>, a line break
@@ -318,7 +325,8 @@ public abstract class ContentWriter : IDisposable
     /// <inheritdoc cref="Write(object?)"/>
     /// <remarks>
     /// This then ends the line, if the value joined one. Nothing is written if the value cannot give its content. A
-    /// <see cref="FormattableString"/> that no formatter describes keeps its styles and links, as in <see cref="WriteLineFormat"/>.
+    /// <see cref="FormattableString"/> keeps its styles and links, as in <see cref="WriteLineFormat"/>, unless a formatter, or an
+    /// <see cref="ICustomFormatter"/> in the <see cref="ContentOptions.FormatProvider"/>, gives the content of the whole string.
     /// </remarks>
     [OverloadResolutionPriority(-2)]
     public void WriteLine(object? value)

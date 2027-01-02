@@ -233,6 +233,32 @@ public sealed class TextOrValueTests
             });
     }
 
+    /// <summary>C# converts the segment to a span, which has an overload of its own.</summary>
+    [Fact]
+    public void AnArraySegmentIsTextForWriteAndAValueForWriteValue()
+    {
+        var options = new ContentOptions
+        {
+            Formatters = ContentFormatters.Empty.With<ArraySegment<char>>((_, _) => RichContent.Create(new ParagraphBlock("formatted"))),
+        };
+        var segment = new ArraySegment<char>(['a', 'b', 'c'], 1, 2);
+
+        Assert.Equal("bc\n", Written(options, page => page.Write(segment)));
+        Assert.Equal("formatted\n", Written(options, page => page.WriteValue(segment)));
+        Assert.Equal("formatted\n", Written(options, page => page.Write((object)segment)));
+    }
+
+    [Fact]
+    public void AFormattableStringKeepsItsStylesUnlessTheProviderReplacesIt()
+    {
+        FormattableString text = $"a {RichText.Strong("b")}";
+        var replaces = new ContentOptions { FormatProvider = new CustomProvider((_, value) => value is FormattableString ? "replaced" : null) };
+        var others = new ContentOptions { FormatProvider = new CustomProvider((_, _) => null) };
+
+        Assert.Equal("a **b**\n", WrittenBy(output => new MarkdownContentWriter(output, others), page => page.WriteValue(text)));
+        Assert.Equal("replaced\n", WrittenBy(output => new MarkdownContentWriter(output, replaces), page => page.WriteValue(text)));
+    }
+
     [Fact]
     public void WriteValueThrowsAfterTheEndAlsoForANull()
     {
