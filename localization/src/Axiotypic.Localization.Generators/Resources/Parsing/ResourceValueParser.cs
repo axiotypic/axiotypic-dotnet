@@ -307,15 +307,38 @@ internal static class ResourceValueParser
 
     private static bool IsCharacterSpan(TypeSyntax type)
     {
-        if (type is not (GenericNameSyntax or QualifiedNameSyntax { Right: GenericNameSyntax }))
+        var span = type as GenericNameSyntax ?? SystemTypeName(type) as GenericNameSyntax;
+        if (span is null || span.TypeArgumentList.Arguments.Count != 1)
         {
             return false;
         }
 
-        // Spaces or comments between tokens do not change the type.
-        var name = string.Concat(type.DescendantTokens().Select(static token => token.Text));
-        return name is GlobalTypes.ReadOnlySpanChar or "System.ReadOnlySpan<char>"
-            || (TypeConstraints.Lookup.TryGetValue(name, out var alias) && alias == GlobalTypes.ReadOnlySpanChar);
+        // Unqualified resource aliases ignore case. C# identifiers can contain escapes.
+        if (type is GenericNameSyntax)
+        {
+            var name = string.Concat(type.DescendantTokens().Select(static token => token.Text));
+            if (TypeConstraints.Lookup.TryGetValue(name, out var alias) && alias == GlobalTypes.ReadOnlySpanChar)
+            {
+                return true;
+            }
+        }
+
+        var element = span.TypeArgumentList.Arguments[0];
+        return span.Identifier.ValueText == "ReadOnlySpan"
+            && (element is PredefinedTypeSyntax keyword && keyword.Keyword.IsKind(SyntaxKind.CharKeyword)
+                || SystemTypeName(element) is IdentifierNameSyntax { Identifier.ValueText: "Char" });
+    }
+
+    private static SimpleNameSyntax? SystemTypeName(TypeSyntax type)
+    {
+        if (type is not QualifiedNameSyntax name)
+        {
+            return null;
+        }
+
+        var qualifier = name.Left is AliasQualifiedNameSyntax { Alias.Identifier.Text: "global" } alias
+            ? alias.Name : name.Left;
+        return qualifier is IdentifierNameSyntax { Identifier.ValueText: "System" } ? name.Right : null;
     }
 
     private static bool TryGetNormalizedHoleName(string rawName, out string name)

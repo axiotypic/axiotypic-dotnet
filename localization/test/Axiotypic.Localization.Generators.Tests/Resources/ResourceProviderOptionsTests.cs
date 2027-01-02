@@ -707,6 +707,11 @@ public sealed class ResourceProviderOptionsTests
     [InlineData("System.ReadOnlySpan<char>?")]
     [InlineData("System.ReadOnlySpan< char >?")]
     [InlineData("ReadOnlySpan <char>?")]
+    [InlineData("READONLYSPAN<CHAR>?")]
+    [InlineData("global::System.ReadOnlySpan<System.Char>?")]
+    [InlineData("System.@ReadOnlySpan<char>?")]
+    [InlineData("System.ReadOnlySpan<global::System.Char>?")]
+    [InlineData("@System.ReadOnlySpan<@System.@Char>?")]
     public void APlaceholderMustHaveASupportedType(string type)
     {
         ArgumentNullException.ThrowIfNull(type);
@@ -733,6 +738,8 @@ public sealed class ResourceProviderOptionsTests
     [InlineData("ref int")]
     [InlineData("System.Collections.Generic.List<int?>")]
     [InlineData("ReadOnlySpan<char>")]
+    [InlineData("global::System.ReadOnlySpan<System.Char>")]
+    [InlineData("System.@ReadOnlySpan<char>")]
     [InlineData("int[]")]
     [InlineData("(int, string)")]
     public void SupportedPlaceholderTypesCompile(string type)
