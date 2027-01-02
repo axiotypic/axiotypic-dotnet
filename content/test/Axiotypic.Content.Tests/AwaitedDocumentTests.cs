@@ -232,6 +232,50 @@ public sealed class AwaitedDocumentTests : IDisposable
         Assert.Equal(before, Contents());
     }
 
+    /// <summary>The end of a document that is discarded does not matter, so an error in it must not hide the cancellation.</summary>
+    [Fact]
+    public async Task ACancellationComesBeforeAnErrorAtTheEndOfTheDocument()
+    {
+        var path = Path.Combine(_root, "report.md");
+        Write(path, "old");
+
+        // UTF-8 has no form for half of a surrogate pair, so the text fails when the writer flushes it at the end.
+        _ = await Assert.ThrowsAsync<EncoderFallbackException>(() => MarkdownContentWriter.SaveAsync(path, WriteHalfAPair, cancellationToken: Token));
+
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var saved = MarkdownContentWriter.SaveAsync(
+            path,
+            async (page, token) =>
+            {
+                await WriteHalfAPair(page, token).ConfigureAwait(false);
+                await source.CancelAsync().ConfigureAwait(false);
+            },
+            cancellationToken: source.Token);
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => saved);
+        Assert.True(saved.IsCanceled);
+        Assert.Equal([("report.md", "old")], Contents());
+
+        static Task WriteHalfAPair(MarkdownContentWriter page, CancellationToken token)
+        {
+            page.WriteBlock(new RawBlock("text/markdown", "\uD800", RichContent.Empty));
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task ACancellationWhileTheDocumentEndsKeepsTheOldFile()
+    {
+        var path = Path.Combine(_root, "report.txt");
+        Write(path, "old");
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
+
+        var saved = SavedDocument.SaveAsync<ContentWriter>(
+            path, (_, _) => Task.CompletedTask, (output, _) => new EndingWriter(output, source.Cancel), source.Token);
+
+        _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => saved);
+        Assert.Equal([("report.txt", "old")], Contents());
+    }
+
     [Fact]
     public async Task AnImageThatCannotTakeItsPlaceKeepsTheOldDocument()
     {
@@ -359,5 +403,15 @@ public sealed class AwaitedDocumentTests : IDisposable
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(file);
         return reader.ReadToEnd();
+    }
+
+    /// <summary>Does something while the document ends.</summary>
+    private sealed class EndingWriter(TextWriter output, Action end) : ContentWriter(output, null)
+    {
+        protected override void WriteCore(Block block)
+        {
+        }
+
+        protected override void WriteEnd() => end();
     }
 }

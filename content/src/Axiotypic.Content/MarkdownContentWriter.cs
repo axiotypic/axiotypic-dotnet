@@ -70,6 +70,12 @@ public sealed class MarkdownContentWriter : ContentWriter
     private PendingFiles? Files { get; init; }
 
     /// <summary>
+    /// The full path of the directory of <see cref="Images"/>, or <see langword="null"/> to find it at the first image. The program
+    /// can change its current directory while a function waits, and the images must stay beside the document.
+    /// </summary>
+    private string? ImageDirectory { get; init; }
+
+    /// <summary>
     /// Saves a Markdown document to a file. The file, and each image, takes the place of any old one only after
     /// <paramref name="write"/> returns. If something fails before then, the old files stay as they were. If a file cannot take its
     /// place, the old document and its images come back.
@@ -158,6 +164,10 @@ public sealed class MarkdownContentWriter : ContentWriter
     /// and take their places in the same order. Its remarks on two saves with one directory of images apply here too. So await one
     /// save before you start the next.
     /// </para>
+    /// <para>
+    /// A relative path, also that of the images, starts from the current directory at the call. The program can change its current
+    /// directory while <paramref name="write"/> waits.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The path is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The form of a callout is not one of those of <see cref="CalloutForm"/>.</exception>
@@ -173,10 +183,17 @@ public sealed class MarkdownContentWriter : ContentWriter
         CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)callouts, (uint)CalloutForm.Quarto, nameof(callouts));
+        var directory = images is null ? null : Path.GetFullPath(images.Directory);
         return SavedDocument.SaveAsync(
             path,
             write,
-            (output, files) => new MarkdownContentWriter(output, options) { Images = images, Callouts = callouts, Files = files },
+            (output, files) => new MarkdownContentWriter(output, options)
+            {
+                Images = images,
+                ImageDirectory = directory,
+                Callouts = callouts,
+                Files = files,
+            },
             cancellationToken);
     }
 
@@ -239,7 +256,8 @@ public sealed class MarkdownContentWriter : ContentWriter
     /// </param>
     /// <returns>
     /// A task that completes when the new files are in their places. Its result is the path of each image file, as from
-    /// <see cref="SaveWithImages"/>.
+    /// <see cref="SaveWithImages"/>. If the directory in <paramref name="images"/> is relative, so are the paths, and they start from
+    /// the current directory at the call.
     /// </returns>
     /// <remarks>
     /// This never deletes a file. The paths do not include a file that only a <see cref="RawBlock"/> links to. The remarks on
@@ -260,11 +278,18 @@ public sealed class MarkdownContentWriter : ContentWriter
     {
         ArgumentNullException.ThrowIfNull(images);
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)callouts, (uint)CalloutForm.Quarto, nameof(callouts));
+        var directory = Path.GetFullPath(images.Directory);
         MarkdownContentWriter? document = null;
         return PathsAsync(SavedDocument.SaveAsync(
             path,
             write,
-            (output, files) => document = new MarkdownContentWriter(output, options) { Images = images, Callouts = callouts, Files = files },
+            (output, files) => document = new MarkdownContentWriter(output, options)
+            {
+                Images = images,
+                ImageDirectory = directory,
+                Callouts = callouts,
+                Files = files,
+            },
             cancellationToken));
 
         async Task<ImmutableArray<string>> PathsAsync(Task saved)
@@ -527,7 +552,7 @@ public sealed class MarkdownContentWriter : ContentWriter
         var address = Images is { } folder
             ? LinkAddress.OfFile(
                 folder.LinkPath,
-                (_files ??= new(folder.Directory, pending: Files)).Save(image.Title, image.Source.MediaType is "image/png" ? ".png" : ".svg", image.Source.ToBytes()))
+                (_files ??= new(ImageDirectory ?? folder.Directory, pending: Files)).Save(image.Title, image.Source.MediaType is "image/png" ? ".png" : ".svg", image.Source.ToBytes()))
             : null;
         if (image.Title is { Length: > 0 } title)
         {

@@ -66,10 +66,14 @@ internal static class SavedDocument
         var output = new StreamWriter(files.Create(place, mode)) { NewLine = "\n" };
         var writer = start(output, files);
         await write(writer, cancellationToken).ConfigureAwait(false);
+
+        // The function can return early when the token is canceled, without an error. The document is then not complete, and an
+        // error at its end must not hide the cancellation.
+        cancellationToken.ThrowIfCancellationRequested();
         writer.Dispose();
         await output.DisposeAsync().ConfigureAwait(false);
 
-        // The function can return early when the token is canceled, without an error. The document is then not complete.
+        // The end of a large document can take long. After this, a cancellation has no effect.
         cancellationToken.ThrowIfCancellationRequested();
         files.Keep();
     }
