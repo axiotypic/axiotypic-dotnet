@@ -16,7 +16,7 @@ public sealed partial class RegressionPredictor
     /// <list type="bullet">
     /// <item><description>A posterior gives a credible interval. The limits are quantiles of the means in the draws, with an equal
     /// probability outside each. If the draws have weights, a limit is the first mean at which the sum of the weights reaches the
-    /// probability. Otherwise, or if all weights are equal, it is interpolated between two draws.</description></item>
+    /// probability, even if all weights are equal. Otherwise it is interpolated between two draws.</description></item>
     /// <item><description>A Gaussian fit gives a confidence interval from the t distribution. It has the same bits as
     /// <c>GetConfidenceIntervals</c> on the fit.</description></item>
     /// <item><description>A logistic or Poisson fit gives a confidence interval from the normal distribution. The limits are

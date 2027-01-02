@@ -235,18 +235,31 @@ public sealed class ToPredictorTests
         CheckBits(fit["beta"].Quantile(1 - ((1 - 0.8) / 2), 0), intervals.Upper[0]);
     }
 
-    // A file leaves out equal weights, so the predictor cannot tell that the draws ever had any. VariableDraws can, and takes a
-    // single draw in place of a number between two.
-    [Fact]
-    public void EqualWeightsGiveTheIntervalsOfDrawsWithoutWeights()
+    // Draws with weights follow another rule than draws without, even if the weights are equal. The predictor leaves out draws
+    // with a weight of zero, so the rest can have equal weights too. The last case keeps one draw.
+    [Theory]
+    [InlineData(4, 0, 2)]
+    [InlineData(3, 0, 2)]
+    [InlineData(1, 0, 0)]
+    public void EqualWeightsFollowTheRuleForWeights(int kept, double lower, double upper)
     {
         var (model, fit) = InterceptModel([0, 1, 2, 3]);
-        var equal = fit.Reweight(_ => 0, smooth: false, Token);
+        var equal = fit.Reweight(draw => draw.Draw < kept ? 0 : double.NegativeInfinity, smooth: false, Token);
         ReadOnlyDataFrame row = [ReadOnlySeries.Create([0d], name: "x")];
-        var intervals = model.Compile().ToPredictor(equal, "y", s_double, Token).PredictIntervals(row, 0.5);
-        Assert.Equal((0.75, 2.25), (intervals.Lower[0], intervals.Upper[0]));
-        Assert.Equal((0.75, 2.25), (fit["beta"].Quantile(0.25, 0), fit["beta"].Quantile(0.75, 0)));
-        Assert.Equal((0, 2), (equal["beta"].Quantile(0.25, 0), equal["beta"].Quantile(0.75, 0)));
+        var predictor = model.Compile().ToPredictor(equal, "y", s_double, Token);
+        Assert.Equal(kept, predictor.DrawCount);
+        foreach (var source in new[] { predictor, ReadBack(predictor) })
+        {
+            var intervals = source.PredictIntervals(row, 0.5);
+            Assert.Equal((lower, upper), (intervals.Lower[0], intervals.Upper[0]));
+            CheckBits(equal["beta"].Quantile(0.25, 0), intervals.Lower[0]);
+            CheckBits(equal["beta"].Quantile(0.75, 0), intervals.Upper[0]);
+            CheckBits(equal["beta"].Mean(0), intervals.Means[0]);
+        }
+
+        // Without weights, the limits lie between two draws.
+        var plain = model.Compile().ToPredictor(fit, "y", s_double, Token).PredictIntervals(row, 0.5);
+        Assert.Equal((0.75, 2.25), (plain.Lower[0], plain.Upper[0]));
     }
 
     private static void CheckBits(double expected, double actual) =>

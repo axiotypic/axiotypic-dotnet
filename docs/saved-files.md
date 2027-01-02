@@ -694,7 +694,7 @@ With p population columns, a varying block of q columns, G groups and D draws, t
 | `solver` | Gaussian without groups. Absent if the intercept is the only column | Absent |
 | `covarianceFactor` | Logistic and Poisson without groups, and optional. A matrix F of shape `[p, p]` with F Fᵀ equal to the covariance | Absent |
 | `varying` | One item for each varying block of the schema, in order. `effects` has the shape `[G, q]`. | The same, with the shape `[D, G, q]`. `factor` has the shape `[D, q (q + 1) / 2]`. |
-| `weights` | Absent | Present only if the draws have unequal weights. Shape `[D]`, always `float64`, with a sum of 1 |
+| `weights` | Absent | Present only if the draws have weights, even equal ones. Shape `[D]`, always `float64`, with a sum of 1 |
 | `checks` | With groups only. `singular` says whether the covariance of any block is near a boundary. | `divergences`, `rHat`, `bulkEffectiveSampleSize`, `tailEffectiveSampleSize` and `modelProved` |
 
 **Solver of a Gaussian estimate.** A Gaussian fit predicts from scaled numbers, so the predictor keeps them.
@@ -730,8 +730,8 @@ degrees of freedom, `residualScale` must be exactly what they give. The reader d
 agree with the solver, so a file from an untrusted source can state coefficients that its predictions do not use.
 
 A posterior needs at least one draw. Its residual scales and the diagonal of each `factor` cannot be negative, and the
-`factor` of a diagonal block must have zeros off the diagonal. Each of the `weights` must be positive, they must not all
-be equal, and their sum can differ from 1 by at most one part in a billion.
+`factor` of a diagonal block must have zeros off the diagonal. Each of the `weights` must be positive, and their sum
+can differ from 1 by at most one part in a billion.
 
 **Training data.** The file says `none`. That does not make it anonymous. It has the category keys and the group keys,
 which can be names. Each group effect describes one group, and if the group had one row, the effect describes that row.

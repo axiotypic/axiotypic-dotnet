@@ -105,6 +105,25 @@ public sealed class PredictedIntervalTests
     }
 
     [Fact]
+    public void EqualWeightsInAFileStillCountAsWeights()
+    {
+        // The log odds are 6.75 and 2. With weights, each limit is one of them. Without weights, each is a quarter of the way from
+        // one to the other.
+        var arrays = GroupedArrays();
+        arrays["weights"] = (new[] { 0.5, 0.5 }, [2]);
+        ReadOnlyDataFrame frame =
+        [
+            ReadOnlySeries.Create(["b"], name: "g"), Counts("h", 1), Numbers("x", 2), Counts("n", 10),
+        ];
+        var options = new PredictionOptions { Scale = PredictionScale.LinearPredictor };
+        Check(Load(Wrap(Grouped, arrays)).PredictIntervals(frame, 0.5, options), _ => (4.375, 2, 6.75));
+
+        arrays.Remove("weights");
+        var withoutWeights = Replace(Grouped, "\"weights\":{\"array\":\"weights\"},", "");
+        Check(Load(Wrap(withoutWeights, arrays)).PredictIntervals(frame, 0.5, options), _ => (4.375, 3.1875, 5.5625));
+    }
+
+    [Fact]
     public void OneDrawIsTheMeanAndBothLimits()
     {
         var content = Replace(PosteriorFiles.Gaussian, "\"draws\":2", "\"draws\":1");

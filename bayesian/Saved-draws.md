@@ -264,7 +264,7 @@ let printIntervals (predictor: RegressionPredictor) (students: IReadOnlyDataFram
 
 These are credible intervals. Given the data, the model and its priors, the chance in each school lies between the limits
 with a probability of 90%. The limits are quantiles of the draws, with the rule of `Quantile` on the draws of a parameter.
-If all weights are equal, the predictor does not keep them, and it interpolates between draws as it does without weights.
+Without weights, a limit can lie between two draws. With weights, it is one of the draws, even if all weights are equal.
 A predictor from a fit by maximum likelihood gives confidence intervals instead. [The two kinds
 differ](../site/guides/modeling/predict-from-a-saved-regression.qmd#show-how-uncertain-a-mean-is), and
 `intervals.Kind` says which one you have.

@@ -122,7 +122,7 @@ The limits come from different calculations:
 | --- | --- |
 | Gaussian fit | The t distribution, with the same bits as `GetConfidenceIntervals` on the fit |
 | Logistic or Poisson fit | The normal distribution on the linear predictor, which is the log odds or the log of the expected count. The inverse link then turns both limits into means. This is an approximation that suits large samples. |
-| Bayesian model | Quantiles of the means in the draws. A level of 90% leaves 5% of the draws below the lower limit and 5% above the upper one. Weights count if they differ. |
+| Bayesian model | Quantiles of the means in the draws. A level of 90% leaves 5% of the draws below the lower limit and 5% above the upper one. Weights count, if the draws have them. |
 | [Mixed-effects fit](../regression/fit-a-mixed-model.qmd) | None. `PredictIntervals` throws `InvalidOperationException`, because the covariance of the coefficients leaves out how uncertain the group effects are. |
 
 - **Not for one new observation.** The limits are for a mean. A single outcome varies around its mean as well, so it falls

@@ -208,7 +208,7 @@ For a posterior, one call keeps the draws of one row at a time. Its working memo
 
 | Source | Mean | Interval |
 | --- | --- | --- |
-| Posterior | The average of the means in all draws | Credible. Quantiles of the means in the draws, with the rule of `VariableDraws.Quantile`. The file leaves out equal weights, so they count as none. |
+| Posterior | The average of the means in all draws | Credible. Quantiles of the means in the draws, with the rule of `VariableDraws.Quantile`. |
 | Gaussian fit | At the estimate | Confidence, from the t distribution, as in `GetConfidenceIntervals` |
 | Logistic or Poisson fit | At the estimate | Confidence, from the normal distribution on the linear predictor, then the inverse link |
 | Mixed fit | At the estimates, with the group effects of the fit | None |
