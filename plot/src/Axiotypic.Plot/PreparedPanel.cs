@@ -48,6 +48,9 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
     /// <summary>Gets the keys of the categories in the caller's type and in the same order, or null if there are none.</summary>
     public PreparedColumn? CategoryKeys { get; init; }
 
+    /// <summary>Gets whether a layer places <see cref="float"/> values on the axis.</summary>
+    public bool HasSingles { get; init; }
+
     /// <summary>Gets whether automatic ticks must be whole numbers because every layer on the axis shows counts.</summary>
     public bool WholeNumbers { get; init; }
 
@@ -79,6 +82,9 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End)
     /// <summary>Gets whether the end is a double, or was calculated from one.</summary>
     public bool EndFromDouble { get; init; }
 
+    /// <summary>Gets the limits to write for a reader, or null to write these. They differ by less than anyone can see.</summary>
+    public PreparedDomain? Shown { get; init; }
+
     public bool Equals(PreparedDomain? other) => other is not null && Start == other.Start && End == other.End;
 
     public override int GetHashCode() => HashCode.Combine(Start, End);
@@ -105,6 +111,11 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End)
     /// </remarks>
     public string Describe()
     {
+        if (Shown is { } shownLimits)
+        {
+            return shownLimits.Describe();
+        }
+
         if (!StartFromDouble && !EndFromDouble)
         {
             return $"{Start} to {End}";

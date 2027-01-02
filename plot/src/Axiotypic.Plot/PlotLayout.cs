@@ -68,7 +68,7 @@ public sealed class PlotLayout : IContentSource
     /// Only the panel whose <see cref="PanelLayout.Bounds"/> contain the position counts. A point counts when its center is at most
     /// 8 units away, or at most the radius of the circle around a larger marker. A bin counts when its bar contains the position.
     /// Something that is not drawn never counts, such as a point outside the limits, an empty bin or a layer with no opacity. A bar is
-    /// not drawn if its visible part is at most a billionth of either axis.
+    /// not drawn if it is at most a billionth of either axis, or if a limit cuts it and leaves at most a hundred thousandth.
     /// </para>
     /// <para>
     /// The best match is first. Points come before bins, and a nearer point before one farther away. Of two points at the same

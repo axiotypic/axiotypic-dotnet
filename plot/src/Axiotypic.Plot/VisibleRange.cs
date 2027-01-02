@@ -68,6 +68,9 @@ internal readonly record struct AxisReach(double First, double Last, double Shor
     // The ticks need several instants to choose from.
     private const int LeastInstants = 1000;
 
+    // How far a limit can move for a float, as a share of what is visible. It is less than a tenth of a unit on most pages.
+    private static readonly ExactNumber _farthestSingle = ExactNumber.PowerOfTen(-4);
+
     /// <summary>Finds how far an axis can go. It is null for an axis without limits and for one with categories, which stays whole.</summary>
     public static AxisReach? Find(PreparedScale scale)
     {
@@ -128,9 +131,10 @@ internal readonly record struct AxisReach(double First, double Last, double Shor
         var nonlinear = scale.Kind is ScaleKind.Log10 or ScaleKind.SquareRoot ? new NonlinearScale(whole, scale.Kind) : null;
         var width = whole.End - whole.Start;
         var (start, end) = (At(range.Start), At(range.End));
-        var (first, firstFromDouble) = Round(start, range.Start == 0, whole.StartFromDouble, isStart: true);
-        var (last, lastFromDouble) = Round(end, range.End == 1, whole.EndFromDouble, isStart: false);
-        var domain = new PreparedDomain(first, last) { StartFromDouble = firstFromDouble, EndFromDouble = lastFromDouble };
+        var (first, firstShown, firstFromDouble) = Round(start, range.Start == 0, whole.StartFromDouble, isStart: true);
+        var (last, lastShown, lastFromDouble) = Round(end, range.End == 1, whole.EndFromDouble, isStart: false);
+        var domain = new PreparedDomain(firstShown, lastShown) { StartFromDouble = firstFromDouble, EndFromDouble = lastFromDouble };
+        domain = first == firstShown && last == lastShown ? domain : domain with { Start = first, End = last, Shown = domain };
         // An axis without a number says nothing, so choose ticks when every chosen one is out of sight.
         var ticks = scale.TickRequest?.Project(domain, scale.Kind);
         var isOutOfSight = ticks is { IsEmpty: true } && !scale.TickRequest!.Entries.IsEmpty;
@@ -162,34 +166,42 @@ internal readonly record struct AxisReach(double First, double Last, double Shor
         }
 
         // The limits are in the text for the reader, so keep their digits few. The error is too small to see.
-        (ExactNumber Limit, bool FromDouble) Round(ExactNumber limit, bool isPrepared, bool fromDouble, bool isStart)
+        (ExactNumber Limit, ExactNumber Shown, bool FromDouble) Round(ExactNumber limit, bool isPrepared, bool fromDouble, bool isStart)
         {
             if (isPrepared || limit.IsZero)
             {
-                return (limit, fromDouble);
+                return (limit, limit, fromDouble);
             }
 
             var visible = end - start;
             if (scale.Kind == ScaleKind.Utc)
             {
                 // The text rounds to the nearest instant, so a point there must be visible. Keep a range of very few instants as long as it is.
-                return (visible.CompareTo(ExactNumber.FromInteger(LeastInstants)) < 0 ? limit : ExactNumber.FromInteger(limit.RoundToInteger()), fromDouble);
+                var instant = visible.CompareTo(ExactNumber.FromInteger(LeastInstants)) < 0 ? limit : ExactNumber.FromInteger(limit.RoundToInteger());
+                return (instant, instant, fromDouble);
             }
 
             if (scale.Kind == ScaleKind.SquareRoot && (limit / visible).CompareTo(ExactNumber.PowerOfTen(-15)) < 0)
             {
                 // The start of the reach is a rounded share, so it can miss zero.
-                return (ExactNumber.FromInteger(0), false);
-            }
-
-            var (rounded, number) = PreparedDomain.Round(limit, nonlinear is not null && limit.CompareTo(visible) < 0 ? limit : visible);
-            if (number is not { } nearest)
-            {
-                return (rounded, false);
+                return (ExactNumber.FromInteger(0), ExactNumber.FromInteger(0), false);
             }
 
             // The decimal 0.1 and the double 0.1 have the same text but differ. The outer one of them keeps a point at either in sight.
-            return (nearest.CompareTo(rounded) < 0 == isStart ? nearest : rounded, true);
+            var detail = nonlinear is not null && limit.CompareTo(visible) < 0 ? limit : visible;
+            var (rounded, number) = PreparedDomain.Round(limit, detail);
+            var shown = number is { } nearest ? Outer(rounded, nearest) : rounded;
+            if (!scale.HasSingles || rounded.ToFloatingPoint<float>() is var single && !float.IsFinite(single))
+            {
+                return (shown, shown, number is not null);
+            }
+
+            // The float 0.1 has the same text too, but it is farther away. Its digits as a double would only confuse the reader.
+            var outer = Outer(shown, ExactNumber.FromDouble(single));
+            var distance = isStart ? shown - outer : outer - shown;
+            return (distance.CompareTo(detail * _farthestSingle) <= 0 ? outer : shown, shown, number is not null);
+
+            ExactNumber Outer(ExactNumber one, ExactNumber other) => other.CompareTo(one) < 0 == isStart ? other : one;
         }
     }
 }

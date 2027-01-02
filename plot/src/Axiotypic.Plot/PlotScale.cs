@@ -348,11 +348,13 @@ public sealed class PlotScale
     /// <summary>Says whether the part of an interval that is inside the limits is long enough to draw.</summary>
     /// <remarks>
     /// The answer does not depend on the page, so the painter and a search without a layout agree. An interval of a billionth of the
-    /// axis is far too small to see, and still has two different ends on a page of any usual size.
+    /// axis is far too small to see, and still has two different ends on a page of any usual size. An interval that a limit cuts needs
+    /// more. It can end at the float 0.6, which is about 0.60000002, and so reach past a limit of 0.6 that it only touches.
     /// </remarks>
     internal bool HasVisibleLength(ExactNumber from, ExactNumber to)
     {
-        return Math.Abs(ClampedShare(to) - ClampedShare(from)) > 1e-9;
+        var isCut = SideOf(from) != 0 || SideOf(to) != 0;
+        return Math.Abs(ClampedShare(to) - ClampedShare(from)) > (isCut ? 1e-5 : 1e-9);
 
         double ClampedShare(ExactNumber value) => SideOf(value) switch
         {

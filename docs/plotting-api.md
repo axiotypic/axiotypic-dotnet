@@ -698,10 +698,12 @@ let view =
   it stays correct after a resize or a reversed axis. The keys need no layout at all.
 * **A bin has no row of its own.** `Row` is null for a bin. `SourceRows` has every row that the bin counts, from the
   table that preparation made.
-* **A limit is inside the range.** A point exactly on a limit stays visible. The reported limits are rounded, so a pointer
-  action works from the limits that the layout drew.
+* **A limit is inside the range.** A `decimal`, `double` or `float` with the same text as a limit stays visible. The
+  `float` 0.6 is slightly more than 0.6, so a limit that reads 0.6 includes both. `Half` and `BFloat16` round too much
+  for this. The reported limits are rounded, so a pointer action works from the limits that the layout drew.
 * **The keys select only what is drawn.** They have no page, so the painter skips a histogram bar by a rule that needs
-  none. It skips a bar whose visible part is at most a billionth of either axis.
+  none. It skips a bar of at most a billionth of either axis. It also skips one that a limit cuts to at most a hundred
+  thousandth, because such a bar only touches the limit.
 * **A changed layer clears the selection.** `WithFigure` keeps it only if the key, the kind and all values of the layer
   are the same. On an axis of categories it compares their keys and labels too. Without keys for the observations,
   nothing says that row 3 of the new data is the same observation as before.

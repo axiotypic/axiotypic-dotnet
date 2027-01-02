@@ -225,6 +225,7 @@ internal sealed partial class ScalePreparation
         first._margin = marginScale?._margin;
         var limits = fixedLimits ?? first.FindTypedLimits();
         var sharedTicks = tickScale?.ProjectSharedTicks(limits);
+        var hasSingles = group.Any(scale => scale._hasSingles);
         var hasCounts = group.Any(scale => scale._hasCounts);
         var hasOtherLayers = group.Any(scale => scale._hasOtherLayers);
         foreach (var scale in group)
@@ -235,6 +236,7 @@ internal sealed partial class ScalePreparation
             scale._limits = limits;
             scale._sharedTicks = sharedTicks;
             scale._format = formatScale?._format;
+            scale._hasSingles = hasSingles;
             scale._hasCounts = hasCounts;
             scale._hasOtherLayers = hasOtherLayers;
         }

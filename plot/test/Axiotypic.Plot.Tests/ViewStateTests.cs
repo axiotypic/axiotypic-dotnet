@@ -4,6 +4,7 @@
 using System.Globalization;
 using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
+using Axiotypic.Numerics;
 using Axiotypic.Plot.Raster;
 using Gallery = Axiotypic.Plot.FSharp.Tests.Gallery;
 
@@ -706,6 +707,79 @@ public class ViewStateTests
     }
 
     [Theory]
+    [InlineData(typeof(int))]
+    [InlineData(typeof(float))]
+    [InlineData(typeof(double))]
+    public void ASinglePrecisionPointOnACalculatedLimitStaysVisible(Type limits)
+    {
+        // The float 0.6 is about 0.60000002, and the float 0.7 is about 0.69999999.
+        var axis = limits == typeof(int) ? Axis.Linear(new Range<int>(0, 1))
+            : limits == typeof(float) ? Axis.Linear(new Range<float>(0, 1))
+            : Axis.Linear(new Range<double>(0, 1));
+        int[] tenths = [.. Enumerable.Range(-10, 31)];
+        var view = View(Plots.Points([.. tenths.Select(tenth => tenth / 10f)], tenths.Select(_ => 5).ToArray()).WithX(axis).WithY(_ten));
+
+        for (var step = 1; step <= 10; step++)
+        {
+            view = view.Apply(ViewAction.PanRight);
+            AssertStep(view, step);
+        }
+
+        for (var step = 9; step >= -10; step--)
+        {
+            view = view.Apply(ViewAction.PanLeft);
+            AssertStep(view, step);
+        }
+
+        static void AssertStep(ViewState view, int step)
+        {
+            AssertVisibleRows(view, 10 + step, 20 + step);
+            // The text is as short as that of the values.
+            Assert.StartsWith(
+                string.Create(CultureInfo.InvariantCulture, $"X from {step / 10d} to {(step + 10) / 10d}. "), view.VisibleFigure.Summary, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void ASinglePrecisionPointStaysVisibleAfterAZoom()
+    {
+        // The range becomes 0.48 to 0.68, 0.576 to 0.616 and 0.5988 to 0.6008. A step of a tenth is then 0.0002.
+        var view = View(Plots.Points([0.6f], [5]).WithX(Axis.Linear(new Range<int>(0, 1))).WithY(_ten));
+        foreach (var factor in new[] { 5, 5, 20 })
+        {
+            var layout = FixedTextLayout.Create(view.VisibleFigure);
+            view = view.Zoom(layout, At(layout, 0.6, 5), factor);
+        }
+
+        for (var step = 0; step < 4; step++)
+        {
+            view = view.Apply(ViewAction.PanLeft);
+        }
+
+        Assert.StartsWith("X from 0.598 to 0.6. ", view.VisibleFigure.Summary, StringComparison.Ordinal);
+        AssertVisibleRows(view, 0, 0);
+    }
+
+    [Fact]
+    public void OnlySinglePrecisionDataMovesALimitOfASharedAxis()
+    {
+        var axis = Axis.Linear(new Range<double>(0, 1));
+        var doubles = Plots.Points([0.6], [5]).WithX(axis).WithY(_ten);
+        var singles = Plots.Points<NaFloat<float>, int>([NaFloat<float>.Na, 0.6f], [5, 5]).WithX(axis).WithY(_ten);
+        var alone = View(doubles);
+        var shared = ViewState.Create(Figure.Grid(1, 2, doubles, singles).WithSharedX().Prepare());
+        for (var step = 0; step < 4; step++)
+        {
+            (alone, shared) = (alone.Apply(ViewAction.PanLeft), shared.Apply(ViewAction.PanLeft));
+        }
+
+        Assert.Equal(0.6, alone.VisibleFigure.Panels[0].X.Domain!.End.ToDouble());
+        // Both panels have the same limits, so that they stay aligned.
+        Assert.Equal(shared.VisibleFigure.Panels[0].X.Domain, shared.VisibleFigure.Panels[1].X.Domain);
+        Assert.Equal(1, shared.Apply(ViewAction.NextPanel).Apply(ViewAction.SelectFirst).Selection?.Row);
+    }
+
+    [Theory]
     [InlineData(10, 0)]
     [InlineData(10, 1_234_567)]
     [InlineData(36_500, 0)]
@@ -766,22 +840,39 @@ public class ViewStateTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ABinThatOnlyTouchesALimitIsNotSelected(bool reversed)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ABinThatOnlyTouchesALimitIsNotSelected(bool reversed, bool single)
     {
-        decimal[] edges = [.. Enumerable.Range(0, 11).Select(i => i / 10m)];
-        decimal[] readings = [.. Enumerable.Range(0, 10).Select(i => (i / 10m) + 0.05m)];
+        decimal[] edges = [.. Enumerable.Range(-10, 31).Select(i => i / 10m)];
+        decimal[] readings = [.. Enumerable.Range(-10, 30).Select(i => (i / 10m) + 0.05m)];
         var axis = Axis.Linear(new Range<decimal>(0m, 1m));
-        var view = View(Panel.Create(Mark.Histogram(readings, Bins.Edges(edges), HistogramScale.Count)).WithX(reversed ? axis.Reverse() : axis).WithY(_ten));
+        var bins = single
+            ? Mark.Histogram<float>([.. readings.Select(value => (float)value)], Bins.Edges<float>([.. edges.Select(edge => (float)edge)]), HistogramScale.Count)
+            : Mark.Histogram(readings, Bins.Edges(edges), HistogramScale.Count);
+        var view = View(Panel.Create(bins).WithX(reversed ? axis.Reverse() : axis).WithY(_ten));
 
-        for (var step = 1; step < 10; step++)
+        for (var step = 1; step <= 10; step++)
         {
             view = view.Apply(reversed ? ViewAction.PanLeft : ViewAction.PanRight);
+            AssertBins(view, step);
+        }
+
+        for (var step = 9; step >= -10; step--)
+        {
+            view = view.Apply(reversed ? ViewAction.PanRight : ViewAction.PanLeft);
+            AssertBins(view, step);
+        }
+
+        static void AssertBins(ViewState view, int step)
+        {
             var layout = FixedTextLayout.Create(view.VisibleFigure);
-            var first = view.Apply(ViewAction.SelectFirst).Selection!;
-            Assert.Equal(step, first.Bin);
+            var (first, last) = (view.Apply(ViewAction.SelectFirst).Selection!, view.Apply(ViewAction.SelectLast).Selection!);
+            Assert.Equal((10 + step, 19 + step), (first.Bin, last.Bin));
             Assert.NotNull(layout.GetBounds(first));
+            Assert.NotNull(layout.GetBounds(last));
         }
     }
 
