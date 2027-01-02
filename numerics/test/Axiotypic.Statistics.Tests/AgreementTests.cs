@@ -655,15 +655,61 @@ public sealed class AgreementTests
         }
     }
 
+    [Theory]
+    [InlineData(-550, null)]
+    [InlineData(-550, -210)]
+    [InlineData(-550, 0)]
+    [InlineData(-6170, 6000)]
+    public void IntraclassConsistency_OfTinyDecimals_IgnoresAConstantRater(int power, int? constantPower)
+    {
+        // Two raters agree and the third gives everyone the same score. The mean squares are 4/3 between subjects and
+        // 1/3 for what is left, so these are 1 over 2 and 1 over 4/3, whatever the third rater's score is.
+        var tiny = Scale([1, 2, 3], power);
+        var constant = constantPower is { } size ? Decimal128.ScaleB(1, size) : Decimal128.Zero;
+        Decimal128[] ratings = [.. tiny.SelectMany(v => new[] { v, v, constant })];
+        var table = new ReadOnlyTensorSpan<Decimal128>(ratings, [3, 3]);
+
+        Assert.Equal(
+            0.5, ColumnStatistics.IntraclassCorrelation(table, IntraclassCorrelationForm.ConsistencySingle).Value);
+        Assert.Equal(
+            0.75, ColumnStatistics.IntraclassCorrelation(table, IntraclassCorrelationForm.ConsistencyAverage).Value);
+    }
+
+    [Theory]
+    [InlineData(-330, 100)]
+    [InlineData(-400, 130)]
+    [InlineData(-6100, 140)]
+    public void Intraclass_OfTinyDecimalsFromRatersFarApart_MatchesTheExactAnswer(int power, int distance)
+    {
+        // The second rater gives everyone one score, far higher than the others. So the differences between the raters
+        // need another power of ten than those within each.
+        var far = BigInteger.Pow(10, distance);
+        int[] scores = [1, 2, 4, 7];
+        var tiny = Scale(scores, power);
+        Decimal128[] ratings = [.. tiny.SelectMany(v => new[] { v, Decimal128.ScaleB(1, power + distance), v + v })];
+        ExactFraction[][] exact = [.. scores.Select(v => new ExactFraction[] { v, new(far, 1), 2 * v })];
+        var table = new ReadOnlyTensorSpan<Decimal128>(ratings, [4, 3]);
+
+        foreach (var form in Enum.GetValues<IntraclassCorrelationForm>())
+        {
+            var (numerator, denominator) = ExactAssociation.IntraclassCorrelation(exact, form);
+            var expected = GetQuotient(numerator, denominator);
+
+            Assert.NotEqual(0.0, expected);
+            Assert.Equal(
+                expected, ColumnStatistics.IntraclassCorrelation(table, form).Value, 1e-15 * Math.Abs(expected));
+        }
+    }
+
     [Fact]
     public void Intraclass_CountsTinyScoresBesideMuchLargerOnesAsZero()
     {
-        // The second rater gives 1e140 times as much, so the exact answer is 2e-140. If both give tiny scores, that is
-        // the answer.
+        // The second rater gives 1e140 times as much, so the exact answer is 2e-140. If the differences of both raters
+        // are tiny, they keep their digits even at a ratio of 1e290.
         const IntraclassCorrelationForm Form = IntraclassCorrelationForm.ConsistencySingle;
 
         Assert.Equal(0.0, GetValue(-330, -190));
-        Assert.Equal(2e-140, GetValue(-350, -210), 1e-155);
+        Assert.Equal(2e-290, GetValue(-600, -310), 1e-305);
 
         static double GetValue(int first, int second)
         {

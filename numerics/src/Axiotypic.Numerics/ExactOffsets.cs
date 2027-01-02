@@ -49,12 +49,42 @@ internal static class ExactOffsets
             return false;
         }
 
-        if (!NumericsNumberHelper.HasValuesBelowDouble<T>()
-            || Math.Abs(TensorPrimitives.MaxMagnitude<double>(distances)) >= DoubleConstants.SmallestPreciseScale)
+        if (NumericsNumberHelper.HasValuesBelowDouble<T>()
+            && Math.Abs(TensorPrimitives.MaxMagnitude<double>(distances)) < DoubleConstants.SmallestPreciseScale)
         {
-            return true;
+            decimalExponent = GetDecimalExponent(GetLargestDistance(values, origin));
+
+            if (decimalExponent != 0)
+            {
+                ReadScaled(values, origin, decimalExponent, distances);
+            }
         }
 
+        return true;
+    }
+
+    /// <summary>
+    /// Copies the distances, multiplied by ten to the power of <paramref name="decimalExponent"/> before they become
+    /// doubles. Use this and the two methods below only if
+    /// <see cref="NumericsNumberHelper.HasValuesBelowDouble{T}"/> is true.
+    /// </summary>
+    public static void ReadScaled<T>(ReadOnlySpan<T> values, T origin, int decimalExponent, Span<double> distances)
+        where T : struct, INumberBase<T>
+    {
+        var start = NumericsNumberHelper.ConvertToDecimal128(origin);
+
+        for (var i = 0; i < values.Length; i++)
+        {
+            // Scaling up by a power of ten does not round.
+            distances[i] = (double)Decimal128.ScaleB(
+                NumericsNumberHelper.ConvertToDecimal128(values[i]) - start, decimalExponent);
+        }
+    }
+
+    /// <summary>Gets the size of the largest distance, which can be too small for a <see cref="double"/>.</summary>
+    public static Decimal128 GetLargestDistance<T>(ReadOnlySpan<T> values, T origin)
+        where T : struct, INumberBase<T>
+    {
         var start = NumericsNumberHelper.ConvertToDecimal128(origin);
         var largest = Decimal128.Zero;
 
@@ -63,28 +93,18 @@ internal static class ExactOffsets
             largest = Decimal128.MaxMagnitude(largest, NumericsNumberHelper.ConvertToDecimal128(item) - start);
         }
 
-        if (largest == Decimal128.Zero)
-        {
-            return true;
-        }
-
-        decimalExponent = GetDecimalExponent(largest);
-
-        for (var i = 0; i < values.Length; i++)
-        {
-            distances[i] = (double)Decimal128.ScaleB(
-                NumericsNumberHelper.ConvertToDecimal128(values[i]) - start, decimalExponent);
-        }
-
-        return true;
+        return Decimal128.Abs(largest);
     }
 
     /// <summary>
-    /// Gets the power of ten that gives a number 15 digits before the point. A <see cref="double"/> holds every whole
-    /// number of that size, so a sample of numbers with few digits does not round.
+    /// Gets the power of ten that gives the largest distance 15 digits before the point, or zero if distances of its
+    /// size need no scaling. A <see cref="double"/> holds every whole number with 15 digits, so distances with few
+    /// digits do not round.
     /// </summary>
     public static int GetDecimalExponent(Decimal128 largest)
     {
-        return 14 - Decimal128.ILogB(largest);
+        return largest == Decimal128.Zero || (double)largest >= DoubleConstants.SmallestPreciseScale
+            ? 0
+            : 14 - Decimal128.ILogB(largest);
     }
 }
