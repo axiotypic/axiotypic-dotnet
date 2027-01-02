@@ -364,6 +364,29 @@ public sealed class BayesPlotsTests
             .Select(item => rows.Single(row => row.Unit == item.Position).Value).ToArray();
     }
 
+    [Fact]
+    public void PitLeavesOutTheObservationsWithoutTrials()
+    {
+        var model = new Model();
+        model.Observe("hits", new Binomial(model.Parameter("rate", new Beta(1, 1))), Response.Binomial([0, 3, 0, 9], [0, 10, 0, 10]));
+        var fit = model.Sample(new NutsOptions(3) { Chains = 2, Warmup = 50, Draws = 20 }, cancellationToken: Token);
+        var check = model.CheckPredictions(fit, "hits", 19, cancellationToken: Token);
+        var values = check.Pit(23, Token);
+        var report = check.CheckCalibration(23, cancellationToken: Token);
+        Figure figure = BayesPlots.Pit(check, 23);
+        CheckPit(figure, [values[1], values[3]], report.LeadingObservations.Select(item => values[item.Position]).ToArray());
+        Assert.Contains("of 2 PIT values", FigureText.Description(figure), StringComparison.Ordinal);
+        Assert.Contains("leaves out 2 observations without trials.", FigureText.Description(figure), StringComparison.Ordinal);
+
+        LooPitValue[] rows = [new(5, 0.9, 0, false) { HasNoTrials = true }, new(2, 0.2, 0, false), new(4, 0.6, 0, false)];
+        double[] uniforms = [0.9, 0.3, 0.5];
+        figure = BayesPlots.Pit(rows, 40, uniforms);
+        CheckPit(figure, [0.2, 0.6], rows.CheckCalibration(40, uniforms).LeadingObservations
+            .Select(item => rows.Single(row => row.Unit == item.Position).Value).ToArray());
+        Assert.Contains("leaves out 1 observation without trials.", FigureText.Description(figure), StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>("values", () => BayesPlots.Pit(rows[..1], 40, 97));
+    }
+
     private static void CheckPit(Figure figure, double[] values, double[] marked)
     {
         var cdf = EmpiricalDistribution.Create<double>(values);

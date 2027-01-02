@@ -210,7 +210,8 @@ public sealed class PredictiveCheck
     /// strictly below plus an independent uniform fraction of the ties. See
     /// <see href="https://doi.org/10.1080/10618600.1996.10474708">Dunn and Smyth (1996)</see>, section 3.
     /// Both shares use the simulation weights.
-    /// The seed controls only the uniforms, one per count in row order. Joint responses give marginal values.
+    /// The seed controls only the uniforms, one per count in row order. A count from a row without trials can only be 0, so
+    /// its value is the uniform itself. <see cref="CheckCalibration"/> leaves it out. Joint responses give marginal values.
     /// Posterior checks reuse the training observations. For held-out calibration see <see cref="PointwiseLogLikelihood.LooPit"/>.
     /// </remarks>
     /// <exception cref="InvalidOperationException">A measurement is missing or no simulations were kept.</exception>
@@ -224,15 +225,26 @@ public sealed class PredictiveCheck
     /// <remarks>
     /// Corrects each simulated share for the number of draws. The correction is approximate for weighted or dependent
     /// draws. A posterior check reuses the training data. Use leave-one-out predictions to check held-out observations.
+    /// A count from a row without trials can only be 0, whatever the model is, so the check leaves it out.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The level is outside (0, 0.5).</exception>
-    /// <exception cref="InvalidOperationException">A measurement is missing or no simulations were kept.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A measurement is missing, no simulations were kept or no observation has trials.
+    /// </exception>
     public CalibrationReport CheckCalibration(ulong seed, double level = 0.05, CancellationToken cancellationToken = default)
     {
         CalibrationReport.CheckLevel(level);
         var corrected = CalculatePit(seed, correct: true, cancellationToken);
-        return new CalibrationReport(corrected, level, reusesData: !IsSupplied && Source is not PriorDraws);
+        if (corrected.Length > 0 && Enumerable.Range(0, corrected.Length).All(HasNoTrials))
+        {
+            throw new InvalidOperationException($"No observation of '{Name}' has trials, so there is nothing to check.");
+        }
+
+        return new CalibrationReport(corrected, level, HasNoTrials, reusesData: !IsSupplied && Source is not PriorDraws);
     }
+
+    // A table of category counts has one total for each row and one observation for each cell.
+    private bool HasNoTrials(int i) => Trials is { } trials && trials[i / (_observed.Length / trials.Count)] == 0;
 
     private double[] CalculatePit(ulong seed, bool correct, CancellationToken cancellationToken)
     {

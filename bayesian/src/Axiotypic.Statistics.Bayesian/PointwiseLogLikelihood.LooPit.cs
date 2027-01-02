@@ -22,6 +22,8 @@ public sealed partial class PointwiseLogLikelihood
     /// For a reported count range, all predictions between the inclusive limits count as ties.
     /// See <see href="https://doi.org/10.1080/10618600.1996.10474708">Dunn and Smyth (1996)</see>, section 3, for counts, and
     /// <see href="https://arxiv.org/abs/2603.02928">Tesso and Vehtari (2026)</see>, section 2.4, for the use of left-out data.
+    /// A row without trials can only have a count of 0, so its value is the supplied uniform draw. It never has a warning, and
+    /// <see cref="LooPitValue.HasNoTrials"/> marks it, so that <c>CheckCalibration</c> leaves it out.
     /// Supply simulated responses, not conditional means. Exact refit scores do not change the predictions or weights.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
@@ -55,6 +57,7 @@ public sealed partial class PointwiseLogLikelihood
 
         var threshold = ParetoLeaveOneOut.Threshold(size);
         var result = new LooPitValue[Units.Count];
+        var withoutTrials = FindUnitsWithoutTrials();
         var column = new double[size];
         var scratch = new double[size];
         for (var i = 0; i < Units.Count; i++)
@@ -86,7 +89,8 @@ public sealed partial class PointwiseLogLikelihood
             }
 
             var (value, k) = WeightedFraction(column, scratch, efficiency);
-            result[i] = new LooPitValue(Units[i], value, k, k >= threshold);
+            var hasNoTrials = withoutTrials is not null && withoutTrials[i];
+            result[i] = new LooPitValue(Units[i], value, k, !hasNoTrials && k >= threshold) { HasNoTrials = hasNoTrials };
         }
 
         return Array.AsReadOnly(result);
