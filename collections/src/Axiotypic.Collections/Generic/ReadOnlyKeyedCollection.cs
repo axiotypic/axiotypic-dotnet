@@ -3,18 +3,64 @@
 
 using System.Collections;
 using System.Collections.ObjectModel;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Axiotypic.Collections.Generic;
 
 /// <summary>
-/// A read-only wrapper around a <see cref="KeyedCollection{TKey, TItem}"/> that exposes both index- and key-based lookup.
+/// A read-only live view over a <see cref="KeyedCollection{TKey, TItem}"/> that exposes both positional and keyed
+/// lookup.
 /// </summary>
 /// <typeparam name="TKey">The key type.</typeparam>
 /// <typeparam name="TItem">The item type.</typeparam>
 /// <remarks>
-/// With <see cref="int"/> keys, <c>collection[0]</c> gets the first item and <c>collection[key: 0]</c> looks up the
-/// key 0. <see cref="KeyedCollection{TKey, TItem}"/> uses the key for both.
+/// <see cref="Contains"/> checks item membership, whereas <see cref="ContainsKey"/> and <see cref="TryGetValue"/>
+/// look up by key.
+/// <para>
+/// With <see cref="int"/> keys, <c>view[0]</c> and <c>view[index: 0]</c> read the first position, while
+/// <c>view[key: 0]</c> looks up key 0. <see cref="KeyedCollection{TKey, TItem}"/> uses the key for <c>[0]</c>.
+/// </para>
+/// <para>
+/// The public surface exposes no write operations. Mutation members required by <see cref="IList{T}"/>,
+/// <see cref="ICollection{T}"/> and <see cref="IList"/> are implemented explicitly and throw
+/// <see cref="NotSupportedException"/> without changing the wrapped collection.
+/// </para>
 /// </remarks>
+/// <example>
+/// <code language="csharp">
+/// using System.Collections.ObjectModel;
+/// using Axiotypic.Collections.Generic;
+///
+/// var source = new Numbers { 77, 0 };
+/// var view = new ReadOnlyKeyedCollection&lt;int, int&gt;(source);
+/// int first = view[index: 0]; // 77
+/// int byKey = view[key: 0];   // 0
+/// bool hasKey = view.ContainsKey(0); // true
+/// bool found = view.TryGetValue(0, out int item); // true, item == 0
+///
+/// sealed class Numbers : KeyedCollection&lt;int, int&gt;
+/// {
+///     protected override int GetKeyForItem(int item) =&gt; item;
+/// }
+/// </code>
+/// <code language="fsharp">
+/// open System.Collections.ObjectModel
+/// open Axiotypic.Collections.Generic
+///
+/// type Numbers() =
+///     inherit KeyedCollection&lt;int, int&gt;()
+///     override _.GetKeyForItem item = item
+///
+/// let source = Numbers()
+/// source.Add 77
+/// source.Add 0
+/// let view = ReadOnlyKeyedCollection&lt;int, int&gt;(source)
+/// let first = view.Item(index = 0) // 77
+/// let byKey = view.Item(key = 0)   // 0
+/// let hasKey = view.ContainsKey 0  // true
+/// let found, item = view.TryGetValue 0 // true, 0
+/// </code>
+/// </example>
 public class ReadOnlyKeyedCollection<TKey, TItem> : IList<TItem>, IList, IReadOnlyList<TItem>
     where TKey : notnull
 {
@@ -23,26 +69,39 @@ public class ReadOnlyKeyedCollection<TKey, TItem> : IList<TItem>, IList, IReadOn
     /// <summary>
     /// Initializes a new <see cref="ReadOnlyKeyedCollection{TKey, TItem}"/> wrapping the specified keyed collection.
     /// </summary>
+    /// <remarks>The view reflects later changes made through <paramref name="collection"/>.</remarks>
     public ReadOnlyKeyedCollection(KeyedCollection<TKey, TItem> collection)
     {
         _innerCollection = collection ?? throw new ArgumentNullException(nameof(collection));
     }
 
     /// <summary>
-    /// Gets the item at the specified position. The setter always throws <see cref="NotSupportedException"/>.
+    /// Gets the item at the specified zero-based position.
     /// </summary>
-    public TItem this[int index]
-    {
-        get => _innerCollection[index];
-        set => throw ReadOnlyGuard.Error();
-    }
+    /// <remarks>
+    /// When <typeparamref name="TKey"/> is <see cref="int"/>, <c>view[0]</c> and <c>view[index: 0]</c> read by
+    /// position. Use <c>view[key: 0]</c> or <see cref="TryGetValue"/> to look up by key.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="index"/> is less than zero or greater than or equal to <see cref="Count"/>.
+    /// </exception>
+    public TItem this[int index] => _innerCollection[index];
 
     /// <summary>
-    /// Gets the item with the specified key. The setter always throws <see cref="NotSupportedException"/>.
+    /// Gets the item with the specified key.
     /// </summary>
-    public TItem this[TKey key]
+    /// <remarks>
+    /// When <typeparamref name="TKey"/> is <see cref="int"/>, pass the argument by name (<c>view[key: 0]</c> in C# or
+    /// <c>view.Item(key = 0)</c> in F#) or call <see cref="TryGetValue"/> so the call does not select positional
+    /// indexing.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
+    /// <exception cref="KeyNotFoundException">No item in the collection has <paramref name="key"/>.</exception>
+    public TItem this[TKey key] => _innerCollection[key];
+
+    TItem IList<TItem>.this[int index]
     {
-        get => _innerCollection[key];
+        get => this[index];
         set => throw ReadOnlyGuard.Error();
     }
 
@@ -51,10 +110,50 @@ public class ReadOnlyKeyedCollection<TKey, TItem> : IList<TItem>, IList, IReadOn
         throw ReadOnlyGuard.Error();
     }
 
-    /// <inheritdoc/>
+    void ICollection<TItem>.Clear()
+    {
+        throw ReadOnlyGuard.Error();
+    }
+
+    /// <summary>
+    /// Determines whether the collection contains the specified item.
+    /// </summary>
+    /// <remarks>
+    /// This checks item membership in the wrapped collection. To look up by key, use <see cref="ContainsKey"/> or
+    /// <see cref="TryGetValue"/>.
+    /// </remarks>
     public bool Contains(TItem item)
     {
         return _innerCollection.Contains(item);
+    }
+
+    /// <summary>
+    /// Determines whether the collection contains an item with the specified key.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
+    public bool ContainsKey(TKey key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return _innerCollection.Contains(key);
+    }
+
+    /// <summary>
+    /// Attempts to get the item with the specified key.
+    /// </summary>
+    /// <param name="key">The key of the item to get.</param>
+    /// <param name="item">
+    /// When this method returns <see langword="true"/>, the item with the specified key; otherwise, the default value
+    /// for <typeparamref name="TItem"/>.
+    /// </param>
+    /// <returns>
+    /// <see langword="true"/> if the collection contains an item with <paramref name="key"/>; otherwise,
+    /// <see langword="false"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
+    public bool TryGetValue(TKey key, [MaybeNullWhen(false)] out TItem item)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        return _innerCollection.TryGetValue(key, out item);
     }
 
     void ICollection<TItem>.CopyTo(TItem[] array, int arrayIndex)
@@ -112,26 +211,10 @@ public class ReadOnlyKeyedCollection<TKey, TItem> : IList<TItem>, IList, IReadOn
         set => throw ReadOnlyGuard.Error();
     }
 
-    /// <summary>
-    /// Determines whether the underlying keyed collection contains an item with the specified key.
-    /// </summary>
-    public bool Contains(TKey key)
-    {
-        return _innerCollection.Contains(key);
-    }
-
     /// <inheritdoc/>
     public int IndexOf(TItem item)
     {
         return _innerCollection.IndexOf(item);
-    }
-
-    /// <summary>
-    /// Always throws <see cref="NotSupportedException"/> because this view is read-only.
-    /// </summary>
-    public void Clear()
-    {
-        throw ReadOnlyGuard.Error();
     }
 
     void IList<TItem>.Insert(int index, TItem item)
@@ -145,6 +228,11 @@ public class ReadOnlyKeyedCollection<TKey, TItem> : IList<TItem>, IList, IReadOn
     }
 
     int IList.Add(object? value)
+    {
+        throw ReadOnlyGuard.Error();
+    }
+
+    void IList.Clear()
     {
         throw ReadOnlyGuard.Error();
     }

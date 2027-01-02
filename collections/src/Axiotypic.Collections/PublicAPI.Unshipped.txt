@@ -1,1 +1,7 @@
 #nullable enable
+*REMOVED*Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.Clear() -> void
+*REMOVED*Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.Contains(TKey key) -> bool
+*REMOVED*Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.this[int index].set -> void
+*REMOVED*Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.this[TKey key].set -> void
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.ContainsKey(TKey key) -> bool
+Axiotypic.Collections.Generic.ReadOnlyKeyedCollection<TKey, TItem>.TryGetValue(TKey key, out TItem item) -> bool
