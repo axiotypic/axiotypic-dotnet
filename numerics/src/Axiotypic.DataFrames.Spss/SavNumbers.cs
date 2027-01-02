@@ -73,6 +73,7 @@ internal sealed class SavNumbers
     {
         SeriesDataType.Float64 => code.ToFloat64(),
         SeriesDataType.Float32 => code.ToFloat32(),
+        SeriesDataType.Float16 => (double)code.ToFloat16(),
         SeriesDataType.Int8 => code.ToInt8(),
         SeriesDataType.Int16 => code.ToInt16(),
         SeriesDataType.Int32 => code.ToInt32(),
@@ -111,8 +112,7 @@ internal sealed class SavNumbers
         return Math.Abs(number) < MaxWhole || new BigInteger(number) == BigInteger.CreateChecked(value) ? number : null;
     }
 
-    // A decimal of up to 15 digits is the shortest text that gives its double, so whoever reads the file sees the same digits.
-    // A cast back to decimal would give all the digits of the double instead.
+    // Compare the digits that identify the double. A cast back to decimal can round them away.
     private static double? Near(decimal value)
     {
         double number = (double)value;

@@ -93,6 +93,24 @@ let UnseenKeysMissingTrainingValuesAndReusedTargetsFail () =
 
     Assert.Throws<InvalidOperationException>(fun () -> branch.Standardize() |> ignore) |> ignore
 
+[<Fact>]
+let ColumnsAndTheReferenceLevelDescribeTheEncodedRows () =
+    let features =
+        Features.Combine(hours.ImputeMean().Standardize(), site.Trim().Treatment("B", unknownLevel = "other"))
+
+    // The mean and the population standard deviation of the hours are both 1.
+    let encoder = features.Fit(visits [| 0.; 2. |] [| "A"; " B " |])
+    Assert.Equal<string>([ "hours"; "site[A]"; "site[other]" ], [ for column in encoder.Columns -> column.DisplayName ])
+
+    let category = Assert.IsType<FittedTreatmentFeature>(encoder.Features[encoder.Columns[1].TermId])
+    Assert.Equal("B", category.ReferenceLevel)
+    Assert.Equal("other", category.UnknownLevel)
+
+    let matrix = encoder.Transform(visits [| 3.; 1.; 1. |] [| "B"; " A "; "C" |])
+    Assert.Equal<float>([| 2.; 0.; 0. |], matrix.RowSpan(0).ToArray())
+    Assert.Equal<float>([| 0.; 1.; 0. |], matrix.RowSpan(1).ToArray())
+    Assert.Equal<float>([| 0.; 0.; 1. |], matrix.RowSpan(2).ToArray())
+
 let private durations (values: float array) = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(values, "hours"))
 
 let private prepare (branch: NumericFeature) train query =
