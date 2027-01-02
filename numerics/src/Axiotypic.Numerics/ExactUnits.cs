@@ -33,6 +33,21 @@ internal static class ExactUnits
     }
 
     /// <summary>
+    /// Gets how far <paramref name="x"/> less <paramref name="y"/> is from an exact difference that
+    /// <see cref="GetGap"/> gave, rounded once.
+    /// </summary>
+    /// <returns>A value and the power of two to multiply it by.</returns>
+    public static (double Value, int Exponent) GetDistance<TX, TY>(TX x, TY y, (BigInteger Gap, BigInteger PerOne) origin)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        var (gap, perOne) = GetGap(x, y);
+        return perOne == origin.PerOne
+            ? DivideScaled(gap - origin.Gap, perOne)
+            : DivideScaled((gap * origin.PerOne) - (origin.Gap * perOne), perOne * origin.PerOne);
+    }
+
+    /// <summary>
     /// Gets the <see cref="double"/> nearest to <paramref name="x"/> less <paramref name="y"/>, multiplied by
     /// <paramref name="scale"/>, which must be a power of two. It rounds once, so pairs with the same difference give
     /// the same answer. Both values must be finite, and <see cref="ExactUnits{T}.IsExact"/> true for both types.

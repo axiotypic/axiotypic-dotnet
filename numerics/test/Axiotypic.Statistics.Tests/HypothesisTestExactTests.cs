@@ -1250,6 +1250,223 @@ public sealed class HypothesisTestExactTests
         }
     }
 
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(-1.0)]
+    [InlineData(0.5)]
+    [InlineData(1e100)]
+    [InlineData(1e-300)]
+    public void Paired_OfDifferencesThatVaryAfterTheDigitsOfADouble_MatchesOneSample(double tested)
+    {
+        // The differences are one, two and three units from the value tested, so t is 2√3, and with two degrees of freedom
+        // the p-value is 1 - √(12 / 14).
+        var start = (Decimal128)tested;
+        var unit = Decimal128.Abs(start) * ParseDecimal<Decimal128>(1, -18);
+        Decimal128[] x = [start + unit, start + (2 * unit), start + (3 * unit)];
+
+        Check(TTest.OneSample<Decimal128>(x, tested));
+        Check(TTest.Paired(x, new Decimal128[3], tested));
+
+        // The second values differ too.
+        Decimal128[] y = [start, 3 * start, 2 * start];
+        Check(TTest.Paired([.. x.Zip(y, (a, b) => a + b)], y, tested));
+
+        void Check(TTestResult test)
+        {
+            Assert.Equal(Math.Sqrt(12.0), test.Statistic, 1e-14);
+            Assert.Equal(1.0 - Math.Sqrt(12.0 / 14.0), test.PValue, 1e-14);
+            Assert.Equal(1.0, test.Estimate / tested, 1e-15);
+            Assert.Equal(1.0, test.StandardError / (Math.Abs(tested) * 1e-18 / Math.Sqrt(3.0)), 1e-5);
+        }
+    }
+
+    [Theory]
+    // The power of ten of the last digit, and the difference that every pair is near, in those units.
+    [InlineData(0, "1234567890123456789")]
+    [InlineData(0, "-9007199254740993")]
+    [InlineData(0, "40000000")]
+    [InlineData(-20, "300000000000000000000")]
+    [InlineData(-20, "-123456789012345678901")]
+    [InlineData(-340, "300000000000000000000")]
+    [InlineData(-6_170, "-123456789012345678901")]
+    [InlineData(285, "300000000000000000000")]
+    public void Paired_OfDifferencesCloseTogetherForTheirSize_MatchesTheExactAnswer(int exponent, string near)
+    {
+        var start = BigInteger.Parse(near, CultureInfo.InvariantCulture);
+
+        Check<Decimal128, Decimal128>();
+        Check<NaFloat<Decimal128>, Decimal128>();
+
+        if (exponent is 0 or -20)
+        {
+            Check<decimal, decimal>();
+            Check<decimal, Decimal128>();
+        }
+
+        if (exponent == 0)
+        {
+            Check<long, long>();
+            Check<Int128, BigInteger>();
+            Check<Decimal128, long>();
+            Check<BigInteger, double>();
+        }
+
+        void Check<TX, TY>()
+            where TX : struct, INumber<TX>
+            where TY : struct, INumber<TY>
+        {
+            for (var seed = 0; seed < 20; seed++)
+            {
+                var count = 3 + (seed % 5);
+                var second = CreateNear(0, 2 * seed, count, 1_000);
+                var first = CreateNear(start, (2 * seed) + 1, count, 10).Zip(second, (a, b) => a + b).ToArray();
+                var x = Array.ConvertAll(first, v => ParseDecimal<TX>(v, exponent));
+                var y = Array.ConvertAll(second, v => ParseDecimal<TY>(v, exponent));
+                ExactFraction[] exact = [.. first.Zip(second, (a, b) => Exact(a - b) * PowerOfTen(exponent))];
+                ExactFraction[] negative = Array.ConvertAll(exact, v => 0L - v);
+                var name = $"{typeof(TX).Name} and {typeof(TY).Name}, seed {seed}";
+
+                foreach (var tested in new[] { 0.0, exact[0].ToDouble() })
+                {
+                    CheckOneSample(exact, tested, TTest.Paired(x, y, tested), 1L, name);
+                    CheckOneSample(negative, -tested, TTest.Paired(y, x, -tested), 1L, $"{name}, exchanged");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Paired_OfDecimal64DifferencesWithMoreDigitsThanADouble_MatchesTheExactAnswer()
+    {
+        // Each value has at most 16 digits, and the differences have 19. A double this large holds only even numbers.
+        var large = Parse<Decimal64>("9007199254740993");
+        Decimal64[] x = [large, large + 1, large + 3];
+        Decimal64[] y = [Parse<Decimal64>("0.004"), Parse<Decimal64>("0.001"), Parse<Decimal64>("0.002")];
+        ExactFraction[] exact = [.. new[] { -4L, 999L, 2_998L }
+            .Select(v => Exact(9_007_199_254_740_993) + (Exact(v) * PowerOfTen(-3)))];
+
+        foreach (var tested in new[] { 0.0, 9_007_199_254_740_992.0 })
+        {
+            CheckOneSample(exact, tested, TTest.Paired(x, y, tested), 1L, $"Tested {tested:R}");
+        }
+    }
+
+    [Fact]
+    public void Paired_OfCloseDifferencesTooLargeForADouble_MatchesTheExactAnswer()
+    {
+        // Each value fits in a double, but 2e308 does not.
+        var large = ParseDecimal<Decimal128>(1, 308);
+        var unit = ParseDecimal<Decimal128>(1, 288);
+        Decimal128[] x = [large + unit, large + (5 * unit), large + (3 * unit)];
+        Decimal128[] y = [-large - unit, -large + unit, -large + (2 * unit)];
+        ExactFraction[] exact = [GetExact(2), GetExact(4), GetExact(1)];
+
+        var test = TTest.Paired(x, y);
+        CheckOneSample(exact, 0.0, test, 1L, "Large");
+        Assert.Equal(double.PositiveInfinity, test.Estimate);
+
+        static ExactFraction GetExact(int units) =>
+            (Exact(2) * PowerOfTen(308)) + (Exact(units) * PowerOfTen(288));
+    }
+
+    [Fact]
+    public void Paired_OfDifferencesThatOnlyRoundingCanSeparate_HasNoSpread()
+    {
+        CheckThirds<decimal>(0);
+        CheckThirds<Decimal128>(0);
+        CheckThirds<NaFloat<Decimal128>>(0);
+        CheckThirds<Decimal128>(200);
+        CheckThirds<Decimal128>(-310);
+
+        // The doubles nearest to these decimals differ from them by less than a double near 100 can show.
+        CheckNoSpread(
+            [Parse<Decimal128>("100.1"), Parse<Decimal128>("100.2"), Parse<Decimal128>("100.7")],
+            [0.1, 0.2, 0.7],
+            100.0);
+        CheckNoSpread([100.1m, 100.2m, 100.7m], [0.1, 0.2, 0.7], 100.0);
+        CheckNoSpread(
+            [Parse<Decimal128>("100000000.1"), Parse<Decimal128>("100000000.2")], [0.1f, 0.2f], 1e8);
+
+        static void CheckThirds<T>(int exponent)
+            where T : struct, INumber<T>
+        {
+            // Each value has a different number of places for its third.
+            var unit = ParseDecimal<T>(1, exponent);
+            T[] y = [T.Zero, unit, unit * T.CreateChecked(33), -unit, unit * T.CreateChecked(1_234)];
+            var x = Array.ConvertAll(y, v => ((v * T.CreateChecked(3)) + unit) / T.CreateChecked(3));
+            CheckNoSpread(x, y, (PowerOfTen(exponent) / 3L).ToDouble());
+        }
+
+        static void CheckNoSpread<TX, TY>(TX[] x, TY[] y, double shared)
+            where TX : struct, INumber<TX>
+            where TY : struct, INumber<TY>
+        {
+            CheckOneDifference(x, y, shared);
+            Assert.Equal(double.PositiveInfinity, TTest.Paired(x, y, shared - Math.Abs(shared)).Statistic);
+            Assert.Equal(double.NegativeInfinity, TTest.Paired(x, y, 2.0 * shared).Statistic);
+        }
+    }
+
+    [Fact]
+    public void Paired_OfRoundedDifferencesOnBothSidesOfTheMiddleOfTwoDoubles_HasNoSpread()
+    {
+        // The difference is 1 + 2⁻⁵³, exactly in the middle. The last value has the fewest places for it, and rounds up.
+        const string Places = "000000000000000111022302462515654";
+        Decimal128[] x = [Parse<Decimal128>("1." + Places), Parse<Decimal128>("11." + Places[..32]),
+            Parse<Decimal128>("101.0000000000000001110223024625157")];
+        Decimal128[] y = [0, 10, 100];
+
+        // Either double could be the difference, so neither has any distance from it.
+        foreach (var tested in new[] { 1.0, double.BitIncrement(1.0) })
+        {
+            Assert.Equal((double.NaN, 0.0), Get(TTest.Paired(x, y, tested)));
+            Assert.Equal((double.NaN, 0.0), Get(TTest.Paired(y, x, -tested)));
+        }
+
+        Assert.Equal((double.PositiveInfinity, 0.0), Get(TTest.Paired(x, y, double.BitDecrement(1.0))));
+        Assert.Equal((double.NegativeInfinity, 0.0), Get(TTest.Paired(x, y, 1.0 + 1e-15)));
+
+        static (double Statistic, double StandardError) Get(TTestResult test) => (test.Statistic, test.StandardError);
+    }
+
+    [Fact]
+    public void Paired_OfDifferencesFurtherApartThanRounding_KeepsTheirSpread()
+    {
+        // Each value can have rounded by half of 1e-28, so two differences can be up to 2e-28 apart without a spread.
+        const decimal Unit = 1e-28m;
+        decimal[] y = [0.1m, 0.2m, 0.7m];
+
+        Assert.Equal(double.PositiveInfinity, TTest.Paired(Create(0, 1, 1), y).Statistic);
+        Check([0, 2, 4]);
+        Check([0, 2, 1]);
+
+        void Check(int[] units)
+        {
+            var origin = (ExactFraction)(1m / 3m);
+            var exact = Array.ConvertAll(units, v => origin + (v * (ExactFraction)Unit));
+            CheckOneSample(exact, 1.0 / 3.0, TTest.Paired(Create(units), y, 1.0 / 3.0), 1L, string.Join(", ", units));
+        }
+
+        decimal[] Create(params int[] units) => [.. y.Zip(units, (v, unit) => v + (1m / 3m) + (unit * Unit))];
+    }
+
+    [Fact]
+    public void Paired_WithOneConstantSample_KeepsEverySpread()
+    {
+        // The double 0.1 is further from the decimal than these values are from each other. It moves all the differences by
+        // the same amount, so it cannot be the reason that they vary.
+        int[] units = [1, 2, 3, 5];
+        var x = Array.ConvertAll(units, v => Parse<Decimal128>("100.1") + ParseDecimal<Decimal128>(v, -18));
+        var exact = Array.ConvertAll(units, v => (Exact(1_001) * PowerOfTen(-1)) + (Exact(v) * PowerOfTen(-18)) - 0.1);
+
+        double[] y = [0.1, 0.1, 0.1, 0.1];
+
+        foreach (var tested in new[] { 0.0, 100.0 })
+        {
+            CheckOneSample(exact, tested, TTest.Paired(x, y, tested), 1L, $"Tested {tested:R}");
+        }
+    }
+
     [Fact]
     public void TTests_OfSmallDecimalsAgainstALargeValue_KeepAStatisticThatFitsInADouble()
     {
