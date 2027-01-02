@@ -455,18 +455,19 @@ The members, equality and JSON are the same, so JSON that you have saved still r
 
 ### Call `Wrap` or `CreateRange` for a set
 
-The public constructors of `WrappedSet<T>` (formerly `Set<T>`) and `ReadOnlyWrappedSet<T>` that took a set or a sequence
-are now only for derived classes, and the `Create` methods that took a set are gone. They shared or copied the items
-according to the declared type of the argument. Choose the replacement by what the old call did.
+In 0.28.0, `WrappedSet<T>` and `ReadOnlyWrappedSet<T>` had public constructors that took a set or a sequence, and `Create`
+methods that took a set. They shared or copied the items according to the declared type of the argument. The constructors
+are now only for derived classes, and those `Create` methods are gone. Choose the replacement by what the old call did.
+In 0.27.0, `WrappedSet` was called `Set`, and the same table applies.
 
 | Old call in C# | The argument was declared as | It did this | New call |
 | --- | --- | --- | --- |
-| `new Set<T>(x)` | A set with `ISet<T>` | Shared | `WrappedSet.Wrap(x)` |
-| `new Set<T>(x)` | `ReadOnlyValueSet<T>`, or an `ISet<T>` that holds one | Copied, and kept the comparer | `WrappedSet.CreateRange(x, comparer)` |
-| `new Set<T>(x)` | Any other sequence | Copied | `WrappedSet.CreateRange(x)` |
-| `Set.Create(x)` | As in the first two rows | As in the first two rows | As in the first two rows |
+| `new WrappedSet<T>(x)` | A set with `ISet<T>` | Shared | `WrappedSet.Wrap(x)` |
+| `new WrappedSet<T>(x)` | `ReadOnlyValueSet<T>`, or an `ISet<T>` that holds one | Copied, and kept the comparer | `WrappedSet.CreateRange(x, comparer)` |
+| `new WrappedSet<T>(x)` | Any other sequence | Copied | `WrappedSet.CreateRange(x)` |
+| `WrappedSet.Create(x)` | As in the first two rows | As in the first two rows | As in the first two rows |
 | `new ReadOnlyWrappedSet<T>(x)` | A set with `IReadOnlySet<T>` | Shared | `ReadOnlyWrappedSet.Wrap(x)` |
-| `new ReadOnlyWrappedSet<T>(x)` | `Set<T>`, `ValueSet<T>` or any other sequence | Copied | `ReadOnlyWrappedSet.CreateRange(x)` |
+| `new ReadOnlyWrappedSet<T>(x)` | `WrappedSet<T>`, `ValueSet<T>` or any other sequence | Copied | `ReadOnlyWrappedSet.CreateRange(x)` |
 | `ReadOnlyWrappedSet.Create(x)` | A set with `IReadOnlySet<T>` | Shared | `ReadOnlyWrappedSet.Wrap(x)` |
 
 For a `ReadOnlyValueSet<T>`, leave out `comparer` unless a derived class gave the set its own. In F#, leave out `new`.
