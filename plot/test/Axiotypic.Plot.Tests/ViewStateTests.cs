@@ -634,6 +634,55 @@ public class ViewStateTests
     }
 
     [Fact]
+    public void AColoredPointHasItsNumber()
+    {
+        // The position of row 1 is missing, so the rows of the caller and of the table differ. Row 3 has no color number.
+        decimal?[] colors = [12.50m, 18m, 99m, null];
+        var scale = ColorScale.LowToHigh(new Range<decimal>(10, 40)).WithTitle("Moisture (%)").WithMissingLabel("Not measured");
+        var points = Mark.Points([1, double.NaN, 3, 4], [1, 2, 3.0, 4]).WithColorValues(Column.FromNullable(colors));
+        var view = ViewState.Create(Figure.Single(Panel.Create(points).WithColorScale(scale)).Prepare());
+
+        var first = view.Apply(ViewAction.SelectFirst).Selection!;
+        Assert.Equal(["x", "y", "color"], first.Names);
+        Assert.Equal((12.50m, "12.5"), (first.Value<decimal>("color"), first.ValueText("color")));
+        Assert.Equal("panel-1, layer-1, row 0 (counted from 0): x = 1, y = 1, Moisture (%) = 12.5.", first.ToString());
+        Assert.Throws<ArgumentException>("name", () => first.Value<int>("color"));
+
+        // A number above the limits has the color of 40, and only the text says what it is.
+        var above = view.Apply(ViewAction.SelectFirst).Apply(ViewAction.SelectNext).Selection!;
+        Assert.Equal((2, 99m), (above.Row, above.Value<decimal>("color")));
+
+        // The table has a placeholder for a missing number. An item has no such value.
+        var missing = view.Apply(ViewAction.SelectLast).Selection!;
+        Assert.Equal(["x", "y"], missing.Names);
+        Assert.Throws<ArgumentException>("name", () => missing.Value<decimal>("color"));
+        Assert.Throws<ArgumentException>("name", () => missing.ValueText("color"));
+        Assert.Equal("panel-1, layer-1, row 3 (counted from 0): x = 4, y = 4, Moisture (%) = Not measured.", missing.ToString());
+    }
+
+    [Fact]
+    public void AColorNumberIsNotReadAsACategoryOfAnAxis()
+    {
+        var points = Mark.Points([1, 2], ["North", "South"]).WithColorValues([1, 0]);
+        var item = ViewState.Create(Figure.Single(Panel.Create(points).WithY(Axis.Category())).Prepare()).Apply(ViewAction.SelectFirst).Selection!;
+
+        Assert.Equal(("North", "1"), (item.ValueText("y"), item.ValueText("color")));
+        Assert.EndsWith("x = 1, y = North, color = 1.", item.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AColoredPointUsesTheTitleAndLabelThatTheGridShares()
+    {
+        var scale = ColorScale.Around(0).WithTitle("Residual (mm)").WithMissingLabel("No reading");
+        var first = Panel.Create(Mark.Points([1], [1]).WithColorValues([-10])).WithColorScale(scale);
+        var second = Panel.Create(Mark.Points([1, 2], [1, 2]).WithColorValues(Column.FromNullable(new int?[] { 10, null })));
+        var view = ViewState.Create(Figure.Grid(1, 2, first, second).WithSharedColorScale().Prepare()).Apply(ViewAction.NextPanel);
+
+        Assert.EndsWith("Residual (mm) = 10.", view.Apply(ViewAction.SelectFirst).Selection!.ToString(), StringComparison.Ordinal);
+        Assert.EndsWith("Residual (mm) = No reading.", view.Apply(ViewAction.SelectLast).Selection!.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnotherColorNumberClearsTheSelection()
     {
         var view = ViewState.Create(Prepare([12, 18, null], ColorScale.LowToHigh())).Apply(ViewAction.SelectFirst);
