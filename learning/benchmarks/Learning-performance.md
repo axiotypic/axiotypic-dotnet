@@ -9,6 +9,7 @@ medians, because a few slow iterations raise some of the means.
 Use longer runs on the target hardware before deciding when to parallelize.
 
 The [regression tree comparison](Regression-tree.md) measures training time and peak memory against LightGBM on Arm64.
+The [large comparison](Large-trees.md) does so for boosted trees on 33.5 million rows.
 The [principal components comparison](PrincipalComponents.md) measures them against a fit from the covariance matrix.
 The [elastic net study](Elastic-net.md) compares held-out error, time and memory with ridge.
 

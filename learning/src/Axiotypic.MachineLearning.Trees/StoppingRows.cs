@@ -1,21 +1,19 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
-
 namespace Axiotypic.MachineLearning.Trees;
 
 // The rows of a fit with early stopping: some to train on and others to score. Both are in source order.
 internal readonly record struct StoppingRows(int[] Training, int[] HeldOut)
 {
-    // The data are checked. The training rows all have a weight above 0, and so does at least one held-out row.
-    internal static StoppingRows Divide(ValidationSplit holdout, Tensor<double> features, double[]? weights, ulong seed)
+    // The data are checked, and the parameter names them in an error. The training rows all have a weight above 0, and so does at
+    // least one held-out row.
+    internal static StoppingRows Divide(ValidationSplit holdout, int rows, double[]? weights, ulong seed, string parameter)
     {
-        var rows = checked((int)features.Lengths[0]);
         if (holdout.RowCount is { } expected && expected != rows)
         {
             throw new ArgumentException($"The split is for {expected} rows, but the data have {rows}. If the rows have weights, " +
-                "a pipeline leaves out those of weight 0.", nameof(features));
+                "a pipeline leaves out those of weight 0.", parameter);
         }
 
         // Labels belong to every row. Without them, a row of weight 0 must not take a place in the holdout.
@@ -23,7 +21,7 @@ internal readonly record struct StoppingRows(int[] Training, int[] HeldOut)
         if ((divided?.Length ?? rows) < 2)
         {
             throw new ArgumentException("Early stopping needs a row to train on and one to hold out.",
-                divided is null ? nameof(features) : nameof(weights));
+                divided is null ? parameter : nameof(weights));
         }
 
         var source = divided ?? [.. Enumerable.Range(0, rows)];
@@ -55,9 +53,9 @@ internal readonly record struct StoppingRows(int[] Training, int[] HeldOut)
 
     // The weights of the training rows. As in Regressor, rows that all count once give none, and so the same bits as a fit
     // without weights.
-    internal double[] SelectTrainingWeights(double[]? weights)
+    internal double[]? SelectTrainingWeights(double[]? weights)
     {
-        var selected = weights is null ? [] : RowWeights.Select(weights, Training);
-        return selected.AsSpan().ContainsAnyExcept(1) ? selected : [];
+        var selected = weights is null ? null : RowWeights.Select(weights, Training);
+        return selected.AsSpan().ContainsAnyExcept(1) ? selected : null;
     }
 }

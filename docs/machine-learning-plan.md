@@ -156,7 +156,9 @@ of LightGBM.
 [TreeSHAP](shap-plan.md#trees-and-figures) explains regressions and the log odds of classifiers, with either kind of
 split.
 
-Next, train on tens of millions of rows.
+For [tens of millions of rows](../learning/src/Axiotypic.MachineLearning.Trees/README.md#train-on-tens-of-millions-of-rows),
+take one typed column at a time and keep one byte per value. Every fold reads the same table. The
+[comparison](../learning/benchmarks/Large-trees.md) gives the time and peak memory beside those of LightGBM.
 
 ## Model selection and evaluation
 

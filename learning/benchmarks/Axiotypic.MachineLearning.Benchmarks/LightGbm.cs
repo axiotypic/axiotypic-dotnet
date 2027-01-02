@@ -10,7 +10,7 @@ namespace Axiotypic.MachineLearning.Benchmarks;
 // https://github.com/microsoft/LightGBM/blob/v4.7.0/include/LightGBM/c_api.h
 internal static partial class LightGbm
 {
-    private const string Library = "lib_lightgbm";
+    internal const string Library = "lib_lightgbm";
     private const int Float32 = 0;
     private const int Float64 = 1;
 
@@ -54,7 +54,7 @@ internal static partial class LightGbm
         }
     }
 
-    private static void Check(int status)
+    internal static void Check(int status)
     {
         if (status != 0)
         {

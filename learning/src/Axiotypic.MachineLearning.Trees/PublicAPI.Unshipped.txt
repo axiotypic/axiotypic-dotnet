@@ -1,4 +1,15 @@
 #nullable enable
+Axiotypic.MachineLearning.Trees.BinnedTable
+Axiotypic.MachineLearning.Trees.BinnedTable.CategoryPositions.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.MachineLearning.Trees.BinnedTable.ColumnCount.get -> int
+Axiotypic.MachineLearning.Trees.BinnedTable.RowCount.get -> int
+Axiotypic.MachineLearning.Trees.BinnedTableBuilder
+Axiotypic.MachineLearning.Trees.BinnedTableBuilder.AddCategories<T>(System.ReadOnlySpan<T> codes, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
+Axiotypic.MachineLearning.Trees.BinnedTableBuilder.AddNumbers<T>(System.ReadOnlySpan<T> values, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
+Axiotypic.MachineLearning.Trees.BinnedTableBuilder.BinnedTableBuilder(int rowCount, int maxDegreeOfParallelism = 1) -> void
+Axiotypic.MachineLearning.Trees.BinnedTableBuilder.Build() -> Axiotypic.MachineLearning.Trees.BinnedTable!
+Axiotypic.MachineLearning.Trees.BinnedTableBuilder.ColumnCount.get -> int
+Axiotypic.MachineLearning.Trees.BinnedTableBuilder.RowCount.get -> int
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.Categories.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.Trees.TrainingCategories!>!
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.CountNewCategories(System.Numerics.Tensors.Tensor<double>! features) -> Axiotypic.MachineLearning.Trees.NewCategoryCounts!
@@ -11,6 +22,8 @@ Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.TrainingData.get
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.TreeCount.get -> int
 Axiotypic.MachineLearning.Trees.BoostedTreesClassifier
 Axiotypic.MachineLearning.Trees.BoostedTreesClassifier.ColumnShare.get -> double
+Axiotypic.MachineLearning.Trees.BoostedTreesClassifier.CrossValidateTable(Axiotypic.MachineLearning.ValidationScores! scores, Axiotypic.MachineLearning.Trees.BinnedTable! table, double[]! targets, Axiotypic.MachineLearning.ValidationSplit! split, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.CrossValidationResult<Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel!>!
+Axiotypic.MachineLearning.Trees.BoostedTreesClassifier.FitTable(Axiotypic.MachineLearning.Trees.BinnedTable! table, double[]! targets, double[]? weights = null, Axiotypic.MachineLearning.Trees.BoostingProgress? progress = null, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel!
 Axiotypic.MachineLearning.Trees.BoostedTreesClassifier.FitWithProgress(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.MachineLearning.Trees.BoostingProgress! progress, double[]? weights = null, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel!
 Axiotypic.MachineLearning.Trees.BoostedTreesClassifier.LearningRate.get -> double
 Axiotypic.MachineLearning.Trees.BoostedTreesClassifier.PositiveWeight.get -> double
@@ -30,6 +43,8 @@ Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel.TrainingData.get -> 
 Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel.TreeCount.get -> int
 Axiotypic.MachineLearning.Trees.BoostedTreesRegressor
 Axiotypic.MachineLearning.Trees.BoostedTreesRegressor.ColumnShare.get -> double
+Axiotypic.MachineLearning.Trees.BoostedTreesRegressor.CrossValidateTable(Axiotypic.MachineLearning.ValidationScores! scores, Axiotypic.MachineLearning.Trees.BinnedTable! table, double[]! targets, Axiotypic.MachineLearning.ValidationSplit! split, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.CrossValidationResult<Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel!>!
+Axiotypic.MachineLearning.Trees.BoostedTreesRegressor.FitTable(Axiotypic.MachineLearning.Trees.BinnedTable! table, double[]! targets, double[]? weights = null, Axiotypic.MachineLearning.Trees.BoostingProgress? progress = null, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel!
 Axiotypic.MachineLearning.Trees.BoostedTreesRegressor.FitWithProgress(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.MachineLearning.Trees.BoostingProgress! progress, double[]? weights = null, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel!
 Axiotypic.MachineLearning.Trees.BoostedTreesRegressor.LearningRate.get -> double
 Axiotypic.MachineLearning.Trees.BoostedTreesRegressor.Loss.get -> Axiotypic.MachineLearning.Trees.RegressionLoss!
@@ -70,7 +85,9 @@ Axiotypic.MachineLearning.Trees.EarlyStoppingClassificationReport.Watched.get ->
 Axiotypic.MachineLearning.Trees.EarlyStoppingClassifier
 Axiotypic.MachineLearning.Trees.EarlyStoppingClassifier.AcceptsMissingFeatures.get -> bool
 Axiotypic.MachineLearning.Trees.EarlyStoppingClassifier.AcceptsWeights.get -> bool
+Axiotypic.MachineLearning.Trees.EarlyStoppingClassifier.CrossValidateTable(Axiotypic.MachineLearning.ValidationScores! scores, Axiotypic.MachineLearning.Trees.BinnedTable! table, double[]! targets, Axiotypic.MachineLearning.ValidationSplit! split, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.CrossValidationResult<Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel!>!
 Axiotypic.MachineLearning.Trees.EarlyStoppingClassifier.Fit(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel!
+Axiotypic.MachineLearning.Trees.EarlyStoppingClassifier.FitTable(Axiotypic.MachineLearning.Trees.BinnedTable! table, double[]! targets, double[]? weights = null, Axiotypic.MachineLearning.Trees.BoostingProgress? progress = null, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel!
 Axiotypic.MachineLearning.Trees.EarlyStoppingClassifier.FitWeighted(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, double[]! weights, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel!
 Axiotypic.MachineLearning.Trees.EarlyStoppingClassifier.FitWithProgress(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.MachineLearning.Trees.BoostingProgress! progress, double[]? weights = null, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel!
 Axiotypic.MachineLearning.Trees.EarlyStoppingClassifier.Holdout.get -> Axiotypic.MachineLearning.ValidationSplit!
@@ -82,7 +99,9 @@ Axiotypic.MachineLearning.Trees.EarlyStoppingClassifier.StopOnAnyScore.get -> bo
 Axiotypic.MachineLearning.Trees.EarlyStoppingRegressor
 Axiotypic.MachineLearning.Trees.EarlyStoppingRegressor.AcceptsMissingFeatures.get -> bool
 Axiotypic.MachineLearning.Trees.EarlyStoppingRegressor.AcceptsWeights.get -> bool
+Axiotypic.MachineLearning.Trees.EarlyStoppingRegressor.CrossValidateTable(Axiotypic.MachineLearning.ValidationScores! scores, Axiotypic.MachineLearning.Trees.BinnedTable! table, double[]! targets, Axiotypic.MachineLearning.ValidationSplit! split, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.CrossValidationResult<Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel!>!
 Axiotypic.MachineLearning.Trees.EarlyStoppingRegressor.Fit(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel!
+Axiotypic.MachineLearning.Trees.EarlyStoppingRegressor.FitTable(Axiotypic.MachineLearning.Trees.BinnedTable! table, double[]! targets, double[]? weights = null, Axiotypic.MachineLearning.Trees.BoostingProgress? progress = null, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel!
 Axiotypic.MachineLearning.Trees.EarlyStoppingRegressor.FitWeighted(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, double[]! weights, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel!
 Axiotypic.MachineLearning.Trees.EarlyStoppingRegressor.FitWithProgress(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.MachineLearning.Trees.BoostingProgress! progress, double[]? weights = null, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel!
 Axiotypic.MachineLearning.Trees.EarlyStoppingRegressor.HigherIsBetter.get -> bool

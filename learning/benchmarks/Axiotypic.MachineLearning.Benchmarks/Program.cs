@@ -16,4 +16,10 @@ if (args is ["--tree", ..])
     return;
 }
 
+if (args is ["--large-trees", ..])
+{
+    LargeTreeComparison.Run(args);
+    return;
+}
+
 BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);

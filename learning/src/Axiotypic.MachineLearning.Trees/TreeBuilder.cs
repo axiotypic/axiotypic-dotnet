@@ -23,10 +23,21 @@ internal sealed class TreeBuilder
     // The small allowance is for rounding: ten weights of 0.1 must count as one row.
     private const double RoundingAllowance = 1 - 1e-12;
 
+    // Workers share the passes over the rows of a leaf in blocks of this many. The blocks also decide the order in which the sums
+    // of a leaf add up, so they must not depend on the number of workers.
+    private const int BlockRows = 65_536;
+
     private readonly RegressionTreeRegressor _plan;
     private readonly BinnedColumn[] _columns;
     private readonly ParallelOptions _workers;
+
+    // Whether a row with each bin goes to the left at the current split.
+    private readonly byte[] _goesLeft = new byte[BinnedColumn.Missing + 1];
     private readonly int[] _rows;
+
+    // The row of the bins at each position of _rows. It is the same array if the builder uses every row of the bins.
+    private readonly int[] _binRows;
+    private readonly int[]? _sourceRows;
     private readonly int[] _scratch;
     private readonly double[] _targets;
     private readonly double[] _centered;
@@ -56,14 +67,17 @@ internal sealed class TreeBuilder
     private double _shrinkage;
 
     // Without weights every row counts once. The caller must not change the weights, which are all above 0. It writes the
-    // curvatures, if any, before each fit. They are not negative.
+    // curvatures, if any, before each fit. They are not negative. The columns can have more rows than the builder. The source
+    // rows then say which row of the columns each row of the builder is, in increasing order.
     internal TreeBuilder(RegressionTreeRegressor plan, BinnedColumn[] columns, int rows, double[]? weights,
-        ParallelOptions workers, double[]? curvatures = null)
+        ParallelOptions workers, double[]? curvatures = null, int[]? sourceRows = null)
     {
         _plan = plan;
         _columns = columns;
         _workers = workers;
         _rows = new int[rows];
+        _sourceRows = sourceRows;
+        _binRows = sourceRows is null ? _rows : new int[rows];
         _scratch = new int[rows];
         _targets = new double[rows];
         _centered = new double[rows];
@@ -99,31 +113,28 @@ internal sealed class TreeBuilder
     internal ReadOnlySpan<CategoryBins> CategorySets => CollectionsMarshal.AsSpan(_sets);
 
     // The columns that the tree can split on must be in increasing order, which decides ties.
-    internal void Fit(ReadOnlySpan<double> targets, int count, int[] candidates)
+    internal void Fit(double[] targets, int count, int[] candidates)
     {
         if (_isWeighted)
         {
-            ScaleWeights(_rows.AsSpan(0, count));
+            ScaleWeights(count);
         }
 
         // Keep squared gains in range for both tiny and large targets. L1 scales like a target times a weight,
         // and the gain like the square of a target times a weight. As for the weights, only the rows of this tree decide
         // the scale.
-        var rows = _rows.AsSpan(0, count);
-        var largest = 0.0;
-        foreach (var row in rows)
-        {
-            largest = Math.Max(largest, Math.Abs(targets[row]));
-        }
-
+        var largest = FindLargest(targets, count);
         _power = largest == 0 ? 0 : Math.ILogB(largest);
         _l1 = Math.ScaleB(_plan.L1Penalty, -_power - _weightPower);
         _minGain = Math.ScaleB(_plan.MinGain, (-2 * _power) - _weightPower);
-        foreach (var row in rows)
+        ForBlocks(0, count, (start, end) =>
         {
-            _targets[row] = Math.ScaleB(targets[row], -_power);
-        }
-
+            foreach (var row in _rows.AsSpan(start..end))
+            {
+                _targets[row] = Math.ScaleB(targets[row], -_power);
+            }
+        });
+        FindBinRows(0, count);
         _nodes.Clear();
         _starts.Clear();
         _sets.Clear();
@@ -141,33 +152,21 @@ internal sealed class TreeBuilder
             var split = leaf.Split;
             var column = _columns[split.Column];
             var node = _nodes[leaf.Node];
-            var left = leaf.Start;
-            var right = left + split.LeftCount;
             var splitsCategories = column.Categories is not null;
+            for (var bin = 0; bin < _goesLeft.Length; bin++)
+            {
+                var goesLeft = splitsCategories ? split.LeftBins.Contains(bin)
+                    : bin == BinnedColumn.Missing ? split.MissingLeft : bin <= split.Cut;
+                _goesLeft[bin] = goesLeft ? (byte)1 : (byte)0;
+            }
+
             if (splitsCategories)
             {
-                for (var i = leaf.Start; i < leaf.Start + node.Rows; i++)
-                {
-                    var row = _rows[i];
-                    var code = column.Codes[row];
-                    var goesLeft = split.LeftBins.Contains(code);
-                    _scratch[goesLeft ? left++ : right++] = row;
-                }
-
                 _sets.Add(split.LeftBins);
             }
-            else
-            {
-                for (var i = leaf.Start; i < leaf.Start + node.Rows; i++)
-                {
-                    var row = _rows[i];
-                    var code = column.Codes[row];
-                    var goesLeft = code == BinnedColumn.Missing ? split.MissingLeft : code <= split.Cut;
-                    _scratch[goesLeft ? left++ : right++] = row;
-                }
-            }
 
-            Array.Copy(_scratch, leaf.Start, _rows, leaf.Start, node.Rows);
+            Divide(column.Codes, leaf.Start, node.Rows, split.LeftCount);
+            FindBinRows(leaf.Start, node.Rows);
             var threshold = splitsCategories ? 0 : split.Cut == column.Cuts.Length ? double.MaxValue : column.Cuts[split.Cut];
             _nodes[leaf.Node] = node with
             {
@@ -183,7 +182,7 @@ internal sealed class TreeBuilder
             var more = (_nodes.Count / 2) + 2 < _plan.MaxLeaves;
             var shrinkage = splitsCategories ? _shrinkage : 0;
             AddLeaf(leaf.Start, split.LeftCount, leaf.Depth + 1, more, leaf.Center, shrinkage);
-            AddLeaf(left, node.Rows - split.LeftCount, leaf.Depth + 1, more, leaf.Center, shrinkage);
+            AddLeaf(leaf.Start + split.LeftCount, node.Rows - split.LeftCount, leaf.Depth + 1, more, leaf.Center, shrinkage);
             if (!more)
             {
                 break;
@@ -191,13 +190,118 @@ internal sealed class TreeBuilder
         }
     }
 
+    private void FindBinRows(int start, int count)
+    {
+        if (_sourceRows is not { } source)
+        {
+            return;
+        }
+
+        ForBlocks(start, count, (from, to) =>
+        {
+            for (var i = from; i < to; i++)
+            {
+                _binRows[i] = source[_rows[i]];
+            }
+        });
+    }
+
+    // Moves the rows that go to the left before the others and keeps the order of both.
+    private void Divide(byte[] codes, int start, int count, int leftCount)
+    {
+        if (count <= BlockRows)
+        {
+            DivideBlock(codes, start, start + count, start, start + leftCount);
+        }
+        else
+        {
+            // Count first, so that every block knows where its rows go.
+            var lefts = new int[CountBlocks(count)];
+            ForBlocks(start, count, (from, to) =>
+            {
+                var left = 0;
+                for (var i = from; i < to; i++)
+                {
+                    left += _goesLeft[codes[_binRows[i]]];
+                }
+
+                lefts[(from - start) / BlockRows] = left;
+            });
+            var before = 0;
+            for (var block = 0; block < lefts.Length; block++)
+            {
+                (lefts[block], before) = (before, before + lefts[block]);
+            }
+
+            ForBlocks(start, count, (from, to) =>
+            {
+                var left = lefts[(from - start) / BlockRows];
+                DivideBlock(codes, from, to, start + left, from + leftCount - left);
+            });
+        }
+
+        ForBlocks(start, count, (from, to) => Array.Copy(_scratch, from, _rows, from, to - from));
+    }
+
+    private void DivideBlock(byte[] codes, int from, int to, int left, int right)
+    {
+        for (var i = from; i < to; i++)
+        {
+            // Adding in place of a branch saves the many that a processor would predict wrongly.
+            int goesLeft = _goesLeft[codes[_binRows[i]]];
+            _scratch[goesLeft != 0 ? left : right] = _rows[i];
+            left += goesLeft;
+            right += 1 - goesLeft;
+        }
+    }
+
+    private static int CountBlocks(int count) => (int)(((long)count + BlockRows - 1) / BlockRows);
+
+    private void ForBlocks(int start, int count, Action<int, int> work)
+    {
+        var blocks = CountBlocks(count);
+        if (blocks > 1 && _workers.MaxDegreeOfParallelism != 1)
+        {
+            Parallel.For(0, blocks, _workers, Run);
+            return;
+        }
+
+        for (var block = 0; block < blocks; block++)
+        {
+            Run(block);
+        }
+
+        void Run(int block)
+        {
+            var from = start + (block * BlockRows);
+            work(from, (int)Math.Min((long)start + count, (long)from + BlockRows));
+        }
+    }
+
+    // The largest size of the values of the first rows.
+    private double FindLargest(double[] values, int count)
+    {
+        var largest = new double[CountBlocks(count)];
+        ForBlocks(0, count, (start, end) =>
+        {
+            var found = 0.0;
+            foreach (var row in _rows.AsSpan(start..end))
+            {
+                found = Math.Max(found, Math.Abs(values[row]));
+            }
+
+            largest[start / BlockRows] = found;
+        });
+        return largest.Max();
+    }
+
     // Weights scale like a count. A row outside the tree can have a weight so much larger that all the weights in the tree would
     // be 0 beside it, so only the rows of the tree decide the scale.
-    private void ScaleWeights(ReadOnlySpan<int> rows)
+    private void ScaleWeights(int count)
     {
         if (_curvatures is null)
         {
-            _weightPower = Scale(_weights!, rows, _scaledWeights);
+            _weightPower = Scale(_weights!, count, _scaledWeights);
             _minSize = Math.ScaleB(_plan.MinRowsPerLeaf * RoundingAllowance, -_weightPower);
             _minCategorySize = Math.ScaleB((_plan.Categories?.MinRows ?? 0) * RoundingAllowance, -_weightPower);
         }
@@ -205,17 +309,19 @@ internal sealed class TreeBuilder
         {
             if (_scaledSizes is not null)
             {
-                var power = Scale(_weights!, rows, _scaledSizes);
+                var power = Scale(_weights!, count, _scaledSizes);
                 _minSize = Math.ScaleB(_plan.MinRowsPerLeaf * RoundingAllowance, -power);
                 _minCategorySize = Math.ScaleB((_plan.Categories?.MinRows ?? 0) * RoundingAllowance, -power);
             }
 
-            foreach (var row in rows)
+            ForBlocks(0, count, (start, end) =>
             {
-                _scaledWeights[row] = _weights is null ? _curvatures[row] : _weights[row] * _curvatures[row];
-            }
-
-            _weightPower = Scale(_scaledWeights, rows, _scaledWeights);
+                foreach (var row in _rows.AsSpan(start..end))
+                {
+                    _scaledWeights[row] = _weights is null ? _curvatures[row] : _weights[row] * _curvatures[row];
+                }
+            });
+            _weightPower = Scale(_scaledWeights, count, _scaledWeights);
             _minWeight = Math.ScaleB(MinCurvature * RoundingAllowance, -_weightPower);
         }
 
@@ -223,23 +329,21 @@ internal sealed class TreeBuilder
         _shrinkage = Math.ScaleB(_plan.Categories?.Shrinkage ?? 0, -_weightPower);
     }
 
-    // Multiplies the values of some rows by a power of two, so that the largest is at least 1/2 and below 1. Returns the power
+    // Multiplies the values of the first rows by a power of two, so that the largest is at least 1/2 and below 1. Returns the power
     // that undoes it. The destination can be the source.
-    private static int Scale(double[] values, ReadOnlySpan<int> rows, double[] destination)
+    private int Scale(double[] values, int count, double[] destination)
     {
-        var largest = 0.0;
-        foreach (var row in rows)
-        {
-            largest = Math.Max(largest, values[row]);
-        }
+        var largest = FindLargest(values, count);
 
         // The product of a tiny weight and a tiny curvature can round to 0.
         var power = largest == 0 ? 0 : 1 + Math.ILogB(largest);
-        foreach (var row in rows)
+        ForBlocks(0, count, (start, end) =>
         {
-            destination[row] = Math.ScaleB(values[row], -power);
-        }
-
+            foreach (var row in _rows.AsSpan(start..end))
+            {
+                destination[row] = Math.ScaleB(values[row], -power);
+            }
+        });
         return power;
     }
 
@@ -250,32 +354,9 @@ internal sealed class TreeBuilder
         _workers.CancellationToken.ThrowIfCancellationRequested();
         var index = _nodes.Count;
         var first = _targets[_rows[start]];
-        var constant = true;
-        var sum = 0.0;
-        var correction = 0.0;
-        var weight = 0.0;
-        var size = 0.0;
-        for (var i = start; i < start + count; i++)
-        {
-            var row = _rows[i];
-            var value = _targets[row];
-            constant &= value == first;
-            if (_isWeighted)
-            {
-                weight += _scaledWeights[row];
-                value *= _scaledWeights[row];
-            }
-
-            if (_scaledSizes is not null)
-            {
-                size += _scaledSizes[row];
-            }
-
-            var next = sum + value;
-            correction += Math.Abs(sum) >= Math.Abs(value) ? (sum - next) + value : (value - next) + sum;
-            sum = next;
-        }
-
+        var totals = AddUp(start, count, (from, to) => AddBlock(from, to, first));
+        var (sum, correction, weight, size) = (totals.Sum, totals.Correction, totals.Weight, totals.Size);
+        var constant = totals.IsConstant;
         if (!_isWeighted)
         {
             weight = count;
@@ -304,43 +385,15 @@ internal sealed class TreeBuilder
 
         // Lay out the targets once in leaf order for sequential access in every histogram. Add up the distances from the prediction
         // rather than the targets, so that a large common offset adds no rounding error.
-        sum = 0;
-        correction = 0;
-        var magnitude = 0.0;
-        var largest = 0.0;
-        for (var i = start; i < start + count; i++)
-        {
-            var row = _rows[i];
-            var distance = _targets[row] - prediction;
-            largest = Math.Max(largest, Math.Abs(distance));
-            if (_isWeighted)
-            {
-                _leafWeights[i] = _scaledWeights[row];
-                distance *= _leafWeights[i];
-            }
-
-            _centered[i] = distance;
-            magnitude += Math.Abs(distance);
-            var next = sum + distance;
-            correction += Math.Abs(sum) >= Math.Abs(distance) ? (sum - next) + distance : (distance - next) + sum;
-            sum = next;
-        }
-
-        if (_scaledSizes is not null)
-        {
-            for (var i = start; i < start + count; i++)
-            {
-                _leafSizes[i] = _scaledSizes[_rows[i]];
-            }
-        }
-
-        var residual = sum + correction;
+        var centered = AddUp(start, count, (from, to) => CenterBlock(from, to, prediction));
+        var residual = centered.Sum + centered.Correction;
 
         // Each side of a split pays the penalties on the prediction, so take off what the node paid once. The prediction is rounded, so
         // also take off what the exact one would save.
         var paid = _l1 == 0 && _l2 == 0 ? 0
             : (((2 * _l1) + (_l2 * Math.Abs(prediction))) * Math.Abs(prediction)) + Move(residual, weight, prediction, 0).Gain;
-        var whole = new Whole(weight, prediction, residual, paid, ((count / 2.0) + 64) * Epsilon, magnitude, largest);
+        var whole = new Whole(weight, prediction, residual, paid, ((count / 2.0) + 64) * Epsilon, centered.Magnitude,
+            centered.Largest);
 
         // Within a column each worker adds rows in training order. Compare the completed results
         // in column order, so a tie can never depend on the order the workers finished.
@@ -378,6 +431,87 @@ internal sealed class TreeBuilder
                 ? BestSplit(column, start, count, whole)
                 : BestCategorySplit(column, start, count, whole);
         }
+    }
+
+    // Adds the blocks in order, so the number of workers does not affect the rounding.
+    private Totals AddUp(int start, int count, Func<int, int, Totals> addBlock)
+    {
+        if (count <= BlockRows)
+        {
+            return addBlock(start, start + count);
+        }
+
+        var blocks = new Totals[CountBlocks(count)];
+        ForBlocks(start, count, (from, to) => blocks[(from - start) / BlockRows] = addBlock(from, to));
+        var all = blocks[0];
+        foreach (var block in blocks.AsSpan(1))
+        {
+            var (sum, correction) = AddExactly(all.Sum, all.Correction, block.Sum);
+            all = new Totals(sum, correction + block.Correction, all.Weight + block.Weight, all.Size + block.Size,
+                all.IsConstant && block.IsConstant, all.Magnitude + block.Magnitude, Math.Max(all.Largest, block.Largest));
+        }
+
+        return all;
+    }
+
+    private Totals AddBlock(int from, int to, double first)
+    {
+        var constant = true;
+        var (sum, correction, weight, size) = (0.0, 0.0, 0.0, 0.0);
+        for (var i = from; i < to; i++)
+        {
+            var row = _rows[i];
+            var value = _targets[row];
+            constant &= value == first;
+            if (_isWeighted)
+            {
+                weight += _scaledWeights[row];
+                value *= _scaledWeights[row];
+            }
+
+            if (_scaledSizes is not null)
+            {
+                size += _scaledSizes[row];
+            }
+
+            (sum, correction) = AddExactly(sum, correction, value);
+        }
+
+        return new Totals(sum, correction, weight, size, constant, 0, 0);
+    }
+
+    private Totals CenterBlock(int from, int to, double prediction)
+    {
+        var (sum, correction, magnitude, largest) = (0.0, 0.0, 0.0, 0.0);
+        for (var i = from; i < to; i++)
+        {
+            var row = _rows[i];
+            var distance = _targets[row] - prediction;
+            largest = Math.Max(largest, Math.Abs(distance));
+            if (_isWeighted)
+            {
+                _leafWeights[i] = _scaledWeights[row];
+                distance *= _leafWeights[i];
+            }
+
+            if (_scaledSizes is not null)
+            {
+                _leafSizes[i] = _scaledSizes[row];
+            }
+
+            _centered[i] = distance;
+            magnitude += Math.Abs(distance);
+            (sum, correction) = AddExactly(sum, correction, distance);
+        }
+
+        return new Totals(sum, correction, 0, 0, false, magnitude, largest);
+    }
+
+    // Neumaier's sum keeps what each addition rounds away.
+    private static (double Sum, double Correction) AddExactly(double sum, double correction, double value)
+    {
+        var next = sum + value;
+        return (next, correction + (Math.Abs(sum) >= Math.Abs(value) ? (sum - next) + value : (value - next) + sum));
     }
 
     // The queue needs one order for all the leaves, so it cannot allow for the rounding error of each gain. Drop the last 16 bits of
@@ -451,14 +585,6 @@ internal sealed class TreeBuilder
         var codes = data.Codes;
         Span<Bin> bins = stackalloc Bin[BinnedColumn.Missing + 1];
         bins.Clear();
-        for (var i = start; i < start + count; i++)
-        {
-            var row = _rows[i];
-            ref var bin = ref bins[codes[row]];
-            bin.Count++;
-            bin.Sum += _centered[i];
-        }
-
         Span<double> binWeights = _isWeighted ? stackalloc double[BinnedColumn.Missing + 1] : [];
         Span<(double Weight, double Sum)> right = _isWeighted ? stackalloc (double, double)[data.Cuts.Length + 1] : [];
         if (_isWeighted)
@@ -466,7 +592,11 @@ internal sealed class TreeBuilder
             binWeights.Clear();
             for (var i = start; i < start + count; i++)
             {
-                binWeights[codes[_rows[i]]] += _leafWeights[i];
+                var code = codes[_binRows[i]];
+                ref var bin = ref bins[code];
+                bin.Count++;
+                bin.Sum += _centered[i];
+                binWeights[code] += _leafWeights[i];
             }
 
             // Subtracting the left child from the parent can lose a much lighter right child.
@@ -477,6 +607,15 @@ internal sealed class TreeBuilder
                 right[i - 1] = (right[i].Weight + binWeights[i], right[i].Sum + bins[i].Sum);
             }
         }
+        else
+        {
+            for (var i = start; i < start + count; i++)
+            {
+                ref var bin = ref bins[codes[_binRows[i]]];
+                bin.Count++;
+                bin.Sum += _centered[i];
+            }
+        }
 
         Span<double> binSizes = _scaledSizes is null ? [] : stackalloc double[BinnedColumn.Missing + 1];
         Span<double> rightSizes = _scaledSizes is null ? [] : stackalloc double[data.Cuts.Length + 1];
@@ -485,7 +624,7 @@ internal sealed class TreeBuilder
             binSizes.Clear();
             for (var i = start; i < start + count; i++)
             {
-                binSizes[codes[_rows[i]]] += _leafSizes[i];
+                binSizes[codes[_binRows[i]]] += _leafSizes[i];
             }
 
             rightSizes[^1] = 0;
@@ -592,19 +731,25 @@ internal sealed class TreeBuilder
         var codes = _columns[column].Codes;
         Span<Category> bins = stackalloc Category[BinnedColumn.Missing + 1];
         bins.Clear();
-        for (var i = start; i < start + count; i++)
-        {
-            ref var bin = ref bins[codes[_rows[i]]];
-            bin.Count++;
-            bin.Sum += _centered[i];
-            bin.Magnitude += Math.Abs(_centered[i]);
-        }
-
         if (_isWeighted)
         {
             for (var i = start; i < start + count; i++)
             {
-                bins[codes[_rows[i]]].Weight += _leafWeights[i];
+                ref var bin = ref bins[codes[_binRows[i]]];
+                bin.Count++;
+                bin.Sum += _centered[i];
+                bin.Magnitude += Math.Abs(_centered[i]);
+                bin.Weight += _leafWeights[i];
+            }
+        }
+        else
+        {
+            for (var i = start; i < start + count; i++)
+            {
+                ref var bin = ref bins[codes[_binRows[i]]];
+                bin.Count++;
+                bin.Sum += _centered[i];
+                bin.Magnitude += Math.Abs(_centered[i]);
             }
         }
 
@@ -612,7 +757,7 @@ internal sealed class TreeBuilder
         {
             for (var i = start; i < start + count; i++)
             {
-                bins[codes[_rows[i]]].Size += _leafSizes[i];
+                bins[codes[_binRows[i]]].Size += _leafSizes[i];
             }
         }
 
@@ -744,6 +889,10 @@ internal sealed class TreeBuilder
         // largest distance. The second limit keeps the gain from a very light side.
         internal double SumError(double weight) => RelativeError * Math.Min(Magnitude, weight * Largest);
     }
+
+    // What the rows of a block or a node add up to. Each of the two passes over the rows fills in only the part that it needs.
+    private readonly record struct Totals(double Sum, double Correction, double Weight, double Size, bool IsConstant,
+        double Magnitude, double Largest);
 
     // The rows of one category in a node, or of several.
     private struct Category

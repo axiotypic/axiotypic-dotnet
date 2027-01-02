@@ -420,12 +420,12 @@ public sealed class CategorySplitTests
     public void LearningAShortColumnUsesSpaceInProportionToItsRows()
     {
         int[] codes = [0, 65_535, -1, 0, 17, 17, 65_535, -1];
-        var learned = TrainingCategories.Learn(0, codes, []);
+        var learned = TrainingCategories.Learn(0, codes, [], Token);
         Assert.Equal([0, 17, 65_535], learned.Codes);
         Assert.Equal((0, 1, 2, TrainingCategories.New),
             (learned.GetBin(0), learned.GetBin(17), learned.GetBin(65_535), learned.GetBin(1)));
         // Neither the temporary flags nor the model should allocate one byte per possible code.
-        Assert.InRange(AllocationCounter.Allocated(() => TrainingCategories.Learn(0, codes, [])), 0, 4096);
+        Assert.InRange(AllocationCounter.Allocated(() => TrainingCategories.Learn(0, codes, [], Token)), 0, 4096);
     }
 
     [Theory]
@@ -437,9 +437,9 @@ public sealed class CategorySplitTests
     {
         // Repeating the same rows gives the direct table room without changing the pooling order.
         int[] codes = [.. Enumerable.Range(0, count).Select(i => i * 65_535 / (count - 1))];
-        var sparse = TrainingCategories.Learn(0, codes, []);
+        var sparse = TrainingCategories.Learn(0, codes, [], Token);
         int[] repeated = [.. Enumerable.Range(0, (4096 + count - 1) / count).SelectMany(_ => codes)];
-        var direct = TrainingCategories.Learn(0, repeated, []);
+        var direct = TrainingCategories.Learn(0, repeated, [], Token);
         Assert.Equal(direct.PooledCodes, sparse.PooledCodes);
         for (var code = 0; code <= 65_535; code++)
         {
@@ -447,7 +447,7 @@ public sealed class CategorySplitTests
         }
 
         Assert.Equal(TrainingCategories.New, sparse.GetBin(int.MaxValue));
-        Assert.InRange(AllocationCounter.Allocated(() => TrainingCategories.Learn(0, codes, [])), 0, 4096 + (128 * count));
+        Assert.InRange(AllocationCounter.Allocated(() => TrainingCategories.Learn(0, codes, [], Token)), 0, 4096 + (128 * count));
     }
 
     [Fact]
@@ -457,7 +457,7 @@ public sealed class CategorySplitTests
         int[] codes = [55, 144, 199, 288, 343, 377, 432, 521, 576, 665, 720, 754, 809, 898, 953, 987, 1042];
         foreach (var last in new[] { 65_535, codes[^1] })
         {
-            var learned = TrainingCategories.Learn(0, [.. codes[..^1], last], []);
+            var learned = TrainingCategories.Learn(0, [.. codes[..^1], last], [], Token);
             for (var i = 0; i < codes.Length; i++)
             {
                 Assert.Equal(i, learned.GetBin(learned.Codes[i]));
@@ -521,7 +521,7 @@ public sealed class CategorySplitTests
         // The first 254 categories have two rows each. The last has three and must displace the last tie.
         int[] codes = [.. Enumerable.Range(0, 255), .. Enumerable.Range(0, 255), 254];
         double[] weights = [.. Enumerable.Repeat(double.MaxValue, codes.Length)];
-        var learned = TrainingCategories.Learn(0, codes, weights);
+        var learned = TrainingCategories.Learn(0, codes, weights, Token);
         Assert.Equal([253], learned.PooledCodes);
     }
 
@@ -705,7 +705,7 @@ public sealed class CategorySplitTests
         // Categories 0 to 299 have two rows, apart from 40 to 49 with one. Of those with two, the last to appear are 290 to 299
         // and 254 to 289, so 254 of the 290 stay.
         int[] codes = [.. Enumerable.Range(0, 300), .. Enumerable.Range(0, 300).Where(code => code is < 40 or > 49)];
-        var learned = TrainingCategories.Learn(3, codes, []);
+        var learned = TrainingCategories.Learn(3, codes, [], Token);
         Assert.Equal(3, learned.Column);
         Assert.Equal(Enumerable.Range(0, 300), learned.Codes);
         Assert.Equal([.. Enumerable.Range(40, 10), .. Enumerable.Range(264, 36)], learned.PooledCodes);
@@ -715,11 +715,11 @@ public sealed class CategorySplitTests
 
         // The rows decide between equals, not the numbers. Here the largest numbers come first.
         Assert.Equal([.. Enumerable.Range(0, 36), .. Enumerable.Range(250, 10)],
-            TrainingCategories.Learn(3, [.. codes.Select(code => 299 - code)], []).PooledCodes);
+            TrainingCategories.Learn(3, [.. codes.Select(code => 299 - code)], [], Token).PooledCodes);
 
         // A weight can keep a category that has one row. Numbers that are far apart take another path.
         double[] weights = [.. codes.Select(code => code == 45 ? 5.0 : 1)];
-        var heavy = TrainingCategories.Learn(0, [.. codes.Select(code => code * 1_000_000)], weights);
+        var heavy = TrainingCategories.Learn(0, [.. codes.Select(code => code * 1_000_000)], weights, Token);
         Assert.Equal([.. Enumerable.Range(40, 10).Where(code => code != 45), .. Enumerable.Range(263, 37)],
             heavy.PooledCodes.Select(code => code / 1_000_000));
         Assert.Equal((TrainingCategories.New, BinnedColumn.Missing), (heavy.GetBin(1), heavy.GetBin(299_000_000)));

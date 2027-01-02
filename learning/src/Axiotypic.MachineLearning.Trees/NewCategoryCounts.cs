@@ -7,7 +7,9 @@ namespace Axiotypic.MachineLearning.Trees;
 
 /// <summary>Counts observations containing category codes absent from the model's training rows.</summary>
 /// <remarks>New codes follow the missing direction. Neither NaN nor a known code pooled with missing
-/// values counts as new. These counts describe rows, regardless of their weights.</remarks>
+/// values counts as new. These counts describe rows, regardless of their weights.
+/// <para>If the model comes from a <see cref="BinnedTable"/>, a column with more than 254 codes knows the codes of every row in
+/// the table. A code that only held-out rows have then does not count as new.</para></remarks>
 public sealed class NewCategoryCounts
 {
     internal NewCategoryCounts(int rowCount, int[] byColumn)

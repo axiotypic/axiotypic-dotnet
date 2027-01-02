@@ -78,7 +78,7 @@ public sealed class RegressionTreeRegressor : Regressor<RegressionTreeModel>
             builder.Rows[row] = row;
         }
 
-        builder.Fit(targets, targets.Length, canSplit ? [.. Enumerable.Range(0, width)] : []);
+        builder.Fit(targets.ToArray(), targets.Length, canSplit ? [.. Enumerable.Range(0, width)] : []);
         return new RegressionTreeModel(builder.Nodes.ToArray(), builder.CategorySets.ToArray(),
             BinnedColumn.GetEncoder(columns, width));
     }
