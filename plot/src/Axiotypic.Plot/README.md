@@ -377,8 +377,8 @@ let none = dose |> Axis.withMinorTicks ([||] : int array)
 ```
 
 - **Positions.** The rules for [numeric ticks](#choose-numeric-ticks) apply: give distinct, increasing, finite numbers in
-  the original units. The ticks follow the scale, so 2 and 20 are equally far from the label before them. UTC and
-  category axes reject minor ticks with `AxisTypeMismatch`.
+  the original units. The ticks follow the scale, so 2 and 20 are equally far from the label before them. UTC axes,
+  category axes and the axes of a [surface](#draw-a-surface) reject minor ticks with `AxisTypeMismatch`.
 - **Conflicts.** If you place both a major and a minor tick at one value, preparation reports `InvalidData`.
 - **Automatic major ticks.** They can move when the page or the data change. Where one meets a minor tick, Plot draws only
   the major tick. Minor grid lines leave out that position too. A difference that is too small to see counts as the same

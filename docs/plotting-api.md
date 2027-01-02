@@ -653,6 +653,7 @@ gives its position.
 
 * **Axes.** Use linear, logarithmic or square-root axes, in either direction. Report `AxisTypeMismatch` for the others.
   The grid sets the x and y limits with no margin. The z axis includes every value and adds the usual 5%.
+* **Minor ticks.** Report `AxisTypeMismatch`, because a surface does not draw them.
 * **Grid lines.** Always draw them at each tick, on the floor and the two far walls. `Axis.WithGridLines` has no effect
   on a surface. An axis does not record whether the caller asked for no lines or never set them.
 * **Fixed limits.** Preparation first rejects a value that the axis cannot place, such as 0 on a log axis, with

@@ -288,7 +288,7 @@ internal sealed partial class ScalePreparation(
                 {
                     Report(
                         PlotDiagnosticCode.InvalidData,
-                        $"The {name} axis of panel '{panel}' has both a major and a minor tick at {position}. Keep only one of them.");
+                        $"{Subject} has both a major and a minor tick at {position}. Keep only one of them.");
                 }
             }
         }
