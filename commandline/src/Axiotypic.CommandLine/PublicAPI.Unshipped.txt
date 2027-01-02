@@ -1,1 +1,4 @@
 #nullable enable
+Axiotypic.CommandLine.ResultWriter<T>.SupportedFormats.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.CommandLine.OutputFormat!>!
+Axiotypic.CommandLine.ResultWriter<T>.Supports(Axiotypic.CommandLine.OutputFormat! format) -> bool
+static Axiotypic.CommandLine.OutputFormat.TryParse(string? name, out Axiotypic.CommandLine.OutputFormat? format) -> bool

@@ -80,7 +80,7 @@ public sealed class CurveGuideTests
         var basis = HilbertSpaceBasis.ForLengthScales(smallestInput: 0, largestInput: 12,
             shortestLengthScale: 3, longestLengthScale: 7.8);
         var trend = growth.ApproximateGaussianProcess("trend", s_month, basis, lengthScale: length, variance: sd * sd);
-        var line = LineThrough(s_month, trend.Values);
+        var line = trend.StraightLine();
         Expr level;
         Expr slope;
         if (samplesWholeCurve)
@@ -102,16 +102,6 @@ public sealed class CurveGuideTests
         double[] later = [3.25, 6.25, 12];
         growth.Deterministic("expected", level + (slope * later) + trend.At(later));
         return growth;
-    }
-
-    // The straight line that fits the curve best at the rows: its value at zero and its slope.
-    private static (Expr Level, Expr Slope) LineThrough(double[] x, Expr curve)
-    {
-        var center = x.Average();
-        var spread = x.Sum(value => (value - center) * (value - center));
-        double[] weights = [.. x.Select(value => (value - center) / spread)];
-        var slope = Functions.Sum(curve * weights);
-        return ((Functions.Sum(curve) / x.Length) - (center * slope), slope);
     }
 
     [Fact]

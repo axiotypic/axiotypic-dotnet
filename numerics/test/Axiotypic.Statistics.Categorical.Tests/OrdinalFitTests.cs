@@ -18,8 +18,54 @@ public sealed class OrdinalFitTests
     {
         var spec = Example([[2, 1], [1, 2], [0, 0]], [0, 1, double.MaxValue]);
         var fit = CumulativeLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
-        AllNear([Math.Log(2), -Math.Log(4)], fit.Coefficients);
+        AllNear([Math.Log(2), Math.Log(4)], fit.Coefficients);
         Assert.Throws<OverflowException>(() => fit.Predict(spec.Design));
+    }
+
+    [Fact]
+    public void C17APositiveSlopeFavorsHigherAnswersAsInTheBayesianModel()
+    {
+        // The example yesOrNo in ordered_logistic.json of the Bayesian tests, from no to yes at x = 0 to 9.
+        int[] yes = [0, 0, 1, 0, 0, 1, 0, 1, 1, 1];
+        var spec = Example([.. yes.Select(y => new[] { 1 - y, y })], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        var fit = CumulativeLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        AllNear([2.446635211892281, 0.5436967137538403], fit.Coefficients);
+        AllNear([2.446635211892281], fit.Thresholds);
+        Near(-4.941579983434302, fit.LogLikelihood);
+        var p = fit.Predict(spec.Design);
+        Near(0.07968495809189456, p[1]);
+        Near(0.9203150419081054, p[19]);
+
+        // The separate fits keep the log odds of an answer at or below the cut.
+        var separate = CumulativeLogit.Separate(spec, Token)[0].GetFitOrThrow();
+        AllNear([2.446635211892281, -0.5436967137538403], separate.Coefficients.AsReadOnlySpan());
+    }
+
+    [Fact]
+    public void C17ALongFirstStepCannotStopAFitWithAFiniteMaximum()
+    {
+        // The highest answer overlaps the lowest at x = 1 and 2, so the maximum is finite. The first Newton step goes so
+        // far that the fitted probabilities round to zero or one. Maximized separately with 60 digits.
+        var spec = Example([[2, 0, 0], [10, 0, 1], [1, 1000, 1]], [0, 1, 2]);
+        var fit = CumulativeLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        AllNear([10.610303875879395, 23.041548169032456, 8.4129692009746797], fit.Coefficients);
+        Near(4.9446379692540772, fit.Covariance[0, 0]);
+        Near(2.7227633147356934, fit.Covariance[0, 2]);
+        Near(1.6118535610923172, fit.Covariance[2, 2]);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(-1, 1)]
+    public void C17AStepWithAlmostNoCurvatureCanBeShortenedEnough(double first, double second)
+    {
+        // Two rows determine the threshold and slope exactly. From x = 0 and 1, the second Newton step
+        // would change a logit by about 4e15.
+        var spec = Example([[500, 1], [1, 10]], [first, second]);
+        var fit = CumulativeLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        var slope = Math.Log(5000) / (second - first);
+        AllNear([Math.Log(500) + slope * first, slope], fit.Coefficients);
+        Near(0, fit.Deviance);
     }
 
     [Fact]
@@ -48,12 +94,12 @@ public sealed class OrdinalFitTests
         int[][] counts = [[3, 2, 10], [2, 1, 3], [3, 1, 2]];
         var spec = Example(counts, [-1, 0, 1]);
         var fit = CumulativeLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
-        AllNear([-Math.Log(2), 0, Math.Log(2)], fit.Coefficients);
+        AllNear([-Math.Log(2), 0, -Math.Log(2)], fit.Coefficients);
         Near(0, fit.Deviance);
         var without = new DesignMatrixBuilder().Continuous<double>("x", [-2, 0, 2]).Build();
         var recoded = CumulativeLogit.Fit(CategoricalResponseSpec.Create(spec.Classes, spec.Response, without),
             cancellationToken: Token).GetFitOrThrow();
-        Near(Math.Log(2) / 2, recoded.Coefficients[2]);
+        Near(-Math.Log(2) / 2, recoded.Coefficients[2]);
         Near(fit.Covariance[0, 2] / 2, recoded.Covariance[0, 2]);
         Near(fit.Covariance[2, 2] / 4, recoded.Covariance[2, 2]);
 
@@ -83,13 +129,13 @@ public sealed class OrdinalFitTests
         // original ratio. The cut scores then sum to zero both alone and times x.
         var shared = Example([[100, 75, 125], [20, 140, 140], [190, 66, 44]], [0, 1, 2]);
         var proportional = CumulativeLogit.Fit(shared, cancellationToken: Token).GetFitOrThrow();
-        AllNear([-Math.Log(4), 0, Math.Log(2)], proportional.Coefficients);
+        AllNear([-Math.Log(4), 0, -Math.Log(2)], proportional.Coefficients);
         VerifyLikelihood(proportional, [60, 90, 150, 100, 100, 100, 150, 90, 60]);
 
         var varying = Example([[1300, 975, 1625], [260, 1456, 2184], [2470, 550, 880]], [0, 1, 2]);
         var rules = OrdinalConstraints.Nonparallel(varying.Design, [1]);
         var nonparallel = CumulativeLogit.Fit(varying, rules, Token).GetFitOrThrow();
-        AllNear([-Math.Log(4), 0, Math.Log(2), Math.Log(1.5)], nonparallel.Coefficients);
+        AllNear([-Math.Log(4), 0, -Math.Log(2), -Math.Log(1.5)], nonparallel.Coefficients);
         VerifyLikelihood(nonparallel, [780, 1170, 1950, 1300, 1040, 1560, 1950, 750, 1200]);
 
         static void VerifyLikelihood(CategoryFit fit, int[] expected)
@@ -182,7 +228,7 @@ public sealed class OrdinalFitTests
         var domain = At(spec, 2, 3);
         var rules = OrdinalConstraints.Nonparallel(domain, [1]);
         var fit = CumulativeLogit.Fit(spec, rules, Token).GetFitOrThrow();
-        AllNear([-Math.Log(4), 0, Math.Log(2), Math.Log(1.5)], fit.Coefficients);
+        AllNear([-Math.Log(4), 0, -Math.Log(2), -Math.Log(1.5)], fit.Coefficients);
         Near(0, fit.Deviance);
         var p = fit.Predict(domain);
         Near(0.5, p[0]);

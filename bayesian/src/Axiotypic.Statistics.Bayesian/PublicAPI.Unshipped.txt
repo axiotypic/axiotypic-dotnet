@@ -1,2 +1,4 @@
 #nullable enable
+Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess.Average() -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess.StraightLine(double at = 0) -> (Axiotypic.Statistics.Bayesian.Expr! Level, Axiotypic.Statistics.Bayesian.Expr! Slope)
 static Axiotypic.Statistics.Bayesian.ParameterDraws.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Statistics.Bayesian.ParameterDraws!

@@ -255,8 +255,8 @@ This is a new example, apart from the recovery data above. A growth model often 
 curve can take up a level and a slope of its own. The data then fix the sum well, but not the level and the slope alone,
 and the sampler needs many short steps.
 
-You can sample the level and slope of the whole curve instead. Fit a straight line to the curve at the rows by least
-squares, and move the two priors by its level and its slope. The model and its posterior stay the same.
+You can sample the level and slope of the whole curve instead. `StraightLine` fits a straight line to the curve at the
+rows by least squares. Move the two priors by its level and its slope. The model and its posterior stay the same.
 
 ```csharp
 double[] month = [.. Enumerable.Range(0, 25).Select(i => i / 2.0)];
@@ -272,7 +272,7 @@ var basis = HilbertSpaceBasis.ForLengthScales(smallestInput: 0, largestInput: 12
 var trend = growth.ApproximateGaussianProcess("trend", month, basis, lengthScale: length, variance: sd * sd);
 
 // The priors are level ~ Normal(3.5, 1) and slope ~ Normal(0.5, 0.3).
-var line = LineThrough(month, trend.Values);
+var line = trend.StraightLine();
 var wholeLevel = growth.Parameter("whole level", new Normal(3.5 + line.Level, 1));
 var wholeSlope = growth.Parameter("whole slope", new Normal(0.5 + line.Slope, 0.3));
 var level = growth.Deterministic("level", wholeLevel - line.Level);
@@ -282,16 +282,6 @@ growth.Observe("weight", new Normal(level + (slope * month) + trend.Values, nois
 double[] later = [3.25, 6.25, 12];
 growth.Deterministic("expected", level + (slope * later) + trend.At(later));
 var growthFit = growth.Sample(new NutsOptions(7));
-
-// The straight line that fits the curve best at the rows: its value at zero and its slope.
-static (Expr Level, Expr Slope) LineThrough(double[] x, Expr curve)
-{
-    var center = x.Average();
-    var spread = x.Sum(value => (value - center) * (value - center));
-    double[] weights = [.. x.Select(value => (value - center) / spread)];
-    var slope = Functions.Sum(curve * weights);
-    return ((Functions.Sum(curve) / x.Length) - (center * slope), slope);
-}
 ```
 
 ```fsharp
@@ -301,14 +291,6 @@ let weight =
         3.4; 4.1; 4.7; 5.3; 5.9; 6.3; 6.8; 6.9; 7.4; 7.6; 7.9; 8.2; 8.4; 8.7; 8.8; 9.2; 9.2; 9.1; 9.4; 9.4; 9.6; 9.8; 9.8
         9.7; 10.
     |]
-
-/// The straight line that fits the curve best at the rows: its value at zero and its slope.
-let lineThrough (x: float array) (curve: Expr) =
-    let center = Array.average x
-    let spread = x |> Array.sumBy (fun value -> (value - center) ** 2.)
-    let weights = x |> Array.map (fun value -> (value - center) / spread)
-    let slope = Functions.Sum(curve * weights)
-    Functions.Sum curve / float x.Length - center * slope, slope
 
 let basis =
     HilbertSpaceBasis.ForLengthScales(
@@ -328,7 +310,7 @@ let growth =
             let! trend = approximateGaussianProcess "trend" month basis length (sd * sd)
 
             // The priors are level ~ Normal(3.5, 1) and slope ~ Normal(0.5, 0.3).
-            let lineLevel, lineSlope = lineThrough month trend.Values
+            let struct (lineLevel, lineSlope) = trend.StraightLine()
             let levelMean, slopeMean = 3.5 + lineLevel, 0.5 + lineSlope
             let! wholeLevel = parameter "whole level" (Normal(levelMean, 1.))
             let! wholeSlope = parameter "whole slope" (Normal(slopeMean, 0.3))
@@ -387,9 +369,13 @@ up to 40% longer in this form, most in the smallest models.
 - **Report `level` and `slope`.** They are the values that your priors describe, in both forms. `whole level` and
   `whole slope` belong to the line through the whole curve at the rows.
 - **Predictions use the original values.** Add `level` and `slope` times the new input to the curve, as `expected` does.
-  After the fit, `PredictCurve` gives the curve at other inputs. Never calculate the line from the new inputs. It
-  belongs to the rows of the fit.
-- **A level alone** needs only the average of the curve at the rows, `Functions.Sum(trend.Values) / month.Length`.
+  After the fit, `PredictCurve` gives the curve at other inputs. The line belongs to the rows of the fit, so never
+  calculate it from the new inputs. `StraightLine` and `Average` refuse a curve from `FittedCurve` for this reason.
+- **A slope from another input.** `StraightLine` gives the level at an input of zero. If your model multiplies its slope
+  by `month - 6`, its level is the value at month 6. Use `trend.StraightLine(at: 6)` in C#, or
+  `trend.StraightLine(at = 6.)` in F#.
+- **A level alone** needs only the average of the curve at the rows, `trend.Average()`. Use that too if every row has the
+  same input. There is then no slope, and `StraightLine` throws `InvalidOperationException`.
 - **Other priors.** A normal or Student t prior moves by its location. Most others have none. The model then needs a
   [custom distribution](Custom-models.md) for the moved prior.
 - **A saved posterior.** To predict without the model, keep `level`, `slope` and `trend.coefficients`. After a reload, add
