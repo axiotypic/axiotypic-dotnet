@@ -265,7 +265,8 @@ internal sealed class LayerOrder
         }
 
         bool moved = false;
-        List<int> order = [.. Enumerable.Range(0, count)];
+        var costs = new double[count];
+        // Move the items in place. Until Number runs, Place still indexes the original crossing table.
         for (int item = 0; item < count; item++)
         {
             if (items[item].Pin is not null)
@@ -273,20 +274,20 @@ internal sealed class LayerOrder
                 continue;
             }
 
-            int current = order.IndexOf(item);
-            order.RemoveAt(current);
-            double[] costs = PlaceCosts([.. order.Select(other => items[other])], gaps, items[item]);
+            int current = layer.Items.IndexOf(items[item]);
+            layer.Items.RemoveAt(current);
+            PlaceCosts(layer.Items, gaps, items[item], costs);
             // Start at the left, then count how the crossings change as the item passes each of the others.
             int found = 0;
-            foreach (int other in order)
+            foreach (var other in layer.Items)
             {
-                found += crossings[item * count + other];
+                found += crossings[item * count + other.Place];
             }
 
             costs[0] += found;
             for (int i = 1; i < count; i++)
             {
-                int passed = order[i - 1];
+                int passed = layer.Items[i - 1].Place;
                 found += crossings[passed * count + item] - crossings[item * count + passed];
                 costs[i] += found;
             }
@@ -300,13 +301,8 @@ internal sealed class LayerOrder
                 }
             }
 
-            order.Insert(best, item);
+            layer.Items.Insert(best, items[item]);
             moved |= best != current;
-        }
-
-        for (int i = 0; i < count; i++)
-        {
-            layer.Items[i] = items[order[i]];
         }
 
         layer.Number();
@@ -335,7 +331,12 @@ internal sealed class LayerOrder
             int layer = arrow.FirstLayer + i;
             bool last = i == steps.Length;
             int[] ends = last ? [arrow.To.Place] : [.. Enumerable.Range(0, _layers[layer].Items.Count + 1)];
-            double[] placeCosts = last ? [0] : PlaceCosts(_layers[layer].Items, _gaps[layer], steps[i]);
+            var placeCosts = new double[ends.Length];
+            if (!last)
+            {
+                PlaceCosts(_layers[layer].Items, _gaps[layer], steps[i], placeCosts);
+            }
+
             var table = new CrossingTable(_layers[layer - 1], _layers[layer], arrow);
             _work += (long)starts.Length * ends.Length;
             var next = new double[ends.Length];
@@ -474,21 +475,21 @@ internal sealed class LayerOrder
     }
 
     // Gives the cost, before any crossings, of adding an item at each place.
-    private double[] PlaceCosts(List<LayerItem> items, Gap[] gaps, LayerItem added)
+    private void PlaceCosts(List<LayerItem> items, Gap[] gaps, LayerItem added, double[] costs)
     {
-        var costs = new double[items.Count + 1];
         // Without a pinned item, every order needs the same width.
-        if (gaps.Length > 1)
+        if (gaps.Length == 1)
         {
-            double[] overflow = Overflow(items, gaps);
-            for (int i = 0, gap = 0; i <= items.Count; i++)
-            {
-                costs[i] = CostOf(overflow[gap] + added.Width + _em) - CostOf(overflow[gap]) + Detour(added, gaps[gap]);
-                gap += i < items.Count && items[i].Pin is not null ? 1 : 0;
-            }
+            Array.Clear(costs);
+            return;
         }
 
-        return costs;
+        double[] overflow = Overflow(items, gaps);
+        for (int i = 0, gap = 0; i <= items.Count; i++)
+        {
+            costs[i] = CostOf(overflow[gap] + added.Width + _em) - CostOf(overflow[gap]) + Detour(added, gaps[gap]);
+            gap += i < items.Count && items[i].Pin is not null ? 1 : 0;
+        }
     }
 
     private double CostOf(double overflow) =>
