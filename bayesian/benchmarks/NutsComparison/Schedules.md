@@ -40,9 +40,8 @@ moment by a power of two. Carry the rounding error in the discounted mean to the
 Use n = S²/Q in the existing regularization `(n × estimate + 0.005) / (n + 5)`. This effective weight counts
 the influence of the weights alone and makes no adjustment for autocorrelation. When all weights are one,
 the divisor and the effective weight reduce to the usual sample divisor and count. The running state uses
-constant storage per coordinate. Each refresh constructs a new diagonal. In these runs it also evaluated the
-current position once. The sampler now keeps that evaluation, so a new run makes one call fewer for each refresh.
-The sampler discards superseded metrics.
+constant storage per coordinate. Each refresh constructs a new diagonal and reuses the cached log density and
+gradient at the current position. The sampler discards superseded metrics.
 
 ## Schedules and costs
 
@@ -59,7 +58,11 @@ boundaries the previous trajectory's mean acceptance updates the same dual avera
 The last 50 transitions adapt only the step. Freeze both step and metric before retaining draws. The initial
 search and four restarts per chain give 20 searches per fit. The independent replay records the transition
 indices and actual gradient calls inside the searches. A refresh is separate from a search. Four chains
-require 16 refresh calls for either boundary schedule and 1,464 for smooth adaptation.
+make 16 refreshes for either boundary schedule and 1,464 for smooth adaptation.
+
+A refresh evaluates nothing. When these results were recorded, each refresh evaluated the target once. The call counts
+below are historical and include those 16 or 1,464 evaluations per fit. To compare a new run with them, subtract one
+call for each refresh.
 
 For fewer than 20 warm-up transitions there is no mass adaptation. From 20 through 149 the original shorter
 buffers and single restart apply. Smooth updates still begin with the tenth eligible pair.
@@ -116,7 +119,7 @@ retained**.
 | radon_mn-radon_pooled | Smooth | — | 0.032 | 60.5 | 13310 | 32617.5 | 122 / 0 | 0 / 0 |
 
 - Each schedule made 600 searches across 30 fits, including 480 restarts. They cost 1,471, 1,476 and 1,456 evaluations
-  for Windowed, Discounted and Smooth respectively. Smooth required 1,448 additional metric evaluations per fit. Its
+  for Windowed, Discounted and Smooth respectively. Smooth then required 1,448 additional metric evaluations per fit. Its
   warm-up cost also reflects changes in trajectory lengths.
 - The rotated normal had the clearest difference. Discounting at boundaries reduced spread from 0.198 to 0.132 but lost
   two seeds that passed with windows. Smooth had intermediate spread and passed all six seeds. Across the other models
