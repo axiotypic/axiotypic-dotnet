@@ -361,6 +361,9 @@ builder.Services.Configure<ChangeFeedMetricsOptions>(options =>
 To record the measurements yourself, register an `IChangeFeedMetrics` as a singleton. Every processor in the host then
 uses it in place of the meter. If a member throws, the exception is logged and the item or batch goes on as before.
 
+Make the implementation thread-safe. Several processors, batches from different leases and the lag estimate can all call
+the one instance at the same time. An ordinary counter or collection could then lose measurements or throw.
+
 `RecordQuarantined` receives the value of the `reason` tag. Compare it with `ChangeFeedQuarantineReasonKinds`. A later
 version can add a reason, so pass on a value that you do not know. This member counts the malformed documents and
 publishes every reason unchanged:

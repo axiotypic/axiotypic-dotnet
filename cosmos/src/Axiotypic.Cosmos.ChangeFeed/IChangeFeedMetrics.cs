@@ -11,6 +11,10 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// <see cref="System.Diagnostics.Metrics.Meter"/>. Each name starts with
 /// <see cref="ChangeFeedMetricsOptions.InstrumentPrefix"/>, and each measurement has a <c>processor</c> tag.
 /// An exception from an implementation is logged, and does not change what happens to an item or a batch.
+/// <para>
+/// An implementation must be thread-safe. All the processors in a host share one instance, and each can call it from
+/// several batches and from its lag estimate at the same time.
+/// </para>
 /// </remarks>
 public interface IChangeFeedMetrics
 {
