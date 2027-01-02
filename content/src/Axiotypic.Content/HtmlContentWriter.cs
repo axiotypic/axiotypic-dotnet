@@ -74,14 +74,65 @@ public sealed class HtmlContentWriter : ContentWriter
     /// <param name="write">Writes the content of the page. The writer is of no use after it returns.</param>
     /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
     /// <remarks>
+    /// <para>
     /// The file is in UTF-8, and each line ends with <c>\n</c> on every system. On Linux and macOS it keeps the permissions of the
     /// old one.
+    /// </para>
+    /// <para>
+    /// <b>No async lambda.</b> The document is complete when <paramref name="write"/> returns. C# accepts an <c>async</c> lambda here,
+    /// but it returns at its first <c>await</c> that has to wait. The file then has only what came before, and an error after it can
+    /// end the program. Get the data before you call this method, or use <see cref="SaveAsync"/>.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The path is empty.</exception>
     /// <exception cref="IOException">The directory does not exist, or the file cannot be written.</exception>
     /// <exception cref="UnauthorizedAccessException">The path is that of a directory, or the file cannot be replaced.</exception>
     public static void Save(string path, HtmlPage? page, Action<HtmlContentWriter> write, ContentOptions? options = null) =>
         SavedDocument.Save(path, write, (output, _) => new HtmlContentWriter(output, options) { Page = page });
+
+    /// <summary>
+    /// Saves a page to a file with a function that can wait for its data. The file takes the place of any old one only after the
+    /// task from <paramref name="write"/> has completed. If something fails before then, the old file stays as it was.
+    /// </summary>
+    /// <param name="path">The file, in a directory that exists.</param>
+    /// <param name="page">What a complete page needs, or <see langword="null"/> to save part of a page.</param>
+    /// <param name="write">Writes the content of the page. The writer is of no use after the task completes.</param>
+    /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
+    /// <param name="cancellationToken">
+    /// Goes to <paramref name="write"/>. If it is canceled before the file takes its place, the old file stays.
+    /// </param>
+    /// <returns>A task that completes when the new file is in its place.</returns>
+    /// <remarks>
+    /// <para>
+    /// The file is in UTF-8, and each line ends with <c>\n</c> on every system. On Linux and macOS it keeps the permissions of the
+    /// old one.
+    /// </para>
+    /// <para>
+    /// This method awaits the task before it ends the document, so C# and F# can both wait for data in the middle of one. After an
+    /// error, the task has the exception that <paramref name="write"/> threw.
+    /// </para>
+    /// <para>
+    /// Only an <c>await</c> in your function frees the thread. Each call to the writer does all of its work before it returns, and
+    /// this method blocks a thread while it ends the document and moves the file to its place. Let one call to the writer end before
+    /// you make the next.
+    /// </para>
+    /// <para>
+    /// A cancellation does not interrupt <paramref name="write"/>. The function gets the token and passes it to what it awaits. If
+    /// it ignores the token, this method still waits for it, and then discards the document. Once the file starts to take its
+    /// place, a cancellation has no effect.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The path is empty.</exception>
+    /// <exception cref="IOException">The directory does not exist, or the file cannot be written.</exception>
+    /// <exception cref="UnauthorizedAccessException">The path is that of a directory, or the file cannot be replaced.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled. The old file stays as it was.</exception>
+    public static Task SaveAsync(
+        string path,
+        HtmlPage? page,
+        Func<HtmlContentWriter, CancellationToken, Task> write,
+        ContentOptions? options = null,
+        CancellationToken cancellationToken = default) =>
+        SavedDocument.SaveAsync(path, write, (output, _) => new HtmlContentWriter(output, options) { Page = page }, cancellationToken);
 
     /// <summary>Writes one value as part of a page.</summary>
     /// <param name="value">The value. A <see langword="null"/> gives no text.</param>

@@ -7,8 +7,11 @@ module Axiotypic.Content.FSharp.Tests.GuideTests
 open System
 open System.Globalization
 open System.IO
+open System.Threading
+open System.Threading.Tasks
 open Axiotypic.Content
 open Axiotypic.Content.FSharp.Tests.GuideExamples
+open Axiotypic.DataFrames
 open Xunit
 
 let private page name = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name)).ReplaceLineEndings "\n"
@@ -147,6 +150,59 @@ let ``The F# example that keeps runs apart leaves the images of an earlier one``
         let document = File.ReadAllText "docs/report.md"
         Assert.Single(runs, fun run -> document.Contains $"](images/{Path.GetFileName run}/response-by-dose.svg)")
         |> ignore)
+
+[<Fact>]
+let ``The F# examples that wait save the data that they waited for`` () =
+    inNewDirectory (fun () ->
+        let token = TestContext.Current.CancellationToken
+        let wait (saved: Task) = saved.WaitAsync(TimeSpan.FromSeconds 30.0, token).GetAwaiter().GetResult()
+        let loading = TaskCompletionSource<DataFrame> TaskCreationOptions.RunContinuationsAsynchronously
+        let page = saveWhenReady loading.Task
+        let sites = saveSites (fun site _ -> if site = "South" then loading.Task else Task.FromResult trial) token
+        Assert.False(File.Exists "report.html")
+        Assert.False(File.Exists "sites.txt")
+
+        loading.SetResult trial
+        wait page
+        wait sites
+        let text = TextContentWriter.Render trial
+        let markdown = MarkdownContentWriter.Render trial
+        let html = HtmlContentWriter.Render trial
+        Assert.EndsWith($"<body>\n{html}</body>\n</html>\n", File.ReadAllText "report.html")
+        Assert.Equal($"North\n=====\n\n{text}\nSouth\n=====\n\n{text}", File.ReadAllText "sites.txt")
+        Assert.Equal($"# North\n\n{markdown}\n# South\n\n{markdown}", File.ReadAllText "sites.md")
+        let sitePage = File.ReadAllText "sites.html"
+        Assert.EndsWith($"<body>\n<h1>North</h1>\n{html}<h1>South</h1>\n{html}</body>\n</html>\n", sitePage)
+
+        Directory.CreateDirectory "docs" |> ignore
+        let photo = savePhoto (fun _ -> Task.FromResult [| 1uy; 2uy |]) token
+        wait photo
+        Assert.Equal<string>([| Path.Combine("docs/photos", "north.png") |], photo.Result)
+        Assert.Equal("**North**\n\n![The North site.](photos/north.png)\n", File.ReadAllText "docs/photo.md")
+        Assert.Equal<byte>([| 1uy; 2uy |], File.ReadAllBytes "docs/photos/north.png"))
+
+[<Fact>]
+let ``A function in F# that fails after a wait keeps the old file`` () =
+    inNewDirectory (fun () ->
+        File.WriteAllText("report.md", "old")
+        use source = new CancellationTokenSource()
+
+        let saved =
+            MarkdownContentWriter.SaveAsync(
+                "report.md",
+                (fun page token ->
+                    task {
+                        page.WriteLine "half"
+                        do! Task.Delay(Timeout.Infinite, token)
+                    }),
+                cancellationToken = source.Token
+            )
+
+        Assert.False saved.IsCompleted
+        source.Cancel()
+        Assert.ThrowsAny<OperationCanceledException>(fun () -> saved.GetAwaiter().GetResult()) |> ignore
+        Assert.Equal("old", File.ReadAllText "report.md")
+        Assert.Single(Directory.GetFiles ".") |> ignore)
 
 [<Fact>]
 let ``The README shows what its F# example writes`` () =

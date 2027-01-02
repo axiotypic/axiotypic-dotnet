@@ -151,6 +151,33 @@ public sealed class GuideTests
     });
 
     [Fact]
+    public Task AnExampleThatWaitsSavesNothingBeforeItsDataIsThere() => InNewDirectoryAsync(async () =>
+    {
+        var token = TestContext.Current.CancellationToken;
+        DataFrame trial = [Series.Create([5, 10], name: "Dose")];
+        var loading = new TaskCompletionSource<DataFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var page = GuideExamples.SaveAfterAWait(loading.Task);
+        var sites = GuideExamples.SaveWhileWaiting((site, _) => site is "South" ? loading.Task : Task.FromResult(trial), token);
+        Assert.False(File.Exists("report.html"));
+        Assert.False(File.Exists("sites.txt"));
+
+        loading.SetResult(trial);
+        await Task.WhenAll(page, sites).WaitAsync(TimeSpan.FromSeconds(30), token).ConfigureAwait(false);
+        var (text, markdown, html) = (TextContentWriter.Render(trial), MarkdownContentWriter.Render(trial), HtmlContentWriter.Render(trial));
+        Assert.EndsWith($"<body>\n{html}</body>\n</html>\n", Text("report.html"), StringComparison.Ordinal);
+        Assert.Equal($"North\n=====\n\n{text}\nSouth\n=====\n\n{text}", Text("sites.txt"));
+        Assert.Equal($"# North\n\n{markdown}\n# South\n\n{markdown}", Text("sites.md"));
+        Assert.EndsWith($"<body>\n<h1>North</h1>\n{html}<h1>South</h1>\n{html}</body>\n</html>\n", Text("sites.html"), StringComparison.Ordinal);
+
+        _ = Directory.CreateDirectory("docs");
+        var images = await GuideExamples.SaveAnAwaitedImage(_ => Task.FromResult(new byte[] { 1, 2 }), token).ConfigureAwait(false);
+        Assert.Equal([Path.Combine("docs/photos", "north.png")], images);
+        Assert.Equal("**North**\n\n![The North site.](photos/north.png)\n", Text("docs/photo.md"));
+        Assert.Equal("\u0001\u0002", Text(images[0]));
+    });
+
+    [Fact]
     public void TheReadmeShowsWhatItsExampleWrites() =>
         Assert.Equal(
             Assert.Single(GuidePage.Read("README.md"), block => block.Fence is "markdown").Text,
@@ -283,15 +310,23 @@ public sealed class GuideTests
         return File.ReadAllText(path).ReplaceLineEndings("\n");
     }
 
+    private static string Text(string path) => File.ReadAllText(path);
+
+    private static void InNewDirectory(Action test) => InNewDirectoryAsync(() =>
+    {
+        test();
+        return Task.CompletedTask;
+    }).GetAwaiter().GetResult();
+
     /// <summary>Runs a test in an empty directory, because the examples use short paths. The tests of one class never overlap.</summary>
-    private static void InNewDirectory(Action test)
+    private static async Task InNewDirectoryAsync(Func<Task> test)
     {
         var previous = Environment.CurrentDirectory;
         var directory = Directory.CreateTempSubdirectory("axiotypic-guide-");
         try
         {
             Environment.CurrentDirectory = directory.FullName;
-            test();
+            await test().ConfigureAwait(false);
         }
         finally
         {
