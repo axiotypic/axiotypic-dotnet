@@ -57,7 +57,7 @@ public sealed class GlmTests
         var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
         DataFrame data = [Series.Create([0, 0, 1, 1], name: "t"), Series.Create([0, 1, 1, 0], name: "y")];
         var formula = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<int>("t"));
-        var result = question.BindOutcome(formula, data, VariableMap.Create().Map(t, "t")).RequirePlan().Compare(1, 0).FitGlm();
+        var result = question.BindOutcome(formula, data, VariableMap.Create().WithMapping(t, "t")).RequirePlan().Compare(1, 0).FitGlm();
 
         Assert.Contains(@"x|y\n\u202Ez = 0", result.ToString(), StringComparison.Ordinal);
         Assert.Contains(@"x\|y\\n\\u202Ez = 1", MarkdownContentWriter.Render(result), StringComparison.Ordinal);

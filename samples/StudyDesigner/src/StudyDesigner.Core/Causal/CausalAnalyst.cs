@@ -92,7 +92,7 @@ public sealed class CausalAnalyst
                 current = current with { Faults = GetFaults(Check(current.Adjusted), best.Adjusted) };
             }
 
-            var predictions = _dag.ImpliedIndependencies(MostPredictions, cancellationToken);
+            var predictions = _dag.FindImpliedIndependencies(MostPredictions, cancellationToken);
             return new()
             {
                 Inputs = _inputs,
@@ -124,8 +124,8 @@ public sealed class CausalAnalyst
 
         private IEnumerable<IEnumerable<int>> GetValidSets(CancellationToken cancellationToken)
         {
-            var sets = _question.MinimalAdjustmentSets(MostMinimalSets, cancellationToken).Sets.ToList();
-            if (_question.OptimalAdjustmentSet().Formula is { } optimal)
+            var sets = _question.FindMinimalAdjustmentSets(MostMinimalSets, cancellationToken).Sets.ToList();
+            if (_question.FindOptimalAdjustmentSet().Formula is { } optimal)
             {
                 sets.Add(optimal);
             }

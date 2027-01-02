@@ -17,7 +17,7 @@ public sealed class ComparisonTests
         var passed = builder.Observed("passed");
         var question = builder.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed)
             .Build().TotalEffect(tutoring, passed);
-        var map = VariableMap.Create().Map(prior, "s").Map(tutoring, "t").Map(passed, "y");
+        var map = VariableMap.Create().WithMapping(prior, "s").WithMapping(tutoring, "t").WithMapping(passed, "y");
         var treatment = Formula.Continuous<int>("t");
         var baseline = Formula.Continuous<int>("s");
         var recipe = Formula.Bernoulli("y").On(Formula.Intercept + treatment * baseline);

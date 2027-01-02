@@ -29,10 +29,10 @@ public sealed class FormulaBindingTests
         {
             "found" => question.FindAdjustmentSet().Formula!,
             "checked" => question.CheckAdjustment(prior).Formula!,
-            "listed" => Assert.Single(question.MinimalAdjustmentSets(1, TestContext.Current.CancellationToken).Sets),
-            _ => question.OptimalAdjustmentSet().Formula!
+            "listed" => Assert.Single(question.FindMinimalAdjustmentSets(1, TestContext.Current.CancellationToken).Sets),
+            _ => question.FindOptimalAdjustmentSet().Formula!
         };
-        var map = VariableMap.Create().Map(prior, "s").Map(tutoring, "t").Map(passed, "y");
+        var map = VariableMap.Create().WithMapping(prior, "s").WithMapping(tutoring, "t").WithMapping(passed, "y");
         var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Treatment * Baseline);
 
         var binding = BindBothWays(adjustment, recipe, Frame(), map);
@@ -121,9 +121,9 @@ public sealed class FormulaBindingTests
         var adjustment = question.CheckAdjustment().Formula!;
         var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Treatment);
         // The same IDs in another graph are still different variables.
-        var foreign = VariableMap.Create().Map(Question().Treatment, "t");
+        var foreign = VariableMap.Create().WithMapping(Question().Treatment, "t");
         Assert.Throws<ArgumentException>("map", () => adjustment.BindOutcome(recipe, Frame(), foreign));
-        var ambiguous = VariableMap.Create().Map(question.Outcome, "s");
+        var ambiguous = VariableMap.Create().WithMapping(question.Outcome, "s");
         Assert.Throws<ArgumentException>("map", () => adjustment.BindOutcome(recipe, Frame(), ambiguous));
     }
 

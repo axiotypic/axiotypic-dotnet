@@ -97,7 +97,7 @@ var dag = builder.Arrow(prior, tutoring).Arrow(prior, passed)
 
 var question = dag.TotalEffect(tutoring, passed);
 var check = question.CheckAdjustment(prior);
-var choices = question.MinimalAdjustmentSets(maxResults: 1);
+var choices = question.FindMinimalAdjustmentSets(maxResults: 1);
 var selection = question.CheckAdjustment(prior, reply);
 foreach (var finding in selection.Report.Diagnostics)
 {
@@ -130,7 +130,7 @@ let dag =
 
 let question = dag.TotalEffect(tutoring, passed)
 let check = question.CheckAdjustment [| prior |]
-let choices = question.MinimalAdjustmentSets(maxResults = 1)
+let choices = question.FindMinimalAdjustmentSets(maxResults = 1)
 let selection = question.CheckAdjustment [| prior; reply |]
 
 for finding in selection.Report.Diagnostics do
@@ -150,9 +150,9 @@ whether each group has data. A failed check has a null `Formula`. Inspect each d
 - `FindAdjustmentSet()` returns one minimal set if one exists. No proper subset passes. Other minimal sets may
   have different sizes. A `NoAdjustmentSet` diagnostic rules out adjustment under this graph. Other ways of
   identifying the effect may still work.
-- `MinimalAdjustmentSets(maxResults)` reports `HasAdjustmentSet` and `IsComplete` separately. Here both are true
+- `FindMinimalAdjustmentSets(maxResults)` reports `HasAdjustmentSet` and `IsComplete` separately. Here both are true
   because prior attainment alone is the only minimal set. A limit of zero checks existence without listing sets.
-- `OptimalAdjustmentSet()` checks the parent set described in the [adjustment guide][adjustment].
+- `FindOptimalAdjustmentSet()` checks the parent set described in the [adjustment guide][adjustment].
   Its variance guarantee applies to least squares in a fully observed linear model. A latent member or the absence of a
   causal path leaves this choice unavailable. [Test for a formula](#test-for-a-formula) before you use the set.
 
@@ -173,12 +173,12 @@ advisory leaves adjustment checks available.
 ### Test for a formula
 
 An empty `Variables` list can mean that the empty set passed, that it failed or that there was no set to check.
-Only the first case gives a formula. With observed endpoints and no causal path, `OptimalAdjustmentSet()` returns a
+Only the first case gives a formula. With observed endpoints and no causal path, `FindOptimalAdjustmentSet()` returns a
 passing report with a `NoCausalPath` advisory and no formula. Use `HasFormula` on either `AdjustmentCheck` or
 `FrontDoorCheck` to decide whether you can use the formula.
 
 ```csharp
-var optimal = question.OptimalAdjustmentSet();
+var optimal = question.FindOptimalAdjustmentSet();
 if (optimal.HasFormula)
 {
     Console.WriteLine(string.Join(", ", optimal.Formula.Variables.Select(v => v.Id))); // prior
@@ -193,7 +193,7 @@ else
 In F#, match on `Formula`. The compiler then knows that it is not null.
 
 ```fsharp
-let optimal = question.OptimalAdjustmentSet()
+let optimal = question.FindOptimalAdjustmentSet()
 
 match optimal.Formula with
 | null ->
@@ -211,11 +211,11 @@ The number of minimal sets can grow exponentially. Use a limit to get a short li
 to stop the search even when it has yet to find a set. Here `token` belongs to the caller.
 
 ```csharp
-var sets = question.MinimalAdjustmentSets(maxResults: 10, cancellationToken: token);
+var sets = question.FindMinimalAdjustmentSets(maxResults: 10, cancellationToken: token);
 ```
 
 ```fsharp
-let sets = question.MinimalAdjustmentSets(maxResults = 10, cancellationToken = token)
+let sets = question.FindMinimalAdjustmentSets(maxResults = 10, cancellationToken = token)
 ```
 
 The call runs on the calling thread. To run it in the background, schedule the whole call once and keep the
@@ -317,13 +317,13 @@ same tutoring status. List such statements and test them in your data before you
 tutoring graph.
 
 ```csharp
-var implied = dag.ImpliedIndependencies(maxResults: 10);
+var implied = dag.FindImpliedIndependencies(maxResults: 10);
 Console.Write(implied);
 var given = implied.Statements[0].Given; // tutoring, for prior and practice
 ```
 
 ```fsharp
-let implied = dag.ImpliedIndependencies(maxResults = 10)
+let implied = dag.FindImpliedIndependencies(maxResults = 10)
 System.Console.Write implied
 let given = implied.Statements[0].Given // tutoring, for prior and practice
 ```
@@ -460,7 +460,7 @@ let text = document.Write()
 latent marks and arrows. Both .NET writers preserve variable declaration order and group arrows by source.
 
 Grouping arrows can change the order of a variable's parents. In `dag { A B C D B -> C A -> C B -> D A -> D }`,
-a search from `C` to `D` with `SimplePaths` finds `C <- B -> D` first. After a round trip in .NET, it finds
+a search from `C` to `D` with `EnumerateSimplePaths` finds `C <- B -> D` first. After a round trip in .NET, it finds
 `C <- A -> D` first because the writer lists the arrows from `A` before those from `B`.
 
 The DAGitty R package (0.3-4) sorts variable names when it writes a graph. That can change the layout and how a search
@@ -593,8 +593,9 @@ The first lookup indexes every variable, and later ones take constant time on av
   per arrival direction. The search takes linear time and space in the size of the graph and conditioning set.
 - `TryFindOpenTrail` returns true and one open trail if there is one. `IsDSeparated` with the same arguments returns the
   opposite. Without a conditioning set, `IsDSeparated(first, second)` conditions on nothing.
-- `SimplePaths(first, second, limit)` follows arrows in either direction and includes blocked paths. Each path visits
-  a variable at most once. Finding the first path or ruling it out takes linear time in the size of the graph.
+- `EnumerateSimplePaths(first, second, limit)` follows arrows in either direction and includes blocked paths. It searches
+  for each path only when you ask for it. Each path visits a variable at most once. Finding the first path or ruling it
+  out takes linear time in the size of the graph.
 
 For graphs supplied by other people, cap the number of variables and arrows, the length of IDs and the number of
 paths, minimal sets and independencies requested. An ID can appear in many arrows. Even a short result can require
@@ -643,7 +644,7 @@ using var source = new CancellationTokenSource(TimeSpan.FromSeconds(1));
 List<IReadOnlyList<DagVariable>> paths = [];
 try
 {
-    foreach (var path in dag.SimplePaths(invitation, interest, limit: 1_000, source.Token))
+    foreach (var path in dag.EnumerateSimplePaths(invitation, interest, limit: 1_000, source.Token))
     {
         paths.Add(path);
     }
@@ -662,7 +663,7 @@ let source = new CancellationTokenSource(TimeSpan.FromSeconds 1.)
 let paths = ResizeArray()
 
 try
-    for path in dag.SimplePaths(invitation, interest, limit = 1_000, cancellationToken = source.Token) do
+    for path in dag.EnumerateSimplePaths(invitation, interest, limit = 1_000, cancellationToken = source.Token) do
         paths.Add path
 with :? OperationCanceledException ->
     printfn "Stopped after %d paths." paths.Count

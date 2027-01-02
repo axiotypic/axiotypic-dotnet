@@ -35,17 +35,17 @@ public sealed partial class TotalEffectQuestion
     /// one set beyond the limit to distinguish an exact fit from a truncated result.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The limit is negative.</exception>
-    public AdjustmentSets MinimalAdjustmentSets(int maxResults) =>
-        MinimalAdjustmentSets(maxResults, CancellationToken.None);
+    public AdjustmentSets FindMinimalAdjustmentSets(int maxResults) =>
+        FindMinimalAdjustmentSets(maxResults, CancellationToken.None);
 
-    /// <inheritdoc cref="MinimalAdjustmentSets(int)"/>
+    /// <inheritdoc cref="FindMinimalAdjustmentSets(int)"/>
     /// <exception cref="OperationCanceledException">
     /// The caller canceled the search, including the check for one more set. No partial list is returned.
     /// </exception>
-    public AdjustmentSets MinimalAdjustmentSets(int maxResults, CancellationToken cancellationToken) =>
-        MinimalAdjustmentSets(maxResults, null, cancellationToken);
+    public AdjustmentSets FindMinimalAdjustmentSets(int maxResults, CancellationToken cancellationToken) =>
+        FindMinimalAdjustmentSets(maxResults, null, cancellationToken);
 
-    internal AdjustmentSets MinimalAdjustmentSets(int maxResults, Action<DagVariable>? expanding,
+    internal AdjustmentSets FindMinimalAdjustmentSets(int maxResults, Action<DagVariable>? expanding,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxResults);
@@ -89,7 +89,7 @@ public sealed partial class TotalEffectQuestion
     /// Optimality concerns the asymptotic variance of a least-squares estimate in a fully observed linear model.
     /// See Henckel, Perković and Maathuis, https://doi.org/10.1111/rssb.12451.
     /// </remarks>
-    public AdjustmentCheck OptimalAdjustmentSet()
+    public AdjustmentCheck FindOptimalAdjustmentSet()
     {
         if (!IsSupported || !HasCausalPath)
         {

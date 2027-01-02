@@ -20,7 +20,7 @@ public sealed class AdjustmentCancellationTests
             var outcome = dag.Variables[graph.IndexOf(entry.Outcome)];
             var question = dag.TotalEffect(treatment, outcome);
             var count = entry.Minimal.Count;
-            Func<int, AdjustmentSets> originalSearch = question.MinimalAdjustmentSets;
+            Func<int, AdjustmentSets> originalSearch = question.FindMinimalAdjustmentSets;
             var all = originalSearch(count + 1);
             Assert.Equal(entry.Minimal.Select(graph.SetOf).Order(),
                 all.Sets.Select(set => graph.SetOf(set.Variables.Select(v => v.Id))).Order());
@@ -28,7 +28,7 @@ public sealed class AdjustmentCancellationTests
             for (var limit = 0; limit <= count + 1; limit++)
             {
                 var original = originalSearch(limit);
-                var result = question.MinimalAdjustmentSets(limit, Token);
+                var result = question.FindMinimalAdjustmentSets(limit, Token);
                 Assert.Equal(count > 0, result.HasAdjustmentSet);
                 Assert.Equal(count <= limit, result.IsComplete);
                 Assert.Equal(original.HasAdjustmentSet, result.HasAdjustmentSet);
@@ -55,14 +55,14 @@ public sealed class AdjustmentCancellationTests
         var y = builder.Observed("Y");
         var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
         var canceled = new CancellationToken(canceled: true);
-        Assert.Throws<ArgumentOutOfRangeException>("maxResults", () => question.MinimalAdjustmentSets(-1, canceled));
+        Assert.Throws<ArgumentOutOfRangeException>("maxResults", () => question.FindMinimalAdjustmentSets(-1, canceled));
         foreach (var limit in new[] { 0, 1 })
         {
-            var error = Assert.Throws<OperationCanceledException>(() => question.MinimalAdjustmentSets(limit, canceled));
+            var error = Assert.Throws<OperationCanceledException>(() => question.FindMinimalAdjustmentSets(limit, canceled));
             Assert.Equal(canceled, error.CancellationToken);
         }
 
-        var result = question.MinimalAdjustmentSets(1, Token);
+        var result = question.FindMinimalAdjustmentSets(1, Token);
         Assert.Equal(!latent, result.HasAdjustmentSet);
         Assert.Equal(!latent, result.IsComplete);
     }
@@ -76,7 +76,7 @@ public sealed class AdjustmentCancellationTests
         var u = builder.Latent("U");
         var question = builder.Arrow(u, t).Arrow(u, y).Arrow(t, y).Build().TotalEffect(t, y);
         using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        var error = Assert.Throws<OperationCanceledException>(() => question.MinimalAdjustmentSets(0, variable =>
+        var error = Assert.Throws<OperationCanceledException>(() => question.FindMinimalAdjustmentSets(0, variable =>
         {
             if (variable == u)
             {
@@ -85,7 +85,7 @@ public sealed class AdjustmentCancellationTests
         }, source.Token));
 
         Assert.Equal(source.Token, error.CancellationToken);
-        var result = question.MinimalAdjustmentSets(0, Token);
+        var result = question.FindMinimalAdjustmentSets(0, Token);
         Assert.False(result.HasAdjustmentSet);
         Assert.True(result.IsComplete);
         Assert.Empty(result.Sets);
@@ -123,11 +123,11 @@ public sealed class AdjustmentCancellationTests
         }
 
         var error = Assert.Throws<OperationCanceledException>(() =>
-            question.MinimalAdjustmentSets(limit, Expanding, source.Token));
+            question.FindMinimalAdjustmentSets(limit, Expanding, source.Token));
         Assert.Equal(source.Token, error.CancellationToken);
         Assert.Equal(branch, branches);
 
-        var result = question.MinimalAdjustmentSets(2, Token);
+        var result = question.FindMinimalAdjustmentSets(2, Token);
         Assert.True(result.HasAdjustmentSet);
         Assert.True(result.IsComplete);
         Assert.Equal([[a], [b]], result.Sets.Select(set => set.Variables));

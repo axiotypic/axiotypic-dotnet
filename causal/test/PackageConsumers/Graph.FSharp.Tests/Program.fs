@@ -47,10 +47,10 @@ separated prior reply [| tutoring; passed |] true
 
 let question = graph.TotalEffect(tutoring, passed)
 check question.HasCausalPath "Tutoring can affect the result."
-let minimal = question.MinimalAdjustmentSets 1
+let minimal = question.FindMinimalAdjustmentSets 1
 check (minimal.IsComplete && minimal.HasAdjustmentSet) "The search finds every set."
 same [ prior ] (Seq.exactlyOne minimal.Sets).Variables
-same [ prior ] (nonNull (question.OptimalAdjustmentSet().Formula)).Variables
+same [ prior ] (nonNull (question.FindOptimalAdjustmentSet().Formula)).Variables
 
 // Only prior attainment on its own is valid. The report names the reason and the path for each other choice.
 let accepted = question.CheckAdjustment [| prior |]
@@ -91,8 +91,8 @@ match dag.TryFindOpenTrail(invitation, interest, [| followUp |]) with
 | true, NonNull found -> same witness.Variables found.Variables
 | _ -> failwith "The follow-up opens a trail."
 
-same witness.Variables (Seq.exactlyOne (dag.SimplePaths(invitation, interest, 2)))
-same witness.Variables (Seq.exactlyOne (dag.SimplePaths(invitation, interest, 2, CancellationToken.None)))
+same witness.Variables (Seq.exactlyOne (dag.EnumerateSimplePaths(invitation, interest, 2)))
+same witness.Variables (Seq.exactlyOne (dag.EnumerateSimplePaths(invitation, interest, 2, CancellationToken.None)))
 Console.WriteLine("Opened by " + names (witness.OpeningRoute answer))
 
 // A cycle is not a graph of causes.

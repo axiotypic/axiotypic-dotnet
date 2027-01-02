@@ -20,7 +20,7 @@ public sealed class AdjustmentTests
         var dag = builder.Arrow(t, y).Build();
         var question = dag.TotalEffect(t, y);
         var check = question.CheckAdjustment();
-        var choices = question.MinimalAdjustmentSets(1, Token);
+        var choices = question.FindMinimalAdjustmentSets(1, Token);
 
         Assert.Same(dag, question.Graph);
         Assert.Equal(!latentTreatment && !latentOutcome, question.IsSupported);
@@ -32,7 +32,7 @@ public sealed class AdjustmentTests
             Assert.Empty(Assert.Single(choices.Sets).Variables);
             Assert.True(choices.IsComplete);
             Assert.Empty(question.FindAdjustmentSet().Formula!.Variables);
-            Assert.Empty(question.OptimalAdjustmentSet().Formula!.Variables);
+            Assert.Empty(question.FindOptimalAdjustmentSet().Formula!.Variables);
             Assert.True(dag.CanReach(t, y));
         }
         else
@@ -43,7 +43,7 @@ public sealed class AdjustmentTests
             Assert.Same(question.Report, choices.Report);
             Assert.Same(question.Report, check.Report);
             Assert.Same(question.Report, question.FindAdjustmentSet().Report);
-            Assert.Same(question.Report, question.OptimalAdjustmentSet().Report);
+            Assert.Same(question.Report, question.FindOptimalAdjustmentSet().Report);
             Assert.Null(check.Formula);
             Assert.Empty(choices.Sets);
         }
@@ -87,8 +87,8 @@ public sealed class AdjustmentTests
         Assert.Equal([t, d, y], path.Path);
         Assert.Equal([d], path.Variables);
         Assert.Equal([d], question.CheckAdjustment(d).Formula!.Variables);
-        Assert.Equal([d], Assert.Single(question.MinimalAdjustmentSets(1, Token).Sets).Variables);
-        Assert.Null(question.OptimalAdjustmentSet().Formula);
+        Assert.Equal([d], Assert.Single(question.FindMinimalAdjustmentSets(1, Token).Sets).Variables);
+        Assert.Null(question.FindOptimalAdjustmentSet().Formula);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class AdjustmentTests
         var question = builder.Arrow(y, d).Arrow(d, t).Build().TotalEffect(t, y);
 
         // Without a causal path there is no optimal set to check, so the report is the one that describes the endpoints.
-        var unavailable = question.OptimalAdjustmentSet();
+        var unavailable = question.FindOptimalAdjustmentSet();
         Assert.False(unavailable.HasFormula);
         Assert.Empty(unavailable.Variables);
         Assert.Same(question.Report, unavailable.Report);
@@ -115,7 +115,7 @@ public sealed class AdjustmentTests
         var direct = new DagBuilder();
         var cause = direct.Observed("T");
         var effect = direct.Observed("Y");
-        var accepted = direct.Arrow(cause, effect).Build().TotalEffect(cause, effect).OptimalAdjustmentSet();
+        var accepted = direct.Arrow(cause, effect).Build().TotalEffect(cause, effect).FindOptimalAdjustmentSet();
         Assert.True(accepted.HasFormula);
         Assert.Empty(accepted.Formula.Variables);
         Assert.True(accepted.Report.Passed);
@@ -140,11 +140,11 @@ public sealed class AdjustmentTests
         Assert.Equal([tutoring, prior, passed], unadjusted.Path);
         Assert.Equal([(prior, tutoring), (prior, passed)], unadjusted.Arrows.Select(arrow => (arrow.From, arrow.To)));
         Assert.True(question.CheckAdjustment(prior).Report.Passed);
-        var choices = question.MinimalAdjustmentSets(1, Token);
+        var choices = question.FindMinimalAdjustmentSets(1, Token);
         Assert.True(choices.HasAdjustmentSet);
         Assert.True(choices.IsComplete);
         Assert.Equal([prior], Assert.Single(choices.Sets).Variables);
-        Assert.Equal([prior], question.OptimalAdjustmentSet().Formula!.Variables);
+        Assert.Equal([prior], question.FindOptimalAdjustmentSet().Formula!.Variables);
 
         var blocked = Assert.Single(question.CheckAdjustment(prior, practice).Report.Diagnostics);
         Assert.Equal(AdjustmentCode.BlockedCausalPath, blocked.Code);
@@ -262,8 +262,8 @@ public sealed class AdjustmentTests
         Assert.Equal(AdjustmentCode.LatentInput, Assert.Single(question.CheckAdjustment(u).Report.Diagnostics).Code);
         Assert.Empty(Assert.Single(question.CheckAdjustment().Report.Diagnostics).Variables);
         Assert.Null(question.FindAdjustmentSet().Formula);
-        Assert.Null(question.OptimalAdjustmentSet().Formula);
-        var choices = question.MinimalAdjustmentSets(0, Token);
+        Assert.Null(question.FindOptimalAdjustmentSet().Formula);
+        var choices = question.FindMinimalAdjustmentSets(0, Token);
         Assert.True(choices.IsComplete);
         Assert.False(choices.HasAdjustmentSet);
         Assert.Empty(choices.Sets);
@@ -281,10 +281,10 @@ public sealed class AdjustmentTests
         var u = builder.Latent("U");
         var question = builder.Arrow(t, m).Arrow(m, y).Arrow(p, m).Build().TotalEffect(t, y);
         Assert.Empty(question.FindAdjustmentSet().Formula!.Variables);
-        Assert.Equal([p], question.OptimalAdjustmentSet().Formula!.Variables);
+        Assert.Equal([p], question.FindOptimalAdjustmentSet().Formula!.Variables);
         var hidden = builder.Arrow(u, y).Build().TotalEffect(t, y);
         Assert.True(hidden.HasAdjustmentSet());
-        Assert.Null(hidden.OptimalAdjustmentSet().Formula);
+        Assert.Null(hidden.FindOptimalAdjustmentSet().Formula);
     }
 
     [Fact]
@@ -296,18 +296,18 @@ public sealed class AdjustmentTests
         var a = builder.Observed("A");
         var b = builder.Observed("B");
         var question = builder.Arrow(t, y).Arrow(a, t).Arrow(a, b).Arrow(b, y).Build().TotalEffect(t, y);
-        var zero = question.MinimalAdjustmentSets(0, Token);
+        var zero = question.FindMinimalAdjustmentSets(0, Token);
         Assert.True(zero.HasAdjustmentSet);
         Assert.False(zero.IsComplete);
         Assert.Empty(zero.Sets);
-        var one = question.MinimalAdjustmentSets(1, Token);
+        var one = question.FindMinimalAdjustmentSets(1, Token);
         Assert.True(one.HasAdjustmentSet);
         Assert.False(one.IsComplete);
         Assert.Equal([a], Assert.Single(one.Sets).Variables);
-        var two = question.MinimalAdjustmentSets(2, Token);
+        var two = question.FindMinimalAdjustmentSets(2, Token);
         Assert.True(two.IsComplete);
         Assert.Equal([[a], [b]], two.Sets.Select(s => s.Variables));
-        Assert.Throws<ArgumentOutOfRangeException>("maxResults", () => question.MinimalAdjustmentSets(-1, Token));
+        Assert.Throws<ArgumentOutOfRangeException>("maxResults", () => question.FindMinimalAdjustmentSets(-1, Token));
     }
 
     [Fact]
@@ -325,7 +325,7 @@ public sealed class AdjustmentTests
         }
 
         var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
-        var choices = question.MinimalAdjustmentSets(3, Token);
+        var choices = question.FindMinimalAdjustmentSets(3, Token);
         Assert.False(choices.IsComplete);
         Assert.Equal(3, choices.Sets.Count);
         Assert.All(choices.Sets, formula => Assert.Equal(64, formula.Variables.Count));

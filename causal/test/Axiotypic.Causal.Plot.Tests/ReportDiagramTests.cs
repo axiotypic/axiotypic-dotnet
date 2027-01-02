@@ -361,7 +361,7 @@ public sealed class ReportDiagramTests
         var graph = builder.Arrow(y, d).Arrow(d, t).Build();
         var question = graph.TotalEffect(t, y);
         var diagram = CausalPlot.Diagram(graph);
-        AssertDecision(diagram.Highlight(question.OptimalAdjustmentSet()), "Optimal adjustment set unavailable\nAdvisory NoCausalPath T Y\n");
+        AssertDecision(diagram.Highlight(question.FindOptimalAdjustmentSet()), "Optimal adjustment set unavailable\nAdvisory NoCausalPath T Y\n");
         AssertDecision(diagram.Highlight(question.CheckAdjustment()), "Adjustment criterion failed\nAdvisory NoCausalPath T Y\nFailure OpenBackDoor D\n");
         AssertDecision(diagram.Highlight(question.CheckAdjustment(d)), "Adjustment criterion passed\nAdvisory NoCausalPath T Y\n");
 
@@ -369,7 +369,7 @@ public sealed class ReportDiagramTests
         var cause = direct.Observed("T");
         var effect = direct.Observed("Y");
         var arrow = direct.Arrow(cause, effect).Build();
-        AssertDecision(CausalPlot.Diagram(arrow).Highlight(arrow.TotalEffect(cause, effect).OptimalAdjustmentSet()), "Adjustment criterion passed\n");
+        AssertDecision(CausalPlot.Diagram(arrow).Highlight(arrow.TotalEffect(cause, effect).FindOptimalAdjustmentSet()), "Adjustment criterion passed\n");
 
         static void AssertDecision(DagDiagram diagram, string decision)
         {

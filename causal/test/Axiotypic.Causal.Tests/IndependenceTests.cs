@@ -15,7 +15,7 @@ public sealed class IndependenceTests
     [Fact]
     public void TheTutoringGraphImpliesThreeStatements()
     {
-        var report = DagReferenceTests.Build(ReferenceGraphs.Find("tutoring").Graph).ImpliedIndependencies(10, Token);
+        var report = DagReferenceTests.Build(ReferenceGraphs.Find("tutoring").Graph).FindImpliedIndependencies(10, Token);
 
         Assert.True(report.IsComplete);
         Assert.Equal(
@@ -26,7 +26,7 @@ public sealed class IndependenceTests
     [Fact]
     public void TheEarlierOfTwoSmallestSetsSeparatesTheEndsOfAChain()
     {
-        var report = DagReferenceTests.Build(ReferenceGraphs.Find("chain").Graph).ImpliedIndependencies(10, Token);
+        var report = DagReferenceTests.Build(ReferenceGraphs.Find("chain").Graph).FindImpliedIndependencies(10, Token);
 
         Assert.Equal(["A, C: B", "A, D: B", "B, D: C"], report.Statements.Select(Line));
     }
@@ -34,7 +34,7 @@ public sealed class IndependenceTests
     [Fact]
     public void OneVariableIsChosenOverTwoThatWereDeclaredBeforeIt()
     {
-        var report = DagReferenceTests.Build(ReferenceGraphs.Find("unequalSeparators").Graph).ImpliedIndependencies(10, Token);
+        var report = DagReferenceTests.Build(ReferenceGraphs.Find("unequalSeparators").Graph).FindImpliedIndependencies(10, Token);
 
         Assert.Equal(["X, B1: A", "X, B2: A", "X, Y: A", "B1, B2: A", "A, Y: B1, B2"], report.Statements.Select(Line));
     }
@@ -53,7 +53,7 @@ public sealed class IndependenceTests
         var graph = builder.Arrow(x, a).Arrow(a, b).Arrow(b, y).Arrow(x, d).Arrow(d, c).Arrow(c, y).Arrow(d, b).Build();
 
         Assert.True(graph.IsDSeparated(x, y, [b, c]));
-        Assert.Equal("X, Y: A, D", Line(graph.ImpliedIndependencies(1, Token).Statements[0]));
+        Assert.Equal("X, Y: A, D", Line(graph.FindImpliedIndependencies(1, Token).Statements[0]));
     }
 
     [Theory]
@@ -61,7 +61,7 @@ public sealed class IndependenceTests
     public void EachStatementHasTheFirstOfTheSmallestSetsFromDagitty(string name)
     {
         var reference = ReferenceGraphs.Find(name);
-        var report = DagReferenceTests.Build(reference.Graph).ImpliedIndependencies(int.MaxValue, Token);
+        var report = DagReferenceTests.Build(reference.Graph).FindImpliedIndependencies(int.MaxValue, Token);
 
         // The file lists the pairs and the sets of one size in the order of the variables.
         Assert.True(report.IsComplete);
@@ -79,7 +79,7 @@ public sealed class IndependenceTests
         Assert.Equal(205, pairs.Length);
         Assert.Equal(72, pairs.Count(pair => pair.Sets.Count > 0));
         Assert.Equal(72, ReferenceGraphs.File.Graphs.Sum(graph =>
-            DagReferenceTests.Build(graph.Graph).ImpliedIndependencies(int.MaxValue, Token).Statements.Count));
+            DagReferenceTests.Build(graph.Graph).FindImpliedIndependencies(int.MaxValue, Token).Statements.Count));
     }
 
     [Fact]
@@ -132,11 +132,11 @@ public sealed class IndependenceTests
     public void TheListIsCompleteOnlyWhenTheLimitReachesTheNumberOfStatements(string name)
     {
         var dag = DagReferenceTests.Build(ReferenceGraphs.Find(name).Graph);
-        Func<int, IndependenceReport> withoutToken = dag.ImpliedIndependencies;
+        Func<int, IndependenceReport> withoutToken = dag.FindImpliedIndependencies;
         var all = withoutToken(int.MaxValue).Statements.Select(Line).ToArray();
         for (var limit = 0; limit <= all.Length + 1; limit++)
         {
-            foreach (var report in new[] { withoutToken(limit), dag.ImpliedIndependencies(limit, Token) })
+            foreach (var report in new[] { withoutToken(limit), dag.FindImpliedIndependencies(limit, Token) })
             {
                 Assert.Equal(limit >= all.Length, report.IsComplete);
                 Assert.Equal(all.Take(limit), report.Statements.Select(Line));
@@ -148,15 +148,15 @@ public sealed class IndependenceTests
     public void AnInvalidLimitPrecedesCancellationAndCancellationPrecedesAnyResult()
     {
         var graph = new DagBuilder().Build();
-        Func<int, IndependenceReport> withoutToken = graph.ImpliedIndependencies;
+        Func<int, IndependenceReport> withoutToken = graph.FindImpliedIndependencies;
         var canceled = new CancellationToken(canceled: true);
 
         Assert.Throws<ArgumentOutOfRangeException>("maxResults", () => withoutToken(-1));
-        Assert.Throws<ArgumentOutOfRangeException>("maxResults", () => graph.ImpliedIndependencies(-1, canceled));
-        var error = Assert.Throws<OperationCanceledException>(() => graph.ImpliedIndependencies(0, canceled));
+        Assert.Throws<ArgumentOutOfRangeException>("maxResults", () => graph.FindImpliedIndependencies(-1, canceled));
+        var error = Assert.Throws<OperationCanceledException>(() => graph.FindImpliedIndependencies(0, canceled));
         Assert.Equal(canceled, error.CancellationToken);
 
-        var report = graph.ImpliedIndependencies(0, Token);
+        var report = graph.FindImpliedIndependencies(0, Token);
         Assert.True(report.IsComplete);
         Assert.Empty(report.Statements);
     }
@@ -169,14 +169,14 @@ public sealed class IndependenceTests
     {
         var dag = DagReferenceTests.Build(ReferenceGraphs.Find("tutoring").Graph);
         var steps = 0;
-        var expected = dag.ImpliedIndependencies(limit, _ => steps++, Token);
+        var expected = dag.FindImpliedIndependencies(limit, _ => steps++, Token);
         Assert.InRange(steps, 1, int.MaxValue);
 
         for (var last = 1; last <= steps; last++)
         {
             using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
             var step = 0;
-            var error = Assert.Throws<OperationCanceledException>(() => dag.ImpliedIndependencies(limit, _ =>
+            var error = Assert.Throws<OperationCanceledException>(() => dag.FindImpliedIndependencies(limit, _ =>
             {
                 if (++step == last)
                 {
@@ -187,7 +187,7 @@ public sealed class IndependenceTests
             Assert.Equal(last, step);
         }
 
-        Assert.Equal(expected.Statements.Select(Line), dag.ImpliedIndependencies(limit, Token).Statements.Select(Line));
+        Assert.Equal(expected.Statements.Select(Line), dag.FindImpliedIndependencies(limit, Token).Statements.Select(Line));
     }
 
     [Fact]
@@ -204,7 +204,7 @@ public sealed class IndependenceTests
             builder.Arrow(x, variable).Arrow(variable, far).Arrow(far, y);
         }
 
-        var report = builder.Build().ImpliedIndependencies(1, Token);
+        var report = builder.Build().FindImpliedIndependencies(1, Token);
 
         Assert.False(report.IsComplete);
         Assert.Equal(near, Assert.Single(report.Statements).Given);
@@ -233,7 +233,7 @@ public sealed class IndependenceTests
 
         var graph = builder.Build();
         var steps = 0;
-        var report = graph.ImpliedIndependencies(limit, _ => steps++, Token);
+        var report = graph.FindImpliedIndependencies(limit, _ => steps++, Token);
 
         // One search expands each of the three nodes of a variable at most once.
         Assert.False(report.IsComplete);
@@ -255,7 +255,7 @@ public sealed class IndependenceTests
         }
 
         // Every pair has a directed path or a fork that no observed set can block.
-        var report = builder.Build().ImpliedIndependencies(0, _ => Assert.Fail("A latent path needs no flow search."), Token);
+        var report = builder.Build().FindImpliedIndependencies(0, _ => Assert.Fail("A latent path needs no flow search."), Token);
 
         Assert.True(report.IsComplete);
         Assert.Empty(report.Statements);
@@ -266,7 +266,7 @@ public sealed class IndependenceTests
     {
         var graph = Dagitty.Read("dag { X Y U [latent] V [latent] X <- U -> M -> V -> Y }").Graph;
 
-        Assert.Equal("X, Y: M", Line(Assert.Single(graph.ImpliedIndependencies(1, Token).Statements)));
+        Assert.Equal("X, Y: M", Line(Assert.Single(graph.FindImpliedIndependencies(1, Token).Statements)));
     }
 
     [Fact]
@@ -280,7 +280,7 @@ public sealed class IndependenceTests
         }
 
         var graph = builder.Build();
-        var report = graph.ImpliedIndependencies(100, _ => Assert.Fail("An empty set needs no flow search."), Token);
+        var report = graph.FindImpliedIndependencies(100, _ => Assert.Fail("An empty set needs no flow search."), Token);
 
         Assert.False(report.IsComplete);
         Assert.Equal(100, report.Statements.Count);
@@ -315,7 +315,7 @@ public sealed class IndependenceTests
 
         static long Allocated(Dag graph) => AllocationCounter.Allocated(() =>
         {
-            var report = graph.ImpliedIndependencies(10, Token);
+            var report = graph.FindImpliedIndependencies(10, Token);
             Assert.True(report.IsComplete);
             Assert.Empty(report.Statements);
             return report;
@@ -337,7 +337,7 @@ public sealed class IndependenceTests
             previous = variable;
         }
 
-        var report = builder.Arrow(previous, end).Build().ImpliedIndependencies(1, Token);
+        var report = builder.Arrow(previous, end).Build().FindImpliedIndependencies(1, Token);
 
         Assert.False(report.IsComplete);
         Assert.Equal([middle[0]], Assert.Single(report.Statements).Given);
@@ -367,7 +367,7 @@ public sealed class IndependenceTests
             }
         }
 
-        var report = DagReferenceTests.Build(graph).ImpliedIndependencies(int.MaxValue, Token);
+        var report = DagReferenceTests.Build(graph).FindImpliedIndependencies(int.MaxValue, Token);
         var actual = report.Statements.Select(statement => string.Create(CultureInfo.InvariantCulture,
             $"{statement.First.Index} {statement.Second.Index} {graph.SetOf(statement.Given.Select(v => v.Id))}"));
         var inOrder = report.Statements.All(statement =>

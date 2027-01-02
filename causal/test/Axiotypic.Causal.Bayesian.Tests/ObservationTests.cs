@@ -302,7 +302,7 @@ public sealed class ObservationTests
         var treatment = Formula.Continuous<int>("t", Center.Mean, Scale.By(2));
         var terms = Formula.Intercept + treatment * Formula.Continuous<int>("s");
         var recipe = gaussian ? Formula.Gaussian<int>("y").On(terms) : Formula.Bernoulli("y").On(terms);
-        var map = VariableMap.Create().Map(t, "t");
+        var map = VariableMap.Create().WithMapping(t, "t");
         return question.BindOutcome(recipe, frame, map).RequirePlan().Compare(treated: 2, control: 5);
     }
 }

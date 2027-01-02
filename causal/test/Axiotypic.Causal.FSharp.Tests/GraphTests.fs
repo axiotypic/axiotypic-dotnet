@@ -124,7 +124,7 @@ let ``A conditioned descendant opens the trail through a latent collider`` () =
     Assert.Equal<DagVariable>([| a; c; b |], witness.Variables)
     Assert.Equal<DagVariable>([| c |], witness.Colliders)
     Assert.Equal<DagVariable>([| c; d |], witness.OpeningRoute c)
-    Assert.Equal<DagVariable>(witness.Variables, graph.SimplePaths(a, b, 1) |> Seq.exactlyOne)
+    Assert.Equal<DagVariable>(witness.Variables, graph.EnumerateSimplePaths(a, b, 1) |> Seq.exactlyOne)
 
 [<Fact>]
 let ``Independence queries work with and without a conditioning set`` () =
@@ -154,13 +154,13 @@ let ``A caller can cancel a path search and keep the paths it has`` () =
 
     let error =
         Assert.Throws<System.OperationCanceledException>(fun () ->
-            for path in graph.SimplePaths(a, c, limit = 10, cancellationToken = source.Token) do
+            for path in graph.EnumerateSimplePaths(a, c, limit = 10, cancellationToken = source.Token) do
                 paths.Add path
                 source.Cancel())
 
     Assert.Equal(source.Token, error.CancellationToken)
     Assert.Equal<DagVariable>([| a; b; c |], Assert.Single paths)
-    Assert.Equal(2, graph.SimplePaths(a, c, 10) |> Seq.length)
+    Assert.Equal(2, graph.EnumerateSimplePaths(a, c, 10) |> Seq.length)
 
 [<Fact>]
 let ``A causal path differs from an open trail and from an adjustment set`` () =
@@ -215,9 +215,9 @@ let ``Prior attainment suffices for the total effect of tutoring`` () =
             .Build()
 
     let question = dag.TotalEffect(tutoring, passed)
-    let choices = question.MinimalAdjustmentSets(maxResults = 1)
+    let choices = question.FindMinimalAdjustmentSets(maxResults = 1)
     let token = TestContext.Current.CancellationToken
-    let cancellable = question.MinimalAdjustmentSets(maxResults = 1, cancellationToken = token)
+    let cancellable = question.FindMinimalAdjustmentSets(maxResults = 1, cancellationToken = token)
     let check = question.CheckAdjustment [| prior |]
     Assert.True question.IsSupported
     Assert.True(question.HasAdjustmentSet())
@@ -233,11 +233,11 @@ let ``Prior attainment suffices for the total effect of tutoring`` () =
 
     let error =
         Assert.Throws<System.OperationCanceledException>(fun () ->
-            question.MinimalAdjustmentSets(0, canceled) |> ignore)
+            question.FindMinimalAdjustmentSets(0, canceled) |> ignore)
 
     Assert.Equal(canceled, error.CancellationToken)
     Assert.Equal<DagVariable>([| prior |], (nonNull (question.FindAdjustmentSet().Formula)).Variables)
-    Assert.Equal<DagVariable>([| prior |], (nonNull (question.OptimalAdjustmentSet().Formula)).Variables)
+    Assert.Equal<DagVariable>([| prior |], (nonNull (question.FindOptimalAdjustmentSet().Formula)).Variables)
 
     let selection = question.CheckAdjustment [| prior; reply |]
     Assert.Null selection.Formula
@@ -265,11 +265,11 @@ let ``A formula tells an unavailable optimal set from an empty set that passes``
     let direct = DagBuilder()
     let cause = direct.Observed "T"
     let effect = direct.Observed "Y"
-    let accepted = direct.Arrow(cause, effect).Build().TotalEffect(cause, effect).OptimalAdjustmentSet()
+    let accepted = direct.Arrow(cause, effect).Build().TotalEffect(cause, effect).FindOptimalAdjustmentSet()
 
-    Assert.False(question.OptimalAdjustmentSet().HasFormula)
+    Assert.False(question.FindOptimalAdjustmentSet().HasFormula)
     Assert.True accepted.HasFormula
-    Assert.Equal("unavailable", describe (question.OptimalAdjustmentSet()))
+    Assert.Equal("unavailable", describe (question.FindOptimalAdjustmentSet()))
     Assert.Equal("rejected", describe (question.CheckAdjustment [||]))
     Assert.Equal("0 variables", describe accepted)
 
@@ -332,11 +332,11 @@ let ``The tutoring graph implies three independencies`` () =
     let expected =
         [ prior, practice, [ tutoring ]; prior, reply, [ tutoring; passed ]; practice, reply, [ tutoring; passed ] ]
 
-    let all = dag.ImpliedIndependencies 3
+    let all = dag.FindImpliedIndependencies 3
     Assert.True all.IsComplete
     Assert.True((expected = statements all))
 
-    let cut = dag.ImpliedIndependencies(maxResults = 2, cancellationToken = token)
+    let cut = dag.FindImpliedIndependencies(maxResults = 2, cancellationToken = token)
     Assert.False cut.IsComplete
     Assert.True((List.take 2 expected = statements cut))
 
@@ -349,7 +349,7 @@ let ``The tutoring graph implies three independencies`` () =
     let canceled = System.Threading.CancellationToken(true)
 
     let error =
-        Assert.Throws<System.OperationCanceledException>(fun () -> dag.ImpliedIndependencies(3, canceled) |> ignore)
+        Assert.Throws<System.OperationCanceledException>(fun () -> dag.FindImpliedIndependencies(3, canceled) |> ignore)
 
     Assert.Equal(canceled, error.CancellationToken)
 

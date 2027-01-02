@@ -167,7 +167,7 @@ public sealed class DagBuilderTests
         var graph = builder.Build();
         Assert.Equal(count - 1, graph.Ancestors(last).Count);
         Assert.True(graph.CanReach(first, last));
-        Assert.Equal(count, Assert.Single(graph.SimplePaths(last, first, 1, Token)).Count);
+        Assert.Equal(count, Assert.Single(graph.EnumerateSimplePaths(last, first, 1, Token)).Count);
         Assert.False(graph.IsDSeparated(first, last, [], out var trail));
         Assert.Equal(count, trail.Variables.Count);
         Assert.True(graph.IsDSeparated(first, last, [graph.Variables[1]]));

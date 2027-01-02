@@ -21,10 +21,13 @@ public sealed class VariableMap
     public static VariableMap Create() => new(ImmutableDictionary<DagVariable, string>.Empty,
         ImmutableHashSet.Create<string>(StringComparer.Ordinal));
 
-    /// <summary>Returns a new map replacing the variable's default name with the supplied source name.</summary>
+    /// <summary>Returns a new map that also gives the variable this source name in place of its graph ID.</summary>
+    /// <remarks>This map does not change, so use the result. A second name for the same variable is an error.</remarks>
+    /// <param name="variable">The graph variable to map.</param>
+    /// <param name="sourceName">The name in the data or the specification. It matches exactly, including case.</param>
     /// <exception cref="ArgumentNullException">The variable or name is null.</exception>
     /// <exception cref="ArgumentException">The name is blank, or the variable or name is already assigned.</exception>
-    public VariableMap Map(DagVariable variable, string sourceName)
+    public VariableMap WithMapping(DagVariable variable, string sourceName)
     {
         ArgumentNullException.ThrowIfNull(variable);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceName);

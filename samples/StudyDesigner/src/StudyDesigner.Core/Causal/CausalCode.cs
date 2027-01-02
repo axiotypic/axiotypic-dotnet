@@ -67,13 +67,13 @@ public static class CausalCode
                 Console.WriteLine($"{problem.Code}: {string.Join(", ", problem.Path.Select(variable => variable.Id))}. {problem.Message}");
             }
 
-            foreach (var set in question.MinimalAdjustmentSets(maxResults: 10).Sets)
+            foreach (var set in question.FindMinimalAdjustmentSets(maxResults: 10).Sets)
             {
                 Console.WriteLine($"It is enough to adjust for: {string.Join(", ", set.Variables.Select(variable => variable.Id))}");
             }
 
             // What the data should show if the graph is right.
-            foreach (var pair in graph.ImpliedIndependencies(maxResults: 20).Statements)
+            foreach (var pair in graph.FindImpliedIndependencies(maxResults: 20).Statements)
             {
                 Console.WriteLine($"No link: {pair.First.Id} and {pair.Second.Id}, given {string.Join(", ", pair.Given.Select(variable => variable.Id))}");
             }

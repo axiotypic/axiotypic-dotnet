@@ -1,4 +1,8 @@
 #nullable enable
+Axiotypic.Causal.Dag.EnumerateSimplePaths(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, int limit) -> System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!>!
+Axiotypic.Causal.Dag.EnumerateSimplePaths(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, int limit, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!>!
+Axiotypic.Causal.Dag.FindImpliedIndependencies(int maxResults) -> Axiotypic.Causal.IndependenceReport!
+Axiotypic.Causal.Dag.FindImpliedIndependencies(int maxResults, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Causal.IndependenceReport!
 Axiotypic.Causal.EffectLabels
 Axiotypic.Causal.EffectLabels.<Clone>$() -> Axiotypic.Causal.EffectLabels!
 Axiotypic.Causal.EffectLabels.Control.get -> string!
@@ -14,6 +18,9 @@ Axiotypic.Causal.EffectRow.EffectRow(Axiotypic.Causal.EffectMeasure measure, dou
 Axiotypic.Causal.EffectRow.IntervalLevel.get -> double?
 Axiotypic.Causal.EffectRow.IntervalLevel.init -> void
 Axiotypic.Causal.EffectRow.Uncertainty.get -> Axiotypic.Causal.UncertaintyInterval?
+Axiotypic.Causal.TotalEffectQuestion.FindMinimalAdjustmentSets(int maxResults) -> Axiotypic.Causal.AdjustmentSets!
+Axiotypic.Causal.TotalEffectQuestion.FindMinimalAdjustmentSets(int maxResults, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Causal.AdjustmentSets!
+Axiotypic.Causal.TotalEffectQuestion.FindOptimalAdjustmentSet() -> Axiotypic.Causal.AdjustmentCheck!
 Axiotypic.Causal.UncertaintyInterval
 Axiotypic.Causal.UncertaintyInterval.<Clone>$() -> Axiotypic.Causal.UncertaintyInterval!
 Axiotypic.Causal.UncertaintyInterval.Equals(Axiotypic.Causal.UncertaintyInterval? other) -> bool
@@ -31,6 +38,13 @@ static Axiotypic.Causal.EffectLabels.operator !=(Axiotypic.Causal.EffectLabels? 
 static Axiotypic.Causal.EffectLabels.operator ==(Axiotypic.Causal.EffectLabels? left, Axiotypic.Causal.EffectLabels? right) -> bool
 static Axiotypic.Causal.UncertaintyInterval.Confidence(double level, double lower, double upper) -> Axiotypic.Causal.UncertaintyInterval!
 static Axiotypic.Causal.UncertaintyInterval.Credible(double level, double lower, double upper) -> Axiotypic.Causal.UncertaintyInterval!
+static Axiotypic.Causal.UncertaintyInterval.WithUnknownLevel(Axiotypic.Causal.EffectInterval kind, double lower, double upper) -> Axiotypic.Causal.UncertaintyInterval!
 static Axiotypic.Causal.UncertaintyInterval.operator !=(Axiotypic.Causal.UncertaintyInterval? left, Axiotypic.Causal.UncertaintyInterval? right) -> bool
 static Axiotypic.Causal.UncertaintyInterval.operator ==(Axiotypic.Causal.UncertaintyInterval? left, Axiotypic.Causal.UncertaintyInterval? right) -> bool
-static Axiotypic.Causal.UncertaintyInterval.WithUnknownLevel(Axiotypic.Causal.EffectInterval kind, double lower, double upper) -> Axiotypic.Causal.UncertaintyInterval!
+*REMOVED*Axiotypic.Causal.Dag.ImpliedIndependencies(int maxResults) -> Axiotypic.Causal.IndependenceReport!
+*REMOVED*Axiotypic.Causal.Dag.ImpliedIndependencies(int maxResults, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Causal.IndependenceReport!
+*REMOVED*Axiotypic.Causal.Dag.SimplePaths(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, int limit) -> System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!>!
+*REMOVED*Axiotypic.Causal.Dag.SimplePaths(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, int limit, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!>!
+*REMOVED*Axiotypic.Causal.TotalEffectQuestion.MinimalAdjustmentSets(int maxResults) -> Axiotypic.Causal.AdjustmentSets!
+*REMOVED*Axiotypic.Causal.TotalEffectQuestion.MinimalAdjustmentSets(int maxResults, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Causal.AdjustmentSets!
+*REMOVED*Axiotypic.Causal.TotalEffectQuestion.OptimalAdjustmentSet() -> Axiotypic.Causal.AdjustmentCheck!

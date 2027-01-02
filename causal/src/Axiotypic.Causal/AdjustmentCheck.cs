@@ -35,8 +35,8 @@ public sealed class AdjustmentCheck
     /// <summary>Gets whether a set was available and passed the check, so that <see cref="Formula"/> is not null.</summary>
     /// <remarks>
     /// Without a formula, a failing <see cref="Report"/> explains why. A passing one then means that there was no set to check:
-    /// <see cref="TotalEffectQuestion.OptimalAdjustmentSet"/> has none to offer without a causal path. An empty set that passed
-    /// has a formula.
+    /// <see cref="TotalEffectQuestion.FindOptimalAdjustmentSet"/> has none to offer without a causal path. An empty set that
+    /// passed has a formula.
     /// </remarks>
     [MemberNotNullWhen(true, nameof(Formula))]
     public bool HasFormula => Formula is not null;

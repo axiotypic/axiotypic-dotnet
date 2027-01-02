@@ -17,17 +17,17 @@ public sealed partial class Dag
     /// limit without minimizing its set. A limit of zero tests whether there is any statement.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The limit is negative.</exception>
-    public IndependenceReport ImpliedIndependencies(int maxResults) =>
-        ImpliedIndependencies(maxResults, CancellationToken.None);
+    public IndependenceReport FindImpliedIndependencies(int maxResults) =>
+        FindImpliedIndependencies(maxResults, CancellationToken.None);
 
-    /// <inheritdoc cref="ImpliedIndependencies(int)"/>
+    /// <inheritdoc cref="FindImpliedIndependencies(int)"/>
     /// <exception cref="OperationCanceledException">
     /// The caller canceled the search, including the check for one more pair. No partial list is returned.
     /// </exception>
-    public IndependenceReport ImpliedIndependencies(int maxResults, CancellationToken cancellationToken) =>
-        ImpliedIndependencies(maxResults, null, cancellationToken);
+    public IndependenceReport FindImpliedIndependencies(int maxResults, CancellationToken cancellationToken) =>
+        FindImpliedIndependencies(maxResults, null, cancellationToken);
 
-    internal IndependenceReport ImpliedIndependencies(int maxResults, Action<DagVariable>? expanding,
+    internal IndependenceReport FindImpliedIndependencies(int maxResults, Action<DagVariable>? expanding,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxResults);
