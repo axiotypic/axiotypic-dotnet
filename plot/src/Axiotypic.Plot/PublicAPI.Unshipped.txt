@@ -38,9 +38,16 @@ Axiotypic.Plot.MarkerShape.Disc = 0 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.InvertedTriangle = 4 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.Square = 1 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.Triangle = 2 -> Axiotypic.Plot.MarkerShape
+Axiotypic.Plot.OverlappedLabel
+Axiotypic.Plot.OverlappedLabel.Channel.get -> string!
+Axiotypic.Plot.OverlappedLabel.Label.get -> string!
+Axiotypic.Plot.OverlappedLabel.Layer.get -> string?
+Axiotypic.Plot.OverlappedLabel.Row.get -> int?
 Axiotypic.Plot.Panel.WithColorScale(Axiotypic.Plot.ColorScale! scale) -> Axiotypic.Plot.Panel!
 Axiotypic.Plot.Panel.WithEqualUnits(bool equal = true) -> Axiotypic.Plot.Panel!
+Axiotypic.Plot.PlotDiagnostic.Overlapped.get -> Axiotypic.Plot.OverlappedLabel?
 Axiotypic.Plot.PlotDiagnosticCode.OutsideLimits = 6 -> Axiotypic.Plot.PlotDiagnosticCode
+Axiotypic.Plot.PlotDiagnosticCode.OverlappingLabels = 7 -> Axiotypic.Plot.PlotDiagnosticCode
 Axiotypic.Plot.PreparedTable.EmptyLevels.get -> System.Collections.Immutable.ImmutableArray<double>
 Axiotypic.Plot.PreparedTable.Present(string! name) -> System.Collections.Immutable.ImmutableArray<bool>
 Axiotypic.Plot.SurfacePanel
