@@ -445,9 +445,26 @@ public sealed class BayesPlotsTests
         {
             var styles = FigureText.Styles(figure);
             Assert.Contains(styles, style => style.Contains(" dashes ", StringComparison.Ordinal) && !style.EndsWith("none", StringComparison.Ordinal));
+
+            // A mark and its sample in the legend have the same color, so a sample with other dashes would add a style.
             var shared = Figure.Grid(1, 2, other, Assert.Single(figure.Panels)).WithSharedLegend();
-            Assert.Subset(FigureText.Styles(shared), styles);
+            Assert.Equal([.. styles, .. FigureText.Styles(Figure.Single(other))], FigureText.Styles(shared));
         }
+    }
+
+    [Fact]
+    public void ACallersLineWithTheKeyOfASeriesNeedsItsDashesInASharedLegend()
+    {
+        var (model, fit) = Fit();
+        var densities = Assert.Single(BayesPlots.Densities(model.CheckPredictions(fit, "y", 19, cancellationToken: Token)).Panels);
+        var line = Mark.Line(Column.Copy([0d, 1]), Column.Copy([0d, 0.5])).WithKey("observed").WithTitle("Observed")
+            .WithColor(new Rgba32(187, 67, 24, 255)).WithLineWidth(3);
+
+        Assert.False(Share(line).TryPrepare(out _, out var faults));
+        Assert.Equal(PlotDiagnosticCode.InvalidData, Assert.Single(faults).Code);
+        Assert.True(Share(line.WithDashes(LineDashes.Dashed)).TryPrepare(out _, out _));
+
+        Figure Share(Layer layer) => Figure.Grid(1, 2, Panel.Create(layer), densities).WithSharedLegend();
     }
 
     private static void CheckPit(Figure figure, double[] values, double[] marked)

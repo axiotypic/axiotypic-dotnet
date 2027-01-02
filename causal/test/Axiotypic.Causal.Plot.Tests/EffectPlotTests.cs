@@ -123,6 +123,19 @@ public sealed class EffectPlotTests
     }
 
     [Fact]
+    public void ACallersPointsWithTheKeyOfAnInterventionNeedItsMarkerInASharedLegend()
+    {
+        var effects = CausalPlot.Effects(Estimate(0.45, 0.60, 0.15)).Figure.Panels[0];
+        var points = Mark.Points(Column.Copy(["Subgroup"]), Column.Copy([0.52])).WithKey("treated").WithTitle(Treated);
+
+        Assert.False(Share(points).TryPrepare(out _, out var faults));
+        Assert.Equal(PlotDiagnosticCode.InvalidData, Assert.Single(faults).Code);
+        Assert.True(Share(points.WithMarker(MarkerShape.Square)).TryPrepare(out _, out _));
+
+        Figure Share(Layer layer) => Figure.Grid(1, 2, Panel.Create(layer).WithX(Axis.Category()), effects).WithSharedLegend();
+    }
+
+    [Fact]
     public void GaussianMeansKeepTheirScaleAndCannotShareAnAxisWithProbabilities()
     {
         EffectRow[] scores = [
