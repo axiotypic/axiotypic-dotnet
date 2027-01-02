@@ -341,7 +341,7 @@ public sealed class StochasticOptimizerTests
     public void AGenericCallerChoosesAPrecisionBeforeItAllocates()
     {
         Assert.Equal([0.5, -1.5], Step<Half>([1, -3]));
-        // Half of 0.1 is exact in binary, so each result shows the precision that held the target.
+        // Halving the rounded target is exact here, so the result shows which precision held it.
         Assert.Equal([0.05], Step<double>([0.1]));
         Assert.Equal([0.05f], Step<float>([0.1]));
         Assert.Equal([0.05], Step<Half>([0.1]));
