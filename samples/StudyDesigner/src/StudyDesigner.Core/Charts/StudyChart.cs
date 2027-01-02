@@ -56,7 +56,7 @@ public sealed class StudyChart
         var layout = Figure.Single(_draw(palette)).WithTheme(palette.Theme).WithDescription(Description).Prepare(cancellationToken)
             .Layout(size, text, StudyText.Culture, cancellationToken);
         var panel = layout.Panels[0];
-        var lines = Labels.Select(label => TextLayout.SingleLine(label.Text, text, cancellationToken)).ToArray();
+        var lines = Labels.Select(label => TextLayout.CreateLine(label.Text, text, cancellationToken)).ToArray();
         var places = ChartLabelPlacer.Place(
             Labels.Zip(lines, (label, line) =>
                 (label.Anchor(panel), new SizeD(line.Advance, line.Ascent + line.Descent), label.Places, label.Gap)),

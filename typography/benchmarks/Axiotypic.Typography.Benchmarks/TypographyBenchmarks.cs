@@ -28,7 +28,7 @@ public class TypographyBenchmarks
         _font = new byte[stream.Length];
         stream.ReadExactly(_font);
         _warm = new TextStyle(Load(), 16);
-        _ = TextLayout.SingleLine(Label, _warm);
+        _ = TextLayout.CreateLine(Label, _warm);
 
         if (TryMissingGlyph() || TryUnsupportedScript() || TryInvalidText() || TryLineBreak()
             || TryDistinctLabels() != Labels || TryDistinctRejectedLabels() != 0)
@@ -51,25 +51,25 @@ public class TypographyBenchmarks
     }
 
     [Benchmark]
-    public TextLine FirstLine() => TextLayout.SingleLine(Label, _fresh);
+    public TextLine FirstLine() => TextLayout.CreateLine(Label, _fresh);
 
     [Benchmark]
-    public TextLine RepeatedLabel() => TextLayout.SingleLine(Label, _warm);
+    public TextLine RepeatedLabel() => TextLayout.CreateLine(Label, _warm);
 
     [Benchmark]
-    public bool TryRepeatedLabel() => TextLayout.TrySingleLine(Label, _warm, out _, out _);
+    public bool TryRepeatedLabel() => TextLayout.TryCreateLine(Label, _warm, out _, out _);
 
     [Benchmark]
-    public bool TryMissingGlyph() => TextLayout.TrySingleLine("a\tb", _warm, out _, out _);
+    public bool TryMissingGlyph() => TextLayout.TryCreateLine("a\tb", _warm, out _, out _);
 
     [Benchmark]
-    public bool TryUnsupportedScript() => TextLayout.TrySingleLine("a\u05D0b", _warm, out _, out _);
+    public bool TryUnsupportedScript() => TextLayout.TryCreateLine("a\u05D0b", _warm, out _, out _);
 
     [Benchmark]
-    public bool TryInvalidText() => TextLayout.TrySingleLine(s_invalid, _warm, out _, out _);
+    public bool TryInvalidText() => TextLayout.TryCreateLine(s_invalid, _warm, out _, out _);
 
     [Benchmark]
-    public bool TryLineBreak() => TextLayout.TrySingleLine("a\nb", _warm, out _, out _);
+    public bool TryLineBreak() => TextLayout.TryCreateLine("a\nb", _warm, out _, out _);
 
     [Benchmark(OperationsPerInvoke = Labels)]
     public int TryDistinctLabels() => CountLines(s_labels);
@@ -82,7 +82,7 @@ public class TypographyBenchmarks
         var lines = 0;
         foreach (var label in labels)
         {
-            lines += TextLayout.TrySingleLine(label, _warm, out _, out _) ? 1 : 0;
+            lines += TextLayout.TryCreateLine(label, _warm, out _, out _) ? 1 : 0;
         }
 
         return lines;

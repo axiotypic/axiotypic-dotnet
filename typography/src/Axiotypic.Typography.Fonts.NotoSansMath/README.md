@@ -14,7 +14,7 @@ using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
 var style = new TextStyle(DejaVuSans.Regular, size: 12) { FallbackFaces = [NotoSansMath.Regular] };
-var line = TextLayout.SingleLine("β̂ ∼ 𝒩(μ, σ²)", style);
+var line = TextLayout.CreateLine("β̂ ∼ 𝒩(μ, σ²)", style);
 Console.WriteLine(line.Advance);
 ```
 
@@ -26,7 +26,7 @@ open Axiotypic.Typography.Fonts
 let style =
     TextStyle(DejaVuSans.Regular, size = 12., FallbackFaces = ImmutableArray.Create NotoSansMath.Regular)
 
-let line = TextLayout.SingleLine("β̂ ∼ 𝒩(μ, σ²)", style)
+let line = TextLayout.CreateLine("β̂ ∼ 𝒩(μ, σ²)", style)
 printfn $"{line.Advance}"
 ```
 

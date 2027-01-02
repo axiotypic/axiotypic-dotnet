@@ -207,7 +207,7 @@ public class LabelTests
         var layout = Figure.Single(panel).Prepare(Token).Layout(new(265, 220), style, culture, Token);
 
         var label = Assert.Single(layout.Labels, item => item.Role == LabelRole.XTick && item.Text == "2𝒩5");
-        var line = TextLayout.SingleLine(label.Text, style, Token);
+        var line = TextLayout.CreateLine(label.Text, style, Token);
         Assert.True(label.Box.Height >= line.Ascent + line.Descent, $"{label.Box.Height} < {line.Ascent + line.Descent}");
     }
 

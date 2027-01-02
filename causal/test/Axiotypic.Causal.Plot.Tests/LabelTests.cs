@@ -54,7 +54,7 @@ public sealed class LabelTests
     [InlineData("\u2029")]
     public void EveryLineBreakThatASingleLineRefusesStartsANewLine(string lineBreak)
     {
-        Assert.Throws<TypographyException>(() => TextLayout.SingleLine($"a{lineBreak}b", Style, TestContext.Current.CancellationToken));
+        Assert.Throws<TypographyException>(() => TextLayout.CreateLine($"a{lineBreak}b", Style, TestContext.Current.CancellationToken));
         Assert.Equal(["a", "b"], Lines($"a{lineBreak}b"));
         // An empty line keeps its height.
         Assert.Equal(Outline("a\nb\nc").Height, Outline($"a{lineBreak}{lineBreak}c").Height);
@@ -84,7 +84,7 @@ public sealed class LabelTests
         // The outline leaves 0.9 em on each side of the widest line, and is never narrower than 3 em.
         Assert.Equal(Math.Max(3 * Em, lines.Max(Width) + 1.8 * Em), Outline(label, width).Width, 9);
 
-        static double Width(string line) => TextLayout.SingleLine(line, Style) is var text
+        static double Width(string line) => TextLayout.CreateLine(line, Style) is var text
             ? Math.Max(text.Advance, text.InkBounds!.Value.Right) - Math.Min(0, text.InkBounds.Value.Left) : 0;
     }
 

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<!-- TextLayout.SingleLine and TrySingleLine are now CreateLine and TryCreateLine. The README of the package lists the old
+     and new names. Version 0.28.0 has the old names too, so keep these entries until the package baseline moves past it. -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Typography.TextLayout.SingleLine(System.String,Axiotypic.Typography.TextStyle,System.Threading.CancellationToken)</Target>
+    <Left>lib/net11.0/Axiotypic.Typography.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Typography.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Typography.TextLayout.SingleLine(System.String,Axiotypic.Typography.TextStyle)</Target>
+    <Left>lib/net11.0/Axiotypic.Typography.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Typography.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Typography.TextLayout.TrySingleLine(System.String,Axiotypic.Typography.TextStyle,Axiotypic.Typography.TextLine@,System.Collections.Immutable.ImmutableArray{Axiotypic.Typography.TextDiagnostic}@)</Target>
+    <Left>lib/net11.0/Axiotypic.Typography.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Typography.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

@@ -785,7 +785,7 @@ public class MixedSvgWriterTests
         Assert.Single(Mixed(picture, ["first"], 1).Descendants(s_svg + "image"));
     }
 
-    private static TextLine Label() => TextLayout.SingleLine("Dose", new TextStyle(DejaVuSans.Regular, 12), Token);
+    private static TextLine Label() => TextLayout.CreateLine("Dose", new TextStyle(DejaVuSans.Regular, 12), Token);
 
     /// <summary>Checks that the file itself clips each panel, with both images and the line between them inside.</summary>
     private static void AssertClipsHoldThePanels(XElement file, (double X, double Y)[] places, RectD clip)

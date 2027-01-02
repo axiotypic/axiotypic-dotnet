@@ -55,7 +55,7 @@ public class EmbeddedFontTests
         const string text = "β̂ ∼ 𝒩(μ, σ²)";
         var style = new TextStyle(DejaVuSans.Regular, 12) { FallbackFaces = [NotoSansMath.Regular] };
 
-        var line = TextLayout.SingleLine(text, style, TestContext.Current.CancellationToken);
+        var line = TextLayout.CreateLine(text, style, TestContext.Current.CancellationToken);
 
         var symbol = Assert.Single(line.Runs, run => run.Face == NotoSansMath.Regular);
         var range = Assert.Single(symbol.TextRanges);

@@ -15,23 +15,28 @@ namespace Axiotypic.Typography;
 public static class TextLayout
 {
     /// <summary>Sets a text on one line.</summary>
+    /// <remarks>It never starts a second line. A text with a line break fails, whatever the style.</remarks>
     /// <param name="text">The text. It has no line break.</param>
     /// <param name="style">The font, the size and the other choices.</param>
     /// <exception cref="ArgumentNullException">An argument is <see langword="null"/>.</exception>
     /// <exception cref="TypographyException">
     /// The library cannot set the text in this style. The diagnostics are the ones that
-    /// <see cref="TrySingleLine(string, TextStyle, out TextLine?, out ImmutableArray{TextDiagnostic})"/> gives.
+    /// <see cref="TryCreateLine(string, TextStyle, out TextLine?, out ImmutableArray{TextDiagnostic})"/> gives.
     /// </exception>
-    public static TextLine SingleLine(string text, TextStyle style)
+    public static TextLine CreateLine(string text, TextStyle style)
     {
-        return SingleLine(text, style, CancellationToken.None);
+        return CreateLine(text, style, CancellationToken.None);
     }
 
     /// <summary>Sets one line, checking cancellation before work and between runs and clusters.</summary>
+    /// <remarks>It never starts a second line. A text with a line break fails, whatever the style.</remarks>
+    /// <param name="text">The text. It has no line break.</param>
+    /// <param name="style">The font, the size and the other choices.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="TypographyException">The library cannot set the text in this style.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the work.</exception>
-    public static TextLine SingleLine(string text, TextStyle style, CancellationToken cancellationToken)
+    public static TextLine CreateLine(string text, TextStyle style, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(style);
@@ -55,19 +60,19 @@ public static class TextLayout
     /// <exception cref="ArgumentNullException">
     /// <paramref name="text"/> or <paramref name="style"/> is <see langword="null"/>.
     /// </exception>
-    public static bool TrySingleLine(
+    public static bool TryCreateLine(
         string text,
         TextStyle style,
         [NotNullWhen(true)] out TextLine? line,
         out ImmutableArray<TextDiagnostic> diagnostics)
     {
-        return TrySingleLine(text, style, CancellationToken.None, out line, out diagnostics);
+        return TryCreateLine(text, style, CancellationToken.None, out line, out diagnostics);
     }
 
     /// <summary>Sets a text on one line, or says why it cannot. It stops if the caller cancels the work.</summary>
     /// <remarks>
     /// <para>
-    /// It checks for cancellation where <see cref="SingleLine(string, TextStyle, CancellationToken)"/> does: before any
+    /// It checks for cancellation where <see cref="CreateLine(string, TextStyle, CancellationToken)"/> does: before any
     /// work, and between runs and clusters. It does not check while the font's rules shape a run. The style and its fonts
     /// stay usable after a stop.
     /// </para>
@@ -88,7 +93,7 @@ public static class TextLayout
     /// <paramref name="text"/> or <paramref name="style"/> is <see langword="null"/>.
     /// </exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was canceled.</exception>
-    public static bool TrySingleLine(
+    public static bool TryCreateLine(
         string text,
         TextStyle style,
         CancellationToken cancellationToken,

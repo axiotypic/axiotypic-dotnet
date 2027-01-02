@@ -22,7 +22,7 @@ using Axiotypic.Typography;
 var face = FontFace.Load(fontStream);
 var style = new TextStyle(face, size: 16);
 string[] values = ["−12.5 °C", "0.0 °C", "124.0 °C"];
-var lines = values.Select(value => TextLayout.SingleLine(value, style)).ToArray();
+var lines = values.Select(value => TextLayout.CreateLine(value, style)).ToArray();
 double width = lines.Max(line => line.Advance);
 double[] offsets = lines.Select(line => width - line.Advance).ToArray();
 ```
@@ -32,7 +32,7 @@ open Axiotypic.Typography
 
 let face = FontFace.Load(fontStream)
 let style = TextStyle(face, size = 16.)
-let measure (text: string) = TextLayout.SingleLine(text, style)
+let measure (text: string) = TextLayout.CreateLine(text, style)
 let lines = [| "−12.5 °C"; "0.0 °C"; "124.0 °C" |] |> Array.map measure
 let width = lines |> Array.map (fun line -> line.Advance) |> Array.max
 let offsets = lines |> Array.map (fun line -> width - line.Advance)
@@ -102,13 +102,13 @@ Bold and oblique faces can follow as further resources in the DejaVu Sans packag
 
 The [contract signatures](plotting-contracts/README.md) hold the types that Drawing and Plot use as C# that compiles.
 
-Expose `TextLayout.SingleLine` as the ordinary call. It throws a `TypographyException` that holds the
-diagnostics. `TextLayout.TrySingleLine` returns the same diagnostics as values, for a missing glyph,
+Expose `TextLayout.CreateLine` as the ordinary call. It throws a `TypographyException` that holds the
+diagnostics. `TextLayout.TryCreateLine` returns the same diagnostics as values, for a missing glyph,
 unsupported script, line break, invalid text or resource limit. F# reads its results by pattern. `FontFace.Load`
 throws the same exception for a font that the library does not support.
 
 ```csharp
-if (TextLayout.TrySingleLine(label, style, out var line, out var diagnostics))
+if (TextLayout.TryCreateLine(label, style, out var line, out var diagnostics))
 {
     Console.WriteLine(line.Advance);
 }
@@ -122,7 +122,7 @@ else
 ```
 
 ```fsharp
-match TextLayout.TrySingleLine(label, style) with
+match TextLayout.TryCreateLine(label, style) with
 | true, NonNull line, _ -> printfn "%g" line.Advance
 | _, _, diagnostics ->
     for diagnostic in diagnostics do
@@ -133,11 +133,11 @@ To let the caller stop the work, pass a cancellation token after the style. Both
 `OperationCanceledException`, which is not a diagnostic. The style stays usable.
 
 ```csharp
-var isSet = TextLayout.TrySingleLine(label, style, cancellationToken, out var line, out var diagnostics);
+var isSet = TextLayout.TryCreateLine(label, style, cancellationToken, out var line, out var diagnostics);
 ```
 
 ```fsharp
-let isSet, line, diagnostics = TextLayout.TrySingleLine(label, style, cancellationToken)
+let isSet, line, diagnostics = TextLayout.TryCreateLine(label, style, cancellationToken)
 ```
 
 ### Languages and features
@@ -320,7 +320,7 @@ can move features forward. Full Unicode coverage cannot be inferred from charact
 
 The preview therefore closes 22 of the 23 recorded differences and declines the last with its script.
 
-**A declined run stops the line.** `TextLayout.SingleLine` fails with the source range, the script and the faces tried.
+**A declined run stops the line.** `TextLayout.CreateLine` fails with the source range, the script and the faces tried.
 It never returns a line with some glyphs missing or a string shaped by a default path that is wrong for the script. A
 caller can ask for a visible replacement glyph by setting `TextStyle.UnsupportedText` to `Replace`, and the line then
 lists the replaced ranges. A letter and its marks are replaced together.

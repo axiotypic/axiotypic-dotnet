@@ -22,8 +22,8 @@ let private write (picture: Picture) =
 
 /// The label in docs/drawing.md.
 let private label (style: TextStyle) (name: string) (value: string) =
-    let left = TextLayout.SingleLine(name, style)
-    let right = TextLayout.SingleLine(value, style)
+    let left = TextLayout.CreateLine(name, style)
+    let right = TextLayout.CreateLine(value, style)
     let valueX = 288. - right.Advance
 
     if 12. + left.Advance + 8. > valueX then invalidArg "name" "Label needs more space."
@@ -54,7 +54,7 @@ let ``The report label is written as outlines`` () =
 [<Fact>]
 let ``The ink of a line becomes a rectangle`` () =
     // The box of A in DejaVu Sans runs from 16 to 1384 across and from 0 to 1493 up, with 2048 units per em.
-    let line = TextLayout.SingleLine("A", TextStyle(DejaVuSans.Regular, size = 2048.))
+    let line = TextLayout.CreateLine("A", TextStyle(DejaVuSans.Regular, size = 2048.))
 
     match Option.ofNullable line.InkBounds with
     | Some bounds -> Assert.Equal(RectD(116., 507., 1368., 1493.), bounds.ToRectD(PointD(100., 2000.)))
@@ -64,7 +64,7 @@ let ``The ink of a line becomes a rectangle`` () =
 let ``A line of spaces draws nothing`` () =
     let builder = PictureBuilder(SizeD(300., 44.))
     builder.DrawText(
-        TextLayout.SingleLine("  ", TextStyle(DejaVuSans.Regular, size = 16.)),
+        TextLayout.CreateLine("  ", TextStyle(DejaVuSans.Regular, size = 16.)),
         PointD(12., 26.),
         Colors.Black
     )

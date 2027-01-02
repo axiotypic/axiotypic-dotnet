@@ -39,7 +39,7 @@ internal sealed class DiagramLabel
 
     private static List<TextLine> Break(string text, TextStyle style, double maximumWidth)
     {
-        var whole = TextLayout.SingleLine(text, style);
+        var whole = TextLayout.CreateLine(text, style);
         string[] words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (Measure(whole).Width <= maximumWidth || words.Length == 0)
         {
@@ -48,10 +48,10 @@ internal sealed class DiagramLabel
 
         // A word that is too wide on its own keeps its full width.
         List<TextLine> lines = [];
-        var line = TextLayout.SingleLine(words[0], style);
+        var line = TextLayout.CreateLine(words[0], style);
         foreach (string word in words.Skip(1))
         {
-            var longer = TextLayout.SingleLine(line.Text + ' ' + word, style);
+            var longer = TextLayout.CreateLine(line.Text + ' ' + word, style);
             if (Measure(longer).Width <= maximumWidth)
             {
                 line = longer;
@@ -59,7 +59,7 @@ internal sealed class DiagramLabel
             }
 
             lines.Add(line);
-            line = TextLayout.SingleLine(word, style);
+            line = TextLayout.CreateLine(word, style);
         }
 
         lines.Add(line);

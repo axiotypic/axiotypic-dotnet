@@ -77,7 +77,7 @@ public class TextLayoutFailureTests
         TextLine? line = null;
         ImmutableArray<TextDiagnostic> diagnostics = [];
 
-        Assert.Equal(0, CountExceptions(() => Assert.True(TextLayout.TrySingleLine("a\t\u05D0\uD800", style, out line, out diagnostics))));
+        Assert.Equal(0, CountExceptions(() => Assert.True(TextLayout.TryCreateLine("a\t\u05D0\uD800", style, out line, out diagnostics))));
 
         Assert.Equal(line!.Diagnostics, diagnostics);
         Assert.Equal(
@@ -90,14 +90,14 @@ public class TextLayoutFailureTests
         var isSet = true;
         TextLine? line = null;
         ImmutableArray<TextDiagnostic> diagnostics = [];
-        Assert.Equal(0, CountExceptions(() => isSet = TextLayout.TrySingleLine(text, style, out line, out diagnostics)));
+        Assert.Equal(0, CountExceptions(() => isSet = TextLayout.TryCreateLine(text, style, out line, out diagnostics)));
         Assert.False(isSet);
         Assert.Null(line);
 
         // The other method throws once, which also shows that the count works.
         TypographyException? exception = null;
         Assert.Equal(1, CountExceptions(() => exception = Assert.Throws<TypographyException>(
-            () => TextLayout.SingleLine(text, style, TestContext.Current.CancellationToken))));
+            () => TextLayout.CreateLine(text, style, TestContext.Current.CancellationToken))));
         Assert.Equal(exception!.Diagnostics.Select(Describe), diagnostics.Select(Describe));
         Assert.Equal(exception.Diagnostics.SelectMany(problem => problem.Faces), diagnostics.SelectMany(problem => problem.Faces));
         return diagnostics;

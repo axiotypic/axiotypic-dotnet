@@ -11,7 +11,7 @@ using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
 var page = new PictureBuilder(new SizeD(120, 40));
-var label = TextLayout.SingleLine("AV office", new TextStyle(DejaVuSans.Regular, 16));
+var label = TextLayout.CreateLine("AV office", new TextStyle(DejaVuSans.Regular, 16));
 page.DrawText(label, new(8, 26), Colors.Black);
 using var output = new MemoryStream();
 SvgWriter.Write(page.Build(), output);

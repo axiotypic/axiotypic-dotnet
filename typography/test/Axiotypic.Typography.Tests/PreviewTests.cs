@@ -146,9 +146,9 @@ public class PreviewTests
         var fallback = file.Load();
         var style = new TextStyle(primary, 1000) { FallbackFaces = [fallback, s_noto] };
 
-        Assert.False(TextLayout.TrySingleLine("AB", style, out _, out var diagnostics));
+        Assert.False(TextLayout.TryCreateLine("AB", style, out _, out var diagnostics));
         Assert.Equal([primary, fallback], Assert.Single(diagnostics).Faces);
-        Assert.False(TextLayout.TrySingleLine("\U0001F600", style, out _, out diagnostics));
+        Assert.False(TextLayout.TryCreateLine("\U0001F600", style, out _, out diagnostics));
         Assert.Equal([primary, fallback, s_noto], Assert.Single(diagnostics).Faces);
     }
 
@@ -158,7 +158,7 @@ public class PreviewTests
         var first = Create(500, 500).Load();
         TextStyle Style(int skipped) => new(first, 10) { FallbackFaces = [.. Enumerable.Repeat(first, skipped), s_noto] };
         Assert.Same(s_noto, Assert.Single(Set("B", Style(LineBuilder.MaxFallbacks - 1)).Runs).Face);
-        Assert.False(TextLayout.TrySingleLine("B", Style(LineBuilder.MaxFallbacks), out _, out var diagnostics));
+        Assert.False(TextLayout.TryCreateLine("B", Style(LineBuilder.MaxFallbacks), out _, out var diagnostics));
         Assert.Equal(TextDiagnosticCode.LimitExceeded, Assert.Single(diagnostics).Code);
     }
 
@@ -190,7 +190,7 @@ public class PreviewTests
         var original = Set("AB", style);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         cancellation.Cancel();
-        Assert.Throws<OperationCanceledException>(() => TextLayout.SingleLine("ABC", style, cancellation.Token));
+        Assert.Throws<OperationCanceledException>(() => TextLayout.CreateLine("ABC", style, cancellation.Token));
         _ = Set("C", style);
         var again = Set("AB", style);
         Assert.Equal(850, original.Advance);
@@ -199,5 +199,5 @@ public class PreviewTests
     }
 
     private static TextLine Set(string text, TextStyle style) =>
-        TextLayout.SingleLine(text, style, TestContext.Current.CancellationToken);
+        TextLayout.CreateLine(text, style, TestContext.Current.CancellationToken);
 }

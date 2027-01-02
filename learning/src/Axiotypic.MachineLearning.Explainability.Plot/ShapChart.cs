@@ -85,7 +85,7 @@ public abstract class ShapChart : IContentSource
         var size = new SizeD(Math.Max(760, margin + dataWidth), 120 + _labels.Length * 48d);
         return Figure.Layout(size, style, CultureInfo.InvariantCulture);
 
-        double Measure(string label) => TextLayout.SingleLine(label, style).Advance;
+        double Measure(string label) => TextLayout.CreateLine(label, style).Advance;
     }
 
     /// <summary>Describes the chart for a report, honoring any formatter for <see cref="Figure"/>.</summary>
