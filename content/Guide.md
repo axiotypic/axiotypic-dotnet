@@ -264,6 +264,15 @@ each language. In C# those are `Write`, `WriteLine`, `WriteHeading` and `options
   `known ? options.Text($"{mean:F2} mg") : "none"`.
 - **To let the C# compiler check,** call the F# methods from C#. They take a `FormattableString`, so they refuse every
   string in the table that C# would lose. Each needs a `$"..."` as it is.
+- **A variable with the type `FormattableString` keeps its values.** So you can also pass it to `Write`, `WriteLine`,
+  `Render` or `GetContent`, or put it inside another `$"..."` that keeps its values. It keeps its styles and links, and
+  its numbers have the culture of the options. For a heading, use `WriteHeadingFormat`, because `WriteHeading` does not
+  take one.
+- **The methods with `Format` in their name read the string that you pass to them directly,** and ask no formatter about
+  it. Every value inside a `$"..."` follows the [usual order](#combine-a-format-a-formatter-and-a-culture), and so does
+  a `FormattableString` that you pass to another method. So a formatter for `FormattableString` describes `text` in
+  `options.Format($"{text}")`, but not in `options.Format(text)`. It does not apply to `{text:x}` either, because a
+  format comes before a formatter.
 
 ## Save a page to a file
 

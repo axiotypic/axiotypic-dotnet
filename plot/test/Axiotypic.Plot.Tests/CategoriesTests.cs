@@ -22,7 +22,7 @@ public class CategoriesTests
         {
             _ = Assert.Single(keys.Select(key => key.GetHashCode()).Distinct());
             var field = typeof(Categories<T>).GetField("_seen", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            var seen = Assert.IsType<Dictionary<T, int>>(field.GetValue(new Categories<T>(Column.Copy(keys))));
+            var seen = Assert.IsType<Dictionary<T, int>>(field.GetValue(new Categories<T>(Column.Copy(keys), default)));
 
             // Random 32-bit hashes of this many values almost never coincide.
             Assert.InRange(keys.Select(seen.Comparer.GetHashCode).Distinct().Count(), Count - 5, Count);
@@ -33,7 +33,7 @@ public class CategoriesTests
     public void AKeyOfATypeWithoutTypedEqualityStillFindsItsCategory()
     {
         var table = Figure.Single(Panel.Create(Mark.Counts(Column.Copy([DayOfWeek.Friday, DayOfWeek.Monday, DayOfWeek.Friday]))))
-            .Prepare().GetTable("layer-1");
+            .Prepare(TestContext.Current.CancellationToken).GetTable("layer-1");
         Assert.Equal([DayOfWeek.Friday, DayOfWeek.Monday], table.Values<DayOfWeek>("category"));
         Assert.Equal([2, 1], table.Values<int>("count"));
     }

@@ -63,6 +63,10 @@ cancellation.
 
 If you have your own implementation of `IProcessRunner`, it ignores `OnLineAsync` until you change it.
 
+This is not in 0.28.0. The same later version fixes `RunForEachLineAsync` for a delegate that combines several functions.
+The run now calls each in order and waits for it. In 0.28.0 it waits only for the last one and misses the exceptions of
+the others.
+
 ### A named choice for a command that cannot ask
 
 `Confirmation.AskAsync` has an overload that takes a `NonInteractiveConfirmation`: `RequireExplicitYes`, `Decline` or

@@ -125,7 +125,7 @@ public class MissingDataTests
         Assert.Equal(Enumerable.Range(0, 15).Select(row => row >= missing.Length), Enumerable.Range(0, 15).Select(column.IsValid));
         Assert.Equal(
             [1, 1, 1],
-            Figure.Single(Panel.Create(Mark.Counts(column, MissingValues.Omit))).Prepare().GetTable("layer-1").Values<int>("count"));
+            Figure.Single(Panel.Create(Mark.Counts(column, MissingValues.Omit))).Prepare(TestContext.Current.CancellationToken).GetTable("layer-1").Values<int>("count"));
         Assert.False(Figure.Single(Panel.Create(Mark.Counts(column))).TryPrepare(out _, out var faults));
         Assert.Equal(Enumerable.Range(0, missing.Length), faults.Select(fault => fault.Row!.Value));
     }

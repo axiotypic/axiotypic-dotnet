@@ -253,7 +253,7 @@ public class ColorBarTests
             using var page = Render(layout);
 
             // The marker is in the middle of a sample of 24 units.
-            return [.. layout.Labels.Where(label => label.Role == LabelRole.Legend).Select(label => page.At(new(8 + 12, label.Box.Y + 5)))];
+            return [.. layout.Labels.Where(label => label.Role == LabelRole.Legend).Select(label => page.At(new(label.Box.X - 4 - 12, label.Box.Y + 5)))];
         }
     }
 
@@ -308,13 +308,16 @@ public class ColorBarTests
             Figure.Grid(2, 2, full, line, null, plain).WithSharedX().WithSharedY(),
             Figure.Grid(2, 2, full, line, null, full).WithTitle("Four").WithSharedColorScale().WithSharedLegend(),
             Figure.Grid(2, 2, line, full, full, line).WithSharedColorScale().WithSharedX().WithSharedY(),
+            Figure.Single(full).WithTitle("A title of several words").WithLegendPlacement(LegendPlacement.Right),
+            Figure.Grid(2, 1, full, plain).WithSharedX().WithLegendPlacement(LegendPlacement.Right),
+            Figure.Grid(2, 2, full, line, null, full).WithSharedColorScale().WithSharedLegend().WithLegendPlacement(LegendPlacement.Right),
         ];
         TextMeasurer[] measurers = [_text, new FixedTextMeasurer(3, 20, 5), new FixedTextMeasurer(0.7, 1, 0.3)];
         foreach (var figure in figures)
         {
             var fitted = 0;
             var last = "";
-            var prepared = figure.Prepare();
+            var prepared = figure.Prepare(TestContext.Current.CancellationToken);
             foreach (var text in measurers)
             {
                 for (var width = 40; width <= 1200; width = (width * 8 / 5) + 1)

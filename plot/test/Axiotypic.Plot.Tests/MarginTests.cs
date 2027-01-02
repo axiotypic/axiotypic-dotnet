@@ -11,6 +11,8 @@ namespace Axiotypic.Plot.Tests;
 
 public class MarginTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     // The version before the default margin wrote these files. See UnchangedFigures.
     private static readonly Dictionary<string, string> _automatic = new()
     {
@@ -57,7 +59,7 @@ public class MarginTests
     {
         var figure = Figure.Single(Plots.Points([1, 2, 3], [2, 5, 3]));
 
-        var prepared = figure.Prepare();
+        var prepared = figure.Prepare(Token);
         AssertLimits("0.9", "3.1", prepared.Panels[0].X);
         AssertLimits("1.85", "5.15", prepared.Panels[0].Y);
         Assert.Equal("X from 0.9 to 3.1. Y from 1.85 to 5.15. layer-1 (Points), 3 rows.", prepared.Summary);
@@ -103,7 +105,7 @@ public class MarginTests
     [Fact]
     public void ATableKeepsTheOriginalValues()
     {
-        var prepared = Figure.Single(Panel.Create(Mark.RangeY([1, 3], [2, 3], [5, 4], caps: false))).Prepare();
+        var prepared = Figure.Single(Panel.Create(Mark.RangeY([1, 3], [2, 3], [5, 4], caps: false))).Prepare(Token);
 
         AssertLimits("1.85", "5.15", prepared.Panels[0].Y);
         var table = prepared.GetTable("layer-1");
@@ -171,7 +173,7 @@ public class MarginTests
     [Fact]
     public void ALogarithmicAxisMeasuresTheMarginInDecades()
     {
-        var prepared = Figure.Single(Plots.Points([1, 1000], [0, 1]).WithX(Axis.Log10())).Prepare();
+        var prepared = Figure.Single(Plots.Points([1, 1000], [0, 1]).WithX(Axis.Log10())).Prepare(Token);
 
         // Three decades have a margin of 0.15 of a decade. The first limit is rounded to a millionth and the second to a thousandth,
         // because both the limit and its distance from the data keep six significant digits.
@@ -429,7 +431,7 @@ public class MarginTests
         var fsharp = FSharp.Figure.single(FSharp.Panel.withY(FSharp.Axis.withMargin(0, FSharp.Axis.log10), panel));
 
         Assert.Equal(csharp, fsharp);
-        var (first, second) = (csharp.Prepare(), fsharp.Prepare());
+        var (first, second) = (csharp.Prepare(Token), fsharp.Prepare(Token));
         Assert.StartsWith("X from 0.8 to 3.2. Y (log10) from 2 to 5.", first.Summary, StringComparison.Ordinal);
         Assert.Equal(first.Summary, second.Summary);
         Assert.Equal(TableEmitter.Write(first), TableEmitter.Write(second));

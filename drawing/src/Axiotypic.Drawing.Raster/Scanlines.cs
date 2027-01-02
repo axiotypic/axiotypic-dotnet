@@ -9,7 +9,7 @@ namespace Axiotypic.Drawing.Raster;
 /// <summary>Fills one band using eight equally spaced scanlines and eight samples across each pixel.</summary>
 internal sealed class Scanlines(int width, WorkLimit limit, CancellationToken cancellationToken)
 {
-    private const int Samples = 8;
+    internal const int Samples = 8;
 
     private readonly List<Shape.Edge> _active = [];
     private readonly List<Crossing> _crossings = [];
@@ -78,17 +78,7 @@ internal sealed class Scanlines(int width, WorkLimit limit, CancellationToken ca
                     }
                 }
 
-                var left = 0;
-                var right = width * Samples;
-                for (var current = clip; current is not null && left < right; current = current.Parent)
-                {
-                    limit.Scan(1);
-                    var inverse = current.Inverse;
-                    var area = current.Area;
-                    Intersect(inverse.M11, (inverse.M21 * y) + inverse.OffsetX, area.X, area.Right, ref left, ref right);
-                    Intersect(inverse.M12, (inverse.M22 * y) + inverse.OffsetY, area.Y, area.Bottom, ref left, ref right);
-                }
-
+                var (left, right) = Window(clip, y, width, limit);
                 if (left < right)
                 {
                     Accumulate(local, offset.X, left, right, shape.Rule);
@@ -105,12 +95,39 @@ internal sealed class Scanlines(int width, WorkLimit limit, CancellationToken ca
         return new(color.R / 255f * opacity, color.G / 255f * opacity, color.B / 255f * opacity, opacity);
     }
 
-    private static int Index(double x, int left, int right, bool exclusive = false)
+    internal static int Index(double x, int left, int right, bool exclusive = false)
     {
         // Clamp in floating point before converting a distant intersection to an integer.
         var scaled = (x * Samples) - 0.5;
         var index = exclusive ? Math.Floor(scaled) + 1 : Math.Ceiling(scaled);
         return (int)Math.Clamp(index, left, right);
+    }
+
+    /// <summary>Finds the samples of a scanline that a clip and all its parents let through.</summary>
+    internal static (int Left, int Right) Window(Clip? clip, double y, int width, WorkLimit limit)
+    {
+        var left = 0;
+        var right = width * Samples;
+        for (var current = clip; current is not null && left < right; current = current.Parent)
+        {
+            limit.Scan(1);
+            var inverse = current.Inverse;
+            var area = current.Area;
+            Intersect(inverse.M11, (inverse.M21 * y) + inverse.OffsetX, area.X, area.Right, ref left, ref right);
+            Intersect(inverse.M12, (inverse.M22 * y) + inverse.OffsetY, area.Y, area.Bottom, ref left, ref right);
+        }
+
+        return (left, right);
+    }
+
+    /// <summary>Paints over a pixel that has some of its 64 samples covered.</summary>
+    internal static void Blend(ref Vector4 pixel, Vector4 source, int covered)
+    {
+        if (covered > 0)
+        {
+            var paint = source * (covered * (1f / (Samples * Samples)));
+            pixel = paint + (pixel * (1 - paint.W));
+        }
     }
 
     private static void Intersect(double slope, double intercept, double min, double max, ref int left, ref int right)
@@ -276,11 +293,7 @@ internal sealed class Scanlines(int width, WorkLimit limit, CancellationToken ca
         for (var x = _left; x < _right; x++)
         {
             covered += _delta[x];
-            if (covered > 0)
-            {
-                var paint = source * (covered * repeats * (1f / (Samples * Samples)));
-                row[x] = paint + (row[x] * (1 - paint.W));
-            }
+            Blend(ref row[x], source, covered * repeats);
         }
 
         _delta.AsSpan(_left, _right - _left + 2).Clear();

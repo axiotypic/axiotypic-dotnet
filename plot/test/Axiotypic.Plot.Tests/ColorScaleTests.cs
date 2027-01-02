@@ -10,6 +10,8 @@ namespace Axiotypic.Plot.Tests;
 /// <summary>Checks the calls that give points a color scale, and what preparation makes of them.</summary>
 public class ColorScaleTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private static readonly Range<int> _ten = new(0, 10);
 
     [Fact]
@@ -34,7 +36,7 @@ public class ColorScaleTests
         double?[] values = [10, 99, null, 40];
         var figure = Figure.Single(Panel.Create(Points(x, [1.0, 2, 3, 4]).WithColorValues(Column.FromNullable(values)).WithKey("readings")));
 
-        var prepared = figure.Prepare();
+        var prepared = figure.Prepare(Token);
         var table = prepared.GetTable("readings");
         Assert.Equal(["x", "y", "color"], table.Columns.Select(column => column.Name));
         Assert.Equal([0, 2, 3], table.SourceRows.Select(rows => rows.Single()));
@@ -70,9 +72,9 @@ public class ColorScaleTests
         var second = first.ReplaceLayer("a", Points([5, 6, 7], [0, 1, 2]).WithColorValues([3, 1, 2]));
         var plain = first.ReplaceLayer("a", Points([5, 6], [0, 1]));
 
-        Assert.Equal([3, 1, 2], second.Prepare().GetTable("a").Values<int>("color").ToArray());
-        Assert.Equal([0, 10], first.Prepare().GetTable("a").Values<int>("color").ToArray());
-        Assert.Null(plain.Prepare().Panels[0].ColorBar);
+        Assert.Equal([3, 1, 2], second.Prepare(Token).GetTable("a").Values<int>("color").ToArray());
+        Assert.Equal([0, 10], first.Prepare(Token).GetTable("a").Values<int>("color").ToArray());
+        Assert.Null(plain.Prepare(Token).Panels[0].ColorBar);
     }
 
     [Fact]
@@ -233,7 +235,7 @@ public class ColorScaleTests
     {
         var colored = Panel.Create(Points([0, 1], [0, 1]).WithColorValues([2, 3]));
         var line = Plots.Line([0, 1], [0, 1]).WithColorScale(ColorScale.LowToHigh(_ten));
-        var prepared = Figure.Grid(1, 2, colored, line).WithSharedColorScale().Prepare();
+        var prepared = Figure.Grid(1, 2, colored, line).WithSharedColorScale().Prepare(Token);
 
         Assert.Equal("0 to 10", prepared.Panels[0].ColorBar!.Scale!.Limits.Describe());
         Assert.Null(prepared.Panels[1].ColorBar);
@@ -291,7 +293,7 @@ public class ColorScaleTests
         var figure = Figure.Grid(1, 2, panel, panel).WithSharedColorScale().WithSharedX().WithSharedY().WithSharedLegend()
             .WithTitle("T").WithTheme(PlotTheme.Dark);
 
-        var prepared = figure.Prepare();
+        var prepared = figure.Prepare(Token);
         Assert.Equal([1, 2], prepared.GetTable("panel-2", "a").Values<int>("color").ToArray());
         Assert.Equal("0", prepared.SharedColorBar!.MiddleText);
     }
