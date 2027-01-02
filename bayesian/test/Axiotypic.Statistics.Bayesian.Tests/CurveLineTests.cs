@@ -56,8 +56,11 @@ public sealed class CurveLineTests
 
     // The squares of these inputs, or of their reciprocals, lie outside the range of a double.
     [Theory]
+    [InlineData(1e-250)]
     [InlineData(1e-200)]
     [InlineData(1e200)]
+    [InlineData(1e220)]
+    [InlineData(1e250)]
     public void TheLineKeepsItsAccuracyAtExtremeScales(double scale)
     {
         double[] inputs = [-1, 0.5, 2, 3, 3];
@@ -79,15 +82,68 @@ public sealed class CurveLineTests
         }
     }
 
+    // The distance between the inputs exceeds the largest double. One symmetric wave has the same value at both.
     [Fact]
-    public void ALineTooLargeForADoubleIsRefused()
+    public void TheLineAllowsInputsAtBothEndsOfTheRangeOfADouble()
     {
-        var (_, curve) = Declare([0, 0.5], 0, 5);
-        Assert.Throws<InvalidOperationException>(() => curve.StraightLine(double.MaxValue));
+        var (value, level, slope) = OneWave([-1e308, 1e308], halfWidth: 1.5e308, lengthScale: 1e308, at: 0);
+        AssertClose(value, level);
+        Assert.Equal(0, slope * 1e308, Tolerance * Math.Abs(value));
+    }
 
-        // The reciprocal of the distance between these inputs is infinite.
-        var narrow = new Model().ApproximateGaussianProcess("trend", [0, 1e-310], new HilbertSpaceBasis(0, 5e-310, 3), 1, 1);
-        Assert.Throws<InvalidOperationException>(() => narrow.StraightLine());
+    [Fact]
+    public void ALevelCanLieFarFromCloseInputs()
+    {
+        var (_, level, slope) = OneWave([0, 0.01], halfWidth: 5, lengthScale: 2, at: double.MaxValue);
+        Assert.NotEqual(0, slope);
+        AssertClose(slope, level / double.MaxValue);
+
+        // The weights of nine waves reach 1.53e308 here.
+        var (model, curve) = Declare([0, 0.5], 0, 5);
+        var line = curve.StraightLine(double.MaxValue);
+        model.Deterministic("level", line.Level);
+        model.Deterministic("slope", line.Slope);
+        var draw = model.SamplePrior(1, 4, Token).GetDraw(0, 0);
+        AssertClose(draw["slope"], draw["level"] / double.MaxValue);
+
+        // A flat line has the same level everywhere. Its slope is exactly zero, so no rounding error grows with the distance.
+        (var value, level, slope) = OneWave([0, 1e-10], halfWidth: 5, lengthScale: 2, at: double.MaxValue);
+        Assert.Equal(0, slope);
+        AssertClose(value, level);
+    }
+
+    // The wave has the same value at each of these inputs, after rounding in the first case and by symmetry in the second.
+    [Theory]
+    [InlineData(0, 3e-10, 0, 1, 24)]
+    [InlineData(1e16, 1e16 + 4, 1e16 + 2, 4, 0)]
+    public void EqualValuesGiveAFlatLine(double first, double second, double center, double halfWidth, double at)
+    {
+        var (value, level, slope) = OneWave([first, second, second], halfWidth, lengthScale: 1, at, center);
+        Assert.Equal(0, slope);
+        AssertClose(value, level);
+    }
+
+    // The value at the first input, and the line, of a curve with one wave that is symmetric around the center.
+    private static (double Value, double Level, double Slope) OneWave(double[] inputs, double halfWidth, double lengthScale, double at,
+        double center = 0)
+    {
+        var model = new Model();
+        var curve = model.ApproximateGaussianProcess("trend", inputs, new HilbertSpaceBasis(center, halfWidth, 1), lengthScale, 1);
+        var (level, slope) = curve.StraightLine(at);
+        model.Deterministic("values", curve.Values);
+        model.Deterministic("level", level);
+        model.Deterministic("slope", slope);
+        var draw = model.SamplePrior(1, 4, Token).GetDraw(0, 0);
+        return (draw["values", 0], draw["level"], draw["slope"]);
+    }
+
+    // The steepest wave has a slope near 14, so its level does not fit.
+    [Fact]
+    public void ALevelTooLargeForADoubleIsRefused()
+    {
+        var (_, curve) = Declare([0, 0.05], 0, 1);
+        Assert.Throws<InvalidOperationException>(() => curve.StraightLine(double.MaxValue));
+        _ = curve.StraightLine(1e300);
     }
 
     [Theory]

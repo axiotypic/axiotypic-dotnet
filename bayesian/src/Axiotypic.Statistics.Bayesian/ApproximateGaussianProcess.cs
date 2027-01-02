@@ -116,8 +116,8 @@ public sealed class ApproximateGaussianProcess
     /// </example>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="at"/> is not finite.</exception>
     /// <exception cref="InvalidOperationException">There are fewer than two distinct inputs, the curve comes from
-    /// <see cref="UpdateModel.FittedCurve(string, ReadOnlySpan{double})"/>, or a weight of the line is too large for a
-    /// <see cref="double"/>.</exception>
+    /// <see cref="UpdateModel.FittedCurve(string, ReadOnlySpan{double})"/>, or <paramref name="at"/> is so far
+    /// away that a weight of the level is too large for a <see cref="double"/>.</exception>
     public (Expr Level, Expr Slope) StraightLine(double at = 0)
     {
         if (!double.IsFinite(at))
@@ -132,8 +132,9 @@ public sealed class ApproximateGaussianProcess
                 "A straight line needs two or more distinct inputs, and this curve has one. Use Average for a model without a slope.");
         }
 
-        var (level, slope) = _points.LineWeights(at);
-        return (WeightedSum(level), WeightedSum(slope));
+        // At an extreme scale the weights of the slope can round to zero, although the slope itself does not. So divide last.
+        var (level, change, unit) = _points.LineWeights(at);
+        return (WeightedSum(level), WeightedSum(change) / unit);
     }
 
     /// <summary>Calculates the average of the curve at the inputs that came with it.</summary>
@@ -222,13 +223,15 @@ internal sealed class CurvePoints
     /// <summary>Gives the average of each basis function over the rows.</summary>
     internal double[] AverageWeights() => Averages(RowsPerPoint());
 
-    /// <summary>Gives the value at one input, and the slope, of the least-squares line through each basis function.</summary>
+    /// <summary>Gives the value at one input of the least-squares line through each basis function, and the change in the
+    /// line over a distance of <c>Unit</c>.</summary>
     /// <remarks>There must be two or more distinct inputs.</remarks>
-    internal (double[] Level, double[] Slope) LineWeights(double at)
+    internal (double[] Level, double[] Change, double Unit) LineWeights(double at)
     {
-        // Measure from one input, in units of the largest distance from it. Inputs far from zero then lose no digits, and
-        // the squares below neither overflow nor round to zero.
-        var (count, origin) = (RowsPerPoint(), _points[0]);
+        // Measure from the middle of the inputs, in units of the largest distance from it. Inputs far from zero then lose no
+        // digits, no difference overflows, and the squares below neither overflow nor round to zero.
+        var count = RowsPerPoint();
+        var origin = (_points.Min() / 2) + (_points.Max() / 2);
         var distance = Array.ConvertAll(_points, point => point - origin);
         var unit = Math.Abs(TensorPrimitives.MaxMagnitude(distance));
         double center = 0;
@@ -249,21 +252,35 @@ internal sealed class CurvePoints
         }
 
         var level = Averages(count);
-        var slope = new double[level.Length];
-        var reach = ((at - origin) / unit) - center;
-        for (var j = 0; j < slope.Length; j++)
+        var change = new double[level.Length];
+        var height = new double[distance.Length];
+
+        // Half the distance to the input fits in a double, and the whole distance may not.
+        var half = (at / 2) - (origin / 2);
+        var steps = half / unit;
+        for (var j = 0; j < change.Length; j++)
         {
-            var tilt = PinnedPrimitives.Dot(Function(j), pull) / spread;
-            level[j] += reach * tilt;
-            slope[j] = tilt / unit;
-            if (!double.IsFinite(level[j]) || !double.IsFinite(slope[j]))
+            // Rounding leaves a small sum in the pulls. Without a reference height, that sum would give a slope to a function
+            // with the same value at every input.
+            var function = Function(j);
+            for (var i = 0; i < height.Length; i++)
+            {
+                height[i] = function[i] - function[0];
+            }
+
+            change[j] = PinnedPrimitives.Dot(height, pull) / spread;
+
+            // The number of steps can be too large for a double when the level is not.
+            var reach = double.IsFinite(steps) ? steps * change[j] : half * (change[j] / unit);
+            level[j] += (2 * reach) - (center * change[j]);
+            if (!double.IsFinite(level[j]))
             {
                 throw new InvalidOperationException(
-                    "The level or slope of the line is too large for a double. Use inputs on another scale, or a level at another input.");
+                    "The level of the line is too large for a double at this input. Use an input nearer to those of the curve.");
             }
         }
 
-        return (level, slope);
+        return (level, change, unit);
     }
 
     // The values of one basis function at the distinct inputs.
