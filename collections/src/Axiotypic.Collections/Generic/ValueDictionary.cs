@@ -34,15 +34,6 @@ public sealed class ValueDictionary<TKey, TValue>
     }
 
     /// <summary>
-    /// Initializes a new, empty <see cref="ValueDictionary{TKey, TValue}"/> whose lookups use <paramref name="comparer"/>.
-    /// </summary>
-    /// <param name="comparer">Compares keys in lookups. Null selects the default comparer.</param>
-    public ValueDictionary(IEqualityComparer<TKey>? comparer)
-    {
-        _inner = new(comparer);
-    }
-
-    /// <summary>
     /// Initializes a new <see cref="ValueDictionary{TKey, TValue}"/> containing the entries of <paramref name="collection"/>.
     /// </summary>
     /// <remarks>

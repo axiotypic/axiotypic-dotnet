@@ -48,15 +48,15 @@ let ``named arguments select each constructor`` () =
     Assert.True(ValueDictionary<string, int>(collection = readOnly, comparer = first.Comparer).ContainsKey "A")
     Assert.True(ValueSet<string>(set = items, comparer = ignoreCase).Contains "A")
     Assert.True(ReadOnlyValueSet<string>(set = items, comparer = ignoreCase).Contains "A")
-    Assert.Same(ignoreCase, ValueDictionary<string, int>(comparer = ignoreCase).Comparer)
-    Assert.Same(ignoreCase, ValueSet<string>(comparer = ignoreCase).Comparer)
+    Assert.Same(ignoreCase, ValueDictionary<string, int>(collection = [], comparer = ignoreCase).Comparer)
+    Assert.Same(ignoreCase, ValueSet<string>(set = [], comparer = ignoreCase).Comparer)
 
 [<Fact>]
 let ``positional arguments need no cast`` () =
     let first = ReadOnlyValueDictionary<string, int>(dict [ "a", 1 ], ignoreCase)
     Assert.Same(ignoreCase, ValueDictionary<string, int>(first, first.Comparer).Comparer)
-    Assert.Same(ignoreCase, ValueDictionary<string, int>(ignoreCase).Comparer)
-    Assert.Same(ignoreCase, ValueSet<string>(ignoreCase).Comparer)
+    Assert.Same(ignoreCase, ValueDictionary<string, int>([], ignoreCase).Comparer)
+    Assert.Same(ignoreCase, ValueSet<string>([], ignoreCase).Comparer)
     Assert.Same(ignoreCase, ValueSet<string>([ "a" ], ignoreCase).Comparer)
 
 [<Fact>]
@@ -64,8 +64,11 @@ let ``a null comparer selects the default`` () =
     let set = ValueSet<string>([ "a" ], ignoreCase)
     Assert.False(ValueSet<string>(set, null).Contains "A")
     Assert.False(ReadOnlyValueSet<string>(set.CreateSnapshot(), null).Contains "A")
-    Assert.Same(EqualityComparer<string>.Default, ValueSet<string>(comparer = null).Comparer)
-    Assert.Same(EqualityComparer<string>.Default, ValueDictionary<string, int>(comparer = null).Comparer)
+    Assert.Same(EqualityComparer<string>.Default, ValueSet<string>(set = [], comparer = null).Comparer)
+    Assert.Same(
+        EqualityComparer<string>.Default,
+        ValueDictionary<string, int>(collection = [], comparer = null).Comparer
+    )
 
     let first = ReadOnlyValueDictionary<string, int>(dict [ "a", 1 ], ignoreCase)
     Assert.False(ValueDictionary<string, int>(source = first, comparer = null).ContainsKey "A")

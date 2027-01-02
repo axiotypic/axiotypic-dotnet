@@ -31,15 +31,6 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
         _set = [];
     }
 
-    /// <summary>
-    /// Initializes a new, empty <see cref="ValueSet{T}"/> that compares items with <paramref name="comparer"/>.
-    /// </summary>
-    /// <param name="comparer">Compares items. Null selects the default comparer.</param>
-    public ValueSet(IEqualityComparer<T>? comparer)
-    {
-        _set = new(comparer);
-    }
-
     internal ValueSet(HashSet<T> set)
     {
         _set = set;

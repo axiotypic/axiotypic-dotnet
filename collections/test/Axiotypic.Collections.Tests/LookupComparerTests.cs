@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Text.Json;
 
 namespace Axiotypic.Collections.Generic;
 
@@ -59,7 +60,7 @@ public class LookupComparerTests
     public void ADictionaryUsesAndReportsItsComparer(IEqualityComparer<string>? comparer, string other, bool same)
     {
         KeyValuePair<string, int>[] entries = [new("id", 1)];
-        var filled = new ValueDictionary<string, int>(comparer) { ["id"] = 1 };
+        var filled = new ValueDictionary<string, int>([], comparer) { ["id"] = 1 };
         var fromSequence = new ValueDictionary<string, int>(entries, comparer);
         var fromDictionary = new ValueDictionary<string, int>(new Dictionary<string, int>(entries), comparer);
 
@@ -84,7 +85,7 @@ public class LookupComparerTests
     [MemberData(nameof(Comparers))]
     public void ASetUsesAndReportsItsComparer(IEqualityComparer<string>? comparer, string other, bool same)
     {
-        var filled = new ValueSet<string>(comparer) { "id" };
+        var filled = new ValueSet<string>([], comparer) { "id" };
         var copied = new ValueSet<string>(["id"], comparer);
 
         Assert.All([filled, copied], set =>
@@ -108,8 +109,8 @@ public class LookupComparerTests
     public void EmptyCollectionsKeepTheirComparer()
     {
         var comparer = StringComparer.OrdinalIgnoreCase;
-        var set = new ValueSet<string>(comparer).CreateSnapshot().CreateMutableCopy();
-        var dictionary = new ValueDictionary<string, int>(comparer).CreateSnapshot().CreateMutableCopy();
+        var set = new ValueSet<string>([], comparer).CreateSnapshot().CreateMutableCopy();
+        var dictionary = new ValueDictionary<string, int>([], comparer).CreateSnapshot().CreateMutableCopy();
 
         Assert.Empty(set);
         Assert.Empty(dictionary);
@@ -140,7 +141,7 @@ public class LookupComparerTests
         Assert.Throws<ArgumentException>(
             () => new ValueDictionary<string, int>(source.AsEnumerable(), StringComparer.OrdinalIgnoreCase));
         Assert.Throws<ArgumentException>(
-            () => new ValueDictionary<string, int>(StringComparer.OrdinalIgnoreCase) { { "a", 1 }, { "A", 2 } });
+            () => new ValueDictionary<string, int>([], StringComparer.OrdinalIgnoreCase) { { "a", 1 }, { "A", 2 } });
         Assert.Equal(2, new ValueDictionary<string, int>(source, StringComparer.Ordinal).Count);
     }
 
@@ -175,10 +176,10 @@ public class LookupComparerTests
     [Fact]
     public void DictionariesIgnoreTheLookupComparerWhenTheyCompare()
     {
-        var ignoreCase = new ValueDictionary<string, int>(StringComparer.OrdinalIgnoreCase) { ["a"] = 1, ["b"] = 2 };
-        var byLength = new ValueDictionary<string, int>(ByLength) { ["a"] = 1 };
+        var ignoreCase = new ValueDictionary<string, int>([], StringComparer.OrdinalIgnoreCase) { ["a"] = 1, ["b"] = 2 };
+        var byLength = new ValueDictionary<string, int>([], ByLength) { ["a"] = 1 };
         var ordinal = new ValueDictionary<string, int> { ["b"] = 2, ["a"] = 1 };
-        var upper = new ValueDictionary<string, int>(StringComparer.OrdinalIgnoreCase) { ["A"] = 1, ["B"] = 2 };
+        var upper = new ValueDictionary<string, int>([], StringComparer.OrdinalIgnoreCase) { ["A"] = 1, ["B"] = 2 };
 
         Assert.True(ignoreCase == ordinal);
         Assert.True(ordinal == ignoreCase);
@@ -186,7 +187,7 @@ public class LookupComparerTests
         Assert.False(ignoreCase == upper);
         Assert.False(upper == ignoreCase);
         Assert.True(byLength == new ValueDictionary<string, int> { ["a"] = 1 });
-        Assert.False(byLength == new ValueDictionary<string, int>(ByLength) { ["b"] = 1 });
+        Assert.False(byLength == new ValueDictionary<string, int>([], ByLength) { ["b"] = 1 });
     }
 
     [Fact]
@@ -218,9 +219,9 @@ public class LookupComparerTests
 
         Assert.True(new ValueDictionary<string, int>(collection: readOnly, comparer: first.Comparer).ContainsKey("A"));
         Assert.True(new ValueDictionary<string, int>(source: dictionary, comparer: first.Comparer).ContainsKey("A"));
-        Assert.True(new ValueDictionary<string, int>(comparer: comparer) { ["a"] = 1 }.ContainsKey("A"));
+        Assert.True(new ValueDictionary<string, int>(collection: [], comparer: comparer) { ["a"] = 1 }.ContainsKey("A"));
         Assert.True(new ValueSet<string>(set: items, comparer: comparer).IsSupersetOf(["A"]));
-        Assert.True(new ValueSet<string>(comparer: comparer) { "a" }.IsSupersetOf(["A"]));
+        Assert.True(new ValueSet<string>(set: [], comparer: comparer) { "a" }.IsSupersetOf(["A"]));
         Assert.True(new ReadOnlyValueSet<string>(set: items, comparer: comparer).IsSupersetOf(["A"]));
     }
 
@@ -286,6 +287,78 @@ public class LookupComparerTests
         Assert.Equal(["HIDDEN"], readOnlySet.CreateMutableCopy().ToArray());
         Assert.Same(StringComparer.OrdinalIgnoreCase, set.CreateSnapshot().Comparer);
         Assert.Same(StringComparer.OrdinalIgnoreCase, readOnlySet.CreateMutableCopy().Comparer);
+    }
+
+    [Fact]
+    public void ASourceThatIsAlsoAComparerIsCopied()
+    {
+        // A constructor that took only a comparer would make these calls ambiguous.
+        Assert.Equal([KeyValuePair.Create("id", 1)], new ValueDictionary<string, int>(new ComparingEntries { ["id"] = 1 }));
+        Assert.Equal(["id"], new ValueSet<string>(new ComparingItems { "id" }).ToArray());
+        Assert.Throws<ArgumentNullException>("source", () => new ValueDictionary<string, int>(null!));
+        Assert.Throws<ArgumentNullException>("set", () => new ValueSet<string>(null!));
+    }
+
+    [Fact]
+    public void JsonKeepsTheContentsButNotTheComparer()
+    {
+        var comparer = StringComparer.OrdinalIgnoreCase;
+        var set = new ReadOnlyValueSet<string>(["id"], comparer);
+        var dictionary = new ReadOnlyValueDictionary<string, int>([new("id", 1)], comparer);
+
+        var readSet = JsonSerializer.Deserialize<ReadOnlyValueSet<string>>(JsonSerializer.Serialize(set))!;
+        var readDictionary = JsonSerializer.Deserialize<ReadOnlyValueDictionary<string, int>>(JsonSerializer.Serialize(dictionary))!;
+
+        Assert.Same(EqualityComparer<string>.Default, readSet.Comparer);
+        Assert.Same(EqualityComparer<string>.Default, readDictionary.Comparer);
+        Assert.False(readSet == set);
+        Assert.True(readDictionary == dictionary);
+        Assert.False(readDictionary.ContainsKey("ID"));
+        Assert.True(new ReadOnlyValueSet<string>(readSet, comparer) == set);
+        Assert.True(new ReadOnlyValueDictionary<string, int>(readDictionary, comparer).ContainsKey("ID"));
+    }
+
+    [Fact]
+    public void JsonCanMergeKeysThatTheComparerKeptApart()
+    {
+        var byReference = new ReadOnlyValueDictionary<string, int>(
+            [new(new string('a', 1), 1), new(new string('a', 1), 2)], ReferenceEqualityComparer.Instance);
+        var read = JsonSerializer.Deserialize<ReadOnlyValueDictionary<string, int>>(JsonSerializer.Serialize(byReference))!;
+        Assert.Equal(2, byReference.Count);
+        _ = Assert.Single(read);
+
+        // Ordinal keys survive if they are read into a dictionary that compares them exactly.
+        var ordinal = new ReadOnlySortedValueDictionary<string, int>([new("\u00e9", 1), new("e\u0301", 2)], StringComparer.Ordinal);
+        var entries = JsonSerializer.Deserialize<Dictionary<string, int>>(JsonSerializer.Serialize(ordinal))!;
+        var restored = new ReadOnlySortedValueDictionary<string, int>(entries, ordinal.Comparer);
+        Assert.Equal(2, restored.Count);
+        Assert.True(restored == ordinal);
+    }
+
+    private sealed class ComparingEntries : Dictionary<string, int>, IEqualityComparer<string>
+    {
+        public bool Equals(string? x, string? y)
+        {
+            return string.Equals(x, y, StringComparison.Ordinal);
+        }
+
+        public int GetHashCode(string obj)
+        {
+            return 0;
+        }
+    }
+
+    private sealed class ComparingItems : List<string>, IEqualityComparer<string>
+    {
+        public bool Equals(string? x, string? y)
+        {
+            return string.Equals(x, y, StringComparison.Ordinal);
+        }
+
+        public int GetHashCode(string obj)
+        {
+            return 0;
+        }
     }
 
     private sealed class ShoutingSet()

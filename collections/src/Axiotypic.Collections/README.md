@@ -245,6 +245,7 @@ Console.WriteLine(source["id"]);       // 1
 var tags = new ValueSet<string>(["new"], StringComparer.OrdinalIgnoreCase);
 Console.WriteLine(tags.Add("NEW"));    // False
 var copy = new ValueDictionary<string, int>(source, source.Comparer);
+var empty = new ValueDictionary<string, int>([], StringComparer.OrdinalIgnoreCase);
 ```
 
 ```fsharp
@@ -262,6 +263,7 @@ printfn "%d %d %d" result.Count result["id"] source["id"] // 1 2 1
 let tags = ValueSet<string>([ "new" ], StringComparer.OrdinalIgnoreCase)
 printfn "%b" (tags.Add "NEW") // false
 let copy = ValueDictionary<string, int>(source, source.Comparer)
+let empty = ValueDictionary<string, int>([], StringComparer.OrdinalIgnoreCase)
 ```
 
 A constructor that you call without a comparer uses the default one, with these exceptions:
@@ -283,13 +285,12 @@ A constructor that you call without a comparer uses the default one, with these 
   `new SortedDictionary<TKey, TValue>(source, source.Comparer)`, and pass the result to
   `new ReadOnlySortedValueDictionary<TKey, TValue>(edits, edits.Comparer)`.
 
-Two changes can stop code written for an earlier version from compiling:
-
-- **A bare `null`.** `new ValueSet<string>(null)` and `new ValueDictionary<string, int>(null)` are now ambiguous. They used
-  to throw. Cast the null to the type that you mean.
-- **Subclasses of a set or a read-only dictionary.** If yours already has a member called `Comparer`, `CreateSnapshot` or
-  `CreateMutableCopy`, the compiler can warn that it hides the inherited one (CS0108). Rename yours, or delete it if it
-  does the same.
+- **JSON.** JSON does not record the comparer, and the converters in this package build each collection with the default
+  one. After a round trip, a set or dictionary that ignored case no longer does, and the set no longer equals the
+  original. To restore the rules, [pass the comparer again](#restore-the-comparer-after-reading-json).
+- **Subclasses.** If your subclass of a set or a read-only dictionary already has a member called `Comparer`,
+  `CreateSnapshot` or `CreateMutableCopy`, the compiler can warn that it hides the inherited one (CS0108). Rename yours,
+  or delete it if it does the same.
 
 ## Give a keyed collection its keys
 
@@ -691,6 +692,49 @@ Only read-only types have an `Empty` field. It holds a shared instance that reje
 or set with an `Empty` field, `[]` returns that instance. For dictionaries and mutable types, `[]` and `new()` both
 create a new instance. An empty read-only collection rejects writes regardless of how you created it.
 To replace `Empty` on a mutable type, see [the migration](#replace-empty-on-a-mutable-collection).
+
+### Restore the comparer after reading JSON
+
+JSON holds the items or entries, but not the comparer. The converters for the read-only value sets and dictionaries use
+the default comparer, and so does System.Text.Json for `ValueSet<T>` and `ValueDictionary<TKey, TValue>`. If you need
+another one, copy what you read and pass it:
+
+```csharp
+using System.Text.Json;
+using Axiotypic.Collections.Generic;
+
+var saved = new ReadOnlyValueSet<string>(["id"], StringComparer.OrdinalIgnoreCase);
+var json = JsonSerializer.Serialize(saved);
+var read = JsonSerializer.Deserialize<ReadOnlyValueSet<string>>(json)!;
+Console.WriteLine(read == saved);     // False, because the comparers differ
+
+var restored = new ReadOnlyValueSet<string>(read, saved.Comparer);
+Console.WriteLine(restored == saved); // True
+```
+
+```fsharp
+open System
+open System.Text.Json
+open Axiotypic.Collections.Generic
+
+let saved = ReadOnlyValueSet<string>([ "id" ], StringComparer.OrdinalIgnoreCase)
+let json = JsonSerializer.Serialize saved
+
+let read =
+    JsonSerializer.Deserialize<ReadOnlyValueSet<string>> json |> Option.ofObj |> Option.get
+
+printfn "%b" (read = saved) // false, because the comparers differ
+
+let restored = ReadOnlyValueSet<string>(read, saved.Comparer)
+printfn "%b" (restored = saved) // true
+```
+
+This works if the default comparer keeps apart every key or item that yours does. Otherwise, some are already merged when
+you copy. For example, `ReferenceEqualityComparer` keeps two string objects with the same text apart, but the default
+comparer does not. The default order of a `ReadOnlySortedValueDictionary<string, TValue>` can treat two spellings of the
+same text as one key. In such a case, read the JSON with a converter of your own that passes the comparer. For a sorted
+dictionary with `StringComparer.Ordinal`, you can instead read a `Dictionary<string, TValue>` and pass that to the
+constructor with the comparer.
 
 ### Describe the contents to System.Text.Json
 
