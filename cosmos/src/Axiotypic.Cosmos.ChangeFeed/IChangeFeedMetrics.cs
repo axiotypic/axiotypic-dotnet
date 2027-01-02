@@ -30,8 +30,9 @@ public interface IChangeFeedMetrics
     /// Records that an item was quarantined (<c>items.quarantined</c>).
     /// </summary>
     /// <param name="processorName">The processor name.</param>
-    /// <param name="reasonKind"><c>permanent</c> for a permanent failure, or <c>malformed</c> for a document
-    /// with no usable id. It becomes the <c>reason</c> tag.</param>
+    /// <param name="reasonKind">One of the values in <see cref="ChangeFeedQuarantineReasonKinds"/>. It becomes the
+    /// <c>reason</c> tag. A later version can send other values, so do not throw for one that you do not know. The
+    /// default implementation publishes any value unchanged.</param>
     void RecordQuarantined(string processorName, string reasonKind);
 
     /// <summary>

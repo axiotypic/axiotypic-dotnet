@@ -1,1 +1,4 @@
 #nullable enable
+Axiotypic.Cosmos.ChangeFeed.ChangeFeedQuarantineReasonKinds
+const Axiotypic.Cosmos.ChangeFeed.ChangeFeedQuarantineReasonKinds.Malformed = "malformed" -> string!
+const Axiotypic.Cosmos.ChangeFeed.ChangeFeedQuarantineReasonKinds.Permanent = "permanent" -> string!

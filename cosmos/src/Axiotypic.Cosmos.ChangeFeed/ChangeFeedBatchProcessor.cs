@@ -196,7 +196,8 @@ public sealed class ChangeFeedBatchProcessor
 
             ChangeFeedLog.QuarantiningMalformedItem(_logger, _processorName, malformed.Source.Id);
 
-            await QuarantineAsync(malformed, reasonKind: "malformed", cancellationToken).ConfigureAwait(false);
+            await QuarantineAsync(malformed, ChangeFeedQuarantineReasonKinds.Malformed, cancellationToken)
+                .ConfigureAwait(false);
 
             return;
         }
@@ -244,7 +245,8 @@ public sealed class ChangeFeedBatchProcessor
                 ChangeFeedLog.QuarantiningPermanentFailure(
                     _logger, _processorName, provenance.Id, record.Source.DocumentType ?? "(none)", exception);
 
-                await QuarantineAsync(record, reasonKind: "permanent", cancellationToken).ConfigureAwait(false);
+                await QuarantineAsync(record, ChangeFeedQuarantineReasonKinds.Permanent, cancellationToken)
+                    .ConfigureAwait(false);
 
                 return;
             }

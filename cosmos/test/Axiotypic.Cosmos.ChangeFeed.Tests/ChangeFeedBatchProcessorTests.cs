@@ -655,11 +655,15 @@ public sealed class ChangeFeedBatchProcessorTests
                 TestDocuments.Order("processed", timestamp: 1_700_000_000),
                 TestDocuments.Order("retried"),
                 TestDocuments.Order("quarantined"),
+                JsonElement.Parse("""{ "partition": "p" }"""),
             ],
             TestContext.Current.CancellationToken);
 
         Assert.Equal(["processed", "retried"], _itemProcessor.Processed.Select(item => item.Provenance.Id));
-        Assert.Equal("quarantined", Assert.Single(_quarantine.Items).Source.Id);
+        Assert.Collection(
+            _quarantine.Items,
+            record => Assert.Equal("quarantined", record.Source.Id),
+            record => Assert.StartsWith("_malformed-", record.Source.Id, StringComparison.Ordinal));
         Assert.Equal(4, _itemProcessor.Attempts);
     }
 

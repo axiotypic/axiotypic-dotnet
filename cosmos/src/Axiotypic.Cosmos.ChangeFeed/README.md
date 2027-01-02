@@ -358,6 +358,39 @@ builder.Services.Configure<ChangeFeedMetricsOptions>(options =>
 });
 ```
 
+To record the measurements yourself, register an `IChangeFeedMetrics` as a singleton. Every processor in the host then
+uses it in place of the meter. If a member throws, the exception is logged and the item or batch goes on as before.
+
+`RecordQuarantined` receives the value of the `reason` tag. Compare it with `ChangeFeedQuarantineReasonKinds`. A later
+version can add a reason, so pass on a value that you do not know. This member counts the malformed documents and
+publishes every reason unchanged:
+
+```csharp
+public void RecordQuarantined(string processorName, string reasonKind)
+{
+    if (reasonKind == ChangeFeedQuarantineReasonKinds.Malformed)
+    {
+        Interlocked.Increment(ref _malformed);
+    }
+
+    _quarantined.Add(
+        1,
+        new KeyValuePair<string, object?>("processor", processorName),
+        new KeyValuePair<string, object?>("reason", reasonKind));
+}
+```
+
+In F#, the names also work as patterns:
+
+```fsharp
+member _.RecordQuarantined(processorName, reasonKind) =
+    match reasonKind with
+    | ChangeFeedQuarantineReasonKinds.Malformed -> Interlocked.Increment &malformed |> ignore
+    | _ -> ()
+
+    quarantined.Add(1L, KeyValuePair("processor", box processorName), KeyValuePair("reason", box reasonKind))
+```
+
 Logs use the category `Axiotypic.Cosmos.ChangeFeed.ChangeFeedProcessorHost`. They contain item IDs,
 exceptions and quarantine reasons.
 
