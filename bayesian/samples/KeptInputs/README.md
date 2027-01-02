@@ -17,7 +17,7 @@ real gain. The programs add the nine scores. A higher total means better predict
 ## Three ways to make the input
 
 1. **Hours.** The input is the time that each pupil studied. Nobody used the gains to record it, so
-   `HeldOutInputs.KeepAsFitted` gives a fair score without a function that builds the model again.
+   `HeldOutInputHandling.KeepAsFitted` gives a fair score without a function that builds the model again.
 2. **Class average, kept.** The input is the average gain of the pupil's class. Each average includes the gain of the
    pupil that the fit leaves out, so part of the answer is in the input. The library cannot see this.
 3. **Class average, calculated again.** A builder calculates each average from the training pupils only. This is the fair

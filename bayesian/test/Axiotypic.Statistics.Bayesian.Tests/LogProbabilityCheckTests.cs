@@ -221,7 +221,7 @@ public sealed class LogProbabilityCheckTests
         model.ObserveLogLikelihoods("y", terms, Probability, [1, 0, 0, 0]);
         var options = new NutsOptions(1829) { Chains = 2, Warmup = 100, Draws = 100 };
         var limits = new SamplingCheckOptions(maxRHat: 10, minEssPerChain: 0, minEbfmi: 0);
-        var report = model.CrossValidate("y", folds, options, HeldOutInputs.KeepAsFitted, checks: limits, cancellationToken: Token);
+        var report = model.CrossValidate("y", folds, options, HeldOutInputHandling.KeepAsFitted, checks: limits, cancellationToken: Token);
         Assert.True(report.IsComplete, string.Join(' ', report.Attempts.Select(attempt => attempt.Failure?.Message)));
         Assert.Equal([0, 0], report.Pointwise.Skip(2).Select(unit => unit.Elpd!.Value));
     }
@@ -358,7 +358,7 @@ public sealed class LogProbabilityCheckTests
         Assert.Equal(0.01, likelihood.AsTensorSpan()[0, 0, 0], 1e-12);
 
         var loo = likelihood.Loo(Token);
-        var refit = model.LeaveOut(loo, 0, HeldOutInputs.KeepAsFitted);
+        var refit = model.LeaveOut(loo, 0, HeldOutInputHandling.KeepAsFitted);
         Assert.Equal(0, refit.LogPredictiveDensity(refit.Training.Sample(new NutsOptions(1829) { Chains = 2, Warmup = 100, Draws = 100 },
             cancellationToken: Token), Token));
         foreach (var score in new[] { loo, likelihood.Waic(Token), loo.WithExactRefits(new Dictionary<int, double> { [0] = 0 }) })

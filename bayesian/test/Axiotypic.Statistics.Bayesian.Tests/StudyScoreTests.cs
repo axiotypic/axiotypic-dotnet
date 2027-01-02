@@ -117,7 +117,7 @@ public sealed class StudyScoreTests
         var model = new Model();
         model.Observe(Successes, bound.Specification, model.Coefficients("beta", bound.Specification.Design.Schema, new Normal(0, 1)));
         Assert.Throws<ArgumentException>("target",
-            () => model.RefitFlagged(score, new NutsOptions(7150), HeldOutInputs.KeepAsFitted, cancellationToken: Token));
+            () => model.RefitFlagged(score, new NutsOptions(7150), HeldOutInputHandling.KeepAsFitted, cancellationToken: Token));
     }
 
     [Fact]

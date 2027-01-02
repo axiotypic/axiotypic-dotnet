@@ -116,7 +116,7 @@ public sealed partial class Model
     /// </remarks>
     /// <exception cref="ArgumentException">The score belongs to a different model or the key is unknown.</exception>
     /// <exception cref="InvalidOperationException">The score or model does not support automatic deletion.</exception>
-    public RefitModel LeaveOut(PredictiveScore score, int unit) => LeaveOut(score, unit, HeldOutInputs.Refuse);
+    public RefitModel LeaveOut(PredictiveScore score, int unit) => LeaveOut(score, unit, HeldOutInputHandling.Refuse);
 
     /// <summary>Rebuilds a model without one row or group, with a choice for its priors and inputs.</summary>
     /// <param name="score">The LOO score of the full fit of this model.</param>
@@ -124,7 +124,7 @@ public sealed partial class Model
     /// <param name="inputs">What to do with the declared priors and inputs, which can have one value per row.</param>
     /// <remarks>
     /// It is fair to keep the priors and inputs only if none was calculated from the responses. See
-    /// <see cref="HeldOutInputs.KeepAsFitted"/>.
+    /// <see cref="HeldOutInputHandling.KeepAsFitted"/>.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The score belongs to a different model, or the key or the choice is unknown.
@@ -132,7 +132,7 @@ public sealed partial class Model
     /// <exception cref="InvalidOperationException">
     /// The score or model does not support automatic deletion, or only the held-out rows use a parameter without a prior.
     /// </exception>
-    public RefitModel LeaveOut(PredictiveScore score, int unit, HeldOutInputs inputs)
+    public RefitModel LeaveOut(PredictiveScore score, int unit, HeldOutInputHandling inputs)
     {
         ArgumentNullException.ThrowIfNull(score);
         var prepare = AutomaticLeaveOut(score.Target, inputs);
@@ -143,7 +143,7 @@ public sealed partial class Model
     /// <remarks>Pass this method as the builder for <see cref="PredictiveScore.Influence"/>.</remarks>
     /// <exception cref="ArgumentException">The split belongs to a different model.</exception>
     /// <exception cref="InvalidOperationException">Automatic deletion would be unsafe.</exception>
-    public RefitModel LeaveOut(RefitSplit split) => LeaveOut(split, HeldOutInputs.Refuse);
+    public RefitModel LeaveOut(RefitSplit split) => LeaveOut(split, HeldOutInputHandling.Refuse);
 
     /// <summary>Builds the refit for a selected split, with a choice for the priors and inputs.</summary>
     /// <param name="split">The rows to leave out.</param>
@@ -151,13 +151,13 @@ public sealed partial class Model
     /// <remarks>
     /// Call this method in the builder for <see cref="PredictiveScore.Influence"/>.
     /// It is fair to keep the priors and inputs only if none was calculated from the responses. See
-    /// <see cref="HeldOutInputs.KeepAsFitted"/>.
+    /// <see cref="HeldOutInputHandling.KeepAsFitted"/>.
     /// </remarks>
     /// <exception cref="ArgumentException">The split belongs to a different model, or the choice is unknown.</exception>
     /// <exception cref="InvalidOperationException">
     /// Automatic deletion would be unsafe, or only the held-out rows use a parameter without a prior.
     /// </exception>
-    public RefitModel LeaveOut(RefitSplit split, HeldOutInputs inputs)
+    public RefitModel LeaveOut(RefitSplit split, HeldOutInputHandling inputs)
     {
         ArgumentNullException.ThrowIfNull(split);
         return AutomaticLeaveOut(split.Target, inputs)(split);
@@ -174,7 +174,7 @@ public sealed partial class Model
     /// <exception cref="OverflowException">The schedule or aggregate score overflows.</exception>
     public RefitReport RefitFlagged(PredictiveScore score, NutsOptions options, int workers = 1,
         SamplingCheckOptions? checks = null, Action<RefitProgress>? progress = null, CancellationToken cancellationToken = default) =>
-        RefitFlagged(score, options, HeldOutInputs.Refuse, workers, checks, progress, cancellationToken);
+        RefitFlagged(score, options, HeldOutInputHandling.Refuse, workers, checks, progress, cancellationToken);
 
     /// <summary>Refits each warned LOO unit, with a choice for the priors and inputs. Each fit uses one worker.</summary>
     /// <param name="score">The LOO score of the full fit of this model.</param>
@@ -190,7 +190,7 @@ public sealed partial class Model
     /// <remarks>
     /// A fit fails if only its held-out rows use a parameter without a prior. The report keeps the error and the other fits.
     /// It is fair to keep the priors and inputs only if none was calculated from the responses. See
-    /// <see cref="HeldOutInputs.KeepAsFitted"/>.
+    /// <see cref="HeldOutInputHandling.KeepAsFitted"/>.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The score, choice, worker count, a fit setting or a stream is invalid.
@@ -199,7 +199,7 @@ public sealed partial class Model
     /// <exception cref="OverflowException">The schedule or aggregate score overflows.</exception>
 #pragma warning disable RS0026 // The required choice separates the overloads. No call without it can select this one.
     [OverloadResolutionPriority(-1)] // A default argument by position keeps the meaning that it had before the choice.
-    public RefitReport RefitFlagged(PredictiveScore score, NutsOptions options, HeldOutInputs inputs, int workers = 1,
+    public RefitReport RefitFlagged(PredictiveScore score, NutsOptions options, HeldOutInputHandling inputs, int workers = 1,
         SamplingCheckOptions? checks = null, Action<RefitProgress>? progress = null, CancellationToken cancellationToken = default)
 #pragma warning restore RS0026
     {
@@ -208,15 +208,15 @@ public sealed partial class Model
         return score.RefitFlagged(options, prepare, workers, checks, progress, cancellationToken);
     }
 
-    private Func<RefitSplit, RefitModel> AutomaticLeaveOut(ScoringTarget target, HeldOutInputs inputs)
+    private Func<RefitSplit, RefitModel> AutomaticLeaveOut(ScoringTarget target, HeldOutInputHandling inputs)
     {
         var prepare = AutomaticRefit(target, inputs);
         return split => new RefitModel(split, prepare(split.Rows));
     }
 
-    private static void CheckChoice(HeldOutInputs inputs)
+    private static void CheckChoice(HeldOutInputHandling inputs)
     {
-        if (inputs is not (HeldOutInputs.Refuse or HeldOutInputs.KeepAsFitted))
+        if (inputs is not (HeldOutInputHandling.Refuse or HeldOutInputHandling.KeepAsFitted))
         {
             throw new ArgumentOutOfRangeException(nameof(inputs));
         }
@@ -241,7 +241,7 @@ public sealed partial class Model
         }
     }
 
-    private Func<ValidationSplit, ValidationModel> AutomaticRefit(ScoringTarget target, HeldOutInputs choice)
+    private Func<ValidationSplit, ValidationModel> AutomaticRefit(ScoringTarget target, HeldOutInputHandling choice)
     {
         CheckChoice(choice);
         RequireSeparateRows();
@@ -252,7 +252,7 @@ public sealed partial class Model
         }
 
         var outcome = _outcomes.Single(row => row.Name == observed.Name);
-        if (choice == HeldOutInputs.KeepAsFitted)
+        if (choice == HeldOutInputHandling.KeepAsFitted)
         {
             RequireScalarRows(observed);
             var priors = new Model(this, priorsOnly: true);

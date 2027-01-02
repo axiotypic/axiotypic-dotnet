@@ -319,7 +319,7 @@ public sealed class ZeroSumTableFormTests
         for (var left = 0; left < 2; left++)
         {
             int[] kept = [.. Enumerable.Range(0, y.Length).Where(i => i != left)];
-            var refit = model.LeaveOut(score, left, HeldOutInputs.KeepAsFitted).Training;
+            var refit = model.LeaveOut(score, left, HeldOutInputHandling.KeepAsFitted).Training;
             var byHand = Declare([.. kept.Select(i => row[i])], [.. kept.Select(i => column[i])], [.. kept.Select(i => y[i])])
                 .Compile();
             var position = Enumerable.Range(0, byHand.CoordinateCount).Select(i => Math.Sin(1 + (2.3 * i))).ToArray();

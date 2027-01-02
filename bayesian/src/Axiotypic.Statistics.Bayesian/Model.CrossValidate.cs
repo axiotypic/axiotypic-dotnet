@@ -30,7 +30,7 @@ public sealed partial class Model
     public CrossValidationReport CrossValidate(string name, ReadOnlySpan<int> folds, NutsOptions options,
         IReadOnlyList<int>? units = null, Func<ValidationSplit, ValidationModel>? rebuild = null, int workers = 1,
         SamplingCheckOptions? checks = null, Action<RefitProgress>? progress = null, CancellationToken cancellationToken = default) =>
-        FitFolds(name, folds, options, HeldOutInputs.Refuse, units, rebuild, workers, checks, progress, cancellationToken);
+        FitFolds(name, folds, options, HeldOutInputHandling.Refuse, units, rebuild, workers, checks, progress, cancellationToken);
 
     /// <summary>Fits this model once per excluded fold, with a choice for its priors and inputs, and scores each unit.</summary>
     /// <param name="name">The name of the observations.</param>
@@ -47,7 +47,7 @@ public sealed partial class Model
     /// <param name="cancellationToken">Stops the remaining work. The report has the completed work.</param>
     /// <returns>The attempts and scores. The report says if the fits kept the priors and inputs.</returns>
     /// <remarks>
-    /// With <see cref="HeldOutInputs.KeepAsFitted"/> you need no function that builds the model again. This also accepts a
+    /// With <see cref="HeldOutInputHandling.KeepAsFitted"/> you need no function that builds the model again. This also accepts a
     /// <see cref="CustomDistribution"/>, a <see cref="CustomCountDistribution"/> and
     /// <see cref="ObserveLogLikelihoods"/>. The term of a row must use the response of that row only.
     /// <para>
@@ -65,12 +65,12 @@ public sealed partial class Model
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The model has a factor from <see cref="AddLogDensity"/>, a joint Gaussian process observation, more than one set of
-    /// observations or several values per row. With <see cref="HeldOutInputs.Refuse"/>, an input has one value per row.
+    /// observations or several values per row. With <see cref="HeldOutInputHandling.Refuse"/>, an input has one value per row.
     /// </exception>
     /// <exception cref="OverflowException">The seed range or total score overflows.</exception>
 #pragma warning disable RS0026 // The required choice separates the overloads. No call without it can select this one.
     [OverloadResolutionPriority(-1)] // A default argument by position keeps the meaning that it had before the choice.
-    public CrossValidationReport CrossValidate(string name, ReadOnlySpan<int> folds, NutsOptions options, HeldOutInputs inputs,
+    public CrossValidationReport CrossValidate(string name, ReadOnlySpan<int> folds, NutsOptions options, HeldOutInputHandling inputs,
         IReadOnlyList<int>? units = null, int workers = 1, SamplingCheckOptions? checks = null,
         Action<RefitProgress>? progress = null, CancellationToken cancellationToken = default)
 #pragma warning restore RS0026
@@ -79,7 +79,7 @@ public sealed partial class Model
         return FitFolds(name, folds, options, inputs, units, null, workers, checks, progress, cancellationToken);
     }
 
-    private CrossValidationReport FitFolds(string name, ReadOnlySpan<int> folds, NutsOptions options, HeldOutInputs inputs,
+    private CrossValidationReport FitFolds(string name, ReadOnlySpan<int> folds, NutsOptions options, HeldOutInputHandling inputs,
         IReadOnlyList<int>? units, Func<ValidationSplit, ValidationModel>? rebuild, int workers, SamplingCheckOptions? checks,
         Action<RefitProgress>? progress, CancellationToken cancellationToken)
     {
@@ -140,7 +140,7 @@ public sealed partial class Model
         }
 
         var progressFailure = RefitJob.Run(jobs, workers, checks, progress, RefitStatus.Scoring, Prepare, cancellationToken);
-        return new CrossValidationReport(attempts, pointwise, inputs == HeldOutInputs.KeepAsFitted)
+        return new CrossValidationReport(attempts, pointwise, inputs == HeldOutInputHandling.KeepAsFitted)
         {
             ProgressFailure = progressFailure,
         };
@@ -169,11 +169,11 @@ public sealed partial class Model
         }
     }
 
-    private ScoringTarget ValidationTarget(string name, HeldOutInputs inputs = HeldOutInputs.Refuse)
+    private ScoringTarget ValidationTarget(string name, HeldOutInputHandling inputs = HeldOutInputHandling.Refuse)
     {
         var observed = _observations.FirstOrDefault(o => o.Name == name)
             ?? throw new ArgumentException("Supply a named observation.", nameof(name));
-        if (inputs == HeldOutInputs.KeepAsFitted)
+        if (inputs == HeldOutInputHandling.KeepAsFitted)
         {
             // A Gaussian process also fails the next check, which would not name it.
             RequireSeparateRows();

@@ -8,7 +8,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// A held-out score is fair only if nothing in the training fit came from the held-out responses. The model holds numbers
 /// and cannot see how you calculated them. So the choice to reuse them is yours.
 /// </remarks>
-public enum HeldOutInputs
+public enum HeldOutInputHandling
 {
     /// <summary>
     /// Refuses a model that has an input with one value per row, a <see cref="Functions.Custom"/> function, a

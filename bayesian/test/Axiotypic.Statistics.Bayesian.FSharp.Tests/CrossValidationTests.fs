@@ -132,7 +132,7 @@ let ``A regression keeps its predictor in cross-validation, single refits and in
             "y",
             ReadOnlySpan folds,
             options,
-            HeldOutInputs.KeepAsFitted,
+            HeldOutInputHandling.KeepAsFitted,
             units = folds,
             workers = 2,
             checks = checks,
@@ -146,7 +146,7 @@ let ``A regression keeps its predictor in cross-validation, single refits and in
     model.IdentifyObservations target
     let full = model.Sample(options, cancellationToken = token)
     let loo = model.LogLikelihood(full, "y", token).Loo(token)
-    let refit = model.LeaveOut(loo, 5, HeldOutInputs.KeepAsFitted)
+    let refit = model.LeaveOut(loo, 5, HeldOutInputHandling.KeepAsFitted)
     let fit =
         refit.Training.Sample(NutsOptions(7305UL, Chains = 2, Warmup = 100, Draws = 100), cancellationToken = token)
     Assert.True(Double.IsFinite(refit.LogPredictiveDensity(fit, token)))
@@ -162,11 +162,12 @@ let ``A regression keeps its predictor in cross-validation, single refits and in
             checks = checks,
             cancellationToken = token
         )
-    let kept = influence (fun split -> model.LeaveOut(split, HeldOutInputs.KeepAsFitted))
+    let kept = influence (fun split -> model.LeaveOut(split, HeldOutInputHandling.KeepAsFitted))
     let omitted = Assert.IsType<ElementSummary> kept.Rows[0].Omitted
     Assert.Equal(fit["b"].Summary().Mean, omitted.Mean)
     let plain = influence (fun split -> model.LeaveOut split)
     Assert.Equal(RefitStatus.Failed, plain.Rows[0].Attempt.Status)
 
-    let flagged = model.RefitFlagged(loo, NutsOptions(7300UL), HeldOutInputs.KeepAsFitted, workers = 2, checks = checks)
+    let flagged =
+        model.RefitFlagged(loo, NutsOptions(7300UL), HeldOutInputHandling.KeepAsFitted, workers = 2, checks = checks)
     Assert.True(flagged.IsComplete)
