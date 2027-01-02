@@ -152,6 +152,25 @@ public class CategoricalColumnTests
     }
 
     [Fact]
+    public void AKeyThatSaysItIsMissingIsAGapButNotACategory()
+    {
+        // The declared type has no missing value. Only the object in the row says that it is one.
+        var (known, gap) = (new Key("a"), new Gap());
+        Key[] values = [known, gap];
+        var column = Column.Categorical(values, [known]);
+
+        Assert.Equal([true, false], Enumerable.Range(0, 2).Select(column.IsValid));
+        foreach (var keys in new[] { Column.Copy(values), column })
+        {
+            var table = Prepare(Plots.Counts(keys, MissingValues.Omit)).GetTable("layer-1");
+            Assert.Equal([1], table.Values<int>("count"));
+            Assert.Equal([1], table.OmittedRows);
+        }
+
+        Assert.Throws<ArgumentException>("categories", () => Column.Categorical([known], [known, gap]));
+    }
+
+    [Fact]
     public void NoRowsStillDeclareTheCategories()
     {
         Assert.Equal([0, 0, 0], Counts(Column.Categorical([], _stages)).Values<int>("count"));
@@ -204,6 +223,17 @@ public class CategoricalColumnTests
         Assert.Equal(expected.Length, points.Length);
         Assert.All(expected.Zip(points), pair =>
             Assert.Equal(area.X + ((pair.First + 0.5) / 3 * area.Width), pair.Second, 0.001));
+    }
+
+    private record Key(string Name);
+
+    private sealed record Gap() : Key("gap"), INaValue
+    {
+        bool INaValue.HasValue => false;
+
+        bool INaValue.IsNa => true;
+
+        object INaValue.Value => throw new NaValueException();
     }
 
     private sealed record Site(int Code, string Town)

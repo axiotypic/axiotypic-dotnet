@@ -1049,6 +1049,8 @@ let figure = Panel.create [ planned; actual ] |> Figure.single
 - **Copies.** The column copies both arrays. A later change to either has no effect.
 - **Missing keys.** A null, a NaN or the NA of a type such as `NaInt<int>` stays in its row as a
   [missing value](#leave-out-missing-values). It cannot be a category.
+- **Text with nulls in F#.** `Column.ofCategorical` does not take a `(string | null) array`. Call
+  `Column.Categorical(values, order)` instead.
 - **Errors in the call.** `Categorical` throws `ArgumentException` if a category is repeated or missing, or if a value is
   not in the list. The message gives the row of that value. Text must match exactly, including its case.
 - **Errors in the figure.** `Prepare` reports `AxisTypeMismatch` if layers on one axis have different categories, order

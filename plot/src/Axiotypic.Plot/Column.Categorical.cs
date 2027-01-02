@@ -56,13 +56,20 @@ public static partial class Column
         where T : IEquatable<T>
     {
         var levels = ReadOnlyCategorySet.CreateOrdered(categories);
+
+        // The set rejects what its declared type calls missing. A column also asks each object.
+        if (levels.Any(Column<T>.IsMissing))
+        {
+            throw new ArgumentException("A missing value cannot be a category.", nameof(categories));
+        }
+
         var lookup = IndexCategories(levels);
 
         // Check the copy, because another thread can change the source.
         ImmutableArray<T> copy = [.. values!];
         for (var row = 0; row < copy.Length; row++)
         {
-            if (!CategorySet.IsMissing(copy[row]) && lookup.IndexOf(copy[row]) < 0)
+            if (!Column<T>.IsMissing(copy[row]) && lookup.IndexOf(copy[row]) < 0)
             {
                 throw new ArgumentException(
                     $"The value {MessageText.Describe(copy[row])} in row {row} is not one of the categories.", nameof(values));

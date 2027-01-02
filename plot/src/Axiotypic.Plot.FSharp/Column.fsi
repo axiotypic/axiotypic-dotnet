@@ -22,6 +22,7 @@ module Column =
     /// row has. Layers on one axis need the same categories in the same order. A key that is missing, such as null or NaN,
     /// stays in its row as a missing value and cannot be a category. Raises ArgumentException for a repeated or missing
     /// category and for a value outside the categories. For a name, labels or a comparer, use Column.FromSeries.
+    /// For text of type (string | null) array, call Column.Categorical(values, categories), which treats a null as missing.
     val ofCategorical: categories: 'T array -> values: 'T array -> Column<'T> when 'T: not null and 'T :> IEquatable<'T>
 
     /// Copies an array, with a flag for each value that is true if it is present. A value with a false flag is

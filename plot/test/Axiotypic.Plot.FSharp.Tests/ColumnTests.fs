@@ -71,6 +71,17 @@ let ``The cases of a union can be categories`` () =
     Assert.Equal<int>([ 1; 0; 2 ], table.Values<int> "count")
 
 [<Fact>]
+let ``A null in an array of text has no category`` () =
+    // The module function cannot take this array, because 'T | null excludes a value type such as int.
+    let values: (string | null) array = [| "a"; null |]
+    let column = Column.Categorical(values, [| "a"; "b" |])
+    let table = (column |> Plots.countsColumn MissingValues.Omit |> Figure.single |> Figure.prepare).GetTable "layer-1"
+
+    Assert.Equal<int>([ 1; 0 ], table.Values<int> "count")
+    Assert.Equal<int>([ 1 ], table.OmittedRows)
+    Assert.Equal<int>([| 2; 1 |], (Column.ofCategorical [| 1; 2 |] [| 2; 1 |]).Values)
+
+[<Fact>]
 let ``Categories and values are checked under their own names`` () =
     let check name (create: unit -> Column<string>) =
         Assert.Throws<ArgumentException>(name, (fun () -> create () |> ignore)) |> ignore
