@@ -7,17 +7,17 @@ namespace StudyDesigner.Core.Simulation;
 
 public class PosteriorSimulationTests
 {
-    private static readonly StudyInputs s_small = Examples.Simulation with { Studies = 20 };
+    private static readonly StudyExample s_small = Examples.Simulation with { Studies = 20 };
 
     [Fact]
     public void Result_DependsOnlyOnTheInputsAndTheSize()
     {
         var progress = new SimulationProgress();
-        var first = PosteriorSimulation.Run(s_small, 12, progress, Environment.ProcessorCount, TestContext.Current.CancellationToken);
-        var second = PosteriorSimulation.Run(s_small, 12, new(), 1, TestContext.Current.CancellationToken);
+        var first = PosteriorSimulation.Run(s_small.ToMeans(), 12, progress, Environment.ProcessorCount, TestContext.Current.CancellationToken);
+        var second = PosteriorSimulation.Run(s_small.ToMeans(), 12, new(), 1, TestContext.Current.CancellationToken);
 
         Assert.Equal(second, first);
-        Assert.Equal(60, PosteriorSimulation.StudiesPerSize(s_small));
+        Assert.Equal(60, PosteriorSimulation.StudiesPerSize(s_small.ToMeans()));
         Assert.Equal(60, progress.Finished);
         Assert.Equal(60, first.Studies);
     }
@@ -37,7 +37,7 @@ public class PosteriorSimulationTests
             ClaimAbove = 0.999,
         };
         var result = PosteriorSimulation.Run(
-            inputs, 20, new(), Environment.ProcessorCount, TestContext.Current.CancellationToken);
+            inputs.ToMeans(), 20, new(), Environment.ProcessorCount, TestContext.Current.CancellationToken);
 
         Assert.Equal(1, result.Claims.Highest);
         Assert.InRange(result.FalseClaims.Lowest, 0, 0.1);
@@ -51,12 +51,12 @@ public class PosteriorSimulationTests
         using var source = new CancellationTokenSource();
         source.Cancel();
 
-        Assert.ThrowsAny<OperationCanceledException>(() => PosteriorSimulation.Run(s_small, 12, new(), 1, source.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => PosteriorSimulation.Run(s_small.ToMeans(), 12, new(), 1, source.Token));
     }
 
     [Fact]
     public void IncompleteInputs_AreRefused() => Assert.Throws<ArgumentException>(() =>
-        PosteriorSimulation.Run(Examples.Plan, 12, new(), 1, TestContext.Current.CancellationToken));
+        PosteriorSimulation.Run(Examples.Plan.ToMeans(), 12, new(), 1, TestContext.Current.CancellationToken));
 
     [Fact]
     public void OnlyAnUnsoundFit_IsAStudyWithoutAnAnswer()

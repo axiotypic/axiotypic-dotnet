@@ -7,9 +7,6 @@ resolution-markers = [
     "sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
-[manifest]
-constraints = [{ name = "pillow", git = "https://github.com/python-pillow/Pillow.git?rev=f1d7ae17507a9131ee5f7599dd045a6ef4d40e08" }]
-
 [[package]]
 name = "arviz"
 version = "1.4.0"
@@ -397,8 +394,34 @@ wheels = [
 
 [[package]]
 name = "pillow"
-version = "13.1.0.dev0"
-source = { git = "https://github.com/python-pillow/Pillow.git?rev=f1d7ae17507a9131ee5f7599dd045a6ef4d40e08#f1d7ae17507a9131ee5f7599dd045a6ef4d40e08" }
+version = "13.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/4a/ad/643c34dbd35d4a5e2b4959322b17e7d0f2764aeafc8d878a6b6fc8fc3dd2/pillow-13.1.0.tar.gz", hash = "sha256:ba101764ecbd9860f944a0ef1ae0641c253d657d2a6a7dec971a155dd745192f", size = 47361803, upload-time = "2027-01-02T09:49:29.43Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/66/0a/f42c6fd3e50fa8680e4a6a20062cc770778b79c73d98996ffe27accb123b/pillow-13.1.0-cp314-cp314-android_24_arm64_v8a.whl", hash = "sha256:3b5d17674e57c890272a8d58ef710d6bcc3af6f0e34b8747ff6ef4309ca3c599", size = 5432841, upload-time = "2027-01-02T09:48:11.373Z" },
+    { url = "https://files.pythonhosted.org/packages/e6/84/9030b14d4b24367472f04fd9f53cb74e5c4c14e77c319995ef9454e59605/pillow-13.1.0-cp314-cp314-android_24_x86_64.whl", hash = "sha256:48f6bc8b33ad5cbb7b067581cb2781f7786ad8ff387334c6f8f1a1e4b9f0a3b7", size = 4948639, upload-time = "2027-01-02T09:48:12.776Z" },
+    { url = "https://files.pythonhosted.org/packages/61/4f/c925f527834eb25c3ac2151b48ffd6ebe70867a124dbfc6d0497365ec0c6/pillow-13.1.0-cp314-cp314-ios_13_0_arm64_iphoneos.whl", hash = "sha256:e91a8e2086ab427c420b7d336ccc9284cd82d6cf21e0666172cba12c75a15fa7", size = 4230828, upload-time = "2027-01-02T09:48:14.46Z" },
+    { url = "https://files.pythonhosted.org/packages/9d/8e/21d62a887dd867159ebe4d16f6b1c16838144dd91de6c1dcec59b8fd5333/pillow-13.1.0-cp314-cp314-ios_13_0_arm64_iphonesimulator.whl", hash = "sha256:923aabedd3f5d03684652c0e0abc4e2048637cc4e780302ef4209dc602d2f45e", size = 4331138, upload-time = "2027-01-02T09:48:16.026Z" },
+    { url = "https://files.pythonhosted.org/packages/6c/a9/fa689128b2f17add78150b3b2dae5a99b5f552c7a4820ba1e935740fc087/pillow-13.1.0-cp314-cp314-ios_13_0_x86_64_iphonesimulator.whl", hash = "sha256:e36dec9c88d47404bf9be0d86520218fa9b5f277ece9d1325c563f945f4a5f5e", size = 3744710, upload-time = "2027-01-02T09:48:17.362Z" },
+    { url = "https://files.pythonhosted.org/packages/82/61/54f29887e2d91b3280c4ec55a56c5c322dea88a6c50d0006cc87dbdab24c/pillow-13.1.0-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:072b8dbf7ed65047c818467497876ee5e812d2ac5e7eec713d18c0b2bafa5da7", size = 5802414, upload-time = "2027-01-02T09:48:18.68Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/79/596fcfb0a8f4c419095e07c5d9eb31e1fa1ec8f5a50ccf39560eb764952a/pillow-13.1.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:a1cae3605d1a8df102ec1485962e4779c4f940aec297f5687239729bef7d8d4d", size = 5049841, upload-time = "2027-01-02T09:48:20.23Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/e2/a811f13374eda3aa53661bbe628c30dfd70b63f105153ff907fb4c64c179/pillow-13.1.0-cp314-cp314-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:ce7d9df30b11814df9f3c7e120cd5268fbcf54e1bc2bdaa8fb99011ad3969569", size = 6968508, upload-time = "2027-01-02T09:48:21.909Z" },
+    { url = "https://files.pythonhosted.org/packages/7e/01/a8935c0212a328abbd18ad4b7b5fcdc43f0a19cdb91e3a38d02f56992050/pillow-13.1.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:97465538775f73884e695ea5c8ced4bbd7326ca4b54ba693d3f1079a60664f98", size = 7669396, upload-time = "2027-01-02T09:48:23.379Z" },
+    { url = "https://files.pythonhosted.org/packages/24/96/ec5a15abbcef4872c35b16107b3147c6ef1767cbfeb7c556e43dda6a0441/pillow-13.1.0-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:d8a5c3225836244bafa6dd3e3cd486d4e9cdae1f7f4be7ee259c665eb2427bfd", size = 7070194, upload-time = "2027-01-02T09:48:24.907Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/cd/3fd42fc0163ad84645cc86ed84017501d02e1a2ce0ca0f946ab873e73d1c/pillow-13.1.0-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:e8c0de0ab0832dfe2b82912cc8948522484025d45fd61efb1d17816790d9f951", size = 7751893, upload-time = "2027-01-02T09:48:26.336Z" },
+    { url = "https://files.pythonhosted.org/packages/45/ba/91594cd8d6804ad55fead0fdb8848848b51e799a55ffdc930ec3db78f0cc/pillow-13.1.0-cp314-cp314-win32.whl", hash = "sha256:8ede9d85aa70b92c72a7c6114411ed4cb0ad43f653e7cdd56ddf29246f2a0401", size = 6688077, upload-time = "2027-01-02T09:48:27.899Z" },
+    { url = "https://files.pythonhosted.org/packages/92/bc/65bf635070ee511f87248417cc29e51bb254bd7a06b4cbf5e49c47e4377b/pillow-13.1.0-cp314-cp314-win_amd64.whl", hash = "sha256:b9809e4fcb909770cb0a7926c43da6b8dbd84f875d9cad8b198fa90a04a52888", size = 7509293, upload-time = "2027-01-02T09:48:29.311Z" },
+    { url = "https://files.pythonhosted.org/packages/4e/45/ce0a330dc1ebf8224aa854f61c98e57c6cf4d4c0180e5f62a1b173ddc698/pillow-13.1.0-cp314-cp314-win_arm64.whl", hash = "sha256:17163fd16e8857450ad7c7b06c4d46cb0d4fe7db129e320d37e7e3775b84e985", size = 2782777, upload-time = "2027-01-02T09:48:30.691Z" },
+    { url = "https://files.pythonhosted.org/packages/38/b9/e051a14530d507e7182fafd54c4537826c6f7067b682c1fae9259e981ee5/pillow-13.1.0-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:ee86e6567b18098049cf18962d805a365bfaa2d4841100b188dbd6c718165f7e", size = 5808174, upload-time = "2027-01-02T09:48:32.087Z" },
+    { url = "https://files.pythonhosted.org/packages/91/4d/5ea6368d2064e11eca339bd9ac89e8ffca7387f13c463aafcc355c3a3907/pillow-13.1.0-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:0eeaa8f392bd6a9d15310f00a9adcda00677c06d2f783ab577f2dbeff3d3e264", size = 5054940, upload-time = "2027-01-02T09:48:33.729Z" },
+    { url = "https://files.pythonhosted.org/packages/9a/50/bda7ce1d3e1f19d7fa9b2a35d185b0abb5c60d81d1084ee41da37da3dd60/pillow-13.1.0-cp314-cp314t-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:5a84bdf9f2ce686572a76269a0f2aae5e30514e90672782f5a5896db0bd2cd6e", size = 7047624, upload-time = "2027-01-02T09:48:35.134Z" },
+    { url = "https://files.pythonhosted.org/packages/0a/62/c28876853fe7b27c832638520129ae5dd930c320545416303d13ef13105b/pillow-13.1.0-cp314-cp314t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:d932c180b88195e24eb4abb7c639de13ef4406b88183791b993a6927d6815b4b", size = 7743605, upload-time = "2027-01-02T09:48:36.697Z" },
+    { url = "https://files.pythonhosted.org/packages/d7/0c/2d071c20de1c9409ef3c0ec74a3f8f596d0edef1abbea224da03439457ff/pillow-13.1.0-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:fec022f9660660dcdef31d2ddcdda7d5363cb15d6059e1002f3c5e50432915cc", size = 7147709, upload-time = "2027-01-02T09:48:38.223Z" },
+    { url = "https://files.pythonhosted.org/packages/d1/f8/3a1a167c2087227c7e6a71f46805bbe94050eb9d1a0c4148dea8860525f8/pillow-13.1.0-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:a4d5e56815d2bc2165b464e90f2588e305636c1213ab075824bf6dd47d87aaa4", size = 7826178, upload-time = "2027-01-02T09:48:39.755Z" },
+    { url = "https://files.pythonhosted.org/packages/3b/b2/8148f1f21ee189c470cbd5456505fa27db78d704be9b8d45e24870c7f95d/pillow-13.1.0-cp314-cp314t-win32.whl", hash = "sha256:1de7ea995db6dc095a32c8479e0493833e0beb05f30a65fae8c58bb6e9f18d62", size = 6692108, upload-time = "2027-01-02T09:48:41.31Z" },
+    { url = "https://files.pythonhosted.org/packages/92/42/7a816a96a8293ff8900fbc9eb90366be24259648becf0f122c0e0bd9f800/pillow-13.1.0-cp314-cp314t-win_amd64.whl", hash = "sha256:87575d62a5bc18fd5956744e020733e90449023b76748842e6086bb2c99bcc48", size = 7521017, upload-time = "2027-01-02T09:48:42.927Z" },
+    { url = "https://files.pythonhosted.org/packages/f6/54/32cf3b1b9ead5af5b53fe44d1892f5ea406d42bd57b6cc82d5395149335d/pillow-13.1.0-cp314-cp314t-win_arm64.whl", hash = "sha256:d44c46da09b6e19f046e3e6c28fb1dbe61356361c31ae3a8a514b3e0a169a6b7", size = 2786087, upload-time = "2027-01-02T09:48:44.333Z" },
+]
 
 [[package]]
 name = "pluggy"

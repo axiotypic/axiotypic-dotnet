@@ -39,14 +39,16 @@ public static class GaussianEstimation
 
         // A single contrast accounts for the covariance of the two estimated means.
         var estimate = fit.Estimate(contrast)[0];
-        var (lower, upper) = estimate.GetConfidenceInterval();
+        const double Level = 0.95;
+        var (lower, upper) = estimate.GetConfidenceInterval(Level);
         if (!double.IsFinite(lower) || !double.IsFinite(upper))
         {
             throw new OverflowException("The confidence interval for the mean difference exceeds the range of a double.");
         }
 
         var difference = new EffectRow(EffectMeasure.MeanDifference, estimate.Estimate,
-            comparison.TreatedLabel, comparison.ControlLabel, comparison.Plan.Target, EffectInterval.Confidence, lower, upper);
+            new() { Treated = comparison.TreatedLabel, Control = comparison.ControlLabel, Target = comparison.Plan.Target },
+            UncertaintyInterval.Confidence(Level, lower, upper));
         return new(comparison, result, [rows[0], rows[1], difference], estimate.StandardError);
     }
 }

@@ -3,6 +3,7 @@
 
 using System.Text.Json.Nodes;
 using Axiotypic.Statistics;
+using StudyDesigner.Core.Kinds;
 using static StudyDesigner.Core.Causal.CausalExamples;
 
 namespace StudyDesigner.Core.Causal;
@@ -87,7 +88,7 @@ public class CausalCasesTests
             Assert.Equal(expected.Valid, study is not null);
             if (study is not null)
             {
-                Assert.Equal(expected.Adjusted, study.Regression!.Adjusted);
+                Assert.Equal(expected.Adjusted, study.Regression.Adjusted);
                 Assert.Equal(expected.Spread!.Value, study.Regression.Spread, s_cases.Tolerances.Spread);
             }
         }
@@ -105,14 +106,7 @@ public class CausalCasesTests
         foreach (var expected in @case.Plans)
         {
             var before = expected.Before;
-            var study = page.CreateStudy(new()
-            {
-                StandardDeviation = before.StandardDeviation ?? double.NaN,
-                Analysis = before.Analysis,
-                Claim = before.Claim,
-                Level = before.Level,
-                GainIsUncertain = before.GainIsUncertain,
-            });
+            var study = page.CreateStudy(new() { StandardDeviation = before.StandardDeviation ?? double.NaN, GainIsUncertain = before.GainIsUncertain });
             Assert.Equal(expected.Inputs is null, study is null);
             Assert.Equal(expected.Inputs is null, expected.Results is null);
             if (study is not null)
@@ -132,10 +126,10 @@ public class CausalCasesTests
 
     private static CausalPage Open(Case @case) => GetPage(GraphFile.Read(@case.Study.ToJsonString()).Inputs);
 
-    private static StudyPlan Plan(StudyInputs study)
+    private static StudyPlan Plan(RegressionInputs study)
     {
         Assert.Empty(study.GetProblems());
-        return new StudyPlanner().Plan(study, TestContext.Current.CancellationToken);
+        return new StudyPlanner().Plan(study.ToTTest(), TestContext.Current.CancellationToken);
     }
 
     private static IEnumerable<string> GetNames(IEnumerable<int> ids, CausalGraph graph) => ids.Select(id => graph[id].Name);
@@ -185,21 +179,21 @@ public class CausalCasesTests
             (size.Value, size.Caption));
     }
 
-    private static void AssertInputs(PlannerInputs expected, StudyInputs study)
+    private static void AssertInputs(PlannerInputs expected, RegressionInputs study)
     {
-        var regression = study.Regression!;
-        Assert.Equal((StudyDesign.Regression, expected.Analysis, expected.Claim), (study.Design, study.Analysis, study.Claim));
+        var regression = study.Regression;
+        Assert.Equal((AnalysisKind.PValue, expected.Claim), (expected.Analysis, study.TTest.Claim));
         Assert.Equal((expected.Cause, expected.Outcome, expected.LowersOutcome),
             (regression.Cause, regression.Outcome, regression.LowersOutcome));
         Assert.Equal(expected.Adjusted, regression.Adjusted);
         Assert.Equal(expected.Spread, regression.Spread, s_cases.Tolerances.Spread);
-        Assert.Equal(expected.Gain, study.Gain, s_cases.Tolerances.Gain);
-        Assert.Equal(expected.StandardDeviation, study.StandardDeviation, s_cases.Tolerances.StandardDeviation);
-        Assert.Equal(expected.GainStandardDeviation, study.GainStandardDeviation, s_cases.Tolerances.GainStandardDeviation);
-        Assert.Equal(expected.Level, study.Level, s_cases.Tolerances.Level);
-        Assert.Equal(expected.TargetPercent, study.TargetPercent, s_cases.Tolerances.TargetPercent);
-        Assert.Equal(expected.People, study.Size);
-        Assert.Equal(expected.GainIsUncertain, study.GainIsUncertain);
+        Assert.Equal(expected.Gain, study.Expected.Gain, s_cases.Tolerances.Gain);
+        Assert.Equal(expected.StandardDeviation, study.Expected.StandardDeviation, s_cases.Tolerances.StandardDeviation);
+        Assert.Equal(expected.GainStandardDeviation, study.Expected.GainStandardDeviation, s_cases.Tolerances.GainStandardDeviation);
+        Assert.Equal(expected.Level, study.TTest.Level, s_cases.Tolerances.Level);
+        Assert.Equal(expected.TargetPercent, study.Target.TargetPercent, s_cases.Tolerances.TargetPercent);
+        Assert.Equal(expected.People, study.TTest.Size);
+        Assert.Equal(expected.GainIsUncertain, study.Expected.GainIsUncertain);
     }
 
     private static void AssertResults(PlannerResults expected, StudyPlan plan)

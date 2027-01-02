@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using StudyDesigner.Core.Kinds;
 
 namespace StudyDesigner.Core;
 
@@ -37,7 +38,7 @@ internal static class StudyText
     };
 
     /// <summary>The target as it was entered, such as "80%".</summary>
-    public static string Target(StudyInputs inputs) => Entered(inputs.TargetPercent) + "%";
+    public static string Target(TargetChance target) => Entered(target.TargetPercent) + "%";
 
     /// <summary>"50", "50 and 70" or "50, 70 and 90".</summary>
     public static string List(IReadOnlyList<int> values) => values.Count switch
@@ -48,22 +49,6 @@ internal static class StudyText
     };
 
     public static string Points(double value) => Entered(value) + (value == 1 ? " point" : " points");
-
-    /// <summary>The words that follow a size: "64 per group" or "64 people".</summary>
-    public static string SizeUnit(StudyDesign design) => design == StudyDesign.TwoGroups ? "per group" : "people";
-
-    public static string Size(StudyDesign design, int size) => $"{Count(size)} {SizeUnit(design)}";
-
-    /// <summary>The name of the size itself, for an axis or a field.</summary>
-    public static string SizeName(StudyDesign design) => design == StudyDesign.TwoGroups ? "People per group" : "People";
-
-    public static string Name(StudyDesign design) => design switch
-    {
-        StudyDesign.Paired => "The same people twice",
-        StudyDesign.OneGroup => "One group",
-        StudyDesign.Regression => "From the causal graph",
-        _ => "Two independent groups",
-    };
 
     private static string Write(double value, int digits) =>
         Round(value, Decimals(value, digits)).ToString("#,0." + new string('#', 12), Culture);

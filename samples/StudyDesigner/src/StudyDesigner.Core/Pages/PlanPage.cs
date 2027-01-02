@@ -12,13 +12,15 @@ namespace StudyDesigner.Core.Pages;
 public static class PlanPage
 {
     /// <summary>Creates the page.</summary>
+    /// <param name="inputs">The inputs that the results belong to.</param>
     /// <param name="plan">The results.</param>
-    public static StudyPage Create(StudyPlan plan)
+    public static StudyPage Create(StudyInputs inputs, StudyPlan plan)
     {
+        ArgumentNullException.ThrowIfNull(inputs);
         ArgumentNullException.ThrowIfNull(plan);
         return new()
         {
-            Inputs = plan.Inputs,
+            Inputs = inputs,
             Notice = GetNotice(plan),
             Tiles = GetTiles(plan),
             Charts = PlanCharts.Create(plan),
@@ -28,7 +30,7 @@ public static class PlanPage
 
     private static StudyNotice? GetNotice(StudyPlan plan)
     {
-        var target = Target(plan.Inputs);
+        var target = Target(plan.Study.Target);
         return plan.SizeForSuccess switch
         {
             { Status: PlannedSizeStatus.OutOfReach } size => new(true, $"No size reaches {target}",
@@ -44,10 +46,10 @@ public static class PlanPage
 
     private static ImmutableArray<ResultTile> GetTiles(StudyPlan plan)
     {
-        var inputs = plan.Inputs;
-        var (target, unit) = (Target(inputs), SizeUnit(inputs.Design));
+        var study = plan.Study;
+        var (target, unit) = (Target(study.Target), study.Words.Unit);
         var power = new ResultTile(
-            "Power", Percent(plan.Planned.Power), $"if the gain is exactly {Points(inputs.Gain)}", ChartColor.Power);
+            "Power", Percent(plan.Planned.Power), $"if the gain is exactly {Points(study.Expected.Gain)}", ChartColor.Power);
         var exaggeration = new ResultTile("Exaggeration", plan.Planned.Exaggeration.ToString("N2", Culture) + "×",
             "average of significant results");
         if (plan is not { ProbabilityOfSuccess: { } success, SizeForSuccess: { } needed })
@@ -83,13 +85,14 @@ public static class PlanPage
     {
         // About ten sizes say what the curves say.
         var rows = plan.BySize.Where((_, i) => i % int.Max(1, plan.BySize.Length / 10) == 0)
-            .Append(new(plan.Inputs.PlannedSize, plan.Planned.Power, plan.ProbabilityOfSuccess))
+            .Append(new(plan.Study.TTest.PlannedSize, plan.Planned.Power, plan.ProbabilityOfSuccess))
             .Append(plan.BySize[^1]).DistinctBy(point => point.Size).OrderBy(point => point.Size);
-        ImmutableArray<string> headings = [SizeName(plan.Inputs.Design), "Power"];
-        return plan.ProbabilityOfSuccess is null
-            ? new("Chances by size", "", headings, [.. rows.Select(point =>
+        ImmutableArray<string> headings = [plan.Study.Words.Name, "Power"];
+        var table = plan.ProbabilityOfSuccess is null
+            ? new ResultTable("Chances by size", "", headings, [.. rows.Select(point =>
                 ImmutableArray.Create(Count(point.Size), Percent(point.Power)))])
             : new("Chances by size", "", [.. headings, "Probability of success"], [.. rows.Select(point =>
                 ImmutableArray.Create(Count(point.Size), Percent(point.Power), Percent(point.Success!.Value)))]);
+        return table with { RepeatsCharts = true };
     }
 }

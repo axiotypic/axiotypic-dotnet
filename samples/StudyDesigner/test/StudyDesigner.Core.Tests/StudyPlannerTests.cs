@@ -18,7 +18,7 @@ public class StudyPlannerTests
     {
         var example = StudyPlanCase.All.Single(example => example.Name == name);
         var inputs = example.Inputs;
-        var plan = new StudyPlanner().Plan(inputs, TestContext.Current.CancellationToken);
+        var plan = inputs.ToPlan();
 
         Dictionary<string, object?> actual = new()
         {
@@ -90,7 +90,7 @@ public class StudyPlannerTests
     [Fact]
     public void OtherSpreads_AreAFifthSmallerAndLarger()
     {
-        var plan = new StudyPlanner().Plan(Examples.Plan, TestContext.Current.CancellationToken);
+        var plan = Examples.Plan.ToPlan();
 
         Assert.Equal((8, 12), (plan.SmallerSpread, plan.LargerSpread));
     }
@@ -101,7 +101,7 @@ public class StudyPlannerTests
     [Fact]
     public void Regression_MatchesTheReference()
     {
-        var plan = new StudyPlanner().Plan(Examples.Regression, TestContext.Current.CancellationToken);
+        var plan = Examples.Regression.ToPlan();
 
         Assert.Equal(0.8511812558921719, plan.Planned.Power, 1e-9);
         Assert.Equal((150, 146), (plan.Planned.Size, plan.Planned.DegreesOfFreedom));
@@ -124,7 +124,7 @@ public class StudyPlannerTests
     [InlineData(StudyClaim.GainOrLoss, 0.05727006063062786)]
     public void SmallRegression_MatchesTheReference(StudyClaim claim, double power)
     {
-        var plan = new StudyPlanner().Plan(Examples.Regression with { Claim = claim, Size = 12 }, TestContext.Current.CancellationToken);
+        var plan = (Examples.Regression with { Claim = claim, Size = 12 }).ToPlan();
 
         Assert.Equal(power, plan.Planned.Power, 1e-9);
         if (claim == StudyClaim.GainOnly)
@@ -137,8 +137,7 @@ public class StudyPlannerTests
     [Fact]
     public void Regression_CanBeOutOfReach()
     {
-        var plan = new StudyPlanner().Plan(
-            Examples.Regression with { TargetPercent = 98, Gain = 0.001, GainStandardDeviation = 0.001 }, TestContext.Current.CancellationToken);
+        var plan = (Examples.Regression with { TargetPercent = 98, Gain = 0.001, GainStandardDeviation = 0.001 }).ToPlan();
 
         Assert.Equal(PlannedSizeStatus.OutOfReach, plan.SizeForSuccess!.Value.Status);
         Assert.Equal(PlannedSizeStatus.LargestSizeTooSmall, plan.SizeForPower.Status);
@@ -148,7 +147,7 @@ public class StudyPlannerTests
     [Fact]
     public void Curves_GoThroughThePlannedStudy()
     {
-        var plan = new StudyPlanner().Plan(Examples.Plan, TestContext.Current.CancellationToken);
+        var plan = Examples.Plan.ToPlan();
 
         Assert.Equal(2, plan.BySize[0].Size);
         Assert.True(plan.BySize[^1].Size >= 148);
@@ -164,7 +163,7 @@ public class StudyPlannerTests
     [Fact]
     public void PlausibleGains_AddUpToTheProbabilityOfSuccess()
     {
-        var plan = new StudyPlanner().Plan(Examples.Plan, TestContext.Current.CancellationToken);
+        var plan = Examples.Plan.ToPlan();
 
         // The trapezoidal rule over the curve that the chart fills. The curve leaves out 0.07% of the gains.
         var found = plan.PlausibleGains.Zip(plan.PlausibleGains.Skip(1), (first, second) =>
@@ -176,8 +175,7 @@ public class StudyPlannerTests
     [Fact]
     public void CertainGain_HasNoProbabilityOfSuccess()
     {
-        var plan = new StudyPlanner().Plan(
-            Examples.Plan with { GainIsUncertain = false }, TestContext.Current.CancellationToken);
+        var plan = (Examples.Plan with { GainIsUncertain = false }).ToPlan();
 
         Assert.Null(plan.ProbabilityOfSuccess);
         Assert.Null(plan.SizeForSuccess);
@@ -190,7 +188,7 @@ public class StudyPlannerTests
     {
         // Each input differs from the one before it in one value, so a result that is kept for too long shows up.
         var inputs = Examples.Plan;
-        StudyInputs[] steps =
+        StudyExample[] steps =
         [
             inputs, inputs with { Size = 65 }, inputs with { Size = 400 }, inputs, inputs with { TargetPercent = 90 },
             inputs with { Level = 0.05 }, inputs with { Gain = 6 }, inputs with { GainStandardDeviation = 2 },
@@ -200,8 +198,7 @@ public class StudyPlannerTests
         var kept = new StudyPlanner();
         foreach (var step in steps)
         {
-            var (first, second) = (kept.Plan(step, TestContext.Current.CancellationToken),
-                new StudyPlanner().Plan(step, TestContext.Current.CancellationToken));
+            var (first, second) = (kept.Plan(step.ToTTest(), TestContext.Current.CancellationToken), step.ToPlan());
             Assert.Equal(second.SizeForPower.Size, first.SizeForPower.Size);
             Assert.Equal(second.SizeForPower.Probability, first.SizeForPower.Probability);
             Assert.Equal(second.SizeForSuccess?.Size, first.SizeForSuccess?.Size);
@@ -213,10 +210,9 @@ public class StudyPlannerTests
     [Fact]
     public void Plan_RefusesInputsThatAreNotComplete()
     {
-        var planner = new StudyPlanner();
-
-        Assert.Throws<ArgumentException>(() => planner.Plan(new StudyInputs(), TestContext.Current.CancellationToken));
-        Assert.Throws<ArgumentException>(() => planner.Plan(Examples.Simulation, TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentException>(() => new StudyExample().ToPage());
+        Assert.Throws<InvalidOperationException>(() => new StudyExample().ToTTest());
+        Assert.Throws<InvalidOperationException>(() => Examples.Simulation.ToPage());
     }
 
     [Fact]
@@ -225,6 +221,6 @@ public class StudyPlannerTests
         using var source = new CancellationTokenSource();
         source.Cancel();
 
-        Assert.Throws<OperationCanceledException>(() => new StudyPlanner().Plan(Examples.Plan, source.Token));
+        Assert.Throws<OperationCanceledException>(() => new StudyPlanner().Plan(Examples.Plan.ToTTest(), source.Token));
     }
 }

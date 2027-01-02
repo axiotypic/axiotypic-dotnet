@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using Axiotypic;
 using Axiotypic.Plot;
 using Axiotypic.Statistics.Distributions;
+using StudyDesigner.Core.Kinds;
 using StudyDesigner.Core.Simulation;
 using static StudyDesigner.Core.StudyText;
 
@@ -17,9 +18,9 @@ internal static class SimulationCharts
     public static StudyChart Claims(SimulationState state)
     {
         var inputs = state.Inputs;
-        var sizes = inputs.GetSizes();
+        var sizes = inputs.Bayesian.GetSizes();
         var labels = ImmutableArray.CreateBuilder<ChartLabel>();
-        labels.Add(ChartLabel.ForLine($"Target {Target(inputs)}", inputs.Target));
+        labels.Add(ChartLabel.ForLine($"Target {Target(inputs.Target)}", inputs.Target.Target));
         List<(ChartColor Color, List<(double X, SimulatedShare Share)> Points)> series =
         [
             (ChartColor.Muted, Collect(size => size.FalseClaims)),
@@ -45,7 +46,7 @@ internal static class SimulationCharts
         }
 
         return new("claims", "Chance of claiming a gain by size",
-            $"Each dot is {Count((int)inputs.Studies)} simulated studies. The bars show a 95% interval for the simulation error.",
+            $"Each dot is {Count((int)inputs.Bayesian.Studies)} simulated studies. The bars show a 95% interval for the simulation error.",
             palette =>
             {
                 List<Layer> layers = [];
@@ -56,7 +57,7 @@ internal static class SimulationCharts
                         .WithColor(palette[ChartColor.Muted]).WithOpacity(0.2));
                 }
 
-                layers.Add(ChartMarks.Across(inputs.Target));
+                layers.Add(ChartMarks.Across(inputs.Target.Target));
                 foreach (var (color, points) in series.Where(line => line.Points.Count > 0))
                 {
                     var x = points.Select(point => point.X).ToArray();
@@ -72,14 +73,14 @@ internal static class SimulationCharts
                 layers.AddRange(series.SelectMany(line => line.Points.SelectMany(point =>
                     ChartMarks.Marker(point.X, point.Share.Middle, line.Color, palette))));
                 var axis = Axis.Linear(new Range<double>(-0.5, sizes.Length - 0.5))
-                    .WithTicks([.. sizes.Select((_, i) => (double)i)], [.. sizes.Select(Count)]).WithTitle(SizeName(inputs.Design));
+                    .WithTicks([.. sizes.Select((_, i) => (double)i)], [.. sizes.Select(Count)]).WithTitle(inputs.Study.Words.Name);
                 return Panel.Create([.. layers]).WithX(axis).WithY(ChartMarks.Chances());
             })
         {
             Legend =
             [
-                new($"If the gain is {Entered(inputs.Gain)}", ChartColor.Power),
-                .. inputs.GainIsUncertain ? [new ChartLegendEntry("Probability of success", ChartColor.Success)] : Array.Empty<ChartLegendEntry>(),
+                new($"If the gain is {Entered(inputs.Expected.Gain)}", ChartColor.Power),
+                .. inputs.Expected.GainIsUncertain ? [new ChartLegendEntry("Probability of success", ChartColor.Success)] : Array.Empty<ChartLegendEntry>(),
                 new("If there is no gain", ChartColor.Muted),
             ],
             Labels = labels.ToImmutable(),
@@ -91,17 +92,17 @@ internal static class SimulationCharts
     }
 
     /// <summary>What the person expects, next to the prior of the analysis. The two are easy to confuse.</summary>
-    public static StudyChart Priors(StudyInputs inputs)
+    public static StudyChart Priors(MeansInputs inputs)
     {
-        var prior = new NormalDistribution(inputs.PriorMean, inputs.PriorStandardDeviation);
-        var beliefs = inputs.GainIsUncertain ? new NormalDistribution(inputs.Gain, inputs.GainStandardDeviation) : null;
+        var prior = new NormalDistribution(inputs.Bayesian.PriorMean, inputs.Bayesian.PriorStandardDeviation);
+        var beliefs = inputs.Expected.GainIsUncertain ? new NormalDistribution(inputs.Expected.Gain, inputs.Expected.GainStandardDeviation) : null;
         var highest = double.Max(prior.Density(prior.Mean), beliefs?.Density(beliefs.Mean) ?? 0);
         var first = double.Min(Edge(prior, -1), beliefs is null ? 0 : Edge(beliefs, -1));
-        var last = double.Max(Edge(prior, 1), beliefs is null ? 1.1 * inputs.Gain : Edge(beliefs, 1));
-        var priorText = $"Analysis prior: mean {Entered(inputs.PriorMean)}, SD {Entered(inputs.PriorStandardDeviation)}";
+        var last = double.Max(Edge(prior, 1), beliefs is null ? 1.1 * inputs.Expected.Gain : Edge(beliefs, 1));
+        var priorText = $"Analysis prior: mean {Entered(inputs.Bayesian.PriorMean)}, SD {Entered(inputs.Bayesian.PriorStandardDeviation)}";
         return new("priors", "What you expect, and what the analysis assumes",
             (beliefs is null
-                ? $"Each simulated study has a true gain of {Points(inputs.Gain)}, or none."
+                ? $"Each simulated study has a true gain of {Points(inputs.Expected.Gain)}, or none."
                 : "Each simulated study draws its true gain from the plausible gains.")
             + " The analysis starts from its own prior and never sees the true gain.",
             palette =>
@@ -113,7 +114,7 @@ internal static class SimulationCharts
                 }
                 else
                 {
-                    layers.Add(Mark.RuleX(inputs.Gain).WithColor(palette[ChartColor.Power]).WithLineWidth(2));
+                    layers.Add(Mark.RuleX(inputs.Expected.Gain).WithColor(palette[ChartColor.Power]).WithLineWidth(2));
                 }
 
                 layers.Add(ChartMarks.Upright(0));
@@ -131,8 +132,8 @@ internal static class SimulationCharts
             Legend =
             [
                 beliefs is null
-                    ? new($"The gain: {Points(inputs.Gain)}", ChartColor.Power)
-                    : new($"Plausible gains: mean {Entered(inputs.Gain)}, SD {Entered(inputs.GainStandardDeviation)}", ChartColor.Success),
+                    ? new($"The gain: {Points(inputs.Expected.Gain)}", ChartColor.Power)
+                    : new($"Plausible gains: mean {Entered(inputs.Expected.Gain)}, SD {Entered(inputs.Expected.GainStandardDeviation)}", ChartColor.Success),
                 new(priorText, ChartColor.Muted),
             ],
             Labels = [new("No gain", ChartLabel.AtTop(0), [LabelPlace.BelowLeft, LabelPlace.BelowRight], 6)],

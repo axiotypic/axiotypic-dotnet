@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using StudyDesigner.Core.Charts;
+using StudyDesigner.Core.Kinds;
 using StudyDesigner.Core.Simulation;
 using static StudyDesigner.Core.StudyText;
 
@@ -31,7 +32,7 @@ public static class SimulationPage
 
     private static StudyNotice? GetNotice(SimulationState state)
     {
-        var (design, sizes) = (state.Inputs.Design, state.Inputs.GetSizes());
+        var (words, sizes) = (state.Inputs.Study.Words, state.Inputs.Bayesian.GetSizes());
         var studies = PosteriorSimulation.StudiesPerSize(state.Inputs);
         var ready = state.Finished.Length switch
         {
@@ -41,7 +42,7 @@ public static class SimulationPage
         };
         if (state.Running is { } running)
         {
-            return new(false, $"Simulating {Size(design, running)}",
+            return new(false, $"Simulating {words.Describe(running)}",
                 $"{Count(state.FinishedStudies)} of {Count(studies)} studies finished.{ready}", NoticeAction.Cancel);
         }
 
@@ -53,7 +54,7 @@ public static class SimulationPage
         if (state.Finished.IsEmpty)
         {
             return new(false, "Ready to simulate",
-                $"{Count(studies * sizes.Length)} studies in all, {Count((int)state.Inputs.Studies)} for each size and truth. "
+                $"{Count(studies * sizes.Length)} studies in all, {Count((int)state.Inputs.Bayesian.Studies)} for each size and truth. "
                 + "The results appear one size at a time.",
                 NoticeAction.Simulate);
         }
@@ -65,11 +66,11 @@ public static class SimulationPage
                 "Their fits did not pass the checks. Each share is a range that allows for what they could have shown.");
     }
 
-    private static ImmutableArray<ResultTile> GetTiles(StudyInputs inputs, SimulatedSize size)
+    private static ImmutableArray<ResultTile> GetTiles(MeansInputs inputs, SimulatedSize size)
     {
         return
         [
-            Tile($"Claims a gain of {Entered(inputs.Gain)}", size.Claims, ChartColor.Power),
+            Tile($"Claims a gain of {Entered(inputs.Expected.Gain)}", size.Claims, ChartColor.Power),
             size.Success is { } success
                 ? Tile("Probability of success", success, ChartColor.Success)
                 : Tile("Claim and narrow interval", size.NarrowClaims, null),
@@ -78,28 +79,28 @@ public static class SimulationPage
         ];
 
         ResultTile Tile(string label, SimulatedShare share, ChartColor? color) =>
-            new(label, ShareText.Value(share), $"{ShareText.Interval(share)}, {Size(inputs.Design, size.Size)}", color);
+            new(label, ShareText.Value(share), $"{ShareText.Interval(share)}, {inputs.Study.Words.Describe(size.Size)}", color);
     }
 
     private static ResultTable GetTable(SimulationState state)
     {
         var inputs = state.Inputs;
-        var sizes = inputs.GetSizes();
-        var gain = $"Gain of {Entered(inputs.Gain)}";
+        var sizes = inputs.Bayesian.GetSizes();
+        var gain = $"Gain of {Entered(inputs.Expected.Gain)}";
         List<(string Truth, string Goal, Func<SimulatedSize, SimulatedShare?> Get)> rows =
         [
             ("No gain", "Claims a gain", size => size.FalseClaims),
             (gain, "Claims a gain", size => size.Claims),
             (gain, "Claims a gain, with a narrow interval", size => size.NarrowClaims),
         ];
-        if (inputs.GainIsUncertain)
+        if (inputs.Expected.GainIsUncertain)
         {
             rows.Add(("Uncertain gain", "Claims a gain that is there", size => size.Success));
             rows.Add(("Uncertain gain", "Claims a gain, with a narrow interval", size => size.UncertainNarrowClaims));
         }
 
         return new("All results", "Share of the simulated studies that reach each goal, with a 95% interval for the simulation error.",
-            ["What is true", "Goal", .. sizes.Select(size => Size(inputs.Design, size))],
+            ["What is true", "Goal", .. sizes.Select(inputs.Study.Words.Describe)],
             [.. rows.Select(row => ImmutableArray.CreateRange([row.Truth, row.Goal, .. sizes.Select(size => Cell(size, row.Get))]))]);
 
         string Cell(int size, Func<SimulatedSize, SimulatedShare?> get) =>
