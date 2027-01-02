@@ -291,7 +291,7 @@ public sealed class AgreementTests
     {
         // In units of 1e-330, the first sequence is 1, 2, 4, 7. The smallest double is about 4,940,656 of those.
         var x = Scale([1, 2, 4, 7], -330);
-        double[] y = [.. new[] { 2, 3, 3, 9 }.Select(v => v * double.Epsilon)];
+        double[] y = [2 * double.Epsilon, 3 * double.Epsilon, 3 * double.Epsilon, 9 * double.Epsilon];
         var unit = new ExactFraction(1, BigInteger.Pow(10, 330));
         var expected = ExactAssociation.ConcordanceCorrelation(
             [unit, 2 * unit, 4 * unit, 7 * unit], Exact(y))!.Value.ToDouble();
