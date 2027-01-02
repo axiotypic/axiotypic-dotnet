@@ -452,6 +452,10 @@ deviation of normal data. R's `mad` scales by default, by 1.4826. This uses the 
 **Interquartile range.** The rule for the two quantiles is `Linear` unless you name another. R's `IQR` has the same
 default. A missing value makes this, the median absolute deviation and every dot NaN.
 
+Both measures of spread use differences from a value near the median for large integers and decimals. For example,
+the sample `[0, n - 3, n - 2, n - 1, n]` with `n = long.MaxValue` has a median absolute deviation of 1 and an
+interquartile range of 2. Converting the sample to `double` first makes the last four values equal.
+
 ## Density curves
 
 `KernelDensity.Estimate` turns a sample into a smooth curve that shows its shape. It replaces each value by a normal

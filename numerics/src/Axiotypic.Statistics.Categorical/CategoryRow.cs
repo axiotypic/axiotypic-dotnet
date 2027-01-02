@@ -97,7 +97,7 @@ internal sealed class CategoryRow(CategoryDesign model)
             // Compute 1 - exp(-gap) without cancellation for narrow intervals.
             // Reuse the same value for the log mass and its derivative.
             var decay = Math.Exp(-gap);
-            var width = gap < 1 ? 2 * Math.Sinh(0.5 * gap) * Math.Exp(-0.5 * gap) : 1 - decay;
+            var width = gap < 1 ? GammaFunctions.OneMinusExpNegative(gap) : 1 - decay;
             _gapSlopes[i] = decay / width;
             // Retain the bounded terms separately for contrasts in the same tail.
             _logFactors[i] = Math.Log(width)
