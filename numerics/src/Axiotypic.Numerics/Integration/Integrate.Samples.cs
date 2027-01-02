@@ -45,8 +45,14 @@ public static partial class Integrate
     /// <summary>Writes cumulative trapezoidal integrals including an initial zero. The output must not overlap the input.</summary>
     /// <exception cref="ArgumentException"><paramref name="y"/> is empty, or the destination is too short or
     /// overlaps it.</exception>
+    public static void WriteCumulativeTrapezoid(ReadOnlySpan<double> y, Span<double> destination) =>
+        CumulativeTrapezoid(y, 1, destination);
+
+    /// <summary>Writes cumulative trapezoidal integrals including an initial zero. The output must not overlap the input.</summary>
+    /// <exception cref="ArgumentException"><paramref name="y"/> is empty, or the destination is too short or
+    /// overlaps it.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="dx"/> is not finite.</exception>
-    public static void WriteCumulativeTrapezoid(ReadOnlySpan<double> y, Span<double> destination, double dx = 1) =>
+    public static void WriteCumulativeTrapezoid(ReadOnlySpan<double> y, Span<double> destination, double dx) =>
         CumulativeTrapezoid(y, dx, destination);
 
     /// <summary>Writes cumulative trapezoidal integrals along x, including an initial zero. Use disjoint output storage.</summary>
@@ -84,8 +90,14 @@ public static partial class Integrate
     /// <summary>Writes cumulative Simpson integrals including an initial zero. The output must not overlap the input.</summary>
     /// <exception cref="ArgumentException"><paramref name="y"/> is empty, or the destination is too short or
     /// overlaps it.</exception>
+    public static void WriteCumulativeSimpson(ReadOnlySpan<double> y, Span<double> destination) =>
+        CumulativeSimpson(y, 1, destination);
+
+    /// <summary>Writes cumulative Simpson integrals including an initial zero. The output must not overlap the input.</summary>
+    /// <exception cref="ArgumentException"><paramref name="y"/> is empty, or the destination is too short or
+    /// overlaps it.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="dx"/> is zero or not finite.</exception>
-    public static void WriteCumulativeSimpson(ReadOnlySpan<double> y, Span<double> destination, double dx = 1) =>
+    public static void WriteCumulativeSimpson(ReadOnlySpan<double> y, Span<double> destination, double dx) =>
         CumulativeSimpson(y, dx, destination);
 
     /// <summary>Writes cumulative Simpson integrals over strictly monotone x. Use disjoint output storage.</summary>

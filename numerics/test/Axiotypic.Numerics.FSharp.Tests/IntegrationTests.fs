@@ -22,7 +22,11 @@ let ``sample integrals accept spans and a caller supplied destination`` () =
     Assert.Equal(Integrate.CumulativeTrapezoid(y), uniform)
     Integrate.WriteCumulativeSimpson(y, destination = Span<float>(uniform), dx = 2.0)
     Assert.Equal(Integrate.CumulativeSimpson(y, 2.0), uniform)
-    Integrate.WriteCumulativeTrapezoid(y, x = ReadOnlySpan<float>([| 2.0; 1.0; 0.0 |]), destination = Span<float>(areas))
+    Integrate.WriteCumulativeTrapezoid(
+        y,
+        x = ReadOnlySpan<float>([| 2.0; 1.0; 0.0 |]),
+        destination = Span<float>(areas)
+    )
     Assert.Equal(Integrate.CumulativeTrapezoid(y, [| 2.0; 1.0; 0.0 |]), areas)
 
 [<Fact>]
