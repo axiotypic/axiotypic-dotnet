@@ -174,6 +174,21 @@ module Frame =
         left: IReadOnlyDataFrame ->
             FrameJoin
 
+    /// Join each left row to the latest right row of the same group at or before its time. An empty key list puts all
+    /// rows on one timeline. TimeSpan.MaxValue sets no age limit. If several right rows share the latest time, the last
+    /// one matches. Every left row stays once in input order, with right position -1 if nothing matches. Times that go
+    /// back within a group raise ArgumentException.
+    val joinAsOf:
+        exactTimes: ExactTimes ->
+        maxAge: TimeSpan ->
+        maxRows: int ->
+        leftTime: ColumnRef ->
+        rightTime: ColumnRef ->
+        keys: (ColumnRef * ColumnRef) list ->
+        right: IReadOnlyDataFrame ->
+        left: IReadOnlyDataFrame ->
+            FrameJoin
+
     /// Stack the selected columns in row order, then selection order, and repeat all other columns.
     val pivotLonger:
         namesTo: string ->

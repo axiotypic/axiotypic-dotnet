@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Axiotypic;
@@ -65,6 +66,30 @@ if (times.Rows[0].GetValue<DateTime>(0) is not { Kind: DateTimeKind.Local } loca
     || !timesView.Rows[1].GetValue<NaValue<DateTimeOffset>>(1).IsNa)
 {
     throw new InvalidOperationException("A typed cell must keep the kind, the offset and NA.");
+}
+
+// The offsets differ, so the clocks show the reading at 10:06 as later than the visit at 09:06. It is the same instant.
+var start = new DateTimeOffset(2024, 2, 29, 9, 0, 0, TimeSpan.Zero);
+var participant = Col.Named<string>("participant");
+var visited = Col.Named<DateTimeOffset>("visited");
+var measured = Col.Named<DateTimeOffset>("measured");
+var measuredOrNa = Col.Named<NaValue<DateTimeOffset>>("measured");
+DataFrame clinic =
+[
+    Series.Create(["A", "B", "A", "A", "A", "C", "A"], "participant"),
+    Series.Create([.. new[] { 4, 5, 6, 9, 10, 6, 13 }.Select(minute => start.AddMinutes(minute))], "visited"),
+];
+DataFrame readings =
+[
+    Series.Create(["A", "B", "A", "A", "A"], "participant"),
+    Series.Create([.. new[] { 1, 4, 6, 6, 12 }.Select(minute => start.AddMinutes(minute).ToOffset(TimeSpan.FromHours(1)))], "measured"),
+];
+var latest = clinic.JoinAsOf(readings.WithColumn(measured.AllowMissing()), (visited, measuredOrNa), [(participant, participant)],
+    ExactTimes.Include, TimeSpan.FromMinutes(3), maxRows: 7);
+if (latest.LeftRows is not [0, 1, 2, 3, 4, 5, 6] || latest.RightRows is not [0, 1, 3, 3, -1, -1, 4]
+    || latest.Frame.Column(measuredOrNa)[3].Value != start.AddMinutes(6) || !latest.Frame.Column(measuredOrNa)[4].IsNa)
+{
+    throw new InvalidOperationException("Each visit must match the latest reading of the same participant within three minutes.");
 }
 
 Console.WriteLine(json);

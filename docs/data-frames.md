@@ -398,6 +398,11 @@ Use `JoinKind.Right` to keep every fee record in fee file order. Each fee appear
 in visit order, or once with a left position of -1 if no visit matches. The relationship still refers to the
 original inputs. For example, `ManyToOne` requires the fee file to have unique present keys.
 
+To match each visit to the latest reading at or before it, use `JoinAsOf` or
+[`Frame.joinAsOf`](../numerics/src/Axiotypic.DataFrames.FSharp/README.md#join-each-visit-to-the-latest-earlier-reading).
+A reading from after the visit never matches. Set `maxAge` to ignore old readings. A right position of -1 means that no
+reading matched. If the position is 0 or more but the measurement is missing, the latest reading has no measurement.
+
 `FilterRows` accepts a Boolean mask or a predicate. Reject a mask of the wrong length. For a three-valued predicate,
 reject an unknown result unless the caller chooses to keep or discard it. `IsPresent` always yields true or false.
 Use the [existing missing test](../numerics/src/Axiotypic.DataFrames/CategorySet.cs) for NA and floating NaN.

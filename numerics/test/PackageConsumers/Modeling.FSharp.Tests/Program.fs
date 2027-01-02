@@ -8,6 +8,7 @@
 
 open System
 open System.Globalization
+open Axiotypic
 open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
 open Axiotypic.DataFrames.FSharp
@@ -169,6 +170,36 @@ require
      && Seq.toList right.RightRows = [ 0; 1 ]
      && Seq.toList (right.Frame.Column(ageColumn)) = [ 10.; 12. ])
     "A right join must retain both ages from the second slice in order."
+
+let at (minute: int) = DateTimeOffset(2024, 2, 29, 9, minute, 0, TimeSpan.Zero)
+let clinic =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "A"; "B"; "A"; "A"; "A"; "C"; "A" |], "participant"),
+        ReadOnlySeries.Create(Array.map at [| 4; 5; 6; 9; 10; 6; 13 |], "visited")
+    )
+let readings =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "A"; "B"; "A"; "A"; "A" |], "participant"),
+        ReadOnlySeries.Create(Array.map at [| 1; 4; 6; 6; 12 |], "measured"),
+        ReadOnlySeries.Create([| 98.; 85.; 97.; 96.; 99. |], "pressure")
+    )
+    |> Frame.withColumn (Col.Named<DateTimeOffset>("measured").AllowMissing())
+let participant = Col.Named<string>("participant")
+let latest =
+    clinic
+    |> Frame.joinAsOf
+        ExactTimes.Exclude
+        (TimeSpan.FromMinutes 3.)
+        7
+        (Col.Named<DateTimeOffset>("visited"))
+        (Col.Named<NaValue<DateTimeOffset>>("measured"))
+        [ (participant, participant) ]
+        readings
+require
+    (Seq.toList latest.LeftRows = [ 0..6 ]
+     && Seq.toList latest.RightRows = [ 0; 1; -1; 3; -1; -1; 4 ]
+     && latest.Frame.Column<float>("pressure")[3] = 96.)
+    "Each visit must match the latest earlier reading of the same participant within three minutes."
 
 counts.On(Formula.Intercept + ageTerm * groupTerm, Link.Logit).Bind(observations) |> checkCrossed "frame formula"
 counts.On(Formula.Intercept + ageTerm + groupTerm, Link.Logit).Bind(observations)
