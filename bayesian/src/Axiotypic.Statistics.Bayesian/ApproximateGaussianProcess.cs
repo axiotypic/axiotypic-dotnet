@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
+using Axiotypic.Numerics;
 using Axiotypic.Statistics.GaussianProcesses;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -26,9 +27,17 @@ public sealed class ApproximateGaussianProcess
 {
     private readonly Dictionary<double, int> _index;
     private readonly Expr _unique;
+    private readonly CurvePoints _points;
+    private readonly bool _isRebuilt;
 
-    internal ApproximateGaussianProcess(HilbertSpaceBasis basis, Expr coefficients, CurvePoints points)
+    /// <param name="basis">The interval and the number of functions.</param>
+    /// <param name="coefficients">The multiplier of each function.</param>
+    /// <param name="points">The inputs of the curve.</param>
+    /// <param name="isRebuilt">Whether the inputs are those of an update, and not those of the fit.</param>
+    internal ApproximateGaussianProcess(HilbertSpaceBasis basis, Expr coefficients, CurvePoints points, bool isRebuilt = false)
     {
+        _points = points;
+        _isRebuilt = isRebuilt;
         Basis = basis;
         Coefficients = coefficients;
         _index = points.Index;
@@ -79,20 +88,94 @@ public sealed class ApproximateGaussianProcess
     [OverloadResolutionPriority(-1)]
     public Expr At<T>(ReadOnlySpan<T> inputs) where T : struct, INumberBase<T> =>
         At(NumericValues.ToDoubles(inputs, nameof(inputs)));
+
+    /// <summary>Fits a straight line to the curve, by least squares at the inputs that came with it.</summary>
+    /// <param name="at">The input at which to give the level. It can lie outside the interval. Use 24 if the model
+    /// multiplies its slope by x − 24.</param>
+    /// <returns>The value of the line at <paramref name="at"/>, and the change in the line for each unit of input.</returns>
+    /// <remarks>
+    /// <para>
+    /// In a model with a level, a slope and a curve, the curve can take up a level and a slope of its own. The sampler can
+    /// then need many short steps. To sample the level and slope of the whole curve instead, add this line to the means of
+    /// the two priors, and subtract it again to get the original values.
+    /// </para>
+    /// <para>
+    /// An input that occurs twice counts twice. Both results are fixed weighted sums of <see cref="Coefficients"/>, so their
+    /// cost in each evaluation does not depend on the number of inputs. They add nothing to the model until you use them.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// The priors are level ~ Normal(3.5, 1) and slope ~ Normal(0.5, 0.3).
+    /// <code>
+    /// var (lineLevel, lineSlope) = trend.StraightLine();
+    /// var wholeLevel = model.Parameter("whole level", new Normal(3.5 + lineLevel, 1));
+    /// var wholeSlope = model.Parameter("whole slope", new Normal(0.5 + lineSlope, 0.3));
+    /// var level = model.Deterministic("level", wholeLevel - lineLevel);
+    /// var slope = model.Deterministic("slope", wholeSlope - lineSlope);
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="at"/> is not finite.</exception>
+    /// <exception cref="InvalidOperationException">There are fewer than two distinct inputs, the curve comes from
+    /// <see cref="UpdateModel.FittedCurve(string, ReadOnlySpan{double})"/>, or a weight of the line is too large for a
+    /// <see cref="double"/>.</exception>
+    public (Expr Level, Expr Slope) StraightLine(double at = 0)
+    {
+        if (!double.IsFinite(at))
+        {
+            throw new ArgumentOutOfRangeException(nameof(at), at, "The input must be finite.");
+        }
+
+        CheckHasRowsOfFit("straight line");
+        if (_index.Count < 2)
+        {
+            throw new InvalidOperationException(
+                "A straight line needs two or more distinct inputs, and this curve has one. Use Average for a model without a slope.");
+        }
+
+        var (level, slope) = _points.LineWeights(at);
+        return (WeightedSum(level), WeightedSum(slope));
+    }
+
+    /// <summary>Calculates the average of the curve at the inputs that came with it.</summary>
+    /// <remarks>
+    /// Use this in place of <see cref="StraightLine"/> for a model with a level and no slope. An input that occurs twice
+    /// counts twice. The result is a fixed weighted sum of <see cref="Coefficients"/>. It adds nothing to the model until you
+    /// use it.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The curve comes from
+    /// <see cref="UpdateModel.FittedCurve(string, ReadOnlySpan{double})"/>.</exception>
+    public Expr Average()
+    {
+        CheckHasRowsOfFit("average");
+        return WeightedSum(_points.AverageWeights());
+    }
+
+    // A matrix with one row.
+    private Expr WeightedSum(double[] weights) => new(Operation.Dot, 1, Coefficients, data: weights);
+
+    private void CheckHasRowsOfFit(string quantity)
+    {
+        if (_isRebuilt)
+        {
+            throw new InvalidOperationException($"The {quantity} of a curve belongs to the inputs of the fit, and a curve from "
+                + "FittedCurve has other inputs. Record the values that you need in the model of the fit.");
+        }
+    }
 }
 
 /// <summary>The basis functions at each distinct input, and the distinct input of each row.</summary>
 internal sealed class CurvePoints
 {
     private readonly int[] _rows;
+    private readonly double[] _points;
     private readonly double[] _functions;
     private readonly double[] _unique;
 
     internal CurvePoints(HilbertSpaceBasis basis, ReadOnlySpan<double> inputs)
     {
-        (Index, var points, _rows) = CurveInputs.Group(inputs);
+        (Index, _points, _rows) = CurveInputs.Group(inputs);
         // One column per basis function, as Operation.Dot reads its matrix. The basis refuses an input outside the interval.
-        var count = points.Length;
+        var count = _points.Length;
         if ((long)count * basis.Count > Array.MaxLength)
         {
             throw new ArgumentOutOfRangeException(nameof(inputs), count,
@@ -102,7 +185,7 @@ internal sealed class CurvePoints
         _functions = new double[count * basis.Count];
         _unique = count == _rows.Length ? [] : new double[count];
         // An axis of length one must have a stride of zero.
-        basis.Evaluate(points, new TensorSpan<double>(_functions, [count, basis.Count],
+        basis.Evaluate(_points, new TensorSpan<double>(_functions, [count, basis.Count],
             [count == 1 ? 0 : 1, basis.Count == 1 ? 0 : count]));
     }
 
@@ -135,4 +218,76 @@ internal sealed class CurvePoints
     // Without repeats the points are the rows, and a long likelihood can then evaluate the curve in blocks.
     internal Expr ToRows(Expr unique, Dimension? dimension = null) =>
         HasRepeats ? new Expr(Operation.Gather, _rows.Length, unique, indices: _rows, dimension: dimension) : unique;
+
+    /// <summary>Gives the average of each basis function over the rows.</summary>
+    internal double[] AverageWeights() => Averages(RowsPerPoint());
+
+    /// <summary>Gives the value at one input, and the slope, of the least-squares line through each basis function.</summary>
+    /// <remarks>There must be two or more distinct inputs.</remarks>
+    internal (double[] Level, double[] Slope) LineWeights(double at)
+    {
+        // Measure from one input, in units of the largest distance from it. Inputs far from zero then lose no digits, and
+        // the squares below neither overflow nor round to zero.
+        var (count, origin) = (RowsPerPoint(), _points[0]);
+        var distance = Array.ConvertAll(_points, point => point - origin);
+        var unit = Math.Abs(TensorPrimitives.MaxMagnitude(distance));
+        double center = 0;
+        for (var i = 0; i < distance.Length; i++)
+        {
+            distance[i] /= unit;
+            center += count[i] * distance[i];
+        }
+
+        center /= _rows.Length;
+        double spread = 0;
+        var pull = new double[distance.Length];
+        for (var i = 0; i < distance.Length; i++)
+        {
+            var deviation = distance[i] - center;
+            pull[i] = count[i] * deviation;
+            spread += pull[i] * deviation;
+        }
+
+        var level = Averages(count);
+        var slope = new double[level.Length];
+        var reach = ((at - origin) / unit) - center;
+        for (var j = 0; j < slope.Length; j++)
+        {
+            var tilt = PinnedPrimitives.Dot(Function(j), pull) / spread;
+            level[j] += reach * tilt;
+            slope[j] = tilt / unit;
+            if (!double.IsFinite(level[j]) || !double.IsFinite(slope[j]))
+            {
+                throw new InvalidOperationException(
+                    "The level or slope of the line is too large for a double. Use inputs on another scale, or a level at another input.");
+            }
+        }
+
+        return (level, slope);
+    }
+
+    // The values of one basis function at the distinct inputs.
+    private ReadOnlySpan<double> Function(int j) => _functions.AsSpan(j * _points.Length, _points.Length);
+
+    private double[] RowsPerPoint()
+    {
+        var count = new double[_points.Length];
+        foreach (var row in _rows)
+        {
+            count[row]++;
+        }
+
+        return count;
+    }
+
+    private double[] Averages(double[] count)
+    {
+        var averages = new double[_functions.Length / _points.Length];
+        for (var j = 0; j < averages.Length; j++)
+        {
+            averages[j] = PinnedPrimitives.Dot(Function(j), count) / _rows.Length;
+        }
+
+        return averages;
+    }
 }

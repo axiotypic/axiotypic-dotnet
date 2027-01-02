@@ -3,6 +3,8 @@ Axiotypic.Statistics.Bayesian.CalibrationReport.OmittedPositions.get -> System.C
 Axiotypic.Statistics.Bayesian.LooPitValue.HasNoTrials.get -> bool
 Axiotypic.Statistics.Bayesian.LooPitValue.HasNoTrials.init -> void
 Axiotypic.Statistics.Bayesian.PredictiveScore.UnitCount.get -> int
+Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess.Average() -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess.StraightLine(double at = 0) -> (Axiotypic.Statistics.Bayesian.Expr! Level, Axiotypic.Statistics.Bayesian.Expr! Slope)
 Axiotypic.Statistics.Bayesian.BayesianLogitResult.LogLikelihood(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!
 Axiotypic.Statistics.Bayesian.BayesianLogitResult.Score.get -> Axiotypic.Statistics.Bayesian.PredictiveScore?
 Axiotypic.Statistics.Bayesian.BayesianLogitResult.Sensitivity(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.SensitivityResult!
