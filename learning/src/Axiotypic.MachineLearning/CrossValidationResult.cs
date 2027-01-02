@@ -44,7 +44,13 @@ public class CrossValidationResult : IContentSource
         ? TrainingMean.Compute(values).Mean
         : Stats.Mean<double>(values);
 
-    /// <summary>Gets the named measures, primary first, or an empty list for a single-metric delegate call.</summary>
+    /// <summary>Gets the named measures, primary first, or an empty list if the caller passed a metric without a
+    /// name.</summary>
+    /// <remarks>A call that leaves out the measure lists <see cref="ValidationScore.RootMeanSquaredError"/>. A delegate
+    /// has no name, so the list is empty even for a built-in function such as <c>Metrics.MeanAbsoluteError</c>. To name
+    /// a metric, wrap it in a <see cref="ValidationScore"/>. The list is also empty in the outer result of
+    /// <c>EvaluateThreshold</c>, although the objective of a <see cref="ThresholdSearch"/> has a name. The report then
+    /// shows the objective as <c>Score</c>.</remarks>
     public IReadOnlyList<MetricScores> Metrics { get; }
 
     /// <summary>Gets timings in fold order, or an empty list if not requested.</summary>

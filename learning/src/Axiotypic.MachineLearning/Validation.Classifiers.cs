@@ -21,7 +21,8 @@ public static partial class Validation
     /// <summary>Fits and tests a classifier on each fold of a split, and scores its probabilities with root mean
     /// squared error.</summary>
     /// <remarks>The error of a row is its distance from 1 if the row has the positive label, and from 0 if it has the
-    /// negative label. The square of the score is known as the Brier score.</remarks>
+    /// negative label. The square of the score is known as the Brier score. The report shows the name
+    /// <c>RootMeanSquaredError</c>.</remarks>
     /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
     /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
     /// <param name="features">Feature matrix with observations in rows and features in columns.</param>
@@ -40,7 +41,7 @@ public static partial class Validation
         Tensor<double> features, double[] targets, ValidationSplit split, FitOptions? options = null,
         CancellationToken cancellationToken = default)
         where TModel : IBinaryClassificationModel
-        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, options, cancellationToken);
+        => Validate(plan, features, targets, split, DefaultScoring, options, cancellationToken);
 
     /// <summary>Fits and tests a classifier on each fold of a split, and scores each fold and all the probabilities
     /// together.</summary>
@@ -78,26 +79,13 @@ public static partial class Validation
         double[] targets, ValidationSplit split, RegressionMetric metric, FitOptions? options = null,
         CancellationToken cancellationToken = default)
         where TModel : IBinaryClassificationModel
-    {
-        ArgumentNullException.ThrowIfNull(plan);
-        ArgumentNullException.ThrowIfNull(features);
-        ArgumentNullException.ThrowIfNull(targets);
-        ArgumentNullException.ThrowIfNull(split);
-        ArgumentNullException.ThrowIfNull(metric);
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var run = FitOptions.Resolve(options);
-        DenseData.TrainingShape(features.Lengths, targets.Length);
-        DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(), acceptsMissingFeatures: plan.AcceptsMissingFeatures);
-        var rule = plan.LabelRule;
-        return RunClassifier(rule, targets, split, metric, run,
-            FoldFitOf(plan, rule, features, targets, cancellationToken), cancellationToken);
-    }
+        => Validate(plan, features, targets, split, Unnamed(metric), options, cancellationToken);
 
     /// <summary>Fits and tests a classifier on each fold of a split of sparse features, and scores its probabilities with
     /// root mean squared error.</summary>
     /// <remarks>The error of a row is its distance from 1 if the row has the positive label, and from 0 if it has the
-    /// negative label. The square of the score is known as the Brier score.</remarks>
+    /// negative label. The square of the score is known as the Brier score. The report shows the name
+    /// <c>RootMeanSquaredError</c>.</remarks>
     /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
     /// <param name="plan">Classifier to fit on each training set. Its rule defines the positive label.</param>
     /// <param name="features">One sparse row per observation. Unstored entries are zero.</param>
@@ -116,7 +104,7 @@ public static partial class Validation
         SparseMatrix<double> features, double[] targets, ValidationSplit split, FitOptions? options = null,
         CancellationToken cancellationToken = default)
         where TModel : ISparseBinaryClassificationModel
-        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, options, cancellationToken);
+        => Validate(plan, features, targets, split, DefaultScoring, options, cancellationToken);
 
     /// <summary>Fits and tests a classifier on each fold of a split of sparse features, and scores each fold and all the
     /// probabilities together.</summary>
@@ -144,22 +132,44 @@ public static partial class Validation
         SparseMatrix<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : ISparseBinaryClassificationModel
+        => Validate(plan, features, targets, split, Unnamed(metric), options, cancellationToken);
+#pragma warning restore RS0026, RS0027
+
+    private static CrossValidationResult Validate<TModel>(IBinaryClassifier<TModel> plan, Tensor<double> features,
+        double[] targets, ValidationSplit split, Scoring scoring, FitOptions? options, CancellationToken cancellationToken)
+        where TModel : IBinaryClassificationModel
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(split);
-        ArgumentNullException.ThrowIfNull(metric);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var run = FitOptions.Resolve(options);
+        DenseData.TrainingShape(features.Lengths, targets.Length);
+        DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(), acceptsMissingFeatures: plan.AcceptsMissingFeatures);
+        var rule = plan.LabelRule;
+        return RunClassifier(rule, targets, split, scoring, run,
+            FoldFitOf(plan, rule, features, targets, cancellationToken), cancellationToken);
+    }
+
+    private static CrossValidationResult Validate<TModel>(ISparseBinaryClassifier<TModel> plan, SparseMatrix<double> features,
+        double[] targets, ValidationSplit split, Scoring scoring, FitOptions? options, CancellationToken cancellationToken)
+        where TModel : ISparseBinaryClassificationModel
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(features);
+        ArgumentNullException.ThrowIfNull(targets);
+        ArgumentNullException.ThrowIfNull(split);
         cancellationToken.ThrowIfCancellationRequested();
 
         var run = FitOptions.Resolve(options);
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features, plan.AcceptsMissingFeatures);
         var rule = plan.LabelRule;
-        return RunClassifier(rule, targets, split, metric, run,
+        return RunClassifier(rule, targets, split, scoring, run,
             FoldFitOf(plan, rule, features, targets, cancellationToken), cancellationToken);
     }
-#pragma warning restore RS0026, RS0027
 
     private static FoldFit<TModel> FoldFitOf<TModel>(IBinaryClassifier<TModel> plan, LabelRule rule,
         Tensor<double> features, double[] targets, CancellationToken cancellationToken, double[]? fitWeights = null)
@@ -193,10 +203,10 @@ public static partial class Validation
     }
 
     private static CrossValidationResult RunClassifier<TModel>(LabelRule rule, double[] targets, ValidationSplit split,
-        RegressionMetric metric, FitOptions run, FoldFit<TModel> fitAndPredict, CancellationToken cancellationToken)
+        Scoring scoring, FitOptions run, FoldFit<TModel> fitAndPredict, CancellationToken cancellationToken)
     {
         var encoded = BinaryTargets.EncodeTraining(rule, targets);
-        return Run(encoded.Length, encoded, split, (actual, predicted, _) => metric(actual, predicted), run, fitAndPredict,
+        return Run(encoded.Length, encoded, split, scoring, run, fitAndPredict,
             rule, keepModels: false, cancellationToken, assignments => CheckFoldLabels(rule, encoded, assignments, split));
     }
 

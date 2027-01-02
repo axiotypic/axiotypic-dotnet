@@ -215,7 +215,8 @@ public sealed class Column<T>
             : ((IEnumerable)first).Cast<object>().SequenceEqual(((IEnumerable)second).Cast<object>());
     }
 
-    private static bool IsMissing(T value)
+    /// <summary>Says whether a value is missing in itself. An object can say so even if its declared type cannot.</summary>
+    internal static bool IsMissing(T value)
     {
         return CategorySet.IsMissing(value)
             || (!typeof(T).IsValueType && (value is INaValue number ? number.IsNa : ClassifyNumber(value).IsNaN));

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Numerics.Tensors;
 
 namespace Axiotypic.MachineLearning;
@@ -112,6 +113,42 @@ public sealed class MulticlassMetricsTests
         Assert.Throws<ArgumentException>("actual", () => table.GetCount("D", "A"));
         Assert.Throws<ArgumentException>("predicted", () => table.GetWeight("A", "D"));
         Assert.Throws<ArgumentNullException>("actual", () => table.GetCount(null!, "A"));
+    }
+
+    [Fact]
+    public void ManyDeclaredClassesGiveTheSameCountsAndWeightsAsTheObservedClassesAlone()
+    {
+        // The square of 46,341 exceeds Int32.MaxValue. Use both ends of the declared order.
+        string[] labels = [.. Enumerable.Range(0, 46_341).Select(i => i.ToString(CultureInfo.InvariantCulture))];
+        var all = new ClassLabels(labels);
+        var few = new ClassLabels(labels[0], labels[1], labels[^1]);
+        string[] actual = [labels[^1], labels[^1], labels[0], labels[1], labels[0]];
+        string[] predicted = [labels[0], labels[0], labels[0], labels[^1], labels[0]];
+        double[] weights = [1, 2, double.MaxValue, 0, double.MaxValue];
+
+        foreach (var weighted in new[] { false, true })
+        {
+            MulticlassConfusionMatrix Table(ClassLabels classes) => weighted
+                ? Metrics.MulticlassDecisionsFromLabels(actual, predicted, classes, weights)
+                : Metrics.MulticlassDecisionsFromLabels(actual, predicted, classes);
+
+            var expected = Table(few);
+            var table = Table(all);
+            Assert.Equal(expected.Accuracy, table.Accuracy);
+            Assert.Equal(expected.TotalWeight, table.TotalWeight);
+            Assert.Equal(0, table.GetCount(labels[2], labels[^1]));
+            Assert.Equal(0, table.GetWeight(labels[2], labels[^1]));
+            foreach (var row in few.Labels)
+            {
+                foreach (var column in few.Labels)
+                {
+                    Assert.Equal(expected.GetCount(row, column), table.GetCount(row, column));
+                    Assert.Equal(expected.GetWeight(row, column), table.GetWeight(row, column));
+                }
+            }
+
+            Assert.Throws<ArgumentException>("predicted", () => table.GetWeight(labels[2], "unknown"));
+        }
     }
 
     [Fact]

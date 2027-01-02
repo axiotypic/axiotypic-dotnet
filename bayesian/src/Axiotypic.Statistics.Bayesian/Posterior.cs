@@ -80,7 +80,7 @@ public sealed partial class Posterior : ParameterDraws
     public NutsOptions Options => Sampler!.Options;
     /// <summary>Gets the requested private record. Ordinary and reloaded posteriors have none.</summary>
     public SamplingRecord? Record => Sampler!.Record;
-    /// <summary>Gets the diagnostics of retained transitions in one chain.</summary>
+    /// <inheritdoc cref="SamplerDiagnostics.Statistics"/>
     public ReadOnlySpan<NutsDrawDiagnostics> Statistics(int chain) => Sampler!.Statistics(chain);
     /// <inheritdoc cref="SamplerDiagnostics.Warmup"/>
     public WarmupRecord? Warmup(int chain) => Sampler!.Warmup(chain);

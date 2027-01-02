@@ -8,12 +8,20 @@ namespace Axiotypic.Numerics.Optimization;
 
 /// <summary>Batch losses and their gradients with respect to predictions or logits.</summary>
 /// <remarks>
-/// Use finite float or double inputs. Each call accumulates the loss in double precision.
+/// Use finite float or double inputs. Generic code can check <see cref="IsSupported{T}"/> first. Each call accumulates the loss in double precision.
 /// The gradient must have the exact input shape and may replace the predictions or logits in place.
 /// All other overlap with the output is invalid. An out-of-range loss returns positive infinity.
 /// </remarks>
 public static class Losses
 {
+    /// <summary>Returns whether every loss in this class accepts <typeparamref name="T"/>.</summary>
+    /// <typeparam name="T">The type of the predictions or logits and of the gradient.</typeparam>
+    /// <returns>True for float and double. For any other type, each loss throws
+    /// <see cref="NotSupportedException"/>.</returns>
+    /// <remarks>The answer covers only these losses. Other operations can support other types.</remarks>
+    public static bool IsSupported<T>() where T : struct, IFloatingPointIeee754<T> =>
+        typeof(T) == typeof(double) || typeof(T) == typeof(float);
+
     /// <summary>Returns half the squared error and writes the scaled residuals, prediction minus target.</summary>
     /// <exception cref="ArgumentException">
     /// There is no observation, an input is not finite, the lengths differ, or the storage overlaps in a way
@@ -200,8 +208,9 @@ public static class Losses
     }
 
     private static int Divisor<T>(int count, LossReduction reduction, string name)
+        where T : struct, IFloatingPointIeee754<T>
     {
-        if (typeof(T) != typeof(double) && typeof(T) != typeof(float))
+        if (!IsSupported<T>())
         {
             throw new NotSupportedException("Use float or double scores.");
         }

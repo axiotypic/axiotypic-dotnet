@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Numerics;
 using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
@@ -46,13 +45,12 @@ public sealed class StudentTMarginals
             }
         }
 
+        var moments = new KernelMoments(candidates, means, degreesOfFreedom);
         for (var q = 0; q < _mean.Length; q++)
         {
-            _mean[q] = UnknownScaleGaussianProcessModel.Average(candidates, means, q);
-            _variance[q] = degreesOfFreedom > 2
-                ? UnknownScaleGaussianProcessModel.Covariance(degreesOfFreedom, candidates, means, variances, q,
-                    (q, _mean[q]), (q, _mean[q]))
-                : VarianceAtLowDegreesOfFreedom(q);
+            var mean = moments.Average(q);
+            _mean[q] = mean.Value;
+            _variance[q] = moments.Covariance(variances, q, mean, mean);
         }
     }
 
@@ -160,54 +158,6 @@ public sealed class StudentTMarginals
         CheckProbability(level, nameof(level));
         var tail = 0.5 * (1 - level);
         return (Find(query, tail, upper: false), Find(query, tail, upper: true));
-    }
-
-    // With at most two degrees of freedom, any Student t component with positive weight
-    // and positive spread gives the mixture an infinite variance.
-    private double VarianceAtLowDegreesOfFreedom(int query)
-    {
-        var allMeansEqual = true;
-        for (var i = 0; i < _candidates.Length; i++)
-        {
-            if (_candidates[i].PosteriorMass > 0 && _scales[i][query] > 0)
-            {
-                return double.PositiveInfinity;
-            }
-
-            allMeansEqual &= _means[i][query] == _means[0][query];
-        }
-
-        return allMeansEqual ? 0 : PointMassVariance(query);
-    }
-
-    // For point masses x with weights w and total weight W, the variance is
-    // (W Σwx² − (Σwx)²) / W². Keep the products exact until the division.
-    // Rounding the mean first can double the variance of two adjacent doubles.
-    private double PointMassVariance(int query)
-    {
-        var total = new ExactProductSum();
-        var sum = new ExactProductSum();
-        var squares = new ExactProductSum();
-        for (var i = 0; i < _candidates.Length; i++)
-        {
-            var weight = _candidates[i].PosteriorMass;
-            var value = _means[i][query];
-            total.AddProduct(weight, 1);
-            var term = new ExactProductSum();
-            term.AddProduct(weight, value);
-            sum.Add(term);
-            term.Multiply(value);
-            squares.Add(term);
-        }
-
-        squares.Multiply(total);
-        sum.Multiply(sum);
-        sum.Multiply(-1);
-        squares.Add(sum);
-        total.Multiply(total);
-        var variance = squares.GetSum(total);
-        return double.IsFinite(variance) ? variance
-            : throw new OverflowException("A predictive variance exceeded the range of double precision.");
     }
 
     // The probability of a value at most the limit, or above it.

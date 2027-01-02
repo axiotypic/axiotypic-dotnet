@@ -88,7 +88,10 @@ UTC order, even on a reversed axis. Use `Axis.withAutomaticTicks` to clear the r
 
 Use `Axis.withTickFormat (TickFormat.Percent 0)` or `TickFormat.Fixed 2` to [format the numbers beside the ticks][format].
 
-Use `Axis.withGridLines true` to [continue each tick across the plot area][grid-lines].
+Use `Axis.withGridLines true` to [continue each major tick across the plot area][grid-lines].
+
+Use `Axis.withMinorTicks [| 2; 5; 20; 50 |]` to [add shorter marks without labels][minor-ticks], and
+`Axis.withMinorGridLines true` to draw a line at each of them.
 
 Use `Panel.withEqualUnits true` to [give one unit the same length on both axes][equal-units].
 
@@ -100,6 +103,9 @@ README has [an example in both languages][draw-a-figure].
 
 `Column.ofArray` copies an array into a column, and `Column.ofImmutableArray` shares one. See the [column
 example][hold-the-data-in-columns].
+
+`Column.ofCategorical order values` gives a category axis its [order][category-order], including categories that no value
+has.
 
 `Column.ofOptions`, `Column.ofValueOptions` and `Column.ofMasked` make columns with missing values. The Plot README
 has [an example][leave-out-missing-values].
@@ -130,8 +136,9 @@ let panel =
 
 `MeasuredPlot.lineDecimal`, `pointsDecimal`, `withXLimitsDecimal` and `withYLimitsDecimal` do the same for `decimal`.
 Use `withXTicksDecimal`, `withYTicksDecimal`, `withXTickLabelsDecimal` or `withYTickLabelsDecimal` for decimal ticks.
-The compiler rejects seconds on the distance axis. Set limits and ticks in either order. Clear a request with
-`withAutomaticXTicks` or `withAutomaticYTicks`.
+For minor ticks use `withXMinorTicks`, `withYMinorTicks`, `withXMinorTicksDecimal` or `withYMinorTicksDecimal`.
+The compiler rejects seconds on the distance axis. Set limits and ticks in either order. Clear a request for major ticks
+with `withAutomaticXTicks` or `withAutomaticYTicks`. An empty array removes the minor ticks.
 
 `MeasuredPlot.withMargins 0. 0.05` sets the margins of the horizontal and the vertical axis. An axis with fixed limits
 has no margin.
@@ -152,6 +159,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [surface]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-surface
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
 [counts]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#count-observations-and-draw-intervals
+[category-order]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#set-the-order-of-categories
 [grouped]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#group-bars-by-category
 [stacked]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#stack-bars-by-category
 [step]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-step-line
@@ -161,6 +169,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [residuals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-residuals-against-fitted-values
 [app]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#fit-a-figure-into-an-app
 [grid-lines]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-grid-lines
+[minor-ticks]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#add-minor-ticks
 [equal-units]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-distances-in-any-direction
 [format]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#format-tick-labels
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md

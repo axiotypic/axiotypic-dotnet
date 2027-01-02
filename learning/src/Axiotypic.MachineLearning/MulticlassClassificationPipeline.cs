@@ -7,7 +7,8 @@ namespace Axiotypic.MachineLearning;
 
 /// <summary>Fits standardization and a classifier for several declared classes together on the same training
 /// rows.</summary>
-/// <remarks>It uses the classes of the classifier, in the same order.</remarks>
+/// <remarks>The fit throws <see cref="InvalidOperationException"/> if the classifier returns a model with
+/// different classes or a different class order.</remarks>
 /// <typeparam name="TModel">Type of fitted classifier.</typeparam>
 public sealed class MulticlassClassificationPipeline<TModel>
     : MulticlassClassifier<FittedMulticlassClassificationPipeline<TModel>>, IWeightCheck
@@ -56,6 +57,7 @@ public sealed class MulticlassClassificationPipeline<TModel>
             ? _classifier.Fit(transformed, labels, options, cancellationToken)
             : ((IWeightedMulticlassClassifier<TModel>)_classifier).FitWeighted(transformed, labels, weights.ToArray(),
                 options, cancellationToken);
+        Validation.CheckClasses(Classes, model.Classes);
         return new FittedMulticlassClassificationPipeline<TModel>(transform, model);
     }
 }

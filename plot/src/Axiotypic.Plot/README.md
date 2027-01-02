@@ -322,8 +322,8 @@ let automatic = share |> Axis.withTickFormat TickFormat.Automatic
 
 ## Draw grid lines
 
-A grid line continues a tick across the plot area, so that a reader can compare observations with it. Here the horizontal
-lines pass through the ticks at −10, 0 and 10.
+A grid line continues a major tick across the plot area, so that a reader can compare observations with it. Here the
+horizontal lines pass through the ticks at −10, 0 and 10.
 
 ```csharp
 using Axiotypic;
@@ -349,6 +349,47 @@ They work with automatic and chosen ticks on every kind of axis. An axis without
 The lines are one unit wide, in a faint tint of the axis color. They lie behind the axes and every layer, so the zero
 rule stays on top. The lines stop at the edge of the plot area, so a line at a limit shows only half its width. They
 change no limits, ticks, tables or legends. Panels that share an axis choose separately.
+
+## Add minor ticks
+
+A minor tick is a shorter mark without a label. It helps a reader estimate a value between two labels. This dose axis has
+labels at 1, 10 and 100, and minor ticks at 2, 5, 20 and 50.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Plot;
+
+var dose = Axis.Log10(new Range<int>(1, 100)).WithMinorTicks([2, 5, 20, 50]);
+var panel = Plots.Points([2, 20, 50], [12, 31, 46]).WithX(dose);
+var everyLine = dose.WithGridLines().WithMinorGridLines();
+var minorLines = dose.WithMinorGridLines();
+var none = dose.WithMinorTicks<int>([]);
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Plot.FSharp
+
+let dose = Axis.log10Between (Range<int>(1, 100)) |> Axis.withMinorTicks [| 2; 5; 20; 50 |]
+let panel = Plots.points [| 2; 20; 50 |] [| 12; 31; 46 |] |> Panel.withX dose
+let everyLine = dose |> Axis.withGridLines true |> Axis.withMinorGridLines true
+let minorLines = dose |> Axis.withMinorGridLines true
+let none = dose |> Axis.withMinorTicks ([||] : int array)
+```
+
+- **Positions.** The rules for [numeric ticks](#choose-numeric-ticks) apply: give distinct, increasing, finite numbers in
+  the original units. The ticks follow the scale, so 2 and 20 are equally far from the label before them. UTC axes,
+  category axes and the axes of a [surface](#draw-a-surface) reject minor ticks with `AxisTypeMismatch`.
+- **Conflicts.** If you place both a major and a minor tick at one value, preparation reports `InvalidData`.
+- **Automatic major ticks.** They can move when the page or the data change. Where one meets a minor tick, Plot draws only
+  the major tick. Minor grid lines leave out that position too. A difference that is too small to see counts as the same
+  place, so a minor tick at `3 * 0.1` or `0.3f` does not double the major tick at 0.3.
+- **Everything else stays.** Minor ticks change no limits, labels, margins, tables or major ticks. `WithAutomaticTicks`
+  keeps them. Only those within the final limits appear.
+- **Grid lines.** `WithMinorGridLines` draws lines like those of [`WithGridLines`](#draw-grid-lines). Each method controls
+  its own lines, so an axis can have either kind or both.
+- **Shared axes.** One panel can set the minor ticks for the group. If several set them, the positions must agree. Panels
+  choose their grid lines separately.
 
 ## Compare distances in any direction
 
@@ -963,8 +1004,9 @@ falls inside the edges, the table has no columns or source groups. The lists of 
 For a panel in one call, use `Plots.Histogram(values, bins, scale)` or `Plots.histogram bins scale values`.
 
 `Plots.Counts` and `Mark.Counts` take an array, a column or a series. A series, or a column made from one, keeps its
-declared order and includes zero counts. With no declared categories, as in an array, the order is the first appearance
-of each value. Blank or repeated category labels give `InvalidData`.
+declared order and includes zero counts. So does a column for which you [set the order](#set-the-order-of-categories).
+With no declared categories, as in an array, the order is the first appearance of each value. Blank or repeated category
+labels give `InvalidData`.
 
 Counts and histograms reject missing values. To omit them, pass a column and `MissingValues.Omit` to `Counts` or
 `Histogram`. The table then lists them in `OmittedRows`.
@@ -1002,6 +1044,103 @@ Use `Mark.Bars` for one numeric height per category. Unless stacked, bars start 
 axis. If a nonzero height rounds to the same position as its baseline, the layout reports `PrecisionLoss`.
 Use `Mark.Rectangles` for two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
 
+## Set the order of categories
+
+An array has no list of its possible categories, so an axis shows only those that appear, in order of first appearance.
+Use `Column.Categorical` to give the whole list in order. In this example no order is at the "Processing" stage, and the
+count keeps a place for it with a height of zero.
+
+```csharp
+using Axiotypic.Plot;
+
+string[] order = ["Started", "Processing", "Completed"];
+var stages = Column.Categorical(["Completed", "Started", "Completed"], order);
+var figure = Figure.Single(Plots.Counts(stages));
+var counts = figure.Prepare().GetTable("layer-1").Values<int>("count"); // 1, 0, 2
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let order = [| "Started"; "Processing"; "Completed" |]
+let stages = [| "Completed"; "Started"; "Completed" |] |> Column.ofCategorical order
+let figure = stages |> Plots.countsColumn MissingValues.Reject |> Figure.single
+let counts = (Figure.prepare figure).GetTable("layer-1").Values<int>("count") // 1, 0, 2
+```
+
+Layers on one axis, and panels that share one, need the same categories in the same order. Pass the same list to each
+column, even if a layer has only some of the categories. Here one layer has no "Processing" row and the other has no
+"Started" row.
+
+```csharp
+using Axiotypic.Plot;
+
+string[] order = ["Started", "Processing", "Completed"];
+var planned = Mark.Points(Column.Categorical(["Completed", "Started"], order), Column.Copy([5, 2]));
+var actual = Mark.Points(Column.Categorical(["Processing", "Completed"], order), Column.Copy([4, 6]));
+var figure = Figure.Single(Panel.Create(planned, actual));
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let order = [| "Started"; "Processing"; "Completed" |]
+let points stages days = Mark.pointsColumns (Column.ofCategorical order stages) (Column.ofArray days)
+let planned = points [| "Completed"; "Started" |] [| 5; 2 |]
+let actual = points [| "Processing"; "Completed" |] [| 4; 6 |]
+let figure = Panel.create [ planned; actual ] |> Figure.single
+```
+
+- **Copies.** The column copies both arrays. A later change to either has no effect.
+- **Missing keys.** A null, a NaN or the NA of a type such as `NaInt<int>` stays in its row as a
+  [missing value](#leave-out-missing-values). It cannot be a category.
+- **Text with nulls in F#.** `Column.ofCategorical` does not take a `(string | null) array`. Call
+  `Column.Categorical(values, order)` instead.
+- **Errors in the call.** `Categorical` throws `ArgumentException` if a category is repeated or missing, or if a value is
+  not in the list. The message gives the row of that value. Text must match exactly, including its case.
+- **Errors in the figure.** `Prepare` reports `AxisTypeMismatch` if layers on one axis have different categories, order
+  or labels. It reports `InvalidData` if two categories have the same text or one is blank.
+
+### Keep a name, labels or a comparer
+
+`Categorical` is a shorter way to make a column from a series with an ordered set. These two columns are equal:
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Plot;
+
+string[] values = ["Completed", "Started"];
+string[] order = ["Started", "Processing", "Completed"];
+
+var before = Column.FromSeries(new Series<string>(values).WithCategories(CategorySet.CreateOrdered<string>(order)));
+var after = Column.Categorical(values, order);
+var same = before.Equals(after); // true
+```
+
+```fsharp
+open System
+open Axiotypic.DataFrames
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let values = [| "Completed"; "Started" |]
+let order = [| "Started"; "Processing"; "Completed" |]
+
+let set = CategorySet.CreateOrdered(ReadOnlySpan<string> order)
+let before = Column.FromSeries(Series<string>(values).WithCategories set)
+let after = Column.ofCategorical order values
+let same = before.Equals after // true
+```
+
+For several layers, the longer form passes one set to each `WithCategories`, and the shorter form passes one array to each
+`Categorical`. The shorter form also accepts a null among text keys. A series of `string` with an ordered set does not.
+
+Keep the series if it has a name for the axis or value labels, or if its set has a comparer, such as one that ignores
+case. Keep it too if its set is unordered, made with `CategorySet.Create`. An ordered and an unordered column cannot
+share an axis, even if they list the same categories.
+
 ## Group bars by category
 
 Give each series its own layer and set `BarLayout.Grouped` on the panel. The morning shift comes
@@ -1033,8 +1172,8 @@ let figure =
 ```
 
 The default, `BarLayout.Overlay`, centers every bar on its category. Grouping gives each bar or count
-layer a place in every category. Other marks take no space in the group. To leave gaps, give the series
-the same declared levels in the same order and pass columns to `Mark.Bars` or `Mark.barsColumns`.
+layer a place in every category. Other marks take no space in the group. To leave gaps, [set the same
+order](#set-the-order-of-categories) for each series and pass the columns to `Mark.Bars` or `Mark.barsColumns`.
 Without declared levels, the categories must appear in the same order among the complete pairs.
 
 Read `category` and `height` from the prepared table for each grouped bar layer. The columns keep their
@@ -1885,7 +2024,8 @@ let panel =
 
 A series can have categories in a set that hides its comparer, such as a wrapper around a set that ignores case.
 `FromSeries` rejects the series if a copy would merge two categories or lose the category of a row. Pass the comparer to
-`ReadOnlyCategorySet.Create` with the set to avoid this.
+`ReadOnlyCategorySet.Create` with the set to avoid this. For an array of keys, [give the order of the
+categories](#set-the-order-of-categories) to `Column.Categorical`.
 
 ## Plot records
 

@@ -161,6 +161,38 @@ public sealed class BetaElicitationTests
         Assert.Equal(levels, fit.ToString().Split(" at level ").Skip(1).Select(part => part.Split(',')[0]));
     }
 
+    [Theory]
+    [InlineData(0.00001, "1E-05")]
+    [InlineData(0.9, "0.9")]
+    [InlineData(0.99994, "0.9999")]
+    [InlineData(0.99996, "0.99996")]
+    [InlineData(0.99999, "0.99999")]
+    [InlineData(0.99999949, "0.999999")]
+    public void TheTextNeverRoundsAValueToZeroOrOne(double value, string expected)
+    {
+        // Two quantiles are matched, so the fitted value reads like the stated one.
+        var fit = value < 0.5
+            ? BetaElicitation.FromQuantiles((0.25, value), (0.75, 0.5))
+            : BetaElicitation.FromQuantiles((0.25, 0.5), (0.75, value));
+        Assert.Contains($" {expected} for {expected} at level {(value < 0.5 ? "0.25" : "0.75")}", fit.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheTextShowsTheLargestStatedValueBelowOne()
+    {
+        var fit = BetaElicitation.FromQuantiles((0.25, 0.5), (0.75, double.BitDecrement(1)));
+        Assert.EndsWith(" for 0.9999999999999999 at level 0.75", fit.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFittedValueThatIsOneReadsAsOne()
+    {
+        // The fitted value at 0.95 is about 1e-30 below 1, which is far closer than any double other than 1.
+        var fit = BetaElicitation.FromQuantiles((0.1, 0.01), (0.2, 0.5), (0.95, 0.9999), BetaElicitationLoss.Values);
+        Assert.Equal(1, fit.Quantiles[2].FittedValue);
+        Assert.EndsWith(" 1 for 0.9999 at level 0.95", fit.ToString(), StringComparison.Ordinal);
+    }
+
     private static (double Level, double Value)[] Stated(JsonElement test) =>
         [.. test.GetProperty("stated").EnumerateArray().Select(pair => (pair[0].GetDouble(), pair[1].GetDouble()))];
 

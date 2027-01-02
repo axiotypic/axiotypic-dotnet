@@ -4,7 +4,9 @@
 module Axiotypic.Numerics.FSharp.Tests.OptimizationTests
 
 open System
+open System.Numerics
 open System.Numerics.Tensors
+open System.Threading
 open Axiotypic.Numerics.Optimization
 open Xunit
 
@@ -84,6 +86,54 @@ let ``nonlinear least squares accepts analytic and numerical derivatives`` () =
         Assert.InRange(fit.ResidualNorm, 0.0, 1e-8)
 
 [<Fact>]
+let ``nonlinear least squares accepts a token without changing existing calls`` () =
+    let model = ResidualFunction(fun point residuals -> residuals[0] <- point[0] * point[0] - 4.0)
+    let analytic =
+        ResidualJacobian(fun point residuals jacobian ->
+            model.Invoke(point, residuals)
+            jacobian[0] <- 2.0 * point[0])
+    let start = ReadOnlySpan<float>([| 4.0 |])
+    let options = LevenbergMarquardtOptions()
+    use source = new CancellationTokenSource()
+    let analyticFits =
+        [
+            LevenbergMarquardt.Minimize(analytic, start, 1)
+            LevenbergMarquardt.Minimize(analytic, start, 1, options)
+            LevenbergMarquardt.Minimize(analytic, start, 1, options = options)
+            LevenbergMarquardt.Minimize(analytic, start, 1, null, source.Token)
+            LevenbergMarquardt.Minimize(analytic, start, 1, options = options, cancellationToken = source.Token)
+        ]
+    let numericalFits =
+        [
+            LevenbergMarquardt.Minimize(model, start, 1)
+            LevenbergMarquardt.Minimize(model, start, 1, options)
+            LevenbergMarquardt.Minimize(model, start, 1, options = options)
+            LevenbergMarquardt.Minimize(model, start, 1, null, source.Token)
+            LevenbergMarquardt.Minimize(model, start, 1, options = options, cancellationToken = source.Token)
+        ]
+    for fits in [ analyticFits; numericalFits ] do
+        let first = List.head fits
+        Assert.True(first.Converged)
+        Assert.Equal(2.0, first.Point.Span[0], 1e-8)
+        for fit in List.tail fits do
+            Assert.Equal<double>(first.Point.ToArray(), fit.Point.ToArray())
+            Assert.Equal<double>(first.Residuals.ToArray(), fit.Residuals.ToArray())
+            Assert.Equal(first.Iterations, fit.Iterations)
+            Assert.Equal(first.Evaluations, fit.Evaluations)
+
+[<Fact>]
+let ``a callback can cancel a nonlinear least squares fit`` () =
+    use source = new CancellationTokenSource()
+    let model =
+        ResidualFunction(fun point residuals ->
+            residuals[0] <- point[0] * point[0] - 4.0
+            source.Cancel())
+    let error =
+        Assert.Throws<OperationCanceledException>(fun () ->
+            LevenbergMarquardt.Minimize(model, ReadOnlySpan<float>([| 4.0 |]), 1, null, source.Token) |> ignore)
+    Assert.Equal(source.Token, error.CancellationToken)
+
+[<Fact>]
 let ``bounded least squares reaches a limit with either derivative callback`` () =
     let model = ResidualFunction(fun point residuals -> residuals[0] <- point[0] - 3.0)
     let analytic =
@@ -146,3 +196,26 @@ let ``cross entropy reduces over rows of single precision logits`` () =
     let loss = Losses.CrossEntropyFromLogits(&logits, ReadOnlySpan<int>([| 0; 1 |]), &gradient)
     Assert.Equal(log 2.0, loss)
     Assert.Equal<single>([| -0.25f; 0.25f; 0.25f; -0.25f |], output)
+
+// The guide to optimization has this function. If it changes here, change it there too.
+let rec private step<'T
+    when 'T: struct and 'T: (new: unit -> 'T) and 'T :> ValueType and 'T :> IFloatingPointIeee754<'T>>
+    (targets: double array)
+    : double array =
+    if not (Losses.IsSupported<'T>() && StochasticOptimizer.IsSupported<'T>()) then
+        step<double> targets
+    else
+        let values = targets |> Array.map (fun target -> 'T.CreateChecked target)
+        let gradient = Array.zeroCreate<'T> values.Length
+        let state = Optimizers.Sgd(0.5).Start(ReadOnlySpan<'T>(Array.zeroCreate<'T> values.Length))
+        Losses.HalfSquaredError(state.Parameters, ReadOnlySpan<'T>(values), gradient.AsSpan(), LossReduction.Sum)
+        |> ignore
+        state.Step(ReadOnlySpan<'T>(gradient)) |> ignore
+        state.Parameters.ToArray() |> Array.map (fun value -> Double.CreateChecked value)
+
+[<Fact>]
+let ``generic code chooses a supported precision before it allocates a gradient`` () =
+    Assert.Equal<double>([| 0.5; -1.5 |], step<Half> [| 1.0; -3.0 |])
+    Assert.Equal<double>([| 0.05 |], step<double> [| 0.1 |])
+    Assert.Equal<double>([| double 0.05f |], step<single> [| 0.1 |])
+    Assert.Equal<double>([| 0.05 |], step<Half> [| 0.1 |])
