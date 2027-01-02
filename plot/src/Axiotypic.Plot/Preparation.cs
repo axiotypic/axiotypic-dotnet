@@ -21,7 +21,6 @@ internal static class Preparation
         if (figure.Surface is { } panel)
         {
             var surface = SurfacePreparation.Prepare(panel, found, cancellation);
-            cancellation.Check();
             faults = found.DrainToImmutable();
             return surface is not null ? new(figure.Title, [], figure.Shape, figure.Description, figure.Style) { Surface = surface } : null;
         }
@@ -59,8 +58,6 @@ internal static class Preparation
             }
         }
 
-        // A figure or a list of faults that is complete is still not returned after a cancellation.
-        cancellation.Check();
         faults = found.DrainToImmutable();
         if (!faults.IsEmpty)
         {
@@ -488,7 +485,7 @@ internal sealed partial class ScalePreparation(
             Reversed = _reversed,
             WholeNumbers = _hasCounts && !_hasOtherLayers,
             Categories = _categories,
-            RequestedTicks = domain is null ? null : _sharedTicks?.Positions ?? Ticks?.Project(domain, _kind),
+            RequestedTicks = domain is null ? null : _sharedTicks?.Positions ?? Ticks?.Project(domain, _kind, cancellation),
             LiteralTickLabels = Ticks?.Literal == true,
             GridLines = axis?.GridLines == true,
             TickFormat = _format,

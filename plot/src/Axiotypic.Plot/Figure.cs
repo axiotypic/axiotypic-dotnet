@@ -263,9 +263,9 @@ public sealed class Figure : IContentSource
     /// <remarks>
     /// <para>
     /// The token is checked before the work starts, for each row of a scan, in each comparison of a sort, for each group or
-    /// quantile of a statistic and before the result is returned. A cancellation comes before the problems of the figure, even
-    /// those already found. For the full list, prepare with <see cref="CancellationToken.None"/>. A later cancellation does not
-    /// affect the result.
+    /// quantile of a statistic, for each tick that the caller set and before the result is returned. A cancellation comes before
+    /// the problems of the figure, even those already found. For the full list, prepare with
+    /// <see cref="CancellationToken.None"/>. A later cancellation does not affect the result.
     /// </para>
     /// <para>
     /// These steps run to completion once they start: the density estimate of one category of a violin plot, one call to the
@@ -313,8 +313,10 @@ public sealed class Figure : IContentSource
         [NotNullWhen(true)] out PreparedFigure? prepared,
         out ImmutableArray<PlotDiagnostic> diagnostics)
     {
-        // Assign the caller's variables only after the last check.
+        // A figure or a list of faults that is complete is still not returned after a cancellation. Assign the caller's variables
+        // only after this last check.
         var result = Preparation.Prepare(this, cancellation, out var faults);
+        cancellation.Check();
         prepared = result;
         diagnostics = faults;
         return prepared is not null;

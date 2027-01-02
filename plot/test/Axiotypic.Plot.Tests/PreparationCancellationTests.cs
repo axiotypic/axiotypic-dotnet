@@ -16,12 +16,16 @@ public class PreparationCancellationTests
     private const int ManyRows = 240;
 
     // The number counts the scans that read every row, without a sort. It follows from the statistic: points need a search for gaps
-    // and the limits of two axes, which makes three. Contours read the corner of each cell, the two sides of each position twice and
+    // and the limits of two axes, which makes three. Ticks that the caller sets
+    // add one, even for two panels that share them. Contours read the corner of each cell, the two sides of each position twice and
     // the missing values. A surface reads its values, and looks for a cell with four of them. The values that a statistic sorts are
     // in _sorted.
     private static readonly Dictionary<string, (int Scans, Func<int, Figure> Create)> _marks = new()
     {
         ["points"] = (3, n => Single(Mark.Points(Rising(n), Mixed(n)))),
+        ["points at instants"] = (3, n => Figure.Single(Panel.Create(Mark.Points(Instants(n), Mixed(n))).WithX(Axis.Utc()))),
+        ["points with ticks"] = (4, n => Figure.Single(WithTicks(n))),
+        ["panels with shared ticks"] = (7, n => Figure.Grid(1, 2, WithTicks(n), WithTicks(n)).WithSharedX(AxisSharing.Grid)),
         ["steps with gaps"] = (5, n => Single(Mark.Step(Column.Copy(Rising(n)), WithGaps(n), StepPosition.Start))),
         ["area"] = (3, n => Single(Mark.Area(Rising(n), Mixed(n), 0))),
         ["ranges"] = (4, n => Single(Mark.RangeY(Rising(n), Rising(n), Rising(n), caps: true))),
@@ -179,6 +183,18 @@ public class PreparationCancellationTests
     }
 
     [Fact]
+    public void InvalidInstantsCheckTheTokenForEachRow()
+    {
+        // No row is valid, so each one that the scan reaches adds a problem.
+        var times = Enumerable.Repeat(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Unspecified), ManyRows).ToArray();
+        var figure = Figure.Single(Panel.Create(Mark.Points(times, Mixed(ManyRows))).WithX(Axis.Utc()));
+        var checks = 0;
+        Assert.False(figure.TryPrepare(new PreparationCancellation(default, () => checks++), out _, out var diagnostics));
+        Assert.Equal(ManyRows, diagnostics.Length);
+        Assert.InRange(checks, 3 * ManyRows, (4 * ManyRows) - 1);
+    }
+
+    [Fact]
     public void SharedAxesOfAGridCheckTheToken()
     {
         var panel = Plots.Points([1, 2], [3, 4]);
@@ -242,6 +258,12 @@ public class PreparationCancellationTests
 
         return string.Join('\n', lines);
     }
+
+    private static Panel WithTicks(int count) =>
+        Panel.Create(Mark.Points(Rising(count), Mixed(count))).WithX(Axis.Linear().WithTicks(Rising(count)));
+
+    private static DateTimeOffset[] Instants(int count) =>
+        [.. Enumerable.Range(0, count).Select(i => new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).AddDays(i))];
 
     private static double[] Rising(int count) => [.. Enumerable.Range(0, count).Select(i => (double)i)];
 

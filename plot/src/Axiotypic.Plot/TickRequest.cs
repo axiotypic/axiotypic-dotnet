@@ -92,13 +92,14 @@ internal sealed record TickRequest(ImmutableArray<(ExactNumber Value, string? La
     }
 
     /// <summary>Project only after sharing, padding and margins have settled the limits.</summary>
-    public ImmutableArray<TickPosition> Project(PreparedDomain domain, ScaleKind kind)
+    public ImmutableArray<TickPosition> Project(PreparedDomain domain, ScaleKind kind, PreparationCancellation cancellation)
     {
         var ticks = ImmutableArray.CreateBuilder<TickPosition>();
         var width = domain.End - domain.Start;
         var nonlinear = kind is ScaleKind.Log10 or ScaleKind.SquareRoot ? new NonlinearScale(domain, kind) : null;
         foreach (var (value, label) in Entries)
         {
+            cancellation.Check();
             if (value.CompareTo(domain.Start) >= 0 && value.CompareTo(domain.End) <= 0)
             {
                 var fraction = nonlinear?.Share(value) ?? value.ToShare(domain.Start, width);

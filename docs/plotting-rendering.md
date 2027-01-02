@@ -580,11 +580,11 @@ Rasterizer.RenderInto(layout.Picture, pixels.AsSpan(), stride, cancellationToken
 Each of these calls throws `OperationCanceledException` on cancellation, even if the figure also has a problem. To get every
 problem, prepare the figure first with `CancellationToken.None`.
 
-Preparation checks the token for each row that it scans and in each comparison of a sort. It does not check it inside
-the density estimate of one category of a violin plot, because `KernelDensity.Estimate` takes no token. Nor does it
-check it during one call to a quantile function, or one pass that copies, builds or compares a column. Layout checks
-between labels, between runs and clusters within a label, and during mark placement, so even an axis with many
-categories can stop before drawing. It does not check while the font's rules shape a run.
+Preparation checks the token for each row that it scans, for each tick that you set and in each comparison of a sort.
+It does not check it inside the density estimate of one category of a violin plot, because `KernelDensity.Estimate`
+takes no token. Nor does it check it during one call to a quantile function, or one pass that copies, builds or
+compares a column. Layout checks between labels, between runs and clusters within a label, and during mark placement,
+so even an axis with many categories can stop before drawing. It does not check while the font's rules shape a run.
 
 A canceled or failed render can leave some rows written.
 Discard that output. Wait for the worker to finish before disposing the source or reusing the buffer.

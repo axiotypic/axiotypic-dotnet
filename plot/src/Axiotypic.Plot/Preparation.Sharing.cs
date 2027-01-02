@@ -125,7 +125,7 @@ internal sealed partial class ScalePreparation
     // A conflict can pair a tick request with another kind of scale, such as logarithmic ticks with a zero limit.
     private SharedTicks? ProjectSharedTicks(PreparedDomain? limits) =>
         faults.Count == 0 && Ticks is { } request
-            ? new(request, limits is null ? null : request.Project(limits, _kind))
+            ? new(request, limits is null ? null : request.Project(limits, _kind, cancellation))
             : null;
 
     // Only panels share axes.

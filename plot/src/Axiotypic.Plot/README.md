@@ -537,9 +537,10 @@ Plots.ecdf [| 3.; 1.; 2. |] |> Figure.single |> describe
   part of the result, and you can prepare the same figure again.
 - **Problems.** A cancellation comes before the problems of the figure, even those already found. To get every
   problem, prepare with `CancellationToken.None`.
-- **Delay.** Preparation checks the token for each row that it scans and in each comparison of a sort. It does not
-  check the token inside the density estimate of one category of a violin plot, one call to a quantile function or one
-  pass that copies, builds or compares a column. With a large category, the density estimate is the longest of these.
+- **Delay.** Preparation checks the token for each row that it scans, for each tick that you set and in each comparison
+  of a sort. It does not check the token inside the density estimate of one category of a violin plot, one call to a
+  quantile function or one pass that copies, builds or compares a column. With a large category, the density estimate
+  is the longest of these.
 
 ## Plot instants on a UTC axis
 
