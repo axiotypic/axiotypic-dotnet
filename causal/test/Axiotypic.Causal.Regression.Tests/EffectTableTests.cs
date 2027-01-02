@@ -38,6 +38,11 @@ public sealed class EffectTableTests
             Note(UncertaintyInterval.Confidence(level: 0.975, lower: 1, upper: 3), new() { FormatProvider = culture }));
     }
 
+    [Fact]
+    public void TheLevelUsesTheFormatterOfTheReport() =>
+        Assert.Equal("Lower and Upper give the <97.5:G15>% confidence interval for the difference.",
+            Note(UncertaintyInterval.Confidence(level: 0.975, lower: 1, upper: 3), new() { FormatProvider = new Brackets() }));
+
     private static string Note(UncertaintyInterval interval, ContentOptions? options = null)
     {
         var labels = new EffectLabels { Treated = "A", Control = "B", Target = "All rows" };
@@ -47,5 +52,14 @@ public sealed class EffectTableTests
             new(EffectMeasure.MeanDifference, 2, labels, interval)
         ];
         return EffectTable.Create(options ?? ContentOptions.Default, rows).Notes[^1].ToString();
+    }
+
+    private sealed class Brackets : IFormatProvider, ICustomFormatter
+    {
+        public object? GetFormat(Type? formatType) => formatType == typeof(ICustomFormatter) ? this : null;
+
+        public string Format(string? format, object? arg, IFormatProvider? formatProvider) => arg is double number
+            ? string.Create(CultureInfo.InvariantCulture, $"<{number}:{format}>")
+            : arg?.ToString() ?? "";
     }
 }

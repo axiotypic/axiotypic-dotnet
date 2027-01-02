@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json.Serialization;
+
 namespace Axiotypic.Causal;
 
 /// <summary>A numeric estimate with its interventions, target population and optional uncertainty limits.</summary>
@@ -43,12 +45,14 @@ public sealed class EffectRow
     /// <summary>Creates one row. Supply both finite limits in nondecreasing order for an interval.</summary>
     /// <remarks>
     /// This constructor cannot record the level of an interval, so the level of <see cref="Uncertainty"/> is null. To record it,
-    /// pass an <see cref="UncertaintyInterval"/> with <see cref="EffectLabels"/>.
+    /// pass an <see cref="UncertaintyInterval"/> with <see cref="EffectLabels"/>, or set <see cref="IntervalLevel"/>.
+    /// System.Text.Json reads a row with this constructor. A row saved without a level has a null one.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">A measure or interval kind is unknown, or the estimate is outside its scale.</exception>
     /// <exception cref="ArgumentException">A label is null or blank, or the limits do not describe the specified interval.
     /// The error names the limit that is missing, not finite or supplied without an interval. If the limits are in the wrong
     /// order, it names the upper one.</exception>
+    [JsonConstructor]
     public EffectRow(EffectMeasure measure, double value, string treated, string control, string target,
         EffectInterval interval = EffectInterval.None, double? lower = null, double? upper = null)
     {
@@ -111,12 +115,33 @@ public sealed class EffectRow
 
     /// <summary>
     /// Gets the interval with its kind, level and limits, or null for a point estimate alone. The level is null if the
-    /// source of the row did not supply it.
+    /// source of the row did not supply it. JSON has the same values in <see cref="Interval"/>, <see cref="IntervalLevel"/>,
+    /// <see cref="Lower"/> and <see cref="Upper"/>.
     /// </summary>
-    public UncertaintyInterval? Uncertainty { get; }
+    [JsonIgnore]
+    public UncertaintyInterval? Uncertainty { get; private init; }
 
     /// <summary>Gets the kind of interval, if any.</summary>
     public EffectInterval Interval => Uncertainty?.Kind ?? EffectInterval.None;
+
+    /// <summary>Gets the level of the interval as a fraction, such as 0.95, or null if it is unknown or there is no interval.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not strictly between zero and one.</exception>
+    /// <exception cref="ArgumentException">The row has no interval, and the level is not null.</exception>
+    public double? IntervalLevel
+    {
+        get => Uncertainty?.Level;
+        init
+        {
+            if (Uncertainty is { } interval)
+            {
+                Uncertainty = new(interval.Kind, value, interval.Lower, interval.Upper);
+            }
+            else if (value.HasValue)
+            {
+                throw new ArgumentException("A point estimate has no interval to give a level to.", nameof(value));
+            }
+        }
+    }
 
     /// <summary>Gets the lower limit, or null for a point estimate alone.</summary>
     public double? Lower => Uncertainty?.Lower;

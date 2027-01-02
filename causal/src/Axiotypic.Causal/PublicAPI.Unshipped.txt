@@ -29,6 +29,8 @@ Axiotypic.Causal.EffectLabels.Treated.get -> string!
 Axiotypic.Causal.EffectLabels.Treated.init -> void
 Axiotypic.Causal.EffectRow.EffectRow(Axiotypic.Causal.EffectMeasure measure, double value, Axiotypic.Causal.EffectLabels! labels) -> void
 Axiotypic.Causal.EffectRow.EffectRow(Axiotypic.Causal.EffectMeasure measure, double value, Axiotypic.Causal.EffectLabels! labels, Axiotypic.Causal.UncertaintyInterval? uncertainty) -> void
+Axiotypic.Causal.EffectRow.IntervalLevel.get -> double?
+Axiotypic.Causal.EffectRow.IntervalLevel.init -> void
 Axiotypic.Causal.EffectRow.Uncertainty.get -> Axiotypic.Causal.UncertaintyInterval?
 Axiotypic.Causal.FrontDoorCheck.HasFormula.get -> bool
 Axiotypic.Causal.FrontDoorDiagnostic.Arrows.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagArrow!>!

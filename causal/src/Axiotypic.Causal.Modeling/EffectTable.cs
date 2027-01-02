@@ -34,11 +34,11 @@ internal static class EffectTable
         {
             columns.Add(new("Lower", row => row.Lower));
             columns.Add(new("Upper", row => row.Upper));
-            string description = interval.Describe(options.FormatProvider);
+            var description = interval.Describe(options);
             string unknown = interval.Level is null ? " Its level is unknown." : "";
             notes.Add(interval.Kind == EffectInterval.Confidence
-                ? $"Lower and Upper give the {description} for the difference.{unknown}"
-                : $"Lower and Upper give the central {description} for the difference.{unknown} " +
+                ? options.Text($"Lower and Upper give the {description} for the difference.{unknown}")
+                : options.Text($"Lower and Upper give the central {description} for the difference.{unknown} ") +
                     "They interpolate between sorted draws (Linear).");
         }
 

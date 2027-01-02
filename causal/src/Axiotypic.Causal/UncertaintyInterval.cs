@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Axiotypic.Content;
 
 namespace Axiotypic.Causal;
 
@@ -90,8 +91,8 @@ public sealed record UncertaintyInterval
     /// <summary>Gets the upper limit.</summary>
     public double Upper { get; }
 
-    /// <summary>Writes the kind with any known level, such as "95% confidence interval".</summary>
-    internal string Describe(IFormatProvider provider)
+    /// <summary>Writes the kind with any known level, such as "95% confidence interval". The options format the number.</summary>
+    internal RichText Describe(ContentOptions options)
     {
         string kind = Kind == EffectInterval.Confidence ? "confidence interval" : "credible interval";
         if (Level is not { } level)
@@ -102,6 +103,6 @@ public sealed record UncertaintyInterval
         // G15 hides noise such as 0.07 * 100 = 7.000000000000001. Near 100%, keep every digit to avoid rounding up.
         double percent = level * 100;
         bool roundsUp = percent.ToString("G15", CultureInfo.InvariantCulture) == "100";
-        return $"{percent.ToString(roundsUp ? "R" : "G15", provider)}% {kind}";
+        return (roundsUp ? options.Text($"{percent:R}") : options.Text($"{percent:G15}")) + "% " + kind;
     }
 }

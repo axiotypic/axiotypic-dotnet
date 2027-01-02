@@ -72,7 +72,7 @@ public sealed class EffectPlot : IContentSource
                 EffectInterval.Credible => "Bayesian",
                 _ => "Estimate"
             };
-            string interval = change.Uncertainty?.Describe(CultureInfo.InvariantCulture) ?? "point estimate";
+            string interval = change.Uncertainty?.Describe(ContentOptions.Default).ToString() ?? "point estimate";
             interval = char.ToUpperInvariant(interval[0]) + interval[1..];
             // Category labels are also the positions. Keep repeated kinds of estimates at distinct positions.
             string suffix = counts[change.Interval] > 1
