@@ -208,7 +208,7 @@ the entries at one moment. Adding, removing or replacing an entry in the source 
 | --- | --- | --- |
 | `ListCollection<T>` or `ValueList<T>` | `new ReadOnlyCollection<T>(list)` | `list.CreateSnapshot()` |
 | `ValueDictionary<TKey, TValue>` | `new ReadOnlyDictionary<TKey, TValue>(dictionary)` | `dictionary.CreateSnapshot()` |
-| `WrappedSet<T>` or `ValueSet<T>` | `set.AsReadOnly()` | `new ReadOnlyValueSet<T>(set)` |
+| `WrappedSet<T>` or `ValueSet<T>` | `set.AsReadOnly()` | `new ReadOnlyValueSet<T>(set)`, which uses the default comparer |
 | `KeyedCollection<TKey, TItem>` | `new ReadOnlyKeyedCollection<TKey, TItem>(source)` | |
 
 ```csharp
@@ -267,7 +267,9 @@ printfn "%d %d" idsView.Count idsCopy.Count // 2 1
   that must not change the source. Use the `SyncRoot` of a keyed view only for locking. It can be the underlying list,
   and editing it bypasses the key index.
 - **`ValueSet<T>` borrows its `AsReadOnly()`.** It is the extension method of .NET, so open `System.Collections.Generic`.
-- **Comparers.** `new ReadOnlyValueSet<T>(set)` uses the default comparer, whatever comparer the set has.
+- **A copy of a set can lose items.** `new ReadOnlyValueSet<T>(set)` uses the default comparer, whatever comparer the set
+  has. Items that only the comparer of the set tells apart become one item, and lookups can give different answers. A view
+  keeps the comparer.
 
 On a list or a dictionary from this package, `AsReadOnly()` is obsolete. See
 [how to replace it](#replace-asreadonly-on-a-list-or-dictionary).

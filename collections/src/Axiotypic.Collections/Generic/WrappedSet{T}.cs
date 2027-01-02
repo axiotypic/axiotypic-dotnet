@@ -68,7 +68,10 @@ public class WrappedSet<T> : ISet<T>
     /// <summary>
     /// Returns a live, read-only view of this set. Later changes to the set show in the view.
     /// </summary>
-    /// <remarks>To copy the current items instead, pass the set to a constructor of <see cref="ReadOnlyValueSet{T}"/>.</remarks>
+    /// <remarks>
+    /// For a copy instead, pass the set to the constructor of <see cref="ReadOnlyValueSet{T}"/>. The copy uses the default
+    /// comparer. If this set has another comparer, the copy can hold fewer items and find different ones.
+    /// </remarks>
     public ReadOnlyWrappedSet<T> AsReadOnly()
     {
         return new ReadOnlyWrappedSet<T>(_inner as IReadOnlySet<T> ?? new System.Collections.ObjectModel.ReadOnlySet<T>(_inner));

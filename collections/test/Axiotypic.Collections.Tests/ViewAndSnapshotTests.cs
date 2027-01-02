@@ -101,6 +101,21 @@ public class ViewAndSnapshotTests
     }
 
     [Fact]
+    public void ASetViewKeepsTheComparerAndACopyUsesTheDefault()
+    {
+        var first = new string('a', 1);
+        var second = new string('a', 1);
+        var byReference = new WrappedSet<string>(new HashSet<string>(ReferenceEqualityComparer.Instance) { first, second });
+        Assert.Equal(2, byReference.AsReadOnly().Count);
+        Assert.Equal(["a"], new ReadOnlyValueSet<string>(byReference));
+
+        var ignoreCase = new WrappedSet<string>(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "a" });
+        Assert.Contains("A", ignoreCase.AsReadOnly());
+        IReadOnlySet<string> copy = new ReadOnlyValueSet<string>(ignoreCase);
+        Assert.DoesNotContain("A", copy);
+    }
+
+    [Fact]
     public void ViewsAndSnapshotsShareReferenceItems()
     {
         List<int> item = [1];
