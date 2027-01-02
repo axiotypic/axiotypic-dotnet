@@ -26,31 +26,31 @@ edges so that the longest line could finish. Times are in milliseconds.
 The rest of the time goes mostly to compressing the PNG.
 
 - **Filling takes most of the time for noise.** A segment is about 287 pixels tall, and each pixel has eight scanlines.
-  10,000 segments with two long edges each cross scanlines about 46 million times. Most crossings change nothing, because
-  other segments already cover those samples.
+  10,000 segments with two long edges each cross scanlines about 46 million times. Most crossings change nothing,
+  because other segments already cover those samples.
 - **Round joins use most of the edges.** A segment needs six and a sharp round join about 18 more, but these are short.
   Fewer edges for each join would avoid the limit and save little time.
 
 ## The remedy
 
-Keep each segment, join and cap of a long stroke as one small record, and paint the records one at a time into a mask with
-one bit for each sample. Blend the mask with the page once, at the end.
+Keep each segment, join and cap of a long stroke as one small record, and paint the records one at a time into a mask
+with one bit for each sample. Blend the mask with the page once, at the end.
 
-- **The same samples.** All parts of a stroke wind the same way, so the stroke covers a sample when any part does. Setting
-  a bit twice changes nothing, so a translucent line does not get darker where it crosses itself.
+- **The same samples.** All parts of a stroke wind the same way, so the stroke covers a sample when any part does.
+  Setting a bit twice changes nothing, so a translucent line does not get darker where it crosses itself.
 - **Less work.** When every sample in a block of 8 by 1 pixels is covered, later parts skip that block. This needs the
   right order. Our first version followed the line from left to right and skipped nothing, because one side of each
   segment faces a part of the page that no segment has reached yet. Painting every 64th segment first, and then the ones
   between them, fills the blocks early.
 - **Fewer records.** A sharp round join is one record instead of about 18 edges. Its edges exist only while it is
   painted, and there is nothing to sort.
-- **The limits stay.** A record counts as two edges, which is the fewest that it needed before, and takes no more memory.
-  The limits on steps, vertices and work in the scanlines stay too.
+- **The limits stay.** A record counts as two edges, which is the fewest that it needed before, and takes no more
+  memory. The limits on steps, vertices and work in the scanlines stay too.
 - **Short paths do not change.** A path with fewer than 256 points keeps the list of edges, and so does one with extreme
   coordinates.
 
-We did not choose to leave out vertices. That changes pixels unless a test proves that the vertex is hidden, and the mask
-already makes that test.
+We did not choose to leave out vertices. That changes pixels unless a test proves that the vertex is hidden, and the
+mask already makes that test.
 
 ## The tolerance
 
@@ -62,11 +62,11 @@ We set this before comparing any images. Against the images from commit 9c7edfb:
 
 ## The results
 
-We compared 2,400 random pictures with the images from the old code, 81 million pixels in all, and **no pixel differed**.
-They cover solid, dashed and translucent lines, every cap and join, sharp turns, repeated points, curves, clips and
-turned, mirrored or sheared pictures. 240 of them have paths with few points. The comparison needs the old code, so it is not part
-of the tests. [`LongStrokeTests`](../test/Axiotypic.Drawing.Tests/LongStrokeTests.cs) instead compares the two ways of
-painting that the renderer now has.
+We compared 2,400 random pictures with the images from the old code, 81 million pixels in all, and **no pixel
+differed**. They cover solid, dashed and translucent lines, every cap and join, sharp turns, repeated points, curves,
+clips and turned, mirrored or sheared pictures. 240 of them have paths with few points. The comparison needs the old
+code, so it is not part of the tests. [`LongStrokeTests`](../test/Axiotypic.Drawing.Tests/LongStrokeTests.cs) instead
+compares the two ways of painting that the renderer now has.
 
 Times for the whole PNG, in milliseconds, from the benchmark run twice before and twice after the change in turn. Each
 entry is the mean of the two medians.
@@ -83,8 +83,8 @@ entry is the mean of the two medians.
 
 - **Few values gain little.** With 1,000 values, few blocks fill up, so there is little to skip. The differences for 100
   values and for the points are within the noise of the machine, because neither uses the new code.
-- **Very fine, level lines on a huge page are slower.** 60,000 nearly level segments a third of a pixel wide, on a page of
-  37 million pixels, took 941 ms to paint instead of 741 ms. Such thin segments seldom fill a block. In the other cases
-  that we timed, the new code was about as fast or faster.
-- **Dashes can still reach the limit.** Each dash adds a segment and its caps. A noise line with 10,000 values, round caps
-  and short dashes still needs too many edges.
+- **Very fine, level lines on a huge page are slower.** 60,000 nearly level segments a third of a pixel wide, on a page
+  of 37 million pixels, took 941 ms to paint instead of 741 ms. Such thin segments seldom fill a block. In the other
+  cases that we timed, the new code was about as fast or faster.
+- **Dashes can still reach the limit.** Each dash adds a segment and its caps. A noise line with 10,000 values, round
+  caps and short dashes still needs too many edges.
