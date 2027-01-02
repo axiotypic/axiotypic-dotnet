@@ -119,6 +119,86 @@ let ``A line that cannot be set throws with its diagnostics`` () =
 
     let diagnostic = Assert.Single error.Diagnostics
     Assert.Equal(TextDiagnosticCode.UnsupportedScript, diagnostic.Code)
+    Assert.Equal(Some(TextRange(0, 2)), Option.ofNullable diagnostic.Range)
     Assert.Equal((0, 2), (diagnostic.Start, diagnostic.Length))
     Assert.Equal("Arab", diagnostic.Script)
     Assert.Same(noto, Assert.Single diagnostic.Faces)
+
+[<Fact>]
+let ``Diagnostic Range distinguishes location-free font errors from empty input`` () =
+    use invalid = new MemoryStream([| 1uy; 2uy; 3uy; 4uy |])
+    let loadError = Assert.Throws<TypographyException>(fun () -> FontFace.Load invalid |> ignore)
+    let fontDiagnostic = Assert.Single loadError.Diagnostics
+    Assert.Equal(TextDiagnosticCode.UnsupportedFont, fontDiagnostic.Code)
+    Assert.Equal(None, Option.ofNullable fontDiagnostic.Range)
+    Assert.Equal((0, 0), (fontDiagnostic.Start, fontDiagnostic.Length))
+
+    let _, _, diagnostics = TextLayout.TrySingleLine("", TextStyle(noto, size = 12., Language = "zz"))
+
+    let emptyDiagnostic = Assert.Single diagnostics
+    Assert.Equal(TextDiagnosticCode.UnsupportedLanguage, emptyDiagnostic.Code)
+    Assert.Equal(Some(TextRange(0, 0)), Option.ofNullable emptyDiagnostic.Range)
+    Assert.Equal(0, emptyDiagnostic.Range.Value.End)
+    Assert.Equal((0, 0), (emptyDiagnostic.Start, emptyDiagnostic.Length))
+
+[<Fact>]
+let ``TextRange End slices supplementary scalars, ligatures and combining marks`` () =
+    let slice (text: string) (range: TextRange) = text.AsSpan(range.Start, range.End - range.Start).ToString()
+
+    let supplementaryStyle =
+        TextStyle(
+            DejaVuSans.Regular,
+            size = 16.,
+            FallbackFaces = System.Collections.Immutable.ImmutableArray.Create NotoSansMath.Regular
+        )
+
+    let supplementary = TextLayout.SingleLine("a\U0001D4A9b", supplementaryStyle)
+
+    let supplementarySlices =
+        [
+            for run in supplementary.Runs do
+                for range in run.TextRanges do
+                    (range.Start, range.End), slice supplementary.Text range
+        ]
+
+    Assert.Equal<((int * int) * string) list>([ (0, 1), "a"; (1, 3), "\U0001D4A9"; (3, 4), "b" ], supplementarySlices)
+
+    let ligature = TextLayout.SingleLine("AV office", TextStyle(noto, size = 16.))
+    let ligatureRange = ligature.Runs.[0].TextRanges.[4]
+    Assert.Equal((4, 3, 7), (ligatureRange.Start, ligatureRange.Length, ligatureRange.End))
+    Assert.Equal("ffi", slice ligature.Text ligatureRange)
+
+    let combining = TextLayout.SingleLine("Wg\u0316", TextStyle(DejaVuSans.Regular, size = 16.))
+
+    let combiningSlices =
+        [
+            for run in combining.Runs do
+                for range in run.TextRanges do
+                    (range.Start, range.End), slice combining.Text range
+        ]
+
+    Assert.Equal<((int * int) * string) list>([ (0, 1), "W"; (1, 3), "g\u0316"; (1, 3), "g\u0316" ], combiningSlices)
+
+[<Fact>]
+let ``TextRange End checks overflow without affecting equality or formatting`` () =
+    let high = TextRange(Int32.MaxValue, 1)
+    let low = TextRange(Int32.MinValue, -1)
+
+    Assert.Throws<OverflowException>(fun () -> high.End |> ignore) |> ignore
+    Assert.Throws<OverflowException>(fun () -> low.End |> ignore) |> ignore
+
+    Assert.Equal(TextRange(Int32.MaxValue, 1), high)
+    Assert.Equal(TextRange(Int32.MinValue, -1), low)
+    Assert.True((high = TextRange(Int32.MaxValue, 1)))
+    Assert.True((low = TextRange(Int32.MinValue, -1)))
+    Assert.Equal(high.GetHashCode(), TextRange(Int32.MaxValue, 1).GetHashCode())
+
+    let culture = System.Globalization.CultureInfo.CurrentCulture
+    Assert.Equal($"TextRange {{ Start = {Int32.MaxValue.ToString culture}, Length = 1 }}", high.ToString())
+    Assert.Equal(
+        $"TextRange {{ Start = {Int32.MinValue.ToString culture}, Length = {(-1).ToString culture} }}",
+        low.ToString()
+    )
+
+    let start, length = high.Deconstruct()
+    Assert.Equal((Int32.MaxValue, 1), (start, length))

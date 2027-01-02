@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Typography.TextDiagnostic.Range.get -> Axiotypic.Typography.TextRange?
+Axiotypic.Typography.TextRange.End.get -> int

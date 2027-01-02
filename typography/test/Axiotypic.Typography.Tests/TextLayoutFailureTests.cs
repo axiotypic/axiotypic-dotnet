@@ -102,7 +102,7 @@ public class TextLayoutFailureTests
         Assert.Equal(exception.Diagnostics.SelectMany(problem => problem.Faces), diagnostics.SelectMany(problem => problem.Faces));
         return diagnostics;
 
-        static object Describe(TextDiagnostic d) => (d.Code, d.Message, d.Start, d.Length, d.Script, d.Faces.Length);
+        static object Describe(TextDiagnostic d) => (d.Code, d.Message, d.Range, d.Start, d.Length, d.Script, d.Faces.Length);
     }
 
     // The runtime raises the event on the thread that throws, before it looks for a handler. Other tests run on other
