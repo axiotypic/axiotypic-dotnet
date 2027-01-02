@@ -46,7 +46,8 @@ public sealed class TextLine
     public ImmutableArray<GlyphRun> Runs { get; }
 
     /// <summary>
-    /// The ranges with replacement glyphs or unsupported variations, in source order.
+    /// The ranges with replacement glyphs or unsupported variations, in source order. Each one is a
+    /// <see cref="TextDiagnosticSeverity.Warning"/>.
     /// </summary>
     public ImmutableArray<TextDiagnostic> Diagnostics { get; }
 }

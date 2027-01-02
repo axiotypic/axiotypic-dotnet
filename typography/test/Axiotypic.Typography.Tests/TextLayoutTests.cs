@@ -594,10 +594,14 @@ public class TextLayoutTests
         ];
         Assert.False(TextLayout.TrySingleLine(Text, new(face, 1000), out _, out var problems));
         Assert.Equal(expected, Summaries(problems));
+        Assert.Equal(
+            [TextDiagnosticSeverity.Error, TextDiagnosticSeverity.Warning, TextDiagnosticSeverity.Error],
+            problems.Select(problem => problem.Severity));
 
         var replacing = new TextStyle(face, 1000) { UnsupportedText = UnsupportedText.Replace };
         var line = TextLayout.SingleLine(Text, replacing, TestContext.Current.CancellationToken);
         Assert.Equal(expected, Summaries(line.Diagnostics));
+        Assert.All(line.Diagnostics, problem => Assert.Equal(TextDiagnosticSeverity.Warning, problem.Severity));
     }
 
     [Fact]
@@ -620,7 +624,83 @@ public class TextLayoutTests
 
         Assert.Equal([TextDiagnosticCode.UnsupportedPresentation, TextDiagnosticCode.MissingGlyph],
             error.Diagnostics.Select(diagnostic => diagnostic.Code));
-        Assert.Equal(error.Diagnostics[1].Message, error.Message);
+        Assert.Same(error.Diagnostics[1], error.PrimaryDiagnostic);
+        Assert.Equal("The control character U+0009 has no glyph.", error.PrimaryDiagnostic.Message);
+        Assert.Equal(error.PrimaryDiagnostic.Message, error.Message);
+    }
+
+    [Theory]
+    [InlineData(UnsupportedText.Reject, TextDiagnosticSeverity.Error)]
+    [InlineData(UnsupportedText.Replace, TextDiagnosticSeverity.Warning)]
+    public void TheStyleDecidesWhetherAMissingGlyphIsAnError(UnsupportedText unsupported, TextDiagnosticSeverity severity)
+    {
+        var style = new TextStyle(s_noto, 12) { UnsupportedText = unsupported };
+
+        Assert.Equal(unsupported == UnsupportedText.Replace, TextLayout.TrySingleLine("A\uFE0F\t", style, out _, out var diagnostics));
+        Assert.Equal(
+            [(TextDiagnosticCode.UnsupportedPresentation, 0, 2), (TextDiagnosticCode.MissingGlyph, 2, 1)], Summaries(diagnostics));
+        Assert.Equal([TextDiagnosticSeverity.Warning, severity], diagnostics.Select(diagnostic => diagnostic.Severity));
+    }
+
+    [Theory]
+    [InlineData(UnsupportedText.Reject)]
+    [InlineData(UnsupportedText.Replace)]
+    public void ASelectorWarningAloneDoesNotStopTheLine(UnsupportedText unsupported)
+    {
+        var line = TextLayout.SingleLine(
+            "A\uFE0F", new(s_noto, 12) { UnsupportedText = unsupported }, TestContext.Current.CancellationToken);
+
+        var diagnostic = Assert.Single(line.Diagnostics);
+        Assert.Equal(TextDiagnosticCode.UnsupportedPresentation, diagnostic.Code);
+        Assert.Equal(TextDiagnosticSeverity.Warning, diagnostic.Severity);
+    }
+
+    [Fact]
+    public void AReplacedProblemIsAWarningAndARejectedOneIsAnError()
+    {
+        // An attribute cannot hold half of a surrogate pair, so this is not a theory.
+        (string Text, TextDiagnosticCode[] Codes)[] cases =
+        [
+            ("a\tb\t", [TextDiagnosticCode.MissingGlyph, TextDiagnosticCode.MissingGlyph]),
+            ("\U0001F600", [TextDiagnosticCode.MissingGlyph]),
+            ("a\uD800b\uDC00", [TextDiagnosticCode.InvalidText, TextDiagnosticCode.InvalidText]),
+            ("\u05D0a\t", [TextDiagnosticCode.UnsupportedScript, TextDiagnosticCode.MissingGlyph]),
+            ("a\u200F", [TextDiagnosticCode.UnsupportedScript]),
+            ("a\u05B8", [TextDiagnosticCode.UnsupportedScript]),
+            ("\u05D0\uD800\u05D0",
+                [TextDiagnosticCode.UnsupportedScript, TextDiagnosticCode.InvalidText, TextDiagnosticCode.UnsupportedScript]),
+        ];
+        foreach (var (text, codes) in cases)
+        {
+            var line = TextLayout.SingleLine(text, s_replacing, TestContext.Current.CancellationToken);
+            Assert.Equal(
+                codes.Select(code => (code, TextDiagnosticSeverity.Warning)),
+                line.Diagnostics.Select(problem => (problem.Code, problem.Severity)));
+
+            var error = Assert.Throws<TypographyException>(
+                () => TextLayout.SingleLine(text, s_style, TestContext.Current.CancellationToken));
+            Assert.All(error.Diagnostics, problem => Assert.Equal(TextDiagnosticSeverity.Error, problem.Severity));
+            Assert.Same(error.Diagnostics[0], error.PrimaryDiagnostic);
+            Assert.Equal(error.PrimaryDiagnostic.Message, error.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData("a\nb\r\n", 12, TextDiagnosticCode.LineBreak, 2)]
+    [InlineData("A\uFE0FAAAA", 1e308, TextDiagnosticCode.LimitExceeded, 1)]
+    public void AProblemThatReplacementCannotSolveIsAlwaysAnError(string text, double size, TextDiagnosticCode code, int count)
+    {
+        foreach (var unsupported in new[] { UnsupportedText.Reject, UnsupportedText.Replace })
+        {
+            var style = new TextStyle(s_noto, size) { UnsupportedText = unsupported };
+            var error = Assert.Throws<TypographyException>(() => TextLayout.SingleLine(text, style, TestContext.Current.CancellationToken));
+
+            Assert.Equal(count, error.Diagnostics.Length);
+            Assert.All(error.Diagnostics, problem =>
+                Assert.Equal((code, TextDiagnosticSeverity.Error), (problem.Code, problem.Severity)));
+            Assert.Same(error.Diagnostics[0], error.PrimaryDiagnostic);
+            Assert.Equal(error.PrimaryDiagnostic.Message, error.Message);
+        }
     }
 
     [Fact]

@@ -37,7 +37,7 @@ later change to the types that leave it.
 | From | To | Types |
 | --- | --- | --- |
 | Typography | The text bridge | `TextLine`, `TextBounds`, `GlyphRun`, `TextRange`, `PositionedGlyph`, `GlyphOutline`, `OutlineSegment`, `OutlineSegmentKind`, `FontFace` |
-| Typography | Plot | `TextStyle`, `FontFeature`, `UnsupportedText`, `TextLayout`, `TextLine`, `TextBounds`, `TextDiagnostic`, `TextDiagnosticCode`, `TypographyException`, `DejaVuSans`, `NotoSansMath` |
+| Typography | Plot | `TextStyle`, `FontFeature`, `UnsupportedText`, `TextLayout`, `TextLine`, `TextBounds`, `TextDiagnostic`, `TextDiagnosticCode`, `TextDiagnosticSeverity`, `TypographyException`, `DejaVuSans`, `NotoSansMath` |
 | Drawing | The text bridge | `PictureBuilder`, `PathBuilder`, `Path2D`, `FillRule`, `PointD`, `RectD`, `Rgba32` |
 | Drawing | Plot | The types in the row above, with `VectorD`, `SizeD`, `Affine2D`, `Colors`, `Pen`, `Picture`, `SvgWriter`, `SvgOptions` and the bridge's `DrawText` and `ToRectD` |
 | Drawing.Raster | Applications, in C# and F# | `Rasterizer`, `RasterBitmap`, `PngWriter` and `MixedSvgWriter` |
@@ -74,6 +74,7 @@ The libraries needed members that the approved signatures lacked.
 | `TextStyle.Language`, `TextStyle.Features`, `FontFeature` and the codes `UnsupportedLanguage`, `UnsupportedFeature` and `UnsupportedLookup` | A language is a BCP 47 tag, and a feature is an OpenType tag with a whole number. |
 | `GlyphRun.TextRanges` and the record `TextRange` | A caller could not find the text of a glyph, such as the three letters of a ligature. The ranges are beside the glyphs, so `PositionedGlyph` keeps its six values. |
 | `TextDiagnostic.Faces` | The error for a script or a character must give the faces tried, and a `FontFace` has no name to put in the message. |
+| `TextDiagnostic.Severity`, `TextDiagnosticSeverity` and `TypographyException.PrimaryDiagnostic` | A warning can come before the error that stops a line, so the first diagnostic does not always say why there is no line. |
 | The code `LineBreak` | No code fitted a line break. `InvalidText` means text that is not valid UTF-16. |
 | `Layer.Key`, `Panel.Layers` and `Figure.Panels` | The [API page](../plotting-api.md#small-public-surface) asks for read-only access to layers. |
 | `ReplaceLayer` on `Panel` and on `Figure` | It asks for a way to replace a layer by its key. |

@@ -49,7 +49,8 @@ public static class TextLayout
     /// <param name="style">The font, the size and the other choices.</param>
     /// <param name="line">The line, or <see langword="null"/> if the method returns <see langword="false"/>.</param>
     /// <param name="diagnostics">
-    /// The reasons that there is no line. If there is one, the same as <see cref="TextLine.Diagnostics"/>.
+    /// The problems in source order. If there is a line, they are all warnings, and the same as
+    /// <see cref="TextLine.Diagnostics"/>. If there is none, at least one is an error, and warnings can come before it.
     /// </param>
     /// <returns><see langword="true"/> if there is a line.</returns>
     /// <exception cref="ArgumentNullException">
@@ -81,7 +82,8 @@ public static class TextLayout
     /// <param name="cancellationToken">Cancels the work.</param>
     /// <param name="line">The line, or <see langword="null"/> if the method returns <see langword="false"/>.</param>
     /// <param name="diagnostics">
-    /// The reasons that there is no line. If there is one, the same as <see cref="TextLine.Diagnostics"/>.
+    /// The problems in source order. If there is a line, they are all warnings, and the same as
+    /// <see cref="TextLine.Diagnostics"/>. If there is none, at least one is an error, and warnings can come before it.
     /// </param>
     /// <returns><see langword="true"/> if there is a line.</returns>
     /// <exception cref="ArgumentNullException">

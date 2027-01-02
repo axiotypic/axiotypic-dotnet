@@ -100,6 +100,23 @@ public class LabelTests
         });
     }
 
+    [Theory]
+    [InlineData(UnsupportedText.Reject, TextDiagnosticSeverity.Error)]
+    [InlineData(UnsupportedText.Replace, TextDiagnosticSeverity.Warning)]
+    public void ALabelKeepsTheSeverityAndOrderOfItsTextProblems(UnsupportedText unsupported, TextDiagnosticSeverity severity)
+    {
+        var figure = Figure.Single(Plots.Points([0, 1], [0, 1])).WithTitle("A\uFE0F漢");
+        var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = unsupported };
+
+        Assert.Equal(unsupported == UnsupportedText.Replace, figure.Prepare(Token).TryLayout(new(640, 480), style, out _, out var problems));
+        Assert.Equal(
+            [
+                (TextDiagnosticCode.UnsupportedPresentation, TextDiagnosticSeverity.Warning, 0, 2),
+                (TextDiagnosticCode.UnsupportedScript, severity, 2, 1),
+            ],
+            problems.Select(problem => (problem.Text!.Code, problem.Text.Severity, problem.Text.Start, problem.Text.Length)));
+    }
+
     [Fact]
     public void TheBundledFaceProducesTheSameBytesOnEveryRunner()
     {

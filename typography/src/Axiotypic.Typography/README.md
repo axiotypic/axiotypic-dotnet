@@ -68,7 +68,27 @@ let captionLine = TextLayout.SingleLine("AV office", caption)
 ### Text that it cannot set
 
 `SingleLine` throws a `TypographyException`, and `TrySingleLine` returns `false`. Both give a list of diagnostics, each
-with a code and a range of the text. The library never leaves out a character that it cannot set.
+with a code, a severity and a range of the text. The library never leaves out a character that it cannot set.
+
+A line can have diagnostics too. They are warnings, such as a variation that no font has. When there is no line, at least
+one diagnostic is an error, and warnings can come before it. The `PrimaryDiagnostic` of the exception is the first error,
+and its message is the message of the exception. This text has a warning at 0 and an error at 2.
+
+```csharp
+if (!TextLayout.TrySingleLine("A\uFE0F\t", style, out _, out var problems))
+{
+    var error = problems.First(problem => problem.Severity == TextDiagnosticSeverity.Error);
+    Console.WriteLine($"{error.Code} at {error.Start}"); // MissingGlyph at 2
+}
+```
+
+```fsharp
+match TextLayout.TrySingleLine("A\uFE0F\t", style) with
+| true, _, _ -> ()
+| _, _, problems ->
+    let error = problems |> Seq.find (fun problem -> problem.Severity = TextDiagnosticSeverity.Error)
+    printfn $"{error.Code} at {error.Start}" // MissingGlyph at 2
+```
 
 A font rule can remove a glyph, for example to join two letters. A neighboring glyph can then take in the removed text.
 If only hidden slots remain for a letter, layout reports `MissingGlyph`.
@@ -87,8 +107,8 @@ If only hidden slots remain for a letter, layout reports `MissingGlyph`.
 | A size so large or small that a `double` cannot hold the positions | `LimitExceeded` |
 
 To show the font's box in place of such text, set `UnsupportedText` to `UnsupportedText.Replace`. The line then lists
-each range that it replaced in `Diagnostics`. A line break, an unusable size, an unsupported language, feature or
-layout rule, a damaged font or a work limit still stops layout.
+each range that it replaced in `Diagnostics`, as a warning. A line break, an unusable size, an unsupported language,
+feature or layout rule, a damaged font or a work limit still stops layout.
 
 Set `TextStyle.FallbackFaces` to an ordered list of additional faces. Layout tries a whole cluster at a time. For
 example, a second face can supply the minus sign in `−12.5 °C`. A supported base and selector pair in a format 14
@@ -218,8 +238,8 @@ layout supports the script or try a fallback face. `TextLayout` does those. To d
 The library reads static TrueType fonts, usually `.ttf` files, with a Unicode character map in format 4 or 12. It
 refuses collections, web fonts (WOFF and WOFF2), variable fonts, color fonts and fonts with CFF outlines.
 
-`FontFace.Load` throws a `TypographyException` for a font that it cannot read. Each entry of `Diagnostics` has a code to
-test and a message describing the problem. `Load` checks the directory, metrics and main character map.
+`FontFace.Load` throws a `TypographyException` for a font that it cannot read. Its `PrimaryDiagnostic` has a code
+to test and a message describing the problem. `Load` checks the directory, metrics and main character map.
 Layout reads the shaping tables on first use. Individual variation mappings, lookup rules and glyph outlines
 are checked as needed, so a damaged font can load and then fail during layout or `GetOutline`.
 

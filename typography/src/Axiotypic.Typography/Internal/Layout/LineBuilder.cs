@@ -26,13 +26,18 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
     private static readonly string[] s_scripts = ["Zyyy", "Latn", "Grek", "Cyrl"];
 
     private readonly bool _replaces = primary.UnsupportedText == UnsupportedText.Replace;
+
+    // The severity of a problem that a replacement glyph can stand for.
+    private readonly TextDiagnosticSeverity _replaceable =
+        primary.UnsupportedText == UnsupportedText.Replace ? TextDiagnosticSeverity.Warning : TextDiagnosticSeverity.Error;
+
     private TextStyle? _alternate;
     private TextStyle Current => _alternate ?? primary;
     private double _scale = primary.Size / primary.Face.UnitsPerEm;
     private double _offset;
     private double _ascent;
     private double _descent;
-    private int _warnings;
+    private bool _isRejected;
     private readonly ImmutableArray<TextDiagnostic>.Builder _problems = ImmutableArray.CreateBuilder<TextDiagnostic>();
     private readonly ImmutableArray<GlyphRun>.Builder _runs = ImmutableArray.CreateBuilder<GlyphRun>();
 
@@ -65,7 +70,7 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
 
         // A line break stops layout even with replacement.
         AddLineBreaks();
-        if (_problems.Count > 0)
+        if (_isRejected)
         {
             diagnostics = _problems.DrainToImmutable();
             return false;
@@ -84,9 +89,8 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
             AddRuns(source, run);
         }
 
-        var isRejected = IsRejected;
         diagnostics = _problems.DrainToImmutable();
-        if (isRejected)
+        if (_isRejected)
         {
             return false;
         }
@@ -125,7 +129,7 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
             if (Breaks.Contains(text[i], StringComparison.Ordinal))
             {
                 var length = text[i] == '\r' && i + 1 < text.Length && text[i + 1] == '\n' ? 2 : 1;
-                _problems.Add(new(TextDiagnosticCode.LineBreak, "A single line cannot hold a line break.", new SourceRange(i, length)));
+                Report(new(TextDiagnosticCode.LineBreak, "A single line cannot hold a line break.", new SourceRange(i, length)));
                 i += length - 1;
             }
         }
@@ -146,14 +150,14 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
             characters[i] = Replacement;
             if (!_replaces)
             {
-                _problems.Add(InvalidText(new(i, 1)));
+                Report(InvalidText(new(i, 1)));
             }
 
             var next = Utf16.IndexOfInvalidSubsequence(characters.AsSpan(i + 1));
             i = next < 0 ? characters.Length : i + 1 + next;
         }
 
-        if (IsRejected)
+        if (_isRejected)
         {
             return null;
         }
@@ -215,7 +219,7 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
             if (IsRepaired(source, cluster))
             {
                 AddProblem(start, cluster.Start);
-                _problems.Add(InvalidText(cluster));
+                Report(InvalidText(cluster));
                 start = cluster.End;
             }
 
@@ -229,7 +233,7 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
         {
             if (from < to)
             {
-                _problems.Add(UnsupportedScript(
+                Report(UnsupportedScript(
                     $"The library does not lay out the script {run.Script}.", new(from, to - from), run.Script));
             }
         }
@@ -252,7 +256,7 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
     // Lists the problem of a cluster, and shows one box for the cluster if the style asks for it.
     private void Replace(SourceRange cluster, TextDiagnostic problem)
     {
-        _problems.Add(problem);
+        Report(problem);
         if (_replaces)
         {
             AddBox(cluster);
@@ -316,6 +320,7 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
             {
                 return new(TextDiagnosticCode.MissingGlyph, $"The control character U+{scalar:X4} has no glyph.", range)
                 {
+                    Severity = _replaceable,
                     Faces = [primary.Face],
                 };
             }
@@ -332,7 +337,7 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
             return;
         }
 
-        if (IsRejected)
+        if (_isRejected)
         {
             ReportSelectors(run, first, last);
             return;
@@ -420,12 +425,12 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
             }
 
             var cluster = ClusterAt(run, i, out i);
-            _problems.Add(new(TextDiagnosticCode.UnsupportedPresentation,
+            Report(new(TextDiagnosticCode.UnsupportedPresentation,
                 "No supplied face supports the requested variation.", cluster)
             {
+                Severity = TextDiagnosticSeverity.Warning,
                 Faces = FacesTried(all: true),
             });
-            _warnings++;
         }
     }
 
@@ -474,7 +479,7 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
     // Places the glyphs of a run after the ones before it.
     private void Finish()
     {
-        if (!IsRejected)
+        if (!_isRejected)
         {
             var start = _pen;
             foreach (var glyph in _glyphs)
@@ -507,7 +512,11 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
         _ranges.Clear();
     }
 
-    private bool IsRejected => !_replaces && _problems.Count > _warnings;
+    private void Report(TextDiagnostic problem)
+    {
+        _problems.Add(problem);
+        _isRejected |= problem.Severity == TextDiagnosticSeverity.Error;
+    }
 
     private double Scale(double units)
     {
@@ -522,19 +531,24 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
                 TextDiagnosticCode.LimitExceeded, $"The line is too large at the size {Current.Size:R}.", new SourceRange(0, text.Length)));
     }
 
-    private static TextDiagnostic InvalidText(SourceRange range)
+    private TextDiagnostic InvalidText(SourceRange range)
     {
-        return new(TextDiagnosticCode.InvalidText, "The text has half of a surrogate pair.", range);
+        return new(TextDiagnosticCode.InvalidText, "The text has half of a surrogate pair.", range) { Severity = _replaceable };
     }
 
     private TextDiagnostic UnsupportedScript(string message, SourceRange range, string? script)
     {
-        return new(TextDiagnosticCode.UnsupportedScript, message, range) { Script = script, Faces = [primary.Face] };
+        return new(TextDiagnosticCode.UnsupportedScript, message, range)
+        {
+            Severity = _replaceable,
+            Script = script,
+            Faces = [primary.Face],
+        };
     }
 
     private TextDiagnostic NoGlyph(string message, SourceRange range, bool all = false)
     {
-        return new(TextDiagnosticCode.MissingGlyph, message, range) { Faces = FacesTried(all) };
+        return new(TextDiagnosticCode.MissingGlyph, message, range) { Severity = _replaceable, Faces = FacesTried(all) };
     }
 
     // A failed character search tries every fallback. A later shaping error stops at the selected face.

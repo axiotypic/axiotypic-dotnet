@@ -57,6 +57,7 @@ public sealed class PlotDiagnostic
     /// </remarks>
     public OverlappedLabel? Overlapped { get; internal init; }
 
-    /// <summary>Gets the reason and range reported by Typography for this label.</summary>
+    /// <summary>Gets the reason, severity and range reported by Typography for this label.</summary>
+    /// <remarks>A warning does not stop the layout. One label can have both warnings and errors, each in its own diagnostic.</remarks>
     public TextDiagnostic? Text { get; internal init; }
 }

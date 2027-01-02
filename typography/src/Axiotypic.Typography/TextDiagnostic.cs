@@ -33,6 +33,12 @@ public sealed class TextDiagnostic
     /// <summary>The kind of problem.</summary>
     public TextDiagnosticCode Code { get; }
 
+    /// <summary>
+    /// Whether the problem prevents the result. It belongs to this occurrence and not to the code. A missing glyph is an
+    /// error with <see cref="UnsupportedText.Reject"/> and a warning with <see cref="UnsupportedText.Replace"/>.
+    /// </summary>
+    public TextDiagnosticSeverity Severity { get; internal init; } = TextDiagnosticSeverity.Error;
+
     /// <summary>A description of the problem, in English.</summary>
     public string Message { get; }
 

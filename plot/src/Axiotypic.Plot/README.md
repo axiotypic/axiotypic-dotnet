@@ -896,8 +896,9 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 `Layout` returns the same result or throws a `PlotException` with the diagnostics.
 
 - **Text.** Typography measures the outlines that Drawing paints. If it declines a label, `UnsupportedLabel` gives the
-  text in `Label` and the reason and range in `Text`. With `UnsupportedText.Replace`, check `layout.Diagnostics` for
-  replacements. Pass a culture after the style to localize tick labels. SVG coordinates always use a point.
+  text in `Label` and the reason, severity and range in `Text`. A label can also have a warning that does not stop the
+  layout. With `UnsupportedText.Replace`, check `layout.Diagnostics` for replacements. Pass a culture after the style to
+  localize tick labels. SVG coordinates always use a point.
 - **Arabic and Persian numbers.** Persian and most Arabic cultures write decimals with U+066B, which Typography
   declines as Arabic script. Signs can also include unsupported characters. `Layout` then reports `UnsupportedLabel`
   for each such tick. Pass `CultureInfo.InvariantCulture`, or replace `NumberDecimalSeparator`, `NegativeSign` and

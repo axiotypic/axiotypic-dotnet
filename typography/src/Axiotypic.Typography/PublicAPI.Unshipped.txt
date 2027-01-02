@@ -1,1 +1,6 @@
 #nullable enable
+Axiotypic.Typography.TextDiagnostic.Severity.get -> Axiotypic.Typography.TextDiagnosticSeverity
+Axiotypic.Typography.TextDiagnosticSeverity
+Axiotypic.Typography.TextDiagnosticSeverity.Error = 1 -> Axiotypic.Typography.TextDiagnosticSeverity
+Axiotypic.Typography.TextDiagnosticSeverity.Warning = 0 -> Axiotypic.Typography.TextDiagnosticSeverity
+Axiotypic.Typography.TypographyException.PrimaryDiagnostic.get -> Axiotypic.Typography.TextDiagnostic!
