@@ -174,10 +174,12 @@ module Frame =
         left: IReadOnlyDataFrame ->
             FrameJoin
 
-    /// Join each left row to the latest right row of the same group at or before its time. An empty key list puts all
-    /// rows on one timeline. TimeSpan.MaxValue sets no age limit. If several right rows share the latest time, the last
-    /// one matches. Every left row stays once in input order, with right position -1 if nothing matches. Times that go
-    /// back within a group raise ArgumentException.
+    /// Join each left row to the latest right row of the same group at or before its time. Each time column must hold
+    /// DateTimeOffset or NaValue<DateTimeOffset>. If any left row has no match, every right column except the keys must
+    /// be able to store a gap, including the time. Call AllowMissing() on it first. An empty key list puts all rows on
+    /// one timeline. TimeSpan.MaxValue sets no age limit. If several right rows share the latest time, the last one
+    /// matches. Every left row stays once in input order, with right position -1 if nothing matches. Times that go back
+    /// within a group raise ArgumentException.
     val joinAsOf:
         exactTimes: ExactTimes ->
         maxAge: TimeSpan ->

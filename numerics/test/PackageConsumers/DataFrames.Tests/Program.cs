@@ -87,9 +87,10 @@ DataFrame readings =
 var latest = clinic.JoinAsOf(readings.WithColumn(measured.AllowMissing()), (visited, measuredOrNa), [(participant, participant)],
     ExactTimes.Include, TimeSpan.FromMinutes(3), maxRows: 7);
 if (latest.LeftRows is not [0, 1, 2, 3, 4, 5, 6] || latest.RightRows is not [0, 1, 3, 3, -1, -1, 4]
-    || latest.Frame.Column(measuredOrNa)[3].Value != start.AddMinutes(6) || !latest.Frame.Column(measuredOrNa)[4].IsNa)
+    || !latest.Frame.Column(measuredOrNa)[3].Value.EqualsExact(start.AddMinutes(6).ToOffset(TimeSpan.FromHours(1)))
+    || !latest.Frame.Column(measuredOrNa)[4].IsNa)
 {
-    throw new InvalidOperationException("Each visit must match the latest reading of the same participant within three minutes.");
+    throw new InvalidOperationException("Each visit must match the latest reading of the same participant within three minutes and keep its offset.");
 }
 
 Console.WriteLine(json);
