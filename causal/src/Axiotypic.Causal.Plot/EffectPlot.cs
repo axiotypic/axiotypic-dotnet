@@ -66,12 +66,14 @@ public sealed class EffectPlot : IContentSource
         for (int i = 0; i < changes.Length; i++)
         {
             var change = changes[i];
-            (string method, string interval) = change.Interval switch
+            string method = change.Interval switch
             {
-                EffectInterval.Confidence => ("Frequentist", "Confidence interval"),
-                EffectInterval.Credible => ("Bayesian", "Credible interval"),
-                _ => ("Estimate", "Point estimate")
+                EffectInterval.Confidence => "Frequentist",
+                EffectInterval.Credible => "Bayesian",
+                _ => "Estimate"
             };
+            string interval = change.Uncertainty?.Describe(CultureInfo.InvariantCulture) ?? "point estimate";
+            interval = char.ToUpperInvariant(interval[0]) + interval[1..];
             // Category labels are also the positions. Keep repeated kinds of estimates at distinct positions.
             string suffix = counts[change.Interval] > 1
                 ? FormattableString.Invariant($" {i + 1}") : "";
@@ -80,9 +82,13 @@ public sealed class EffectPlot : IContentSource
             text.Append(CultureInfo.InvariantCulture,
                 $" {methods[i]} {quantity} are {controls[i]:G6} under {controlLabel} and {treatments[i]:G6} under {treatedLabel}.");
             text.Append(CultureInfo.InvariantCulture, $" The {differenceName} is {change.Value:G6}.");
-            if (change.Interval != EffectInterval.None)
+            if (change.Uncertainty is { } limits)
             {
-                text.Append(CultureInfo.InvariantCulture, $" {interval} from {change.Lower:G6} to {change.Upper:G6}.");
+                text.Append(CultureInfo.InvariantCulture, $" {interval} from {limits.Lower:G6} to {limits.Upper:G6}.");
+                if (limits.Level is null)
+                {
+                    text.Append(" Its level is unknown.");
+                }
             }
         }
 
@@ -106,7 +112,7 @@ public sealed class EffectPlot : IContentSource
     /// <summary>Gets the original rows in input order, three per estimate, with no conversion of units.</summary>
     public ImmutableArray<EffectRow> Rows { get; }
 
-    /// <summary>Gets the figure description with interventions, target, estimates and interval kinds.</summary>
+    /// <summary>Gets the figure description with interventions, target, estimates, and the kind and any known level of each interval.</summary>
     public string Summary { get; }
 
     /// <summary>Describes the figure and its tables, honoring any formatter for <see cref="Figure"/>.</summary>

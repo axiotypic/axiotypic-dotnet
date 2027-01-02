@@ -119,9 +119,12 @@ public static class LogisticEstimation
     private static IReadOnlyList<EffectRow> Summarize(OutcomeComparison comparison, Posterior posterior,
         Action<LogisticStep>? observe, CancellationToken cancellationToken)
     {
-        string treated = comparison.TreatedLabel;
-        string control = comparison.ControlLabel;
-        string target = comparison.Plan.Target;
+        var labels = new EffectLabels
+        {
+            Treated = comparison.TreatedLabel,
+            Control = comparison.ControlLabel,
+            Target = comparison.Plan.Target,
+        };
         // NUTS draws have equal weights. Reuse one buffer and leave chain diagnostics to the posterior.
         observe?.Invoke(LogisticStep.SummarizingDifference);
         cancellationToken.ThrowIfCancellationRequested();
@@ -140,10 +143,10 @@ public static class LogisticEstimation
         observe?.Invoke(LogisticStep.TreatedMean);
         double treatedMean = Mean(Load("treated"));
         return [
-            new(EffectMeasure.ControlProbability, controlMean, treated, control, target),
-            new(EffectMeasure.TreatedProbability, treatedMean, treated, control, target),
-            new(EffectMeasure.ProbabilityDifference, difference, treated, control, target,
-                EffectInterval.Credible, limits[0], limits[1])
+            new(EffectMeasure.ControlProbability, controlMean, labels),
+            new(EffectMeasure.TreatedProbability, treatedMean, labels),
+            new(EffectMeasure.ProbabilityDifference, difference, labels,
+                UncertaintyInterval.Credible(level: 0.95, lower: limits[0], upper: limits[1]))
         ];
 
         ReadOnlySpan<double> Load(string name)

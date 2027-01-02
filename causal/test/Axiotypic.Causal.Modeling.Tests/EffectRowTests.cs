@@ -5,6 +5,8 @@ namespace Axiotypic.Causal.Modeling;
 
 public sealed class EffectRowTests
 {
+    private static readonly EffectLabels Labels = new() { Treated = "A", Control = "B", Target = "Training rows" };
+
     [Theory]
     [InlineData(EffectMeasure.ControlMean)]
     [InlineData(EffectMeasure.TreatedMean)]
@@ -30,6 +32,55 @@ public sealed class EffectRowTests
         Assert.Equal(-1.1, row.Lower);
         Assert.Equal(-0.7, row.Upper);
         Assert.Equal(-0.9, row.Value);
+        // These arguments cannot say what the level is, so the row must not claim one.
+        Assert.Equal(UncertaintyInterval.WithUnknownLevel(kind, -1.1, -0.7), row.Uncertainty);
+        Assert.Null(row.Uncertainty!.Level);
+    }
+
+    [Fact]
+    public void ARowKeepsItsNamedLabelsAndItsInterval()
+    {
+        var interval = UncertaintyInterval.Credible(level: 0.9, lower: -1.1, upper: -0.7);
+        var row = new EffectRow(EffectMeasure.ProbabilityDifference, -0.9, Labels, interval);
+        Assert.Equal((EffectMeasure.ProbabilityDifference, -0.9), (row.Measure, row.Value));
+        Assert.Equal(("A", "B", "Training rows"), (row.Treated, row.Control, row.Target));
+        Assert.Same(interval, row.Uncertainty);
+        Assert.Equal((EffectInterval.Credible, -1.1, -0.7), (row.Interval, row.Lower, row.Upper));
+    }
+
+    [Fact]
+    public void ARowWithoutAnIntervalHasNoKindLevelOrLimits()
+    {
+        EffectRow[] rows = [
+            new(EffectMeasure.MeanDifference, 1, Labels),
+            new(EffectMeasure.MeanDifference, 1, Labels, null),
+            new(EffectMeasure.MeanDifference, 1, "A", "B", "Training rows")
+        ];
+        Assert.All(rows, row =>
+        {
+            Assert.Null(row.Uncertainty);
+            Assert.Equal((EffectInterval.None, null, null), (row.Interval, row.Lower, row.Upper));
+            Assert.Equal(("A", "B", "Training rows"), (row.Treated, row.Control, row.Target));
+        });
+    }
+
+    [Fact]
+    public void ARowWithNamedLabelsChecksItsEstimate()
+    {
+        Assert.Throws<ArgumentNullException>("labels", () => new EffectRow(EffectMeasure.MeanDifference, 1, null!));
+        Assert.Throws<ArgumentOutOfRangeException>("measure", () => new EffectRow((EffectMeasure)99, 1, Labels));
+        Assert.Throws<ArgumentOutOfRangeException>("value", () => new EffectRow(EffectMeasure.TreatedProbability, 1.1, Labels));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void ALabelCannotBeBlank(string? label)
+    {
+        Assert.ThrowsAny<ArgumentException>(() => Labels with { Treated = label! });
+        Assert.ThrowsAny<ArgumentException>(() => Labels with { Control = label! });
+        Assert.ThrowsAny<ArgumentException>(() => Labels with { Target = label! });
     }
 
     [Fact]

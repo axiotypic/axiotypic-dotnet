@@ -26,7 +26,7 @@ internal static class EffectTable
             $"Control sets {difference.Control}. Treatment sets {difference.Treated}.",
             $"{difference.Target}. The difference is treated minus control.",
         ];
-        if (difference.Interval == EffectInterval.None)
+        if (difference.Uncertainty is not { } interval)
         {
             notes.Add("No residual degrees of freedom remain to estimate a standard error or interval.");
         }
@@ -34,9 +34,11 @@ internal static class EffectTable
         {
             columns.Add(new("Lower", row => row.Lower));
             columns.Add(new("Upper", row => row.Upper));
-            notes.Add(difference.Interval == EffectInterval.Confidence
-                ? "Lower and Upper give the 95% confidence interval for the difference."
-                : "Lower and Upper give the central 95% credible interval for the difference. " +
+            string description = interval.Describe(options.FormatProvider);
+            string unknown = interval.Level is null ? " Its level is unknown." : "";
+            notes.Add(interval.Kind == EffectInterval.Confidence
+                ? $"Lower and Upper give the {description} for the difference.{unknown}"
+                : $"Lower and Upper give the central {description} for the difference.{unknown} " +
                     "They interpolate between sorted draws (Linear).");
         }
 

@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="GraphTests.fs" />
+    <Compile Include="UncertaintyIntervalTests.fs" />
     <Compile Include="../../samples/GaussianNetwork/Networks.fs" Link="Networks.fs" />
     <Compile Include="GaussianNetworkTests.fs" />
   </ItemGroup>

@@ -37,8 +37,8 @@ public sealed class LogisticResult : IContentSource
     /// <remarks>
     /// The level is fixed. The limits are the 2.5th and 97.5th percentiles of the draws, estimated with
     /// <see cref="Axiotypic.Statistics.QuantileMethod.Linear"/>. For another level or kind of interval, summarize the
-    /// <c>difference</c> variable of <see cref="Posterior"/>. That summary also records its level, kind and quantile
-    /// method, and at 95% it has the same limits up to rounding.
+    /// <c>difference</c> variable of <see cref="Posterior"/>. That summary also records its quantile method and
+    /// whether the interval is central, and at 95% it has the same limits up to rounding.
     /// </remarks>
     /// <example>
     /// Get the same interval with a record of how it was chosen, then a shortest 90% interval.
