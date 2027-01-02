@@ -36,16 +36,16 @@ public sealed class EmptyCollectionTests
     public void SyncRoot_DoesNotExposeMutableListStorage()
     {
         Assert.IsNotAssignableFrom<List<int>>(((ICollection)ReadOnlyListCollection<int>.Empty).SyncRoot);
-        Assert.IsNotAssignableFrom<List<int>>(((ICollection)ReadOnlyValueCollection<int>.Empty).SyncRoot);
+        Assert.IsNotAssignableFrom<List<int>>(((ICollection)ReadOnlyValueList<int>.Empty).SyncRoot);
     }
 
     [Fact]
     public void ReadOnlyLists_RejectChangesThroughTheirInterfaces()
     {
         CheckList(ReadOnlyListCollection<int>.Empty, []);
-        CheckList(ReadOnlyValueCollection<int>.Empty, []);
+        CheckList(ReadOnlyValueList<int>.Empty, []);
         CheckList(new ReadOnlyListCollection<int>([1, 2]), [1, 2]);
-        CheckList(new ReadOnlyValueCollection<int>([1, 2]), [1, 2]);
+        CheckList(new ReadOnlyValueList<int>([1, 2]), [1, 2]);
 
         static void CheckList(IList list, int[] expected)
         {
@@ -71,11 +71,11 @@ public sealed class EmptyCollectionTests
     public void EmptyCollectionExpressions_ReturnTheSharedInstanceOnlyForReadOnlyListsAndSets()
     {
         ReadOnlyListCollection<int> list = [];
-        ReadOnlyValueCollection<int> valueList = [];
+        ReadOnlyValueList<int> valueList = [];
         ReadOnlyWrappedSet<int> set = [];
         ReadOnlyValueSet<int> valueSet = [];
         Assert.Same(ReadOnlyListCollection<int>.Empty, list);
-        Assert.Same(ReadOnlyValueCollection<int>.Empty, valueList);
+        Assert.Same(ReadOnlyValueList<int>.Empty, valueList);
         Assert.Same(ReadOnlyWrappedSet<int>.Empty, set);
         Assert.Same(ReadOnlyValueSet<int>.Empty, valueSet);
 
@@ -90,10 +90,10 @@ public sealed class EmptyCollectionTests
     {
         CheckCollection<ListCollection<int>>(static () => [], 1);
         CheckCollection<ListCollection<int>>(static () => new(), 1);
-        CheckCollection<ValueCollection<int>>(static () => [], 1);
-        CheckCollection<ValueCollection<int>>(static () => new(), 1);
-        CheckCollection<Set<int>>(static () => [], 1);
-        CheckCollection<Set<int>>(static () => new(), 1);
+        CheckCollection<ValueList<int>>(static () => [], 1);
+        CheckCollection<ValueList<int>>(static () => new(), 1);
+        CheckCollection<WrappedSet<int>>(static () => [], 1);
+        CheckCollection<WrappedSet<int>>(static () => new(), 1);
         CheckCollection<ValueSet<int>>(static () => [], 1);
         CheckCollection<ValueSet<int>>(static () => new(), 1);
         CheckCollection<ValueDictionary<int, int>>(static () => [], new KeyValuePair<int, int>(1, 2));
@@ -136,9 +136,9 @@ public sealed class EmptyCollectionTests
     [Fact]
     public void EmptyCollections_AreImmutableAndThrowNotSupportedException()
     {
-        Assert.True(((ICollection<int>)ReadOnlyValueCollection<int>.Empty).IsReadOnly);
-        _ = Assert.Throws<NotSupportedException>(() => ((ICollection<int>)ReadOnlyValueCollection<int>.Empty).Add(1));
-        _ = Assert.Throws<NotSupportedException>(((ICollection<int>)ReadOnlyValueCollection<int>.Empty).Clear);
+        Assert.True(((ICollection<int>)ReadOnlyValueList<int>.Empty).IsReadOnly);
+        _ = Assert.Throws<NotSupportedException>(() => ((ICollection<int>)ReadOnlyValueList<int>.Empty).Add(1));
+        _ = Assert.Throws<NotSupportedException>(((ICollection<int>)ReadOnlyValueList<int>.Empty).Clear);
 
         Assert.True(((ICollection<KeyValuePair<string, int>>)ReadOnlyValueDictionary<string, int>.Empty).IsReadOnly);
         _ = Assert.Throws<NotSupportedException>(() => ((IDictionary<string, int>)ReadOnlyValueDictionary<string, int>.Empty).Add("a", 1));

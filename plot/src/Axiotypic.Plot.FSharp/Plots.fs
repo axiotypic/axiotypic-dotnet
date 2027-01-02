@@ -4,6 +4,7 @@
 namespace Axiotypic.Plot.FSharp
 
 open System
+open System.Numerics.Tensors
 open Axiotypic.DataFrames
 open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot
@@ -28,6 +29,19 @@ module Plots =
     let functionCurve (domain: Axiotypic.Range<float>) (sampleCount: int) (f: float -> float) : Panel =
         System.ArgumentNullException.ThrowIfNull(f, nameof f)
         Plots.Function(System.Func<float, float>(f), domain, sampleCount)
+
+    let surface (x: float array) (y: float array) (values: inref<ReadOnlyTensorSpan<float>>) : SurfacePanel =
+        Plots.Surface(x, y, &values)
+
+    let surfaceFunction
+        (x: Axiotypic.Range<float>)
+        (y: Axiotypic.Range<float>)
+        (xCount: int)
+        (yCount: int)
+        (f: float -> float -> float)
+        : SurfacePanel =
+        System.ArgumentNullException.ThrowIfNull(f, nameof f)
+        Plots.Surface(System.Func<float, float, float>(f), x, y, xCount, yCount)
 
     let qqPlot (distribution: ContinuousDistribution) (values: 'T array) : Panel = Plots.QqPlot(values, distribution)
 
@@ -57,6 +71,11 @@ module Plots =
     let lineColumns (x: Column<'X>) (y: Column<'Y>) : Panel = Plots.Line(x, y)
 
     let lineSeries (x: IReadOnlySeries<'X>) (y: IReadOnlySeries<'Y>) : Panel = Plots.Line(x, y)
+
+    let lineBy (x: 'T -> 'X) (y: 'T -> 'Y) (rows: 'T seq) : Panel =
+        ArgumentNullException.ThrowIfNull(x, nameof x)
+        ArgumentNullException.ThrowIfNull(y, nameof y)
+        Plots.Line(rows, x, y)
 
     let counts (values: IReadOnlySeries<'T>) : Panel = Plots.Counts values
 

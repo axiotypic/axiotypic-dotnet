@@ -26,10 +26,11 @@ namespace Axiotypic.MachineLearning.Explainability.Plot;
 /// across queries. A row of the distribution chart represents an input. A point represents a query.
 /// </para>
 /// <para>
-/// For probabilities, the charts multiply both levels and contributions by 100. A probability of 0.70
-/// appears as 70% and a contribution of 0.05 adds five percentage points. Other scales keep their
-/// original values. For example, adding <c>ln(2)</c> to log odds doubles the odds. The corresponding
-/// change in probability depends on the starting odds. Choose the scale when computing the explanation.
+/// The numbers on a chart, such as <see cref="ShapStep.Change"/>, keep the scale of the explanation.
+/// Only the drawing converts probabilities. A prediction of 0.55 is drawn as 55%, and a contribution
+/// of 0.05 as five percentage points. Other scales are drawn without conversion. For example, adding
+/// <c>ln(2)</c> to log odds doubles the odds. The corresponding change in probability depends on the
+/// starting odds. Choose the scale when computing the explanation.
 /// </para>
 /// </remarks>
 public sealed class ShapPlot
@@ -40,7 +41,6 @@ public sealed class ShapPlot
     private readonly Func<int, double> _prediction;
     private readonly int _rows;
     private readonly bool _probability;
-    private double Scale => _probability ? 100 : 1;
     private readonly string _title;
     private readonly string _units;
 
@@ -268,13 +268,13 @@ public sealed class ShapPlot
         var changes = new ShapContribution[values.Length];
         for (var i = 0; i < values.Length; i++)
         {
-            changes[i] = new(i, _names[i], values[i] * Scale);
+            changes[i] = new(i, _names[i], values[i]);
         }
 
         var ordered = changes.OrderByDescending(change => Math.Abs(change.Value)).ToImmutableArray();
         var count = Math.Min(ordered.Length, maxInputs ?? ordered.Length);
         var steps = ImmutableArray.CreateBuilder<ShapStep>(count);
-        var baseline = _baseValue(row) * Scale;
+        var baseline = _baseValue(row);
         var start = baseline;
         var total = new CompensatedTotal();
         total.Add(start);
@@ -303,7 +303,7 @@ public sealed class ShapPlot
             start = end;
         }
 
-        return new(_title, _units, _probability, baseline, _prediction(row) * Scale, steps.MoveToImmutable());
+        return new(_title, _units, _probability, baseline, _prediction(row), steps.MoveToImmutable());
     }
 
     /// <summary>Compares the signed contribution of each input across all query rows.</summary>
@@ -316,7 +316,7 @@ public sealed class ShapPlot
     /// For sampled explanations, the dots show estimates. To see how much one estimate might
     /// vary across repeated samples of input orders, call <see cref="ShapResult.GetStandardErrors"/>
     /// for that query. If the span is nonempty, read the standard error at <see cref="ShapSeries.Input"/>.
-    /// Multiply by 100 on the probability scale to express it in percentage points.
+    /// It uses the same scale as <see cref="ShapSeries.Values"/>.
     /// </para>
     /// </remarks>
     /// <example>
@@ -357,7 +357,7 @@ public sealed class ShapPlot
             var total = new CompensatedTotal();
             for (var row = 0; row < _rows; row++)
             {
-                var value = _values(row)[i] * Scale;
+                var value = _values(row)[i];
                 values.Add(value);
                 total.Add(Math.Abs(value));
             }
@@ -365,6 +365,6 @@ public sealed class ShapPlot
             inputs[i] = new(i, _names[i], total.DivideBy(_rows), values.MoveToImmutable());
         }
 
-        return new(_title, _units, inputs.OrderByDescending(input => input.MeanAbsoluteContribution).ToImmutableArray());
+        return new(_title, _units, _probability, inputs.OrderByDescending(input => input.MeanAbsoluteContribution).ToImmutableArray());
     }
 }

@@ -172,7 +172,7 @@ public sealed class CategoricalTests
             new UnorderedAnswers(labels, example.GetProperty("answers").Deserialize<string[]>()!));
 
         // An intercept here is the negative of the ordered model's threshold. Use its fit tolerances.
-        var best = model.FindBestFit(new BestFitOptions(1691), cancellationToken: Token).GetFitOrThrow();
+        var best = model.FitMaximumLikelihood(new BestFitOptions(1691), cancellationToken: Token).GetFitOrThrow();
         Assert.Equal(example.GetProperty("logLikelihood").GetDouble(), best.LogLikelihood, 1e-8);
         Assert.Equal(-example.GetProperty("threshold").GetDouble(), best["intercept"].Value, 1.4e-5);
         Assert.Equal(example.GetProperty("slope").GetDouble(), best["slope"].Value, 3e-6);

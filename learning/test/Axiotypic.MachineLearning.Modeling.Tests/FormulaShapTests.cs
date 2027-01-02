@@ -115,12 +115,59 @@ public sealed class FormulaShapTests
         for (var i = 0; i < result.InputNames.Length; i++)
         {
             var mean = (Math.Abs(result.Values[0, i]) + Math.Abs(result.Values[1, i])) / 2;
-            Assert.Equal(mean, double.Parse(table.Rows[i][1].ToString(), CultureInfo.InvariantCulture), ContributionTolerance);
+            Assert.Equal(mean, result.GetMeanAbsoluteContribution(i), ContributionTolerance);
+            Assert.Equal(result.GetMeanAbsoluteContribution(i), double.Parse(table.Rows[i][1].ToString(), CultureInfo.InvariantCulture));
         }
 
         var limited = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(new ContentOptions { MaxRows = 1 }).Blocks));
         Assert.Equal(new OmittedRows(1, 1), limited.Omitted);
         Assert.Equal("age", Assert.Single(limited.Rows)[0].ToString());
+    }
+
+    [Fact]
+    public void OppositeContributionsOfTwoHaveAMeanOfZeroAndAMeanMagnitudeOfTwo()
+    {
+        ReadOnlyDataFrame training =
+        [
+            ReadOnlySeries.Create([0d, 1, 0, 1, 2], name: "a"),
+            ReadOnlySeries.Create([0d, 0, 1, 1, 3], name: "b"),
+            ReadOnlySeries.Create([0d, 4, 4, 0, 1], name: "x"),
+            ReadOnlySeries.Create([1d, 6, 6, 3, 7], name: "y"),
+        ];
+        var terms = Formula.Continuous<double>("a") + Formula.Continuous<double>("b") + Formula.Continuous<double>("x");
+        var fit = GeneralizedLinearModel.FitGaussian(Formula.Gaussian("y").On(Formula.Intercept + terms).Bind(training)).GetFitOrThrow();
+
+        // The outcome is 1 + a + b + x. Only x differs between these rows, and its mean is 2.
+        ReadOnlyDataFrame rows =
+        [
+            ReadOnlySeries.Create([1d, 1], name: "a"),
+            ReadOnlySeries.Create([1d, 1], name: "b"),
+            ReadOnlySeries.Create([0d, 4], name: "x"),
+        ];
+        var result = FormulaShap.Exact(fit, rows, rows, PredictionScale.Mean, cancellationToken: Token);
+        Assert.Equal(["a", "b", "x"], result.InputNames.ToArray());
+        Assert.Equal(-2, result.Values[0, 2], 1e-12);
+        Assert.Equal(2, result.Values[1, 2], 1e-12);
+        Assert.Equal(2, result.GetMeanAbsoluteContribution(2), 1e-12);
+
+        // The other two tie at exactly zero and keep their order.
+        Assert.Equal(0, result.GetMeanAbsoluteContribution(0));
+        Assert.Equal(0, result.GetMeanAbsoluteContribution(1));
+        var table = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(ContentOptions.Default).Blocks));
+        Assert.Equal(["x", "a", "b"], table.Rows.Select(row => row[0].ToString()));
+        Assert.Throws<ArgumentOutOfRangeException>("input", () => result.GetMeanAbsoluteContribution(-1));
+        Assert.Throws<ArgumentOutOfRangeException>("input", () => result.GetMeanAbsoluteContribution(3));
+    }
+
+    [Fact]
+    public void AFormatterForTheScaleNamesItInTheReport()
+    {
+        var result = FormulaShap.Exact(Fit(), Training(), Training(), PredictionScale.Probability, cancellationToken: Token);
+        var options = new ContentOptions
+        {
+            Formatters = ContentFormatters.Empty.With<PredictionScale>((_, _) => RichContent.Create(new ParagraphBlock("chance"))),
+        };
+        Assert.Contains("Exact SHAP on the chance scale for", TextContentWriter.Render(result, options), StringComparison.Ordinal);
     }
 
     [Fact]

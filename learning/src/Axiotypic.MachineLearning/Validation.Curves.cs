@@ -348,7 +348,7 @@ public static partial class Validation
                 points[i] = new CurvePoint<TSetting, TModel>(settings[i], repetitions);
             }
 
-            return new CurveResult<TSetting, TModel>(run.Seed!.Value, points);
+            return new CurveResult<TSetting, TModel>(run.Seed!.Value, points, rule);
         }
     }
 

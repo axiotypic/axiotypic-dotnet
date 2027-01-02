@@ -92,9 +92,31 @@ public sealed class PosteriorTests
         var interior = posterior.GetDraw(1, 17);
         Assert.Throws<KeyNotFoundException>(() => interior["missing"]);
         Assert.Throws<KeyNotFoundException>(() => interior["missing", 0]);
-        Assert.Throws<IndexOutOfRangeException>(() => interior["z", -1]);
-        Assert.Throws<IndexOutOfRangeException>(() => interior["z", 2]);
-        Assert.Throws<IndexOutOfRangeException>(() => interior["sigma", 1]);
+        Assert.Equal(interior["sigma"], interior["sigma", 0]);
+    }
+
+    [Theory]
+    [InlineData("scalar", 1)]
+    [InlineData("scalar", -1)]
+    [InlineData("pair", 2)]
+    [InlineData("pair", -1)]
+    [InlineData("pair", int.MinValue)]
+    [InlineData("pair", int.MaxValue)]
+    public void AnElementOutsideTheVariableNamesTheParameterOfTheIndexer(string name, int position)
+    {
+        var model = new Model();
+        model.Parameter("scalar", new Normal(0, 1));
+        model.Parameter("pair", new Normal(0, 1), new Dimension("item", 2));
+        var prior = model.SamplePrior(3, 1, Token);
+
+        // The middle draw has neighbors on both sides, so a missing check could read one of their values.
+        var draw = prior.GetDraw(0, 1);
+        Assert.Throws<ArgumentOutOfRangeException>("element", () => draw[name, position]);
+        Assert.Throws<ArgumentOutOfRangeException>("element", () => prior.Probability(row => row[name, position] > 0));
+
+        // The draw and the name are checked before the element.
+        Assert.Throws<KeyNotFoundException>(() => draw["missing", position]);
+        Assert.Throws<InvalidOperationException>(() => default(JointDraw)[name, position]);
     }
 
     [Fact]

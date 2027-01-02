@@ -14,7 +14,7 @@ public sealed class ReadOnlyValueMutationTests
     public void GeneratedMetadataReadsExistingJson()
     {
         var context = ValueCollectionJsonContext.Default;
-        Check("[1,2]", context.ReadOnlyValueCollectionInt32);
+        Check("[1,2]", context.ReadOnlyValueListInt32);
         Check("[1,2]", context.TestReadOnlyKeyedValueCollection);
         Check("""{"a":1}""", context.ReadOnlyValueDictionaryStringInt32);
         Check("""{"a":1}""", context.ReadOnlySortedValueDictionaryStringInt32);
@@ -36,7 +36,7 @@ public sealed class ReadOnlyValueMutationTests
             NumberHandling = JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString
         };
 
-        var items = JsonSerializer.Deserialize<ReadOnlyValueDictionary<string, ReadOnlyValueCollection<int?>>>(Json, options)!;
+        var items = JsonSerializer.Deserialize<ReadOnlyValueDictionary<string, ReadOnlyValueList<int?>>>(Json, options)!;
 
         Assert.Equal([1, null, 3], items["a"]);
         Assert.Equal(Json, JsonSerializer.Serialize(items, options));
@@ -54,14 +54,14 @@ public sealed class ReadOnlyValueMutationTests
     [Fact]
     public void ValueListsRejectWrites()
     {
-        CheckList(ReadOnlyValueCollection<int>.Empty);
+        CheckList(ReadOnlyValueList<int>.Empty);
         CheckList(new());
         CheckList([1, 2]);
-        CheckList(RoundTrip<ReadOnlyValueCollection<int>>("[1,2]"));
+        CheckList(RoundTrip<ReadOnlyValueList<int>>("[1,2]"));
 
-        static void CheckList(ReadOnlyValueCollection<int> items)
+        static void CheckList(ReadOnlyValueList<int> items)
         {
-            var equal = new ReadOnlyValueCollection<int>(items);
+            var equal = new ReadOnlyValueList<int>(items);
             CheckStable(items, equal, () =>
             {
                 CheckCollection(items);
@@ -192,7 +192,7 @@ public sealed class ReadOnlyValueMutationTests
     }
 }
 
-[JsonSerializable(typeof(ReadOnlyValueCollection<int>))]
+[JsonSerializable(typeof(ReadOnlyValueList<int>))]
 [JsonSerializable(typeof(TestReadOnlyKeyedValueCollection))]
 [JsonSerializable(typeof(ReadOnlyValueDictionary<string, int>))]
 [JsonSerializable(typeof(ReadOnlySortedValueDictionary<string, int>))]

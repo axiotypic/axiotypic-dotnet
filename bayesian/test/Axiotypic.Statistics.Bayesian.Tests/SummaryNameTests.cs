@@ -85,11 +85,30 @@ public sealed class SummaryNameTests
                 var offset = new DateTimeOffset(2026, 12, 24, 9, 30, 0, TimeSpan.FromHours(1));
                 Assert.Equal(["rate[2026-12-24T09:30:00.0000000+01:00]"], NamesOf([offset]));
                 Assert.Equal(["rate[2026-12-24T09:30:00.0000000+01:00]"], NamesOf<NaValue<DateTimeOffset>>([offset]));
+
+                Assert.Equal(["rate[1.25]", "rate[-2]"], NamesOf<NaValue<decimal>>([1.25m, -2m]));
+                Assert.Equal(["rate[A]"], NamesOf<NaValue<string>>(["A"]));
+
+                // With the month and the day swapped, each of these has the text of the other.
+                var (november, december) = (new DateOnly(2026, 11, 12), new DateOnly(2026, 12, 11));
+                Assert.Equal(["rate[2026-11-12]", "rate[2026-12-11]"], NamesOf([november, december]));
+                Assert.Equal(["rate[2026-11-12]", "rate[2026-12-11]"], NamesOf<NaValue<DateOnly>>([november, december]));
+                AssertLabelsFind<NaValue<DateOnly>>([november, december], "2026-11-12", "2026-12-11");
+                AssertLabelsFind<NaValue<decimal>>([1.25m, -2m], "1.25", "-2");
             }
         }
         finally
         {
             CultureInfo.CurrentCulture = culture;
+        }
+
+        // The first lookup keeps the text, so each culture needs a new dimension.
+        static void AssertLabelsFind<T>(T[] keys, params string[] labels) where T : notnull, IEquatable<T>
+        {
+            var model = new Model();
+            model.Parameter("rate", new Normal(0, 1), Dimension.ForGroups(GroupIndex.Create(Series.Create(keys, name: "key"), keys)));
+            var draws = model.SamplePrior(2, 1, Token);
+            Assert.Equal([0, 1], labels.Select(label => draws.GetQuantity("rate", label).Element));
         }
     }
 
@@ -213,8 +232,9 @@ public sealed class SummaryNameTests
         Assert.Equal(copy.GetHashCode(), summary.GetHashCode());
         Assert.NotEqual(copy with { Name = "rate[Leeds]" }, summary);
 
-        // The name comes first, and no value is left out.
+        // The record keeps the original labels and prints each statistic once.
         var values = typeof(ElementSummary).GetProperties()
+            .Where(property => property.Name is not (nameof(ElementSummary.ClassicSplitRHat) or nameof(ElementSummary.MeanEffectiveSampleSize)))
             .Select(property => $"{property.Name} = {property.GetValue(summary)}").ToHashSet();
         var text = summary.ToString();
         Assert.StartsWith("ElementSummary { Name = rate[York], Mean = ", text, StringComparison.Ordinal);

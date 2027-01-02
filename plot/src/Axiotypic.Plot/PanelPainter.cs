@@ -148,7 +148,7 @@ internal static partial class PanelPainter
         var builder = new PictureBuilder(size);
         builder.FillRectangle(new(0, 0, size.Width, size.Height), page);
         PaintGrid(builder, size, area, x, y, panel.X.GridLines ? xTicks : [], panel.Y.GridLines ? yTicks : [], theme);
-        builder.DrawPath(MakeAxes(area, x, y, xTicks, yTicks, tickLength), new(Ink(theme), AxisWidth));
+        builder.DrawPath(MakeAxes(area, x, y, xTicks, yTicks, tickLength), AxisPen(theme));
 
         foreach (var layer in panel.Layers)
         {
@@ -242,6 +242,9 @@ internal static partial class PanelPainter
     /// <summary>Gets the color of text and axes.</summary>
     internal static Rgba32 Ink(PlotTheme theme) => theme == PlotTheme.Light ? Colors.Black : Colors.White;
 
+    /// <summary>Gets the pen for the axes and their ticks.</summary>
+    internal static Pen AxisPen(PlotTheme theme) => new(Ink(theme), AxisWidth);
+
     /// <summary>Gets the pen for the faint line at each tick.</summary>
     internal static Pen GridPen(PlotTheme theme) => new(Ink(theme) with { A = GridAlpha }, AxisWidth);
 
@@ -249,17 +252,17 @@ internal static partial class PanelPainter
     internal static Rgba32 Color(PreparedLayer layer, PlotTheme theme)
     {
         // A layer without a series belongs to the frame of the plot, so it looks like an axis.
-        var color = layer.Series is { } series ? _colors[series % _colors.Length] : Ink(theme);
-        if (layer.Style.Color is { } custom)
-        {
-            color = new(custom.R, custom.G, custom.B, custom.A);
-        }
-        else if (theme == PlotTheme.Dark && layer.Series is not null)
-        {
-            color = new(Lighten(color.R), Lighten(color.G), Lighten(color.B), 255);
-        }
-
+        var color = layer.Style.Color is { } custom ? new(custom.R, custom.G, custom.B, custom.A)
+            : layer.Series is { } series ? SeriesColor(series, theme)
+            : Ink(theme);
         return color with { A = (byte)Math.Round(color.A * layer.Style.Opacity, MidpointRounding.AwayFromZero) };
+    }
+
+    /// <summary>Gets the color that the theme gives to a series, which is opaque.</summary>
+    internal static Rgba32 SeriesColor(int series, PlotTheme theme)
+    {
+        var color = _colors[series % _colors.Length];
+        return theme == PlotTheme.Dark ? new(Lighten(color.R), Lighten(color.G), Lighten(color.B), 255) : color;
 
         static byte Lighten(byte component) => (byte)(100 + (component * 155 / 255));
     }

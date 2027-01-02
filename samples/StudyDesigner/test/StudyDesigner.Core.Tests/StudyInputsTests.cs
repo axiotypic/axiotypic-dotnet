@@ -37,6 +37,19 @@ public class StudyInputsTests
         static void Check(StudyInputs inputs, string field) => Assert.Equal(field, Assert.Single(inputs.GetProblems()).Field);
     }
 
+    // An effect in a causal graph can be the product of several small ones.
+    [Fact]
+    public void Regression_CanHaveASmallerGain()
+    {
+        var inputs = Examples.Plan with { Gain = 0.0002, GainStandardDeviation = 0.0001 };
+        var regression = Examples.Regression with { Gain = 0.0002, GainStandardDeviation = 0.0001 };
+
+        Assert.Equal(["Enter a gain from 0.001 to 100,000. If lower is better, enter the improvement.", "Enter a number from 0.001 to 100,000."],
+            inputs.GetProblems().Select(problem => problem.Message));
+        Assert.Empty(regression.GetProblems());
+        Assert.StartsWith("Enter a gain above 0", Assert.Single((regression with { Gain = 0 }).GetProblems()).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Problems_LeaveOutFieldsThatThePageHides()
     {

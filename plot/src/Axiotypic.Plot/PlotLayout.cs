@@ -50,6 +50,7 @@ public sealed class PlotLayout : IContentSource
     public Picture Picture { get; }
 
     /// <summary>Gets where each panel of the figure is on the page, in the order of <see cref="Figure.Panels"/>.</summary>
+    /// <remarks>It is empty for a surface. A place on a surface does not belong to a single pair of inputs.</remarks>
     public ImmutableArray<PanelLayout> Panels { get; }
 
     /// <summary>Gets the problems that did not stop the layout.</summary>
@@ -157,6 +158,8 @@ internal enum LabelRole
     YTitle,
     XTick,
     YTick,
+    ZTitle,
+    ZTick,
     Legend,
 
     /// <summary>A label of a text layer. The caller placed it, so it can overlap another text.</summary>
@@ -167,8 +170,12 @@ internal enum LabelRole
 }
 
 /// <summary>The room for one text.</summary>
-/// <param name="Role">What the text is for. A title of the vertical axis is turned to read upward. The others are level.</param>
+/// <param name="Role">What the text is for.</param>
 /// <param name="Text">The text.</param>
 /// <param name="Baseline">Where the baseline starts.</param>
 /// <param name="Box">The rectangle that the line fills. No two boxes overlap, except those of text layers.</param>
-internal sealed record PlacedLabel(LabelRole Role, string Text, PointD Baseline, RectD Box);
+internal sealed record PlacedLabel(LabelRole Role, string Text, PointD Baseline, RectD Box)
+{
+    /// <summary>Gets whether the text reads upward, as the title of a vertical axis does.</summary>
+    public bool IsTurned { get; init; }
+}

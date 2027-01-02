@@ -15,8 +15,10 @@ public static class MethodStubs
             where T : notnull => throw null!;
     }
 
-    extension(Figure figure)
+    extension(SurfacePanel panel)
     {
-        public SurfacePanel? Surface => throw null!;
+        public SurfacePanel WithFloorLines() => throw null!;
+
+        public SurfacePanel WithFloorLines(double[] levels) => throw null!;
     }
 }

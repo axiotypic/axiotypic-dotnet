@@ -41,7 +41,7 @@ public sealed class OmissionTests
             var refit = LaunchModel.Rebuild(Curve(link), Flights, score.LeaveOut(omitted));
             var rest = refit.Training.Sample(s_options with { Seed = 2000 + (ulong)omitted }, cancellationToken: Token);
             var label = $"{link} without row {omitted}";
-            Assert.True(rest.CheckSampling().Passed, label);
+            Assert.True(rest.CheckSampling(null, Token).Passed, label);
             var slope = rest["slope"].Summary(0, 0.9, Token);
             var moved = found[omitted] = Omission.FromFits(full, refit, rest, Flights[omitted].Trouble);
             var errors = moved.StandardErrors!;
@@ -91,7 +91,7 @@ public sealed class OmissionTests
         var expected = Link(link);
         var model = LaunchModel.Build(Curve(link), Flights).Compile();
         var fit = model.Sample(s_options, cancellationToken: Token);
-        Assert.True(fit.CheckSampling().Passed);
+        Assert.True(fit.CheckSampling(null, Token).Passed);
         var score = model.LogLikelihood(fit, "trouble", Token).Loo(Token);
         foreach (var row in score.Pointwise.Where(row => !row.HasWarning))
         {

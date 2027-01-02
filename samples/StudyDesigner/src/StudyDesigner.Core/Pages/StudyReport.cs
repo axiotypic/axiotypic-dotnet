@@ -81,6 +81,14 @@ public static class StudyReport
     private static IEnumerable<(string Name, string Value)> GetAssumptions(StudyInputs inputs)
     {
         yield return ("Design", Name(inputs.Design));
+        if (inputs is { Design: StudyDesign.Regression, Regression: { } regression })
+        {
+            yield return ("Regression", regression.ToFormula());
+            yield return ("Meaning of the gain", InputLabels.Regression(inputs)!);
+            yield return ("Spread of the coefficient", $"{regression.Spread.ToString("0.######", Culture)} times the standard deviation " +
+                "of scores. The standard error is about this divided by the square root of the number of people.");
+        }
+
         yield return ("Expected gain", Points(inputs.Gain));
         yield return ("Standard deviation of plausible gains",
             inputs.GainIsUncertain ? Points(inputs.GainStandardDeviation) : "None. The gain is exactly the one that is expected.");
@@ -88,7 +96,10 @@ public static class StudyReport
             Points(inputs.StandardDeviation));
         if (inputs.Analysis == AnalysisKind.PValue)
         {
-            yield return ("Analysis", inputs.Claim == StudyClaim.GainOnly ? "One-sided t test" : "Two-sided t test");
+            yield return ("Analysis", (inputs.Claim == StudyClaim.GainOnly ? "One-sided t test" : "Two-sided t test")
+                + (inputs is not { Design: StudyDesign.Regression, Regression: { } tested } ? ""
+                    : inputs.Claim == StudyClaim.GainOrLoss ? " of the cause's coefficient"
+                    : $" for a {(tested.LowersOutcome ? "negative" : "positive")} coefficient of the cause"));
             yield return ("Significance level", Entered(inputs.Level));
             yield return (SizeName(inputs.Design), Count(inputs.PlannedSize));
         }

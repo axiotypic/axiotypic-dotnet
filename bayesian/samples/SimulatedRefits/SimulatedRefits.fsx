@@ -47,11 +47,12 @@ let refit (page: ContentWriter) (heading: string) (build: float[] -> Model) read
                 let logDensity chain = original.Statistics(chain).ToArray() |> Array.averageBy _.LogDensity
                 let chain = Seq.maxBy logDensity (seq { 0 .. original.Chains - 1 })
                 for i in 1..datasets do
-                    let draw = i * original.Draws / datasets - 1
+                    let draw = i * original.DrawsPerChain / datasets - 1
                     let source = { Chain = chain; Draw = draw; Seed = seed + 100UL + uint64 i }
                     let fitSeed = seed + 200UL + uint64 i
-                    let simulated = model.Simulate(original, source.Seed)["y"]
-                    let y = Array.init simulated.Length (fun e -> simulated.Draws(e)[chain * original.Draws + draw])
+                    let simulated = model.Simulate(original, source.Seed)
+                    let row = simulated.GetDraw(chain, draw)
+                    let y = Array.init simulated["y"].ElementCount (fun e -> row["y", e])
                     let fit = (build y).Sample(optionsFor fitSeed)
                     { Data = $"Simulated {i}"; Source = Some source; FitSeed = fitSeed; Fit = fit }
         ]

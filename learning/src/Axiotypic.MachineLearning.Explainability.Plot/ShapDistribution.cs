@@ -13,13 +13,14 @@ namespace Axiotypic.MachineLearning.Explainability.Plot;
 /// points right of zero raise it. The vertical line marks zero. The chart uses the same horizontal
 /// scale for every input, so equally long distances from zero represent equally large changes.
 /// Points at the same position overlap. Read <see cref="ShapSeries.Values"/> to recover every value
-/// in query order. The spread describes differences across the supplied queries. It does not measure
-/// uncertainty about any one prediction.
+/// in query order. For probabilities, the drawing shows percentage points and the series keep the
+/// original contributions, so a value of 0.05 is drawn at 5. The spread describes differences across
+/// the supplied queries. It does not measure uncertainty about any one prediction.
 /// </remarks>
 public sealed class ShapDistribution : ShapChart
 {
-    internal ShapDistribution(string title, string units, ImmutableArray<ShapSeries> inputs)
-        : base(Draw(inputs, units, out var labels, out var axis),
+    internal ShapDistribution(string title, string units, bool probability, ImmutableArray<ShapSeries> inputs)
+        : base(Draw(inputs, probability, units, out var labels, out var axis),
             string.Create(CultureInfo.InvariantCulture, $"{title}   ·   Queries: {inputs[0].Values.Length}"), axis, labels)
     {
         Inputs = inputs;
@@ -33,8 +34,10 @@ public sealed class ShapDistribution : ShapChart
     /// </remarks>
     public ImmutableArray<ShapSeries> Inputs { get; }
 
-    private static Panel Draw(ImmutableArray<ShapSeries> inputs, string units, out string[] labels, out string axis)
+    private static Panel Draw(ImmutableArray<ShapSeries> inputs, bool probability, string units,
+        out string[] labels, out string axis)
     {
+        var scale = DrawnScale(probability);
         axis = $"Signed contribution ({Label(units)})   ·   Labels show mean magnitude";
         labels = new string[inputs.Length];
         var rows = inputs[0].Values.Length;
@@ -44,13 +47,18 @@ public sealed class ShapDistribution : ShapChart
         for (var i = 0; i < inputs.Length; i++)
         {
             var input = inputs[i];
-            labels[i] = $"{Label(input.Name)}   {Format(input.MeanAbsoluteContribution)}";
-            input.Values.CopyTo(x, i * rows);
-            Array.Fill(y, labels[i], i * rows, rows);
-            foreach (var value in input.Values)
+            var total = new CompensatedTotal();
+            for (var row = 0; row < rows; row++)
             {
+                var value = input.Values[row] * scale;
+                x[i * rows + row] = value;
                 extent = Math.Max(extent, Math.Abs(value));
+                total.Add(Math.Abs(value));
             }
+
+            // Average the drawn values. The mean on the original scale can round to zero when this one does not.
+            labels[i] = $"{Label(input.Name)}   {Format(total.DivideBy(rows))}";
+            Array.Fill(y, labels[i], i * rows, rows);
         }
 
         return Panel.Create(

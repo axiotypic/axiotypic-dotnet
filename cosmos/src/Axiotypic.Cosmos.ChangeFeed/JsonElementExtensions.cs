@@ -53,7 +53,7 @@ internal static class JsonElementExtensions
     /// Gets whether each surrogate that is escaped in <paramref name="json"/>, the inside of a valid JSON string, has
     /// its pair.
     /// </summary>
-    private static bool IsText(ReadOnlySpan<byte> json)
+    public static bool IsText(ReadOnlySpan<byte> json)
     {
         while (json.IndexOf((byte)'\\') is >= 0 and var escape)
         {

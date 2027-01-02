@@ -16,7 +16,7 @@ namespace Axiotypic.Plot;
 /// Original numeric values retain their types. Category positions use zero-based indices. Page sizes and positions
 /// are chosen at layout. Threads can share a prepared figure.
 /// </remarks>
-public sealed class PreparedFigure
+public sealed partial class PreparedFigure
 {
     private const int MostLevelsInText = 10;
 
@@ -33,9 +33,10 @@ public sealed class PreparedFigure
     /// <summary>Gets whether the figure has no data to draw.</summary>
     /// <remarks>
     /// A figure is empty when preparation leaves no rows to draw. For example, a histogram contributes no rows if all
-    /// observations fall outside its bin edges. Clipping marks to fixed axis limits during layout does not affect this value.
+    /// observations fall outside its bin edges. A surface is empty when no cell of its grid has a value at each of its four corners.
+    /// Clipping marks to fixed axis limits during layout does not affect this value.
     /// </remarks>
-    public bool IsEmpty => Panels.All(panel => panel.Layers.All(layer => layer.Runs.IsEmpty));
+    public bool IsEmpty => Surface?.IsEmpty ?? Panels.All(panel => panel.Layers.All(layer => layer.Runs.IsEmpty));
 
     internal string? Title { get; }
 
@@ -67,6 +68,10 @@ public sealed class PreparedFigure
     /// <remarks>
     /// <para>Includes the layer key for an untitled layer. Counts and histograms describe the groups they draw.</para>
     /// <para>
+    /// For a surface it gives the limits, the size of the grid, the number of missing positions, both angles of the view and the
+    /// positions of the lowest and the highest values.
+    /// </para>
+    /// <para>
     /// A limit from a <see cref="double"/> has the shortest text that reads back as the same double, such as 1.2. Smaller
     /// binary floating-point types count as doubles. A limit calculated from doubles rounds to the nearest double unless
     /// that would hide a nonzero value or give infinity. If the shorter numbers would be equal or in reverse order, the
@@ -78,6 +83,11 @@ public sealed class PreparedFigure
     {
         get
         {
+            if (Surface is { } surface)
+            {
+                return DescribeSurface(surface);
+            }
+
             if (Shape == GridShape.Single)
             {
                 return DescribePanel(Panels[0]);
@@ -365,41 +375,41 @@ public sealed class PreparedFigure
 
         // A grid can have values and no line.
         var empty = panel.Layers.All(layer => layer.Runs.IsEmpty && layer.Source is not ContourSource { Grid.Lowest: not null });
-        return $"{(empty ? "No usable rows. " : "")}{Describe(panel.X, "X")} {Describe(panel.Y, "Y")} {(panel.EqualUnits ? "One unit has the same length on both axes. " : "")}{string.Join(" ", layers)}".TrimEnd();
+        return $"{(empty ? "No usable rows. " : "")}{DescribeAxis(panel.X, "X")} {DescribeAxis(panel.Y, "Y")} {(panel.EqualUnits ? "One unit has the same length on both axes. " : "")}{string.Join(" ", layers)}".TrimEnd();
 
         static string Coordinate(PreparedColumn column) =>
             column.ReadShort(0).Double?.ToString("R", CultureInfo.InvariantCulture) ?? column.ReadExact(0).ToString();
+    }
 
-        static string Describe(PreparedScale scale, string name)
+    private static string DescribeAxis(PreparedScale scale, string name)
+    {
+        var label = string.IsNullOrWhiteSpace(scale.Title) ? name : scale.Title;
+        if (scale.Kind == ScaleKind.Utc)
         {
-            var label = string.IsNullOrWhiteSpace(scale.Title) ? name : scale.Title;
-            if (scale.Kind == ScaleKind.Utc)
-            {
-                return scale.Domain is { } time
-                    ? $"{label} (UTC) from {UtcInstant.Describe(time.Start)} to {UtcInstant.Describe(time.End)}."
-                    : $"{label} (UTC) has no limits.";
-            }
-
-            label += scale.Kind switch
-            {
-                ScaleKind.Log10 => " (log10)",
-                ScaleKind.SquareRoot => " (square root)",
-                _ => "",
-            };
-            if (!scale.Categories.IsEmpty)
-            {
-                return $"{label} categories include {string.Join(", ", scale.Categories)}.";
-            }
-
-            return scale.Domain is { } domain
-                ? $"{label} from {domain.Describe()}."
-                : $"{label} has no limits.";
+            return scale.Domain is { } time
+                ? $"{label} (UTC) from {UtcInstant.Describe(time.Start)} to {UtcInstant.Describe(time.End)}."
+                : $"{label} (UTC) has no limits.";
         }
+
+        label += scale.Kind switch
+        {
+            ScaleKind.Log10 => " (log10)",
+            ScaleKind.SquareRoot => " (square root)",
+            _ => "",
+        };
+        if (!scale.Categories.IsEmpty)
+        {
+            return $"{label} categories include {string.Join(", ", scale.Categories)}.";
+        }
+
+        return scale.Domain is { } domain
+            ? $"{label} from {domain.Describe()}."
+            : $"{label} has no limits.";
     }
 
     internal ImmutableArray<PreparedPanel> Panels { get; }
 
-    /// <summary>Returns the table of the layer that has a key.</summary>
+    /// <summary>Returns the table of the layer that has a key. The table of a surface has the key <c>surface</c>.</summary>
     /// <param name="key">The key of a layer that provides a table.</param>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
     /// <exception cref="ArgumentException">
@@ -408,6 +418,14 @@ public sealed class PreparedFigure
     public PreparedTable GetTable(string key)
     {
         ArgumentNullException.ThrowIfNull(key);
+        if (Surface is { } surface)
+        {
+            return key == SurfacePanel.TableKey
+                ? surface.Table
+                : throw new ArgumentException(
+                    $"A surface has one table, with the key '{SurfacePanel.TableKey}'. It has none with the key '{MessageText.Describe(key)}'.",
+                    nameof(key));
+        }
 
         var layer = FindLayer(key, out var ambiguous);
         if (ambiguous)
@@ -453,7 +471,7 @@ public sealed class PreparedFigure
     public bool TryGetTable(string key, [NotNullWhen(true)] out PreparedTable? table)
     {
         ArgumentNullException.ThrowIfNull(key);
-        table = FindLayer(key, out _)?.Table;
+        table = Surface is null ? FindLayer(key, out _)?.Table : key == SurfacePanel.TableKey ? Surface.Table : null;
         return table is not null;
     }
 

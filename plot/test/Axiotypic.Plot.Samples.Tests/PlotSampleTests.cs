@@ -26,6 +26,14 @@ public sealed class PlotSampleTests
             "Lowest value 0.7071 at Slope 0.5 and Intercept 0.");
 
     [Fact]
+    public Task Surface() =>
+        CheckBothAsync(
+            "Surface",
+            Gallery.surface(),
+            "Error by slope and intercept",
+            "Lowest value 0.7071 at Slope 0.5 and Intercept 0.");
+
+    [Fact]
     public Task Histogram() =>
         CheckBothAsync("Histogram", Gallery.histogram(), "Plot", "Y from 0 to 0.28.");
 
