@@ -2077,8 +2077,19 @@ that converts to `BigInteger`.
 
 Paired differences between long integers or decimals can vary only after the digits of a `double`. `Paired` keeps that
 spread, unless one difference fits every pair when each value stands for any number that its type rounds to it. The
-spread could then be only rounding, as in `1m / 3m - 0m` and `4m / 3m - 1m`, so the pairs count as having none. If all
-the values of one sample are the same, every spread counts, as in `OneSample`.
+spread could then be only rounding, as in `1m / 3m - 0m` and `4m / 3m - 1m`, so the pairs count as having none. Whole
+numbers count as exact, unless they are so large that their type cannot hold thousandths. For a `double` that is from
+about 9 trillion. If all the values of one sample are the same, every spread counts.
+
+`OneSample` treats every value as exact. To do the same for pairs, subtract them first, in a type that holds the
+differences exactly:
+
+```csharp
+decimal[] x = [10.1m, 12.3m, 9.8m];
+decimal[] y = [9.9m, 12.0m, 9.7m];
+decimal[] differences = [.. x.Zip(y, (first, second) => first - second)];
+var exact = TTest.OneSample<decimal>(differences, 0.0);
+```
 
 The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` tests whether every category is equally
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless

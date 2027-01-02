@@ -1501,26 +1501,67 @@ public sealed class HypothesisTestExactTests
     [Fact]
     public void Paired_NearAPowerOfTheBase_AllowsForTheCloserValuesBelowIt()
     {
-        // A number that rounds to the double 2 can be 2⁻⁵³ below it, and 2⁻⁵² above. To share a difference, the numbers behind
-        // 2 and 1 would have to move toward each other by 3e-16, and they can move by 2.2e-16.
-        decimal[] x = [12.0000000000000008m, 11.0000000000000011m];
-        double[] y = [2.0, 1.0];
-        Assert.Equal(19.0 / 3.0, TTest.Paired(x, y, 10.0).Statistic, 1e-13);
-        Assert.Equal(-19.0 / 3.0, TTest.Paired(y, x, -10.0).Statistic, 1e-13);
+        // A number that rounds to the double 0.5 can be 2⁻⁵⁵ below it, and 2⁻⁵⁴ above. To share a difference, the numbers
+        // behind 0.5 and 0.25 would have to move toward each other by 7.5e-17, and they can move by 5.6e-17.
+        decimal[] x = [3.0000000000000002m, 2.750000000000000275m];
+        double[] y = [0.5, 0.25];
+        Assert.Equal(19.0 / 3.0, TTest.Paired(x, y, 2.5).Statistic, 1e-13);
+        Assert.Equal(-19.0 / 3.0, TTest.Paired(y, x, -2.5).Statistic, 1e-13);
 
-        // Moving them apart instead leaves room for 2⁻⁵² + 2⁻⁵⁴, or 2.8e-16, but not for 3e-16.
-        Assert.Equal(double.PositiveInfinity, TTest.Paired([12.0000000000000010m, 11.0000000000000008m], y).Statistic);
-        Assert.Equal(double.PositiveInfinity, TTest.Paired([12.00000000000000107m, 11.0000000000000008m], y).Statistic);
-        Assert.True(double.IsFinite(TTest.Paired([12.0000000000000011m, 11.0000000000000008m], y).Statistic));
+        // Moving them apart instead leaves room for 2⁻⁵⁴ + 2⁻⁵⁶, or 6.9e-17.
+        Assert.Equal(double.PositiveInfinity, TTest.Paired([3.0000000000000002675m, 2.7500000000000002m], y).Statistic);
+        Assert.True(double.IsFinite(TTest.Paired([3.000000000000000275m, 2.7500000000000002m], y).Statistic));
 
-        // A number that rounds to the Decimal64 1 can be 0.05e-15 below it, and 0.5e-15 above. One that rounds to 3 can be
-        // 0.5e-15 away on both sides.
-        Decimal64[] first = [1, 3];
-        Assert.Equal(double.PositiveInfinity, TTest.Paired(first, Create("-6.9999999999999995")).Statistic);
-        Assert.True(double.IsFinite(TTest.Paired(first, Create("-6.9999999999999994")).Statistic));
-        Assert.Equal(double.PositiveInfinity, TTest.Paired(first, Create("-7.0000000000000009")).Statistic);
+        // A number that rounds to the Decimal64 0.1 can be 0.5e-17 below it, and 5e-17 above. One that rounds to 0.3 can be
+        // 5e-17 away on both sides.
+        Decimal64[] first = [Parse<Decimal64>("0.1"), Parse<Decimal64>("0.3")];
+        Assert.Equal(double.PositiveInfinity, TTest.Paired(first, Create("-0.69999999999999995")).Statistic);
+        Assert.True(double.IsFinite(TTest.Paired(first, Create("-0.69999999999999994")).Statistic));
+        Assert.Equal(double.PositiveInfinity, TTest.Paired(first, Create("-0.70000000000000009")).Statistic);
 
-        static Decimal128[] Create(string last) => [-9, Parse<Decimal128>(last)];
+        static Decimal128[] Create(string last) => [Parse<Decimal128>("-0.9"), Parse<Decimal128>(last)];
+    }
+
+    [Fact]
+    public void Paired_WithWholeNumbers_CountsThemAsExact()
+    {
+        // The differences are one, two and three units from the value tested, as in the test against one sample.
+        var unit = ParseDecimal<Decimal128>(1, -18);
+        Decimal128[] x = [2 + unit, 3 + (2 * unit), 1 + (3 * unit)];
+
+        Check<double>();
+        Check<float>();
+        Check<Half>();
+        Check<Decimal64>();
+        Check<Decimal32>();
+
+        void Check<T>()
+            where T : struct, INumber<T>
+        {
+            T[] y = [T.One, T.One + T.One, T.Zero];
+            Assert.Equal(Math.Sqrt(12.0), TTest.Paired(x, y, 1.0).Statistic, 1e-14);
+            Assert.Equal(-Math.Sqrt(12.0), TTest.Paired(y, x, -1.0).Statistic, 1e-14);
+        }
+    }
+
+    [Fact]
+    public void Paired_WithWholeNumbersTooLargeForThousandths_AllowsForTheirRounding()
+    {
+        // From 2⁴³ a double is at least 2⁻⁹ from the next one. Below that the gap is 2⁻¹⁰. A Decimal64 has 16 digits.
+        Assert.True(double.IsFinite(GetStatistic([(1L << 43) - 1.0, (1L << 43) - 2.0])));
+        Assert.Equal(double.PositiveInfinity, GetStatistic([(1L << 43) + 0.0, (1L << 43) + 1.0]));
+        Assert.True(double.IsFinite(GetStatistic([Parse<Decimal64>("9999999999999"), Parse<Decimal64>("9999999999998")])));
+        Assert.Equal(double.PositiveInfinity, GetStatistic([Parse<Decimal64>("10000000000001"), Parse<Decimal64>("10000000000002")]));
+
+        static double GetStatistic<T>(T[] y)
+            where T : struct, INumber<T>
+        {
+            // The differences are 1e17 and 0.0001 more.
+            var large = ParseDecimal<Decimal128>(1, 17);
+            Decimal128[] x = [Decimal128.CreateChecked(y[0]) + large, Decimal128.CreateChecked(y[1]) + large];
+            x[1] += ParseDecimal<Decimal128>(1, -4);
+            return TTest.Paired(x, y).Statistic;
+        }
     }
 
     [Fact]
@@ -1539,6 +1580,8 @@ public sealed class HypothesisTestExactTests
             where TX : struct, INumber<TX>
             where TY : struct, INumber<TY>
         {
+            var count = 0;
+
             for (var trial = 0; trial < 500; trial++)
             {
                 // Every number has 40 places. Some are just below or above a power of ten or two.
@@ -1546,6 +1589,14 @@ public sealed class HypothesisTestExactTests
                 BigInteger[] second = [.. Enumerable.Range((5 * trial) + 1, 4).Select(Create)];
                 var y = Array.ConvertAll(second, v => ParseDecimal<TY>(v, -40));
                 var x = Array.ConvertAll(second, v => ParseDecimal<TX>(v + shared, -40));
+
+                // The rule counts these as exact, and they are not.
+                if (x.Any(TX.IsInteger) || y.Any(TY.IsInteger))
+                {
+                    continue;
+                }
+
+                count++;
                 Assert.True(
                     PairRounding.CanExplainSpread<TX, TY>(x, y)
                         || x.Distinct().Count() == 1
@@ -1557,13 +1608,15 @@ public sealed class HypothesisTestExactTests
                 Assert.False(PairRounding.CanExplainSpread<TX, TY>(x, y));
             }
 
+            Assert.InRange(count, 250, 500);
+
             static BigInteger Create(int seed)
             {
                 var choices = GeneratedSamples.CreateChoices(seed, 8, 1_000);
                 var start = (choices[0] % 3) switch
                 {
-                    0 => BigInteger.Pow(10, 40) << (choices[1] % 4),
-                    1 => BigInteger.Pow(10, 38 + (choices[1] % 4)),
+                    0 => BigInteger.Pow(10, 40) >> (1 + (choices[1] % 4)),
+                    1 => BigInteger.Pow(10, 36 + (choices[1] % 4)),
                     _ => (BigInteger)decimal.MaxValue * BigInteger.Pow(10, 12),
                 };
 

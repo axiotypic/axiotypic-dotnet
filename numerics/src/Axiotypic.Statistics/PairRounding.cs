@@ -14,8 +14,9 @@ internal static class PairRounding
 {
     /// <summary>
     /// Gets whether one difference would fit every pair, if each value stands for any number that its type rounds to it.
-    /// That is so for thirds, and for decimals paired with the nearest doubles. Every value must be finite, and
-    /// <see cref="ExactUnits{T}.IsExact"/> true for both types.
+    /// One does for thirds, and for decimals paired with the nearest doubles. A whole number stands only for itself, if its
+    /// type can hold thousandths at that size. Every value must be finite, and <see cref="ExactUnits{T}.IsExact"/> true for
+    /// both types.
     /// </summary>
     public static bool CanExplainSpread<TX, TY>(ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
         where TX : struct, INumberBase<TX>
@@ -91,7 +92,8 @@ internal static class PairRounding
     }
 
     /// <summary>
-    /// Gets how far below and above a value a number can be and still round to it. An integer counts as exact.
+    /// Gets how far below and above a value a number can be and still round to it. Whole numbers count as exact, apart from
+    /// large ones.
     /// </summary>
     private static ((BigInteger Gap, BigInteger PerOne) Below, (BigInteger Gap, BigInteger PerOne) Above) GetRounding<T>(T value)
         where T : struct, INumberBase<T>
@@ -104,7 +106,14 @@ internal static class PairRounding
         // The magnitude is a whole number of units, and a unit is a power of ten or two. The unit is the smallest for which
         // the type can hold that number of them.
         var (count, largest, exponent, smallest) = Read(value);
-        var radix = NumericsNumberHelper.IsComputedInDouble<T>() ? 2 : 10;
+        var (radix, thousandth) = NumericsNumberHelper.IsComputedInDouble<T>() ? (2, -10) : (10, -3);
+
+        // A number that rounds to a whole one is nearly always whole itself. That is less certain for a large one, because its
+        // type has little or no room for a fraction.
+        if (T.IsInteger(value) && exponent <= thousandth)
+        {
+            return ((0, 1), (0, 1));
+        }
 
         // Measure in halves of the next smaller unit. Just below the smallest count of a unit, the type holds more digits, so a
         // number there is closer to its neighbors.

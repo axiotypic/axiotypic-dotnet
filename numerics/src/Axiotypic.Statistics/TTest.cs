@@ -136,8 +136,10 @@ public static class TTest
     /// <para>Large integers and decimals can have differences that vary only after the digits of a <see cref="double"/>.
     /// Such a spread counts, unless rounding alone could have caused it. Rounding could have if one difference fits every
     /// pair when each value stands for any number that its type rounds to it. The pairs then have no spread. Thirds are an
-    /// example, and so are decimals paired with the nearest doubles. If all the values of one sample are the same, every
-    /// spread counts.</para>
+    /// example, and so are decimals paired with the nearest doubles. Whole numbers count as exact, unless they are so large
+    /// that their type cannot hold thousandths. If all the values of one sample are the same, every spread counts.</para>
+    /// <para>To count every spread, subtract the pairs in a type that holds the differences exactly, and pass the differences
+    /// to <see cref="OneSample{T}(ReadOnlySpan{T}, double, AlternativeHypothesis)"/>.</para>
     /// <para>Differences are kept in a buffer rented from <see cref="ArrayPool{T}.Shared"/>.</para>
     /// </remarks>
     /// <param name="x">The first value of each of at least two pairs.</param>
