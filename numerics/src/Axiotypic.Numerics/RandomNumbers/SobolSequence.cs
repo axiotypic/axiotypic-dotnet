@@ -15,8 +15,7 @@ public sealed partial class SobolSequence
 {
     private const int Bits = 53;
 
-    /// <summary>The largest number of coordinates supported by the included direction numbers.</summary>
-    public const int MaxDimension = 64;
+    private const int DirectionCount = 64;
 
     /// <summary>The number of points in the 53-bit sequence, including the origin.</summary>
     public const long PointCount = 1L << Bits;
@@ -51,14 +50,17 @@ public sealed partial class SobolSequence
     /// <summary>Gets the number of coordinates per point.</summary>
     public int Dimension => _point.Length;
 
-    /// <summary>Gets the zero-based index of the next point, or <see cref="PointCount"/> after exhaustion.</summary>
-    public long NextIndex { get; private set; }
+    /// <summary>Gets the largest number of coordinates supported by the included direction numbers.</summary>
+    public static int MaxDimension => DirectionCount;
+
+    /// <summary>Gets the zero-based index of the next point, or null after the last point.</summary>
+    public long? NextIndex { get; private set; }
 
     /// <summary>Fills the caller's span with consecutive points and advances by the number of rows written.</summary>
     /// <param name="destination">
     /// Row-major storage with <see cref="Dimension"/> coordinates per row. An empty span advances by zero.
     /// </param>
-    /// <exception cref="ArgumentException">The span does not hold a whole number of rows.</exception>
+    /// <exception cref="NumericsArgumentException">The span does not hold a whole number of rows.</exception>
     /// <exception cref="InvalidOperationException">Too few points remain to fill the span.</exception>
     public void Fill(Span<double> destination) => FillCore(destination, block: false);
 
@@ -70,7 +72,7 @@ public sealed partial class SobolSequence
     /// <param name="destination">
     /// Row-major storage with <see cref="Dimension"/> coordinates per row and a power of two rows.
     /// </param>
-    /// <exception cref="ArgumentException">The span does not hold a power of two complete rows.</exception>
+    /// <exception cref="NumericsArgumentException">The span does not hold a power of two complete rows.</exception>
     /// <exception cref="InvalidOperationException">
     /// <see cref="NextIndex"/> is not a multiple of the row count or too few points remain.
     /// </exception>
@@ -81,20 +83,25 @@ public sealed partial class SobolSequence
         var count = destination.Length / Dimension;
         if (destination.Length % Dimension != 0)
         {
-            throw new ArgumentException("Supply a whole number of points.", nameof(destination));
+            throw new NumericsArgumentException("Supply a whole number of points.", nameof(destination));
         }
 
         if (block && !BitOperations.IsPow2(count))
         {
-            throw new ArgumentException("A block must contain a power of two points.", nameof(destination));
+            throw new NumericsArgumentException("A block must contain a power of two points.", nameof(destination));
         }
 
-        if (count > PointCount - NextIndex)
+        if (count == 0)
+        {
+            return;
+        }
+
+        if (NextIndex is not { } next || count > PointCount - next)
         {
             throw new InvalidOperationException("Too few Sobol points remain to fill the destination.");
         }
 
-        if (block && NextIndex % count != 0)
+        if (block && next % count != 0)
         {
             throw new InvalidOperationException("A Sobol block must start at a multiple of its point count.");
         }
@@ -107,12 +114,14 @@ public sealed partial class SobolSequence
             }
 
             // Consecutive Gray codes differ at the lowest set bit of the new index.
-            NextIndex++;
-            if (NextIndex < PointCount)
+            next++;
+            if (next < PointCount)
             {
-                ToggleDirection(BitOperations.TrailingZeroCount(NextIndex));
+                ToggleDirection(BitOperations.TrailingZeroCount(next));
             }
         }
+
+        NextIndex = next == PointCount ? null : next;
     }
 
     private void ToggleDirection(int bit)

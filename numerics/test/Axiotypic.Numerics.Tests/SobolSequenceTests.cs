@@ -50,7 +50,7 @@ public sealed class SobolSequenceTests
     [InlineData(1024)]
     public void AlignedBlocksVisitEveryIntervalOnceInEachCoordinate(int count)
     {
-        const int Dimension = SobolSequence.MaxDimension;
+        var Dimension = SobolSequence.MaxDimension;
         var sequence = new SobolSequence(Dimension);
         var points = new double[count * Dimension];
         var seen = new bool[count];
@@ -115,7 +115,7 @@ public sealed class SobolSequenceTests
         const long Count = 1L << 53;
         var sequence = new SobolSequence(64, Count - 1);
         var point = new double[64];
-        sequence.FillBlock(point);
+        sequence.Fill(point);
         for (var i = 0; i < columns.Length; i++)
         {
             Assert.Equal(numerators[i] / (double)Count, point[columns[i]]);
@@ -125,7 +125,7 @@ public sealed class SobolSequenceTests
         sequence.Fill([]);
         Assert.Throws<InvalidOperationException>(() => sequence.Fill(point));
         Assert.Throws<InvalidOperationException>(() => sequence.FillBlock(point));
-        Assert.Equal(Count, sequence.NextIndex);
+        Assert.Null(sequence.NextIndex);
         Assert.Equal(last, point);
     }
 
@@ -140,7 +140,7 @@ public sealed class SobolSequenceTests
 
         sequence.FillBlock(points.AsSpan(0, 4));
         Assert.Equal(1.0 / SobolSequence.PointCount, points[2]);
-        Assert.Equal(SobolSequence.PointCount, sequence.NextIndex);
+        Assert.Null(sequence.NextIndex);
     }
 
     [Theory]
@@ -166,10 +166,10 @@ public sealed class SobolSequenceTests
     {
         var sequence = new SobolSequence(2, startIndex: 1);
         double[] buffer = [-1, -1, -1, -1, -1, -1];
-        Assert.Throws<ArgumentException>("destination", () => sequence.Fill(buffer.AsSpan(0, 1)));
-        Assert.Throws<ArgumentException>("destination", () => sequence.FillBlock(buffer.AsSpan(0, 5)));
-        Assert.Throws<ArgumentException>("destination", () => sequence.FillBlock([]));
-        Assert.Throws<ArgumentException>("destination", () => sequence.FillBlock(buffer));
+        Assert.Throws<NumericsArgumentException>("destination", () => sequence.Fill(buffer.AsSpan(0, 1)));
+        Assert.Throws<NumericsArgumentException>("destination", () => sequence.FillBlock(buffer.AsSpan(0, 5)));
+        Assert.Throws<NumericsArgumentException>("destination", () => sequence.FillBlock([]));
+        Assert.Throws<NumericsArgumentException>("destination", () => sequence.FillBlock(buffer));
         Assert.Throws<InvalidOperationException>(() => sequence.FillBlock(buffer.AsSpan(0, 4)));
         Assert.All(buffer, x => Assert.Equal(-1, x));
         Assert.Equal(1, sequence.NextIndex);

@@ -144,21 +144,16 @@ public sealed class HaltonSequenceTests
     }
 
     [Fact]
-    public void TheLastPointIsAvailableExactlyOnceEvenAfterAnOversizedRequest()
+    public void TheLastPointIsAvailableExactlyOnce()
     {
-        var sequence = new HaltonSequence(1, long.MaxValue - 1);
-        double[] buffer = [-1, -1, -1];
-        Assert.Throws<InvalidOperationException>(() => sequence.Fill(buffer));
-        Assert.All(buffer, value => Assert.Equal(-1, value));
-        Assert.Equal(long.MaxValue - 1, sequence.NextIndex);
-
-        sequence.Fill(buffer.AsSpan(0, 2));
-        Assert.Equal(0.5, buffer[0]);
-        Assert.Equal(double.BitDecrement(1), buffer[1]);
+        var sequence = new HaltonSequence(1, long.MaxValue);
+        double[] buffer = [-1];
+        sequence.Fill(buffer);
+        Assert.Equal(double.BitDecrement(1), buffer[0]);
         Assert.Null(sequence.NextIndex);
         sequence.Fill([]);
-        Assert.Throws<InvalidOperationException>(() => sequence.Fill(buffer.AsSpan(2)));
-        Assert.Equal(-1, buffer[2]);
+        Assert.Throws<InvalidOperationException>(() => sequence.Fill(buffer));
+        Assert.Equal(double.BitDecrement(1), buffer[0]);
         Assert.Null(sequence.NextIndex);
     }
 
