@@ -19,7 +19,7 @@ flowchart TD
     Data --> Layout["Portable scales, text and layout"]
     Typography["Typography measures labels"] --> Layout
     Layout --> Scene["Drawing.Picture"]
-    Layout --> Queries["Plot transforms, and later hit regions"]
+    Layout --> Queries["Plot transforms and the marks at a position"]
     Scene --> SVG["SVG"]
     Scene --> Bitmap["Bitmap in memory"]
     Bitmap --> PNG["PNG stream"]
@@ -38,7 +38,7 @@ asking every output to infer scales and calculate statistics would make the same
 | Input → layer | Typed column, logical length, validity, label, category metadata, unit if known, source and row keys | Storage layout, record projections and tensor traversal |
 | Layer → prepared panel | Stable IDs, mark kind, named channels, group and path breaks, resolved domains, scale kind, styles, exact tables, source mapping, description and diagnostics | Statistical algorithms, host object model, text metrics |
 | Panel → portable layout | Domain, requested ticks and formats, panel constraints, viewport, theme, locale, time zone and measured text | Tick density, margins, clipping, display resolution |
-| Layout → drawing | A `Picture` of paths, rectangles, symbols and positioned text. Plot retains the domain transforms, and later the hit regions. | SVG encoding, raster surface and device scale |
+| Layout → drawing | A `Picture` of paths, rectangles, symbols and positioned text. Plot retains the domain transforms and finds the marks at a position. | SVG encoding, raster surface and device scale |
 | Prepared panel → native adapter | Capability result or a validated plan for axes, data handles, series, styles and updates | SDK version, projection into WinRT collections and host lifetime |
 
 Drawing owns the internal commands. Prepared panels are internal until an application needs them. They include
@@ -399,6 +399,24 @@ that give such a line. Settle the figure title, then the vertical title, then th
 each take room from the next. If three lines do not fit, report the need of the longest line and quote the title. Never
 shrink or cut it. Shared axes reserve the deepest and widest titles of their group.
 
+**Long category names.** On a horizontal axis, try the names on one line, then on up to two lines, then on up to three,
+then turned by 90 degrees. Use the first choice that fits, for all the names of the axis. On several lines, each name
+must fit its own share of the axis, less half a line. It uses the fewest lines that do. Do not break names that differ
+only in their spaces, because they would then look the same. A turned name ends at its tick and reads upward, like a
+vertical title. Each choice needs another margin, so choose the vertical ticks again for it. A choice fits only if both
+axes do. Turned one-letter names are lower than a line of text, so they can fit a page that is too low for one line. If
+none fits, report the width that the turned names need, or quote the longest name with the height that it needs. If the
+page is too low even for names on one line, report the vertical axis.
+
+**Legends.** Arrange the entries in rows, from left to right. Each column is as wide as its widest entry, and an entry
+takes the fewest lines that fit its column. Below the plot, use as many columns as fit the width. On the right, use as
+few as fit the height. First try one line for each entry, then one line without the spaces around the title, then up to
+two lines, then up to three. Stop when the legend fits and takes at most half of the page from the plot. If none does,
+or if the rest of the figure then does not fit, use the choice that takes least from the plot. The size of a choice does
+not depend on the page, so a larger page allows every choice that a smaller one does. The exception is a single column
+below the plot. It uses the width of the page, so that an entry breaks only if it must, and a wider page can only make
+it lower. Treat a shared legend in the same way, with the grid in the place of the plot.
+
 **Independent panels.** Reserve the measured figure title once. Divide the rest of the page into equal cells with eight
 logical units between neighbors. Count cells from one, left to right and then top to bottom. A blank reserves its space
 and number. Measure ticks, axis titles and legends within each occupied cell. A wider label can narrow its own plot area
@@ -410,10 +428,12 @@ the single-panel layout, including its title placement.
 category keys and labels in order, direction, margin settings and fixed limits during preparation. Combine exact
 observations before padding a single value or adding the margin once. Reserve the bottom strip needed by the tallest
 legend and horizontal title together in each vertical group. Then reserve room for the widest vertical labels in each
-horizontal group. Equal axis lengths and common limits give matching ticks. A shared legend takes space below the grid
-once. Assign styles in panel and layer order and combine the marks of each series into one sample with the same
-noncolor cues. A hidden legend takes no space and its titles need no glyphs. Keep the styles, the check that a series has
-one style and the warning about series that look alike, because the caller's own legend depends on them.
+horizontal group, and for the widest legend on their right. Panels that share a horizontal axis break or turn their
+category names together. Equal axis lengths and common limits give matching ticks. A shared legend takes space once,
+below the grid or to its right. Assign styles in panel and layer order and combine the marks of each series into one
+sample with the same noncolor cues. A hidden legend takes no space and its titles need no glyphs. Keep the styles, the
+check that a series has one style and the warning about series that look alike, because the caller's own legend depends
+on them.
 
 **Color bar.** Keep the number, its validity and its source row together with the position. Find the limits from the
 rows that have a position, before any axis limit hides one. Use the same function from number to color for the points
@@ -424,13 +444,23 @@ Take a strip for the bar from the right of the panel, or of the whole grid if it
 of the width. Measure the labels of every set of ticks that the bar could have and reserve the widest. The width of the
 strip then does not depend on the height of the plot area, which depends on the width. Put the bar beside the plot area.
 If that is too low for its labels, use the full height of the strip. End the title above the key for missing values.
-Panels that share a horizontal axis reserve the widest strip among them. A title of the figure and a legend keep the
-full width. When [equal units](plotting-api.md#equal-units) shorten the horizontal axis, move the bar next to the plot
-area. Leave it in its strip if it would touch a tick label or the title of that axis, because either can be wider than
-the plot area. Take no strip when there is neither a bar nor a key.
+Panels that share a horizontal axis reserve the widest strip among them. A title of the figure and a legend below keep
+the full width. A legend on the right has its own strip, outside that of the bar. When [equal
+units](plotting-api.md#equal-units) shorten the horizontal axis, move the bar next to the plot area. Leave it in its
+strip if it would touch a tick label or the title of that axis, because either can be wider than the plot area. Take no
+strip when there is neither a bar nor a key.
 
 Draw each color from its start to the top of the bar and cover it with the next. Colors that only touch would let the
 page show between them in some viewers.
+
+**Heat map.** Give each row and each column of cells an equal part of the axis. Paint from left to right and from top to
+bottom, and let each opaque cell reach one unit under the next, for the same reason as in the color bar. Do not do so
+for a translucent layer, because the overlap would show. Neighbors of one color share a path. Draw a missing cell in the
+color of the page with diagonal lines, and use the same lines for its key. Choose black or white for the number in a
+cell by its contrast with the color that the reader sees, after the opacity and with the heat maps behind the cell. If
+another mark, another number or the lines of a missing cell show through, fill the box of the number with that color
+first. Measure the numbers before drawing, leave out those wider or higher than their cell and report them once for the
+layer.
 
 **Equal units.** Choose the margins as usual, then shorten one axis so that [one unit](plotting-api.md#equal-units) has
 the same length on both. Put the shorter axis in the middle of its space, and move its title with it. Choose the ticks
@@ -444,11 +474,12 @@ never conflict. Check the kinds of the axes after sharing, because a panel can t
 **Export.** Render the picture through [Drawing's writers](drawing.md#output-choices). Include the chart title and
 description. Keep exact tables and source keys available to the caller independently of any exported graphic.
 
-**Interaction.** Keep selection, pan, zoom and visibility per view. Convert pointer or keyboard input to a value, then
-a key or an aggregate. For sorted lines search by x and refine in screen space. For dense scatter evaluate a spatial
-index. A linked view consumes keys or a typed interval with a source revision. A resize invalidates layout. A selection
-can repaint only an overlay. A changed filter invalidates dependent statistics and domains. Provide a readable summary,
-exact table, non-color series cues and keyboard access wherever there is a pointer action.
+**Interaction.** Keep selection, pan and zoom per [view](plotting-api.md#views). A point is found by its distance on the
+page and a bin by its bar, and both lead to rows of the source. For sorted lines search by x and refine in screen space.
+For dense scatter evaluate a spatial index. A linked view consumes keys or a typed interval with a source revision. A
+resize invalidates layout. A selection can repaint only an overlay. A changed filter invalidates dependent statistics
+and domains. Provide a readable summary, exact table, non-color series cues and keyboard access wherever there is a
+pointer action.
 
 ### A surface in a box
 

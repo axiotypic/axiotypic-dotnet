@@ -23,8 +23,10 @@ public sealed partial class Model
     /// <see href="https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md#find-the-peak-of-the-posterior">how
     /// to find that peak</see> and why it differs.
     /// <para>
-    /// The method checks that the log likelihood falls in every direction from the best point, so it does not report estimates
-    /// that the data leave open. It cannot tell whether every search missed a higher peak. Neither can
+    /// The method checks that the log likelihood falls in every direction from the best point. This finds almost every case
+    /// where the data leave an estimate open. The design notes describe
+    /// <see href="https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/bayesian-best-fit.md#a-false-best-fit-on-a-curved-ridge">a
+    /// rare case that it can miss</see>. It cannot tell whether every search missed a higher peak. Neither can
     /// <see cref="BestFit.SearchesThatAgree"/>. For a model that you do not know well, repeat the call with other seeds and
     /// more searches.
     /// </para>

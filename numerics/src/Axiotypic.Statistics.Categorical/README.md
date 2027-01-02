@@ -305,9 +305,79 @@ distinguish two values, the search compares their logarithms. A zero statistic s
 statistic for removal. With AIC or Cₚ, the largest decrease wins. Exact ties favor the first term by interaction
 order and then by axis position in the table.
 
-Each move's `Parent` indexes the last accepted move, or is −1 for a proposal at the start. A pass that runs out
-of visits or cache space accepts no move. The trace keeps the last model reached by a full pass. Check
-`Complete` before using it. An edge or branching search leaves `StepwiseDirection` empty.
+Each move's `Parent` indexes the last accepted move, or is −1 for a proposal at the start. A pass that runs out of
+visits or cache space accepts no move. The trace keeps the last model reached by a full pass. Check `Complete` before
+using it. `Method` names the search that ran. An edge or branching search leaves `StepwiseDirection` empty.
+
+### Find every minimal adequate model
+
+A stepwise search ends at one model, although others may fit as well. `Selection.Aitkin` finds the smallest
+adequate models. It removes the optional terms of the highest order first, then those of the next order. At each
+order, a model is adequate if its deviance is at most the ceiling for that order. The search branches over every
+adequate removal and keeps a model when no further removal is adequate.
+
+```csharp
+var thresholds = Selection.AitkinThresholds(family, 0.05, AitkinCorrection.TermCount);
+foreach (var row in thresholds)
+    Console.WriteLine($"Order {row.Order}: {row.TermCount} terms, {row.Probability:F4}, ceiling {row.Cutoff:F2}");
+var adequate = Selection.Aitkin(family, thresholds.ToDictionary(row => row.Order, row => row.Cutoff));
+Console.WriteLine(adequate.Complete ? $"{adequate.Models.Count} minimal models" : adequate.StoppingReason);
+```
+
+```fsharp
+let thresholds = Selection.AitkinThresholds(family, 0.05, AitkinCorrection.TermCount)
+
+for row in thresholds do
+    printfn $"Order {row.Order}: {row.TermCount} terms, %.4f{row.Probability}, ceiling %.2f{row.Cutoff}"
+
+let adequate = Selection.Aitkin(family, readOnlyDict [ for row in thresholds -> row.Order, row.Cutoff ])
+
+if adequate.Complete then
+    printfn $"{adequate.Models.Count} minimal models"
+else
+    printfn $"{adequate.StoppingReason}"
+```
+
+The ceiling for an order is the deviance of the model with every term up to that order, plus a chi-squared
+quantile. The degrees of freedom are those of all the optional terms of the order together.
+
+- With `AitkinCorrection.None`, the quantile leaves the given probability above it at every order.
+- With `AitkinCorrection.TermCount`, it leaves 1 − (1 − p)ᵏ above it for k optional terms. This is the chance that at
+  least one of k independent tests rejects when each has probability p. The ceiling is lower, so the search removes
+  fewer terms.
+- To use another correction, pass a probability for each order to `AitkinThresholdsByOrder`. You can also give
+  `Aitkin` any ceilings of your own.
+
+If an order's terms cannot all go, every adequate model keeps at least one of them. The ceilings for lower orders then
+start from the same model as before and cover the terms of both orders
+([Aitkin 1979](https://doi.org/10.2307/2347193), §4.1). For example, if some of the three-way terms must stay, the next
+ceiling is the deviance with every three-way term, plus the quantile for all the three-way and two-way terms together.
+For order probabilities γ₁ and γ₂ that quantile leaves 1 − (1 − γ₁)(1 − γ₂) above it. Starting from the model with every
+pair instead would ignore how much of the fit comes from the three-way terms that stayed. `BaselineOrder` gives the
+highest order in the starting model. `Probability` is the combined value.
+
+A combined ceiling can be lower than the one before it. A model kept at the higher order is still adequate, so the
+search reports it even if its deviance is above the next ceiling. It removes no more terms from that model.
+
+To repeat a search, keep each `Cutoff`. `Probability` can round to one when there are many terms, and a probability of
+one has no ceiling. `LogLowerProbability` holds the same information without that loss. The trace also records the
+ceilings, so `Selection.Aitkin(trace.Candidates, trace.Cutoffs!, trace.Options)` repeats the search. If it runs out of
+visits or cache space, `Complete` is false. `Models` then has only minimal models that it had already checked at the
+last order, and others may exist.
+
+### Delete edges from a graph
+
+`GraphBackward` starts from a graphical model and deletes one edge at a time. Deleting an edge removes every term
+that contains the pair. By default a pass deletes the edge with the largest probability above `Removal`.
+
+| Search | Starting model | Edges it can delete |
+| --- | --- | --- |
+| `Wermuth` | Decomposable | Those whose deletion leaves a decomposable model |
+| `EdwardsKreiner` | Graphical | Every optional edge |
+
+Each pass tests the remaining edges again, including any that an earlier pass kept. The same deletion can have a
+larger probability once another edge is gone. The trace lists an edge that `Wermuth` cannot delete, with the reason
+and no test. The two searches can end at different models.
 
 ### Tests and search limits
 
@@ -318,10 +388,10 @@ of visits or cache space accepts no move. The trace keeps the last model reached
 - `Selection.Stepwise` can add terms, remove terms or alternate. Choose cutoffs or compare AIC or Cₚ. For Cₚ
   the upper model must have positive residual degrees of freedom and a positive dispersion estimate. The trace
   records that estimate in `Dispersion`.
-- `Selection.Aitkin` branches over adequate reductions. Give an absolute deviance ceiling for each optional order.
-  `AitkinCutoff` computes one from consecutive all-order fits and a probability, with an optional family correction.
-- `GraphBackward.Wermuth` preserves decomposability. `GraphBackward.EdwardsKreiner` also considers deletions
-  that leave a graphical model with a chordless cycle. Removing an edge removes every term containing that pair.
+- `Selection.AitkinThresholds` fits the model with every term up to each order. An order whose optional terms add no
+  degrees of freedom has no quantile, so the method throws. Give `Aitkin` a ceiling for that order instead.
+  `AitkinCutoff` computes one ceiling from two fits that you already have. Use it only for an order whose higher-order
+  optional terms have all gone.
 - `Moves` records the parent move and each decision. The default limit of 10,000 visits includes rejections and
   cache hits. The cache also charges the workspace estimate for each fit. Check `Complete` and `StoppingReason`.
   Tests after selection are exploratory.
@@ -1506,12 +1576,28 @@ no trials adds no information or degrees of freedom. You can predict there if it
 estimates, check for missing data, rank deficiency, separation and failure to converge. The dense joint solver allows
 256 MiB of numerical workspace and 100 steps.
 
+`Separated` usually means that some change of the coefficients, made larger and larger, always increases the likelihood.
+There are then no finite estimates. This often happens when a class never occurs in one group. With counts (5, 2, 0) at
+x = 0 and (3, 4, 6) at x = 1, `MultinomialLogit.Fit` gives `Separated` for every reference class. A zero count alone does
+not settle it, because a predictor with more values can still have finite estimates.
+
+`CumulativeLogit.Fit` also gives `Separated` if a category between two others never occurs at all. The likelihood then
+grows as the cuts on each side of it move together. They can meet at a finite value, but the category then has a
+probability of zero. Other data whose cuts meet at the maximum give `NotConverged`.
+
+If the steps of a joint fit stop early, an exact search looks for such a change. It uses the stored value of each
+predictor, so two values that differ only by rounding, such as 0.1 + 0.2 and 0.3, do not tie. The steps themselves ignore
+differences that small. `NotConverged` then usually means one of three things:
+
+- The estimates are finite, but too extreme to calculate.
+- The maximum is on a boundary where two cumulative curves meet.
+- The search reached its limit on work or memory. A large problem can do that, for example 44 coefficients on 10
+  continuous predictors with 300 rows.
+
 - **Joint nominal fit.** By default each class except the reference gets its own coefficients on every design
   column. To restrict the model, give `classColumns` one list per class, empty for the reference. `LogOdds`
   uses the full covariance across classes and rows. Changing the reference preserves predictions for the
   unrestricted design. With restrictions, changing the reference can change the model.
-  If a class never occurs at one level of a factor, a finite estimate may not exist. The result can then be
-  `NotConverged` instead of `Separated`, because the solver tests only the directions of its own steps.
 - **Comparisons.** `AdjacentLogit.Contrast` uses an existing fit. `AdjacentLogit.Fit` estimates common slopes for
   successive pairs. `Pool` drops classes outside the two lists. In the example the first stage compares
   Undecided with decided, then the second compares Yes with No among those who decided. The product of the

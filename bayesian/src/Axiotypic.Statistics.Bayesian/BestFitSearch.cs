@@ -12,7 +12,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <remarks>
 /// Several searches climb from different points. Newton steps from the best end then measure the curvature. At a peak
 /// they shrink to zero. Where the log likelihood only rises toward a limit, each step shrinks the curvature to about 1/e
-/// of its value and never arrives.
+/// of its value and never arrives. Along a curved ridge without a peak, the standard errors keep changing, or each step
+/// repeats the last.
 /// </remarks>
 internal sealed class BestFitSearch(CompiledModel target, CancellationToken cancellationToken)
 {
@@ -25,7 +26,9 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
     private const double Flat = 1e-7;
     // The longest last step that counts as settled, in standard errors.
     private const double Settled = 1e-4;
-    // The limit on the relative change of a curvature over one Newton step at a peak.
+    // A step repeats the last one if the two differ by less than this share of the last one.
+    private const double Repeated = 0.5;
+    // The limit on the relative change of a curvature, or of a standard error, over one Newton step at a peak.
     private const double Fading = 0.05;
     // The factor by which one Newton step changes a curvature that fades. It is e⁻¹ = 0.37 for exp(−h(u)) with any smooth
     // rising h, and from 0.30 to 0.37 for a power of 1/u.
@@ -224,7 +227,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
         var deferred = new List<(int Start, int FirstFlat)>();
         // The final loss must not be higher. A move to the edges must not raise it either.
         var most = Loss(end, new double[_d]) + SameFit;
-        double[]? before = null;
+        (Parabola Parabola, double[] Moves, bool[]? Repeating)? before = null;
         for (var step = 0; step < Steps && free.Length > 0; step++)
         {
             if (Newton(point, free, out failure) is not { } parabola)
@@ -243,13 +246,21 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
             }
 
             var (next, curvature, errors) = (parabola.Next, parabola.Curvature, parabola.Errors);
-            if (before is not null && Fades(point, next, free, before, curvature) is { } fades)
+            // Each move is in standard errors.
+            double[] moves = [.. free.Select(j => (next[j] - point[j]) / errors[j])];
+            bool[]? repeating = null;
+            if (before is { } last && Fades(point, next, free, last.Parabola.Curvature, curvature) is { } fades)
             {
                 if (!fades.Contains(true))
                 {
-                    if (free.All(j => Math.Abs(next[j] - point[j]) <= Settled * errors[j]))
+                    if (moves.All(move => Math.Abs(move) <= Settled)
+                        && free.All(j => Math.Abs((errors[j] / last.Parabola.Errors[j]) - 1) <= Fading))
                     {
-                        return Finish(point, errors, parabola);
+                        repeating = FindRepeating(parabola.Slopes, moves, last);
+                        if (!repeating.Contains(true))
+                        {
+                            return Finish(point, errors, parabola);
+                        }
                     }
                 }
                 else
@@ -279,7 +290,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
             }
 
             point = next;
-            before = curvature;
+            before = (parabola, moves, repeating);
         }
 
         return free.Length == 0 ? Finish(point, new double[_d]) : (null, new SearchStopped());
@@ -306,6 +317,16 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
             return (result with { Estimates = Estimates(result, shape) }, default);
         }
     }
+
+    // Which coordinates have repeated their move at every step since the moves became short and the standard errors stayed the
+    // same. Near a peak each move is far shorter than the last, until only rounding is left. A curved ridge can rise without end
+    // and still have short moves. Each straight move lands beside it, and the slope back to it adds to the curvature. But each
+    // move then repeats the last. Rounding can repeat a move too. With many coordinates some do so by chance, but not for long.
+    // A move too short to change the slope repeats exactly, so it does not count.
+    private static bool[] FindRepeating(double[] slopes, double[] moves,
+        (Parabola Parabola, double[] Moves, bool[]? Repeating) last) =>
+        [.. moves.Select((move, i) => last.Repeating?[i] != false && slopes[i] != last.Parabola.Slopes[i]
+            && Math.Abs(move - last.Moves[i]) < Repeated * Math.Abs(last.Moves[i]))];
 
     // A count of zero in every remaining category can leave the last splits absent from the likelihood.
     // Hold these coordinates fixed while checking whether the preceding splits take the whole total.
@@ -489,7 +510,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
             errors[free[i]] = widths[i] * PinnedPrimitives.Norm<double>(unit);
         }
 
-        return new Parabola(next, curvature, errors, steps, free, widths, factor);
+        return new Parabola(next, slopes, curvature, errors, steps, free, widths, factor);
     }
 
     // Whether the log likelihood rises clearly in some direction, so that the point is no peak and no plateau either.
@@ -674,7 +695,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
     }
 
     // The parabola with the slope and the curvature at a point. Next is its peak, and Steps are the differences that measured it.
-    private sealed record Parabola(double[] Next, double[] Curvature, double[] Errors, double[] Steps,
+    private sealed record Parabola(double[] Next, double[] Slopes, double[] Curvature, double[] Errors, double[] Steps,
         int[] Free, double[] Widths, CholeskyFactorization Factor)
     {
         // The inverse curvature is the covariance. Apply its square root to the gradient on the free coordinates.

@@ -62,3 +62,6 @@ module Figure =
     let withBackground (color: Rgba32) (figure: Figure) : Figure = figure.WithBackground color
 
     let withLegend (show: bool) (figure: Figure) : Figure = figure.WithLegend show
+
+    let withLegendPlacement (placement: LegendPlacement) (figure: Figure) : Figure =
+        figure.WithLegendPlacement placement

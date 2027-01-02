@@ -108,6 +108,32 @@ let ``hierarchical and graph searches leave the one associated pair`` () =
     Assert.False(Selection.Stepwise(family, SearchDirection.Backward, limited).Complete)
 
 [<Fact>]
+let ``C24 thresholds lead to the minimal model and a missing probability is rejected`` () =
+    let family = CandidateSet.Create(main, largest)
+    let token = TestContext.Current.CancellationToken
+
+    let thresholds = Selection.AitkinThresholds(family, 0.05, AitkinCorrection.TermCount, cancellationToken = token)
+
+    Assert.Equal<(int * int) list>([ 3, 1; 2, 3 ], [ for row in thresholds -> row.Order, row.TermCount ])
+    Assert.Equal(1. - 0.95 ** 3., thresholds[1].Probability, 1e-14)
+    let cutoffs = readOnlyDict [ for row in thresholds -> row.Order, row.Cutoff ]
+    let trace = Selection.Aitkin(family, cutoffs, cancellationToken = token)
+    Assert.True(trace.Complete, trace.StoppingReason)
+    Assert.Equal(SearchMethod.Aitkin, trace.Method)
+    Assert.Equal(thresholds[1].Cutoff, (nonNull trace.Cutoffs)[2])
+    Assert.Equal(3, Assert.Single(trace.Models).DegreesOfFreedom)
+
+    // No triple is needed, so the pairs start from a fit of their own.
+    Assert.Equal(2, thresholds[1].BaselineOrder)
+    let byOrder = readOnlyDict [ 3, 0.05; 2, 1. - 0.95 ** 3. ]
+    let same = Selection.AitkinThresholdsByOrder(family, byOrder, cancellationToken = token)
+    Assert.Equal(thresholds[1].Cutoff, same[1].Cutoff, 1e-9)
+
+    Assert.Throws<ArgumentException>(fun () ->
+        Selection.AitkinThresholdsByOrder(family, readOnlyDict [ 3, 0.05 ]) |> ignore)
+    |> ignore
+
+[<Fact>]
 let ``an indicator preserves each site total and leaves the empty site in place`` () =
     let site = TableAxis.Create("Site", [| 0; 1; 2 |])
     let counts = [| 12L; 8L; 0L; 0L; 8L; 12L |]

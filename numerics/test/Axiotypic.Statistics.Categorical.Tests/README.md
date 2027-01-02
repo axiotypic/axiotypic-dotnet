@@ -185,6 +185,32 @@ that omits the OA pair has deviance 457.1836, above the ceiling of 319.1603. Com
 fitting independence between O and A in each RS stratum. The three minimal pairs of edges are OA with RA,
 OA with RO and OA with SO. Reversing the axis order must preserve the set.
 
+[AdequateModelTests](AdequateModelTests.cs) checks the rest of C24 on two invented 2⁴ tables. A Python script, separate
+from the library, fitted all 114 hierarchies that contain the main effects. It used iterative proportional fitting
+until every margin agreed to a relative 10⁻¹⁵ or 20,000 cycles had passed. SciPy supplied the chi-squared quantiles.
+
+- **Aitkin.** The script applies the definition without walking from model to model. At each order it lists the
+  adequate subsets of each model kept so far, then the minimal ones among them. At .05 the uncorrected ceilings for
+  orders 4, 3 and 2 are 3.84146, 10.30047 and 16.88794. They leave `[ABC][CD]` and `[ABD][ACD][BCD]`. Corrected for 1, 4
+  and 6 terms they are 3.84146, 7.00142 and 11.27083, and leave `[ABC][ABD][CD]` and `[ABC][BCD]`. The test compares the
+  deviance of every model visited and repeats both searches in all 24 axis orders.
+- **Combined orders.** The four triples cannot all go in this table, so the last ceiling covers them and the six
+  pairs on ten degrees of freedom. The rule comes from [Aitkin (1979)](https://doi.org/10.2307/2347193), §4.1. One test
+  judges each pair removal without using the calculated ceilings. It measures the loss from the fit with every triple and
+  takes the probability from the closed form for an even number of degrees of freedom. As a check on the rule, his nine
+  terms at .05 give a joint probability of .370 and a critical value of 9.76.
+- **Edges.** At .05 the first pass keeps AD, with probability .032, and deletes BC. Edwards–Kreiner then tests AD again
+  and deletes it, which leaves the four-cycle `[AB][AC][BD][CD]`. Wermuth cannot delete AD until AB has gone, and
+  ends at `[AC][BD][CD]`. The test compares every statistic and its degrees of freedom in each pass.
+- **Falling ceilings.** With four degrees of freedom at one order and one at the next, the increase over the same
+  baseline falls from 9.488 to 9.305 at .05. With ceilings of 10 and then 9, `[ABD][ACD][BCD]` has deviance 9.77. It
+  must stay in the result and lose no pair.
+- **Failures.** Every smaller visit budget, missing probabilities, a zero count and a starting model outside the graph
+  family must each give the documented result.
+
+Allow 10⁻⁸ for deviances, statistics and ceilings, and 10⁻¹⁴ for corrected probabilities. The closest tested deviance
+is .072 from a ceiling, so these tolerances cannot change a decision.
+
 For C22, [SelectionPathTests](SelectionPathTests.cs) repeats the same eight W, M, D counts at both levels of T.
 Within each copy the WM margin is (44, 24, 24, 44). All main effects give 17 per cell. The pair model gives
 (36, 8, 12, 12, 12, 12, 8, 36). It has the observed pair margins and the same WM odds ratio of 2 at each D.
@@ -696,6 +722,12 @@ and degrees of freedom exactly. For probabilities, logits, covariance, likelihoo
 - Without an intercept, two successes at x = −1 and 1 give zero score and information 1/2 at slope zero.
   At x = 10¹³ and 1, a success in the first row and a billion failures in the second oppose each other.
   Compare both reference choices with grouped logistic regression on the scale of the larger predictor.
+- [SeparationTests](SeparationTests.cs) checks which data have no finite maximum. In the worked cases, write the
+  condition for each observed class: its logit must not fall below another, or its interval must not shrink at either
+  end. Solve these by hand. For every pattern of zeros in three profiles, [SeparationReference](SeparationReference.cs)
+  tries each direction on which all but one of the independent conditions are equalities. It uses whole numbers and no
+  simplex method. Nearly separated rows with counts (10⁹, 1, 1) and (3, 4, 6) have logits equal to the logs of the
+  observed odds.
 - C16 uses the same table in Yes, No, Undecided order. For the six deviances, start at half the trial totals.
   Cycle through columns x, multiplying the odds by exp(b x). Choose b to match the observed sum of x times the event
   count. Repeat 700 sweeps. Use four group and five age indicators, then score age, tie the two groups at S = 1 or
@@ -785,6 +817,11 @@ two independent readings by key and have another reviewer check the measurements
 - C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
 - C22 needs the original 2⁴ table of Table 6.2 and its reported estimates.
 - C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.
+- C24 needs the original opinion table of §6.3. Compare both Aitkin variants. The corrected ceiling is 55.06, with
+  three minimal models. For the other variant, check whether the third edition uses .10 at every order without a
+  correction. A review of this test reports that Example 6.4.2 of the second edition does. The pair ceiling is then
+  60.47 and the only minimal model is `[R][S][OA]`. At .05 it would be 63.74. Then compare every eligible edge in each pass
+  of both edge searches at .05.
 - C25 needs the 72 original counts of Example 6.7.1 to compare leverages, indicator tests and deletions. Check why
   the book reports 0.222 and 1.77 for the highlighted cell. The stated margins give 0.22382302 and 1.77818093. The
   order of the original residuals in a quantile plot needs the same counts.

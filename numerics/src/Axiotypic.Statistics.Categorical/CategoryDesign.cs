@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 
@@ -197,7 +198,10 @@ internal sealed class CategoryDesign
         }
     }
 
-    internal void Fill(ReadOnlySpan<double> row, Span<double> basis)
+    internal void Fill(ReadOnlySpan<double> row, Span<double> basis) => Fill(row, _origins, basis);
+
+    // The generic form also maps designs in whole numbers, without rounding.
+    internal void Fill<T>(ReadOnlySpan<T> row, ReadOnlySpan<T> origins, Span<T> basis) where T : INumber<T>
     {
         basis.Clear();
         if (_columns != null)
@@ -206,7 +210,7 @@ internal sealed class CategoryDesign
             for (var c = 0; c < Classes; c++)
                 foreach (var column in _columns[c])
                 {
-                    basis[c * Rank + index] = row[column] - _origins[index];
+                    basis[c * Rank + index] = row[column] - origins[index];
                     index++;
                 }
             return;
@@ -216,18 +220,18 @@ internal sealed class CategoryDesign
         for (var cut = 0; cut < cuts; cut++)
         {
             var block = basis.Slice(cut * Rank, Rank);
-            block[cut] = 1;
+            block[cut] = T.One;
             var index = cuts;
             for (var j = FirstSlope(Spec.Design); j < row.Length; j++)
             {
                 if (Constraints != null && Constraints.Columns.Contains(j))
                 {
-                    block[index + cut] = _origins[index + cut] - row[j];
+                    block[index + cut] = origins[index + cut] - row[j];
                     index += cuts;
                 }
                 else
                 {
-                    block[index] = Cumulative ? _origins[index] - row[j] : row[j] - _origins[index];
+                    block[index] = Cumulative ? origins[index] - row[j] : row[j] - origins[index];
                     index++;
                 }
             }
