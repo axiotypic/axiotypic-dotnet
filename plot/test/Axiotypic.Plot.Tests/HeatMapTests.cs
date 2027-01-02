@@ -164,6 +164,7 @@ public class HeatMapTests
         var layout = Layout(Figure.Grid(1, 2, beside, Panel.Create(Change())).WithSharedY());
 
         Assert.All(layout.Panels, panel => Assert.True(panel.Y!.ToPosition(0) < panel.Y.ToPosition(2)));
+        Assert.All(layout.Panels, panel => Assert.True(panel.Y!.IsReversed));
     }
 
     [Fact]

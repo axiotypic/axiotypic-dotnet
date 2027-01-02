@@ -292,6 +292,7 @@ public class PlotScaleTests
                 fast++;
             }
 
+            Assert.Equal(side == 0, scale.Contains(values[row]));
             Assert.Equal(side, scale.Place(column, row, out var position));
             if (side == 0)
             {

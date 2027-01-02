@@ -748,7 +748,7 @@ internal sealed partial class FigureLayout
             (start, end) = (end, start);
         }
 
-        return scale.Domain is { } domain ? new(domain, start, end, scale.Kind) : null;
+        return scale.Domain is { } domain ? new(domain, start, end, scale.Kind, scale.Reversed) : null;
     }
 
     // Two series look alike without color when they have the same kinds of marks with the same pattern, dashes and marker. Widths and

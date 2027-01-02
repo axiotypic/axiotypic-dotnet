@@ -1,4 +1,15 @@
 #nullable enable
+Axiotypic.Plot.AxisKind
+Axiotypic.Plot.AxisKind.Category = 4 -> Axiotypic.Plot.AxisKind
+Axiotypic.Plot.AxisKind.Linear = 0 -> Axiotypic.Plot.AxisKind
+Axiotypic.Plot.AxisKind.Log10 = 1 -> Axiotypic.Plot.AxisKind
+Axiotypic.Plot.AxisKind.SquareRoot = 2 -> Axiotypic.Plot.AxisKind
+Axiotypic.Plot.AxisKind.Utc = 3 -> Axiotypic.Plot.AxisKind
+Axiotypic.Plot.PlotScale.Contains(System.DateTime value) -> bool
+Axiotypic.Plot.PlotScale.Contains(System.DateTimeOffset value) -> bool
+Axiotypic.Plot.PlotScale.Contains<T>(T value) -> bool
+Axiotypic.Plot.PlotScale.IsReversed.get -> bool
+Axiotypic.Plot.PlotScale.Kind.get -> Axiotypic.Plot.AxisKind
 Axiotypic.Plot.PreparedFigure.Tables.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PreparedTableEntry!>
 Axiotypic.Plot.PreparedTable.GetColumnType(string! name) -> System.Type!
 Axiotypic.Plot.PreparedTable.HasExactValues(string! name) -> bool

@@ -15,6 +15,7 @@ public sealed class PlotScale
     private readonly double _end;
     private readonly NonlinearScale? _nonlinear;
     private readonly bool _utc;
+    private readonly ScaleKind _kind;
 
     // The same limits in each short form that both have. They find the same shares, but far faster.
     private readonly Limits<double>? _doubles;
@@ -28,12 +29,15 @@ public sealed class PlotScale
     /// <param name="start">The position of the start of the domain.</param>
     /// <param name="end">The position of the end. It is the smaller one for an axis that points up.</param>
     /// <param name="kind">How to space the values.</param>
-    internal PlotScale(PreparedDomain domain, double start, double end, ScaleKind kind = ScaleKind.Linear)
+    /// <param name="reversed">Whether the axis starts at the right or the top. The positions alone do not show it.</param>
+    internal PlotScale(PreparedDomain domain, double start, double end, ScaleKind kind = ScaleKind.Linear, bool reversed = false)
     {
+        IsReversed = reversed;
         _domain = domain;
         _width = domain.End - domain.Start;
         _start = start;
         _end = end;
+        _kind = kind;
         _utc = kind == ScaleKind.Utc;
         _nonlinear = kind is ScaleKind.Log10 or ScaleKind.SquareRoot ? new(domain, kind) : null;
 
@@ -47,6 +51,28 @@ public sealed class PlotScale
         _near = _nonlinear is null && _doubles is null ? NearLimits.Create(domain, _width) : null;
     }
 
+    /// <summary>Gets the kind of the axis, which says what values it takes.</summary>
+    /// <remarks>
+    /// An axis that the caller did not choose has the kind that its data gave it. Use <see cref="FromPositionUtc"/> on a UTC axis
+    /// and <see cref="FromPosition{T}"/> on every other.
+    /// </remarks>
+    public AxisKind Kind => _kind switch
+    {
+        ScaleKind.Log10 => AxisKind.Log10,
+        ScaleKind.SquareRoot => AxisKind.SquareRoot,
+        ScaleKind.Utc => AxisKind.Utc,
+        ScaleKind.Category or ScaleKind.Ordinal => AxisKind.Category,
+        _ => AxisKind.Linear,
+    };
+
+    /// <summary>Gets whether larger values are further left on the horizontal axis, or further down on the vertical one.</summary>
+    /// <remarks>
+    /// This is true after <see cref="Axis.Reverse"/>. The exception is the vertical axis of a heat map, which puts its first category
+    /// at the top, so there it is true until the axis is reversed. The same holds in every panel that shares that axis, even one
+    /// without a heat map.
+    /// </remarks>
+    public bool IsReversed { get; }
+
     /// <summary>
     /// Returns the position of a value, in the units of the page. It is a distance from the left edge for the horizontal axis
     /// and from the top edge for the vertical one.
@@ -59,7 +85,7 @@ public sealed class PlotScale
     /// </para>
     /// <para>
     /// A value outside the limits has a position outside the plot area, or on its edge when it is so close to the limit that the
-    /// position rounds to it. A position therefore does not tell whether a point is drawn. Compare the value with the limits.
+    /// position rounds to it. A position therefore does not tell whether a value is inside. Use <see cref="Contains{T}(T)"/>.
     /// </para>
     /// </remarks>
     /// <typeparam name="T">A supported number type, or <see cref="DateTime64"/> on a UTC axis.</typeparam>
@@ -77,11 +103,7 @@ public sealed class PlotScale
             return PositionOfInstant(UtcInstant.Ticks(value, nameof(value)));
         }
 
-        if (NumberReader.Find<T>() is not { } reader)
-        {
-            throw new ArgumentException($"A numeric axis takes no {typeof(T).Name} values.", nameof(value));
-        }
-
+        var reader = FindReader<T>(nameof(value));
         if (!T.IsFinite(value))
         {
             throw new ArgumentException("A missing or infinite value has no position.", nameof(value));
@@ -116,6 +138,50 @@ public sealed class PlotScale
     /// <exception cref="InvalidOperationException">The scale is not a UTC axis.</exception>
     public double ToPosition(DateTime value) => PositionOfInstant(UtcInstant.Ticks(value, nameof(value)));
 
+    /// <summary>Says whether a value is within the limits of the axis. A value equal to a limit is inside.</summary>
+    /// <remarks>
+    /// <para>
+    /// The comparison is exact, also where the value shares a page position with one on the other side of a limit. The value can have
+    /// another number type than the axis or the data. The limits are those of this layout, so they include any margin, the data of
+    /// panels that share the axis and the zoom of a view. The direction of the axis makes no difference.
+    /// </para>
+    /// <para>
+    /// A missing or infinite value is never inside. Nor is a value that the axis could not place, such as zero on a logarithmic
+    /// axis. On a category axis the value is a zero-based index in the declared order, or in the order of first appearance when the
+    /// data declare none. Each category reaches half a step either side of its index, so the limits of three categories are -0.5
+    /// and 2.5.
+    /// </para>
+    /// <para>
+    /// The answer is about this axis alone. It does not say whether a mark is drawn. That can depend on the other axis, on a missing
+    /// value in the same row and on the style. A bar or a line can also be partly visible when its own value is outside.
+    /// </para>
+    /// </remarks>
+    /// <typeparam name="T">A supported number type, or <see cref="DateTime64"/> on a UTC axis.</typeparam>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
+    /// <exception cref="ArgumentException">The axis takes no values of this type.</exception>
+    public bool Contains<T>(T value)
+        where T : INumber<T>
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        if (_utc)
+        {
+            return ContainsInstant(UtcInstant.Ticks(value, nameof(value)));
+        }
+
+        var reader = FindReader<T>(nameof(value));
+        return T.IsFinite(value) && SideOf(reader, value) == 0;
+    }
+
+    /// <summary>Says whether an instant is within the limits of a UTC axis, as <see cref="Contains{T}(T)"/> does for a number.</summary>
+    /// <remarks>The offset makes no difference.</remarks>
+    /// <exception cref="InvalidOperationException">The scale is not a UTC axis.</exception>
+    public bool Contains(DateTimeOffset value) => ContainsInstant(value.UtcTicks);
+
+    /// <summary>Says whether a UTC date and time is within the limits of a UTC axis, as <see cref="Contains{T}(T)"/> does for a number.</summary>
+    /// <exception cref="ArgumentException">The date and time has local or unspecified kind.</exception>
+    /// <exception cref="InvalidOperationException">The scale is not a UTC axis.</exception>
+    public bool Contains(DateTime value) => ContainsInstant(UtcInstant.Ticks(value, nameof(value)));
+
     /// <summary>Returns the instant at a page position with offset zero, rounded to the nearest 100 ns with ties to even.</summary>
     /// <exception cref="InvalidOperationException">The scale is not a UTC axis.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The position is not finite.</exception>
@@ -130,6 +196,16 @@ public sealed class PlotScale
         }
 
         return new((long)ticks, TimeSpan.Zero);
+    }
+
+    private static NumberReader<T> FindReader<T>(string parameter)
+        where T : INumber<T> =>
+        NumberReader.Find<T>() ?? throw new ArgumentException($"A numeric axis takes no {typeof(T).Name} values.", parameter);
+
+    private bool ContainsInstant(long ticks)
+    {
+        RequireUtc();
+        return SideOf(NumberReader.Find<long>()!, ticks) == 0;
     }
 
     private double PositionOfInstant(long ticks)
@@ -169,7 +245,7 @@ public sealed class PlotScale
     /// Conversion to the requested type rounds to nearest with ties to even. For a linear scale and a double
     /// on a page up to 10,000 units with an axis at least 100 units
     /// long, allow 1e-12 of the domain width plus one rounding of the result for a round trip within the limits.
-    /// Category centers have zero-based integer positions in the declared order.
+    /// Category centers have zero-based integer positions in the declared order, or in the order of first appearance.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The position is not finite or would require a negative square root.</exception>
     /// <exception cref="NotSupportedException">There is no conversion to the requested type.</exception>
@@ -362,6 +438,31 @@ public sealed class PlotScale
             1 => 1,
             _ => _nonlinear?.Share(value) ?? value.ToShare(_domain.Start, _width),
         };
+    }
+
+    /// <summary>Finds the side of a finite number with the comparisons of <see cref="TryToShare"/>, but without its share.</summary>
+    /// <remarks>
+    /// The share can need a logarithm, or exact arithmetic when it is hard to round. The side needs neither when the number and the
+    /// limits have a short form in common.
+    /// </remarks>
+    internal int SideOf<T>(NumberReader<T> reader, T value)
+        where T : notnull
+    {
+        var number = reader.ToShort(value);
+        if (number.Double is { } real)
+        {
+            if (_doubles is { } doubles)
+            {
+                return doubles.SideOf(real);
+            }
+
+            if (_near is { } near)
+            {
+                return near.SideOf(real);
+            }
+        }
+
+        return _counts is { } counts && number.Trillionths is { } count ? counts.SideOf(count) : SideOf(reader.ToExact(value));
     }
 
     private int SideOf(ExactNumber value)
