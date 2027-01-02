@@ -23,7 +23,7 @@ public sealed class AttemptContentTests
         var table = Table(report, s_one);
         Assert.Equal("Warnings: 4. Unresolved: 3.", table.Title!.ToString());
         Assert.Equal([Name, "50", "Succeeded", "0.9", "-1", "-1.5"], Assert.Single(table.Rows).Select(cell => cell.ToString()));
-        Assert.Equal(new OmittedRows(1, 3), table.Omitted);
+        Assert.Equal(new OmittedRows(1, 3), table.OmittedRows);
         var text = TextContentWriter.Render(report, s_one);
         Assert.Contains("Warning: Incomplete. Failed accounts for 1 of 4 attempts.", text, StringComparison.Ordinal);
         Assert.Contains("Warning: Incomplete. NotStarted accounts for 2 of 4 attempts.", text, StringComparison.Ordinal);
@@ -63,7 +63,7 @@ public sealed class AttemptContentTests
         var text = TextContentWriter.Render(incomplete, s_one);
         Assert.Contains("Warning: Incomplete. CheckFailed accounts for 1 of 2 attempts.", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Total ELPD", text, StringComparison.Ordinal);
-        Assert.Equal(new OmittedRows(1, 1), Table(incomplete, s_one).Omitted);
+        Assert.Equal(new OmittedRows(1, 1), Table(incomplete, s_one).OmittedRows);
         Assert.Throws<ArgumentNullException>("options", () => complete.ToContent(null!));
     }
 

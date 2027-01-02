@@ -100,7 +100,7 @@ public class Forecast : IContentSource
         var table = new TableBlock(TableBlock.Create(options, rows, [.. columns]))
         {
             Notes = [.. notes],
-            Omitted = shown < Horizon ? new OmittedRows(first, Horizon - shown) : null,
+            OmittedRows = shown < Horizon ? new OmittedRows(first, Horizon - shown) : null,
         };
         return failures == 0 ? RichContent.Create(table)
             : RichContent.Create(table, new CalloutBlock(CalloutKind.Warning,

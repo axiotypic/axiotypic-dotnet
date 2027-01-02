@@ -359,7 +359,7 @@ public sealed class MarkdownContentWriter : ContentWriter
             WriteParagraphs([RichText.Strong(title)]);
         }
 
-        if (table.Rows.IsEmpty && table.Omitted is null && table.EmptyText is { } empty)
+        if (table.Rows.IsEmpty && table.OmittedRows is null && table.EmptyText is { } empty)
         {
             WriteParagraphs([empty]);
         }
@@ -375,7 +375,7 @@ public sealed class MarkdownContentWriter : ContentWriter
     private void WriteRows(TableBlock table)
     {
         List<IEnumerable<RichText>> rows = [table.Columns.Select(column => column.Text), .. table.Rows];
-        if (table.Omitted is { } omitted)
+        if (table.OmittedRows is { } omitted)
         {
             var text = RichText.Emphasis(TableNotes.Omitted(omitted, Options).ToString());
             rows.Insert(omitted.Index + 1, [text, .. Enumerable.Repeat(RichText.Empty, table.Columns.Length - 1)]);

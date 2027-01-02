@@ -101,7 +101,7 @@ public sealed partial class MarkdownContentWriterTests
         var table = new TableBlock([new("Name"), new("n", CellAlignment.End)], [["a|b", "-1.5"], [RichText.Code("c|d"), "2"]])
         {
             Title = "Doses: " + RichText.Code("x"),
-            Omitted = new OmittedRows(1, 1000),
+            OmittedRows = new OmittedRows(1, 1000),
             Notes = ["A note.", "Table: another."],
             RoundedDigits = 6,
         };
@@ -211,7 +211,7 @@ public sealed partial class MarkdownContentWriterTests
     public void TheRowsThatAreLeftOutKeepTheirPlaceInATableWithLongText()
     {
         var text = string.Concat(Enumerable.Repeat("word ", 20)).TrimEnd();
-        var table = new TableBlock([new("n", CellAlignment.End), new("Text")], [["1", text], ["9", "b"]]) { Omitted = new OmittedRows(1, 7) };
+        var table = new TableBlock([new("n", CellAlignment.End), new("Text")], [["1", text], ["9", "b"]]) { OmittedRows = new OmittedRows(1, 7) };
         var lines = MarkdownContentWriter.Render(table).Split('\n');
 
         Assert.Equal(["| n | Text |", $"| 1 | {text} |", "| *(7 rows not shown)* |  |", "| 9 | b |", ""], [lines[0], .. lines[2..]]);

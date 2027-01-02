@@ -15,14 +15,18 @@ public sealed class ContentColumn<TRow>
     {
         ArgumentNullException.ThrowIfNull(heading);
         ArgumentNullException.ThrowIfNull(value);
-        (Heading, Value) = (heading, value);
+        (Heading, ValueSelector) = (heading, value);
     }
 
     /// <summary>The text above the column.</summary>
     public string Heading { get; }
 
-    /// <summary>Gives the value for a row.</summary>
-    public Func<TRow, object?> Value { get; }
+    /// <summary>The function that gives the value for a row.</summary>
+    public Func<TRow, object?> ValueSelector { get; }
+
+    /// <summary>The same as <see cref="ValueSelector"/>, which replaces it.</summary>
+    [Obsolete("Use ValueSelector instead. It is the same function.")]
+    public Func<TRow, object?> Value => ValueSelector;
 
     /// <summary>
     /// Where the heading and the values go. By default this is <see langword="null"/>, and a column goes to the end if it has at

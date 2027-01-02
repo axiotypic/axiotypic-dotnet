@@ -120,7 +120,7 @@ public sealed class FormulaShapTests
         }
 
         var limited = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(new ContentOptions { MaxRows = 1 }).Blocks));
-        Assert.Equal(new OmittedRows(1, 1), limited.Omitted);
+        Assert.Equal(new OmittedRows(1, 1), limited.OmittedRows);
         Assert.Equal("age", Assert.Single(limited.Rows)[0].ToString());
     }
 

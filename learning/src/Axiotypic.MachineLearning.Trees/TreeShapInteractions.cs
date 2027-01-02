@@ -120,7 +120,7 @@ public sealed class TreeShapInteractions : IContentSource
                 options.Text($"Tree SHAP interactions for {rows} {(rows == 1 ? "row" : "rows")}. "
                     + $"Each number adds the two equal cells for a pair."),
             ],
-            Omitted = shown < count ? new OmittedRows(shown, count - shown) : null,
+            OmittedRows = shown < count ? new OmittedRows(shown, count - shown) : null,
         });
     }
 

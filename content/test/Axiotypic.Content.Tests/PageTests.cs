@@ -110,7 +110,7 @@ public sealed class PageTests : IDisposable
         page.WriteBlock(new TableBlock(table)
         {
             Title = "The numbers are on the right",
-            Omitted = new OmittedRows(2, 1000),
+            OmittedRows = new OmittedRows(2, 1000),
             Notes = ["Table: this is a note and not a caption."],
         });
         page.WriteBlock(new TableBlock([new("Empty")], []) { EmptyText = "This text stands in for a table with no rows." });

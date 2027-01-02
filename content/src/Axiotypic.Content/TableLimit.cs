@@ -16,7 +16,7 @@ internal static class TableLimit
     public static (TableBlock Table, ImmutableArray<RichText> Notes) Apply(TableBlock table, ContentOptions options)
     {
         var total = table.Columns.Length;
-        var showsColumns = table.Rows.Length > 0 || table.Omitted is { } || table.EmptyText is null;
+        var showsColumns = table.Rows.Length > 0 || table.OmittedRows is { } || table.EmptyText is null;
         if (!table.CanDropColumns || !showsColumns || options.MaxColumns is not { } most || total <= most)
         {
             return (table, Notes(total, 0));
@@ -28,7 +28,7 @@ internal static class TableLimit
             new TableBlock(Keep(table.Columns, new TableHeading(Mark)), table.Rows.Select(row => Keep<RichText>(row, Mark)))
             {
                 Title = table.Title,
-                Omitted = table.Omitted,
+                OmittedRows = table.OmittedRows,
             },
             Notes(first, last).Add(TableNotes.Dropped(total - most, total, isTooWide: false, options)));
 

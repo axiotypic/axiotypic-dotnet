@@ -18,7 +18,7 @@ public sealed class ForecastContentTests
         Assert.Equal(["Period", "Forecast", "Lower", "Upper"], table.Columns.Select(column => Text(column.Text)));
         Assert.Equal(["1", "2", "3", "Total"], table.Rows.Select(row => Text(row[0])));
         Assert.Equal(6, table.RoundedDigits);
-        Assert.Null(table.Omitted);
+        Assert.Null(table.OmittedRows);
         Assert.Equal(
             [
                 "Lower and Upper are the limits of a 90% prediction interval.",
@@ -66,7 +66,7 @@ public sealed class ForecastContentTests
         var forecast = new Forecast(periods, ForecastValue.FromStudentT(325, 0, 10));
         var table = Table(forecast, new ContentOptions { MaxRows = 1 });
 
-        Assert.Equal(new OmittedRows(1, 24), table.Omitted);
+        Assert.Equal(new OmittedRows(1, 24), table.OmittedRows);
         Assert.Equal(["1", "1", "", ""], table.Rows[0].Select(Text));
         Assert.Equal(["Total", "325", "325", "325"], table.Rows[1].Select(Text));
         Assert.Equal(2, table.Rows.Length);
@@ -80,7 +80,7 @@ public sealed class ForecastContentTests
         var forecast = new Forecast([ForecastValue.FromPoint(1), failed, ForecastValue.FromPoint(3)], ForecastValue.FromPoint(6));
         var table = Table(forecast, new ContentOptions { MaxRows = 2 });
 
-        Assert.Equal(new OmittedRows(1, 1), table.Omitted);
+        Assert.Equal(new OmittedRows(1, 1), table.OmittedRows);
         Assert.Equal(["1", "3", "Total"], table.Rows.Select(row => Text(row[0])));
         Assert.Equal(0, failed.Calls);
 

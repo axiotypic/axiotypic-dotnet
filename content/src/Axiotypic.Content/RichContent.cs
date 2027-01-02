@@ -82,7 +82,7 @@ public sealed class RichContent
                 if (block is RawBlock raw)
                 {
                     parents.Push((content, done, raw));
-                    content = raw.Otherwise;
+                    content = raw.Fallback;
                     done = ImmutableArray.CreateBuilder<Block>(content.Blocks.Length);
                 }
                 else

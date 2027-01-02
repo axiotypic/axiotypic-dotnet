@@ -423,7 +423,7 @@ public sealed class ItemBank : IContentSource
             new ContentColumn<BankItem>("Difficulty", item => item.Difficulty)))
         {
             Notes = ["The log odds of a yes are discrimination × (ability − difficulty).", options.Text($"The prior is {Prior}.")],
-            Omitted = omitted,
+            OmittedRows = omitted,
         });
     }
 

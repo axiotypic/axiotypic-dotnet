@@ -52,7 +52,7 @@ internal static class ResamplingContent
             new("Lower", i => Available(result.Intervals[i].Lower)), new("Upper", i => Available(result.Intervals[i].Upper))))
         {
             Title = options.Text($"Pairs bootstrap. Repeats: {result.Replicates.Count}. Seed: {result.Seed}."),
-            Omitted = shown == count ? null : new OmittedRows(shown, count - shown),
+            OmittedRows = shown == count ? null : new OmittedRows(shown, count - shown),
             Notes = count == 0 ? [] : [options.Text($"Method: {result.Intervals[0].Method}. Confidence level: {result.Intervals[0].Level}.")],
         };
         var content = RichContent.Create(table);

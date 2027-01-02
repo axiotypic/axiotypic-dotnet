@@ -116,7 +116,7 @@ public sealed class AbilityChecks : IReadOnlyList<AbilityCheck>, IContentSource
             new ContentColumn<AbilityCheck>("P-value", check => GetNumber(check.PValue))))
         {
             Notes = [.. notes],
-            Omitted = shown < rows.Length ? new OmittedRows(shown, rows.Length - shown) : null,
+            OmittedRows = shown < rows.Length ? new OmittedRows(shown, rows.Length - shown) : null,
         });
 
         static double? GetNumber(double value) => double.IsNaN(value) ? null : value;

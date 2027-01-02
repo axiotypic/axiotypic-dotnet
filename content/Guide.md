@@ -937,11 +937,15 @@ Some numbers are rounded to 6 significant digits or to a whole number.
 ```
 
 - **Alignment.** A column of numbers, possibly with empty cells, goes to the right. Set `Alignment` to choose.
-- **Digits.** By default, the table rounds `double`, `float` and `Half` values to six significant digits. Below 1E+15 in
-  magnitude it rounds at most to a whole number. If rounding would give infinity, the value keeps its digits. The table
-  says when rounding changes a value. Set `Format` on the column to choose another format, which also
-  [comes before a formatter](#combine-a-format-a-formatter-and-a-culture). A number in a sentence keeps all its digits
-  unless you give a format.
+- **Digits.** [`MaxDigits`](#choose-the-culture-and-the-limits) is a target for the significant digits of a `double`,
+  `float` or `Half`. The default is 6. The table says when rounding changes a value.
+  - **A number can show more.** Below 1E+15 in magnitude, rounding stops at a whole number, so 1234567.8 shows as
+    1234568. If rounding would give infinity, the value keeps its digits.
+  - **A number can show fewer.** No zeros are added, so 19.5 stays 19.5. For the same number of decimals in every row, set
+    `Format` on the column, such as `F2`.
+  - **It applies only to table cells.** A `decimal` or an integer there keeps all its digits. A `Format` or a formatter
+    [comes first](#combine-a-format-a-formatter-and-a-culture), and the same rules decide the digits of a number in a
+    sentence. Without either, that number keeps all its digits.
 - **Empty cells.** A `null` leaves the cell empty.
 - **Many columns.** The table keeps them all. Set `CanDropColumns` on the `TableBlock` to treat it like the table of a
   data frame. It then shows at most 100 columns, and fewer if a terminal is too narrow for them.

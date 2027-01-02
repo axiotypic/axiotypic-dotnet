@@ -168,7 +168,7 @@ public sealed partial class ConsoleContentWriterTests
         {
             CanDropColumns = true,
             Notes = ["A note."],
-            Omitted = new OmittedRows(1, 2),
+            OmittedRows = new OmittedRows(1, 2),
         };
 
         Assert.Equal(
@@ -237,7 +237,7 @@ public sealed partial class ConsoleContentWriterTests
     [Fact]
     public void EveryWriterGivesTheSameNotesInTheSameOrder()
     {
-        var table = new TableBlock(Numbered(6)) { Title = "Wide", Notes = ["A note"], RoundedDigits = 6, Omitted = new OmittedRows(1, 2) };
+        var table = new TableBlock(Numbered(6)) { Title = "Wide", Notes = ["A note"], RoundedDigits = 6, OmittedRows = new OmittedRows(1, 2) };
         var options = new ContentOptions { MaxColumns = 2 };
         string[] parts = ["Wide", "...", "2 rows not shown", "A note", "Some numbers are rounded", "4 of 6 columns are not shown"];
 
@@ -452,7 +452,7 @@ public sealed partial class ConsoleContentWriterTests
             Title = "Title " + RandomText(random),
             Notes = [RandomText(random)],
             RoundedDigits = 6,
-            Omitted = new OmittedRows(1, 1_000_000),
+            OmittedRows = new OmittedRows(1, 1_000_000),
             CanDropColumns = canDropColumns,
         };
 

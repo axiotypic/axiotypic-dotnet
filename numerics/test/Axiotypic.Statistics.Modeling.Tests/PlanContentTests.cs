@@ -21,7 +21,7 @@ public sealed class PlanContentTests
         Assert.Equal(["Note", "Blocks method"], issues.Rows.Select(row => row[0].ToString()));
         var check = new PlanCheck([note, blocked, new RunIssue(RunIssueCode.MissingValue, "No age")]);
         var limited = check.ToContent(new ContentOptions { MaxRows = 1 });
-        Assert.Equal(new OmittedRows(1, 2), Assert.IsType<TableBlock>(limited.Blocks[1]).Omitted);
+        Assert.Equal(new OmittedRows(1, 2), Assert.IsType<TableBlock>(limited.Blocks[1]).OmittedRows);
         Assert.Contains("Issues that stop binding: 1.", limited.ToString(), StringComparison.Ordinal);
         Assert.Contains("Stops binding", check.ToString(), StringComparison.Ordinal);
         Assert.Contains("No age", check.ToString(), StringComparison.Ordinal);
@@ -50,6 +50,6 @@ public sealed class PlanContentTests
         }
 
         var limited = record.ToContent(new ContentOptions { MaxRows = 1 });
-        Assert.Equal(new OmittedRows(1, 1), Assert.IsType<TableBlock>(limited.Blocks[2]).Omitted);
+        Assert.Equal(new OmittedRows(1, 1), Assert.IsType<TableBlock>(limited.Blocks[2]).OmittedRows);
     }
 }

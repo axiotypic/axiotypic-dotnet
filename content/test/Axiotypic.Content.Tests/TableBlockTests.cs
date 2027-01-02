@@ -66,7 +66,7 @@ public sealed class TableBlockTests
 
             // An odd column goes to the start.
             var shows = rounded.Any(column => column < (kept + 1) / 2 || column >= Columns - (kept / 2));
-            foreach (var same in new[] { table, new TableBlock(table), new TableBlock(new TableBlock(table) { Title = "t" }) { Omitted = new(1, 1) } })
+            foreach (var same in new[] { table, new TableBlock(table), new TableBlock(new TableBlock(table) { Title = "t" }) { OmittedRows = new(1, 1) } })
             {
                 Assert.All(InEachFormat(same, options), text =>
                 {
@@ -167,7 +167,7 @@ public sealed class TableBlockTests
             EmptyText = "e",
             Notes = ["n"],
             RoundedDigits = 3,
-            Omitted = new(1, 2),
+            OmittedRows = new(1, 2),
             CanDropColumns = true,
         };
         var copy = new TableBlock(table);
@@ -228,7 +228,7 @@ public sealed class TableBlockTests
         var table = TableBlock.Create(new() { MaxRows = 1 }, Enumerable.Range(0, 100), new ContentColumn<int>("n", n => n));
 
         Assert.Equal(100, table.Rows.Length);
-        Assert.Null(table.Omitted);
+        Assert.Null(table.OmittedRows);
     }
 
     [Theory]
@@ -236,7 +236,37 @@ public sealed class TableBlockTests
     [InlineData(1, 1234567, "a\n-\nb\n(1,234,567 rows not shown)\nc\n")]
     [InlineData(2, 2, "a\n-\nb\nc\n(2 rows not shown)\n")]
     public void ATableSaysWhereRowsAreLeftOutAndHowMany(int index, long count, string expected) =>
-        Assert.Equal(expected, TextContentWriter.Render(new TableBlock([new("a")], [["b"], ["c"]]) { Omitted = new(index, count) }));
+        Assert.Equal(expected, TextContentWriter.Render(new TableBlock([new("a")], [["b"], ["c"]]) { OmittedRows = new(index, count) }));
+
+    /// <summary>Programs that were built before the property had its present name still call the old one.</summary>
+    [Fact]
+    public void TheObsoleteNameForOmittedRowsGivesTheSameTable()
+    {
+        var gap = new OmittedRows(1, 2);
+        var table = new TableBlock([new("a")], [["b"], ["c"]]);
+#pragma warning disable CS0618 // This checks the obsolete name.
+        var old = new TableBlock(table) { Omitted = gap };
+
+        Assert.Same(gap, old.OmittedRows);
+        Assert.Same(gap, new TableBlock(table) { OmittedRows = gap }.Omitted);
+        Assert.Same(gap, new TableBlock(old).Omitted);
+        Assert.Null(new TableBlock(old) { Omitted = null }.OmittedRows);
+        Assert.Throws<ArgumentOutOfRangeException>("value", () => new TableBlock(table) { Omitted = new(3, 1) });
+#pragma warning restore CS0618
+        Assert.Equal("a\n-\nb\n(2 rows not shown)\nc\n", TextContentWriter.Render(old));
+    }
+
+    [Fact]
+    public void TheObsoleteNameForTheFunctionOfAColumnGivesTheSameFunction()
+    {
+        Func<int, object?> twice = number => number * 2;
+        var column = new ContentColumn<int>("a", twice);
+
+        Assert.Same(twice, column.ValueSelector);
+#pragma warning disable CS0618 // This checks the obsolete name.
+        Assert.Same(twice, column.Value);
+#pragma warning restore CS0618
+    }
 
     [Fact]
     public void ATableRefusesRowsThatDoNotMatchItsColumns()
@@ -249,7 +279,7 @@ public sealed class TableBlockTests
         Assert.Throws<ArgumentException>("rows", () => new TableBlock([new("a")], [[null!]]));
         Assert.Throws<ArgumentException>("value", () => new TableBlock([new("a")], []) { Notes = default });
         Assert.Throws<ArgumentException>("value", () => new TableBlock([new("a")], []) { Notes = [null!] });
-        Assert.Throws<ArgumentOutOfRangeException>("value", () => new TableBlock([new("a")], []) { Omitted = new(1, 1) });
+        Assert.Throws<ArgumentOutOfRangeException>("value", () => new TableBlock([new("a")], []) { OmittedRows = new(1, 1) });
         Assert.Throws<ArgumentOutOfRangeException>("value", () => new TableBlock([new("a")], []) { RoundedDigits = 0 });
         Assert.Throws<ArgumentOutOfRangeException>("value", () => new TableBlock(Table(ContentOptions.Default, 0.1 + 0.2)) { RoundedDigits = -1 });
         Assert.Throws<ArgumentException>("columns", () => TableBlock.Create<int>(ContentOptions.Default, [1]));

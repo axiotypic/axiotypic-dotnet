@@ -205,7 +205,7 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
                 Headings = [.. table.Columns.Select(column => Show(column.Text))],
                 AlignsEnd = [.. table.Columns.Select(column => column.Alignment is CellAlignment.End)],
                 Rows = [.. table.Rows.Select(row => (StyledText[])[.. row.Select(cell => Show(cell))])],
-                Omitted = table.Omitted is { } omitted ? (omitted.Index, Show(TableNotes.Omitted(omitted, options))) : null,
+                Omitted = table.OmittedRows is { } omitted ? (omitted.Index, Show(TableNotes.Omitted(omitted, options))) : null,
                 Notes = [.. table.Notes.Select(note => Show(note))],
                 RoundedNote = table.RoundedDigits is { } digits
                     ? (first, last) => table.SaysRounded(first, last) ? Show(TableNotes.Rounded(digits, options)) : default(StyledText?)

@@ -70,7 +70,7 @@ public sealed partial class HtmlContentWriterTests
         var table = new TableBlock([new("Name"), new("n", CellAlignment.End)], [["a", "1"], ["</td>", ""]])
         {
             Title = "Doses",
-            Omitted = new OmittedRows(1, 1000),
+            OmittedRows = new OmittedRows(1, 1000),
             Notes = ["A note."],
             RoundedDigits = 6,
         };

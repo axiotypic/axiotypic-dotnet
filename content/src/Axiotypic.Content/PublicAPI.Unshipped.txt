@@ -1,1 +1,5 @@
 #nullable enable
+Axiotypic.Content.ContentColumn<TRow>.ValueSelector.get -> System.Func<TRow, object?>!
+Axiotypic.Content.RawBlock.Fallback.get -> Axiotypic.Content.RichContent!
+Axiotypic.Content.TableBlock.OmittedRows.get -> Axiotypic.Content.OmittedRows?
+Axiotypic.Content.TableBlock.OmittedRows.init -> void

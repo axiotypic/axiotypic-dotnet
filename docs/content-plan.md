@@ -547,7 +547,7 @@ each stage. The [content stream](https://github.com/axiotypic/axiotypic-dotnet/i
 
 ## Decisions
 
-Accepting the plan settled the first seven of these choices. The last came later:
+Accepting the plan settled the first seven of these choices. The others came later:
 
 1. Each type describes its content once. A formatter on a writer covers the exceptions.
 2. `ContentWriter` takes a `TextWriter` and does not derive from it.
@@ -571,5 +571,15 @@ Accepting the plan settled the first seven of these choices. The last came later
      a format has none either. The notes that a table writes itself never go to it.
 
    `ContentFormatters.With<T>` stays. It can return any content, and an `ICustomFormatter` gives only a string.
+9. Three properties have clearer names. Each old name stays as an obsolete name for the same value, until a release before
+   1.0.0 removes it:
+   - **`TableBlock.OmittedRows` replaces `Omitted`.** It counts rows. A table can also lose columns, which
+     `CanDropColumns` controls.
+   - **`ContentColumn<TRow>.ValueSelector` replaces `Value`.** It holds a function to apply to a row, and not a value.
+   - **`RawBlock.Fallback` replaces `Otherwise`.** A writer uses this content if it does not accept the media type of the
+     markup.
+
+   The constructors still call these arguments `value` and `otherwise`. A parameter cannot have an obsolete second name,
+   so a new one would stop callers that write `otherwise: list` from compiling, with no warning first.
 
 [handler]: https://learn.microsoft.com/dotnet/csharp/advanced-topics/performance/interpolated-string-handler

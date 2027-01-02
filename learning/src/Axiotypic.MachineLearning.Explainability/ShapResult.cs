@@ -271,7 +271,7 @@ public sealed class ShapResult : IContentSource
         {
             Notes = [.. notes],
             RoundedDigits = table.RoundedDigits ?? baseDigits,
-            Omitted = shown < InputCount ? new OmittedRows(shown, InputCount - shown) : null,
+            OmittedRows = shown < InputCount ? new OmittedRows(shown, InputCount - shown) : null,
         });
     }
 

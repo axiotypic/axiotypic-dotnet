@@ -128,7 +128,7 @@ public sealed class CalibrationReportTests
         Assert.Equal(CalloutKind.Warning, warning.Kind);
         Assert.StartsWith("30 observations have", warning.Text.ToString(), StringComparison.Ordinal);
         var warnings = Assert.IsType<TableBlock>(blocks[2]);
-        Assert.Null(warnings.Omitted);
+        Assert.Null(warnings.OmittedRows);
         Assert.Equal(report.ParetoWarnings.Select(row => (row.Unit.ToString(CultureInfo.InvariantCulture), Digits(row.ParetoK))),
             warnings.Rows.Select(row => (row[0].ToString(), row[1].ToString())));
         Assert.Equal(report.LeadingObservations.Select(row =>
@@ -138,7 +138,7 @@ public sealed class CalibrationReportTests
         // The table says how many it leaves out, and the callout still counts them all.
         var shorter = Assert.IsType<TableBlock>(report.ToContent(ContentOptions.Default).Blocks[2]);
         Assert.Equal(20, shorter.Rows.Length);
-        Assert.Equal(new OmittedRows(20, 10), shorter.Omitted);
+        Assert.Equal(new OmittedRows(20, 10), shorter.OmittedRows);
         Assert.Contains("(10 rows not shown)", report.ToString(), StringComparison.Ordinal);
         Assert.Throws<ArgumentNullException>("options", () => report.ToContent(null!));
 

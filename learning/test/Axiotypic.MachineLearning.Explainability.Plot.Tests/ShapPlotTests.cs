@@ -169,7 +169,7 @@ public sealed class ShapPlotTests
         Assert.Equal(5, Assert.IsType<TableBlock>(Assert.Single(all.Data.Blocks)).Rows.Length);
         var table = Assert.IsType<TableBlock>(Assert.Single(limited.Data.Blocks));
         Assert.Equal(2, table.Rows.Length);
-        Assert.Equal(3, table.Omitted!.Count);
+        Assert.Equal(3, table.OmittedRows!.Count);
         Assert.Equal(Svg(chart), Svg(limited));
 
         // The HTML writer shows a table only if the caller writes the data of the image.

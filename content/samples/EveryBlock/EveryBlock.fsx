@@ -71,7 +71,7 @@ do
             [ for row in 1..2 -> seq { for day in 1..40 -> RichText.FromString $"{row * day}" } ],
             Title = "A table that can lose columns",
             CanDropColumns = true,
-            Omitted = OmittedRows(1, 1000)
+            OmittedRows = OmittedRows(1, 1000)
         )
     )
 

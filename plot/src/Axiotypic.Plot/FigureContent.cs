@@ -203,7 +203,7 @@ internal static class FigureContent
         {
             Title = title,
             Notes = notes,
-            Omitted = shown < count ? new(first, count - shown) : null,
+            OmittedRows = shown < count ? new(first, count - shown) : null,
         };
     }
 }

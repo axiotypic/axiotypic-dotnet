@@ -173,7 +173,7 @@ public class CrossValidationResult : IContentSource
         {
             Title = selections is null ? "Cross-validation" : "Nested cross-validation",
             Notes = [.. notes],
-            Omitted = shown < count ? new OmittedRows(first, count - shown) : null,
+            OmittedRows = shown < count ? new OmittedRows(first, count - shown) : null,
             CanDropColumns = true,
         });
     }

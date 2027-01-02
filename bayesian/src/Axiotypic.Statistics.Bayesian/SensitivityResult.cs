@@ -101,7 +101,7 @@ public sealed class SensitivityResult : IContentSource
             new("name", row => row.Name), new("prior", row => row.Prior), new("likelihood", row => row.Likelihood)))
         {
             Title = "Sensitivity to the prior and likelihood",
-            Omitted = shown < Quantities.Count ? new(shown, Quantities.Count - shown) : null,
+            OmittedRows = shown < Quantities.Count ? new(shown, Quantities.Count - shown) : null,
         };
         return RichContent.Create([weights, .. warnings, sensitivities]);
     }

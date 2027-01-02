@@ -32,7 +32,7 @@ public sealed class PairsBootstrapTests
         }
 
         var limited = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(new() { MaxRows = 1 }).Blocks));
-        Assert.Equal(new OmittedRows(1, 1), limited.Omitted);
+        Assert.Equal(new OmittedRows(1, 1), limited.OmittedRows);
         Assert.Contains(@"a|b\n\u202Ec", result.ToString(), StringComparison.Ordinal);
         Assert.Contains(@"a\|b\\n\\u202Ec", MarkdownContentWriter.Render(result), StringComparison.Ordinal);
         Assert.Contains(@"a|b\n\u202Ec", HtmlContentWriter.Render(result), StringComparison.Ordinal);

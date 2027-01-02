@@ -54,7 +54,7 @@ internal static class DataContent
             options,
             Enumerable.Range(0, shown).Select(row => row < first ? row : row + rowCount - shown),
             [.. columns.Select(Column)]);
-        return shown == rowCount ? table : new TableBlock(table) { Omitted = new OmittedRows(first, rowCount - shown) };
+        return shown == rowCount ? table : new TableBlock(table) { OmittedRows = new OmittedRows(first, rowCount - shown) };
     }
 
     private static ContentColumn<int> Column(IReadOnlySeries series) =>

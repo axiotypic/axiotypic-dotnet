@@ -191,7 +191,7 @@ public sealed class PosteriorShapTests
         }
 
         var limited = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(new ContentOptions { MaxRows = 1 }).Blocks));
-        Assert.Equal(new OmittedRows(1, 1), limited.Omitted);
+        Assert.Equal(new OmittedRows(1, 1), limited.OmittedRows);
         Assert.Equal(table.Rows[0][0].ToString(), Assert.Single(limited.Rows)[0].ToString());
     }
 

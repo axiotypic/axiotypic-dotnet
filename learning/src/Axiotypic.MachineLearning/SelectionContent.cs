@@ -69,7 +69,7 @@ internal static class SelectionContent
         {
             Title = repeated ? "Plan selection (mean pooled scores across repetitions)" : "Plan selection (pooled scores)",
             Notes = [.. notes],
-            Omitted = shown < count ? new OmittedRows(shown, count - shown) : null,
+            OmittedRows = shown < count ? new OmittedRows(shown, count - shown) : null,
             CanDropColumns = true,
         });
     }
@@ -111,7 +111,7 @@ internal static class SelectionContent
         {
             Title = selections is null ? "Repeated validation" : "Repeated nested validation",
             Notes = [.. notes],
-            Omitted = shown < count ? new OmittedRows(shown, count - shown) : null,
+            OmittedRows = shown < count ? new OmittedRows(shown, count - shown) : null,
             CanDropColumns = true,
         });
     }

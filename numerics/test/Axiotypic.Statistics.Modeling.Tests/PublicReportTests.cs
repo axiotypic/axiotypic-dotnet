@@ -376,7 +376,7 @@ public sealed class PublicReportTests
 
         // Only the preview has no limit on the rows of a table.
         var limited = report.ToContent(new ContentOptions { MaxRows = 1 });
-        Assert.Equal(new OmittedRows(1, 1), limited.Blocks.OfType<TableBlock>().First().Omitted);
+        Assert.Equal(new OmittedRows(1, 1), limited.Blocks.OfType<TableBlock>().First().OmittedRows);
         Assert.Throws<ArgumentNullException>("options", () => report.ToContent(null!));
     }
 
