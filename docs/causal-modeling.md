@@ -619,10 +619,10 @@ SvgWriter.Write(picture, stream);
 - Return a [Drawing picture](../drawing/src/Axiotypic.Drawing/README.md) for a diagram. Use
   [Drawing.Text](../drawing/src/Axiotypic.Drawing.Text/README.md) for labels and `SvgWriter` for export. Let the
   caller supply the font. Compose the diagram and the laid-out plot with `PictureBuilder.DrawPicture`.
-- Return a [Plot figure](../plot/src/Axiotypic.Plot/README.md) and the underlying numeric rows for estimates. Start
-  with the two standardized probabilities or means as points. In a second panel, layer the differences over
-  `Mark.RangeY` with `caps: true`. Label confidence and credible intervals. Show the target, units, direction of subtraction
-  and zero reference for differences.
+- Return a [Plot figure](../plot/src/Axiotypic.Plot/README.md) and the underlying numeric rows for estimates. Start with
+  the two standardized probabilities or means as points. In a second panel, layer the differences over `Mark.RangeY`
+  with `caps: true`. Label each interval as confidence or credible, with its level if known. Show the target, units,
+  direction of subtraction and zero reference for differences.
 
 Later plots can show treatment overlap, differences by subgroup, response curves and sensitivity to a changed arrow.
 Recompute the analysis for each graph. If an alternative has no supported adjustment set, show its diagnostic instead
@@ -659,7 +659,7 @@ adapters to the existing libraries.
 | `Axiotypic.Causal.Plot` | Causal, Causal.Modeling, Plot, Drawing and Drawing.Text. Draw reports and consume effect rows without depending on a fitter. |
 
 Each fitter keeps its own result and supplies common effect rows with numeric values, scale, intervention labels,
-target and interval kind. C# and F# use the same assemblies.
+target and the kind, level and limits of any interval. C# and F# use the same assemblies.
 
 ## Implementation sequence
 

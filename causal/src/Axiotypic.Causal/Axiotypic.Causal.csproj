@@ -7,5 +7,7 @@
     <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <!-- A model check writes the names of variables and paths as an adjustment report does. -->
     <InternalsVisibleTo Include="Axiotypic.Causal.Modeling" />
+    <!-- Tables and plots describe the level of an interval in the same words. -->
+    <InternalsVisibleTo Include="Axiotypic.Causal.Plot" />
   </ItemGroup>
 </Project>
