@@ -154,7 +154,7 @@ static Panel AddGridLines(Panel panel) =>
 var dose = Axis.Log10(new Range<int>(1, 1000)).WithTicks([1, 30, 1000]).WithTitle("Dose (mg)");
 var panel = Plots.Points([1, 10, 100], [2.0, 5.0, 3.0]).WithX(dose);
 var lined = AddGridLines(panel);
-var (before, after) = (panel.X!.HasGridLines, lined.X!.HasGridLines); // false, true
+var (before, after) = (panel.X!.HasGridLines, lined.X!.HasGridLines); // null, true
 ```
 
 ```fsharp
@@ -176,7 +176,8 @@ let lined = addGridLines panel
 
 Each property gives what the caller set and never prepares the figure. A null means that the caller set nothing, so Plot
 chooses. `panel.X` is null if the axis follows from the data, even after preparation. An explicit choice counts even if
-it repeats the default. `Axis.Linear().Margin` is null, and `Axis.Linear().WithMargin(0.05).Margin` is 0.05.
+it repeats the default. `Axis.Linear().Margin` is null, and `Axis.Linear().WithMargin(0.05).Margin` is 0.05. In the same
+way, `HasGridLines` is false only if the caller hid the lines. A helper can then leave that axis as it is.
 
 | Value | Properties |
 | --- | --- |

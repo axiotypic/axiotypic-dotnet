@@ -1,6 +1,6 @@
 #nullable enable
-Axiotypic.Plot.Axis.HasGridLines.get -> bool
-Axiotypic.Plot.Axis.HasMinorGridLines.get -> bool
+Axiotypic.Plot.Axis.HasGridLines.get -> bool?
+Axiotypic.Plot.Axis.HasMinorGridLines.get -> bool?
 Axiotypic.Plot.Axis.IsReversed.get -> bool
 Axiotypic.Plot.Axis.Kind.get -> Axiotypic.Plot.AxisKind
 Axiotypic.Plot.Axis.Margin.get -> double?

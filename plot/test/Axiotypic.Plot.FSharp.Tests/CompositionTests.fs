@@ -58,7 +58,7 @@ let ``Grid lines can be shown and hidden`` () =
     let lined = Axis.linear |> Axis.withGridLines true
     Assert.Equal(Axis.Linear().WithGridLines(), lined)
     Assert.NotEqual(Axis.linear, lined)
-    Assert.Equal(Axis.linear, lined |> Axis.withGridLines false)
+    Assert.Equal(Axis.Linear().WithGridLines(false), lined |> Axis.withGridLines false)
 
 [<Fact>]
 let ``Color scales equal those from C#`` () =
@@ -103,7 +103,7 @@ let ``Minor ticks and their lines can be set and cleared`` () =
     let lined = Axis.linear |> Axis.withMinorGridLines true
     Assert.Equal(Axis.Linear().WithMinorGridLines(), lined)
     Assert.NotEqual(Axis.linear |> Axis.withGridLines true, lined)
-    Assert.Equal(Axis.linear, lined |> Axis.withMinorGridLines false)
+    Assert.Equal(Axis.Linear().WithMinorGridLines(false), lined |> Axis.withMinorGridLines false)
 
 [<Fact>]
 let ``Equal units can be set and cleared`` () =
@@ -532,12 +532,14 @@ let ``A helper can change one setting of an axis and keep the others`` () =
     let updated = addGridLines panel
     Assert.Equal(plain |> Panel.withX (axis |> Axis.withGridLines true), updated)
     Assert.Same(axis, panel.X)
-    Assert.False axis.HasGridLines
+    Assert.Equal(None, Option.ofNullable axis.HasGridLines)
 
     let result = updated.X |> Option.ofObj |> Option.get
     Assert.Equal(AxisKind.Log10, result.Kind)
     Assert.Equal("Dose", result.Title)
-    Assert.True(result.IsReversed && result.HasGridLines && not result.HasMinorGridLines)
+    Assert.True result.IsReversed
+    Assert.Equal(Some true, Option.ofNullable result.HasGridLines)
+    Assert.Equal(None, Option.ofNullable result.HasMinorGridLines)
     Assert.False result.Margin.HasValue
 
     // Plot chooses the axis of this panel, so there is none to change.

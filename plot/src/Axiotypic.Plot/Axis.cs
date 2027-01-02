@@ -57,17 +57,22 @@ public sealed class Axis
 
     /// <summary>Gets the margin that <see cref="WithMargin"/> set, or null when there is none.</summary>
     /// <remarks>
-    /// Preparation then uses the margin of a panel that shares the axis, or else the default, which is 0.05 in a panel. So null differs
-    /// from a margin of 0.05 that the caller set.
+    /// Limits that come from the data then use the margin of a panel that shares the axis, or else the default, which is 0.05 in a
+    /// panel. So null differs from a margin of 0.05 that the caller set. Either way, some axes get no margin, such as one with fixed
+    /// limits. See <see cref="WithMargin"/> for the rules.
     /// </remarks>
     public double? Margin => ExactMargin?.ToDouble();
 
-    /// <summary>Gets whether the axis has a line across the plot area at each major tick. See <see cref="WithGridLines"/>.</summary>
-    public bool HasGridLines { get; private init; }
+    /// <summary>Gets whether <see cref="WithGridLines"/> showed or hid the lines at major ticks, or null when it was not called.</summary>
+    /// <remarks>Null draws the same as false, which says that the caller chose to hide the lines.</remarks>
+    public bool? HasGridLines { get; private init; }
 
-    /// <summary>Gets whether the axis has a line across the plot area at each minor tick. See <see cref="WithMinorGridLines"/>.</summary>
-    /// <remarks>It can be true for an axis without minor ticks, which then shows no such lines.</remarks>
-    public bool HasMinorGridLines { get; private init; }
+    /// <summary>Gets whether <see cref="WithMinorGridLines"/> showed or hid the lines at minor ticks, or null when it was not called.</summary>
+    /// <remarks>
+    /// Null draws the same as false, which says that the caller chose to hide the lines. It can be true for an axis without minor
+    /// ticks, which then shows no such lines.
+    /// </remarks>
+    public bool? HasMinorGridLines { get; private init; }
 
     /// <summary>Gets the scale that preparation starts with. Ordered categories can later make it <see cref="ScaleKind.Ordinal"/>.</summary>
     internal ScaleKind Scale => Kind switch
@@ -341,6 +346,7 @@ public sealed class Axis
     public Axis WithMinorGridLines(bool show = true) => new(this) { HasMinorGridLines = show };
 
     /// <summary>Says whether another axis has the same kind, direction, title, margin, typed limits, tick format, ticks and grid lines.</summary>
+    /// <remarks>A margin of 0.05 or hidden grid lines that the caller set differ from no choice, though they can draw the same.</remarks>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)

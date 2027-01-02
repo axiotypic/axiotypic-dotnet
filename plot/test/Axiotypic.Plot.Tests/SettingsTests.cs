@@ -30,7 +30,7 @@ public class SettingsTests
         var updated = AddGridLines(panel);
 
         var result = Assert.IsType<Axis>(updated.X);
-        Assert.Equal((AxisKind.Log10, "Dose", true, true), (result.Kind, result.Title, result.IsReversed, result.HasGridLines));
+        Assert.Equal((AxisKind.Log10, "Dose", true, (bool?)true), (result.Kind, result.Title, result.IsReversed, result.HasGridLines));
         Assert.Equal(
             Axis.Log10(new Range<int>(1, 1000)).WithTicks([1, 30, 1000], ["low", "middle", "high"]).WithMinorTicks([3, 300])
                 .WithTitle("Dose").Reverse().WithGridLines(),
@@ -43,7 +43,7 @@ public class SettingsTests
 
         // The original is the same object with the same settings.
         Assert.Same(axis, panel.X);
-        Assert.False(axis.HasGridLines);
+        Assert.Null(axis.HasGridLines);
         Assert.Equal(Figure.Single(Plots.Points(_x, _y).WithX(axis)), figure);
 
         static Panel AddGridLines(Panel panel) => panel.X is { } axis ? panel.WithX(axis.WithGridLines()) : panel;
@@ -98,7 +98,7 @@ public class SettingsTests
         Assert.All(axes, pair => Assert.Equal(pair.Kind, pair.Axis.Kind));
         Assert.Equal(Enum.GetValues<AxisKind>(), axes.Select(pair => pair.Kind).Distinct());
         Assert.All(axes, pair => Assert.Equal(
-            (null, false, null, false, false),
+            (null, false, null, null, null),
             (pair.Axis.Title, pair.Axis.IsReversed, pair.Axis.Margin, pair.Axis.HasGridLines, pair.Axis.HasMinorGridLines)));
     }
 
@@ -111,10 +111,35 @@ public class SettingsTests
         Assert.Null(axis.Title);
         Assert.Equal("", axis.WithTitle("").Title);
 
-        Assert.True(axis.WithMinorGridLines().HasMinorGridLines);
-        Assert.False(axis.WithMinorGridLines().HasGridLines);
-        Assert.False(axis.WithGridLines().WithGridLines(false).HasGridLines);
+        // Each pair is the choice for major ticks and the choice for minor ticks.
+        Assert.Equal((null, null), Lines(axis));
+        Assert.Equal((true, null), Lines(axis.WithGridLines()));
+        Assert.Equal((null, true), Lines(axis.WithMinorGridLines()));
+        Assert.Equal((false, null), Lines(axis.WithGridLines().WithGridLines(false)));
+        Assert.Equal((null, false), Lines(axis.WithMinorGridLines(false)));
         Assert.False(axis.Reverse().Reverse().IsReversed);
+
+        static (bool?, bool?) Lines(Axis axis) => (axis.HasGridLines, axis.HasMinorGridLines);
+    }
+
+    [Fact]
+    public void AHelperCanKeepGridLinesThatTheCallerHid()
+    {
+        var (unset, hidden) = (Axis.Linear(), Axis.Linear().WithGridLines(false));
+        Assert.True(ShowByDefault(unset).HasGridLines);
+        Assert.Same(hidden, ShowByDefault(hidden));
+
+        // The choice counts in equality, and both axes draw the same.
+        Axis[] same = [hidden, unset.WithMinorGridLines(false)];
+        Assert.All(same, axis =>
+        {
+            Assert.NotEqual(unset, axis);
+            Assert.Equal(Write(unset.WithMinorTicks([20])), Write(axis.WithMinorTicks([20])));
+        });
+
+        static Axis ShowByDefault(Axis axis) => axis.HasGridLines is null ? axis.WithGridLines() : axis;
+        static string Write(Axis axis) =>
+            SvgFile.Write(FixedTextLayout.Create(Figure.Single(Plots.Points(_x, _y).WithX(axis)).Prepare(Token)).Picture);
     }
 
     [Theory]
