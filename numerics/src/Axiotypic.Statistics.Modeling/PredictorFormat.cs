@@ -434,7 +434,6 @@ internal static class PredictorFormat
         var weights = SavedRegression.Finite(file, field, draws);
         var values = weights.Span;
         var sum = new NeumaierSum<double>();
-        var areEqual = true;
         foreach (var weight in values)
         {
             if (!(weight > 0))
@@ -443,13 +442,10 @@ internal static class PredictorFormat
             }
 
             sum.Add(weight);
-            areEqual &= weight == values[0];
         }
 
         sum.Add(-1);
-        return !(Math.Abs(sum.GetSum()) <= Tolerance) ? throw field.Invalid("weights with a sum of 1")
-            : areEqual ? throw field.Invalid("unequal weights, or no field for equal ones")
-            : weights;
+        return Math.Abs(sum.GetSum()) <= Tolerance ? weights : throw field.Invalid("weights with a sum of 1");
     }
 
     private static PosteriorChecks ReadChecks(SavedField field)

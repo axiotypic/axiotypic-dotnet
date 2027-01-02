@@ -131,24 +131,25 @@ public sealed partial class CompiledModel
                 "derived from it. To predict without that evidence, declare an Outcome in a separate batch.", nameof(source));
         }
 
+        var laws = new Law[_outcomes.Length];
+        for (var i = 0; i < laws.Length; i++)
+        {
+            laws[i] = new Law(_outcomes[i], seed.HasValue);
+        }
+
+        // The compiled laws identify the required inputs. Check them before allocating draws or calling a statistic.
+        var size = Math.Max(seed.HasValue ? 0 : OutputWorkspaceLength, Law.Compile(laws));
+        var bindings = update is null ? [] : BindUpdate(source, update, laws, !seed.HasValue);
         var variables = reduction is null ? new VariableDraws[outputCount + _outcomes.Length] : [];
         if (!seed.HasValue)
         {
             AllocateOutputs(Outputs, variables, 0, source.Chains, source.Draws);
         }
 
-        var laws = new Law[_outcomes.Length];
         var observedIndex = 0;
         var selected = -1;
         SimulationRows? selectedRows = null;
-        var size = seed.HasValue ? 0 : OutputWorkspaceLength;
         var length = 0;
-        for (var i = 0; i < laws.Length; i++)
-        {
-            laws[i] = new Law(_outcomes[i], seed.HasValue);
-        }
-
-        size = Math.Max(size, Law.Compile(laws));
         var dimensions = Array.ConvertAll(_outcomes, outcome => outcome.DimensionOf(seed.HasValue));
         for (var i = 0; i < laws.Length; i++)
         {
@@ -211,7 +212,6 @@ public sealed partial class CompiledModel
         // Stream selection belongs to the declaration even if all its keys happen to be fitted.
         var drawNoise = seed.HasValue && _outcomes.Any(outcome => outcome.UseDrawStream);
         var innovations = new double[groupCount];
-        var bindings = update is null ? [] : BindUpdate(source, update, laws, !seed.HasValue);
         var position = new double[CoordinateCount];
         var workspace = new double[size];
         var buffer = new double[length];

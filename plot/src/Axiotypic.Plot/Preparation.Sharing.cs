@@ -117,14 +117,17 @@ internal sealed partial class ScalePreparation
 {
     private bool _reversed = axis?.Reversed ?? false;
     private SharedTicks? _sharedTicks;
+    private SharedTicks? _sharedMinorTicks;
 
     private TickRequest? Ticks => _sharedTicks?.Request ?? axis?.Ticks;
+
+    private TickRequest? MinorTicks => _sharedMinorTicks?.Request ?? axis?.MinorTicks;
 
     private sealed record SharedTicks(TickRequest Request, ImmutableArray<TickPosition>? Positions);
 
     // A conflict can pair a tick request with another kind of scale, such as logarithmic ticks with a zero limit.
-    private SharedTicks? ProjectSharedTicks(PreparedDomain? limits) =>
-        faults.Count == 0 && Ticks is { } request
+    private SharedTicks? ProjectSharedTicks(TickRequest? shared, PreparedDomain? limits) =>
+        faults.Count == 0 && shared is { } request
             ? new(request, limits is null ? null : request.Project(limits, _kind, cancellation))
             : null;
 
@@ -153,6 +156,7 @@ internal sealed partial class ScalePreparation
         var fixedScale = group.FirstOrDefault(scale => scale._limits is not null);
         var fixedLimits = fixedScale?._limits;
         var tickScale = group.FirstOrDefault(scale => scale.Ticks is not null);
+        var minorScale = group.FirstOrDefault(scale => scale.MinorTicks is not null);
         var formatScale = group.FirstOrDefault(scale => scale._format is not null);
         var marginScale = fixedScale is null && !first.IsCategorical
             ? group.FirstOrDefault(scale => scale._margin is not null)
@@ -201,6 +205,16 @@ internal sealed partial class ScalePreparation
             {
                 scale.Conflict(tickScale, PlotDiagnosticCode.InvalidData, "the same tick positions and labels");
             }
+            else if (scale.MinorTicks is { } minor && minorScale is not null && minor != minorScale.MinorTicks)
+            {
+                scale.Conflict(minorScale, PlotDiagnosticCode.InvalidData, "the same minor tick positions");
+            }
+            else if (scale == minorScale && scale.Ticks is null && tickScale?.Ticks is { } major
+                && scale.MinorTicks!.FindShared(major, scale.Cancellation) is not null)
+            {
+                // A panel that sets both kinds has already compared its own.
+                scale.Conflict(tickScale, PlotDiagnosticCode.InvalidData, "different positions for major and minor ticks");
+            }
             else if (scale._format is not null && formatScale is not null && !scale._format.Equals(formatScale._format))
             {
                 scale.Conflict(formatScale, PlotDiagnosticCode.InvalidData, "the same tick format");
@@ -228,7 +242,8 @@ internal sealed partial class ScalePreparation
         // The margin belongs to the united range, so add it once here. Finish uses the limits of a shared axis as they are.
         first._margin = marginScale?._margin;
         var limits = fixedLimits ?? first.FindTypedLimits();
-        var sharedTicks = tickScale?.ProjectSharedTicks(limits);
+        var sharedTicks = tickScale?.ProjectSharedTicks(tickScale.Ticks, limits);
+        var sharedMinorTicks = minorScale?.ProjectSharedTicks(minorScale.MinorTicks, limits);
         var hasCounts = group.Any(scale => scale._hasCounts);
         var hasOtherLayers = group.Any(scale => scale._hasOtherLayers);
         foreach (var scale in group)
@@ -238,6 +253,7 @@ internal sealed partial class ScalePreparation
             scale._reversed = first._reversed;
             scale._limits = limits;
             scale._sharedTicks = sharedTicks;
+            scale._sharedMinorTicks = sharedMinorTicks;
             scale._format = formatScale?._format;
             scale._hasCounts = hasCounts;
             scale._hasOtherLayers = hasOtherLayers;

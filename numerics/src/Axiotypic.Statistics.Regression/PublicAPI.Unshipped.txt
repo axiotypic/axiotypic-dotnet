@@ -55,6 +55,7 @@ Axiotypic.Statistics.Regression.ConfidenceSetKind.HalfLine = 2 -> Axiotypic.Stat
 Axiotypic.Statistics.Regression.ConfidenceSetKind.Interval = 1 -> Axiotypic.Statistics.Regression.ConfidenceSetKind
 Axiotypic.Statistics.Regression.ConfidenceSetKind.TwoHalfLines = 3 -> Axiotypic.Statistics.Regression.ConfidenceSetKind
 Axiotypic.Statistics.Regression.ConfidenceSetKind.Unidentified = 5 -> Axiotypic.Statistics.Regression.ConfidenceSetKind
+Axiotypic.Statistics.Regression.CountFit.GetConfidenceIntervals(Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Modeling.Offset? offset = null, double level = 0.95) -> Axiotypic.Statistics.Regression.FittedInterval[]!
 Axiotypic.Statistics.Regression.CovarianceScale
 Axiotypic.Statistics.Regression.CovarianceScale.Estimated = 1 -> Axiotypic.Statistics.Regression.CovarianceScale
 Axiotypic.Statistics.Regression.CovarianceScale.Known = 0 -> Axiotypic.Statistics.Regression.CovarianceScale

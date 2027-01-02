@@ -105,8 +105,10 @@ internal sealed record ContourGrid
     {
         ArgumentNullException.ThrowIfNull(function);
 
-        // Check the product before either list of positions takes any memory.
-        if (xCount > 0 && yCount > 0 && !Fits(xCount, yCount))
+        // Check both counts and their product before either list of positions takes any memory.
+        ArgumentOutOfRangeException.ThrowIfLessThan(xCount, 2);
+        ArgumentOutOfRangeException.ThrowIfLessThan(yCount, 2);
+        if (!Fits(xCount, yCount))
         {
             throw new ArgumentOutOfRangeException(nameof(yCount), yCount, $"A grid with {xCount} columns cannot have so many rows.");
         }
@@ -125,6 +127,11 @@ internal sealed record ContourGrid
     /// <summary>Returns the indices of the missing values.</summary>
     public ImmutableArray<int> FindMissing(PreparationCancellation cancellation = default)
     {
+        if (!Values.HasMissing)
+        {
+            return [];
+        }
+
         return [.. Enumerable.Range(0, Values.Values.Length).Where(i =>
         {
             cancellation.Check();

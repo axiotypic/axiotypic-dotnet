@@ -17,15 +17,19 @@ public class PreparationCancellationTests
 
     // The number counts the scans that read every row, without a sort. It follows from the statistic: points need a search for
     // gaps and the limits of two axes, which makes three. Ticks that the caller sets add one, even for two panels that share
-    // them. Shared categories add one for each panel, to compare the labels. Contours read the corner of each cell, the two sides
-    // of each position twice and the missing values. A surface reads its values, and looks for a cell with four of them. The
-    // values that a statistic sorts are in _sorted.
+    // them. Minor ticks add one too, and two more to compare them with the major ones. Shared categories add one for each panel,
+    // to compare the labels. Contours read the corner of each cell, the two sides of each position twice and any missing values.
+    // A surface reads its values, and looks for a cell with four of them. The values that a statistic sorts are in _sorted.
     private static readonly Dictionary<string, (int Scans, Func<int, Figure> Create)> _marks = new()
     {
         ["points"] = (3, n => Single(Mark.Points(Rising(n), Mixed(n)))),
         ["points at instants"] = (3, n => Figure.Single(Panel.Create(Mark.Points(Instants(n), Mixed(n))).WithX(Axis.Utc()))),
         ["points with ticks"] = (4, n => Figure.Single(WithTicks(n))),
+        ["points with minor ticks"] = (7, n => Figure.Single(
+            WithTicks(n).WithX(Axis.Linear().WithTicks(Rising(n)).WithMinorTicks(Between(n))))),
         ["panels with shared ticks"] = (7, n => Figure.Grid(1, 2, WithTicks(n), WithTicks(n)).WithSharedX(AxisSharing.Grid)),
+        ["panels with shared minor ticks"] = (10, n => Figure.Grid(
+            1, 2, WithTicks(n), WithTicks(n).WithX(Axis.Linear().WithMinorTicks(Between(n)))).WithSharedX(AxisSharing.Grid)),
         ["steps with gaps"] = (5, n => Single(Mark.Step(Column.Copy(Rising(n)), WithGaps(n), StepPosition.Start))),
         ["area"] = (3, n => Single(Mark.Area(Rising(n), Mixed(n), 0))),
         ["ranges"] = (4, n => Single(Mark.RangeY(Rising(n), Rising(n), Rising(n), caps: true))),
@@ -50,7 +54,9 @@ public class PreparationCancellationTests
         ["violin"] = (5, n => Single(Mark.Violin(Mixed(n)))),
         ["violin with limits"] = (6, n => Single(Mark.Violin(Mixed(n), new() { Density = new() { Lower = -10, Upper = 10 } }))),
         ["violin of ties"] = (5, n => Single(Mark.Violin(new double[n]))),
-        ["contours"] = (6, n => Single(Mark.Contours((x, y) => x + y, new(0, 1), new(0, 1), 2, n / 2, [0.9]))),
+        ["contours"] = (5, n => Single(Mark.Contours((x, y) => x + y, new(0, 1), new(0, 1), 2, n / 2, [0.9]))),
+        ["contours with a gap"] = (6, n => Single(Mark.Contours(
+            (x, y) => x + y == 0 ? double.NaN : x + y, new(0, 1), new(0, 1), 2, n / 2, [0.9]))),
         ["surface"] = (1, n => Figure.Single(Plots.Surface((x, y) => x + y, new(0, 1), new(0, 1), 2, n / 2))),
         ["surface without a cell"] = (2, n => Figure.Single(Plots.Surface((x, y) => x == 0 ? double.NaN : y, new(0, 1), new(0, 1), 2, n / 2))),
     };
@@ -267,6 +273,8 @@ public class PreparationCancellationTests
 
     private static DateTimeOffset[] Instants(int count) =>
         [.. Enumerable.Range(0, count).Select(i => new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).AddDays(i))];
+
+    private static double[] Between(int count) => [.. Enumerable.Range(0, count).Select(i => i + 0.5)];
 
     private static double[] Rising(int count) => [.. Enumerable.Range(0, count).Select(i => (double)i)];
 

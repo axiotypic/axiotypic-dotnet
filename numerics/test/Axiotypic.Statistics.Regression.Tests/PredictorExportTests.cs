@@ -50,6 +50,10 @@ public sealed class PredictorExportTests
         });
         CheckBits(expected, frame, predictor, fromFile, fit.ToPredictor(new PredictorOptions { IncludeCovariance = false }));
         Assert.Equal(Save(predictor), Save(fromFile));
+        foreach (var level in new[] { 0.9, 0.3, 1e-12 })
+        {
+            CheckIntervals(fit, rows, offset, level, frame, predictor, Load(Save(predictor)), fromFile);
+        }
 
         Assert.Equal(fit is GaussianFit { DegreesOfFreedom: > 0 } or CountFit, predictor.HasCovariance);
         Assert.Equal((fit.Specification.Response.Family, fit.Specification.Link, fit.Specification.Response.Name),
@@ -82,6 +86,8 @@ public sealed class PredictorExportTests
         CheckBits(expected, frame, predictor, fromFile);
         Assert.Equal(Save(predictor), Save(fromFile));
         Assert.Equal((false, fit.IsSingular), (predictor.HasCovariance, predictor.IsSingular));
+        Assert.Contains("uncertainty of the group effects",
+            Assert.Throws<InvalidOperationException>(() => predictor.PredictIntervals(frame, 0.9)).Message, StringComparison.Ordinal);
 
         frame = MixedFitExamples.Frame(["s11", "s12", "S3", "s0"]);
         if (predictor.Inputs.Any(input => input.Name == "school"))
@@ -388,6 +394,41 @@ public sealed class PredictorExportTests
                 (loaded.TrainingData, loaded.HasCovariance, loaded.IsSingular));
             CheckSame(expected, predictor.Predict(frame));
             CheckSame(expected, loaded.Predict(frame));
+        }
+    }
+
+    /// <summary>Checks that each predictor gives the intervals of the fit, or refuses them for the same reason.</summary>
+    private static void CheckIntervals(RegressionFit fit, DesignMatrix rows, Offset? offset, double level, IReadOnlyDataFrame frame,
+        params RegressionPredictor[] predictors)
+    {
+        FittedInterval[]? expected = null;
+        Exception? problem = null;
+        try
+        {
+            expected = fit is GaussianFit gaussian ? gaussian.GetConfidenceIntervals(rows, offset, level)
+                : ((CountFit)fit).GetConfidenceIntervals(rows, offset, level);
+        }
+        catch (Exception error) when (error is InvalidOperationException or OverflowException)
+        {
+            problem = error;
+        }
+
+        foreach (var predictor in predictors)
+        {
+            if (expected is null)
+            {
+                // A fit without residual degrees of freedom has nothing to save, so the predictor explains that in its own words.
+                var error = Assert.Throws(problem!.GetType(), () => predictor.PredictIntervals(frame, level));
+                Assert.StartsWith(fit.DegreesOfFreedom == 0 ? "The fit had no residual degrees of freedom" : problem.Message,
+                    error.Message, StringComparison.Ordinal);
+                continue;
+            }
+
+            var intervals = predictor.PredictIntervals(frame, level);
+            Assert.Equal((level, predictor.DefaultScale, IntervalKind.Confidence), (intervals.Level, intervals.Scale, intervals.Kind));
+            CheckSame([.. expected.Select(interval => interval.Mean)], intervals.Means.ToArray());
+            CheckSame([.. expected.Select(interval => interval.Lower)], intervals.Lower.ToArray());
+            CheckSame([.. expected.Select(interval => interval.Upper)], intervals.Upper.ToArray());
         }
     }
 

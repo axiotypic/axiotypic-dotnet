@@ -12,11 +12,13 @@ namespace Axiotypic.MachineLearning.Modeling;
 /// <remarks>
 /// Call <see cref="Transform"/> to get a new matrix or <see cref="TransformInto"/> to reuse storage.
 /// Both look up predictors by name and preserve row order. The plan fixes the order of the output
-/// columns, even if a new frame lists its predictors in a different order.
+/// columns, even if a new frame lists its predictors in a different order. Read their names from
+/// <see cref="Columns"/>.
 /// </remarks>
 /// <example>
 /// Trace an indicator back to its original input. The site produces two columns, so the
-/// third design column comes from the second predictor. Indices start at zero.
+/// third design column comes from the second predictor. Indices start at zero. The indicator
+/// compares site C with the reference level, site A.
 /// <code language="csharp">
 /// using Axiotypic.DataFrames;
 /// using Axiotypic.MachineLearning.Modeling;
@@ -31,10 +33,36 @@ namespace Axiotypic.MachineLearning.Modeling;
 ///     Col.Named&lt;double&gt;("hours").ImputeMean(),
 ///     Col.Named&lt;string&gt;("site").Trim().Treatment("A", ["A", "B", "C"])).Fit(data);
 ///
-/// var column = encoder.Schema.Columns[2];
+/// var column = encoder.Columns[2];
 /// string label = column.DisplayName; // site[C]
-/// string source = encoder.Features[column.TermId].Source.Name; // site
+/// var site = (FittedTreatmentFeature)encoder.Features[column.TermId];
+/// string source = site.Source.Name; // site
+/// string reference = site.ReferenceLevel; // A
 /// double indicator = encoder.Transform(data)[1, 2]; // 1
+/// </code>
+/// <code language="fsharp">
+/// open Axiotypic.DataFrames
+/// open Axiotypic.MachineLearning.Modeling
+/// open Axiotypic.Statistics
+///
+/// let data =
+///     ReadOnlyDataFrame.Create(
+///         ReadOnlySeries.Create([| 2.; 4. |], "hours"),
+///         ReadOnlySeries.Create([| "A"; "C" |], "site")
+///     )
+///
+/// let encoder =
+///     Features.Combine(
+///         Col.Named&lt;float&gt;("hours").ImputeMean(),
+///         Col.Named&lt;string&gt;("site").Trim().Treatment("A", [| "A"; "B"; "C" |])
+///     ).Fit(data)
+///
+/// let column = encoder.Columns[2]
+/// let label = column.DisplayName // site[C]
+/// let site = encoder.Features[column.TermId] :?> FittedTreatmentFeature
+/// let source = site.Source.Name // site
+/// let reference = site.ReferenceLevel // A
+/// let indicator = encoder.Transform(data)[1, 2] // 1.
 /// </code>
 /// </example>
 public sealed class FittedFeaturePlan
@@ -46,18 +74,34 @@ public sealed class FittedFeaturePlan
     /// indexes this list, so several indicators can point to the same branch.</summary>
     public IReadOnlyList<FittedFeature> Features { get; }
 
+    /// <summary>Gets the columns that <see cref="Transform"/> returns, in the order of a fitted model's slopes.</summary>
+    /// <remarks>
+    /// Each <see cref="DesignColumn.DisplayName"/> names the predictor, and the level for an indicator.
+    /// <see cref="DesignColumn.Index"/> is the position in a row of the matrix. Ridge and binary logistic
+    /// regression have one slope for each column, at <c>Slopes[column.Index]</c>. Multinomial logistic regression
+    /// has one row of slopes for each class, so the slope for class <c>k</c> is <c>Slopes[k, column.Index]</c>.
+    /// There is no intercept column, so a model keeps its intercepts separately. The list is read-only and holds
+    /// the same columns as <see cref="Schema"/>.
+    /// </remarks>
+    public IReadOnlyList<DesignColumn> Columns => Schema.Columns;
+
     /// <summary>Gets the layout of the encoded columns, including the keys for categorical predictors.</summary>
-    /// <remarks>Use <see cref="Transform"/> on raw rows. The schema alone skips filling, scaling,
-    /// trimming text and mapping unseen values to a reserved key.</remarks>
+    /// <remarks>
+    /// The schema describes values that are already prepared. Pass raw rows to <see cref="Transform"/> of this
+    /// encoder, not to <see cref="DesignSchema.Transform(IReadOnlyDataFrame)"/>. The schema alone skips filling,
+    /// scaling, trimming text and mapping unseen values to a reserved key, and it can return wrong numbers
+    /// without an error. After standardizing the training values 0 and 2, a raw value of 3 becomes 2 through the
+    /// encoder and stays 3 through the schema. For the column names alone, use <see cref="Columns"/>.
+    /// </remarks>
     public DesignSchema Schema { get; }
 
     internal IReadOnlyList<PredictorInput> PredictorInputs => field ??= [.. Features.Select(feature =>
         new PredictorInput(feature.Source.Name, feature.Source.ItemType, PredictorInputRoles.Predictor))];
 
-    /// <summary>Encodes new observations using the rules learned during fitting.</summary>
+    /// <summary>Encodes raw observations using the rules learned during fitting.</summary>
     /// <param name="data">A nonempty frame with the original predictors in any order. Extra columns are ignored.</param>
     /// <returns>A dense matrix that owns its data, with one row per observation in input order and
-    /// <c>Schema.ColumnCount</c> columns. There is no intercept column.</returns>
+    /// one column for each of <see cref="Columns"/>. There is no intercept column.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is null.</exception>
     /// <exception cref="ArgumentException">The frame is empty, a predictor is incompatible or the matrix is too large.</exception>
     /// <exception cref="OverflowException">A scaled result is outside the finite double range.</exception>
@@ -80,7 +124,7 @@ public sealed class FittedFeaturePlan
     /// <summary>Writes the same encoded rows as <see cref="Transform"/> into caller-provided storage.</summary>
     /// <param name="data">A nonempty frame with the original predictors in any order.</param>
     /// <param name="destination">A two-dimensional tensor with one row per observation and
-    /// <c>Schema.ColumnCount</c> columns. Each indicator needs its own column.</param>
+    /// one column for each of <see cref="Columns"/>. Each indicator needs its own column.</param>
     /// <remarks>The method checks the destination shape before preparing the predictors. It uses temporary
     /// storage for prepared columns, so a preparation failure leaves the destination unchanged. For
     /// two observations and three encoded columns, use a tensor of shape <c>[2, 3]</c>. Its six

@@ -96,6 +96,10 @@ of one quantity is one step, and so is its sort. If the call sees the request, i
 with your token. You get no partial findings, and you can check the same fit again. Without a request, the findings are
 the same as those of a call without a token.
 
+The first check that finishes keeps the R-hat and effective sample sizes of the fit, so a later one is quick. A check that
+stops early keeps none of them. Checks of the same fit at the same time do not wait for each other, so stopping one does
+not affect the others.
+
 ## Explore with one chain
 
 With one chain, R-hat compares the two halves of that chain. This can show drift, but not whether a chain from another
@@ -330,6 +334,10 @@ establish identity. Select from the same fit object, even after `Keep` or a relo
 before reweighting or importance selection. Simulated observations add noise to the expected response and
 are excluded. Expected responses for new groups still depend on their group seed.
 
+The check runs when you first read `trace.Check`, so a loop that reads only the rows of each quantity does not pay for
+it. The fit keeps its R-hat and effective sample sizes after the first check. Tracing or plotting its other quantities
+then reuses them, even with other limits. The [timings](benchmarks/TraceChecks/README.md) show the effect.
+
 Set the tolerance for the Monte Carlo standard error of a mean in the quantity's own units. A missing
 error cannot meet it. Meeting it says nothing about sampling warnings or predictive fit.
 
@@ -423,10 +431,10 @@ can give ESS above the draw count. The cap is N log₁₀ N for N draws after sp
 [Owen's importance sampling analysis](https://artowen.su.domains/mc/), section 9.2. Equal positive weights give the
 ordinary split estimate when each chain has at least four draws.
 
-Fewer than four draws per chain, non-finite draws or no variation give undefined unweighted diagnostics. Chains stuck
-at different constants have infinite R-hat. A single split chain can show drift but cannot demonstrate agreement between
-independent starts, so [`CheckSampling` does not pass it](#explore-with-one-chain). Check divergences, depth limits and
-several parameters together.
+Fewer than four draws per chain, non-finite draws or no variation give undefined unweighted diagnostics. If each half
+is constant but the halves disagree, split R-hat is infinite. A single split chain can show drift but cannot demonstrate
+agreement between independent starts, so [`CheckSampling` does not pass it](#explore-with-one-chain). Check divergences,
+depth limits and several parameters together.
 
 [Rank diagnostics][rank-diagnostics] follow [Vehtari et al. (2021)](https://doi.org/10.1214/20-BA1221).
 Use `EvaluateRanks` for all three together, or request each by name. They also appear

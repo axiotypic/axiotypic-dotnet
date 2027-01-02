@@ -17,6 +17,20 @@ public sealed class RefitTests
     private static SamplingCheckOptions SchedulingLimits => new(maxRHat: 10, minEssPerChain: 0, minEbfmi: 0);
 
     [Fact]
+    public void ARefitKeepsTheLogScoreOfAnAlmostCertainSuccess()
+    {
+        var model = new Model();
+        var logit = model.Parameter("logit", new Normal(50, 1));
+        model.Observe("y", new Binomial(Functions.Logistic(logit)), Response.Binomial([1, 1], [1, 1]));
+        var options = new NutsOptions(42) { Chains = 1, Warmup = 50, Draws = 2 };
+        var fit = model.Sample(options, initialPositions: [[50]], cancellationToken: Token);
+        var refit = model.LeaveOut(model.LogLikelihood(fit, "y", Token).Loo(Token), 0);
+        var training = refit.Training.Sample(options, initialPositions: [[50]], cancellationToken: Token);
+        var expected = -training["logit"].Draws().Average(x => Math.Exp(-x));
+        Assert.Equal(expected, refit.LogPredictiveDensity(training, Token), -expected * 1e-12);
+    }
+
+    [Fact]
     [Trait("Tier", "Slow")]
     public void ChangingTheOmittedResponseChangesOnlyItsScore()
     {

@@ -9,8 +9,9 @@ public static partial class SpssFrames
     /// <remarks>
     /// <para>Every check comes before the first byte, so data that SPSS cannot hold leaves the stream as it was. If you read
     /// the file again, you get the same values, with these exceptions. A number of any type becomes a <see cref="double"/>,
-    /// and true and false become 1 and 0. A missing text without a reason becomes an empty one. A time keeps its seconds, but
-    /// its fraction can change by about a microsecond.</para>
+    /// and true and false become 1 and 0. A missing text without a reason becomes an empty one. Times lose their
+    /// <see cref="DateTime.Kind"/> and can round by up to 16 microseconds. The writer refuses the last 152 ticks of
+    /// year 9999 because they round to year 10000.</para>
     /// <para>A reason in <see cref="SpssVariable.ReasonColumn"/> becomes its code again. A missing value without a reason
     /// becomes the system-missing value of SPSS, or spaces in a text.</para>
     /// </remarks>

@@ -287,6 +287,24 @@ internal sealed partial class ScalePreparation(
             }
         }
 
+        if (MinorTicks is { } minor)
+        {
+            if (IsCategorical || _kind == ScaleKind.Utc)
+            {
+                Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use minor ticks.");
+            }
+            else
+            {
+                CheckValue(minor.Entries[0].Value);
+                if (Ticks is { } major && minor.FindShared(major, cancellation) is { } position)
+                {
+                    Report(
+                        PlotDiagnosticCode.InvalidData,
+                        $"{Subject} has both a major and a minor tick at {position}. Keep only one of them.");
+                }
+            }
+        }
+
         if (_format is not null)
         {
             if (IsCategorical || _kind == ScaleKind.Utc)
@@ -488,7 +506,9 @@ internal sealed partial class ScalePreparation(
             Categories = categories,
             RequestedTicks = domain is null ? null : _sharedTicks?.Positions ?? Ticks?.Project(domain, _kind, cancellation),
             LiteralTickLabels = Ticks?.Literal == true,
+            MinorTicks = domain is null ? [] : _sharedMinorTicks?.Positions ?? MinorTicks?.Project(domain, _kind, cancellation) ?? [],
             GridLines = axis?.GridLines == true,
+            MinorGridLines = axis?.MinorGridLines == true,
             TickFormat = _format,
         };
     }

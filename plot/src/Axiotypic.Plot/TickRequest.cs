@@ -10,6 +10,9 @@ namespace Axiotypic.Plot;
 /// <summary>All requested positions, including those outside the range of a particular figure.</summary>
 internal sealed record TickRequest(ImmutableArray<(ExactNumber Value, string? Label)> Entries, bool Literal, bool IsUtc)
 {
+    /// <summary>Gets whether these are minor ticks. Their text appears only in messages, so it does not count in a comparison.</summary>
+    public bool IsMinor { get; init; }
+
     public static TickRequest Create<T>(T[] values, string[]? labels, bool utc)
         where T : notnull
     {
@@ -75,17 +78,51 @@ internal sealed record TickRequest(ImmutableArray<(ExactNumber Value, string? La
         return new(entries.MoveToImmutable(), labels is { Length: > 0 }, utc);
     }
 
-    public bool Equals(TickRequest? other) =>
-        other is not null && IsUtc == other.IsUtc && Literal == other.Literal && Entries.AsSpan().SequenceEqual(other.Entries.AsSpan());
+    /// <summary>Finds a number that both requests place, and returns this request's text for it, or null if there is none.</summary>
+    public string? FindShared(TickRequest other, PreparationCancellation cancellation)
+    {
+        if (IsUtc != other.IsUtc)
+        {
+            return null;
+        }
+
+        var positions = new HashSet<ExactNumber>(other.Entries.Length);
+        foreach (var (value, _) in other.Entries)
+        {
+            cancellation.Check();
+            positions.Add(value);
+        }
+
+        foreach (var (value, label) in Entries)
+        {
+            cancellation.Check();
+            if (positions.Contains(value))
+            {
+                return label;
+            }
+        }
+
+        return null;
+    }
+
+    public bool Equals(TickRequest? other)
+    {
+        return other is not null && IsUtc == other.IsUtc && Literal == other.Literal && IsMinor == other.IsMinor
+            && (IsMinor
+                ? Entries.Select(entry => entry.Value).SequenceEqual(other.Entries.Select(entry => entry.Value))
+                : Entries.AsSpan().SequenceEqual(other.Entries.AsSpan()));
+    }
 
     public override int GetHashCode()
     {
         var hash = new HashCode();
         hash.Add(IsUtc);
         hash.Add(Literal);
-        foreach (var entry in Entries)
+        hash.Add(IsMinor);
+        foreach (var (value, label) in Entries)
         {
-            hash.Add(entry);
+            hash.Add(value);
+            hash.Add(IsMinor ? null : label);
         }
 
         return hash.ToHashCode();

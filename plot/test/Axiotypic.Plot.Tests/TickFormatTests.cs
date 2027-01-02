@@ -135,6 +135,24 @@ public class TickFormatTests
             Labels(Layout(Draw(axis.WithTickFormat(TickFormat.Percent(0)), vertical: true), CultureInfo.InvariantCulture, low), LabelRole.YTick));
     }
 
+    [Fact]
+    public void LayoutTriesEachSetOfFormattedTicksOnlyOnce()
+    {
+        var format = TickFormat.Fixed(1);
+        var domain = new PreparedDomain(ExactNumber.FromInteger(1), ExactNumber.FromInteger(100));
+        foreach (var kind in new[] { ScaleKind.Linear, ScaleKind.Log10, ScaleKind.SquareRoot })
+        {
+            var choices = Ticks.ListExact(domain, 10, kind, wholeNumbers: false, format.IsExact);
+            Assert.NotEmpty(choices);
+            for (var i = 0; i < choices.Length; i++)
+            {
+                var ticks = choices[i];
+                Assert.All(ticks, tick => Assert.True(format.IsExact(tick.Value)));
+                Assert.DoesNotContain(choices.Take(i), earlier => earlier.AsSpan().SequenceEqual(ticks.AsSpan()));
+            }
+        }
+    }
+
     [Theory]
     [InlineData(0.121, 0.124)]
     [InlineData(0.202, 0.208)]
@@ -261,6 +279,15 @@ public class TickFormatTests
         ExactNumber[] values = [ExactNumber.FromInteger(-1), ExactNumber.FromInteger(1)];
         Assert.Equal(["-1.0", "1.0"], TickFormat.Fixed(1).Write(values, Culture(format => format.NegativeSign = " ")));
         Assert.Equal(["-100 %", "100 %"], TickFormat.Percent(0).Write(values, Culture(format => format.PercentSymbol = "")));
+
+        // This sign would make -1 read as 21. Keep the whole axis in one culture, including the decimal separator.
+        var ambiguous = Culture(format =>
+        {
+            format.NegativeSign = "2";
+            format.NumberDecimalSeparator = ",";
+        });
+        Assert.Equal(["-1.0", "1.0", "21.0"], TickFormat.Fixed(1).Write([.. values, ExactNumber.FromInteger(21)], ambiguous));
+        Assert.Equal(["1,0", "1,0"], TickFormat.Fixed(1).Write([values[1], values[1]], ambiguous));
     }
 
     [Fact]

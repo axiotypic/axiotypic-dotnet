@@ -56,7 +56,7 @@ internal sealed partial class FigureLayout
     private readonly double _sampleWidth;
 
     // The least distance from the plot area to each edge.
-    private readonly double _edge;
+    private readonly (double X, double Y) _edge;
 
     private readonly TitleLines _titleLines;
     private readonly TitleLines _xTitleLines;
@@ -69,7 +69,7 @@ internal sealed partial class FigureLayout
 
     private FigureLayout(
         string place, string? title, PreparedPanel panel, SizeD size, TextMeasurer text, ImmutableArray<LegendEntry> legend,
-        double edge)
+        (double X, double Y) edge)
     {
         _place = place;
         _title = title;
@@ -140,12 +140,12 @@ internal sealed partial class FigureLayout
         }
 
         var size = new SizeD(bounds.Width, bounds.Height);
-        var layout = aligned?.Layout ?? new FigureLayout(place, title, panel, size, text, legend, FindEdge([panel]));
+        var layout = aligned?.Layout ?? new FigureLayout(place, title, panel, size, text, legend, FindEdges(panel));
         var margins = aligned?.Margins ?? layout.ChooseOwnMargins();
         // A new tick step can introduce a taller glyph or a fallback font. The measured height can only grow.
         while (aligned is null && layout._lineHeight < text.Ascent + text.Descent)
         {
-            layout = new FigureLayout(place, title, panel, size, text, legend, FindEdge([panel]));
+            layout = new FigureLayout(place, title, panel, size, text, legend, layout._edge);
             margins = layout.ChooseOwnMargins();
         }
 
@@ -177,23 +177,20 @@ internal sealed partial class FigureLayout
         }
     }
 
-    /// <summary>Finds how far from each edge the plot areas must stay, so that a marker on a limit stays on the page or in its cell.</summary>
+    /// <summary>Finds how far from each edge the plot area must stay to keep a marker on a limit inside its cell.</summary>
     /// <remarks>The padding is enough for a marker of the default size.</remarks>
-    private static double FindEdge(ReadOnlySpan<PreparedPanel> panels)
+    private static (double X, double Y) FindEdges(PreparedPanel panel)
     {
         var edge = Padding;
-        foreach (var panel in panels)
+        foreach (var layer in panel.Layers)
         {
-            foreach (var layer in panel.Layers)
+            if (layer.UsesPoints && !layer.Runs.IsEmpty)
             {
-                if (layer.UsesPoints && !layer.Runs.IsEmpty)
-                {
-                    edge = Math.Max(edge, PanelPainter.Symbol(layer).Reach + Marker.OutlineWidth);
-                }
+                edge = Math.Max(edge, PanelPainter.Symbol(layer).Reach + Marker.OutlineWidth);
             }
         }
 
-        return edge;
+        return (edge, edge);
     }
 
     private bool HasXTicks => _panel.X.Domain is not null && _panel.X.RequestedTicks is not { IsEmpty: true };
@@ -208,10 +205,10 @@ internal sealed partial class FigureLayout
 
         // The labels of the vertical axis are all one line high, so its ticks can be settled first.
         var highest = Padding + _titleStrip;
-        var top = Math.Max(highest, _edge);
+        var top = Math.Max(highest, _edge.Y);
         var strip = space?.Bottom ?? BottomStrip;
         var bottom = _size.Height - Padding - strip;
-        var below = Math.Max(space?.Below ?? BelowAxis, _edge - Padding - strip);
+        var below = Math.Max(space?.Below ?? BelowAxis, _edge.Y - Padding - strip);
         var y = request?.Y is { } settled ? FitY(settled) : Fit(
             _panel.Y,
             Math.Min(bottom - below - top, mostY),
@@ -243,7 +240,7 @@ internal sealed partial class FigureLayout
 
         double StartX(AxisFit axis)
         {
-            return Math.Max(_edge, space?.Left is { } margin ? Padding + margin : first + YLabelWidth(axis));
+            return Math.Max(_edge.X, space?.Left is { } margin ? Padding + margin : first + YLabelWidth(axis));
         }
 
         // Of the ticks that fit, this keeps the present ones if no others have shorter labels, and then prefers more ticks.
@@ -261,7 +258,7 @@ internal sealed partial class FigureLayout
         ImmutableArray<Tick>? settled = null)
     {
         var right = _size.Width - Padding;
-        var after = _edge - Padding;
+        var after = _edge.X - Padding;
         if (settled is { } same)
         {
             return Arrange(same);
@@ -506,7 +503,7 @@ internal sealed partial class FigureLayout
         if (!x.Fits && _panel.Y.RequestedTicks is { IsEmpty: false } && WidthY(margins.Y.Ticks) > labelRoom + Slack)
         {
             Report("y", $"The y tick labels of panel '{_panel.Key}'", WidthY(margins.Y.Ticks), "width", labelRoom);
-            x = FitX(XTitleRow.Start, Math.Max(_edge, XTitleRow.Start));
+            x = FitX(XTitleRow.Start, Math.Max(_edge.X, XTitleRow.Start));
         }
 
         CheckAxis("x", "width", x, _panel.X);
@@ -617,8 +614,8 @@ internal sealed partial class FigureLayout
         CheckStyles(series, _ => _panel.Key, diagnostics);
         var labels = PlaceLabels(margins, area, x, y);
         var builder = PanelPainter.Paint(
-            _panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, style, page,
-            layer => contours[layer].Path, DrawTexts, cancellationToken);
+            _panel, _size, area, x, y, AxisMarks.Create(_panel.X, x, margins.X.Ticks), AxisMarks.Create(_panel.Y, y, margins.Y.Ticks),
+            TickLength, style, page, layer => contours[layer].Path, DrawTexts, cancellationToken);
         foreach (var label in labels)
         {
             cancellationToken.ThrowIfCancellationRequested();

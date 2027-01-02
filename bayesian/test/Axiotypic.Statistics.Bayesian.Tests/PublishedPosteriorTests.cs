@@ -4,29 +4,17 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics.Tensors;
-using System.Text;
 using System.Text.Json;
-using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-// Compares our draws with reference draws that Stan produced and posteriordb published. The seed, the chain lengths,
-// the target acceptance, the depth limits, the false alarm rate and the limits on mixing were fixed before the first
-// comparison. The threshold follows from the rate and the number of comparisons. If a check fails, look for the cause.
+// Compares our draws with reference draws that Stan produced and posteriordb published. The seed and the depth limits were
+// fixed before the first comparison, and so were the rules in PosteriorComparison. If a check fails, look for the cause.
 // Another seed would hide it.
 public sealed class PublishedPosteriorTests
 {
     private const ulong Seed = 20261223;
-
-    // The nominal chance that a correct sampler fails any comparison. Every mean and mean square gets an equal share.
-    // With 94 comparisons a share is 0.001 / 94, and a normal value exceeds 4.40 in size with that probability.
-    private const double FalseAlarmRate = 0.001;
-
-    // With this many effective draws and the 10,000 of the reference, the threshold is a shift of 0.07 posterior
-    // standard deviations.
-    private const double LeastEffectiveSampleSize = 8000;
-    private const double LargestRHat = 1.01;
 
     private const string LatentCurve = "gp_pois_regr-gp_pois_regr";
 
@@ -56,8 +44,7 @@ public sealed class PublishedPosteriorTests
     private static readonly int s_comparisons =
         s_cases.EnumerateArray().Sum(c => 2 * c.GetProperty("parameters").GetArrayLength());
 
-    private static readonly double s_threshold =
-        NormalDistribution.Standard.UpperQuantile(FalseAlarmRate / s_comparisons / 2);
+    private static readonly double s_threshold = PosteriorComparison.ThresholdFor(s_comparisons);
 
     public static TheoryData<string> Names =>
         [.. s_cases.EnumerateArray().Select(c => c.GetProperty("name").GetString()!)];
@@ -106,26 +93,31 @@ public sealed class PublishedPosteriorTests
         Assert.False(result.Matches, result.Report);
     }
 
-    private static Result Run(string name, Func<JsonElement, Model> build)
+    private static PosteriorComparison Run(string name, Func<JsonElement, Model> build)
     {
         var token = TestContext.Current.CancellationToken;
         var reference = s_cases.EnumerateArray().Single(c => c.GetProperty("name").GetString() == name);
-        var options = new NutsOptions(Seed)
-        {
-            Chains = 4,
-            Warmup = 1000,
-            Draws = 20_000,
-            // Short steps. At 0.95, one of 30 trial runs of Eight Schools had a divergence.
-            TargetAcceptance = 0.99,
-            // In a trial of this model with another seed, 8 of 60,000 trajectories reached the default limit of 10. The
-            // reference run allowed 15.
-            MaxDepth = name == LatentCurve ? 12 : 10,
-        };
+        // In a trial of this model with another seed, 8 of 60,000 trajectories reached the default limit of 10. The
+        // reference run allowed 15.
+        var options = PosteriorComparison.Options(Seed, maxDepth: name == LatentCurve ? 12 : 10);
         var clock = Stopwatch.StartNew();
         var posterior = build(reference.GetProperty("data")).Sample(options, cancellationToken: token);
-        var result = Compare(name, posterior, reference, clock.Elapsed);
+        var result = PosteriorComparison.Compare(ReadReference(reference), Seed, posterior, label =>
+        {
+            // A name such as theta[3], or tau.
+            var parts = label.Split('[', ']');
+            return posterior[parts[0]].ByChain(parts.Length == 1 ? 0 : int.Parse(parts[1], CultureInfo.InvariantCulture) - 1);
+        }, s_threshold, clock.Elapsed);
         TestContext.Current.TestOutputHelper?.WriteLine(result.Report);
         return result;
+    }
+
+    private static PosteriorReference ReadReference(JsonElement reference)
+    {
+        return new(reference.GetProperty("name").GetString()!,
+            [.. reference.GetProperty("parameters").EnumerateArray().Select(p => p.GetString()!)],
+            Doubles(reference.GetProperty("mean")), Doubles(reference.GetProperty("meanError")),
+            Doubles(reference.GetProperty("meanSquare")), Doubles(reference.GetProperty("meanSquareError")));
     }
 
     internal static Model Build(string name, JsonElement data)
@@ -297,70 +289,8 @@ public sealed class PublishedPosteriorTests
             new Normal(Functions.Gather(mu, [index]), Functions.Gather(sigma, [index])).LogDensities(y);
     }
 
-    private static Result Compare(string name, Posterior posterior, JsonElement reference, TimeSpan time)
-    {
-        var parameters = reference.GetProperty("parameters");
-        var quantities = new List<Quantity>();
-        for (var i = 0; i < parameters.GetArrayLength(); i++)
-        {
-            // A name such as theta[3], or tau.
-            var label = parameters[i].GetString()!;
-            var parts = label.Split('[', ']');
-            var element = parts.Length == 1 ? 0 : int.Parse(parts[1], CultureInfo.InvariantCulture) - 1;
-            var chains = posterior[parts[0]].ByChain(element);
-            Add(label, chains, "mean", "meanError");
-            Add($"{label}^2", [.. chains.Select(c => c.Select(v => v * v).ToArray())], "meanSquare", "meanSquareError");
-
-            void Add(string quantity, IReadOnlyList<double[]> values, string mean, string error)
-            {
-                double[] all = [.. values.SelectMany(c => c)];
-                var size = ChainDiagnostics.EffectiveSampleSize(values);
-                var ours = Stats.StandardDeviation<double>(all) / Math.Sqrt(size);
-                var theirs = reference.GetProperty(error)[i].GetDouble();
-                var difference = Stats.Mean<double>(all) - reference.GetProperty(mean)[i].GetDouble();
-                quantities.Add(new(quantity, difference / Math.Sqrt((ours * ours) + (theirs * theirs)), size,
-                    ChainDiagnostics.RankNormalizedRHat(values)));
-            }
-        }
-
-        return new(name, posterior.Divergences, posterior.MaximumDepthHits, time, quantities);
-    }
-
     private static double[] Doubles(JsonElement array)
     {
         return [.. array.EnumerateArray().Select(e => e.GetDouble())];
-    }
-
-    /// <summary>One mean or mean square. The difference is in combined Monte Carlo standard errors.</summary>
-    private sealed record Quantity(string Name, double Difference, double EffectiveSampleSize, double RHat);
-
-    private sealed record Result(string Name, int Divergences, int DepthHits, TimeSpan Time, List<Quantity> Quantities)
-    {
-        // The comparison means little unless the chains mixed. These checks do not use the reference.
-        internal bool Sampled => Divergences == 0 && DepthHits == 0
-            && Quantities.TrueForAll(q => q.EffectiveSampleSize >= LeastEffectiveSampleSize && q.RHat <= LargestRHat);
-
-        internal bool Matches => Quantities.TrueForAll(q => Math.Abs(q.Difference) <= s_threshold);
-
-        internal string Report
-        {
-            get
-            {
-                var report = new StringBuilder();
-                report.AppendLine(CultureInfo.InvariantCulture,
-                    $"{Name}. Seed {Seed}. {Time.TotalSeconds:F1} s.");
-                report.AppendLine(CultureInfo.InvariantCulture,
-                    $"{Divergences} divergences. {DepthHits} trajectories at the depth limit.");
-                report.AppendLine(CultureInfo.InvariantCulture,
-                    $"Each difference should be at most {s_threshold:F2} combined standard errors.");
-                foreach (var q in Quantities)
-                {
-                    report.AppendLine(CultureInfo.InvariantCulture,
-                        $"  {q.Name,-12} {q.Difference,6:F2}  ESS {q.EffectiveSampleSize,6:F0}  R-hat {q.RHat:F4}");
-                }
-
-                return report.ToString();
-            }
-        }
     }
 }

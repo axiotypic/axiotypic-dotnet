@@ -143,7 +143,9 @@ public sealed class FitExchangeTests
     {
         var offset = fit is PoissonFit ? Offset.LogExposure([1d, 2, 3, 0.5]) : null;
         var tests = Enumerable.Range(0, fit.Rank).Select(fit.GetCoefficientTest);
-        return Bytes([.. fit.PredictMean(fit.Schema.Transform(NewRows), offset), .. tests.SelectMany(test =>
+        var rows = fit.Schema.Transform(NewRows);
+        var intervals = fit.GetConfidenceIntervals(rows, offset, level: 0.9);
+        return Bytes([.. fit.PredictMean(rows, offset), .. intervals.SelectMany(item => new[] { item.Mean, item.Lower, item.Upper }), .. tests.SelectMany(test =>
         {
             var (lower, upper) = test.GetConfidenceInterval();
             return new[] { test.Estimate, test.StandardError, test.Statistic, test.PValue, lower, upper };

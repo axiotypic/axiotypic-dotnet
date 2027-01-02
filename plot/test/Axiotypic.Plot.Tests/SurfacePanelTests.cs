@@ -154,6 +154,25 @@ public class SurfacePanelTests
         });
     }
 
+    [Theory]
+    [InlineData("x")]
+    [InlineData("y")]
+    [InlineData("z")]
+    public void MinorTicksAreReportedBecauseASurfaceDoesNotDrawThem(string channel)
+    {
+        var axis = Axis.Linear().WithMinorTicks([0.5]);
+        Func<Axis, SurfacePanel> with = channel switch
+        {
+            "x" => Plane().WithX,
+            "y" => Plane().WithY,
+            _ => Plane().WithZ,
+        };
+        var problem = Assert.Single(Assert.Throws<PlotException>(() => Figure.Single(with(axis)).Prepare(Token)).Diagnostics);
+        Assert.Equal((PlotDiagnosticCode.AxisTypeMismatch, channel), (problem.Code, problem.Channel));
+        Assert.Equal($"The {channel} axis of the surface cannot use minor ticks. Remove them.", problem.Message);
+        Figure.Single(with(axis.WithMinorTicks<double>([]))).Prepare(Token);
+    }
+
     [Fact]
     public void AValueThatALogAxisCannotPlaceIsReportedEvenOutsideFixedLimits()
     {

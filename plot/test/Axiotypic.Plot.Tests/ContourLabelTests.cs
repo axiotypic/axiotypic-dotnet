@@ -54,6 +54,22 @@ public class ContourLabelTests
         Assert.Equal(10 + (2 * (2 + 4)), Math.Abs(pieces[0][^1].Y - pieces[1][0].Y), 0.002);
     }
 
+    [Theory]
+    [InlineData(2)] // No crossing on the grid.
+    [InlineData(0.9)] // A line outside the plot area.
+    public void AnUndrawnContourDoesNotWidenAnotherLinesGap(double level)
+    {
+        var visible = Mark.Contours((x, _) => x, new(0, 1), new(0, 1), 2, 2, [0.5]);
+        var hidden = Mark.Contours((x, _) => x, new(0, 1), new(0, 1), 2, 2, [level]).WithLineWidth(8);
+        var panel = Panel.Create(visible, hidden).WithX(Axis.Linear(new Range<double>(0, 0.75)));
+        var layout = Layout(panel);
+        Assert.Equal("0.5", Assert.Single(Levels(layout)).Text);
+        var pieces = SvgFile.Read(layout.Picture).Lines;
+        Assert.Equal(2, pieces.Length);
+        // The gap spans a 10-unit label with 2 units of space and a 1-unit cap at each end.
+        Assert.Equal(16, Math.Abs(pieces[0][^1].Y - pieces[1][0].Y), 0.002);
+    }
+
     [Fact]
     public void AClosedLineHasItsLabelAtTheTopAndStaysInOnePiece()
     {

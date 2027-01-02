@@ -16,7 +16,7 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | Optimizers, differential equations | SciPy on a few standard problems | [Published collections](#later-additions) of hard problems |
 | Logistic and Poisson regression | R's `glm` on small synthetic examples and [six published datasets](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#published-datasets), which mpmath also fits | None that needs work now |
 | Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, closed-form balanced designs, and real [Gaussian](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#gaussian-mixed-models), [binary](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#binary-mixed-models) and [count](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#poisson-mixed-models) data, each fitted with two engines. [Small-sample tests](#what-the-small-sample-check-does) also from MixedModelsSmallSample.jl | None that needs work now |
-| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data and of [three other kinds of data](#what-the-check-of-other-data-does), a negative binomial posterior from numerical integration, [nine published posteriors](#what-the-posterior-check-does), whose [gradients](#what-the-gradient-check-does) also match Stan's, [six NIST posteriors](#what-the-nist-posterior-check-does) | None that needs work now |
+| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data and of [three other kinds of data](#what-the-check-of-other-data-does), a negative binomial posterior from numerical integration, [nine published posteriors](#what-the-posterior-check-does), whose [gradients](#what-the-gradient-check-does) also match Stan's, [36 posteriors](#what-the-check-on-stans-densities-does) whose densities Stan calculates, [six NIST posteriors](#what-the-nist-posterior-check-does) | None that needs work now |
 
 The [Numerics](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) and
 [Bayesian](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md) guides to reference values
@@ -246,6 +246,35 @@ run Stan again.
   smallest difference was 3.7e-7, which is 37 times the limit. At some of the random points, four of the six errors
   stayed within the limit, because the derivatives from the data are so large there.
 - **What it leaves out.** It tests the density and not the sampler. It cannot see a constant that we leave out.
+
+#### What the check on Stan's densities does
+
+[StanPosteriorTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Stan.Tests/StanPosteriorTests.cs) runs our sampler
+on log densities and gradients that Stan calculates, through [BridgeStan](https://roualdes.us/bridgestan/latest/).
+Nobody has to write each model again in C#, so the check covers many more posteriors. It needs a C++ compiler, so it is
+skipped unless you [set it up](development.md#tests-that-need-bridgestan). A [workflow](../.github/workflows/stan.yml)
+runs it each week.
+
+- **Posteriors.** 36 of the 58 with reference draws in posteriordb. Only Eight Schools is also in the posterior check
+  above. The [table of results](../bayesian/test/Axiotypic.Statistics.Bayesian.Stan.Tests/README.md) has each one, and
+  the reason for each that is left out.
+- **Rules.** The chains, the step size and the limits on mixing are those of the posterior check. The depth limit is 12,
+  or 15 for `kilpisjarvi_mod-kilpisjarvi`. The 174 parameters make 348 comparisons. They share the same false alarm rate
+  of 0.001, which gives a threshold of 4.68 combined standard errors.
+- **Result.** The first comparison had 37 posteriors, and 36 passed. Their largest difference was 2.30. The other,
+  `one_comp_mm_elim_abs-one_comp_mm_elim_abs`, agreed to within 2.43 but had 7,502 effective draws for one mean square
+  where the rule asks for 8,000. The routine run now leaves it out.
+- **Deliberate error.** An extra factor turns the prior of the scale of Eight Schools from a half-Cauchy of 5 into one
+  of 2.5. It must fail, and was wrong by 32 standard errors. No other error was tried.
+- **Power.** The threshold is 0.05 to 0.07 posterior standard deviations for a mean. A smaller error can pass. The check
+  compares only the mean and the mean square of each parameter, so it can miss an error in the far tails or in how
+  parameters vary together.
+- **What it shows.** The sampler draws from the density it is given, for regressions, hidden Markov models, time series,
+  a differential equation and a hierarchical model.
+- **What it misses.** It does not test our own models, derivatives or transformations, because Stan supplies all three.
+  The two checks above do. The reference draws come from Stan, which also uses NUTS, so a weakness of the method could
+  affect both programs. The list leaves out posteriors that did not mix well in a trial, so it says nothing about those.
+- **Time.** About 43 minutes on four processors, after about 3 minutes to compile the Stan programs the first time.
 
 The [NUTS review](bayesian-nuts/README.md) checks a different risk. On Neal's funnel we know how often draws should
 reach the narrow end and can compare two parameterizations against that exact probability.

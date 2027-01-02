@@ -173,6 +173,11 @@ With the covariance matrix $V$ of $\hat\beta$, the standard error is $\sqrt{g^\t
 papers describe these methods but do not introduce them. @dowd2014 refer to a textbook by Greene for the delta method,
 which we did not read.
 
+Cells far outside the data, on opposite sides of it, can have large terms in @eq-count-gradient that almost cancel. The
+rounding errors of those terms would remain. If the terms could give more than $2^{20}$ times the standard error, the code
+adds them again with exact arithmetic. Splitting a cell into cells with the same predictors then leaves the standard error
+the same, apart from rounding.
+
 ## Departures
 
 | Difference | Reason |

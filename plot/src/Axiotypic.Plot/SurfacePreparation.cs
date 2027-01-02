@@ -31,7 +31,7 @@ internal static class SurfacePreparation
         ScalePreparation Read(string name, Axis? axis, Column<double> values, ExactNumber margin, bool areRows)
         {
             var scale = new ScalePreparation(name, axis, null, faults, cancellation) { DefaultMargin = margin };
-            if (scale.RequireSurfaceKind())
+            if (scale.RequireSurfaceAxis())
             {
                 scale.CheckLimits();
                 scale.AddPositions(values, areRows);
@@ -60,18 +60,25 @@ internal static class SurfacePreparation
 
 internal sealed partial class ScalePreparation
 {
-    /// <summary>Reports an axis that is not linear, logarithmic or square-root, and says whether preparation can go on.</summary>
-    public bool RequireSurfaceKind()
+    /// <summary>Reports an axis that a surface cannot use, and says whether preparation can go on.</summary>
+    /// <remarks>The axis must be linear, logarithmic or square-root. It must have no minor ticks, because a surface does not draw them.</remarks>
+    public bool RequireSurfaceAxis()
     {
-        if (!IsCategorical && _kind != ScaleKind.Utc)
+        if (IsCategorical || _kind == ScaleKind.Utc)
         {
-            return true;
+            Report(
+                PlotDiagnosticCode.AxisTypeMismatch,
+                $"{Subject} is a {AxisKind} axis. Use a linear, logarithmic or square-root axis, because the inputs and the values are numbers.");
+            return false;
         }
 
-        Report(
-            PlotDiagnosticCode.AxisTypeMismatch,
-            $"{Subject} is a {AxisKind} axis. Use a linear, logarithmic or square-root axis, because the inputs and the values are numbers.");
-        return false;
+        if (MinorTicks is not null)
+        {
+            Report(PlotDiagnosticCode.AxisTypeMismatch, $"{Subject} cannot use minor ticks. Remove them.");
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>Takes the positions or the values of a grid into the limits, and reports each one that the axis cannot place.</summary>

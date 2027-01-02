@@ -70,13 +70,12 @@ internal sealed class Study(string directory, string dataFile, string part, bool
     {
         var ours = Ours(model);
         using var theirs = Python(model, "pymc", ours);
-        var points = ours.Points(5, posterior: false);
-        points.AddRange(ours.Points(5, posterior: true));
+        var points = ours.CheckPoints();
         var left = points.ConvertAll(ours.Evaluate);
         var right = theirs.Evaluate(points);
         var value = left.Zip(right, (a, b) => Math.Abs(a.Value - b.Value) / Math.Max(1, Math.Abs(a.Value))).Max();
         var slope = left.Zip(right, (a, b) => a.GradientGap(b)).Max();
-        var agree = value < 1e-8 && slope < 1e-8;
+        var agree = value < Density.Tolerance && slope < Density.Tolerance;
         Write(new { kind = "density", model, coordinates = ours.Parameters.Sum(p => p.Length), value, slope, agree });
         return agree;
     }

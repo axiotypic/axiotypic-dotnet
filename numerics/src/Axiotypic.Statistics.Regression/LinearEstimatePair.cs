@@ -107,8 +107,8 @@ public sealed class LinearEstimatePair
     /// predictors. The slope is the change of the predictor for one unit of the transformed dose, at the same values.
     /// An interaction with the dose belongs to the slope.
     /// </para>
-    /// The predictor must be a straight line in the transformed dose, without a square or a spline of it. An offset is
-    /// not part of the line, so subtract it from the target.
+    /// The predictor must be a straight line in the transformed dose, without a square or a spline of it. Subtract any
+    /// offset from the target. <see cref="Observed"/> is null unless the slope selects one continuous column.
     /// </remarks>
     /// <param name="inference">A fit with its dispersion.</param>
     /// <param name="intercept">A contrast with one row.</param>
@@ -173,7 +173,7 @@ public sealed class LinearEstimatePair
     {
         var weights = slope.RowSpan(0);
         var column = weights.IndexOfAnyExcept(0);
-        if (weights[column] != 1 || weights[(column + 1)..].ContainsAnyExcept(0)
+        if (column < 0 || weights[column] != 1 || weights[(column + 1)..].ContainsAnyExcept(0)
             || fit.Schema.Terms.First(term => term.ColumnIndices.Contains(column)).Kind != TermKind.Continuous)
         {
             return null;

@@ -3,8 +3,8 @@
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>Sets positive work and storage limits for <see cref="TreeShap.Exact"/> and
-/// <see cref="TreeShap.Interactions"/>.</summary>
+/// <summary>Sets positive work and storage limits for <see cref="TreeShap.Exact"/>,
+/// <see cref="TreeShap.ExactBinary"/> and <see cref="TreeShap.Interactions"/>.</summary>
 /// <remarks>Row counts and array sizes are checked before predicting. Node visits are counted as the
 /// algorithm walks the trees. Exceeding any limit stops the calculation without a partial result.</remarks>
 public sealed record TreeShapLimits

@@ -4,8 +4,8 @@ This library composes figures from F# with pipelines over [Axiotypic.Plot][plot]
 for examples of figures, statistics and SVG export in both languages.
 
 Call `figure.WriteSvg(stream)` to write SVG. Add `Axiotypic.Plot.Raster` to [export the same picture as PNG][png].
-Labels use the same single-line layout as the C# library. Paragraphs, right-to-left labels and color fonts are
-outside the preview. Load only trusted fonts when supplying a text style.
+Labels use one line. Figure and axis titles can wrap to three lines. Plot declines right-to-left text, paragraph layout
+and color fonts. Load only trusted fonts when supplying a text style.
 
 The modules are `Column`, `Source`, `Bins`, `Mark`, `Axis`, `Panel`, `Plots`, `SurfacePanel`, `MeasuredPlot` and
 `Figure`. They return the C# types, so a C# program can use the result. The Plot README shows [the same figure in both
@@ -32,7 +32,7 @@ The layer keeps the values and leaves a gap at each nonfinite result.
 
 Use `Mark.contours x y &values` to draw [lines of equal value][contours] from a tensor with a row for each y and a
 column for each x. `Mark.functionContours` samples a function of x and y. Plot chooses the levels. To give your own, use
-`Mark.contoursAt levels` or `Mark.functionContoursAt levels`. Each line has its level as a label.
+`Mark.contoursAt levels` or `Mark.functionContoursAt levels`. Plot labels each line with its level where space allows.
 
 Use `Plots.surface x y &values` or `Plots.surfaceFunction` to draw the same kind of grid as a [surface][surface]. Change
 it with the `SurfacePanel` functions, then pass it to `Figure.ofSurface`.
@@ -62,8 +62,8 @@ The [violin plot table][violins] gives the bandwidth, the width and the quartile
 Use `Plots.area baseline x y` or `Mark.areaColumns baseline x y` to [fill an area to a baseline][area].
 The curve can cross the baseline. A missing observation breaks the fill.
 
-Use `Mark.text x y labels` or `Mark.textColumns` to [name positions with text][text]. A null label leaves its row out.
-Choose the side and the distance with `Mark.withTextPlacement TextPlacement.Right 8.`.
+Use `Mark.text x y labels` or `Mark.textColumns` to [name positions with text][text]. A null or blank label leaves its
+row out. Choose the side and the distance with `Mark.withTextPlacement TextPlacement.Right 8.`.
 
 Use `Mark.uncertaintyBand interval x lower upper` or `Mark.uncertaintyBandColumns` to describe the
 [level and coverage of supplied bounds][uncertainty]. The prepared table retains the interval.
@@ -88,7 +88,10 @@ UTC order, even on a reversed axis. Use `Axis.withAutomaticTicks` to clear the r
 
 Use `Axis.withTickFormat (TickFormat.Percent 0)` or `TickFormat.Fixed 2` to [format the numbers beside the ticks][format].
 
-Use `Axis.withGridLines true` to [continue each tick across the plot area][grid-lines].
+Use `Axis.withGridLines true` to [continue each major tick across the plot area][grid-lines].
+
+Use `Axis.withMinorTicks [| 2; 5; 20; 50 |]` to [add shorter marks without labels][minor-ticks], and
+`Axis.withMinorGridLines true` to draw a line at each of them.
 
 Use `Panel.withEqualUnits true` to [give one unit the same length on both axes][equal-units].
 
@@ -131,8 +134,9 @@ let panel =
 
 `MeasuredPlot.lineDecimal`, `pointsDecimal`, `withXLimitsDecimal` and `withYLimitsDecimal` do the same for `decimal`.
 Use `withXTicksDecimal`, `withYTicksDecimal`, `withXTickLabelsDecimal` or `withYTickLabelsDecimal` for decimal ticks.
-The compiler rejects seconds on the distance axis. Set limits and ticks in either order. Clear a request with
-`withAutomaticXTicks` or `withAutomaticYTicks`.
+For minor ticks use `withXMinorTicks`, `withYMinorTicks`, `withXMinorTicksDecimal` or `withYMinorTicksDecimal`.
+The compiler rejects seconds on the distance axis. Set limits and ticks in either order. Clear a request for major ticks
+with `withAutomaticXTicks` or `withAutomaticYTicks`. An empty array removes the minor ticks.
 
 `MeasuredPlot.withMargins 0. 0.05` sets the margins of the horizontal and the vertical axis. An axis with fixed limits
 has no margin.
@@ -162,6 +166,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [residuals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-residuals-against-fitted-values
 [app]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#fit-a-figure-into-an-app
 [grid-lines]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-grid-lines
+[minor-ticks]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#add-minor-ticks
 [equal-units]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-distances-in-any-direction
 [format]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#format-tick-labels
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md

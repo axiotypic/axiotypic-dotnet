@@ -1729,14 +1729,15 @@ bound before allocating the margins, then uses them to count the active levels.
 A table of 1,024 rows and columns, the largest square one that the default limit on cells allows, needs about 160 MB.
 A smaller `MaxDimensions` can lower the estimate. The cancellation token has no effect during the decomposition.
 
-`SupportAnalysis` keeps one row for each independent equation, and one column for each possible cell, each row and the
-total. That is at most 128 × 385 whole numbers at the default limits, or 394 kB as Int64. If a number does not fit in
-Int64, the search starts again with `BigInteger`, which needs more memory and time.
+`SupportAnalysis` allows one row for each independent equation and one for the objective. The columns represent the
+possible cells, the independent equations and the total. At the default limits that is at most 129 × 385 whole numbers,
+or about 397 kB as Int64. If a number does not fit in Int64, the search starts again with `BigInteger`, which needs
+more memory and time.
 
 `SupportOptions.MaxWorkspaceBytes` limits an estimate of what the search holds at once, not the total that it allocates.
 [SupportWorkspace](SupportWorkspace.cs) makes the estimate before the search stores an equation. It adds these parts:
 
-- 64 bytes for each possible cell and each margin with different axes
+- 64 bytes per possible cell for the grand total and another 64 per possible cell for each distinct set of margin axes
 - 384 bytes for each equation, 256 for each possible cell and 40 for each cell of the full table
 - the rows and columns above, once as Int64 and once as `BigInteger`
 
