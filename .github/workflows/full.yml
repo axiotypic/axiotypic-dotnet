@@ -24,14 +24,15 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The Bayesian tests take about two fifths of the time of all the tests, so they run on runners of their own. Every
-  # other test project, including a new one, is in the second part.
+  # The Bayesian tests and the tests of item response models take the longest, so each group runs on runners of its own.
+  # Every other test project, including a new one, is in the last part.
   parts:
     name: Split the tests
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 5
     outputs:
       bayesian: ${{ steps.split.outputs.bayesian }}
+      item-response: ${{ steps.split.outputs.item-response }}
       other: ${{ steps.split.outputs.other }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,15 +49,21 @@ jobs:
         shell: bash
         run: |
           tests=$(dotnet sln Axiotypic.slnx list | grep -E '\.Tests\.(cs|fs)proj$')
-          bayesian=$(grep '^bayesian/' <<< "$tests")
-          other=$(grep -v '^bayesian/' <<< "$tests")
-          for part in bayesian other; do
-            filter=$(jq -Rnc '{solution: {path: "../Axiotypic.slnx", projects: [inputs]}}' <<< "${!part}")
-            echo "$part=$filter" | tee -a "$GITHUB_OUTPUT"
-          done
+          add() {
+            filter=$(jq -Rnc '{solution: {path: "../Axiotypic.slnx", projects: [inputs]}}' <<< "$2")
+            echo "$1=$filter" | tee -a "$GITHUB_OUTPUT"
+          }
+          bayesian='^bayesian/'
+          item_response='^numerics/test/Axiotypic\.Statistics\.ItemResponse\.'
+          projects=$(grep "$bayesian" <<< "$tests")
+          add bayesian "$projects"
+          projects=$(grep "$item_response" <<< "$tests")
+          add item-response "$projects"
+          projects=$(grep -v -e "$bayesian" -e "$item_response" <<< "$tests")
+          add other "$projects"
 
-  # The same five builds as ci.yml, but together the two parts run every test, and the second runs the F# scripts. As in
-  # ci.yml, only Ubuntu Arm64 runs the analyzers, because they give the same result on every runner. Both parts do so
+  # The same five builds as ci.yml, but together the three parts run every test, and the last runs the F# scripts. As in
+  # ci.yml, only Ubuntu Arm64 runs the analyzers, because they give the same result on every runner. Every part does so
   # there, because a build analyzes only the sample programs whose tests it runs. The job is not called build, because
   # the rules for main require checks with the names that ci.yml gives.
   solution:
@@ -64,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [bayesian, other]
+        part: [bayesian, item-response, other]
         runner:
           - ubuntu-26.04
           - ubuntu-26.04-arm
@@ -73,6 +80,9 @@ jobs:
         hardware-intrinsics: [true]
         include:
           - part: bayesian
+            runner: ubuntu-26.04-arm
+            hardware-intrinsics: false
+          - part: item-response
             runner: ubuntu-26.04-arm
             hardware-intrinsics: false
           - part: other
@@ -85,7 +95,7 @@ jobs:
       runner: ${{ matrix.runner }}
       hardware-intrinsics: ${{ matrix.hardware-intrinsics }}
       tests: ${{ needs.parts.outputs[matrix.part] }}
-      build-tests-only: ${{ matrix.part == 'bayesian' }}
+      build-tests-only: ${{ matrix.part != 'other' }}
       analyzers: ${{ matrix.runner == 'ubuntu-26.04-arm' && matrix.hardware-intrinsics }}
       fsharp-scripts: ${{ matrix.part == 'other' }}
 
