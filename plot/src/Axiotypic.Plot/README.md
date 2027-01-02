@@ -644,6 +644,75 @@ slope. Read them with `table.Values<double>("intercept")` and `table.Values<doub
 or a layer without a table, `GetTable` throws `ArgumentException`. Use `TryGetTable` to get false and a null table
 instead. Both methods reject a null key.
 
+### List the tables
+
+`PreparedFigure.Tables` lists every table with its keys, so you need not know them. This figure has two layers with the
+key `sample`. Each has a column called `density`, but of different types.
+
+```csharp
+using Axiotypic.Plot;
+
+double[] values = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+var heights = Mark.Histogram(values, Bins.Edges([0d, 5, 10]), HistogramScale.Density).WithKey("sample");
+var shape = Mark.Violin(values).WithKey("sample");
+var prepared = Figure.Grid(1, 2, Panel.Create(heights), Panel.Create(shape)).Prepare();
+
+foreach (var entry in prepared.Tables)
+{
+    var table = entry.Table;
+    Console.WriteLine($"{entry.PanelKey}, {entry.Key}: {table.RowCount} rows");
+    foreach (var name in table.Names)
+    {
+        Console.WriteLine($"  {name}: {table.GetColumnType(name).Name}");
+    }
+
+    // Only the histogram has numbers here. The violin plot has a DensityCurve.
+    if (table.TryGetValues<double>("density", out var densities))
+    {
+        Console.WriteLine(string.Join(", ", densities)); // 0.08, 0.12
+    }
+}
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let values = [| 1. .. 10. |]
+
+let heights =
+    values
+    |> Mark.histogram (Bins.edges [| 0.; 5.; 10. |]) HistogramScale.Density
+    |> Mark.withKey "sample"
+
+let shape = values |> Mark.violin |> Mark.withKey "sample"
+let prepared = Figure.grid 1 2 [ Some(Panel.single heights); Some(Panel.single shape) ] |> Figure.prepare
+
+for entry in prepared.Tables do
+    let table = entry.Table
+    printfn $"{entry.PanelKey}, {entry.Key}: {table.RowCount} rows"
+
+    for name in table.Names do
+        printfn $"  {name}: {table.GetColumnType(name).Name}"
+
+    // Only the histogram has numbers here. The violin plot has a DensityCurve.
+    match table.TryGetValues<float> "density" with
+    | true, densities -> printfn "%A" (List.ofSeq densities) // [0.08; 0.12]
+    | _ -> ()
+```
+
+- **Entries.** They follow the order of the panels, then of the layers. Blank cells and layers without a table have none.
+  The table of a surface has the key `surface`, and its `PanelKey` is null.
+- **Rows.** `RowCount` counts the rows of the table. `SourceRows` can have another length, and is empty for a fitted
+  line. A histogram with no observation within its edges has no columns and no rows.
+- **Types.** `GetColumnType` returns the type argument that `Values<T>` accepts. It is `double` for fractions, such as a
+  density or a median. `HasExactValues` says whether `ExactValues` accepts the column.
+- **Types that you do not handle.** A category can have a key of your own type. `GetColumnType` reports it, but
+  `TryGetValues<T>` needs the type when you compile. Code that learns it only at run time needs reflection to read the
+  values.
+- **Missing columns.** `TryGetValues` returns false and an empty array for an unknown name or another type. A base type
+  does not match. All these methods reject a null name.
+
 ### Cancel a long preparation
 
 A statistic of a large sample, such as an empirical distribution of a million values, can take a while to prepare.

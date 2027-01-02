@@ -282,6 +282,9 @@ internal readonly record struct RowRun(int Start, int Length);
 /// <summary>A named column of typed values or exact fractions.</summary>
 internal abstract record PreparedColumn(string Name)
 {
+    /// <summary>Gets the type in which a caller reads the values.</summary>
+    public abstract Type ValueType { get; }
+
     public abstract bool IsNumeric { get; }
 
     public virtual bool IsBinaryFloat => false;
@@ -310,6 +313,8 @@ internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : Prepar
     where T : notnull
 {
     private static readonly NumberReader<T>? _reader = NumberReader.Find<T>();
+
+    public override Type ValueType => typeof(T);
 
     public override int Length => Values.Values.Length;
 
@@ -366,6 +371,8 @@ internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : Prepar
 /// <summary>Exact calculations such as histogram densities and interpolated quartiles.</summary>
 internal sealed record FractionColumn(string Name, ImmutableArray<ExactNumber> Values) : PreparedColumn(Name)
 {
+    public override Type ValueType => typeof(double);
+
     public override bool IsNumeric => true;
 
     public override int Length => Values.Length;

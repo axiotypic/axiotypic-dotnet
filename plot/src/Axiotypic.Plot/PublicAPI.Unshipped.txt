@@ -60,3 +60,12 @@ Axiotypic.Plot.LayerKind.Violin = 14 -> Axiotypic.Plot.LayerKind
 Axiotypic.Plot.Panel.BarLayout.get -> Axiotypic.Plot.BarLayout
 Axiotypic.Plot.Panel.X.get -> Axiotypic.Plot.Axis?
 Axiotypic.Plot.Panel.Y.get -> Axiotypic.Plot.Axis?
+Axiotypic.Plot.PreparedFigure.Tables.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PreparedTableEntry!>
+Axiotypic.Plot.PreparedTable.GetColumnType(string! name) -> System.Type!
+Axiotypic.Plot.PreparedTable.HasExactValues(string! name) -> bool
+Axiotypic.Plot.PreparedTable.RowCount.get -> int
+Axiotypic.Plot.PreparedTable.TryGetValues<T>(string! name, out System.Collections.Immutable.ImmutableArray<T> values) -> bool
+Axiotypic.Plot.PreparedTableEntry
+Axiotypic.Plot.PreparedTableEntry.Key.get -> string!
+Axiotypic.Plot.PreparedTableEntry.PanelKey.get -> string?
+Axiotypic.Plot.PreparedTableEntry.Table.get -> Axiotypic.Plot.PreparedTable!
