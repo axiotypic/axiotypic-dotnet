@@ -17,7 +17,7 @@ namespace Axiotypic.Plot;
 /// <remarks>
 /// A figure never changes, and threads can share one. A new figure shares the data it keeps from the original. Two
 /// figures are equal when they have equal panels in the same cells or equal surfaces, and the same grid shape, sharing, title,
-/// description, theme, background and choice of legend. Comparing them can read every value.
+/// description, theme, background, and choice and placement of legends. Comparing them can read every value.
 /// </remarks>
 public sealed class Figure : IContentSource
 {
@@ -124,7 +124,7 @@ public sealed class Figure : IContentSource
     public Figure WithSharedY(AxisSharing sharing = AxisSharing.Grid) =>
         Enum.IsDefined(sharing) ? WithSharing(Shape.Sharing with { Y = sharing }) : throw new ArgumentOutOfRangeException(nameof(sharing));
 
-    /// <summary>Uses one legend below the grid, or restores per-panel legends when <paramref name="shared"/> is false.</summary>
+    /// <summary>Uses one legend for the grid, or restores per-panel legends when <paramref name="shared"/> is false.</summary>
     /// <remarks>
     /// Text layers never appear in a legend. Other titled layers identify a series by explicit key, or by title if they have no key
     /// of their own. Layers of the same series must have the same title and style. A choice of marker, dashes or pattern must agree
@@ -222,6 +222,26 @@ public sealed class Figure : IContentSource
     /// <param name="show">Whether to draw the legends.</param>
     public Figure WithLegend(bool show = true) => WithStyle(Style with { HidesLegend = !show });
 
+    /// <summary>Returns the same figure with its legends below the plot areas, which is the default, or to the right of them.</summary>
+    /// <remarks>
+    /// <para>
+    /// Each panel has a legend of its own on that side of its plot area. After <see cref="WithSharedLegend"/>, the one legend is on
+    /// that side of the grid.
+    /// </para>
+    /// <para>
+    /// A legend below the plot has as many columns as fit. A legend on the right has as few as fit the height of the page. An entry
+    /// breaks at spaces, into up to three lines, if it does not fit or if the legend would otherwise take more than half of the page
+    /// from the plot.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The placement is unknown.</exception>
+    public Figure WithLegendPlacement(LegendPlacement placement)
+    {
+        return Enum.IsDefined(placement)
+            ? WithStyle(Style with { LegendPlacement = placement })
+            : throw new ArgumentOutOfRangeException(nameof(placement));
+    }
+
     private Figure WithStyle(FigureStyle style) => new(Panels, Shape, Title, Description, style, Surface);
 
     /// <summary>Replaces the one layer in the figure with the given key. If several panels have the key, supply the panel key too.</summary>
@@ -277,10 +297,32 @@ public sealed class Figure : IContentSource
     /// <exception cref="PlotException">The figure has a problem. See <see cref="PlotException.Diagnostics"/> for the full list.</exception>
     public PreparedFigure Prepare()
     {
-        return Preparation.Prepare(this, out var faults) ?? throw new PlotException(faults);
+        return Prepare(CancellationToken.None);
     }
 
-    /// <summary>Checks the figure as <see cref="Prepare"/> does, and returns the problems as values.</summary>
+    /// <summary>Checks the figure as <see cref="Prepare()"/> does, with cancellation.</summary>
+    /// <remarks>
+    /// <para>
+    /// The token is checked before the work starts, for each row of a scan, in each comparison of a sort, for each group or
+    /// quantile of a statistic, for each tick that the caller set and before the result is returned. A cancellation comes before
+    /// the problems of the figure, even those already found. For the full list, prepare with
+    /// <see cref="CancellationToken.None"/>. A later cancellation does not affect the result.
+    /// </para>
+    /// <para>
+    /// These steps run to completion once they start: the density estimate of one category of a violin plot, one call to the
+    /// distribution of a Q–Q plot, and one pass that copies or compares a column, or the keys or labels of an axis. Text and keys
+    /// of the caller's own types run their own code, which the token does not reach.
+    /// </para>
+    /// </remarks>
+    /// <param name="cancellationToken">Stops the preparation. The figure stays usable.</param>
+    /// <exception cref="OperationCanceledException">The token requests cancellation.</exception>
+    /// <exception cref="PlotException">The figure has a problem. See <see cref="PlotException.Diagnostics"/> for the full list.</exception>
+    public PreparedFigure Prepare(CancellationToken cancellationToken)
+    {
+        return TryPrepare(cancellationToken, out var prepared, out var faults) ? prepared : throw new PlotException(faults);
+    }
+
+    /// <summary>Checks the figure as <see cref="Prepare()"/> does, and returns the problems as values.</summary>
     /// <param name="prepared">The result, or null when the figure has a problem.</param>
     /// <param name="diagnostics">Every problem that was found. It is empty on success.</param>
     /// <returns>True when the figure has no problem.</returns>
@@ -288,7 +330,36 @@ public sealed class Figure : IContentSource
         [NotNullWhen(true)] out PreparedFigure? prepared,
         out ImmutableArray<PlotDiagnostic> diagnostics)
     {
-        prepared = Preparation.Prepare(this, out diagnostics);
+        return TryPrepare(CancellationToken.None, out prepared, out diagnostics);
+    }
+
+    /// <summary>Checks the figure as <see cref="Prepare(CancellationToken)"/> does, and returns the problems as values.</summary>
+    /// <remarks>Cancellation throws, even when the figure has a problem. It then leaves both outputs as they were.</remarks>
+    /// <param name="cancellationToken">Stops the preparation. The figure stays usable.</param>
+    /// <param name="prepared">The result, or null when the figure has a problem.</param>
+    /// <param name="diagnostics">Every problem that was found. It is empty on success.</param>
+    /// <returns>True when the figure has no problem.</returns>
+    /// <exception cref="OperationCanceledException">The token requests cancellation.</exception>
+    public bool TryPrepare(
+        CancellationToken cancellationToken,
+        [NotNullWhen(true)] out PreparedFigure? prepared,
+        out ImmutableArray<PlotDiagnostic> diagnostics)
+    {
+        return TryPrepare(new PreparationCancellation(cancellationToken), out prepared, out diagnostics);
+    }
+
+    /// <summary>Checks the figure with an observer of the cancellation checks, so that a test can cancel at each one.</summary>
+    internal bool TryPrepare(
+        PreparationCancellation cancellation,
+        [NotNullWhen(true)] out PreparedFigure? prepared,
+        out ImmutableArray<PlotDiagnostic> diagnostics)
+    {
+        // A figure or a list of faults that is complete is still not returned after a cancellation. Assign the caller's variables
+        // only after this last check.
+        var result = Preparation.Prepare(this, cancellation, out var faults);
+        cancellation.Check();
+        prepared = result;
+        diagnostics = faults;
         return prepared is not null;
     }
 
@@ -314,13 +385,16 @@ public sealed class Figure : IContentSource
     }
 
     /// <summary>Prepares and draws the same page as <see cref="Layout()"/>, with cancellation.</summary>
-    /// <remarks>The token is checked before preparation and during layout. Preparation runs to completion.</remarks>
+    /// <remarks>
+    /// The token is checked during preparation, as <see cref="Prepare(CancellationToken)"/> describes, and during layout. A
+    /// cancellation comes before the problems of the figure. For the full list, call <see cref="Prepare(CancellationToken)"/>
+    /// with <see cref="CancellationToken.None"/> first.
+    /// </remarks>
     /// <exception cref="OperationCanceledException">The token requests cancellation.</exception>
     /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
     public PlotLayout Layout(CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        return DefaultLayout(Prepare(), cancellationToken);
+        return DefaultLayout(Prepare(cancellationToken), cancellationToken);
     }
 
     private static PlotLayout DefaultLayout(PreparedFigure figure, CancellationToken cancellationToken) =>
@@ -334,7 +408,7 @@ public sealed class Figure : IContentSource
     }
 
     /// <summary>Prepares and draws the figure with localized numeric and UTC tick labels.</summary>
-    /// <remarks>Reuse the layout for several outputs. To draw at several sizes, start with <see cref="Prepare"/>.</remarks>
+    /// <remarks>Reuse the layout for several outputs. To draw at several sizes, start with <see cref="Prepare()"/>.</remarks>
     /// <exception cref="ArgumentNullException">The style or culture is null.</exception>
     /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
     /// <exception cref="OverflowException">A coordinate of the drawing is too large for a double.</exception>
@@ -416,7 +490,7 @@ public sealed class Figure : IContentSource
         ? FigureContent.Text(Title, prepared.Description ?? prepared.Summary)
         : FigureContent.Text(Title, problems);
 
-    /// <summary>Says whether another figure has the same cells, panels or surface, sharing, title, description, theme, background and choice of legend.</summary>
+    /// <summary>Says whether another figure has the same cells, panels or surface, sharing, title, description, theme, background, and choice and placement of legends.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)

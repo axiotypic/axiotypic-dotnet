@@ -27,9 +27,9 @@ public class TickFormatTests
         Assert.Equal(["25%", "50%"], Labels(Layout(figure, tight)));
         Assert.Equal(["25 %", "50 %"], Labels(Layout(figure, CultureInfo.InvariantCulture)));
 
-        var prepared = figure.Prepare();
+        var prepared = figure.Prepare(Token);
         Assert.Contains("x (Double): 0.25, 0.5", TableEmitter.Write(prepared), StringComparison.Ordinal);
-        Assert.Equal(Figure.Single(Plots.Points([0.25, 0.5], [1, 2])).Prepare().Summary, prepared.Summary);
+        Assert.Equal(Figure.Single(Plots.Points([0.25, 0.5], [1, 2])).Prepare(Token).Summary, prepared.Summary);
     }
 
     [Fact]
@@ -193,7 +193,7 @@ public class TickFormatTests
         Assert.Equal(["0", "1"], Labels(Layout(figure, CultureInfo.InvariantCulture, new(64, 480))));
 
         // The ticks are still exact on a page that is too small for them, so the format is not at fault.
-        Assert.False(figure.Prepare().TryLayout(
+        Assert.False(figure.Prepare(Token).TryLayout(
             new SizeD(44, 480), Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out _, out var faults));
         Assert.Equal((PlotDiagnosticCode.NotEnoughSpace, "x"), (Assert.Single(faults).Code, faults[0].Channel));
     }
@@ -210,7 +210,7 @@ public class TickFormatTests
         })
         {
             var figure = Figure.Single(
-                Panel.Create().WithX(axis.WithTickFormat(format)).WithY(Axis.Linear(new Range<int>(0, 1)))).Prepare();
+                Panel.Create().WithX(axis.WithTickFormat(format)).WithY(Axis.Linear(new Range<int>(0, 1)))).Prepare(Token);
             var fits = false;
             for (var width = 30; width <= 640; width += 10)
             {

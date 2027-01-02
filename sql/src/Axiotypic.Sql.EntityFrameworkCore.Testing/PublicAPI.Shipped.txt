@@ -35,6 +35,8 @@ Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.ScalarCollection =
 Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.UnmappedRequiredColumn = 14 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
 Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule.UnmodeledForeignKey = 12 -> Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifferenceRule
 Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison
+Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison.Ambiguous.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.EntityFrameworkCore.Testing.KnownDifference!>!
+Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison.Differences.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifference!>!
 Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison.Duplicates.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.EntityFrameworkCore.Testing.KnownDifference!>!
 Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison.Matches.get -> bool
 Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison.Reported.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifference!>!
@@ -50,6 +52,7 @@ Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions.ReportedRu
 Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions.ReportedRules.init -> void
 Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions.SqlProjectComparisonOptions() -> void
 Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectMismatchException
+Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectMismatchException.Comparison.get -> Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison?
 Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectMismatchException.SqlProjectMismatchException() -> void
 Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectMismatchException.SqlProjectMismatchException(string! message) -> void
 Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectMismatchException.SqlProjectMismatchException(string! message, System.Exception! innerException) -> void
@@ -71,5 +74,7 @@ static Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison.Create(Mic
 static Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison.Create(Microsoft.EntityFrameworkCore.DbContext! context, string! dacpacPath, Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions? options) -> Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison!
 static Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison.Create(Microsoft.EntityFrameworkCore.DbContext! context, System.IO.Stream! dacpac, Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions? options) -> Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison!
 static Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison.CreateFromStream(Microsoft.EntityFrameworkCore.DbContext! context, System.IO.Stream! dacpac) -> Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison!
+static Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison.CreateFromStream(Microsoft.EntityFrameworkCore.DbContext! context, System.IO.Stream! dacpac, Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions? options) -> Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison!
 static Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions.operator !=(Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions? left, Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions? right) -> bool
 static Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions.operator ==(Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions? left, Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions? right) -> bool
+static Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions.Strict.get -> Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions!

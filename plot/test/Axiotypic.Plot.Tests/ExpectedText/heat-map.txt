@@ -1,0 +1,16 @@
+figure "Change in reading score by school and term"
+panel panel-1
+  x: category [Autumn, Spring, Summer], "Term"
+  y: category reversed [Ash Road, Bridge, Castle], "School"
+  colors: linear from -1 to 1, "Change in score", middle 0
+  layer change: heat map
+    source: 3 rows and 3 columns of cells
+    rows 0 to 8
+    x (Int32): 0, 1, 2
+    y (Int32): 0, 1, 2
+    color levels 0, 96, 192, 128, missing, 224, 160, 192, 256
+    table
+      x (String): Autumn, Spring, Summer, Autumn, Spring, Summer, Autumn, Spring, Summer
+      y (String): Ash Road, Ash Road, Ash Road, Bridge, Bridge, Bridge, Castle, Castle, Castle
+      value (Double): -1, -0.25, 0.5, 0, missing, 0.75, 0.25, 0.5, 1
+      source rows [0, 1, 2, 3, 4, 5, 6, 7, 8]

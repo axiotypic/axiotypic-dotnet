@@ -97,7 +97,7 @@ public partial class SeriesStyleTests
         var line = Make("line");
         var (first, second) = (line.WithTitle("First"), line.WithTitle("Second"));
         var figure = Figure.Grid(1, 2, Panel.Create(line, first, line, second), Panel.Create(line, second)).WithSharedLegend();
-        var page = XDocument.Parse(SvgFile.Write(Layout(figure.Prepare()).Picture));
+        var page = XDocument.Parse(SvgFile.Write(Layout(figure.Prepare(Token)).Picture));
 
         // The second series is dashed in both panels and in the legend. Nothing else is.
         Assert.Equal(["6 4", "6 4", "6 4"], page.Descendants().Attributes("stroke-dasharray").Select(dashes => dashes.Value));
@@ -206,9 +206,9 @@ public partial class SeriesStyleTests
     {
         var figure = Figure.Single(Styled());
         var style = new TextStyle(DejaVuSans.Regular, 12);
-        var light = SvgFile.Write(figure.Prepare().Layout(_size, style, CultureInfo.InvariantCulture, Token).Picture);
+        var light = SvgFile.Write(figure.Prepare(Token).Layout(_size, style, CultureInfo.InvariantCulture, Token).Picture);
         var dark = SvgFile.Write(
-            figure.WithTheme(PlotTheme.Dark).Prepare().Layout(_size, style, CultureInfo.InvariantCulture, Token).Picture);
+            figure.WithTheme(PlotTheme.Dark).Prepare(Token).Layout(_size, style, CultureInfo.InvariantCulture, Token).Picture);
 
         Assert.NotEqual(light, dark);
         Assert.Equal(WithoutColor(light), WithoutColor(dark));
@@ -219,14 +219,14 @@ public partial class SeriesStyleTests
     {
         var bytes = Encoding.UTF8.GetBytes(SvgFile.Write(Layout(Styled().WithoutMargins()).Picture));
 
-        Assert.Equal("32A919024BCD31BF51A59FA5D6FEECFACF99A500C0CAB8633CA2F13B4D1A8E78", Convert.ToHexString(SHA256.HashData(bytes)));
+        Assert.Equal("ED89F75F930A5EC3F3917056BFCE1EAEFF37A393719BDB7E44FFB9417E06064F", Convert.ToHexString(SHA256.HashData(bytes)));
     }
 
     [Fact]
     public void APatternOnAnEnormousPageEnds()
     {
         var panel = Panel.Create(Make("rectangles").WithFillPattern(FillPattern.RisingLines));
-        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(1e300, 1e300), new FixedTextMeasurer(), out _, Token);
+        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(Token), new(1e300, 1e300), new FixedTextMeasurer(), out _, Token);
 
         Assert.NotNull(layout);
     }

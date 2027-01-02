@@ -31,4 +31,13 @@ if (!groups.RunningTotal(score).SequenceEqual([5d, 8, 14, 12, 18]))
     throw new InvalidOperationException("Unexpected running total by site.");
 }
 
+var hours = Col.Named<double>("hours");
+var gaps = DataFrame.Create(Series.Create(["A", "B", "A", "B"], "site"), Series.Create([2, double.NaN, double.NaN, 10], "hours"))
+    .GroupByColumns(site);
+if (!gaps.FillForward(hours, 1).SequenceEqual([2, double.NaN, 2, 10])
+    || !gaps.FillBackward(hours, 1).SequenceEqual([2, 10, double.NaN, 10]))
+{
+    throw new InvalidOperationException("Unexpected filled hours by site.");
+}
+
 Console.WriteLine("Score totals for A and B are 18 and 14.");

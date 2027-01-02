@@ -15,6 +15,7 @@
     <Compile Include="ContentTests.fs" />
     <Compile Include="SourceTests.fs" />
     <Compile Include="MeasuredPlotTests.fs" />
+    <Compile Include="ViewTests.fs" />
     <None Include="Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

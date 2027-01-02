@@ -27,7 +27,10 @@ internal static class CancellationMeasurements
         Console.WriteLine($"Runtime {Environment.Version}. {Environment.ProcessorCount} logical processors.");
         Console.WriteLine(string.Join(',', "Phase", "workers", "mode", "median ms", "median bytes/worker",
             "median ms from request to stop", "stopped", "completed after request", "completed before request"));
-        Measure("Prepare", (_, _) => figure.Prepare(), "plain", "boundary");
+        foreach (var (name, source) in CreateFigures(1_000_000).Prepend(("points", figure)))
+        {
+            Measure($"Prepare {name}", (_, token) => source.Prepare(token), "plain", "observed", "boundary", "cancel");
+        }
 
         // Give tiered compilation time to optimize the repeated layout before comparing the two paths.
         for (var i = 0; i < 40; i++)
@@ -45,6 +48,29 @@ internal static class CancellationMeasurements
             "plain", "observed", "cancel", "later");
 
         PlotLayout Layout() => prepared.Layout(size, style, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Makes one figure for each kind of statistic that can take long to prepare.</summary>
+    private static IEnumerable<(string Name, Figure Figure)> CreateFigures(int count)
+    {
+        var values = new double[count];
+        var groups = new string[count];
+        for (var i = 0; i < count; i++)
+        {
+            // The values lie between -2 and 2, in no order.
+            values[i] = Math.Sin(i) + Math.Sin(0.7 * i);
+            groups[i] = (i % 8).ToString(CultureInfo.InvariantCulture);
+        }
+
+        var edges = Enumerable.Range(0, 41).Select(i => (i - 20) / 10.0).ToArray();
+        yield return ("histogram", Create(Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Count)));
+        yield return ("counts", Create(Mark.Counts(groups)));
+        yield return ("box plot", Create(Mark.BoxPlot(groups, values)));
+        yield return ("violin plot", Create(Mark.Violin(groups, values)));
+        yield return ("empirical distribution", Create(Mark.Ecdf(values)));
+        yield return ("contours", Create(Mark.Contours((x, y) => Math.Sin(x) * Math.Cos(y), new(0, 10), new(0, 10), 1000, count / 1000)));
+
+        static Figure Create(Layer layer) => Figure.Single(Panel.Create(layer));
     }
 
     private static void Measure(string phase, Action<byte[], CancellationToken> run, params string[] modes)

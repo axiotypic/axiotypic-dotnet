@@ -72,6 +72,7 @@ is at an edge or no best fit exists. The method is right for every dataset in th
 | Counts in 24 groups with a shared slope | 25 | 200 | 93 |
 | Group effects | 4 to 9 | 1,000 | 1,000 |
 | The same predictor twice | 3 | 1,000 | 1,000 |
+| A [curved ridge](#a-false-best-fit-on-a-curved-ridge), with or without a peak | 2 | 1,000 | 498 |
 
 Each study also ran once on 6,000 more datasets with new seeds. The study of small overlaps then went down to a millionth
 instead of 0.0001. There the method called 162 datasets flat, all with an overlap below 0.00001 standard deviations of the
@@ -101,6 +102,58 @@ these faults, which the method fixes.
 | If the predictor separated the outcomes, the trial reported an infinite intercept as well as an infinite slope. Many intercepts fit equally well. | Check that each edge is an edge on its own. |
 | If a very small gap separated the outcomes, 10 of 3,000 datasets gave finite estimates with very large standard errors. | Shorten the step that measures the curvature until two measurements agree. |
 | For recall by ten people, 3 of 3,000 datasets with a best fit were called flat. | Step back from an edge until its curvature can be measured. |
+
+### A false best fit on a curved ridge
+
+The method itself had a fault that the other studies did not show. It reported estimates and standard errors for some
+models without a best fit. The last study in the table covers it.
+
+In one model of that study, each response has the mean `log(x) + free`. The free offset can make up for any `x` above
+zero, so the responses fit equally well all along a curve. This curve is a ridge in the log likelihood. One more reading,
+with a known error of 1, measures `x`. If the reading is below zero, the log likelihood rises along the ridge toward
+`x = 0` and has no highest value. With a reading of -0.03 and the default settings, the method still reported that `x` was
+0.00001, inside its range. The standard error was between 0.0004 and 0.002, depending on the seed.
+
+A Newton step is straight, so on a curved ridge it lands beside the ridge. The slope back to the ridge then adds to the
+curvature along it. This false curvature makes the standard errors small and the next step short. The method stopped
+because that step was shorter than 0.0001 standard errors.
+
+A short step is therefore not enough. Two more checks separate a peak from a ridge:
+
+- **The standard errors stay the same.** The last step may change each of them by at most 5%.
+- **No parameter keeps repeating its step.** On a ridge, the length of a step is the slope along the ridge times the
+  standard error. If the standard errors stay the same, so do the steps. At a peak, each step is far shorter than the one
+  before, until only rounding is left.
+
+Rounding can also repeat a step, so the second check allows for it in two ways. With many parameters, a few repeat a step
+by chance, but not for long. A parameter therefore counts only if it has repeated every step since the standard errors
+settled. And if a step is too short to change a sum such as `1 + x`, the next step is exactly the same. A parameter
+therefore does not count if its slope has not changed at all.
+
+This table compares the method before and after the fix, on the same datasets. A separate program drew the random models,
+of eight kinds. Each of their searches used one starting point.
+
+| Datasets | Number | Wrong before | Wrong now |
+| --- | ---: | ---: | ---: |
+| The study, with six new seeds | 6,000 | 1,067 | 0 |
+| The other eleven studies, with the same six seeds | 56,400 | 0 | 0 |
+| Random models with a ridge and no peak | 155,000 | 28,169 | 7 |
+
+In the seven datasets that are still wrong, the distance of the reading from zero is less than 0.0005 of its known
+error. In six of them, the estimate is very close to the value that the log likelihood rises toward, but its standard
+error is far too small. In the seventh, whose mean has `sqrt(x)`, the method puts `x` at the edge of its range, at
+minus infinity. It ignores that the model needs an `x` above zero.
+
+The fix lost none of the 29,404 correct fits to random models of the same kinds with a peak. It can lose a fit if a
+response is more than a billion standard deviations from zero. Rounding then makes the steps uneven. Of 368 correct
+fits to such data, 19 were lost, and 12 others were gained.
+
+Simpler checks would not do instead:
+
+- **A shorter limit on the last step.** With a limit of 0.0000001 standard errors, some sharp ridges still passed, and more
+  than 100 of the 368 fits to very large responses were lost.
+- **Only the longest step.** A parameter that has nothing to do with the ridge can settle so slowly that its step is the
+  longest. It then hides the ridge. In one such model, 31 of 1,000 searches still gave a best fit.
 
 ## Known limits
 
@@ -142,6 +195,20 @@ The method can report an edge if the log likelihood there is as high as at the b
 9,000 simulated datasets for ten people, the best start was 0.99998 and the method gave 1. The difference is about 0.0001
 standard errors.
 
+### A peak near the end of a curved ridge
+
+If a curved ridge has a peak, but close to the value where the ridge ends, the method can miss it. Take the model with the
+mean `log(x) + free` again. Five seeds gave the same results, both before and after the fix.
+
+| Reading of `x` | Known error of each response | Correct answer | Answer of the method |
+| ---: | ---: | --- | --- |
+| 0.1 | 0.1 | 0.1, with a standard error of 1 | The same |
+| 0.1 | 0.01 | 0.1, with a standard error of 1 | `FlatLikelihood` |
+| 0.003 | 1 | 0.003, with a standard error of 1 | 0.003, with a standard error of 0.93 |
+
+In the second row, the log likelihood curves more than ten million times as strongly across the ridge as along it, with
+each parameter in units that suit its own curvature. The method calls that flat.
+
 ## Design choices
 
 - **Maximize the log likelihood of the observations alone.** Refuse a model that uses `AddLogDensity`, because the
@@ -151,7 +218,8 @@ standard errors.
   `Normal(0, 1)`. The curvature catches it, because the log likelihood is flat in one direction.
 - **Do not trust `Converged`.** The tolerance of `Lbfgs` is absolute, so its status depends on the units of the data. Take
   Newton steps from the best result instead. At a true peak the steps shrink to zero. At an edge they keep a length of
-  about one on the unconstrained scale.
+  about one on the unconstrained scale. On a [curved ridge](#a-false-best-fit-on-a-curved-ridge) they are short but do not
+  shrink to zero.
 - **Treat both forms of group effects alike.** If the observations do not use a parameter, such as the spread in the
   centered form, the result is `FlatLikelihood`, as for the non-centered form.
 - **Return a separate type.** No summary of a posterior should accept it.

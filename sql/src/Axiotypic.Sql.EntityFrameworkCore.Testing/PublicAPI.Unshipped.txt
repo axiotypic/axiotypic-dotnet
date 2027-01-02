@@ -1,6 +1,1 @@
 #nullable enable
-Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison.Ambiguous.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.EntityFrameworkCore.Testing.KnownDifference!>!
-Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison.Differences.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Sql.EntityFrameworkCore.Testing.ModelDifference!>!
-Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectMismatchException.Comparison.get -> Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison?
-static Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison.CreateFromStream(Microsoft.EntityFrameworkCore.DbContext! context, System.IO.Stream! dacpac, Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions? options) -> Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparison!
-static Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions.Strict.get -> Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectComparisonOptions!

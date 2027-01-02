@@ -139,10 +139,11 @@ line. Keep this choice on the export request so the same figure can still produc
 | `Column<T>` | An owned snapshot of typed values, validity and metadata | Select once from a frame and reuse in several layers |
 | `Layer` | A mark and its input channels, title and styling | `Mark.Points(x, y)`, `Mark.RuleY(0.0)` |
 | `Panel` | Ordered layers with shared coordinate scales and guides | `Panel.Create(points, line)` or `Plots.Points(x, y).Add(line)` |
-| `Figure` | One or more panels, page title, description, layout, theme, background and choice of legend | `Figure.Single(panel)`, `Figure.Grid(1, 2, left, right)` |
+| `Figure` | One or more panels, page title, description, layout, theme, background, choice of legend and its placement | `Figure.Single(panel)`, `Figure.Grid(1, 2, left, right)` |
 | `PreparedFigure` | Validated domains, resolved layers, accessible data and diagnostics | Inspect counts, render repeatedly or bind to a host |
-| `PlotLayout` | Drawing picture and the transforms between values and positions, for one logical size, with the labels that show a replacement glyph. Hit regions arrive with hover and selection, their first users. | Write the same picture to SVG and PNG |
-| `ViewState` (proposed) | Per-view selection, visibility and viewport | Reset zoom without changing the figure |
+| `PlotLayout` | Drawing picture and the transforms between values and positions, for one logical size, with the labels that show a replacement glyph. It also finds the points and bins at a position. | Write the same picture to SVG and PNG |
+| `ViewState` | The selected item and the visible range of each axis, for one [view](#views) | Reset zoom without changing the figure |
+| `PlotItem` | One point or bin, with its panel, layer, source rows and exact values | Describe a selection to a screen reader |
 
 `Plots` and `Mark` are factories. With arrays, `Plots.Line(x, y)` means
 `Panel.Create(Mark.Line(x, y))`, so the two give equal panels. Both copy the arrays into columns. Figures, panels, layers,
@@ -163,7 +164,8 @@ pattern only between layers that can use it.
 An app that embeds a figure can supply [the page and the
 legend](../plot/src/Axiotypic.Plot/README.md#fit-a-figure-into-an-app). `WithBackground` takes one color, which can be
 transparent, and leaves the ink to the theme. `WithLegend(false)` hides every legend of the figure. The two are choices
-of the figure and not of a writer, so SVG and bitmaps agree. Keep the title of a layer apart from its place in a legend.
+of the figure and not of a writer, so SVG and bitmaps agree. `WithLegendPlacement` puts the legends below the plot areas
+or to their right. Keep the title of a layer apart from its place in a legend.
 It also names the series in the summary, the tables and the warnings.
 
 Use IDs for matching data, layers, axes and panels. Generate deterministic local defaults for a single snapshot.
@@ -427,7 +429,9 @@ one row to the table, with columns `x`, `y` and `baseline`. The summary reports 
 Use `Mark.Text(x, y, labels)` or `Mark.text x y labels` to [name positions](../plot/src/Axiotypic.Plot/README.md#name-positions-with-text).
 Choose the side and the distance with `WithTextPlacement(TextPlacement.Right, 8)` or `Mark.withTextPlacement`. This is a
 setting of the layer, like a marker, so both languages have the same default and other marks reject it. Text is no
-series, so it has no legend entry. A problem with a label has the channel `label` and its source row.
+series, so it has no legend entry. A problem with a label has the channel `label` and its source row. Two labels that
+overlap are both drawn, and the layout has an `OverlappingLabels` warning. One diagnostic has only one layer and row, so
+`Overlapped` holds those of the other label, or the axis and the text of a tick.
 
 ### Bands
 
@@ -498,8 +502,28 @@ The name keeps amounts apart from groups. `WithColorValues` takes numbers and ha
 route, belongs in `ColorBy`.
 
 A `ColorScale` has no colors of its own. It says which numbers it covers and whether they have a middle value. The theme
-chooses the [colors](../plot/eng/Color-scales.md), as it does for a series. Other layers that turn numbers into colors,
-such as cells of a matrix, can use the same scale and bar.
+chooses the [colors](../plot/eng/Color-scales.md), as it does for a series. Every layer that turns numbers into colors
+uses the same scale and bar.
+
+### Heat maps
+
+Use `Mark.HeatMap` to show a [table of numbers as colored cells](../plot/samples/HeatMap/).
+
+| Input | C# | F# |
+| --- | --- | --- |
+| Matrix with a row for each y and a column for each x | `Mark.HeatMap(x, y, values)` | `Mark.heatMapOfMatrix x y &values` |
+| Arrays with a row for each cell | `Mark.HeatMap(x, y, values)` | `Mark.heatMap x y values` |
+| Columns with a row for each cell | `Mark.HeatMap(x, y, values)` | `Mark.heatMapColumns x y values` |
+
+* **Categories only.** Both axes show categories, even for numeric labels. Cells with edges at measured positions would
+  need the edges as input, and a matrix of labels has none.
+* **The first row at the top.** A reader compares the picture with the printed matrix. `Axis.Reverse` turns it around,
+  as it does for any axis.
+* **Missing and zero.** A missing cell has lines and never a color of the scale. A pair that no row has is missing too.
+  Calling it zero would invent a number.
+* **One number for each cell.** Two rows for one cell fail preparation. A mean or a sum is the caller's decision.
+* **Cell labels are a request.** `WithCellLabels` writes the numbers. Without it a large matrix stays readable, and the
+  table has every number either way.
 
 Report a fixed color on a layer with color values during preparation and not in the call. The two calls can then come in
 either order with the same result. Sharing by row or by column is left out until a figure needs it.
@@ -521,6 +545,11 @@ Keep the position type's precision through projection. In F#, `MeasuredPlot.with
 Use `Axis.WithTickFormat(TickFormat.Percent(0))` or `Axis.withTickFormat (TickFormat.Percent 0)` for percentages, and
 `TickFormat.Fixed` for a fixed number of decimal places. `TickFormat.Automatic` restores the default. The
 [example](../plot/src/Axiotypic.Plot/README.md#format-tick-labels) shows both languages.
+
+On a UTC axis use `TickFormat.Year`, `MonthAndYear`, `Date`, `Time` or `DateAndTime`. There is an
+[example](../plot/src/Axiotypic.Plot/README.md#format-dates-and-times) for these too. They are values without settings.
+The precision of a time follows the visible ticks, as it does without a format. Take no .NET format string, because
+Plot could not tell which parts of a date it leaves out.
 
 A format is a value of its own, so that panels can compare formats and other guides can take one later. It never
 changes data, limits or summaries. Check the scale kind, literal labels and shared formats during preparation. Check
@@ -567,10 +596,10 @@ Use `DateTimeOffset`, UTC `DateTime` or `DateTime64` on either axis. Keep the in
 in tables. Compare instants in UTC when ordering bands and range bounds. `ToPosition` accepts each instant type
 and `FromPositionUtc` returns a `DateTimeOffset` with offset zero.
 
-Use `Axis.WithUtcTicks(dates)` or `Axis.withUtcTicks dates` to place calendar labels at chosen instants.
-For literal labels use `Axis.WithUtcTicks(dates, labels)` or `Axis.withUtcTickLabels dates labels`.
-The [forecast example](../plot/samples/UtcAxis/) shows both languages. Check strict order in UTC and reject
-two offsets for the same instant. On shared axes compare all requested instants in UTC and their labels
+Use `Axis.WithUtcTicks(dates)` or `Axis.withUtcTicks dates` to place calendar labels at chosen instants. The
+[forecast example](../plot/samples/UtcAxis/) shows both languages and a [date format](#tick-formats). For literal
+labels use `Axis.WithUtcTicks(dates, labels)` or `Axis.withUtcTickLabels dates labels`. Check strict order in UTC
+and reject two offsets for the same instant. On shared axes compare all requested instants in UTC and their labels
 before clipping to the final limits. As with [numeric ticks](#numeric-ticks), an empty array hides ticks.
 Clear a request with `Axis.WithAutomaticTicks()` or `Axis.withAutomaticTicks`.
 
@@ -699,6 +728,56 @@ gives its position.
 The [rendering page](plotting-rendering.md#a-surface-in-a-box) gives the projection, the paint order and the label
 rules.
 
+## Views
+
+A view says which part of a prepared figure to show and which mark is selected. `ViewState` is immutable, as a figure
+is. Each action returns another view, so an app can keep several views of one figure, and a test can replay a list of
+positions and keys without a window.
+
+```csharp
+var view = ViewState.Create(prepared);
+var layout = view.VisibleFigure.Layout(new SizeD(640, 480), style);
+var position = layout.Panels[0].PlotArea.Center;
+view = view.SelectAt(layout, position).Zoom(layout, position, 1.25).Apply(ViewAction.SelectNext);
+```
+
+```fsharp
+let start = View.create prepared
+let layout = start.VisibleFigure.Layout(SizeD(640., 480.), style)
+let position = layout.Panels[0].PlotArea.Center
+
+let view =
+    start
+    |> View.selectAt layout position
+    |> View.zoom layout position 1.25
+    |> View.apply ViewAction.SelectNext
+```
+
+* **A range is not a filter.** `VisibleFigure` has the same layers and tables with other axis limits, so a zoom cannot
+  change a count or a fit. It is a `PreparedFigure`, so every way to draw one works for a view.
+* **The range is a share of the axis.** The view keeps the two ends as shares of the prepared axis, in proportion to the
+  distance on the page. Panning and zooming then work alike on linear, logarithmic, square-root and UTC axes. The limits
+  come from the prepared ones each time, and a whole range gives exactly those back.
+* **The layout finds marks and the view keeps one.** `FindItems` needs page positions. A selection is a row or a bin, so
+  it stays correct after a resize or a reversed axis. The keys need no layout at all.
+* **A bin has no row of its own.** `Row` is null for a bin. `SourceRows` has every row that the bin counts, from the
+  table that preparation made.
+* **A limit is inside the range.** A `decimal`, `double` or `float` with the same text as a limit stays visible. The
+  `float` 0.6 is slightly more than 0.6, so a limit that reads 0.6 includes both. `Half` and `BFloat16` round too much
+  for this. The reported limits are rounded, so a pointer action works from the limits that the layout drew.
+* **The keys select only what is drawn.** They have no page, so the painter skips a histogram bar by a rule that needs
+  none. It skips a bar of at most a billionth of either axis. It also skips one that a limit cuts to at most a hundred
+  thousandth, because such a bar only touches the limit.
+* **A changed layer clears the selection.** `WithFigure` keeps it only if the key, the kind and all values of the layer
+  are the same. On an axis of categories it compares their keys and labels too. Without keys for the observations,
+  nothing says that row 3 of the new data is the same observation as before.
+* **Hosts own the input.** Plot has no events, timers or key bindings. It names the actions in `ViewAction`, and the
+  host decides what starts each one.
+
+The [sample](../plot/samples/SelectAndZoom/) has two views and reads its input as commands. Lines, bars and the other
+marks have no items yet. Linked views, selection by a rectangle and a spatial index for very large scatter plots are
+also left for later. `FindItems` looks at every point.
+
 ## Units and measurement scales
 
 Support F# units at the point where values and limits meet. `MeasuredPlot` keeps both units through
@@ -814,6 +893,7 @@ Keep the following behaviors in the paired example suite from the first release.
 | Project records with a different coordinate missing in each of two rows | Keep only complete pairs at their original row numbers |
 | Supply an F# measured limit in the wrong unit | The compiler rejects the call |
 | Put text on a linear axis and infinity in the other column | Both languages report the same data errors and locations |
+| Draw long category names and long legend entries, below the plot and on the right | Same tables, summaries and SVG bytes |
 | Lay out a figure on a page too small for either axis | Both languages report `NotEnoughSpace` for each axis |
 | Render from C# and F# using the same font bytes and dimensions | Identical layout, SVG bytes and diagnostics on the same runtime |
 | Render with no style on a machine with no installed fonts | The default face draws every label, with identical SVG bytes on every platform |
