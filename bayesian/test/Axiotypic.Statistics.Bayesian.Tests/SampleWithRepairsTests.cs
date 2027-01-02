@@ -41,7 +41,7 @@ public sealed class SampleWithRepairsTests
 
     [Theory]
     [InlineData(Values, 1)]
-    [InlineData(Standardized, 1000)]
+    [InlineData(Standardized, 200)]
     public void AHierarchyInItsSlowerFormEndsInAPass(ParameterCoordinates form, double precision)
     {
         var result = Schools(form, precision).SampleWithRepairs(new NutsOptions(1), cancellationToken: Token);
@@ -257,23 +257,25 @@ public sealed class SampleWithRepairsTests
             result.Attempts[0].Coordinates.Keys.Order(StringComparer.Ordinal));
     }
 
-    // The regression has no common slope, so the slopes of the groups vary around zero.
+    // The regression has no common slope, so the slopes of the groups vary around zero. With so little noise, the first fit fails
+    // for any seed: over 20 seeds, its lowest effective sample size was at most 335, where the checks need 400.
     [Fact]
     public void GroupSlopesWithoutACommonSlopeChangeForm()
     {
-        const int Groups = 10, Rows = 1000;
+        const int Groups = 10, Rows = 200;
+        const double Noise = 0.05;
         var random = new Philox(6);
         double Next() => NormalDistribution.Standard.Sample(random);
         double[] slopes = [.. Enumerable.Range(0, Groups).Select(_ => 2 * Next())];
         double[] x = [.. Enumerable.Range(0, Rows).Select(_ => Next())];
         var group = Series.Create([.. Enumerable.Range(0, Rows).Select(i => $"g{i % Groups}")], name: "group",
             categories: new CategorySet<string>([.. Enumerable.Range(0, Groups).Select(i => $"g{i}")]));
-        var y = Series.Create([.. Enumerable.Range(0, Rows).Select(i => 1 + (slopes[i % Groups] * x[i]) + Next())], name: "y");
+        var y = Series.Create([.. Enumerable.Range(0, Rows).Select(i => 1 + (slopes[i % Groups] * x[i]) + (Noise * Next()))], name: "y");
         var spec = Gaussian(y).On(Intercept + Varying(Effect(Series.Create(x, name: "x")), group));
         var model = new Model();
         var beta = model.Coefficients("beta", spec.Design.Schema, new Normal(0, 5));
         var effects = model.GroupEffects("group", spec.Varying[0], GaussianGroupPrior.Diagonal(new HalfNormal(5)));
-        model.Observe("y", spec, beta, 1, varying: [effects]);
+        model.Observe("y", spec, beta, Noise, varying: [effects]);
         var result = model.SampleWithRepairs(new NutsOptions(1), cancellationToken: Token);
         Assert.Contains("group", result.Attempts[0].Coordinates.Keys);
         Assert.True(result.Passed, result.ToString());

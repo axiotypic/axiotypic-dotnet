@@ -942,7 +942,8 @@ The last column has one fit of the same data in the better form, without repairs
   that.
 - **The comparison can raise a false alarm.** In the first three parts of the test, 415 repaired fits passed every check,
   and one of them ended as `RegionMissed`. One chain of an earlier fit had spent more than a tenth of its draws far out
-  in a tail.
+  in a tail. Very precise data make this more likely. In a later check, eight standardized groups had a spread about
+  1,000 times their standard errors, and 6 of 20 seeds raised the alarm. At about 30, 100 and 300 times, no seed did.
 
 ## Limits
 

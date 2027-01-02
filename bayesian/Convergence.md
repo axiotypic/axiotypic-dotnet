@@ -351,8 +351,9 @@ first. Eight other kinds of fault need a change of the model. They ended without
   posterior with two rings, one inside the other. A fit that stays on the outer ring covers the whole range of both
   values, so the series passes. If the first fit had a high R-hat, compare its chains before you trust the pass. `Sample`
   with the same options gives its draws again.
-- **`RegionMissed` can be a false alarm.** A chain that stuck far out in a tail looks like one that found a region. Compare
-  the chains before you decide.
+- **`RegionMissed` can be a false alarm.** A chain that spent part of its time far from the posterior looks like one that
+  found a region. This is most likely if the model declares standardized values and the data are extremely precise.
+  Compare the chains before you decide.
 - **Several tries raise the chance of a pass.** Report the series with the result. `ToString()` gives a table that you
   can keep.
 - **A form that you wrote yourself stays as it is.** The library cannot see that `mean + scale * z` has another form. Use
