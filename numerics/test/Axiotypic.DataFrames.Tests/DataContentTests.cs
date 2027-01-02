@@ -237,7 +237,7 @@ public sealed class DataContentTests
             _ => HtmlContentWriter.Render(frame, chosen),
         };
 
-        static int Count(string text, string part) => text.Split(part).Length - 1;
+        static int Count(string text, string part) => text.AsSpan().Count(part.AsSpan());
     }
 
     [Fact]
