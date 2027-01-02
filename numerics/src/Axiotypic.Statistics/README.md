@@ -52,7 +52,7 @@ call `TensorPrimitives` with `AsSpan()` and `AsReadOnlySpan()`.
 ## Statistics on integers
 
 Use `MeanAsDouble`, `VarianceAsDouble` and `PopulationVarianceAsDouble` to keep fractions. The same names work on
-series, on arrays and spans, and on sequences through `Sequence`.
+series, on arrays and spans, on [rank-one tensors](#tensor-spans), and on sequences through `Sequence`.
 
 ```csharp
 using Axiotypic.DataFrames;
@@ -94,6 +94,50 @@ center. For F# arrays with units, use `Measured.mean` and `Measured.variance` in
 With LINQ in scope, `series.Sum()` still uses series arithmetic. For `[int.MaxValue, 1]` it wraps to `int.MinValue`.
 Both `series.SumChecked()` and LINQ's `series.AsEnumerable().Sum()` throw `OverflowException`. For
 `[1.0, double.NaN, 3.0]`, both series extrema return NaN. LINQ's `Max()` returns 3 and its `Min()` returns NaN.
+
+## Variance of complex numbers
+
+Two different statistics are called the variance of complex numbers, so each has its own name here. Take the difference
+of each value from the mean. `ComplexVariance` adds the squared magnitudes of these differences, so the result is a real
+number that is never negative. `PseudoVariance` adds the squares themselves, so the result is complex and can be
+negative. The values i and -i have a mean of 0. Their magnitudes are both 1, and their squares are both -1.
+
+```csharp
+using System.Numerics;
+using Axiotypic.Statistics;
+
+Complex[] z = [Complex.ImaginaryOne, -Complex.ImaginaryOne];
+double sample = z.ComplexVariance();                 // 2
+double population = z.PopulationComplexVariance();   // 1
+Complex pseudo = z.PseudoVariance();                 // -2
+Complex whole = z.PopulationPseudoVariance();        // -1
+```
+
+```fsharp
+open System
+open System.Numerics
+open Axiotypic.Statistics
+
+let z = [| Complex.ImaginaryOne; -Complex.ImaginaryOne |]
+let sample = Stats.ComplexVariance(ReadOnlySpan z)               // 2
+let population = Stats.PopulationComplexVariance(ReadOnlySpan z) // 1
+let pseudo = Stats.PseudoVariance(ReadOnlySpan z)                // -2
+let whole = Stats.PopulationPseudoVariance(ReadOnlySpan z)       // -1
+```
+
+| Statistic | Divisor | NumPy |
+| --- | --- | --- |
+| `ComplexVariance` | `n - 1` | `np.var(z, ddof=1)` |
+| `PopulationComplexVariance` | `n` | `np.var(z, ddof=0)` |
+| `PseudoVariance` | `n - 1` | `((z - z.mean()) ** 2).sum() / (len(z) - 1)` |
+| `PopulationPseudoVariance` | `n` | `((z - z.mean()) ** 2).mean()` |
+
+All four take arrays, spans and rank-one tensors of `System.Numerics.Complex`. For a series, pass
+`series.AsReadOnlySpan()`. The sample statistics need two values and the population statistics need one. A NaN or an
+infinity in the values or in a supplied mean gives NaN.
+
+The generic `Variance` and `PopulationVariance` also add the squares of complex values, so they give the
+pseudo-variance. Use `ComplexVariance` for results that you compare with NumPy's variance.
 
 ## Namespaces
 

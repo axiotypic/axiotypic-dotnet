@@ -21,8 +21,9 @@ public partial class StatsTests
 
         Assert.All(methods, method =>
         {
-            var values = method.GetParameters()[0].ParameterType.GetGenericTypeDefinition();
-            var reads = values == typeof(ReadOnlySpan<>) || values == typeof(ReadOnlyTensorSpan<>);
+            var type = method.GetParameters()[0].ParameterType;
+            var values = type.IsArray ? type : type.GetGenericTypeDefinition();
+            var reads = type.IsArray || values == typeof(ReadOnlySpan<>) || values == typeof(ReadOnlyTensorSpan<>);
             Assert.Equal(reads, method.IsDefined(typeof(ExtensionAttribute), inherit: false));
         });
     }

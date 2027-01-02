@@ -8,6 +8,7 @@
     <Compile Include="DistributionTests.fs" />
     <Compile Include="DistributionFitTests.fs" />
     <Compile Include="CountStatisticsTests.fs" />
+    <Compile Include="FractionalStatisticsTests.fs" />
     <Compile Include="PooledEstimateTests.fs" />
     <Compile Include="GrowthRateTests.fs" />
     <Compile Include="TableInferenceTests.fs" />
@@ -31,6 +32,7 @@
     <Compile Include="WelchTestTests.fs" />
     <Compile Include="WilcoxonSignedRankTestTests.fs" />
     <None Include="Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Scripts/*.fsx" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Axiotypic.Statistics.Tests/SavedFiles/*" LinkBase="SavedFiles" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>

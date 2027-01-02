@@ -28,6 +28,8 @@ public static partial class Sequence
     /// </summary>
     /// <remarks>
     /// For n values the divisor is <c>n - 1</c>. Use <c>VarianceAsDouble</c> for integer data to keep fractions.
+    /// For <see cref="Complex"/> values this adds the squares of the deviations, not of their absolute values. For the
+    /// average squared distance from the mean, use <c>ComplexVariance</c> in <see cref="Stats"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is <see langword="null"/>.</exception>
     /// <exception cref="NumericsArgumentException">There are fewer than two values.</exception>
