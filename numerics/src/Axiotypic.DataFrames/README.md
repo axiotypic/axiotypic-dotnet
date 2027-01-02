@@ -742,14 +742,15 @@ If you know pandas or R, these are the matching calls for the `hours` column:
 
 | Question | pandas | R | This library |
 | --- | --- | --- | --- |
-| Which values are missing? | `df["hours"].isna()` | `is.na(df$hours)` | `frame.SelectRows(hours.IsMissing())` |
-| How many are missing? | `df["hours"].isna().sum()` | `sum(is.na(df$hours))` | `MissingCount` in `frame.Profile()` |
+| Which values are missing? | `df["hours"].isna()` | `is.na(df[["hours"]])` | `frame.SelectRows(hours.IsMissing())` |
+| How many are missing? | `df["hours"].isna().sum()` | `sum(is.na(df[["hours"]]))` | `MissingCount` in `frame.Profile()` |
 | Is there a column? | `"hours" in df.columns` | `"hours" %in% names(df)` | `frame.TryGetColumn(hours, out var column)` |
 
-`SelectRows` gives the positions of the rows, where `isna` and `is.na` give a Boolean for each row. In R, `is.na(df$hours)`
-is empty if a data frame has no `hours` column, so its sum is 0. Here `SelectRows` throws in that case. The group mean in
-pandas omits missing values by default. The mean here propagates them, like `mean` in R. Pass `Missing.Omit` where you would
-write `na.rm = TRUE`.
+`SelectRows` gives the positions of the rows, where `isna` and `is.na` give a Boolean for each row. In R,
+`is.na(df[["hours"]])` is empty if a data frame has no `hours` column, so its sum is 0. Here `SelectRows` throws in that
+case. Avoid `df$hours` in R for this check, because `$` can match a longer name such as `hours_worked`. The group mean
+in pandas omits missing values by default. The mean here propagates them, like `mean` in R. Pass `Missing.Omit` where
+you would write `na.rm = TRUE`.
 
 ### Put numbers in bins
 
