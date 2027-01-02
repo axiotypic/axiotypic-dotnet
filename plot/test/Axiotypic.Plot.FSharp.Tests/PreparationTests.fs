@@ -90,6 +90,24 @@ let ``List the tables of a grid and read a column only if its type matches`` () 
     Assert.Empty absent
 
 [<Fact>]
+let ``Read the density of a histogram as numbers and that of a violin plot as curves`` () =
+    let read layer = (layer |> Panel.single |> Figure.single |> Figure.prepare).GetTable "layer-1"
+    let heights =
+        [| 0.; 1.; 1.; 2.; 4. |] |> Mark.histogram (Bins.edges [| 0.; 1.; 4. |]) HistogramScale.Density |> read
+    Assert.Equal<float>([ 1. / 5.; 4. / 15. ], heights.Values<float> "density")
+    Assert.Equal<string>([ "0.2"; "4/15" ], heights.ExactValues "density")
+
+    let routes = Array.append (Array.replicate 10 "North") (Array.replicate 3 "South")
+    let violins = Mark.violinBy routes (Array.append [| 1. .. 10. |] [| 4.; 5.; 7. |]) |> read
+    Assert.Equal<string>([ "density"; "points" ], violins.Values<string> "shape")
+    Assert.Equal<float>([ 0.8; nan ], violins.Values<float> "width")
+    let curves = violins.Values<DensityCurve> "density"
+    Assert.Equal<bool list>([ false; true ], [ for curve in curves -> curve.Points.IsEmpty ])
+    Assert.Equal<float>([ for curve in curves -> curve.Bandwidth ], violins.Values<float> "bandwidth")
+    Assert.Throws<ArgumentException>(fun () -> violins.Values<float> "density" |> ignore) |> ignore
+    Assert.Throws<ArgumentException>(fun () -> violins.ExactValues "density" |> ignore) |> ignore
+
+[<Fact>]
 let ``Both faults of a figure come back as values`` () =
     let figure =
         [

@@ -1278,7 +1278,10 @@ double[] edges = [0, 1, 4];
 var bars = Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density).WithKey("heights");
 var figure = Figure.Single(Panel.Create(bars)).WithTitle("Heights");
 var prepared = figure.Prepare();
-var counts = prepared.GetTable("heights").Values<int>("count");
+var table = prepared.GetTable("heights");
+var counts = table.Values<int>("count"); // 1, 4
+var densities = table.Values<double>("density"); // 0.2, 0.26666666666666666
+var fractions = table.ExactValues("density"); // "0.2", "4/15"
 var layout = prepared.Layout(new SizeD(640, 480), Figure.DefaultTextStyle());
 using var output = File.Create("heights.svg");
 layout.WriteSvg(output);
@@ -1299,7 +1302,10 @@ let figure =
     |> Figure.withTitle "Heights"
 
 let prepared = Figure.prepare figure
-let counts = prepared.GetTable("heights").Values<int>("count")
+let table = prepared.GetTable("heights")
+let counts = table.Values<int>("count") // 1, 4
+let densities = table.Values<float>("density") // 0.2, 0.26666666666666666
+let fractions = table.ExactValues("density") // "0.2", "4/15"
 let layout = prepared.Layout(SizeD(640., 480.), Figure.DefaultTextStyle())
 
 let writeHistogram () =
@@ -1310,7 +1316,8 @@ writeHistogram ()
 ```
 
 Read the original edges with `Values<T>` on "lower" and "upper". Read "density" with `ExactValues` for decimal or
-fraction text, or with `Values<double>` for an approximation. `SourceRows` lists the observations in each interval.
+fraction text, or with `Values<double>` for an approximation. A violin plot has a column of the same name that holds
+[curves instead of numbers](#read-the-curve-behind-each-violin). `SourceRows` lists the observations in each interval.
 `UnderflowRows` and `OverflowRows` list the rows outside the edges. They do not contribute to density. If no observation
 falls inside the edges, the table has no columns or source groups. The lists of outside and omitted rows remain available.
 
@@ -1880,10 +1887,73 @@ and `Plots.violinBy` in F# make the panel in one call. Categories and missing va
   chance. Even with a hundred values, a small bump can be chance too.
 - **Axes.** The vertical axis must be linear. On another scale, equal areas would not look equal.
 
-Each table row gives the `category`, `count`, `shape` (`density` or `points`), `scale`, `bandwidth`, `width` and
-`method`, then the `lowerQuartile`, `median` and `upperQuartile`. The width is a fraction of the category. It is NaN for
-points, and so is the bandwidth. `Values<DensityCurve>("density")` gives the curve behind each outline. `SourceRows`
-lists the original indices for each category.
+### Read the curve behind each violin
+
+The table has a row for each category. Its `density` column holds a `DensityCurve`, and not a number as in the
+[table of a histogram](#count-observations-and-draw-intervals). Here North has ten values and South has three.
+
+```csharp
+using Axiotypic.Plot;
+using Axiotypic.Statistics;
+
+string[] routes = [.. Enumerable.Repeat("North", 10), .. Enumerable.Repeat("South", 3)];
+double[] waits = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 4, 5, 7];
+var table = Figure.Single(Plots.Violin(routes, waits)).Prepare().GetTable("layer-1");
+var shapes = table.Values<string>("shape"); // "density", "points"
+var bandwidths = table.Values<double>("bandwidth"); // about 1.72, then NaN
+var widths = table.Values<double>("width"); // 0.8, NaN
+var curves = table.Values<DensityCurve>("density");
+
+for (var row = 0; row < table.RowCount; row++)
+{
+    if (shapes[row] == "density")
+    {
+        var peak = curves[row].Heights.ToArray().Max();
+        Console.WriteLine($"The density near {curves[row].Mode:F1} is {peak:F3}."); // 5.5 and 0.100
+    }
+    else
+    {
+        Console.WriteLine(curves[row].Points.IsEmpty); // True
+    }
+}
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+open Axiotypic.Statistics
+
+let routes = Array.append (Array.replicate 10 "North") (Array.replicate 3 "South")
+let waits = [| 1.; 2.; 3.; 4.; 5.; 6.; 7.; 8.; 9.; 10.; 4.; 5.; 7. |]
+let prepared = Plots.violinBy routes waits |> Figure.single |> Figure.prepare
+let table = prepared.GetTable("layer-1")
+let shapes = table.Values<string>("shape") // "density", "points"
+let bandwidths = table.Values<float>("bandwidth") // about 1.72, then NaN
+let widths = table.Values<float>("width") // 0.8, NaN
+let curves = table.Values<DensityCurve>("density")
+
+for shape, curve in Seq.zip shapes curves do
+    if shape = "density" then
+        let peak = curve.Heights.ToArray() |> Array.max
+        printfn $"The density near {curve.Mode:F1} is {peak:F3}." // 5.5 and 0.100
+    else
+        printfn $"{curve.Points.IsEmpty}" // True
+```
+
+- **Shape.** Read `shape` first. It is `density` for a category with an outline, and `points` for one that shows each
+  value as a point.
+- **Density.** `Values<DensityCurve>("density")` gives a curve for every row. `Points` has positions on the vertical
+  axis, and `Heights` has the density at each one. `Values<double>` and `ExactValues` throw `ArgumentException` for this
+  column. For `points`, the curve is empty. Its `Points` and `Heights` have no elements, and its `Bandwidth` and `Mode`
+  are NaN.
+- **Bandwidth.** This is the bandwidth of the curve, in the unit of the values. It is NaN for `points`, even if you set
+  `Density.Bandwidth`.
+- **Width.** This is the greatest width of the shape, as a fraction of the space for a category. It is not a density. Where
+  the density is half its greatest height, the shape is half as wide. The width is that of the whole shape, before the
+  limits of the vertical axis cut it. If they hide the widest part, what you see is narrower. It is NaN for `points`.
+- **Other columns.** The `count`, `lowerQuartile`, `median` and `upperQuartile` come from the values, so they are there
+  for both shapes. Read the quartiles and the median with `Values<double>` or `ExactValues`. The `scale` is a
+  `ViolinScale`, and the `method` is a `QuantileMethod`. `SourceRows` lists the original indices for each category.
 
 ## Compare sample and theoretical quantiles
 

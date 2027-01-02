@@ -88,6 +88,32 @@ public class PreparedTableTests
     }
 
     [Fact]
+    public void AViolinHasACurveForEachCategoryAndAnEmptyOneForPoints()
+    {
+        // A bandwidth that the caller sets does not reach a category drawn as points.
+        string[] routes = [.. Enumerable.Repeat("North", 10), .. Enumerable.Repeat("South", 3)];
+        double[] waits = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 4, 5, 7];
+        var table = Read(Mark.Violin(routes, waits, new() { Density = new() { Bandwidth = 2 } }));
+        Assert.Equal(["density", "points"], table.Values<string>("shape"));
+        Assert.Equal([2, double.NaN], table.Values<double>("bandwidth"));
+        Assert.Equal([0.8, double.NaN], table.Values<double>("width"));
+        Assert.Equal(["5.5", "5"], table.ExactValues("median"));
+
+        var curves = table.Values<DensityCurve>("density");
+        Assert.Equal(2, curves.Length);
+        Assert.Equal(2, curves[0].Bandwidth);
+        Assert.Equal(5.5, curves[0].Mode, 1e-6);
+        Assert.Equal(curves[0].Points.Length, curves[0].Heights.Length);
+        Assert.True(curves[1].Points.IsEmpty);
+        Assert.True(curves[1].Heights.IsEmpty);
+        Assert.Equal(double.NaN, curves[1].Bandwidth);
+        Assert.Equal(double.NaN, curves[1].Mode);
+
+        Assert.Throws<ArgumentException>("name", () => table.Values<double>("density"));
+        Assert.Throws<ArgumentException>("name", () => table.ExactValues("density"));
+    }
+
+    [Fact]
     public void ABoxPlotHasAnArrayOfOutliersForEachBox()
     {
         var table = Read(Mark.BoxPlot([90, 10, 10, -20, 10, 10, 90, 10, 10, 10, 10, 10, 10]));
