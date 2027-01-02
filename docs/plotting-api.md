@@ -332,7 +332,8 @@ one row per complete observation. The summary names the end of the interval wher
 
 To [overlay a distribution](../plot/samples/FunctionCurve/) on a density histogram, add
 `Mark.Function(model.Density, domain, sampleCount)` in C# or `Mark.functionCurve domain sampleCount model.Density`
-in F#. Use `Plots.Function` or `Plots.functionCurve` to make a panel with the curve alone.
+in F#. Use `Plots.Function` or `Plots.functionCurve` to make a panel with the curve alone. To compare two curves, give
+both the same domain and count, as in the [dose example](../plot/samples/DoseCurves/).
 
 The count includes both endpoints. The layer samples once, in ascending order, before returning. Its table has
 one row per grid position. Read `x` and `y` as doubles. Nonfinite results are NaN in the table and gaps on the page.
@@ -398,7 +399,8 @@ Read the fitted values, residuals and input row indices from the point table, ke
 
 Use `Plots.QqPlot(values, distribution)` in C# or `Plots.qqPlot distribution values` in F# to compare a sample
 with a continuous distribution from Statistics. The [normal quantile example](../plot/samples/QqPlot/) keeps
-one point for each score, even when two scores agree. The `Mark` functions let you add those points to a panel.
+one point for each score, even when two scores agree. The `Mark` functions let you add those points to a panel. The
+[residual example](../plot/samples/ResidualQuantiles/) uses the source rows to name the cells of a fitted table.
 
 Read `probability` with `ExactValues` for the midpoint probability, `theoretical` with `Values<double>` for the
 horizontal coordinate and `observed` with `Values<T>` for the original value. Each entry in `SourceRows` gives

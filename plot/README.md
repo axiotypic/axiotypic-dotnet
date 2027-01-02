@@ -10,6 +10,7 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 | --- | --- |
 | Fit and count | [Fitted line](samples/FittedLine/), [Residuals](samples/Residuals/), [Histogram](samples/Histogram/), [Ordered counts](samples/OrderedCounts/) |
 | Distributions | [Empirical cumulative distribution](samples/Ecdf/), [Box plots](samples/BoxPlots/), [Q–Q plot](samples/QqPlot/), [Function curve](samples/FunctionCurve/) |
+| Fitted models | [Residual quantiles](samples/ResidualQuantiles/), [Dose curves](samples/DoseCurves/) |
 | Two inputs | [Lines of equal value](samples/Contours/), [surface](samples/Surface/) |
 | Axes | [UTC dates](samples/UtcAxis/), [Nonlinear axes](samples/NonlinearAxes/), [Measured limits](samples/MeasuredLimits/), [Equal units](samples/EqualUnits/), [Decimal seconds and large integers](samples/DecimalSecondsAndLargeIntegers/) |
 | Intervals | [Rules and rectangles](samples/RulesAndRectangles/), [Estimates and ranges](samples/EstimatesAndRanges/), [Band with a missing bound](samples/BandWithAMissingBound/), [Uncertainty band](samples/UncertaintyBand/), [Filled area](samples/FilledArea/) |
@@ -78,6 +79,12 @@ They check the SVG page size, title and description and compare the file byte fo
 | `StyledLines` | `styled` | A thin, translucent simulation and a heavier observed line | [Text](test/Axiotypic.Plot.Tests/ExpectedText/styled.txt) |
 | `MarkersAndDashes` | `marked` | A plan and its measurements, told apart without color | [Text](test/Axiotypic.Plot.Tests/ExpectedText/marked.txt) |
 | `SharedLegend` | `shared` | A dark page with bars and points that share a legend | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared.txt) |
+
+Two more samples fit their models with the categorical and regression libraries. The
+[model figure tests](test/Axiotypic.Plot.Tests/ModelFigureTests.cs) check the numbers that they draw within a tolerance,
+and compare the C# and [F# figures](test/Axiotypic.Plot.FSharp.Tests/ModelGallery.fs) byte for byte. The
+[references](../numerics/test/Axiotypic.Statistics.Categorical.Tests/README.md#figures-of-residuals-and-dose-curves) come
+from the margins of each table and from a separate solution of the score equations.
 
 The gallery also checks where each language refuses an input. Unequal column lengths fail at construction.
 For text on a linear axis, an infinite value and a page too small for both axes, the tests compare the diagnostic

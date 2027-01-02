@@ -3,6 +3,7 @@
 
 using System.Xml.Linq;
 using Gallery = Axiotypic.Plot.FSharp.Tests.Gallery;
+using ModelGallery = Axiotypic.Plot.FSharp.Tests.ModelGallery;
 
 namespace Axiotypic.Plot.Samples;
 
@@ -88,6 +89,22 @@ public sealed class PlotSampleTests
     [Fact]
     public Task QqPlot() =>
         CheckBothAsync("QqPlot", Gallery.quantiles(), "Normal quantile comparison", "(Q–Q plot, midpoint probabilities), 4 observations, 0 omitted.");
+
+    [Fact]
+    public Task ResidualQuantiles() =>
+        CheckBothAsync(
+            "ResidualQuantiles",
+            ModelGallery.residualQuantiles(),
+            "Residuals of defects by machine and day",
+            "cells (Q–Q plot, midpoint probabilities), 20 observations, 0 omitted.");
+
+    [Fact]
+    public Task DoseCurves() =>
+        CheckBothAsync(
+            "DoseCurves",
+            ModelGallery.doseCurves(),
+            "Two curves for the same responses",
+            "Probit (sampled function), 121 samples, 0 nonfinite.");
 
     [Fact]
     public Task Ecdf() =>
