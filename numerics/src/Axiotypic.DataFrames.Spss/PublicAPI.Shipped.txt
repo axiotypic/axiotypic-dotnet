@@ -4,14 +4,17 @@ Axiotypic.DataFrames.Spss.SpssCode.Equals(Axiotypic.DataFrames.Spss.SpssCode oth
 Axiotypic.DataFrames.Spss.SpssCode.IsMissing.get -> bool
 Axiotypic.DataFrames.Spss.SpssCode.Label.get -> string?
 Axiotypic.DataFrames.Spss.SpssCode.SpssCode() -> void
+Axiotypic.DataFrames.Spss.SpssCode.SpssCode(Axiotypic.DataFrames.SeriesValue value, string? label = null, bool isMissing = false) -> void
 Axiotypic.DataFrames.Spss.SpssCode.Value.get -> Axiotypic.DataFrames.SeriesValue
 Axiotypic.DataFrames.Spss.SpssDataset
 Axiotypic.DataFrames.Spss.SpssDataset.Frame.get -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 Axiotypic.DataFrames.Spss.SpssDataset.Label.get -> string?
+Axiotypic.DataFrames.Spss.SpssDataset.SpssDataset(Axiotypic.DataFrames.ReadOnlyDataFrame! frame, System.Collections.Generic.IEnumerable<Axiotypic.DataFrames.Spss.SpssVariable!>? variables = null, string? label = null, string? weightColumn = null) -> void
 Axiotypic.DataFrames.Spss.SpssDataset.Variable(Axiotypic.DataFrames.ColumnRef! column) -> Axiotypic.DataFrames.Spss.SpssVariable!
 Axiotypic.DataFrames.Spss.SpssDataset.Variable(string! name) -> Axiotypic.DataFrames.Spss.SpssVariable!
 Axiotypic.DataFrames.Spss.SpssDataset.Variables.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.DataFrames.Spss.SpssVariable!>!
 Axiotypic.DataFrames.Spss.SpssDataset.WeightColumn.get -> string?
+Axiotypic.DataFrames.Spss.SpssDataset.WithFrame(Axiotypic.DataFrames.ReadOnlyDataFrame! frame) -> Axiotypic.DataFrames.Spss.SpssDataset!
 Axiotypic.DataFrames.Spss.SpssFrames
 Axiotypic.DataFrames.Spss.SpssMeasurementLevel
 Axiotypic.DataFrames.Spss.SpssMeasurementLevel.Nominal = 1 -> Axiotypic.DataFrames.Spss.SpssMeasurementLevel
@@ -51,14 +54,23 @@ Axiotypic.DataFrames.Spss.SpssOptions.ReasonSuffix.init -> void
 Axiotypic.DataFrames.Spss.SpssOptions.SpssOptions() -> void
 Axiotypic.DataFrames.Spss.SpssVariable
 Axiotypic.DataFrames.Spss.SpssVariable.Codes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.DataFrames.Spss.SpssCode>!
+Axiotypic.DataFrames.Spss.SpssVariable.Codes.init -> void
 Axiotypic.DataFrames.Spss.SpssVariable.Format.get -> string!
+Axiotypic.DataFrames.Spss.SpssVariable.Format.init -> void
 Axiotypic.DataFrames.Spss.SpssVariable.HasDuplicateLabels.get -> bool
 Axiotypic.DataFrames.Spss.SpssVariable.IsTime.get -> bool
 Axiotypic.DataFrames.Spss.SpssVariable.Label.get -> string?
+Axiotypic.DataFrames.Spss.SpssVariable.Label.init -> void
 Axiotypic.DataFrames.Spss.SpssVariable.Level.get -> Axiotypic.DataFrames.Spss.SpssMeasurementLevel
+Axiotypic.DataFrames.Spss.SpssVariable.Level.init -> void
 Axiotypic.DataFrames.Spss.SpssVariable.MissingRange.get -> Axiotypic.DataFrames.Spss.SpssMissingRange?
+Axiotypic.DataFrames.Spss.SpssVariable.MissingRange.init -> void
 Axiotypic.DataFrames.Spss.SpssVariable.Name.get -> string!
+Axiotypic.DataFrames.Spss.SpssVariable.Name.init -> void
 Axiotypic.DataFrames.Spss.SpssVariable.ReasonColumn.get -> string?
+Axiotypic.DataFrames.Spss.SpssVariable.ReasonColumn.init -> void
+Axiotypic.DataFrames.Spss.SpssVariable.SpssVariable(Axiotypic.DataFrames.Spss.SpssVariable! variable) -> void
+Axiotypic.DataFrames.Spss.SpssVariable.SpssVariable(string! name) -> void
 override Axiotypic.DataFrames.Spss.SpssCode.GetHashCode() -> int
 override Axiotypic.DataFrames.Spss.SpssMissingRange.GetHashCode() -> int
 override Axiotypic.DataFrames.Spss.SpssOptions.Equals(object? obj) -> bool
@@ -69,6 +81,8 @@ static Axiotypic.DataFrames.Spss.SpssCode.operator ==(Axiotypic.DataFrames.Spss.
 static Axiotypic.DataFrames.Spss.SpssFrames.Read(System.IO.Stream! stream, Axiotypic.DataFrames.Spss.SpssOptions? options = null) -> Axiotypic.DataFrames.Spss.SpssDataset!
 static Axiotypic.DataFrames.Spss.SpssFrames.ReadAsync(System.IO.Stream! stream, Axiotypic.DataFrames.Spss.SpssOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.Spss.SpssDataset!>!
 static Axiotypic.DataFrames.Spss.SpssFrames.ReadAsync(System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.DataFrames.Spss.SpssDataset!>!
+static Axiotypic.DataFrames.Spss.SpssFrames.Write(System.IO.Stream! stream, Axiotypic.DataFrames.Spss.SpssDataset! data) -> void
+static Axiotypic.DataFrames.Spss.SpssFrames.WriteAsync(System.IO.Stream! stream, Axiotypic.DataFrames.Spss.SpssDataset! data, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 static Axiotypic.DataFrames.Spss.SpssMissingRange.operator !=(Axiotypic.DataFrames.Spss.SpssMissingRange left, Axiotypic.DataFrames.Spss.SpssMissingRange right) -> bool
 static Axiotypic.DataFrames.Spss.SpssMissingRange.operator ==(Axiotypic.DataFrames.Spss.SpssMissingRange left, Axiotypic.DataFrames.Spss.SpssMissingRange right) -> bool
 static Axiotypic.DataFrames.Spss.SpssOptions.operator !=(Axiotypic.DataFrames.Spss.SpssOptions? left, Axiotypic.DataFrames.Spss.SpssOptions? right) -> bool

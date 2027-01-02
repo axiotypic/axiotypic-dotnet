@@ -1,6 +1,12 @@
 #nullable enable
+Axiotypic.MachineLearning.GaussianProcesses.EstimatedLengthScaleGaussianProcessRegressor
+Axiotypic.MachineLearning.GaussianProcesses.EstimatedLengthScaleGaussianProcessRegressor.InitialKernel.get -> Axiotypic.Statistics.GaussianProcesses.Kernel!
+Axiotypic.MachineLearning.GaussianProcesses.EstimatedLengthScaleGaussianProcessRegressor.NoiseVariance.get -> double
+Axiotypic.MachineLearning.GaussianProcesses.EstimatedLengthScaleGaussianProcessRegressor.Options.get -> Axiotypic.Numerics.Optimization.LbfgsOptions!
+Axiotypic.MachineLearning.GaussianProcesses.EstimatedLengthScaleGaussianProcessRegressor.Trend.get -> Axiotypic.MachineLearning.GaussianProcesses.LinearTrend?
 Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel
 Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.Kernel.get -> Axiotypic.Statistics.GaussianProcesses.Kernel!
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.LengthScaleEstimate.get -> Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate?
 Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.LogMarginalLikelihood.get -> double
 Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.NoiseVariance.get -> double
 Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.Predict(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken) -> double[]!
@@ -38,6 +44,7 @@ Axiotypic.MachineLearning.GaussianProcesses.JointStudentTPrediction
 Axiotypic.MachineLearning.GaussianProcesses.JointStudentTPrediction.ClampedVarianceCount.get -> int
 Axiotypic.MachineLearning.GaussianProcesses.JointStudentTPrediction.Covariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.MachineLearning.GaussianProcesses.JointStudentTPrediction.DegreesOfFreedom.get -> double
+Axiotypic.MachineLearning.GaussianProcesses.JointStudentTPrediction.HasCovariance.get -> bool
 Axiotypic.MachineLearning.GaussianProcesses.JointStudentTPrediction.Mean.get -> System.ReadOnlySpan<double>
 Axiotypic.MachineLearning.GaussianProcesses.JointStudentTPrediction.Sample(int count, Axiotypic.Numerics.RandomNumbers.IRandomSource! random) -> Axiotypic.MachineLearning.GaussianProcesses.JointPredictionDraws!
 Axiotypic.MachineLearning.GaussianProcesses.KernelCandidate
@@ -46,6 +53,16 @@ Axiotypic.MachineLearning.GaussianProcesses.KernelCandidate.LogMarginalLikelihoo
 Axiotypic.MachineLearning.GaussianProcesses.KernelCandidate.PosteriorMass.get -> double
 Axiotypic.MachineLearning.GaussianProcesses.KernelCandidate.PriorMass.get -> double
 Axiotypic.MachineLearning.GaussianProcesses.KernelCandidate.VarianceScale.get -> double
+Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate
+Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.Converged.get -> bool
+Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.Factorizations.get -> int
+Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.GradientNorm.get -> double
+Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.InitialLengthScale.get -> double
+Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.InitialLogMarginalLikelihood.get -> double
+Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.Iterations.get -> int
+Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.LengthScale.get -> double
+Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.LogMarginalLikelihood.get -> double
+Axiotypic.MachineLearning.GaussianProcesses.LengthScaleEstimate.Status.get -> Axiotypic.Numerics.Optimization.SolverStatus
 Axiotypic.MachineLearning.GaussianProcesses.LinearTrend
 Axiotypic.MachineLearning.GaussianProcesses.LinearTrend.Covariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.MachineLearning.GaussianProcesses.LinearTrend.FeatureCount.get -> int
@@ -80,6 +97,7 @@ Axiotypic.MachineLearning.GaussianProcesses.VarianceScalePrior
 Axiotypic.MachineLearning.GaussianProcesses.VarianceScalePrior.DegreesOfFreedom.get -> double
 Axiotypic.MachineLearning.GaussianProcesses.VarianceScalePrior.Scale.get -> double
 Axiotypic.MachineLearning.GaussianProcesses.VarianceScalePrior.VarianceScalePrior(double degreesOfFreedom, double scale) -> void
+static Axiotypic.MachineLearning.GaussianProcesses.GaussianProcessRegressors.EstimatedLengthScale(Axiotypic.Statistics.GaussianProcesses.Kernel! initialKernel, double noiseVariance, Axiotypic.MachineLearning.GaussianProcesses.LinearTrend? trend = null, Axiotypic.Numerics.Optimization.LbfgsOptions? options = null) -> Axiotypic.MachineLearning.GaussianProcesses.EstimatedLengthScaleGaussianProcessRegressor!
 static Axiotypic.MachineLearning.GaussianProcesses.GaussianProcessRegressors.EstimateExactFitBytes(int observationCount, int featureCount) -> long
 static Axiotypic.MachineLearning.GaussianProcesses.GaussianProcessRegressors.Exact(Axiotypic.Statistics.GaussianProcesses.Kernel! kernel, double noiseVariance) -> Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessRegressor!
 static Axiotypic.MachineLearning.GaussianProcesses.GaussianProcessRegressors.Exact(Axiotypic.Statistics.GaussianProcesses.Kernel! kernel, double noiseVariance, Axiotypic.MachineLearning.GaussianProcesses.LinearTrend! trend) -> Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessRegressor!
