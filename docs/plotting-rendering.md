@@ -453,6 +453,15 @@ strip when there is neither a bar nor a key.
 Draw each color from its start to the top of the bar and cover it with the next. Colors that only touch would let the
 page show between them in some viewers.
 
+**Heat map.** Give each row and each column of cells an equal part of the axis. Paint from left to right and from top to
+bottom, and let each opaque cell reach one unit under the next, for the same reason as in the color bar. Do not do so
+for a translucent layer, because the overlap would show. Neighbors of one color share a path. Draw a missing cell in the
+color of the page with diagonal lines, and use the same lines for its key. Choose black or white for the number in a
+cell by its contrast with the color that the reader sees, after the opacity and with the heat maps behind the cell. If
+another mark, another number or the lines of a missing cell show through, fill the box of the number with that color
+first. Measure the numbers before drawing, leave out those wider or higher than their cell and report them once for the
+layer.
+
 **Equal units.** Choose the margins as usual, then shorten one axis so that [one unit](plotting-api.md#equal-units) has
 the same length on both. Put the shorter axis in the middle of its space, and move its title with it. Choose the ticks
 again for the new length. Their labels can change the room for the other axis, so repeat until the lengths settle, and
@@ -611,14 +620,15 @@ when native Chart declines a panel. Keep the exact data and chart summary availa
 ### Replacing a preview
 
 Give each request its own cancellation source and pixel buffer. On the display thread, make the new request
-current before canceling the old one. Reuse a prepared figure for a resize. When the data changes, check
-the token before `Figure.Prepare()`. Preparation runs to completion. On the
-[measured scatter plot](../plot/benchmarks/Cancellation.md) it took about 1 ms. Layout took much longer.
+current before canceling the old one. Reuse a prepared figure for a resize. When the data changes, prepare the new
+figure with the token. On the [measured scatter plot](../plot/benchmarks/Cancellation.md) preparation took about 1 ms and
+layout much longer. A statistic of a large sample can take longer to prepare than to lay out.
 
-On a worker, pass the same token through layout and raster rendering. For example, with one pixel per
-logical unit and a buffer of `stride * height` bytes, the two calls in C# are
+On a worker, pass the same token through preparation, layout and raster rendering. For example, with one pixel per
+logical unit and a buffer of `stride * height` bytes, the three calls in C# are
 
 ```csharp
+var prepared = figure.Prepare(token);
 var layout = prepared.Layout(size, style, CultureInfo.InvariantCulture, token);
 Rasterizer.RenderInto(layout.Picture, pixels, stride, cancellationToken: token);
 ```
@@ -626,15 +636,21 @@ Rasterizer.RenderInto(layout.Picture, pixels, stride, cancellationToken: token);
 The same calls in F# are
 
 ```fsharp
+let prepared = figure |> Figure.prepareWith token
 let layout = prepared.Layout(size, style, CultureInfo.InvariantCulture, token)
 Rasterizer.RenderInto(layout.Picture, pixels.AsSpan(), stride, cancellationToken = token)
 ```
 
 `TryLayout` takes the token after the culture and before the two outputs. For the default page, call
-`figure.Layout(token)`. The figure's `ToBitmap` and `WritePng` methods pass their tokens through layout.
-Each layout call throws `OperationCanceledException` on cancellation. Layout checks between labels, between runs and
-clusters within a label, and during mark placement, so even an axis with many categories can stop before drawing. It
-does not check while the font's rules shape a run.
+`figure.Layout(token)`. The figure's `ToBitmap` and `WritePng` methods pass their tokens through preparation and layout.
+Each of these calls throws `OperationCanceledException` on cancellation, even if the figure also has a problem. To get every
+problem, prepare the figure first with `CancellationToken.None`.
+
+Preparation checks the token for each row that it scans, for each tick that you set and in each comparison of a sort.
+It does not check it inside the density estimate of one category of a violin plot, because `KernelDensity.Estimate`
+takes no token. Nor does it check it during one call to a quantile function, or one pass that copies, builds or
+compares a column. Layout checks between labels, between runs and clusters within a label, and during mark placement,
+so even an axis with many categories can stop before drawing. It does not check while the font's rules shape a run.
 
 A canceled or failed render can leave some rows written.
 Discard that output. Wait for the worker to finish before disposing the source or reusing the buffer.

@@ -6,7 +6,9 @@ Axiotypic.Plot.Axis.WithTickFormat(Axiotypic.Plot.TickFormat! format) -> Axiotyp
 Axiotypic.Plot.ColorScale
 Axiotypic.Plot.ColorScale.WithMissingLabel(string! label) -> Axiotypic.Plot.ColorScale!
 Axiotypic.Plot.ColorScale.WithTitle(string! title) -> Axiotypic.Plot.ColorScale!
+Axiotypic.Plot.Figure.Prepare(System.Threading.CancellationToken cancellationToken) -> Axiotypic.Plot.PreparedFigure!
 Axiotypic.Plot.Figure.Surface.get -> Axiotypic.Plot.SurfacePanel?
+Axiotypic.Plot.Figure.TryPrepare(System.Threading.CancellationToken cancellationToken, out Axiotypic.Plot.PreparedFigure? prepared, out System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PlotDiagnostic!> diagnostics) -> bool
 Axiotypic.Plot.Figure.WithBackground(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WithLegend(bool show = true) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WithLegendPlacement(Axiotypic.Plot.LegendPlacement placement) -> Axiotypic.Plot.Figure!
@@ -18,6 +20,7 @@ Axiotypic.Plot.FillPattern.FallingLines = 2 -> Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.HorizontalLines = 5 -> Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.Plain = 0 -> Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.RisingLines = 1 -> Axiotypic.Plot.FillPattern
+Axiotypic.Plot.Layer.WithCellLabels(Axiotypic.Plot.TickFormat? format = null) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithColorValues<T>(Axiotypic.Plot.Column<T>! values) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithColorValues<T>(T[]! values) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithDashes(Axiotypic.Plot.LineDashes dashes) -> Axiotypic.Plot.Layer!
@@ -144,6 +147,9 @@ static Axiotypic.Plot.Figure.Single(Axiotypic.Plot.SurfacePanel! panel) -> Axiot
 static Axiotypic.Plot.Mark.Contours(double[]! x, double[]! y, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, double[]? levels = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Contours(System.Func<double, double, double>! function, Axiotypic.Range<double> x, Axiotypic.Range<double> y, int xCount, int yCount, double[]? levels = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Counts<T>(T[]! values) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.HeatMap<TX, TY, T>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, Axiotypic.Plot.Column<T>! values) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.HeatMap<TX, TY, T>(TX[]! x, TY[]! y, T[]! values) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.HeatMap<TX, TY, T>(TX[]! x, TY[]! y, in System.Numerics.Tensors.ReadOnlyTensorSpan<T> values) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Line<T, TX, TY>(System.Collections.Generic.IEnumerable<T>! rows, System.Func<T, TX>! x, System.Func<T, TY>! y) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Line<TX, TY>(TX[]! x, TY[]! y) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Points<T, TX, TY>(System.Collections.Generic.IEnumerable<T>! rows, System.Func<T, TX>! x, System.Func<T, TY>! y) -> Axiotypic.Plot.Layer!
@@ -157,6 +163,9 @@ static Axiotypic.Plot.Mark.Violin<TKey, T>(TKey[]! categories, T[]! values, Axio
 static Axiotypic.Plot.Plots.Bars<T, THeight>(Axiotypic.Plot.Column<T>! categories, Axiotypic.Plot.Column<THeight>! heights) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Counts<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Counts<T>(T[]! values) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.HeatMap<TX, TY, T>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, Axiotypic.Plot.Column<T>! values) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.HeatMap<TX, TY, T>(TX[]! x, TY[]! y, T[]! values) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.HeatMap<TX, TY, T>(TX[]! x, TY[]! y, in System.Numerics.Tensors.ReadOnlyTensorSpan<T> values) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Histogram<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.Bins! bins, Axiotypic.Plot.HistogramScale scale, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Histogram<T>(T[]! values, Axiotypic.Plot.Bins! bins, Axiotypic.Plot.HistogramScale scale) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Line<T, TX, TY>(System.Collections.Generic.IEnumerable<T>! rows, System.Func<T, TX>! x, System.Func<T, TY>! y) -> Axiotypic.Plot.Panel!

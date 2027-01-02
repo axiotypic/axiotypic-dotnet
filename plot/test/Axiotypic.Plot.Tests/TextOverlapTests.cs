@@ -117,7 +117,7 @@ public class TextOverlapTests
 
         // A label that leaves the page stops the layout, and then there is no figure with overlaps to report.
         var wide = Mark.Text([5], [5], [new string('w', 200)]).WithKey("wide");
-        var figure = Figure.Single(Panel.Create(stack, wide).WithX(_axis).WithY(_axis)).Prepare();
+        var figure = Figure.Single(Panel.Create(stack, wide).WithX(_axis).WithY(_axis)).Prepare(Token);
         Assert.Null(FigureLayout.Create(figure, _page, _text, out var faults, Token));
         Assert.Equal((PlotDiagnosticCode.NotEnoughSpace, "wide"), (Assert.Single(faults).Code, faults[0].Layer));
     }
@@ -135,7 +135,7 @@ public class TextOverlapTests
                 source.Cancel();
             }
         });
-        var figure = Figure.Single(Panel.Create(Stack(10_000)).WithX(_axis).WithY(_axis)).Prepare();
+        var figure = Figure.Single(Panel.Create(Stack(10_000)).WithX(_axis).WithY(_axis)).Prepare(Token);
         var error = Assert.Throws<OperationCanceledException>(() => FigureLayout.Create(figure, _page, text, out _, source.Token));
         Assert.Equal(source.Token, error.CancellationToken);
 
@@ -162,7 +162,7 @@ public class TextOverlapTests
         var plain = Panel.Create(Mark.Text([2], [5], ["Alone"])).WithX(axis).WithY(axis);
         var stacked = Panel.Create(Stack(6)).WithX(axis).WithY(axis);
         var figure = Figure.Grid(2, 2, stacked, plain, null, stacked).WithSharedX().WithSharedY();
-        var layout = FigureLayout.Create(figure.Prepare(), _page, _text, out var problems, Token);
+        var layout = FigureLayout.Create(figure.Prepare(Token), _page, _text, out var problems, Token);
         Assert.NotNull(layout);
         Assert.Equal(
             [("panel-1", 11), ("panel-4", 11)],
@@ -181,7 +181,7 @@ public class TextOverlapTests
         var figure = crowdedFirst ? Figure.Grid(1, 2, crowded, failing) : Figure.Grid(1, 2, failing, crowded);
         var style = new TextStyle(DejaVuSans.Regular, 12);
 
-        var error = Assert.Throws<PlotException>(() => figure.Prepare().Layout(_page, style, CultureInfo.InvariantCulture, Token));
+        var error = Assert.Throws<PlotException>(() => figure.Prepare(Token).Layout(_page, style, CultureInfo.InvariantCulture, Token));
         var problem = Assert.Single(error.Diagnostics);
         Assert.Equal((PlotDiagnosticCode.NotEnoughSpace, "wide"), (problem.Code, problem.Layer));
         Assert.Equal(problem.Message, error.Message);
@@ -194,7 +194,7 @@ public class TextOverlapTests
         var crowded = Panel.Create(Stack(5)).WithX(_axis).WithY(_axis);
         var colored = Panel.Create(Mark.Points(Column.Copy([5]), Column.Copy([5])).WithColorValues([1])).WithX(_axis).WithY(_axis);
         var figure = Figure.Grid(1, 2, crowded, colored.WithColorScale(ColorScale.LowToHigh().WithTitle(new string('w', 200)))).WithSharedColorScale();
-        Assert.Null(FigureLayout.Create(figure.Prepare(), _page, _text, out var faults, Token));
+        Assert.Null(FigureLayout.Create(figure.Prepare(Token), _page, _text, out var faults, Token));
         Assert.Equal((PlotDiagnosticCode.NotEnoughSpace, "color"), (Assert.Single(faults).Code, faults[0].Channel));
     }
 
@@ -266,8 +266,8 @@ public class TextOverlapTests
         var fsharp = FSharp.Figure.single(FSharp.Panel.withX(_axis, FSharp.Panel.withY(_axis, FSharp.Panel.single(layer))));
 
         var style = new TextStyle(DejaVuSans.Regular, 12);
-        var left = csharp.Prepare().Layout(_page, style, CultureInfo.InvariantCulture, Token);
-        var right = FSharp.Figure.tryLayout(_page, style, fsharp.Prepare());
+        var left = csharp.Prepare(Token).Layout(_page, style, CultureInfo.InvariantCulture, Token);
+        var right = FSharp.Figure.tryLayout(_page, style, fsharp.Prepare(Token));
         Assert.True(right.IsOk);
         Assert.Equal([(0, "x"), (1, "label"), (1, "x")], left.Diagnostics.Select(warning => (warning.Row!.Value, warning.Overlapped!.Channel)));
         Assert.Equal(left.Diagnostics.Select(Describe), right.ResultValue.Diagnostics.Select(Describe));

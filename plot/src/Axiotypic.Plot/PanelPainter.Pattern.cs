@@ -5,7 +5,7 @@ using Axiotypic.Drawing;
 
 namespace Axiotypic.Plot;
 
-/// <content>Draws the patterns of bars, bins and rectangles.</content>
+/// <content>Draws the patterns of bars, bins, rectangles and cells without a number.</content>
 internal static partial class PanelPainter
 {
     private const double PatternWidth = 1;
@@ -52,7 +52,14 @@ internal static partial class PanelPainter
             ink = (299 * color.R) + (587 * color.G) + (114 * color.B) < 128000 ? Colors.White : Colors.Black;
         }
 
-        ink = ink with { A = color.A };
+        PaintPattern(builder, pattern, ink with { A = color.A }, area, boxes, items, cancellationToken);
+    }
+
+    /// <summary>Draws a pattern in this color over rectangles.</summary>
+    private static void PaintPattern(
+        PictureBuilder builder, FillPattern pattern, Rgba32 ink, RectD area, ReadOnlySpan<RectD> boxes, ReadOnlySpan<int> items,
+        CancellationToken cancellationToken)
+    {
         var (width, height) = (area.Width, area.Height);
 
         // A page can be so large that lines or dots at the usual distance would never end, or would need too many edges in a bitmap.

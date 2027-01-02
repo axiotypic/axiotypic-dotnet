@@ -10,6 +10,8 @@ namespace Axiotypic.Plot.Tests;
 
 public class BandTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void AnAreaCrossesItsBaselineWithoutFillingTheSpaceBetweenLobes()
     {
@@ -17,7 +19,7 @@ public class BandTests
         var panel = Panel.Create(layer)
             .WithX(Axis.Linear(new Range<int>(1, 3)).Reverse())
             .WithY(Axis.Linear(new Range<int>(8, 12)).Reverse());
-        var layout = Layout(Figure.Single(panel).Prepare());
+        var layout = Layout(Figure.Single(panel).Prepare(Token));
         var area = layout.Panels[0].PlotArea;
         var path = Assert.Single(BlueFills(layout));
         Check(path.Attribute("d")!.Value.TrimStart('M'), At(1, 8), At(3, 12), At(3, 10), At(1, 10));
@@ -43,7 +45,7 @@ public class BandTests
     {
         var layer = Mark.Area([0, 4], [1, 100], 10).WithColor(Colors.Blue);
         var panel = Panel.Create(layer).WithX(Axis.Linear(new Range<int>(1, 3))).WithY(Axis.Log10().WithMargin(0));
-        var layout = Layout(Figure.Single(panel).Prepare());
+        var layout = Layout(Figure.Single(panel).Prepare(Token));
         var area = layout.Panels[0].PlotArea;
         var middle = area.Y + (area.Height / 2);
         var path = Assert.Single(BlueFills(layout));
@@ -58,7 +60,7 @@ public class BandTests
         // The last x coincides with its neighbor on the page. Its height rounds to the baseline.
         var panel = Plots.Area([0, 1, 2], [double.NaN, 1, double.Epsilon], 0.0)
             .WithX(Axis.Linear(new Range<double>(-1e30, 1e30)));
-        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(640, 480), new FixedTextMeasurer(),
+        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(Token), new(640, 480), new FixedTextMeasurer(),
             out var diagnostics, TestContext.Current.CancellationToken);
         Assert.NotNull(layout);
         Assert.Equal(["x", "y"], diagnostics.Select(warning => warning.Channel));
@@ -73,7 +75,7 @@ public class BandTests
     public void CoincidentAreaBaselinesHaveNoSourceRow()
     {
         var panel = Panel.Create(Mark.Area([0, 1], [1.0, 1], 0.0), Mark.Area([0, 1], [1.0, 1], double.Epsilon));
-        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(640, 480), new FixedTextMeasurer(),
+        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(Token), new(640, 480), new FixedTextMeasurer(),
             out var diagnostics, TestContext.Current.CancellationToken);
         Assert.NotNull(layout);
         var warning = Assert.Single(diagnostics);
@@ -89,7 +91,7 @@ public class BandTests
         var y = Column.FromNullable<int>([1, 4, -100, 3, 2, null, 3]);
         var layer = Mark.Area(x, y, 5);
         Assert.Equal(layer, FSharp.Mark.areaColumns(5, x, y));
-        var prepared = Figure.Single(Panel.Create(layer.WithColor(Colors.Blue))).Prepare();
+        var prepared = Figure.Single(Panel.Create(layer.WithColor(Colors.Blue))).Prepare(Token);
         Assert.Equal("X from -0.3 to 6.3. Y from 0.8 to 5. layer-1 (area to baseline 5), 5 observations, 2 omitted.", prepared.Summary);
         var table = prepared.GetTable("layer-1");
         Assert.Equal([2, 5], table.OmittedRows);
@@ -103,7 +105,7 @@ public class BandTests
     [Fact]
     public void EmptySingletonAndFlatAreasHaveNoFill()
     {
-        var empty = Figure.Single(Plots.Area([0], [double.NaN], 99.0)).Prepare();
+        var empty = Figure.Single(Plots.Area([0], [double.NaN], 99.0)).Prepare(Token);
         Assert.True(empty.IsEmpty);
         Assert.Empty(empty.GetTable("layer-1").Values<double>("baseline"));
         Assert.Contains("area to baseline 99", empty.Summary, StringComparison.Ordinal);
@@ -112,11 +114,11 @@ public class BandTests
         long[] heights = [first + 1];
         var layer = Mark.Area([0], heights, first);
         heights[0] = 0;
-        var prepared = Figure.Single(Panel.Create(layer.WithColor(Colors.Blue))).Prepare();
+        var prepared = Figure.Single(Panel.Create(layer.WithColor(Colors.Blue))).Prepare(Token);
         Assert.Equal([first + 1], prepared.GetTable("layer-1").Values<long>("y"));
         Assert.Empty(BlueFills(Layout(prepared)));
         var flat = Mark.Area([first, first + 1], [first + 1, first + 1], first + 1).WithColor(Colors.Blue);
-        var exact = Figure.Single(Panel.Create(flat)).Prepare();
+        var exact = Figure.Single(Panel.Create(flat)).Prepare(Token);
         Assert.Contains("area to baseline 9007199254740993", exact.Summary, StringComparison.Ordinal);
         Assert.Empty(BlueFills(Layout(exact)));
     }
@@ -145,7 +147,7 @@ public class BandTests
     {
         var start = DateTimeOffset.UnixEpoch;
         var area = Mark.Area([start, start.AddDays(1)], [1, 3], 2).WithColor(Colors.Blue);
-        var prepared = Figure.Single(Panel.Create(area).WithX(Axis.Utc())).Prepare();
+        var prepared = Figure.Single(Panel.Create(area).WithX(Axis.Utc())).Prepare(Token);
         Assert.Single(BlueFills(Layout(prepared)));
         Assert.Equal([start, start.AddDays(1)], prepared.GetTable("layer-1").Values<DateTimeOffset>("x"));
     }
@@ -187,7 +189,7 @@ public class BandTests
     {
         var interval = new BandInterval(IntervalKind.Credible, 0.9, IntervalCoverage.Simultaneous);
         var empty = Mark.Band(Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>(), interval);
-        var prepared = Figure.Single(Panel.Create(empty)).Prepare();
+        var prepared = Figure.Single(Panel.Create(empty)).Prepare(Token);
         Assert.True(prepared.IsEmpty);
         Assert.Equal(interval, prepared.GetTable("layer-1").Interval);
         Assert.Contains("simultaneous credible band, level 0.9", prepared.Summary, StringComparison.Ordinal);
@@ -196,7 +198,7 @@ public class BandTests
         long[] upper = [first + 1];
         var layer = Mark.Band([0], [first], upper, interval);
         upper[0] = 0;
-        var table = Figure.Single(Panel.Create(layer)).Prepare().GetTable("layer-1");
+        var table = Figure.Single(Panel.Create(layer)).Prepare(Token).GetTable("layer-1");
         Assert.Equal([first + 1], table.Values<long>("upper"));
         Assert.Equal(interval, table.Interval);
         Assert.NotEqual(layer, Mark.Band([0], [first], [first + 1]));
@@ -221,7 +223,7 @@ public class BandTests
     [Fact]
     public void AGapLeavesTwoClosedRegionsAndTheOriginalRowNumbers()
     {
-        var prepared = Figure.Single(Panel.Create(BrokenBand()).WithoutMargins()).Prepare();
+        var prepared = Figure.Single(Panel.Create(BrokenBand()).WithoutMargins()).Prepare(Token);
         Assert.Equal("X from 0 to 4. Y from 1 to 6. limits (band), 4 intervals.", prepared.Summary);
         var table = prepared.GetTable("limits");
         Assert.Equal([2], table.OmittedRows);
@@ -249,7 +251,7 @@ public class BandTests
             Column.FromNullable<int>([0, null, 1, 2, 3, 4, 5]),
             Column.FromNullable<int>([0, -10, 0, null, 0, -10, 0]),
             Column.FromNullable<int>([1, 10, 1, 10, 1, null, 1]));
-        var prepared = Figure.Single(Panel.Create(band.WithColor(Colors.Blue))).Prepare();
+        var prepared = Figure.Single(Panel.Create(band.WithColor(Colors.Blue))).Prepare(Token);
         Assert.Equal([1, 3, 5], prepared.GetTable("layer-1").OmittedRows);
         Assert.Equal("X from -0.25 to 5.25. Y from -0.05 to 1.05. layer-1 (band), 4 intervals.", prepared.Summary);
         Assert.Empty(BlueFills(Layout(prepared)));
@@ -289,7 +291,7 @@ public class BandTests
         long[] positions = [first, first + 1, first + 2];
         var band = Mark.Band(positions, [1, 5, 3], [1, 5, 3]).WithColor(Colors.Blue);
         positions[1] = first;
-        var prepared = Figure.Single(Panel.Create(band)).Prepare();
+        var prepared = Figure.Single(Panel.Create(band)).Prepare(Token);
         Assert.Equal([first, first + 1, first + 2], prepared.GetTable("layer-1").Values<long>("position"));
         Assert.Empty(BlueFills(Layout(prepared)));
     }
@@ -315,7 +317,7 @@ public class BandTests
         var x = Axis.Linear(new Range<int>(1, 3));
         var y = Axis.Linear(new Range<int>(2, 4));
         var panel = Panel.Create(band).WithX(reverseX ? x.Reverse() : x).WithY(reverseY ? y.Reverse() : y);
-        var layout = Layout(Figure.Single(panel).Prepare());
+        var layout = Layout(Figure.Single(panel).Prepare(Token));
         var area = layout.Panels[0].PlotArea;
         var path = Assert.Single(BlueFills(layout));
         Check(path.Attribute("d")!.Value.TrimStart('M'), At(1, 2), At(2, 2), At(3, 3), At(3, 4), At(2, 4), At(1, 3));
@@ -330,7 +332,7 @@ public class BandTests
     {
         var band = Mark.Band([-double.MaxValue, double.MaxValue], [0, 0], [1, 1]).WithColor(Colors.Blue);
         var panel = Panel.Create(band).WithX(Axis.Linear(new Range<double>(0, 1))).WithoutMargins();
-        var layout = Layout(Figure.Single(panel).Prepare());
+        var layout = Layout(Figure.Single(panel).Prepare(Token));
         var area = layout.Panels[0].PlotArea;
         var path = Assert.Single(BlueFills(layout));
         Check(path.Attribute("d")!.Value.TrimStart('M'),
@@ -342,7 +344,7 @@ public class BandTests
     {
         var first = BrokenBand().WithTitle("First");
         var second = BrokenBand().WithKey("other").WithColor(Colors.Red).WithTitle("Second");
-        var prepared = Figure.Single(Panel.Create(first, second)).Prepare();
+        var prepared = Figure.Single(Panel.Create(first, second)).Prepare(Token);
         var layout = FigureLayout.Create(
             prepared, new(640, 480), new FixedTextMeasurer(), out var diagnostics, TestContext.Current.CancellationToken);
         Assert.NotNull(layout);
@@ -356,7 +358,7 @@ public class BandTests
     public void ALineOverTheTranslucentBandRemainsVisibleAndTheGapStaysClear()
     {
         var line = Mark.Line(Column.Copy<int>([0, 4]), Column.Copy<int>([3, 3])).WithColor(Colors.Red).WithLineWidth(4);
-        var layout = Layout(Figure.Single(Panel.Create(BrokenBand(), line).WithoutMargins()).Prepare());
+        var layout = Layout(Figure.Single(Panel.Create(BrokenBand(), line).WithoutMargins()).Prepare(Token));
         var area = layout.Panels[0].PlotArea;
         using var bitmap = Rasterizer.Render(layout.Picture, cancellationToken: TestContext.Current.CancellationToken);
         CheckPixel(0.5, 4, [127, 127, 255, 255]);

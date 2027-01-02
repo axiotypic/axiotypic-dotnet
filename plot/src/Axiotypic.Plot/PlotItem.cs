@@ -11,7 +11,7 @@ namespace Axiotypic.Plot;
 /// <summary>One point, or one bin of a histogram. Get it from <see cref="PlotLayout.FindItems"/> or <see cref="ViewState.Selection"/>.</summary>
 /// <remarks>
 /// An item never changes, and does not depend on the size of a page or the limits of a view. Two items are equal when they are the
-/// same mark of the same prepared figure. Another call to <see cref="Plot.Figure.Prepare"/> makes another prepared figure.
+/// same mark of the same prepared figure. Another call to <see cref="Plot.Figure.Prepare()"/> makes another prepared figure.
 /// </remarks>
 public sealed class PlotItem : IEquatable<PlotItem>
 {

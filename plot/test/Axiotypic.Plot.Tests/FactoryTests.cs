@@ -8,6 +8,8 @@ namespace Axiotypic.Plot.Tests;
 
 public class FactoryTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void ChangingTheArraysAfterwardsHasNoEffect()
     {
@@ -103,7 +105,7 @@ public class FactoryTests
 
         foreach (var panel in new[] { Plots.Counts(groups), Plots.Counts(Column.Copy(groups)), Panel.Create(Mark.Counts(groups)) })
         {
-            var table = Figure.Single(panel).Prepare().GetTable("layer-1");
+            var table = Figure.Single(panel).Prepare(Token).GetTable("layer-1");
             Assert.Equal(["b", "a"], table.Values<string>("category"));
             Assert.Equal([2, 1], table.Values<int>("count"));
             Assert.Equal([0, 2], table.SourceRows[0]);
@@ -115,7 +117,7 @@ public class FactoryTests
             Plots.Histogram(values, bins, HistogramScale.Count), Plots.Histogram(Column.Copy(values), bins, HistogramScale.Count),
         })
         {
-            var table = Figure.Single(panel).Prepare().GetTable("layer-1");
+            var table = Figure.Single(panel).Prepare(Token).GetTable("layer-1");
             Assert.Equal([1, 3], table.Values<int>("count"));
             Assert.Equal([1], table.SourceRows[0]);
             Assert.Equal([0, 2, 3], table.SourceRows[1]);
@@ -146,7 +148,7 @@ public class FactoryTests
         });
         Assert.All(omitted, panel =>
         {
-            var table = Figure.Single(panel).Prepare().GetTable("layer-1");
+            var table = Figure.Single(panel).Prepare(Token).GetTable("layer-1");
             Assert.Equal([2], table.Values<int>("count"));
             Assert.Equal([1], table.OmittedRows);
         });
@@ -161,7 +163,7 @@ public class FactoryTests
         Assert.Equal(Plots.Counts(series), Plots.Counts(column));
         foreach (var panel in new[] { Plots.Counts(column), Plots.Counts(column, MissingValues.Omit) })
         {
-            var table = Figure.Single(panel).Prepare().GetTable("layer-1");
+            var table = Figure.Single(panel).Prepare(Token).GetTable("layer-1");
             Assert.Equal([40, 10, 70], table.Values<int>("category"));
             Assert.Equal([1, 0, 2], table.Values<int>("count"));
         }
