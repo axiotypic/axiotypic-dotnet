@@ -128,7 +128,8 @@ internal sealed partial class ScalePreparation
             ? new(request, limits is null ? null : request.Project(limits, _kind))
             : null;
 
-    private string PanelKey => panel;
+    // Only panels share axes.
+    private string PanelKey => panel!;
 
     private void CheckCancellation() => cancellation.Check();
 

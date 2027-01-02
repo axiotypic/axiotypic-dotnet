@@ -28,10 +28,10 @@ internal static class ListCopy
     private static bool FillsSafely<T>(Type type)
     {
         return type == typeof(List<T>)
-            || type == typeof(ReadOnlyValueCollection<T>)
+            || type == typeof(ReadOnlyValueList<T>)
             || type == typeof(ReadOnlyListCollection<T>)
             || type == typeof(ListCollection<T>)
-            || type == typeof(ValueCollection<T>)
+            || type == typeof(ValueList<T>)
             || type == typeof(HashSet<T>);
     }
 }

@@ -150,8 +150,9 @@ if not check.Passed then
 
 The check looks for steps where the sampler failed, chains that disagree and too few effective draws. `Passed` is true
 only when every check ran and found no problem. That does not prove that the sampler reached every region. All the
-chains can miss the same one. A fit with one chain never passes, because nothing shows whether another start would agree.
-The [guide][convergence] lists the limits and says what to do about each warning.
+chains can miss the same one. A fit with one chain never passes, because nothing shows whether another start would
+agree. Nor does a fit with fewer than 20 warm-up steps, unless `AdaptMass` is false. The sampler cannot then learn a scale
+for each parameter. The [guide][convergence] lists the limits and says what to do about each warning.
 
 - R-hat compares variation across and within chains. Values near 1 suggest agreement.
 - Neighboring draws can be similar. Effective sample size (ESS) estimates how many independent draws would give
@@ -492,7 +493,8 @@ model.Observe("counts", new Poisson(Functions.Exp(logTrips + eta + effect)), Res
 This is the noncentered form. For the centered form replace the two lines declaring `z` and `effect` with
 `var effect = model.Parameter("effect", new Normal(0, sd), hunters);`. Both give the same distribution of rates. If you
 add `ParameterCoordinates.Standardized` as a fourth argument, that line declares the noncentered form too. See [how to
-choose][parameter-form].
+choose][parameter-form]. `Coefficients` takes the same argument [for slopes with an estimated scale][slopes].
+
 The [independent calculation][hunter-checks] gives posterior means of −0.005899 per year squared for the quadratic
 coefficient and 0.56023 for the standard deviation of the log rate. These are Bayesian estimates for the fictional data.
 
@@ -669,6 +671,7 @@ exact and published posteriors. The [validation page][validation] says what thes
 [likelihoods]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md
 [priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md
 [groups]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md
+[slopes]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#estimate-the-scale-of-several-slopes
 [parameter-form]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior
 [group-means]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#choose-what-the-sampler-moves
 [curves]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md

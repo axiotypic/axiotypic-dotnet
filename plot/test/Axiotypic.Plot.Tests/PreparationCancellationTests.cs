@@ -17,34 +17,37 @@ public class PreparationCancellationTests
 
     // The number counts the scans that read every row, without a sort. It follows from the statistic: points need a search for gaps
     // and the limits of two axes, which makes three. Contours read the corner of each cell, the two sides of each position twice and
-    // the missing values. The values that a statistic sorts are in _sorted.
-    private static readonly Dictionary<string, (int Scans, Func<int, Panel> Create)> _marks = new()
+    // the missing values. A surface reads its values, and looks for a cell with four of them. The values that a statistic sorts are
+    // in _sorted.
+    private static readonly Dictionary<string, (int Scans, Func<int, Figure> Create)> _marks = new()
     {
-        ["points"] = (3, n => Panel.Create(Mark.Points(Rising(n), Mixed(n)))),
-        ["steps with gaps"] = (5, n => Panel.Create(Mark.Step(Column.Copy(Rising(n)), WithGaps(n), StepPosition.Start))),
-        ["area"] = (3, n => Panel.Create(Mark.Area(Rising(n), Mixed(n), 0))),
-        ["ranges"] = (4, n => Panel.Create(Mark.RangeY(Rising(n), Rising(n), Rising(n), caps: true))),
-        ["band"] = (4, n => Panel.Create(Mark.Band(Rising(n), Rising(n), Rising(n)))),
-        ["rectangles"] = (5, n => Panel.Create(Mark.Rectangles(Rising(n), Rising(n), Mixed(n), Mixed(n)))),
-        ["residuals"] = (3, n => Panel.Create(Mark.Residuals(Rising(n), Mixed(n)))),
-        ["text"] = (3, n => Panel.Create(Mark.Text(Rising(n), Mixed(n), Keys(n)))),
-        ["function"] = (4, n => Panel.Create(Mark.Function(Math.Sin, new(0, 10), n))),
-        ["bars"] = (4, n => Panel.Create(Mark.Bars(Keys(n), Mixed(n)))),
-        ["stacked bars"] = (6, n => Panel.Create(Mark.Bars(Keys(n), Mixed(n))).WithBarLayout(BarLayout.Stacked)),
-        ["counts"] = (8, n => Panel.Create(Mark.Counts(Keys(n)))),
-        ["counts of declared categories"] = (9, n => Panel.Create(Mark.Counts(
+        ["points"] = (3, n => Single(Mark.Points(Rising(n), Mixed(n)))),
+        ["steps with gaps"] = (5, n => Single(Mark.Step(Column.Copy(Rising(n)), WithGaps(n), StepPosition.Start))),
+        ["area"] = (3, n => Single(Mark.Area(Rising(n), Mixed(n), 0))),
+        ["ranges"] = (4, n => Single(Mark.RangeY(Rising(n), Rising(n), Rising(n), caps: true))),
+        ["band"] = (4, n => Single(Mark.Band(Rising(n), Rising(n), Rising(n)))),
+        ["rectangles"] = (5, n => Single(Mark.Rectangles(Rising(n), Rising(n), Mixed(n), Mixed(n)))),
+        ["residuals"] = (3, n => Single(Mark.Residuals(Rising(n), Mixed(n)))),
+        ["text"] = (3, n => Single(Mark.Text(Rising(n), Mixed(n), Keys(n)))),
+        ["function"] = (4, n => Single(Mark.Function(Math.Sin, new(0, 10), n))),
+        ["bars"] = (4, n => Single(Mark.Bars(Keys(n), Mixed(n)))),
+        ["stacked bars"] = (6, n => Figure.Single(Panel.Create(Mark.Bars(Keys(n), Mixed(n))).WithBarLayout(BarLayout.Stacked))),
+        ["counts"] = (8, n => Single(Mark.Counts(Keys(n)))),
+        ["counts of declared categories"] = (9, n => Single(Mark.Counts(
             new ReadOnlySeries<string>(Keys(n), categories: ReadOnlyCategorySet.Create(Keys(n).ToHashSet()))))),
-        ["histogram"] = (2, n => Panel.Create(Mark.Histogram(Mixed(n), Bins.Edges([-5.0, 0, 5]), HistogramScale.Count))),
-        ["histogram with many bins"] = (3, n => Panel.Create(Mark.Histogram([0.5], Bins.Edges(Rising(n + 1)), HistogramScale.Density))),
-        ["empirical distribution"] = (5, n => Panel.Create(Mark.Ecdf(Mixed(n)))),
-        ["empirical distribution of ties"] = (5, n => Panel.Create(Mark.Ecdf(new double[n]))),
-        ["quantiles"] = (6, n => Panel.Create(Mark.QqPlot(Mixed(n), new NormalDistribution(0, 1)))),
-        ["box plot"] = (4, n => Panel.Create(Mark.BoxPlot(Mixed(n)))),
-        ["box plot with outliers"] = (4, n => Panel.Create(Mark.BoxPlot(WithOutliers(n)))),
-        ["violin"] = (5, n => Panel.Create(Mark.Violin(Mixed(n)))),
-        ["violin with limits"] = (6, n => Panel.Create(Mark.Violin(Mixed(n), new() { Density = new() { Lower = -10, Upper = 10 } }))),
-        ["violin of ties"] = (5, n => Panel.Create(Mark.Violin(new double[n]))),
-        ["contours"] = (6, n => Panel.Create(Mark.Contours((x, y) => x + y, new(0, 1), new(0, 1), 2, n / 2, [0.9]))),
+        ["histogram"] = (2, n => Single(Mark.Histogram(Mixed(n), Bins.Edges([-5.0, 0, 5]), HistogramScale.Count))),
+        ["histogram with many bins"] = (3, n => Single(Mark.Histogram([0.5], Bins.Edges(Rising(n + 1)), HistogramScale.Density))),
+        ["empirical distribution"] = (5, n => Single(Mark.Ecdf(Mixed(n)))),
+        ["empirical distribution of ties"] = (5, n => Single(Mark.Ecdf(new double[n]))),
+        ["quantiles"] = (6, n => Single(Mark.QqPlot(Mixed(n), new NormalDistribution(0, 1)))),
+        ["box plot"] = (4, n => Single(Mark.BoxPlot(Mixed(n)))),
+        ["box plot with outliers"] = (4, n => Single(Mark.BoxPlot(WithOutliers(n)))),
+        ["violin"] = (5, n => Single(Mark.Violin(Mixed(n)))),
+        ["violin with limits"] = (6, n => Single(Mark.Violin(Mixed(n), new() { Density = new() { Lower = -10, Upper = 10 } }))),
+        ["violin of ties"] = (5, n => Single(Mark.Violin(new double[n]))),
+        ["contours"] = (6, n => Single(Mark.Contours((x, y) => x + y, new(0, 1), new(0, 1), 2, n / 2, [0.9]))),
+        ["surface"] = (1, n => Figure.Single(Plots.Surface((x, y) => x + y, new(0, 1), new(0, 1), 2, n / 2))),
+        ["surface without a cell"] = (2, n => Figure.Single(Plots.Surface((x, y) => x == 0 ? double.NaN : y, new(0, 1), new(0, 1), 2, n / 2))),
     };
 
     // A rank has an order for equal values, and a group of a box plot or violin plot needs none.
@@ -66,7 +69,7 @@ public class PreparationCancellationTests
     [MemberData(nameof(Marks))]
     public void CancellationAtAnyCheckThrowsWithTheTokenAndReturnsNothing(string mark)
     {
-        var figure = Figure.Single(_marks[mark].Create(FewRows));
+        var figure = _marks[mark].Create(FewRows);
         var expected = Describe(PrepareWithoutToken(figure));
         var checks = CountChecks(figure);
 
@@ -100,7 +103,7 @@ public class PreparationCancellationTests
     {
         var (scans, create) = _marks[mark];
         var comparisons = _sorted.TryGetValue(mark, out var sorted) ? CountComparisons(sorted.Values(ManyRows), sorted.ByRow) : 0;
-        var rows = CountChecks(Figure.Single(create(ManyRows))) - comparisons;
+        var rows = CountChecks(create(ManyRows)) - comparisons;
 
         // Single checks, such as one per layer, and the points of a contour line add less than another scan.
         Assert.InRange(rows, scans * ManyRows, ((scans + 1) * ManyRows) - 1);
@@ -110,7 +113,7 @@ public class PreparationCancellationTests
     [MemberData(nameof(Marks))]
     public void ALiveTokenChangesNothingAndCanBeCanceledLater(string mark)
     {
-        var figure = Figure.Single(_marks[mark].Create(FewRows));
+        var figure = _marks[mark].Create(FewRows);
         using var source = new CancellationTokenSource();
         var prepared = figure.Prepare(source.Token);
         Assert.True(figure.TryPrepare(source.Token, out var tried, out var diagnostics));
@@ -196,6 +199,8 @@ public class PreparationCancellationTests
 #pragma warning restore xUnit1051
     }
 
+    private static Figure Single(Layer layer) => Figure.Single(Panel.Create(layer));
+
     private static int CountChecks(Figure figure)
     {
         using var source = new CancellationTokenSource();
@@ -223,7 +228,10 @@ public class PreparationCancellationTests
         using var stream = new MemoryStream();
         figure.Layout(new(1600, 800), Figure.DefaultTextStyle(), CultureInfo.InvariantCulture).WriteSvg(stream);
         var lines = new List<string> { figure.Summary, Convert.ToBase64String(stream.ToArray()) };
-        foreach (var table in figure.Panels[0].Layers.Select(layer => layer.Table).OfType<PreparedTable>())
+        var tables = figure.Surface is { } surface
+            ? [surface.Table]
+            : figure.Panels[0].Layers.Select(layer => layer.Table).OfType<PreparedTable>();
+        foreach (var table in tables)
         {
             lines.AddRange(table.Columns.Where(column => column.IsNumeric)
                 .Select(column => $"{column.Name}: {string.Join(' ', table.ExactValues(column.Name))}"));

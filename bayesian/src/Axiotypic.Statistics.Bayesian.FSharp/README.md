@@ -733,9 +733,10 @@ differ from the target.
 
 If warnings persist or estimates shift, rescale predictors with very different units. For weakly informed groups,
 try noncentered effects. `parameterOnWith` and `parameterByWith` [take this choice][core-form] as
-`ParameterCoordinates.Standardized`. The [C# guide][core-target] links to the experiments. Pin the target for an
-existing analysis, for example `TargetAcceptance = 0.8` for the former default. Changing the target can change the draws
-even with the same seed. Saved fits record the setting.
+`ParameterCoordinates.Standardized`. `coefficientsWith` takes it [for slopes with an estimated scale][core-slopes]. The
+[C# guide][core-target] links to the experiments. Pin the target for an existing analysis, for example
+`TargetAcceptance = 0.8` for the former default. Changing the target can change the draws even with the same seed. Saved
+fits record the setting.
 
 ## Check the sampler
 
@@ -753,6 +754,9 @@ Each chain is a sequence of draws. Rank R-hat splits each chain in half and uses
 differences in location and spread. With `Chains = 1` it can compare only the two halves of that chain, so `Unavailable`
 lists it and `Passed` is false. A value above 1.01 calls for investigation. It does not say how far your estimate
 is from the truth. Checking many quantities gives more chances for a warning, especially if they move independently.
+
+With fewer than 20 warm-up steps, the sampler cannot learn a scale for each parameter. `Findings` says so and `Passed` is
+false, unless you set `AdaptMass` to false.
 
 If R-hat is the only warning, **run longer first** with several independent starts. Compare chain ranks, estimates
 and tail probabilities. If disagreement persists, inspect the starts, scales and parameterization. Investigate
@@ -948,6 +952,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [core]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md
 [core-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md#predict-the-next-nine-tosses
 [core-warning]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#choose-what-to-change-after-a-warning
+[core-slopes]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#estimate-the-scale-of-several-slopes
 [core-form]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior
 [core-target]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md#choose-a-target-acceptance
 [core-update]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Updates.md

@@ -245,6 +245,26 @@ public class GalleryTests
     }
 
     [Fact]
+    public void Surface()
+    {
+        static double Error(double slope, double intercept) =>
+            Math.Sqrt(0.5 + (2 * Math.Pow(slope - 0.5, 2) / 3) + (intercept * intercept));
+
+        var surface = Plots.Surface(Error, new(-2, 3), new(-1.5, 1.5), 51, 31)
+            .WithX(Axis.Linear().WithTitle("Slope"))
+            .WithY(Axis.Linear().WithTitle("Intercept"))
+            .WithZ(Axis.Linear(new Range<double>(0, 3)).WithTitle("Error"))
+            .WithView(turn: 30, elevation: 30);
+        var figure = Figure.Single(surface).WithTitle("Error by slope and intercept");
+
+        var (layout, _) = Compare("surface", figure, Gallery.surface());
+        Assert.Empty(layout.Diagnostics);
+        Assert.Contains(
+            "Lowest value 0.7071 at Slope 0.5 and Intercept 0. Highest value 2.630 at Slope -2 and Intercept -1.5; ",
+            figure.Prepare(Token).Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Histogram()
     {
         double[] values = [0, 1, 1, 2, 4];

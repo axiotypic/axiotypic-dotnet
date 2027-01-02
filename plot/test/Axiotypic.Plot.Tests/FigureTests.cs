@@ -48,7 +48,7 @@ public class FigureTests
     {
         var figure = ResponsePlot();
 
-        Assert.Throws<ArgumentNullException>("panel", () => Figure.Single(null!));
+        Assert.Throws<ArgumentNullException>("panel", () => Figure.Single((Panel)null!));
         Assert.Throws<ArgumentNullException>("title", () => figure.WithTitle(null!));
         Assert.Throws<ArgumentNullException>("key", () => figure.ReplaceLayer(null!, figure.Panels[0].Layers[0]));
         Assert.Throws<ArgumentNullException>("layer", () => figure.ReplaceLayer("fit", null!));

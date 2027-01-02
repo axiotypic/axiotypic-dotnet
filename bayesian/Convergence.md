@@ -1,8 +1,8 @@
 # Check convergence and sampling precision
 
 The sampler runs several chains of draws. This guide shows how to tell whether they agree, and how precise an estimate
-from them is. Start with `CheckSampling()` after a fit. It checks the retained draws, excluding warm-up. Here
-`posterior` is the fit from [Inspect named posterior draws](Posterior-draws.md#inspect-named-posterior-draws).
+from them is. Start with `CheckSampling()` after a fit. It checks the retained draws, and whether
+[warm-up had enough steps](#give-warm-up-enough-steps). Here `posterior` is the fit from [Inspect named posterior draws](Posterior-draws.md#inspect-named-posterior-draws).
 
 ```csharp
 var check = posterior.CheckSampling();
@@ -21,7 +21,8 @@ first 20 and counts the others. `Findings` and `Unavailable` hold them all. To s
 
 `Passed` is true only when every check ran and found no problem. **A pass does not prove that the sampler reached
 every region.** For example, all the chains can miss the same mode. Use several chains with different starting points. A
-fit with [one chain](#explore-with-one-chain) never passes.
+fit with [one chain](#explore-with-one-chain) never passes, and neither does one with
+[fewer than 20 warm-up steps](#give-warm-up-enough-steps), unless you turn off `AdaptMass`.
 
 A pass also says nothing about what the check did not compare:
 
@@ -32,6 +33,7 @@ A pass also says nothing about what the check did not compare:
 
 | For each | The default check warns when |
 | --- | --- |
+| Fit | Each chain has [fewer than 20 warm-up steps](#give-warm-up-enough-steps) and `AdaptMass` is on |
 | Chain | Any transition diverges or stops at the depth limit |
 | Chain | [E-BFMI](#check-that-the-chains-reach-the-edges) is below 0.3 |
 | Quantity | Rank-normalized split R-hat is above 1.01 |
@@ -41,7 +43,8 @@ R-hat compares the chains with each other, and is near 1 when they agree. The ef
 many independent draws would give similar precision. Bulk ESS is for the center of the distribution, and tail ESS for
 the ends of an interval.
 
-A finding gives the `Diagnostic`, the `Quantity` or zero-based `Chain`, the `Value`, the `Limit` and `Advice`. Each
+A finding gives the `Diagnostic`, the `Quantity` or zero-based `Chain`, the `Value`, the `Limit` and `Advice`. A finding
+about the number of warm-up steps applies to every chain, so its `Quantity` and `Chain` are both null. Each
 element of a vector counts as a quantity, including deterministic outputs. An undefined estimate also gives a finding.
 For example, constant energy gives an E-BFMI of `NaN`. The printed text rounds the value, but keeps enough digits to show
 which side of the limit it is on. `Value` holds every digit. To change a limit for one call, use
@@ -131,6 +134,58 @@ Up to version 0.27, `Passed` gave this answer for one chain. Run several chains 
   printed report says why. `Influence` throws if the full fit has one chain.
 - [Comparisons of studies, and of models in analysis plans](Analysis-plans.md). The estimates of each study remain.
 
+## Give warm-up enough steps
+
+Before it keeps any draws, each chain [learns a scale for each parameter](Sampling.md#see-what-warm-up-learned). With
+fewer than 20 warm-up steps it cannot, so it uses the same scale for all of them. If the parameters vary by very
+different amounts, the chain then moves too slowly along the widest. The other checks can miss this, so the number of
+steps is a finding of its own, and `Passed` is false. No limit in `SamplingCheckOptions` changes this.
+
+```csharp
+var brief = model.Sample(new NutsOptions(42) { Warmup = 19 }).CheckSampling();
+var tooShort = brief.Findings.Any(finding => finding.Diagnostic == SamplingDiagnostic.WarmupSteps);
+```
+
+```fsharp
+let brief = model.Sample(NutsOptions(42UL, Warmup = 19)).CheckSampling()
+
+let tooShort =
+    brief.Findings
+    |> Seq.exists (fun finding -> finding.Diagnostic = SamplingDiagnostic.WarmupSteps)
+```
+
+The printed check then has this warning:
+
+```text
+Warning: Each chain: warm-up steps 19 (minimum 20). With so few steps, the sampler cannot learn a scale for each parameter and uses the same one for all. Raise Warmup, preferably to its default of 500. If you want equal scales, set AdaptMass to false.
+```
+
+We [fitted a model][short-warm-up] of two independent normal parameters, with standard deviations of 1 and 100. Each
+row is 200 fits with different seeds. A fit is inaccurate if its mean, its 95th percentile or its upper tail misses a
+[tolerance][rhat-study] for either parameter. An error equal to the tolerance is accurate. The program in the issue
+counts one such fit as inaccurate in each of the last three rows, because it rounds the error up.
+
+| Warm-up steps | Fits that passed the other checks | Inaccurate fits among them |
+| ---: | ---: | ---: |
+| 5 | 44 | 22 |
+| 19 | 41 | 18 |
+| 20 | 59 | 6 |
+| 50 | 200 | 14 |
+| 100 | 200 | 5 |
+| 500 | 200 | 3 |
+
+**Twenty steps avoid the finding, but they are not enough for most work.** With 20, the other checks failed 141 of the 200
+fits. Keep the default of 500 unless you have tested a shorter warm-up on your model.
+
+**If you want equal scales, set `AdaptMass` to false.** For fewer than 20 steps this gives exactly the same draws, without
+the finding. It suits parameters that vary by similar amounts. Warm-up still tunes the step size, and a few steps can leave
+it far from its best value. No finding says so directly.
+
+Up to version 0.27, the check did not look at warm-up, so such a fit could pass. Work that needs a pass now gives no
+result for it, as [with one chain](#explore-with-one-chain). Draws that you saved with an earlier version get the finding
+too, because the file holds the settings. A [NetMC file](Move-from-NetMC.md#import-a-fit-from-netmc) does not give the
+number of steps, so the check says nothing about them.
+
 ## Choose what to change after a warning
 
 `Advice` depends on the diagnostic and never looks at your model. It names a change that repaired fits with that warning
@@ -138,15 +193,16 @@ in our [trial][trial], and then the next one to try.
 
 | Warning | Try first | If that does not apply or help |
 | --- | --- | --- |
+| Too few warm-up steps | Raise `Warmup`, preferably to 500 | Set `AdaptMass` to false if [you want equal scales](#give-warm-up-enough-steps) |
 | Divergences | Group effects in noncentered form, or lighter tails for a prior such as the Cauchy | Raise the [target acceptance](Sampling.md#choose-a-target-acceptance) |
 | Low E-BFMI | The same two changes | [See what else can cause it](#check-that-the-chains-reach-the-edges) |
 | Depth limit hits | Center a predictor that is far from zero, or merge parameters that the data cannot tell apart | Raise `MaxDepth` |
 | High R-hat | Run longer | [Compare the chains](Sampling.md#find-out-why-chains-disagree) and [their starting points](Sampling.md#choose-where-the-chains-start) |
 | Low ESS | Run longer | The other form of group effects |
 
-Change one thing at a time. For divergences and depth limit hits, look at the model before you raise a setting. Running
-longer comes first for R-hat and ESS because it needs no change to the model. It repaired all 8 runs that were too short,
-but none of 22 with another fault.
+Change one thing at a time. Start with the warm-up if it has a warning, because it can cause the others. For divergences
+and depth limit hits, look at the model before you raise a setting. Running longer comes first for R-hat and ESS because
+it needs no change to the model. It repaired all 8 runs that were too short, but none of 22 with another fault.
 
 **The warning shows which form of group effects to try.** The *centered* form samples the mean of each group. The
 *noncentered* form samples standard normal values, and a scale turns them into deviations. Both have the same posterior.
@@ -166,6 +222,10 @@ the changes. Another seed can hide a few divergences without solving their cause
 
 A [later test][rule-test] added Student t effects and success counts. The other form passed for 99 of 113 centered fits
 with divergences, and for 103 of 108 noncentered fits with only R-hat or ESS warnings.
+
+**Slopes with an estimated scale need the target too.** [`Coefficients`](Priors.md#estimate-the-scale-of-several-slopes)
+offers both forms. In a [test on slopes][slope-test], 65 noncentered fits had divergences. A target of 0.99 repaired 59,
+another seed 21 and the centered form 19.
 
 **Centering a predictor changes the intercept.** Take the predictor minus its mean. The intercept is then the expected
 response at the mean, so give it a prior for that value. With the year as a predictor, this repaired 8 of 8 fits.
@@ -460,7 +520,9 @@ energies. `Sampler` is null for draws that began with the prior. A [saved file](
 [depth-limit]: ../docs/bayesian-diagnosis/README.md#a-higher-depth-limit
 [trial]: ../docs/bayesian-diagnosis/README.md
 [one-chain-trial]: https://github.com/axiotypic/axiotypic-dotnet/issues/1832
+[short-warm-up]: https://github.com/axiotypic/axiotypic-dotnet/issues/2142
 [rule-test]: ../docs/bayesian-diagnosis/README.md#do-the-ranges-hold-for-other-data
+[slope-test]: ../docs/bayesian-diagnosis/README.md#do-the-ranges-hold-for-the-slopes-of-a-regression
 [repairs]: ../docs/bayesian-diagnosis/README.md#which-change-repairs-a-hierarchy
 [compare-chains]: Sampling.md#find-out-why-chains-disagree
 [learned]: Sampling.md#see-what-warm-up-learned

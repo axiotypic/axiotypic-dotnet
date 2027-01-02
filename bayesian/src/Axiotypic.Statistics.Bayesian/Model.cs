@@ -720,6 +720,9 @@ internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dime
     /// <summary>Gets the local design column that a group effect multiplies, or null for any other output.</summary>
     internal DesignColumn? EffectColumn { get; init; }
 
+    /// <summary>Gets the design whose columns these coefficients multiply, in order, or null for any other output.</summary>
+    internal DesignSchema? Schema { get; init; }
+
     /// <summary>Gets whether this is a latent curve, or the coefficients of an approximate one. A calculation can share
     /// the dimension of a curve and is neither.</summary>
     internal bool IsCurve { get; init; }
