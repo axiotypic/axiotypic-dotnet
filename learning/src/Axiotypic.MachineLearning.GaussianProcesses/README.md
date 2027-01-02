@@ -589,20 +589,66 @@ find the median and the probability of a positive value at 4. Index 0 selects th
 
 ```csharp
 double median = curve.Quantile(query: 0, probability: 0.5);
-double aboveZero = 1 - curve.CumulativeProbability(query: 0, value: 0);
+double aboveZero = curve.UpperProbability(query: 0, value: 0);
 Console.WriteLine($"Median {median:F3}, probability above zero {aboveZero:P1}");
 ```
 
 ```fsharp
 let median = curve.Quantile(query = 0, probability = 0.5)
-let aboveZero = 1. - curve.CumulativeProbability(query = 0, value = 0.)
+let aboveZero = curve.UpperProbability(query = 0, value = 0.)
 printfn "Median %.3f, probability above zero %.1f%%" median (100. * aboveZero)
 ```
 
 The median is about −0.302. The probability of a value above zero is about 30.4%. `CumulativeProbability`
-includes equality, so subtracting it from one gives the probability of a strictly larger value. The method
-averages probabilities using the updated kernel weights. The median is the first value where this average
-reaches at least one half. Averaging the separate medians can give a different answer.
+includes equality, and `UpperProbability` gives the probability of a strictly larger value. Both methods
+average probabilities using the updated kernel weights. The median is the first value where the average from
+`CumulativeProbability` reaches at least one half. Averaging the separate medians can give a different answer.
+
+### Find the probability of a very large value
+
+Use `UpperProbability` for a small chance of exceeding a threshold. When the cumulative probability rounds to one,
+subtracting it from one gives zero. This example has one reading of 0 and predicts the next one at the same place.
+
+```csharp
+var origin = Tensor.Create(new double[] { 0 }, [1, 1]);
+var reading = GaussianProcessRegressors
+    .UnknownScale([Kernels.Constant(1)], priorMasses: [1], relativeNoiseVariance: 1, new VarianceScalePrior(4, 1))
+    .Fit(origin, [0.0])
+    .PredictObservations(origin);
+double subtracted = 1 - reading.CumulativeProbability(query: 0, value: 10_000); // 0
+double direct = reading.UpperProbability(query: 0, value: 10_000);              // About 1.497e-19
+```
+
+```fsharp
+let origin = column [| 0. |]
+
+let reading =
+    GaussianProcessRegressors
+        .UnknownScale(
+            [| Kernels.Constant 1. |],
+            ReadOnlySpan [| 1. |],
+            relativeNoiseVariance = 1.,
+            scale = VarianceScalePrior(4., 1.)
+        )
+        .Fit(origin, [| 0. |])
+        .PredictObservations(origin)
+
+let subtracted = 1. - reading.CumulativeProbability(query = 0, value = 10_000.) // 0
+let direct = reading.UpperProbability(query = 0, value = 10_000.) // About 1.497e-19
+```
+
+With one kernel, the prediction is a Student t distribution with `DegreesOfFreedom` d. For d > 2 its scale is
+`sqrt(Variance × (d − 2) / d)`, which is less than the standard deviation. Here d is 5 and the scale is `sqrt(1.2)`.
+SciPy and R give the same tail:
+
+| Program | Call |
+| --- | --- |
+| [SciPy][scipy-t] | `scipy.stats.t.sf(10000, df=5, loc=0, scale=math.sqrt(1.2))` |
+| [R][r-t] | `pt((10000 - 0) / sqrt(1.2), df = 5, lower.tail = FALSE)` |
+
+SciPy calls it the survival function. In R, `lower.tail = FALSE` selects P(X > x), and `pt` takes no location or scale.
+With several kernels, add these tails with the weights in `PosteriorMass`. If a kernel knows the value exactly, its tail
+is one below that value, and zero at or above it.
 
 ### What scales together
 
@@ -1013,3 +1059,5 @@ one model of 3,000 of the rows.
 [near-zero]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/Learning-performance.md#means-near-zero
 [roads]: https://archive.ics.uci.edu/dataset/246/3d+road+network+north+jutland+denmark
 [timings]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/benchmarks/Learning-performance.md#little-noise
+[scipy-t]: https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.t.html
+[r-t]: https://stat.ethz.ch/R-manual/R-devel/library/stats/html/TDist.html
