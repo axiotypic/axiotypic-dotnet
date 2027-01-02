@@ -10,6 +10,36 @@ namespace Axiotypic.Drawing.Tests;
 public class CoverageTests
 {
     [Theory]
+    [InlineData(0)]
+    [InlineData(int.MaxValue)]
+    public void SplittingADiagonalKeepsTheSamplesOnItsEdge(int many)
+    {
+        // On x = y the left edge includes the sample at 1.8125. Dividing by 7 before multiplying
+        // by 7 can put the edge just to its right.
+        CheckSplit(many, default, new(2, 2), new(7, 7), x: 1, y: 1, samples: 36);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(int.MaxValue)]
+    public void SplittingAFractionalEdgeKeepsItsMidpointSample(int many)
+    {
+        // The triangle owns the midpoint sample and the three samples to its right in the same pixel.
+        CheckSplit(many, new(0.0625, 0.0325), new(4.5625, 0.0625), new(9.0625, 0.0925), x: 4, y: 0, samples: 4);
+    }
+
+    [Fact]
+    public void AnEdgeCanCrossASampleWhenItsHeightIsExtreme()
+    {
+        // The midpoint is x = 1/4 even when multiplying the distance from the top by the width
+        // would underflow or overflow.
+        var tiny = new Shape.Edge(0, -double.Epsilon, 0.5, double.Epsilon, 1);
+        Assert.Equal(0.25, tiny.At(0));
+        var tall = new Shape.Edge(-2, -8e307, 2.5, 8e307, 1);
+        Assert.Equal(0.25, tall.At(0));
+    }
+
+    [Theory]
     [InlineData(-1e20, 8)]
     [InlineData(-1e20, 1e20)]
     public void ALongDiagonalKeepsItsPositionOnThePage(double top, double bottom)
@@ -258,5 +288,29 @@ public class CoverageTests
 
         // No pixel is darker than the pen, however often the line crosses it.
         Assert.Equal(120, Enumerable.Range(0, bitmap.Height).Max(y => bitmap.GetRowSpan(y).ToArray().Where((_, i) => i % 4 == 3).Max()));
+    }
+
+    private static void CheckSplit(int many, PointD start, PointD middle, PointD end, int x, int y, int samples)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var limit = new WorkLimit(token);
+        var width = (int)Math.Ceiling(end.X);
+        var scanner = new Scanlines(width, limit, token) { ManyCrossings = many };
+        foreach (var split in new[] { false, true })
+        {
+            var path = new PathBuilder();
+            path.MoveTo(start);
+            if (split)
+            {
+                path.LineTo(middle);
+            }
+
+            path.LineTo(end);
+            path.LineTo(new(end.X, start.Y));
+            var shape = Shape.Create(path.Build(), Affine2D.Identity, null, limit);
+            var row = new Vector4[width];
+            scanner.Paint(row, y, shape, default, null, Vector4.One);
+            Assert.Equal(samples / 64f, row[x].W);
+        }
     }
 }
