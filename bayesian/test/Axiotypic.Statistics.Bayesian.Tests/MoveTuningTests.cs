@@ -175,6 +175,31 @@ public sealed class MoveTuningTests
         Assert.Equal(acceptance / (Moves * moved.Draws), moved.MoveDiagnostics.MeanAcceptance, 1e-9);
     }
 
+    // A leapfrog step reaches a new position, so a position that comes back shows an evaluation that starts something:
+    // the 8 tuning runs, a check of the accepted step after each of the 3 searches, and for each recorded sweep its
+    // start and the candidate for its fitted row. The two changes of the scales would add 8 each.
+    [Fact]
+    public void ANewScaleNeverEvaluatesTheDensityOfTheTuningRuns()
+    {
+        var positions = new List<double>();
+        var group = Prior(58, 60).BeginUpdate();
+        var effect = group.Parameter("e", new Normal(group.Retain("c"), 1));
+        group.AddLogLikelihood(Functions.Custom("log likelihood", [effect], 1,
+            (inputs, result, _) =>
+            {
+                positions.Add(inputs[0][0]);
+                result[0] = -2 * inputs[0][0] * inputs[0][0];
+            },
+            (inputs, _, slope, derivatives, _) => derivatives[0][0] -= 4 * slope[0] * inputs[0][0]));
+        var weighted = group.Update(cancellationToken: Token);
+        positions.Clear();
+        var moved = group.ResampleAndMove(weighted, 1, cancellationToken: Token);
+        var tuning = Tuning(moved);
+        Assert.True(tuning.Succeeded);
+        Assert.Equal(800, tuning.Transitions);
+        Assert.Equal(MoveTuning.Runs + 3 + (2 * moved.Draws), positions.Count - positions.Distinct().Count());
+    }
+
     // The random number that picks the starts comes from the stream after the last chain, and not from a recorded one.
     [Fact]
     public void TuningHasItsOwnRandomStream()

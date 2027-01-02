@@ -23,9 +23,13 @@ weights on the observations from the frequency of changing the metric.
 
 After 75 initial step-only transitions the windows end at 100 and 150 for 200 warm-up transitions. At 500 they also
 end at 250 and 450. After each boundary, refresh the state, search for a step and restart dual averaging exactly once.
-Each extra smooth update also refreshes the state, including one target evaluation. It keeps dual averaging running
-with the acceptance from the completed trajectory. Only the step changes in the final 50 transitions. Sampling
-freezes both settings. Shorter runs keep the [existing buffer rules](../../src/Axiotypic.Statistics.Bayesian/Sampling/MassAdaptation.cs).
+Each extra smooth update also refreshes the state. It keeps dual averaging running with the acceptance from the
+completed trajectory. Only the step changes in the final 50 transitions. Sampling freezes both settings. Shorter runs
+keep the [existing buffer rules](../../src/Axiotypic.Statistics.Bayesian/Sampling/MassAdaptation.cs).
+
+A refresh changes the metric and reuses the cached log density and gradient, so it evaluates nothing. When these
+results were recorded, each refresh evaluated the target once. The call counts below are historical and include those
+evaluations. To compare a new run with them, subtract one call for each refresh.
 
 ## Weights and variance
 
@@ -107,14 +111,14 @@ R-hat. At that budget the one windowed pass and the one smooth pass came from di
 ### Adaptation cost and warnings
 
 Each schedule used 12 searches per fit at 200 transitions and 20 at 500, including four initial searches and
-eight or sixteen restarts. Smooth updates cost 196 and 1,388 extra evaluations per fit respectively. Shorter
+eight or sixteen restarts. Smooth updates then cost 196 and 1,388 extra evaluations per fit respectively. Shorter
 trajectories offset that cost against the windowed control at 200 transitions, but only partly at 500.
 Changing the weights alone changed the trajectories too.
 
-Each row totals 15 fits. Steps count attempted warm-up leapfrog steps. Each refresh costs one call. A divergent
-trajectory can stop before the last evaluation, so subtracting steps and refreshes from warm-up calls gives a
-lower bound on search calls. Adding warm-up divergences gives the upper bound. Warm-up calls already include
-searches and refreshes. Hits count trajectories at the depth limit.
+Each row totals 15 fits. Steps count attempted warm-up leapfrog steps. Each refresh cost one call in these runs. A
+divergent trajectory can stop before the last evaluation, so subtracting steps and refreshes from warm-up calls gives a
+lower bound on search calls. Adding warm-up divergences gives the upper bound. Warm-up calls already include searches
+and refreshes. Hits count trajectories at the depth limit.
 
 | Warm-up | Schedule | Steps | Refreshes | Search calls | Warm-up calls | Warm-up divergences | Warm-up hits | Retained divergences | Retained hits |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
