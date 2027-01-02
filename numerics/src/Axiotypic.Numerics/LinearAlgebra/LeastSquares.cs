@@ -21,7 +21,7 @@ namespace Axiotypic.Numerics.LinearAlgebra;
 /// <see href="https://doi.org/10.1007/BF02166032">Golub and Wilkinson (1966)</see> for the correction.
 /// </para>
 /// </remarks>
-public sealed class LeastSquares
+public sealed partial class LeastSquares
 {
     private const string ResponseLength = "Expected one response per row.";
 
@@ -31,18 +31,21 @@ public sealed class LeastSquares
     private readonly bool _intercept;
     private readonly double[] _origins;
     private readonly int[] _exponents;
+    private readonly UnscaledEntry[] _unscaled;
 
     // A check of the columns calculates these before the first fit, which then uses them.
     private Scaled[]? _lengths;
     private double[]? _inverse;
 
-    private LeastSquares(double[] design, int observations, int[] exponents, double[] origins, bool intercept)
+    private LeastSquares(double[] design, int observations, int[] exponents, double[] origins, bool intercept,
+        UnscaledEntry[] unscaled)
     {
         _design = design;
         _observations = observations;
         _exponents = exponents;
         _origins = origins;
         _intercept = intercept;
+        _unscaled = unscaled;
         var rows = design.Length / exponents.Length;
         _qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>(design, [rows, exponents.Length]),
             pivotColumns: true);
@@ -188,6 +191,7 @@ public sealed class LeastSquares
         var matrix = new double[checked(rows * p)];
         var exponents = new int[p];
         var origins = new double[p];
+        List<UnscaledEntry>? unscaled = null;
         using var pooledColumn = new PooledBuffer<double>(n);
         using var pooledEntries = new PooledBuffer<T>(n);
         var column = pooledColumn.Values;
@@ -216,18 +220,21 @@ public sealed class LeastSquares
             {
                 var penaltyRoot = penaltyRoots[j - first];
                 exponent = Math.Max(exponent, Math.ILogB(penaltyRoot));
-                matrix[(n + j - first) * p + j] = Math.ScaleB(penaltyRoot, -exponent);
+                var row = n + j - first;
+                matrix[row * p + j] = ScaleEntry(penaltyRoot, exponent, row, j, ref unscaled);
             }
 
             exponents[j] = exponent;
             origins[j] = Math.ScaleB(scale.Origin, -exponent);
             for (var i = 0; i < n; i++)
             {
-                matrix[i * p + j] = Math.ScaleB(column[i] - scale.Origin, -exponent);
+                matrix[i * p + j] = ScaleEntry(column[i] - scale.Origin, exponent, i, j, ref unscaled);
             }
         }
 
-        var solver = new LeastSquares(matrix, n, exponents, origins, includeIntercept);
+        // The columns came one after the other, and the sort keeps their order within a row.
+        var solver = new LeastSquares(matrix, n, exponents, origins, includeIntercept,
+            unscaled is null ? [] : [.. unscaled.OrderBy(entry => entry.Row)]);
         if (checkRank)
         {
             solver.EnsureSolvable();
@@ -647,7 +654,8 @@ public sealed class LeastSquares
         Scaled ResidualNorm, Scaled ModelNorm, Scaled TotalNorm, Scaled[]? ExceptionalResiduals, bool IsComplete = false);
 
     private (Estimates Estimates, double[] Response, double[]? SmallResponse, double Mean) SolveCoefficients<T>(
-        ReadOnlySpan<T> response, ReadOnlySpan<double> removed = default) where T : struct, INumberBase<T>
+        ReadOnlySpan<T> response, ReadOnlySpan<double> removed = default, ExactProductSum[]? exact = null)
+        where T : struct, INumberBase<T>
     {
         CheckResponseLength(response.Length, _observations, nameof(response));
 
@@ -665,7 +673,8 @@ public sealed class LeastSquares
         var scale = new SampleCenter<double, double>(fitted.AsSpan(0, _observations), aboutZero: !_intercept);
         // If one scale could erase an observation, use linearity in the response.
         // Keep the two solutions separate through prediction and residual evaluation.
-        var split = scale.Origin == 0 && scale.Exponent - Math.ILogB(smallest) > 900;
+        // Exact weights come from an earlier call, which found that one scale could not hold them.
+        var split = exact is not null || (scale.Origin == 0 && scale.Exponent - Math.ILogB(smallest) > 900);
         var exponent = split ? Scaled.SplitExponent : scale.Exponent;
         var origin = Math.ScaleB(scale.Origin, -exponent);
         var small = split ? new double[RowCount] : null;
@@ -673,15 +682,20 @@ public sealed class LeastSquares
         var restore = scale.Origin != 0 && !removed.IsEmpty;
         for (var i = 0; i < _observations; i++)
         {
-            if (small is not null && Math.Abs(fitted[i]) < 1)
+            var value = fitted[i] - scale.Origin;
+            if (restore)
             {
-                small[i] = Math.ScaleB(fitted[i], Scaled.SplitExponent);
+                value += removed[i];
+            }
+
+            if (small is not null && Math.Abs(value) < 1)
+            {
+                small[i] = Math.ScaleB(value, Scaled.SplitExponent);
                 fitted[i] = 0;
             }
             else
             {
-                var value = fitted[i] - scale.Origin;
-                fitted[i] = Math.ScaleB(restore ? value + removed[i] : value, -exponent);
+                fitted[i] = Math.ScaleB(value, -exponent);
             }
         }
 
@@ -690,6 +704,16 @@ public sealed class LeastSquares
         var step = new double[ColumnCount];
         var weights = SolveAndRefine(fitted, step);
         var rest = small is null ? null : SolveAndRefine(small, step);
+        if (_unscaled.Length != 0 && (small is not null || !weights.All(OutweighsUnscaled)))
+        {
+            exact ??= SolveUnscaled(fitted, small, exponent);
+            // A second set of weights cannot hold smaller numbers than the first if the response is this small.
+            if (exact is not null && !TryRoundWeights(exact, exponent, weights, rest) && exponent > -Scaled.SplitExponent)
+            {
+                return SolveCoefficients(response, removed, exact);
+            }
+        }
+
         if (scale.Origin == 0 && small is null && !removed.IsEmpty && Math.Abs(exponent) <= Scaled.SplitExponent / 2)
         {
             // Without an origin, only the weights and the residuals can hold the part. The least-squares solution is linear in the
@@ -698,9 +722,12 @@ public sealed class LeastSquares
             PinnedPrimitives.ScaleB(removed, -exponent, small);
             PinnedPrimitives.Add(weights, SolveAndRefine(small, step), weights);
             PinnedPrimitives.ScaleB(removed, Scaled.SplitExponent, small);
+            exact = null;
         }
 
-        return (new Estimates(RestoreCoefficients(weights, rest, origin, exponent), weights, rest, origin, exponent), fitted,
+        var coefficients = exact is null ? RestoreCoefficients(weights, rest, origin, exponent)
+            : RestoreCoefficients(exact, origin, exponent);
+        return (new Estimates(coefficients, weights, rest, origin, exponent), fitted,
             small, mean);
     }
 
@@ -768,6 +795,7 @@ public sealed class LeastSquares
             var done = LeastSquaresLanes.Evaluate(_design, ColumnCount, weights, fitted, origin, mean, mainFitted,
                 residuals, models);
             ScaledNorm residualNorm = default, totalNorm = default, modelNorm = default;
+            var start = 0;
             for (var i = 0; i < RowCount; i++)
             {
                 var row = _design.AsSpan(i * ColumnCount, ColumnCount);
@@ -775,18 +803,29 @@ public sealed class LeastSquares
                     ? (Fitted: mainFitted[i], Residual: residuals[i], Model: models[i], Total: fitted[i] - mean)
                     : Evaluate(row, weights, fitted[i], origin, mean);
                 var extra = small is null ? default : Evaluate(row, rest, small[i], 0, smallMean);
+                var value = new Scaled(main.Fitted, exponent).AddSmall(extra.Fitted);
+                var residual = new Scaled(main.Residual, exponent).AddSmall(extra.Residual);
+                var model = new Scaled(main.Model, exponent).AddSmall(extra.Model);
+                var entries = NextUnscaled(ref start, i);
+                // A split response has weights of any size. Then other small entries can also have products that round to zero.
+                if (small is not null ? _unscaled.Length != 0 : !entries.IsEmpty && (!OutweighsUnscaled(main.Fitted) ||
+                    !OutweighsUnscaled(main.Residual) || !OutweighsUnscaled(main.Model)))
+                {
+                    (value, residual, model) = EvaluateUnscaled(i, entries, weights, rest, exponent, fitted[i], small?[i] ?? 0,
+                        origin, mean, smallMean);
+                }
+
                 if (regression)
                 {
                     totalNorm.Add(new Scaled(main.Total, exponent).AddSmall(extra.Total));
-                    modelNorm.Add(new Scaled(main.Model, exponent).AddSmall(extra.Model));
+                    modelNorm.Add(model);
                 }
 
-                var residual = new Scaled(main.Residual, exponent).AddSmall(extra.Residual);
                 residualNorm.Add(residual);
                 residuals[i] = residual.Restore();
                 KeepResidual(residuals, i, residual, ref exceptional);
                 // The fitted value is a negated sum. Adding zero turns -0 into 0.
-                fitted[i] = new Scaled(main.Fitted, exponent).AddSmall(extra.Fitted).Restore() + 0.0;
+                fitted[i] = value.Restore() + 0.0;
             }
 
             return new Solution(estimates, fitted, residuals,
