@@ -104,6 +104,16 @@ To check one family, substitute its solution filter in both commands, for exampl
 the SQL deployment code and of the import from databases are skipped unless you
 [give them a server](docs/development.md#tests-that-need-a-database-server).
 
+To run every test in less time, build and test in Release, as CI does:
+
+```shell
+dotnet test --solution Axiotypic.slnx --configuration Release
+```
+
+The commands above use Debug, which does not optimize the code. Three simulation tests of item response models took 3 to
+7 times as long in Debug on a machine with four processors. Keep the Debug build too, because the
+[formatting script](#rules) needs it. Only Debug tests the conditions in `Debug.Assert`.
+
 ### Run the fast tests while you work
 
 This builds a family without the code analyzers and runs only its fast tests:
@@ -112,8 +122,8 @@ This builds a family without the code analyzers and runs only its fast tests:
 dotnet test --solution numerics/numerics.slnf -p:RunAnalyzers=false --filter-not-trait "Tier=*"
 ```
 
-Before you commit, run the two commands above. They include the analyzers, which report style errors and changes to the
-public API, and the tests that this leaves out.
+Before you commit, build and test the whole solution as above. That includes the analyzers, which report style errors and
+changes to the public API, and the tests that this leaves out.
 
 A test is fast unless it has one of these marks:
 
