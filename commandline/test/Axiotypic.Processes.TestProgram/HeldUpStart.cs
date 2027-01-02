@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Axiotypic.Processes;
 
 /// <summary>Holds up the start of a program on Linux, so that the thread that starts it is blocked.</summary>
 internal sealed partial class HeldUpStart : IDisposable
@@ -13,7 +14,11 @@ internal sealed partial class HeldUpStart : IDisposable
     // Read and write for the user only.
     private const int UserOnly = 0x180;
 
+    // Far longer than either wait takes, and shorter than the tests wait.
+    private static readonly TimeSpan s_limit = TimeSpan.FromSeconds(20);
+
     private readonly string _pipe = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+    private readonly Thread _starter;
 
     /// <summary>Starts it. The thread is blocked once this returns.</summary>
     public HeldUpStart()
@@ -24,11 +29,13 @@ internal sealed partial class HeldUpStart : IDisposable
         var actions = new byte[ActionsLength];
         Check(InitializeActions(actions));
         Check(AddOpen(actions, 0, _pipe, 0, 0));
-        new Thread(() => Start(out _, "true", actions, 0, ["true", null], 0)) { IsBackground = true }.Start();
+        _starter = new Thread(() => Start(out _, "true", actions, 0, ["true", null], 0)) { IsBackground = true };
+        _starter.Start();
         var watch = Stopwatch.StartNew();
-        while (!IsAnyThread(Environment.ProcessId, 'D'))
+        // Another thread can be blocked for a moment too, by a disk for example. So look for the new process first.
+        while (!(IsNewProcessWaiting() && IsAnyThreadBlocked()))
         {
-            if (watch.Elapsed > TimeSpan.FromSeconds(20))
+            if (watch.Elapsed > s_limit)
             {
                 throw new TimeoutException("The thread that starts the program is not blocked.");
             }
@@ -37,16 +44,29 @@ internal sealed partial class HeldUpStart : IDisposable
         }
     }
 
-    /// <summary>Lets the start go on.</summary>
+    /// <summary>Lets the start go on, and waits until it is over.</summary>
     public void Dispose()
     {
-        File.OpenWrite(_pipe).Dispose();
+        // A stop can have killed the new process. To open the pipe only for writing would then wait forever, because nothing opens
+        // it for reading any more. Linux never waits if a program opens a pipe for both. The new process may have to open it again
+        // after a pause, so it stays open until that is done.
+        using (File.OpenHandle(_pipe, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+        {
+            if (!_starter.Join(s_limit))
+            {
+                throw new TimeoutException("The start of the program did not go on.");
+            }
+        }
+
         File.Delete(_pipe);
     }
 
-    /// <summary>Whether a thread of a process is in a state, given as Linux shows it.</summary>
-    public static bool IsAnyThread(int id, char state) =>
-        Directory.GetDirectories($"/proc/{id}/task").Any(thread => File.ReadAllText($"{thread}/stat").Contains($") {state} ", StringComparison.Ordinal));
+    private static bool IsAnyThreadBlocked() =>
+        Directory.GetDirectories("/proc/self/task").Any(thread => File.ReadAllText($"{thread}/stat").Contains(") D ", StringComparison.Ordinal));
+
+    // Until it runs its program, it sleeps only to wait for the pipe.
+    private static bool IsNewProcessWaiting() =>
+        LinuxProcess.Ids().Select(LinuxProcess.Find).Any(process => process is { IsCopy: true, State: 'S' } && process.Value.Parent == Environment.ProcessId);
 
     private static void Check(int error)
     {

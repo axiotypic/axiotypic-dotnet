@@ -127,8 +127,8 @@ public sealed class GracePeriodTests
         const string Group = "(sh -c \\\"\\$0\\\" &); exec sleep 30";
         using var program = StartTool($"shell:setsid sh -c \"{Group}\" '{Stray}' & wait");
         int[] expected = [
-            TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!),
-            TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!),
+            await program.ReadIdAsync(),
+            await program.ReadIdAsync(),
         ];
         // Until its parent has ended, it is in the tree.
         Assert.True(SpinWait.SpinUntil(
@@ -172,7 +172,7 @@ public sealed class GracePeriodTests
 
         using var program = Process.Start(start)!;
         List<int> ids = [];
-        while (await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken) is { } line && line is not "ready")
+        while (await program.ReadLineAsync() is { } line && line is not "ready")
         {
             ids.Add(TestProgram.Id(line));
         }
@@ -201,7 +201,7 @@ public sealed class GracePeriodTests
 
         using var program = Process.Start(start)!;
         List<int> ids = [];
-        while (await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken) is { } line && line is not "ready")
+        while (await program.ReadLineAsync() is { } line && line is not "ready")
         {
             ids.Add(TestProgram.Id(line));
         }
@@ -209,7 +209,7 @@ public sealed class GracePeriodTests
         using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, out _));
 
         await TestProgram.AssertEndedAsync([.. ids]);
-        var rest = await program.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var rest = await program.ReadRestAsync();
         Assert.Contains("first is clean", rest, StringComparison.Ordinal);
         Assert.Single(rest.Split('\n'), "asked by SIGTERM");
         Assert.Contains("clean", rest.Split('\n'));
@@ -247,7 +247,7 @@ public sealed class GracePeriodTests
         var (go, late) = (Path.Combine(directory.FullName, "go"), Path.Combine(directory.FullName, "late"));
         const string Script = "until [ -e \"$0\" ]; do :; done; setsid sleep 30 & echo $! > \"$1\"";
         using var program = StartTool("start-holding-signals", "/bin/sh", "-c", Script, go, late);
-        var shell = TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!);
+        var shell = await program.ReadIdAsync();
 
         using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, out _));
         await File.Create(go).DisposeAsync();
@@ -263,11 +263,11 @@ public sealed class GracePeriodTests
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
         using var program = StartTool("start-once-resumed");
-        Assert.Equal("ready", await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("ready", await program.ReadLineAsync());
 
         using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, holdLimit: s_long, out var wasRunning));
 
-        var started = TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!);
+        var started = await program.ReadIdAsync();
         Assert.True(wasRunning);
         Assert.Equal([started], below.Ids);
         await TestProgram.AssertEndedAsync(started);
@@ -280,7 +280,7 @@ public sealed class GracePeriodTests
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows which signals are waiting.");
         using var program = StartTool("start-holding-signals", "sleep", "30");
-        var sleeper = TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!);
+        var sleeper = await program.ReadIdAsync();
         Assert.False(LinuxProcess.IsSignalWaiting(sleeper, Terminate));
 
         Assert.True(UnixSignal.Send(sleeper, Terminate));
@@ -302,7 +302,7 @@ public sealed class GracePeriodTests
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows what a process holds back.");
         using var program = hasOwnSession ? StartTool("start-holding-signals", "setsid", "sleep", "30") : StartTool("start-holding-signals", "sleep", "30");
-        var sleeper = TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!);
+        var sleeper = await program.ReadIdAsync();
         Assert.True(SpinWait.SpinUntil(
             () => LinuxProcess.Find(sleeper) is { IsAsleepHoldingSignals: true } process && process.Session == sleeper == hasOwnSession, s_long));
 
@@ -364,12 +364,12 @@ public sealed class GracePeriodTests
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Only on Linux does the run pause programs.");
         using var program = StartTool($"start-held-up:({(ignoresRequest ? "trap '' TERM; " : "")}kill -STOP $BASHPID; exec sleep 30) & {UntilPaused}; echo id $!");
-        Assert.Equal("ready", await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("ready", await program.ReadLineAsync());
 
         using var unfinished = new UnfinishedStarts();
         using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, out _, unfinished));
 
-        var paused = TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!);
+        var paused = await program.ReadIdAsync();
         await program.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(s_long, TestContext.Current.CancellationToken);
         Assert.True(TestProgram.IsRunning(paused));
         using var found = new Below([]);
@@ -391,14 +391,14 @@ public sealed class GracePeriodTests
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Only on Linux does the run pause programs.");
         using var program = StartTool("start-held-up:(trap '' TERM; kill -STOP $BASHPID; echo went on; kill -STOP $BASHPID) & " + UntilPaused + "; echo id $!; wait");
-        Assert.Equal("ready", await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("ready", await program.ReadLineAsync());
         using var unfinished = new UnfinishedStarts();
         using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, out _, unfinished));
-        var paused = TestProgram.Id((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!);
+        var paused = await program.ReadIdAsync();
         using var found = new Below([]);
 
         Assert.True(unfinished.End(found.Processes));
-        Assert.Equal("went on", await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("went on", await program.ReadLineAsync());
         Assert.True(SpinWait.SpinUntil(() => LinuxProcess.Find(paused) is { State: 'T' }, s_long));
 
         Assert.False(unfinished.End(found.Processes));
@@ -414,13 +414,44 @@ public sealed class GracePeriodTests
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Only on Linux does the run pause programs.");
         using var program = StartTool("start-held-up:true");
-        Assert.Equal("ready", await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("ready", await program.ReadLineAsync());
         var watch = Stopwatch.StartNew();
 
         using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, holdLimit: TimeSpan.FromSeconds(1), out _));
 
         Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(1), s_long);
         Assert.Contains("clean", await ReadToEndAsync(program));
+    }
+
+    // On a busy machine, the new process may not get a processor in the time that it can go on. The run then kills it. The test
+    // program used to wait forever for it to open a pipe. Here the new process gets no time at all.
+    [Fact]
+    public async Task What_was_killed_before_it_ran_does_not_hold_up_its_starter()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only on Linux does the run pause programs.");
+        using var program = StartTool("start-held-up:echo went on");
+        Assert.Equal("ready", await program.ReadLineAsync());
+
+        using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, holdLimit: TimeSpan.Zero, out _));
+
+        Assert.Equal(["went on", "clean"], await ReadToEndAsync(program));
+        await TestProgram.AssertEndedAsync([program.Id, .. below.Ids]);
+    }
+
+    [Fact]
+    public async Task A_program_that_is_paused_fails_the_test_that_waits_for_it()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows what a process does.");
+        const int StopSignal = 19;
+        using var program = StartTool("id", "wait");
+        var id = await program.ReadIdAsync();
+        Assert.True(UnixSignal.Send(id, StopSignal));
+        Assert.True(SpinWait.SpinUntil(() => LinuxProcess.GetStopProgress(id) is StopProgress.AtRest, s_long));
+
+        var failure = await Assert.ThrowsAsync<Xunit.Sdk.FailException>(() => program.ReadLineAsync(limit: s_short));
+
+        Assert.Contains($"Process {id}: T in ", failure.Message, StringComparison.Ordinal);
+        await TestProgram.AssertEndedAsync(id);
     }
 
     // A new process is a copy of the shell until it runs its program. The function of the shell for the request used to take it
@@ -497,7 +528,7 @@ public sealed class GracePeriodTests
             StartDetached = true,
             RedirectStandardOutput = true,
         })!;
-        Assert.Equal("ready", await leader.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("ready", await leader.ReadLineAsync());
         var session = new UnixSession(leader.Id);
 
         Assert.True(UnixSession.IsRunning(leader.Id, isLinux: false));
@@ -579,7 +610,7 @@ public sealed class GracePeriodTests
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows what is below a program.");
         using var tool = StartTool("stop-in-terminal:20000", "clean-up:300");
-        Assert.Equal("ready", await tool.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("ready", await tool.ReadLineAsync());
 
         Assert.True(UnixSignal.Send(tool.Id, Terminate));
 
@@ -602,12 +633,12 @@ public sealed class GracePeriodTests
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows what is below a program.");
         using var tool = StartTool("stop-in-terminal:300", "shell:trap '' TERM; echo id $$; " + Loop);
-        var line = await tool.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken);
+        var shell = await tool.ReadIdAsync();
 
         Assert.True(UnixSignal.Send(tool.Id, Terminate));
 
         Assert.Equal(["canceled, exit code 143, complete"], await ReadToEndAsync(tool));
-        await TestProgram.AssertEndedAsync(TestProgram.Id(line!));
+        await TestProgram.AssertEndedAsync(shell);
     }
 
     /// <summary>The scripts of a program whose parent has ended, a shell below it in a group of its own, and one below that.</summary>
@@ -664,7 +695,7 @@ public sealed class GracePeriodTests
     {
         try
         {
-            var text = await tool.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken).InTime();
+            var text = await tool.ReadRestAsync();
             return text.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
         }
         finally

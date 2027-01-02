@@ -444,7 +444,7 @@ public sealed class ProcessOutputTests
         try
         {
             using var process = Process.Start(new ProcessStartInfo("true") { InheritedHandles = [] })!;
-            process.WaitForExit();
+            Assert.True(process.WaitForExit(TimeSpan.FromSeconds(20)));
             return true;
         }
         catch (Win32Exception)

@@ -79,6 +79,72 @@ internal static class TestProgram
 
     /// <summary>Fails if a run does not end, instead of waiting for it.</summary>
     public static Task<T> InTime<T>(this Task<T> run) => run.WaitAsync(s_limit, TestContext.Current.CancellationToken);
+
+    /// <summary>
+    /// Reads the next line that a program writes, or <see langword="null"/> at the end. If there is none in time, this kills the
+    /// program and what is below it, and fails with what they were doing. A test never waits for a program that is paused.
+    /// </summary>
+    public static Task<string?> ReadLineAsync(this Process program, TimeSpan? limit = null) =>
+        ReadAsync(program, program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken).AsTask(), limit);
+
+    /// <summary>Reads the next line as <see cref="ReadLineAsync"/> does, and returns the number in it.</summary>
+    public static async Task<int> ReadIdAsync(this Process program) =>
+        Id(await program.ReadLineAsync() ?? throw new EndOfStreamException("The program ended before it wrote a number."));
+
+    /// <summary>Reads all that a program still writes, with the same limit as <see cref="ReadLineAsync"/>.</summary>
+    public static Task<string> ReadRestAsync(this Process program) =>
+        ReadAsync(program, program.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken), limit: null);
+
+    private static async Task<T> ReadAsync<T>(Process program, Task<T> reading, TimeSpan? limit)
+    {
+        try
+        {
+            return await reading.WaitAsync(limit ?? s_limit, TestContext.Current.CancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            var state = Describe(program);
+            program.Kill(entireProcessTree: true);
+            Assert.Fail($"The program did not write what the test waits for. {state}");
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// What a program and everything below it do. On Linux, this is the state of each thread, and where in the kernel it waits. T is
+    /// paused, and D is blocked.
+    /// </summary>
+    private static string Describe(Process program)
+    {
+        if (program.HasExited)
+        {
+            return $"It ended with exit code {program.ExitCode}, and something else has its output open.";
+        }
+
+        if (!OperatingSystem.IsLinux())
+        {
+            return "It is still running.";
+        }
+
+        var all = LinuxProcess.Ids().Select(LinuxProcess.Find).OfType<LinuxProcess>().ToDictionary(process => process.Id);
+        return string.Join(" ", all.Values.Where(IsBelow).Select(process => $"Process {process.Id}: {DescribeThreads(process.Id)}."));
+
+        bool IsBelow(LinuxProcess process) =>
+            process.Id == program.Id || process.Session == program.Id || (all.TryGetValue(process.Parent, out var parent) && IsBelow(parent));
+    }
+
+    private static string DescribeThreads(int id)
+    {
+        try
+        {
+            return string.Join(", ", Directory.GetDirectories($"/proc/{id}/task")
+                .Select(thread => $"{File.ReadAllText($"{thread}/stat").Split(") ")[^1][0]} in {File.ReadAllText($"{thread}/wchan")}").Distinct());
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return exception.Message;
+        }
+    }
 }
 
 /// <summary>A directory that is deleted with everything in it.</summary>

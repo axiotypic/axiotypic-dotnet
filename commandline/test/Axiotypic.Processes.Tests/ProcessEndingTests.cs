@@ -356,8 +356,8 @@ public sealed class ProcessEndingTests
     public async Task What_macOS_runs_stops_each_group_in_the_session()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no sessions of this kind.");
-        using var leader = Process.Start(new ProcessStartInfo("bash", ["-c", "set -m; sleep 30 & echo $!; wait"]) { StartDetached = true, RedirectStandardOutput = true })!;
-        var other = int.Parse((await leader.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!, CultureInfo.InvariantCulture);
+        using var leader = Process.Start(new ProcessStartInfo("bash", ["-c", "set -m; sleep 30 & echo id $!; wait"]) { StartDetached = true, RedirectStandardOutput = true })!;
+        var other = await leader.ReadIdAsync();
         Assert.True(TestProgram.IsRunning(other));
 
         var session = new UnixSession(leader.Id);
@@ -407,13 +407,13 @@ public sealed class ProcessEndingTests
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
         using var directory = new TestDirectory();
         var (go, late) = (Path.Combine(directory.FullName, "go"), Path.Combine(directory.FullName, "late"));
-        const string Hidden = "echo $$; until [ -e \"$0\" ]; do sleep 0.01; done; setsid sleep 30 & echo $! > \"$1\"";
+        const string Hidden = "echo id $$; until [ -e \"$0\" ]; do sleep 0.01; done; setsid sleep 30 & echo $! > \"$1\"";
         using var program = Process.Start(new ProcessStartInfo("/bin/sh", ["-c", "sh -c 'sh -c \"$0\" \"$1\" \"$2\" &' \"$0\" \"$1\" \"$2\"; exec sleep 30", Hidden, go, late])
         {
             StartDetached = true,
             RedirectStandardOutput = true,
         })!;
-        var hidden = int.Parse((await program.StandardOutput.ReadLineAsync(TestContext.Current.CancellationToken))!, CultureInfo.InvariantCulture);
+        var hidden = await program.ReadIdAsync();
 
         var isInReach = LinuxProcessTree.Kill(program, [], Progress, limit: TimeSpan.FromSeconds(20));
 
@@ -474,7 +474,7 @@ public sealed class ProcessEndingTests
         Assert.True(UnixSignal.Send(process.Id, StopSignal));
         var isAtRest = SpinWait.SpinUntil(() => LinuxProcess.GetStopProgress(process.Id) is StopProgress.AtRest, TimeSpan.FromSeconds(20));
         process.Kill();
-        process.WaitForExit();
+        Assert.True(process.WaitForExit(TimeSpan.FromSeconds(20)));
 
         Assert.Equal(StopProgress.Running, before);
         Assert.True(isAtRest);
@@ -485,7 +485,8 @@ public sealed class ProcessEndingTests
     [Fact]
     public async Task A_kill_waits_for_a_process_that_needs_a_processor()
     {
-        using var program = StartWithTwoChildren(out var blocked, out var starved);
+        using var program = StartWithTwoChildren();
+        var (blocked, starved) = (await program.ReadIdAsync(), await program.ReadIdAsync());
         var progress = new SlowProgress { [blocked] = (StopProgress.Blocked, Timeout.InfiniteTimeSpan), [starved] = (StopProgress.Running, TimeSpan.FromMilliseconds(500)) };
 
         var isInReach = LinuxProcessTree.Kill(program, [], progress.Get, limit: TimeSpan.FromSeconds(20));
@@ -498,7 +499,8 @@ public sealed class ProcessEndingTests
     [Fact]
     public async Task The_time_to_look_at_processes_does_not_shorten_the_wait_for_one_that_is_blocked()
     {
-        using var program = StartWithTwoChildren(out var blocked, out var other);
+        using var program = StartWithTwoChildren();
+        var (blocked, other) = (await program.ReadIdAsync(), await program.ReadIdAsync());
         var checks = 0;
 
         var isInReach = LinuxProcessTree.Kill(program, [], Progress, limit: TimeSpan.FromSeconds(20));
@@ -525,7 +527,8 @@ public sealed class ProcessEndingTests
     [InlineData(false)]
     public async Task A_denied_inspection_reports_an_incomplete_stop_and_releases_the_tree(bool denyParent)
     {
-        using var program = StartWithTwoChildren(out var first, out var second);
+        using var program = StartWithTwoChildren();
+        var (first, second) = (await program.ReadIdAsync(), await program.ReadIdAsync());
         var denied = denyParent ? program.Id : first;
 
         var isInReach = LinuxProcessTree.Kill(program, [], Inspect, limit: TimeSpan.FromSeconds(20));
@@ -539,7 +542,8 @@ public sealed class ProcessEndingTests
     [Fact]
     public async Task A_kill_is_not_complete_if_a_process_never_comes_to_rest()
     {
-        using var program = StartWithTwoChildren(out var running, out var other);
+        using var program = StartWithTwoChildren();
+        var (running, other) = (await program.ReadIdAsync(), await program.ReadIdAsync());
         var progress = new SlowProgress { [running] = (StopProgress.Running, Timeout.InfiniteTimeSpan) };
 
         var isInReach = LinuxProcessTree.Kill(program, [], progress.Get, limit: TimeSpan.FromMilliseconds(50));
@@ -754,13 +758,11 @@ public sealed class ProcessEndingTests
         }
     }
 
-    private static Process StartWithTwoChildren(out int first, out int second)
+    /// <summary>Starts a shell that writes the number of each of its two children.</summary>
+    private static Process StartWithTwoChildren()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux shows processes as files.");
-        var program = Process.Start(new ProcessStartInfo("/bin/sh", ["-c", "sleep 30 & echo $!; sleep 30 & echo $!; wait"]) { RedirectStandardOutput = true })!;
-        first = int.Parse(program.StandardOutput.ReadLine()!, CultureInfo.InvariantCulture);
-        second = int.Parse(program.StandardOutput.ReadLine()!, CultureInfo.InvariantCulture);
-        return program;
+        return Process.Start(new ProcessStartInfo("/bin/sh", ["-c", "sleep 30 & echo id $!; sleep 30 & echo id $!; wait"]) { RedirectStandardOutput = true })!;
     }
 
     private static Task<ProcessTextResult> RunAsync(ProcessCommand command) => s_runner.RunAsync(command, TestContext.Current.CancellationToken).InTime();
