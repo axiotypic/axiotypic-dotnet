@@ -12,6 +12,7 @@ open Axiotypic.Content
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
 open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Numerics.Serialization
 open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
@@ -1549,6 +1550,38 @@ let ``A reloaded fit keeps the step size and the scales that warm-up learned`` (
         for parameter in compiled.Parameters do
             let expected = if parameter.Name = "wide" then 100. else 1.
             Assert.InRange(sqrt second.InverseMass[parameter.Offset] / expected, 0.7, 1.4)
+
+[<Fact>]
+let ``Saved draws of any kind load without a type argument`` () =
+    let model = Model()
+    model.Parameter("mu", prior) |> ignore
+    use stream = new MemoryStream()
+    model.SamplePrior(4, 1UL).Save stream
+
+    let start () =
+        stream.Position <- 0L
+        stream
+
+    // No annotation here gives the compiler a type to infer, so these are the types that the overloads declare.
+    let declared (_: 'T) = typeof<'T>
+    let loaded = ParameterDraws.Load(start ())
+    let piped = start () |> ParameterDraws.Load
+    let limited = ParameterDraws.Load(start (), limits = SavedFileLimits.Default)
+    let derived = Posterior.Load(start ())
+
+    for draws in [ loaded; piped; limited; derived ] do
+        Assert.IsType<PriorDraws> draws |> ignore
+
+    Assert.All(
+        [ declared loaded; declared piped; declared limited; declared derived ],
+        fun t -> Assert.Equal(typeof<ParameterDraws>, t)
+    )
+
+    // A type argument still chooses the other overload, also through a derived type and as a function value.
+    let load = ParameterDraws.Load<PriorDraws>
+    Assert.Equal(typeof<PriorDraws>, declared (load (start ())))
+    Assert.Equal(typeof<PriorDraws>, declared (Posterior.Load<PriorDraws>(start ())))
+    Assert.Throws<FormatException>(fun () -> ParameterDraws.Load<Posterior>(start ()) |> ignore) |> ignore
 
 [<Fact>]
 let ``A uniform scale keeps its bounds through fitting, prediction, reload and update`` () =

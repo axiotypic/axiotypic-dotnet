@@ -51,9 +51,27 @@ public closed partial class ParameterDraws
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         PosteriorFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
 
-    /// <summary>Loads draws that <see cref="Save"/> wrote, and leaves the stream open.</summary>
+    /// <summary>Loads any kind of draws that <see cref="Save"/> wrote, and leaves the stream open.</summary>
+    /// <param name="source">The stream, which must end where the file ends.</param>
+    /// <param name="limits">The limits that the file must meet, or null for <see cref="SavedFileLimits.Default"/>.</param>
+    /// <returns>
+    /// The draws as the type that was saved: <see cref="Posterior"/>, <see cref="UpdatedPosterior"/>,
+    /// <see cref="ResampledPosterior"/>, <see cref="PriorDraws"/> or <see cref="ImportedPosterior"/>. The declared type is
+    /// <see cref="ParameterDraws"/>, even if you call this through a derived type, as in <c>Posterior.Load(source)</c>.
+    /// </returns>
+    /// <remarks>
+    /// To require one kind, call <see cref="Load{TDraws}(Stream, SavedFileLimits?)"/>, which throws for any other. F# does
+    /// not infer the kind from the type that the result needs, so write the type argument there too. The remarks on that
+    /// method about what loading restores also apply here.
+    /// </remarks>
+    /// <exception cref="FormatException">The file is damaged, unknown or larger than a limit.</exception>
+    public static ParameterDraws Load(Stream source, SavedFileLimits? limits = null) =>
+        PosteriorFormat.Load(source, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Loads one kind of draws that <see cref="Save"/> wrote, and leaves the stream open.</summary>
     /// <typeparam name="TDraws">
-    /// The type of the saved draws, such as <see cref="Posterior"/>, or <see cref="ParameterDraws"/> to accept any.
+    /// The type of the saved draws, such as <see cref="Posterior"/>. To accept any, call
+    /// <see cref="Load(Stream, SavedFileLimits?)"/>.
     /// </typeparam>
     /// <param name="source">The stream, which must end where the file ends.</param>
     /// <param name="limits">The limits that the file must meet, or null for <see cref="SavedFileLimits.Default"/>.</param>
@@ -69,7 +87,7 @@ public closed partial class ParameterDraws
     /// </exception>
     public static TDraws Load<TDraws>(Stream source, SavedFileLimits? limits = null) where TDraws : ParameterDraws
     {
-        var draws = PosteriorFormat.Load(source, limits ?? SavedFileLimits.Default);
+        var draws = Load(source, limits);
         return draws as TDraws ?? throw SavedFileError.Load(SavedFileError.UnsupportedContent,
             $"The file holds a '{draws.GetType().Name}', not a '{typeof(TDraws).Name}'.");
     }

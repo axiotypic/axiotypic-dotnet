@@ -916,6 +916,9 @@ let load (path: string) =
     ParameterDraws.Load<Posterior> file
 ```
 
+`ParameterDraws.Load file`, without a type argument, accepts any kind of saved draws and returns a `ParameterDraws`.
+Write `<Posterior>` to get a `Posterior`, even in a function with a declared result type.
+
 To use LOO or WAIC after reloading, [save the log likelihoods][core-scores] with the original fit. You cannot
 recompute them from a reloaded posterior using `model.LogLikelihood`. They can reveal the responses, so consider
 what the file contains before sharing it. Continue with `model` and `posterior` from the sensor example.

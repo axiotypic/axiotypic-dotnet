@@ -327,3 +327,4 @@ static Axiotypic.Statistics.Bayesian.ChainDiagnostics.MeanEffectiveSampleSize(Sy
 static Axiotypic.Statistics.Bayesian.ChainDiagnostics.MeanEffectiveSampleSize(System.Collections.Generic.IReadOnlyList<double[]!>! chains, System.Collections.Generic.IReadOnlyList<double[]!>! weights) -> double
 static Axiotypic.Statistics.Bayesian.ChainDiagnostics.MeanEffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan<double> chains) -> double
 static Axiotypic.Statistics.Bayesian.ChainDiagnostics.MeanEffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan<double> chains, System.Numerics.Tensors.ReadOnlyTensorSpan<double> weights) -> double
+static Axiotypic.Statistics.Bayesian.ParameterDraws.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Statistics.Bayesian.ParameterDraws!

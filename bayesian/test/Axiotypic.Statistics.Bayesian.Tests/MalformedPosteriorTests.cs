@@ -47,6 +47,33 @@ public sealed class MalformedPosteriorTests
         }
     }
 
+    [Fact]
+    public void LoadWithoutATypeArgumentChecksTheFileAndLeavesTheStreamOpen()
+    {
+        var model = new Model();
+        model.Parameter("scale", new HalfNormal(1));
+        var bytes = Save(model.SamplePrior(2, 1, Token));
+        var damaged = bytes.ToArray();
+        damaged[^1] ^= 1;
+        AssertFails("Truncated", bytes[..^1]);
+        AssertFails("TrailingData", [.. bytes, 0]);
+        AssertFails("Damaged", damaged);
+        AssertFails("LimitExceeded", bytes, new SavedFileLimits { MaxFileBytes = bytes.Length - 1 });
+        Assert.Throws<ArgumentNullException>("source", () => ParameterDraws.Load(null!));
+
+        using var exact = new MemoryStream(bytes);
+        AssertSame(Load<PriorDraws>(bytes), ParameterDraws.Load(exact, new SavedFileLimits { MaxFileBytes = bytes.Length }));
+        Assert.True(exact.CanRead);
+        Assert.Equal(bytes.Length, exact.Position);
+
+        static void AssertFails(string word, byte[] bytes, SavedFileLimits? limits = null)
+        {
+            using var stream = new MemoryStream(bytes);
+            AssertWord(word, () => ParameterDraws.Load(stream, limits));
+            Assert.True(stream.CanRead);
+        }
+    }
+
     [Theory]
     [InlineData("posterior", "UnknownFormat", "", "format", "\"axiotypic.pipeline\"")]
     [InlineData("posterior", "UnknownVersion", "", "version", "6")]

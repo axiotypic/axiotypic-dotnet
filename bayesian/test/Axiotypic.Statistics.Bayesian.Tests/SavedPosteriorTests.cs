@@ -284,6 +284,10 @@ public sealed class SavedPosteriorTests
         var loaded = Load<Posterior>(bytes);
         Assert.Equal((first, last), (loaded.Variables[0].Name, loaded.Variables[^1].Name));
 
+        // So does a load that names no kind. Equal files mean equal state.
+        var any = Assert.IsType<Posterior>(ParameterDraws.Load(new MemoryStream(bytes)));
+        Assert.Equal(Save(loaded), Save(any));
+
         // Saving again changes nothing else.
         var (newManifest, newArrays) = Parts(Save(loaded));
         manifest["content"]!["version"] = 5;
@@ -1015,6 +1019,56 @@ public sealed class SavedPosteriorTests
         Assert.IsType<Posterior>(Load<ParameterDraws>(bytes));
         AssertWord("UnsupportedContent", () => Load<UpdatedPosterior>(bytes));
         AssertWord("UnsupportedContent", () => Load<Posterior>(Save(fit.Reweight(_ => 0, cancellationToken: Token))));
+    }
+
+    [Theory]
+    [InlineData("prior", nameof(PriorDraws))]
+    [InlineData("posterior", nameof(Posterior))]
+    [InlineData("weighted", nameof(UpdatedPosterior))]
+    [InlineData("resampled", nameof(ResampledPosterior))]
+    [InlineData("imported", nameof(ImportedPosterior))]
+    public void LoadNeedsNoTypeArgumentToAcceptAnyKind(string name, string kind)
+    {
+        var draws = ExampleDraws[name]();
+        var bytes = Save(draws);
+        var loaded = ParameterDraws.Load(new MemoryStream(bytes));
+        Assert.Equal(kind, loaded.GetType().Name);
+        AssertSame(draws, loaded);
+
+        // A type argument still accepts only its own kind.
+        foreach (var (requested, load) in new (string, Func<byte[], ParameterDraws>)[]
+        {
+            (nameof(PriorDraws), Load<PriorDraws>),
+            (nameof(Posterior), Load<Posterior>),
+            (nameof(UpdatedPosterior), Load<UpdatedPosterior>),
+            (nameof(ResampledPosterior), Load<ResampledPosterior>),
+            (nameof(ImportedPosterior), Load<ImportedPosterior>),
+        })
+        {
+            if (requested == kind)
+            {
+                AssertSame(draws, load(bytes));
+            }
+            else
+            {
+                var error = Assert.Throws<FormatException>(() => load(bytes));
+                Assert.Equal($"UnsupportedContent. The file holds a '{kind}', not a '{requested}'.", error.Message);
+            }
+        }
+    }
+
+    // A derived type inherits both overloads, and its name does not choose the kind.
+    [Fact]
+    public void LoadThroughADerivedTypeAcceptsAnyKind()
+    {
+        var bytes = Save(Mixed().SamplePrior(2, 1, Token));
+        var loaded = Posterior.Load(new MemoryStream(bytes));
+        Assert.Equal(typeof(ParameterDraws), DeclaredType(loaded));
+        Assert.IsType<PriorDraws>(loaded);
+        Assert.Equal(typeof(PriorDraws), DeclaredType(Posterior.Load<PriorDraws>(new MemoryStream(bytes))));
+        AssertWord("UnsupportedContent", () => PriorDraws.Load<Posterior>(new MemoryStream(bytes)));
+
+        static Type DeclaredType<T>(T value) => typeof(T);
     }
 
     [Fact]
