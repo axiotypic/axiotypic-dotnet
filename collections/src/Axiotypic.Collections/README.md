@@ -566,6 +566,67 @@ with :? JsonException as error -> // was ArgumentException
   converter passes exceptions from your key selector through. System.Text.Json can wrap its own errors in
   `JsonException`, for example when the selector calls `JsonElement.GetGuid()` on a value of the wrong kind or format.
 
+### Separate item and key lookup on `ReadOnlyKeyedCollection`
+
+`ReadOnlyKeyedCollection<TKey, TItem>` separates item membership from key lookup and removes its public write members.
+`Contains(TItem)` checks item membership, `ContainsKey(TKey)` checks for a key, and `TryGetValue(TKey, out TItem)` gets
+an item by key without throwing. The public indexers are get-only, and `Clear()` is no longer public. Make edits on the
+wrapped `KeyedCollection<TKey, TItem>` instead; the view reflects them.
+
+```csharp
+using System.Collections.ObjectModel;
+using Axiotypic.Collections.Generic;
+
+var numbers = new Numbers { 77, 0 };
+var view = new ReadOnlyKeyedCollection<int, int>(numbers);
+
+int first = view[index: 0];          // 77 (view[0] also reads position 0)
+int byKey = view[key: 0];            // 0  (numbers[0] looks up key 0)
+bool hasKey = view.ContainsKey(0);   // true
+bool found = view.TryGetValue(0, out int item); // true, item == 0
+
+sealed class Numbers : KeyedCollection<int, int>
+{
+    protected override int GetKeyForItem(int item) => item;
+}
+```
+
+```fsharp
+open System.Collections.ObjectModel
+open Axiotypic.Collections.Generic
+
+type Numbers() =
+    inherit KeyedCollection<int, int>()
+    override _.GetKeyForItem item = item
+
+let numbers = Numbers()
+numbers.Add 77
+numbers.Add 0
+let view = ReadOnlyKeyedCollection<int, int>(numbers)
+
+let first = view.Item(index = 0)     // 77
+let byKey = view.Item(key = 0)       // 0
+let hasKey = view.ContainsKey 0      // true
+let found, item = view.TryGetValue 0 // true, 0
+```
+
+| Removed or changed | C# | F# |
+| --- | --- | --- |
+| `view.Contains(key)` | `view.ContainsKey(key)` | `view.ContainsKey key` |
+| `view[key]` when a key may be missing | `view.TryGetValue(key, out var item)` | `let found, item = view.TryGetValue key` |
+| `view[i] = item`, `view[key] = item`, `view.Clear()` | Edit the wrapped `KeyedCollection<TKey, TItem>` | Edit the wrapped `KeyedCollection<TKey, TItem>` |
+
+- **Same key and item type.** When `TKey` and `TItem` are the same type (such as `string`), `view.Contains(value)` now
+  binds to item membership instead of failing as ambiguous. Review calls where keys and items share a type, and use
+  `ContainsKey` for key checks.
+- **Integer keys.** `view[0]` keeps its existing meaning and reads the first position, whereas `KeyedCollection<int, T>`
+  looks up key `0` on `[0]`. Pass the argument by name (`view[index: 0]` or `view[key: 0]` in C#; `view.Item(index = 0)`
+  or `view.Item(key = 0)` in F#), or call `TryGetValue` for key lookup.
+- **Interface writes.** Writes through `IList<TItem>`, `ICollection<TItem>` or `IList` are implemented explicitly and
+  still throw `NotSupportedException` without changing the wrapped collection.
+- **Compiled programs.** A program built against an earlier version throws `MissingMethodException` when it calls the
+  removed `Contains(TKey)`, `Clear()` or indexer setters. Rebuild it.
+
 ## Read-only types and `Empty`
 
 Read-only value collections report `IsReadOnly` through `ICollection<T>`. Attempts to change them through that
