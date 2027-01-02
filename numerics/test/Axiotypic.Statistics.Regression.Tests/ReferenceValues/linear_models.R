@@ -31,6 +31,21 @@ compare <- function(small, large, test, column) {
   list(statistic = table[2, column], pValue = table[2, "Pr(>Chi)"])
 }
 
+# Confidence intervals for the means of new rows. The limits of the linear predictor are normal, and the inverse link turns
+# them into means.
+new_rows <- function(fit, rows, level) {
+  link <- predict(fit, rows, type = "link", se.fit = TRUE)
+  errors <- qnorm(1 - (1 - level) / 2)
+  list(
+    level = level,
+    linearPredictor = link$fit,
+    standardError = link$se.fit,
+    mean = family(fit)$linkinv(link$fit),
+    lower = family(fit)$linkinv(link$fit - errors * link$se.fit),
+    upper = family(fit)$linkinv(link$fit + errors * link$se.fit)
+  )
+}
+
 binomial_case <- function() {
   hits <- c(2, 3, 4, 3, 5, 7, 4, 6, 8)
   age <- rep(c(-2, 0, 2), 3)
@@ -48,7 +63,8 @@ binomial_case <- function() {
       reducedDeviance = deviance(small),
       likelihoodRatio = compare(small, large, "LRT", "Deviance"),
       # The number of standard errors on each side of a 95% confidence interval.
-      normalQuantile = qnorm(0.975)
+      normalQuantile = qnorm(0.975),
+      newRows = new_rows(large, data.frame(age = c(-3, 0.5, 4), group = factor(c("C", "A", "B"))), 0.9)
     )
   )
 }
@@ -72,7 +88,8 @@ poisson_case <- function() {
       wald = wald(large, "g"),
       reducedDeviance = deviance(small),
       likelihoodRatio = compare(small, large, "LRT", "Deviance"),
-      score = compare(small, large, "Rao", "Rao")
+      score = compare(small, large, "Rao", "Rao"),
+      newRows = new_rows(large, data.frame(x = c(-2, 0.5, 3), g = c(1, 0, 1), time = c(0.5, 1, 4)), 0.9)
     )
   )
 }

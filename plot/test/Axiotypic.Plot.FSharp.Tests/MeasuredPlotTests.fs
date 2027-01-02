@@ -118,11 +118,25 @@ let ``A bad argument is rejected by the call that has it`` () =
 
     rejects (fun () -> MeasuredPlot.line times [| 1.0<m> |])
     rejects (fun () -> MeasuredPlot.points Unchecked.defaultof<float<s> array> distances)
-    rejects (fun () -> line |> MeasuredPlot.withYLimits 2.0<m> 1.0<m>)
-    rejects (fun () -> line |> MeasuredPlot.withXLimits 0.0<s> (infinity * 1.0<s>))
-    rejects (fun () -> line |> MeasuredPlot.withYLimits (nan * 1.0<m>) 1.0<m>)
     rejects (fun () -> line |> MeasuredPlot.withTitles Unchecked.defaultof<string> "Distance")
     rejects (fun () -> line |> MeasuredPlot.withTitles "Time" Unchecked.defaultof<string>)
+
+[<Fact>]
+let ``Invalid limits name the measured argument`` () =
+    let outOfRange (name: string) change =
+        Assert.Throws<ArgumentOutOfRangeException>(name, (fun () -> change line |> ignore)) |> ignore
+
+    let infinite (name: string) change =
+        Assert.Throws<ArgumentException>(name, (fun () -> change line |> ignore)) |> ignore
+
+    outOfRange "lower" (MeasuredPlot.withYLimits (nan * 1.0<m>) 1.0<m>)
+    outOfRange "upper" (MeasuredPlot.withXLimits 0.0<s> (nan * 1.0<s>))
+    outOfRange "lower" (MeasuredPlot.withYLimits 2.0<m> 1.0<m>)
+    outOfRange "lower" (MeasuredPlot.withXLimitsDecimal 2m<s> 1m<s>)
+    outOfRange "lower" (MeasuredPlot.withYLimitsDecimal 2m<m> 1m<m>)
+    outOfRange "lower" (MeasuredPlot.withYLimits (infinity * 1.0<m>) 1.0<m>)
+    infinite "lower" (MeasuredPlot.withYLimits (-infinity * 1.0<m>) 1.0<m>)
+    infinite "upper" (MeasuredPlot.withXLimits 0.0<s> (infinity * 1.0<s>))
 
 [<Fact>]
 let ``Ticks keep their units and labels whether the limits come first or last`` () =

@@ -78,6 +78,8 @@ let private countBits (fit: CountFit) =
     toBytes
         [
             yield! fit.PredictMean(newRows fit, offset)
+            for item in fit.GetConfidenceIntervals(newRows fit, offset, level = 0.9) do
+                yield! [ item.Mean; item.Lower; item.Upper ]
             for index in 0 .. fit.Rank - 1 do
                 let test = fit.GetCoefficientTest index
                 let struct (lower, upper) = test.GetConfidenceInterval()
@@ -300,3 +302,36 @@ let ``a fit saved in one language loads in a new process of the other`` (writer:
         finally
             folder.Delete true
     }
+
+/// The C# tests check the values. This one calls each overload from F#.
+[<Fact>]
+let ``a predictor has the intervals of its fit`` () =
+    let counts = [| 2; 5; 4; 9; 7; 12 |]
+    let x = ReadOnlySpan<float> [| 0.; 1.; 2.; 3.; 4.; 5. |]
+    let design = DesignMatrixBuilder().Intercept().Continuous("x", x).Build()
+
+    let frame = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| 0.5; nan; 7. |], name = "x"))
+
+    let check (fit: RegressionFit) (intervals: FittedInterval array) =
+        let predicted = fit.ToPredictor().PredictIntervals(frame, level = 0.8)
+        Assert.Equal(IntervalKind.Confidence, predicted.Kind)
+        Assert.Equal<byte>(toBytes (intervals |> Array.map _.Mean), toBytes (predicted.Means.ToArray()))
+        Assert.Equal<byte>(toBytes (intervals |> Array.map _.Lower), toBytes (predicted.Lower.ToArray()))
+        Assert.Equal<byte>(toBytes (intervals |> Array.map _.Upper), toBytes (predicted.Upper.ToArray()))
+
+    let line =
+        (GeneralizedLinearModel.FitGaussian(
+            RegressionSpec(design, Response.Gaussian(Array.map float counts), Link.Identity)
+        ))
+            .GetFitOrThrow()
+    check line (line.GetConfidenceIntervals(line.Schema.Transform frame, level = 0.8))
+    let rates =
+        (GeneralizedLinearModel.FitPoisson(RegressionSpec(design, Response.Poisson counts, Link.Log))).GetFitOrThrow()
+    check rates (rates.GetConfidenceIntervals(rates.Schema.Transform frame, level = 0.8))
+
+    let logs =
+        rates.ToPredictor().PredictIntervals(frame, 0.8, PredictionOptions(Scale = PredictionScale.LinearPredictor))
+
+    Assert.Equal(PredictionScale.LinearPredictor, logs.Scale)
+    let means = rates.ToPredictor().PredictIntervals(frame, 0.8)
+    Assert.Equal(log means.Lower[2], logs.Lower[2], 1e-12)

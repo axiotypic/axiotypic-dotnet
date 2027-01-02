@@ -66,7 +66,8 @@ internal static class FitExamples
             Try(() => fit.PredictMean(rows, offset));
             foreach (var level in new[] { 0.95, 0.5 })
             {
-                Try(() => fit is GaussianFit gaussian ? Bounds(gaussian.GetConfidenceIntervals(rows, offset, level)) : []);
+                Try(() => Bounds(fit is GaussianFit gaussian ? gaussian.GetConfidenceIntervals(rows, offset, level)
+                    : ((CountFit)fit).GetConfidenceIntervals(rows, offset, level)));
                 Try(() => fit is GaussianFit gaussian ? Bounds(gaussian.GetPredictionIntervals(rows, offset, level)) : []);
             }
         }

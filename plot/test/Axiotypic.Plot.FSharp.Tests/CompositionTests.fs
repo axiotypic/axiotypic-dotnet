@@ -39,7 +39,9 @@ let ``UTC limits can mix instant types without resolving wall times`` () =
     Assert.Equal(Axis.Utc(start, finish).Reverse(), axis)
 
     let wall = DateTime.SpecifyKind(start.UtcDateTime, DateTimeKind.Unspecified)
-    Assert.Throws<ArgumentException>(fun () -> Axis.utcBetween wall finish |> ignore) |> ignore
+    Assert.Throws<ArgumentException>("start", (fun () -> Axis.utcBetween wall finish |> ignore)) |> ignore
+    Assert.Throws<ArgumentException>("finish", (fun () -> Axis.utcBetween start wall |> ignore)) |> ignore
+    Assert.Throws<ArgumentException>("finish", (fun () -> Axis.utcBetween finish start |> ignore)) |> ignore
 
 [<Fact>]
 let ``UTC ticks compare by instant and can return to automatic spacing`` () =

@@ -18,10 +18,29 @@ internal static class ParetoLeaveOneOut
         logLikelihood.Sort();
         var n = logLikelihood.Length;
         var minimum = logLikelihood[0];
-        var (shape, tail) = FitTail(logLikelihood, efficiency);
+        var centered = minimum >= -CenteredLikelihood.Limit && logLikelihood[^1] <= CenteredLikelihood.Limit;
+        var (shape, tail) = FitTail(logLikelihood, efficiency, centered);
+        if (double.IsNegativeInfinity(shape))
+        {
+            return (minimum, shape);
+        }
+
+        if (centered)
+        {
+            // Keep weight changes even when the raw or fitted weights round to one.
+            var mean = new CenteredLikelihood();
+            for (var i = 0; i < n; i++)
+            {
+                var change = i < tail.Length ? tail[i] : BinomialKernels.ExpMinusOne(minimum - logLikelihood[i]);
+                mean.Add(logLikelihood[i], change);
+            }
+
+            return (mean.LogMean, shape);
+        }
+
         if (tail.Length == 0)
         {
-            return double.IsNegativeInfinity(shape) ? (minimum, shape) : Unsmoothed(logLikelihood);
+            return Unsmoothed(logLikelihood);
         }
 
         var count = tail.Length;
@@ -71,7 +90,9 @@ internal static class ParetoLeaveOneOut
 
     // A common Pareto fit for both LOO and sequential importance sampling. The input
     // is sorted in decreasing ratio order. Tail weights are relative to the raw maximum.
-    internal static (double Shape, double[] Tail) FitTail(ReadOnlySpan<double> negativeLogRatios, double efficiency)
+    // Centered weights subtract one from both the cutoff and the cap before adding fitted excesses.
+    internal static (double Shape, double[] Tail) FitTail(ReadOnlySpan<double> negativeLogRatios, double efficiency,
+        bool centered = false)
     {
         var n = negativeLogRatios.Length;
         var minimum = negativeLogRatios[0];
@@ -107,13 +128,14 @@ internal static class ParetoLeaveOneOut
             return (double.PositiveInfinity, []);
         }
 
-        var cutoff = Math.Exp(minimum - boundary);
+        var cutoff = centered ? BinomialKernels.ExpMinusOne(minimum - boundary) : Math.Exp(minimum - boundary);
+        var cap = centered ? 0 : 1;
         for (var i = 0; i < count; i++)
         {
             var t = Math.Log(count / (i + 0.5));
             var quantile = shape == 0 ? t : BinomialKernels.ExpMinusOne(shape * t) / shape;
-            var weight = Math.Min(1, cutoff + scale * quantile);
-            if (!(weight > 0))
+            var weight = Math.Min(cap, cutoff + scale * quantile);
+            if (!(weight > cap - 1))
             {
                 return (double.PositiveInfinity, []);
             }

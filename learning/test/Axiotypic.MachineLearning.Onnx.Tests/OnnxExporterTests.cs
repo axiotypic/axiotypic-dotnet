@@ -238,19 +238,60 @@ public sealed class OnnxExporterTests
         CheckRefused(Regressors.Mean(), "'MeanRegressionModel'");
         CheckRefused(Regressors.OrdinaryLeastSquares(), "'OrdinaryLeastSquaresRegressionModel'");
         CheckRefused(start.Then(ridge), "'FittedPipeline`1'");
-        CheckRefused(new OtherColumns(), "'RidgeRegressionModel' takes 1 features, but the step before it gives 2");
+        const string columns = "'RidgeRegressionModel' takes 1 features, but the step before it gives 2";
+        CheckRefused(new OtherColumns(), columns);
+        var typed = Fit(new OtherColumns());
+        CheckError(precision => OnnxExporter.Export(typed, precision), columns);
 
-        void CheckRefused<TModel>(IRegressor<TModel> regressor, string message) where TModel : IRegressionModel
-        {
-            var pipeline = start.Then(regressor).Fit(Example.Matrix(2, 1, 2, 3, 5, 4, 9, 6, 1), [1, 2, 3, 5],
+        // The type of a loaded pipeline does not say which model the file held.
+        var loaded = Example.ReloadAny(Fit(Regressors.OrdinaryLeastSquares()));
+        CheckError(precision => OnnxExporter.Export(loaded, precision), "'OrdinaryLeastSquaresRegressionModel'");
+
+        FittedPipeline<TModel> Fit<TModel>(IRegressor<TModel> regressor) where TModel : IRegressionModel =>
+            start.Then(regressor).Fit(Example.Matrix(2, 1, 2, 3, 5, 4, 9, 6, 1), [1, 2, 3, 5],
                 cancellationToken: TestContext.Current.CancellationToken);
+
+        void CheckRefused(IRegressor<IRegressionModel> regressor, string message)
+        {
+            var pipeline = Fit(regressor);
+            CheckError(precision => OnnxExporter.Export(pipeline, precision), message);
+        }
+
+        static void CheckError(Func<OnnxPrecision, byte[]> export, string message)
+        {
             foreach (var precision in Enum.GetValues<OnnxPrecision>())
             {
-                var error = Assert.Throws<NotSupportedException>(() => OnnxExporter.Export(pipeline, precision));
+                var error = Assert.Throws<NotSupportedException>(() => export(precision));
                 Assert.Contains(message, error.Message, StringComparison.Ordinal);
                 Assert.EndsWith("Nothing was exported.", error.Message, StringComparison.Ordinal);
             }
         }
+    }
+
+    [Fact]
+    public void OnlyARidgeOrAnInterfaceTypedPipelineCompiles()
+    {
+        // FittedPipeline<TModel> is a class, so it converts to neither parameter type unless it is that type.
+        var parameters = typeof(OnnxExporter).GetMethods().Where(method => method.Name == nameof(OnnxExporter.Export))
+            .Select(method => method.GetParameters()[0].ParameterType);
+        Assert.Equivalent(new[] { typeof(FittedPipeline<RidgeRegressionModel>), typeof(FittedPipeline<IRegressionModel>) },
+            parameters, strict: true);
+    }
+
+    [Fact]
+    public void BothPathsTakePositionalNamedAndDefaultArguments()
+    {
+        var typed = Example.Fit(Example.Matrix(1, -1, 0, 1), [1, 4, 4], penalty: 3);
+        var any = Example.ReloadAny(typed);
+        var (wide, narrow) = (OnnxExporter.Export(typed, OnnxPrecision.Double), OnnxExporter.Export(typed, OnnxPrecision.Single));
+        Assert.NotEqual(wide, narrow);
+        Assert.Equal(wide, OnnxExporter.Export(typed));
+        Assert.Equal(wide, OnnxExporter.Export(any));
+        Assert.Equal(wide, OnnxExporter.Export(pipeline: any));
+        Assert.Equal(narrow, OnnxExporter.Export(typed, precision: OnnxPrecision.Single));
+        Assert.Equal(narrow, OnnxExporter.Export(any, precision: OnnxPrecision.Single));
+        Assert.Equal(narrow, OnnxExporter.Export(precision: OnnxPrecision.Single, pipeline: typed));
+        Assert.Equal(narrow, OnnxExporter.Export(precision: OnnxPrecision.Single, pipeline: any));
     }
 
     [Theory]
@@ -271,6 +312,9 @@ public sealed class OnnxExporterTests
         var error = Assert.Throws<NotSupportedException>(() => OnnxExporter.Export(pipeline, OnnxPrecision.Single));
         Assert.Contains(message, error.Message, StringComparison.Ordinal);
         Assert.EndsWith("Nothing was exported.", error.Message, StringComparison.Ordinal);
+        var any = Example.ReloadAny(pipeline);
+        Assert.Equal(error.Message,
+            Assert.Throws<NotSupportedException>(() => OnnxExporter.Export(any, OnnxPrecision.Single)).Message);
         Example.Check(pipeline, x, OnnxPrecision.Double);
     }
 
@@ -353,8 +397,13 @@ public sealed class OnnxExporterTests
     public void ExportChecksItsArguments()
     {
         var pipeline = Example.Fit(Example.Matrix(1, 1, 2), [1, 2]);
-        Assert.Throws<ArgumentNullException>(() => OnnxExporter.Export<RidgeRegressionModel>(null!));
-        Assert.Throws<ArgumentOutOfRangeException>(() => OnnxExporter.Export(pipeline, (OnnxPrecision)2));
+        var any = Example.ReloadAny(pipeline);
+        Assert.Throws<ArgumentNullException>("pipeline",
+            () => OnnxExporter.Export((FittedPipeline<RidgeRegressionModel>)null!));
+        Assert.Throws<ArgumentNullException>("pipeline",
+            () => OnnxExporter.Export((FittedPipeline<IRegressionModel>)null!));
+        Assert.Throws<ArgumentOutOfRangeException>("precision", () => OnnxExporter.Export(pipeline, (OnnxPrecision)2));
+        Assert.Throws<ArgumentOutOfRangeException>("precision", () => OnnxExporter.Export(any, (OnnxPrecision)2));
     }
 
     private static double[] Targets(int count, double scale = 1)

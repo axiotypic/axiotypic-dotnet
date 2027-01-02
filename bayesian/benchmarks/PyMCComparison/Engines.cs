@@ -21,6 +21,8 @@ internal sealed record Run(Draws Draws, double Sampling, double Conversion, long
 /// <summary>A log density and its gradient by parameter, in unconstrained coordinates.</summary>
 internal sealed record Density(double Value, Dictionary<string, double[]> Gradient)
 {
+    internal const double Tolerance = 1e-8;
+
     /// <summary>
     /// The largest gap between two gradients. It compares each derivative with the largest one at the point, because a
     /// derivative near zero has no relative scale.
@@ -135,6 +137,10 @@ internal sealed class AxiotypicEngine : IEngine
             return Stopwatch.GetElapsedTime(clock).TotalSeconds;
         }
     }
+
+    // Both comparisons use the same five points near the start and five from the posterior.
+    internal List<Dictionary<string, double[]>> CheckPoints() =>
+        [.. Points(5, posterior: false), .. Points(5, posterior: true)];
 
     // Unconstrained positions near the start of a chain and in the posterior.
     internal List<Dictionary<string, double[]>> Points(int count, bool posterior)

@@ -29,7 +29,8 @@ internal sealed record PredictorPosterior
     /// </remarks>
     public IReadOnlyList<PredictorNumbers> Factors { get; init; } = [];
 
-    /// <summary>Gets the positive weights with a sum of 1, or null if they are equal.</summary>
+    /// <summary>Gets the positive weights with a sum of 1, or null if the draws have none.</summary>
+    /// <remarks>They can be equal. A quantile then still follows the rule for weights, as in the Bayesian package.</remarks>
     public ReadOnlyMemory<double>? Weights { get; init; }
 
     public required PosteriorChecks Checks { get; init; }

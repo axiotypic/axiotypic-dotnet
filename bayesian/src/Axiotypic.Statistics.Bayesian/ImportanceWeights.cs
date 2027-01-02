@@ -207,7 +207,6 @@ internal sealed class ImportanceWeights
         return pooled;
     }
 
-    // The weighted empirical distribution is discrete. Zero-mass extremes do not define its endpoints.
     internal static (double Lower, double Upper) Quantiles(double[] values, double[] sortedWeights, double lower,
         double upper, SummaryCancellation cancellation = default)
     {
@@ -215,34 +214,7 @@ internal sealed class ImportanceWeights
         cancellation.Start(SummaryPhase.SortInterval);
         Array.Sort(values, sortedWeights);
         cancellation.Start(SummaryPhase.ScanInterval);
-        var mass = 0.0;
-        var correction = 0.0;
-        var left = double.NaN;
-        var last = double.NaN;
-        for (var i = 0; i < values.Length; i++)
-        {
-            if (sortedWeights[i] > 0)
-            {
-                last = values[i];
-                // Compensate the running sum and allow one ulp for rounded input weights.
-                var increment = sortedWeights[i] - correction;
-                var next = mass + increment;
-                correction = (next - mass) - increment;
-                mass = next;
-                var boundary = Math.BitIncrement(mass);
-                if (double.IsNaN(left) && lower < 1 && boundary >= lower)
-                {
-                    left = last;
-                }
-
-                if (upper < 1 && boundary >= upper)
-                {
-                    break;
-                }
-            }
-        }
-
-        return (double.IsNaN(left) ? last : left, last);
+        return WeightedQuantiles.Find(values, sortedWeights, lower, upper);
     }
 
     internal static (double Mean, double StandardDeviation) Moments(double[] values, double[] weights)
