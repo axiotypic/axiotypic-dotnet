@@ -74,6 +74,25 @@ public class SystemTypeValueTests
     }
 
     [Fact]
+    public void A_local_time_keeps_its_value_or_is_rejected()
+    {
+        // A time zone with summer time skips some of these times. Their text would be read back as a later time.
+        var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Local);
+        for (var value = start; value.Year == 2026; value = value.AddMinutes(30))
+        {
+            if (TimeZoneInfo.Local.IsInvalidTime(value))
+            {
+                Assert.False(RecordedAt.TryFromValue(value, out _));
+                continue;
+            }
+
+            var read = (DateTime)RecordedAt.Parse(RecordedAt.FromValue(value).ToString(), CultureInfo.InvariantCulture);
+            Assert.Equal(value.Ticks, read.Ticks);
+            Assert.Equal(DateTimeKind.Local, read.Kind);
+        }
+    }
+
+    [Fact]
     public void A_date_reads_only_its_own_text()
     {
         var thai = CultureInfo.GetCultureInfo("th-TH");

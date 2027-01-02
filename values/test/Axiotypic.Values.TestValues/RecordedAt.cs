@@ -11,7 +11,8 @@ public readonly partial struct RecordedAt : IComparableValue<RecordedAt, DateTim
 {
     public static bool IsValidValue(DateTime value)
     {
-        return true;
+        // The clock skips this local time when summer time starts. Its text would be read back as a later time.
+        return value.Kind != DateTimeKind.Local || !TimeZoneInfo.Local.IsInvalidTime(value);
     }
 
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)

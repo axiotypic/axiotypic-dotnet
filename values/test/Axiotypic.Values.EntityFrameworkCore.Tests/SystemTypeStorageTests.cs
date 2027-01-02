@@ -6,6 +6,7 @@ using System.Net;
 using System.Text;
 using Axiotypic.Values.TestValues;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace Axiotypic.Values.EntityFrameworkCore.Tests;
 
@@ -34,6 +35,38 @@ public sealed class SystemTypeStorageTests
         {
             CultureInfo.CurrentCulture = culture;
         }
+    }
+
+    [Fact]
+    public void A_comparer_saves_a_change_to_only_the_kind_or_the_offset()
+    {
+        var utc = new DateTime(2026, 12, 31, 13, 45, 59, DateTimeKind.Utc);
+        var local = new DateTimeOffset(2026, 12, 31, 13, 45, 59, TimeSpan.FromHours(2));
+        var unspecified = RecordedAt.FromValue(DateTime.SpecifyKind(utc, DateTimeKind.Unspecified));
+        var moved = SentAt.FromValue(local.ToUniversalTime());
+
+        // The wrappers compare like the types they wrap, so EF Core would not see these changes by itself.
+        Assert.Equal(RecordedAt.FromValue(utc), unspecified);
+        Assert.Equal(SentAt.FromValue(local), moved);
+
+        using var context = new MessageContext();
+        context.Database.OpenConnection();
+        context.Database.EnsureCreated();
+        var message = new Message { RecordedAt = RecordedAt.FromValue(utc), SentAt = SentAt.FromValue(local) };
+        context.Add(message);
+        context.SaveChanges();
+
+        message.RecordedAt = unspecified;
+        Assert.Equal(1, context.SaveChanges());
+        message.SentAt = moved;
+        Assert.Equal(1, context.SaveChanges());
+        Assert.Equal(0, context.SaveChanges());
+        context.ChangeTracker.Clear();
+
+        var read = context.Set<Message>().Single();
+        Assert.Equal(DateTimeKind.Unspecified, ((DateTime)read.RecordedAt).Kind);
+        Assert.Equal(utc.Ticks, ((DateTime)read.RecordedAt).Ticks);
+        Assert.True(local.ToUniversalTime().EqualsExact(read.SentAt));
     }
 
     private static void SaveAndRead()
@@ -96,6 +129,41 @@ public sealed class SystemTypeStorageTests
         public SentAt SentAt { get; init; }
         public OpeningTime Opening { get; init; }
     }
+
+    private sealed class Message
+    {
+        public int Id { get; init; }
+        public RecordedAt RecordedAt { get; set; }
+        public SentAt SentAt { get; set; }
+    }
+
+    private sealed class MessageContext : DbContext
+    {
+        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        {
+            optionsBuilder.UseSqlite("Data Source=:memory:");
+        }
+
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        {
+            configurationBuilder.Properties<RecordedAt>().HaveConversion<RecordedAtToStringConverter, RecordedAtComparer>();
+            configurationBuilder.Properties<SentAt>().HaveConversion<SentAtToStringConverter, SentAtComparer>();
+        }
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<Message>();
+        }
+    }
+
+    // ToBinary includes the kind. DateTime.Equals ignores it.
+    private sealed class RecordedAtComparer() : ValueComparer<RecordedAt>(
+        (left, right) => ((DateTime)left).ToBinary() == ((DateTime)right).ToBinary(),
+        value => value.GetHashCode());
+
+    private sealed class SentAtComparer() : ValueComparer<SentAt>(
+        (left, right) => ((DateTimeOffset)left).EqualsExact(right),
+        value => value.GetHashCode());
 
     private sealed class ShipmentContext : DbContext
     {

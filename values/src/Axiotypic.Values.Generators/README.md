@@ -283,7 +283,8 @@ Declare `TryFormat` for `Span<char>` and `TryParse` for `ReadOnlySpan<char>`. Th
 [ComparableValue(Json = ValueJson.String, MaxSerializedCharLength = 33)]
 public readonly partial struct RecordedAt : IComparableValue<RecordedAt, DateTime>
 {
-    public static bool IsValidValue(DateTime value) => true;
+    public static bool IsValidValue(DateTime value)
+        => value.Kind != DateTimeKind.Local || !TimeZoneInfo.Local.IsInvalidTime(value);
 
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
         => _value.TryFormat(destination, out charsWritten, format.IsEmpty ? "O" : format, provider);
@@ -306,6 +307,17 @@ public readonly partial struct RecordedAt : IComparableValue<RecordedAt, DateTim
 
 A local `DateTime` is written with its offset from UTC. A computer in another time zone reads the same instant, but as
 its own local time. To keep the offset, wrap a `DateTimeOffset`.
+
+When summer time starts, the clock skips some local times. In London, 01:30 on March 29, 2026 does not exist, and its
+`O` text is read back as 02:30. `IsValidValue` above rejects such a time.
+
+`DateTime` equality ignores the `Kind`, and `DateTimeOffset` equality ignores the offset. The wrappers do the same, so
+EF Core does not save a change to only the `Kind` or the offset unless you
+[add a comparer](https://github.com/axiotypic/axiotypic-dotnet/blob/main/values/src/Axiotypic.Values.EntityFrameworkCore/README.md#dates-with-times).
+
+A wrapper nested in a generic type can take its underlying type from a type parameter. If the constraints allow
+`DateOnly` or one of the types above, `AXVG0010` is reported, because the generator cannot know which type you will use.
+Name the underlying type, add a constraint that these types do not meet, such as `INumber<T>`, or declare the members.
 
 If the wrapper also implements `IUtf8SpanSerializable<TSelf>`, declare the UTF-8 `TryFormat` too. The generator cannot
 check that your text keeps the whole value.
@@ -374,7 +386,7 @@ such a value as empty text or zero. Before you rebuild a converter with a later 
 | `AXVG0007` | Error    | The struct is generic or a record, the outermost type is file-local, or the struct or a containing type lacks `partial`. |
 | `AXVG0008` | Error    | An unsigned wrapper with a generated unary minus declares `INegatableValue<TSelf>`. |
 | `AXVG0009` | Warning  | A value type declares `Equals(TSelf)`, implements `IEquatable<TSelf>.Equals` explicitly or overrides `Equals(object)`, but does not override `GetHashCode()`. See [Custom equality](#custom-equality). |
-| `AXVG0010` | Error    | A value type wraps `DateTime`, `DateTimeOffset` or `TimeOnly`, and the generator would write or read its text. The message names the members to declare. See [Dates and times](#dates-and-times). |
+| `AXVG0010` | Error    | A value type wraps `DateTime`, `DateTimeOffset`, `TimeOnly` or a type parameter that allows one of these or `DateOnly`, and the generator would write or read its text. The message names the members to declare. See [Dates and times](#dates-and-times). |
 
 ### Customization hooks
 

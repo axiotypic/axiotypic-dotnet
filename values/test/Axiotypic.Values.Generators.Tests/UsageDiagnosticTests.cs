@@ -180,6 +180,79 @@ public sealed class UsageDiagnosticTests
         AssertCompiles(RunMoment(kind, underlyingType, ""));
     }
 
+    [Theory]
+    [InlineData("Comparable", "TimeOnly", "", "AXVG0010")]
+    [InlineData("Addable", "uint", ", INegatableValue<Moment>", "AXVG0008")]
+    public void A_warning_about_the_json_converter_does_not_hide_an_error(
+        string kind, string underlyingType, string contract, string error)
+    {
+        var compilation = CompilationHelper.CreateCompilation(
+            $$"""
+            using System;
+            using System.Text.Json.Serialization;
+            using Axiotypic.Values;
+            using Axiotypic.Values.Text.Json.Serialization;
+
+            [JsonConverter(typeof(JsonSpanSerializableValueConverter<Moment, {{underlyingType}}>))]
+            [{{kind}}Value(Json = ValueJson.String, MaxSerializedCharLength = 64)]
+            public readonly partial struct Moment : I{{kind}}Value<Moment, {{underlyingType}}>{{contract}}
+            {
+                public static Moment Zero => default;
+                public static bool IsValidValue({{underlyingType}} value) => true;
+            }
+            """,
+            CompilationHelper.JsonReferences);
+
+        var ids = CompilationHelper.RunValuesSourceGenerator(compilation).Diagnostics.Select(static diagnostic => diagnostic.Id);
+
+        Assert.Equal(["AXVG0004", error], ids.Order());
+    }
+
+    [Theory]
+    [InlineData("struct, IEquatable<T>, ISpanParsable<T>, ISpanFormattable", "'DateOnly' or 'DateTime' or 'DateTimeOffset' or 'TimeOnly'")]
+    [InlineData("IEquatable<T>, ISpanParsable<T>, ISpanFormattable", "'DateOnly' or 'DateTime' or 'DateTimeOffset' or 'TimeOnly'")]
+    [InlineData("struct, IEquatable<T>, ISpanParsable<T>, ISpanFormattable, ISerializable", "'DateTime' or 'DateTimeOffset'")]
+    [InlineData("struct, IEquatable<T>, ISpanParsable<T>, ISpanFormattable, ISubtractionOperators<T, T, TOther>", "'DateOnly' or 'DateTime' or 'DateTimeOffset' or 'TimeOnly'")]
+    public void Default_text_of_a_type_parameter_that_can_be_a_date_or_a_time_is_an_error(string constraints, string types)
+    {
+        var diagnostic = Assert.Single(RunNested(constraints, "").Diagnostics);
+
+        Assert.Equal("AXVG0010", diagnostic.Id);
+        Assert.Contains($"because 'T' can be {types}, whose", diagnostic.GetMessage(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        AssertCompiles(RunNested(constraints, OwnFormatter + OwnParser));
+    }
+
+    [Theory]
+    [InlineData("struct, INumber<T>")]
+    [InlineData("class, IEquatable<T>, ISpanParsable<T>, ISpanFormattable")]
+    // Earlier versions needed this constraint, which the date and time types do not meet.
+    [InlineData("struct, IEquatable<T>, ISpanParsable<T>, ISpanFormattable, IEqualityOperators<T, T, bool>")]
+    public void A_type_parameter_that_cannot_be_a_date_or_a_time_needs_no_members(string constraints)
+    {
+        AssertCompiles(RunNested(constraints, ""));
+    }
+
+    private static SourceGenerationResult RunNested(string constraints, string members)
+    {
+        return CompilationHelper.RunValuesSourceGenerator(CompilationHelper.CreateCompilation(
+            $$"""
+            using System;
+            using System.Numerics;
+            using System.Runtime.Serialization;
+            using Axiotypic.Values;
+
+            public partial class Outer<T, TOther> where T : {{constraints}}
+            {
+                [EquatableValue(MaxSerializedCharLength = 64)]
+                public readonly partial struct Moment : IEquatableValue<Moment, T>
+                {
+                    public static bool IsValidValue(T value) => true;
+                    {{members}}
+                }
+            }
+            """));
+    }
+
     private static SourceGenerationResult RunMoment(string kind, string underlyingType, string members, string contract = "")
     {
         return CompilationHelper.RunValuesSourceGenerator(CompilationHelper.CreateCompilation(
