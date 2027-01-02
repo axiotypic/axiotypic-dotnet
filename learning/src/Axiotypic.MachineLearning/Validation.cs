@@ -27,12 +27,13 @@ namespace Axiotypic.MachineLearning;
 ///
 /// var x = Tensor.Create(new double[] { 1, 2, 3, 4 }, [4, 1]);
 /// double[] y = [1, 3, 5, 7];
+/// var scores = new ValidationScores(ValidationScore.MeanAbsoluteError);
 /// var split = Splits.KFold(2, shuffle: false);
-/// var report = Validation.CrossValidate(Regressors.Mean(), x, y, split, Metrics.MeanAbsoluteError);
+/// var report = Validation.CrossValidate(scores, Regressors.Mean(), x, y, split);
 /// double error = report.PooledScore; // 4
 /// </code>
-/// In F#, a named score specifies both the measure and how to combine the fold results. Pass the plan so
-/// each fold learns its own mean.
+/// A named score specifies both the measure and how to combine the fold results, and the report shows its name. Pass the
+/// plan so each fold learns its own mean. The same calls in F#:
 /// <code language="fsharp">
 /// open System
 /// open System.Numerics.Tensors
@@ -58,7 +59,7 @@ public static partial class Validation
     public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
         double[] targets, ValidationSplit split)
         where TModel : IRegressionModel
-        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError);
+        => Validate(plan, features, targets, split, DefaultScoring, null, keepModels: false, default);
 
     /// <summary>Fits and tests a plan on each fold with the specified options, and scores it with root mean squared error.</summary>
     /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
@@ -73,7 +74,7 @@ public static partial class Validation
     public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
         double[] targets, ValidationSplit split, FitOptions? options)
         where TModel : IRegressionModel
-        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, options);
+        => Validate(plan, features, targets, split, DefaultScoring, options, keepModels: false, default);
 
     /// <summary>Fits and tests a plan on each fold, unless canceled, and scores it with root mean squared error.</summary>
     /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
@@ -86,7 +87,7 @@ public static partial class Validation
     public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
         double[] targets, ValidationSplit split, CancellationToken cancellationToken)
         where TModel : IRegressionModel
-        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, null, cancellationToken);
+        => Validate(plan, features, targets, split, DefaultScoring, null, keepModels: false, cancellationToken);
 
     /// <summary>
     /// Fits and tests a plan on each fold with the specified options, unless canceled, and scores it with root mean squared
@@ -105,7 +106,7 @@ public static partial class Validation
     public static CrossValidationResult CrossValidate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
         double[] targets, ValidationSplit split, FitOptions? options, CancellationToken cancellationToken)
         where TModel : IRegressionModel
-        => CrossValidate(plan, features, targets, split, Metrics.RootMeanSquaredError, options, cancellationToken);
+        => Validate(plan, features, targets, split, DefaultScoring, options, keepModels: false, cancellationToken);
 
     /// <summary>Fits and scores each fold and all held-out rows with the specified metric.</summary>
     /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
@@ -173,7 +174,7 @@ public static partial class Validation
         double[] targets, ValidationSplit split, RegressionMetric metric, FitOptions? options,
         CancellationToken cancellationToken)
         where TModel : IRegressionModel
-        => Validate(plan, features, targets, split, metric, options, keepModels: false, cancellationToken);
+        => Validate(plan, features, targets, split, Unnamed(metric), options, keepModels: false, cancellationToken);
 
     /// <summary>Scores a plan with the specified metric and keeps each fold's fitted model.</summary>
     /// <remarks>
@@ -196,11 +197,11 @@ public static partial class Validation
         Tensor<double> features, double[] targets, ValidationSplit split, RegressionMetric metric,
         FitOptions? options, CancellationToken cancellationToken)
         where TModel : IRegressionModel
-        => (CrossValidationResult<TModel>)Validate(plan, features, targets, split, metric, options,
+        => (CrossValidationResult<TModel>)Validate(plan, features, targets, split, Unnamed(metric), options,
             keepModels: true, cancellationToken);
 
     private static CrossValidationResult Validate<TModel>(IRegressor<TModel> plan, Tensor<double> features,
-        double[] targets, ValidationSplit split, RegressionMetric metric, FitOptions? options, bool keepModels,
+        double[] targets, ValidationSplit split, Scoring scoring, FitOptions? options, bool keepModels,
         CancellationToken cancellationToken)
         where TModel : IRegressionModel
     {
@@ -208,19 +209,18 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(split);
-        ArgumentNullException.ThrowIfNull(metric);
         cancellationToken.ThrowIfCancellationRequested();
 
         var run = FitOptions.Resolve(options);
         DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets, plan.AcceptsMissingFeatures);
-        return RunRegression(targets, split, metric, run,
-            FoldFitOf(plan, features, cancellationToken), keepModels, cancellationToken);
+        return Run(targets.Length, targets, split, scoring, run,
+            FoldFitOf(plan, features, cancellationToken), rule: null, keepModels, cancellationToken);
     }
 
     // Tensor and frame fits use the same row assignments, worker limits and pooled scores.
     internal static CrossValidationResult RunRegression<TModel>(double[] targets, ValidationSplit split,
         RegressionMetric metric, FitOptions run, FoldFit<TModel> fit, bool keepModels, CancellationToken cancellationToken) =>
-        Run(targets.Length, targets, split, (actual, predicted, _) => metric(actual, predicted), run,
+        Run(targets.Length, targets, split, Unnamed(metric), run,
             fit, rule: null, keepModels, cancellationToken);
 
     private static FoldFit<TModel> FoldFitOf<TModel>(IRegressor<TModel> plan, Tensor<double> features,
@@ -291,16 +291,26 @@ public static partial class Validation
     // Scores the predictions for some rows, which are in source order. The positions of the rows give their weights.
     private delegate double RowMetric(double[] targets, double[] predictions, int[] rows);
 
+    // The report names the default measure. An unnamed delegate stays unnamed, even if it is the same method.
+    private static Scoring DefaultScoring => new(s_defaultScores, classifier: false);
+
+    private static Scoring Unnamed(RegressionMetric metric)
+    {
+        ArgumentNullException.ThrowIfNull(metric);
+        return new((actual, predicted, _) => metric(actual, predicted));
+    }
+
     // Runs the folds on data that are already checked. Every kind of features follows the same rules here.
-    private static CrossValidationResult Run<TModel>(int rows, double[] targets, ValidationSplit split, RowMetric score,
-        FitOptions run, FoldFit<TModel> fitAndPredict, LabelRule? rule, bool keepModels, CancellationToken cancellationToken,
+    private static CrossValidationResult Run<TModel>(int rows, double[] targets, ValidationSplit split, Scoring scoring,
+        FitOptions run, FoldFit<TModel> fitAndPredict, LabelRule? rule, bool keepModels,
+        CancellationToken cancellationToken,
         Action<int[]>? checkAssignments = null)
     {
         var seed = run.Seed!.Value;
         var assignments = AssignFolds(split, rows, seed);
         checkAssignments?.Invoke(assignments);
-        return RunFolds(assignments, split.Folds, targets, new Scoring(score), run, fitAndPredict, rule, keepModels,
-            planIndex: null, cancellationToken);
+        return RunFolds(assignments, split.Folds, targets, scoring, run, fitAndPredict, rule, keepModels,
+            planIndex: null, cancellationToken, typed: keepModels);
     }
 
     internal static int[] AssignFolds(ValidationSplit split, int rows, ulong seed,
@@ -322,10 +332,11 @@ public static partial class Validation
 
     // Runs one plan on folds that are already drawn. A plan index is given if the run is one of several that are compared.
     // A failure then names the plan and the fold, and a score of NaN is a failure. The rule of a classifier for two labels
-    // goes into the result, which must identify the event even if it keeps no models.
+    // goes into the result, which must identify the event even if it keeps no models. A call that promises no models gets
+    // the type without them.
     private static CrossValidationResult RunFolds<TModel>(int[] assignments, int folds, double[] targets, Scoring scoring,
         FitOptions run, FoldFit<TModel> fitAndPredict, LabelRule? rule, bool keepModels, int? planIndex,
-        CancellationToken cancellationToken, FoldSelection[]? selections = null, int? search = null)
+        CancellationToken cancellationToken, FoldSelection[]? selections = null, int? search = null, bool typed = true)
     {
         var progress = scoring.Scores?.Progress;
         // A threshold is common to all folds. Defer their scores until the pooled probabilities are available.
@@ -356,16 +367,13 @@ public static partial class Validation
             : Measure(RowWeights.Select(targets, heldOut), SelectPredictions(predictions, heldOut, outputs), heldOut, null),
             cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        if (models is null && details is null)
-        {
-            return new CrossValidationResult(run.Seed!.Value, assignments, predictions, scores, pooled) { Labels = rule };
-        }
-
-        return new CrossValidationResult<TModel>(run.Seed!.Value, assignments, predictions, scores, pooled, models ?? [],
-            details?.Results(), details?.Timings)
-        {
-            Labels = rule,
-        };
+        return models is null && (details is null || !typed)
+            ? new CrossValidationResult(run.Seed!.Value, assignments, predictions, scores, pooled, details?.Results(),
+                details?.Timings)
+            { Labels = rule }
+            : new CrossValidationResult<TModel>(run.Seed!.Value, assignments, predictions, scores, pooled, models ?? [],
+                details?.Results(), details?.Timings)
+            { Labels = rule };
 
         double Measure(double[] actual, double[] estimates, int[] indices, int? fold, bool training = false)
         {

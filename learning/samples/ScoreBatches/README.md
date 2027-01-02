@@ -1,8 +1,8 @@
 # Score visits in batches
 
-The [C# program](ScoreBatches.cs) and [F# script](ScoreBatches.fsx) fit the same ridge regression as
-[SavedAttendance](../SavedAttendance/README.md). They read three new visits from CSV and predict a score for
-each visit. Neither program collects the frames or fits a model inside the loop.
+The [C# program](ScoreBatches.cs) and [F# script](ScoreBatches.fsx) read three new visits from CSV and predict a score
+for each visit. They use the same [C#](../AttendanceStudy.cs) and [F#](../AttendanceStudy.fs) helpers as
+[SavedAttendance](../SavedAttendance/README.md) to fit ridge regression once, before reading any batches.
 
 From the repository root, run either file with the SDK in `global.json`.
 

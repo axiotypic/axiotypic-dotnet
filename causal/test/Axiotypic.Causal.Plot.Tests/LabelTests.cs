@@ -60,6 +60,13 @@ public sealed class LabelTests
         Assert.Equal(Outline("a\nb\nc").Height, Outline($"a{lineBreak}{lineBreak}c").Height);
     }
 
+    [Fact]
+    public void ACarriageReturnAndAVerticalTabLeaveAnEmptyLine()
+    {
+        Assert.Equal(Outline("a\nb\nc").Height, Outline("a\r\vc").Height);
+        Assert.Equal(Outline("a\nc").Height, Outline("a\r\nc").Height);
+    }
+
     [Theory]
     [InlineData("Hours of tutoring in each week of the last school year", 100)]
     [InlineData("Hours of tutoring in each week of the last school year", 60)]

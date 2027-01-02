@@ -316,11 +316,24 @@ public partial class FigureContentTests
     }
 
     [Fact]
+    public void AMissingColorValueIsNotWrittenAsZero()
+    {
+        var points = Mark.Points([1, 2, 3], [4, 5, 6]).WithColorValues(Column.FromNullable((int?[])[0, null, 7]));
+        var table = Assert.Single(Tables(Figure.Single(Panel.Create(points)), ContentOptions.Default));
+
+        Assert.Equal([["1", "4", "0"], ["2", "5", "NaN"], ["3", "6", "7"]], Cells(table));
+    }
+
+    [Fact]
     public void ASampledFunctionKeepsTheRowsWithNoFiniteValue()
     {
         var figure = Figure.Single(Plots.Function(x => 1 / x, new(-1, 1), 3));
         var table = Assert.Single(Tables(figure, ContentOptions.Default));
         Assert.Equal([["-1", "-1"], ["0", "NaN"], ["1", "1"]], Cells(table));
+        Assert.Equal([true, false, true], figure.Prepare().GetTable("layer-1").Present("y"));
+
+        var surface = Figure.Single(Plots.Surface((x, y) => y / x, new(-1, 1), new(1, 2), 3, 2)).Prepare().GetTable("surface");
+        Assert.Equal([true, false, true, true, false, true], surface.Present("z"));
         Assert.Equal("The function has no finite value in 1 row.", Assert.Single(table.Notes).ToString());
     }
 

@@ -85,6 +85,14 @@ internal abstract record ValueTypeSpec
 
     public bool EmitGetHashCodeMethod { get; set; } = true;
 
+    // Text
+
+    /// <summary>
+    /// Indicates if generated members write and read the underlying value as <c>yyyy-MM-dd</c> unless the caller gives a
+    /// format. Otherwise the underlying type chooses the text.
+    /// </summary>
+    public bool UseIsoDateText { get; set; }
+
     //  ISpanFormattable
 
     public bool EmitToStringFormattableMethod { get; set; } = true;

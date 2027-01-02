@@ -42,6 +42,21 @@ public class PictureSinkTests
     }
 
     [Fact]
+    public void AFailedCallbackEndsReplayWithoutClosingOpenPicturesOrParts()
+    {
+        var child = new PictureBuilder(s_page);
+        child.DrawPart(Filled(), "inside");
+        var page = new PictureBuilder(s_page);
+        page.DrawPicture(child.Build(), Affine2D.Identity);
+        page.DrawPart(Filled(), "after");
+        var failure = new InvalidOperationException("Cannot fill this path.");
+        var sink = new RecordingSink { FillError = failure };
+
+        Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => page.Build().Replay(sink)));
+        Assert.Equal(["(0,0 clip no", "[inside", "fill"], sink.Events);
+    }
+
+    [Fact]
     public void AnEmptyPartAtTheEndOfAnotherStaysOnItsOwnSide()
     {
         var empty = new PictureBuilder(s_page).Build();
@@ -153,7 +168,24 @@ public class PictureSinkTests
         builder.DrawNumberedSymbols(Square(), positions.AsSpan(), [7, 9], Colors.Red, pen);
         builder.DrawNumberedSymbols(Square(), positions, items.AsSpan(), Colors.Red, pen);
 
+        // Reusing the caller's array cannot renumber earlier shapes.
+        Array.Clear(items);
         Assert.Equal(Enumerable.Repeat("2 symbols 7,9", 10), NumberSink.Read(builder.Build()));
+    }
+
+    [Fact]
+    public void OnlyRecordedContoursNeedItemNumbers()
+    {
+        var path = new PathBuilder();
+        path.MoveTo(new(50, 50));
+        AddSquare(path, 0);
+        path.MoveTo(new(60, 60));
+        var page = new PictureBuilder(s_page);
+        int[] items = [7];
+        page.FillNumberedPath(path.Build(), items, Colors.Blue);
+        items[0] = 9;
+
+        Assert.Equal(["fill 7"], NumberSink.Read(page.Build()));
     }
 
     [Fact]
@@ -271,7 +303,16 @@ public class PictureSinkTests
 
         public bool IsQuiet { get; init; }
 
-        public override void FillPath(Path2D path, Rgba32 color) => Events.Add("fill");
+        public InvalidOperationException? FillError { get; init; }
+
+        public override void FillPath(Path2D path, Rgba32 color)
+        {
+            Events.Add("fill");
+            if (FillError is not null)
+            {
+                throw FillError;
+            }
+        }
 
         public override void DrawPath(Path2D path, Pen pen) => Events.Add("draw");
 

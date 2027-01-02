@@ -25,6 +25,6 @@ public enum ShapMethod
 
     /// <summary>Exact contributions from walking fitted trees, averaged over the reference rows.</summary>
     /// <remarks>The <c>Axiotypic.MachineLearning.Trees</c> package returns this method from
-    /// <c>TreeShap.Exact</c>. See <see cref="ShapResult.NodeVisits"/> for the work done.</remarks>
+    /// <c>TreeShap.Exact</c> and <c>TreeShap.ExactBinary</c>. See <see cref="ShapResult.NodeVisits"/> for the work done.</remarks>
     Tree,
 }

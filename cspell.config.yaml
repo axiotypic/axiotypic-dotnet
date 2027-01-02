@@ -483,6 +483,7 @@ words:
   - linearization
   - linearizations
   - LINPACK
+  - linkinv
   - linq
   - linregress
   - lmer
@@ -537,6 +538,7 @@ words:
   - maxiter
   - maxls
   - maxsteps
+  - maxterms
   - McElreath
   - McLatchie
   - mcmc
@@ -588,6 +590,7 @@ words:
   - ndtri
   - nedev
   - Nelder
+  - Neoverse
   - Nesterov
   - netcore
   - netmc

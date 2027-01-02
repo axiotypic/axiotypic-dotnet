@@ -332,6 +332,7 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         var isDash = true;
         var index = 0;
         var left = pattern[0];
+        var correction = 0.0;
         Seek(pen.DashPhase % cycle);
         if (Count == 1)
         {
@@ -348,7 +349,6 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         var atStart = isDash;
         var run = new List<Vertex> { _vertices[0] };
         var sides = closed ? Count : Count - 1;
-        var correction = 0.0;
         for (var i = 0; i < sides; i++)
         {
             var start = _vertices[i].Point;
@@ -359,7 +359,7 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
             var done = 0.0;
             while (done < length)
             {
-                var next = AddDistance(done, left);
+                var next = Pen.AddDashDistance(done, left, ref correction);
                 if (left > 0 && next <= done)
                 {
                     throw new RasterizationException(
@@ -425,8 +425,7 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
                 }
                 else
                 {
-                    // The boundary can lie beyond the largest double even though the part left fits.
-                    left = double.IsFinite(next) ? AddDistance(next, -length) : AddDistance(left, done - length);
+                    left = Remaining(done, next, length);
                     break;
                 }
             }
@@ -437,59 +436,71 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
             Draw(first, false, Unit(_vertices[1].Point - _vertices[0].Point));
         }
 
-        // A gap ending even one step short of the vertex can add a whole cap. Carry the rounding error
-        // both when adding dashes along a segment and when subtracting segments from a long dash or gap.
-        double AddDistance(double first, double second)
+        // The boundary can lie beyond the largest double even though the part left fits.
+        double Remaining(double done, double next, double length)
         {
-            var sum = first + second;
-            if (!double.IsFinite(sum))
-            {
-                return sum;
-            }
-
-            var lost = correction + Outward.LostInSum(first, second, sum);
-            var result = sum + lost;
-            if (double.IsFinite(result))
-            {
-                correction = lost - (result - sum);
-            }
-
-            return result;
+            return double.IsFinite(next)
+                ? Pen.AddDashDistance(next, -length, ref correction)
+                : Pen.AddDashDistance(left, done - length, ref correction);
         }
 
         void Seek(double phase)
         {
-            if (phase >= 0)
+            if (phase == 0)
             {
-                while (phase > 0 && phase >= left)
-                {
-                    phase -= left;
-                    Advance();
-                }
-
-                left -= phase;
                 return;
             }
 
-            // Count back from the end. Adding a short negative phase to a long cycle can erase it.
-            var remaining = -phase;
-            Advance(backward: true);
-            while (remaining > left)
+            // Adding a short negative phase to a long cycle can erase it. Count back from the end instead.
+            var backward = phase < 0;
+            if (backward)
             {
-                remaining -= left;
                 Advance(backward: true);
             }
 
-            if (remaining < left)
+            var distance = Math.Abs(phase);
+            var done = 0.0;
+            while (true)
             {
-                left = remaining;
-                return;
+                var previous = correction;
+                var next = Pen.AddDashDistance(done, left, ref correction);
+                // A rounded boundary can coincide with the phase while the exact one lies on either side.
+                if (next > distance || (next == distance && correction > 0))
+                {
+                    if (backward)
+                    {
+                        // The part still to draw runs from the phase back to the previous boundary.
+                        correction = -previous;
+                        left = Pen.AddDashDistance(distance, -done, ref correction);
+                    }
+                    else
+                    {
+                        left = Remaining(done, next, distance);
+                    }
+
+                    return;
+                }
+
+                if (next == distance && correction == 0)
+                {
+                    break;
+                }
+
+                done = next;
+                Advance(backward);
             }
 
             // At a boundary, start with any zero-length dashes there so their caps are drawn.
-            while (pattern[Previous()] == 0)
+            if (!backward)
             {
-                Advance(backward: true);
+                Advance();
+            }
+            else
+            {
+                while (pattern[Previous()] == 0)
+                {
+                    Advance(backward: true);
+                }
             }
         }
 

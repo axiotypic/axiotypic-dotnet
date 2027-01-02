@@ -37,7 +37,8 @@ Both print this output.
 {{< include ../../../numerics/samples/SavedPredictor/SavedPredictor.txt >}}
 ```
 
-The predicted counts are for the hours in each row. The rates are for one hour.
+The predicted counts are for the hours in each row. The rates are for one hour. The intervals are for the counts, at a
+level of 90%. Site `a` had only two visits, so its interval is wide.
 
 `Predict` without a scale uses the scale of `PredictMean`, and `predictor.DefaultScale`
 [names it](model-counts.qmd#name-the-scale-of-a-prediction). For a fit by least squares or maximum likelihood, the
@@ -58,6 +59,80 @@ extra columns. Only `ExpectedSuccesses` reads the trials, and `Rate` ignores the
 | An exposure is not positive, or a number is infinite | The same |
 | A column is missing, appears twice or has another type | `ArgumentException` that names the column |
 | The fit has groups and a [very large offset](../regression/limits-of-mixed-models.qmd#very-large-offsets), so the mean would have too few digits | `InvalidOperationException` that names the row |
+
+## Show how uncertain a mean is
+
+`PredictIntervals` returns the mean of each row with a lower and an upper limit. You choose the level, such as 0.9. There
+is no default, because a fit and a Bayesian model use different ones elsewhere. The result also holds the level, the
+scale and the kind of interval.
+
+The kind depends on where the predictor came from, and the two kinds answer different questions.
+
+| `Kind` | Source | What a level of 90% means |
+| --- | --- | --- |
+| `Confidence` | A fit by least squares or maximum likelihood | The true mean is a fixed number. If you collected new data many times and fitted each set, about 90% of the intervals would contain it. |
+| `Credible` | A Bayesian model | Given the data, the model and its priors, the true mean lies between the limits with a probability of 90%. |
+
+A confidence interval does not give the probability that the true mean is between its two limits. To use that
+statement, fit a Bayesian model. With many rows and weak priors, the two kinds often have nearly the same limits. With
+few rows or strong priors they can differ.
+
+This function prints a sentence that suits the kind:
+
+::: {.panel-tabset}
+
+### C#
+
+```csharp
+static void Explain(RegressionPredictor predictor, IReadOnlyDataFrame rows)
+{
+    var intervals = predictor.PredictIntervals(rows, level: 0.9);
+    var meaning = intervals.Kind switch
+    {
+        IntervalKind.Credible => "The mean lies here with a probability of",
+        _ => "Intervals made this way contain the mean in this share of studies:",
+    };
+    for (var i = 0; i < intervals.RowCount; i++)
+    {
+        Console.WriteLine($"{intervals.Lower[i]:F2} to {intervals.Upper[i]:F2}. {meaning} {intervals.Level:P0}");
+    }
+}
+```
+
+### F#
+
+```fsharp
+let explain (predictor: RegressionPredictor) (rows: IReadOnlyDataFrame) =
+    let intervals = predictor.PredictIntervals(rows, level = 0.9)
+
+    let meaning =
+        match intervals.Kind with
+        | IntervalKind.Credible -> "The mean lies here with a probability of"
+        | _ -> "Intervals made this way contain the mean in this share of studies:"
+
+    for i in 0 .. intervals.RowCount - 1 do
+        printfn $"{intervals.Lower[i]:F2} to {intervals.Upper[i]:F2}. {meaning} {intervals.Level:P0}"
+```
+
+:::
+
+The limits come from different calculations:
+
+| Source | Limits |
+| --- | --- |
+| Gaussian fit | The t distribution, with the same bits as `GetConfidenceIntervals` on the fit |
+| Logistic or Poisson fit | The normal distribution on the linear predictor, which is the log odds or the log of the expected count. The inverse link then turns both limits into means. This is an approximation that suits large samples. |
+| Bayesian model | Quantiles of the means in the draws. At a level of 90%, the limits estimate the 5% and 95% quantiles of the mean. With few draws, the share of the draws outside them can differ from 10%. Weights count, if the draws have them. |
+| [Mixed-effects fit](../regression/fit-a-mixed-model.qmd) | None. `PredictIntervals` throws `InvalidOperationException`, because the covariance of the coefficients leaves out how uncertain the group effects are. |
+
+- **Not for one new observation.** The limits are for a mean. A single outcome varies around its mean as well, so it falls
+  outside them more often.
+- **One row at a time.** At a level of 90%, the chance that 100 intervals all contain their means is usually below 90%.
+- **Another scale.** Set `PredictionOptions.Scale`. The mean and the limits then use that scale.
+- **The covariance.** Intervals for a fit need its covariance. If `PredictorOptions.IncludeCovariance` was false, the file
+  has none and the call throws `InvalidOperationException`. `HasCovariance` says whether it is there. A Gaussian fit with
+  as many coefficients as rows has no intervals either.
+- **Missing values.** The mean and both limits are NaN for a row with a missing value.
 
 ## Use the draws of a Bayesian model
 

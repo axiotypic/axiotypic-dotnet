@@ -9,9 +9,8 @@ namespace Axiotypic.MachineLearning;
 /// <remarks>
 /// <para>Call <c>Metrics.Rank</c> once to compute several measures and curves from the same scores. The ranking is safe
 /// to share across threads. Later changes to the inputs do not affect it.</para>
-/// <para>Equal scores enter a curve together. When a cut falls inside a tie, the ranking averages the amounts selected
-/// over all possible orders of the tied rows. For example, taking one of two tied rows with different labels and equal
-/// unit weights contributes half a positive row.</para>
+/// <para>Equal scores enter a curve together. A cut through a tie takes the same fraction of each tied row.
+/// For example, taking one of two tied rows with different labels and unit weights contributes half a positive row.</para>
 /// <para>A weighted ranking omits rows of weight 0. A cut by weight or share can take part of a row, even if every
 /// weight is 1. <see cref="Top"/> takes a fixed number of rows. For a tie across that cut, precision divides the
 /// average positive weight selected by the average total weight selected.</para>
@@ -30,6 +29,7 @@ public sealed partial class ScoreRanking
 
     // The weights at each threshold, times 2^-_exponent so that no sum of them can overflow. Null for unit weights.
     private readonly Load[]? _loads;
+    private readonly Lazy<ExactRanking>? _exactCuts;
     private readonly int _exponent;
     private readonly double _total;
     private readonly double _positiveTotal;
@@ -91,6 +91,13 @@ public sealed partial class ScoreRanking
         }
 
         _loads = new Load[_thresholds.Length];
+        // When opposite scores cancel, rounding a tie or the weight of a fractional cut can decide the mean.
+        // Keep the original weights, but only build exact totals if a cut needs them.
+        if (_thresholds[0].Score > 0 && _thresholds[^1].Score < 0)
+        {
+            _exactCuts = new Lazy<ExactRanking>(() => new ExactRanking(_thresholds, ordered));
+        }
+
         var total = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         var positiveTotal = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         var previous = default(Threshold);
@@ -220,7 +227,8 @@ public sealed partial class ScoreRanking
         var rows = RowsAt(last);
         var places = count - (_thresholds[last].Rows - rows);
         double? part = places == rows ? null : (_loads[last].Positives + _loads[last].Negatives) * places / rows;
-        return Describe(0, last, null, part, count);
+        var result = Describe(0, last, null, part, count);
+        return Refine(result)?.Top(count) ?? result;
     }
 
     /// <summary>Describes the rows with the highest scores that together have a given weight.</summary>
@@ -242,8 +250,20 @@ public sealed partial class ScoreRanking
         }
 
         var end = Snap(scaled);
-        return end <= _total ? Describe(0, end, _hasWeights) : throw new ArgumentOutOfRangeException(nameof(weight), weight,
-            $"The weight must be above 0 and at most the total weight, {TotalWeight}.");
+        if (!(end <= _total))
+        {
+            throw new ArgumentOutOfRangeException(nameof(weight), weight,
+                $"The weight must be above 0 and at most the total weight, {TotalWeight}.");
+        }
+
+        var result = Describe(0, end, _hasWeights);
+        if (Refine(result) is not { } exact)
+        {
+            return result;
+        }
+
+        // The exact total can round differently. The published total still selects every row.
+        return weight == TotalWeight ? exact.TopShare(1) : exact.TopWeight(weight);
     }
 
     /// <summary>Describes a share of the rows, those with the highest scores.</summary>
@@ -270,7 +290,8 @@ public sealed partial class ScoreRanking
         }
 
         var end = _hasWeights ? Snap(share * _total) : Math.Max(1, FoldAssignment.RoundShare(share, RowCount));
-        return Describe(0, end, _hasWeights);
+        var result = Describe(0, end, _hasWeights);
+        return Refine(result)?.TopShare(share) ?? result;
     }
 
     // Scaling a tiny cut like the row weights can erase it. Keep its exponent separate until each result is ready.
@@ -325,6 +346,11 @@ public sealed partial class ScoreRanking
         {
             var end = _hasWeights ? Snap(_total * (i + 1) / groups) : start + size + (i < larger ? 1 : 0);
             result[i] = Describe(start, end, _hasWeights);
+            if (Refine(result[i]) is { } exact)
+            {
+                return exact.Divide(groups);
+            }
+
             start = end;
         }
 
@@ -515,7 +541,7 @@ public sealed partial class ScoreRanking
         var mean = scores.GetSum() / total / scale;
         // As in TrainingMean, retry when cancellation can cost half the significant bits. Scaling the scores
         // together can erase a small term that survives the cancellation of two much larger ones.
-        if (lowest < 0 && highest > 0 && Math.Abs(mean) <= Math.ScaleB(largest, -26))
+        if (_exactCuts is null && NeedsExactMean(lowest, highest, mean))
         {
             var exact = new ExactProductSum();
             for (var i = first; i <= last; i++)
@@ -546,6 +572,13 @@ public sealed partial class ScoreRanking
 
         double? PartialWeight(int i) => i == last ? lastPart : i == first ? firstPart : null;
     }
+
+    private ExactRanking? Refine(in RankedRows rows) =>
+        _exactCuts is not null && NeedsExactMean(rows.LowestScore, rows.HighestScore, rows.MeanScore)
+            ? _exactCuts.Value : null;
+
+    private static bool NeedsExactMean(double lowest, double highest, double mean) =>
+        lowest < 0 && highest > 0 && Math.Abs(mean) <= Math.ScaleB(Math.Max(-lowest, highest), -26);
 
     private int RowsAt(int index) => _thresholds[index].Rows - (index == 0 ? 0 : _thresholds[index - 1].Rows);
 

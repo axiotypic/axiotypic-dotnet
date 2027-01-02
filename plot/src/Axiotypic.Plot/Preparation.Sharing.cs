@@ -79,6 +79,7 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
     {
         private (string Panel, Layer Layer)? _first;
         private (string Panel, Layer Layer)? _marked;
+        private (string Panel, Layer Layer)? _colored;
         private (string Panel, Layer Layer)? _dashed;
         private (string Panel, Layer Layer)? _patterned;
 
@@ -96,6 +97,7 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
             var data = layer.Data;
             return Check(ref _first, true, layer => (layer.Title, layer.Style.TakeCommon()))
                 ?? Check(ref _marked, data.SupportsMarker, layer => (PanelPainter.Shape(layer.Style, look), PanelPainter.MarkerSize(layer.Style)))
+                ?? Check(ref _colored, data.SupportsMarker, layer => layer.ColorValues is not null)
                 ?? Check(ref _dashed, data.SupportsStroke, layer => (PanelPainter.Dashes(layer.Style, look), layer.Style.LineWidth))
                 ?? Check(ref _patterned, data.SupportsPattern, layer => PanelPainter.Pattern(layer.Style, look));
 
@@ -117,14 +119,17 @@ internal sealed partial class ScalePreparation
 {
     private bool _reversed = axis?.Reversed ?? false;
     private SharedTicks? _sharedTicks;
+    private SharedTicks? _sharedMinorTicks;
 
     private TickRequest? Ticks => _sharedTicks?.Request ?? axis?.Ticks;
+
+    private TickRequest? MinorTicks => _sharedMinorTicks?.Request ?? axis?.MinorTicks;
 
     private sealed record SharedTicks(TickRequest Request, ImmutableArray<TickPosition>? Positions);
 
     // A conflict can pair a tick request with another kind of scale, such as logarithmic ticks with a zero limit.
-    private SharedTicks? ProjectSharedTicks(PreparedDomain? limits) =>
-        faults.Count == 0 && Ticks is { } request
+    private SharedTicks? ProjectSharedTicks(TickRequest? shared, PreparedDomain? limits) =>
+        faults.Count == 0 && shared is { } request
             ? new(request, limits is null ? null : request.Project(limits, _kind))
             : null;
 
@@ -146,9 +151,12 @@ internal sealed partial class ScalePreparation
             return;
         }
 
+        const string SameScale = "the same scale kind, category keys, order and labels";
+        var labels = first._labels;
         var fixedScale = group.FirstOrDefault(scale => scale._limits is not null);
         var fixedLimits = fixedScale?._limits;
         var tickScale = group.FirstOrDefault(scale => scale.Ticks is not null);
+        var minorScale = group.FirstOrDefault(scale => scale.MinorTicks is not null);
         var formatScale = group.FirstOrDefault(scale => scale._format is not null);
         var marginScale = fixedScale is null && !first.IsCategorical
             ? group.FirstOrDefault(scale => scale._margin is not null)
@@ -162,8 +170,21 @@ internal sealed partial class ScalePreparation
 
             if (!first.Matches(scale))
             {
-                scale.Conflict(first, PlotDiagnosticCode.AxisTypeMismatch, "the same scale kind, category keys, order and labels");
+                scale.Conflict(first, PlotDiagnosticCode.AxisTypeMismatch, SameScale);
                 continue;
+            }
+
+            if (labels is not null && scale._labels is not null)
+            {
+                if (labels.Merge(scale._labels) is not { } merged)
+                {
+                    // The conflict can be with a later panel than the first. Two sets of labels agree with a third only if all pairs agree.
+                    var other = group.First(other => other._labels is not null && first.Matches(other) && other._labels.Merge(scale._labels) is null);
+                    scale.Conflict(other, PlotDiagnosticCode.AxisTypeMismatch, SameScale);
+                    continue;
+                }
+
+                labels = merged;
             }
 
             if (scale._reversed != first._reversed)
@@ -181,6 +202,15 @@ internal sealed partial class ScalePreparation
             else if (scale.Ticks is { } ticks && tickScale is not null && ticks != tickScale.Ticks)
             {
                 scale.Conflict(tickScale, PlotDiagnosticCode.InvalidData, "the same tick positions and labels");
+            }
+            else if (scale.MinorTicks is { } minor && minorScale is not null && minor != minorScale.MinorTicks)
+            {
+                scale.Conflict(minorScale, PlotDiagnosticCode.InvalidData, "the same minor tick positions");
+            }
+            else if (scale == minorScale && scale.Ticks is null && tickScale?.Ticks is { } major && scale.MinorTicks!.FindShared(major) is not null)
+            {
+                // A panel that sets both kinds has already compared its own.
+                scale.Conflict(tickScale, PlotDiagnosticCode.InvalidData, "different positions for major and minor ticks");
             }
             else if (scale._format is not null && formatScale is not null && !scale._format.Equals(formatScale._format))
             {
@@ -209,16 +239,18 @@ internal sealed partial class ScalePreparation
         // The margin belongs to the united range, so add it once here. Finish uses the limits of a shared axis as they are.
         first._margin = marginScale?._margin;
         var limits = fixedLimits ?? first.FindTypedLimits();
-        var sharedTicks = tickScale?.ProjectSharedTicks(limits);
+        var sharedTicks = tickScale?.ProjectSharedTicks(tickScale.Ticks, limits);
+        var sharedMinorTicks = minorScale?.ProjectSharedTicks(minorScale.MinorTicks, limits);
         var hasCounts = group.Any(scale => scale._hasCounts);
         var hasOtherLayers = group.Any(scale => scale._hasOtherLayers);
         foreach (var scale in group)
         {
             scale._kind = first._kind;
-            scale._categories = first._categories;
+            scale._labels = labels;
             scale._reversed = first._reversed;
             scale._limits = limits;
             scale._sharedTicks = sharedTicks;
+            scale._sharedMinorTicks = sharedMinorTicks;
             scale._format = formatScale?._format;
             scale._hasCounts = hasCounts;
             scale._hasOtherLayers = hasOtherLayers;
@@ -251,13 +283,14 @@ internal sealed partial class ScalePreparation
         }
     }
 
+    /// <summary>Says whether two scales have the same kind and equal category keys. It does not compare the labels.</summary>
     private bool Matches(ScalePreparation other)
     {
         if (_matchesKeys is not null)
         {
             return other._keys is null
                 ? other._kind is ScaleKind.Category or ScaleKind.Ordinal
-                : _kind == other._kind && _matchesKeys(other._keys) && _categories.SequenceEqual(other._categories);
+                : _kind == other._kind && _matchesKeys(other._keys);
         }
 
         return _kind == other._kind;

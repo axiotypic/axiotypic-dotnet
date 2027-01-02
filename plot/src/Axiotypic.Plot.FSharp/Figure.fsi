@@ -31,6 +31,10 @@ module Figure =
     /// Uses one legend for the grid. Set false to restore per-panel legends.
     val withSharedLegend: shared: bool -> figure: Figure -> Figure
 
+    /// Uses one color scale and one color bar for the grid, so a number has the same color in every panel. Set false to
+    /// restore per-panel scales. Preparation reports panels whose scales disagree.
+    val withSharedColorScale: shared: bool -> figure: Figure -> Figure
+
     /// The figure with a title.
     val withTitle: title: string -> figure: Figure -> Figure
 

@@ -1,9 +1,15 @@
 #nullable enable
 Axiotypic.Plot.Axis.WithGridLines(bool show = true) -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.Axis.WithMinorGridLines(bool show = true) -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.Axis.WithMinorTicks<T>(T[]! values) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.Axis.WithTickFormat(Axiotypic.Plot.TickFormat! format) -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.ColorScale
+Axiotypic.Plot.ColorScale.WithMissingLabel(string! label) -> Axiotypic.Plot.ColorScale!
+Axiotypic.Plot.ColorScale.WithTitle(string! title) -> Axiotypic.Plot.ColorScale!
 Axiotypic.Plot.Figure.Surface.get -> Axiotypic.Plot.SurfacePanel?
 Axiotypic.Plot.Figure.WithBackground(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WithLegend(bool show = true) -> Axiotypic.Plot.Figure!
+Axiotypic.Plot.Figure.WithSharedColorScale(bool shared = true) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.CrossedLines = 4 -> Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.Dots = 3 -> Axiotypic.Plot.FillPattern
@@ -11,6 +17,8 @@ Axiotypic.Plot.FillPattern.FallingLines = 2 -> Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.HorizontalLines = 5 -> Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.Plain = 0 -> Axiotypic.Plot.FillPattern
 Axiotypic.Plot.FillPattern.RisingLines = 1 -> Axiotypic.Plot.FillPattern
+Axiotypic.Plot.Layer.WithColorValues<T>(Axiotypic.Plot.Column<T>! values) -> Axiotypic.Plot.Layer!
+Axiotypic.Plot.Layer.WithColorValues<T>(T[]! values) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithDashes(Axiotypic.Plot.LineDashes dashes) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithFillPattern(Axiotypic.Plot.FillPattern pattern) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithMarker(Axiotypic.Plot.MarkerShape shape) -> Axiotypic.Plot.Layer!
@@ -30,9 +38,11 @@ Axiotypic.Plot.MarkerShape.Disc = 0 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.InvertedTriangle = 4 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.Square = 1 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.Triangle = 2 -> Axiotypic.Plot.MarkerShape
+Axiotypic.Plot.Panel.WithColorScale(Axiotypic.Plot.ColorScale! scale) -> Axiotypic.Plot.Panel!
 Axiotypic.Plot.Panel.WithEqualUnits(bool equal = true) -> Axiotypic.Plot.Panel!
 Axiotypic.Plot.PlotDiagnosticCode.OutsideLimits = 6 -> Axiotypic.Plot.PlotDiagnosticCode
 Axiotypic.Plot.PreparedTable.EmptyLevels.get -> System.Collections.Immutable.ImmutableArray<double>
+Axiotypic.Plot.PreparedTable.Present(string! name) -> System.Collections.Immutable.ImmutableArray<bool>
 Axiotypic.Plot.SurfacePanel
 Axiotypic.Plot.SurfacePanel.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Plot.SurfacePanel.WithColor(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.SurfacePanel!
@@ -58,6 +68,8 @@ Axiotypic.Plot.ViolinOptions.ViolinOptions() -> void
 Axiotypic.Plot.ViolinScale
 Axiotypic.Plot.ViolinScale.EqualArea = 0 -> Axiotypic.Plot.ViolinScale
 Axiotypic.Plot.ViolinScale.EqualWidth = 1 -> Axiotypic.Plot.ViolinScale
+override Axiotypic.Plot.ColorScale.Equals(object? obj) -> bool
+override Axiotypic.Plot.ColorScale.GetHashCode() -> int
 override Axiotypic.Plot.SurfacePanel.Equals(object? obj) -> bool
 override Axiotypic.Plot.SurfacePanel.GetHashCode() -> int
 override Axiotypic.Plot.SurfacePanel.ToString() -> string!
@@ -66,6 +78,12 @@ override Axiotypic.Plot.TickFormat.GetHashCode() -> int
 override Axiotypic.Plot.ViolinOptions.Equals(object? obj) -> bool
 override Axiotypic.Plot.ViolinOptions.GetHashCode() -> int
 override Axiotypic.Plot.ViolinOptions.ToString() -> string!
+static Axiotypic.Plot.ColorScale.Around<T>(T middle) -> Axiotypic.Plot.ColorScale!
+static Axiotypic.Plot.ColorScale.Around<T>(T middle, Axiotypic.Range<T> domain) -> Axiotypic.Plot.ColorScale!
+static Axiotypic.Plot.ColorScale.LowToHigh() -> Axiotypic.Plot.ColorScale!
+static Axiotypic.Plot.ColorScale.LowToHigh<T>(Axiotypic.Range<T> domain) -> Axiotypic.Plot.ColorScale!
+static Axiotypic.Plot.Column.Categorical<T>(System.ReadOnlySpan<T?> values, System.ReadOnlySpan<T> categories) -> Axiotypic.Plot.Column<T>!
+static Axiotypic.Plot.Column.Categorical<T>(T?[]! values, T[]! categories) -> Axiotypic.Plot.Column<T>!
 static Axiotypic.Plot.Column.FromNullable<T>(System.ReadOnlySpan<T?> values) -> Axiotypic.Plot.Column<T!>!
 static Axiotypic.Plot.Column.FromNullable<T>(T?[]! values) -> Axiotypic.Plot.Column<T!>!
 static Axiotypic.Plot.Figure.Single(Axiotypic.Plot.SurfacePanel! panel) -> Axiotypic.Plot.Figure!

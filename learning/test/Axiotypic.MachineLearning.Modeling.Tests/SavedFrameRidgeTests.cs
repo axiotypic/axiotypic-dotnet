@@ -70,7 +70,8 @@ public sealed class SavedFrameRidgeTests
         Assert.Equal(stream.Length, stream.Position);
         Assert.Equal(Wrap("derived", s_versionTwo, Arrays), Save(fitted));
         Assert.Equal(SavedTrainingData.Derived, fitted.TrainingData);
-        Assert.Equal(["hours", "site[B]"], fitted.Encoder.Schema.Columns.Select(c => c.DisplayName));
+        Assert.Equal(["hours", "site[B]"], fitted.Encoder.Columns.Select(c => c.DisplayName));
+        Assert.Equal("A", Assert.IsType<FittedTreatmentFeature>(fitted.Encoder.Features[1]).ReferenceLevel);
         AssertSameBits([6.181818181818182, 7.5606060606060606], fitted.Predict(Visits));
         var error = Assert.Throws<ArgumentException>(() => fitted.Predict(Visits.SelectColumns(Site)));
         Assert.Contains("hours", error.Message, StringComparison.Ordinal);
@@ -192,6 +193,9 @@ public sealed class SavedFrameRidgeTests
         var feature = Assert.IsType<FittedTreatmentFeature>(Assert.Single(loaded.Encoder.Features));
         Assert.Equal(["X", "a", "B", "other"], feature.Levels.Keys);
         Assert.Equal("other", feature.UnknownLevel);
+        Assert.Equal("a", feature.ReferenceLevel);
+        Assert.Equal(["site[X]", "site[B]", "site[other]"], loaded.Encoder.Columns.Select(column => column.DisplayName));
+        Assert.Equal(fit.Encoder.Columns.Select(column => column.Index), loaded.Encoder.Columns.Select(column => column.Index));
         var design = loaded.Encoder.Transform(query);
         Assert.Equal(1, design[0, 0]);
         Assert.Equal(1, design[2, 2]);

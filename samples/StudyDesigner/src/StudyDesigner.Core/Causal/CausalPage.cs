@@ -122,12 +122,15 @@ public sealed record CausalPage
             }
             : (analysis.FrontDoor is { } frontDoor ? Describe(page, frontDoor) : page) with
             {
-                RemediesTitle = analysis.FrontDoor is null ? "What would make it answerable" : "Other ways to answer it",
-                ChoicesSubtitle = analysis.Remedies.IsEmpty
+                RemediesTitle = analysis.FrontDoor is null ? "What would make adjusting work" : "Other ways to answer it",
+                ChoicesSubtitle = (analysis.Remedies.IsEmpty
                     ? "No choice works in this graph, and measuring more would not help."
                     : analysis.Remedies.Length == 1
                         ? "No choice works in this graph. This change gives one that does."
-                        : "No choice works in this graph. Each of these changes gives one that does.",
+                        : "No choice works in this graph. Each of these changes gives one that does.") +
+                    (analysis.FrontDoor is null && !analysis.EffectArrows.IsEmpty
+                        ? " Another kind of analysis may work without a change, because the page does not look for all of them."
+                        : ""),
                 ChoiceHeadings = ["Change", "Then", .. sizes],
                 Remedies = [.. analysis.Remedies.Select(remedy => Describe(analysis, remedy))],
             };
@@ -271,7 +274,7 @@ public sealed record CausalPage
         if (analysis.MainFault is { } fault)
         {
             return new(NoticeLevel.Problem,
-                analysis.HasAnswer ? "This analysis is biased" : "No choice of variables answers the question",
+                analysis.HasAnswer ? "This analysis is biased" : "Adjusting does not answer the question",
                 Explain(inputs, fault, isObstacle: !analysis.HasAnswer), GetSuggestion(inputs, fault));
         }
 
@@ -440,7 +443,7 @@ public sealed record CausalPage
             ? "Then there is nothing that you have to adjust for."
             : $"Then adjust for {Names(inputs, choice.Adjusted)}.";
 
-        // The random study has the same arrows in the same order, and effects with six decimals.
+        // The random study has the same arrows in the same order. Effects that did not change can differ by a rounding error.
         var isRescaled = remedy.IsRandom && inputs.Graph.RemoveCauses(inputs.Cause!.Value).Arrows.Zip(remedy.Inputs.Graph.Arrows)
             .Any(pair => double.Abs(pair.First.Effect - pair.Second.Effect) > 0.000001);
         return new(

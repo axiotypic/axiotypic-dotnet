@@ -517,6 +517,10 @@ Each dose is in milligrams.
 
 - **The scale** is the number of pixels for each unit of the figure. The figure here is 640 units wide, so the image is
   1280 pixels wide. A larger scale gives a sharper image and a larger file.
+- **The page** is the default one for a figure, 640 by 480. A chart that chooses its own size can need more room, such as
+  a SHAP chart with many inputs. The writer then throws a `PlotException`. Give such a chart
+  [a formatter of its own](../learning/src/Axiotypic.MachineLearning.Explainability.Plot/README.md#change-how-a-report-shows-these-charts)
+  as well.
 - **The last argument of `Save`** is the form of the callouts. `SaveWithImages`, which helps you
   [delete the images of an earlier report](#delete-the-images-of-an-earlier-report), has the same argument.
 

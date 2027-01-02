@@ -35,7 +35,7 @@ using var process = Process.GetCurrentProcess();
 GC.Collect();
 process.Refresh();
 var peakBefore = process.PeakWorkingSet64;
-Console.Out.WriteLine("model,threads,steep,run,seconds,allocated_mb,peak_mb_before,peak_mb,nodes,set_aside");
+Console.Out.WriteLine("model,threads,steep,run,seconds,allocated_mib,peak_mib_before,peak_mib,nodes,set_aside");
 for (var run = 0; run < (steep == 0 ? Repeats : 1); run++)
 {
     var before = GC.GetTotalAllocatedBytes(precise: true);
@@ -94,7 +94,7 @@ static ItemResponses MakeAnswers(int steep)
     }
 }
 
-// The errors need the inverse of a matrix with two rows for each item. The fit itself needs the matrix and its factor.
+// A two-parameter fit needs the matrix and its factor. Its errors also need the inverse.
 static void TimeInverse()
 {
     const int Order = 2 * Items;
@@ -108,7 +108,7 @@ static void TimeInverse()
     }
 
     var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(matrix, [Order, Order], []), Triangle.Lower);
-    Console.Out.WriteLine("rows,run,seconds,allocated_mb");
+    Console.Out.WriteLine("rows,run,seconds,allocated_mib");
     for (var run = 0; run < Repeats; run++)
     {
         var before = GC.GetTotalAllocatedBytes(precise: true);

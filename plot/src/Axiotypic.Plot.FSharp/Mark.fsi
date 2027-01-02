@@ -116,13 +116,23 @@ module Mark =
     val fittedLine:
         fit: LinearRegressionResult -> domain: Range<'T> -> Layer when 'T :> INumber<'T> and 'T :> IMinMaxValue<'T>
 
-    /// The layer with a title for the reader. Its place among the titled layers chooses its marker, dashes and pattern.
+    /// The layer with a title for the reader. The order of the titled series chooses their markers, dashes and patterns.
+    /// Text layers never form a series or appear in the legend, even with a title.
     /// A layer without a title has discs, solid lines and plain fills, unless you set them.
     val withTitle: title: string -> layer: Layer -> Layer
 
-    /// The layer with this sRGB stroke or fill color in both themes. The theme chooses the default, which for a
-    /// rule without a title is the color of the axes.
+    /// The layer with this sRGB stroke or fill color in both themes. By default text and untitled rules use the color
+    /// of the axes.
     val withColor: color: Rgba32 -> layer: Layer -> Layer
+
+    /// Points with the color of one number each, in row order. Copies the array. The color scale of the panel turns the numbers
+    /// into colors, and a color bar shows what they mean. Raises ArgumentException for a different number of values, and
+    /// InvalidOperationException for any other mark.
+    val withColorValues: values: 'T array -> layer: Layer -> Layer when 'T: not null
+
+    /// Points with the color of one number each from a column. A point whose number is missing has no fill. Raises
+    /// ArgumentException for a different number of values, and InvalidOperationException for any other mark.
+    val withColorValuesColumn: values: Column<'T> -> layer: Layer -> Layer when 'T: not null
 
     /// The layer with its color's alpha multiplied by a factor from 0 to 1 inclusive. The default is 1.
     val withOpacity: opacity: float -> layer: Layer -> Layer
@@ -150,7 +160,7 @@ module Mark =
 
     /// Text on this side of its positions, at a distance in logical units from the nearest edge of the text. The default is
     /// TextPlacement.Above and 6. TextPlacement.Center ignores the distance. Raises ArgumentOutOfRangeException for a negative or
-    /// infinite distance, and InvalidOperationException for any other mark.
+    /// nonfinite distance or an unknown placement, and InvalidOperationException for any other mark.
     val withTextPlacement: placement: TextPlacement -> distance: float -> layer: Layer -> Layer
 
     /// The layer with a key to find it by. Raises ArgumentException for a key with no text.

@@ -8,6 +8,19 @@ using System.Text;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Estimates for one quantity across the draws, its interval and its sampling diagnostics.</summary>
+/// <param name="Name">The name of the variable, with the name or position of an element in brackets.</param>
+/// <param name="Mean">The mean of the draws.</param>
+/// <param name="StandardDeviation">The standard deviation of the draws.</param>
+/// <param name="Lower">The lower limit of the interval.</param>
+/// <param name="Upper">The upper limit of the interval.</param>
+/// <param name="EffectiveSampleSize">
+/// The effective sample size for the mean. It is neither the bulk nor the tail size that a printed table shows. For those, use
+/// <see cref="BulkEffectiveSampleSize"/> and <see cref="TailEffectiveSampleSize"/>.
+/// </param>
+/// <param name="RHat">
+/// The classic split R-hat on the original scale. It is not the rank R-hat that a printed table and
+/// <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/> use. For that, use <see cref="RankNormalizedRHat"/>.
+/// </param>
 /// <remarks>
 /// The standard deviation measures how much the quantity varies across draws. The Monte Carlo standard error
 /// measures how much the estimated mean might vary across repeated runs. More effective draws reduce this
@@ -65,7 +78,10 @@ public sealed record ElementSummary(string Name, double Mean, double StandardDev
     public double MeanEffectiveSampleSize => EffectiveSampleSize;
 
     /// <summary>Gets the larger available ranked or folded split R-hat for unweighted chains.</summary>
-    /// <remarks>With one chain it compares only the two halves, so it can show drift but not agreement between starts.</remarks>
+    /// <remarks>
+    /// A printed table and a sampling check call this rank R-hat. With one chain it compares only the two halves, so it can show
+    /// drift but not agreement between starts.
+    /// </remarks>
     public double RankNormalizedRHat { get; init; } = double.NaN;
 
     /// <summary>Gets the effective sample size of the rank-normalized draws.</summary>

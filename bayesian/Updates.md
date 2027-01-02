@@ -30,9 +30,9 @@ unchanged. You can also start with `SamplePrior` for importance sampling from th
   the result, including any dimension and coefficient labels. `RetainAll()` carries all variables forward.
   `FittedCoefficients` checks the design schema when used in a regression. Only expressions from
   the new graph can be combined. Declare a fresh name for each new variable.
-- `Observe` takes the same distributions as `Model.Observe`, including count ranges, category totals and several
-  measurements per row. Use `AddLogLikelihood` for a custom scalar increment. New parameters and deterministic
-  expressions appear in the result automatically. Keep at least one variable.
+- `Observe` accepts count ranges, category totals and several measurements per row. The update has no overload for
+  [ordered answers](Likelihoods.md#fit-ordered-answers). Use `AddLogLikelihood` for a custom scalar increment. New
+  parameters and deterministic expressions appear in the result automatically. Keep at least one variable.
 - `UpdatedPosterior` supports `Keep`, summaries, joint events, prediction and further updates. For prediction on the
   original graph, retain all its parameters. `OriginalFit` holds the original NUTS fit when available, and `Sampler` its
   settings and transitions. Pointwise LOO and WAIC still require the original NUTS fit.
@@ -171,8 +171,8 @@ Before selecting rows for moves, the batch checks the conditional density and gr
 A finite likelihood can hide overflow in an intermediate calculation. Such proposals receive zero selection mass for
 moves alone. Check `MoveDiagnostics.RejectedStarts` and `RejectedMass` (the fraction of raw mass removed, averaged over
 the chains). If mass was lost, the target has been restricted numerically. Stabilize the expression, for example with
-`Functions.Logistic`, and rerun the update. When no valid start remains the exception identifies the first rejected
-chain and draw. Ordinary `Resample` and the original weighted draws are unchanged.
+`Functions.Logistic`, and rerun the update. If a chain has no valid start, the exception names the chain and gives
+the first rejected draw or says all its weights are zero. `Resample` and the original weighted draws are unchanged.
 
 Each sweep
 
@@ -210,14 +210,15 @@ could bias them.
   The step size is a multiple of it.
 - One scale for each element cannot follow a strong correlation. The step size then shrinks. Raise `maxDepth` if
   `MaximumDepthHits` is high.
-- Tuning takes 800 transitions, whatever the number of draws, and less than twice that if some runs stay in place. A
+- Tuning normally takes 800 transitions. It can stop early or retry with fewer runs, always using fewer than 1,600. A
   sweep takes one for each draw. In an example with 4,000 draws and one new effect, tuning added 7 to 24 ms. With 1,000
   draws and 50 new effects it added about 50 ms. Neither was longer than three recorded sweeps, so tuning matters only
   for a call with few draws and few sweeps.
 
-**When tuning fails.** The call still returns. `Tuning.Succeeded` is false, `Tuning.Warning` says so in a sentence, and
-the next update keeps the failed weight check. There are two causes:
+**When tuning fails.** The call still returns. `Tuning.Succeeded` is false, `Tuning.Warning` describes the problem, and
+the next update preserves any earlier weight failure. Check for these causes.
 
+- The search finds no usable step size or a window gives a zero or nonfinite variance.
 - More than a fifth of the runs stayed in place, in any element of a new parameter, during their last 25 transitions.
   The recorded sweeps then use the settings of the other runs, if there are any.
 - The recorded sweeps left more than a quarter of the draws of any chain where they started. The selected draws can lie

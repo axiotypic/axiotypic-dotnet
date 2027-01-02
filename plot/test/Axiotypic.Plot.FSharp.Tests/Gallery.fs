@@ -56,6 +56,41 @@ let sharedGrid () =
     |> Figure.withSharedY AxisSharing.Row
     |> Figure.withSharedLegend true
 
+let coloredPoints () =
+    let east = Column.ofArray [| 0; 1; 2; 3; 4; 5 |]
+    let north = Column.ofArray [| 2; 4; 1; 3; 5; 2 |]
+    let moisture = Column.ofOptions [| Some 12; Some 18; Some 25; None; Some 31; Some 44 |]
+
+    Mark.pointsColumns east north
+    |> Mark.withColorValuesColumn moisture
+    |> Mark.withMarkerSize 12.
+    |> Mark.withKey "samples"
+    |> Panel.single
+    |> Panel.withX (Axis.linear |> Axis.withTitle "East (m)")
+    |> Panel.withY (Axis.linear |> Axis.withTitle "North (m)")
+    |> Panel.withColorScale (
+        ColorScale.lowToHighBetween (Range<int>(10, 40))
+        |> ColorScale.withTitle "Moisture (%)"
+        |> ColorScale.withMissingLabel "Not measured"
+    )
+    |> Figure.single
+    |> Figure.withTitle "Soil moisture by position"
+
+let sharedColors () =
+    let residuals x y errors =
+        Mark.points x y
+        |> Mark.withColorValues errors
+        |> Mark.withMarkerSize 12.
+        |> Mark.withKey "residuals"
+        |> Panel.single
+
+    let first =
+        residuals [| 1; 2; 3 |] [| 1; 3; 2 |] [| -10; 0; 10 |]
+        |> Panel.withColorScale (ColorScale.around 0 |> ColorScale.withTitle "Residual (mm)")
+    let second = residuals [| 1; 3 |] [| 2; 1 |] [| 0; 10 |]
+
+    Figure.grid 1 2 [ Some first; Some second ] |> Figure.withSharedColorScale true
+
 let utc () =
     let dates =
         [|
@@ -132,6 +167,26 @@ let nonlinear () =
     |> Panel.withX (Axis.log10 |> Axis.withTitle "Dose (mg)" |> Axis.withGridLines true)
     |> Panel.withY (Axis.squareRootBetween (Range<int>(0, 9)) |> Axis.withTitle "Count" |> Axis.withGridLines true)
     |> Figure.single
+
+let minorTicks () =
+    let dose =
+        Axis.log10Between (Range<int>(1, 100))
+        |> Axis.withTitle "Dose (mg)"
+        |> Axis.withMinorTicks [| 2; 5; 20; 50 |]
+        |> Axis.withGridLines true
+        |> Axis.withMinorGridLines true
+
+    let response =
+        Axis.linearBetween (Range<int>(0, 50))
+        |> Axis.withTitle "Response (%)"
+        |> Axis.withMinorTicks [| 5; 15; 25; 35; 45 |]
+        |> Axis.withGridLines true
+
+    Plots.points [| 2; 20; 50 |] [| 12; 31; 46 |]
+    |> Panel.withX dose
+    |> Panel.withY response
+    |> Figure.single
+    |> Figure.withTitle "Response by dose"
 
 let fit () =
     let x = [| 0; 1; 10 |]

@@ -158,6 +158,29 @@ let ``Observing X in the fork informs about Y but setting it does not`` () =
     joint changed |> covarianceOf "Y" "Y" |> close 10.
 
 [<Fact>]
+let ``After setting X we can still observe M but cannot observe X again`` () =
+    // X stays at 3. Given M = 4, Y = 3 × 4 + 2 + w.
+    let changed = fork |> set "X" 3. |> joint
+    let observed = changed |> given "M" 4.
+    Assert.Equal<string>([| "X"; "Y" |], observed.Names)
+    closeAll [ 3.; 14. ] observed.Mean
+    closeAll [ 0.; 0.; 0.; 1. ] (Seq.cast<float> observed.Covariance)
+    Assert.Throws<InvalidOperationException>(fun () -> changed |> given "X" 3. |> ignore) |> ignore
+
+[<Fact>]
+let ``A fixed variable has no standardized error`` () =
+    let changed = fork |> set "X" 3.
+    let draws = draw 2 82502 changed
+    Assert.Throws<InvalidOperationException>(fun () -> joint changed |> largestErrors draws |> ignore) |> ignore
+
+[<Theory>]
+[<InlineData(0)>]
+[<InlineData(1)>]
+let ``Sample covariance needs at least two draws`` count =
+    let draws = draw count 82502 fork
+    Assert.Throws<ArgumentException>("draws", fun () -> joint fork |> largestErrors draws |> ignore) |> ignore
+
+[<Fact>]
 let ``An intervention must name an existing variable`` () =
     Assert.Throws<ArgumentException>("name", fun () -> fork |> set "x" 3. |> ignore) |> ignore
 
@@ -193,6 +216,12 @@ let ``Unequal error variances enter the covariances and come back`` () =
     let joint = joint network
     closeAll [ 4.; 8.; 24.; 8.; 25.; 75.; 24.; 75.; 241. ] (Seq.cast<float> joint.Covariance)
     closeAll [ 4.; 9.; 16. ] (joint |> regressions [ "X"; "M"; "Y" ] |> List.map _.Variance)
+
+[<Fact>]
+let ``An equation cannot use a later variable`` () =
+    let reversed = [ equation "Y" 0. [ "X", 1. ]; equation "X" 0. [] ]
+    Assert.Throws<ArgumentException>("equations", fun () -> joint reversed |> ignore) |> ignore
+    Assert.Throws<ArgumentException>("equations", fun () -> draw 1 82501 reversed |> ignore) |> ignore
 
 [<Theory; Trait("Tier", "Slow")>]
 [<InlineData("chain")>]

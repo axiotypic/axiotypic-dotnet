@@ -6,6 +6,10 @@ using Axiotypic.Numerics.RandomNumbers;
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Calibration checks on the values returned by <see cref="PointwiseLogLikelihood.LooPit"/>.</summary>
+/// <remarks>
+/// Each check leaves out the rows marked with <see cref="LooPitValue.HasNoTrials"/>. Supply a uniform for these rows too.
+/// At least one row must have trials.
+/// </remarks>
 public static class LooPitExtensions
 {
     /// <summary>Checks continuous leave-one-out predictions at the 5% level.</summary>
@@ -47,6 +51,11 @@ public static class LooPitExtensions
             throw new ArgumentException("Supply at least one PIT value.", nameof(values));
         }
 
+        if (values.All(row => row.HasNoTrials))
+        {
+            throw new ArgumentException("No observation has trials, so there is nothing to check.", nameof(values));
+        }
+
         if (random is null && uniforms.Length != values.Count)
         {
             throw new ArgumentException("Supply one uniform for each PIT value.", nameof(uniforms));
@@ -70,6 +79,6 @@ public static class LooPitExtensions
             corrected[i] = CalibrationReport.Correct(share, draws, uniform);
         }
 
-        return new CalibrationReport(corrected, level, values);
+        return new CalibrationReport(corrected, level, i => values[i].HasNoTrials, values);
     }
 }
