@@ -364,35 +364,40 @@ uses it in place of the meter. If a member throws, the exception is logged and t
 Make the implementation thread-safe. Several processors, batches from different leases and the lag estimate can all call
 the one instance at the same time. An ordinary counter or collection could then lose measurements or throw.
 
-`RecordQuarantined` receives the value of the `reason` tag. Compare it with `ChangeFeedQuarantineReasonKinds`. A later
-version can add a reason, so pass on a value that you do not know. This member counts the malformed documents and
-publishes every reason unchanged:
+`RecordQuarantined` receives a `ChangeFeedQuarantineReason`. To publish the same tags as the meter, write out the text
+for each reason. A later version can add a reason, so count an item even if you do not know why it was quarantined:
 
 ```csharp
-public void RecordQuarantined(string processorName, string reasonKind)
+public void RecordQuarantined(string processorName, ChangeFeedQuarantineReason reason)
 {
-    if (reasonKind == ChangeFeedQuarantineReasonKinds.Malformed)
+    var tag = reason switch
     {
-        Interlocked.Increment(ref _malformed);
-    }
+        ChangeFeedQuarantineReason.Permanent => "permanent",
+        ChangeFeedQuarantineReason.Malformed => "malformed",
+        _ => "unknown",
+    };
 
     _quarantined.Add(
         1,
         new KeyValuePair<string, object?>("processor", processorName),
-        new KeyValuePair<string, object?>("reason", reasonKind));
+        new KeyValuePair<string, object?>("reason", tag));
 }
 ```
 
-In F#, the names also work as patterns:
-
 ```fsharp
-member _.RecordQuarantined(processorName, reasonKind) =
-    match reasonKind with
-    | ChangeFeedQuarantineReasonKinds.Malformed -> Interlocked.Increment &malformed |> ignore
-    | _ -> ()
+member _.RecordQuarantined(processorName, reason) =
+    let tag =
+        match reason with
+        | ChangeFeedQuarantineReason.Permanent -> "permanent"
+        | ChangeFeedQuarantineReason.Malformed -> "malformed"
+        | _ -> "unknown"
 
-    quarantined.Add(1L, KeyValuePair("processor", box processorName), KeyValuePair("reason", box reasonKind))
+    quarantined.Add(1L, KeyValuePair("processor", box processorName), KeyValuePair("reason", box tag))
 ```
+
+Up to version 0.28.0, the second parameter was a string, `reasonKind`, that held the text of the tag. Change its type and
+name, and add the `switch` or `match` above. **Do not pass the enum itself as the tag.** That compiles, but the tag
+becomes `Permanent` or `Malformed`, and a dashboard or alert that looks for the lowercase text no longer finds it.
 
 Logs use the category `Axiotypic.Cosmos.ChangeFeed.ChangeFeedProcessorHost`. They contain item IDs,
 exceptions and quarantine reasons.

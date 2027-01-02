@@ -83,7 +83,7 @@ public sealed class ChangeFeedBatchProcessorTests
         Assert.Equal(ProcessorName, record.Processor);
 
         Assert.Equal("healthy", Assert.Single(_itemProcessor.Processed).Provenance.Id);
-        Assert.Equal(["permanent"], _metrics.QuarantineReasons);
+        Assert.Equal([ChangeFeedQuarantineReason.Permanent], _metrics.QuarantineReasons);
         Assert.Equal(1, _metrics.BatchesProcessed);
     }
 
@@ -130,7 +130,7 @@ public sealed class ChangeFeedBatchProcessorTests
         Assert.Equal(ChangeFeedItemProvenance.UnknownPartition, record.Partition);
         Assert.Empty(record.Attempts);
         Assert.Equal(record.Quarantined, record.FirstFailure);
-        Assert.Equal(["malformed"], _metrics.QuarantineReasons);
+        Assert.Equal([ChangeFeedQuarantineReason.Malformed], _metrics.QuarantineReasons);
     }
 
     [Theory]
@@ -152,7 +152,7 @@ public sealed class ChangeFeedBatchProcessorTests
         var record = Assert.Single(_quarantine.Items);
         Assert.Equal("order-1", record.Source.Id);
         Assert.Equal(expectedReason, record.Reason);
-        Assert.Equal(["permanent"], _metrics.QuarantineReasons);
+        Assert.Equal([ChangeFeedQuarantineReason.Permanent], _metrics.QuarantineReasons);
     }
 
     [Fact]
@@ -165,7 +165,13 @@ public sealed class ChangeFeedBatchProcessorTests
         await RunAsync(malformed, missing, empty, TestDocuments.Order("healthy"));
 
         Assert.Equal("healthy", Assert.Single(_itemProcessor.Processed).Provenance.Id);
-        Assert.Equal(["malformed", "malformed", "malformed"], _metrics.QuarantineReasons);
+        Assert.Equal(
+            [
+                ChangeFeedQuarantineReason.Malformed,
+                ChangeFeedQuarantineReason.Malformed,
+                ChangeFeedQuarantineReason.Malformed,
+            ],
+            _metrics.QuarantineReasons);
         Assert.Equal(
             new[] { malformed, missing, empty }.Select(QuarantinedChangeFeedItem.ComputeDocumentHash),
             _quarantine.Items.Select(record => record.DocumentHash));
@@ -202,7 +208,7 @@ public sealed class ChangeFeedBatchProcessorTests
         Assert.Equal("poison", record.Source.Id);
         Assert.Equal("customer-1", record.Partition);
         Assert.True(record.DocumentTruncated);
-        Assert.Equal(["permanent"], _metrics.QuarantineReasons);
+        Assert.Equal([ChangeFeedQuarantineReason.Permanent], _metrics.QuarantineReasons);
     }
 
     [Fact]
@@ -966,7 +972,7 @@ public sealed class ChangeFeedBatchProcessorTests
             _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], TestContext.Current.CancellationToken);
 
         _ = Assert.Single(_quarantine.Items);
-        Assert.Equal(["permanent"], _metrics.QuarantineReasons);
+        Assert.Equal([ChangeFeedQuarantineReason.Permanent], _metrics.QuarantineReasons);
     }
 
     [Fact]
@@ -1108,7 +1114,7 @@ public sealed class ChangeFeedBatchProcessorTests
             throw new JsonException();
         }
 
-        public void RecordQuarantined(string processorName, string reasonKind)
+        public void RecordQuarantined(string processorName, ChangeFeedQuarantineReason reason)
         {
             throw new JsonException();
         }

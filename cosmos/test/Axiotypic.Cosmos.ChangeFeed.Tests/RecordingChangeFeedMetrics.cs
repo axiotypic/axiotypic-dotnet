@@ -15,7 +15,7 @@ internal sealed class RecordingChangeFeedMetrics : IChangeFeedMetrics
 
     public int BatchesProcessed { get; private set; }
 
-    public List<string> QuarantineReasons { get; } = [];
+    public List<ChangeFeedQuarantineReason> QuarantineReasons { get; } = [];
 
     public List<DateTimeOffset> ProcessedTimestamps { get; } = [];
 
@@ -34,9 +34,9 @@ internal sealed class RecordingChangeFeedMetrics : IChangeFeedMetrics
         Retries++;
     }
 
-    public void RecordQuarantined(string processorName, string reasonKind)
+    public void RecordQuarantined(string processorName, ChangeFeedQuarantineReason reason)
     {
-        QuarantineReasons.Add(reasonKind);
+        QuarantineReasons.Add(reason);
     }
 
     public void RecordBatchFailed(string processorName)

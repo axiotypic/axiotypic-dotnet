@@ -102,17 +102,17 @@ public sealed class ChangeFeedMetricsTests
     }
 
     [Theory]
-    [InlineData(ChangeFeedQuarantineReasonKinds.Permanent, "permanent")]
-    [InlineData(ChangeFeedQuarantineReasonKinds.Malformed, "malformed")]
-    [InlineData("Added later", "Added later")]
-    public async Task PublishesAnyQuarantineReasonUnchanged(string reasonKind, string expectedTag)
+    [InlineData(ChangeFeedQuarantineReason.Permanent, "permanent")]
+    [InlineData(ChangeFeedQuarantineReason.Malformed, "malformed")]
+    [InlineData((ChangeFeedQuarantineReason)99, "unknown")]
+    public async Task PublishesEachQuarantineReasonAsItsTag(ChangeFeedQuarantineReason reason, string expectedTag)
     {
         var measurements = await CollectAsync(
             "Axiotypic.Cosmos.ChangeFeed",
             configure: null,
             metrics =>
             {
-                metrics.RecordQuarantined("orders-search", reasonKind);
+                metrics.RecordQuarantined("orders-search", reason);
                 return Task.CompletedTask;
             });
 
@@ -125,7 +125,7 @@ public sealed class ChangeFeedMetricsTests
     {
         metrics.RecordProcessed("orders-search");
         metrics.RecordRetry("orders-search");
-        metrics.RecordQuarantined("orders-search", "malformed");
+        metrics.RecordQuarantined("orders-search", ChangeFeedQuarantineReason.Malformed);
         metrics.RecordBatchFailed("orders-search");
         metrics.RecordBatchProcessed("orders-search", itemCount: 3);
         metrics.RecordEstimatedPendingItems("orders-search", 7);

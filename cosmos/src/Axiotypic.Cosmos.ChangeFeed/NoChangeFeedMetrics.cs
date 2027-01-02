@@ -22,7 +22,7 @@ internal sealed class NoChangeFeedMetrics : IChangeFeedMetrics
     {
     }
 
-    public void RecordQuarantined(string processorName, string reasonKind)
+    public void RecordQuarantined(string processorName, ChangeFeedQuarantineReason reason)
     {
     }
 

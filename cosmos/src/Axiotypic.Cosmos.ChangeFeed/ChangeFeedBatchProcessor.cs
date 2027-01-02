@@ -196,7 +196,7 @@ public sealed class ChangeFeedBatchProcessor
 
             ChangeFeedLog.QuarantiningMalformedItem(_logger, _processorName, malformed.Source.Id);
 
-            await QuarantineAsync(malformed, ChangeFeedQuarantineReasonKinds.Malformed, cancellationToken)
+            await QuarantineAsync(malformed, ChangeFeedQuarantineReason.Malformed, cancellationToken)
                 .ConfigureAwait(false);
 
             return;
@@ -245,7 +245,7 @@ public sealed class ChangeFeedBatchProcessor
                 ChangeFeedLog.QuarantiningPermanentFailure(
                     _logger, _processorName, provenance.Id, record.Source.DocumentType ?? "(none)", exception);
 
-                await QuarantineAsync(record, ChangeFeedQuarantineReasonKinds.Permanent, cancellationToken)
+                await QuarantineAsync(record, ChangeFeedQuarantineReason.Permanent, cancellationToken)
                     .ConfigureAwait(false);
 
                 return;
@@ -297,13 +297,13 @@ public sealed class ChangeFeedBatchProcessor
 
     private async Task QuarantineAsync(
         QuarantinedChangeFeedItem record,
-        string reasonKind,
+        ChangeFeedQuarantineReason reason,
         CancellationToken cancellationToken)
     {
         // A failure here must fail the batch. Otherwise the feed would skip the item without a record of it.
         await _quarantineStore.QuarantineAsync(record, cancellationToken).ConfigureAwait(false);
 
-        _metrics.RecordQuarantined(_processorName, reasonKind);
+        _metrics.RecordQuarantined(_processorName, reason);
 
         ChangeFeedLog.QuarantinedItem(_logger, _processorName, record.Source.Id, record.Id, record.Reason);
     }
