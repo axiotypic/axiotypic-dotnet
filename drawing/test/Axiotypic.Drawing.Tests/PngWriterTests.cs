@@ -35,6 +35,28 @@ public class PngWriterTests
     }
 
     [Fact]
+    public void ARepeatedRowUsesUpUnlessEveryByteIsZero()
+    {
+        // Before the first row the predictor sees zeros. On the first red row Sub ties with Paeth.
+        byte[] clear = new byte[8];
+        byte[] red = [255, 0, 0, 255, 255, 0, 0, 255];
+        byte[][] rows = [clear, red, red, red, clear, clear, red];
+        using var file = new ForwardOnlyStream();
+        PngEncoder.Write(file, new(2, rows.Length), write =>
+        {
+            foreach (var row in rows)
+            {
+                write(row);
+            }
+        }, Token);
+
+        var filters = new List<int>();
+        var pixels = Decode(file.ToArray(), 2, rows.Length, out _, filters);
+        Assert.Equal([0, 1, 2, 2, 0, 0, 1], filters);
+        Assert.Equal(rows.SelectMany(row => row), pixels);
+    }
+
+    [Fact]
     public void IncompressibleRowsSpanChunksOfOneZlibStream()
     {
         var size = new RasterSize(257, 129);
@@ -187,7 +209,7 @@ public class PngWriterTests
     }
 
     // An independent reader for these fixtures only. Follow PNG sections 5, 11 and 12.
-    internal static byte[] Decode(byte[] file, int width, int height, out int chunks)
+    internal static byte[] Decode(byte[] file, int width, int height, out int chunks, List<int>? filters = null)
     {
         using var input = new MemoryStream(file);
         using var compressed = new MemoryStream();
@@ -256,6 +278,7 @@ public class PngWriterTests
         for (var y = 0; y < height; y++)
         {
             var kind = zlib.ReadByte();
+            filters?.Add(kind);
             var row = image.AsSpan(y * stride, stride);
             zlib.ReadExactly(row);
             Unfilter(kind, row, above);

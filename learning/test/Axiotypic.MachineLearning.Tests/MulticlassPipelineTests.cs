@@ -78,6 +78,15 @@ public sealed class MulticlassPipelineTests
     }
 
     [Fact]
+    public void AModelWithClassesInAnotherOrderIsRefused()
+    {
+        var classifier = new Recorder { ModelClasses = new("high", "mid", "low") };
+        var plan = Pipeline.Start(Transforms.Standardize()).Then(classifier);
+        Assert.Throws<InvalidOperationException>(() =>
+            plan.Fit(Column(1, 2, 3), ["low", "mid", "high"], cancellationToken: Token));
+    }
+
+    [Fact]
     public void InvalidInputsAreRefused()
     {
         var pipeline = Pipeline.Start(Transforms.Standardize());
@@ -114,6 +123,8 @@ public sealed class MulticlassPipelineTests
 
         public ulong? Seed { get; private set; }
 
+        public ClassLabels? ModelClasses { get; init; }
+
         protected override Model FitCore(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<int> targets,
             FitOptions options, CancellationToken cancellationToken)
         {
@@ -121,7 +132,7 @@ public sealed class MulticlassPipelineTests
             features.FlattenTo(Features);
             Labels = [.. targets.ToArray().Select(position => Classes.Labels[position])];
             Seed = options.Seed;
-            return new Model(Classes);
+            return new Model(ModelClasses ?? Classes);
         }
 
         protected override Model FitWeightedCore(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<int> targets,

@@ -63,7 +63,7 @@ public sealed class WordCounter
             columnOf[kept[column]] = column;
         }
 
-        return (words, counts.ToMatrix(kept.Length, columnOf));
+        return (words, counts.Finish(kept.Length, columnOf));
     }
 
     private (FittedWordCounter Words, int[] Kept, int Total) Learn(IReadOnlyList<string> documents, WordCounts? counts,

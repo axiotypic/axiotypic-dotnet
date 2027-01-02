@@ -118,19 +118,13 @@ For another level or kind of interval, summarize the draws of `difference`. That
 were chosen. At 95% they are those of the difference row, up to rounding.
 
 ```csharp
-if (result.Posterior is { } draws)
-{
-    var row = draws["difference"].Summary(level: 0.9);
-    Console.WriteLine($"{row.IntervalKind} {row.IntervalLevel:P0} interval {row.Lower:F3} to {row.Upper:F3}");
-}
+var row = posterior["difference"].Summary(level: 0.9);
+Console.WriteLine($"{row.IntervalKind} {row.IntervalLevel:P0} interval {row.Lower:F3} to {row.Upper:F3}");
 ```
 
 ```fsharp
-match result.Posterior with
-| null -> ()
-| draws ->
-    let row = draws["difference"].Summary(level = 0.9)
-    printfn "%O %O interval %.3f to %.3f" row.IntervalKind row.IntervalLevel row.Lower row.Upper
+let row = posterior["difference"].Summary(level = 0.9)
+printfn "%O %O interval %.3f to %.3f" row.IntervalKind row.IntervalLevel row.Lower row.Upper
 ```
 
 Use `Posterior.GetDraw(chain, draw)` to inspect coefficients and predictions together. Check `SamplerDiagnostics`

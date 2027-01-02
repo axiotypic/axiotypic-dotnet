@@ -41,6 +41,30 @@ change in x at fixed g, exp(βₓ) is the rate ratio. Supply new positive exposu
 same iteration controls as logistic regression. Separation can drive the fitted means for some zero counts toward zero
 while leaving the fitted means for all positive counts fixed. Poisson dispersion is fixed at one.
 
+For limits around the mean count of a new row, call `GetConfidenceIntervals`. Pass the exposure of each row, as for
+`PredictMean`. Here `newRows` is a frame with the predictors and a column of exposures, `time`:
+
+::: {.panel-tabset}
+
+### C#
+
+```csharp
+var rows = fit.Schema.Transform(newRows);
+var intervals = fit.GetConfidenceIntervals(rows, Offset.LogExposure(newRows.Column<double>("time")), level: 0.95);
+```
+
+### F#
+
+```fsharp
+let rows = fit.Schema.Transform newRows
+let intervals = fit.GetConfidenceIntervals(rows, Offset.LogExposure(newRows.Column<float> "time"), level = 0.95)
+```
+
+:::
+
+The limits are calculated for the log of the count, so they are never negative. An exposure of 3 multiplies the mean and
+both limits by 3. The interval is for the mean count. A single new count also varies around that mean.
+
 ## Residuals and leverage
 
 Both count fits expose `PearsonResiduals`, `DevianceResiduals` and `Leverage`. The first use count residuals divided by

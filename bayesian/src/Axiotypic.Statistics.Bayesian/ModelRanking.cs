@@ -159,7 +159,7 @@ public sealed partial class ModelRanking : IContentSource
         }
 
         var largest = model.Score.Pointwise.Where(unit => unit.HasWarning).Max(unit => unit.ParetoK!.Value);
-        return start + "a Pareto k above the limit. " + (double.IsInfinity(largest)
+        return start + "a Pareto k at or above the limit. " + (double.IsInfinity(largest)
             ? "For at least one, it could not be estimated."
             : options.Text($"The largest is {largest:F2}."));
     }

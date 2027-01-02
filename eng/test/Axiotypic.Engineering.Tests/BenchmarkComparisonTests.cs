@@ -70,6 +70,24 @@ public sealed class BenchmarkComparisonTests
         Assert.Throws<ArgumentException>(() => Judgment.Of([.. s_steady[1..], ratio], 1.1));
 
     [Fact]
+    public void StanReadsTheLogDensityAndEachDerivative() =>
+        Assert.Equal(new[] { -1.5, 0.002, 3 }, StanCsv.ReadPoint("-1.5,2e-3,3", "schools", 5, 2));
+
+    [Theory]
+    [InlineData("-inf,1,2")]
+    [InlineData("inf,1,2")]
+    [InlineData("+inf,1,2")]
+    [InlineData("NaN,1,2")]
+    [InlineData("1,-inf,2")]
+    [InlineData("1,2,invalid")]
+    [InlineData("1,2")]
+    public void AnInvalidStanRowIdentifiesTheModelAndPoint(string row)
+    {
+        var error = Assert.Throws<InvalidDataException>(() => StanCsv.ReadPoint(row, "schools", 5, 2));
+        Assert.Contains("schools at point 5", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ASamplerThatNeverMovedIsAFailure()
     {
         var still = Score.Measure(new(Enumerable.Repeat(1.5, 4 * 500).ToArray(), 4, 500, 1));
@@ -383,6 +401,35 @@ public sealed class BenchmarkComparisonTests
         }
 
         static JsonObject Machine(string harness) => new() { ["kind"] = "machine", ["harness"] = harness };
+    }
+
+    [Fact]
+    public void TheReportComparesStanToolchainsEvenWhenTheFirstFilePredatesStan()
+    {
+        var older = new Results("older", JsonElement.Parse("""{"kind":"machine"}"""), []);
+        var first = new Results("first", JsonElement.Parse("""{"cmdStan":"2.40.0","compiler":"-O3"}"""), []);
+        var second = new Results("second", JsonElement.Parse("""{"cmdStan":"2.39.0","compiler":"-O0"}"""), []);
+        using var output = new StringWriter();
+
+        ReportTables.Machines([older, first, second], output);
+
+        var text = output.ToString();
+        Assert.Contains("| cmdStan |  | 2.40.0 | 2.39.0 |", text, StringComparison.Ordinal);
+        Assert.Contains("| compiler |  | -O3 | -O0 |", text, StringComparison.Ordinal);
+        Assert.Contains("The files also differ in: cmdStan, compiler.", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheReportIgnoresMissingAndEmptyCompilerSettings()
+    {
+        var older = new Results("older", JsonElement.Parse("{}"), []);
+        var empty = new Results("empty", JsonElement.Parse("""{"cmdStan":"","compiler":""}"""), []);
+        var stan = new Results("stan", JsonElement.Parse("""{"cmdStan":"2.40.0","compiler":"-O3"}"""), []);
+        using var output = new StringWriter();
+
+        ReportTables.Machines([older, empty, stan], output);
+
+        Assert.DoesNotContain("differ", output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

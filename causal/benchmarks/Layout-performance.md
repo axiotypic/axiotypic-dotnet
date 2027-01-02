@@ -14,9 +14,9 @@ graphs have about three arrows for every two variables. Between 15% and 36% of t
 | 36 | 56 | 5.8 ms | 0.3 ms | 7,096 KB |
 | 100 | 155 | 53 ms | 5.6 ms | 54,834 KB |
 
-These times come from .NET 11.0.1 on a shared x64 Linux virtual machine with four 2.1 GHz Intel Xeon processors. The
-first call in a process took about 0.2 s, because it includes compilation. To repeat the measurements, run this command
-from the repository root.
+These measurements come from the [original benchmark][baseline] on .NET 11.0.1, on a shared x64 Linux virtual machine
+with four 2.1 GHz Intel Xeon processors. The first call in a process took about 0.2 s, including compilation. To measure
+the current layout, run this command from the repository root.
 
 ```shell
 dotnet run --project causal/benchmarks/Axiotypic.Causal.Benchmarks -c Release -- --filter '*Layout*' --inProcess --iterationCount 15 --warmupCount 6
@@ -62,3 +62,5 @@ dotnet run --file causal/benchmarks/LayoutComparison/Compare.cs -c Release --
 
 Add a whole number, such as `1`, to shuffle the order in which each graph declares its variables and arrows. The range
 above is for the numbers 1 to 8.
+
+[baseline]: https://github.com/axiotypic/axiotypic-dotnet/tree/016032d87a00342ddd2daca35b48fe301801159816fb040587c3c05ff20f0055/causal/benchmarks

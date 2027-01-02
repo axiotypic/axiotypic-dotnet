@@ -81,6 +81,30 @@ public sealed class WordCounterTests
     }
 
     [Fact]
+    public void TransformAvoidsAnExtraCopyOfTheEntries()
+    {
+        string[] documents = [.. Enumerable.Repeat("h g f e d c b a", 4096)];
+        var counter = Transforms.CountWords().Fit(documents);
+        Assert.Equal(4096 * 8, counter.Transform(documents).StoredCount);
+
+        // Each copy of the columns and counts takes 384 KiB. Allow two for the growing lists, one for the matrix
+        // and another 192 KiB for row offsets and overhead.
+        var bytes = AllocationCounter.Allocated(() => counter.Transform(documents));
+        Assert.InRange(bytes, 0, (3 * 384 + 192) * 1024);
+    }
+
+    [Fact]
+    public void FilteringWordsKeepsTheCountsOfLaterDocuments()
+    {
+        string[] documents = ["rare", "z z a", "", "new", "a z a"];
+        var (counter, counts) = Transforms.CountWords(2).FitAndCount(documents, Token);
+        Assert.Equal(["a", "z"], counter.Words);
+        Assert.Equal([0, 0, 2, 2, 2, 4], counts.RowOffsets.ToArray());
+        Assert.Equal([0, 1, 0, 1], counts.ColumnIndices.ToArray());
+        Assert.Equal([1, 2, 2, 1], counts.Values.ToArray());
+    }
+
+    [Fact]
     public void TheOrderOfTheDocumentsDoesNotChangeTheColumns()
     {
         var words = Transforms.CountWords().Fit(s_cats).Words;

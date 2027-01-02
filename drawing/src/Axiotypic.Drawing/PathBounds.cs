@@ -104,15 +104,25 @@ internal static class PathBounds
                 }
                 else
                 {
-                    // Substituting the exact t gives (near × far - control²) / (near + far - 2 × control).
-                    var a = Outward.ToWhole(near);
-                    var b = Outward.ToWhole(control);
-                    var c = Outward.ToWhole(far);
-                    Include(TurnHeight((a * c) - (b * b), a + c - (2 * b)));
+                    Include(QuadraticTurn(start, control, end));
                 }
             }
 
             IncludeDeparture(near, control);
+        }
+
+        private static double QuadraticTurn(double start, double control, double end)
+        {
+            // The height at the turn is (a × c - b²) / (a + c - 2b). Cancel the common power
+            // of two before multiplying and restore it in the numerator.
+            var a = Outward.ToWhole(start);
+            var b = Outward.ToWhole(control);
+            var c = Outward.ToWhole(end);
+            var unit = (int)BigInteger.TrailingZeroCount(a | b | c);
+            a >>= unit;
+            b >>= unit;
+            c >>= unit;
+            return TurnHeight(((a * c) - (b * b)) << unit, a + c - (2 * b));
         }
 
         internal void IncludeCubic(double start, double control1, double control2, double end)

@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Reflection;
-
 namespace Axiotypic.Causal;
 
 public sealed class DagArrowTests
@@ -88,11 +86,10 @@ public sealed class DagArrowTests
         Assert.Equal(graph.Arrows[0].GetHashCode(), finding.Arrows[0].GetHashCode());
         Assert.True(graph.Arrows[0] == finding.Arrows[0]);
 
-        // No graph can have an arrow and its reverse, and the constructor is internal, so make the reverse by reflection.
+        // A graph cannot contain both an arrow and its reverse.
         var (from, to) = graph.Arrows[0];
-        var constructor = typeof(DagArrow).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, [typeof(DagVariable), typeof(DagVariable)])!;
-        Assert.Equal(graph.Arrows[0], constructor.Invoke([from, to]));
-        Assert.NotEqual(graph.Arrows[0], constructor.Invoke([to, from]));
+        Assert.Equal(graph.Arrows[0], new DagArrow(from, to));
+        Assert.NotEqual(graph.Arrows[0], new DagArrow(to, from));
 
         var other = Dagitty.Read("dag { Z -> X Z -> Y X -> Y }").Graph;
         Assert.NotEqual(graph.Arrows[0], other.Arrows[0]);

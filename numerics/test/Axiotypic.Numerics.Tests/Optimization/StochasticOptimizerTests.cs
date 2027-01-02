@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Numerics.Optimization;
@@ -309,6 +310,56 @@ public sealed class StochasticOptimizerTests
         saved.Step([0, 0]);
         Assert.Equal(saved.Parameters.ToArray(), state.Parameters.ToArray());
         Assert.Equal(2, state.StepCount);
+    }
+
+    [Fact]
+    public void SupportAgreesWithStartForEachRule()
+    {
+        Check<float>(supported: true);
+        Check<double>(supported: true);
+        Check<Half>(supported: false);
+
+        static void Check<T>(bool supported) where T : struct, IFloatingPointIeee754<T>
+        {
+            Assert.Equal(supported, StochasticOptimizer.IsSupported<T>());
+            foreach (var rule in new[] { Optimizers.Sgd(1), Optimizers.Adam() })
+            {
+                if (supported)
+                {
+                    Assert.Equal([T.One], rule.Start<T>([T.One]).Parameters.ToArray());
+                }
+                else
+                {
+                    Assert.Throws<NotSupportedException>(() => rule.Start<T>([T.One]));
+                }
+            }
+        }
+    }
+
+    // The guide to optimization has this method. If it changes here, change it there too.
+    [Fact]
+    public void AGenericCallerChoosesAPrecisionBeforeItAllocates()
+    {
+        Assert.Equal([0.5, -1.5], Step<Half>([1, -3]));
+        // Halving the rounded target is exact here, so the result shows which precision held it.
+        Assert.Equal([0.05], Step<double>([0.1]));
+        Assert.Equal([0.05f], Step<float>([0.1]));
+        Assert.Equal([0.05], Step<Half>([0.1]));
+
+        static double[] Step<T>(double[] targets) where T : struct, IFloatingPointIeee754<T>
+        {
+            if (!Losses.IsSupported<T>() || !StochasticOptimizer.IsSupported<T>())
+            {
+                return Step<double>(targets);
+            }
+
+            var values = Array.ConvertAll(targets, T.CreateChecked);
+            var gradient = new T[values.Length];
+            var state = Optimizers.Sgd(0.5).Start<T>(new T[values.Length]);
+            Losses.HalfSquaredError(state.Parameters, values, gradient, LossReduction.Sum);
+            state.Step(gradient);
+            return Array.ConvertAll(state.Parameters.ToArray(), double.CreateChecked);
+        }
     }
 
     [Fact]

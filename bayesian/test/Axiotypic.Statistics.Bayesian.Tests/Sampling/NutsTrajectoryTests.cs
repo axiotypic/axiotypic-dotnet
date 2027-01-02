@@ -275,7 +275,7 @@ public sealed class NutsTrajectoryTests
 
     [Theory]
     [InlineData(128)]
-    [InlineData(4096)] // The 1 MiB workspace could retain only five states at this width.
+    [InlineData(4096)] // All 16 states fit in the workspace even at this width.
     public void ARepeatedTreeAllocatesLessThanOneMomentumVector(int dimensions)
     {
         var integrator = new LeapfrogIntegrator(new Flat(dimensions: dimensions));

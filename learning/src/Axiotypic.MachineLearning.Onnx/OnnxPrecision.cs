@@ -5,7 +5,8 @@ namespace Axiotypic.MachineLearning.Onnx;
 
 /// <summary>Chooses the floating-point type of the ONNX input, learned constants and predictions.</summary>
 /// <remarks>
-/// Choose the precision when calling <see cref="OnnxExporter.Export{TModel}"/> after fitting.
+/// Choose the precision when calling
+/// <see cref="OnnxExporter.Export(FittedPipeline{RidgeRegressionModel}, OnnxPrecision)"/> after fitting.
 /// The graph expects a matrix of that type. The caller converts the inputs and reads the result
 /// in the same type. Compare predictions on representative rows before changing precision.
 /// </remarks>

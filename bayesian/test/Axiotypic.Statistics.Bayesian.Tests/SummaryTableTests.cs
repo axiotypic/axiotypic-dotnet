@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
@@ -12,6 +13,25 @@ namespace Axiotypic.Statistics.Bayesian;
 public sealed class SummaryTableTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void ATableOfSelectedQuantitiesDoesNotKeepTheDrawsAlive()
+    {
+        var (table, draws) = Summarize();
+        GC.Collect();
+        Assert.False(draws.TryGetTarget(out _));
+        Assert.Contains("With one chain", table.ToString(), StringComparison.Ordinal);
+
+        // Leave the scope of the draw set before collecting, even when the JIT extends a local's lifetime.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static (SummaryTable Table, WeakReference<DrawSet> Draws) Summarize()
+        {
+            var model = new Model();
+            model.Parameter("x", new Normal(0, 1));
+            var draws = model.SamplePrior(50, 1, Token);
+            return (draws.Quantities.Summary(Token), new(draws));
+        }
+    }
 
     [Fact]
     public void AnIndexOutsideTheTableNamesTheParameterOfTheIndexer()

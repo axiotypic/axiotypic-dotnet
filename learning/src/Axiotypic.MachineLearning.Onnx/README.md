@@ -14,7 +14,7 @@ The exporter is a trial available only from source. In a .NET 11 console project
 repository, also reference `FSharp.Core` as the [F# tests][fsharp-tests] do.
 
 [project]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Onnx/Axiotypic.MachineLearning.Onnx.csproj
-[fsharp-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/test/Axiotypic.MachineLearning.FSharp.Tests/Axiotypic.MachineLearning.FSharp.Tests.fsproj
+[fsharp-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/test/Axiotypic.MachineLearning.Onnx.FSharp.Tests/Axiotypic.MachineLearning.Onnx.FSharp.Tests.fsproj
 
 Suppose we want to predict daily bike rentals from hours of sunshine and temperature in degrees Celsius.
 These four invented days make it easy to check the arithmetic.
@@ -70,6 +70,55 @@ File.WriteAllBytes("ridge.onnx", OnnxExporter.Export(fitted))
 let next = matrix [| 1.; 12.; 2.; 10.; 0.; 14. |]
 let expected = fitted.Predict(next) // about 10, 11 and 9
 ```
+
+## Choose the entry point
+
+`OnnxExporter.Export` has two overloads. The type of the pipeline decides which one a call uses. Both take the
+same optional precision, run the same checks and give the same bytes for the same pipeline.
+
+| Type of the pipeline | Where it comes from | When another model is refused |
+| --- | --- | --- |
+| `FittedPipeline<RidgeRegressionModel>` | A ridge fit, or `Pipeline.Load<RidgeRegressionModel>` | The program does not compile |
+| `FittedPipeline<IRegressionModel>` | `Pipeline.Load<IRegressionModel>`, which reads any regression pipeline | `Export` throws a `NotSupportedException` that names the model |
+
+Use the first when you can. The compiler then refuses a pipeline that ends in ordinary least squares, for example. If
+you load a file that should hold a ridge model, name `RidgeRegressionModel` in the call to `Load`. A file with another
+model then fails there, before the call to `Export`.
+
+Use the second when a program must read a file without knowing its model. These examples save a pipeline and load it
+that way. They use `fitted` from the code above.
+
+```csharp
+using (var file = File.Create("rentals.pipeline"))
+{
+    fitted.Save(file);
+}
+
+using var saved = File.OpenRead("rentals.pipeline");
+var loaded = Pipeline.Load<IRegressionModel>(saved);
+byte[] single = OnnxExporter.Export(loaded, precision: OnnxPrecision.Single);
+```
+
+```fsharp
+let save () =
+    use file = File.Create("rentals.pipeline")
+    fitted.Save(file)
+
+let load () =
+    use file = File.OpenRead("rentals.pipeline")
+    Pipeline.Load<IRegressionModel>(file)
+
+save ()
+let loaded = load ()
+let single = OnnxExporter.Export(loaded, precision = OnnxPrecision.Single)
+```
+
+In F#, annotate the parameter of your own function that calls `Export`, as in
+`let export (pipeline: FittedPipeline<RidgeRegressionModel>) = OnnxExporter.Export(pipeline)`. F# cannot choose between
+the overloads without the type.
+
+`Export` returns the whole model as an array and finishes every check first. If it throws, there is nothing to write.
+In the examples, `File.WriteAllBytes` then never opens `ridge.onnx`, so an existing file stays as it was.
 
 ## Check a prediction by hand
 
@@ -276,7 +325,8 @@ A `NotSupportedException` names the step that failed. For example, `scale at pos
 second feature in training order.
 
 - Check the last step. It must be a fitted ridge model with the same number of features as the
-  standardizer. Export rejects ordinary least squares, the mean predictor and nested pipelines.
+  standardizer. For a pipeline declared with `IRegressionModel`, export rejects ordinary least squares,
+  the mean predictor and nested pipelines.
 - If `Single` fails, try `Double`. A nonzero mean, scale, slope or intercept must stay finite and
   nonzero after conversion. A scale must also remain a normal number. A subnormal number is so close
   to zero that it has fewer significant bits. A correction to a mean must stay finite but may round to zero.
@@ -285,5 +335,6 @@ second feature in training order.
   must round to one in double precision.
 
 To keep the original prediction behavior in .NET, save a separate copy with `fitted.Save(stream)`.
-Read it from the first byte with `Pipeline.Load<RidgeRegressionModel>(stream)`. You can export that
-loaded pipeline later. An ONNX file is for prediction in a runtime and cannot be read by `Pipeline.Load`.
+Read it from the first byte with `Pipeline.Load<RidgeRegressionModel>(stream)`. You can
+[export that loaded pipeline](#choose-the-entry-point) later. An ONNX file is for prediction in a runtime
+and cannot be read by `Pipeline.Load`.
