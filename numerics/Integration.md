@@ -7,7 +7,8 @@ method according to the data you have and whether you can evaluate the integrand
 | --- | --- | --- |
 | Samples on a path, including repeated coordinates | `Integrate.Trapezoid` | Signed area under straight line segments |
 | Smooth samples on a monotone grid | `Integrate.Simpson` | Signed area under local quadratic interpolants |
-| Running totals | `Integrate.CumulativeTrapezoid`, `Integrate.CumulativeSimpson` | One value per input sample, starting at zero |
+| Running totals | `Integrate.CumulativeTrapezoid`, `Integrate.CumulativeSimpson` | Allocated values, one per input sample, starting at zero |
+| Running totals in caller storage | `Integrate.WriteCumulativeTrapezoid`, `Integrate.WriteCumulativeSimpson` | One written value per input sample, starting at zero |
 | Function on a finite interval, equally spaced evaluations | `Integrate.Trapezoid`, `Integrate.Simpson` | Fine-grid integral and an error estimate from a coarser grid |
 | Smooth function with a fixed evaluation budget | `Integrate.GaussLegendre` | Integral using the specified number of nodes |
 | Smooth function with two orders for comparison | `Integrate.EstimateGaussLegendre` | Higher-order integral and the absolute difference between orders |
@@ -24,7 +25,7 @@ double[] readings = [0, 0.25, 4];
 var linear = Integrate.Trapezoid(readings, time);  // 3.25
 var quadratic = Integrate.Simpson(readings, time); // 8/3
 Span<double> running = stackalloc double[3];
-Integrate.CumulativeSimpson(readings, time, running); // [0, 1/24, 8/3]
+Integrate.WriteCumulativeSimpson(readings, time, running); // [0, 1/24, 8/3]
 
 double[] squares = [0, 1, 4, 9, 16];
 var area = Integrate.Simpson(squares, dx: 1); // 64/3
@@ -45,10 +46,14 @@ areas in the direction of traversal.
   [SciPy cumulative convention](https://docs.scipy.org/doc/scipy/reference/generated/scipy.integrate.cumulative_simpson.html)
   with `initial=0` on increasing grids.
 
-Cumulative methods can return an array or write into a separate destination span with at least as many elements as the
-input. They leave any extra elements untouched. A NaN propagates into areas that use it and into subsequent totals. A
-lone infinite sample makes the trapezoid areas that use it infinite, or NaN if one has no width. The Simpson methods can
-give NaN for it at any width, because they subtract samples.
+The `CumulativeTrapezoid` and `CumulativeSimpson` methods return an array. Their two-argument forms interpret the second
+argument as coordinates, just like the allocating rules above. To write into caller storage, use
+`WriteCumulativeTrapezoid` or `WriteCumulativeSimpson`. On a uniform grid, pass the destination second and optionally set
+`dx` after it; the default spacing is 1. With explicit coordinates, pass them between the samples and destination.
+Writers require a separate destination with at least as many elements as the input and leave any extra elements
+untouched. A NaN propagates into areas that use it and into subsequent totals. A lone infinite sample makes the
+trapezoid areas that use it infinite, or NaN if one has no width. The Simpson methods can give NaN for it at any width,
+because they subtract samples.
 
 The sampled rules use compensated summation. When a Simpson weight overflows, scaling loses a sample or the weighted
 terms nearly cancel, the rule can recompute the area of the parabola with exact integer arithmetic. It uses the

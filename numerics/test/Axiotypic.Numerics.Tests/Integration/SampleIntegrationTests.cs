@@ -6,6 +6,71 @@ namespace Axiotypic.Numerics.Integration;
 public sealed class SampleIntegrationTests
 {
     [Fact]
+    public void CumulativeWritersUseDestinationNamesWithoutChangingCoordinates()
+    {
+        double[] y = [1, 2, 3];
+        double[] trapezoidCoordinates = [0, 0, 0];
+        double[] simpsonCoordinates = [2, 1, 0];
+        var trapezoids = new double[y.Length];
+        var parabolas = new double[y.Length];
+
+        Integrate.WriteCumulativeTrapezoid(y, trapezoids);
+        Integrate.WriteCumulativeSimpson(y, destination: parabolas, dx: 1);
+
+        Assert.Equal([0, 1.5, 4], trapezoids);
+        Assert.Equal(Integrate.CumulativeSimpson(y), parabolas);
+        _ = Integrate.CumulativeTrapezoid(y, trapezoidCoordinates);
+        _ = Integrate.CumulativeSimpson(y, simpsonCoordinates);
+        Assert.Equal([0, 0, 0], trapezoidCoordinates);
+        Assert.Equal([2, 1, 0], simpsonCoordinates);
+    }
+
+    [Fact]
+    public void CumulativeWritersMatchAllocatingMethodsOnDifferentGrids()
+    {
+        double[] y = [0, 1, 4, 9];
+        double[] irregular = [0, 0.5, 2, 5];
+        double[] decreasing = [5, 2, 0.5, 0];
+        var trapezoids = new double[y.Length + 1];
+        var parabolas = new double[y.Length + 1];
+        trapezoids[^1] = 1234;
+        parabolas[^1] = 5678;
+
+        Integrate.WriteCumulativeTrapezoid(y, trapezoids, 2);
+        Integrate.WriteCumulativeSimpson(y, parabolas, 2);
+        Assert.Equal(Integrate.CumulativeTrapezoid(y, 2), trapezoids.AsSpan(0, y.Length));
+        Assert.Equal(Integrate.CumulativeSimpson(y, 2), parabolas.AsSpan(0, y.Length));
+        Assert.Equal(1234, trapezoids[^1]);
+        Assert.Equal(5678, parabolas[^1]);
+
+        Integrate.WriteCumulativeTrapezoid(y, irregular, trapezoids);
+        Integrate.WriteCumulativeSimpson(y, irregular, parabolas);
+        Assert.Equal(Integrate.CumulativeTrapezoid(y, irregular), trapezoids.AsSpan(0, y.Length));
+        Assert.Equal(Integrate.CumulativeSimpson(y, irregular), parabolas.AsSpan(0, y.Length));
+
+        Integrate.WriteCumulativeTrapezoid(y, x: decreasing, destination: trapezoids);
+        Integrate.WriteCumulativeSimpson(y, x: decreasing, destination: parabolas);
+        Assert.Equal(Integrate.CumulativeTrapezoid(y, decreasing), trapezoids.AsSpan(0, y.Length));
+        Assert.Equal(Integrate.CumulativeSimpson(y, decreasing), parabolas.AsSpan(0, y.Length));
+    }
+
+    [Fact]
+    public void CumulativeWritersKeepCoordinateRulesDistinct()
+    {
+        double[] y = [1, 2, 3, 4];
+        double[] repeated = [0, 0, 2, 2];
+        var destination = new double[y.Length];
+        var before = repeated.ToArray();
+
+        Integrate.WriteCumulativeTrapezoid(y, repeated, destination);
+        Assert.Equal(Integrate.CumulativeTrapezoid(y, repeated), destination);
+        Assert.Throws<ArgumentException>(() =>
+            Integrate.WriteCumulativeSimpson(y, repeated, destination));
+        Assert.Equal(before, repeated);
+        Assert.Equal(Integrate.CumulativeTrapezoid(y, repeated), destination);
+    }
+
+    [Fact]
     public void TrapezoidsAreExactForStraightLinesOnIrregularGrids()
     {
         double[] x = [-2, -1.5, 0, 1, 3.5, 5];
@@ -285,6 +350,10 @@ public sealed class SampleIntegrationTests
         Assert.Throws<ArgumentException>(() => Integrate.CumulativeTrapezoid(y, 1, buffer.AsSpan(1)));
         Assert.Throws<ArgumentException>(() => Integrate.CumulativeTrapezoid(y, buffer, buffer));
         Assert.Throws<ArgumentException>(() => Integrate.CumulativeSimpson(y, 1, y));
+        Assert.Throws<ArgumentException>(() => Integrate.WriteCumulativeTrapezoid(y, buffer.AsSpan(1)));
+        Assert.Throws<ArgumentException>(() => Integrate.WriteCumulativeSimpson(y, buffer, y));
+        Assert.Throws<ArgumentException>(() => Integrate.WriteCumulativeTrapezoid(y, destination: y));
+        Assert.Throws<ArgumentException>(() => Integrate.WriteCumulativeSimpson(y, y, y));
         Assert.Equal([1, 2, 3], y);
         Assert.Equal([4, 5, 6], buffer);
     }
