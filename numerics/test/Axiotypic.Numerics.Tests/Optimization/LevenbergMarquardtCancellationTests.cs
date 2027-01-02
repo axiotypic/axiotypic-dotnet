@@ -106,6 +106,31 @@ public sealed class LevenbergMarquardtCancellationTests
         Assert.Equal(expected, calls);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CancelingTakesPriorityOverANonFiniteResidual(bool analytic)
+    {
+        using var source = new CancellationTokenSource();
+        Assert.Equal(SolverStatus.NonFiniteValue, Fit(() => { }).Status);
+
+        var error = Assert.Throws<OperationCanceledException>(() => Fit(source.Cancel));
+        Assert.Equal(source.Token, error.CancellationToken);
+
+        LevenbergMarquardtResult Fit(Action called) => analytic
+            ? LevenbergMarquardt.Minimize((_, r, j) =>
+            {
+                r[0] = double.NaN;
+                j[0] = 1;
+                called();
+            }, [1], 1, null, source.Token)
+            : LevenbergMarquardt.Minimize((_, r) =>
+            {
+                r[0] = double.NaN;
+                called();
+            }, [1], 1, null, source.Token);
+    }
+
     [Fact]
     public void AnExceptionFromACallbackTakesPriorityOverCancellation()
     {
