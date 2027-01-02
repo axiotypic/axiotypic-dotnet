@@ -32,14 +32,17 @@ public sealed record StudyPage
     public static StudyPage ForProblems(StudyInputs inputs)
     {
         ArgumentNullException.ThrowIfNull(inputs);
-        var problems = inputs.GetProblems();
+
+        // A field shows only its first problem.
+        ImmutableArray<InputProblem> problems = [.. inputs.GetProblems().DistinctBy(problem => problem.Field)];
         return new()
         {
             Inputs = inputs,
             Notice = problems switch
             {
-                [{ Field: nameof(StudyInputs.Gain) } only] when double.IsNaN(inputs.Gain) => new(false, "Start with the gain",
-                    $"{only.Message} The results appear here."),
+                // No field marks an input that everybody starts without, so this names all of them.
+                [{ Start: { } title }, ..] when problems.All(problem => problem.Start is not null) => new(false, title,
+                    $"{string.Join(' ', problems.Select(problem => problem.Message))} The results appear here."),
                 [var only] => new(true, "One input needs a change", only.Message),
                 _ => new(true, "Some inputs need a change", "Each of them says what to enter."),
             },

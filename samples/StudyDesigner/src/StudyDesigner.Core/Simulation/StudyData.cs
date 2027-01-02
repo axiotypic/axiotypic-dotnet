@@ -3,6 +3,7 @@
 
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Distributions;
+using StudyDesigner.Core.Kinds;
 
 namespace StudyDesigner.Core.Simulation;
 
@@ -16,14 +17,14 @@ namespace StudyDesigner.Core.Simulation;
 /// <param name="Usual">The scores of the other group, or null if there is none.</param>
 internal sealed record StudyData(double[] Changed, double[]? Usual)
 {
-    public static StudyData Draw(StudyInputs inputs, int size, double gain, IRandomSource random)
+    public static StudyData Draw(MeansInputs inputs, int size, double gain, IRandomSource random)
     {
-        if (inputs.Design != StudyDesign.TwoGroups)
+        if (!inputs.Study.HasTwoGroups)
         {
-            return new(new NormalDistribution(gain, inputs.StandardDeviation).Sample(size, random), null);
+            return new(new NormalDistribution(gain, inputs.Expected.StandardDeviation).Sample(size, random), null);
         }
 
-        var usual = new NormalDistribution(-gain / 2, inputs.StandardDeviation).Sample(size, random);
-        return new(new NormalDistribution(gain / 2, inputs.StandardDeviation).Sample(size, random), usual);
+        var usual = new NormalDistribution(-gain / 2, inputs.Expected.StandardDeviation).Sample(size, random);
+        return new(new NormalDistribution(gain / 2, inputs.Expected.StandardDeviation).Sample(size, random), usual);
     }
 }

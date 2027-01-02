@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using Axiotypic.Drawing;
 using Axiotypic.Plot;
 using Axiotypic.Typography;
+using StudyDesigner.Core.Kinds;
 using StudyDesigner.Core.Pages;
 using StudyDesigner.Core.Simulation;
 
@@ -54,15 +55,15 @@ public class StudyChartTests
     {
         // The shares come from SciPy 1.18.1. The limit in points of a small study depends on the spread that the study finds, so a
         // normal curve around the gain has far less above the planned limit: 0.03% and not 7.9% for the first study.
-        var plan = new StudyPlanner().Plan(
-            (design == StudyDesign.Regression ? Examples.Regression : Examples.Plan) with { Design = design, Size = size }, TestContext.Current.CancellationToken);
-        var (limit, curve) = (plan.CriticalEstimate, new EstimateCurve(plan, plan.Inputs.Gain));
+        var inputs = (design == StudyDesign.Regression ? Examples.Regression : Examples.Plan) with { Design = design, Size = size };
+        var plan = inputs.ToPlan();
+        var (limit, curve) = (plan.CriticalEstimate, new EstimateCurve(plan, inputs.Gain));
         var shaded = Grid.Between(limit, curve.Last, 2001).Select(curve.GetHeight).ToArray();
         var area = (shaded.Sum() - ((shaded[0] + shaded[^1]) / 2)) * (curve.Last - limit) / 2000 / plan.Planned.StandardError;
 
-        Assert.StartsWith(subtitle, PlanPage.Create(plan).Charts[0].Subtitle, StringComparison.Ordinal);
+        Assert.StartsWith(subtitle, inputs.ToPage().Charts[0].Subtitle, StringComparison.Ordinal);
         Assert.Equal(plan.Planned.Power, curve.GetShareAbove(limit), 1e-9);
-        Assert.Equal(plan.Inputs.Level, new EstimateCurve(plan, 0).GetShareAbove(limit), 1e-9);
+        Assert.Equal(inputs.Level, new EstimateCurve(plan, 0).GetShareAbove(limit), 1e-9);
 
         // The curve leaves out its thin ends.
         Assert.InRange(area, plan.Planned.Power - 0.005, plan.Planned.Power);
@@ -77,11 +78,11 @@ public class StudyChartTests
         // zero, runs out of range or has no room for its axis throws.
         var random = new Random(20261231);
         double[] amounts = [0.001, 0.3, 5, 40, 100_000], small = [1e-9, 0.00002];
-        double[] sizes = [2, 3, 64, 5000, StudyInputs.LargestSize];
+        double[] sizes = [2, 3, 64, 5000, TTestInputs.LargestSize];
         var drawn = 0;
         for (var i = 0; i < 40; i++)
         {
-            var inputs = new StudyInputs
+            var inputs = new StudyExample
             {
                 Regression = new("Dose", "Score", [.. Enumerable.Range(0, random.Next(3)).Select(id => "V" + id)], Pick([0.1, 1, 3])),
                 Design = Pick(Enum.GetValues<StudyDesign>()),
@@ -94,13 +95,14 @@ public class StudyChartTests
                 Size = Pick(sizes),
                 TargetPercent = Pick([50, 80, 99.9]),
             };
-            inputs = inputs with { Size = double.Max(inputs.Size, inputs.SmallestSize) };
+            var smallest = inputs.Design == StudyDesign.Regression ? inputs.Regression.Adjusted.Length + 4 : 2;
+            inputs = inputs with { Size = double.Max(inputs.Size, smallest) };
             if (inputs.Design == StudyDesign.Regression && i % 2 == 0)
             {
                 inputs = inputs with { Gain = small[i / 2 % 2], GainStandardDeviation = small[i / 4 % 2] };
             }
 
-            Assert.Empty(inputs.GetProblems());
+            Assert.Empty(inputs.ToInputs().GetProblems());
             foreach (var chart in GetCharts(inputs))
             {
                 Assert.DoesNotContain("NaN", chart.Description, StringComparison.Ordinal);
@@ -117,15 +119,15 @@ public class StudyChartTests
     [Fact]
     public void SimulationCharts_CanBeDrawn_BeforeDuringAndAfter()
     {
-        var state = new SimulationState(Examples.Simulation);
+        var state = new SimulationState(Examples.Simulation.ToMeans());
         SimulationState[] states =
         [
             state,
             state with { Running = 50 },
             state with { Running = 90, Finished = [Results.Create(50, 0.6), Results.Create(70, 0.8)] },
             state with { Finished = [Results.Create(50, 0), Results.Create(70, 0.5), Results.Create(90, 1)] },
-            new(Examples.Simulation with { GainIsUncertain = false, Sizes = "20" }) { Finished = [Results.Create(20, 0.3)] },
-            new(Examples.Simulation with { Gain = 100_000, PriorStandardDeviation = 0.001 }) { Running = 50 },
+            new((Examples.Simulation with { GainIsUncertain = false, Sizes = "20" }).ToMeans()) { Finished = [Results.Create(20, 0.3)] },
+            new((Examples.Simulation with { Gain = 100_000, PriorStandardDeviation = 0.001 }).ToMeans()) { Running = 50 },
         ];
         foreach (var chart in states.SelectMany(state => SimulationPage.Create(state).Charts))
         {
@@ -155,6 +157,5 @@ public class StudyChartTests
         Assert.Equal(size, picture.Size);
     }
 
-    private static ImmutableArray<StudyChart> GetCharts(StudyInputs inputs) =>
-        PlanPage.Create(new StudyPlanner().Plan(inputs, TestContext.Current.CancellationToken)).Charts;
+    private static ImmutableArray<StudyChart> GetCharts(StudyExample inputs) => inputs.ToPage().Charts;
 }
