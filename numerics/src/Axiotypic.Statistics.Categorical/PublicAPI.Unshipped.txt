@@ -5,8 +5,10 @@ Axiotypic.Statistics.Categorical.AitkinCorrection.None = 0 -> Axiotypic.Statisti
 Axiotypic.Statistics.Categorical.AitkinCorrection.TermCount = 1 -> Axiotypic.Statistics.Categorical.AitkinCorrection
 Axiotypic.Statistics.Categorical.AitkinThreshold
 Axiotypic.Statistics.Categorical.AitkinThreshold.<Clone>$() -> Axiotypic.Statistics.Categorical.AitkinThreshold!
+Axiotypic.Statistics.Categorical.AitkinThreshold.BaselineOrder.get -> int
 Axiotypic.Statistics.Categorical.AitkinThreshold.Cutoff.get -> double
 Axiotypic.Statistics.Categorical.AitkinThreshold.Equals(Axiotypic.Statistics.Categorical.AitkinThreshold? other) -> bool
+Axiotypic.Statistics.Categorical.AitkinThreshold.LogLowerProbability.get -> double
 Axiotypic.Statistics.Categorical.AitkinThreshold.Lower.get -> Axiotypic.Statistics.Categorical.TableFit!
 Axiotypic.Statistics.Categorical.AitkinThreshold.Order.get -> int
 Axiotypic.Statistics.Categorical.AitkinThreshold.Probability.get -> double

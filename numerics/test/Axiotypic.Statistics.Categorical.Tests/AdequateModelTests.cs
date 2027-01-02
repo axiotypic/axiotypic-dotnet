@@ -85,8 +85,8 @@ public sealed class AdequateModelTests
 
     public static TheoryData<AitkinCorrection, string, int> Variants => new()
     {
-        { AitkinCorrection.None, "ABC D, ABD ACD BCD", 23 },
-        { AitkinCorrection.TermCount, "ABC ABD, ABC BCD", 16 }
+        { AitkinCorrection.None, "ABC CD, ABD ACD BCD", 23 },
+        { AitkinCorrection.TermCount, "ABC ABD CD, ABC BCD", 16 }
     };
 
     [Theory]
@@ -129,43 +129,115 @@ public sealed class AdequateModelTests
         }
     }
 
+    // For an even number of degrees of freedom the survival function is exp(−x/2) times a partial sum of its series.
+    private static double UpperProbability(double x, int df)
+    {
+        var term = Math.Exp(-x / 2);
+        var sum = term;
+        for (var i = 1; i < df / 2; i++)
+            sum += term *= x / 2 / i;
+        return sum;
+    }
+
+    [Theory]
+    [InlineData(AitkinCorrection.None, 0.0975)]
+    [InlineData(AitkinCorrection.TermCount, 0.40126306076162109375)]
+    public void C24KeepingATripleGivesNoCreditForItWhenPairsAreTested(AitkinCorrection correction, double joint)
+    {
+        // Every adequate model keeps a triple, so judge each one against the fit with all triples. The ten optional triples
+        // and pairs have one degree of freedom each. This test does not use the ceilings that the library calculates.
+        var family = Family(BranchCounts);
+        var cutoffs = Cutoffs(Selection.AitkinThresholds(family, 0.05, correction, cancellationToken: Token));
+        var trace = Selection.Aitkin(family, cutoffs, cancellationToken: Token);
+        var pairs = trace.Moves.Where(move => move.Term.Axes.Count == 2 && move.Criterion.HasValue).ToArray();
+        Assert.NotEmpty(pairs);
+        Assert.All(pairs, move =>
+        {
+            var loss = Deviances[Proposal(trace, move)] - Deviances["ABC ABD ACD BCD"];
+            Assert.Equal(UpperProbability(loss, 10) < joint, move.Reason == "Deviance exceeds the order cutoff.");
+        });
+        Assert.All(trace.Models, fit => Assert.True(UpperProbability(fit.Deviance - Deviances["ABC ABD ACD BCD"], 10) > joint));
+    }
+
+    [Fact]
+    public void C24AStrongPairStaysBesideTwoKeptTriples()
+    {
+        // Dropping CD from [ABC][ABD][CD] costs 12.4 on one degree of freedom. Without a correction the search ends first.
+        var family = Family(BranchCounts);
+        var cutoffs = Cutoffs(Selection.AitkinThresholds(family, 0.05, AitkinCorrection.TermCount, cancellationToken: Token));
+        var trace = Selection.Aitkin(family, cutoffs, cancellationToken: Token);
+        var drop = Assert.Single(trace.Moves, move =>
+            move.Criterion.HasValue && Proposal(trace, move) == "ABC ABD" && Name(move.Term) == "CD");
+        Assert.False(drop.Accepted);
+        Assert.Equal(12.4, drop.Test!.Value.Statistic, 0.05);
+    }
+
     [Fact]
     public void C24TheThresholdTableShowsHowEachCeilingArises()
     {
         var family = Family(BranchCounts);
         var plain = Selection.AitkinThresholds(family, 0.05, AitkinCorrection.None, cancellationToken: Token);
         var corrected = Selection.AitkinThresholds(family, 0.05, AitkinCorrection.TermCount, cancellationToken: Token);
-        Check(plain, [0.05, 0.05, 0.05], [3.8414588207, 10.3004741145, 38.0692646104]);
-        // With four and six terms the probabilities are 1 − 0.95⁴ and 1 − 0.95⁶.
-        Check(corrected, [0.05, 0.18549375, 0.264908109375], [3.8414588207, 7.0014240784, 33.1273580507]);
+        // The four triples cannot all go. The last ceiling covers them and the six pairs, at 1 − 0.95² or 1 − 0.95¹⁰.
+        Check(plain, [0.05, 0.05, 0.0975], [3.8414588207, 10.3004741145, 16.8879399040]);
+        Check(corrected, [0.05, 0.18549375, 0.40126306076162109375], [3.8414588207, 7.0014240784, 11.2708349440]);
 
         // A caller's own correction takes the place of both. Bonferroni divides by the number of terms.
         var bonferroni = plain.ToDictionary(row => row.Order, row => 0.05 / row.TermCount);
         var own = Selection.AitkinThresholdsByOrder(family, bonferroni, cancellationToken: Token);
-        // On 4 and 6 degrees of freedom the survival function is exp(−x/2) times a short polynomial in x/2.
-        var three = (own[1].Cutoff - own[1].Upper.Deviance) / 2;
-        var two = (own[2].Cutoff - own[2].Upper.Deviance) / 2;
-        Assert.Equal(0.05 / 4, Math.Exp(-three) * (1 + three), 1e-12);
-        Assert.Equal(0.05 / 6, Math.Exp(-two) * (1 + two + two * two / 2), 1e-12);
-        Assert.Equal([0.05, 0.0125, 0.05 / 6], own.Select(row => row.Probability));
+        var joint = 1 - (1 - 0.05 / 4) * (1 - 0.05 / 6);
+        Assert.Equal(0.05 / 4, UpperProbability(own[1].Cutoff - own[1].Upper.Deviance, 4), 1e-12);
+        Assert.Equal(joint, UpperProbability(own[2].Cutoff - own[2].Upper.Deviance, 10), 1e-12);
+        Assert.Equal(joint, own[2].Probability, 1e-14);
 
         static void Check(IReadOnlyList<AitkinThreshold> rows, double[] probabilities, double[] cutoffs)
         {
             Assert.Equal([4, 3, 2], rows.Select(row => row.Order));
+            Assert.Equal([4, 3, 3], rows.Select(row => row.BaselineOrder));
             Assert.Equal([1, 4, 6], rows.Select(row => row.TermCount));
-            Assert.Equal([1, 4, 6], rows.Select(row => row.Test.DegreesOfFreedom));
-            double[] gains = [0.8127450777, 24.6649322889, 80.1633950947];
+            Assert.Equal([1, 4, 10], rows.Select(row => row.Test.DegreesOfFreedom));
+            double[] gains = [0.8127450777, 24.6649322889, 104.8283273836];
             for (var i = 0; i < rows.Count; i++)
             {
                 Assert.Equal(probabilities[i], rows[i].Probability, 1e-14);
+                Assert.Equal(Math.Log(1 - probabilities[i]), rows[i].LogLowerProbability, 1e-14);
                 Assert.Equal(cutoffs[i], rows[i].Cutoff, 1e-8);
                 Assert.Equal(gains[i], rows[i].Test.Statistic, 1e-8);
-                Assert.Equal(i == 0 ? 0 : Deviances[i == 1 ? "ABC ABD ACD BCD" : "AB AC AD BC BD CD"], rows[i].Upper.Deviance, 1e-8);
+                Assert.Equal(i == 0 ? 0 : Deviances["ABC ABD ACD BCD"], rows[i].Upper.Deviance, 1e-8);
             }
 
             Assert.Same(rows[0].Lower, rows[1].Upper);
-            Assert.Same(rows[1].Lower, rows[2].Upper);
+            Assert.Same(rows[1].Upper, rows[2].Upper);
         }
+    }
+
+    [Fact]
+    public void C24AnOrderThatCanGoEntirelyStartsTheNextOneAfresh()
+    {
+        // Only A and B are associated, so no triple is needed.
+        var family = Family([36, 36, 36, 36, 4, 4, 4, 4, 4, 4, 4, 4, 36, 36, 36, 36]);
+        var rows = Selection.AitkinThresholds(family, 0.05, AitkinCorrection.TermCount, cancellationToken: Token);
+        Assert.Equal([(4, 4, 1), (3, 3, 4), (2, 2, 6)],
+            rows.Select(row => (row.Order, row.BaselineOrder, row.Test.DegreesOfFreedom)));
+        Assert.Equal(1 - Math.Pow(0.95, 6), rows[2].Probability, 1e-14);
+        Assert.Equal(1 - Math.Pow(0.95, 6), UpperProbability(rows[2].Cutoff - rows[2].Upper.Deviance, 6), 1e-12);
+        var trace = Selection.Aitkin(family, Cutoffs(rows), cancellationToken: Token);
+        Assert.True(trace.Complete, trace.StoppingReason);
+        Assert.Equal(["AB C D"], Labels(trace));
+    }
+
+    [Fact]
+    public void C24AFourWayInteractionThatStaysCoversEveryLowerOrder()
+    {
+        var family = Family(EdgeCounts);
+        var rows = Selection.AitkinThresholds(family, 0.05, AitkinCorrection.TermCount, cancellationToken: Token);
+        Assert.Equal([4, 4, 4], rows.Select(row => row.BaselineOrder));
+        Assert.Equal([1, 5, 11], rows.Select(row => row.Test.DegreesOfFreedom));
+        double[] expected = [3.8414588207, 6.9257782147, 11.1449631172];
+        Assert.All(rows.Zip(expected), pair => Assert.Equal(pair.Second, pair.First.Cutoff, 1e-8));
+        var trace = Selection.Aitkin(family, Cutoffs(rows), cancellationToken: Token);
+        Assert.Equal(["ABCD"], Labels(trace));
+        Assert.Contains(trace.Moves, move => move.Reason == "Required by a retained interaction.");
     }
 
     [Fact]
@@ -178,10 +250,28 @@ public sealed class AdequateModelTests
         var rows = Selection.AitkinThresholds(CandidateSet.Create(required, all.AllOfOrder(3)), 0.05, AitkinCorrection.TermCount,
             cancellationToken: Token);
         Assert.Equal([(3, 3), (2, 3)], rows.Select(row => (row.Order, row.TermCount)));
-        Assert.Equal(1 - 0.95 * 0.95 * 0.95, rows[1].Probability, 1e-14);
-        Assert.Equal("ABC AD BD CD", Label(rows[1].Upper));
+        // ABC stays anyway. Dropping the other triples costs 7.38, above the 5.43 allowed, so the pairs are pooled with them.
+        Assert.Equal([3, 3], rows.Select(row => row.BaselineOrder));
+        Assert.Equal(1 - Math.Pow(0.95, 6), rows[1].Probability, 1e-14);
+        Assert.Equal("ABC D", Label(rows[1].Lower));
         Assert.Empty(Selection.AitkinThresholds(CandidateSet.Create(required, required), 0.05, AitkinCorrection.None,
             cancellationToken: Token));
+    }
+
+    [Fact]
+    public void C24ACorrectedProbabilityThatRoundsToOneKeepsItsLowerTail()
+    {
+        var family = Family(BranchCounts);
+        var rows = Selection.AitkinThresholds(family, 0.9999, AitkinCorrection.TermCount, cancellationToken: Token);
+        Assert.Equal(1, rows[2].Probability);
+        // Even the four-way interaction exceeds its tiny allowance, so the last ceiling covers all 11 terms.
+        Assert.Equal(11 * Math.Log(0.0001), rows[2].LogLowerProbability, 1e-9);
+        // Near zero the lower tail on 11 degrees of freedom is (x/2)^5.5 / Γ(6.5). Γ(6.5) is 10395 √π / 64.
+        Assert.Equal(2 * Math.Pow(10395 * Math.Sqrt(Math.PI) / 64 * 1e-44, 1 / 5.5), rows[2].Cutoff - rows[2].Upper.Deviance, 1e-14);
+        var trace = Selection.Aitkin(family, Cutoffs(rows), cancellationToken: Token);
+        Assert.Equal(rows[2].Cutoff, trace.Cutoffs![2]);
+        var probabilities = rows.ToDictionary(row => row.Order, row => row.Probability);
+        Assert.Throws<ArgumentException>(() => Selection.AitkinThresholdsByOrder(family, probabilities, cancellationToken: Token));
     }
 
     [Fact]
@@ -205,15 +295,26 @@ public sealed class AdequateModelTests
     }
 
     [Fact]
-    public void C24AModelAboveTheNextCeilingIsNotReportedAsAdequate()
+    public void C24ALowerCeilingForTheNextOrderStopsRemovalsButKeepsTheModel()
     {
-        // With a ceiling of 10 for triples, [ABC][ABD][CD] and others have deviances between 5 and 10.
-        var family = Family(BranchCounts);
-        var cutoffs = new Dictionary<int, double> { [4] = 10, [3] = 10, [2] = 5 };
-        var trace = Selection.Aitkin(family, cutoffs, cancellationToken: Token);
-        Assert.Empty(trace.Models);
-        Assert.False(trace.Complete);
-        Assert.Equal("A model kept at order 3 exceeds the deviance ceiling for order 2.", trace.StoppingReason);
+        // Pooling one optional pair with four triples lowers the quantile. Its 95% point on 4 df is 9.49, and the 90.25%
+        // point on 5 df is 9.30.
+        var all = Family(BranchCounts);
+        var axes = all.Largest.Table.Axes;
+        Generator Pair(int i, int j) => Generator.Of(axes[i], axes[j]);
+        var required = LogLinearSpec.Create(all.Largest.Table,
+            GeneratorSet.Maximal(Pair(0, 1), Pair(0, 2), Pair(0, 3), Pair(1, 2), Pair(1, 3)), SamplingPlan.FixedTotal);
+        var rows = Selection.AitkinThresholds(CandidateSet.Create(required, all.AllOfOrder(3)), 0.05, AitkinCorrection.None,
+            cancellationToken: Token);
+        Assert.Equal(9.487729036781154, rows[0].Cutoff - rows[0].Upper.Deviance, 1e-9);
+        Assert.Equal(9.304996964, rows[1].Cutoff - rows[1].Upper.Deviance, 1e-8);
+
+        // [ABD][ACD][BCD] has deviance 9.77. It passes at order 3 and loses nothing at order 2.
+        var cutoffs = new Dictionary<int, double> { [4] = 10, [3] = 10, [2] = 9 };
+        var trace = Selection.Aitkin(all, cutoffs, cancellationToken: Token);
+        Assert.True(trace.Complete, trace.StoppingReason);
+        Assert.Contains("ABD ACD BCD", Labels(trace));
+        Assert.All(trace.Moves.Where(move => move.Accepted), move => Assert.True(move.Criterion <= move.Cutoff));
     }
 
     [Fact]

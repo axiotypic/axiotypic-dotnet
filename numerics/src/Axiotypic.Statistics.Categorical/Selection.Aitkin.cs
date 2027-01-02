@@ -13,7 +13,8 @@ public static partial class Selection
 {
     /// <summary>Computes the common upper deviance for deleting terms of one order (Christensen, §6.4).</summary>
     /// <remarks>Supply consecutive all-order fits. With family size one the given upper probability applies
-    /// directly. A family of size k uses 1 − (1 − probability)ᵏ.
+    /// directly. A family of size k uses 1 − (1 − probability)ᵏ. The result applies only if the search has removed every
+    /// optional term of each higher order. Otherwise use <see cref="AitkinThresholds"/>.
     /// Callers can instead specify their own absolute cutoffs in <see cref="Aitkin"/>.</remarks>
     /// <exception cref="ArgumentException">The fits are not nested, the probability is outside (0, 1),
     /// or the family size is nonpositive.</exception>
@@ -23,16 +24,16 @@ public static partial class Selection
             throw new ArgumentOutOfRangeException(nameof(probability));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(familySize);
         var test = TableComparison.Nested(lower, upper, NestedStatistic.LikelihoodRatio);
-        var distribution = new ChiSquaredDistribution(test.DegreesOfFreedom);
-        if (familySize == 1)
-            return upper.Deviance + distribution.UpperQuantile(probability);
+        return upper.Deviance + Increment(test.DegreesOfFreedom, familySize * GammaFunctions.LogOnePlus(-probability));
+    }
 
-        // Evaluate the smaller tail directly. The other tail can round to one.
-        var logLower = familySize * GammaFunctions.LogOnePlus(-probability);
-        var increment = logLower < Math.Log(0.5)
+    // Evaluate the smaller tail directly. The other tail can round to one.
+    private static double Increment(double degreesOfFreedom, double logLower)
+    {
+        var distribution = new ChiSquaredDistribution(degreesOfFreedom);
+        return logLower < Math.Log(0.5)
             ? distribution.Quantile(Math.Exp(logLower))
             : distribution.UpperQuantile(GammaFunctions.OneMinusExpNegative(-logLower));
-        return upper.Deviance + increment;
     }
 
     /// <summary>Computes the deviance ceiling for every optional order from one probability.</summary>
@@ -42,8 +43,14 @@ public static partial class Selection
     /// <param name="options">Controls for the all-order fits. The default checks for forced zeros.</param>
     /// <param name="cancellationToken">Cancels the fits.</param>
     /// <returns>One threshold for each order with an optional term, from the highest order to the lowest.</returns>
-    /// <remarks>An order's ceiling is the deviance with every term up to that order, plus the chi-squared quantile on the
-    /// degrees of freedom of all its optional terms. The thresholds do not count toward the limits of a later search.</remarks>
+    /// <remarks>
+    /// <para>An order's ceiling is the deviance with every term up to that order, plus the chi-squared quantile on the
+    /// degrees of freedom of all its optional terms. If the joint test rejects removing them all, every adequate model keeps
+    /// at least one. The ceilings for lower orders then start from the same fit and cover the terms of all the orders since.
+    /// If those orders have probabilities γ, the joint probability is 1 − ∏(1 − γ) (Aitkin 1979, §4.1,
+    /// https://doi.org/10.2307/2347193).</para>
+    /// <para>The thresholds do not count toward the limits of a later search.</para>
+    /// </remarks>
     /// <exception cref="ArgumentException">The probability is outside (0, 1), a control is invalid, or the optional terms of
     /// an order add no degrees of freedom. In the last case choose the ceilings yourself.</exception>
     /// <exception cref="InvalidOperationException">A fit is nonregular or fails.</exception>
@@ -55,17 +62,21 @@ public static partial class Selection
             throw new ArgumentOutOfRangeException(nameof(probability));
         if (!Enum.IsDefined(correction))
             throw new ArgumentOutOfRangeException(nameof(correction));
+        var logLower = GammaFunctions.LogOnePlus(-probability);
         var correct = correction == AitkinCorrection.TermCount;
-        return Thresholds(candidates, (_, count) => (probability, correct ? count : 1), options, cancellationToken);
+        return Thresholds(candidates, (_, count) => correct ? count * logLower : logLower, options, cancellationToken);
     }
 
     /// <summary>Computes the deviance ceiling for every optional order from a probability chosen for each.</summary>
     /// <param name="candidates">The family to search.</param>
-    /// <param name="probabilities">The upper chi-squared probability for each optional order. Apply any correction first.
-    /// Other orders are ignored.</param>
+    /// <param name="probabilities">The upper chi-squared probability for the optional terms of each order alone. Apply any
+    /// correction for their number first. The method combines orders where it must. Other orders are ignored.</param>
     /// <param name="options">Controls for the all-order fits. The default checks for forced zeros.</param>
     /// <param name="cancellationToken">Cancels the fits.</param>
     /// <returns>One threshold for each order with an optional term, from the highest order to the lowest.</returns>
+    /// <remarks>See <see cref="AitkinThresholds"/> for the calculation. Do not pass back <see cref="AitkinThreshold.Probability"/>,
+    /// which may already combine orders and can round to one. To repeat a search, keep each
+    /// <see cref="AitkinThreshold.Cutoff"/>.</remarks>
     /// <exception cref="ArgumentException">A probability is missing or outside (0, 1), a control is invalid, or the optional
     /// terms of an order add no degrees of freedom.</exception>
     /// <exception cref="InvalidOperationException">A fit is nonregular or fails.</exception>
@@ -81,30 +92,40 @@ public static partial class Selection
                 throw new ArgumentException($"Expected a probability between 0 and 1 for order {order.Key}.", nameof(probabilities));
         }
 
-        return Thresholds(candidates, (order, _) => (probabilities[order], 1), options, cancellationToken);
+        return Thresholds(candidates, (order, _) => GammaFunctions.LogOnePlus(-probabilities[order]), options, cancellationToken);
     }
 
-    private static ImmutableArray<AitkinThreshold> Thresholds(CandidateSet candidates,
-        Func<int, int, (double Probability, int FamilySize)> choose, LogLinearOptions? options, CancellationToken token)
+    private static ImmutableArray<AitkinThreshold> Thresholds(CandidateSet candidates, Func<int, int, double> logLowerProbability,
+        LogLinearOptions? options, CancellationToken token)
     {
         options ??= DefaultTestOptions;
         options.Validate();
         var orders = candidates.OptionalOrders();
         var rows = ImmutableArray.CreateBuilder<AitkinThreshold>(orders.Length);
-        TableFit? upper = null;
+        if (orders.Length == 0)
+            return rows.MoveToImmutable();
+
+        var upper = FitRegular(candidates.Largest, options, token);
+        var baseline = orders[0].Key;
+        var logLower = 0.0;
+        var retained = false;
         foreach (var order in orders)
         {
-            // No optional term lies between two listed orders, so one order's lower model is the next one's upper model.
-            upper ??= FitRegular(candidates.AllOfOrder(order.Key), options, token);
             var lower = FitRegular(candidates.AllOfOrder(order.Key - 1), options, token);
             var count = order.Count();
-            var (probability, size) = choose(order.Key, count);
-            var cutoff = AitkinCutoff(lower, upper, probability, size);
-            if (size > 1)
-                probability = GammaFunctions.OneMinusExpNegative(-size * GammaFunctions.LogOnePlus(-probability));
-            rows.Add(new AitkinThreshold(order.Key, count, probability, lower, upper,
-                TableComparison.Nested(lower, upper, NestedStatistic.LikelihoodRatio), cutoff));
-            upper = lower;
+            logLower += logLowerProbability(order.Key, count);
+            var test = TableComparison.Nested(lower, upper, NestedStatistic.LikelihoodRatio);
+            var cutoff = upper.Deviance + Increment(test.DegreesOfFreedom, logLower);
+            rows.Add(new AitkinThreshold(order.Key, count, baseline, logLower, lower, upper, test, cutoff));
+
+            // If not every optional term of an order can go, each branch keeps one. The fit without them is then no longer
+            // a fair start for lower orders, because it would credit each branch with the whole effect of what it kept.
+            retained |= lower.Deviance > cutoff;
+            if (!retained)
+            {
+                // No optional term lies between two listed orders, so this lower model is the next order's upper model.
+                (upper, baseline, logLower) = (lower, order.Key - 1, 0);
+            }
         }
 
         return rows.MoveToImmutable();
@@ -116,9 +137,9 @@ public static partial class Selection
     /// of each threshold from <see cref="AitkinThresholds"/>. Search proceeds from highest to lowest. Other orders are ignored.</param>
     /// <param name="options">Fit controls, comparison statistic for the trace and budgets. Only deviance determines adequacy.</param>
     /// <param name="cancellationToken">Cancellation stops the search without returning a partial result.</param>
-    /// <remarks>The models do not depend on the order in which branches are visited. If a model kept at one order exceeds the
-    /// ceiling for the next, the ceilings contradict each other and the search stops without a model. Ceilings from
-    /// <see cref="AitkinThresholds"/> with the same fit controls do not.</remarks>
+    /// <remarks>The models do not depend on the order in which branches are visited. The ceiling for an order applies to
+    /// removing its terms. A model kept at a higher order stays adequate even if its deviance exceeds the next ceiling, which
+    /// can be lower. It then loses no further terms.</remarks>
     /// <exception cref="ArgumentException">A ceiling is missing, negative or nonfinite, or a control is invalid.</exception>
     public static SearchTrace Aitkin(CandidateSet candidates, IReadOnlyDictionary<int, double> cutoffs,
         SelectionOptions? options = null, CancellationToken cancellationToken = default)
@@ -145,26 +166,23 @@ public static partial class Selection
         if (start is null)
             return search.Finish([]);
 
+        if (thresholds.Length > 0 && start.Deviance > thresholds[0])
+        {
+            search.Stop = "The starting model exceeds the highest-order deviance ceiling.";
+            return search.Finish([]);
+        }
+
         // Every path to a subset removes the same number of terms. Process each subset only once,
         // but charge and record every attempt, including paths that reach a known subset.
         var frontier = new List<(BigInteger Mask, TableFit Fit, int Parent)> { (candidates.Full, start, -1) };
         for (var order = 0; order < orders.Length; order++)
         {
-            var cutoff = thresholds[order];
-            // A later ceiling can be lower than an earlier one. A model that exceeds it is not adequate at this order,
-            // even if no more terms can be removed.
-            if (frontier.Exists(branch => branch.Fit.Deviance > cutoff))
-            {
-                search.Stop = order == 0 ? $"The starting model exceeds the deviance ceiling for order {orders[order].Key}."
-                    : $"A model kept at order {orders[order - 1].Key} exceeds the deviance ceiling for order {orders[order].Key}.";
-                return search.Finish([]);
-            }
-
             var queue = new Queue<(BigInteger Mask, TableFit Fit, int Parent)>(frontier);
             var visited = frontier.Select(branch => branch.Mask).ToHashSet();
             // Only a leaf checked through the last order can be reported if a budget runs out.
             frontier.Clear();
             var lastOrder = order == orders.Length - 1;
+            var cutoff = thresholds[order];
             while (queue.TryDequeue(out var branch))
             {
                 var (mask, current, parent) = branch;

@@ -348,10 +348,22 @@ quantile. The degrees of freedom are those of all the optional terms of the orde
 - To use another correction, pass a probability for each order to `AitkinThresholdsByOrder`. You can also give
   `Aitkin` any ceilings of your own.
 
-If a model kept at one order exceeds your ceiling for the next, the search stops and returns no model. The trace
-records the ceilings in `Cutoffs`, so `Selection.Aitkin(trace.Candidates, trace.Cutoffs!, trace.Options)` repeats
-the search. If it runs out of visits or cache space, `Complete` is false. `Models` then has only minimal models that
-it had already checked at the last order, and others may exist.
+If an order's terms cannot all go, every adequate model keeps at least one of them. The ceilings for lower orders then
+start from the same model as before and cover the terms of both orders
+([Aitkin 1979](https://doi.org/10.2307/2347193), §4.1). For example, if some of the three-way terms must stay, the next
+ceiling is the deviance with every three-way term, plus the quantile for all the three-way and two-way terms together.
+For order probabilities γ₁ and γ₂ that quantile leaves 1 − (1 − γ₁)(1 − γ₂) above it. Starting from the model with every
+pair instead would ignore how much of the fit comes from the three-way terms that stayed. `BaselineOrder` gives the
+highest order in the starting model. `Probability` is the combined value.
+
+A combined ceiling can be lower than the one before it. A model kept at the higher order is still adequate, so the
+search reports it even if its deviance is above the next ceiling. It removes no more terms from that model.
+
+To repeat a search, keep each `Cutoff`. `Probability` can round to one when there are many terms, and a probability of
+one has no ceiling. `LogLowerProbability` holds the same information without that loss. The trace also records the
+ceilings, so `Selection.Aitkin(trace.Candidates, trace.Cutoffs!, trace.Options)` repeats the search. If it runs out of
+visits or cache space, `Complete` is false. `Models` then has only minimal models that it had already checked at the
+last order, and others may exist.
 
 ### Delete edges from a graph
 
@@ -378,7 +390,8 @@ and no test. The two searches can end at different models.
   records that estimate in `Dispersion`.
 - `Selection.AitkinThresholds` fits the model with every term up to each order. An order whose optional terms add no
   degrees of freedom has no quantile, so the method throws. Give `Aitkin` a ceiling for that order instead.
-  `AitkinCutoff` computes one ceiling from two fits that you already have.
+  `AitkinCutoff` computes one ceiling from two fits that you already have. Use it only for an order whose higher-order
+  optional terms have all gone.
 - `Moves` records the parent move and each decision. The default limit of 10,000 visits includes rejections and
   cache hits. The cache also charges the workspace estimate for each fit. Check `Complete` and `StoppingReason`.
   Tests after selection are exploratory.
