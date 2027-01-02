@@ -126,9 +126,25 @@ public sealed class KeptWarmupTests
         {
             foreach (var chain in new[] { -1, draws.Chains })
             {
-                Assert.Throws<IndexOutOfRangeException>(() => draws.Warmup(chain));
-                Assert.Throws<IndexOutOfRangeException>(() => draws.Statistics(chain).Length);
+                Assert.Throws<ArgumentOutOfRangeException>("chain", () => draws.Warmup(chain));
+                Assert.Throws<ArgumentOutOfRangeException>("chain", () => draws.Statistics(chain).Length);
+                Assert.Throws<ArgumentOutOfRangeException>("chain", () => draws.Ebfmi(chain));
+                Assert.Throws<ArgumentOutOfRangeException>("chain", () => draws.Sampler!.Warmup(chain));
+                Assert.Throws<ArgumentOutOfRangeException>("chain", () => draws.Sampler!.Statistics(chain).Length);
+                Assert.Throws<ArgumentOutOfRangeException>("chain", () => draws.Sampler!.Ebfmi(chain));
             }
+        }
+    }
+
+    [Fact]
+    public void AnImportedChainMustExist()
+    {
+        var draws = NetMCImportTests.Import("original");
+        var run = draws.Import!;
+        Assert.Equal(run.Draws, run.Statistics(draws.Chains - 1).Length);
+        foreach (var chain in new[] { -1, draws.Chains })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>("chain", () => run.Statistics(chain).Length);
         }
     }
 

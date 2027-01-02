@@ -46,7 +46,14 @@ public sealed class ImportedRun
     public int Draws => _chains[0].Length;
 
     /// <summary>Gets the statistics of the original draws in one chain.</summary>
-    public ReadOnlySpan<ImportedDrawDiagnostics> Statistics(int chain) => _chains[chain];
+    /// <param name="chain">The zero-based chain.</param>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such chain.</exception>
+    public ReadOnlySpan<ImportedDrawDiagnostics> Statistics(int chain)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(chain);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(chain, _chains.Length);
+        return _chains[chain];
+    }
 
     /// <summary>Gets the number of divergent draws in the original fit, excluding warm-up.</summary>
     public int Divergences => _chains.Sum(chain => chain.Count(draw => draw.Diverged));
