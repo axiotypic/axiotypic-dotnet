@@ -70,14 +70,20 @@ public sealed record CausalPage
     {
         ArgumentNullException.ThrowIfNull(inputs);
         var problems = inputs.GetProblems();
-        var isQuestionOpen = inputs.Cause is null || inputs.Outcome is null;
+        var missing = (inputs.Cause, inputs.Outcome) switch
+        {
+            (null, null) => "the cause and the outcome",
+            (null, _) => "the cause",
+            (_, null) => "the outcome",
+            _ => null,
+        };
         return new()
         {
             Inputs = inputs,
             Candidates = GetCandidates(inputs),
-            Notice = isQuestionOpen
+            Notice = missing is not null
                 ? new(NoticeLevel.Information, "Start with the question",
-                    "Choose the cause and the outcome. The results appear here.")
+                    $"Choose {missing}. The results appear here.")
                 : problems is [var only]
                     ? new(NoticeLevel.Problem, "One input needs a change", only.Message)
                     : new(NoticeLevel.Problem, "Some inputs need a change", "Each of them says what to enter."),

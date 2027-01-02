@@ -140,16 +140,17 @@ public static partial class GraphFile
                 .Select(child => new GraphArrow(ids[variable], ids[child], UsualEffect))));
         var inputs = new CausalInputs { Graph = isPlaced ? graph : graph.Arrange() };
         return new(
-            Ask(inputs, First(file.Treatments), First(file.Outcomes), file.Adjusted.Select(variable => ids[variable])),
+            Ask(inputs, GetOnly(file.Treatments), GetOnly(file.Outcomes), file.Adjusted.Select(variable => ids[variable])),
             $"A file from DAGitty has no effects. Each arrow has an effect of {GraphText.Effect(UsualEffect)} until you change it." +
-            DescribeRest("causes", file.Treatments) + DescribeRest("outcomes", file.Outcomes));
+            AskFor("cause", file.Treatments) + (file.Treatments.Count > 1 ? " It does not give their joint effect." : "") +
+            AskFor("outcome", file.Outcomes));
 
-        int? First(IReadOnlyList<DagVariable> roles) => roles.Count == 0 ? null : ids[roles[0]];
+        // The page asks about one cause and one outcome. The file does not say which of several a person means.
+        int? GetOnly(IReadOnlyList<DagVariable> roles) => roles.Count == 1 ? ids[roles[0]] : null;
 
-        // DAGitty can ask about the joint effect of several causes. The page asks about one cause and one outcome.
-        static string DescribeRest(string kind, IReadOnlyList<DagVariable> roles) => roles.Count < 2 ? ""
-            : $" The file asks about the {kind} {GraphText.List([.. roles.Select(variable => variable.Id)])}. The page can ask about " +
-                $"one at a time, and it starts with {roles[0].Id}.";
+        static string AskFor(string role, IReadOnlyList<DagVariable> roles) => roles.Count < 2 ? ""
+            : $" The file has the {role}s {GraphText.List([.. roles.Select(variable => variable.Id)])}. Choose one of them, because " +
+                $"the page asks about one {role} at a time.";
 
         static double Fit(double place, List<double> all) =>
             all.Max() - all.Min() is > 0 and var length && double.IsFinite(length) ? (place - all.Min()) / length : 0.5;
