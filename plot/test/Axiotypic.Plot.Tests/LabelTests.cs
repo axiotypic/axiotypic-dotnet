@@ -68,6 +68,19 @@ public class LabelTests
     }
 
     [Fact]
+    public void EachCallMakesANewDefaultStyleWithTheSameFonts()
+    {
+        var first = Figure.DefaultTextStyle();
+        var second = Figure.DefaultTextStyle(size: 14);
+
+        Assert.NotSame(first, Figure.DefaultTextStyle());
+        Assert.Equal(12, first.Size);
+        Assert.Equal(14, second.Size);
+        Assert.Same(first.Face, second.Face);
+        Assert.Equal(first.FallbackFaces, second.FallbackFaces);
+    }
+
+    [Fact]
     public void ADeclinedScriptStopsLayout()
     {
         var panel = Plots.Points([1, 2], [0, 1]).WithX(Axis.Linear().WithTitle("Dose 漢"));

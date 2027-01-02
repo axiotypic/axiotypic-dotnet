@@ -755,8 +755,9 @@ For another size or font, use `figure.Layout(size, style).WriteSvg(stream)`. Pas
 localize numeric and UTC tick labels.
 
 The default text is in DejaVu Sans. Noto Sans Math supplies mathematical symbols that DejaVu Sans lacks, such as the
-letters in `𝑥 ∼ 𝒩(μ, σ²)`. `Figure.DefaultTextStyle(size)` gives the same fonts at another size. A style that you make
-with `new TextStyle(face, size)` has only the font that you name, unless you set its `FallbackFaces`.
+letters in `𝑥 ∼ 𝒩(μ, σ²)`. `Figure.DefaultTextStyle(size)` makes a style with the same fonts at another size. It is a
+method, not a shared setting, so a call changes no other figure. A style that you make with `new TextStyle(face, size)`
+has only the font that you name, unless you set its `FallbackFaces`.
 
 If you used `PlotSvg.Write`, remove the `Axiotypic.Plot.Svg` import and call `WriteSvg` on the figure or layout.
 For a panel, use `Figure.Single(panel).WriteSvg(stream)`.

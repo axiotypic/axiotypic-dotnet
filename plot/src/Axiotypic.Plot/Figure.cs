@@ -363,12 +363,23 @@ public sealed class Figure : IContentSource
         return prepared is not null;
     }
 
-    /// <summary>The style of a figure that is drawn without one, at any size.</summary>
+    /// <summary>Makes the text style of a figure that is drawn without one, at 12 logical units or the given size.</summary>
     /// <remarks>
+    /// <para>
     /// The font is DejaVu Sans. Noto Sans Math supplies mathematical symbols that DejaVu Sans lacks, such as the script
     /// letter in <c>𝒩(μ, σ²)</c>.
+    /// </para>
+    /// <para>
+    /// This is not a shared setting. Each call makes a new style, and no call changes how other figures are drawn. To give
+    /// several figures the same style, keep the result and pass it to each layout.
+    /// </para>
+    /// <para>
+    /// The first call loads both fonts, unless something else has loaded them. A figure that is drawn with a style of your
+    /// own loads only the fonts that the style names.
+    /// </para>
     /// </remarks>
-    /// <param name="size">The em size, in logical units. It is positive and finite.</param>
+    /// <param name="size">The em size, in logical units. It is positive and finite. The default is 12.</param>
+    /// <returns>A new style with the two fonts and the size.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is not positive and finite.</exception>
     public static TextStyle DefaultTextStyle(double size = 12)
     {
