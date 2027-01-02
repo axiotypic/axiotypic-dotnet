@@ -443,7 +443,12 @@ public sealed partial class Model
     /// </exception>
     /// <exception cref="InvalidOperationException">The specification has varying blocks, but no group effects.</exception>
     public void Observe(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation = null,
-        Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null)
+        Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
+        ObserveRegression(name, spec, coefficients, standardDeviation, additionalPredictor, [.. varying ?? []],
+            RegressionNames.Arguments);
+
+    internal void ObserveRegression(string name, RegressionSpec spec, CoefficientExpr coefficients, Expr? standardDeviation,
+        Expr? additionalPredictor, GroupEffect[] effects, RegressionNames names)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(coefficients);
@@ -454,22 +459,22 @@ public sealed partial class Model
 
         if (spec.Response is not GaussianResponse && standardDeviation is not null)
         {
-            throw new ArgumentException("Only Gaussian observations use a standard deviation.", nameof(standardDeviation));
+            throw new ArgumentException("Only Gaussian observations use a standard deviation.", names.StandardDeviation);
         }
 
         Functions.CheckMissing(spec.Missing, nameof(spec));
         if (spec.Response is GaussianResponse)
         {
-            CheckScale(standardDeviation);
+            CheckScale(standardDeviation, names.StandardDeviation);
         }
 
-        GroupEffect[] effects = [.. varying ?? []];
-        var predictor = spec.BuildLinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, effects, training: true);
+        var predictor = spec.BuildLinearPredictor(spec.Design, coefficients, spec.Offset, additionalPredictor, effects,
+            training: true, names);
         var mean = spec.InverseLink(predictor.Total);
         switch (spec.Response)
         {
             case GaussianResponse values:
-                Observe(name, RegressionResponse(mean, standardDeviation!, values.Count), values.Values);
+                Observe(name, RegressionResponse(mean, standardDeviation!, values.Count, names.StandardDeviation), values.Values);
                 break;
             case PoissonResponse events:
                 AddCounts(name, new Poisson(mean), events);
@@ -488,21 +493,21 @@ public sealed partial class Model
         };
     }
 
-    private static void CheckScale([NotNull] Expr? standardDeviation)
+    private static void CheckScale([NotNull] Expr? standardDeviation, string parameter)
     {
         if (standardDeviation is null)
         {
-            throw new ArgumentNullException(nameof(standardDeviation), "Supply a standard deviation for a Gaussian response.");
+            throw new ArgumentNullException(parameter, "Supply a standard deviation for a Gaussian response.");
         }
 
-        DistributionInputs.CheckPositive(standardDeviation, nameof(standardDeviation));
+        DistributionInputs.CheckPositive(standardDeviation, parameter);
     }
 
     // Checks both inputs of a Gaussian regression here, so that an error names what the caller passed. The mean and the
     // sign of the scale are checked already.
-    private Normal RegressionResponse(Expr mean, Expr standardDeviation, int rows)
+    private Normal RegressionResponse(Expr mean, Expr standardDeviation, int rows, string parameter)
     {
-        DistributionInputs.Validate(_owner, rows, null, nameof(standardDeviation), (nameof(mean), mean),
+        DistributionInputs.Validate(_owner, rows, null, parameter, (nameof(mean), mean),
             (nameof(standardDeviation), standardDeviation));
         return new Normal(mean, standardDeviation);
     }

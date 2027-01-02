@@ -243,16 +243,14 @@ module ModelProgram =
         Step(fun context -> context.Observe(name, spec, beta, varying = effects, standardDeviation = sd))
 
     let observeWith name spec beta (options: ObservationOptions) =
-        let effects = Arguments.copy "options.Varying" options.Varying
-        Step(fun context ->
-            context.Observe(
-                name,
-                spec,
-                beta,
-                ?standardDeviation = options.StandardDeviation,
-                ?additionalPredictor = options.AdditionalPredictor,
-                varying = effects
-            ))
+        // The core options copy the array now, so a later change does not affect the step.
+        let settings =
+            RegressionObservationOptions(
+                StandardDeviation = Option.toObj options.StandardDeviation,
+                AdditionalPredictor = Option.toObj options.AdditionalPredictor,
+                Varying = Arguments.required "options.Varying" options.Varying
+            )
+        Step(fun context -> context.ObserveWithOptions(name, spec, beta, settings))
 
     let outcomeValues name (distribution: RealDistribution) count =
         Step(fun context -> context.Outcome(name, distribution, count))
@@ -281,17 +279,13 @@ module ModelProgram =
         Step(fun context -> context.Outcome(name, distribution, count))
 
     let outcome name spec rows beta (options: OutcomeOptions) =
-        let trials = Arguments.copy "options.Trials" options.Trials
-        let effects = Arguments.copy "options.Varying" options.Varying
-        Step(fun context ->
-            context.Outcome(
-                name,
-                spec,
-                rows,
-                beta,
-                ?offset = options.Offset,
-                trials = ReadOnlySpan<int>(trials),
-                ?standardDeviation = options.StandardDeviation,
-                ?additionalPredictor = options.AdditionalPredictor,
-                varying = effects
-            ))
+        // The core options copy the arrays now, so a later change does not affect the step.
+        let settings =
+            RegressionOutcomeOptions(
+                Offset = Option.toObj options.Offset,
+                Trials = Arguments.required "options.Trials" options.Trials,
+                StandardDeviation = Option.toObj options.StandardDeviation,
+                AdditionalPredictor = Option.toObj options.AdditionalPredictor,
+                Varying = Arguments.required "options.Varying" options.Varying
+            )
+        Step(fun context -> context.OutcomeWithOptions(name, spec, rows, beta, settings))

@@ -190,6 +190,33 @@ public sealed partial class UpdateModel
         Expr? additionalPredictor = null)
         => _graph.Observe(name, spec, coefficients, standardDeviation, additionalPredictor);
 
+    /// <summary>Adds a batch of regression rows, with their optional inputs in one object.</summary>
+    /// <param name="name">The name of the observations.</param>
+    /// <param name="spec">The new rows, encoded with the training schema. It cannot have varying blocks.</param>
+    /// <param name="coefficients">The coefficients of the design, such as <see cref="FittedCoefficients"/> gives.</param>
+    /// <param name="options">The standard deviation and your own deviations, where the model has them.</param>
+    /// <remarks>
+    /// An update has its own options, without group effects. A <see cref="GroupEffect"/> belongs to the model that declared
+    /// it, and an update is another model. To include fitted group effects, set
+    /// <see cref="RegressionUpdateObservationOptions.AdditionalPredictor"/> to the sum of the effects of the varying
+    /// columns. For each column, read the fitted deviations with <see cref="Fitted"/> and look up the group of each row with
+    /// <see cref="Functions.ByRow"/>. Multiply a varying slope by its column of the design of the varying
+    /// block for the new rows, with <see cref="Functions.DesignColumn"/>. A varying intercept needs no multiplication.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">An argument is null, or Gaussian observations have no standard deviation.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or in use, or an input does not fit the specification or this update. For a setting, the error
+    /// names it after the argument, such as <c>options.StandardDeviation</c>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The specification has varying blocks.</exception>
+    public void ObserveWithOptions(string name, RegressionSpec spec, CoefficientExpr coefficients,
+        RegressionUpdateObservationOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _graph.ObserveRegression(name, spec, coefficients, options.StandardDeviation, options.AdditionalPredictor, [],
+            RegressionNames.Options);
+    }
+
     /// <summary>Adds a custom scalar log likelihood increment on the declared parameter scales.</summary>
     public void AddLogLikelihood(Expr increment)
     {
@@ -227,7 +254,31 @@ public sealed partial class UpdateModel
     public void Outcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
         Offset? offset = null, ReadOnlySpan<int> trials = default, Expr? standardDeviation = null,
         Expr? additionalPredictor = null)
-        => _graph.RegressionOutcome(name, spec, rows, coefficients, offset, trials, standardDeviation, additionalPredictor);
+        => _graph.Outcome(name, spec, rows, coefficients, offset, trials, standardDeviation, additionalPredictor);
+
+    /// <summary>Declares future regression rows, with their optional inputs in one object.</summary>
+    /// <param name="name">The name of the outcome.</param>
+    /// <param name="spec">The training specification. It cannot have varying blocks.</param>
+    /// <param name="rows">The new rows, encoded with the training schema.</param>
+    /// <param name="coefficients">The coefficients of the design, such as <see cref="FittedCoefficients"/> gives.</param>
+    /// <param name="options">The inputs that the new rows need, such as trials for binomial data.</param>
+    /// <remarks>
+    /// An update has its own options, without group effects. To include fitted group effects, set
+    /// <see cref="RegressionUpdateOutcomeOptions.AdditionalPredictor"/> as <see cref="ObserveWithOptions"/> explains.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">An argument is null, or a Gaussian outcome has no standard deviation.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or in use, or an input does not fit the specification, the rows or this update. For a setting, the
+    /// error names it after the argument, such as <c>options.Trials</c>.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">The specification has varying blocks.</exception>
+    public void OutcomeWithOptions(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
+        RegressionUpdateOutcomeOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _graph.RegressionOutcome(name, spec, rows, coefficients, options.Offset, options.TrialCounts,
+            options.StandardDeviation, options.AdditionalPredictor, [], RegressionNames.Options);
+    }
 
     /// <summary>Returns this batch's named calculations and expected responses for each joint draw.</summary>
     /// <exception cref="ArgumentException">

@@ -312,6 +312,7 @@ model and a prefix, concatenate paths and have to qualify each name. The
 | `scope.GaussianProcess`, `ObserveGaussianProcess` | Declare an exact latent curve or integrate it out in a joint likelihood. |
 | `scope.ApproximateGaussianProcess` | Declare a curve on a finite basis. |
 | `scope.Outcome` | Register future continuous values, multivariate normal rows, successes, counts, divided totals or regression rows without adding evidence. |
+| `scope.ObserveWithOptions`, `OutcomeWithOptions` | Add a regression likelihood or prediction with its [optional inputs in one object](../bayesian/Likelihoods.md#choose-the-inputs-of-a-regression). |
 | `scope.OutcomeWithNewGroups` | Declare a prediction for rows that can have unseen groups. |
 
 A scope only declares parts of a model. Compile, sample, evaluate predictions and inspect log likelihoods on the

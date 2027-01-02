@@ -392,10 +392,88 @@ public sealed class GroupEffectTests
         ReadOnlyDataFrame frame = [ReadOnlySeries.Create(["C", "A", "C"], name: "school")];
         var rows = population.Schema.Transform(frame);
         var original = u.ForRows(local, groups);
-        Assert.Throws<ArgumentException>(() => spec.PredictMean(rows, beta, varying: [original]));
-        Assert.Throws<ArgumentException>(() => spec.LinearPredictor(rows, beta, varying: [original]));
+        Assert.Throws<ArgumentException>("varying", () => spec.PredictMean(rows, beta, varying: [original]));
+        Assert.Throws<ArgumentException>("varying", () => spec.LinearPredictor(rows, beta, varying: [original]));
+        Assert.Throws<ArgumentException>("varying",
+            () => model.Outcome("next", spec, rows, beta, standardDeviation: 1, varying: [original]));
+        Assert.Throws<ArgumentException>("options.Varying",
+            () => model.OutcomeWithOptions("next", spec, rows, beta, new() { StandardDeviation = 1, Varying = [original] }));
         var mapped = u.ForRows(local, groups.Map(["C", "A", "C"]));
         Assert.Equal(3, spec.PredictMean(rows, beta, varying: [mapped]).Length);
+        model.OutcomeWithOptions("next", spec, rows, beta, new() { StandardDeviation = 1, Varying = [mapped] });
+    }
+
+    [Fact]
+    public void AnEffectWithOtherPredictorValuesThanTheNewRowsIsNamedInTheError()
+    {
+        var groups = Groups();
+        var population = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 1]).Build();
+        var slope = new DesignMatrixBuilder().Continuous<double>("x", [-1, 0, 1]).Build();
+        var spec = new RegressionSpec(population, Response.Gaussian([0d, 1, 2]), Link.Identity).WithVarying(groups, slope);
+        var model = new Model();
+        var beta = model.Coefficients("beta", population.Schema, new Normal(0, 1));
+        var effect = model.GroupEffects("school", spec.Varying[0], GaussianGroupPrior.Diagonal(new HalfNormal(1)));
+        ReadOnlyDataFrame frame = [ReadOnlySeries.Create([2d, 3, 4], name: "x")];
+        var rows = population.Schema.Transform(frame);
+        var old = effect.ForRows(slope, groups);
+        Assert.Throws<ArgumentException>("varying",
+            () => model.Outcome("next", spec, rows, beta, standardDeviation: 1, varying: [old]));
+        Assert.Throws<ArgumentException>("options.Varying",
+            () => model.OutcomeWithOptions("next", spec, rows, beta, new() { StandardDeviation = 1, Varying = [old] }));
+        var mapped = effect.ForRows(slope.Schema.Transform(frame), groups);
+        model.OutcomeWithOptions("next", spec, rows, beta, new() { StandardDeviation = 1, Varying = [mapped] });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TwoEffectsThatDisagreeAboutARowAreNamedInTheError(bool doseFirst)
+    {
+        // One block groups by dose. The other has the dose as a local predictor, so each can contradict the other.
+        var doses = GroupIndex.Create(Series.Create([1d, 2, 1], name: "dose"), [1d, 2, 3]);
+        var sites = GroupIndex.Create(Series.Create(["N", "S", "N"], name: "site"), ["N", "S"]);
+        var level = new DesignMatrixBuilder(3).Intercept().Build();
+        var slope = new DesignMatrixBuilder().Continuous<double>("dose", [1, 2, 1]).Build();
+        var plain = new RegressionSpec(level, Response.Gaussian([0d, 1, 2]), Link.Identity);
+        var spec = doseFirst ? plain.WithVarying(doses, level).WithVarying(sites, slope)
+            : plain.WithVarying(sites, slope).WithVarying(doses, level);
+        var model = new Model();
+        var beta = model.Coefficients("beta", level.Schema, new Normal(0, 1));
+        var prior = GaussianGroupPrior.Diagonal(new HalfNormal(1));
+        GroupEffect[] effects = [model.GroupEffects("u", spec.Varying[0], prior), model.GroupEffects("v", spec.Varying[1], prior)];
+        ReadOnlyDataFrame frame = [ReadOnlySeries.Create([3d, 2, 3], name: "dose")];
+        var local = slope.Schema.Transform(frame);
+
+        var wrong = Map(doses);
+        Assert.Throws<ArgumentException>("varying",
+            () => model.Outcome("next", spec, level, beta, standardDeviation: 1, varying: wrong));
+        Assert.Throws<ArgumentException>("options.Varying",
+            () => model.OutcomeWithOptions("next", spec, level, beta, new() { StandardDeviation = 1, Varying = wrong }));
+        model.OutcomeWithOptions("next", spec, level, beta, new() { StandardDeviation = 1, Varying = Map(doses.Map([3d, 2, 3])) });
+
+        GroupEffect[] Map(GroupIndex groups) => Array.ConvertAll(effects,
+            effect => effect.Groups == doses ? effect.ForRows(level, groups) : effect.ForRows(local, sites));
+    }
+
+    [Fact]
+    public void TwoEffectsWithDifferentValuesOfOnePredictorAreNamedInTheError()
+    {
+        var level = new DesignMatrixBuilder(3).Intercept().Build();
+        var slope = new DesignMatrixBuilder().Continuous<double>("x", [-1, 0, 1]).Build();
+        var sites = GroupIndex.Create(Series.Create(["N", "S", "N"], name: "site"), ["N", "S"]);
+        var spec = new RegressionSpec(level, Response.Gaussian([0d, 1, 2]), Link.Identity)
+            .WithVarying(Groups(), slope).WithVarying(sites, slope);
+        var model = new Model();
+        var beta = model.Coefficients("beta", level.Schema, new Normal(0, 1));
+        var prior = GaussianGroupPrior.Diagonal(new HalfNormal(1));
+        var first = model.GroupEffects("u", spec.Varying[0], prior);
+        var second = model.GroupEffects("v", spec.Varying[1], prior);
+        ReadOnlyDataFrame frame = [ReadOnlySeries.Create([2d, 3, 4], name: "x")];
+        GroupEffect[] wrong = [first.ForRows(slope, first.Groups), second.ForRows(slope.Schema.Transform(frame), sites)];
+        Assert.Throws<ArgumentException>("varying",
+            () => model.Outcome("next", spec, level, beta, standardDeviation: 1, varying: wrong));
+        Assert.Throws<ArgumentException>("options.Varying",
+            () => model.OutcomeWithOptions("next", spec, level, beta, new() { StandardDeviation = 1, Varying = wrong }));
     }
 
     [Fact]

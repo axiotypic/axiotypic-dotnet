@@ -290,24 +290,26 @@ public static class RegressionExpressions
         spec.InverseLink(spec.LinearPredictor(rows, coefficients, offset, additionalPredictor, varying));
 
     internal static Expr Mean(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
-        Offset? offset, Expr? additionalPredictor, ReadOnlySpan<GroupEffect> varying) =>
-        spec.InverseLink(spec.BuildLinearPredictor(rows, coefficients, offset, additionalPredictor, varying, training: false).Total);
+        Offset? offset, Expr? additionalPredictor, ReadOnlySpan<GroupEffect> varying, RegressionNames names) =>
+        spec.InverseLink(spec.BuildLinearPredictor(rows, coefficients, offset, additionalPredictor, varying, training: false,
+            names).Total);
 
     internal static LinearPredictorExpr BuildLinearPredictor(this RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
-        Offset? offset, Expr? additionalPredictor, ReadOnlySpan<GroupEffect> varying, bool training)
+        Offset? offset, Expr? additionalPredictor, ReadOnlySpan<GroupEffect> varying, bool training, RegressionNames? names = null)
     {
+        names ??= RegressionNames.Arguments;
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(coefficients);
         Expr? effects = null;
         if (varying.IsEmpty)
         {
-            spec.ValidatePrediction(rows, offset);
+            spec.ValidatePrediction(rows, offset, names.Offset);
         }
         else
         {
-            spec.ValidatePopulationRows(rows, offset);
-            effects = GroupEffect.Combine(spec, rows, coefficients, varying, training);
+            spec.ValidatePopulationRows(rows, offset, names.Offset);
+            effects = GroupEffect.Combine(spec, rows, coefficients, varying, training, names.Varying);
         }
 
         var population = Functions.Dot(rows, coefficients);
@@ -322,12 +324,12 @@ public static class RegressionExpressions
             // A constant has no owner. The caller checks the owner of the coefficients.
             if (additionalPredictor.Owner is not null && additionalPredictor.Owner != coefficients.Values.Owner)
             {
-                throw new ArgumentException("Use deviations from the model of the coefficients.", nameof(additionalPredictor));
+                throw new ArgumentException("Use deviations from the model of the coefficients.", names.AdditionalPredictor);
             }
 
             if (additionalPredictor.Length != 1 && additionalPredictor.Length != rows.RowCount)
             {
-                throw new ArgumentException("Supply a common deviation or one per row.", nameof(additionalPredictor));
+                throw new ArgumentException("Supply a common deviation or one per row.", names.AdditionalPredictor);
             }
 
             linear += additionalPredictor;
@@ -341,7 +343,7 @@ public static class RegressionExpressions
         var index = offset.Values.IndexOf(double.NaN);
         if (index >= 0)
         {
-            throw new ArgumentException($"Missing '{offset.Name}' at row {index}.", nameof(offset));
+            throw new ArgumentException($"Missing '{offset.Name}' at row {index}.", names.Offset);
         }
 
         return new LinearPredictorExpr(linear + Expr.Constant(offset.Values), population);

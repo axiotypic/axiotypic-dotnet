@@ -382,7 +382,7 @@ public sealed class RegressionSpec
     internal double OffsetAt(int row) => Offset is { } offset ? offset.Values[row] : 0;
 
     /// <summary>Checks schema identity and offset requirements for numeric and symbolic predictions.</summary>
-    internal void ValidatePrediction(DesignMatrix rows, Offset? offset = null)
+    internal void ValidatePrediction(DesignMatrix rows, Offset? offset = null, string offsetName = "offset")
     {
         ArgumentNullException.ThrowIfNull(rows);
         if (Varying.Count != 0)
@@ -390,15 +390,17 @@ public sealed class RegressionSpec
             throw new InvalidOperationException("Specify the group effects for a hierarchical prediction.");
         }
 
-        ValidatePopulationRows(rows, offset);
+        ValidatePopulationRows(rows, offset, offsetName);
     }
 
     /// <summary>Checks the population schema and offset only. Mixed models must also validate each local design and group map.</summary>
-    internal void ValidatePopulationRows(DesignMatrix rows, Offset? offset = null)
-        => ValidateRows(Design.Schema, Offset?.IsLogExposure, rows, offset);
+    internal void ValidatePopulationRows(DesignMatrix rows, Offset? offset = null, string offsetName = "offset")
+        => ValidateRows(Design.Schema, Offset?.IsLogExposure, rows, offset, offsetName);
 
-    // The second argument says whether the training offset came from exposures. It is null if there was no offset.
-    internal static void ValidateRows(DesignSchema schema, bool? isLogExposure, DesignMatrix rows, Offset? offset)
+    // The second argument says whether the training offset came from exposures. It is null if there was no offset. The last
+    // one is the caller's name for the offset, which an error gives.
+    internal static void ValidateRows(DesignSchema schema, bool? isLogExposure, DesignMatrix rows, Offset? offset,
+        string offsetName = "offset")
     {
         ArgumentNullException.ThrowIfNull(rows);
         if (rows.Schema != schema)
@@ -408,20 +410,20 @@ public sealed class RegressionSpec
 
         if (isLogExposure is not null && offset is null)
         {
-            throw new ArgumentException("Supply offsets for the prediction rows.", nameof(offset));
+            throw new ArgumentException("Supply offsets for the prediction rows.", offsetName);
         }
 
         if (isLogExposure is null && offset is not null)
         {
-            throw new ArgumentException("This specification has no offset.", nameof(offset));
+            throw new ArgumentException("This specification has no offset.", offsetName);
         }
 
         if (offset?.IsLogExposure != isLogExposure)
         {
-            throw new ArgumentException("Supply the same kind of offset as in training.", nameof(offset));
+            throw new ArgumentException("Supply the same kind of offset as in training.", offsetName);
         }
 
-        CheckOffsetLength(rows, offset);
+        CheckOffsetLength(rows, offset, offsetName);
     }
 
     /// <summary>Copies complete rows in the supplied order, including repeats, using the fitted schema.</summary>
@@ -539,11 +541,11 @@ public sealed class RegressionSpec
         return new RegressionSpec(projected, Response, Link, Offset, indices, Missing, CopyBlocks().ToImmutableArray());
     }
 
-    private static void CheckOffsetLength(DesignMatrix design, Offset? offset)
+    private static void CheckOffsetLength(DesignMatrix design, Offset? offset, string offsetName = "offset")
     {
         if (offset is not null && offset.Count != design.RowCount)
         {
-            throw new ArgumentException("Supply one fixed offset per design row.", nameof(offset));
+            throw new ArgumentException("Supply one fixed offset per design row.", offsetName);
         }
     }
 }

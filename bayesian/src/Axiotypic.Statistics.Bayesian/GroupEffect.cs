@@ -93,7 +93,7 @@ public sealed partial class GroupEffect
         }
     }
 
-    private void CheckSharedColumns(DesignMatrix rows)
+    private void CheckSharedColumns(DesignMatrix rows, string parameter)
     {
         foreach (var input in Design.Schema.Inputs)
         {
@@ -108,21 +108,21 @@ public sealed partial class GroupEffect
             {
                 if (Design[i, local] != rows[i, shared])
                 {
-                    throw new ArgumentException($"Inconsistent prediction rows for '{input.Name}' at row {i}.", nameof(rows));
+                    throw new ArgumentException($"Inconsistent prediction rows for '{input.Name}' at row {i}.", parameter);
                 }
             }
         }
     }
 
     internal static Expr Combine(RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
-        ReadOnlySpan<GroupEffect> varying, bool training)
+        ReadOnlySpan<GroupEffect> varying, bool training, string parameter)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(coefficients);
         if (varying.Length == 0 || varying.Length != spec.Varying.Count)
         {
-            throw new ArgumentException("Supply one contribution per varying block.", nameof(varying));
+            throw new ArgumentException("Supply one contribution per varying block.", parameter);
         }
 
         Expr? sum = null;
@@ -134,29 +134,29 @@ public sealed partial class GroupEffect
                 effect.Design.RowCount != rows.RowCount ||
                 (training && (effect.Design != block.Design || effect.Groups != block.Groups)))
             {
-                throw new ArgumentException($"Mismatched model, block or rows at position {i}.", nameof(varying));
+                throw new ArgumentException($"Mismatched model, block or rows at position {i}.", parameter);
             }
 
             if (!training)
             {
                 if (rows != spec.Design && !effect.IsMapped)
                 {
-                    throw new ArgumentException("Map group effects to the prediction rows with ForRows.", nameof(varying));
+                    throw new ArgumentException("Map group effects to the prediction rows with ForRows.", parameter);
                 }
 
-                effect.Groups.ValidateRows(rows);
-                effect.CheckSharedColumns(rows);
+                effect.Groups.ValidateRows(rows, parameter);
+                effect.CheckSharedColumns(rows, parameter);
                 for (var j = 0; j < i; j++)
                 {
                     var other = varying[j];
                     if (effect.Groups.Name == other.Groups.Name && !effect.Groups.Codes.SequenceEqual(other.Groups.Codes))
                     {
-                        throw new ArgumentException("Supply the same row membership for each use of a grouping.", nameof(varying));
+                        throw new ArgumentException("Supply the same row membership for each use of a grouping.", parameter);
                     }
 
-                    effect.Groups.ValidateRows(other.Design);
-                    other.Groups.ValidateRows(effect.Design);
-                    effect.CheckSharedColumns(other.Design);
+                    effect.Groups.ValidateRows(other.Design, parameter);
+                    other.Groups.ValidateRows(effect.Design, parameter);
+                    effect.CheckSharedColumns(other.Design, parameter);
                 }
             }
 

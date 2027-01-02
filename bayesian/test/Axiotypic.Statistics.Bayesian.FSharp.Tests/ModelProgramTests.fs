@@ -230,7 +230,7 @@ let ``Default observation options match observe and leave the checks to the core
     Assert.Equal<float * float array>(expected, evaluate (withOptions ObservationOptions.Default) position)
 
     let scaled = { ObservationOptions.Default with StandardDeviation = Some(Expr.FromDouble 1.) }
-    Assert.Throws<ArgumentException>("standardDeviation", fun () -> withOptions scaled |> ignore) |> ignore
+    Assert.Throws<ArgumentException>("options.StandardDeviation", fun () -> withOptions scaled |> ignore) |> ignore
 
 [<Fact>]
 let ``The observation step copies the group effects and refuses a null array`` () =

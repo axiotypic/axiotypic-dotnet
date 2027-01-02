@@ -167,6 +167,70 @@ The graph uses the log mean directly in the log mass and includes the log factor
 the supplied exposure. A non-finite exponential rejects the position during evaluation. For a rate of another form, such
 as a background plus a slope times x, see [Fit counts with any rate](#fit-counts-with-any-rate).
 
+## Choose the inputs of a regression
+
+`Observe` and `Outcome` take the optional inputs of a regression as named arguments. The specification decides which ones
+you need. It is an error to leave out a required input, or to pass one that the specification does not use.
+
+| Input | In `Observe` | In `Outcome` |
+| --- | --- | --- |
+| `offset` | Not an argument. The specification has the offsets of the training rows. | Required if training used an offset, and then of the same kind |
+| `trials` | Not an argument. The response has the trials of the training rows. | Required for a binomial response only |
+| `standardDeviation` | Required for a Gaussian response only | Required for a Gaussian response only |
+| `additionalPredictor` | Optional for any response | Optional for any response |
+| `varying` | Required if the specification has varying blocks | Required if it has them. Map each effect to the new rows with `ForRows`. |
+
+Name the arguments, and leave out the rest. That is the shortest call when you write the values in place.
+
+To build the values elsewhere, pass them through a method or use them again, put them in an object.
+`ObserveWithOptions` takes a `RegressionObservationOptions`, and `OutcomeWithOptions` takes a `RegressionOutcomeOptions`.
+The settings have the names of the arguments, and the likelihood and predictions are the same. This example predicts
+two clinics with different numbers of trials, and uses `design` from above.
+
+```csharp
+var visits = new RegressionSpec(design, Response.Binomial([3, 5, 6], 10), Link.Logit);
+var clinics = new Model();
+var slopes = clinics.Coefficients("beta", design.Schema, new Normal(0, 2));
+var clinicShift = clinics.Parameter("shift", new Normal(0, 0.5));
+clinics.ObserveWithOptions("visits", visits, slopes, new() { AdditionalPredictor = clinicShift });
+
+var small = new RegressionOutcomeOptions { Trials = [5, 5, 5], AdditionalPredictor = clinicShift };
+clinics.OutcomeWithOptions("small", visits, design, slopes, small);
+clinics.OutcomeWithOptions("large", visits, design, slopes, small with { Trials = [50, 50, 50] });
+```
+
+```fsharp
+let visits = RegressionSpec(design, Response.Binomial(ReadOnlySpan [| 3; 5; 6 |], 10), Link.Logit)
+let clinics = Model()
+let slopes = clinics.Coefficients("beta", design.Schema, Normal(0., 2.))
+let clinicShift = clinics.Parameter("shift", Normal(0., 0.5))
+clinics.ObserveWithOptions("visits", visits, slopes, RegressionObservationOptions(AdditionalPredictor = clinicShift))
+
+let options trials = RegressionOutcomeOptions(Trials = trials, AdditionalPredictor = clinicShift)
+clinics.OutcomeWithOptions("small", visits, design, slopes, options [| 5; 5; 5 |])
+clinics.OutcomeWithOptions("large", visits, design, slopes, options [| 50; 50; 50 |])
+```
+
+- **Copies.** The options copy `Trials` and `Varying` when you set them, so a later change to your array has no effect.
+  Write `[.. span]` to set `Trials` from a span. The expressions, the offset and the group effects cannot change.
+- **Errors.** Each call checks every input before it changes the model. An error names the argument, such as `trials`, or
+  the setting, such as `options.Trials`.
+- **Separate names.** The methods with options are not overloads of `Observe` and `Outcome`. An overload would take over
+  calls that pass `null` or `default` for the first optional argument, such as `model.Observe("y", spec, beta, null)`.
+- **Updates.** [`BeginUpdate`](Updates.md#add-a-new-group) has all four methods, but none of them takes group effects,
+  because a group effect belongs to the model that declared it. Its methods with options take a
+  `RegressionUpdateObservationOptions` or a `RegressionUpdateOutcomeOptions`. These types have no `Varying`, so the
+  compiler refuses a group effect.
+- **Group effects in an update.** Use a specification without varying blocks, and pass the group effects as the
+  additional predictor. Read the fitted deviations of each varying column with `Fitted`, and look up the group of each
+  row with `Functions.ByRow(groups, deviations)`. That is the whole effect of a varying intercept. Multiply a varying
+  slope by its column of the design of the varying block for the new rows, with `Functions.DesignColumn`. Then add the
+  results. The [prediction from saved draws](Saved-draws.md) does this for an intercept and a slope.
+- **New groups.** [`OutcomeWithNewGroups`](Groups.md#predict-for-previously-unseen-groups) takes one mapping per varying
+  block in place of `varying`, and no additional predictor. It has no version with options.
+- **F# steps.** In a `bayes` expression, `observeWith` and `outcome` take F# records with the same fields. They call the
+  methods with options.
+
 ## Fit counts with any probability
 
 A [regression specification](#compile-logistic-regression) computes the probability of success from a design matrix. If

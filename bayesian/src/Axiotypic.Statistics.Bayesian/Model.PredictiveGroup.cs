@@ -13,6 +13,10 @@ public sealed partial class Model
     /// <remarks>
     /// Call PredictExpectedResponseWithNewGroups for conditional means or Simulate for replicated observations.
     /// One new deviation vector is shared by matching keys within each fitted effect and joint draw.
+    /// <para>
+    /// The mappings take the place of <see cref="RegressionOutcomeOptions.Varying"/>, so this method does not take a
+    /// <see cref="RegressionOutcomeOptions"/>. It has no additional predictor.
+    /// </para>
     /// </remarks>
     public void OutcomeWithNewGroups(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
         ReadOnlySpan<PredictiveGroup> varying, Offset? offset = null, ReadOnlySpan<int> trials = default,
@@ -37,7 +41,8 @@ public sealed partial class Model
             effects[i] = mapping.Bind(layout, varying[..i], nameof(varying));
         }
 
-        RegressionOutcome(name, spec, rows, coefficients, offset, trials, standardDeviation, null, effects, useDrawStream: true);
+        RegressionOutcome(name, spec, rows, coefficients, offset, trials, standardDeviation, null, effects,
+            RegressionNames.Arguments, useDrawStream: true);
         _predictionLayout = layout;
     }
 
