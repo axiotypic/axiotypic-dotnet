@@ -31,13 +31,16 @@ internal sealed partial class FigureLayout
     internal const double TickLength = 5;
     internal const double Gap = 4;
 
+    // From the plot area or the color bar to a legend on its right.
+    private const double LegendDistance = Padding + Gap;
+
     private const int MaxAttempts = 3;
     private const int MaxIntervals = TickWriter.MaxIntervals;
     private const int MinIntervals = 4;
 
     // Lengths that differ by less than this are equal. It is far more than rounding can add on a page that anyone can see, and far
     // less than anyone can see.
-    private const double Slack = 1e-6;
+    internal const double Slack = 1e-6;
 
     // The room for each interval at first, as a multiple of the height of a line.
     private const double LinesPerInterval = 4;
@@ -46,14 +49,21 @@ internal sealed partial class FigureLayout
     private readonly string _place;
     private readonly string? _title;
     private readonly PreparedPanel _panel;
+
+    // The page or the cell, and the part of it that the color bar and a legend on the right leave.
+    private readonly SizeD _page;
     private readonly SizeD _size;
+    private readonly ColorBarLayout? _bar;
     private readonly TextMeasurer _text;
     private readonly TickWriter _ticks;
     private readonly double _lineHeight;
-    private readonly ImmutableArray<LegendEntry> _legend;
-    private readonly double _legendHeight;
+    private readonly LegendLayout _legend;
+
+    // The strip for the legend, with the gap before it. Without a legend beside this panel or one that it must align with, the
+    // second is zero.
     private readonly double _legendStrip;
-    private readonly double _sampleWidth;
+    private readonly double _legendSide;
+    private readonly double _colorStrip;
 
     // The least distance from the plot area to each edge.
     private readonly (double X, double Y) _edge;
@@ -69,24 +79,34 @@ internal sealed partial class FigureLayout
 
     private FigureLayout(
         string place, string? title, PreparedPanel panel, SizeD size, TextMeasurer text, ImmutableArray<LegendEntry> legend,
-        (double X, double Y) edge)
+        LegendRequest request, (double X, double Y) edge, bool sharedColors = false, double colorStrip = 0, double legendSide = 0)
     {
         _place = place;
         _title = title;
         _panel = panel;
+        _page = size;
         _size = size;
         _text = text;
         _ticks = new(text);
-        _legend = legend;
         _lineHeight = text.Ascent + text.Descent;
-        _legendHeight = legend.IsEmpty ? 0 : Math.Max(_lineHeight, legend.Max(entry => entry.MinimumHeight));
-        _sampleWidth = legend.IsEmpty ? 0 : legend.Max(entry => entry.MinimumWidth);
         _edge = edge;
-        _legendStrip = legend.Length * (_legendHeight + Gap);
 
         // The strip of each title shortens the room for the next.
         _titleLines = TitleLines.Break(title, TitleRow.Length, text);
         _titleStrip = Strip(_titleLines);
+        _legend = LegendLayout.Arrange(legend, request, (TitleRow.Length, LegendColumn.Length), text);
+        _legendStrip = request.Placement == LegendPlacement.Below ? _legend.Height : 0;
+        _legendSide = Math.Max(legendSide, request.Placement == LegendPlacement.Right && !_legend.IsEmpty ? _legend.Width + LegendDistance : 0);
+        if (panel.ColorBar is { IsEmpty: false } bar && !sharedColors)
+        {
+            _bar = new(bar, $"panel '{panel.Key}'", text, YTitleColumn.Length);
+        }
+
+        _colorStrip = Math.Max(colorStrip, _bar is null ? 0 : _bar.Width + BarGap);
+
+        // Written so that NaN, which huge text can give, leaves nothing.
+        var width = size.Width - _colorStrip - _legendSide;
+        _size = new(width > 0 ? width : 0, size.Height);
         _yTitleLines = TitleLines.Break(panel.Y.Title, YTitleColumn.Length, text);
         _yTitleStrip = Strip(_yTitleLines);
         _xTitleLines = TitleLines.Break(panel.X.Title, XTitleRow.Length, text);
@@ -108,12 +128,27 @@ internal sealed partial class FigureLayout
             return SurfaceLayout.Create(figure, surface, size, text, out faults, cancellationToken);
         }
 
+        var layout = Create(figure, size, text, compact: false, out faults, cancellationToken);
+
+        // A legend that is easier to read can leave too little room for the rest. Then try the smallest one.
+        return layout is null && !figure.Style.HidesLegend
+            && figure.Panels.Any(panel => panel.Layers.Any(layer => !string.IsNullOrWhiteSpace(layer.Title)))
+            && faults.Any(fault => fault.Code == PlotDiagnosticCode.NotEnoughSpace)
+            ? Create(figure, size, text, compact: true, out faults, cancellationToken)
+            : layout;
+    }
+
+    private static PlotLayout? Create(
+        PreparedFigure figure, SizeD size, TextMeasurer text, bool compact, out ImmutableArray<PlotDiagnostic> faults,
+        CancellationToken cancellationToken)
+    {
+        var request = new LegendRequest(figure.Style.LegendPlacement, compact);
         if (figure.Shape != GridShape.Single)
         {
-            return CreateGrid(figure, size, text, out faults, cancellationToken);
+            return CreateGrid(figure, size, text, request, out faults, cancellationToken);
         }
 
-        var panel = CreatePanel("page", figure.Title, figure.Panels[0], new(0, 0, size.Width, size.Height), text, figure.Style,
+        var panel = CreatePanel("page", figure.Title, figure.Panels[0], new(0, 0, size.Width, size.Height), text, figure.Style, request,
             PanelPainter.Page(figure.Style), out faults, cancellationToken);
         return panel is null ? null : new(panel.Picture, [panel.Panel], panel.Labels, faults, figure);
     }
@@ -122,30 +157,30 @@ internal sealed partial class FigureLayout
         Picture Picture, PanelLayout Panel, ImmutableArray<PlacedLabel> Labels, ImmutableArray<PlotDiagnostic> Diagnostics);
 
     private static DrawnPanel? CreatePanel(
-        string place, string? title, PreparedPanel panel, RectD bounds, TextMeasurer text, FigureStyle style, Rgba32 page,
-        out ImmutableArray<PlotDiagnostic> faults,
-        CancellationToken cancellationToken, bool sharedLegend = false, (FigureLayout Layout, Margins Margins)? aligned = null)
+        string place, string? title, PreparedPanel panel, RectD bounds, TextMeasurer text, FigureStyle style,
+        LegendRequest request, Rgba32 page, out ImmutableArray<PlotDiagnostic> faults,
+        CancellationToken cancellationToken, GridSharing sharing = default, (FigureLayout Layout, Margins Margins)? aligned = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var problems = ImmutableArray.CreateBuilder<PlotDiagnostic>();
         var valid = Check(title, null);
         valid &= Check(panel.X.Title, "x");
         valid &= Check(panel.Y.Title, "y");
-        var legend = aligned?.Layout._legend ?? (sharedLegend || style.HidesLegend ? [] : LegendEntry.Group(panel.Layers));
         // A hidden legend has no entries, but its series still need a check of their styles.
-        var series = style.HidesLegend && !sharedLegend ? LegendEntry.Group(panel.Layers) : legend;
+        var series = sharing.Legend ? [] : LegendEntry.Group(panel.Layers);
+        var legend = style.HidesLegend ? [] : series;
         foreach (var entry in legend)
         {
             valid &= Check(entry.Layer.Title, "legend");
         }
 
         var size = new SizeD(bounds.Width, bounds.Height);
-        var layout = aligned?.Layout ?? new FigureLayout(place, title, panel, size, text, legend, FindEdges(panel));
+        var layout = aligned?.Layout ?? new FigureLayout(place, title, panel, size, text, legend, request, FindEdges(panel), sharing.Colors);
         var margins = aligned?.Margins ?? layout.ChooseOwnMargins();
         // A new tick step can introduce a taller glyph or a fallback font. The measured height can only grow.
         while (aligned is null && layout._lineHeight < text.Ascent + text.Descent)
         {
-            layout = new FigureLayout(place, title, panel, size, text, legend, layout._edge);
+            layout = new FigureLayout(place, title, panel, size, text, legend, request, layout._edge, sharing.Colors);
             margins = layout.ChooseOwnMargins();
         }
 
@@ -157,6 +192,11 @@ internal sealed partial class FigureLayout
         foreach (var tick in margins.Y.Ticks)
         {
             valid &= Check(tick.Label, "y");
+        }
+
+        if (layout.PlaceColorBar(margins) is { } bar)
+        {
+            valid &= layout._bar!.Check(bar, panel.Key, problems);
         }
 
         var errors = layout.FindFaults(margins);
@@ -195,18 +235,18 @@ internal sealed partial class FigureLayout
 
     private bool HasXTicks => _panel.X.Domain is not null && _panel.X.RequestedTicks is not { IsEmpty: true };
 
-    private double BottomStrip => _legendStrip + _xTitleStrip + (HasXTicks ? _lineHeight : 0);
+    private double BottomStrip(NameShape names) => _legendStrip + _xTitleStrip + XLabelHeight(names);
 
     private double BelowAxis => HasXTicks ? TickLength + Gap : 0;
 
-    private Margins ChooseMargins(SharedSpace? space = null, AxisRequest? request = null)
+    private Margins ChooseMargins(SharedSpace? space, AxisRequest? request, NameShape names)
     {
         var (mostX, mostY) = (request?.MostX ?? double.PositiveInfinity, request?.MostY ?? double.PositiveInfinity);
 
         // The labels of the vertical axis are all one line high, so its ticks can be settled first.
         var highest = Padding + _titleStrip;
         var top = Math.Max(highest, _edge.Y);
-        var strip = space?.Bottom ?? BottomStrip;
+        var strip = space?.Bottom ?? BottomStrip(names);
         var bottom = _size.Height - Padding - strip;
         var below = Math.Max(space?.Below ?? BelowAxis, _edge.Y - Padding - strip);
         var y = request?.Y is { } settled ? FitY(settled) : Fit(
@@ -221,17 +261,17 @@ internal sealed partial class FigureLayout
         }
 
         var first = Padding + (space?.YTitle ?? _yTitleStrip);
-        var x = FitX(first, StartX(y), most: mostX, settled: request?.X);
+        var x = FitX(first, StartX(y), names, most: mostX, settled: request?.X);
         if (!x.Fits && space is null)
         {
             // Shorter vertical labels also help category axes and axes without ticks.
             y = FindNarrowest(y);
-            x = FitX(first, StartX(y), x.Ticks, mostX, request?.X);
+            x = FitX(first, StartX(y), names, x.Ticks, mostX, request?.X);
         }
 
         // A low label of the vertical axis can reach past the plot area. The horizontal labels go below it.
         var reach = y.Ticks.IsEmpty ? 0 : (_lineHeight / 2) - ((_panel.Y.Reversed ? 1 - y.Ticks[^1].Fraction : y.Ticks[0].Fraction) * y.Length);
-        return new(Math.Max(TickLength + Gap, reach), x, y);
+        return new(Math.Max(TickLength + Gap, reach), x, y) { Names = names };
 
         AxisFit FitY(ImmutableArray<Tick> ticks)
         {
@@ -254,11 +294,16 @@ internal sealed partial class FigureLayout
     }
 
     private AxisFit FitX(
-        double first, double left, ImmutableArray<Tick>? retry = null, double most = double.PositiveInfinity,
+        double first, double left, NameShape names, ImmutableArray<Tick>? retry = null, double most = double.PositiveInfinity,
         ImmutableArray<Tick>? settled = null)
     {
         var right = _size.Width - Padding;
         var after = _edge.X - Padding;
+        if (names != NameShape.OneLine && HasNames && settled is not { IsEmpty: true })
+        {
+            return FitNames(names, first, left, right, after, most);
+        }
+
         if (settled is { } same)
         {
             return Arrange(same);
@@ -304,7 +349,7 @@ internal sealed partial class FigureLayout
     private double RoomX(ImmutableArray<Tick> ticks)
     {
         // Half a line between labels stops two numbers from looking like one.
-        return Room(ticks, tick => _text.Measure(tick.Label), _lineHeight / 2);
+        return Room(ticks, i => _text.Measure(ticks[i].Label), _lineHeight / 2);
     }
 
     private double RoomY(ImmutableArray<Tick> ticks)
@@ -339,9 +384,7 @@ internal sealed partial class FigureLayout
 
         if (!scale.Categories.IsEmpty)
         {
-            var ticks = ImmutableArray.CreateRange(scale.Categories.Select((label, i) =>
-                new Tick(ExactNumber.FromInteger(i), (i + 0.5) / scale.Categories.Length, label)));
-            return arrange(ticks);
+            return arrange(ListCategories(scale));
         }
 
         // The length can be negative, and huge text can make this NaN. Both give the fewest intervals.
@@ -349,7 +392,7 @@ internal sealed partial class FigureLayout
         var intervals = wanted >= MinIntervals ? (int)Math.Min(wanted, MaxIntervals) : MinIntervals;
         if (scale.Kind == ScaleKind.Utc)
         {
-            foreach (var ticks in UtcTicks.Choices(domain, intervals, _text.Culture))
+            foreach (var ticks in _ticks.ListUtc(domain, intervals, scale.TickFormat))
             {
                 var candidate = arrange(ticks);
                 if (candidate.Fits)
@@ -457,7 +500,7 @@ internal sealed partial class FigureLayout
     }
 
     /// <summary>Finds the shortest axis on which the labels do not touch. It is at least 1 unit long.</summary>
-    private static double Room(ImmutableArray<Tick> ticks, Func<Tick, double> measure, double gap)
+    private static double Room(ImmutableArray<Tick> ticks, Func<int, double> measure, double gap)
     {
         var room = 1.0;
         for (var i = 1; i < ticks.Length; i++)
@@ -469,7 +512,7 @@ internal sealed partial class FigureLayout
                 return double.PositiveInfinity;
             }
 
-            var needed = ((measure(ticks[i - 1]) + measure(ticks[i])) / 2) + gap;
+            var needed = ((measure(i - 1) + measure(i)) / 2) + gap;
             room = Math.Max(room, needed / distance);
         }
 
@@ -486,28 +529,42 @@ internal sealed partial class FigureLayout
         CheckTitle(
             $"title of the y axis of panel '{_panel.Key}'", _panel.Y.Title, _yTitleLines, _panel.Y.HasColumnTitle, "y", "height",
             YTitleColumn.Length);
-        foreach (var entry in _legend)
+        foreach (var (entry, lines) in _legend.TooWide)
         {
-            // Written so that NaN, which huge text can give, does not fit.
-            var room = TitleRow.Length - _sampleWidth - Gap;
-            var length = _text.Measure(entry.Layer.Title!);
-            if (!(length <= room))
-            {
-                Report("legend", $"The legend entry, '{MessageText.Describe(entry.Layer.Title!)}',", length, "width", room);
-            }
+            Report(
+                "legend", $"The legend entry, '{MessageText.Describe(entry.Layer.Title!)}',", lines.Need, DescribeRoom("width", lines), _legend.TextRoom);
+        }
+
+        if (_legend.IsTooHigh)
+        {
+            Report("legend", $"The legend of panel '{_panel.Key}'", _legend.Height - Gap, "height", LegendColumn.Length);
         }
 
         // If the vertical labels alone fill the page, check whether x would still fail without them.
         var x = margins.X;
-        var labelRoom = TitleRow.Length - _yTitleStrip - TickLength - Gap - 1;
+        var labelRoom = XTitleRow.Length - TickLength - Gap - 1;
         if (!x.Fits && _panel.Y.RequestedTicks is { IsEmpty: false } && WidthY(margins.Y.Ticks) > labelRoom + Slack)
         {
             Report("y", $"The y tick labels of panel '{_panel.Key}'", WidthY(margins.Y.Ticks), "width", labelRoom);
-            x = FitX(XTitleRow.Start, Math.Max(_edge.X, XTitleRow.Start));
+            x = FitX(XTitleRow.Start, Math.Max(_edge.X, XTitleRow.Start), margins.Names);
         }
 
         CheckAxis("x", "width", x, _panel.X);
-        CheckAxis("y", "height", margins.Y, _panel.Y);
+        if (x.Fits && !margins.Y.Fits && FindTallName(margins) is { } tall)
+        {
+            Report("x", $"The category '{MessageText.Describe(tall.Name)}' on the x axis of panel '{_panel.Key}'",
+                tall.Need, "height to read upward", tall.Room);
+        }
+        else
+        {
+            CheckAxis("y", "height", margins.Y, _panel.Y);
+        }
+
+        if (PlaceColorBar(margins) is { } bar)
+        {
+            _bar!.FindFaults(bar, _panel.Key, _place, _page, faults);
+        }
+
         return faults.DrainToImmutable();
 
         void CheckTitle(string name, string? title, TitleLines lines, bool isColumnName, string? channel, string direction, double room)
@@ -542,14 +599,14 @@ internal sealed partial class FigureLayout
             {
                 faults.Add(new(
                     PlotDiagnosticCode.InvalidData,
-                    $"{problem} on the {channel} axis of panel '{_panel.Key}'. Use a tick format with more decimal places, or choose other ticks.",
+                    $"{problem} on the {channel} axis of panel '{_panel.Key}'. {format.Remedy}",
                     _panel.Key, null, channel));
                 return;
             }
 
             if (!axis.Fits)
             {
-                var reason = axis.Ticks.IsEmpty ? "" : $" to show {axis.Ticks.Length} tick labels";
+                var reason = axis.Ticks.IsEmpty ? "" : $" to show {axis.Ticks.Length} tick labels{(axis.ReadsUpward ? " that read upward" : "")}";
                 var advice = axis.IsShortened ? " Equal units shorten this axis to match the other one." : "";
                 Report(channel, $"The {channel} axis of panel '{_panel.Key}'", axis.Room, $"{direction}{reason}", axis.Length, advice);
             }
@@ -557,9 +614,11 @@ internal sealed partial class FigureLayout
 
         void Report(string? channel, string subject, double need, string what, double room, string advice = "")
         {
+            // The title of the figure and the legend have the full width. Everything else is beside the color bar and a legend on the right.
+            var (place, size) = channel is null or "legend" ? (_place, _page) : (Beside, _size);
             faults.Add(new(
                 PlotDiagnosticCode.NotEnoughSpace,
-                DescribeNeed(subject, need, what, _place, _size, room) + advice,
+                DescribeNeed(subject, need, what, place, size, room) + advice,
                 channel is null ? null : _panel.Key,
                 null,
                 channel));
@@ -574,14 +633,27 @@ internal sealed partial class FigureLayout
         CultureInfo.InvariantCulture,
         $"{subject} needs {Math.Ceiling(need):G6} {(need > 1 ? "units" : "unit")} of {what}, but the {place} of {size.Width:G6} by {size.Height:G6} leaves {Math.Max(Math.Floor(room), 0):G6}. Use a larger page or smaller text.");
 
+    // What the size of the axes belongs to, for messages.
+    private string Beside => (_colorStrip > 0, _legendSide > 0) switch
+    {
+        (false, false) => _place,
+        (true, false) => "space beside the color bar",
+        (false, true) => "space beside the legend",
+        _ => "space beside the color bar and the legend",
+    };
+
     // The three strips for titles. None of them overlaps another.
-    private (double Start, double Length) TitleRow => (Padding, _size.Width - (2 * Padding));
+    private (double Start, double Length) TitleRow => (Padding, _page.Width - (2 * Padding));
 
     private (double Start, double Length) XTitleRow =>
         (Padding + _yTitleStrip, _size.Width - (2 * Padding) - _yTitleStrip);
 
     private (double Start, double Length) YTitleColumn =>
-        (Padding + _titleStrip, _size.Height - (2 * Padding) - _titleStrip - _legendStrip);
+        (Padding + _titleStrip, LegendColumn.Length - _legendStrip);
+
+    // The room for a legend beside the plot. A legend below it shares this room with the plot.
+    private (double Start, double Length) LegendColumn =>
+        (Padding + _titleStrip, _size.Height - (2 * Padding) - _titleStrip);
 
     private DrawnPanel? Draw(
         Margins margins, RectD bounds, FigureStyle style, Rgba32 page, ImmutableArray<LegendEntry> series,
@@ -604,6 +676,12 @@ internal sealed partial class FigureLayout
             return null;
         }
 
+        var numbers = _text.ForPanel();
+        if (PlaceCellLabels(numbers, x, y, style, diagnostics, cancellationToken) is not { } cells)
+        {
+            return null;
+        }
+
         // The picture uses local coordinates. An offset can make distinct positions round together on the page.
         var placed = new RectD(bounds.X + area.X, bounds.Y + area.Y, area.Width, area.Height);
         var pageX = bounds.X == 0 ? x : Scale(_panel.X, placed.X, placed.Right);
@@ -613,8 +691,9 @@ internal sealed partial class FigureLayout
         // A legend that the caller draws needs series that look different too.
         CheckStyles(series, _ => _panel.Key, diagnostics);
         var labels = PlaceLabels(margins, area, x, y);
+        CheckOverlaps(texts, labels, diagnostics, cancellationToken);
         var builder = PanelPainter.Paint(
-            _panel, _size, area, x, y, AxisMarks.Create(_panel.X, x, margins.X.Ticks), AxisMarks.Create(_panel.Y, y, margins.Y.Ticks),
+            _panel, _page, area, x, y, AxisMarks.Create(_panel.X, x, margins.X.Ticks), AxisMarks.Create(_panel.Y, y, margins.Y.Ticks),
             TickLength, style, page, layer => contours[layer].Path, DrawTexts, cancellationToken);
         foreach (var label in labels)
         {
@@ -622,38 +701,54 @@ internal sealed partial class FigureLayout
             _text.Draw(builder, label, PanelPainter.Ink(style.Theme));
         }
 
-        for (var i = 0; i < _legend.Length; i++)
-        {
-            var box = labels[labels.Length - _legend.Length + i].Box;
-            PanelPainter.Sample(builder, _legend[i], style, new(Padding, box.Y, _sampleWidth, box.Height));
-        }
+        _legend.DrawSamples(builder, style, PlaceLegend(area));
 
-        // The painter has named each layer. The panel also has the axes, the labels and its own legend.
-        var picture = new PictureBuilder(_size);
+        var barLabels = PlaceColorBar(margins) is { } bar ? _bar!.Draw(builder, bar, style) : [];
+
+        // The painter has named each layer. The panel also has the axes, the labels, its own legend and its color bar.
+        var picture = new PictureBuilder(_page);
         picture.DrawPart(builder.Build(), _panel.Key);
         return new(
             picture.Build(), new(_panel.Key, bounds, placed, pageX, pageY),
-            [.. labels, .. texts.Values.SelectMany(layer => layer), .. contours.Values.SelectMany(layer => layer.Labels)],
+            [.. labels, .. barLabels, .. texts.Values.SelectMany(layer => layer), .. contours.Values.SelectMany(layer => layer.Labels),
+                .. cells.Values.SelectMany(layer => layer).Select(cell => cell.Label)],
             diagnostics.DrainToImmutable());
 
         void DrawTexts(PictureBuilder marks, string layer, Rgba32 color)
         {
+            if (cells.TryGetValue(layer, out var values))
+            {
+                foreach (var (label, ink, backing) in values)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (backing is { } fill)
+                    {
+                        var box = label.Box;
+                        marks.FillRectangle(new(box.X - CellPadding, box.Y, box.Width + (2 * CellPadding), box.Height), fill);
+                    }
+
+                    numbers.Draw(marks, label, ink);
+                }
+
+                return;
+            }
+
             var (content, source) = contours.TryGetValue(layer, out var lines) ? (lines.Labels, levels) : (texts[layer], measurer);
             foreach (var label in content)
             {
                 source.Draw(marks, label, color);
             }
         }
+    }
 
-        static PlotScale? Scale(PreparedScale scale, double start, double end)
+    private static PlotScale? Scale(PreparedScale scale, double start, double end)
+    {
+        if (scale.Reversed)
         {
-            if (scale.Reversed)
-            {
-                (start, end) = (end, start);
-            }
-
-            return scale.Domain is { } domain ? new(domain, start, end, scale.Kind) : null;
+            (start, end) = (end, start);
         }
+
+        return scale.Domain is { } domain ? new(domain, start, end, scale.Kind) : null;
     }
 
     // Two series look alike without color when they have the same kinds of marks with the same pattern, dashes and marker. Widths and
@@ -704,8 +799,8 @@ internal sealed partial class FigureLayout
             }
 
             // A range, band, stacked bar or rectangle can put two coordinates per row on the same axis.
-            var length = panel.Layers.Sum(layer => layer.Source is ContourSource contours
-                ? contours.Positions.Sum(column => column.Length)
+            var length = panel.Layers.Sum(layer => FindGrid(layer) is { } grid
+                ? grid.Sum(column => column.Length)
                 : layer.Runs.Sum(run => run.Length) * (layer.Kind is MarkKind.Rectangles or MarkKind.Band || layer.IsRange || layer.IsStacked ? 2 : 1));
             // Even a single bar has two y values. Its zero baseline is implicit in the mark.
             var baseline = name == "y" && panel.Layers.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Ecdf && !layer.Runs.IsEmpty)
@@ -723,9 +818,8 @@ internal sealed partial class FigureLayout
                 var count = 0;
                 foreach (var layer in panel.Layers)
                 {
-                    // The points of a contour are calculated, so two of them can differ by only a rounding error. Check its grid.
-                    var contours = layer.Source as ContourSource;
-                    var channels = contours?.Positions ?? layer.Channels;
+                    var grid = FindGrid(layer);
+                    var channels = grid ?? layer.Channels;
                     for (var i = 0; i < channels.Length; i++)
                     {
                         var column = channels[i];
@@ -735,7 +829,7 @@ internal sealed partial class FigureLayout
                             continue;
                         }
 
-                        foreach (var run in contours is null ? layer.Runs : [new(0, column.Length)])
+                        foreach (var run in grid is null ? layer.Runs : [new(0, column.Length)])
                         {
                             for (var row = run.Start; row < run.Start + run.Length; row++)
                             {
@@ -777,7 +871,7 @@ internal sealed partial class FigureLayout
                         // rounds to it. Two distinct baselines can also coincide, with no observation involved.
                         var location = current.IsAreaBaseline ? previous : current;
                         problems.Add(new(PlotDiagnosticCode.PrecisionLoss, "Distinct values share a position on the page.",
-                            panel.Key, location.Layer.Key, name, location.IsAreaBaseline ? null : location.Layer.FindSourceRow(location.Row)));
+                            panel.Key, location.Layer.Key, name, location.IsAreaBaseline || FindGrid(location.Layer) is not null ? null : location.Layer.FindSourceRow(location.Row)));
                         return;
                     }
                 }
@@ -802,6 +896,15 @@ internal sealed partial class FigureLayout
             }
         }
     }
+
+    /// <summary>Gets the positions of a grid along x and y, which are not rows of the layer, or null for any other layer.</summary>
+    /// <remarks>The points of a contour are calculated, so two of them can differ by only a rounding error. Its grid has the given ones.</remarks>
+    private static ImmutableArray<PreparedColumn>? FindGrid(PreparedLayer layer) => layer.Source switch
+    {
+        ContourSource contours => contours.Positions,
+        HeatMapSource => layer.Channels,
+        _ => null,
+    };
 
     /// <summary>Says whether the visible part of a violin has different values at its two ends but only one position.</summary>
     /// <remarks>The rows of a violin are its quartiles, which can be equal while the shape is not flat.</remarks>
@@ -879,16 +982,26 @@ internal sealed partial class FigureLayout
         {
             // It reads upward, so its baseline starts at the bottom of the box and its ascent is on the left. The next line is to the right.
             var line = _yTitleLines.Lines[i];
-            var length = _text.Measure(line);
-            var start = Center(line, area.Y + (area.Height / 2), YTitleColumn);
-            var left = Padding + margins.YTitleShift + (i * _lineHeight);
-            labels.Add(new(LabelRole.YTitle, line, new(left + _text.Ascent, start + length), new(left, start, _lineHeight, length)) { IsTurned = true });
+            AddTurned(
+                LabelRole.YTitle, line, Padding + margins.YTitleShift + (i * _lineHeight), Center(line, area.Y + (area.Height / 2), YTitleColumn));
         }
 
-        foreach (var tick in margins.X.Ticks)
+        for (var i = 0; i < margins.X.Ticks.Length; i++)
         {
+            var tick = margins.X.Ticks[i];
             var center = x!.PositionAt(tick.Fraction);
-            AddLevel(LabelRole.XTick, tick.Label, center - (_text.Measure(tick.Label) / 2), area.Bottom + margins.XLabelOffset);
+            var top = area.Bottom + margins.XLabelOffset;
+            if (margins.X.ReadsUpward)
+            {
+                AddTurned(LabelRole.XTick, tick.Label, center - (_lineHeight / 2), top);
+                continue;
+            }
+
+            var lines = margins.X.Lines.IsEmpty ? [tick.Label] : margins.X.Lines[i];
+            for (var line = 0; line < lines.Length; line++)
+            {
+                AddLevel(LabelRole.XTick, lines[line], center - (_text.Measure(lines[line]) / 2), top + (line * _lineHeight));
+            }
         }
 
         foreach (var tick in margins.Y.Ticks)
@@ -898,18 +1011,18 @@ internal sealed partial class FigureLayout
                 LabelRole.YTick, tick.Label, area.X - TickLength - Gap - _text.Measure(tick.Label), center - (_lineHeight / 2));
         }
 
-        for (var i = 0; i < _legend.Length; i++)
-        {
-            var row = _size.Height - Padding - _legendStrip + Gap + (i * (_legendHeight + Gap));
-            var top = row + ((_legendHeight - _lineHeight) / 2);
-            AddLevel(LabelRole.Legend, _legend[i].Layer.Title!, Padding + _sampleWidth + Gap, top);
-        }
-
+        labels.AddRange(_legend.PlaceLabels(PlaceLegend(area)));
         return labels.DrainToImmutable();
 
         void AddLevel(LabelRole role, string text, double left, double top)
         {
             labels.Add(new(role, text, new(left, top + _text.Ascent), new(left, top, _text.Measure(text), _lineHeight)));
+        }
+
+        void AddTurned(LabelRole role, string text, double left, double top)
+        {
+            var length = _text.Measure(text);
+            labels.Add(new(role, text, new(left + _text.Ascent, top + length), new(left, top, _lineHeight, length)) { IsTurned = true });
         }
 
         void AddLines(LabelRole role, TitleLines title, (double Start, double Length) strip, double top)
@@ -920,6 +1033,11 @@ internal sealed partial class FigureLayout
             }
         }
     }
+
+    /// <summary>Finds the corner where the legend starts: under everything else, or beside the top of the plot area.</summary>
+    private PointD PlaceLegend(RectD area) => _legendSide == 0
+        ? new(Padding, _size.Height - Padding - _legendStrip + Gap)
+        : new(_page.Width - Padding - _legend.Width, Math.Min(area.Y, _size.Height - Padding - _legend.Height + Gap));
 
     /// <summary>Centers a line of a title on the plot area, but keeps it inside its strip.</summary>
     private double Center(string text, double center, (double Start, double Length) strip)
@@ -940,11 +1058,20 @@ internal sealed partial class FigureLayout
 
         /// <summary>Gets whether equal units make the axis shorter than the space allows.</summary>
         public bool IsShortened { get; init; }
+
+        /// <summary>Gets the lines of each label, or nothing when each label has one line.</summary>
+        public ImmutableArray<ImmutableArray<string>> Lines { get; init; } = [];
+
+        /// <summary>Gets whether the labels are turned by 90 degrees.</summary>
+        public bool ReadsUpward { get; init; }
     }
 
     private sealed record Margins(double XLabelOffset, AxisFit X, AxisFit Y)
     {
         public bool Fits => X.Fits && Y.Fits;
+
+        /// <summary>Gets how the names of the horizontal axis are drawn, if it has any.</summary>
+        public NameShape Names { get; init; }
 
         /// <summary>Gets how far the title of the horizontal axis moves up from its place at the bottom.</summary>
         public double XTitleRise { get; init; }

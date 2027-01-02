@@ -26,6 +26,16 @@ public sealed class DagittyTests
     }
 
     [Fact]
+    public void PropertiesDeclaredSeparatelyShareOneBracketAndKeepTheLastPosition()
+    {
+        var document = DagittyParseTests.ReadEveryWay(
+            "dag { X [pos=\"1,2\"] Y X [e] X [adjusted] X [latent] X [o,pos=\"-.5, 3.00\"] }");
+        const string Expected = "dag {\nX [latent,exposure,outcome,adjusted,pos=\"-.5, 3.00\"]\nY\n}\n";
+        Assert.Equal(Expected, document.Write());
+        Assert.Equal(Expected, Dagitty.Read(Expected).Write());
+    }
+
+    [Fact]
     public void APositionUsesADecimalPointAndNeverTurnsIntoAnExponent()
     {
         const string Text = "dag {\nX [pos=\"0.00000001,-1.2\"]\n}\n";

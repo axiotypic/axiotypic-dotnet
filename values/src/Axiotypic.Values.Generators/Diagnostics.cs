@@ -51,4 +51,9 @@ internal static class Diagnostics
         "AXVG0009", "Custom equality without a matching hash code",
         "Value type '{0}' declares its own Equals but does not override GetHashCode(). Its hash code then covers the whole underlying value, so equal values can have different hash codes. Override GetHashCode() to hash only what Equals compares.",
         "Axiotypic.Values", DiagnosticSeverity.Warning, isEnabledByDefault: true);
+
+    internal static readonly DiagnosticDescriptor DefaultTextLosesData = new(
+        "AXVG0010", "Default text loses part of the value",
+        "Value type '{0}' must {1}",
+        "Axiotypic.Values", DiagnosticSeverity.Error, isEnabledByDefault: true);
 }

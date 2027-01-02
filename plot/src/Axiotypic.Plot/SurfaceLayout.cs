@@ -148,7 +148,7 @@ internal sealed class SurfaceLayout
         {
             problems.Add(new(
                 PlotDiagnosticCode.InvalidData,
-                $"{problem} on the {axis.Channel} axis of the surface. Use a tick format with more decimal places, or choose other ticks.",
+                $"{problem} on the {axis.Channel} axis of the surface. {format.Remedy}",
                 channel: axis.Channel));
             valid = false;
         }

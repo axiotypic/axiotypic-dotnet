@@ -4,6 +4,7 @@
 namespace Axiotypic.Plot.FSharp
 
 open System.Collections.Immutable
+open System.Threading
 open Axiotypic.Drawing
 open Axiotypic.Plot
 open Axiotypic.Typography
@@ -31,6 +32,10 @@ module Figure =
     /// Uses one legend for the grid. Set false to restore per-panel legends.
     val withSharedLegend: shared: bool -> figure: Figure -> Figure
 
+    /// Uses one color scale and one color bar for the grid, so a number has the same color in every panel. Set false to
+    /// restore per-panel scales. Preparation reports panels whose scales disagree.
+    val withSharedColorScale: shared: bool -> figure: Figure -> Figure
+
     /// The figure with a title.
     val withTitle: title: string -> figure: Figure -> Figure
 
@@ -47,6 +52,15 @@ module Figure =
 
     /// Checks the figure as prepare does. The error holds every problem found.
     val tryPrepare: figure: Figure -> Result<PreparedFigure, ImmutableArray<PlotDiagnostic>>
+
+    /// Checks the figure as prepare does, with cancellation. Raises OperationCanceledException with the given token.
+    /// Cancellation comes before the problems of the figure. For the full list, use CancellationToken.None.
+    val prepareWith: cancellationToken: CancellationToken -> figure: Figure -> PreparedFigure
+
+    /// Checks the figure as prepareWith does. The error holds every problem found. Cancellation raises
+    /// OperationCanceledException and never gives an Error.
+    val tryPrepareWith:
+        cancellationToken: CancellationToken -> figure: Figure -> Result<PreparedFigure, ImmutableArray<PlotDiagnostic>>
 
     /// Draws the figure with invariant tick labels. Errors describe unsupported text and space constraints.
     /// On success, PlotLayout.Diagnostics lists any warnings.
@@ -66,3 +80,7 @@ module Figure =
     /// Whether to draw the legends. Set false to hide them and keep the titles of the layers, when the app draws a legend of
     /// its own.
     val withLegend: show: bool -> figure: Figure -> Figure
+
+    /// Puts the legends below the plot areas, which is the default, or to the right of them. A shared legend goes on that
+    /// side of the grid.
+    val withLegendPlacement: placement: LegendPlacement -> figure: Figure -> Figure

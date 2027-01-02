@@ -76,9 +76,10 @@ module Axis =
     /// Where a minor tick meets an automatic major tick, only the major tick shows.
     val withMinorTicks: values: 'T array -> axis: Axis -> Axis when 'T :> INumber<'T>
 
-    /// Writes generated tick labels in a format such as TickFormat.Percent 0. TickFormat.Automatic restores the default.
-    /// Automatic ticks go only where the format does not round. Preparation rejects a format on a UTC or category axis and
-    /// beside literal labels. Panels that share an axis must agree on any format they set.
+    /// Writes generated tick labels in a format such as TickFormat.Percent 0 or TickFormat.Date. TickFormat.Automatic
+    /// restores the default. Automatic ticks go only where the format does not round a number or cut a date short.
+    /// Preparation rejects a number format on a UTC axis, a date or time format on any other axis, and a format on a
+    /// category axis or beside literal labels. Panels that share an axis must agree on any format they set.
     val withTickFormat: format: TickFormat -> axis: Axis -> Axis
 
     /// Pass true to draw a faint line across the plot area at each major tick, or false to hide the lines.

@@ -434,6 +434,61 @@ public sealed class BayesPlotsTests
             .Select(item => rows.Single(row => row.Unit == item.Position).Value).ToArray();
     }
 
+    [Fact]
+    public void AFigureKeepsItsStylesAfterAnotherSeriesInASharedLegend()
+    {
+        var (model, fit) = Fit();
+        var check = model.CheckPredictions(fit, "y", 19, cancellationToken: Token);
+        var band = RankBand.Create(fit.Chains, fit.Draws, new Philox(97), pointCount: 10, iterations: 500, cancellationToken: Token);
+        var other = Panel.Create(Mark.Line(Column.Copy([0d, 1]), Column.Copy([0d, 1])).WithKey("other").WithTitle("Other"));
+        foreach (var figure in new[] { BayesPlots.Rank(fit.Quantities, band, 5), BayesPlots.Densities(check), BayesPlots.Pit(check, 23) })
+        {
+            var styles = FigureText.Styles(figure);
+            Assert.Contains(styles, style => style.Contains(" dashes ", StringComparison.Ordinal) && !style.EndsWith("none", StringComparison.Ordinal));
+
+            // A mark and its sample in the legend have the same color, so a sample with other dashes would add a style.
+            var shared = Figure.Grid(1, 2, other, Assert.Single(figure.Panels)).WithSharedLegend();
+            Assert.Equal([.. styles, .. FigureText.Styles(Figure.Single(other))], FigureText.Styles(shared));
+        }
+    }
+
+    [Fact]
+    public void ACallersLineWithTheKeyOfASeriesNeedsItsDashesInASharedLegend()
+    {
+        var (model, fit) = Fit();
+        var densities = Assert.Single(BayesPlots.Densities(model.CheckPredictions(fit, "y", 19, cancellationToken: Token)).Panels);
+        var line = Mark.Line(Column.Copy([0d, 1]), Column.Copy([0d, 0.5])).WithKey("observed").WithTitle("Observed")
+            .WithColor(new Rgba32(187, 67, 24, 255)).WithLineWidth(3);
+
+        Assert.False(Share(line).TryPrepare(out _, out var faults));
+        Assert.Equal(PlotDiagnosticCode.InvalidData, Assert.Single(faults).Code);
+        Assert.True(Share(line.WithDashes(LineDashes.Dashed)).TryPrepare(out _, out _));
+
+        Figure Share(Layer layer) => Figure.Grid(1, 2, Panel.Create(layer), densities).WithSharedLegend();
+    }
+
+    [Fact]
+    public void PitLeavesOutTheObservationsWithoutTrials()
+    {
+        var model = new Model();
+        model.Observe("hits", new Binomial(model.Parameter("rate", new Beta(1, 1))), Response.Binomial([0, 3, 0, 9], [0, 10, 0, 10]));
+        var fit = model.Sample(new NutsOptions(3) { Chains = 2, Warmup = 50, Draws = 20 }, cancellationToken: Token);
+        var check = model.CheckPredictions(fit, "hits", 19, cancellationToken: Token);
+        var values = check.Pit(23, Token);
+        var report = check.CheckCalibration(23, cancellationToken: Token);
+        Figure figure = BayesPlots.Pit(check, 23);
+        CheckPit(figure, [values[1], values[3]], report.LeadingObservations.Select(item => values[item.Position]).ToArray());
+        Assert.Contains("of 2 PIT values", FigureText.Description(figure), StringComparison.Ordinal);
+        Assert.Contains("leaves out 2 observations without trials.", FigureText.Description(figure), StringComparison.Ordinal);
+
+        LooPitValue[] rows = [new(5, 0.9, 0, false) { HasNoTrials = true }, new(2, 0.01, 0, false), new(4, 0.6, 0, false)];
+        double[] uniforms = [0.9, 0.3, 0.5];
+        figure = BayesPlots.Pit(rows, 40, uniforms);
+        CheckPit(figure, [0.01, 0.6], [0.01]);
+        Assert.Contains("leaves out 1 observation without trials.", FigureText.Description(figure), StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>("values", () => BayesPlots.Pit(rows[..1], 40, 97));
+    }
+
     private static void CheckPit(Figure figure, double[] values, double[] marked)
     {
         var cdf = EmpiricalDistribution.Create<double>(values);
@@ -452,6 +507,7 @@ public sealed class BayesPlotsTests
             segments.Add(([previous, 1], [1, 1]));
         }
 
+        Check(figure, "uniform", Lines([([0, 1], [0, 1])]));
         Check(figure, "pit", Lines(segments));
         Check(figure, "leading", Mark.Points(Column.Copy(marked),
             Column.Copy(marked.Select(cdf.CumulativeProbability).ToArray())));
@@ -464,9 +520,16 @@ public sealed class BayesPlotsTests
         return Mark.Line(Join(lines.Select(line => line.X)), Join(lines.Select(line => line.Y)));
     }
 
-    // Layer equality includes the columns and their missing rows. Normalize presentation before comparing.
+    // Layer equality includes the columns, their missing rows and the style. Normalize the title and the color before comparing.
     private static void Check(Figure figure, string key, Layer expected)
     {
+        expected = key switch
+        {
+            "chains" or "simulated" or "uniform" => expected.WithDashes(LineDashes.Solid),
+            "limits" or "observed" or "pit" => expected.WithDashes(LineDashes.Dashed),
+            "leading" => expected.WithMarker(MarkerShape.Triangle),
+            _ => expected,
+        };
         var layer = Assert.Single(Assert.Single(figure.Panels).Layers, item => item.Key == key);
         Assert.Equal(Plain(expected.WithKey(key)), Plain(layer));
 

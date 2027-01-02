@@ -170,8 +170,8 @@ public static partial class BayesPlots
         }
 
         var panel = Panel.Create(
-            chains.Line("chains").WithColor(Teal).WithOpacity(0.72).WithTitle("Chains"),
-            limits.Line("limits").WithColor(Accent).WithLineWidth(2).WithTitle("Band limits"));
+            chains.Line("chains").WithColor(Teal).WithOpacity(0.72).WithDashes(LineDashes.Solid).WithTitle("Chains"),
+            limits.Line("limits").WithColor(Accent).WithLineWidth(2).WithDashes(LineDashes.Dashed).WithTitle("Band limits"));
         var names = string.Join(", ", items.Select(item => item.Name));
         return UnitSquare(panel, "Pooled rank fraction", "Fraction of chain")
             .WithTitle("Chain ranks")
@@ -339,7 +339,7 @@ public static partial class BayesPlots
         // A name without a line is absent from the line layer, so that layer then declares every name in order. The two
         // layers must have the same categories to share an axis.
         var labels = y.ToArray();
-        var rows = lines == names.Length ? Column.Copy(labels) : Categories(labels, names);
+        var rows = lines == names.Length ? Column.Copy(labels) : Categories(labels, CategorySet.Create<string>(names));
 
         var points = Mark.Points(Column.Copy(estimates), Column.Copy(names)).WithKey("estimates").WithColor(Ink);
         var panel = x.Count == 0 ? Panel.Create(points) : Panel.Create(
@@ -348,10 +348,10 @@ public static partial class BayesPlots
         return Figure.Single(panel.WithX(Axis.Linear().WithTitle(title)).WithY(Axis.Category().Reverse()));
     }
 
-    // Declares the categories of a column that can lack some of them. The set is not an ordered one, because that would make
-    // the scale ordinal, and the figure could then share no axis with a plain column of the same names.
-    private static Column<string> Categories(string[] values, IEnumerable<string> categories) =>
-        Column.FromSeries(new Series<string>(values).WithCategories(CategorySet.Create<string>([.. categories])));
+    // Declares the categories of a column that can lack some of them. Do not pass an ordered set, because that would make the
+    // scale ordinal, and the figure could then share no axis with a plain column of the same names.
+    private static Column<string> Categories(string[] values, CategorySet<string> categories) =>
+        Column.FromSeries(new Series<string>(values).WithCategories(categories));
 
     private static Figure UnitSquare(Panel panel, string x, string y)
     {

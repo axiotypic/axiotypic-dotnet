@@ -118,9 +118,12 @@ let saveMixed () =
   encoding makes the PNG a third larger in the file. Rendering also takes longer than writing vectors.
 - **Names.** A name selects every part that has it, including those in nested pictures. An unknown name throws
   `ArgumentException`. With no names, the file is the same as from `SvgWriter`.
-- **Images.** Each one covers the marks that show. Selected parts with nothing drawn between them share one image.
+- **Images.** Each one covers the visible marks and usually a small margin. Adjacent selected parts in the same picture
+  share one image. Copies of a nested picture share its images, sized for the largest visible copy on each axis.
+- **Labels.** The SVG description retains the text of labels turned into pixels. Remove sensitive text before drawing.
 - **Limits.** The [limits below](#scope-and-limits) apply to each image. All images are ready before writing starts, so
-  a part that exceeds a limit leaves the stream untouched.
+  a part that exceeds a limit leaves the stream untouched. Cancellation stops the search for parts and preparation of
+  the images. Once writing starts, it runs to completion unless the stream fails.
 - **Large images.** Programs that read SVG with libxml2 at its default settings reject a PNG of about 7.5 MB or more,
   because its encoded text passes 10 million characters. Lower the scale for them.
 
@@ -239,12 +242,17 @@ Each positive scaled dimension rounds up once. Use a finite positive scale, at m
 and at most 64 million pixels overall. Invalid dimensions fail before allocating the output.
 
 Coverage uses 8 × 8 samples per pixel. Features smaller than the sample spacing can disappear. The renderer subdivides
-curves to within 0.01 pixel, with at most 16 levels of subdivision. A picture can have up to 256 levels of nesting,
-one million marks and two million nonhorizontal edges. Each stroke contour can have up to 500,000 vertices and one
-million dash boundaries, including those crossed to locate the initial phase.
+curves until the estimated error is at most 0.01 pixel, with up to 16 levels of subdivision. A round cap or join can use
+up to 65,536 segments per arc. A picture can have up to 256 levels of nesting, one million marks and two million
+nonhorizontal edges. Each stroke contour can have up to 500,000 vertices and one million dash boundaries, including
+those crossed to locate the initial phase.
 
-An odd dash pattern repeats after two passes. Their combined length must fit in a `double`. If a dashed segment's
-length overflows before scaling, rendering throws `OverflowException`.
+A stroke of a path with 256 points or more does not need a list of edges. Each segment, join and cap of it counts as two
+edges, however round it is. A solid line with 100,000 values therefore fits, however jagged it is.
+
+An odd dash pattern repeats after two passes. Rendering throws `InvalidOperationException` if their combined length
+exceeds the range of a `double`, or if a positive dash or gap is too short to advance along a segment. If a dashed
+segment's length overflows before scaling, rendering throws `OverflowException`.
 
 For each clip, the combined transform from the child picture to pixels must pass `Affine2D.TryInvert`. Even when
 each step has an inverse, their product can be too large or small to invert, which throws `RasterizationException`.
@@ -256,3 +264,5 @@ edges, clips, scanlines and pixels in total. Exceeding a geometry or work limit 
 Run the [scatter benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/benchmarks/Scatter.cs)
 from the repository root with `dotnet run --file drawing/benchmarks/Scatter.cs -c Release --`.
 It checks all 960,000 pixels and reports recording, first render, repeated renders and PNG encoding separately.
+The [measurements of dense lines](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/benchmarks/Dense-lines.md)
+show how long a jagged line with up to 100,000 values takes.

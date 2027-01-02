@@ -1,12 +1,12 @@
-# NUTS compared with PyMC
+# NUTS compared with PyMC and Stan
 
-How fast is NUTS in Axiotypic next to PyMC on models that people fit, and do the two give the same answers?
+How fast is NUTS in Axiotypic next to PyMC and Stan on models that people fit, and do they give the same answers?
 
 PyMC can sample in two ways. It has its own NUTS, written in Python with a compiled gradient. It can also call
 [nutpie](https://github.com/pymc-devs/nutpie), a sampler written in Rust. Since version 6, `pm.sample` picks nutpie when
-it is installed. This comparison times both.
+it is installed. This comparison times both. See the [Stan results](#stan-results-on-linux-arm) or [run Stan](#compare-sampling-with-stan).
 
-## Results
+## PyMC results
 
 With the same settings on this machine:
 
@@ -141,6 +141,46 @@ before the gradients for normal and negative binomial data became faster. There,
 reached 11% of nutpie's rate on `radon` and 19% on `visits`. Both the machine and the library differ, so do not read the
 difference between the files as the effect of either one.
 
+## Stan results on Linux Arm
+
+The [run on four Neoverse N2 cores](https://github.com/axiotypic/axiotypic-dotnet/actions/runs/53189220814) used
+.NET 11.0.1 and CmdStan 2.40.0 with Clang 21.1.8 at `-O3`. It used a different machine from the PyMC run above.
+
+These are median bulk effective draws per second over three fits per engine and setting. The last column gives
+the seconds to compile each model in C++. Compiling the shared entry point took another 50.1 seconds once.
+[The timing rules](#what-the-times-include) explain which costs enter each column.
+
+| Model | Matched Axiotypic | Matched Stan | Default Axiotypic | Default Stan | C++ seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `schools` | 19,700 | 58,800 | 54,700 | 60,700 | 4.43 |
+| `radon` | 837 | 341 | 864 | 334 | 6.38 |
+| `logistic` | 404 | 685 | 526 | 648 | 4.75 |
+| `items` | 14.9 | 10.2 | 21.6 | 12.0 | 6.41 |
+| `visits` | 70.2 | 24.0 | 70.5 | 30.8 | 6.56 |
+| `growth` | 110 | 126 | 130 | 184 | 8.18 |
+| `curve` | 54.5 | 48.2 | 60.9 | 67.1 | 10.7 |
+| `volatility` | 22.4 | 28.3 | 27.1 | 37.8 | 5.54 |
+
+With matched settings, Stan gave more effective draws per second on `schools` and `logistic`, and Axiotypic on
+`radon` and `visits`. The ranges of the three fits overlapped on the other four models. With defaults the ranges
+overlapped on `schools` and `curve`.
+
+All 6,880 [posterior comparisons](#how-to-read-the-agreement-check) passed. The largest mean gap was 3.19 combined
+standard errors on `items` with defaults. The largest standard deviation gap was 3.79 on `volatility` with matched
+settings. There are reasons to be cautious about some rates.
+
+- With matched settings neither sampler had a divergence. With defaults Stan had one on `schools` and six on
+  `growth`, where one draw also hit the depth limit. Axiotypic had none.
+- Both samplers had R-hat above 1.01 on `items` and `visits` in at least one fit under each setting. Axiotypic
+  also crossed that threshold on `radon` with matched settings.
+
+To see the time per gradient and per step, tail ESS/s, ranges and diagnostics, use the [recorded results](results/stan-linux-arm64.jsonl).
+This command needs only the .NET SDK.
+
+```bash
+dotnet run --file Compare.cs -c Release -- report results/stan-linux-arm64.jsonl
+```
+
 ## The models
 
 Radon and the stock returns are real data. Eight schools uses the published estimates. The other data are simulated from
@@ -163,7 +203,7 @@ models with the same priors. Both libraries read their data from one file.
 Each run first tests that the models are the same. It evaluates the log density and its gradient in both libraries
 at ten points for each model, and stops if they differ.
 
-## How the fits were timed
+## How the PyMC fits were timed
 
 - **Work.** Each fit runs four chains on four processors and keeps 1,000 draws from each chain.
 - **Matched settings.** Every engine uses 1,000 warmup steps and a target acceptance of 0.9.
@@ -270,7 +310,7 @@ dotnet run --file Compare.cs -c Release -- check-stan /path/to/cmdstan-2.40.0
 ```
 
 Append model names such as `schools radon` to check a subset. The command prints the compiler settings and the largest
-gaps for each model. It runs without Python. The other commands work without Stan or a C++ compiler.
+gaps for each model. It runs without Python.
 
 For each model the check sends CmdStan the same ten unconstrained positions as the PyMC check, five near the start
 of a chain and five from the posterior (seed 77). It verifies the order and names of the coordinates. CmdStan's
@@ -314,6 +354,53 @@ export PATH="$cmdstan/stan/lib/stan_math/lib/tbb:$PATH"
 export MAKEFLAGS="-j2 OS=Windows_NT CXX=clang++ TBB_CXX_TYPE=gcc arch=arm64 runtime=mingw"
 dotnet run --file Compare.cs -c Release -- check-stan "$(cygpath -w "$cmdstan")"
 ```
+
+## Compare sampling with Stan
+
+Add `--stan` and the directory of [CmdStan 2.40.0](#check-the-models-against-stan). This command compares Axiotypic
+with Stan on all eight models. Leave out `--no-python` to include PyMC and nutpie in the same run. The existing
+commands work without Stan or a C++ compiler.
+
+```bash
+dotnet run --file Compare.cs -c Release -- run results/my-stan.jsonl --stan /path/to/cmdstan-2.40.0 \
+    --no-python gradients matched defaults --repeats 3
+dotnet run --file Compare.cs -c Release -- report results/my-stan.jsonl
+```
+
+For a short run, add `schools` and set `--repeats 1`. On Windows Arm use the [settings above](#windows-on-arm) and
+pass `--stan "$(cygpath -w "$cmdstan")"`. The check runs before timing each new executable, even when you select
+only one part or resume a run.
+
+### What the times include
+
+- **Compilation.** The report gives the seconds to compile the shared C++ entry point once and the seconds to build
+  each model's C++ object file. The model time includes Make and the compiler. It leaves out Stan translation and
+  linking. The file records the compiler and flags. Check for local paths in custom compiler flags before sharing it.
+- **Sampling.** Each fit starts four CmdStan processes with distinct chain IDs and one seed. Each chain keeps 1,000
+  draws. Matched fits use 1,000 warmup iterations and a target of 0.9. Stan's [defaults](https://mc-stan.org/docs/cmdstan-guide/mcmc_config.html)
+  use 1,000 and 0.8. Axiotypic uses 500 and 0.9 by default. Each sampler has its own warmup and adaptation.
+- **Output.** The Stan sampling clock includes process startup and writing both warmup and retained draws to CSV
+  with 18 significant digits. These costs can dominate a small fit. Reading and converting the CSV files takes a
+  separate time. The step count includes warmup. Only retained draws contribute to divergences, depth hits, R-hat
+  and effective sample sizes. Axiotypic scores every engine's draws.
+- **Launch.** For Stan this times one fit from a compiled executable, including the time to read and convert the
+  draws. To estimate a first run from source, allow extra time for compilation, translation and linking.
+- **Gradients.** The [C++ entry point](stan/gradient.cpp) runs CmdStan's usual commands and adds a timer for its
+  gradient function. It loads the same eight posterior positions as Axiotypic before the clock starts. It measures
+  repeated calls in one process, leaving out startup, data transfer and text formatting.
+
+### How to read the agreement check
+
+The report names the coordinates with the largest differences in posterior mean and standard deviation. Each gap
+is in units of the two engines' combined Monte Carlo standard error. For the standard deviation, the check uses the
+effective sample size of the squared residuals from the mean and the [same approximation](https://mc-stan.org/posterior/reference/mcse_sd.html)
+as `StandardDeviationPrecision`. It averages each estimate across repeats and combines independent errors in
+quadrature, dividing by the number of repeats.
+
+The two summaries of 1,720 coordinates under two settings give 6,880 comparisons. Both gaps must be below five
+standard errors. With a normal approximation the union bound gives at most a 0.4% chance of a false alarm. Short
+chains and heavy tails can weaken this approximation. Check the warnings even when the estimates agree. On
+disagreement the run saves the diagnostics and exits with 1. The report withholds the affected speed ratio.
 
 ## Check a change for slowdowns
 

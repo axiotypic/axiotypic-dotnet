@@ -137,7 +137,8 @@ Use `GetDraw(chain, draw)` or `Probability` for joint events. `Keep("beta", "mu"
 and preserves their alignment. [Check the whole fit](Convergence.md) before you call it, because `CheckSampling()` cannot
 see the R-hat or ESS of a variable that you dropped. Coefficient blocks retain their training schema and column labels.
 Vector variables retain their declared dimension. Sampling diagnostics in `Statistics(chain)`, `Divergences`,
-`MaximumDepthHits` and [`Ebfmi(chain)`](Convergence.md#check-that-the-chains-reach-the-edges) exclude warm-up.
+`MaximumDepthHits` and [`Ebfmi(chain)`](Convergence.md#check-that-the-chains-reach-the-edges) exclude warm-up. Chains
+count from zero, and one that does not exist throws `ArgumentOutOfRangeException`.
 
 Get a draw from the posterior before reading a scalar or a vector element. Both indexers throw
 `InvalidOperationException` on `default(JointDraw)`. If a draw may be absent, use `JointDraw?` in C# or

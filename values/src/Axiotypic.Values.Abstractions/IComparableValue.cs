@@ -21,7 +21,6 @@ public interface IComparableValue<TSelf, T>
     where T
     : IEquatable<T>,
       IComparable<T>,
-      IEqualityOperators<T, T, bool>,
       ISpanFormattable,
       ISpanParsable<T>
     where TSelf : struct, IComparableValue<TSelf, T>;

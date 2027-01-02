@@ -46,23 +46,21 @@ public sealed class LogisticResult : IContentSource
     /// using Axiotypic.Causal.Bayesian;
     /// using Axiotypic.Statistics.Bayesian;
     ///
-    /// public static class Differences
+    /// internal static class Differences
     /// {
-    ///     public static (ElementSummary Central, CredibleInterval Shortest)? Summarize(LogisticResult result) =>
-    ///         result.Posterior is { } posterior
-    ///             ? (posterior["difference"].Summary(level: 0.95), posterior["difference"].ShortestInterval(level: 0.9))
-    ///             : null;
+    ///     public static (ElementSummary Central, CredibleInterval Shortest) Summarize(LogisticResult result)
+    ///     {
+    ///         var difference = result.Posterior["difference"];
+    ///         return (difference.Summary(level: 0.95), difference.ShortestInterval(level: 0.9));
+    ///     }
     /// }
     /// </code>
     /// <code language="fsharp">
     /// open Axiotypic.Causal.Bayesian
     ///
     /// let summarize (result: LogisticResult) =
-    ///     match result.Posterior with
-    ///     | null -> None
-    ///     | posterior ->
-    ///         let difference = posterior["difference"]
-    ///         Some(difference.Summary(level = 0.95), difference.ShortestInterval(level = 0.9))
+    ///     let difference = result.Posterior["difference"]
+    ///     difference.Summary(level = 0.95), difference.ShortestInterval(level = 0.9)
     /// </code>
     /// </example>
     public IReadOnlyList<EffectRow> Summary { get; }

@@ -5,6 +5,7 @@ namespace Axiotypic.Plot.FSharp
 
 open System
 open System.Collections.Immutable
+open System.Threading
 open Axiotypic.Drawing
 open Axiotypic.Plot
 open Axiotypic.Typography
@@ -30,6 +31,8 @@ module Figure =
 
     let withSharedLegend (shared: bool) (figure: Figure) : Figure = figure.WithSharedLegend shared
 
+    let withSharedColorScale (shared: bool) (figure: Figure) : Figure = figure.WithSharedColorScale shared
+
     let withTitle (title: string) (figure: Figure) : Figure = figure.WithTitle title
 
     let replaceLayer (key: string) (layer: Layer) (figure: Figure) : Figure = figure.ReplaceLayer(key, layer)
@@ -41,6 +44,17 @@ module Figure =
 
     let tryPrepare (figure: Figure) : Result<PreparedFigure, ImmutableArray<PlotDiagnostic>> =
         match figure.TryPrepare() with
+        | true, NonNull prepared, _ -> Ok prepared
+        | _, _, diagnostics -> Error diagnostics
+
+    let prepareWith (cancellationToken: CancellationToken) (figure: Figure) : PreparedFigure =
+        figure.Prepare cancellationToken
+
+    let tryPrepareWith
+        (cancellationToken: CancellationToken)
+        (figure: Figure)
+        : Result<PreparedFigure, ImmutableArray<PlotDiagnostic>> =
+        match figure.TryPrepare cancellationToken with
         | true, NonNull prepared, _ -> Ok prepared
         | _, _, diagnostics -> Error diagnostics
 
@@ -60,3 +74,6 @@ module Figure =
     let withBackground (color: Rgba32) (figure: Figure) : Figure = figure.WithBackground color
 
     let withLegend (show: bool) (figure: Figure) : Figure = figure.WithLegend show
+
+    let withLegendPlacement (placement: LegendPlacement) (figure: Figure) : Figure =
+        figure.WithLegendPlacement placement

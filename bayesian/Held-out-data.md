@@ -623,6 +623,9 @@ For counts, call `pit.CheckCalibration(fit.Chains * fit.Draws, uniforms)` with t
 leading three. Check these warnings even when the test does not reject. To repair a suspect percentile, use actual
 predictions for the omitted observation from the refitted model.
 
+`LooPit` also returns a value for a row without trials, and `HasNoTrials` marks it. Supply a uniform for that row too. The
+value is that uniform, so `CheckCalibration` [leaves it out](Predictions.md#read-the-calibration-report).
+
 [group-folds]: samples/GroupFolds
 [kept-inputs]: samples/KeptInputs
 [free-parameter]: Groups.md#compose-a-varying-intercept

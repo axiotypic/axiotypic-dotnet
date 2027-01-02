@@ -17,6 +17,8 @@ public sealed class NistNonlinearTests
         MaxEvaluations = 20000,
     };
 
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     public static TheoryData<string> Cases => NistNonlinearModel.Names;
 
     [Fact]
@@ -32,7 +34,7 @@ public sealed class NistNonlinearTests
     public void LevenbergMarquardtMatchesCertificateFromSecondStart(string name)
     {
         var model = new NistNonlinearModel(name);
-        var fit = LevenbergMarquardt.Minimize(model.Evaluate, model.SecondStart, model.Observations, s_options);
+        var fit = LevenbergMarquardt.Minimize(model.Evaluate, model.SecondStart, model.Observations, s_options, Token);
 
         CheckFit(model, fit);
     }
@@ -44,7 +46,7 @@ public sealed class NistNonlinearTests
         var model = new NistNonlinearModel(name);
         var unused = new double[model.Observations * model.SecondStart.Length];
         var fit = LevenbergMarquardt.Minimize((point, residuals) => model.Evaluate(point, residuals, unused),
-            model.SecondStart, model.Observations, s_options);
+            model.SecondStart, model.Observations, s_options, Token);
 
         CheckFit(model, fit);
     }
@@ -54,7 +56,7 @@ public sealed class NistNonlinearTests
     public void LevenbergMarquardtFromFirstStart(string name)
     {
         var model = new NistNonlinearModel(name);
-        var fit = LevenbergMarquardt.Minimize(model.Evaluate, model.FirstStart, model.Observations, s_options);
+        var fit = LevenbergMarquardt.Minimize(model.Evaluate, model.FirstStart, model.Observations, s_options, Token);
 
         CheckFit(model, fit);
     }
@@ -75,7 +77,7 @@ public sealed class NistNonlinearTests
             {
                 jacobian.AsSpan(i * n, n).CopyTo(output[(i * (n + 1))..]);
             }
-        }, [.. model.FirstStart, 7], model.Observations, s_options);
+        }, [.. model.FirstStart, 7], model.Observations, s_options, Token);
 
         Assert.Equal(SolverStatus.Converged, fit.Status);
         CheckParameters(model, fit);

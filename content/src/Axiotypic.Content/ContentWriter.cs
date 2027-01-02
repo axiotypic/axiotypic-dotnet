@@ -138,9 +138,18 @@ public abstract class ContentWriter : IDisposable
     /// </summary>
     /// <param name="value">The value. A <see langword="null"/> writes nothing.</param>
     /// <remarks>
+    /// <para>
     /// Nothing is written if the value cannot give its content. If the text comes from <see cref="object.ToString"/>, a line break
     /// at its end is left out. So a line feed that you cast to <see cref="object"/> writes nothing.
+    /// </para>
+    /// <para>
+    /// A <see cref="FormattableString"/> that no formatter describes keeps its styles and links, as in <see cref="WriteFormat"/>.
+    /// </para>
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The value is a <see cref="FormattableString"/>, and the content of a value in it does not fit on one line of a paragraph.
+    /// </exception>
+    /// <exception cref="FormatException">The value is a <see cref="FormattableString"/> with an invalid format.</exception>
     // Without a priority below that of the span, C# cannot choose between the two for an ArraySegment<char>.
     [OverloadResolutionPriority(-2)]
     public void Write(object? value) => _ = WriteValue(value);
@@ -163,7 +172,7 @@ public abstract class ContentWriter : IDisposable
     {
         ArgumentNullException.ThrowIfNull(text);
         ThrowIfDisposed();
-        Append(CompositeText.Parse(text, Options));
+        Append(CompositeText.Parse(text, Options, nameof(text)));
     }
 
     /// <summary>Ends the line. If the line is empty, this ends the paragraph.</summary>
@@ -236,7 +245,10 @@ public abstract class ContentWriter : IDisposable
     }
 
     /// <inheritdoc cref="Write(object?)"/>
-    /// <remarks>This then ends the line, if the value joined one. Nothing is written if the value cannot give its content.</remarks>
+    /// <remarks>
+    /// This then ends the line, if the value joined one. Nothing is written if the value cannot give its content. A
+    /// <see cref="FormattableString"/> that no formatter describes keeps its styles and links, as in <see cref="WriteLineFormat"/>.
+    /// </remarks>
     [OverloadResolutionPriority(-2)]
     public void WriteLine(object? value)
     {
