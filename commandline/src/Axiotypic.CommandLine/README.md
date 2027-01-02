@@ -775,7 +775,7 @@ stops the wait. End the command then, because the console can still be reading t
 
 If you omit the option and either stream is redirected, nobody can see the question or answer it. An error writer of
 your own counts as redirected. Redirecting just the result still leaves the question in place. Pass a
-`NonInteractiveConfirmation` to choose what happens:
+`NonInteractiveConfirmationHandling` to choose what happens:
 
 | Value | Without the option or a terminal |
 | --- | --- |
@@ -784,11 +784,11 @@ your own counts as redirected. Redirecting just the result still leaves the ques
 | `AssumeYes` | `AskAsync` returns `true` and writes nothing |
 
 ```csharp
-var agreed = await Confirmation.AskAsync(parsed, "Delete the cache?", yes, NonInteractiveConfirmation.Decline, token);
+var agreed = await Confirmation.AskAsync(parsed, "Delete the cache?", yes, NonInteractiveConfirmationHandling.Decline, token);
 ```
 
 ```fsharp
-let! agreed = Confirmation.AskAsync(parsed, "Delete the cache?", yes, NonInteractiveConfirmation.Decline, token)
+let! agreed = Confirmation.AskAsync(parsed, "Delete the cache?", yes, NonInteractiveConfirmationHandling.Decline, token)
 ```
 
 For the exception, the runner shows only its message, such as
@@ -808,7 +808,7 @@ the writers are and even if the console is redirected. This lets a [test](#test-
 window answer.
 
 - Each question takes one line. The end of the input means no.
-- `NonInteractiveConfirmation` does not apply, because the command can ask.
+- `NonInteractiveConfirmationHandling` does not apply, because the command can ask.
 - `Console.In` is the exception. If you pass it, the command asks only when standard input and standard error are both a
   terminal, as without a reader. Text from a pipe then cannot give consent. If you set `Console.InputEncoding`, do so
   before you get `Console.In`, because .NET then replaces that reader.

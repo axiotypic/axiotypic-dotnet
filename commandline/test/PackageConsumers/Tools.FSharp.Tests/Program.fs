@@ -204,15 +204,15 @@ let asks =
         ask "ask-true" (fun parsed yes token ->
             Confirmation.AskAsync(parsed, "Proceed?", yes, allowNonInteractive = true, cancellationToken = token))
         ask "ask-require" (fun parsed yes _ ->
-            Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmation.RequireExplicitYes))
+            Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmationHandling.RequireExplicitYes))
         ask "ask-decline" (fun parsed yes token ->
-            Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmation.Decline, token))
+            Confirmation.AskAsync(parsed, "Proceed?", yes, NonInteractiveConfirmationHandling.Decline, token))
         ask "ask-assume" (fun parsed yes token ->
             Confirmation.AskAsync(
                 parsed,
                 "Proceed?",
                 yes,
-                nonInteractive = NonInteractiveConfirmation.AssumeYes,
+                nonInteractive = NonInteractiveConfirmationHandling.AssumeYes,
                 cancellationToken = token
             ))
     ]

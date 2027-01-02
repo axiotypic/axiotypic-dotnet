@@ -104,7 +104,7 @@ clean.SetAction(async (parsed, token) =>
 });
 
 // Each call form of the two overloads, from the package.
-var policy = new Option<NonInteractiveConfirmation?>("--policy");
+var policy = new Option<NonInteractiveConfirmationHandling?>("--policy");
 var allow = new Option<bool>("--allow");
 var ask = new Command("ask") { yes, policy, allow };
 ask.SetAction(async (parsed, token) => await (parsed.GetValue(policy) is { } chosen

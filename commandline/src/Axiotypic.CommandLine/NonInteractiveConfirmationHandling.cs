@@ -6,7 +6,7 @@ namespace Axiotypic.CommandLine;
 /// <summary>
 /// What <see cref="Confirmation"/> does when the user did not pass the option and the command cannot ask.
 /// </summary>
-public enum NonInteractiveConfirmation
+public enum NonInteractiveConfirmationHandling
 {
     /// <summary>Throw a <see cref="ConfirmationRequiredException"/> that names the option to pass.</summary>
     RequireExplicitYes,

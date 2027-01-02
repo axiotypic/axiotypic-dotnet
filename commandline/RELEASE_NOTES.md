@@ -71,14 +71,14 @@ method until you add it. `RunAsync` and `RunForBytesAsync` still keep all of the
 
 ### A named choice for a command that cannot ask
 
-`Confirmation.AskAsync` has an overload that takes a `NonInteractiveConfirmation`: `RequireExplicitYes`, `Decline` or
-`AssumeYes`. It says what happens if the user did not pass the option and the command cannot ask. `Decline` is new.
-The overload with `allowNonInteractive` stays and keeps its meaning. To name the choice in an existing call:
+`Confirmation.AskAsync` has an overload that takes a `NonInteractiveConfirmationHandling`: `RequireExplicitYes`,
+`Decline` or `AssumeYes`. It says what happens if the user did not pass the option and the command cannot ask. `Decline`
+is new. The overload with `allowNonInteractive` stays and keeps its meaning. To name the choice in an existing call:
 
 | Old call | New call |
 | --- | --- |
-| `AskAsync(parsed, question, yes)` | No change, or add `NonInteractiveConfirmation.RequireExplicitYes` |
-| `AskAsync(parsed, question, yes, allowNonInteractive: true)` | `AskAsync(parsed, question, yes, NonInteractiveConfirmation.AssumeYes)` |
+| `AskAsync(parsed, question, yes)` | No change, or add `NonInteractiveConfirmationHandling.RequireExplicitYes` |
+| `AskAsync(parsed, question, yes, allowNonInteractive: true)` | `AskAsync(parsed, question, yes, NonInteractiveConfirmationHandling.AssumeYes)` |
 
 **Breaking change.** Because there are now two overloads, some code has to say which one it means:
 
