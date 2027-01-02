@@ -121,9 +121,14 @@ because that step was shorter than 0.0001 standard errors.
 A short step is therefore not enough. Two more checks separate a peak from a ridge:
 
 - **The standard errors stay the same.** The last step may change each of them by at most 5%.
-- **The last step does not repeat the one before.** On a ridge, the length of a step is the slope along the ridge times
-  the standard error. If the standard errors stay the same, so do the steps. At a peak, each step is far shorter than the
-  one before, until only rounding is left.
+- **No parameter keeps repeating its step.** On a ridge, the length of a step is the slope along the ridge times the
+  standard error. If the standard errors stay the same, so do the steps. At a peak, each step is far shorter than the one
+  before, until only rounding is left.
+
+Rounding can also repeat a step, so the second check allows for it in two ways. With many parameters, a few repeat a step
+by chance, but not for long. A parameter therefore counts only if it has repeated every step since the standard errors
+settled. And if a step is too short to change a sum such as `1 + x`, the next step is exactly the same. A parameter
+therefore does not count if its slope has not changed at all.
 
 This table compares the method before and after the fix, on the same datasets. A separate program drew the random models,
 of eight kinds. Each of their searches used one starting point.
@@ -132,17 +137,23 @@ of eight kinds. Each of their searches used one starting point.
 | --- | ---: | ---: | ---: |
 | The study, with six new seeds | 6,000 | 1,067 | 0 |
 | The other eleven studies, with the same six seeds | 56,400 | 0 | 0 |
-| Random models with a ridge and no peak | 125,000 | 24,597 | 5 |
+| Random models with a ridge and no peak | 155,000 | 28,169 | 7 |
 
-In the five datasets that are still wrong, the reading is within 0.0002 standard errors of zero. The estimate is then very
-close to the value that the log likelihood rises toward, but its standard error is far too small.
+In the seven datasets that are still wrong, the distance of the reading from zero is less than 0.0005 of its known error. In
+six of them, the estimate is very close to the value that the log likelihood rises toward, but its standard error is far too
+small. In the seventh, whose mean has `sqrt(x)`, the method puts `x` at the edge of its range, at minus infinity. It ignores
+that the model needs an `x` above zero.
 
-The fix lost none of the 24,359 correct fits to random models of the same kinds with a peak. It can lose a fit if a response
+The fix lost none of the 29,404 correct fits to random models of the same kinds with a peak. It can lose a fit if a response
 is more than a billion standard deviations from zero. Rounding then makes the steps uneven. Of 368 correct fits to such
-data, 18 were lost, and 11 others were gained.
+data, 19 were lost, and 12 others were gained.
 
-A shorter limit on the last step would not do instead. With a limit of 0.0000001 standard errors, some sharp ridges still
-passed, and more than 100 of the 368 fits to very large responses were lost.
+Simpler checks would not do instead:
+
+- **A shorter limit on the last step.** With a limit of 0.0000001 standard errors, some sharp ridges still passed, and more
+  than 100 of the 368 fits to very large responses were lost.
+- **Only the longest step.** A parameter that has nothing to do with the ridge can settle so slowly that its step is the
+  longest. It then hides the ridge. In one such model, 31 of 1,000 searches still gave a best fit.
 
 ## Known limits
 

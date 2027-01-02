@@ -162,6 +162,50 @@ public sealed class FindBestFitTests
         Assert.Equal(0, fits);
     }
 
+    // The last parameter has nothing to do with the ridge. But it settles so slowly that its steps are about as long as those
+    // along the ridge, and they do not repeat.
+    [Fact]
+    public void AnotherParameterDoesNotHideACurvedRidge()
+    {
+        var model = Ridge(-0.002, [1, 1.2, 0.8, 1.1], product: false);
+        var other = model.Parameter("other", new Normal(0, 1));
+        model.Observe("another reading", new Normal(Exp(other / 1000), 12), [1.0156]);
+        var fits = Enumerable.Range(1, 500).AsParallel().Select(i =>
+            FitFrom(model, s_options with { Searches = 1 }, Values(("x", [i / 100.0]), ("free", [0.1]), ("other", [0]))))
+            .Count(result => result.Value is BestFit);
+        Assert.Equal(0, fits);
+    }
+
+    // A step from the best fit can be too short to change a sum with the center. Each step then repeats the last one exactly.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e3)]
+    [InlineData(1e6)]
+    [InlineData(3e8)]
+    public void AStepTooShortToChangeASumIsNoRidge(double center)
+    {
+        var model = new Model();
+        var x = model.Parameter("x", new Normal(0, 1));
+        model.Observe("responses", new Normal(center + x, 1), [center + 0.1, center - 0.1, .. Enumerable.Repeat(center, 18)]);
+        var fit = Assert.IsType<BestFit>(FitFrom(model, s_options with { Searches = 1 }, Values(("x", [0]))).Value);
+        var error = 1 / Math.Sqrt(20);
+        Assert.Equal(error, fit["x"].StandardError!.Value, ErrorTolerance * error);
+
+        // With several such parameters, one of them repeats at every step.
+        for (var dataset = 0u; dataset < 20; dataset++)
+        {
+            var random = new Philox(1434, dataset);
+            var wide = new Model();
+            for (var i = 0; i < 5; i++)
+            {
+                wide.Observe($"responses {i}", new Normal(center + wide.Parameter($"x {i}", new Normal(0, 1)), 1),
+                    [.. Enumerable.Range(0, 2000).Select(_ => center + Normal(random))]);
+            }
+
+            Assert.IsType<BestFit>(Fit(wide, s_options with { Searches = 1 }).Value);
+        }
+    }
+
     // From the best fit itself, each step of the check is only rounding. Of 40 such steps, some repeat the last one.
     [Theory]
     [InlineData(0)]
