@@ -266,7 +266,9 @@ position outside the limits. Measure the labels of a panel together and give the
 from that of the ticks. A tall letter then moves no axis. Reserve no space for labels, so that a larger page can refuse
 one that a smaller page draws. Report `NotEnoughSpace` for each one that crosses the edge of the page or of its cell,
 and go on past a label with unsupported text. Leave out a layer whose color is fully transparent. Paint in layer order,
-in the color of the axes by default.
+in the color of the axes by default. Then compare the box of each label with those of earlier labels and of the ticks.
+Visit labels by layer and row, and for each one the earlier labels in that order, then the ticks of x and of y. Warn about
+the first ten overlaps of a panel, and once more if there are others. Boxes that only touch do not overlap.
 
 **Step lines.** Require strictly increasing numeric or UTC positions, even across gaps. For a change at the
 start of an interval, draw the vertical segment first. For a change at the end, draw the horizontal segment

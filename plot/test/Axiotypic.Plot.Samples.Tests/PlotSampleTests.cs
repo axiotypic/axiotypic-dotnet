@@ -190,6 +190,10 @@ public sealed class PlotSampleTests
         CheckBothAsync("EqualUnits", Gallery.equalUnits(), "Two legs of a route", "One unit has the same length on both axes.");
 
     [Fact]
+    public Task LabeledPoints() =>
+        CheckBothAsync("LabeledPoints", Gallery.labeledPoints(), "Energy to remove an electron", "symbols (text), 12 labels, 0 omitted.");
+
+    [Fact]
     public Task SharedLegend() =>
         CheckBothAsync("SharedLegend", Gallery.shared(), "Plot", "Sales by region");
 

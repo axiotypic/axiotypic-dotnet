@@ -17,6 +17,7 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 | Data sources | [Frame and tensor](samples/FrameAndTensor/) |
 | Category bars | [Grouped bars](samples/GroupedBars/), [Stacked bars](samples/StackedBars/) |
 | Lines and legends | [Step line](samples/StepLine/), [Styled lines](samples/StyledLines/), [Markers and dashes](samples/MarkersAndDashes/), [Shared legend](samples/SharedLegend/) |
+| Labels | [Labeled points](samples/LabeledPoints/) |
 | Grids | [Independent panels](samples/IndependentPanels/), [Shared panels](samples/SharedPanels/) |
 
 By default, Plot adds a [margin](src/Axiotypic.Plot/README.md#change-the-margin-around-the-data) of 5% at each end of
@@ -77,6 +78,7 @@ They check the SVG page size, title and description and compare the file byte fo
 | `StepLine` | `step` | Stock levels that change at the end of each interval | [Text](test/Axiotypic.Plot.Tests/ExpectedText/step.txt) |
 | `StyledLines` | `styled` | A thin, translucent simulation and a heavier observed line | [Text](test/Axiotypic.Plot.Tests/ExpectedText/styled.txt) |
 | `MarkersAndDashes` | `marked` | A plan and its measurements, told apart without color | [Text](test/Axiotypic.Plot.Tests/ExpectedText/marked.txt) |
+| `LabeledPoints` | `labeledPoints` | Twelve chemical elements, each with its symbol above its point | [Text](test/Axiotypic.Plot.Tests/ExpectedText/labeled-points.txt) |
 | `SharedLegend` | `shared` | A dark page with bars and points that share a legend | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared.txt) |
 
 The gallery also checks where each language refuses an input. Unequal column lengths fail at construction.
@@ -89,6 +91,9 @@ margin of zero and fixed limits give the same SVG bytes as before margins were a
 [Contour tests](test/Axiotypic.Plot.Tests/ContourTests.cs) check where the lines of equal value go and how they join.
 [Layer tests](test/Axiotypic.Plot.Tests/ContourLayerTests.cs) check how a figure draws and describes them.
 [Label tests](test/Axiotypic.Plot.Tests/ContourLabelTests.cs) check the levels on the lines and the gaps around them.
+
+[Text tests](test/Axiotypic.Plot.Tests/TextTests.cs) check where a label goes around its position and when layout refuses
+it. [Overlap tests](test/Axiotypic.Plot.Tests/TextOverlapTests.cs) check which labels get a warning and in what order.
 
 [Surface tests](test/Axiotypic.Plot.Tests/SurfaceTests.cs) compare the painted surface with a direct search along the
 line of sight. [Panel tests](test/Axiotypic.Plot.Tests/SurfacePanelTests.cs) check its table and text.

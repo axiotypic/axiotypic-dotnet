@@ -423,7 +423,9 @@ one row to the table, with columns `x`, `y` and `baseline`. The summary reports 
 Use `Mark.Text(x, y, labels)` or `Mark.text x y labels` to [name positions](../plot/src/Axiotypic.Plot/README.md#name-positions-with-text).
 Choose the side and the distance with `WithTextPlacement(TextPlacement.Right, 8)` or `Mark.withTextPlacement`. This is a
 setting of the layer, like a marker, so both languages have the same default and other marks reject it. Text is no
-series, so it has no legend entry. A problem with a label has the channel `label` and its source row.
+series, so it has no legend entry. A problem with a label has the channel `label` and its source row. Two labels that
+overlap are both drawn, and the layout has an `OverlappingLabels` warning. One diagnostic has only one layer and row, so
+`Overlapped` holds those of the other label, or the axis and the text of a tick.
 
 ### Bands
 

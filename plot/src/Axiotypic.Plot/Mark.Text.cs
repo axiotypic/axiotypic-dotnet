@@ -36,6 +36,10 @@ public static partial class Mark
     /// <see cref="PlotDiagnosticCode.NotEnoughSpace"/> with its row. Labels have the color of the axes by default. The layer is no
     /// series, so it takes no series color and has no legend entry, even with a title.
     /// </para>
+    /// <para>
+    /// Labels that overlap one another or the label of a tick stay where they are. The layout then has an
+    /// <see cref="PlotDiagnosticCode.OverlappingLabels"/> warning for each pair, up to a limit for each panel.
+    /// </para>
     /// </remarks>
     /// <typeparam name="TX">The type of the horizontal positions.</typeparam>
     /// <typeparam name="TY">The type of the vertical positions.</typeparam>
