@@ -7,7 +7,7 @@ namespace Axiotypic.Processes.Tests;
 
 /// <summary>What the tests use to read from a program.</summary>
 [Trait("Tier", "Functional")]
-public sealed class TestProgramTests
+public sealed class ProgramReadingTests
 {
     // A test that waited for a line from a paused program used to hang, and the whole test run with it. The paused one is below
     // the program in the first case. In the second, its starter has ended, so only the session links the two.
