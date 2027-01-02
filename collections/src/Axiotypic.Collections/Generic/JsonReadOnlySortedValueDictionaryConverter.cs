@@ -76,6 +76,6 @@ public sealed class JsonReadOnlySortedValueDictionaryConverter<TKey, TValue> : J
     JsonTypeInfo? ICollectionJsonConverter.CreateContentsInfo(JsonSerializerOptions options)
     {
         return CollectionJsonContext.MergedDictionary<ReadOnlySortedValueDictionary<TKey, TValue>, TKey, TValue, SortedDictionary<TKey, TValue>>(
-            options, CreateEntries, entries => new(entries, _comparer), requireArrivalOrder: _comparer is not null);
+            options, CreateEntries, entries => new(entries, _comparer), hasChosenComparer: _comparer is not null);
     }
 }

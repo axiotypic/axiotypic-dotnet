@@ -23,6 +23,32 @@ public sealed class JsonComparerTests
         TypeInfoResolver = Loosen(new DefaultJsonTypeInfoResolver().WithValueCollections())
     };
 
+    private static readonly JsonSerializerOptions s_identity = new()
+    {
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
+        Converters = { new InterningConverter(), new JsonReadOnlyValueDictionaryConverter<string, int>(ReferenceEqualityComparer.Instance) }
+    };
+
+    private static readonly JsonSerializerOptions s_identityDescribed = new(s_identity)
+    {
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver().WithValueCollections()
+    };
+
+    private static readonly JsonSerializerOptions s_references = new()
+    {
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver().WithValueCollections(),
+        ReferenceHandler = ReferenceHandler.Preserve
+    };
+
+    private static readonly JsonSerializerOptions s_referencesIgnoreCase = new(s_references)
+    {
+        Converters =
+        {
+            new JsonReadOnlyValueDictionaryConverter<string, int>(StringComparer.OrdinalIgnoreCase),
+            new JsonReadOnlySortedValueDictionaryConverter<string, Node>(StringComparer.OrdinalIgnoreCase),
+        }
+    };
+
     public static TheoryData<bool, bool> Readers => new()
     {
         { false, false },
@@ -165,6 +191,34 @@ public sealed class JsonComparerTests
 
         Assert.Equal([new(1, 3)], JsonSerializer.Deserialize<ReadOnlyValueDictionary<int, int>>(Json, options)!.ToArray());
         Assert.Equal([new(1, 3)], JsonSerializer.Deserialize<ReadOnlySortedValueDictionary<int, int>>(Json, options)!.ToArray());
+    }
+
+    [Fact]
+    public void AComparerSeesTheKeysThatTheCallersConverterReturns()
+    {
+        foreach (var options in new[] { s_identity, s_identityDescribed })
+        {
+            var items = JsonSerializer.Deserialize<ReadOnlyValueDictionary<string, int>>("""{"a":1,"b":5,"a":2}""", options)!;
+
+            Assert.Equal([new("a", 2), new("b", 5)], items.ToArray());
+            Assert.Equal(2, items[string.Intern("a")]);
+        }
+    }
+
+    [Fact]
+    public void StringKeysKeepTheNumberHandlingAndSharedReferencesOfTheirProperty()
+    {
+        foreach (var options in new[] { s_references, s_referencesIgnoreCase })
+        {
+            var node = new Node();
+
+            var json = JsonSerializer.Serialize(new Graph { Node = node, Nodes = new([new("a", node)]), Totals = new([new("a", 42)]) }, options);
+            Assert.Equal("""{"$id":"1","Node":{"$id":"2"},"Nodes":{"a":{"$ref":"2"}},"Totals":{"a":"42"}}""", json);
+            var copy = JsonSerializer.Deserialize<Graph>(json, options)!;
+
+            Assert.Same(copy.Node, copy.Nodes!["a"]);
+            Assert.Equal(42, copy.Totals!["a"]);
+        }
     }
 
     [Fact]
@@ -313,6 +367,33 @@ public sealed class JsonComparerTests
     // No public constructor of the base class takes a comparer.
     private sealed class LooseSet(IEnumerable<string> items)
         : ReadOnlyValueSet<string>(new HashSet<string>(items, StringComparer.OrdinalIgnoreCase), CollectionOwnership.Transfer);
+
+    private sealed class InterningConverter : JsonConverter<string>
+    {
+        public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            => reader.GetString()!;
+
+        public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+            => writer.WriteStringValue(value);
+
+        public override string ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            => string.Intern(reader.GetString()!);
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+            => writer.WritePropertyName(value);
+    }
+
+    private sealed class Node;
+
+    private sealed class Graph
+    {
+        public Node? Node { get; set; }
+
+        public ReadOnlySortedValueDictionary<string, Node>? Nodes { get; set; }
+
+        [JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)]
+        public ReadOnlyValueDictionary<string, int>? Totals { get; set; }
+    }
 
     private sealed record TwoSets(ReadOnlyValueSet<string> Exact, ReadOnlyValueSet<string> Loose);
 }

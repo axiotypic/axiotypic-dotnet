@@ -44,7 +44,8 @@ public static class JsonTypeInfoResolverExtensions
     /// <see cref="JsonReadOnlyValueDictionaryConverter{TKey, TValue}(IEqualityComparer{TKey})"/>, the collections that it
     /// reads have that comparer. A dictionary with a comparer other than the default is described only if its keys are
     /// strings that a <see cref="JsonConverter{T}"/> for strings reads. Others keep their converter, because
-    /// System.Text.Json would merge keys by their own equality first.
+    /// System.Text.Json would merge keys by their own equality first. They then behave as they do without this resolver,
+    /// also for <see cref="JsonNumberHandlingAttribute"/> and preserved references.
     /// </para>
     /// <para>
     /// A generated context still needs a <c>[JsonSerializable]</c> entry for each custom item, key or value type. If

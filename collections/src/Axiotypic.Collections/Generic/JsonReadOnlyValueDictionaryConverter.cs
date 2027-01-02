@@ -86,6 +86,6 @@ public sealed class JsonReadOnlyValueDictionaryConverter<TKey, TValue> : JsonCon
         return _comparer is null
             ? s_info.Create(options)
             : CollectionJsonContext.MergedDictionary<ReadOnlyValueDictionary<TKey, TValue>, TKey, TValue, Dictionary<TKey, TValue>>(
-                options, CreateEntries, entries => new(entries, _comparer), requireArrivalOrder: true);
+                options, CreateEntries, entries => new(entries, _comparer), hasChosenComparer: true);
     }
 }

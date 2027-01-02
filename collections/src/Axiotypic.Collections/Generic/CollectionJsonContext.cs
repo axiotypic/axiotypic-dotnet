@@ -69,20 +69,22 @@ internal sealed partial class CollectionJsonContext : JsonSerializerContext
     /// <param name="options">The options that resolve the key and value types.</param>
     /// <param name="create">Creates an empty dictionary with the comparer.</param>
     /// <param name="convert">Creates the result from the entries.</param>
-    /// <param name="requireArrivalOrder">
-    /// Whether to return null if the serializer could merge or reorder keys before the comparer sees them.
+    /// <param name="hasChosenComparer">
+    /// Whether the caller chose the comparer. This then returns null if the serializer could merge or reorder keys before
+    /// the comparer sees them.
     /// </param>
     internal static JsonTypeInfo? MergedDictionary<TDictionary, TKey, TValue, TEntries>(
-        JsonSerializerOptions options, Func<TEntries> create, Func<TEntries, TDictionary> convert, bool requireArrivalOrder)
+        JsonSerializerOptions options, Func<TEntries> create, Func<TEntries, TDictionary> convert, bool hasChosenComparer)
         where TDictionary : IReadOnlyDictionary<TKey, TValue>
         where TKey : notnull
         where TEntries : IDictionary<TKey, TValue>
     {
-        var contents = Dictionary<TDictionary, TKey, TValue>(options, convertKey: ArrivalNameConverter.Wrap);
+        var contents = Dictionary<TDictionary, TKey, TValue>(
+            options, convertKey: key => ArrivalNameConverter.Wrap(key, keepInstances: hasChosenComparer));
 
         // A caller's converter can leave the names as they are, so remove marks only if this contract adds them.
-        var hasMarks = contents.KeyInfo?.Converter is ArrivalNameConverter;
-        return requireArrivalOrder && !hasMarks
+        var marks = contents.KeyInfo?.Converter as ArrivalNameConverter;
+        return hasChosenComparer && marks is null
             ? null
             : JsonMetadataServices.CreateImmutableDictionaryInfo<TDictionary, TKey, TValue>(
                 options, contents,
@@ -92,9 +94,7 @@ internal sealed partial class CollectionJsonContext : JsonSerializerContext
                     var entries = create();
                     foreach (var (arrival, value) in items)
                     {
-                        var key = hasMarks
-                            ? (TKey)(object)ArrivalNameConverter.Remove((string)(object)arrival, options)
-                            : arrival;
+                        var key = marks is null ? arrival : (TKey)(object)marks.Remove((string)(object)arrival, options);
                         if (!entries.TryAdd(key, value))
                         {
                             entries[key] = options.AllowDuplicateProperties

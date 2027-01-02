@@ -734,13 +734,41 @@ printfn $"""{codes.ContainsKey "A"}""" // True
 - **Keys that compare as equal.** A dictionary keeps the first spelling and the last value. If you set
   `AllowDuplicateProperties` to `false`, reading throws `JsonException`.
 - **Items that compare as equal.** A set keeps the first. `AllowDuplicateProperties` does not apply to an array.
-- **Keys that are not strings.** With a comparer other than the default, `WithValueCollections()` leaves such a
-  dictionary to its converter. Otherwise System.Text.Json would first merge keys by their own equality. The values are
-  right, but a schema does not describe them and an error path starts at the dictionary. The same applies to string
-  keys that you read with a `JsonConverter<object>`.
-- **Saved data.** The JSON is the same with or without a comparer, so you can read what you saved before. If a program
-  read a file with the default comparer and saved it again, entries that it merged are no longer in the file.
+- **Keys that are not strings.** With a comparer other than the default, `WithValueCollections()`
+  [leaves such a dictionary to its converter](#use-a-comparer-for-keys-that-are-not-strings).
+- **Saved data.** The JSON is the same with or without a comparer, so you can read what you saved before. The exception
+  is a dictionary whose keys are not strings, if you use both `WithValueCollections()` and `ReferenceHandler.Preserve`.
+  If a program read a file with the default comparer and saved it again, entries that it merged are no longer in the
+  file.
 - **Types that you can edit.** `ValueDictionary<TKey, TValue>` and `ValueSet<T>` are always read with the default comparer.
+
+#### Use a comparer for keys that are not strings
+
+System.Text.Json merges the keys of a read-only dictionary by their own equality before this library sees them.
+`WithValueCollections()` can prevent that only for strings. For other keys, such as `int`, a converter with a comparer
+reads and writes the dictionary itself. So does one for string keys that you read with a `JsonConverter<object>`. The
+entries are right, but the dictionary then behaves as it does without the resolver:
+
+- **Schemas and errors.** A schema does not describe the contents, and an error path starts at the dictionary.
+- **Numbers.** `[JsonNumberHandling]` on a property that holds the dictionary throws `InvalidOperationException`. On the
+  type that declares the property, it has no effect on the dictionary. `JsonSerializerOptions.NumberHandling` applies.
+- **References.** With `ReferenceHandler.Preserve`, objects inside the dictionary and outside it do not share
+  references. JSON that you saved before you added the comparer can fail to read.
+
+If the comparer only changes the order of the keys, and no two keys compare as equal, add no converter. Read the
+dictionary with the default comparer and copy it:
+
+```csharp
+var descending = Comparer<int>.Create((x, y) => y.CompareTo(x));
+var read = new ReadOnlySortedValueDictionary<int, string>(new Dictionary<int, string> { [1] = "a", [2] = "b" });
+var sorted = new ReadOnlySortedValueDictionary<int, string>(read, descending); // 2, 1
+```
+
+```fsharp
+let descending = Comparer<int>.Create(fun x y -> compare y x)
+let read = ReadOnlySortedValueDictionary<int, string>(dict [ (1, "a"); (2, "b") ])
+let sorted = ReadOnlySortedValueDictionary<int, string>(read :> seq<_>, descending) // 2, 1
+```
 
 ## Sorted dictionaries
 
