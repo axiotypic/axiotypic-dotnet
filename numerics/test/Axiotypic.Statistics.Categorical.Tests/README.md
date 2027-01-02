@@ -185,6 +185,24 @@ that omits the OA pair has deviance 457.1836, above the ceiling of 319.1603. Com
 fitting independence between O and A in each RS stratum. The three minimal pairs of edges are OA with RA,
 OA with RO and OA with SO. Reversing the axis order must preserve the set.
 
+[AdequateModelTests](AdequateModelTests.cs) checks the rest of C24 on two invented 2⁴ tables. A Python script, separate
+from the library, fitted all 114 hierarchies that contain the main effects. It used iterative proportional fitting
+until every margin agreed to a relative 10⁻¹⁵ or 20,000 cycles had passed. SciPy supplied the chi-squared quantiles.
+
+- **Aitkin.** The script applies the definition without walking from model to model. At each order it lists the
+  adequate subsets of each model kept so far, then the minimal ones among them. At .05 the uncorrected ceilings for
+  orders 4, 3 and 2 are 3.84146, 10.30047 and 38.06926. They leave `[ABC][D]` and `[ABD][ACD][BCD]`. Corrected for 1, 4
+  and 6 terms they are 3.84146, 7.00142 and 33.12736, and leave `[ABC][ABD]` and `[ABC][BCD]`. The test compares the
+  deviance of every model visited and repeats both searches in all 24 axis orders.
+- **Edges.** At .05 the first pass keeps AD, with probability .032, and deletes BC. Edwards–Kreiner then tests AD again
+  and deletes it, which leaves the four-cycle `[AB][AC][BD][CD]`. Wermuth cannot delete AD until AB has gone, and
+  ends at `[AC][BD][CD]`. The test compares every statistic and its degrees of freedom in each pass.
+- **Failures.** Ceilings that contradict each other, every smaller visit budget, missing probabilities, a zero count and
+  a starting model outside the graph family must each give the documented result.
+
+Allow 10⁻⁸ for deviances, statistics and ceilings, and 10⁻¹⁴ for corrected probabilities. The closest tested deviance
+is .067 from a ceiling, so these tolerances cannot change a decision.
+
 For C22, [SelectionPathTests](SelectionPathTests.cs) repeats the same eight W, M, D counts at both levels of T.
 Within each copy the WM margin is (44, 24, 24, 44). All main effects give 17 per cell. The pair model gives
 (36, 8, 12, 12, 12, 12, 8, 36). It has the observed pair margins and the same WM odds ratio of 2 at each D.
@@ -750,6 +768,8 @@ two independent readings by key and have another reviewer check the measurements
 - C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
 - C22 needs the original 2⁴ table of Table 6.2 and its reported estimates.
 - C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.
+- C24 needs the original opinion table of §6.3. Compare both Aitkin variants, with the corrected ceiling of 55.06 and
+  its three minimal models, then every eligible edge in each pass of both edge searches at .05.
 - C25 needs the 72 original counts of Example 6.7.1 to compare leverages, indicator tests and deletions. Check why
   the book reports 0.222 and 1.77 for the highlighted cell. The stated margins give 0.22382302 and 1.77818093.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.

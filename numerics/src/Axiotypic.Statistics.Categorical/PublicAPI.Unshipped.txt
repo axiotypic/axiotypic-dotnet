@@ -1,5 +1,18 @@
 #nullable enable
 Axiotypic.Statistics.Categorical.AdjacentLogit
+Axiotypic.Statistics.Categorical.AitkinCorrection
+Axiotypic.Statistics.Categorical.AitkinCorrection.None = 0 -> Axiotypic.Statistics.Categorical.AitkinCorrection
+Axiotypic.Statistics.Categorical.AitkinCorrection.TermCount = 1 -> Axiotypic.Statistics.Categorical.AitkinCorrection
+Axiotypic.Statistics.Categorical.AitkinThreshold
+Axiotypic.Statistics.Categorical.AitkinThreshold.<Clone>$() -> Axiotypic.Statistics.Categorical.AitkinThreshold!
+Axiotypic.Statistics.Categorical.AitkinThreshold.Cutoff.get -> double
+Axiotypic.Statistics.Categorical.AitkinThreshold.Equals(Axiotypic.Statistics.Categorical.AitkinThreshold? other) -> bool
+Axiotypic.Statistics.Categorical.AitkinThreshold.Lower.get -> Axiotypic.Statistics.Categorical.TableFit!
+Axiotypic.Statistics.Categorical.AitkinThreshold.Order.get -> int
+Axiotypic.Statistics.Categorical.AitkinThreshold.Probability.get -> double
+Axiotypic.Statistics.Categorical.AitkinThreshold.TermCount.get -> int
+Axiotypic.Statistics.Categorical.AitkinThreshold.Test.get -> Axiotypic.Statistics.ChiSquaredTestResult
+Axiotypic.Statistics.Categorical.AitkinThreshold.Upper.get -> Axiotypic.Statistics.Categorical.TableFit!
 Axiotypic.Statistics.Categorical.BinaryComparison
 Axiotypic.Statistics.Categorical.BoundaryEstimate
 Axiotypic.Statistics.Categorical.BoundaryEstimate.Status.get -> Axiotypic.Statistics.Categorical.BoundaryEstimateStatus
@@ -456,6 +469,11 @@ Axiotypic.Statistics.Categorical.SearchDirection
 Axiotypic.Statistics.Categorical.SearchDirection.Alternating = 2 -> Axiotypic.Statistics.Categorical.SearchDirection
 Axiotypic.Statistics.Categorical.SearchDirection.Backward = 1 -> Axiotypic.Statistics.Categorical.SearchDirection
 Axiotypic.Statistics.Categorical.SearchDirection.Forward = 0 -> Axiotypic.Statistics.Categorical.SearchDirection
+Axiotypic.Statistics.Categorical.SearchMethod
+Axiotypic.Statistics.Categorical.SearchMethod.Aitkin = 1 -> Axiotypic.Statistics.Categorical.SearchMethod
+Axiotypic.Statistics.Categorical.SearchMethod.EdwardsKreiner = 3 -> Axiotypic.Statistics.Categorical.SearchMethod
+Axiotypic.Statistics.Categorical.SearchMethod.Stepwise = 0 -> Axiotypic.Statistics.Categorical.SearchMethod
+Axiotypic.Statistics.Categorical.SearchMethod.Wermuth = 2 -> Axiotypic.Statistics.Categorical.SearchMethod
 Axiotypic.Statistics.Categorical.SearchMove
 Axiotypic.Statistics.Categorical.SearchMove.<Clone>$() -> Axiotypic.Statistics.Categorical.SearchMove!
 Axiotypic.Statistics.Categorical.SearchMove.Accepted.get -> bool
@@ -471,9 +489,11 @@ Axiotypic.Statistics.Categorical.SearchTrace
 Axiotypic.Statistics.Categorical.SearchTrace.CacheBytes.get -> long
 Axiotypic.Statistics.Categorical.SearchTrace.Candidates.get -> Axiotypic.Statistics.Categorical.CandidateSet!
 Axiotypic.Statistics.Categorical.SearchTrace.Complete.get -> bool
+Axiotypic.Statistics.Categorical.SearchTrace.Cutoffs.get -> System.Collections.Generic.IReadOnlyDictionary<int, double>?
 Axiotypic.Statistics.Categorical.SearchTrace.Dispersion.get -> double?
 Axiotypic.Statistics.Categorical.SearchTrace.Exploratory.get -> bool
 Axiotypic.Statistics.Categorical.SearchTrace.Fits.get -> int
+Axiotypic.Statistics.Categorical.SearchTrace.Method.get -> Axiotypic.Statistics.Categorical.SearchMethod
 Axiotypic.Statistics.Categorical.SearchTrace.Models.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Categorical.TableFit!>!
 Axiotypic.Statistics.Categorical.SearchTrace.Moves.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Categorical.SearchMove!>!
 Axiotypic.Statistics.Categorical.SearchTrace.Options.get -> Axiotypic.Statistics.Categorical.SelectionOptions!
@@ -669,6 +689,9 @@ const Axiotypic.Statistics.Categorical.SupportOptions.DefaultMaxCells = 256 -> i
 const Axiotypic.Statistics.Categorical.SupportOptions.DefaultMaxConstraints = 128 -> int
 const Axiotypic.Statistics.Categorical.SupportOptions.DefaultMaxPivots = 100000 -> int
 const Axiotypic.Statistics.Categorical.SupportOptions.DefaultMaxWorkspaceBytes = 268435456 -> long
+override Axiotypic.Statistics.Categorical.AitkinThreshold.Equals(object? obj) -> bool
+override Axiotypic.Statistics.Categorical.AitkinThreshold.GetHashCode() -> int
+override Axiotypic.Statistics.Categorical.AitkinThreshold.ToString() -> string!
 override Axiotypic.Statistics.Categorical.CellDiagnostic.GetHashCode() -> int
 override Axiotypic.Statistics.Categorical.ConditionalTest.Equals(object? obj) -> bool
 override Axiotypic.Statistics.Categorical.ConditionalTest.GetHashCode() -> int
@@ -697,6 +720,8 @@ override Axiotypic.Statistics.Categorical.SupportOptions.GetHashCode() -> int
 override Axiotypic.Statistics.Categorical.SupportOptions.ToString() -> string!
 static Axiotypic.Statistics.Categorical.AdjacentLogit.Contrast(Axiotypic.Statistics.Categorical.CategoryFit! fit, Axiotypic.Statistics.Modeling.DesignMatrix! rows, int category) -> Axiotypic.Statistics.Categorical.TableEstimate!
 static Axiotypic.Statistics.Categorical.AdjacentLogit.Fit(Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec! spec, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Categorical.CategoryFit!>
+static Axiotypic.Statistics.Categorical.AitkinThreshold.operator !=(Axiotypic.Statistics.Categorical.AitkinThreshold? left, Axiotypic.Statistics.Categorical.AitkinThreshold? right) -> bool
+static Axiotypic.Statistics.Categorical.AitkinThreshold.operator ==(Axiotypic.Statistics.Categorical.AitkinThreshold? left, Axiotypic.Statistics.Categorical.AitkinThreshold? right) -> bool
 static Axiotypic.Statistics.Categorical.BinaryComparison.Pool(Axiotypic.Statistics.Modeling.Tables.CategoricalResponseSpec! spec, System.ReadOnlySpan<int> successes, System.ReadOnlySpan<int> failures, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Regression.BinomialFit!>
 static Axiotypic.Statistics.Categorical.CandidateSet.Create(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! required, Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! largest) -> Axiotypic.Statistics.Categorical.CandidateSet!
 static Axiotypic.Statistics.Categorical.CategoricalWls.Compare(Axiotypic.Statistics.Categorical.CategoricalWlsFit! reduced, Axiotypic.Statistics.Categorical.CategoricalWlsFit! full) -> Axiotypic.Statistics.Regression.WaldTestResult
@@ -776,6 +801,8 @@ static Axiotypic.Statistics.Categorical.SearchMove.operator !=(Axiotypic.Statist
 static Axiotypic.Statistics.Categorical.SearchMove.operator ==(Axiotypic.Statistics.Categorical.SearchMove? left, Axiotypic.Statistics.Categorical.SearchMove? right) -> bool
 static Axiotypic.Statistics.Categorical.Selection.Aitkin(Axiotypic.Statistics.Categorical.CandidateSet! candidates, System.Collections.Generic.IReadOnlyDictionary<int, double>! cutoffs, Axiotypic.Statistics.Categorical.SelectionOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.SearchTrace!
 static Axiotypic.Statistics.Categorical.Selection.AitkinCutoff(Axiotypic.Statistics.Categorical.TableFit! lower, Axiotypic.Statistics.Categorical.TableFit! upper, double probability, int familySize = 1) -> double
+static Axiotypic.Statistics.Categorical.Selection.AitkinThresholds(Axiotypic.Statistics.Categorical.CandidateSet! candidates, double probability, Axiotypic.Statistics.Categorical.AitkinCorrection correction, Axiotypic.Statistics.Categorical.LogLinearOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Categorical.AitkinThreshold!>!
+static Axiotypic.Statistics.Categorical.Selection.AitkinThresholdsByOrder(Axiotypic.Statistics.Categorical.CandidateSet! candidates, System.Collections.Generic.IReadOnlyDictionary<int, double>! probabilities, Axiotypic.Statistics.Categorical.LogLinearOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Categorical.AitkinThreshold!>!
 static Axiotypic.Statistics.Categorical.Selection.Marginal(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! experiment, Axiotypic.Statistics.Modeling.Tables.Generator! term, Axiotypic.Statistics.Categorical.NestedStatistic statistic = Axiotypic.Statistics.Categorical.NestedStatistic.LikelihoodRatio, Axiotypic.Statistics.Categorical.LogLinearOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.ChiSquaredTestResult
 static Axiotypic.Statistics.Categorical.Selection.Marginal(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! experiment, Axiotypic.Statistics.Modeling.Tables.Generator! term, Axiotypic.Statistics.Categorical.NestedStatistic statistic, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Statistics.ChiSquaredTestResult
 static Axiotypic.Statistics.Categorical.Selection.Partial(Axiotypic.Statistics.Modeling.Tables.LogLinearSpec! full, Axiotypic.Statistics.Modeling.Tables.Generator! term, Axiotypic.Statistics.Categorical.NestedStatistic statistic = Axiotypic.Statistics.Categorical.NestedStatistic.LikelihoodRatio, Axiotypic.Statistics.Categorical.LogLinearOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.ChiSquaredTestResult
