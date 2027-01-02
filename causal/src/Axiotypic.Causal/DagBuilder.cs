@@ -61,7 +61,7 @@ public sealed class DagBuilder
     public bool TryBuild([NotNullWhen(true)] out Dag? dag, out IReadOnlyList<DagFault> faults)
     {
         List<DagFault> errors = [];
-        HashSet<string> ids = new(StringComparer.Ordinal);
+        HashSet<string> ids = new(_variables.Count, StringComparer.Ordinal);
         foreach (var variable in _variables)
         {
             if (string.IsNullOrWhiteSpace(variable.Id))
@@ -76,7 +76,7 @@ public sealed class DagBuilder
 
         var parents = new List<DagVariable>?[_variables.Count];
         var children = new List<DagVariable>?[_variables.Count];
-        HashSet<DagArrow> edges = [];
+        HashSet<DagArrow> edges = new(_arrows.Count);
         foreach (var arrow in _arrows)
         {
             var (from, to) = arrow;
@@ -143,11 +143,21 @@ public sealed class DagBuilder
         List<DagFault> errors)
     {
         var remaining = Array.ConvertAll(parents, list => list.Count);
-        List<DagVariable> order = [.. _variables.Where(variable => remaining[variable.Index] == 0)];
+        List<DagVariable> order = new(_variables.Count);
+        foreach (var variable in _variables)
+        {
+            if (remaining[variable.Index] == 0)
+            {
+                order.Add(variable);
+            }
+        }
+
         for (var i = 0; i < order.Count; i++)
         {
-            foreach (var child in children[order[i].Index])
+            var adjacent = children[order[i].Index];
+            for (var j = 0; j < adjacent.Count; j++)
             {
+                var child = adjacent[j];
                 if (--remaining[child.Index] == 0)
                 {
                     order.Add(child);

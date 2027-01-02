@@ -1510,6 +1510,8 @@ estimates, check for missing data, rank deficiency, separation and failure to co
   column. To restrict the model, give `classColumns` one list per class, empty for the reference. `LogOdds`
   uses the full covariance across classes and rows. Changing the reference preserves predictions for the
   unrestricted design. With restrictions, changing the reference can change the model.
+  If a class never occurs at one level of a factor, a finite estimate may not exist. The result can then be
+  `NotConverged` instead of `Separated`, because the solver tests only the directions of its own steps.
 - **Comparisons.** `AdjacentLogit.Contrast` uses an existing fit. `AdjacentLogit.Fit` estimates common slopes for
   successive pairs. `Pool` drops classes outside the two lists. In the example the first stage compares
   Undecided with decided, then the second compares Yes with No among those who decided. The product of the
@@ -1608,9 +1610,9 @@ which gives the residual of 7.76.
 
 ### Map several factors
 
-`MultipleCorrespondenceAnalysis` maps three or more factors at once. It gives a point to every category of every factor,
-and to every combination of categories in the data. This example has how 240 people travel to work, where they live and
-their hours. The counts are invented.
+`MultipleCorrespondenceAnalysis` maps two or more factors. It gives a point to each category and each row.
+`CompleteIndicator.FromTable` makes one row per cell with a positive count and uses the count as its frequency.
+These invented counts describe how 240 people travel to work, where they live and the hours they work.
 
 ```csharp
 var transport = TableAxis.Create<string>("transport", ["car", "bicycle", "train"]);

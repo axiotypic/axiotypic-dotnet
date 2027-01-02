@@ -21,7 +21,8 @@ public static partial class Validation
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(IRegressor<TModel> plan,
         Tensor<double> features, double[] targets, ValidationSplit split)
         where TModel : IRegressionModel
-        => CrossValidateWithModels(plan, features, targets, split, Metrics.RootMeanSquaredError, null, default);
+        => (CrossValidationResult<TModel>)Validate(plan, features, targets, split, DefaultScoring, null,
+            keepModels: true, default);
 
     /// <summary>Keeps each model and scores its fold with root mean squared error and options.</summary>
     /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
@@ -36,7 +37,8 @@ public static partial class Validation
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(IRegressor<TModel> plan,
         Tensor<double> features, double[] targets, ValidationSplit split, FitOptions? options)
         where TModel : IRegressionModel
-        => CrossValidateWithModels(plan, features, targets, split, Metrics.RootMeanSquaredError, options, default);
+        => (CrossValidationResult<TModel>)Validate(plan, features, targets, split, DefaultScoring, options,
+            keepModels: true, default);
 
     /// <summary>Keeps each model and scores its fold with root mean squared error, unless canceled.</summary>
     /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
@@ -50,8 +52,8 @@ public static partial class Validation
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(IRegressor<TModel> plan,
         Tensor<double> features, double[] targets, ValidationSplit split, CancellationToken cancellationToken)
         where TModel : IRegressionModel
-        => CrossValidateWithModels(plan, features, targets, split, Metrics.RootMeanSquaredError,
-            null, cancellationToken);
+        => (CrossValidationResult<TModel>)Validate(plan, features, targets, split, DefaultScoring, null,
+            keepModels: true, cancellationToken);
 
     /// <summary>
     /// Keeps each model and scores its fold with root mean squared error and options, unless canceled.
@@ -70,8 +72,8 @@ public static partial class Validation
         Tensor<double> features, double[] targets, ValidationSplit split, FitOptions? options,
         CancellationToken cancellationToken)
         where TModel : IRegressionModel
-        => CrossValidateWithModels(plan, features, targets, split, Metrics.RootMeanSquaredError,
-            options, cancellationToken);
+        => (CrossValidationResult<TModel>)Validate(plan, features, targets, split, DefaultScoring, options,
+            keepModels: true, cancellationToken);
 
     /// <summary>Keeps each model and scores its fold with the specified metric.</summary>
     /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
@@ -131,7 +133,8 @@ public static partial class Validation
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split)
         where TModel : ISparseRegressionModel
-        => CrossValidateWithModels(plan, features, targets, split, Metrics.RootMeanSquaredError, null, default);
+        => (CrossValidationResult<TModel>)Validate(plan, features, targets, split, DefaultScoring, null,
+            keepModels: true, default);
 
     /// <summary>Keeps each sparse model and scores its fold with root mean squared error and options.</summary>
     /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
@@ -146,7 +149,8 @@ public static partial class Validation
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, FitOptions? options)
         where TModel : ISparseRegressionModel
-        => CrossValidateWithModels(plan, features, targets, split, Metrics.RootMeanSquaredError, options, default);
+        => (CrossValidationResult<TModel>)Validate(plan, features, targets, split, DefaultScoring, options,
+            keepModels: true, default);
 
     /// <summary>Keeps each sparse model and scores its fold with root mean squared error, unless canceled.</summary>
     /// <typeparam name="TModel">Type of fitted predictor.</typeparam>
@@ -161,8 +165,8 @@ public static partial class Validation
     public static CrossValidationResult<TModel> CrossValidateWithModels<TModel>(ISparseRegressor<TModel> plan,
         SparseMatrix<double> features, double[] targets, ValidationSplit split, CancellationToken cancellationToken)
         where TModel : ISparseRegressionModel
-        => CrossValidateWithModels(plan, features, targets, split, Metrics.RootMeanSquaredError,
-            null, cancellationToken);
+        => (CrossValidationResult<TModel>)Validate(plan, features, targets, split, DefaultScoring, null,
+            keepModels: true, cancellationToken);
 
     /// <summary>
     /// Keeps each sparse model and scores its fold with root mean squared error and options, unless canceled.
@@ -181,8 +185,8 @@ public static partial class Validation
         SparseMatrix<double> features, double[] targets, ValidationSplit split, FitOptions? options,
         CancellationToken cancellationToken)
         where TModel : ISparseRegressionModel
-        => CrossValidateWithModels(plan, features, targets, split, Metrics.RootMeanSquaredError,
-            options, cancellationToken);
+        => (CrossValidationResult<TModel>)Validate(plan, features, targets, split, DefaultScoring, options,
+            keepModels: true, cancellationToken);
 
     /// <summary>Keeps each sparse model and scores its fold with the specified metric.</summary>
     /// <typeparam name="TModel">Type of fitted predictor.</typeparam>

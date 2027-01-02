@@ -39,7 +39,8 @@ public sealed record ShapLimits
 
     /// <summary>Optional monitor for the prediction batches and pairs of orders in one call.</summary>
     /// <remarks>
-    /// Only the methods of <see cref="Shap"/> report progress. Other explanations that take these limits do not use it.
+    /// The methods of <see cref="Shap"/> and of <c>PosteriorShap</c> in Axiotypic.MachineLearning.Bayesian report
+    /// progress. <c>FormulaShap</c> in Axiotypic.MachineLearning.Modeling takes these limits but does not use the monitor.
     /// Leave null to reuse the limits without tracking progress. Once a call starts reporting totals, reusing
     /// the monitor raises <see cref="InvalidOperationException"/>. A record copy shares the monitor unless you
     /// replace it, for example <c>limits with { Progress = new ShapProgress() }</c>.

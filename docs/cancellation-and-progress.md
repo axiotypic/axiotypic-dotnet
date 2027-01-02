@@ -303,7 +303,8 @@ or a response that is not Bernoulli before it reads the token. `FitGlm` runs the
 [`CheckSampling`][sampling-check] accepts a token after its limits and passes it to the same ranking code as a
 [summary](#posterior-summaries). It checks before any work, before each chain and quantity, between the steps of the
 ranking and before it returns. The copy or the sort of one quantity can finish. The caller gets every finding or an
-exception. The [caller guide][check-calls] shows the call in C# and F#.
+exception. The [caller guide][check-calls] shows the call in C# and F#. The fit keeps the ranks only once every quantity
+has them, so a later check ranks nothing again and a canceled one leaves nothing behind.
 
 A [refit](#bayesian-refits) passes its token to the check of its fit. An attempt that stops there is `Canceled` and has
 no `Check`, and the report keeps the attempts that finished. `Influence` checks the full fit without the token, because
@@ -397,6 +398,7 @@ Publish the final status after all workers stop. A rejected start or worker fail
 | [`ValidationProgress` on `ValidationScores.Progress`][validation] | Scored folds, the current candidate and inner folds for each search, and the winner's refit | A fit, prediction or scoring function |
 | [`BoostingProgress` in `FitWithProgress` for regression][trees] | The starting prediction, completed trees and the best round so far with early stopping | [Preparing columns](#boosted-tree-preparation), sampling, a column scan, a leaf calculation or a custom score |
 | [`ShapProgress` on `ShapLimits.Progress`][shap] | Prediction batches that passed the checks and pairs of orders evaluated in both directions | A prediction already in progress |
+| [The same monitor in `PosteriorShap`][posterior-shap] | Batches of rows scored with a group of posterior draws | One draw's predictions for a batch of rows |
 | [`ResamplingProgress` on seeded calls][replicates] | Completed replicates or permutations and whether interval calculation has started | The caller's statistic or the final interval calculation |
 | [`StudySimulationProgress` on `StudySimulation.Run`][studies] | Completed and failed studies over all sizes | The caller's analysis. A canceled run returns a partial report instead of throwing |
 
@@ -529,6 +531,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [boosting-snapshot]: ../learning/src/Axiotypic.MachineLearning.Trees/BoostingSnapshot.cs
 [stop-classifier]: ../learning/src/Axiotypic.MachineLearning.Trees/README.md#stop-a-classifier-early
 [shap]: ../learning/src/Axiotypic.MachineLearning.Explainability/README.md#track-progress-and-cancel-a-call
+[posterior-shap]: ../learning/src/Axiotypic.MachineLearning.Bayesian/README.md#cost-progress-and-cancellation
 [replicates]: ../numerics/Statistical-resampling.md#track-progress-and-cancel
 [studies]: ../numerics/src/Axiotypic.Statistics/README.md#simulated-studies
 [refits]: ../bayesian/src/Axiotypic.Statistics.Bayesian/PredictiveScore.Refits.cs

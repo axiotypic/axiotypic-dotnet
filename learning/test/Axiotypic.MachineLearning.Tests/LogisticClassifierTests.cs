@@ -366,16 +366,31 @@ public sealed class LogisticClassifierTests
     }
 
     [Fact]
+    public void ALargeMoveRetainsTheChangeInASmallLoss()
+    {
+        // At −40, log(1 + exp(x)) rounds to exp(x). At −160 it is negligible by comparison.
+        var loss = Math.Exp(-40);
+        Assert.Equal(-loss, LogisticLoss.Change([-40], [-120]), loss * 1e-14);
+        Assert.Equal(loss, LogisticLoss.Change([-160], [120]), loss * 1e-14);
+    }
+
+    [Fact]
+    public void ALargeMoveSurvivesRoundingOfALargeStartingLoss()
+    {
+        // The loss has slope 1 to double precision here, but adding 120 does not change the stored score.
+        Assert.Equal(120, LogisticLoss.Change([Math.ScaleB(1, 60)], [120]));
+    }
+
+    [Fact]
     public void AChangeInTheLossKeepsItsDigits()
     {
         foreach (var entry in s_reference.GetProperty("loss_changes").EnumerateArray())
         {
             var (start, move, expected) = (entry[0].GetDouble(), entry[1].GetDouble(), entry[2].GetDouble());
 
-            // From a start above zero, the calculation adds the move back at the end, which rounds to its size. A large
-            // move takes the difference of two losses. A change below about 1e-300 can become zero, because the
-            // probability at the start is zero.
-            var rounding = Math.Abs(move) > 100 ? 1e-15 : start > 0 ? 5e-16 * Math.Abs(move) : 0;
+            // From a start above zero, the calculation adds the move back at the end, which rounds to its size.
+            // A change below about 1e-300 can become zero when the starting probability rounds to zero.
+            var rounding = start > 0 && Math.Abs(move) <= LogisticLoss.LargeMove ? 5e-16 * Math.Abs(move) : 0;
             var limit = 4e-15 * Math.Abs(expected) + rounding + 1e-300;
             Assert.Equal(expected, LogisticLoss.Change([start], [move]), limit);
         }

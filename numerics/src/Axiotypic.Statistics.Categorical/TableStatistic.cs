@@ -61,14 +61,12 @@ internal sealed class TableStatistic
 
         void Multiply(BigInteger[] products, IReadOnlyList<TableAxis> axes, int times)
         {
-            // No axes leave one total, that of the whole table.
-            long[] totals = axes.Count == 0 ? [table.Total] : table.Margin([.. axes]);
-            var positions = axes.Select(axis => table.Axes.Index().First(pair => pair.Item == axis).Index).ToArray();
+            var totals = table.MarginWithPositions(axes, out var positions);
+            var layout = table.Layout;
             for (var i = 0; i < products.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var levels = table.GetCoordinates(cells[i]);
-                var total = positions.Aggregate(0, (index, axis) => (index * table.Axes[axis].LevelCount) + levels[axis]);
+                var total = layout.IndexOn(cells[i], positions);
                 products[i] *= BigInteger.Pow(totals[total], times);
             }
         }

@@ -156,6 +156,116 @@ public sealed class ToPredictorTests
         }
     }
 
+    // With weights, one draw in ten has a weight of zero and the others differ.
+    [Theory]
+    [InlineData("gaussian", false)]
+    [InlineData("gaussian", true)]
+    [InlineData("binomial", false)]
+    [InlineData("binomial", true)]
+    [InlineData("poisson", false)]
+    [InlineData("poisson", true)]
+    public void IntervalsHaveTheBitsOfVariableDraws(string family, bool hasWeights)
+    {
+        var spec = Spec(family, hasGroups: true);
+        var (model, _, _, _) = Declare(spec, GroupCoordinates.StandardNormal);
+        var posterior = Fit(model);
+        ParameterDraws fit = !hasWeights ? posterior : posterior.Reweight(
+            draw => draw.Draw % 10 == 3 ? double.NegativeInfinity : Math.Sin(draw.Draw + (20 * draw.Chain)), smooth: false, Token);
+
+        var predictor = model.Compile().ToPredictor(fit, "y", s_double, Token);
+        ReadOnlyDataFrame frame =
+        [
+            ReadOnlySeries.Create([0.37, double.NaN, 2.6, 0], name: "x"), ReadOnlySeries.Create(["b", "a", "b", "a"], name: "g"),
+            ReadOnlySeries.Create([1.5, 2, 0.25, 40], name: "hours"), ReadOnlySeries.Create([1.5, -2, 0.25, 0], name: "shift"),
+        ];
+        foreach (var source in new[] { predictor, ReadBack(predictor) })
+        {
+            foreach (var scale in new[] { predictor.DefaultScale, PredictionScale.LinearPredictor })
+            {
+                var draws = source.PredictDraws(frame, scale);
+                var means = source.Predict(frame, scale);
+                foreach (var level in new[] { 0.9, 0.5, 0.01, 0.999 })
+                {
+                    var intervals = source.PredictIntervals(frame, level, new PredictionOptions { Scale = scale });
+                    Assert.Equal((4, level, scale, IntervalKind.Credible),
+                        (intervals.RowCount, intervals.Level, intervals.Scale, intervals.Kind));
+                    for (var row = 0; row < 4; row++)
+                    {
+                        if (row == 1)
+                        {
+                            Assert.True(double.IsNaN(intervals.Means[row]) && double.IsNaN(intervals.Lower[row]) && double.IsNaN(intervals.Upper[row]));
+                            continue;
+                        }
+
+                        var variable = Variable(draws.Row(row), hasWeights ? draws.Weights() : null);
+                        var tail = (1 - level) / 2;
+                        Assert.Equal(BitConverter.DoubleToInt64Bits(means[row]), BitConverter.DoubleToInt64Bits(intervals.Means[row]));
+                        CheckBits(variable.Quantile(tail), intervals.Lower[row]);
+                        CheckBits(variable.Quantile(1 - tail), intervals.Upper[row]);
+                    }
+                }
+            }
+        }
+
+        static VariableDraws Variable(ReadOnlySpan<double> values, double[]? weights)
+        {
+            var draws = new VariableDraws(1, values.Length, "mean", 1, null, null, true);
+            for (var draw = 0; draw < values.Length; draw++)
+            {
+                draws.Store(0, draw, values.Slice(draw, 1), ParameterTransform.Identity);
+            }
+
+            return draws.WithEstimation(weights, RowOrder.Steps);
+        }
+    }
+
+    // At x = 0 the linear predictor is the intercept itself, so its quantiles come straight from the fit, zero weights included.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnInterceptHasTheQuantilesOfItsParameter(bool hasWeights)
+    {
+        var (model, posterior) = InterceptModel([0.3, -1.1, 2.7, 0.9, 1.4, -0.2, 0.1]);
+        ParameterDraws fit = !hasWeights ? posterior
+            : posterior.Reweight(draw => draw.Draw == 2 ? double.NegativeInfinity : 0.3 * draw.Draw, smooth: false, Token);
+
+        ReadOnlyDataFrame row = [ReadOnlySeries.Create([0d], name: "x")];
+        var intervals = model.Compile().ToPredictor(fit, "y", s_double, Token).PredictIntervals(row, 0.8);
+        CheckBits(fit["beta"].Quantile((1 - 0.8) / 2, 0), intervals.Lower[0]);
+        CheckBits(fit["beta"].Quantile(1 - ((1 - 0.8) / 2), 0), intervals.Upper[0]);
+    }
+
+    // Draws with weights follow another rule than draws without, even if the weights are equal. The predictor leaves out draws
+    // with a weight of zero, so the rest can have equal weights too. The last case keeps one draw.
+    [Theory]
+    [InlineData(4, 0, 2)]
+    [InlineData(3, 0, 2)]
+    [InlineData(2, 0, 1)]
+    [InlineData(1, 0, 0)]
+    public void EqualWeightsFollowTheRuleForWeights(int kept, double lower, double upper)
+    {
+        var (model, fit) = InterceptModel([0, 1, 2, 3]);
+        var equal = fit.Reweight(draw => draw.Draw < kept ? 0 : double.NegativeInfinity, smooth: false, Token);
+        ReadOnlyDataFrame row = [ReadOnlySeries.Create([0d], name: "x")];
+        var predictor = model.Compile().ToPredictor(equal, "y", s_double, Token);
+        Assert.Equal(kept, predictor.DrawCount);
+        foreach (var source in new[] { predictor, ReadBack(predictor) })
+        {
+            var intervals = source.PredictIntervals(row, 0.5);
+            Assert.Equal((lower, upper), (intervals.Lower[0], intervals.Upper[0]));
+            CheckBits(equal["beta"].Quantile(0.25, 0), intervals.Lower[0]);
+            CheckBits(equal["beta"].Quantile(0.75, 0), intervals.Upper[0]);
+            CheckBits(equal["beta"].Mean(0), intervals.Means[0]);
+        }
+
+        // Without weights, the limits lie between two draws.
+        var plain = model.Compile().ToPredictor(fit, "y", s_double, Token).PredictIntervals(row, 0.5);
+        Assert.Equal((0.75, 2.25), (plain.Lower[0], plain.Upper[0]));
+    }
+
+    private static void CheckBits(double expected, double actual) =>
+        Assert.Equal(BitConverter.DoubleToInt64Bits(expected), BitConverter.DoubleToInt64Bits(actual));
+
     [Fact]
     public void SwappedRolesFailTheCheck()
     {

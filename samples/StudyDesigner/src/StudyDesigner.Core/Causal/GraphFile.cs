@@ -38,6 +38,7 @@ public static partial class GraphFile
                 Outcome = inputs.Outcome is { } outcome ? graph[outcome].Name : null,
                 People = double.IsFinite(inputs.People) ? inputs.People : null,
                 TargetPercent = double.IsFinite(inputs.TargetPercent) ? inputs.TargetPercent : null,
+                Lines = graph.Lines > graph.MostLines ? graph.Lines : null,
             },
             SavedContext.Default.SavedStudy);
     }
@@ -100,7 +101,8 @@ public static partial class GraphFile
         var graph = CausalGraph.Create(
             saved.Variables.Select(variable => new GraphVariable(
                 ids[variable.Name], variable.Name, variable.IsMeasured, variable.X, variable.Y)),
-            saved.Arrows.Select(arrow => new GraphArrow(GetId(arrow.From), GetId(arrow.To), arrow.Effect)));
+            saved.Arrows.Select(arrow => new GraphArrow(GetId(arrow.From), GetId(arrow.To), arrow.Effect)))
+            .WithLines(saved.Lines ?? 0);
         var inputs = new CausalInputs
         {
             Graph = graph,
@@ -174,6 +176,9 @@ public static partial class GraphFile
         public double? People { get; init; }
 
         public double? TargetPercent { get; init; }
+
+        // The space that the places need, if the variables and arrows do not say it.
+        public int? Lines { get; init; }
     }
 
     internal sealed record SavedVariable(string Name, bool IsMeasured, double X, double Y);

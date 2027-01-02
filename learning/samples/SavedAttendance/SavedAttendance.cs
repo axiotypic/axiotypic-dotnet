@@ -1,11 +1,11 @@
 #!/usr/bin/env -S dotnet --
 #:project ../../src/Axiotypic.MachineLearning.Modeling/Axiotypic.MachineLearning.Modeling.csproj
+#:include ../AttendanceStudy.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
-using Axiotypic.MachineLearning;
 using Axiotypic.MachineLearning.Modeling;
 
 var fitted = args switch
@@ -30,23 +30,9 @@ page.WriteTable(names.Zip(fitted.Predict(visits)),
     new("Visit", row => row.First),
     new("Predicted score", row => row.Second));
 
-static FittedFrameRidge Fit()
-{
-    ReadOnlyDataFrame training =
-    [
-        ReadOnlySeries.Create([0d, 2, 0, 2, double.NaN], "hours"),
-        ReadOnlySeries.Create([" A ", " B ", "B", "A", "A"], "site"),
-        ReadOnlySeries.Create([5d, 8, 6, 7, 6], "score"),
-    ];
-    var features = Features.Combine(
-        Col.Named<double>("hours").ImputeMean().Standardize(),
-        Col.Named<string>("site").Trim().Treatment(reference: "A"));
-    return features.Then(Regressors.Ridge(penalty: 1)).Fit(training, Col.Named<double>("score"));
-}
-
 static FittedFrameRidge Save(string path)
 {
-    var original = Fit();
+    var original = AttendanceStudy.FitRidge();
     using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
     original.Save(output);
     return original;
@@ -61,7 +47,7 @@ static FittedFrameRidge Load(string path)
 static FittedFrameRidge RoundTrip()
 {
     using var stream = new MemoryStream();
-    Fit().Save(stream);
+    AttendanceStudy.FitRidge().Save(stream);
     stream.Position = 0;
     return FittedFrameRidge.Load(stream);
 }

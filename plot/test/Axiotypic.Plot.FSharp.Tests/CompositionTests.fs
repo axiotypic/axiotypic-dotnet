@@ -39,7 +39,9 @@ let ``UTC limits can mix instant types without resolving wall times`` () =
     Assert.Equal(Axis.Utc(start, finish).Reverse(), axis)
 
     let wall = DateTime.SpecifyKind(start.UtcDateTime, DateTimeKind.Unspecified)
-    Assert.Throws<ArgumentException>(fun () -> Axis.utcBetween wall finish |> ignore) |> ignore
+    Assert.Throws<ArgumentException>("start", (fun () -> Axis.utcBetween wall finish |> ignore)) |> ignore
+    Assert.Throws<ArgumentException>("finish", (fun () -> Axis.utcBetween start wall |> ignore)) |> ignore
+    Assert.Throws<ArgumentException>("finish", (fun () -> Axis.utcBetween finish start |> ignore)) |> ignore
 
 [<Fact>]
 let ``UTC ticks compare by instant and can return to automatic spacing`` () =
@@ -55,6 +57,51 @@ let ``Grid lines can be shown and hidden`` () =
     Assert.Equal(Axis.Linear().WithGridLines(), lined)
     Assert.NotEqual(Axis.linear, lined)
     Assert.Equal(Axis.linear, lined |> Axis.withGridLines false)
+
+[<Fact>]
+let ``Color scales equal those from C#`` () =
+    Assert.Equal(ColorScale.LowToHigh(), ColorScale.lowToHigh)
+    Assert.Equal(ColorScale.LowToHigh domain, ColorScale.lowToHighBetween domain)
+    Assert.Equal(ColorScale.Around 5, ColorScale.around 5)
+    Assert.Equal(ColorScale.Around(5, domain), ColorScale.aroundBetween 5 domain)
+    Assert.Equal(
+        ColorScale.LowToHigh().WithTitle("Water").WithMissingLabel "No reading",
+        ColorScale.lowToHigh |> ColorScale.withTitle "Water" |> ColorScale.withMissingLabel "No reading"
+    )
+
+[<Fact>]
+let ``Color values come from an array or a column`` () =
+    let colored = points |> Mark.withColorValues y
+    Assert.Equal(points.WithColorValues y, colored)
+    Assert.Equal(colored, points |> Mark.withColorValuesColumn (Column.ofArray y))
+    Assert.NotEqual(points, colored)
+    Assert.Throws<ArgumentException>(fun () -> points |> Mark.withColorValues [| 1 |] |> ignore) |> ignore
+    Assert.Throws<InvalidOperationException>(fun () -> line |> Mark.withColorValues y |> ignore) |> ignore
+
+[<Fact>]
+let ``A grid can share its color scale and restore separate ones`` () =
+    let scale = ColorScale.around 0
+    let colored = points |> Mark.withColorValues y |> Panel.single
+    let panel = colored |> Panel.withColorScale scale
+    Assert.Equal(colored.WithColorScale scale, panel)
+    let grid = Figure.grid 1 2 [ Some panel; Some panel ]
+    let shared = grid |> Figure.withSharedColorScale true
+    Assert.Equal(grid.WithSharedColorScale(), shared)
+    Assert.NotEqual(grid, shared)
+    Assert.Equal(grid, shared |> Figure.withSharedColorScale false)
+
+[<Fact>]
+let ``Minor ticks and their lines can be set and cleared`` () =
+    let ticked = Axis.linear |> Axis.withMinorTicks [| 1; 2 |]
+    Assert.Equal(Axis.Linear().WithMinorTicks [| 1m; 2m |], ticked)
+    Assert.NotEqual(Axis.linear, ticked)
+    Assert.Equal(ticked, ticked |> Axis.withTicks [| 0; 3 |] |> Axis.withAutomaticTicks)
+    Assert.Equal(Axis.linear, ticked |> Axis.withMinorTicks ([||]: int array))
+
+    let lined = Axis.linear |> Axis.withMinorGridLines true
+    Assert.Equal(Axis.Linear().WithMinorGridLines(), lined)
+    Assert.NotEqual(Axis.linear |> Axis.withGridLines true, lined)
+    Assert.Equal(Axis.linear, lined |> Axis.withMinorGridLines false)
 
 [<Fact>]
 let ``Equal units can be set and cleared`` () =

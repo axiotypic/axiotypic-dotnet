@@ -35,6 +35,15 @@ internal static class PngEncoder
                 supply(row =>
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    if (row.SequenceEqual(previous))
+                    {
+                        // Up gives zero residuals. An all-zero row ties with None, which comes first.
+                        best[0] = row.ContainsAnyExcept((byte)0) ? (byte)2 : (byte)0;
+                        best.AsSpan(1).Clear();
+                        zlib.Write(best);
+                        return;
+                    }
+
                     var minimum = int.MaxValue;
                     for (byte filter = 0; filter <= 4; filter++)
                     {

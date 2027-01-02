@@ -68,6 +68,10 @@ internal abstract class Context
 
     protected static string?[] groups => throw null!;
 
+    protected static string[] stageNames => throw null!;
+
+    protected static string[] stageOrder => throw null!;
+
     protected static bool[] present => throw null!;
 
     protected static DataPoint<double>[] points => throw null!;

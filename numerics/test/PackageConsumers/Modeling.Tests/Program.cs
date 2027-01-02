@@ -122,6 +122,15 @@ ReadOnlyDataFrame students =
 CheckSaved("saved classes", "classes", [.. inDraws.Select(row => (0.25 * row[0]) + (0.75 * row[1]))], students);
 CheckDraws("draws of the classes", "classes", [0.25, 0.75], inDraws, students);
 
+// At a level of 0.9 each tail has less weight than either draw, so the limits are the two draws.
+CheckIntervals("intervals of the classes", "classes", IntervalKind.Credible, [.. inDraws.Select(row => (row.Min(), row.Max()))], students);
+
+// The standard error of a log rate is one over the square root of the count, and 1.6448536 is the 95% point of the normal
+// distribution.
+CheckIntervals("intervals of the visits", "visits", IntervalKind.Confidence,
+    [(6 * Math.Exp(-1.6448536269514722 / 3), 6 * Math.Exp(1.6448536269514722 / 3))],
+    [ReadOnlySeries.Create(["b"], name: "site"), ReadOnlySeries.Create([2], name: "hours")]);
+
 RegressionSpec Build(bool interaction)
 {
     var builder = new DesignMatrixBuilder().Intercept().Continuous(age).Categorical(group);
@@ -202,6 +211,18 @@ static void CheckDraws(string label, string resource, double[] weights, double[]
     }
 
     Console.WriteLine($"{label}: {string.Join(", ", expected.SelectMany(row => row).Select(Text))}");
+}
+
+static void CheckIntervals(string label, string resource, IntervalKind kind, (double Lower, double Upper)[] expected, ReadOnlyDataFrame frame)
+{
+    var intervals = Load(label, resource).PredictIntervals(frame, level: 0.9);
+    Require(intervals.Kind == kind && intervals.RowCount == expected.Length, $"{label}: the kind or the number of rows differs.");
+    for (var row = 0; row < expected.Length; row++)
+    {
+        var (lower, upper) = expected[row];
+        Require(Math.Abs(intervals.Lower[row] - lower) <= 10 * FitTolerance && Math.Abs(intervals.Upper[row] - upper) <= 10 * FitTolerance,
+            $"{label}: expected {lower:R} to {upper:R} in row {row}, found {intervals.Lower[row]:R} to {intervals.Upper[row]:R}.");
+    }
 }
 
 static double Logistic(double logOdds) => 1 / (1 + Math.Exp(-logOdds));

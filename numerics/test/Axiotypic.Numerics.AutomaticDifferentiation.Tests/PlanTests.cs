@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
+
 namespace Axiotypic.Numerics.AutomaticDifferentiation;
 
 public sealed class PlanTests
@@ -157,6 +159,55 @@ public sealed class PlanTests
         Assert.Throws<OverflowException>(() => graph.Add(wide, tall));
         var big = graph.Input(1, int.MaxValue / 2);
         Assert.Throws<OverflowException>(() => graph.Compile<double>(graph.Relu(big)));
+    }
+
+    [Fact]
+    public void SupportAgreesWithCompile()
+    {
+        Check<float>(supported: true);
+        Check<double>(supported: true);
+        Check<Half>(supported: false);
+
+        static void Check<T>(bool supported) where T : struct, IFloatingPointIeee754<T>
+        {
+            Assert.Equal(supported, DifferentiationGraph.IsSupported<T>());
+            var graph = new DifferentiationGraph();
+            var output = graph.Relu(graph.Input(1, 1));
+            if (supported)
+            {
+                var plan = graph.Compile<T>(output);
+                Assert.Equal(T.One, plan.Forward([T.One], [], new T[plan.WorkspaceLength]).Output[0]);
+            }
+            else
+            {
+                Assert.Throws<NotSupportedException>(() => graph.Compile<T>(output));
+            }
+        }
+    }
+
+    // The README has this method. If it changes here, change it there too.
+    [Fact]
+    public void AGenericCallerChoosesAPrecisionBeforeItCompiles()
+    {
+        Assert.Equal(6, Slope<Half>(3));
+        // Doubling is exact, so each result shows the precision that held the input.
+        Assert.Equal(0.2, Slope<double>(0.1));
+        Assert.Equal(0.2f, Slope<float>(0.1));
+        Assert.Equal(0.2, Slope<Half>(0.1));
+
+        static double Slope<T>(double at) where T : struct, IFloatingPointIeee754<T>
+        {
+            if (!DifferentiationGraph.IsSupported<T>())
+            {
+                return Slope<double>(at);
+            }
+
+            var graph = new DifferentiationGraph();
+            var x = graph.Input(1, 1);
+            var plan = graph.Compile<T>(graph.Multiply(x, x));
+            var pass = plan.Forward([T.CreateChecked(at)], [], new T[plan.WorkspaceLength]);
+            return double.CreateChecked(pass.Backward().Inputs[0]);
+        }
     }
 
     [Fact]

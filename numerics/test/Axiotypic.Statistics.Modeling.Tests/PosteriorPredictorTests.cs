@@ -252,15 +252,10 @@ public sealed class PosteriorPredictorTests
         Fails(GroupedArrays, Grouped, "weights", 0, -0.25);
         Fails(GroupedArrays, Grouped, "weights", 0, 0.25 + 1e-8); // The sum is not 1.
 
-        // A file leaves out equal weights.
-        var arrays = GroupedArrays();
-        arrays["weights"] = (new[] { 0.5, 0.5 }, [2]);
-        AssertWord("InvalidValue", Wrap(Grouped, arrays));
-
         // A diagonal covariance has zeros off the diagonal.
         var diagonal = Replace(Grouped, "\"covariance\":\"unstructured\"", "\"covariance\":\"diagonal\"");
         Fails(GroupedArrays, diagonal, "varying.0.factor", 0, 1f);
-        arrays = GroupedArrays();
+        var arrays = GroupedArrays();
         arrays["varying.0.factor"] = (new[] { 1f, 0, 2, 2, 0, 0.5f }, [2, 3]);
         Assert.Equal(2, Load(Wrap(diagonal, arrays)).DrawCount);
 

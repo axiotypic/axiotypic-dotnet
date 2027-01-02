@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Statistics.Modeling.Tables;
+using Axiotypic.Testing;
 using static Axiotypic.Statistics.Categorical.Tests.TableReference;
 
 namespace Axiotypic.Statistics.Categorical.Tests;
@@ -27,6 +28,32 @@ public sealed class IntegerStatisticsTests
                 Assert.Equal(1, statistics.Multipliers[i]);
             }
         }
+    }
+
+    [Fact]
+    public void AReorderedMarginNeedsLittleStorageBeyondItsWeights()
+    {
+        const int Cells = 2 * 1024 * 3;
+        var table = CountTable.Create(Axes(2, 1, 1024, 3), new long[Cells]);
+        TableAxis[] axes = [table.Axes[3], table.Axes[1], table.Axes[0]];
+        var before = AllocationCounter.Start();
+        var statistics = IntegerStatistics.FromMargin(table, axes);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        // D varies fastest in the table, A in the margin. B has only one level.
+        Assert.Equal(6, statistics.Count);
+        for (var total = 0; total < 6; total++)
+        {
+            var weights = statistics.Coefficients(total);
+            for (var cell = 0; cell < Cells; cell++)
+            {
+                var index = (cell % 3) * 2 + cell / (1024 * 3);
+                Assert.Equal(total == index ? 1L : 0L, weights[cell]);
+            }
+        }
+
+        const int Bytes = 6 * Cells * sizeof(long);
+        Assert.InRange(allocated, Bytes, Bytes + 8_192);
     }
 
     [Fact]
@@ -73,8 +100,8 @@ public sealed class IntegerStatisticsTests
         Assert.Throws<ArgumentNullException>("table", () => IntegerStatistics.FromMargin(null!, table.Axes[0]));
         Assert.Throws<ArgumentNullException>("axes", () => IntegerStatistics.FromMargin(table, null!));
         Assert.Throws<ArgumentException>("axes", () => IntegerStatistics.FromMargin(table));
-        Assert.ThrowsAny<ArgumentException>(() => IntegerStatistics.FromMargin(table, table.Axes[0], table.Axes[0]));
-        Assert.ThrowsAny<ArgumentException>(() => IntegerStatistics.FromMargin(table, Axes(2, 2, 2)[2]));
+        Assert.Throws<ArgumentException>("axes", () => IntegerStatistics.FromMargin(table, table.Axes[0], table.Axes[0]));
+        Assert.Throws<ArgumentException>("axes", () => IntegerStatistics.FromMargin(table, Axes(2, 2, 2)[2]));
         var statistics = IntegerStatistics.FromMargin(table, table.Axes[0]);
         Assert.Throws<ArgumentOutOfRangeException>("statistic", () => statistics.Coefficients(2).Length);
         Assert.Throws<ArgumentOutOfRangeException>("statistic", () => statistics.Coefficients(-1).Length);

@@ -89,8 +89,8 @@ let saveChart () =
 - **Fonts.** Load only fonts you trust. You can close the stream once you load a font. Each SVG file defines a glyph
   once per `FontFace` object and glyph ID, even at several sizes. Reuse the face to share outlines. A picture does
   not keep the font in memory.
-- **Original text.** The outlines cannot be selected as text. The SVG keeps the original label in its title, including
-  spaces, hidden characters and text shown as replacement glyphs. The writer replaces characters that XML forbids,
-  such as an unpaired surrogate, with U+FFFD and lists each distinct resulting label once in the file description.
+- **Original text.** The outlines cannot be selected as text. Each recorded label has its own SVG title, including spaces,
+  hidden characters and text shown as replacement glyphs. The writer replaces characters that XML forbids, such as an
+  unpaired surrogate, with U+FFFD. The file description lists each distinct resulting label once, in paint order.
 - **Hidden text.** Clipping a picture can leave hidden labels in the SVG, including their titles and descriptions.
   Remove sensitive text before drawing.

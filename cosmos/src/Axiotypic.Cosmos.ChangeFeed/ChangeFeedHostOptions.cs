@@ -10,9 +10,9 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// failures.
 /// </summary>
 /// <remarks>
-/// They are named options, whose name is the processor name. The host copies them when it starts, so a
-/// later change to them has no effect on it. A
-/// <see cref="ChangeFeedBatchProcessor"/> that you create keeps a reference to the options that you give it.
+/// They are named options, whose name is the processor name. The host copies them when it starts, and the health check
+/// then uses the same copy. A later change, such as a configuration reload, has no effect on either until you restart
+/// the host. A <see cref="ChangeFeedBatchProcessor"/> that you create keeps a reference to the options that you give it.
 /// </remarks>
 public sealed class ChangeFeedHostOptions
 {

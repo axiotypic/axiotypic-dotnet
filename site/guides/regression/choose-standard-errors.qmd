@@ -49,7 +49,8 @@ Each pair of scores comes from one school. With five schools, the grouped test h
 The result of `WithErrors` also has `ToDataFrame`, whose `method` column names the method, and `Covariance`, `Estimate`,
 `TTest` and `WaldTest`, and `GetConfidenceIntervals` for the means of a Gaussian fit. It takes the errors and the
 degrees of freedom from one method, so the two cannot be mixed. The fit itself never changes its errors. There are no
-prediction intervals, because these methods do not say how much a new row varies.
+prediction intervals, because these methods do not say how much a new row varies. `GetConfidenceIntervals` on a logistic
+or Poisson fit, and `PredictIntervals` on a saved predictor, always use the errors of the fit itself.
 
 A committed
 [simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Statistics.Regression.Tests/RobustErrorSimulationTests.cs)

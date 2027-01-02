@@ -137,7 +137,8 @@ Use `GetDraw(chain, draw)` or `Probability` for joint events. `Keep("beta", "mu"
 and preserves their alignment. [Check the whole fit](Convergence.md) before you call it, because `CheckSampling()` cannot
 see the R-hat or ESS of a variable that you dropped. Coefficient blocks retain their training schema and column labels.
 Vector variables retain their declared dimension. Sampling diagnostics in `Statistics(chain)`, `Divergences`,
-`MaximumDepthHits` and [`Ebfmi(chain)`](Convergence.md#check-that-the-chains-reach-the-edges) exclude warm-up.
+`MaximumDepthHits` and [`Ebfmi(chain)`](Convergence.md#check-that-the-chains-reach-the-edges) exclude warm-up. Chains
+count from zero, and one that does not exist throws `ArgumentOutOfRangeException`.
 
 Get a draw from the posterior before reading a scalar or a vector element. Both indexers throw
 `InvalidOperationException` on `default(JointDraw)`. If a draw may be absent, use `JointDraw?` in C# or
@@ -540,7 +541,8 @@ kind and the quantile method in each row, so the limits keep their meaning in a 
 method are columns of `NaValue<string>`. The method is missing here, because none applies to a shortest interval.
 
 Each `ElementDraws` has its `Variable`, its position in `Element`, its `Name` and its `Source`, which is the set that you
-took it from. Prior draws, posteriors, updated draws and predictions all have the list.
+took it from. Keeping even one quantity keeps its whole source in memory. You can keep the summary table alone to let
+the runtime reclaim the draws.
 
 `ChainValues(chain)` borrows the draws of one chain and never copies them. `ToArray()` copies those of every chain.
 `Mean()` [uses the weights](#get-a-mean-standard-deviation-or-median). To estimate something else after an update,
