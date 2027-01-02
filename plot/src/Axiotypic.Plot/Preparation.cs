@@ -11,12 +11,16 @@ namespace Axiotypic.Plot;
 internal static class Preparation
 {
     /// <summary>Returns the prepared figure, or null when <paramref name="faults"/> has an item.</summary>
-    public static PreparedFigure? Prepare(Figure figure, out ImmutableArray<PlotDiagnostic> faults)
+    /// <param name="figure">The figure.</param>
+    /// <param name="cancellation">Stops the work. Cancellation comes before any fault, even one that was already found.</param>
+    /// <param name="faults">Every problem that was found.</param>
+    public static PreparedFigure? Prepare(Figure figure, PreparationCancellation cancellation, out ImmutableArray<PlotDiagnostic> faults)
     {
+        cancellation.Check();
         var found = ImmutableArray.CreateBuilder<PlotDiagnostic>();
         if (figure.Surface is { } panel)
         {
-            var surface = SurfacePreparation.Prepare(panel, found);
+            var surface = SurfacePreparation.Prepare(panel, found, cancellation);
             faults = found.DrainToImmutable();
             return surface is not null ? new(figure.Title, [], figure.Shape, figure.Description, figure.Style) { Surface = surface } : null;
         }
@@ -28,7 +32,7 @@ internal static class Preparation
         var sharesColors = shape.Sharing.Colors && figure.Panels.Any(PanelPreparation.HasColors);
         for (var i = 0; i < inputs.Length; i++)
         {
-            inputs[i] = new(figure.PanelKeys[i], figure.Panels[i], found);
+            inputs[i] = new(figure.PanelKeys[i], figure.Panels[i], found, cancellation);
             inputs[i].Prepare(shared ?? new SeriesIndex(false, found), sharesColors);
         }
 
@@ -44,6 +48,7 @@ internal static class Preparation
 
         foreach (var input in inputs)
         {
+            cancellation.Check();
             input.CheckUnits();
         }
 
@@ -66,6 +71,7 @@ internal static class Preparation
 
         foreach (var input in inputs)
         {
+            cancellation.Check();
             panels.Add(input.Finish());
         }
 
@@ -80,11 +86,12 @@ internal static class Preparation
 }
 
 /// <summary>Prepares one panel. When it reports a fault, the panel that it returns is not complete.</summary>
-internal sealed partial class PanelPreparation(string key, Panel panel, ImmutableArray<PlotDiagnostic>.Builder faults)
+internal sealed partial class PanelPreparation(
+    string key, Panel panel, ImmutableArray<PlotDiagnostic>.Builder faults, PreparationCancellation cancellation)
 {
-    private readonly ScalePreparation _x = new("x", panel.X, key, faults);
-    private readonly ScalePreparation _y = new("y", panel.Y, key, faults);
-    private readonly ColorPreparation _colors = new(key, panel.ColorScale, faults);
+    private readonly ScalePreparation _x = new("x", panel.X, key, faults, cancellation);
+    private readonly ScalePreparation _y = new("y", panel.Y, key, faults, cancellation);
+    private readonly ColorPreparation _colors = new(key, panel.ColorScale, faults, cancellation);
 
     private ImmutableArray<PreparedLayer> _layers;
 
@@ -94,13 +101,13 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
 
     public ColorPreparation Colors => _colors;
 
-    /// <summary>Gets whether a layer takes the colors of its points from numbers.</summary>
+    /// <summary>Gets whether a layer takes the colors of its points or cells from numbers.</summary>
     public bool HasColorValues => HasColors(panel);
 
     /// <summary>Gets whether the panel has a say in a color scale that it shares. A panel without numbers can set its limits.</summary>
     public bool UsesColors => panel.ColorScale is not null || HasColorValues;
 
-    public static bool HasColors(Panel panel) => panel.Layers.Any(layer => layer.ColorValues is not null);
+    public static bool HasColors(Panel panel) => panel.Layers.Any(layer => layer.ColorValues is not null || layer.Data.IsHeatMap);
 
     /// <summary>Checks the axes and the color scale, and reads the layers.</summary>
     /// <param name="series">Numbers the series.</param>
@@ -116,7 +123,10 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         }
 
         _layers = ImmutableArray.CreateRange(panel.Layers, layer =>
-            layer.Data.Prepare(layer, this) with { Series = series.Index(key, layer, out var look), Look = look, Style = layer.Style });
+        {
+            cancellation.Check();
+            return layer.Data.Prepare(layer, this) with { Series = series.Index(key, layer, out var look), Look = look, Style = layer.Style };
+        });
         for (var i = 0; i < _layers.Length; i++)
         {
             // A vertical rule has no height, so it is not on this axis.
@@ -155,7 +165,7 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         }
 
         var bar = _colors.FinishBar();
-        var layers = ImmutableArray.CreateRange(_layers, layer => layer with { Colors = layer.Colors?.Apply(bar.Scale, layer.Runs) });
+        var layers = ImmutableArray.CreateRange(_layers, layer => layer with { Colors = layer.Colors?.Apply(bar.Scale, layer.Runs, cancellation) });
         return result with { Layers = layers, ColorBar = bar.Add(layers) };
     }
 
@@ -210,10 +220,10 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
     {
         var rows = new CompleteRows(runs, x.Values.Length);
         return new([
-            rows.Keep("x", x) with { IsCategory = _x.IsCategorical },
-            rows.Keep("y", y) with { IsCategory = _y.IsCategorical },
-            colors.Keep(ColorPreparation.Channel, rows),
-        ], rows);
+            rows.Keep("x", x, cancellation) with { IsCategory = _x.IsCategorical },
+            rows.Keep("y", y, cancellation) with { IsCategory = _y.IsCategorical },
+            colors.Keep(ColorPreparation.Channel, rows, cancellation),
+        ], rows, cancellation);
     }
 
     public PreparedLayer PrepareFittedLine<T>(Layer layer, FittedLineData data, Column<T> x)
@@ -264,19 +274,20 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         }
     }
 
-    private static ImmutableArray<RowRun> FindRuns<TX, TY>(Column<TX> x, Column<TY> y)
+    private ImmutableArray<RowRun> FindRuns<TX, TY>(Column<TX> x, Column<TY> y)
         where TX : notnull
         where TY : notnull
     {
         return FindRuns(x.Values.Length, row => x.IsValid(row) && y.IsValid(row));
     }
 
-    private static ImmutableArray<RowRun> FindRuns(int length, Func<int, bool> valid)
+    private ImmutableArray<RowRun> FindRuns(int length, Func<int, bool> valid)
     {
         var runs = ImmutableArray.CreateBuilder<RowRun>();
         var start = 0;
         for (var row = 0; row <= length; row++)
         {
+            cancellation.Check();
             if (row < length && valid(row))
             {
                 continue;
@@ -299,8 +310,9 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
 /// <param name="axis">The caller's axis, or null.</param>
 /// <param name="panel">The key of the panel, or null for a surface.</param>
 /// <param name="faults">Receives the problems.</param>
+/// <param name="cancellation">Stops the work.</param>
 internal sealed partial class ScalePreparation(
-    string name, Axis? axis, string? panel, ImmutableArray<PlotDiagnostic>.Builder faults)
+    string name, Axis? axis, string? panel, ImmutableArray<PlotDiagnostic>.Builder faults, PreparationCancellation cancellation)
 {
     private string AxisKind => _kind switch
     {
@@ -329,6 +341,7 @@ internal sealed partial class ScalePreparation(
     private bool _smallestFromDouble;
     private bool _largestFromDouble;
     private bool _hasOnlyIntegers = true;
+    private bool _hasSingles;
     private bool _hasCounts;
     private bool _hasOtherLayers;
     private string? _title = axis?.Title;
@@ -363,7 +376,7 @@ internal sealed partial class ScalePreparation(
             else
             {
                 CheckValue(minor.Entries[0].Value);
-                if (Ticks is { } major && minor.FindShared(major) is { } position)
+                if (Ticks is { } major && minor.FindShared(major, cancellation) is { } position)
                 {
                     Report(
                         PlotDiagnosticCode.InvalidData,
@@ -374,9 +387,10 @@ internal sealed partial class ScalePreparation(
 
         if (_format is not null)
         {
-            if (IsCategorical || _kind == ScaleKind.Utc)
+            if (IsCategorical || _format.IsUtc != (_kind == ScaleKind.Utc))
             {
-                Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use a number format for its ticks.");
+                var content = _format.IsUtc ? "date or time" : "number";
+                Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use a {content} format for its ticks.");
             }
             else if (Ticks?.Literal == true)
             {
@@ -514,6 +528,7 @@ internal sealed partial class ScalePreparation(
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
             {
+                cancellation.Check();
                 var value = column.Values[row];
                 if (!reader.IsFinite(value))
                 {
@@ -544,6 +559,7 @@ internal sealed partial class ScalePreparation(
             Include(reader.ToExact(smallest), reader.IsBinaryFloat);
             Include(reader.ToExact(largest), reader.IsBinaryFloat);
             _hasOnlyIntegers &= reader.IsInteger;
+            _hasSingles |= typeof(T) == typeof(float) || typeof(T) == typeof(NaFloat<float>);
         }
     }
 
@@ -568,11 +584,15 @@ internal sealed partial class ScalePreparation(
         {
             HasColumnTitle = columnTitle is not null,
             Reversed = _reversed,
+            HasSingles = _hasSingles,
             WholeNumbers = _hasCounts && !_hasOtherLayers,
             Categories = categories,
-            RequestedTicks = domain is null ? null : _sharedTicks?.Positions ?? Ticks?.Project(domain, _kind),
+            CategoryKeys = _categoryKeys,
+            RequestedTicks = domain is null ? null : _sharedTicks?.Positions ?? Ticks?.Project(domain, _kind, cancellation),
+            TickRequest = Ticks,
             LiteralTickLabels = Ticks?.Literal == true,
-            MinorTicks = domain is null ? [] : _sharedMinorTicks?.Positions ?? MinorTicks?.Project(domain, _kind) ?? [],
+            MinorTicks = domain is null ? [] : _sharedMinorTicks?.Positions ?? MinorTicks?.Project(domain, _kind, cancellation) ?? [],
+            MinorTickRequest = MinorTicks,
             GridLines = axis?.GridLines == true,
             MinorGridLines = axis?.MinorGridLines == true,
             TickFormat = _format,

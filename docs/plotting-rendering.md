@@ -19,7 +19,7 @@ flowchart TD
     Data --> Layout["Portable scales, text and layout"]
     Typography["Typography measures labels"] --> Layout
     Layout --> Scene["Drawing.Picture"]
-    Layout --> Queries["Plot transforms, and later hit regions"]
+    Layout --> Queries["Plot transforms and the marks at a position"]
     Scene --> SVG["SVG"]
     Scene --> Bitmap["Bitmap in memory"]
     Bitmap --> PNG["PNG stream"]
@@ -38,7 +38,7 @@ asking every output to infer scales and calculate statistics would make the same
 | Input → layer | Typed column, logical length, validity, label, category metadata, unit if known, source and row keys | Storage layout, record projections and tensor traversal |
 | Layer → prepared panel | Stable IDs, mark kind, named channels, group and path breaks, resolved domains, scale kind, styles, exact tables, source mapping, description and diagnostics | Statistical algorithms, host object model, text metrics |
 | Panel → portable layout | Domain, requested ticks and formats, panel constraints, viewport, theme, locale, time zone and measured text | Tick density, margins, clipping, display resolution |
-| Layout → drawing | A `Picture` of paths, rectangles, symbols and positioned text. Plot retains the domain transforms, and later the hit regions. | SVG encoding, raster surface and device scale |
+| Layout → drawing | A `Picture` of paths, rectangles, symbols and positioned text. Plot retains the domain transforms and finds the marks at a position. | SVG encoding, raster surface and device scale |
 | Prepared panel → native adapter | Capability result or a validated plan for axes, data handles, series, styles and updates | SDK version, projection into WinRT collections and host lifetime |
 
 Drawing owns the internal commands. Prepared panels are internal until an application needs them. They include
@@ -266,7 +266,9 @@ position outside the limits. Measure the labels of a panel together and give the
 from that of the ticks. A tall letter then moves no axis. Reserve no space for labels, so that a larger page can refuse
 one that a smaller page draws. Report `NotEnoughSpace` for each one that crosses the edge of the page or of its cell,
 and go on past a label with unsupported text. Leave out a layer whose color is fully transparent. Paint in layer order,
-in the color of the axes by default.
+in the color of the axes by default. Then compare the box of each label with those of earlier labels and of the ticks.
+Visit labels by layer and row, and for each one the earlier labels in that order, then the ticks of x and of y. Warn about
+the first ten overlaps of a panel, and once more if there are others. Boxes that only touch do not overlap.
 
 **Step lines.** Require strictly increasing numeric or UTC positions, even across gaps. For a change at the
 start of an interval, draw the vertical segment first. For a change at the end, draw the horizontal segment
@@ -285,6 +287,11 @@ that rounds to zero. Apply the culture before measuring. Leave out each automati
 are left from fine to coarse. If no step in powers or roots is left, try higher powers and then steps in data units.
 Report `InvalidData` if none is left, or if two visible chosen ticks read alike. If some are left but none fits, report
 `NotEnoughSpace`.
+
+On a UTC axis leave out each automatic step with a tick that the format would cut short. For a time without a date, also
+leave out steps whose first and last ticks are a day or more apart. Their labels can differ and still look as if they
+belong to one day. Cut the labels of chosen ticks short, and never round an instant up to the next day, month or year.
+If the names in a culture make more labels alike than the format does, write the whole axis with the invariant culture.
 
 **Grid lines.** Draw a [grid](plotting-api.md#grid-lines) at the final tick positions, after layout has settled them. A
 grid therefore moves no tick, label or margin. Paint it after the background and before the axes and layers. Record the
@@ -366,6 +373,10 @@ defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer). Make a sample wid
 marker, with at least one period of its dashes. Leave a clear strip in a fill for a line of the same color, and keep the
 plot area far enough from each edge of the page or cell to draw a point on a limit whole.
 
+A library that builds a figure for its callers sets the marker, dashes or pattern of each titled layer itself. Otherwise
+the style of a layer would change when the data have no rows for another one, or when a caller puts the panel in a grid
+with a shared legend.
+
 **Page color.** Paint the page once. An opaque page can go under each cell of a grid again, but a second coat of a
 translucent color would show. Paint nothing for a transparent page, so that every writer leaves it clear. An outline in
 the background color must hide what is behind the marker. On a page that is not opaque, mix its color with the background
@@ -388,6 +399,24 @@ that give such a line. Settle the figure title, then the vertical title, then th
 each take room from the next. If three lines do not fit, report the need of the longest line and quote the title. Never
 shrink or cut it. Shared axes reserve the deepest and widest titles of their group.
 
+**Long category names.** On a horizontal axis, try the names on one line, then on up to two lines, then on up to three,
+then turned by 90 degrees. Use the first choice that fits, for all the names of the axis. On several lines, each name
+must fit its own share of the axis, less half a line. It uses the fewest lines that do. Do not break names that differ
+only in their spaces, because they would then look the same. A turned name ends at its tick and reads upward, like a
+vertical title. Each choice needs another margin, so choose the vertical ticks again for it. A choice fits only if both
+axes do. Turned one-letter names are lower than a line of text, so they can fit a page that is too low for one line. If
+none fits, report the width that the turned names need, or quote the longest name with the height that it needs. If the
+page is too low even for names on one line, report the vertical axis.
+
+**Legends.** Arrange the entries in rows, from left to right. Each column is as wide as its widest entry, and an entry
+takes the fewest lines that fit its column. Below the plot, use as many columns as fit the width. On the right, use as
+few as fit the height. First try one line for each entry, then one line without the spaces around the title, then up to
+two lines, then up to three. Stop when the legend fits and takes at most half of the page from the plot. If none does,
+or if the rest of the figure then does not fit, use the choice that takes least from the plot. The size of a choice does
+not depend on the page, so a larger page allows every choice that a smaller one does. The exception is a single column
+below the plot. It uses the width of the page, so that an entry breaks only if it must, and a wider page can only make
+it lower. Treat a shared legend in the same way, with the grid in the place of the plot.
+
 **Independent panels.** Reserve the measured figure title once. Divide the rest of the page into equal cells with eight
 logical units between neighbors. Count cells from one, left to right and then top to bottom. A blank reserves its space
 and number. Measure ticks, axis titles and legends within each occupied cell. A wider label can narrow its own plot area
@@ -399,10 +428,12 @@ the single-panel layout, including its title placement.
 category keys and labels in order, direction, margin settings and fixed limits during preparation. Combine exact
 observations before padding a single value or adding the margin once. Reserve the bottom strip needed by the tallest
 legend and horizontal title together in each vertical group. Then reserve room for the widest vertical labels in each
-horizontal group. Equal axis lengths and common limits give matching ticks. A shared legend takes space below the grid
-once. Assign styles in panel and layer order and combine the marks of each series into one sample with the same
-noncolor cues. A hidden legend takes no space and its titles need no glyphs. Keep the styles, the check that a series has
-one style and the warning about series that look alike, because the caller's own legend depends on them.
+horizontal group, and for the widest legend on their right. Panels that share a horizontal axis break or turn their
+category names together. Equal axis lengths and common limits give matching ticks. A shared legend takes space once,
+below the grid or to its right. Assign styles in panel and layer order and combine the marks of each series into one
+sample with the same noncolor cues. A hidden legend takes no space and its titles need no glyphs. Keep the styles, the
+check that a series has one style and the warning about series that look alike, because the caller's own legend depends
+on them.
 
 **Color bar.** Keep the number, its validity and its source row together with the position. Find the limits from the
 rows that have a position, before any axis limit hides one. Use the same function from number to color for the points
@@ -413,13 +444,23 @@ Take a strip for the bar from the right of the panel, or of the whole grid if it
 of the width. Measure the labels of every set of ticks that the bar could have and reserve the widest. The width of the
 strip then does not depend on the height of the plot area, which depends on the width. Put the bar beside the plot area.
 If that is too low for its labels, use the full height of the strip. End the title above the key for missing values.
-Panels that share a horizontal axis reserve the widest strip among them. A title of the figure and a legend keep the
-full width. When [equal units](plotting-api.md#equal-units) shorten the horizontal axis, move the bar next to the plot
-area. Leave it in its strip if it would touch a tick label or the title of that axis, because either can be wider than
-the plot area. Take no strip when there is neither a bar nor a key.
+Panels that share a horizontal axis reserve the widest strip among them. A title of the figure and a legend below keep
+the full width. A legend on the right has its own strip, outside that of the bar. When [equal
+units](plotting-api.md#equal-units) shorten the horizontal axis, move the bar next to the plot area. Leave it in its
+strip if it would touch a tick label or the title of that axis, because either can be wider than the plot area. Take no
+strip when there is neither a bar nor a key.
 
 Draw each color from its start to the top of the bar and cover it with the next. Colors that only touch would let the
 page show between them in some viewers.
+
+**Heat map.** Give each row and each column of cells an equal part of the axis. Paint from left to right and from top to
+bottom, and let each opaque cell reach one unit under the next, for the same reason as in the color bar. Do not do so
+for a translucent layer, because the overlap would show. Neighbors of one color share a path. Draw a missing cell in the
+color of the page with diagonal lines, and use the same lines for its key. Choose black or white for the number in a
+cell by its contrast with the color that the reader sees, after the opacity and with the heat maps behind the cell. If
+another mark, another number or the lines of a missing cell show through, fill the box of the number with that color
+first. Measure the numbers before drawing, leave out those wider or higher than their cell and report them once for the
+layer.
 
 **Equal units.** Choose the margins as usual, then shorten one axis so that [one unit](plotting-api.md#equal-units) has
 the same length on both. Put the shorter axis in the middle of its space, and move its title with it. Choose the ticks
@@ -433,11 +474,12 @@ never conflict. Check the kinds of the axes after sharing, because a panel can t
 **Export.** Render the picture through [Drawing's writers](drawing.md#output-choices). Include the chart title and
 description. Keep exact tables and source keys available to the caller independently of any exported graphic.
 
-**Interaction.** Keep selection, pan, zoom and visibility per view. Convert pointer or keyboard input to a value, then
-a key or an aggregate. For sorted lines search by x and refine in screen space. For dense scatter evaluate a spatial
-index. A linked view consumes keys or a typed interval with a source revision. A resize invalidates layout. A selection
-can repaint only an overlay. A changed filter invalidates dependent statistics and domains. Provide a readable summary,
-exact table, non-color series cues and keyboard access wherever there is a pointer action.
+**Interaction.** Keep selection, pan and zoom per [view](plotting-api.md#views). A point is found by its distance on the
+page and a bin by its bar, and both lead to rows of the source. For sorted lines search by x and refine in screen space.
+For dense scatter evaluate a spatial index. A linked view consumes keys or a typed interval with a source revision. A
+resize invalidates layout. A selection can repaint only an overlay. A changed filter invalidates dependent statistics
+and domains. Provide a readable summary, exact table, non-color series cues and keyboard access wherever there is a
+pointer action.
 
 ### A surface in a box
 
@@ -578,14 +620,15 @@ when native Chart declines a panel. Keep the exact data and chart summary availa
 ### Replacing a preview
 
 Give each request its own cancellation source and pixel buffer. On the display thread, make the new request
-current before canceling the old one. Reuse a prepared figure for a resize. When the data changes, check
-the token before `Figure.Prepare()`. Preparation runs to completion. On the
-[measured scatter plot](../plot/benchmarks/Cancellation.md) it took about 1 ms. Layout took much longer.
+current before canceling the old one. Reuse a prepared figure for a resize. When the data changes, prepare the new
+figure with the token. On the [measured scatter plot](../plot/benchmarks/Cancellation.md) preparation took about 1 ms and
+layout much longer. A statistic of a large sample can take longer to prepare than to lay out.
 
-On a worker, pass the same token through layout and raster rendering. For example, with one pixel per
-logical unit and a buffer of `stride * height` bytes, the two calls in C# are
+On a worker, pass the same token through preparation, layout and raster rendering. For example, with one pixel per
+logical unit and a buffer of `stride * height` bytes, the three calls in C# are
 
 ```csharp
+var prepared = figure.Prepare(token);
 var layout = prepared.Layout(size, style, CultureInfo.InvariantCulture, token);
 Rasterizer.RenderInto(layout.Picture, pixels, stride, cancellationToken: token);
 ```
@@ -593,15 +636,21 @@ Rasterizer.RenderInto(layout.Picture, pixels, stride, cancellationToken: token);
 The same calls in F# are
 
 ```fsharp
+let prepared = figure |> Figure.prepareWith token
 let layout = prepared.Layout(size, style, CultureInfo.InvariantCulture, token)
 Rasterizer.RenderInto(layout.Picture, pixels.AsSpan(), stride, cancellationToken = token)
 ```
 
 `TryLayout` takes the token after the culture and before the two outputs. For the default page, call
-`figure.Layout(token)`. The figure's `ToBitmap` and `WritePng` methods pass their tokens through layout.
-Each layout call throws `OperationCanceledException` on cancellation. Layout checks between labels, between runs and
-clusters within a label, and during mark placement, so even an axis with many categories can stop before drawing. It
-does not check while the font's rules shape a run.
+`figure.Layout(token)`. The figure's `ToBitmap` and `WritePng` methods pass their tokens through preparation and layout.
+Each of these calls throws `OperationCanceledException` on cancellation, even if the figure also has a problem. To get every
+problem, prepare the figure first with `CancellationToken.None`.
+
+Preparation checks the token for each row that it scans, for each tick that you set and in each comparison of a sort.
+It does not check it inside the density estimate of one category of a violin plot, because `KernelDensity.Estimate`
+takes no token. Nor does it check it during one call to a quantile function, or one pass that copies, builds or
+compares a column. Layout checks between labels, between runs and clusters within a label, and during mark placement,
+so even an axis with many categories can stop before drawing. It does not check while the font's rules shape a run.
 
 A canceled or failed render can leave some rows written.
 Discard that output. Wait for the worker to finish before disposing the source or reusing the buffer.

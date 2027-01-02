@@ -50,6 +50,8 @@ let ``UTC ticks compare by instant and can return to automatic spacing`` () =
     let axis = Axis.utc |> Axis.withUtcTicks [| DateTime64 start; DateTime64 finish |]
     Assert.Equal(Axis.Utc().WithUtcTicks [| start.UtcDateTime; finish.UtcDateTime |], axis)
     Assert.Equal(Axis.utc, axis |> Axis.withAutomaticTicks)
+    let named = Axis.utc |> Axis.withUtcTickLabels [| start; finish |] [| "start"; "end" |]
+    Assert.Equal(Axis.Utc().WithUtcTicks([| start; finish |], [| "start"; "end" |]), named)
 
 [<Fact>]
 let ``Grid lines can be shown and hidden`` () =
@@ -117,6 +119,9 @@ let ``A tick format can be set and cleared`` () =
     Assert.Equal(Axis.Linear().WithTickFormat(TickFormat.Percent 1), percent)
     Assert.NotEqual(Axis.linear |> Axis.withTickFormat (TickFormat.Fixed 1), percent)
     Assert.Equal(Axis.linear, percent |> Axis.withTickFormat TickFormat.Automatic)
+    let date = Axis.utc |> Axis.withTickFormat TickFormat.Date
+    Assert.Equal(Axis.Utc().WithTickFormat TickFormat.Date, date)
+    Assert.NotEqual(Axis.utc |> Axis.withTickFormat TickFormat.Time, date)
 
 [<Fact>]
 let ``A figure can sit on the page of an app and leave the legend to it`` () =
@@ -484,3 +489,26 @@ let ``Text takes arrays or columns and leaves out an absent label`` () =
     |> ignore
 
     Assert.Throws<ArgumentException>("labels", (fun () -> Mark.text x y [| "North" |] |> ignore)) |> ignore
+
+[<Fact>]
+let ``Each form of a heat map matches the call in C#`` () =
+    let terms, schools, change = [| "Spring"; "Summer" |], [| "Ash"; "Bridge" |], [| 1.; 2.; 3.; nan |]
+    let x, y = [| "Spring"; "Summer"; "Spring" |], [| "Ash"; "Ash"; "Bridge" |]
+    let values = Column.ofOptions [| Some 1; None; Some 3 |]
+    let matrix = ReadOnlyTensorSpan<float>(change, ReadOnlySpan [| 2n; 2n |])
+
+    Assert.Equal(Mark.HeatMap(terms, schools, &matrix), Mark.heatMapOfMatrix terms schools &matrix)
+    Assert.Equal(Plots.HeatMap(terms, schools, &matrix), Plots.heatMapOfMatrix terms schools &matrix)
+
+    let rows = Mark.heatMap x y [| 1; 2; 3 |]
+    Assert.Equal(Mark.HeatMap(x, y, [| 1; 2; 3 |]), rows)
+    Assert.Equal(Panel.single rows, Plots.heatMap x y [| 1; 2; 3 |])
+
+    let columns = Mark.heatMapColumns (Column.ofArray x) (Column.ofArray y) values
+    Assert.Equal(Mark.HeatMap(Column.ofArray x, Column.ofArray y, values), columns)
+    Assert.Equal(Panel.single columns, Plots.heatMapColumns (Column.ofArray x) (Column.ofArray y) values)
+    Assert.NotEqual(rows, columns)
+
+    let percent = TickFormat.Percent 0
+    Assert.Equal(rows.WithCellLabels percent, rows |> Mark.withCellLabels percent)
+    Assert.NotEqual(rows, rows |> Mark.withCellLabels percent)

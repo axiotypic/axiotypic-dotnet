@@ -145,6 +145,11 @@ internal static class FigureContent
             notes.Add(options.Text($"The function has no finite value in {omitted:N0} {(omitted == 1 ? "row" : "rows")}."));
         }
 
+        if (source is HeatMapSource && table.Present(HeatMapSource.Value).Count(present => !present) is > 0 and var empty)
+        {
+            notes.Add(options.Text($"{empty:N0} {(empty == 1 ? "cell has" : "cells have")} no value."));
+        }
+
         Note(table.UnderflowRows.Length, "below the first edge");
         Note(table.OverflowRows.Length, "above the last edge");
         return Limited(options, name, table.Columns[0].Length, Enumerable.Range, [.. columns], notes.ToImmutable());

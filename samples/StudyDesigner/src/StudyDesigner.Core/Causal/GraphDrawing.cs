@@ -61,13 +61,12 @@ public sealed record GraphDrawing
     /// <summary>What the colors stand for.</summary>
     public required ImmutableArray<(ArrowKind Kind, string Text)> Legend { get; init; }
 
-    /// <summary>The height that a graph needs. It does not change while a person moves a variable or removes an arrow.</summary>
+    /// <summary>The height that a graph needs. It does not change while a person moves a variable or removes a part.</summary>
     /// <param name="graph">The graph.</param>
     public static double GetHeight(CausalGraph graph)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        return double.Max(372 + (72 * int.Max(0, int.Min(graph.Variables.Length, 10) - 7)),
-            BoxHeight + (2 * Margin) + (LineStep * (graph.Lines - 1)));
+        return BoxHeight + (2 * Margin) + (LineStep * (graph.Lines - 1));
     }
 
     /// <summary>Places the graph.</summary>
@@ -96,7 +95,8 @@ public sealed record GraphDrawing
             }
         }
 
-        var labels = PlaceLabels(arrows, places.Values);
+        var canvas = new RectD(0, 0, width, height);
+        var labels = PlaceLabels(arrows, canvas, places.Values);
         for (var i = 0; i < arrows.Count; i++)
         {
             arrows[i] = arrows[i] with { LabelBounds = labels[i] };
@@ -107,7 +107,7 @@ public sealed record GraphDrawing
         {
             arrows.Add(loop.IsEmpty
                 ? newArrow
-                : newArrow with { Label = "Loop", LabelBounds = PlaceLabel(newArrow, "Loop", places.Values, labels) });
+                : newArrow with { Label = "Loop", LabelBounds = PlaceLabel(newArrow, "Loop", canvas, places.Values, labels) });
         }
 
         return new()
@@ -149,14 +149,12 @@ public sealed record GraphDrawing
         if (selection.Part == GraphPart.Arrow
             && Arrows.FirstOrDefault(arrow => arrow.From == selection.From && arrow.To == selection.To) is { } selected)
         {
-            if (double.Hypot(x - selected.Head[0].X, y - selected.Head[0].Y) <= Reach)
+            // Both ends of a short arrow can be in reach.
+            var toEnd = double.Hypot(x - selected.Head[0].X, y - selected.Head[0].Y);
+            var toStart = double.Hypot(x - selected.Start.X, y - selected.Start.Y);
+            if (double.Min(toEnd, toStart) <= Reach)
             {
-                return new(GripKind.ArrowEnd, selected.From, selected.To);
-            }
-
-            if (double.Hypot(x - selected.Start.X, y - selected.Start.Y) <= Reach)
-            {
-                return new(GripKind.ArrowStart, selected.From, selected.To);
+                return new(toEnd <= toStart ? GripKind.ArrowEnd : GripKind.ArrowStart, selected.From, selected.To);
             }
         }
 
@@ -232,7 +230,7 @@ public sealed record GraphDrawing
 
     // The arrows that matter most are the last ones, and their effects get the best places. If the other effects then have no free
     // place, the other order can work.
-    private static RectD[] PlaceLabels(List<DrawnArrow> arrows, IReadOnlyCollection<PointD> boxes)
+    private static RectD[] PlaceLabels(List<DrawnArrow> arrows, RectD canvas, IReadOnlyCollection<PointD> boxes)
     {
         int[] order = [.. Enumerable.Range(0, arrows.Count)];
         return new[] { order.Reverse(), order }.Select(indices =>
@@ -240,8 +238,8 @@ public sealed record GraphDrawing
             var (labels, placed, overlap) = (new RectD[arrows.Count], new List<RectD>(), 0.0);
             foreach (var i in indices)
             {
-                labels[i] = PlaceLabel(arrows[i], arrows[i].Label, boxes, placed);
-                overlap += GetOverlap(labels[i], boxes, placed);
+                labels[i] = PlaceLabel(arrows[i], arrows[i].Label, canvas, boxes, placed);
+                overlap += GetOverlap(labels[i], canvas, boxes, placed);
                 placed.Add(labels[i]);
             }
 
@@ -249,11 +247,11 @@ public sealed record GraphDrawing
         }).MinBy(result => result.Overlap).Labels;
     }
 
-    // The effect goes to the first place along the arrow where it covers no box and no other effect. A short arrow may have no
-    // such place, or the effect would hide it. Then the effect goes beside it. In a crowded graph that can fail too, and the effect
-    // goes where it covers least.
+    // The effect goes to the first place along the arrow where it is inside the drawing and covers no box and no other effect. A
+    // short arrow may have no such place, or the effect would hide it. Then the effect goes beside it. In a crowded graph that can
+    // fail too, and the effect goes where it covers least.
     private static RectD PlaceLabel(
-        DrawnArrow arrow, string text, IReadOnlyCollection<PointD> boxes, IReadOnlyCollection<RectD> labels)
+        DrawnArrow arrow, string text, RectD canvas, IReadOnlyCollection<PointD> boxes, IReadOnlyCollection<RectD> labels)
     {
         var width = 14 + (7 * text.Length);
 
@@ -263,23 +261,39 @@ public sealed record GraphDrawing
         var (acrossX, acrossY) = (-dy / length, dx / length);
         var beside = (double.Abs(acrossX) * width / 2) + (double.Abs(acrossY) * LabelHeight / 2) + arrow.Width;
         var hidden = double.Min(width / double.Abs(dx), LabelHeight / double.Abs(dy));
-        List<double> offsets = hidden > MostHidden ? [beside, -beside] : [0, beside, -beside];
+        double[] offsets = hidden > MostHidden ? [beside, -beside] : [0, beside, -beside];
+        var candidates = offsets.SelectMany(offset => s_labelPlaces.Select(share => At(share, offset, 0))).ToList();
         if (length < width && double.Abs(dy) < double.Abs(dx))
         {
-            // The gap between two boxes side by side is too narrow for the effect, so it can also go above or below them.
+            // The gap between two boxes side by side is too narrow for the effect, so it can also go above or below them. If a
+            // third box is there, it can go a little to one side.
             var outside = ((BoxHeight + LabelHeight) / 2) + 3 + (double.Abs(dy / dx) * BoxWidth / 2);
-            offsets.AddRange([-outside, outside]);
+            double[] sides = [0, -width / 2.0, width / 2.0, -width, width];
+            candidates.AddRange(sides.SelectMany(aside => new[] { At(0.5, -outside, aside), At(0.5, outside, aside) }));
         }
 
-        var candidates = offsets.SelectMany(offset => s_labelPlaces.Select(share => new RectD(
-            arrow.Start.X + (share * dx) + (offset * acrossX) - (width / 2.0),
-            arrow.Start.Y + (share * dy) + (offset * acrossY) - (LabelHeight / 2), width, LabelHeight))).ToList();
-        return candidates.MinBy(label => GetOverlap(label, boxes, labels));
+        return candidates.MinBy(label => GetOverlap(label, canvas, boxes, labels));
+
+        RectD At(double share, double offset, double aside) => new(
+            arrow.Start.X + (share * dx) + (offset * acrossX) + aside - (width / 2.0),
+            arrow.Start.Y + (share * dy) + (offset * acrossY) - (LabelHeight / 2), width, LabelHeight);
     }
 
-    private static double GetOverlap(RectD label, IReadOnlyCollection<PointD> boxes, IReadOnlyCollection<RectD> labels) =>
-        boxes.Select(box => new RectD(box.X - (BoxWidth / 2), box.Y - (BoxHeight / 2), BoxWidth, BoxHeight)).Concat(labels)
+    // The area of an effect that covers something or is outside the drawing. Outside counts half, because a person can still select
+    // the effect there. Over a box, the press can go to the box.
+    private static double GetOverlap(
+        RectD label, RectD canvas, IReadOnlyCollection<PointD> boxes, IReadOnlyCollection<RectD> labels) =>
+        (GetOutside(label, canvas) / 2)
+        + boxes.Select(box => new RectD(box.X - (BoxWidth / 2), box.Y - (BoxHeight / 2), BoxWidth, BoxHeight)).Concat(labels)
             .Sum(other => GetOverlap(label, other));
+
+    // It is exactly zero inside, so that a rounding error does not choose the place.
+    private static double GetOutside(RectD label, RectD canvas)
+    {
+        var width = double.Max(canvas.X - label.X, 0) + double.Max(label.Right - canvas.Right, 0);
+        var height = double.Max(canvas.Y - label.Y, 0) + double.Max(label.Bottom - canvas.Bottom, 0);
+        return (width * label.Height) + (height * label.Width);
+    }
 
     // The area that two rectangles share, with a small space around them.
     private static double GetOverlap(RectD first, RectD second)

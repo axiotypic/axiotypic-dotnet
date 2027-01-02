@@ -133,6 +133,12 @@ public sealed class ArgumentTests
         Assert.Throws<ArgumentException>("text", () => page.WriteFormat(text));
         Assert.Throws<ArgumentException>("text", () => page.WriteLineFormat(text));
         Assert.Throws<ArgumentException>("text", () => page.WriteHeadingFormat(1, text));
+        Assert.Throws<ArgumentException>("value", () => ContentOptions.Default.GetContent(text));
+        Assert.Throws<ArgumentException>("value", () => TextContentWriter.Render(text));
+        Assert.Throws<ArgumentException>("value", () => page.Write(text));
+        Assert.Throws<ArgumentException>("value", () => page.WriteLine(text));
+        Assert.Throws<ArgumentException>("value", () => page.Write($"{text}"));
+        Assert.Throws<ArgumentException>("text", () => page.WriteFormat($"{text}"));
         Assert.Throws<ArgumentException>("columns", () => TableBlock.Create(ContentOptions.Default, [1], new ContentColumn<int>("a", _ => table)));
         Assert.Throws<ArgumentException>("columns", () => page.WriteTable([1], new ContentColumn<int>("a", _ => table)));
 
