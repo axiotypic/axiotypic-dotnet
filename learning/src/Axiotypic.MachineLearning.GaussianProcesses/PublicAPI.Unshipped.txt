@@ -1,1 +1,2 @@
 #nullable enable
+Axiotypic.MachineLearning.GaussianProcesses.StudentTMarginals.UpperProbability(int query, double value) -> double

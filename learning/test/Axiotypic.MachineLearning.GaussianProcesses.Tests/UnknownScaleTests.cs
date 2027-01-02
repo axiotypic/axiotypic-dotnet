@@ -164,6 +164,7 @@ public sealed class UnknownScaleTests
                     var value = marginals.Mean[i] + distance;
                     var expected = reference.Cumulative(i, value, noisy);
                     Assert.Equal(1, marginals.CumulativeProbability(i, value) / expected, 1e-9);
+                    Assert.Equal(1, marginals.UpperProbability(i, value) / reference.Upper(i, value, noisy), 1e-9);
                 }
             }
         }
@@ -368,6 +369,17 @@ public sealed class UnknownScaleTests
         Assert.Equal((2, 2), marginals.GetInterval(0, 0.99));
         Assert.Equal(0, marginals.CumulativeProbability(0, 1.999));
         Assert.Equal(1, marginals.CumulativeProbability(0, 2));
+
+        // The value cannot exceed itself.
+        Assert.Equal(1, marginals.UpperProbability(0, Math.BitDecrement(2.0)));
+        Assert.Equal(0, marginals.UpperProbability(0, 2));
+        Assert.Equal(0, marginals.UpperProbability(0, Math.BitIncrement(2.0)));
+        for (var i = 0; i < marginals.Count; i++)
+        {
+            Assert.Equal(1, marginals.UpperProbability(i, double.NegativeInfinity));
+            Assert.Equal(0, marginals.UpperProbability(i, double.PositiveInfinity));
+        }
+
         Assert.Equal(double.PositiveInfinity, marginals.Variance[1]);
         Assert.Equal(marginals.Mean[1], marginals.Quantile(1, 0.5), 1e-15);
 
@@ -378,6 +390,24 @@ public sealed class UnknownScaleTests
         {
             Assert.Equal(2, draws.Draw(i)[0]);
         }
+    }
+
+    [Fact]
+    public void AFarUpperTailKeepsItsProbability()
+    {
+        // The prior and one reading give 5 degrees of freedom and a common variance of 0.8. A new reading has 1.5 times that,
+        // so its distribution is a Student t around zero with the scale sqrt(1.2).
+        var observed = GaussianProcessRegressors.UnknownScale([Kernels.Constant(1)], [1], 1, new VarianceScalePrior(4, 1))
+            .Fit(Rows(1, 0), [0], cancellationToken: Token).PredictObservations(Rows(1, 0), Token);
+        Assert.Equal(5, observed.DegreesOfFreedom);
+        Assert.Equal(1, observed.CumulativeProbability(0, 1e4));
+
+        // For 5 degrees of freedom the tail is (atan(1/r) - r/(1 + r²) - 2r/(3(1 + r²)²)) / π, where r = 10,000 / sqrt(6).
+        // Python's decimal module gave this value with 80 digits.
+        const double Expected = 1.4970176658949514e-19;
+        Assert.Equal(1, observed.UpperProbability(0, 1e4) / Expected, 1e-12);
+        Assert.Equal(1, observed.CumulativeProbability(0, -1e4) / Expected, 1e-12);
+        Assert.Equal(0.5, observed.UpperProbability(0, 0), 1e-15);
     }
 
     // One reading of 2 at x = 1 of a line through the origin, with as much noise as slope variance. The slope has mean 1
@@ -594,6 +624,19 @@ public sealed class UnknownScaleTests
         var below = marginals.CumulativeProbability(0, Math.BitDecrement(0));
         Assert.Equal(jump, marginals.CumulativeProbability(0, 0) - below, 1e-12);
         Assert.Equal(0, marginals.Quantile(0, below + 0.5 * jump));
+
+        // The upper tail falls by as much, and leaves out the value zero itself.
+        var above = marginals.UpperProbability(0, 0);
+        Assert.Equal(jump, marginals.UpperProbability(0, Math.BitDecrement(0)) - above, 1e-12);
+        Assert.Equal(1, above + jump + below, 1e-12);
+
+        // The second kernel cannot give a large value, so the tail is the mass of the first times its own tail.
+        var alone = GaussianProcessRegressors.UnknownScale([kernels[0]], [1], 1, new VarianceScalePrior(4, 1))
+            .Fit(Rows(1, 0, 1, 2, 3), [8, 9, 8.5, 9.5], cancellationToken: Token).PredictLatent(Rows(1, 1.5), Token);
+        var center = alone.Mean[0];
+        var tail = marginals.UpperProbability(0, center + 1e5);
+        Assert.InRange(tail, double.Epsilon, 1e-20);
+        Assert.Equal(1, tail / (model.Candidates[0].PosteriorMass * alone.CumulativeProbability(0, center - 1e5)), 1e-9);
         foreach (var probability in new[] { 1e-12, 0.5 * below, below + jump + 1e-6, 0.99, 0.999999 })
         {
             Assert.False(probability > below && probability < below + jump);
@@ -749,6 +792,9 @@ public sealed class UnknownScaleTests
         Assert.Throws<ArgumentOutOfRangeException>("probability", () => marginals.Quantile(0, 1));
         Assert.Throws<ArgumentOutOfRangeException>("level", () => marginals.GetInterval(0, 0));
         Assert.Throws<ArgumentException>("value", () => marginals.CumulativeProbability(0, double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>("query", () => marginals.UpperProbability(-1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>("query", () => marginals.UpperProbability(4, 0));
+        Assert.Throws<ArgumentException>("value", () => marginals.UpperProbability(0, double.NaN));
 
         var joint = Fit([1], [1], prior).PredictJointLatent(Rows(2, s_queries), Token);
         Assert.Throws<ArgumentOutOfRangeException>("count", () => joint.Sample(0, new Philox(1)));
@@ -822,8 +868,14 @@ public sealed class UnknownScaleTests
             _nodes[c].Sum(node => node.Weight * node.Variance) * (_covariances[c][i][j] + (noisy && i == j ? Noise : 0))
             + (_means[c][i] - Mean(i)) * (_means[c][j] - Mean(j)));
 
-        public double Cumulative(int query, double value, bool noisy) => Average(c => _nodes[c].Sum(node =>
-            node.Weight * NormalDistribution.Standard.CumulativeProbability((value - _means[c][query])
+        public double Cumulative(int query, double value, bool noisy) =>
+            Tail(query, value, noisy, NormalDistribution.Standard.CumulativeProbability);
+
+        public double Upper(int query, double value, bool noisy) =>
+            Tail(query, value, noisy, NormalDistribution.Standard.UpperProbability);
+
+        private double Tail(int query, double value, bool noisy, Func<double, double> normal) => Average(c => _nodes[c].Sum(node =>
+            node.Weight * normal((value - _means[c][query])
                 / Math.Sqrt(node.Variance * (_covariances[c][query][query] + (noisy ? Noise : 0))))));
 
         // Solves L z = value - mean for the Cholesky factor L of the first rows of v times the unit covariance.
