@@ -389,6 +389,8 @@ using Axiotypic.Numerics.Integration;
 double[] y = [0, 1, 4, 9, 16];
 var area = Integrate.Simpson(y, dx: 1);
 var running = Integrate.CumulativeTrapezoid(y);
+Span<double> callerStorage = stackalloc double[y.Length];
+Integrate.WriteCumulativeTrapezoid(y, callerStorage);
 var fixedOrder = Integrate.GaussLegendre(Math.Sin, 0, Math.PI, order: 16);
 var average = Integrate.GaussHermite(Math.Exp, mean: 1, standardDeviation: 0.5); // exp(1.125)
 var result = Integrate.GaussKronrod(Math.Log, 0, 1);

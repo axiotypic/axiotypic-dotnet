@@ -1,4 +1,10 @@
 #nullable enable
+static Axiotypic.Numerics.Integration.Integrate.WriteCumulativeSimpson(System.ReadOnlySpan<double> y, System.ReadOnlySpan<double> x, System.Span<double> destination) -> void
+static Axiotypic.Numerics.Integration.Integrate.WriteCumulativeSimpson(System.ReadOnlySpan<double> y, System.Span<double> destination) -> void
+static Axiotypic.Numerics.Integration.Integrate.WriteCumulativeSimpson(System.ReadOnlySpan<double> y, System.Span<double> destination, double dx) -> void
+static Axiotypic.Numerics.Integration.Integrate.WriteCumulativeTrapezoid(System.ReadOnlySpan<double> y, System.ReadOnlySpan<double> x, System.Span<double> destination) -> void
+static Axiotypic.Numerics.Integration.Integrate.WriteCumulativeTrapezoid(System.ReadOnlySpan<double> y, System.Span<double> destination) -> void
+static Axiotypic.Numerics.Integration.Integrate.WriteCumulativeTrapezoid(System.ReadOnlySpan<double> y, System.Span<double> destination, double dx) -> void
 Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>.AddElementwise(Axiotypic.Numerics.LinearAlgebra.ReadOnlyNumericMatrix<T> other) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>
 Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>.MultiplyElementwise(Axiotypic.Numerics.LinearAlgebra.ReadOnlyNumericMatrix<T> other) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>
 Axiotypic.Numerics.LinearAlgebra.ReadOnlyNumericMatrix<T>.AddElementwise(Axiotypic.Numerics.LinearAlgebra.ReadOnlyNumericMatrix<T> other) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>

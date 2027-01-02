@@ -12,10 +12,22 @@ let ``sample integrals accept spans and a caller supplied destination`` () =
     let x = ReadOnlySpan<float>([| 0.0; 0.5; 2.0 |])
     let y = ReadOnlySpan<float>([| 0.0; 0.25; 4.0 |])
     let areas = Array.zeroCreate<float> 3
-    Integrate.CumulativeSimpson(y, x, Span<float>(areas))
+    Integrate.WriteCumulativeSimpson(y, x, Span<float>(areas))
     Assert.Equal(1.0 / 24.0, areas[1], 1e-14)
     Assert.Equal(8.0 / 3.0, Integrate.Simpson(y, x), 1e-14)
     Assert.Equal(Integrate.Simpson(y, x), areas[2])
+
+    let uniform = Array.zeroCreate<float> 3
+    Integrate.WriteCumulativeTrapezoid(y, Span<float>(uniform))
+    Assert.Equal(Integrate.CumulativeTrapezoid(y), uniform)
+    Integrate.WriteCumulativeSimpson(y, destination = Span<float>(uniform), dx = 2.0)
+    Assert.Equal(Integrate.CumulativeSimpson(y, 2.0), uniform)
+    Integrate.WriteCumulativeTrapezoid(
+        y,
+        x = ReadOnlySpan<float>([| 2.0; 1.0; 0.0 |]),
+        destination = Span<float>(areas)
+    )
+    Assert.Equal(Integrate.CumulativeTrapezoid(y, [| 2.0; 1.0; 0.0 |]), areas)
 
 [<Fact>]
 let ``fixed and adaptive integration accept a function and report estimates`` () =
