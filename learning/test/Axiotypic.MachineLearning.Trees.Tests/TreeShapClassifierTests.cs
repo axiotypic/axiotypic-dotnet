@@ -70,6 +70,26 @@ public sealed class TreeShapClassifierTests
     }
 
     [Fact]
+    public void AMissingOrNewCategoryCanKeepItsSignWhenThePositiveLabelIsReversed()
+    {
+        // The branches hold equal numbers of rows, so a missing value goes left in both fits. The left branch holds the category
+        // with the lower mean, which depends on the positive label.
+        var sites = Tensor.Create<double>([0, 1], [2, 1]);
+        var rows = Tensor.Create<double>([0, 1, 2, double.NaN], [4, 1]);
+        var tree = TreeRegressors.RegressionTree(maxLeaves: 2, categories: new CategoryColumns([0], minRows: 1, shrinkage: 0));
+        Assert.Equal([-2, 2, -2, -2], Values(positive: 1));
+        Assert.Equal([2, -2, -2, -2], Values(positive: 0));
+
+        double[] Values(double positive)
+        {
+            var rule = new LabelRule(positiveLabel: positive, negativeLabel: 1 - positive);
+            var model = TreeClassifiers.BoostedTrees(1, 1, tree: tree, labelRule: rule).Fit(sites, [0, 1], cancellationToken: Token);
+            var result = Check(model, sites, rows);
+            return [.. Enumerable.Range(0, 4).Select(row => Math.Round(result.Values[row, 0], 10))];
+        }
+    }
+
+    [Fact]
     public void EarlyStoppingExplainsOnlyTheTreesThatTheModelKept()
     {
         var (x, labels) = MakeLabels(300);

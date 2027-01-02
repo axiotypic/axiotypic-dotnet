@@ -988,7 +988,8 @@ multiplies the odds by 0.05, so they fall to about 1 to 10. Add the contribution
 `PredictLogOdds`, up to rounding.
 
 - **Which label.** `PositiveLabel` names the label that the numbers describe, for every row. If a `LabelRule` makes the
-  other label positive, the signs change. The threshold has no effect.
+  other label positive, the signs change for the three sites in this example. A missing or new category can keep its
+  sign, because the new fit can send it down the other branch. The threshold has no effect.
 - **Which trees.** After early stopping, only the trees that the model kept count. The starting log odds are part of
   `BaseValue`.
 - **Which scale.** The contributions add up as log odds and not as probabilities, so the call requires
