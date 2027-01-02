@@ -45,7 +45,7 @@ namespace Axiotypic.Statistics;
 /// </para>
 /// <para>
 /// To count a value that a <see cref="double"/> cannot hold, such as a large whole number, pass a score as well as
-/// the statistic to <c>PairingsBy</c>. No tolerance applies to scores.
+/// the statistic to <c>TwoSampleBy</c>, <c>PairedBy</c> or <c>PairingsBy</c>. No tolerance applies to scores.
 /// </para>
 /// </remarks>
 /// <example>
