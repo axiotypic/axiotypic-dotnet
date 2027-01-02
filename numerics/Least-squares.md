@@ -144,6 +144,9 @@ upper-tail probability is zero.
   to preserve small differences at large offsets. The solver uses [column-pivoted Householder QR](Linear-algebra.md).
   The rank check applies to the scaled design. Wide and numerically rank-deficient systems throw
   `InvalidOperationException`. Use `SolveMinimumNorm` explicitly for such designs.
+- A design entry can be more than about 2¹⁰²² times smaller than the largest one in its column, and then it does not fit
+  the scale of the column. The solver keeps such an entry apart. The factors and the rank check leave it out, because it
+  is far below their rounding. The coefficients, fitted values and residuals include it.
 - If the responses span too wide a range for one scale, the solver factors the design once and solves separately
   for large and small responses. It keeps both parts through prediction and residual calculation. It combines the
   response and predictor scales before rounding coefficients, standard errors and test statistics. A reported sum

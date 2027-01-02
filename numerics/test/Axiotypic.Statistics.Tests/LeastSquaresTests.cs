@@ -632,6 +632,121 @@ public sealed class LeastSquaresTests
     }
 
     [Fact]
+    public void ADesignColumnCanSpanTheDoubleRange()
+    {
+        var large = Math.ScaleB(1, 1023);
+        const double tiny = double.Epsilon;
+        var design = new ReadOnlyTensorSpan<double>([large, tiny], [2, 1]);
+        var solver = LeastSquares.Create(design);
+        foreach (var fit in new[] { LeastSquares.Solve(design, new[] { large, tiny }), solver.Solve<double>([large, tiny]) })
+        {
+            Assert.Equal<double[]>([1], fit.Coefficients.ToArray());
+            Assert.Equal<double[]>([large, tiny], fit.FittedValues.ToArray());
+            Assert.Equal<double[]>([0, 0], fit.Residuals.ToArray());
+            Assert.Equal(0, fit.ResidualNorm);
+            Assert.Equal(double.NegativeInfinity, fit.LogResidualNorm);
+        }
+
+        // The factors take another response. The second row then has a residual of 3 - (-1) times the smallest double.
+        var next = solver.Solve<double>([-large, 3 * tiny]);
+        Assert.Equal<double[]>([-1], next.Coefficients.ToArray());
+        Assert.Equal<double[]>([-large, -tiny], next.FittedValues.ToArray());
+        Assert.Equal<double[]>([0, 4 * tiny], next.Residuals.ToArray());
+        Assert.Equal(4 * tiny, next.ResidualNorm);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ARegressionPredictorCanSpanTheDoubleRange(bool intercept)
+    {
+        var large = Math.ScaleB(1, 1023);
+        const double tiny = double.Epsilon;
+        double[] x = [large, tiny, 0, 0];
+        var fit = MultipleLinearRegression.Fit(new ReadOnlyTensorSpan<double>(x, [4, 1]), x, intercept);
+        Assert.Equal<double[]>(intercept ? [0, 1] : [1], fit.Coefficients.ToArray());
+        Assert.Equal(x, fit.FittedValues.ToArray());
+        Assert.Equal(0, fit.ResidualNorm);
+        Assert.Equal(1, fit.RSquared);
+        Assert.Equal(tiny, fit.Predict([tiny]));
+    }
+
+    [Theory]
+    [InlineData(2, 1)]
+    [InlineData(0, -1)]
+    public void ATinyDesignEntryCanDetermineAnotherCoefficient(int response, int expected)
+    {
+        // The first row gives a first coefficient of 1. The second row is then unit + b = response × unit.
+        var large = Math.ScaleB(1, 1023);
+        var unit = Math.ScaleB(1, -60);
+        var design = new ReadOnlyTensorSpan<double>([large, 0, unit, 1], [2, 2]);
+        var fit = LeastSquares.Solve(design, new[] { large, response * unit });
+        Assert.Equal<double[]>([1, expected * unit], fit.Coefficients.ToArray());
+        Assert.Equal<double[]>([large, response * unit], fit.FittedValues.ToArray());
+        Assert.Equal(0, fit.ResidualNorm);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 2)]
+    public void ATinyDesignEntryWithALargeResponseCountsInFull(int first, int expected)
+    {
+        // xᵀ y = first + 1 and xᵀ x = 2²⁰⁰ to double precision.
+        var design = new ReadOnlyTensorSpan<double>([Math.ScaleB(1, 100), Math.ScaleB(1, -1000)], [2, 1]);
+        double[] response = [Math.ScaleB(first, -100), Math.ScaleB(1, 1000)];
+        var fit = LeastSquares.Solve(design, response);
+        Assert.Equal(Math.ScaleB(expected, -200), fit.Coefficients[0]);
+        Assert.Equal<double[]>([Math.ScaleB(expected, -100), 0], fit.FittedValues.ToArray());
+        Assert.Equal<double[]>([Math.ScaleB(first - expected, -100), response[1]], fit.Residuals.ToArray());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ATinyDesignEntryDoesNotDisturbAnOrdinaryFit(bool intercept)
+    {
+        // The smallest entry is 1e-310. It cannot change a digit of a fit whose numbers are all near one.
+        double[] x = [5, 1e-310, 2, 3, 4.5, 1];
+        double[] y = [9.5, 1.5, 4.5, 8, 9, 3.5];
+        var fit = MultipleLinearRegression.Fit(new ReadOnlyTensorSpan<double>(x, [6, 1]), y, intercept);
+        x[1] = 0;
+        var expected = MultipleLinearRegression.Fit(new ReadOnlyTensorSpan<double>(x, [6, 1]), y, intercept);
+        Assert.Equal(expected.Coefficients.ToArray(), fit.Coefficients.ToArray());
+        Assert.Equal(expected.StandardErrors.ToArray(), fit.StandardErrors.ToArray());
+        Assert.Equal(expected.Residuals.ToArray(), fit.Residuals.ToArray());
+        Assert.Equal(expected.FProbability, fit.FProbability);
+        // Without an intercept, the fitted value of that row is the entry times the slope.
+        Assert.Equal(intercept ? expected.FittedValues[1] : 1e-310 * fit.Slopes[0], fit.FittedValues[1]);
+    }
+
+    [Fact]
+    public void RidgeKeepsEntriesFarBelowThePenaltyAndPenaltiesFarBelowTheEntries()
+    {
+        // For one row, the slope is x y / (x² + r²) for the root r of the penalty.
+        var x = Math.ScaleB(1, -20);
+        var root = Math.ScaleB(1, 1012);
+        var y = Math.ScaleB(1, 1023);
+        var fit = LeastSquares.CreateRidge(new ReadOnlyTensorSpan<double>([x], [1, 1]), includeIntercept: false, [root])
+            .Solve<double>([y]);
+        Assert.Equal(Math.ScaleB(1, -1021), fit.Coefficients[0]);
+        Assert.Equal<double[]>([Math.ScaleB(1, -1041), Math.ScaleB(1, -9)], fit.FittedValues.ToArray());
+
+        (x, root) = (Math.ScaleB(1, 1000), Math.ScaleB(1, -100));
+        fit = LeastSquares.CreateRidge(new ReadOnlyTensorSpan<double>([x], [1, 1]), includeIntercept: false, [root])
+            .Solve<double>([x]);
+        Assert.Equal(1, fit.Coefficients[0]);
+        Assert.Equal<double[]>([0, -root], fit.Residuals.ToArray());
+    }
+
+    [Fact]
+    public void ATinyDesignEntryDoesNotMakeDependentColumnsIndependent()
+    {
+        var large = Math.ScaleB(1, 1023);
+        Assert.Throws<InvalidOperationException>(() => LeastSquares.Create(
+            new ReadOnlyTensorSpan<double>([large, large, double.Epsilon, 0], [2, 2])));
+    }
+
+    [Fact]
     public void MixedResponseScalesPreserveRegressionInferenceWhenNormsOverflow()
     {
         var large = Math.ScaleB(1.5, 1023);
