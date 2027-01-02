@@ -189,19 +189,31 @@ internal static class Softmax
             }
         }
 
-        // Set aside one term equal to 1 in each sum. Adding it now can round away every other class.
-        var oldTail = 0.0;
-        var newTail = 0.0;
+        // Accumulate the change separately. A tied leader can hide a small term in both sums.
+        var oldSum = 0.0;
+        var newSum = 0.0;
+        var change = new NeumaierSum<double>();
         for (var i = row; i < starts.Length; i += rows)
         {
-            if (i != before)
-            {
-                oldTail += Math.Exp(starts[i] - starts[before]);
-            }
+            var oldGap = starts[i] - starts[before];
+            var newGap = DifferenceOfSums(starts[i], moves[i], starts[after], moves[after]);
+            var oldTerm = Math.Exp(oldGap);
+            var newTerm = Math.Exp(newGap);
+            oldSum += oldTerm;
+            newSum += newTerm;
 
-            if (i != after)
+            var relative = before == after ? moves[i] - moves[before] : newGap - oldGap;
+            if (Math.Abs(relative) < 1)
             {
-                newTail += Math.Exp(DifferenceOfSums(starts[i], moves[i], starts[after], moves[after]));
+                // Use the larger term in either direction so that exchanging two scores cancels exactly.
+                change.Add(relative > 0
+                    ? -newTerm * GammaFunctions.ExpMinusOne(-relative)
+                    : oldTerm * GammaFunctions.ExpMinusOne(relative));
+            }
+            else
+            {
+                change.Add(newTerm);
+                change.Add(-oldTerm);
             }
         }
 
@@ -219,7 +231,12 @@ internal static class Softmax
             linear = exact.GetSum();
         }
 
-        return linear + (GammaFunctions.LogOnePlus(newTail) - GammaFunctions.LogOnePlus(oldTail));
+        // Take the log of the larger sum divided by the smaller so the argument never approaches -1.
+        var delta = change.GetSum();
+        var logChange = delta >= 0
+            ? GammaFunctions.LogOnePlus(delta / oldSum)
+            : -GammaFunctions.LogOnePlus(-delta / newSum);
+        return linear + logChange;
     }
 
     // A large common offset can round two different scores to the same value, hiding a change of leader.

@@ -602,6 +602,29 @@ public sealed class MultinomialLogisticClassifierTests
     }
 
     [Fact]
+    public void TiedLeadersPreserveTheChangeInASmallProbability()
+    {
+        // The two leaders contribute 2. Changing the third term from exp(-40) to exp(-160)
+        // changes the log of the sum by -exp(-40) / 2 to double precision.
+        var change = Math.Exp(-40) / 2;
+        Assert.Equal(-change, LossChange([0, 0, -40], [0, 0, -120], [0]), change * 1e-14);
+        Assert.Equal(change, LossChange([0, 0, -160], [0, 0, 120], [0]), change * 1e-14);
+    }
+
+    [Fact]
+    public void AnUnrelatedLargeMovePreservesSmallChangesAmongTiedLeaders()
+    {
+        // The third class contributes less than 1e-69. The second has probability 1/2,
+        // so either small move changes the loss of the first by half the move.
+        Assert.Equal(-5e-19, LossChange([0, 0, -160], [0, -1e-18, -120], [0]), 1e-32);
+        Assert.Equal(5e-19, LossChange([0, 0, -160], [0, 1e-18, -120], [0]), 1e-32);
+
+        // Swapping the first two scores leaves only the change in the third.
+        var change = Math.Exp(-40) / (2 + Math.Exp(-0.25));
+        Assert.Equal(-change, LossChange([0, -0.25, -40, 0], [-0.25, 0.25, -120, 0], [3]), change * 1e-14);
+    }
+
+    [Fact]
     public void ALargeMoveSurvivesRoundingOfALargeStartingLoss()
     {
         // The loss is the leading score less the score of the true class, to double precision.
