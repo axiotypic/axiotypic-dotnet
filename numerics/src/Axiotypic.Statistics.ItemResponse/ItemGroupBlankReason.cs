@@ -37,8 +37,9 @@ public enum ItemGroupBlankReason
     NoLinkFit = 4,
 
     /// <summary>
-    /// More ability does not make a yes more likely in one of the groups, so the item has no difficulty there. The check has a
-    /// p-value, but cannot compare the difficulties. Look at the item, and check whether the answers were coded the wrong way round.
+    /// The item has no usable difficulty in one of the groups. There, the chance of a yes falls as ability rises, or it hardly
+    /// changes, with a discrimination below 0.001, or the difficulty is more than 1,000 from 0. The check has a p-value, but cannot
+    /// compare the difficulties. Look at the item. If the chance falls, check whether the answers were coded the wrong way round.
     /// </summary>
     NoDifficulty = 5,
 }

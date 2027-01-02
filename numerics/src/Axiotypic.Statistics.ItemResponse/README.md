@@ -640,7 +640,7 @@ The F# function prints `jump needs more answers` for the same answers.
 | `NoSeparateFit` | The fit with values of the item's own in each group has no result. | Collect more answers, or look at the item. |
 | `NoSharedFit` | The fit with the same values in both groups has no result. | Look at the item, and name more links. |
 | `NoLinkFit` | The links could not be fitted together with the other items, so no item has a p-value. | Name more links, or other ones. `UnresolvedLinks` can say which link failed. |
-| `NoDifficulty` | More ability does not make a yes more likely in one of the groups, so the item has no difficulty there. It still has a p-value. | Look at the item. Perhaps someone coded its answers the wrong way round. |
+| `NoDifficulty` | The item has no usable difficulty in one of the groups. There, the chance of a yes falls as ability rises, or is almost flat, or gives a difficulty more than 1,000 from 0. The item still has a p-value. | Look at the item. If the chance falls, perhaps someone coded the answers the wrong way round. If it is almost flat, the item says little about ability in that group. |
 
 **A blank row does not show that an item is faulty, or that it is good.** We simulated 8 items in the two-parameter
 model with two named links. With groups of 100 and 120 people, 33 of 3,031 checks of good items were blank. With 400 and

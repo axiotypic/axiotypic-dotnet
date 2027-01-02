@@ -48,8 +48,8 @@ public sealed class ItemGroupCheck
 
     /// <summary>Gets the difference in difficulty. It is above 0 if the item is harder for the second group.</summary>
     /// <remarks>
-    /// The unit is the standard deviation of ability over everyone, as in <see cref="FittedItem.Difficulty"/>. It is NaN if more
-    /// ability does not make a yes more likely in one of the groups, because the item then has no difficulty there.
+    /// The unit is the standard deviation of ability over everyone, as in <see cref="FittedItem.Difficulty"/>. It is NaN if the
+    /// item has no usable difficulty in one of the groups. <see cref="ItemGroupBlankReason.NoDifficulty"/> says when that happens.
     /// </remarks>
     public double DifficultyDifference { get; }
 
@@ -103,7 +103,7 @@ public sealed class ItemGroupCheck
         ItemGroupBlankReason.NoSeparateFit => "the fit with values of its own in each group has no result",
         ItemGroupBlankReason.NoSharedFit => "the fit with the same values in both groups has no result",
         ItemGroupBlankReason.NoLinkFit => "the links could not be fitted together with the other items",
-        _ => "more ability does not make a yes more likely in one of the groups",
+        _ => "the chance of a yes in one of the groups falls with ability, is almost flat or gives a difficulty more than 1,000 from 0",
     };
 
     /// <summary>Writes the name, the differences that the p-value covers and the p-value in the invariant culture.</summary>

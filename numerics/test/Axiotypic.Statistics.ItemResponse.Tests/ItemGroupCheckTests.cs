@@ -154,7 +154,7 @@ public sealed class ItemGroupCheckTests
             Assert.Equal(double.NaN, check.DifficultyDifference);
             Assert.Equal(double.NaN, check.DifficultyDifferenceError);
             Assert.Equal(ItemGroupBlankReason.NoDifficulty, check.BlankReason);
-            Assert.Matches(@"^word 4: no difficulty to compare, because more ability does not make a yes more likely in one of the groups, discrimination lower for south by \d\.\d\d, with a p-value of ", check.ToString());
+            Assert.Matches(@"^word 4: no difficulty to compare, because the chance of a yes in one of the groups falls with ability, is almost flat or gives a difficulty more than 1,000 from 0, discrimination lower for south by \d\.\d\d, with a p-value of ", check.ToString());
         }
 
         // Two weak links cannot hold the scale of the south in place if it has to fit this item too. Then there is no second fit.
@@ -162,11 +162,24 @@ public sealed class ItemGroupCheckTests
         Assert.Equal(double.NaN, blank.PValue);
         Assert.Equal(ItemGroupBlankReason.NoSharedFit, blank.BlankReason);
         Assert.Equal("word 4: no p-value, because the fit with the same values in both groups has no result", blank.ToString());
-        Assert.Contains("The difference in difficulty is blank for word 4, because more ability does not make a yes more likely in one of the groups.",
+        Assert.Contains("The difference in difficulty is blank for word 4, because the chance of a yes in one of the groups falls with ability, is almost flat or gives a difficulty more than 1,000 from 0.",
             fit.CheckGroups(responses, groups, cancellationToken: Token).ToString(), StringComparison.Ordinal);
 
         ItemGroupCheck Check(string[]? links) =>
             fit.CheckGroups(responses, groups, links, cancellationToken: Token)["word 4"];
+    }
+
+    [Theory]
+    [InlineData(-1.5, 0, false)]
+    [InlineData(0.0009, 0, false)]
+    [InlineData(0.002, 3, false)]
+    [InlineData(0.002, -3, false)]
+    [InlineData(0.002, 1, true)]
+    [InlineData(1.5, 0, true)]
+    public void AnItemHasNoDifficultyForEachCauseThatTheReasonNames(double slope, double intercept, bool hasDifficulty)
+    {
+        // The chance of a yes falls, is almost flat, or rises with a difficulty of -1,500 or 1,500. The last two are in range.
+        Assert.Equal(hasDifficulty, ItemFitter.HasDifficulty(slope, intercept));
     }
 
     [Theory]
