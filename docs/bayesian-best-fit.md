@@ -139,14 +139,14 @@ of eight kinds. Each of their searches used one starting point.
 | The other eleven studies, with the same six seeds | 56,400 | 0 | 0 |
 | Random models with a ridge and no peak | 155,000 | 28,169 | 7 |
 
-In the seven datasets that are still wrong, the distance of the reading from zero is less than 0.0005 of its known error. In
-six of them, the estimate is very close to the value that the log likelihood rises toward, but its standard error is far too
-small. In the seventh, whose mean has `sqrt(x)`, the method puts `x` at the edge of its range, at minus infinity. It ignores
-that the model needs an `x` above zero.
+In the seven datasets that are still wrong, the distance of the reading from zero is less than 0.0005 of its known
+error. In six of them, the estimate is very close to the value that the log likelihood rises toward, but its standard
+error is far too small. In the seventh, whose mean has `sqrt(x)`, the method puts `x` at the edge of its range, at
+minus infinity. It ignores that the model needs an `x` above zero.
 
-The fix lost none of the 29,404 correct fits to random models of the same kinds with a peak. It can lose a fit if a response
-is more than a billion standard deviations from zero. Rounding then makes the steps uneven. Of 368 correct fits to such
-data, 19 were lost, and 12 others were gained.
+The fix lost none of the 29,404 correct fits to random models of the same kinds with a peak. It can lose a fit if a
+response is more than a billion standard deviations from zero. Rounding then makes the steps uneven. Of 368 correct
+fits to such data, 19 were lost, and 12 others were gained.
 
 Simpler checks would not do instead:
 
