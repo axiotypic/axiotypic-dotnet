@@ -1,6 +1,8 @@
 #nullable enable
 Axiotypic.Typography.FontFace
 Axiotypic.Typography.FontFace.GetOutline(int glyphId) -> Axiotypic.Typography.GlyphOutline!
+Axiotypic.Typography.FontFace.GlyphCount.get -> int
+Axiotypic.Typography.FontFace.TryGetGlyphId(System.Text.Rune scalar, out int glyphId) -> bool
 Axiotypic.Typography.FontFace.UnitsPerEm.get -> int
 Axiotypic.Typography.FontFeature
 Axiotypic.Typography.FontFeature.<Clone>$() -> Axiotypic.Typography.FontFeature!
@@ -119,6 +121,7 @@ Axiotypic.Typography.TextStyle.Size.get -> double
 Axiotypic.Typography.TextStyle.TextStyle(Axiotypic.Typography.FontFace! face, double size) -> void
 Axiotypic.Typography.TextStyle.UnsupportedText.get -> Axiotypic.Typography.UnsupportedText
 Axiotypic.Typography.TextStyle.UnsupportedText.init -> void
+Axiotypic.Typography.TextStyle.WithSize(double size) -> Axiotypic.Typography.TextStyle!
 Axiotypic.Typography.TypographyException
 Axiotypic.Typography.TypographyException.Diagnostics.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.TextDiagnostic!>
 Axiotypic.Typography.UnsupportedText
@@ -132,8 +135,16 @@ override Axiotypic.Typography.PositionedGlyph.GetHashCode() -> int
 override Axiotypic.Typography.TextBounds.GetHashCode() -> int
 override Axiotypic.Typography.TextRange.GetHashCode() -> int
 static Axiotypic.Typography.FontFace.Load(System.IO.Stream! stream) -> Axiotypic.Typography.FontFace!
+static Axiotypic.Typography.FontFeature.Kerning(bool enabled) -> Axiotypic.Typography.FontFeature!
+static Axiotypic.Typography.FontFeature.LiningFigures.get -> Axiotypic.Typography.FontFeature!
+static Axiotypic.Typography.FontFeature.OldStyleFigures.get -> Axiotypic.Typography.FontFeature!
 static Axiotypic.Typography.FontFeature.operator !=(Axiotypic.Typography.FontFeature? left, Axiotypic.Typography.FontFeature? right) -> bool
 static Axiotypic.Typography.FontFeature.operator ==(Axiotypic.Typography.FontFeature? left, Axiotypic.Typography.FontFeature? right) -> bool
+static Axiotypic.Typography.FontFeature.ProportionalFigures.get -> Axiotypic.Typography.FontFeature!
+static Axiotypic.Typography.FontFeature.SlashedZero.get -> Axiotypic.Typography.FontFeature!
+static Axiotypic.Typography.FontFeature.SmallCapitals.get -> Axiotypic.Typography.FontFeature!
+static Axiotypic.Typography.FontFeature.StandardLigatures(bool enabled) -> Axiotypic.Typography.FontFeature!
+static Axiotypic.Typography.FontFeature.TabularFigures.get -> Axiotypic.Typography.FontFeature!
 static Axiotypic.Typography.OutlineSegment.operator !=(Axiotypic.Typography.OutlineSegment left, Axiotypic.Typography.OutlineSegment right) -> bool
 static Axiotypic.Typography.OutlineSegment.operator ==(Axiotypic.Typography.OutlineSegment left, Axiotypic.Typography.OutlineSegment right) -> bool
 static Axiotypic.Typography.PositionedGlyph.operator !=(Axiotypic.Typography.PositionedGlyph left, Axiotypic.Typography.PositionedGlyph right) -> bool
@@ -143,6 +154,7 @@ static Axiotypic.Typography.TextBounds.operator ==(Axiotypic.Typography.TextBoun
 static Axiotypic.Typography.TextLayout.SingleLine(string! text, Axiotypic.Typography.TextStyle! style) -> Axiotypic.Typography.TextLine!
 static Axiotypic.Typography.TextLayout.SingleLine(string! text, Axiotypic.Typography.TextStyle! style, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Typography.TextLine!
 static Axiotypic.Typography.TextLayout.TrySingleLine(string! text, Axiotypic.Typography.TextStyle! style, out Axiotypic.Typography.TextLine? line, out System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.TextDiagnostic!> diagnostics) -> bool
+static Axiotypic.Typography.TextLayout.TrySingleLine(string! text, Axiotypic.Typography.TextStyle! style, System.Threading.CancellationToken cancellationToken, out Axiotypic.Typography.TextLine? line, out System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.TextDiagnostic!> diagnostics) -> bool
 static Axiotypic.Typography.TextRange.operator !=(Axiotypic.Typography.TextRange left, Axiotypic.Typography.TextRange right) -> bool
 static Axiotypic.Typography.TextRange.operator ==(Axiotypic.Typography.TextRange left, Axiotypic.Typography.TextRange right) -> bool
 ~override Axiotypic.Typography.OutlineSegment.Equals(object obj) -> bool
