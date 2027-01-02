@@ -319,8 +319,57 @@ let automatic = share |> Axis.withTickFormat TickFormat.Automatic
 - **Chosen ticks.** Their labels are rounded, with halves away from zero. Layout never drops one. If two ticks in view
   would read alike, such as 0.121 and 0.124 as whole percentages, it reports `InvalidData`.
 - **Other labels.** Preparation reports `InvalidData` for a format beside literal labels. It reports `AxisTypeMismatch`
-  for a format on a UTC or category axis.
+  for a number format on a UTC axis and for any format on a category axis.
 - **Shared axes.** One panel can set the format for the group. If several set it, they must agree.
+
+### Format dates and times
+
+A UTC axis chooses how much of each date to write. Three ticks on the first of a month read Jan 2024, Feb 2024 and
+Mar 2024. Choose a format to show the day as well. The table keeps the original instants and offsets.
+
+```csharp
+using System;
+using Axiotypic.Plot;
+
+var start = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
+DateTimeOffset[] dates = [start, start.AddMonths(1), start.AddMonths(2)];
+// 1 Jan 2024, 1 Feb 2024 and 1 Mar 2024
+var x = Axis.Utc().WithUtcTicks(dates).WithTickFormat(TickFormat.Date);
+var panel = Plots.Points(dates, [1, 2, 3]).WithX(x);
+```
+
+```fsharp
+open System
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let start = DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero)
+let dates = [| start; start.AddMonths 1; start.AddMonths 2 |]
+// 1 Jan 2024, 1 Feb 2024 and 1 Mar 2024
+let x = Axis.utc |> Axis.withUtcTicks dates |> Axis.withTickFormat TickFormat.Date
+let panel = Plots.points dates [| 1; 2; 3 |] |> Panel.withX x
+```
+
+| Format | Half past nine on the morning of February 1, 2024 |
+| --- | --- |
+| `TickFormat.Year` | 2024 |
+| `TickFormat.MonthAndYear` | Feb 2024 |
+| `TickFormat.Date` | 1 Feb 2024 |
+| `TickFormat.Time` | 09:30 |
+| `TickFormat.DateAndTime` | 1 Feb 2024 09:30 |
+
+- **Time zone and culture.** Every label is in UTC. The layout culture names the months and sets the separator in a time.
+  The order of the parts and the 24-hour clock stay the same. If the culture does not use the Gregorian calendar, the
+  labels are invariant.
+- **Seconds.** If a tick in view needs seconds or a fraction of one, every time on the axis shows them.
+- **Automatic ticks.** Each one is at the start of the year, month or day that its label names. Ticks with times alone span
+  less than a day, so no time appears twice. An axis from one midnight to the next has no such ticks, because both ends
+  would read 00:00. Layout then reports `InvalidData`. Use `TickFormat.DateAndTime`, or choose ticks such as 06:00, 12:00
+  and 18:00.
+- **Chosen ticks.** Their labels are cut short, not rounded, so the last evening of 2024 still reads 2024. Layout never
+  drops one. If two ticks in view would read alike, it reports `InvalidData`.
+- **Other axes.** Preparation reports `AxisTypeMismatch` for one of these formats on any other kind of axis. The rules for
+  literal labels and shared axes are the same as for numbers.
 
 ## Draw grid lines
 
@@ -588,6 +637,7 @@ Give ticks in increasing UTC order, even on a reversed axis. Two offsets for the
 Plot copies the arrays and shows only ticks within the final limits. Ticks never extend the limits.
 
 If any visible tick falls between midnights, Plot shows times. It includes dates if the axis spans several UTC days.
+To choose what the labels show, [give the axis a format](#format-dates-and-times).
 For your own text, use `WithUtcTicks(dates, labels)` or `Axis.withUtcTickLabels dates labels`. Give one distinct,
 nonblank label per instant. The last forecast above could read "1 Apr 2024".
 
@@ -1982,7 +2032,38 @@ Positions take the same types as points. For columns, use the same `Mark.Text` i
 - **Style.** Labels have the text style of the figure and the color of the axes. `WithColor` and `WithOpacity` change
   that. With an opacity of 0 the labels are not drawn and cannot leave the page. The layer is no series. It takes no
   series color and has no legend entry, even with a title.
-- **Overlaps.** Labels stay where you put them, even if they overlap.
+- **Overlaps.** Labels stay where you put them, even if they overlap. The layout succeeds and warns with
+  `OverlappingLabels` in `layout.Diagnostics`. `Layer` and `Row` give the later label, and `Overlapped` has the layer and
+  row of the earlier one. If a label overlaps that of a tick, `Overlapped` has the channel `x` or `y` and the text of the
+  tick. Layout lists the first ten overlaps of each panel, and one more warning says that there are others. It compares
+  the boxes of the text, so letters can be slightly apart in a pair that it lists. It does not check titles, legends,
+  color bars or marks.
+
+This reads the warnings:
+
+```csharp
+var crowded = Panel.Create(Mark.Text([1, 1], [2, 2], ["Ashby", "Brook"]).WithKey("names"));
+foreach (var warning in Figure.Single(crowded).Layout().Diagnostics)
+{
+    if (warning.Overlapped is { } other)
+    {
+        // names 1 overlaps names 0
+        Console.WriteLine($"{warning.Layer} {warning.Row} overlaps {other.Layer ?? other.Channel} {other.Row?.ToString() ?? other.Label}");
+    }
+}
+```
+
+```fsharp
+let crowded = Mark.text [| 1; 1 |] [| 2; 2 |] [| "Ashby"; "Brook" |] |> Mark.withKey "names"
+
+for warning in (crowded |> Panel.single |> Figure.single).Layout().Diagnostics do
+    match warning.Overlapped with
+    | NonNull other when other.Row.HasValue ->
+        // names 1 overlaps names 0
+        printfn $"{warning.Layer} {warning.Row} overlaps {other.Layer} {other.Row}"
+    | NonNull other -> printfn $"{warning.Layer} {warning.Row} overlaps {other.Channel} {other.Label}"
+    | Null -> ()
+```
 
 ## Fill an area to a baseline
 

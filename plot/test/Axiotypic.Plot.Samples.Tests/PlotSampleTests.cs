@@ -12,6 +12,15 @@ namespace Axiotypic.Plot.Samples;
 public sealed class PlotSampleTests
 {
     [Fact]
+    public Task BitmapLayers()
+    {
+        var figure = Gallery.dense();
+        using var mixed = new MemoryStream();
+        figure.WriteSvg(mixed, ["morning", "evening"], scale: 3.125, cancellationToken: TestContext.Current.CancellationToken);
+        return CheckBothAsync("BitmapLayers", mixed.ToArray(), "Response by dose", "morning (Points), 20000 rows.");
+    }
+
+    [Fact]
     public Task FittedLine() =>
         CheckBothAsync("FittedLine", Gallery.fit(), "Response by dose", "Least squares (Line)");
 
@@ -232,22 +241,23 @@ public sealed class PlotSampleTests
         CheckBothAsync("EqualUnits", Gallery.equalUnits(), "Two legs of a route", "One unit has the same length on both axes.");
 
     [Fact]
+    public Task LabeledPoints() =>
+        CheckBothAsync(
+            "LabeledPoints",
+            Gallery.labeledPoints(),
+            "Energy to remove an electron",
+            "symbols (text), 12 labels, 0 omitted.",
+            " x     y label", " 1 13.60 H", " 2 24.59 He", " 3  5.39 Li", " 4  9.32 Be", " 5  8.30 B", " 6 11.26 C", " 7 14.53 N",
+            " 8 13.62 O", " 9 17.42 F", "10 21.56 Ne", "11  5.14 Na", "12  7.65 Mg");
+
+    [Fact]
     public Task SharedLegend() =>
         CheckBothAsync("SharedLegend", Gallery.shared(), "Plot", "Sales by region");
 
-    [Fact]
-    public Task BitmapLayers()
-    {
-        var figure = Gallery.dense();
-        using var mixed = new MemoryStream();
-        figure.WriteSvg(mixed, ["morning", "evening"], scale: 3.125, cancellationToken: TestContext.Current.CancellationToken);
-        return CheckBothAsync("BitmapLayers", mixed.ToArray(), "Response by dose", "morning (Points), 20000 rows.");
-    }
+    private static Task CheckBothAsync(string name, Figure figure, string title, string detail, params string[] table) =>
+        CheckBothAsync(name, Gallery.write(figure), title, detail, table);
 
-    private static Task CheckBothAsync(string name, Figure figure, string title, string detail) =>
-        CheckBothAsync(name, Gallery.write(figure), title, detail);
-
-    private static async Task CheckBothAsync(string name, byte[] expected, string title, string detail)
+    private static async Task CheckBothAsync(string name, byte[] expected, string title, string detail, params string[] table)
     {
         var directory = Directory.CreateTempSubdirectory();
         try
@@ -271,7 +281,7 @@ public sealed class PlotSampleTests
                 Assert.Contains(detail, text, StringComparison.Ordinal);
 
                 // The file adds the labels in the drawing below the description. "Plot" stands for a figure with no title.
-                string[] description = [text.Split('\n')[0], "", path];
+                string[] description = [text.Split('\n')[0], "", .. table, path];
                 Assert.Equal(title == "Plot" ? description : [title, .. description], result.StandardOutput.Split('\n'));
                 Assert.Equal(expected, bytes);
             }

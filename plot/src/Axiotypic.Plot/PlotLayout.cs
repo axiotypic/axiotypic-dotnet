@@ -211,4 +211,7 @@ internal sealed record PlacedLabel(LabelRole Role, string Text, PointD Baseline,
 {
     /// <summary>Gets whether the text reads upward, as the title of a vertical axis does.</summary>
     public bool IsTurned { get; init; }
+
+    /// <summary>Gets the row in the source, for a label of a text layer.</summary>
+    public int? Row { get; init; }
 }

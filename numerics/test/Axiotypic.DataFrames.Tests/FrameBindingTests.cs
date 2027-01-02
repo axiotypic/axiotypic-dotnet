@@ -646,7 +646,7 @@ public sealed class FrameBindingTests
     }
 
     [Fact]
-    public void ABadSeriesIsBlamedOnTheColumnInARunningTotalAndOnTheFrameInASummary()
+    public void ABadSeriesIsBlamedOnTheColumnInARowResultAndOnTheFrameInASummary()
     {
         var hours = Col.Named<double>("hours");
         foreach (var (series, message) in new[]
@@ -657,6 +657,8 @@ public sealed class FrameBindingTests
         {
             var groups = new CountingFrame(Series.Create([1], "id"), series).GroupByColumns(Col.Named<int>("id"));
             var error = Assert.Throws<ArgumentException>("column", () => groups.RunningTotal(hours));
+            Assert.Contains(message, error.Message, StringComparison.Ordinal);
+            error = Assert.Throws<ArgumentException>("column", () => groups.FillForward(hours, 1));
             Assert.Contains(message, error.Message, StringComparison.Ordinal);
             error = Assert.Throws<ArgumentException>("frame", () => groups.Summarize(hours.Sum()));
             Assert.Contains(message, error.Message, StringComparison.Ordinal);

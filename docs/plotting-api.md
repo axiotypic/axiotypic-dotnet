@@ -439,7 +439,9 @@ one row to the table, with columns `x`, `y` and `baseline`. The summary reports 
 Use `Mark.Text(x, y, labels)` or `Mark.text x y labels` to [name positions](../plot/src/Axiotypic.Plot/README.md#name-positions-with-text).
 Choose the side and the distance with `WithTextPlacement(TextPlacement.Right, 8)` or `Mark.withTextPlacement`. This is a
 setting of the layer, like a marker, so both languages have the same default and other marks reject it. Text is no
-series, so it has no legend entry. A problem with a label has the channel `label` and its source row.
+series, so it has no legend entry. A problem with a label has the channel `label` and its source row. Two labels that
+overlap are both drawn, and the layout has an `OverlappingLabels` warning. One diagnostic has only one layer and row, so
+`Overlapped` holds those of the other label, or the axis and the text of a tick.
 
 ### Bands
 
@@ -534,6 +536,11 @@ Use `Axis.WithTickFormat(TickFormat.Percent(0))` or `Axis.withTickFormat (TickFo
 `TickFormat.Fixed` for a fixed number of decimal places. `TickFormat.Automatic` restores the default. The
 [example](../plot/src/Axiotypic.Plot/README.md#format-tick-labels) shows both languages.
 
+On a UTC axis use `TickFormat.Year`, `MonthAndYear`, `Date`, `Time` or `DateAndTime`. There is an
+[example](../plot/src/Axiotypic.Plot/README.md#format-dates-and-times) for these too. They are values without settings.
+The precision of a time follows the visible ticks, as it does without a format. Take no .NET format string, because
+Plot could not tell which parts of a date it leaves out.
+
 A format is a value of its own, so that panels can compare formats and other guides can take one later. It never
 changes data, limits or summaries. Check the scale kind, literal labels and shared formats during preparation. Check
 the text during layout, because it depends on the culture and the visible ticks.
@@ -579,10 +586,10 @@ Use `DateTimeOffset`, UTC `DateTime` or `DateTime64` on either axis. Keep the in
 in tables. Compare instants in UTC when ordering bands and range bounds. `ToPosition` accepts each instant type
 and `FromPositionUtc` returns a `DateTimeOffset` with offset zero.
 
-Use `Axis.WithUtcTicks(dates)` or `Axis.withUtcTicks dates` to place calendar labels at chosen instants.
-For literal labels use `Axis.WithUtcTicks(dates, labels)` or `Axis.withUtcTickLabels dates labels`.
-The [forecast example](../plot/samples/UtcAxis/) shows both languages. Check strict order in UTC and reject
-two offsets for the same instant. On shared axes compare all requested instants in UTC and their labels
+Use `Axis.WithUtcTicks(dates)` or `Axis.withUtcTicks dates` to place calendar labels at chosen instants. The
+[forecast example](../plot/samples/UtcAxis/) shows both languages and a [date format](#tick-formats). For literal
+labels use `Axis.WithUtcTicks(dates, labels)` or `Axis.withUtcTickLabels dates labels`. Check strict order in UTC
+and reject two offsets for the same instant. On shared axes compare all requested instants in UTC and their labels
 before clipping to the final limits. As with [numeric ticks](#numeric-ticks), an empty array hides ticks.
 Clear a request with `Axis.WithAutomaticTicks()` or `Axis.withAutomaticTicks`.
 

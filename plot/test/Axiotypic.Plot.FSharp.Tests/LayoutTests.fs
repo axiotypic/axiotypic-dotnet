@@ -107,6 +107,38 @@ let ``Layout and TryLayout use the same cancellation token`` () =
     Assert.Equal(source.Token, error.CancellationToken)
 
 [<Fact>]
+let ``A figure from F# gives the same bytes as the same figure through the C# types`` () =
+    let figure =
+        Figure
+            .Single(
+                Plots.Points([| 0; 1; 10 |], [| 10.; -7.; 22. |]).WithX(Axis.Linear(Range<int>(0, 10)).WithTitle "Dose")
+            )
+            .WithTitle
+            "Response by dose"
+
+    let expected = figure.Layout(SizeD(640., 480.), style)
+
+    match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
+    | Ok layout -> Assert.Equal<byte[]>(write expected, write layout)
+    | Error diagnostics -> Assert.Fail diagnostics[0].Message
+
+[<Fact>]
+let ``The README page gives each figure its own names`` () =
+    let dose = Plots.points [| 0; 1; 10 |] [| 10.; -7.; 22. |] |> Figure.single |> Figure.withTitle "Dose"
+
+    let weight = Plots.line [| 1; 2; 3 |] [| 61.; 64.; 70. |] |> Figure.single |> Figure.withTitle "Weight"
+
+    use page = new MemoryStream()
+    page.Write("<!DOCTYPE html><meta charset=utf-8><title>Report</title>"B)
+    dose.WriteSvg(page, idPrefix = "dose-")
+    weight.Layout().WriteSvg(page, idPrefix = "weight-")
+    let html = Text.Encoding.UTF8.GetString(page.ToArray())
+
+    Assert.Contains("id=\"dose-symbol1\"", html, StringComparison.Ordinal)
+    Assert.Contains("id=\"weight-symbol1\"", html, StringComparison.Ordinal)
+    Assert.DoesNotContain("id=\"symbol", html, StringComparison.Ordinal)
+
+[<Fact>]
 let ``A list of keys turns layers into images on a figure and on its layout`` () =
     let figure = Gallery.clouds 50 |> Figure.single |> Figure.withTitle "Response by dose"
     let layout = figure.Layout()
@@ -141,38 +173,6 @@ let ``A list of keys turns layers into images on a figure and on its layout`` ()
         save (fun stream -> layout.WriteSvg(stream, "a-")),
         save (fun stream -> layout.WriteSvg(stream, [], 2., idPrefix = "a-"))
     )
-
-[<Fact>]
-let ``A figure from F# gives the same bytes as the same figure through the C# types`` () =
-    let figure =
-        Figure
-            .Single(
-                Plots.Points([| 0; 1; 10 |], [| 10.; -7.; 22. |]).WithX(Axis.Linear(Range<int>(0, 10)).WithTitle "Dose")
-            )
-            .WithTitle
-            "Response by dose"
-
-    let expected = figure.Layout(SizeD(640., 480.), style)
-
-    match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
-    | Ok layout -> Assert.Equal<byte[]>(write expected, write layout)
-    | Error diagnostics -> Assert.Fail diagnostics[0].Message
-
-[<Fact>]
-let ``The README page gives each figure its own names`` () =
-    let dose = Plots.points [| 0; 1; 10 |] [| 10.; -7.; 22. |] |> Figure.single |> Figure.withTitle "Dose"
-
-    let weight = Plots.line [| 1; 2; 3 |] [| 61.; 64.; 70. |] |> Figure.single |> Figure.withTitle "Weight"
-
-    use page = new MemoryStream()
-    page.Write("<!DOCTYPE html><meta charset=utf-8><title>Report</title>"B)
-    dose.WriteSvg(page, idPrefix = "dose-")
-    weight.Layout().WriteSvg(page, idPrefix = "weight-")
-    let html = Text.Encoding.UTF8.GetString(page.ToArray())
-
-    Assert.Contains("id=\"dose-symbol1\"", html, StringComparison.Ordinal)
-    Assert.Contains("id=\"weight-symbol1\"", html, StringComparison.Ordinal)
-    Assert.DoesNotContain("id=\"symbol", html, StringComparison.Ordinal)
 
 [<Fact>]
 let ``A figure and its layout share the same raster scale`` () =
