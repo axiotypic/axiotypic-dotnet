@@ -688,8 +688,14 @@ public sealed class ProcessLinesTests
     {
         var lengths = new List<int>();
 
-        var exception = await Assert.ThrowsAsync<InvalidDataException>(() => RunAsync(
-            TestProgram.Command(["out:first", $"no-line-end:{LineStream.MaxLineLength + excess}", .. rest]), line => lengths.Add(line.Content.Length)));
+        var exception = await Assert.ThrowsAsync<InvalidDataException>(() => InTimeOrExplainedAsync(() => $"{lengths.Count} calls.", s_runner.RunForEachLineAsync(
+            TestProgram.Command(["out:first", $"no-line-end:{LineStream.MaxLineLength + excess}", .. rest]),
+            (line, _) =>
+            {
+                lengths.Add(line.Content.Length);
+                return ValueTask.CompletedTask;
+            },
+            TestContext.Current.CancellationToken)));
 
         Assert.Equal([5], lengths);
         Assert.Equal($"'{TestProgram.FullPath}' wrote a line of more than 16777216 characters to its standard output.", exception.Message);

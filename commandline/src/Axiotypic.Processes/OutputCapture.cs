@@ -90,8 +90,23 @@ internal abstract class OutputCapture<TResult>
     }
 
     // On another thread, so that a caller's function that never returns cannot hold up the stop.
-    private Task StartAsync(StreamReader reader, bool isError, CancellationToken cancellationToken) =>
-        Task.Run(() => ReadAsync(reader, isError, cancellationToken), CancellationToken.None);
+    private Task StartAsync(StreamReader reader, bool isError, CancellationToken cancellationToken) => Task.Run(
+        async () =>
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                await ReadAsync(reader, isError, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            var thread = ReadThread.Start(reader);
+            await using (thread.ConfigureAwait(false))
+            {
+                using var output = new StreamReader(thread.Output, reader.CurrentEncoding, detectEncodingFromByteOrderMarks: true);
+                await ReadAsync(output, isError, cancellationToken).ConfigureAwait(false);
+            }
+        },
+        CancellationToken.None);
 }
 
 /// <summary>Keeps lines, and passes each to the caller.</summary>

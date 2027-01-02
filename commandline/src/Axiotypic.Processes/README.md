@@ -181,11 +181,12 @@ In C#, the same function is `async (line, token) => await file.WriteLineAsync(li
 
 - **Order.** The run makes one call at a time, whichever stream the line is from. Lines from one stream keep their
   order. Two lines from different streams can swap places.
-- **A slow function.** The run stops reading until the function has finished. Once the operating system holds no more of
-  its output, the program has to wait. That time counts toward `Timeout`.
-- **Memory.** The run holds at most one line from each stream, and less than 150 KB of buffers for each. A line can
-  have up to 16,777,216 characters. If one is longer, the run stops the program and throws an `InvalidDataException`,
-  without waiting for the end of the line. For such output, use `RunForBytesAsync`, which keeps all of it.
+- **A slow function.** The run reads little more until the function has finished. Once the run and the operating system
+  hold no more of its output, the program has to wait. That time counts toward `Timeout`.
+- **Memory.** The run holds at most one line from each stream, and less than 150 KB of buffers for each. On Windows, it
+  also reads up to about 1 MB ahead for each. A line can have up to 16,777,216 characters. If one is longer, the run
+  stops the program and throws an `InvalidDataException`, without waiting for the end of the line. For such output, use
+  `RunForBytesAsync`, which keeps all of it.
 - **The result.** It is a `ProcessResult` with the exit code and no output. The message of `EnsureSuccess` therefore has
   no standard error. The run returns only if your function has dealt with every line. If a timeout or a cancellation
   made it miss some, the run throws, even if the program had ended with code 0. `IsOutputIncomplete` in the exception's
