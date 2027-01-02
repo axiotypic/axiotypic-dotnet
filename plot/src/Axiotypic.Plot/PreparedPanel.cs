@@ -48,11 +48,20 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
 
     public ImmutableArray<string> Categories { get; init; } = [];
 
+    /// <summary>Gets the keys of the categories in the caller's type and in the same order, or null if there are none.</summary>
+    public PreparedColumn? CategoryKeys { get; init; }
+
+    /// <summary>Gets whether a layer places <see cref="float"/> values on the axis.</summary>
+    public bool HasSingles { get; init; }
+
     /// <summary>Gets whether automatic ticks must be whole numbers because every layer on the axis shows counts.</summary>
     public bool WholeNumbers { get; init; }
 
     /// <summary>Null asks layout to choose ticks. An empty array draws none.</summary>
     public ImmutableArray<TickPosition>? RequestedTicks { get; init; }
+
+    /// <summary>Gets every tick that the caller chose, also those outside the limits, so that a view can show them. Null if there are none.</summary>
+    public TickRequest? TickRequest { get; init; }
 
     public bool LiteralTickLabels { get; init; }
 
@@ -61,6 +70,9 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
 
     /// <summary>Gets the minor ticks inside the limits, in increasing order. Layout leaves out any that meets a major tick.</summary>
     public ImmutableArray<TickPosition> MinorTicks { get; init; } = [];
+
+    /// <summary>Gets every minor tick, also those outside the limits, so that a view can show them. Null if there are none.</summary>
+    public TickRequest? MinorTickRequest { get; init; }
 
     /// <summary>Gets whether this panel draws a line at each major tick. Panels that share the scale can differ.</summary>
     public bool GridLines { get; init; }
@@ -82,9 +94,28 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End)
     /// <summary>Gets whether the end is a double, or was calculated from one.</summary>
     public bool EndFromDouble { get; init; }
 
+    /// <summary>Gets the limits to write for a reader, or null to write these. They differ by less than anyone can see.</summary>
+    public PreparedDomain? Shown { get; init; }
+
     public bool Equals(PreparedDomain? other) => other is not null && Start == other.Start && End == other.End;
 
     public override int GetHashCode() => HashCode.Combine(Start, End);
+
+    /// <summary>
+    /// Rounds a calculated limit to a decimal that keeps at least six significant digits of a smaller number. It also finds the
+    /// double nearest to that decimal, or null if no double keeps those digits.
+    /// </summary>
+    /// <param name="limit">The limit.</param>
+    /// <param name="detail">A positive number that the limit must still show, such as its distance from another limit.</param>
+    public static (ExactNumber Rounded, ExactNumber? Double) Round(ExactNumber limit, ExactNumber detail)
+    {
+        var unit = ExactNumber.PowerOfTen(detail.FloorLog10() - 5);
+        var rounded = Nearest(limit);
+        var number = rounded.ToDouble();
+        return (rounded, double.IsFinite(number) && Nearest(ExactNumber.FromDouble(number)) == rounded ? ExactNumber.FromDouble(number) : null);
+
+        ExactNumber Nearest(ExactNumber value) => ExactNumber.FromInteger((value / unit).RoundToInteger()) * unit;
+    }
 
     /// <summary>Writes the limits for a reader, such as "1.2 to 3".</summary>
     /// <remarks>
@@ -92,6 +123,11 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End)
     /// </remarks>
     public string Describe()
     {
+        if (Shown is { } shownLimits)
+        {
+            return shownLimits.Describe();
+        }
+
         if (!StartFromDouble && !EndFromDouble)
         {
             return $"{Start} to {End}";
@@ -343,6 +379,10 @@ internal sealed record FractionColumn(string Name, ImmutableArray<ExactNumber> V
     }
 
     public override ExactNumber ReadExact(int row) => Values[row];
+
+    public bool Equals(FractionColumn? other) => base.Equals(other) && Values.AsSpan().SequenceEqual(other.Values.AsSpan());
+
+    public override int GetHashCode() => HashCode.Combine(base.GetHashCode(), Values.Length);
 
     public override ShortNumber ReadShort(int row) => Values[row].ToShort();
 }

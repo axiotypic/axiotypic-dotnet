@@ -523,7 +523,7 @@ internal static partial class PanelPainter
                 var d = y.Clamped(upper.ReadExact(row));
                 // An empty bin still has a boundary with its neighbor.
                 separators?.Add(a, b, c, d);
-                if (a == b || c == d)
+                if (a == b || c == d || (layer.IsHistogram && !HasVisibleBar(layer, row, x, y)))
                 {
                     continue;
                 }

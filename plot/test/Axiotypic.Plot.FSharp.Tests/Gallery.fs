@@ -427,6 +427,31 @@ let shared () =
     |> Figure.withTheme PlotTheme.Dark
     |> Figure.withDescription "Sales by region"
 
+/// The views after a click, a zoom with a drag, a key and a new figure.
+let viewSteps () =
+    let samples = Mark.points [| 1.; nan; 3.; 4. |] [| 5.5; 6.; 7.25; 8. |] |> Mark.withKey "samples"
+
+    let readings =
+        Mark.histogram (Bins.edges [| 0.; 1.; 4. |]) HistogramScale.Count [| 0.; 1.; 1.; 2.; 4. |]
+        |> Mark.withKey "readings"
+
+    let figure = Panel.create [ samples; readings ] |> Figure.single
+    let view = figure |> Figure.prepare |> View.create
+    let layout = view.VisibleFigure.Layout(SizeD(640., 480.), Figure.DefaultTextStyle())
+
+    let at (x: float) (y: float) =
+        match layout.Panels[0].X, layout.Panels[0].Y with
+        | NonNull across, NonNull up -> PointD(across.ToPosition x, up.ToPosition y)
+        | _ -> invalidOp "The panel has no scales."
+
+    let selected = view |> View.selectAt layout (at 3. 7.25)
+    let moved = selected |> View.zoom layout (at 3. 7.25) 2. |> View.pan layout (at 3. 7.) (at 2. 7.)
+    let next = moved |> View.apply ViewAction.SelectNextLayer
+
+    let changed = next |> View.select None |> View.withFigure (figure |> Figure.withTitle "Changed" |> Figure.prepare)
+
+    [| selected; moved; next; changed |]
+
 let write (figure: Figure) =
     use output = new MemoryStream()
     figure.WriteSvg(output)

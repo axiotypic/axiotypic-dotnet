@@ -8,6 +8,14 @@ namespace Axiotypic.Plot;
 /// <content>Draws the lines between the bins of a histogram.</content>
 internal static partial class PanelPainter
 {
+    /// <summary>Says whether a bin has a bar to draw within the limits. A reader can select only such a bin.</summary>
+    internal static bool HasVisibleBar(PreparedLayer layer, int bin, PlotScale x, PlotScale y)
+    {
+        var channels = layer.Channels;
+        return x.HasVisibleLength(channels[0].ReadExact(bin), channels[1].ReadExact(bin))
+            && y.HasVisibleLength(channels[2].ReadExact(bin), channels[3].ReadExact(bin));
+    }
+
     /// <summary>Collects a line at each edge between two bins, as high as the taller of them.</summary>
     /// <remarks>
     /// The fill keeps the true edges, and the line covers half its width on each side. An edge beside a bin that is too narrow on
