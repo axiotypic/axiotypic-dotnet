@@ -9,6 +9,11 @@ namespace Axiotypic.Drawing.Raster;
 /// <summary>Prepares geometry once, then replays it in paint order for each band.</summary>
 internal sealed class RenderPlan
 {
+    /// <summary>The most levels of nested pictures. Without a limit, deep nesting could use up the stack.</summary>
+    internal const int MaximumDepth = 256;
+
+    private const int MaximumMarks = 1_000_000;
+
     private readonly WorkLimit _limit;
     private readonly List<Mark> _marks = [];
     private readonly CancellationToken _cancellationToken;
@@ -90,9 +95,10 @@ internal sealed class RenderPlan
     private void Record(Picture picture, Affine2D transform, Clip? clip, int depth)
     {
         _cancellationToken.ThrowIfCancellationRequested();
-        if (depth > 256)
+        if (depth > MaximumDepth)
         {
-            throw new InvalidOperationException("Pictures are nested more than 256 levels deep.");
+            throw new RasterizationException(
+                RasterizationFailureReason.NestingTooDeep, MaximumDepth, "Pictures are nested more than 256 levels deep.");
         }
 
         foreach (var command in picture.Commands)
@@ -132,7 +138,8 @@ internal sealed class RenderPlan
                     {
                         if (!inner.TryInvert(out var inverse))
                         {
-                            throw new InvalidOperationException("The combined transform of a clip cannot be inverted.");
+                            throw new RasterizationException(
+                                RasterizationFailureReason.ClipNotInvertible, null, "The combined transform of a clip cannot be inverted.");
                         }
 
                         window = new(area, inverse, clip);
@@ -149,9 +156,10 @@ internal sealed class RenderPlan
     private void Add(Shape shape, Rgba32 color, PointD offset, Clip? clip)
     {
         _limit.Step();
-        if (_marks.Count >= 1_000_000)
+        if (_marks.Count >= MaximumMarks)
         {
-            throw new InvalidOperationException("The picture contains more than one million marks.");
+            throw new RasterizationException(
+                RasterizationFailureReason.TooManyMarks, MaximumMarks, "The picture contains more than one million marks.");
         }
 
         _marks.Add(new(shape, Scanlines.Color(color), offset, clip));

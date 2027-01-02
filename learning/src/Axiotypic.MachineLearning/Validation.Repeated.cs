@@ -243,7 +243,8 @@ public static partial class Validation
         {
             var history = new PredictionHistory(targets.Length);
             ValidationRepetition<TModel>[] repetitions = [.. RunDraws(fit, plan, null, history, selections)];
-            return new RepeatedValidationResult<TModel>(run.Seed!.Value, repetitions, history.Predictions, history.Counts);
+            return new RepeatedValidationResult<TModel>(run.Seed!.Value, repetitions, history.Predictions,
+                history.Counts, rule);
         }
 
         private IEnumerable<ValidationRepetition<TModel>> RunDraws<TModel>(FoldFit<TModel> fit, int? plan,

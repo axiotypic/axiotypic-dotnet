@@ -36,7 +36,7 @@ public sealed class FlightTests
         var slope = model.FreeParameter("slope");
         Observe(model, "logit", center, slope, s_flights);
         var options = new BestFitOptions(Seed: 1065) { Searches = 1 };
-        var estimates = model.FindBestFit(options, [[0, 0]], Token).GetFitOrThrow().Estimates;
+        var estimates = model.FitMaximumLikelihood(options, [[0, 0]], Token).GetFitOrThrow().Estimates;
 
         // Independent centered information in C07. The printed standard error of 0.1073 differs.
         Assert.Equal(15.043, estimates[0].Value - 65 * estimates[1].Value, 0.001);

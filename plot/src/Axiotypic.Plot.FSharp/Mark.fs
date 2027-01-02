@@ -88,9 +88,20 @@ module Mark =
 
     let pointsColumns (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Points(x, y)
 
+    let pointsBy (x: 'T -> 'X) (y: 'T -> 'Y) (rows: 'T seq) : Layer =
+        // The delegates passed to C# are non-null even when the functions they wrap are null.
+        System.ArgumentNullException.ThrowIfNull(x, nameof x)
+        System.ArgumentNullException.ThrowIfNull(y, nameof y)
+        Mark.Points(rows, x, y)
+
     let line (x: 'X array) (y: 'Y array) : Layer = Mark.Line(x, y)
 
     let lineColumns (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Line(x, y)
+
+    let lineBy (x: 'T -> 'X) (y: 'T -> 'Y) (rows: 'T seq) : Layer =
+        System.ArgumentNullException.ThrowIfNull(x, nameof x)
+        System.ArgumentNullException.ThrowIfNull(y, nameof y)
+        Mark.Line(rows, x, y)
 
     let fittedLine (fit: LinearRegressionResult) (domain: Range<'T>) : Layer = Mark.FittedLine(fit, domain)
 

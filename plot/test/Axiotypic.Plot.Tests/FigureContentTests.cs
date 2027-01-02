@@ -347,6 +347,18 @@ public partial class FigureContentTests
     }
 
     [Fact]
+    public void ASurfaceGivesItsPositionsAndSaysHowManyAreMissing()
+    {
+        var values = new ReadOnlyTensorSpan<double>([0, 1, 2, 1, 2, double.NaN], [2, 3]);
+        var table = Assert.Single(Tables(Figure.Single(Plots.Surface([0, 1, 2], [0, 1], values)), ContentOptions.Default));
+        Assert.Equal(["x", "y", "z"], table.Columns.Select(column => column.Text.ToString()));
+        Assert.Equal(["2", "0", "2"], Cells(table)[2]);
+        Assert.Equal(["0", "1", "1"], Cells(table)[3]);
+        Assert.Equal(6, table.Rows.Length);
+        Assert.Equal("The grid has no finite value at 1 position.", Assert.Single(table.Notes).ToString());
+    }
+
+    [Fact]
     public void AResidualPlotGivesItsFittedValuesAndResiduals()
     {
         var table = Assert.Single(Tables(Figure.Single(Plots.Residuals([1.0, 2, 3], [0.5, -0.25, 0])), ContentOptions.Default));

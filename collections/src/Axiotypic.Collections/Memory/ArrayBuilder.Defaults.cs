@@ -10,7 +10,7 @@ namespace Axiotypic.Collections.Memory;
 /// <summary>
 /// Holds the defaults that every <see cref="ArrayBuilder{T}"/> shares.
 /// </summary>
-public static class ArrayBuilder
+internal static class ArrayBuilder
 {
     internal const int DefaultOwnedCapacity = 256;
     internal const int DefaultRentedCapacity = 1024;

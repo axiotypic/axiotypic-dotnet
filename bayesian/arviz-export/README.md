@@ -214,6 +214,10 @@ for rows and for group totals. In the regression fit, two rows have a tie betwee
 of eight. ArviZ 1.4.0 skips the Pareto fit when the first quartile equals the minimum, reports `NaN` for k and uses the
 unsmoothed weights. .NET fits the tail. The test checks the unsmoothed result separately.
 
+A file marks each row or group [without trials](../Model-comparison.md#compare-predictive-accuracy). .NET leaves these
+units out of the standard error of a score. The tree does not hold the marks, and ArviZ counts every unit, so the two
+standard errors then differ.
+
 Both libraries round the tail size down. The sizes can still differ because .NET estimates relative efficiency from
 each unit's likelihood and ArviZ 1.4.0 uses a common efficiency from the posterior variables.
 
@@ -245,6 +249,7 @@ with the hashes, names, summaries and LOO scores that .NET has for the same draw
 The version 5 file `limited.axiotypic` has a censored response and a prior with different bounds for each element.
 The version 5 file `table.axiotypic` has two tables of effects, with groups for both sides of one and for the columns of
 the other. The version 5 file `categories.axiotypic` has three shares per child, and the categories have numbers for keys.
+The version 5 file `standardized.axiotypic` has coefficients that the model calculates from standardized values.
 
 Version 4 added proportions. For each group the tree keeps all K shares and their labels. The file also holds the
 K − 1 log odds that the sampler used for that group. The version 4 fixtures cover a normal prior (`normal.axiotypic`),

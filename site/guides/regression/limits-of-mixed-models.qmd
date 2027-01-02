@@ -130,11 +130,11 @@ intercept and a slope, and eight for an intercept and two slopes. More columns h
 then chooses the better sign for each column in turn. It uses only this combination, and those where one column after
 the first has the opposite sign. This adds two searches for each column.
 
-The order of the rows does not change these points. But it changes the rounding of sums. In a few difficult models, a
-search is so sensitive to this that it ends at another maximum or at none. We fitted 1,500 difficult models with four or
-five correlated columns in four orders each. The log likelihood changed in 6 of them, and 11 gave a fit in only some of
-the orders. Neither happened in 400 ordinary models. With `UseSeveralStarts`, 10 of the 11 gave the same result in every
-order.
+The order of the rows does not change these points. But it changes the rounding of sums, and so does the order of the
+groups. In a few difficult models, a search is so sensitive to this that it ends at another maximum or at none. We
+fitted 1,500 difficult models with four or five correlated columns in four orders of the rows each. The log likelihood
+changed in 6 of them, and 11 gave a fit in only some of the orders. Neither happened in 400 ordinary models. With
+`UseSeveralStarts`, 10 of the 11 gave the same result in every order.
 
 The searches from correlated points take long with many rows. There, the residual variance is often slightly larger than
 the variance within the groups by chance. So the solver skips these searches if it is not more than 5% larger. It never

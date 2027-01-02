@@ -22,7 +22,7 @@ public sealed class DataViewTests
         var read = new double[6];
         reader.Features.FlattenTo(read);
         Assert.Equal(values.Select(BitConverter.DoubleToInt64Bits), read.Select(BitConverter.DoubleToInt64Bits));
-        Assert.Equal([1.5, -2, 0.1f], reader.Labels.ToArray());
+        Assert.Equal([1.5, -2, 0.1], reader.Labels.ToArray());
         Assert.False(reader.Read());
         Assert.False(reader.Read());
 
@@ -52,7 +52,7 @@ public sealed class DataViewTests
         }
 
         Assert.Equal([[1, 2], [3, 4]], Example.Vectors<double>(view, "Features"));
-        Assert.Equal([5, 6], Example.Column<float>(view, "Label"));
+        Assert.Equal([5, 6], Example.Column<double>(view, "Label"));
     }
 
     [Fact]

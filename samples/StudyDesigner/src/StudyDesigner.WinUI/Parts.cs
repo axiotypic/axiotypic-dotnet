@@ -6,6 +6,7 @@ using Microsoft.UI.Reactor;
 using Microsoft.UI.Reactor.Core;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Media;
+using Windows.Globalization.NumberFormatting;
 using static Microsoft.UI.Reactor.Factories;
 
 namespace StudyDesigner.WinUI;
@@ -16,6 +17,44 @@ internal static class Parts
     public const double PagePadding = 24;
 
     public const double Gap = 16;
+
+    /// <summary>The width of the form next to the results.</summary>
+    public const double InputsWidth = 340;
+
+    /// <summary>The width of a window with space for the form next to the results.</summary>
+    public const double WideWindow = 1000;
+
+    /// <summary>Shows a number with the decimals that it has. The texts of the app are in US English, so its numbers are too.</summary>
+    public static DecimalFormatter WholeNumber { get; } = new(new[] { "en-US" }, "US") { FractionDigits = 0, IsGrouped = false };
+
+    /// <summary>Shows a number with two decimals or more.</summary>
+    public static DecimalFormatter TwoDecimals { get; } = new(new[] { "en-US" }, "US") { FractionDigits = 2, IsGrouped = false };
+
+    /// <summary>The title of a page, with the buttons that every page has.</summary>
+    /// <param name="title">The title.</param>
+    /// <param name="subtitle">The question that the page answers.</param>
+    /// <param name="report">Writes the report as Markdown and HTML, or null if there are no results.</param>
+    /// <param name="showCode">Shows the program, or null if there is none.</param>
+    public static GridElement Header(string title, string subtitle, Func<(string Text, string Html)>? report, Action? showCode) =>
+        SideBySide(Gap, [GridSize.Star(), GridSize.Auto],
+            VStack(4,
+                Title(title).HeadingLevel(AutomationHeadingLevel.Level1),
+                TextBlock(subtitle).TextWrapping().Foreground(Theme.SecondaryText)),
+            HStack(8,
+                Component<CopyButton, CopyButtonProps>(new("Copy report", report)),
+                Button("Show code", showCode).IsEnabled(showCode is not null))
+                .VAlign(Microsoft.UI.Xaml.VerticalAlignment.Center));
+
+    /// <summary>A card with one number.</summary>
+    /// <param name="label">What the number is.</param>
+    /// <param name="value">The number.</param>
+    /// <param name="caption">What to know about it.</param>
+    /// <param name="color">The color that stands for it in a picture, or null.</param>
+    public static BorderElement Tile(string label, string value, string caption, Rgba32? color) => Card(VStack(4,
+            HStack(8, color is { } dot ? Dot(dot) : Empty(), TextBlock(label).TextWrapping()),
+            Title(value),
+            Note(caption)))
+        .Padding(Gap);
 
     /// <summary>A card with a heading.</summary>
     public static BorderElement Section(string heading, params Element[] children) => Card(VStack(12,
@@ -38,6 +77,13 @@ internal static class Parts
         {
             ColumnSpacing = gap,
         };
+
+    /// <summary>
+    /// Puts elements next to each other, or below each other if there is no space. Both are one grid, so that the elements keep
+    /// what a person did in them when the window changes.
+    /// </summary>
+    public static GridElement Split(bool hasSpace, GridSize[] columns, params Element[] items) =>
+        hasSpace ? SideBySide(Gap, columns, items) : Columns(1, items);
 
     /// <summary>Puts cards in rows with columns of the same width.</summary>
     public static GridElement Columns(int columns, Element[] items)

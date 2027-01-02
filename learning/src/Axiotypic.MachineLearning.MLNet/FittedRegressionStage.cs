@@ -12,6 +12,7 @@ namespace Axiotypic.MachineLearning.MLNet;
 /// <remarks>
 /// Use this transformer to score rows without fitting again. It requires no label column.
 /// The adapter checks the feature column type and vector length. Keep the same slot order and units as training.
+/// To check the order as well, pass a <see cref="NamedRegressionModel"/>.
 /// <para>ML.NET cannot save this stage, even inside a chain. Save the fitted ML.NET preprocessing
 /// steps separately from the Axiotypic model. For a supported <see cref="FittedPipeline{TModel}"/>,
 /// use its own save method. After loading both parts, wrap the restored model in a new stage with the
@@ -30,7 +31,7 @@ public sealed class FittedRegressionStage(IRegressionModel model, string feature
     /// <param name="inputSchema">The scoring schema, with or without a label.</param>
     /// <returns>The input schema with a scalar Single column named <c>Score</c> appended.</returns>
     /// <exception cref="ArgumentNullException">The schema or feature column name is null.</exception>
-    /// <exception cref="ArgumentException">The feature column is missing or has the wrong type or width.</exception>
+    /// <exception cref="ArgumentException">The feature column is missing or has the wrong type, width or slot names.</exception>
     public DataViewSchema GetOutputSchema(DataViewSchema inputSchema) => new ScoredDataView(inputSchema, Model, features).Schema;
 
     /// <summary>Creates a mapping that scores one input row at a time.</summary>
@@ -38,7 +39,7 @@ public sealed class FittedRegressionStage(IRegressionModel model, string feature
     /// <returns>A mapper that forwards the input columns and computes <c>Score</c> on request.
     /// Use its dependencies to activate the required columns on the input row.</returns>
     /// <exception cref="ArgumentNullException">The schema or feature column name is null.</exception>
-    /// <exception cref="ArgumentException">The feature column is missing or has the wrong type or width.</exception>
+    /// <exception cref="ArgumentException">The feature column is missing or has the wrong type, width or slot names.</exception>
     public IRowToRowMapper GetRowToRowMapper(DataViewSchema inputSchema) => new ScoredDataView(inputSchema, Model, features);
 
     /// <summary>Creates a view that computes a single-precision prediction each time a score is read.</summary>
@@ -46,7 +47,7 @@ public sealed class FittedRegressionStage(IRegressionModel model, string feature
     /// <returns>A <see cref="ScoredDataView"/> that preserves the input columns and row identifiers.
     /// Only reading a score triggers prediction. Use <see cref="DataViews.Predict"/> for an array of doubles.</returns>
     /// <exception cref="ArgumentNullException">The input or feature column name is null.</exception>
-    /// <exception cref="ArgumentException">The feature column is missing or has the wrong type or width.</exception>
+    /// <exception cref="ArgumentException">The feature column is missing or has the wrong type, width or slot names.</exception>
     public IDataView Transform(IDataView input) => new ScoredDataView(input, Model, features);
 
     /// <summary>Rejects attempts to save this stage in an ML.NET model file.</summary>

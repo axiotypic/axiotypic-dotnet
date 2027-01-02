@@ -74,6 +74,20 @@ public sealed class SavedBoostedTreesTests
     }
 
     [Fact]
+    public void APipelineCannotSaveTreesThatCanBeSavedAlone()
+    {
+        // One step in the targets gives the trees a split. A standardizer accepts no missing values, unlike the trees.
+        double[] x = [.. Enumerable.Range(0, 50)];
+        double[] y = [.. x.Select(value => value < 25 ? 0d : 1)];
+        var pipeline = Pipeline.Start(Transforms.Standardize()).Then(TreeRegressors.BoostedTrees(4, 0.5))
+            .Fit(Tensor.Create(x, [x.Length, 1]), y, cancellationToken: Token);
+        using var stream = new MemoryStream(Save(pipeline.Model));
+        Assert.Equal(SavedTrainingData.Derived, SavedFileInfo.Read(stream).TrainingData);
+        AssertHasNoSavedForm(pipeline.TryGetSavedTrainingData);
+        Assert.Throws<NotSupportedException>(() => pipeline.TrainingData);
+    }
+
+    [Fact]
     public void AFileOfVersionOneKeepsItsMeaning()
     {
         var model = LoadVersionOne();
@@ -119,7 +133,8 @@ public sealed class SavedBoostedTreesTests
 
     public static TheoryData<string, string, string> InvalidFields => new()
     {
-        { "\"version\": 1", "\"version\": 3", "UnknownVersion" },
+        { "\"version\": 1", "\"version\": 4", "UnknownVersion" },
+        { "\"version\": 1", "\"version\": 3", "UnsupportedContent" }, // Version 3 holds a classifier.
         { "\"version\": 1", "\"version\": 2", "MissingField" }, // Version 2 always has categories.
         { "boosted-trees", "other-trees", "UnknownFormat" },
         { "\"features\": 2", "\"features\": 0", "InvalidValue" },

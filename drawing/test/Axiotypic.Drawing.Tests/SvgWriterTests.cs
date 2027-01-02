@@ -159,6 +159,45 @@ public class SvgWriterTests
     }
 
     [Theory]
+    [InlineData(-1)]
+    [InlineData(-2)]
+    public void AClipKeepsTheBlueFillAtAShallowQuadraticTurn(double top)
+    {
+        // At t = 1/4 the curve passes through (0, -1) and continues upwards into the clip ending at -1.
+        var path = new PathBuilder();
+        path.MoveTo(new(-2e9, 1e16));
+        path.QuadraticTo(new(2e9, -3e16), new(6e9, 9e16 - 16));
+        var child = new PictureBuilder(new(8, 1));
+        child.FillPath(path.Build(), Colors.Blue);
+        var page = new PictureBuilder(new(8, 1));
+        page.DrawPicture(child.Build(), Affine2D.CreateTranslation(0, -top), new(0, top, 8, 1));
+        AssertClippedBlueCurve(page.Build(), PathCommand.Quadratic);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AClipKeepsACubicThatCrossesItsEdgeAtTheQuarterPoint(bool reverse)
+    {
+        // At t = 1/4 the forward curve passes through (0, -change) and continues into the clip.
+        const double Change = 74_506_000;
+        PointD[] points = [new(-3e9, 1e16), new(1e9, -1e16), new(5e9, -3e16), new(9e9, 27e16 - (64 * Change))];
+        if (reverse)
+        {
+            Array.Reverse(points);
+        }
+
+        var path = new PathBuilder();
+        path.MoveTo(points[0]);
+        path.CubicTo(points[1], points[2], points[3]);
+        var child = new PictureBuilder(new(8, 1));
+        child.FillPath(path.Build(), Colors.Blue);
+        var page = new PictureBuilder(new(8, 1));
+        page.DrawPicture(child.Build(), Affine2D.CreateTranslation(0, Change + 1), new(0, -Change - 1, 8, 1));
+        AssertClippedBlueCurve(page.Build(), PathCommand.Cubic);
+    }
+
+    [Theory]
     [InlineData(10_000_000, 0)]
     [InlineData(-10_000_000, 0)]
     [InlineData(0, 10_000_000)]
@@ -1244,6 +1283,15 @@ public class SvgWriterTests
     {
         using var stream = new MemoryStream(bytes);
         return XDocument.Load(stream).Root!;
+    }
+
+    private static void AssertClippedBlueCurve(Picture picture, PathCommand curve)
+    {
+        Assert.NotNull(picture.InkBounds);
+        var mark = Assert.Single(Read(picture));
+        Assert.Equal(Colors.Blue, mark.Fill);
+        Assert.Equal([PathCommand.Move, curve], mark.Commands);
+        Assert.Equal([new(0, 0), new(8, 0), new(8, 1), new(0, 1)], Assert.Single(mark.Clips));
     }
 
     private static List<PageMark> Read(Picture picture)
