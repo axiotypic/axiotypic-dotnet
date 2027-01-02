@@ -50,6 +50,63 @@ public sealed class InterpolationTests
         });
     }
 
+    /// <summary>A variable of this type reaches each call with its values, although the call takes any value.</summary>
+    [Theory]
+    [InlineData("de-DE", "en-US", ".")]
+    [InlineData("en-US", "de-DE", ",")]
+    public void AFormattableStringThatIsAValueKeepsStylesLinksAndTheCultureOfTheOptions(string machine, string writer, string separator)
+    {
+        var options = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo(writer) };
+        FormattableString text = $"{s_total} in the {s_link}: {Number:F2} <b>";
+        FormattableString lines = $"{s_total} in\nthe {s_link}:\r\n{Number:F2} {"a\nb"}";
+        var markdown = $@"**Total** in the [protocol](https://example.com/a): 1234{separator}57 \<b>";
+        var html = $"<strong>Total</strong> in the <a href=\"https://example.com/a\">protocol</a>: 1234{separator}57 &lt;b&gt;";
+        var htmlLines = $"<p><strong>Total</strong> in<br>\nthe <a href=\"https://example.com/a\">protocol</a>:<br>\n1234{separator}57 a\\nb</p>\n";
+
+        InCulture.Run(machine, () =>
+        {
+            Action<ContentWriter>[] alone = [page => page.Write(text), page => page.WriteLine(text), page => page.Write(options.GetContent(text))];
+            Action<ContentWriter>[] inside = [page => page.Write($"{text}"), page => page.WriteLine($"{text}"), page => page.WriteFormat($"{text}")];
+            Assert.All([.. alone, .. inside], write => Assert.Equal($"{markdown}\n", Markdown(write, options)));
+            Assert.All([.. alone, .. inside], write => Assert.Equal($"<p>{html}</p>\n", Html(write, options)));
+            Assert.Equal($"{markdown}\n", MarkdownContentWriter.Render(text, options));
+            Assert.Equal($"<p>{html}</p>\n", HtmlContentWriter.Render(text, options));
+            Assert.Equal($"Total in the protocol (https://example.com/a): 1234{separator}57 <b>\n", TextContentWriter.Render(text, options));
+            Assert.Equal(options.Format(text), Cell(text));
+
+            // A line break in the caller's own part starts a line, and one in a value does not.
+            Action<ContentWriter>[] severalLines =
+                [page => page.Write(lines), page => page.WriteLine(lines), page => page.Write(options.GetContent(lines)), page => page.WriteFormat(lines)];
+            Assert.All(severalLines, write => Assert.Equal(htmlLines, Html(write, options)));
+            Assert.Equal(htmlLines, HtmlContentWriter.Render(lines, options));
+            Assert.Equal(3, Assert.IsType<ParagraphBlock>(Assert.Single(options.GetContent(lines).Blocks)).Lines.Length);
+
+            // Inside another string it is a value, so its line breaks show as escapes, as those of a string do.
+            Assert.Equal(Html(page => page.Write(options.Format(lines)), options), Html(page => page.Write($"{lines}"), options));
+            Assert.Contains(@"</strong> in\nthe <a", Html(page => page.Write($"{lines}"), options), StringComparison.Ordinal);
+            return true;
+        });
+
+        RichText Cell(object value) => TableBlock.Create(options, [value], new ContentColumn<object>("a", item => item)).Rows[0][0];
+    }
+
+    [Fact]
+    public void AFormattableStringJoinsTheLineAndCanHaveAWidth()
+    {
+        FormattableString text = $"{s_total}";
+
+        Assert.Equal(
+            "a **Total** b\n",
+            Markdown(page =>
+            {
+                page.Write("a ");
+                page.Write(text);
+                page.Write(" b");
+            }));
+        Assert.Equal("[  **Total**] [**Total**  ]".Replace("[", @"\[", StringComparison.Ordinal).Replace("]", @"\]", StringComparison.Ordinal) + "\n", Markdown(page => page.Write($"[{text,7}] [{text,-7}]")));
+        Assert.Equal("", Markdown(page => page.Write((object)(FormattableString)$"")));
+    }
+
     /// <summary>The compiler gives no error for any of these. The documentation of each method says so.</summary>
     [Theory]
     [InlineData(true)]

@@ -10,7 +10,10 @@ namespace Axiotypic.Content;
 internal static class CompositeText
 {
     /// <summary>The text and the values, in order.</summary>
-    public static List<LinePart> Parse(FormattableString text, ContentOptions options)
+    /// <param name="text">The interpolated string.</param>
+    /// <param name="options">The culture and the formatters for the values.</param>
+    /// <param name="name">The public parameter that the string came in, for an error.</param>
+    public static List<LinePart> Parse(FormattableString text, ContentOptions options, string name)
     {
         var parts = new List<LinePart>();
         var literal = new StringBuilder();
@@ -64,7 +67,7 @@ internal static class CompositeText
                 width = alignment is ['-', .. var digits] ? -Digits(digits) : Digits(alignment);
             }
 
-            return options.InLine(text.GetArgument(argument), width, colon < 0 ? null : hole[(colon + 1)..].ToString(), nameof(text));
+            return options.InLine(text.GetArgument(argument), width, colon < 0 ? null : hole[(colon + 1)..].ToString(), name);
         }
 
         // Like string.Format, stop before another digit once the number has reached a million.

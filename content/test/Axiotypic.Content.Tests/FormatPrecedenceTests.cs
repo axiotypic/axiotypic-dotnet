@@ -105,6 +105,27 @@ public sealed class FormatPrecedenceTests
     }
 
     [Fact]
+    public void AFormatterForAFormattableStringComesBeforeItsOwnText()
+    {
+        FormattableString text = $"{RichText.Strong("dose")} {1.5:F2}";
+        var replaces = new ContentOptions { Formatters = ContentFormatters.Empty.With<FormattableString>((_, _) => Paragraph("replacement")) };
+        var adds = new ContentOptions { Formatters = ContentFormatters.Empty.With<FormattableString>((value, inner) => inner.GetContent(value).Add(new ParagraphBlock("note"))) };
+
+        Assert.Equal("replacement", Line(replaces.GetContent(text)));
+        Assert.Equal("replacement\n", HtmlContentWriter.Render(text, replaces).Replace("<p>", "", StringComparison.Ordinal).Replace("</p>", "", StringComparison.Ordinal));
+        Assert.Equal("replacement\n", WrittenWith(replaces, page => page.Write(text)));
+        Assert.Equal("replacement\n", WrittenWith(replaces, page => page.WriteLine(text)));
+        Assert.Equal("a replacement\n", WrittenWith(replaces, page => page.Write($"a {text}")));
+
+        // The usual content that a formatter asks for has the styles too.
+        Assert.Equal("**dose** 1.50\n\nnote\n", MarkdownContentWriter.Render(text, adds));
+
+        // These take the text itself and not a value.
+        Assert.Equal("dose 1.50", replaces.Format(text).ToString());
+        Assert.Equal("dose 1.50\n", WrittenWith(replaces, page => page.WriteFormat(text)));
+    }
+
+    [Fact]
     public void AFormatComesBeforeTheContentOfAValueThatHasBoth()
     {
         Assert.Equal("content text F2", ContentOptions.Default.Text($"{new Both()} {new Both():F2}").ToString());
