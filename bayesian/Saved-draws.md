@@ -45,7 +45,7 @@ let report (path: string) =
 
 `Posterior.Load(file)` is the same call. It also accepts any kind and returns a `ParameterDraws`. To get a `Posterior`,
 write `ParameterDraws.Load<Posterior>(file)`. F# needs the type argument too, even where the code around the call
-expects a `Posterior`. Versions up to 0.27.0 inferred it there.
+expects a `Posterior`. Versions up to 0.28.0 inferred it there.
 
 With the same seed, a reloaded posterior gives the same summaries, updates and simulated outcomes as the original, bit
 for bit. This holds for the same version of the library on the same platform. The library writes version 5 of the
