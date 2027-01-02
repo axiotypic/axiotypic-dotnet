@@ -203,7 +203,10 @@ internal sealed class RangeLikelihood(RealDistribution law, Interval[] rows, boo
             }
         }
 
-        return half ? (log + Math.Log(2), spread / scale, 0) : (log, location / scale, spread / scale);
+        // If E[Z² − 1] overflows, the conditional variance (at most one) and the subtraction
+        // of one are below rounding precision. Divide one factor of E[Z]² before multiplying.
+        var scaleSlope = double.IsPositiveInfinity(spread) ? location / scale * location : spread / scale;
+        return half ? (log + Math.Log(2), scaleSlope, 0) : (log, location / scale, scaleSlope);
     }
 
     // For Z in [a,b], the scores in units of 1/scale are E[Z] and E[Z²-1]. Integration by parts
