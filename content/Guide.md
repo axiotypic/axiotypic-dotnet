@@ -1165,8 +1165,8 @@ The rows come from `trial.csv`.
 
 - **To end the line after a value,** call `WriteLine()` after `WriteValue`. `WriteLine(text)` asks no formatter about a
   string or a `RichText`, as `Write(text)` does.
-- **`Write` does the same as `WriteValue` if the compiler chooses its overload for `object`.** It does so for a number, a
-  data frame, or a string that you cast to `object` or pass to `box` in F#. It does not for an `ArraySegment<char>`,
+- **`Write` does the same as `WriteValue` if the compiler chooses its overload for `object`.** It does so for a number,
+  a data frame, or a string that you cast to `object` or pass to `box` in F#. It does not for an `ArraySegment<char>`,
   which becomes a span, so `Write` adds its characters as text and `WriteValue` asks the formatters.
 - **`WriteValue` cannot take a span,** because a span cannot become an `object`. Make a string or an array from it first.
 - **`Render` takes one value and also asks the formatters,** so `Write(text)` and `Render(text)` can differ.
