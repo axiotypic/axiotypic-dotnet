@@ -129,6 +129,38 @@ public class TextTests
         Assert.Equal([0, 1], problems.Select(problem => problem.Row));
     }
 
+    [Theory]
+    [InlineData(TextConnector.Line)]
+    [InlineData(TextConnector.Arrow)]
+    public void APointOnTheLabelEdgeReportsAnOmittedConnector(TextConnector kind)
+    {
+        var names = Mark.Text([5], [5], ["middle"]).WithTextPlacement(TextPlacement.Left, 0).WithTextConnector(kind)
+            .WithKey("names");
+        var layout = FigureLayout.Create(Figure.Single(Panel.Create(names)).Prepare(), _page, _text, out var problems, Token);
+
+        Assert.NotNull(layout);
+        Assert.Null(Assert.Single(Texts(layout)).Connector);
+        var problem = Assert.Single(problems);
+        Assert.Equal((PlotDiagnosticCode.OmittedConnector, 0), (problem.Code, problem.Row));
+        Assert.Contains("covers its position", problem.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnArrowAsLongAsItsHeadSurvivesCoordinateRounding()
+    {
+        var axis = Axis.Linear(new Range<int>(0, 10));
+        var names = Mark.Text([5], [4.451], ["middle"]).WithTextPlacement(TextPlacement.Below, 6)
+            .WithTextConnector(TextConnector.Arrow).WithKey("names");
+        var prepared = Figure.Single(Panel.Create(names).WithX(axis).WithY(axis)).Prepare();
+
+        foreach (var page in new[] { _page, new SizeD(480, 640) })
+        {
+            var layout = prepared.Layout(page, _style, CultureInfo.InvariantCulture, Token);
+            Assert.DoesNotContain(layout.Diagnostics, diagnostic => diagnostic.Code == PlotDiagnosticCode.OmittedConnector);
+            Assert.NotNull(Assert.Single(Texts(layout)).Connector);
+        }
+    }
+
     [Fact]
     public void AConnectorUsesTheLabelColorAndOpacityAndIsDrawnBeforeTheText()
     {

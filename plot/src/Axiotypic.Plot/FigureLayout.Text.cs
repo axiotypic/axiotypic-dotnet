@@ -75,7 +75,9 @@ internal sealed partial class FigureLayout
                 }
                 else if (layer.Style.TextConnector is TextConnector.Line or TextConnector.Arrow)
                 {
-                    var reason = box.Contains(position) ? "the label covers its position" : "there is too little room for the arrowhead";
+                    var reason = ConnectorStart(box, position) == position
+                        ? "the label covers its position"
+                        : "there is too little room for the arrowhead";
                     problems.Add(new(
                         PlotDiagnosticCode.OmittedConnector,
                         $"The connector for label '{MessageText.Describe(label)}' in row {row} of layer '{MessageText.Describe(layer.Key)}' is omitted because {reason}.",
@@ -104,17 +106,13 @@ internal sealed partial class FigureLayout
 
     private static PlacedConnector? PlaceConnector(RectD box, PointD position, bool arrow)
     {
-        if (box.Contains(position))
-        {
-            return null;
-        }
-
-        var start = new PointD(
-            Math.Clamp(position.X, box.X, box.Right),
-            Math.Clamp(position.Y, box.Y, box.Bottom));
+        var start = ConnectorStart(box, position);
         var length = double.Hypot(position.X - start.X, position.Y - start.Y);
-        return arrow && length < TextArrowLength ? null : new(start, position, arrow);
+        return length == 0 || (arrow && length + Slack < TextArrowLength) ? null : new(start, position, arrow);
     }
+
+    private static PointD ConnectorStart(RectD box, PointD position) =>
+        new(Math.Clamp(position.X, box.X, box.Right), Math.Clamp(position.Y, box.Y, box.Bottom));
 
     internal static void DrawTextConnector(PictureBuilder picture, PlacedConnector connector, Rgba32 color)
     {
@@ -138,7 +136,7 @@ internal sealed partial class FigureLayout
     {
         var (dx, dy) = (connector.Tip.X - connector.Start.X, connector.Tip.Y - connector.Start.Y);
         var length = double.Hypot(dx, dy);
-        if (!connector.HasArrow || length < TextArrowLength)
+        if (!connector.HasArrow || length + Slack < TextArrowLength)
         {
             return null;
         }
