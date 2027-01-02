@@ -75,10 +75,10 @@ public sealed class TableFitFailureTests
         Assert.Contains(FormattableString.Invariant($"margin is {failure.MaximumScaledMarginError:G3}."), Message(failure),
             StringComparison.Ordinal);
 
-        // The fitted mean of the first cell is near 1e-318. Dividing it by the total of a million rounds to zero.
+        // The fitted count of the first cell is near 1e-318. Dividing it by the total of a million rounds to zero.
         var table = CountTable.Create([TableAxis.Create<int>("a", [0, 1])], [0, 1_000_000]);
         var stage = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson, Offset.Fixed(new[] { -746.0, 0 }));
-        Assert.Equal("The model was not fitted (InvalidSolution). The fit gives cell 0 a value outside the range of a double.",
+        Assert.Equal("The model was not fitted (InvalidSolution). The fit failed a numerical check at cell 0.",
             Message(StageFit.Combine(RecursiveSpec.Create(stage), cancellationToken: Token).Rejection!));
     }
 
@@ -97,6 +97,44 @@ public sealed class TableFitFailureTests
                 TableFitError.SupportIndeterminate, "The search for forced zeros did not finish. " + reason);
             Assert.NotNull(failure.SupportFailure);
         }
+    }
+
+    [Fact]
+    public void AStoppedSearchNamesTheWorkspaceSettingToRaise()
+    {
+        var axis = TableAxis.Create<int>("a", [0, 1]);
+        var spec = LogLinearSpec.Create(CountTable.Create([axis], [1, 0]), GeneratorSet.Maximal(Generator.Of(axis)),
+            SamplingPlan.Poisson);
+        var bytes = Assert.IsType<SupportResult.Indeterminate>(
+            SupportAnalysis.Find(spec, new SupportOptions { MaxWorkspaceBytes = 1 }, Token)).Requested!.Value;
+        var extend = new LogLinearOptions { Boundary = BoundaryPolicy.Extend };
+        var limit = bytes - 1;
+        const string whole = "LogLinearOptions.MaxWorkspaceBytes", search = "LogLinearOptions.Support.MaxWorkspaceBytes";
+        foreach (var (options, settings) in new[]
+        {
+            (extend with { MaxWorkspaceBytes = limit }, $"{whole} is"),
+            (extend with { Support = new SupportOptions { MaxWorkspaceBytes = limit } }, $"{search} is"),
+            (extend with { MaxWorkspaceBytes = limit, Support = new SupportOptions { MaxWorkspaceBytes = limit } },
+                $"{whole} and {search} are both"),
+        })
+        {
+            Throws(spec, options, TableFitError.SupportIndeterminate, FormattableString.Invariant(
+                $"The search for forced zeros did not finish. It needs about {bytes} bytes. {settings} {limit}."));
+        }
+    }
+
+    [Fact]
+    public void ARankThatContradictsTheProofNamesTheCell()
+    {
+        var options = new LogLinearOptions
+        {
+            Boundary = BoundaryPolicy.Extend,
+            Counts = new CountFitOptions { RankTolerance = 0.1 }
+        };
+        var failure = Throws(Pairs([0, 9, 14, 6, 11, 8, 5, 0]), options, TableFitError.RankDeficient,
+            "The log mean of cell 2 contradicts the proof of the forced zeros. The rank tolerance can be too large.");
+        Assert.Equal(2, failure.Cell);
+        Assert.IsType<SupportResult.Found>(failure.Support);
     }
 
     [Fact]

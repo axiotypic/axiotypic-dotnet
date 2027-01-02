@@ -129,15 +129,17 @@ public closed class TableFitResult
             TableFitError.MissingData => Cell is int cell
                 ? string.Create(CultureInfo.InvariantCulture, $"An input value for cell {cell} is missing.")
                 : "An input value is missing.",
-            // Only the check of the scores fails before there is a basis.
-            TableFitError.RankDeficient => Basis is null ? "A product of two differences between scores rounds to zero."
+            // Only the comparison with the proof names a cell. Only the check of the scores fails before there is a basis.
+            TableFitError.RankDeficient => Cell is int cell ? string.Create(CultureInfo.InvariantCulture,
+                    $"The log mean of cell {cell} contradicts the proof of the forced zeros. The rank tolerance can be too large.")
+                : Basis is null ? "A product of two differences between scores rounds to zero."
                 : "Too few independent columns are left, or not the right ones. The rank tolerance can be too large.",
             TableFitError.Separated => string.Create(CultureInfo.InvariantCulture,
                 $"The likelihood has no finite maximum. Iterations: {Record?.Iterations}."),
             TableFitError.NotConverged => string.Create(CultureInfo.InvariantCulture,
                 $"The solver did not converge. Iterations: {Record?.Iterations}."),
             TableFitError.InvalidSolution => Cell is int cell
-                ? string.Create(CultureInfo.InvariantCulture, $"The fit gives cell {cell} a value outside the range of a double.")
+                ? string.Create(CultureInfo.InvariantCulture, $"The fit failed a numerical check at cell {cell}.")
                 : string.Create(CultureInfo.InvariantCulture, $"The fitted counts failed the numerical checks. " +
                     $"The largest scaled difference from an observed margin is {MaximumScaledMarginError:G3}."),
             _ => SupportReason
@@ -147,18 +149,35 @@ public closed class TableFitResult
         {
             get
             {
-                var limit = SupportFailure?.Error switch
+                const string stopped = "The search for forced zeros did not finish. It needs";
+                var (limit, requested) = (SupportFailure?.Limit, SupportFailure?.Requested);
+                return SupportFailure?.Error switch
                 {
-                    SupportError.CellLimit => nameof(SupportOptions.MaxCells),
-                    SupportError.ConstraintLimit => nameof(SupportOptions.MaxConstraints),
-                    SupportError.PivotLimit => nameof(SupportOptions.MaxPivots),
-                    SupportError.WorkspaceLimit => nameof(SupportOptions.MaxWorkspaceBytes),
-                    _ => null
+                    SupportError.CellLimit => Exceeded(nameof(SupportOptions.MaxCells)),
+                    SupportError.ConstraintLimit => Exceeded(nameof(SupportOptions.MaxConstraints)),
+                    SupportError.PivotLimit => Exceeded(nameof(SupportOptions.MaxPivots)),
+                    SupportError.WorkspaceLimit => string.Create(CultureInfo.InvariantCulture,
+                        $"{stopped} about {requested} bytes. {WorkspaceSettings()} {limit}."),
+                    _ => "The proof of the forced zeros failed its check."
                 };
-                return limit is null ? "The proof of the forced zeros failed its check."
-                    : string.Create(CultureInfo.InvariantCulture, $"The search for forced zeros did not finish. " +
-                        $"It needs at least {SupportFailure!.Requested}. {limit} is {SupportFailure.Limit}.");
+
+                string Exceeded(string name) =>
+                    string.Create(CultureInfo.InvariantCulture, $"{stopped} at least {requested}. {name} is {limit}.");
             }
+        }
+
+        // The smaller of two budgets limits the search. If they are equal, raising only one does not help.
+        private string WorkspaceSettings()
+        {
+            const string whole = $"{nameof(LogLinearOptions)}.{nameof(LogLinearOptions.MaxWorkspaceBytes)}";
+            const string search = $"{nameof(LogLinearOptions)}.{nameof(LogLinearOptions.Support)}." +
+                nameof(SupportOptions.MaxWorkspaceBytes);
+            return Options.MaxWorkspaceBytes.CompareTo(Options.Support.MaxWorkspaceBytes) switch
+            {
+                < 0 => $"{whole} is",
+                > 0 => $"{search} is",
+                _ => $"{whole} and {search} are both"
+            };
         }
     }
 #pragma warning restore CA1034
