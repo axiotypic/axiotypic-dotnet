@@ -226,7 +226,10 @@ public sealed class Truncated : RealDistribution
             return Original.PriorTerms(coordinates, values);
         }
 
-        var density = Functions.Sum(Original is Exponential ? ExponentialTerms(Elapsed(coordinates)) : ObservedTerms(values));
+        // A finite elapsed time can overflow when added to the entry time. Zero times the reported
+        // value rejects that proposal without discarding a wait that rounds back to the entry time.
+        var density = Functions.Sum(Original is Exponential
+            ? ExponentialTerms(Elapsed(coordinates)) + (0 * values) : ObservedTerms(values));
         if (ElementSupports is null)
         {
             var change = _supports[0].LogJacobian(coordinates);

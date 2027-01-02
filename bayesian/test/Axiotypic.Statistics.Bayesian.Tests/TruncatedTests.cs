@@ -52,6 +52,18 @@ public sealed class TruncatedTests
     }
 
     [Fact]
+    public void AFiniteWaitCannotGiveAnInfiniteReportedTime()
+    {
+        var model = new Model();
+        model.Parameter("time", new Truncated(new Exponential(1e-308), 1.6e308));
+        Assert.Equal(double.NegativeInfinity, Density.Evaluate(model, Math.Log(1e308))[0]);
+
+        var options = new NutsOptions(42) { Chains = 1, Warmup = 50, Draws = 100 };
+        var fit = model.Sample(options, initialPositions: [[Math.Log(1e307)]], cancellationToken: Token);
+        Assert.All(fit["time"].Draws(), time => Assert.InRange(time, 1.6e308, double.MaxValue));
+    }
+
+    [Fact]
     public void MovingTheEntryTimeKeepsTheSameElapsedTimeDraws()
     {
         // Both intervals have width two. At the later entry time the absolute value rounds to
