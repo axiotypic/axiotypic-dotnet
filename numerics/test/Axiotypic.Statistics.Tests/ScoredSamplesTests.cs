@@ -212,12 +212,12 @@ public sealed class ScoredSamplesTests
     [InlineData(3)]
     public void AnUndefinedScoreGivesNaNWithoutSkippingWork(int workers)
     {
-        // In both designs the original first sample starts with 5, and only a rearranged one starts with 7.
+        // In both designs only the original first sample has a sum of 11, and only its opposite, 7 and 8, has 15.
         long[] x = [5, 6];
         long[] y = [7, 8];
-        foreach (var bad in new long[] { 5, 7 })
+        foreach (var bad in new long[] { 11, 15 })
         {
-            long? Score(ReadOnlySpan<long> a, ReadOnlySpan<long> b) => a[0] == bad ? null : a[0];
+            long? Score(ReadOnlySpan<long> a, ReadOnlySpan<long> b) => a[0] + a[1] == bad ? null : a[0] + a[1];
             var groupings = new ResamplingProgress();
             var grouped = PermutationTest.TwoSampleBy(x, y, FirstAsDouble, Score, 6, 42, workers, progress: groupings,
                 cancellationToken: Token);
@@ -278,7 +278,7 @@ public sealed class ScoredSamplesTests
         long Score(ReadOnlySpan<long> a, ReadOnlySpan<long> b)
         {
             Interlocked.Increment(ref scores);
-            return a[0];
+            return 0;
         }
 
         PermutationTest.TwoSampleBy(s_first, s_second, Estimate, Score, 20, 42, workers, cancellationToken: Token);
@@ -292,8 +292,9 @@ public sealed class ScoredSamplesTests
     [InlineData(3)]
     public void TheEarliestScoreThatFailsIsTheOneReported(int workers)
     {
-        static long Score(ReadOnlySpan<long> a, ReadOnlySpan<long> b) => a[0] > 1
-            ? throw new FormatException(string.Create(CultureInfo.InvariantCulture, $"{a[0]},{a[1]}")) : a[0];
+        // A first sample without the value 1 fails and reports its sum.
+        static long Score(ReadOnlySpan<long> a, ReadOnlySpan<long> b) => a.Contains(1)
+            ? a[0] + a[1] : throw new FormatException((a[0] + a[1]).ToString(CultureInfo.InvariantCulture));
 
         // The groups in order are 12, 13, 14, 23, 24 and 34, so the fourth is the first to fail.
         long[] x = [1, 2];
@@ -301,16 +302,17 @@ public sealed class ScoredSamplesTests
         var groupings = new ResamplingProgress();
         var grouped = Assert.Throws<FormatException>(() => PermutationTest.TwoSampleBy(x, y, FirstAsDouble, Score, 6, 42,
             workers, progress: groupings, cancellationToken: Token));
-        Assert.Equal("2,3", grouped.Message);
+        Assert.Equal("5", grouped.Message);
         Assert.Equal(new ResamplingSnapshot(3, 6, false), groupings.Read());
         Assert.Throws<FormatException>(() =>
             PermutationTest.TwoSampleBy(x, y, FirstAsDouble, Score, 6, new Philox(42)));
 
         // The swaps in order are none, the first pair, the second pair and both, so the second and fourth fail.
+        // Their first samples are 3 and 2, and 3 and 4.
         var swaps = new ResamplingProgress();
         var paired = Assert.Throws<FormatException>(() => PermutationTest.PairedBy(x, y, FirstAsDouble, Score, 4, 42,
             workers, progress: swaps, cancellationToken: Token));
-        Assert.Equal("3,2", paired.Message);
+        Assert.Equal("5", paired.Message);
         Assert.InRange(swaps.Read().CompletedReplicates, 1, workers == 1 ? 1 : 2);
         Assert.Throws<FormatException>(() => PermutationTest.PairedBy(x, y, FirstAsDouble, Score, 4, new Philox(42)));
     }
@@ -334,7 +336,7 @@ public sealed class ScoredSamplesTests
                 source.Cancel();
             }
 
-            return a[0];
+            return 0;
         }
 
         long[] x = [.. Enumerable.Range(0, 20)];

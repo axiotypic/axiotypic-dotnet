@@ -306,7 +306,8 @@ let pairs =
 ```
 
 Of the 20 ways to form the groups, 8 have a larger difference than the original and 4 tie with it. With the same
-numbers as `double` values, the mean callback of `TwoSample` misses one of the ties and gives 11/20.
+numbers as `double` values, two of the ties round in opposite directions. The upper tail of `TwoSample` with the mean
+callback then includes 9 larger differences and 2 ties, which gives 11/20.
 
 For an association, an integer sum of products gives the same p-value as `PearsonPairings`.
 

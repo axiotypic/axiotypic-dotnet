@@ -41,7 +41,7 @@ public static partial class PermutationTest
     /// it once, for the original samples. The value does not affect the p-value, even if it is nonfinite.</param>
     /// <param name="score"><inheritdoc cref="PairingsBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
     ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, IRandomSource, AlternativeHypothesis, IComparer{TScore})"
-    ///     path="/param[@name='score']"/></param>
+    ///     path="/param[@name='score']/node()"/></param>
     /// <param name="iterations">The most permutations to evaluate.</param>
     /// <param name="rng">The generator to use when the budget cannot cover all assignments.</param>
     /// <param name="alternative">The tail or tails to count.</param>
@@ -132,7 +132,7 @@ public static partial class PermutationTest
     /// <param name="score"><inheritdoc cref="PairingsBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
     ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, ulong, int, AlternativeHypothesis, IComparer{TScore},
     ///     ResamplingProgress, CancellationToken)"
-    ///     path="/param[@name='score']"/></param>
+    ///     path="/param[@name='score']/node()"/></param>
     /// <param name="iterations">The most permutations to evaluate.</param>
     /// <param name="seed">The seed that replays the draws. Exact enumeration makes none.</param>
     /// <param name="maxDegreeOfParallelism">The most workers at once, or -1 for no limit.</param>
@@ -238,7 +238,7 @@ public static partial class PermutationTest
     /// it once, for the original samples. The value does not affect the p-value, even if it is nonfinite.</param>
     /// <param name="score"><inheritdoc cref="PairingsBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
     ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, IRandomSource, AlternativeHypothesis, IComparer{TScore})"
-    ///     path="/param[@name='score']"/></param>
+    ///     path="/param[@name='score']/node()"/></param>
     /// <param name="iterations">The most permutations to evaluate.</param>
     /// <param name="rng">The generator to use when the budget cannot cover all assignments.</param>
     /// <param name="alternative">The tail or tails to count.</param>
@@ -327,7 +327,7 @@ public static partial class PermutationTest
     /// <param name="score"><inheritdoc cref="PairingsBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
     ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, ulong, int, AlternativeHypothesis, IComparer{TScore},
     ///     ResamplingProgress, CancellationToken)"
-    ///     path="/param[@name='score']"/></param>
+    ///     path="/param[@name='score']/node()"/></param>
     /// <param name="iterations">The most permutations to evaluate.</param>
     /// <param name="seed">The seed that replays the draws. Exact enumeration makes none.</param>
     /// <param name="maxDegreeOfParallelism">The most workers at once, or -1 for no limit.</param>
