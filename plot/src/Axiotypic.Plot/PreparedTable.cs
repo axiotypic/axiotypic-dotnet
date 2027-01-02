@@ -31,8 +31,9 @@ namespace Axiotypic.Plot;
 /// A box plot has one row per observed category. Its outliers column
 /// holds an immutable array of the original values for each box, in the order of <see cref="OutlierRows"/>.
 /// A violin plot has one row per observed category. The shape column says density or points. The width is the greatest
-/// width of a shape, as a fraction of a category. The density column holds the DensityCurve behind each outline. A
-/// category drawn as points has NaN for its bandwidth and width, and a curve without points.
+/// width of a shape, as a fraction of a category. The density column holds the
+/// <see cref="Axiotypic.Statistics.DensityCurve"/> behind each outline. Read it with <see cref="Values{T}(string)"/>.
+/// A category drawn as points has NaN for its bandwidth and width, and an empty curve.
 /// </remarks>
 public sealed class PreparedTable
 {
@@ -110,8 +111,15 @@ public sealed class PreparedTable
     /// <remarks>It is empty for every other table, and when each level has a line.</remarks>
     public ImmutableArray<double> EmptyLevels { get; internal init; } = [];
 
-    /// <summary>Gets a column by name. Read density, probability, box positions and stack bounds as double or use ExactValues.</summary>
-    /// <remarks>A row without a color value and a cell without a value have a placeholder here, such as 0. Use <see cref="Present"/> to tell them apart.</remarks>
+    /// <summary>
+    /// Gets a column by name. Read a histogram's density as double and a violin's density as
+    /// <see cref="Axiotypic.Statistics.DensityCurve"/>.
+    /// </summary>
+    /// <remarks>
+    /// Read probability, box positions and stack bounds as double, or use <see cref="ExactValues(string)"/> for exact numeric
+    /// values. A row without a color value and a cell without a value have a placeholder here, such as 0. Use
+    /// <see cref="Present"/> to tell them apart.
+    /// </remarks>
     /// <exception cref="ArgumentNullException">The name is null.</exception>
     /// <exception cref="ArgumentException">The table has no such column of this type.</exception>
     public ImmutableArray<T> Values<T>(string name)
@@ -131,7 +139,10 @@ public sealed class PreparedTable
         throw new ArgumentException($"Column '{MessageText.Describe(name)}' does not contain {typeof(T).Name} values.", nameof(name));
     }
 
-    /// <summary>Gets exact values as invariant decimals or fractions, with NaN for missing numbers.</summary>
+    /// <summary>
+    /// Gets exact values of a numeric column as invariant decimals or fractions, with NaN for missing numbers. Use it for a
+    /// histogram's density, not a violin's <see cref="Axiotypic.Statistics.DensityCurve"/> density.
+    /// </summary>
     /// <exception cref="ArgumentNullException">The name is null.</exception>
     /// <exception cref="ArgumentException">The name is unknown or the column is not numeric.</exception>
     public ImmutableArray<string> ExactValues(string name)

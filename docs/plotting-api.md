@@ -303,6 +303,8 @@ double[] edges = [0, 1, 4];
 var bars = Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density).WithKey("heights");
 var result = Figure.Single(Panel.Create(bars)).Prepare();
 var table = result.GetTable("heights");
+var densities = table.Values<double>("density");
+var exactDensities = table.ExactValues("density");
 ```
 
 ```fsharp
@@ -313,6 +315,8 @@ let bars =
     |> Mark.withKey "heights"
 let result = bars |> Panel.single |> Figure.single |> Figure.prepare
 let table = result.GetTable("heights")
+let densities = table.Values<float>("density")
+let exactDensities = table.ExactValues("density")
 ```
 
 Find a table by the key of the layer that produced it. `GetTable` throws an argument error for an unknown key, a layer
@@ -320,10 +324,11 @@ without a table or a key used in several panels. `TryGetTable` returns false in 
 `result.GetTable("panel-2", "heights")` or the corresponding overload of `TryGetTable` to select a panel. For a layer
 replacement, use `figure.ReplaceLayer("panel-2", "heights", bars)` or `Figure.replaceLayerIn` in F#.
 
-The table has lower bound, upper bound, count and density columns. The counts are 1 and 4. The
-density heights are 1/5 and 4/15. The areas sum to one. Inspect these values without decoding a
-graphic. Bars of one color are [filled as one path](drawing.md#a-small-recording-api), so no line shows
-where two of them meet. A count histogram needs an explicit conversion to expected bin counts before comparison.
+The table has lower bound, upper bound, count and density columns. The counts are 1 and 4. Read the density heights as
+`double` with `Values<double>` (or `Values<float>` in F#), or as invariant decimal and fraction text with `ExactValues`.
+They are 1/5 and 4/15. The areas sum to one. Inspect these values without decoding a graphic. Bars of one color are
+[filled as one path](drawing.md#a-small-recording-api), so no line shows where two of them meet. A count histogram needs
+an explicit conversion to expected bin counts before comparison.
 
 ### Step lines
 

@@ -1179,7 +1179,10 @@ double[] edges = [0, 1, 4];
 var bars = Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density).WithKey("heights");
 var figure = Figure.Single(Panel.Create(bars)).WithTitle("Heights");
 var prepared = figure.Prepare();
-var counts = prepared.GetTable("heights").Values<int>("count");
+var table = prepared.GetTable("heights");
+var counts = table.Values<int>("count");
+var densities = table.Values<double>("density");
+var exactDensities = table.ExactValues("density"); // "0.2", "4/15"
 var layout = prepared.Layout(new SizeD(640, 480), Figure.DefaultTextStyle());
 using var output = File.Create("heights.svg");
 layout.WriteSvg(output);
@@ -1200,7 +1203,10 @@ let figure =
     |> Figure.withTitle "Heights"
 
 let prepared = Figure.prepare figure
-let counts = prepared.GetTable("heights").Values<int>("count")
+let table = prepared.GetTable("heights")
+let counts = table.Values<int>("count")
+let densities = table.Values<float>("density")
+let exactDensities = table.ExactValues("density") // "0.2", "4/15"
 let layout = prepared.Layout(SizeD(640., 480.), Figure.DefaultTextStyle())
 
 let writeHistogram () =
@@ -1734,8 +1740,10 @@ lie at each height, drawn on both sides of the center. It is the [density curve]
 using Axiotypic.Statistics;
 using Axiotypic.Plot;
 
-string[] routes = [.. Enumerable.Repeat("North", 10), .. Enumerable.Repeat("South", 10)];
-double[] onTime = [0, 0, 0.05, 0.1, 0.1, 0.2, 0.3, 0.5, 0.9, 1, 0.4, 0.5, 0.5, 0.6, 0.6, 0.6, 0.7, 0.7, 0.8, 0.9];
+string[] routes =
+    [.. Enumerable.Repeat("North", 10), .. Enumerable.Repeat("South", 10), "West", "West", "West"];
+double[] onTime =
+    [0, 0, 0.05, 0.1, 0.1, 0.2, 0.3, 0.5, 0.9, 1, 0.4, 0.5, 0.5, 0.6, 0.6, 0.6, 0.7, 0.7, 0.8, 0.9, 0.5, 0.5, 0.6];
 var options = new ViolinOptions
 {
     Scale = ViolinScale.EqualArea,
@@ -1743,7 +1751,12 @@ var options = new ViolinOptions
 };
 var shares = Mark.Violin(routes, onTime, options).WithKey("shares");
 var table = Figure.Single(Panel.Create(shares)).Prepare().GetTable("shares");
+var shapes = table.Values<string>("shape"); // "density", "density", "points"
+var curves = table.Values<DensityCurve>("density");
 var bandwidth = table.Values<double>("bandwidth")[0]; // about 0.164
+var pointBandwidth = table.Values<double>("bandwidth")[2]; // NaN
+var pointWidth = table.Values<double>("width")[2]; // NaN
+var pointCurveIsEmpty = curves[2].Points.IsEmpty; // true
 ```
 
 ```fsharp
@@ -1751,14 +1764,19 @@ open Axiotypic.Statistics
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 
-let routes = Array.append (Array.replicate 10 "North") (Array.replicate 10 "South")
+let routes = Array.concat [ Array.replicate 10 "North"; Array.replicate 10 "South"; Array.replicate 3 "West" ]
 let onTime =
-    [| 0.; 0.; 0.05; 0.1; 0.1; 0.2; 0.3; 0.5; 0.9; 1.; 0.4; 0.5; 0.5; 0.6; 0.6; 0.6; 0.7; 0.7; 0.8; 0.9 |]
+    [| 0.; 0.; 0.05; 0.1; 0.1; 0.2; 0.3; 0.5; 0.9; 1.; 0.4; 0.5; 0.5; 0.6; 0.6; 0.6; 0.7; 0.7; 0.8; 0.9; 0.5; 0.5; 0.6 |]
 let options =
     ViolinOptions(Scale = ViolinScale.EqualArea, Density = KernelDensityOptions(Lower = 0., Upper = 1.))
 let shares = Mark.violinByWith options routes onTime |> Mark.withKey "shares"
-let prepared = shares |> Panel.single |> Figure.single |> Figure.prepare
-let bandwidth = prepared.GetTable("shares").Values<float>("bandwidth")[0]
+let table = shares |> Panel.single |> Figure.single |> Figure.prepare |> fun prepared -> prepared.GetTable("shares")
+let shapes = table.Values<string>("shape")
+let curves = table.Values<DensityCurve>("density")
+let bandwidth = table.Values<float>("bandwidth")[0]
+let pointBandwidth = table.Values<float>("bandwidth")[2] // NaN
+let pointWidth = table.Values<float>("width")[2] // NaN
+let pointCurveIsEmpty = curves[2].Points.IsEmpty // true
 ```
 
 Leave out the options for equal areas and no limits. Leave out the categories for a single sample. `Plots.Violin` in C#
@@ -1782,9 +1800,11 @@ and `Plots.violinBy` in F# make the panel in one call. Categories and missing va
 - **Axes.** The vertical axis must be linear. On another scale, equal areas would not look equal.
 
 Each table row gives the `category`, `count`, `shape` (`density` or `points`), `scale`, `bandwidth`, `width` and
-`method`, then the `lowerQuartile`, `median` and `upperQuartile`. The width is a fraction of the category. It is NaN for
-points, and so is the bandwidth. `Values<DensityCurve>("density")` gives the curve behind each outline. `SourceRows`
-lists the original indices for each category.
+`method`, then the `lowerQuartile`, `median` and `upperQuartile`. For a fitted shape, read `density` as
+`Values<DensityCurve>("density")`; its points and heights describe the outline, and its bandwidth matches the
+`bandwidth` column. The width is the greatest width of that shape, as a fraction of a category. For `shape` equal to
+`points`, the curve has no points or heights, and the bandwidth and width are NaN. `ExactValues("density")` is only for
+numeric densities, such as a histogram. `SourceRows` lists the original indices for each category.
 
 ## Compare sample and theoretical quantiles
 

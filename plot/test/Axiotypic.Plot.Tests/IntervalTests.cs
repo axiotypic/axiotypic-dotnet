@@ -61,6 +61,7 @@ public class IntervalTests
         edges[1] = 2;
         var prepared = Figure.Single(Panel.Create(layer)).Prepare(Token);
         var table = prepared.GetTable("layer-1");
+        Assert.Equal(["lower", "upper", "count", "density"], table.Names);
         Assert.Equal([1, 4], table.Values<int>("count"));
         Assert.Equal([0.0, 1.0], table.Values<double>("lower"));
         Assert.Equal([1.0, 4.0], table.Values<double>("upper"));

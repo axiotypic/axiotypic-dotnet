@@ -171,6 +171,8 @@ public class ViolinTests
         Assert.Equal("NaN", table.ExactValues("bandwidth")[0]);
         Assert.Equal("NaN", table.ExactValues("width")[0]);
         Assert.True(table.Values<DensityCurve>("density")[0].Points.IsEmpty);
+        Assert.Throws<ArgumentException>(() => table.Values<double>("density"));
+        Assert.Throws<ArgumentException>(() => table.ExactValues("density"));
         Assert.Equal([5, 5.5], table.Values<double>("median"));
         Assert.Equal(Enumerable.Range(9, 10), table.SourceRows[1]);
         Assert.Contains("1 shape, 1 category as points, 19 observations", prepared.Summary, StringComparison.Ordinal);
