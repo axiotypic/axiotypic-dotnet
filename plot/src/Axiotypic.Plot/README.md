@@ -322,8 +322,8 @@ let automatic = share |> Axis.withTickFormat TickFormat.Automatic
 
 ## Draw grid lines
 
-A grid line continues a tick across the plot area, so that a reader can compare observations with it. Here the horizontal
-lines pass through the ticks at −10, 0 and 10.
+A grid line continues a major tick across the plot area, so that a reader can compare observations with it. Here the
+horizontal lines pass through the ticks at −10, 0 and 10.
 
 ```csharp
 using Axiotypic;
@@ -349,6 +349,47 @@ They work with automatic and chosen ticks on every kind of axis. An axis without
 The lines are one unit wide, in a faint tint of the axis color. They lie behind the axes and every layer, so the zero
 rule stays on top. The lines stop at the edge of the plot area, so a line at a limit shows only half its width. They
 change no limits, ticks, tables or legends. Panels that share an axis choose separately.
+
+## Add minor ticks
+
+A minor tick is a shorter mark without a label. It helps a reader estimate a value between two labels. This dose axis has
+labels at 1, 10 and 100, and minor ticks at 2, 5, 20 and 50.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Plot;
+
+var dose = Axis.Log10(new Range<int>(1, 100)).WithMinorTicks([2, 5, 20, 50]);
+var panel = Plots.Points([2, 20, 50], [12, 31, 46]).WithX(dose);
+var everyLine = dose.WithGridLines().WithMinorGridLines();
+var minorLines = dose.WithMinorGridLines();
+var none = dose.WithMinorTicks<int>([]);
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Plot.FSharp
+
+let dose = Axis.log10Between (Range<int>(1, 100)) |> Axis.withMinorTicks [| 2; 5; 20; 50 |]
+let panel = Plots.points [| 2; 20; 50 |] [| 12; 31; 46 |] |> Panel.withX dose
+let everyLine = dose |> Axis.withGridLines true |> Axis.withMinorGridLines true
+let minorLines = dose |> Axis.withMinorGridLines true
+let none = dose |> Axis.withMinorTicks ([||] : int array)
+```
+
+- **Positions.** The rules for [numeric ticks](#choose-numeric-ticks) apply: give distinct, increasing, finite numbers in
+  the original units. The ticks follow the scale, so 2 and 20 are equally far from the label before them. UTC axes,
+  category axes and the axes of a [surface](#draw-a-surface) reject minor ticks with `AxisTypeMismatch`.
+- **Conflicts.** If you place both a major and a minor tick at one value, preparation reports `InvalidData`.
+- **Automatic major ticks.** They can move when the page or the data change. Where one meets a minor tick, Plot draws only
+  the major tick. Minor grid lines leave out that position too. A difference that is too small to see counts as the same
+  place, so a minor tick at `3 * 0.1` or `0.3f` does not double the major tick at 0.3.
+- **Everything else stays.** Minor ticks change no limits, labels, margins, tables or major ticks. `WithAutomaticTicks`
+  keeps them. Only those within the final limits appear.
+- **Grid lines.** `WithMinorGridLines` draws lines like those of [`WithGridLines`](#draw-grid-lines). Each method controls
+  its own lines, so an axis can have either kind or both.
+- **Shared axes.** One panel can set the minor ticks for the group. If several set them, the positions must agree. Panels
+  choose their grid lines separately.
 
 ## Compare distances in any direction
 

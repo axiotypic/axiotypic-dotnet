@@ -59,6 +59,19 @@ let ``Grid lines can be shown and hidden`` () =
     Assert.Equal(Axis.linear, lined |> Axis.withGridLines false)
 
 [<Fact>]
+let ``Minor ticks and their lines can be set and cleared`` () =
+    let ticked = Axis.linear |> Axis.withMinorTicks [| 1; 2 |]
+    Assert.Equal(Axis.Linear().WithMinorTicks [| 1m; 2m |], ticked)
+    Assert.NotEqual(Axis.linear, ticked)
+    Assert.Equal(ticked, ticked |> Axis.withTicks [| 0; 3 |] |> Axis.withAutomaticTicks)
+    Assert.Equal(Axis.linear, ticked |> Axis.withMinorTicks ([||]: int array))
+
+    let lined = Axis.linear |> Axis.withMinorGridLines true
+    Assert.Equal(Axis.Linear().WithMinorGridLines(), lined)
+    Assert.NotEqual(Axis.linear |> Axis.withGridLines true, lined)
+    Assert.Equal(Axis.linear, lined |> Axis.withMinorGridLines false)
+
+[<Fact>]
 let ``Equal units can be set and cleared`` () =
     let panel = Plots.points [| 0; 10 |] [| 0; 2 |]
     let equal = panel |> Panel.withEqualUnits true

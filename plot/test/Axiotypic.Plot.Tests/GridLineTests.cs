@@ -33,8 +33,8 @@ public class GridLineTests
         // On a small page the automatic ticks of both axes are at 0, 5 and 10.
         var layout = Layout(Figure.Single(Example(name)), name == "sparse automatic" ? new(90, 60) : new(1200, 800));
         var area = layout.Panels[0].PlotArea;
-        var (vertical, horizontal) = Ticks(layout);
-        var lines = Lines(layout);
+        var (vertical, horizontal) = AxisSvg.Ticks(layout);
+        var lines = AxisSvg.Lines(layout);
 
         // Each tick has one line. An axis without lines can still have ticks.
         var across = lines.Where(line => line[0].X == line[1].X).Select(line => line[0].X).Order().ToArray();
@@ -70,7 +70,7 @@ public class GridLineTests
 
         void Check(double[] shares, PlotLayout layout)
         {
-            var positions = Lines(layout).Select(line => line[0].X).Order().ToArray();
+            var positions = AxisSvg.Lines(layout).Select(line => line[0].X).Order().ToArray();
             Assert.Equal(shares.Length, positions.Length);
             Assert.All(shares.Zip(positions), pair => Assert.Equal(area.X + (pair.First * area.Width), pair.Second, 0.001));
         }
@@ -129,11 +129,11 @@ public class GridLineTests
         Assert.Equal(first.Panels.Select(panel => panel.PlotArea), second.Panels.Select(panel => panel.PlotArea));
 
         // The lines are all in the left panel. Without them, the two pages are the same.
-        var page = Read(second);
-        var grid = FindGrid(page);
+        var page = AxisSvg.Read(second);
+        var grid = AxisSvg.FindGrid(page);
         Assert.Same(page.Root!.Elements().First(element => element.Name.LocalName == "g" && element.Attribute("clip-path") is not null), grid.Parent);
         Remove(grid);
-        Assert.Equal(Normalize(Read(first)), Normalize(page));
+        Assert.Equal(Normalize(AxisSvg.Read(first)), Normalize(page));
 
         static Figure Shared(Func<Axis, Axis> change)
         {
@@ -157,15 +157,15 @@ public class GridLineTests
 
         // The plot area runs from 12 down to -12, so the ticks are 2, 12 and 22 of 24 parts below the top.
         var area = lined.Panels[0].PlotArea;
-        var heights = Lines(lined).Select(line => line[0].Y).Order().ToArray();
+        var heights = AxisSvg.Lines(lined).Select(line => line[0].Y).Order().ToArray();
         Assert.Equal(3, heights.Length);
         Assert.Equal(area.Y + (2 * area.Height / 24), heights[0], 0.001);
         Assert.Equal(area.Y + (12 * area.Height / 24), heights[1], 0.001);
         Assert.Equal(area.Y + (22 * area.Height / 24), heights[2], 0.001);
 
         // The page comes first, then the grid, the axes and the rule.
-        var marks = Read(lined).Root!.Elements().Where(element => element.Name.LocalName is "path" or "g").ToArray();
-        var grid = Array.FindIndex(marks, IsGrid);
+        var marks = AxisSvg.Read(lined).Root!.Elements().Where(element => element.Name.LocalName is "path" or "g").ToArray();
+        var grid = Array.FindIndex(marks, AxisSvg.IsGrid);
         Assert.Equal(1, grid);
         Assert.Equal((ink, "0.165", "1"), Look(marks[grid].Elements().Single()));
         Assert.Equal((ink, null, "1"), Look(marks[grid + 1]));
@@ -174,9 +174,9 @@ public class GridLineTests
         // There is no legend, and nothing else differs from the page without lines.
         Assert.DoesNotContain(lined.Labels, label => label.Role == LabelRole.Legend);
         Assert.Equal<PlacedLabel>(plain.Labels, lined.Labels);
-        var page = Read(lined);
-        Remove(FindGrid(page));
-        Assert.Equal(Normalize(Read(plain)), Normalize(page));
+        var page = AxisSvg.Read(lined);
+        Remove(AxisSvg.FindGrid(page));
+        Assert.Equal(Normalize(AxisSvg.Read(plain)), Normalize(page));
 
         static (string? Color, string? Opacity, string? Width) Look(XElement mark) =>
             (mark.Attribute("stroke")?.Value, mark.Attribute("stroke-opacity")?.Value, mark.Attribute("stroke-width")?.Value);
@@ -277,35 +277,6 @@ public class GridLineTests
         Assert.NotNull(layout);
         return layout;
     }
-
-    private static XDocument Read(PlotLayout layout) => XDocument.Parse(SvgFile.Write(layout.Picture));
-
-    private static XElement FindGrid(XDocument page) => Assert.Single(page.Descendants(), IsGrid);
-
-    // Nothing else is a clipped group around one translucent path.
-    private static bool IsGrid(XElement element) =>
-        element.Attribute("clip-path") is not null && element.Elements().Count() == 1
-        && element.Elements().Single().Attribute("stroke-opacity")?.Value == "0.165";
-
-    private static PointD[][] Lines(PlotLayout layout)
-    {
-        var grid = Read(layout).Descendants().SingleOrDefault(IsGrid);
-        return grid is null ? [] : [.. ReadPath(grid.Elements().Single())];
-    }
-
-    /// <summary>Reads the ends of the ticks that touch each axis.</summary>
-    private static (double[] Vertical, double[] Horizontal) Ticks(PlotLayout layout)
-    {
-        // The first three points are the two axes.
-        var parts = ReadPath(Read(layout).Root!.Elements().First(
-            element => element.Attribute("stroke") is not null && element.Attribute("stroke-width")?.Value == "1")).Skip(1).ToArray();
-        return (
-            [.. parts.Where(part => part[0].X == part[1].X).Select(part => part[0].X)],
-            [.. parts.Where(part => part[0].Y == part[1].Y).Select(part => part[0].Y)]);
-    }
-
-    private static IEnumerable<PointD[]> ReadPath(XElement path) =>
-        path.Attribute("d")!.Value.Split('M', StringSplitOptions.RemoveEmptyEntries).Select(SvgFile.ReadPart);
 
     /// <summary>Removes the lines from a page, with the definition of their clip.</summary>
     private static void Remove(XElement grid)

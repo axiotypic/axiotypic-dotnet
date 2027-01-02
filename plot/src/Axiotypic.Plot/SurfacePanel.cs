@@ -63,7 +63,7 @@ public sealed class SurfacePanel : IContentSource
     /// <remarks>
     /// <para>
     /// Use a linear, logarithmic or square-root axis, in either direction. Preparation reports any other as
-    /// <see cref="PlotDiagnosticCode.AxisTypeMismatch"/>. By default the axis is linear.
+    /// <see cref="PlotDiagnosticCode.AxisTypeMismatch"/>, and also an axis with minor ticks. By default the axis is linear.
     /// </para>
     /// <para>
     /// The automatic limits are the first and the last position, with no margin unless you set one with
@@ -91,8 +91,8 @@ public sealed class SurfacePanel : IContentSource
     /// <remarks>
     /// <para>
     /// Use a linear, logarithmic or square-root axis, in either direction. Preparation reports any other as
-    /// <see cref="PlotDiagnosticCode.AxisTypeMismatch"/>. By default the axis is linear, and has a margin of 5% beyond the lowest and
-    /// the highest value.
+    /// <see cref="PlotDiagnosticCode.AxisTypeMismatch"/>, and also an axis with minor ticks. By default the axis is linear, and has a
+    /// margin of 5% beyond the lowest and the highest value.
     /// </para>
     /// <para>
     /// Fixed limits cut the surface where it leaves them. If they leave out a value, the layout has one
