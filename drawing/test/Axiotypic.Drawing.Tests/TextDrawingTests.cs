@@ -11,6 +11,7 @@ using Axiotypic.Drawing.Text;
 using Axiotypic.Testing;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
+using Axiotypic.Typography.Tests;
 
 namespace Axiotypic.Drawing.Tests;
 
@@ -361,6 +362,27 @@ public class TextDrawingTests
         Glyph[] expected = [new(0, 0, 0, 717, 638, 717), new(599, 0, 0, 714, 600, 714)];
         AssertBoxes(expected.Select(glyph => glyph.At(5, 30, 0.02)), SvgReader.Read(root));
         Assert.Equal(["A\u00adV"], Titles(root));
+    }
+
+    [Fact]
+    public void AHiddenSlotIsNotPaintedEvenIfItsGlyphHasAnOutline()
+    {
+        // The font has no space to stand in for the zero-width space, so the hidden slot keeps a glyph that has a box.
+        var file = new TrueTypeFile(
+            [],
+            TrueTypeFile.Simple([(0, 0, true), (400, 0, true), (400, 700, true), (0, 700, true)]),
+            TrueTypeFile.Simple([(0, 0, true), (100, 0, true), (100, 300, true), (0, 300, true)]));
+        file.Tables["cmap"] = TrueTypeFile.CharacterMap(
+            (3, 1, TrueTypeFile.Segments(('A', 'A', 1), (0x200B, 0x200B, 2))));
+        var line = Line("A\u200bA", file.Load(), 20);
+
+        var hidden = Assert.Single(line.Runs[0].Glyphs, glyph => glyph.IsHidden);
+        Assert.False(line.Runs[0].Face.GetOutline(hidden.GlyphId).Segments.IsEmpty);
+
+        var marks = Read(builder => builder.DrawText(line, new(5, 30), Colors.Black));
+
+        Glyph[] expected = [new(0, 0, 0, 700, 400, 700), new(500, 0, 0, 700, 400, 700)];
+        AssertBoxes(expected.Select(glyph => glyph.At(5, 30, 0.02)), marks);
     }
 
     [Fact]

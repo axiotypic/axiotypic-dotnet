@@ -5,8 +5,8 @@ installed font. Load only trusted fonts. See the [qualification table](#scope) f
 
 ## Lay out a line
 
-Choose a font and a size once, and use the style for any number of lines. This prints the width of a label and the place
-of each glyph.
+Choose a font and a size once, and use the style for any number of lines. This prints the advance of a label and where to
+draw each glyph.
 
 ```csharp
 using Axiotypic.Typography;
@@ -15,12 +15,12 @@ using var stream = File.OpenRead("NotoSans-Regular.ttf");
 var style = new TextStyle(FontFace.Load(stream), size: 16);
 var line = TextLayout.SingleLine("AV office", style);
 
-Console.WriteLine($"{line.Advance:F3} wide"); // 64.864 wide
+Console.WriteLine($"{line.Advance:F3} to the next pen position"); // 64.864
 foreach (var run in line.Runs)
 {
     foreach (var (glyph, range) in run.Glyphs.Zip(run.TextRanges))
     {
-        Console.WriteLine($"Glyph {glyph.GlyphId} at {glyph.OriginX:F3} shows '{line.Text.Substring(range.Start, range.Length)}'");
+        Console.WriteLine($"Glyph {glyph.GlyphId} at ({glyph.DrawX:F3}, {glyph.DrawY:F3}) shows '{line.Text.Substring(range.Start, range.Length)}'");
     }
 }
 ```
@@ -35,20 +35,79 @@ let style =
 
 let line = TextLayout.SingleLine("AV office", style)
 
-printfn $"%.3f{line.Advance} wide" // 64.864 wide
+printfn $"%.3f{line.Advance} to the next pen position" // 64.864
 
 for run in line.Runs do
     for glyph, range in Seq.zip run.Glyphs run.TextRanges do
-        printfn $"Glyph {glyph.GlyphId} at %.3f{glyph.OriginX} shows '{line.Text.Substring(range.Start, range.Length)}'"
+        printfn $"Glyph {glyph.GlyphId} at (%.3f{glyph.DrawX}, %.3f{glyph.DrawY}) shows '{line.Text.Substring(range.Start, range.Length)}'"
 ```
 
 The font joins the letters `ffi` into one glyph, and its range has all three. Lengths have the unit of the size. They
 count from the start of the baseline, with y pointing down.
 
-- **`Advance`** is the distance to the next pen position, with any spaces at the end.
-- **`Ascent` and `Descent`** take the largest distance above and below the baseline, respectively, across the primary
-  face and the fallbacks used on the line.
-- **`InkBounds`** has the edges of what the line paints. It has no value for an empty text or one of spaces.
+### Choose a measure
+
+| To | Use |
+| --- | --- |
+| Continue the line, or align the ends of lines by pen position | `Advance`, the distance to the next pen position. It includes spaces at the end. |
+| Give several lines the same baseline and height | `Ascent` and `Descent`, the largest distances above and below the baseline that the primary face and the fallbacks used on the line ask for |
+| Align or surround what the reader sees | `InkBounds`, the edges of what the line paints. It has no value for an empty text or one of spaces. |
+| Reserve space, so that nothing is cut off and spaces still count | `LayoutBounds`, the edges around all of the above. It always has a value. |
+
+Neither the advance nor the ink is enough to fit a label. These lengths are for Noto Sans at a size of 1,000. The `j`
+starts 55 to the left of the first pen position, and the `f` ends 43 to the right of the last one.
+
+| Text | `Advance` | `InkBounds` width | `LayoutBounds` width |
+| --- | ---: | ---: | ---: |
+| `jgf` | 1,217 | 1,315 | 1,315 |
+| `jgf` and three spaces | 1,997 | 1,315 | 2,052 |
+| Three spaces | 780 | No ink | 780 |
+
+`LayoutBounds` counts from the start of the baseline, so its left edge is negative where ink starts before it. Subtract
+`Left` and `Top` to find the baseline of a label whose box has its corner at (20, 10).
+
+```csharp
+var label = TextLayout.SingleLine("jgf", style);
+var box = label.LayoutBounds;
+Console.WriteLine($"Reserve {box.Width:F3} by {box.Height:F3}");
+Console.WriteLine($"Start the baseline at ({20 - box.Left:F3}, {10 - box.Top:F3})");
+```
+
+```fsharp
+let label = TextLayout.SingleLine("jgf", style)
+let box = label.LayoutBounds
+printfn $"Reserve %.3f{box.Width} by %.3f{box.Height}"
+printfn $"Start the baseline at (%.3f{20. - box.Left}, %.3f{10. - box.Top})"
+```
+
+A font rule can move the pen back past the start of the line. `Advance` is then negative, and `LayoutBounds` reaches from
+there to the start or beyond. `Width` and `Height` subtract the edges of a `TextBounds` as they are. They are negative if
+you make one with its edges in the wrong order, and infinite if a `double` cannot hold the distance.
+
+### Find where to draw a glyph
+
+Each glyph has a pen position, `OriginX` and `OriginY`, and an offset from it. `DrawX` and `DrawY` are their sums. Use
+them to draw the outline, and do not add the offset again. Use the origin and `Advance` to follow the pen.
+
+The two places differ for a mark that the font moves over its letter. This text is an `l` and a combining circumflex. In
+Noto Sans at a size of 1,000, the pen is at (258, 0) for the circumflex, and the glyph goes at (127, −224).
+
+```csharp
+var accented = TextLayout.SingleLine("l\u0302", style.WithSize(1000));
+foreach (var glyph in accented.Runs[0].Glyphs)
+{
+    Console.WriteLine($"Pen at ({glyph.OriginX}, {glyph.OriginY}), draw at ({glyph.DrawX}, {glyph.DrawY})");
+}
+```
+
+```fsharp
+let accented = TextLayout.SingleLine("l\u0302", style.WithSize 1000.)
+
+for glyph in accented.Runs[0].Glyphs do
+    printfn $"Pen at ({glyph.OriginX}, {glyph.OriginY}), draw at ({glyph.DrawX}, {glyph.DrawY})"
+```
+
+Skip a glyph with `IsHidden` set. It keeps a place for its text and paints nothing.
 
 ### Use the same style at another size
 

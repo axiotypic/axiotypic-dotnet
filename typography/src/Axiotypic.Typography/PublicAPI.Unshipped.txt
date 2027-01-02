@@ -1,6 +1,11 @@
 #nullable enable
 Axiotypic.Typography.FontFace.GlyphCount.get -> int
 Axiotypic.Typography.FontFace.TryGetGlyphId(System.Text.Rune scalar, out int glyphId) -> bool
+Axiotypic.Typography.PositionedGlyph.DrawX.get -> double
+Axiotypic.Typography.PositionedGlyph.DrawY.get -> double
+Axiotypic.Typography.TextBounds.Height.get -> double
+Axiotypic.Typography.TextBounds.Width.get -> double
+Axiotypic.Typography.TextLine.LayoutBounds.get -> Axiotypic.Typography.TextBounds
 static Axiotypic.Typography.FontFeature.Kerning(bool enabled) -> Axiotypic.Typography.FontFeature!
 static Axiotypic.Typography.FontFeature.LiningFigures.get -> Axiotypic.Typography.FontFeature!
 static Axiotypic.Typography.FontFeature.OldStyleFigures.get -> Axiotypic.Typography.FontFeature!

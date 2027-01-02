@@ -465,7 +465,7 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
             foreach (var glyph in placed)
             {
                 // The pen after the glyph is the next origin, or the advance of the line.
-                _ = CheckRange(glyph.OriginX + glyph.OffsetX);
+                _ = CheckRange(glyph.DrawX);
                 _ = CheckRange(glyph.OriginX);
                 _ = CheckRange(glyph.OffsetX);
                 _ = CheckRange(glyph.OffsetY);

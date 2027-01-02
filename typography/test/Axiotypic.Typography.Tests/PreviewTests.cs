@@ -61,6 +61,21 @@ public class PreviewTests
     }
 
     [Fact]
+    public void AGlyphIsDrawnFromThePenAfterAChangeOfFace()
+    {
+        // The minus sign of DejaVu Sans is 1716 of its 2048 units wide. The circumflex goes 131 back and 224 up from a pen
+        // that is 258 past the start of the l. Every number here is exact.
+        const double Minus = 1716 * 1000 / 2048.0;
+        var line = Set("−l\u0302", new(s_noto, 1000) { FallbackFaces = [s_deja] });
+
+        Assert.Equal([s_deja, s_noto], line.Runs.Select(run => run.Face));
+        var glyphs = line.Runs.SelectMany(run => run.Glyphs).ToArray();
+        Assert.Equal([(0, 0), (Minus, 0), (Minus + 258, 0)], glyphs.Select(glyph => (glyph.OriginX, glyph.OriginY)));
+        Assert.Equal([(0, 0), (Minus, 0), (Minus + 258 - 131, -224)], glyphs.Select(glyph => (glyph.DrawX, glyph.DrawY)));
+        Assert.Equal([Minus, 258, 0], glyphs.Select(glyph => glyph.Advance));
+    }
+
+    [Fact]
     public void TheWholeClusterUsesOneFace()
     {
         var primary = Create(500, 500).Load();

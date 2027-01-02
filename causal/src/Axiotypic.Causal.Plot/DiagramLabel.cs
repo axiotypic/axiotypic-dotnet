@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
-using Axiotypic.Drawing;
 using Axiotypic.Typography;
 
 namespace Axiotypic.Causal.Plot;
@@ -17,8 +16,8 @@ internal sealed class DiagramLabel
         // Normalize CRLF first so a carriage return followed by a vertical tab still gives two breaks.
         Lines = [.. text.ReplaceLineEndings("\n").Replace('\v', '\n').Split('\n')
             .SelectMany(line => Break(line, style, maximumWidth))];
-        Width = Lines.Max(line => Measure(line).Width);
-        LineHeight = Lines.Max(line => Measure(line).Height);
+        Width = Lines.Max(line => line.LayoutBounds.Width);
+        LineHeight = Lines.Max(line => line.LayoutBounds.Height);
     }
 
     /// <summary>Gets the label as the caller wrote it.</summary>
@@ -27,21 +26,11 @@ internal sealed class DiagramLabel
     internal double Width { get; }
     internal double LineHeight { get; }
 
-    /// <summary>Gives the space that a line takes, relative to the start of its baseline.</summary>
-    internal static RectD Measure(TextLine line)
-    {
-        // Include overhangs and fallback glyphs as well as the advance and the font's line metrics.
-        var ink = line.InkBounds.GetValueOrDefault();
-        double left = Math.Min(0, ink.Left);
-        double top = Math.Min(-line.Ascent, ink.Top);
-        return new(left, top, Math.Max(line.Advance, ink.Right) - left, Math.Max(line.Descent, ink.Bottom) - top);
-    }
-
     private static List<TextLine> Break(string text, TextStyle style, double maximumWidth)
     {
         var whole = TextLayout.SingleLine(text, style);
         string[] words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (Measure(whole).Width <= maximumWidth || words.Length == 0)
+        if (whole.LayoutBounds.Width <= maximumWidth || words.Length == 0)
         {
             return [whole];
         }
@@ -52,7 +41,7 @@ internal sealed class DiagramLabel
         foreach (string word in words.Skip(1))
         {
             var longer = TextLayout.SingleLine(line.Text + ' ' + word, style);
-            if (Measure(longer).Width <= maximumWidth)
+            if (longer.LayoutBounds.Width <= maximumWidth)
             {
                 line = longer;
                 continue;

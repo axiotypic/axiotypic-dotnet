@@ -13,7 +13,8 @@ records the picture and writes the SVG.
 These examples use the separate `Axiotypic.Typography.Fonts.DejaVuSans` package for the font.
 
 Give `DrawText` the starting point on the baseline. Subtract `Advance` from the right margin to put the final pen
-position there. This distance includes trailing spaces. For the visible edges, use `InkBounds`.
+position there. This distance includes trailing spaces. For the visible edges, use `InkBounds`. To reserve room for the
+whole label, use `LayoutBounds`.
 
 ```csharp
 using Axiotypic.Drawing;

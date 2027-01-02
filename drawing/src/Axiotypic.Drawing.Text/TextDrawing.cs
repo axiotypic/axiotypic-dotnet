@@ -91,8 +91,8 @@ public static class TextDrawing
                     }
 
                     origins?.Add(new(
-                        (glyph.OriginX + glyph.OffsetX) / runs.Key,
-                        (glyph.OriginY + glyph.OffsetY) / runs.Key));
+                        glyph.DrawX / runs.Key,
+                        glyph.DrawY / runs.Key));
                 }
             }
 
