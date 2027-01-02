@@ -128,7 +128,8 @@ public sealed class BoostedTreesRegressor : Regressor<BoostedTreesRegressionMode
     /// <para>The folds share the ranges of each column of numbers, which come from all the rows. The held-out rows therefore
     /// affect where a threshold can lie, but their targets do not. To learn the ranges from the training rows alone, build a
     /// table for each fold or use <c>Validation.CrossValidate</c> with a matrix. Each fold lists its own categories, unless a column
-    /// has more than 254. The 254 categories to keep then come from all the rows.</para>
+    /// has more than 254. The list and the 254 categories to keep then come from all the rows, so a category that only held-out
+    /// rows have does not count as new.</para>
     /// </remarks>
     /// <param name="scores">The scores to report, and optional row weights, training scores, timings and fold models.</param>
     /// <param name="table">The features. Its category columns must be the ones that the plan marks.</param>

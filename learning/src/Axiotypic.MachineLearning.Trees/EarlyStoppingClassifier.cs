@@ -147,6 +147,7 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
     /// <remarks>
     /// The split and the scores work as they do for a matrix. The table's ranges come from all of its rows, including the
     /// held-out ones. Their targets do not affect the ranges, and each tree learns from the training rows alone.
+    /// A column with more than 254 categories also lists those of all the rows, so the report counts none of them as new.
     /// </remarks>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
     /// <exception cref="ArgumentException">The table, targets, weights, holdout or options are invalid.</exception>
@@ -173,7 +174,8 @@ public sealed class EarlyStoppingClassifier : IWeightedBinaryClassifier<BoostedT
     /// <para>The folds share the ranges of each column of numbers, which come from all the rows. The held-out rows therefore
     /// affect where a threshold can lie, but their targets do not. To learn the ranges from the training rows alone, build a
     /// table for each fold or use <c>Validation.CrossValidate</c> with a matrix. Each fold lists its own categories, unless a column
-    /// has more than 254. The 254 categories to keep then come from all the rows.</para>
+    /// has more than 254. The list and the 254 categories to keep then come from all the rows, so a category that only held-out
+    /// rows have does not count as new.</para>
     /// <para>Early stopping draws its holdout from the training rows of each fold.</para>
     /// <para>A holdout tied to labels, such as <see cref="Splits.StratifiedHoldout"/>, needs the labels of every row of the
     /// table. Each fold then draws it again from its own training rows.</para>

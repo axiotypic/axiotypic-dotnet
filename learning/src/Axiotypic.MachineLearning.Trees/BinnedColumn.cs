@@ -18,6 +18,9 @@ internal sealed class BinnedColumn
 
     // A column is converted to doubles in blocks of this many rows. It is at least the size of a sample.
     private const int ColumnBlock = 1 << 20;
+
+    // A pass over a long column checks for cancellation once in this many rows.
+    internal const int CancellationBlock = 1 << 20;
     private readonly byte[]? _firstCut;
     private readonly double _scale;
 
@@ -47,11 +50,17 @@ internal sealed class BinnedColumn
     }
 
     // Takes the categories of the training rows, or -1 for a missing one.
-    internal BinnedColumn(ReadOnlySpan<int> rows, TrainingCategories categories) : this(rows.Length, [])
+    internal BinnedColumn(ReadOnlySpan<int> rows, TrainingCategories categories, CancellationToken cancellationToken)
+        : this(rows.Length, [])
     {
         Categories = categories;
         for (var row = 0; row < rows.Length; row++)
         {
+            if (row % CancellationBlock == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             Codes[row] = rows[row] < 0 ? Missing : (byte)categories.GetBin(rows[row]);
         }
     }
@@ -183,6 +192,7 @@ internal sealed class BinnedColumn
     internal static BinnedColumn CreateNumbers<T>(ReadOnlySpan<T> values, int column, ParallelOptions workers)
         where T : struct, INumberBase<T>
     {
+        workers.CancellationToken.ThrowIfCancellationRequested();
         var rows = values.Length;
         var block = new double[Math.Min(rows, ColumnBlock)];
         var sampleRows = Math.Min(rows, SampleLimit);
@@ -197,6 +207,11 @@ internal sealed class BinnedColumn
             // As for a matrix, systematic sampling can coincide with a pattern of missing rows.
             for (var row = 0; row < rows && count < sampleRows; row++)
             {
+                if (row % CancellationBlock == 0)
+                {
+                    workers.CancellationToken.ThrowIfCancellationRequested();
+                }
+
                 Keep(values, row);
             }
         }
@@ -234,6 +249,11 @@ internal sealed class BinnedColumn
     {
         for (var row = 0; row < values.Length; row++)
         {
+            if (row % CancellationBlock == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             var code = int.CreateSaturating(values[row]);
             if (code < -1 || T.CreateTruncating(code) != values[row])
             {
@@ -243,10 +263,7 @@ internal sealed class BinnedColumn
             codes[row] = code;
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
-        var categories = TrainingCategories.Learn(column, codes, []);
-        cancellationToken.ThrowIfCancellationRequested();
-        return new BinnedColumn(codes, categories);
+        return new BinnedColumn(codes, TrainingCategories.Learn(column, codes, [], cancellationToken), cancellationToken);
 
         ArgumentException InvalidCode(T code, int row) => new(string.Create(CultureInfo.InvariantCulture,
             $"Column {column} has the category {code} at row {row}. A category is a whole number from 0 to "
@@ -307,7 +324,8 @@ internal sealed class BinnedColumn
             }
 
             cancellationToken.ThrowIfCancellationRequested();
-            columns[column] = new BinnedColumn(codes, TrainingCategories.Learn(column, codes, weights));
+            columns[column] = new BinnedColumn(codes, TrainingCategories.Learn(column, codes, weights, cancellationToken),
+                cancellationToken);
         }
     }
 

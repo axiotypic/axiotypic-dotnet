@@ -487,7 +487,12 @@ about the rows that it holds out?
 - The cuts between bins come from the numbers in all the rows. The held-out values of a feature can therefore move the
   place of a threshold, but the held-out targets cannot.
 - Each fold lists the categories of its own training rows, as with a matrix. A category that only held-out rows have
-  counts as new. In a column with more than 254 categories, all the rows decide which 254 to keep.
+  counts as new.
+- A column with more than 254 categories is different, because some of them share a bin. All the rows then decide which
+  254 to keep, and each fold lists the categories of the whole table. None of them counts as new, even one that only
+  held-out rows have.
+
+Early stopping treats its held-out rows in the same way.
 
 To learn the bins from the training rows alone, pass a matrix to `Validation.CrossValidate`, or build one table for
 each fold.
@@ -506,17 +511,38 @@ bytes per row of your own targets, and as much again for weights.
 | Classification with a `positiveWeight` other than 1 | 104 |
 
 - The absolute loss adds up to 40 bytes, mostly for the copies that find the median of all the targets and of each leaf.
-- A fold, and a fit with early stopping, adds up to 24 bytes to list its rows and copy their targets and weights. So do
-  weights that include 0, because the fit then selects the other rows.
-- The builder holds four more bytes per row while it adds categories.
+- Early stopping, and each fold, adds 16 bytes to list the training rows and copy their targets, or up to 24 with weights.
+  Weights that include 0 also add up to 24, because the fit then selects the other rows.
 - The trees take at most about 200 bytes per leaf, so 1,000 trees of 31 leaves need about 6 MB.
 
 So classification with 33.5 million rows and 48 columns needs 1.6 GB for the table, 2.4 GB for the fit and 0.3 GB for
 the targets, or 4.3 GB in total. In [one run](../../benchmarks/Large-trees.md) the process reached 4.9 GB, which includes
 the columns that it made and memory that .NET had yet to collect.
 
-Folds that run at the same time each need their own working memory. At most `MaxDegreeOfParallelism` folds run
-together, so a lower limit needs less memory. If there are more workers than folds, each fold uses several.
+**Held-out rows.** Early stopping and folds also keep the number, target and prediction of each row that they hold out.
+Add these bytes to those of the training rows.
+
+| Held-out rows | Bytes per held-out row |
+| --- | ---: |
+| Squared, Huber or absolute loss | 20 |
+| Squared, Huber or absolute loss, weighted | 36 |
+| Classification | 36 |
+| Classification, weighted | 52 |
+
+A score that sorts the rows, such as the area under the ROC curve, adds up to 18 bytes. For example,
+`Splits.Holdout(0.9)` on one million rows leaves 100,000 to train on. Regression without weights then needs 56 bytes
+for each of those and 20 for each of the other 900,000, or 23.6 MB. `Splits.Holdout` itself needs up to 20 bytes per
+row to divide the rows, but releases them before the fit needs its own memory, so they do not add to the total.
+
+**Folds.** The whole run of `CrossValidateTable` keeps 12 bytes per row for the predictions and the fold numbers. Folds
+that run at the same time each need their own working memory. At most `MaxDegreeOfParallelism` folds run together, so a
+lower limit needs less memory. If there are more workers than folds, each fold uses several. Early stopping inside a fold
+adds up to 24 bytes for each row of the data.
+
+**Categories.** The builder holds four more bytes per row from the first column of categories until `Build`. A column
+also keeps nine bytes for each distinct code. This matters only for a column with very many codes, such as one for each
+person. One million rows with a different code each need 10 MB in the table, rather than 1 MB. While `AddCategories` runs,
+it needs up to 37 bytes per distinct code and four per row.
 
 ### See which columns matter
 
@@ -540,7 +566,8 @@ training rows but stores numbers derived from them.
   next double below one. A split that only separates missing values stores the largest double.
 - **Leaf values.** A leaf with few rows can reveal their targets.
 - **Starting value.** It is the mean or median of the training targets, taking row weights into account.
-- **Categories.** The file lists every code in the training rows of a marked column, including the pooled ones.
+- **Categories.** The file lists every code in the training rows of a marked column, including the pooled ones. After a
+  fit to a `BinnedTable`, a column with more than 254 codes lists those of every row in the table, also held-out rows.
 
 The file has the codes of the categories, not their names. If you used `CategoryCodes.Encode`, keep the ordered set
 with the file. Another order would give other predictions without an error. A model with a marked column needs [version

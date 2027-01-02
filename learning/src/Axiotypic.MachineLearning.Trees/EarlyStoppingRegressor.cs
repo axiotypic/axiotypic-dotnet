@@ -145,6 +145,7 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
     /// <remarks>
     /// The split and the scores work as they do for a matrix. The table's ranges come from all of its rows, including the
     /// held-out ones. Their targets do not affect the ranges, and each tree learns from the training rows alone.
+    /// A column with more than 254 categories also lists those of all the rows, so the report counts none of them as new.
     /// </remarks>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
     /// <exception cref="ArgumentException">The table, targets, weights, holdout or options are invalid.</exception>
@@ -171,7 +172,8 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
     /// <para>The folds share the ranges of each column of numbers, which come from all the rows. The held-out rows therefore
     /// affect where a threshold can lie, but their targets do not. To learn the ranges from the training rows alone, build a
     /// table for each fold or use <c>Validation.CrossValidate</c> with a matrix. Each fold lists its own categories, unless a column
-    /// has more than 254. The 254 categories to keep then come from all the rows.</para>
+    /// has more than 254. The list and the 254 categories to keep then come from all the rows, so a category that only held-out
+    /// rows have does not count as new.</para>
     /// <para>Early stopping draws its holdout from the training rows of each fold.</para>
     /// </remarks>
     /// <param name="scores">The scores to report, and optional row weights, training scores, timings and fold models.</param>

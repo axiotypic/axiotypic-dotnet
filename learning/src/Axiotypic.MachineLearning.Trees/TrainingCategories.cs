@@ -51,7 +51,8 @@ public sealed class TrainingCategories
 
     /// <summary>Gets all distinct nonmissing training codes in increasing order, including <see cref="PooledCodes"/>.</summary>
     /// <remarks>The list excludes held-out rows and rows with zero training weight. It is learned before
-    /// individual boosted trees sample their rows.</remarks>
+    /// individual boosted trees sample their rows. If the model comes from a <see cref="BinnedTable"/> and the column has more
+    /// than 254 codes, the list instead has the codes of every row in the table.</remarks>
     public IReadOnlyList<int> Codes { get; }
 
     /// <summary>Gets the known codes that always follow the missing direction because the column has more than 254 codes.</summary>
@@ -175,12 +176,13 @@ public sealed class TrainingCategories
 
     // The codes are not negative, apart from -1 for a missing one. This needs only one column at a time and no doubles, so that a
     // caller can supply a column of integers. Without weights every row counts once.
-    internal static TrainingCategories Learn(int column, ReadOnlySpan<int> rows, ReadOnlySpan<double> weights)
+    internal static TrainingCategories Learn(int column, ReadOnlySpan<int> rows, ReadOnlySpan<double> weights,
+        CancellationToken cancellationToken)
     {
         // For sparse codes, sorting a short column costs less than clearing and scanning a large table.
         // Allow up to two doubles per row for each byte table and cap the retained table at 64 KiB.
         var tableLimit = (int)Math.Min(TableLimit, 16L * rows.Length);
-        var codes = FindDistinct(rows, tableLimit);
+        var codes = FindDistinct(rows, tableLimit, cancellationToken);
         var bins = new byte[codes.Length];
         if (codes.Length <= BinnedColumn.Missing)
         {
@@ -198,6 +200,11 @@ public sealed class TrainingCategories
         Array.Fill(first, -1);
         for (var row = 0; row < rows.Length; row++)
         {
+            if (row % BinnedColumn.CancellationBlock == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             if (rows[row] >= 0)
             {
                 var index = Array.BinarySearch(codes, rows[row]);
@@ -214,6 +221,11 @@ public sealed class TrainingCategories
             var scaled = new double[codes.Length];
             for (var row = 0; row < rows.Length; row++)
             {
+                if (row % BinnedColumn.CancellationBlock == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
                 if (rows[row] >= 0)
                 {
                     var index = Array.BinarySearch(codes, rows[row]);
@@ -227,6 +239,7 @@ public sealed class TrainingCategories
             ranked = ranked.ThenByDescending(i => scaled[i]);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         Array.Fill(bins, BinnedColumn.Missing);
         var kept = ranked.ThenBy(i => first[i]).Take(BinnedColumn.Missing).Order();
         byte bin = 0;
@@ -239,30 +252,42 @@ public sealed class TrainingCategories
     }
 
     // Avoid a hash table, because it is easy to choose numbers that share a hash code.
-    private static int[] FindDistinct(ReadOnlySpan<int> rows, int tableLimit)
+    private static int[] FindDistinct(ReadOnlySpan<int> rows, int tableLimit, CancellationToken cancellationToken)
     {
         var largest = -1;
-        foreach (var code in rows)
+        for (var row = 0; row < rows.Length; row++)
         {
-            largest = Math.Max(largest, code);
+            if (row % BinnedColumn.CancellationBlock == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            largest = Math.Max(largest, rows[row]);
         }
 
         if (largest < Math.Max(tableLimit, rows.Length))
         {
             var seen = new bool[largest + 1];
-            foreach (var code in rows)
+            for (var row = 0; row < rows.Length; row++)
             {
-                if (code >= 0)
+                if (row % BinnedColumn.CancellationBlock == 0)
                 {
-                    seen[code] = true;
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                if (rows[row] >= 0)
+                {
+                    seen[rows[row]] = true;
                 }
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             return [.. Enumerable.Range(0, seen.Length).Where(code => seen[code])];
         }
 
         var sorted = rows.ToArray();
         Array.Sort(sorted);
+        cancellationToken.ThrowIfCancellationRequested();
         var count = 0;
         foreach (var code in sorted)
         {

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
+
 namespace Axiotypic.MachineLearning.Trees;
 
 /// <summary>Holds the features of many rows in one byte per value, ready to fit boosted trees.</summary>
@@ -16,8 +18,8 @@ public sealed class BinnedTable
     {
         RowCount = rowCount;
         Columns = columns;
-        CategoryPositions = Array.AsReadOnly([.. Enumerable.Range(0, columns.Length)
-            .Where(column => columns[column].Categories is not null)]);
+        CategoryPositions = Enumerable.Range(0, columns.Length).Where(column => columns[column].Categories is not null)
+            .ToImmutableArray();
     }
 
     /// <summary>Gets the number of rows in every column.</summary>

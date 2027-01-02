@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.RandomNumbers;
@@ -330,6 +331,44 @@ public sealed class BinnedTableTests
     }
 
     [Fact]
+    public void AHeldOutRowNeedsNoMoreMemoryThanItsGuideSays()
+    {
+        // Two holdouts of a quarter and three quarters divide the rows with the same temporary lists. The difference is therefore
+        // what a training row needs beyond a held-out one. A held-out row also has one byte while the fit counts new categories.
+        const int Rows = 100_000;
+        float[] values = [.. Enumerable.Range(0, Rows).Select(row => (float)(row * 7919L % 1009))];
+        var builder = new BinnedTableBuilder(Rows);
+        builder.AddNumbers<float>(values, Token);
+        var table = builder.Build();
+        double[] y = [.. values.Select(value => value > 400 ? 1.0 : 0)];
+        AssertBytes(56, 20, share => TreeRegressors.BoostedTrees(1).StopEarly(Splits.Holdout(share))
+            .FitTable(table, y, cancellationToken: Token));
+        AssertBytes(88, 36, share => TreeClassifiers.BoostedTrees(1).StopEarly(Splits.Holdout(share))
+            .FitTable(table, y, cancellationToken: Token));
+
+        static void AssertBytes(int training, int heldOut, Func<double, object> fit)
+        {
+            var few = AllocationCounter.Allocated(() => fit(0.25)) / (double)Rows;
+            var many = AllocationCounter.Allocated(() => fit(0.75)) / (double)Rows;
+            Assert.InRange((few - many) / 0.5, training - heldOut - 2, training - heldOut + 1);
+
+            // Dividing the rows makes lists that grow, so it allocates more than it needs at one time.
+            Assert.InRange(few, 0, (0.75 * training) + (0.25 * heldOut) + 32);
+        }
+    }
+
+    [Fact]
+    public void ManyCategoriesNeedNoMoreMemoryThanTheGuideSays()
+    {
+        const int Rows = 100_000;
+        int[] codes = [.. Enumerable.Range(0, Rows)];
+        var allocated = AllocationCounter.Allocated(() => TrainingCategories.Learn(0, codes, [], Token)) / (double)Rows;
+
+        // Most of this is in use at the same time. The list of pooled codes comes after the ranking.
+        Assert.InRange(allocated, 37, 48);
+    }
+
+    [Fact]
     public void FoldsDoNotCopyTheTable()
     {
         // With 64 more columns, one copy of the training rows would need 64 × 2/3 more bytes per row in each fold.
@@ -403,6 +442,38 @@ public sealed class BinnedTableTests
         Assert.Equal(column.Codes[0], column.Codes[^1]);
         Assert.NotEqual(column.Codes[0], column.Codes[1]);
         Assert.Equal(column.Codes[1], column.Codes[^2]);
+    }
+
+    [Fact]
+    public void ACallerCannotChangeTheCategoryPositions()
+    {
+        var builder = new BinnedTableBuilder(2);
+        builder.AddNumbers<double>([1, 2], Token);
+        builder.AddCategories<int>([0, 1], Token);
+        var positions = builder.Build().CategoryPositions;
+        Assert.Equal([1], positions);
+        Assert.Throws<NotSupportedException>(() => ((ICollection)positions).SyncRoot);
+        Assert.Throws<NotSupportedException>(() => ((IList<int>)positions)[0] = 0);
+    }
+
+    [Theory]
+    [InlineData(254)]
+    [InlineData(260)]
+    public void OnlyAColumnWithABinForEachCategoryKnowsWhichAreNew(int categories)
+    {
+        // Each row has a category of its own, so the training rows have none of the held-out ones.
+        var builder = new BinnedTableBuilder(categories);
+        builder.AddCategories<int>([.. Enumerable.Range(0, categories)], Token);
+        var table = builder.Build();
+        double[] y = [.. Enumerable.Range(0, categories).Select(row => row % 2.0)];
+        var regression = TreeRegressors.BoostedTrees(2, tree: Tree(0)).StopEarly(Splits.Holdout(0.5))
+            .FitTable(table, y, options: s_options, cancellationToken: Token);
+        var classification = TreeClassifiers.BoostedTrees(2, tree: Tree(0)).StopEarly(Splits.Holdout(0.5))
+            .FitTable(table, y, options: s_options, cancellationToken: Token);
+        var (isNew, known) = categories > 254 ? (0, categories) : (categories / 2, categories / 2);
+        Assert.Equal((isNew, known), (regression.EarlyStopping!.NewCategories.RowCount, regression.Categories[0].Codes.Count));
+        Assert.Equal((isNew, known),
+            (classification.EarlyStopping!.NewCategories.RowCount, classification.Categories[0].Codes.Count));
     }
 
     [Fact]
@@ -506,6 +577,29 @@ public sealed class BinnedTableTests
         Assert.Throws<OperationCanceledException>(() => plan.StopEarly(Splits.Holdout(0.5), scores: [score])
             .FitTable(table, y, cancellationToken: source.Token));
         Assert.Equal(3, calls);
+    }
+
+    [Fact]
+    public void ACanceledColumnNeedsNoMemoryForItsRows()
+    {
+        const int Rows = 1_000_000;
+        var canceled = new CancellationToken(true);
+        var numbers = new double[Rows];
+        var codes = new int[Rows];
+        AssertSmall(builder => builder.AddNumbers<double>(numbers, canceled));
+        AssertSmall(builder => builder.AddCategories<int>(codes, canceled));
+
+        // The passes over the codes check the token too, whether the codes are close together or far apart.
+        foreach (var largest in new[] { 1, int.MaxValue })
+        {
+            codes[^1] = largest;
+            Assert.InRange(AllocationCounter.Allocated(() => Assert.Throws<OperationCanceledException>(
+                () => TrainingCategories.Learn(0, codes, [], canceled))), 0, 65_536);
+        }
+
+        static void AssertSmall(Action<BinnedTableBuilder> add) => Assert.InRange(AllocationCounter.Allocated(
+            () => new BinnedTableBuilder(Rows),
+            builder => Assert.Throws<OperationCanceledException>(() => add(builder))), 0, 65_536);
     }
 
     private static RegressionTreeRegressor Tree(params int[] categories) => TreeRegressors.RegressionTree(maxLeaves: 12,

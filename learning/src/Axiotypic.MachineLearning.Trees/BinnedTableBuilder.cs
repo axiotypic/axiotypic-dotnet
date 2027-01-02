@@ -71,6 +71,7 @@ public sealed class BinnedTableBuilder
         where T : struct, IBinaryInteger<T>
     {
         CheckLength(codes.Length);
+        cancellationToken.ThrowIfCancellationRequested();
         _columns.Add(BinnedColumn.CreateCategories(codes, ColumnCount, _codes ??= new int[RowCount], cancellationToken));
     }
 
