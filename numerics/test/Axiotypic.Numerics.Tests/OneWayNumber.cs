@@ -10,7 +10,7 @@ namespace Axiotypic.Numerics;
 /// A number that converts to <see cref="double"/> and <typeparamref name="TOnly"/>, and from no other type. A caller's
 /// own number may do the same, because <see cref="INumberBase{TSelf}"/> lets a conversion decline.
 /// </summary>
-internal readonly record struct OneWayNumber<TValue, TOnly>(TValue Value) : INumberBase<OneWayNumber<TValue, TOnly>>
+internal readonly record struct OneWayNumber<TValue, TOnly>(TValue Value) : INumber<OneWayNumber<TValue, TOnly>>
     where TValue : struct, INumber<TValue>
 {
     public static OneWayNumber<TValue, TOnly> One => new(TValue.One);
@@ -23,10 +23,20 @@ internal readonly record struct OneWayNumber<TValue, TOnly>(TValue Value) : INum
     public static OneWayNumber<TValue, TOnly> operator -(OneWayNumber<TValue, TOnly> left, OneWayNumber<TValue, TOnly> right) => new(left.Value - right.Value);
     public static OneWayNumber<TValue, TOnly> operator *(OneWayNumber<TValue, TOnly> left, OneWayNumber<TValue, TOnly> right) => new(left.Value * right.Value);
     public static OneWayNumber<TValue, TOnly> operator /(OneWayNumber<TValue, TOnly> left, OneWayNumber<TValue, TOnly> right) => new(left.Value / right.Value);
+    public static OneWayNumber<TValue, TOnly> operator %(OneWayNumber<TValue, TOnly> left, OneWayNumber<TValue, TOnly> right) => new(left.Value % right.Value);
     public static OneWayNumber<TValue, TOnly> operator +(OneWayNumber<TValue, TOnly> value) => value;
     public static OneWayNumber<TValue, TOnly> operator -(OneWayNumber<TValue, TOnly> value) => new(-value.Value);
     public static OneWayNumber<TValue, TOnly> operator ++(OneWayNumber<TValue, TOnly> value) => new(value.Value + TValue.One);
     public static OneWayNumber<TValue, TOnly> operator --(OneWayNumber<TValue, TOnly> value) => new(value.Value - TValue.One);
+
+    public static bool operator <(OneWayNumber<TValue, TOnly> left, OneWayNumber<TValue, TOnly> right) => left.Value < right.Value;
+    public static bool operator >(OneWayNumber<TValue, TOnly> left, OneWayNumber<TValue, TOnly> right) => left.Value > right.Value;
+    public static bool operator <=(OneWayNumber<TValue, TOnly> left, OneWayNumber<TValue, TOnly> right) => left.Value <= right.Value;
+    public static bool operator >=(OneWayNumber<TValue, TOnly> left, OneWayNumber<TValue, TOnly> right) => left.Value >= right.Value;
+
+    public int CompareTo(OneWayNumber<TValue, TOnly> other) => Value.CompareTo(other.Value);
+
+    public int CompareTo(object? obj) => obj is OneWayNumber<TValue, TOnly> other ? CompareTo(other) : 1;
 
     public static OneWayNumber<TValue, TOnly> Abs(OneWayNumber<TValue, TOnly> value) => new(TValue.Abs(value.Value));
     public static bool IsCanonical(OneWayNumber<TValue, TOnly> value) => TValue.IsCanonical(value.Value);
