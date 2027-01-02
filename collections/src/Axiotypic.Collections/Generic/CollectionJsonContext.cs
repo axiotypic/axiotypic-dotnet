@@ -63,6 +63,50 @@ internal sealed partial class CollectionJsonContext : JsonSerializerContext
         };
     }
 
+    /// <summary>
+    /// Describes a dictionary whose comparer can treat keys as equal that <see cref="Dictionary{TKey, TValue}"/> does not.
+    /// </summary>
+    /// <param name="options">The options that resolve the key and value types.</param>
+    /// <param name="create">Creates an empty dictionary with the comparer.</param>
+    /// <param name="convert">Creates the result from the entries.</param>
+    /// <param name="requireArrivalOrder">
+    /// Whether to return null if the serializer could merge or reorder keys before the comparer sees them.
+    /// </param>
+    internal static JsonTypeInfo? MergedDictionary<TDictionary, TKey, TValue, TEntries>(
+        JsonSerializerOptions options, Func<TEntries> create, Func<TEntries, TDictionary> convert, bool requireArrivalOrder)
+        where TDictionary : IReadOnlyDictionary<TKey, TValue>
+        where TKey : notnull
+        where TEntries : IDictionary<TKey, TValue>
+    {
+        var contents = Dictionary<TDictionary, TKey, TValue>(options, convertKey: ArrivalNameConverter.Wrap);
+
+        // A caller's converter can leave the names as they are, so remove marks only if this contract adds them.
+        var hasMarks = contents.KeyInfo?.Converter is ArrivalNameConverter;
+        return requireArrivalOrder && !hasMarks
+            ? null
+            : JsonMetadataServices.CreateImmutableDictionaryInfo<TDictionary, TKey, TValue>(
+                options, contents,
+                items =>
+                {
+                    // As in the converters, distinct JSON names that compare equal keep the last value or count as duplicates.
+                    var entries = create();
+                    foreach (var (arrival, value) in items)
+                    {
+                        var key = hasMarks
+                            ? (TKey)(object)ArrivalNameConverter.Remove((string)(object)arrival, options)
+                            : arrival;
+                        if (!entries.TryAdd(key, value))
+                        {
+                            entries[key] = options.AllowDuplicateProperties
+                                ? value
+                                : throw new JsonException("Duplicate properties not allowed during deserialization.");
+                        }
+                    }
+
+                    return convert(entries);
+                });
+    }
+
     internal static JsonTypeInfo? ResolveBuiltIn(Type type, JsonSerializerOptions options)
     {
         return ((IJsonTypeInfoResolver)Default).GetTypeInfo(type, options);
@@ -172,5 +216,6 @@ internal sealed class CollectionJsonInfo<T>(ConditionalWeakTable<JsonSerializerO
 // Gives JsonTypeInfoResolverExtensions the contract that a converter hides from System.Text.Json.
 internal interface ICollectionJsonConverter
 {
-    JsonTypeInfo CreateContentsInfo(JsonSerializerOptions options);
+    // Returns null if only the converter itself can read the collection correctly.
+    JsonTypeInfo? CreateContentsInfo(JsonSerializerOptions options);
 }

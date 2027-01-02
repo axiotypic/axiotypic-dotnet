@@ -130,8 +130,11 @@ Axiotypic.Collections.Generic.CollectionOutputOptions.ShowTruncation.set -> void
 Axiotypic.Collections.Generic.CollectionOwnership
 Axiotypic.Collections.Generic.CollectionOwnership.Copy = 0 -> Axiotypic.Collections.Generic.CollectionOwnership
 Axiotypic.Collections.Generic.CollectionOwnership.Transfer = 1 -> Axiotypic.Collections.Generic.CollectionOwnership
+Axiotypic.Collections.Generic.JsonReadOnlySortedValueDictionaryConverter<TKey, TValue>.JsonReadOnlySortedValueDictionaryConverter(System.Collections.Generic.IComparer<TKey>? comparer) -> void
+Axiotypic.Collections.Generic.JsonReadOnlyValueDictionaryConverter<TKey, TValue>.JsonReadOnlyValueDictionaryConverter(System.Collections.Generic.IEqualityComparer<TKey>? comparer) -> void
 Axiotypic.Collections.Generic.JsonReadOnlyValueListConverter<T>
 Axiotypic.Collections.Generic.JsonReadOnlyValueListConverter<T>.JsonReadOnlyValueListConverter() -> void
+Axiotypic.Collections.Generic.JsonReadOnlyValueSetConverter<T>.JsonReadOnlyValueSetConverter(System.Collections.Generic.IEqualityComparer<T>? comparer) -> void
 Axiotypic.Collections.Generic.ListCollection<T>.Contains(T item, System.Collections.Generic.IEqualityComparer<T>? comparer) -> bool
 Axiotypic.Collections.Generic.ListCollection<T>.ListCollection(int capacity) -> void
 Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>? other) -> bool

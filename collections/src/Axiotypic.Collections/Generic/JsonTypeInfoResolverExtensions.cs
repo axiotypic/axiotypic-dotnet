@@ -40,6 +40,13 @@ public static class JsonTypeInfoResolverExtensions
     /// which <paramref name="resolver"/> chose another converter keeps that converter.
     /// </para>
     /// <para>
+    /// If the options contain a converter with a comparer, such as
+    /// <see cref="JsonReadOnlyValueDictionaryConverter{TKey, TValue}(IEqualityComparer{TKey})"/>, the collections that it
+    /// reads have that comparer. A dictionary with a comparer other than the default is described only if its keys are
+    /// strings that a <see cref="JsonConverter{T}"/> for strings reads. Others keep their converter, because
+    /// System.Text.Json would merge keys by their own equality first.
+    /// </para>
+    /// <para>
     /// A generated context still needs a <c>[JsonSerializable]</c> entry for each custom item, key or value type. If
     /// <paramref name="resolver"/> does not describe a built-in value type such as <see cref="int"/>, this resolver does.
     /// If you add a context to <see cref="JsonSerializerOptions.TypeInfoResolverChain"/>, do so before you call this
@@ -70,7 +77,10 @@ public static class JsonTypeInfoResolverExtensions
             }
 
             // The converter already has the item types, so this needs no reflection and works with Native AOT.
-            var contents = converter.CreateContentsInfo(options);
+            if (converter.CreateContentsInfo(options) is not { } contents)
+            {
+                return info;
+            }
 
             // A type that holds the collection keeps its generated writer only if every type inside it names a
             // resolver that is compatible with the options.
