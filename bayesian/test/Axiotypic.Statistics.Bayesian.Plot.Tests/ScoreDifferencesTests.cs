@@ -58,7 +58,7 @@ public sealed class ScoreDifferencesTests
         // The ages go from 2 to 8. Every difference is positive, so the smallest value on the vertical axis is zero.
         var figure = Draw(rows);
         Assert.StartsWith("Age (years) from 1.7 to 8.3. ELPD difference (nats per visit) from -0.1 to 2.1.",
-            figure.Prepare().Summary, StringComparison.Ordinal);
+            figure.Prepare(Token).Summary, StringComparison.Ordinal);
         AxisClearance.Check(FigureText.Svg(figure), (0, 0));
     }
 

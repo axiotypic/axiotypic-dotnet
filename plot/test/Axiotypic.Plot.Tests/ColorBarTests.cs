@@ -314,7 +314,7 @@ public class ColorBarTests
         {
             var fitted = 0;
             var last = "";
-            var prepared = figure.Prepare();
+            var prepared = figure.Prepare(TestContext.Current.CancellationToken);
             foreach (var text in measurers)
             {
                 for (var width = 40; width <= 1200; width = (width * 8 / 5) + 1)

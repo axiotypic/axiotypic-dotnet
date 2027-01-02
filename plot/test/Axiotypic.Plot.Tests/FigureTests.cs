@@ -64,7 +64,7 @@ public class FigureTests
         var panel = Panel.Create(rules);
         var figure = Figure.Single(panel);
         var grid = Figure.Grid(1, 2, panel, panel);
-        var table = Figure.Single(Plots.Ecdf([1, 2])).Prepare().GetTable("layer-1");
+        var table = Figure.Single(Plots.Ecdf([1, 2])).Prepare(TestContext.Current.CancellationToken).GetTable("layer-1");
 
         AssertShort(() => figure.ReplaceLayer(key, rules[0]));
         AssertShort(() => grid.ReplaceLayer(key, rules[0]));

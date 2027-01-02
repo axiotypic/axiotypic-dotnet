@@ -53,7 +53,7 @@ public sealed class StudyChart
     {
         ArgumentNullException.ThrowIfNull(palette);
         ArgumentNullException.ThrowIfNull(text);
-        var layout = Figure.Single(_draw(palette)).WithTheme(palette.Theme).WithDescription(Description).Prepare()
+        var layout = Figure.Single(_draw(palette)).WithTheme(palette.Theme).WithDescription(Description).Prepare(cancellationToken)
             .Layout(size, text, StudyText.Culture, cancellationToken);
         var panel = layout.Panels[0];
         var lines = Labels.Select(label => TextLayout.SingleLine(label.Text, text, cancellationToken)).ToArray();

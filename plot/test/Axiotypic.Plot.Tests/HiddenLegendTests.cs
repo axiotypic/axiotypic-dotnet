@@ -10,6 +10,8 @@ namespace Axiotypic.Plot.Tests;
 
 public class HiddenLegendTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private static readonly SizeD _size = new(960, 680);
 
     [Theory]
@@ -21,9 +23,9 @@ public class HiddenLegendTests
     public void AFigureWithAHiddenLegendLooksLikeOneWithoutTitles(bool isGrid, bool sharesAxes, bool sharesLegend)
     {
         var titled = Make(["Planned", "Measured", "Revised", "Final"]);
-        var shown = FixedTextLayout.Create(titled.Prepare());
-        var hidden = FixedTextLayout.Create(titled.WithLegend(false).Prepare());
-        var untitled = FixedTextLayout.Create(Make(["", "", "", ""]).Prepare());
+        var shown = FixedTextLayout.Create(titled.Prepare(Token));
+        var hidden = FixedTextLayout.Create(titled.WithLegend(false).Prepare(Token));
+        var untitled = FixedTextLayout.Create(Make(["", "", "", ""]).Prepare(Token));
 
         Assert.Equal(isGrid ? 4 : 2, shown.Labels.Count(label => label.Role == LabelRole.Legend));
         Assert.DoesNotContain(hidden.Labels, label => label.Role == LabelRole.Legend);
@@ -55,14 +57,14 @@ public class HiddenLegendTests
         var figure = Figure.Grid(1, 2, Panel.Create(band), Panel.Create(band));
         var hidden = figure.WithLegend(false);
 
-        Assert.Equal(figure.Prepare().Summary, hidden.Prepare().Summary);
-        Assert.Contains("Limits (band), 2 intervals.", hidden.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Equal(figure.Prepare(Token).Summary, hidden.Prepare(Token).Summary);
+        Assert.Contains("Limits (band), 2 intervals.", hidden.Prepare(Token).Summary, StringComparison.Ordinal);
         Assert.Equal(["panel-1, Limits", "panel-2, Limits"], Tables(hidden));
 
         // A reader of the summary would look for a shared legend that is not there.
         var shared = figure.WithSharedLegend();
-        Assert.Contains(" Shared legend.", shared.Prepare().Summary, StringComparison.Ordinal);
-        Assert.Equal(figure.Prepare().Summary, shared.WithLegend(false).Prepare().Summary);
+        Assert.Contains(" Shared legend.", shared.Prepare(Token).Summary, StringComparison.Ordinal);
+        Assert.Equal(figure.Prepare(Token).Summary, shared.WithLegend(false).Prepare(Token).Summary);
 
         static IEnumerable<string> Tables(Figure figure) =>
             Assert.IsType<ImageBlock>(Assert.Single(figure.ToContent(ContentOptions.Default).Blocks)).Data.Blocks
