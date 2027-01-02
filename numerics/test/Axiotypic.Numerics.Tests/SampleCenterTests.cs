@@ -177,6 +177,129 @@ public sealed class SampleCenterTests
         }
     }
 
+    [Theory]
+    [InlineData(-291, 0)]
+    [InlineData(-310, 1000)]
+    [InlineData(-324, 0)]
+    [InlineData(-324, -1000)]
+    [InlineData(-390, 1000)]
+    [InlineData(-6170, 1000)]
+    public void Decimals_BelowTheRangeOfADouble_KeepTheirStatistics(int exponent, int origin)
+    {
+        // Each of these must be the same as for whole numbers, because it does not depend on the unit.
+        int[] whole = Array.ConvertAll(s_offsets, v => origin + v);
+        int[] y = [0, 1, 3, 2, 7];
+        string[] groups = ["a", "b", "b", "a", "a"];
+        AssertShape<Decimal128>();
+        AssertShape<NaFloat<Decimal128>>();
+
+        if (exponent >= -398)
+        {
+            AssertShape<Decimal64>();
+            AssertShape<NaFloat<Decimal64>>();
+        }
+
+        void AssertShape<T>()
+            where T : struct, INumber<T>
+        {
+            var sample = Array.ConvertAll(whole, v => DecimalNumbers.ParseDecimal<T>(v, exponent));
+
+            AssertSame(
+                Stats.PearsonCorrelation<int, int, double>(whole, y), Stats.PearsonCorrelation<T, int, double>(sample, y));
+            AssertSame(Stats.Skewness<int, double>(whole), Stats.Skewness<T, double>(sample));
+            AssertSame(Stats.Kurtosis<int, double>(whole), Stats.Kurtosis<T, double>(sample));
+            AssertSame(
+                Stats.DistanceCorrelation<int, int, double>(whole, y), Stats.DistanceCorrelation<T, int, double>(sample, y));
+            AssertSame(
+                Stats.CorrelationRatio<string, int, double>(groups, whole),
+                Stats.CorrelationRatio<string, T, double>(groups, sample));
+            AssertSame(
+                Distances.Between<int>(whole, y, DistanceMetric.Cosine),
+                Distances.Between<T>(sample, Array.ConvertAll(y, T.CreateChecked), DistanceMetric.Cosine));
+            AssertSame(ShapiroWilkTest.Normality<int>(whole).PValue, ShapiroWilkTest.Normality<T>(sample).PValue);
+            AssertSame(
+                ShapiroWilkTest.Normality<int>(whole.AsSpan(0, 3)).PValue,
+                ShapiroWilkTest.Normality<T>(sample.AsSpan(0, 3)).PValue);
+
+            // A slope can be too large for a double here, but not the intercept.
+            var expected = LinearRegression.Fit<int, int>(whole, y);
+            var fit = LinearRegression.Fit<T, int>(sample, y);
+            AssertSame(expected.Statistic, fit.Statistic);
+            AssertSame(expected.Intercept, fit.Intercept);
+        }
+
+        static void AssertSame(double expected, double actual)
+        {
+            Assert.Equal(expected, actual, 1e-12 * Math.Max(1.0, Math.Abs(expected)));
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void CloseDecimals_ThatRoundToZeroOrTheSmallestDouble_KeepTheirDistances(int sign)
+    {
+        // Half of the smallest double lies between these values, so some round down to zero and the others up.
+        int[] offsets = [-3, 1, 4, -2, 7];
+        int[] y = [1, 3, 2, 1, 8];
+        Check<Decimal64>(2_470_328_229_206_233, -339);
+        Check<Decimal128>(
+            BigInteger.Parse("2470328229206232720882843964341107", System.Globalization.CultureInfo.InvariantCulture), -357);
+
+        void Check<T>(BigInteger middle, int exponent)
+            where T : struct, INumber<T>
+        {
+            var x = Array.ConvertAll(offsets, v => DecimalNumbers.ParseDecimal<T>(sign * (middle + v), exponent));
+            var whole = Array.ConvertAll(offsets, v => sign * v);
+
+            Assert.False(new SampleCenter<T, double>(x).IsConstant);
+            Assert.Equal(
+                Stats.PearsonCorrelation<int, int, double>(whole, y), Stats.PearsonCorrelation<T, int, double>(x, y), 1e-14);
+            Assert.Equal(Stats.Skewness<int, double>(whole), Stats.Skewness<T, double>(x), 1e-14);
+            Assert.Equal(LinearRegression.Fit(whole, y).Statistic, LinearRegression.Fit(x, y).Statistic, 1e-14);
+
+            // About zero there is no distance to keep apart from that of each value from zero.
+            Assert.Equal(1.0, Math.Abs(new SampleCenter<T, double>(x, aboutZero: true).GetValue(x[4])), 0.5);
+        }
+    }
+
+    [Fact]
+    public void StandardDeviation_OfDecimalsBelowTheRangeOfADouble_IsTheNearestDouble()
+    {
+        // The second value would round to three times the smallest double, which doubles the result.
+        var sample = Array.ConvertAll([0, 14], v => DecimalNumbers.ParseDecimal<Decimal128>(v, -324));
+        Assert.Equal(7e-324, Stats.PopulationStandardDeviation<Decimal128, double>(sample));
+    }
+
+    [Fact]
+    public void GoodnessOfFit_OfDecimalsBelowTheRangeOfADouble_KeepsItsExpectedCount()
+    {
+        // The expected count is 20 of these units and the squared distances from it add up to 148, which gives 7.4 units.
+        var counts = Array.ConvertAll([15, 20, 25, 27, 13], v => DecimalNumbers.ParseDecimal<Decimal64>(v, -322));
+        var test = ChiSquaredTest.GoodnessOfFit<Decimal64>(counts);
+
+        Assert.Equal(7.4e-322, test.Statistic);
+        Assert.Equal(2e-321, test.SmallestExpectedCount);
+
+        // Both round to zero here.
+        test = ChiSquaredTest.GoodnessOfFit<Decimal64>(Array.ConvertAll(counts, v => v * Decimal64.Parse("1e-9", null)));
+        Assert.Equal((0.0, 1.0, 0.0), (test.Statistic, test.PValue, test.SmallestExpectedCount));
+    }
+
+    [Fact]
+    public void Decimals_BelowTheRangeOfADouble_AreConstantOnlyIfTheyAreEqual()
+    {
+        var unit = Decimal128.Parse("1e-400", System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.True(new SampleCenter<Decimal128, double>([unit, unit, unit]).IsConstant);
+        Assert.True(new SampleCenter<Decimal128, double>([unit, unit, unit], aboutZero: true).IsConstant);
+        Assert.True(new SampleCenter<Decimal128, double>([0, 0]).IsConstant);
+
+        var center = new SampleCenter<Decimal128, double>([unit, unit * 2, unit]);
+        Assert.False(center.IsConstant);
+        Assert.Equal(unit, center.Origin);
+    }
+
     [Fact]
     public void HalfResults_OfWiderSamples_AreComputedInDouble()
     {

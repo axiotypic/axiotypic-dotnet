@@ -38,7 +38,7 @@ public sealed record NutsOptions(ulong Seed)
     public int Warmup { get; init; } = 500;
     /// <summary>Gets the number of draws to keep after warm-up in each chain. Use at least one.</summary>
     public int Draws { get; init; } = 1000;
-    /// <summary>Gets whether warm-up learns a scale for each coordinate (the diagonal of the inverse mass).</summary>
+    /// <summary>Gets whether warm-up estimates the diagonal inverse mass from the variance of each coordinate.</summary>
     /// <remarks>
     /// <para>
     /// When parameters vary on very different scales, a step that is small for one can

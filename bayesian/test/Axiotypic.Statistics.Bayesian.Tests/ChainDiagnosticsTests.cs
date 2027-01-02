@@ -67,6 +67,18 @@ public sealed class ChainDiagnosticsTests
         ChainCase.Load("split").AssertMatches(scaled);
     }
 
+    [Theory]
+    [InlineData(-515)]
+    [InlineData(-690)]
+    public void ASmallWithinChainSpreadStillGivesAFiniteRHat(int exponent)
+    {
+        // The two halves give W = x²/4 and total variance (1 − x/2)²/2 + x²/8, which rounds to 1/2.
+        // At the first scale their ratio overflows. At the second even W rounds to zero.
+        var x = Math.ScaleB(1, exponent);
+        double[][] chains = [[0, x, 1, 1]];
+        Assert.Equal(Math.Sqrt(2), x * ChainDiagnostics.SplitRHat(chains), 13);
+    }
+
     [Fact]
     public void ConstantShortAndInvalidChainsHaveExplicitOutcomes()
     {

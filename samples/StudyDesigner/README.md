@@ -58,13 +58,16 @@ The app starts with a study of tutoring and a score, in which better pupils get 
 - Leave out the exam version, and the answer is still right, but it takes 178 people.
 - Leave out the prior grade, and the study finds an effect of 0.36 instead of 0.20. More people do not help.
 
-Say that nobody can measure the prior grade, and no choice of variables answers the question. The page then shows what
-would: measure it, or choose at random who gets tutoring. Below the graph, it lists the pairs of variables that should
-have no link. Test them in your data before you trust the graph.
+Say that nobody can measure the prior grade. Then adjusting does not answer the question, whichever variables you choose.
+The page shows what would make it work: measure the grade, or choose at random who gets tutoring. Below the graph, it
+lists the pairs of variables that should have no link. Test them in your data before you trust the graph.
 
 Sometimes no choice works, but another analysis does. Say that a hidden genotype affects both smoking and cancer, and
 that smoking affects cancer only through tar. The page then gives the regressions of a **front-door analysis**, which
 follows the effect through tar. It does not say how many people that analysis needs.
+
+The page does not look for every kind of analysis. Say that age affects both smoking and tar, and that you measure it. A
+front-door analysis then works only if both regressions also have age, and the page does not find it.
 
 - **Edit the graph.** Drag a variable to move it. Drag from its edge to another variable to add an arrow. Select an arrow
   and drag one of its ends to join it to another variable. An arrow cannot make a loop, and the page says why.

@@ -8,10 +8,12 @@ open System.IO
 open System.Numerics.Tensors
 open System.Text
 open Axiotypic.Content
+open Axiotypic.Drawing.Raster
 open Axiotypic.MachineLearning
 open Axiotypic.MachineLearning.Explainability
 open Axiotypic.MachineLearning.Explainability.Plot
 open Axiotypic.MachineLearning.Modeling
+open Axiotypic.Plot
 open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
@@ -60,6 +62,38 @@ let PlotsHaveTheSameLabelsAndValuesAsInCSharp () =
     Assert.Contains("age   +18.28", steps)
     Assert.Contains("group   +5.05", steps)
     Assert.Contains("percentage points", svg distribution)
+
+    let content = waterfall.ToContent ContentOptions.Default
+    let image = content.Blocks[0] :?> ImageBlock
+    Assert.Contains("<table", HtmlContentWriter.Render image.Data)
+
+    let notes =
+        ContentFormatters.Empty.With<Figure>(fun figure inner ->
+            let note = ParagraphBlock "Made from the training rows."
+            RichContent.Create [| note :> Block; yield! inner.GetContent(figure).Blocks |])
+
+    let write formatters = HtmlContentWriter.Render(distribution, ContentOptions(Formatters = formatters))
+
+    Assert.Contains("<p>Made from the training rows.</p>", write notes)
+
+    let noted = notes.With<ShapChart>(fun chart _ -> chart.ToContent ContentOptions.Default)
+
+    Assert.Equal(HtmlContentWriter.Render distribution, write noted)
+
+    let images =
+        ContentFormatters.Empty.With<ShapChart>(fun chart _ ->
+            let image = chart.ToContent(ContentOptions.Default).Blocks[0] :?> ImageBlock
+            let png = ImageSource.Png(fun stream -> PngWriter.Write(chart.Layout().Picture, stream, scale = 2.0))
+            RichContent.Create(ImageBlock(image.Description, png, Title = image.Title, Data = image.Data)))
+
+    Assert.Contains("data:image/png;base64,", write images)
+
+    let retitled =
+        ContentFormatters.Empty.With<ShapChart>(fun chart inner ->
+            let size = chart.Layout().Picture.Size
+            inner.GetContent(chart.Figure.WithTitle("Figure 1").Layout(size, Figure.DefaultTextStyle 14.)))
+
+    Assert.Contains("<figcaption>Figure 1</figcaption>", write retitled)
 
 // Column 0 is the log odds, so a row of 0 has a probability of 0.50.
 type private LogOdds() =

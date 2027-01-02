@@ -52,8 +52,8 @@ public sealed class Layer
     /// <summary>Returns a layer with this title and the same data.</summary>
     /// <param name="title">The text that describes the layer to a reader. It can change without changing the key.</param>
     /// <remarks>
-    /// A layer with a title is a series. It has an entry in the legend, and its place among the series chooses its marker, dashes
-    /// and fill pattern. A layer without one is drawn with discs, solid lines and plain fills, unless the caller sets them.
+    /// A nonblank title gives a layer a legend entry unless it is a text layer. Its place among the titled series chooses its
+    /// default marker, dashes and fill pattern. An untitled layer defaults to discs, solid lines and plain fills.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="title"/> is null.</exception>
     public Layer WithTitle(string title)

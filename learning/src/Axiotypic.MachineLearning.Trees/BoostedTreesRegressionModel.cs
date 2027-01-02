@@ -65,6 +65,8 @@ public sealed class BoostedTreesRegressionModel : RegressionModel
     /// Infinity is invalid.</summary>
     public override bool AcceptsMissingFeatures => true;
 
+    internal BoostedEnsemble Ensemble => _ensemble;
+
     internal ReadOnlySpan<int> Roots => _ensemble.Roots;
 
     internal ReadOnlySpan<BoostedNode> Nodes => _ensemble.Nodes;

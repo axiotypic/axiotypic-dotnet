@@ -27,6 +27,9 @@ try
     Console.WriteLine($"Scale: {predictor.DefaultScale}");
     Console.WriteLine($"Visits: {Show(Score(predictor, days))}");
     Console.WriteLine($"Visits per hour: {Show(predictor.Predict(days, PredictionScale.Rate))}");
+    var intervals = predictor.PredictIntervals(days, level: 0.9);
+    var limits = Enumerable.Range(0, intervals.RowCount).Select(i => $"{intervals.Lower[i]:F2} to {intervals.Upper[i]:F2}");
+    Console.WriteLine($"{intervals.Kind} intervals: {string.Join(", ", limits)}");
     Console.WriteLine($"Training data in the file: {predictor.TrainingData}");
 }
 finally

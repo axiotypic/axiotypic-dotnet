@@ -50,7 +50,8 @@ internal sealed class Categories<T>
         return index;
     }
 
-    public string Label(T value) => _column.Label(value);
+    /// <summary>Gives the text of each key.</summary>
+    public CategoryLabels Label() => new([.. Keys.Select(_column.DescribeLabel)]);
 }
 
 internal sealed partial class ScalePreparation
@@ -59,7 +60,8 @@ internal sealed partial class ScalePreparation
     private ScaleKind _kind = axis?.Kind ?? ScaleKind.Linear;
     private object? _keys;
     private Func<object?, bool>? _matchesKeys;
-    private ImmutableArray<string> _categories = [];
+    private CategoryLabels? _labels;
+    private bool _reportedLabels;
 
     public bool IsCategorical => _kind is ScaleKind.Category or ScaleKind.Ordinal;
 
@@ -141,21 +143,27 @@ internal sealed partial class ScalePreparation
             return (indices, keys);
         }
 
-        var labels = ImmutableArray.CreateRange(keys, levels.Label);
+        var labels = levels.Label();
+        // Check every layer. When a layer declares its categories, the axis shows that layer's own labels.
+        if (!_reportedLabels && !labels.AreDistinct)
+        {
+            _reportedLabels = true;
+            Report(PlotDiagnosticCode.InvalidData, "Category labels must be distinct and nonblank.", layer);
+        }
+
         var kind = column.Categories?.IsOrdered == true ? ScaleKind.Ordinal : ScaleKind.Category;
         if (_keys is null)
         {
             _keys = keys;
             _matchesKeys = other => other is ImmutableArray<T> levels && keys.SequenceEqual(levels);
             _kind = kind;
-            _categories = labels;
-            if (labels.Any(string.IsNullOrWhiteSpace) || labels.Distinct(StringComparer.Ordinal).Count() != labels.Length)
-            {
-                Report(PlotDiagnosticCode.InvalidData, "Category labels must be distinct and nonblank.", layer);
-            }
+            _labels = labels;
         }
-        else if (!_matchesKeys!(keys)
-            || !_categories.SequenceEqual(labels) || _kind != kind)
+        else if (_matchesKeys!(keys) && _kind == kind && _labels!.Merge(labels) is { } merged)
+        {
+            _labels = merged;
+        }
+        else
         {
             Report(PlotDiagnosticCode.AxisTypeMismatch, "Give layers on a shared axis the same categories in the same order.", layer);
         }

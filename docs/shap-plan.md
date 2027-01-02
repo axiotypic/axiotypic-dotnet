@@ -186,7 +186,8 @@ scale. Commit the inputs, generator and expected values. The .NET build and test
 
 - **Trees.** [`TreeShap.Exact`](../learning/src/Axiotypic.MachineLearning.Trees/README.md#explain-a-prediction-with-treeshap)
   walks the saved splits and leaves with the same explicit reference and prediction scale. Training frequencies would
-  answer a different question. The [comparison on single and boosted trees](../learning/benchmarks/TreeShap.md) shows
+  answer a different question. `TreeShap.ExactBinary` explains the log odds of a boosted classifier. Both take splits on
+  categories. The [comparison on single and boosted trees](../learning/benchmarks/TreeShap.md) shows
   when [TreeSHAP][tree] costs less than enumeration. The general library stays independent of Trees.
 - **Figures.** A [separate adapter](../learning/src/Axiotypic.MachineLearning.Explainability.Plot/README.md) uses Plot.
   A waterfall shows how the starting value reaches one prediction. For a set of rows, a distribution shows the spread of

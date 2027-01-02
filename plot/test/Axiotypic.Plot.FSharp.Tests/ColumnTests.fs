@@ -39,6 +39,56 @@ let ``The C# factories work beside the F# module`` () =
     Assert.Equal(DateOnly(2026, 12, 24), days.Values[1])
     Assert.Equal(2.5m, prices.Values[1])
 
+type private Stage =
+    | Started
+    | Processing
+    | Completed
+
+[<Fact>]
+let ``Categories given in order agree with a series`` () =
+    let stages = [| "Started"; "Processing"; "Completed" |]
+    let values = [| "Completed"; "Started" |]
+    let set = CategorySet.CreateOrdered(ReadOnlySpan<string> stages)
+    let series = Column.FromSeries(Series<string>(values).WithCategories set)
+    let column = values |> Column.ofCategorical stages
+    let direct = Column.Categorical(values, stages)
+    values[0] <- "Processing"
+    Array.Reverse stages
+
+    Assert.Equal(series, column)
+    Assert.Equal(series, direct)
+
+    let table =
+        (column |> Plots.countsColumn MissingValues.Reject |> Figure.single |> Figure.prepare).GetTable "layer-1"
+    Assert.Equal<string>([ "Started"; "Processing"; "Completed" ], table.Values<string> "category")
+    Assert.Equal<int>([ 1; 0; 1 ], table.Values<int> "count")
+
+[<Fact>]
+let ``The cases of a union can be categories`` () =
+    let column = [| Completed; Started; Completed |] |> Column.ofCategorical [| Started; Processing; Completed |]
+    let table =
+        (column |> Plots.countsColumn MissingValues.Reject |> Figure.single |> Figure.prepare).GetTable "layer-1"
+    Assert.Equal<int>([ 1; 0; 2 ], table.Values<int> "count")
+
+[<Fact>]
+let ``A null in an array of text has no category`` () =
+    // The module function cannot take this array, because 'T | null excludes a value type such as int.
+    let values: (string | null) array = [| "a"; null |]
+    let column = Column.Categorical(values, [| "a"; "b" |])
+    let table = (column |> Plots.countsColumn MissingValues.Omit |> Figure.single |> Figure.prepare).GetTable "layer-1"
+
+    Assert.Equal<int>([ 1; 0 ], table.Values<int> "count")
+    Assert.Equal<int>([ 1 ], table.OmittedRows)
+    Assert.Equal<int>([| 2; 1 |], (Column.ofCategorical [| 1; 2 |] [| 2; 1 |]).Values)
+
+[<Fact>]
+let ``Categories and values are checked under their own names`` () =
+    let check name (create: unit -> Column<string>) =
+        Assert.Throws<ArgumentException>(name, (fun () -> create () |> ignore)) |> ignore
+
+    check "categories" (fun () -> Column.ofCategorical [| "a"; "a" |] [| "a" |])
+    check "values" (fun () -> Column.ofCategorical [| "a" |] [| "b" |])
+
 [<Fact>]
 let ``A missing array is rejected`` () =
     Assert.Throws<ArgumentNullException>("values", (fun () -> Column.ofArray Unchecked.defaultof<int array> |> ignore))

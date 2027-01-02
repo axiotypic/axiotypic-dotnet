@@ -125,6 +125,17 @@ internal static partial class NumericsNumberHelper
     }
 
     /// <summary>
+    /// Returns <see langword="true"/> for the decimal types with values too small for a <see cref="double"/>, with or
+    /// without NA. Scale a small difference between two of them before converting it, or it can lose digits or become
+    /// zero.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool HasValuesBelowDouble<T>()
+    {
+        return IsDecimalFloatingPoint<T>() && !IsDecimal32<T>();
+    }
+
+    /// <summary>
     /// Returns <see langword="true"/> for the types that <see cref="SubtractInDecimal128{TX, TY}(TX, TY)"/> converts
     /// without rounding, apart from the digits of a <see cref="double"/> after the first 34.
     /// </summary>

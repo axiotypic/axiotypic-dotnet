@@ -1,0 +1,66 @@
+name: Stan
+
+# Runs the sampler on log densities that Stan calculates, and compares the draws with published ones. Every other build
+# skips these tests, because they need BridgeStan and a C++ compiler. See docs/numerical-validation.md.
+
+on:
+  schedule:
+    - cron: '23 4 * * 3'
+  # A change to the check itself. A change to the sampler does not start it, because it takes too long.
+  pull_request:
+    paths:
+      - 'bayesian/test/Axiotypic.Statistics.Bayesian.Stan.Tests/**'
+      - 'bayesian/test/Axiotypic.Statistics.Bayesian.Tests/PosteriorComparison.cs'
+      - '.github/workflows/stan.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stan-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Test the sampler on Stan's densities
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 120
+    env:
+      PROJECT: bayesian/test/Axiotypic.Statistics.Bayesian.Stan.Tests
+      BRIDGESTAN_VERSION: 2.9.0
+      BRIDGESTAN_SHA256: b6034f83fb2ffb71ce7be9525b7dded1a225e9a4eaf4b75d4c7e97e3ade05a4c
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # The archive holds the source code of Stan too. Its makefile downloads the matching Stan compiler.
+      - name: Download BridgeStan
+        run: |
+          archive="$RUNNER_TEMP/bridgestan.tar.gz"
+          releases=https://github.com/roualdes/bridgestan/releases/download
+          curl --fail --silent --show-error --location --retry 5 --output "$archive" \
+            "$releases/v$BRIDGESTAN_VERSION/bridgestan-$BRIDGESTAN_VERSION.tar.gz"
+          echo "$BRIDGESTAN_SHA256  $archive" | sha256sum --check --strict
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP"
+          directory="$RUNNER_TEMP/bridgestan-$BRIDGESTAN_VERSION"
+          echo "AXIOTYPIC_BRIDGESTAN_TESTS_DIRECTORY=$directory" >> "$GITHUB_ENV"
+
+      # The analyzers run in the whole build.
+      - name: Build
+        run: dotnet build "$PROJECT" --configuration Release -p:RunAnalyzers=false
+
+      # A skipped or missing test fails here, because this run has what these tests need. The count is 36 posteriors and
+      # two other tests. The log has the report of each posterior, whether it passes or fails.
+      - name: Test
+        run: >-
+          dotnet test --project "$PROJECT" --no-build --configuration Release --fail-skips on
+          --minimum-expected-tests 38
+          --output Detailed --show-stdout All

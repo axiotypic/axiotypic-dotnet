@@ -1,5 +1,7 @@
 #nullable enable
 Axiotypic.Plot.Axis.WithGridLines(bool show = true) -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.Axis.WithMinorGridLines(bool show = true) -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.Axis.WithMinorTicks<T>(T[]! values) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.Axis.WithTickFormat(Axiotypic.Plot.TickFormat! format) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.ColorScale
 Axiotypic.Plot.ColorScale.WithMissingLabel(string! label) -> Axiotypic.Plot.ColorScale!
@@ -80,6 +82,8 @@ static Axiotypic.Plot.ColorScale.Around<T>(T middle) -> Axiotypic.Plot.ColorScal
 static Axiotypic.Plot.ColorScale.Around<T>(T middle, Axiotypic.Range<T> domain) -> Axiotypic.Plot.ColorScale!
 static Axiotypic.Plot.ColorScale.LowToHigh() -> Axiotypic.Plot.ColorScale!
 static Axiotypic.Plot.ColorScale.LowToHigh<T>(Axiotypic.Range<T> domain) -> Axiotypic.Plot.ColorScale!
+static Axiotypic.Plot.Column.Categorical<T>(System.ReadOnlySpan<T?> values, System.ReadOnlySpan<T> categories) -> Axiotypic.Plot.Column<T>!
+static Axiotypic.Plot.Column.Categorical<T>(T?[]! values, T[]! categories) -> Axiotypic.Plot.Column<T>!
 static Axiotypic.Plot.Column.FromNullable<T>(System.ReadOnlySpan<T?> values) -> Axiotypic.Plot.Column<T!>!
 static Axiotypic.Plot.Column.FromNullable<T>(T?[]! values) -> Axiotypic.Plot.Column<T!>!
 static Axiotypic.Plot.Figure.Single(Axiotypic.Plot.SurfacePanel! panel) -> Axiotypic.Plot.Figure!

@@ -16,13 +16,15 @@ public static class FrameExportExtensions
     /// <see cref="uint"/> becomes <see cref="long"/>, <see cref="ulong"/> becomes <see cref="decimal"/>,
     /// <see cref="Half"/> becomes <see cref="float"/>, <see cref="char"/> becomes <see cref="string"/> and
     /// <see cref="DateTime64"/> becomes a <see cref="DateTime"/> in UTC.</para>
-    /// <para>The reader carries no categories, category order or value labels. <see cref="DbDataReader.GetFieldValue{T}"/>
+    /// <para>The reader keeps the original column names. <see cref="DbDataReader.GetOrdinal"/> looks for an exact
+    /// match first, then takes the first match ignoring case. The reader carries no categories, category order or
+    /// value labels. <see cref="DbDataReader.GetFieldValue{T}"/>
     /// reads a number without boxing it if <c>T</c> is the type of the field.</para>
     /// </remarks>
     /// <param name="frame">The source of the rows. The reader shares its values, so do not change them until the reader is closed.</param>
     /// <param name="keepNaN">Whether a <see cref="double"/>, <see cref="float"/> or <see cref="Half"/> column supplies NaN
     /// as a number. By default NaN becomes <see cref="DBNull"/>, because SQL Server and SQLite cannot store it and PostgreSQL
-    /// counts it as a value. A <c>NaFloat&lt;T&gt;</c> column always supplies <see cref="DBNull"/>.</param>
+    /// counts it as a value. NaN in a <c>NaFloat&lt;T&gt;</c> column always becomes <see cref="DBNull"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="frame"/> is null.</exception>
     /// <exception cref="ArgumentException">A column has a blank or repeated name, holds <see cref="Int128"/> or
     /// <see cref="UInt128"/>, does not supply values of the type that it reports, or differs in length from the first

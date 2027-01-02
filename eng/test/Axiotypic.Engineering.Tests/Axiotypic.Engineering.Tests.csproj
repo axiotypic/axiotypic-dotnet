@@ -8,6 +8,7 @@
        project to reference. -->
   <ItemGroup>
     <Compile Include="../../../bayesian/benchmarks/PyMCComparison/Scoring.cs" LinkBase="Scripts" />
+    <Compile Include="../../../bayesian/benchmarks/PyMCComparison/StanCsv.cs" LinkBase="Scripts" />
     <Compile Include="../../../docs/GaussianExamples.cs" LinkBase="Scripts" />
     <Compile Include="../../../docs/plotting-contracts/DesignPage.cs" LinkBase="Scripts" />
     <Compile Include="../../../docs/TutoringExample.cs" LinkBase="Scripts" />
@@ -21,6 +22,7 @@
     <Compile Include="../../benchmarks/suite/*.cs" LinkBase="Scripts/benchmarks/suite" />
     <Compile Include="../../benchmarks/weekly/WeeklyRun.cs" LinkBase="Scripts/benchmarks/weekly" />
     <Compile Include="../../SolutionFormatter.cs" LinkBase="Scripts" />
+    <Compile Include="../../ReadmeExample.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/ApiReference.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/Bibliography.cs" LinkBase="Scripts" />
     <Compile Include="../../../site/CheckReport.cs" LinkBase="Scripts" />
