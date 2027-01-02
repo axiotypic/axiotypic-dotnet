@@ -15,8 +15,8 @@ namespace Axiotypic.DataFrames;
 /// </summary>
 /// <remarks>
 /// A series keeps a reference to the collection, so a later change shows in every series it is attached to. The label of
-/// a value cannot be changed in place: remove the pair and add a new one. Pass <c>copy: true</c> to
-/// <see cref="Series{T}.Slice(int, int, bool)"/> for an independent copy.
+/// a value cannot be changed in place: remove the pair and add a new one. Call
+/// <see cref="Series{T}.SliceWithCopiedMetadata"/> for a slice with its own copy of the collection.
 /// </remarks>
 public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelCollection<T>
     where T : IEquatable<T>

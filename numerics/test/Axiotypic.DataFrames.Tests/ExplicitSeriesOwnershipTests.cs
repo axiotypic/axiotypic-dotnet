@@ -53,7 +53,6 @@ public sealed class ExplicitSeriesOwnershipTests
         var view = source.AsReadOnly();
         var copy = source.CopySlice(1, 2);
         var metadata = source.SliceWithCopiedMetadata(1, 2);
-        var legacy = source.Slice(1, 2, copy: true);
         var readOnlyCopy = view.CopySlice(1, 2);
         var readOnlyMetadata = view.SliceWithCopiedMetadata(1, 2);
 
@@ -62,14 +61,13 @@ public sealed class ExplicitSeriesOwnershipTests
         Assert.Equal(2, copy[0]);
         Assert.Equal(2, readOnlyCopy[0]);
         Assert.Equal(1, metadata[0]);
-        Assert.Equal(1, legacy[0]);
         Assert.Equal(1, readOnlyMetadata[0]);
         copy[1] = 2;
         Assert.Equal(1, source[2]);
 
         source.ValueLabels.Add(2, "two");
         _ = source.Categories.Add(3);
-        foreach (var slice in new[] { copy, metadata, legacy })
+        foreach (var slice in new[] { copy, metadata })
         {
             Assert.Equal("one", slice.ValueLabels[1]);
             Assert.False(slice.ValueLabels.ContainsValue(2));

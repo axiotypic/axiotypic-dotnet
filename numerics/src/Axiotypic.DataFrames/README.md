@@ -107,7 +107,7 @@ Choose what to share when creating a series or taking a slice. Both mutable and 
 | `Series.Wrap(array)` or `Series.Wrap(memory)` | Shared | Shared if supplied with the array |
 | `Series.Copy(array)` or `Series.Copy(span)` | Copied | Copied if supplied with the array |
 | `x.Slice(start, length)` | Shared | Shared if already present |
-| `x.SliceWithCopiedMetadata(start, length)` or `x.Slice(start, length, copy: true)` | Shared | Copied |
+| `x.SliceWithCopiedMetadata(start, length)` | Shared | Copied |
 | `x.CopySlice(start, length)` | Copied | Copied |
 
 ```csharp

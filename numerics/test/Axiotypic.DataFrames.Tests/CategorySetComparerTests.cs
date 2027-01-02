@@ -235,9 +235,9 @@ public sealed class CategorySetComparerTests
         var categories = CategorySet.Create(new ThirdPartySet(), StringComparer.OrdinalIgnoreCase);
         var series = Series.Create(Array.Empty<string>(), categories: categories);
         var view = series.AsReadOnly();
-        var mutable = series.Slice(0, 0, copy: true);
+        var mutable = series.SliceWithCopiedMetadata(0, 0);
         var converted = view.ToSeries();
-        var readOnlyCopy = view.Slice(0, 0, copy: true);
+        var readOnlyCopy = view.SliceWithCopiedMetadata(0, 0);
 
         Assert.False(view.IsCategorical);
         Assert.Same(categories, series.WithName("x").WithValueLabels(null).Categories);
@@ -274,7 +274,7 @@ public sealed class CategorySetComparerTests
         var series = Series.Create(["LOW"], categories: categories);
         categories.Clear();
 
-        var copy = series.WithName("x").Slice(0, 1, copy: true).AsReadOnly().ToSeries();
+        var copy = series.WithName("x").SliceWithCopiedMetadata(0, 1).AsReadOnly().ToSeries();
         Assert.False(copy.IsCategorical);
         Assert.True(copy.Categories.Add("low"));
         Assert.False(copy.Categories.Add("LOW"));
@@ -338,7 +338,7 @@ public sealed class CategorySetComparerTests
 
         source.UnionWith(["low", "high"]);
         var series = Series.Create(["LOW", "Low", "High"], categories: categories);
-        var copy = series.Slice(0, 3, copy: true);
+        var copy = series.SliceWithCopiedMetadata(0, 3);
         var readOnlyCopy = new ReadOnlySeries<string>(series.ToArray(), categories: view).ToSeries();
         var nested = wrapped.Copy().ToCategorySet();
         source.Clear();
@@ -394,8 +394,8 @@ public sealed class CategorySetComparerTests
         var categories = new CategorySet<string>(CategorySet.Create(source));
         var series = Series.Create(["LOW", "low", "High"], categories: categories);
         var view = series.AsReadOnly();
-        var mutable = series.Slice(0, 3, copy: true);
-        var readOnly = view.Slice(0, 3, copy: true);
+        var mutable = series.SliceWithCopiedMetadata(0, 3);
+        var readOnly = view.SliceWithCopiedMetadata(0, 3);
         var converted = view.ToSeries();
         var independent = ReadOnlyCategorySet.Create(source).Copy().ToCategorySet();
 
@@ -474,7 +474,7 @@ public sealed class CategorySetComparerTests
         var series = Series.Create(["HIGH", "Low", "medium"], categories: CategorySet.Create(source));
         Assert.Equal([2, 0, 1], series.CategoryCodes().Select(code => (int)code));
 
-        var copy = series.AsReadOnly().Slice(0, 3, copy: true).ToSeries();
+        var copy = series.AsReadOnly().SliceWithCopiedMetadata(0, 3).ToSeries();
         source.Clear();
 
         Assert.Equal([2, 0, 1], copy.CategoryCodes().Select(code => (int)code));

@@ -9,4 +9,19 @@
     <Right>lib/net11.0/Axiotypic.DataFrames.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
+  <!-- Issue 2287: the copy flag copied the metadata but not the elements. SliceWithCopiedMetadata and CopySlice say what they copy. -->
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.DataFrames.ReadOnlySeries`1.Slice(System.Int32,System.Int32,System.Boolean)</Target>
+    <Left>lib/net11.0/Axiotypic.DataFrames.dll</Left>
+    <Right>lib/net11.0/Axiotypic.DataFrames.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.DataFrames.Series`1.Slice(System.Int32,System.Int32,System.Boolean)</Target>
+    <Left>lib/net11.0/Axiotypic.DataFrames.dll</Left>
+    <Right>lib/net11.0/Axiotypic.DataFrames.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
 </Suppressions>

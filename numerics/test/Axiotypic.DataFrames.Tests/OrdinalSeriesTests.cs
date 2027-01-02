@@ -82,8 +82,8 @@ public sealed class OrdinalSeriesTests
         Assert.True(series.AsReadOnly().Slice(1, 2).IsOrdinal);
         Assert.True(series.AsReadOnly().WithName("renamed").IsOrdinal);
 
-        var copy = series.Slice(1, 2, copy: true);
-        var readOnlyCopy = series.AsReadOnly().Slice(1, 2, copy: true);
+        var copy = series.SliceWithCopiedMetadata(1, 2);
+        var readOnlyCopy = series.AsReadOnly().SliceWithCopiedMetadata(1, 2);
         var mutable = series.AsReadOnly().ToSeries();
 
         // The copies have their own category sets, so a change to the source's set does not reach them.
@@ -105,10 +105,10 @@ public sealed class OrdinalSeriesTests
     {
         var series = Series.Create([10, 90, 50, 10], "clarity", [50, 10, 90]);
 
-        Assert.False(series.Slice(1, 2, copy: true).IsOrdinal);
-        Assert.False(series.AsReadOnly().Slice(1, 2, copy: true).IsOrdinal);
+        Assert.False(series.SliceWithCopiedMetadata(1, 2).IsOrdinal);
+        Assert.False(series.AsReadOnly().SliceWithCopiedMetadata(1, 2).IsOrdinal);
         Assert.False(series.AsReadOnly().ToSeries().IsOrdinal);
-        Assert.True(series.Slice(1, 2, copy: true).Categories.SetEquals([50, 10, 90]));
+        Assert.True(series.SliceWithCopiedMetadata(1, 2).Categories.SetEquals([50, 10, 90]));
     }
 
     [Fact]
@@ -271,8 +271,8 @@ public sealed class OrdinalSeriesTests
         var categories = CategorySet.Create(sorted);
         var series = Series.Create(["LOW", "low", "High"], "level", categories);
 
-        var copy = series.Slice(0, 3, copy: true);
-        var readOnlyCopy = series.AsReadOnly().Slice(0, 3, copy: true);
+        var copy = series.SliceWithCopiedMetadata(0, 3);
+        var readOnlyCopy = series.AsReadOnly().SliceWithCopiedMetadata(0, 3);
         var mutable = series.AsReadOnly().ToSeries();
         sorted.Clear();
 
@@ -328,8 +328,8 @@ public sealed class OrdinalSeriesTests
         var categories = CategorySet.Create((ISet<string>)set);
         var series = Series.Create(["LOW", "low", "High"], "level", new CategorySet<string>(categories));
         var view = series.AsReadOnly();
-        var copy = series.Slice(0, 3, copy: true);
-        var readOnlyCopy = view.Slice(0, 3, copy: true);
+        var copy = series.SliceWithCopiedMetadata(0, 3);
+        var readOnlyCopy = view.SliceWithCopiedMetadata(0, 3);
         var mutable = view.ToSeries();
         var wrapped = ReadOnlyCategorySet.Create((IReadOnlySet<string>)set).Copy();
 

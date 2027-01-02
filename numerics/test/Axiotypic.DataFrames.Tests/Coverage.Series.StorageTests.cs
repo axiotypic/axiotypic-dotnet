@@ -405,20 +405,20 @@ public sealed class SeriesStorageCoverageTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Slice_CopyFlag_DecidesWhetherMetadataIsShared_NotTheElements(bool copy)
+    public void Slice_SharesTheElements_WhetherOrNotItCopiesMetadata(bool copyMetadata)
     {
         var categories = Categories(1, 2, 3, 4, 5);
         var labels = Labels(1, "one");
         var series = new Series<int>([1, 2, 3, 4, 5], "s", categories, labels);
 
-        var slice = series.Slice(1, 3, copy);
+        var slice = copyMetadata ? series.SliceWithCopiedMetadata(1, 3) : series.Slice(1, 3);
 
         Assert.Equal([2, 3, 4], slice.ToArray());
         Assert.Equal("s", slice.Name);
         Assert.True(slice.IsCategorical);
         Assert.True(slice.HasValueLabels);
-        Assert.Equal(!copy, ReferenceEquals(categories, slice.Categories));
-        Assert.Equal(!copy, ReferenceEquals(labels, slice.ValueLabels));
+        Assert.Equal(!copyMetadata, ReferenceEquals(categories, slice.Categories));
+        Assert.Equal(!copyMetadata, ReferenceEquals(labels, slice.ValueLabels));
         Assert.True(slice.Categories.SetEquals(categories));
         Assert.True(slice.ValueLabels.ContainsValue(1));
 
@@ -427,9 +427,9 @@ public sealed class SeriesStorageCoverageTests
     }
 
     [Fact]
-    public void Slice_Copy_OfAnUndecoratedSeries_StaysUndecorated()
+    public void SliceWithCopiedMetadata_OfAnUndecoratedSeries_StaysUndecorated()
     {
-        var slice = Series.Create([1, 2, 3]).Slice(0, 2, copy: true);
+        var slice = Series.Create([1, 2, 3]).SliceWithCopiedMetadata(0, 2);
 
         Assert.False(slice.IsCategorical);
         Assert.False(slice.HasValueLabels);
@@ -446,14 +446,13 @@ public sealed class SeriesStorageCoverageTests
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => series.Slice(2, 2));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => series.Slice(0, -1));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => series.Slice(4, 0));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => series.Slice(2, 2, copy: true));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => series.Slice(2, 2, copy: false));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => series.SliceWithCopiedMetadata(2, 2));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => ((ISeries<int>)series).Slice(2, 2));
 
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => readOnly.Slice(4));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => readOnly.Slice(-1));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => readOnly.Slice(2, 2));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => readOnly.Slice(2, 2, copy: true));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => readOnly.SliceWithCopiedMetadata(2, 2));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => ((IReadOnlySeries<int>)readOnly).Slice(2, 2));
     }
 
@@ -492,13 +491,9 @@ public sealed class SeriesStorageCoverageTests
         var middle = series.Slice(1, 2);
         Assert.Equal([2, 3], middle.AsReadOnlySpan().ToArray());
         Assert.Same(categories, middle.Categories);
+        Assert.Same(labels, middle.ValueLabels);
 
-        var shared = series.Slice(1, 2, copy: false);
-        Assert.Equal([2, 3], shared.AsReadOnlySpan().ToArray());
-        Assert.Same(categories, shared.Categories);
-        Assert.Same(labels, shared.ValueLabels);
-
-        var copied = series.Slice(1, 2, copy: true);
+        var copied = series.SliceWithCopiedMetadata(1, 2);
         Assert.Equal([2, 3], copied.AsReadOnlySpan().ToArray());
         Assert.NotSame(categories, copied.Categories);
         Assert.NotSame(labels, copied.ValueLabels);
@@ -512,15 +507,14 @@ public sealed class SeriesStorageCoverageTests
         // Every slice is a view of the same storage.
         values[1] = 20;
         Assert.Equal(20, middle[0]);
-        Assert.Equal(20, shared[0]);
         Assert.Equal(20, copied[0]);
         Assert.Equal(20, viaInterface[0]);
     }
 
     [Fact]
-    public void ReadOnly_Slice_Copy_OfAnUndecoratedSeries_StaysUndecorated()
+    public void ReadOnly_SliceWithCopiedMetadata_OfAnUndecoratedSeries_StaysUndecorated()
     {
-        var slice = new ReadOnlySeries<int>([1, 2, 3]).Slice(0, 2, copy: true);
+        var slice = new ReadOnlySeries<int>([1, 2, 3]).SliceWithCopiedMetadata(0, 2);
 
         Assert.False(slice.IsCategorical);
         Assert.False(slice.HasValueLabels);

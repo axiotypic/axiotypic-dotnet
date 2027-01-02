@@ -55,12 +55,12 @@ public partial class SeriesTests
     }
 
     [Fact]
-    public void Slice_WithCopyTrue_Copies_Categories()
+    public void SliceWithCopiedMetadata_Copies_Categories()
     {
         var categories = new CategorySet<int>([1, 2, 3]);
         var series = new Series<int>([1, 2, 3, 2, 1], name: "x", categories: categories);
 
-        var slice = series.Slice(1, 3, copy: true);
+        var slice = series.SliceWithCopiedMetadata(1, 3);
 
         Assert.True(slice.IsCategorical);
         Assert.NotSame(categories, slice.Categories);
@@ -69,7 +69,7 @@ public partial class SeriesTests
     }
 
     [Fact]
-    public void Slice_WithCopyTrue_Copies_ValueLabels()
+    public void SliceWithCopiedMetadata_Copies_ValueLabels()
     {
         var labels = new ValueLabelCollection<int>
         {
@@ -77,7 +77,7 @@ public partial class SeriesTests
         };
         var series = new Series<int>([1, 1, 1], name: "x", valueLabels: labels);
 
-        var slice = series.Slice(0, 2, copy: true);
+        var slice = series.SliceWithCopiedMetadata(0, 2);
 
         Assert.True(slice.HasValueLabels);
         Assert.NotSame(labels, slice.ValueLabels);
@@ -85,12 +85,12 @@ public partial class SeriesTests
     }
 
     [Fact]
-    public void Slice_WithCopyTrue_ParentCategoryMutation_DoesNotAffectSlice()
+    public void SliceWithCopiedMetadata_ParentCategoryMutation_DoesNotAffectSlice()
     {
         var categories = new CategorySet<int>([1, 2, 3]);
         var series = new Series<int>([1, 2, 3], name: "x", categories: categories);
 
-        var slice = series.Slice(0, 2, copy: true);
+        var slice = series.SliceWithCopiedMetadata(0, 2);
         _ = categories.Add(99); // mutate the parent's set
 
         Assert.DoesNotContain(99, (ISet<int>)slice.Categories);
@@ -98,7 +98,7 @@ public partial class SeriesTests
     }
 
     [Fact]
-    public void Slice_WithCopyFalse_ParentCategoryMutation_IsVisible()
+    public void Slice_ParentCategoryMutation_IsVisible()
     {
         var categories = new CategorySet<int>([1, 2, 3]);
         var series = new Series<int>([1, 2, 3], name: "x", categories: categories);
@@ -160,11 +160,11 @@ public partial class SeriesTests
     }
 
     [Fact]
-    public void Slice_WithCopyTrue_NoCategories_SliceRemainsNonCategorical()
+    public void SliceWithCopiedMetadata_NoCategories_SliceRemainsNonCategorical()
     {
         var series = new Series<int>([1, 2, 3]) { Name = "x" };
 
-        var slice = series.Slice(0, 2, copy: true);
+        var slice = series.SliceWithCopiedMetadata(0, 2);
 
         Assert.False(slice.IsCategorical);
     }
@@ -183,12 +183,12 @@ public partial class SeriesTests
     }
 
     [Fact]
-    public void ReadOnlySlice_WithCopyTrue_Copies_Categories()
+    public void ReadOnlySliceWithCopiedMetadata_Copies_Categories()
     {
         var roCategories = new CategorySet<int>([1, 2, 3]).AsReadOnly();
         var series = new ReadOnlySeries<int>([1, 2, 3, 2, 1], name: "x", categories: roCategories);
 
-        var slice = series.Slice(1, 3, copy: true);
+        var slice = series.SliceWithCopiedMetadata(1, 3);
 
         Assert.True(slice.IsCategorical);
         Assert.NotSame(roCategories, slice.Categories);
@@ -212,7 +212,7 @@ public partial class SeriesTests
     }
 
     [Fact]
-    public void ReadOnlySlice_WithCopyTrue_Copies_ValueLabels_AndPreservesContents()
+    public void ReadOnlySliceWithCopiedMetadata_Copies_ValueLabels_AndPreservesContents()
     {
         var labels = new ValueLabelCollection<int>
         {
@@ -223,7 +223,7 @@ public partial class SeriesTests
         var roLabels = labels.AsReadOnly();
         var series = new ReadOnlySeries<int>([1, 2, 3, 2, 1], name: "x", valueLabels: roLabels);
 
-        var slice = series.Slice(1, 3, copy: true);
+        var slice = series.SliceWithCopiedMetadata(1, 3);
 
         Assert.NotSame(roLabels, slice.ValueLabels);
         Assert.Equal(roLabels.Count, slice.ValueLabels.Count);
