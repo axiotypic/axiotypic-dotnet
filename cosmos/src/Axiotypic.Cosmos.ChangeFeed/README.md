@@ -106,13 +106,31 @@ To say which kind a failure is, throw `ChangeFeedItemException.CreatePermanent` 
 failure:
 
 ```csharp
-throw ChangeFeedItemException.CreatePermanent("The order has no total.");
-throw ChangeFeedItemException.CreateTransient("The price service is busy.", exception);
+if (!item.Document.TryGetProperty("total", out var total))
+{
+    throw ChangeFeedItemException.CreatePermanent("The order has no total.");
+}
+
+try
+{
+    await sendTotal(total.GetDecimal(), cancellationToken);
+}
+catch (HttpRequestException exception)
+{
+    throw ChangeFeedItemException.CreateTransient("The billing service is unavailable.", exception);
+}
 ```
 
 ```fsharp
-raise (ChangeFeedItemException.CreatePermanent "The order has no total.")
-raise (ChangeFeedItemException.CreateTransient("The price service is busy.", ex))
+task {
+    match item.Document.TryGetProperty "total" with
+    | false, _ -> raise (ChangeFeedItemException.CreatePermanent "The order has no total.")
+    | true, total ->
+        try
+            do! sendTotal (total.GetDecimal()) cancellationToken
+        with :? HttpRequestException as ex ->
+            raise (ChangeFeedItemException.CreateTransient("The billing service is unavailable.", ex))
+}
 ```
 
 Up to version 0.28.0, these methods had other names. Change the name in each call, keep the arguments and rebuild:
