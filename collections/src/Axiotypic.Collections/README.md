@@ -611,6 +611,9 @@ With the default System.Text.Json options, a dictionary keeps the last value for
 `AllowDuplicateProperties` to `false` to reject it. That option does not apply to a keyed collection, which is an array.
 Its converter always throws `JsonException` for a repeated key. Constructors that copy entries throw `ArgumentException`.
 
+JSON does not say how a dictionary or set compared its keys or items, so reading uses the default comparer. To use
+another, [choose it in the options](#choose-the-comparer-when-you-read-json).
+
 System.Text.Json cannot deserialize `ReadOnlyListCollection<T>`, `ReadOnlyWrappedSet<T>` or
 `ReadOnlyKeyedCollection<TKey, TItem>`.
 
@@ -664,16 +667,108 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 - **References.** With `ReferenceHandler.Preserve`, an item that also appears elsewhere is written as a reference. JSON
   written without this resolver can fail to read with it, and the reverse. Change every program that exchanges such JSON
   at the same time. To keep stored JSON, read it with your old options and write it again with the new ones.
-- **Repeated names.** When it reads a `ReadOnlySortedValueDictionary<string, TValue>`, it holds every value until the
-  object ends, including values that a repeated name replaces. Limit the size of JSON from outside your program, or set
+- **Repeated names.** When it reads a `ReadOnlySortedValueDictionary<string, TValue>`, or a
+  `ReadOnlyValueDictionary<string, TValue>` with a comparer that you chose, it holds every value until the object ends,
+  including values that a repeated name replaces. Limit the size of JSON from outside your program, or set
   `AllowDuplicateProperties` to `false` to stop at an exact repeat.
 - **Custom keys that sort as equal.** If a custom key type sorts two keys as equal but its `Equals` tells them apart, a
   sorted dictionary can keep an earlier value for them. For example, `{"a":1,"A":2,"a":3}` can keep 2 for a key that sorts
   without regard to case. The same applies to string keys that you read with a `JsonConverter<object>`. Without this
-  resolver, the last value wins. Make `CompareTo` and `Equals` agree, or leave out the resolver.
+  resolver, or with a converter that has a comparer, the last value wins. Make `CompareTo` and `Equals` agree,
+  [choose a comparer](#choose-the-comparer-when-you-read-json), or leave out the resolver.
 - **Long collections.** `SerializeAsync` can write a collection in parts.
 - **Trimming and Native AOT.** It uses no reflection of its own. A generated context still needs an entry for each custom
   key or item type.
+
+### Choose the comparer when you read JSON
+
+A JSON object or array holds the entries or items, but not the comparer of the dictionary or set that wrote it. The
+copy that you read back uses the default comparer. A dictionary that ignored case no longer does. The default order of
+strings follows the culture and can treat two spellings as one key, so a sorted dictionary can lose entries.
+
+To choose the comparer, create the converter with it and add the converter to your options:
+
+```csharp
+using System.Text.Json;
+using Axiotypic.Collections.Generic;
+
+var options = new JsonSerializerOptions();
+options.Converters.Add(new JsonReadOnlySortedValueDictionaryConverter<string, int>(StringComparer.Ordinal));
+options.Converters.Add(new JsonReadOnlyValueDictionaryConverter<string, int>(StringComparer.OrdinalIgnoreCase));
+options.Converters.Add(new JsonReadOnlyValueSetConverter<string>(StringComparer.OrdinalIgnoreCase));
+
+// An accented e as one character, and as a letter with a combining accent. Many cultures sort them as equal.
+const string Json = """{"\u00e9":1,"e\u0301":2}""";
+var ids = JsonSerializer.Deserialize<ReadOnlySortedValueDictionary<string, int>>(Json, options)!;
+Console.WriteLine(ids.Count); // 2
+
+var codes = JsonSerializer.Deserialize<ReadOnlyValueDictionary<string, int>>("""{"a":1}""", options)!;
+Console.WriteLine(codes.ContainsKey("A")); // True
+```
+
+```fsharp
+open System
+open System.Text.Json
+open Axiotypic.Collections.Generic
+
+let options = JsonSerializerOptions()
+options.Converters.Add(JsonReadOnlySortedValueDictionaryConverter<string, int>(StringComparer.Ordinal))
+options.Converters.Add(JsonReadOnlyValueDictionaryConverter<string, int>(StringComparer.OrdinalIgnoreCase))
+options.Converters.Add(JsonReadOnlyValueSetConverter<string>(StringComparer.OrdinalIgnoreCase))
+
+// An accented e as one character, and as a letter with a combining accent. Many cultures sort them as equal.
+let json = """{"\u00e9":1,"e\u0301":2}"""
+let ids = nonNull (JsonSerializer.Deserialize<ReadOnlySortedValueDictionary<string, int>>(json, options))
+printfn $"{ids.Count}" // 2
+
+let codes = nonNull (JsonSerializer.Deserialize<ReadOnlyValueDictionary<string, int>>("""{"a":1}""", options))
+printfn $"""{codes.ContainsKey "A"}""" // True
+```
+
+- **What it covers.** Each converter serves one collection type, such as `ReadOnlyValueDictionary<string, int>`, wherever
+  it appears in the JSON. Add one for each type that needs a comparer. A null comparer means the default.
+- **Contexts and resolvers.** It works with reflection and with a generated context, with or without
+  `WithValueCollections()`. Pass the options to the serializer. The context's own properties do not use them.
+- **One property.** To treat one property differently, set `JsonPropertyInfo.CustomConverter` in a modifier of the
+  resolver. `WithValueCollections()` does not describe the contents of that property.
+- **Keys that compare as equal.** A dictionary keeps the first spelling and the last value. If you set
+  `AllowDuplicateProperties` to `false`, reading throws `JsonException`.
+- **Items that compare as equal.** A set keeps the first. `AllowDuplicateProperties` does not apply to an array.
+- **Keys that are not strings.** With a comparer other than the default, `WithValueCollections()`
+  [leaves such a dictionary to its converter](#use-a-comparer-for-keys-that-are-not-strings).
+- **Saved data.** The JSON is the same with or without a comparer, so you can read what you saved before. The exception
+  is a dictionary whose keys are not strings, if you use both `WithValueCollections()` and `ReferenceHandler.Preserve`.
+  If a program read a file with the default comparer and saved it again, entries that it merged are no longer in the
+  file.
+- **Types that you can edit.** `ValueDictionary<TKey, TValue>` and `ValueSet<T>` are always read with the default comparer.
+
+#### Use a comparer for keys that are not strings
+
+System.Text.Json merges the keys of a read-only dictionary by their own equality before this library sees them.
+`WithValueCollections()` can prevent that only for strings. For other keys, such as `int`, a converter with a comparer
+reads and writes the dictionary itself. So does one for string keys that you read with a `JsonConverter<object>`. The
+entries are right, but the dictionary then behaves as it does without the resolver:
+
+- **Schemas and errors.** A schema does not describe the contents, and an error path starts at the dictionary.
+- **Numbers.** `[JsonNumberHandling]` on a property that holds the dictionary throws `InvalidOperationException`. On the
+  type that declares the property, it has no effect on the dictionary. `JsonSerializerOptions.NumberHandling` applies.
+- **References.** With `ReferenceHandler.Preserve`, objects inside the dictionary and outside it do not share
+  references. JSON that you saved before you added the comparer can fail to read.
+
+If the comparer only changes the order of the keys, and no two keys compare as equal, add no converter. Read the
+dictionary with the default comparer and copy it:
+
+```csharp
+var descending = Comparer<int>.Create((x, y) => y.CompareTo(x));
+var read = new ReadOnlySortedValueDictionary<int, string>(new Dictionary<int, string> { [1] = "a", [2] = "b" });
+var sorted = new ReadOnlySortedValueDictionary<int, string>(read, descending); // 2, 1
+```
+
+```fsharp
+let descending = Comparer<int>.Create(fun x y -> compare y x)
+let read = ReadOnlySortedValueDictionary<int, string>(dict [ (1, "a"); (2, "b") ])
+let sorted = ReadOnlySortedValueDictionary<int, string>(read :> seq<_>, descending) // 2, 1
+```
 
 ## Sorted dictionaries
 
@@ -681,7 +776,8 @@ The default string order follows the current culture. If the culture changes, lo
 Copying a `ReadOnlySortedValueDictionary<TKey, TValue>` keeps its comparer. For the default string comparer, the
 copy skips checking the keys when the source recorded the same sort order. A plain `SortedDictionary<string, TValue>`
 does not record which culture it used, so the copy checks the order before reusing the tree.
-Pass `StringComparer.Ordinal` for the same order and lookups across cultures.
+Pass `StringComparer.Ordinal` for the same order and lookups across cultures. To keep that order when you read JSON,
+[pass it to the converter](#choose-the-comparer-when-you-read-json) too.
 
 ## Display
 

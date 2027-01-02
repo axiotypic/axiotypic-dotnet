@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -18,8 +19,11 @@ namespace Axiotypic.Collections.Generic;
 /// This covers strings, which the default comparer orders by culture. A repeat can still lose its place for a custom key
 /// type whose comparer treats unequal keys as the same, or if the caller reads strings with a converter for objects.
 /// </remarks>
-internal sealed class ArrivalNameConverter(JsonConverter<string> inner) : JsonConverter<string>
+internal sealed class ArrivalNameConverter(JsonConverter<string> inner, bool keepInstances) : JsonConverter<string>
 {
+    // The names that the caller's converter returned, by the marked name that stands for each until the object ends.
+    private readonly ConditionalWeakTable<string, string>? _originals = keepInstances ? new() : null;
+
     // One 64-bit number, as four UTF-16 code units.
     private const int MarkLength = 4;
 
@@ -37,22 +41,31 @@ internal sealed class ArrivalNameConverter(JsonConverter<string> inner) : JsonCo
     /// <summary>
     /// Returns a contract that marks each name, or the same contract if this cannot wrap its converter.
     /// </summary>
-    internal static JsonTypeInfo Wrap(JsonTypeInfo key)
+    /// <param name="key">The contract for the names.</param>
+    /// <param name="keepInstances">
+    /// Whether <see cref="Remove"/> must return the same object that the caller's converter did. A comparer can tell two
+    /// strings with the same text apart.
+    /// </param>
+    internal static JsonTypeInfo Wrap(JsonTypeInfo key, bool keepInstances)
     {
         if (key is not JsonTypeInfo<string> { Converter: JsonConverter<string> converter })
         {
             return key;
         }
 
-        var info = JsonMetadataServices.CreateValueInfo<string>(key.Options, new ArrivalNameConverter(converter));
+        // The serializer's own converter creates every string, so no caller can hold one of them.
+        var info = JsonMetadataServices.CreateValueInfo<string>(key.Options, new ArrivalNameConverter(
+            converter, keepInstances && !ReferenceEquals(converter, JsonMetadataServices.StringConverter)));
         info.OriginatingResolver = key.OriginatingResolver;
         return info;
     }
 
     /// <summary>Returns the name that the JSON holds, for a name that this converter read.</summary>
-    internal static string Remove(string name, JsonSerializerOptions options)
+    internal string Remove(string name, JsonSerializerOptions options)
     {
-        return options.AllowDuplicateProperties ? name[..^MarkLength] : name;
+        return !options.AllowDuplicateProperties ? name
+            : _originals is not null && _originals.TryGetValue(name, out var original) ? original
+            : name[..^MarkLength];
     }
 
     // The serializer names the converter in an error. Name the caller's, which is the one that can be at fault.
@@ -78,16 +91,21 @@ internal sealed class ArrivalNameConverter(JsonConverter<string> inner) : JsonCo
 
         // If duplicates are not allowed, let the serializer reject an exact repeat where it finds it.
         // It also rejects a null name from a caller's converter.
-        return name is null || !options.AllowDuplicateProperties
-            ? name!
-            : string.Create(name.Length + MarkLength, (name, NextMark()), static (marked, state) =>
+        if (name is null || !options.AllowDuplicateProperties)
+        {
+            return name!;
+        }
+
+        var markedName = string.Create(name.Length + MarkLength, (name, NextMark()), static (marked, state) =>
+        {
+            state.name.CopyTo(marked);
+            for (var i = 1; i <= MarkLength; i++)
             {
-                state.name.CopyTo(marked);
-                for (var i = 1; i <= MarkLength; i++)
-                {
-                    marked[^i] = (char)(state.Item2 >> (16 * (i - 1)));
-                }
-            });
+                marked[^i] = (char)(state.Item2 >> (16 * (i - 1)));
+            }
+        });
+        _originals?.Add(markedName, name);
+        return markedName;
     }
 
     public override void WriteAsPropertyName(Utf8JsonWriter writer, string value, JsonSerializerOptions options)

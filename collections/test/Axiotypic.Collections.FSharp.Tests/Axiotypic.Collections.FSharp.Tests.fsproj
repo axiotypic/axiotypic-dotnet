@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="ArrayBuilderTests.fs" />
     <Compile Include="ConstructorTests.fs" />
+    <Compile Include="JsonComparerTests.fs" />
     <Compile Include="NameTests.fs" />
     <Compile Include="ReadOnlyKeyedValueCollectionTests.fs" />
   </ItemGroup>

@@ -1,1 +1,4 @@
 #nullable enable
+Axiotypic.Collections.Generic.JsonReadOnlySortedValueDictionaryConverter<TKey, TValue>.JsonReadOnlySortedValueDictionaryConverter(System.Collections.Generic.IComparer<TKey>? comparer) -> void
+Axiotypic.Collections.Generic.JsonReadOnlyValueDictionaryConverter<TKey, TValue>.JsonReadOnlyValueDictionaryConverter(System.Collections.Generic.IEqualityComparer<TKey>? comparer) -> void
+Axiotypic.Collections.Generic.JsonReadOnlyValueSetConverter<T>.JsonReadOnlyValueSetConverter(System.Collections.Generic.IEqualityComparer<T>? comparer) -> void
