@@ -59,6 +59,10 @@ Axiotypic.Statistics.Bayesian.DerivativeFunction
 Axiotypic.Statistics.Bayesian.Dirichlet
 Axiotypic.Statistics.Bayesian.Dirichlet.Dirichlet(params Axiotypic.Statistics.Bayesian.DistributionInput[]! shapes) -> void
 Axiotypic.Statistics.Bayesian.DrawSet.HasImportanceWeights.get -> bool
+Axiotypic.Statistics.Bayesian.DrawSet.TryGetQuantity(string! name, int element, out Axiotypic.Statistics.Bayesian.ElementDraws? quantity) -> bool
+Axiotypic.Statistics.Bayesian.DrawSet.TryGetQuantity(string! name, out Axiotypic.Statistics.Bayesian.ElementDraws? quantity) -> bool
+Axiotypic.Statistics.Bayesian.DrawSet.TryGetQuantity(string! name, string! label, out Axiotypic.Statistics.Bayesian.ElementDraws? quantity) -> bool
+Axiotypic.Statistics.Bayesian.DrawSet.TryGetVariable(string! name, out Axiotypic.Statistics.Bayesian.VariableDraws? variable) -> bool
 Axiotypic.Statistics.Bayesian.ElementDraws.Mean() -> double
 Axiotypic.Statistics.Bayesian.ElementDraws.Median() -> double
 Axiotypic.Statistics.Bayesian.ElementDraws.StandardDeviation() -> double
@@ -155,6 +159,7 @@ Axiotypic.Statistics.Bayesian.ParameterDraws.CheckSampling(Axiotypic.Statistics.
 Axiotypic.Statistics.Bayesian.ParameterTransform.LowerLog = 6 -> Axiotypic.Statistics.Bayesian.ParameterTransform
 Axiotypic.Statistics.Bayesian.ParameterTransform.StickBreaking = 5 -> Axiotypic.Statistics.Bayesian.ParameterTransform
 Axiotypic.Statistics.Bayesian.ParameterTransform.UpperLog = 7 -> Axiotypic.Statistics.Bayesian.ParameterTransform
+Axiotypic.Statistics.Bayesian.Posterior.TryGetLogLikelihood(string! name, out Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood? logLikelihood) -> bool
 Axiotypic.Statistics.Bayesian.Posterior.Warmup(int chain) -> Axiotypic.Statistics.Bayesian.Sampling.WarmupRecord?
 Axiotypic.Statistics.Bayesian.RealDistribution.LogLikelihoods(System.ReadOnlySpan<Axiotypic.Statistics.Bayesian.ValueRange> observed) -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.RefitSplit.Prepare(Axiotypic.Statistics.Bayesian.Model! model, Axiotypic.Statistics.Bayesian.Categorical! training, Axiotypic.Statistics.Bayesian.Categorical! heldOut) -> Axiotypic.Statistics.Bayesian.RefitModel!

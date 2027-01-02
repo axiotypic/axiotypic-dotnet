@@ -610,7 +610,7 @@ public sealed partial class VariableDraws
     internal string? ElementLabel(int element) => ElementLabel(Schema, Dimension, Length, element);
 
     // Finds an element by the text that the caller or the design gave it. A position in a summary's name is not a label,
-    // and neither is the key of a group when another key has the same text.
+    // and neither is the key of a group when another key has the same text. Returns -1 if no element has the label.
     internal int FindLabel(string label, string parameter)
     {
         if (Schema is null && !(Dimension is { HasLabels: true } && Dimension.ElementLabel(0) is not null))
@@ -636,7 +636,7 @@ public sealed partial class VariableDraws
             found = i;
         }
 
-        return found >= 0 ? found : throw new KeyNotFoundException($"'{Name}' has no element with the label '{label}'.");
+        return found;
     }
 
     internal static string? ElementLabel(DesignSchema? schema, Dimension? dimension, int length, int element) =>

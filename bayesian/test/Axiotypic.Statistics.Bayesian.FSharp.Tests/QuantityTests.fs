@@ -111,6 +111,59 @@ let ``A vector needs an element and a scalar does not`` () =
         Assert.Throws<ArgumentException>(fun () -> draws.GetQuantity "rate" |> ignore) |> ignore
 
 [<Fact>]
+let ``Optional lookup matches on true and false`` () =
+    let token = TestContext.Current.CancellationToken
+    let model = Model()
+    let mu = model.Parameter("mu", Normal(0., 1.))
+    model.Parameter("rate", Normal(0., 1.), Dimension("site", [| "A"; "B" |])) |> ignore
+    model.Observe("y", Normal(mu, 1.), [| 0.4; -0.7 |])
+
+    let fit = model.Sample(NutsOptions(7UL, Chains = 2, Warmup = 30, Draws = 20), cancellationToken = token)
+    let scored = fit.Keep("rate").WithLogLikelihoods(model.LogLikelihood(fit, "y", token))
+
+    let reload (draws: Posterior) =
+        use file = new IO.MemoryStream()
+        draws.Save file
+        file.Position <- 0L
+        ParameterDraws.Load<Posterior> file
+
+    // A function over several fits, where some lack the variable or the score.
+    let meanOf name (draws: DrawSet) =
+        match draws.TryGetVariable name with
+        | true, NonNull variable -> Some(variable.Mean 0)
+        | _ -> None
+
+    let scoreOf name (draws: Posterior) =
+        match draws.TryGetLogLikelihood name with
+        | true, NonNull score -> Some score
+        | _ -> None
+
+    Assert.Equal(Some(fit["mu"].Mean()), meanOf "mu" fit)
+
+    for draws in [ scored; reload scored ] do
+        Assert.Equal(None, meanOf "mu" draws)
+        Assert.Equal(None, meanOf "Rate" draws)
+        Assert.Equal(Some(fit["rate"].Mean 0), meanOf "rate" draws)
+        Assert.Same(draws.LogLikelihood "y", (scoreOf "y" draws).Value)
+        Assert.True((scoreOf "Y" draws).IsNone)
+
+    for draws in [ fit; reload fit; scored.Keep "rate" ] do
+        Assert.True((scoreOf "y" draws).IsNone)
+
+    let found (result: bool * (ElementDraws | null)) =
+        match result with
+        | true, NonNull quantity -> Some quantity.Name
+        | _ -> None
+
+    Assert.Equal(Some "mu", found (fit.TryGetQuantity "mu"))
+    Assert.Equal(Some "rate[B]", found (fit.TryGetQuantity("rate", 1)))
+    Assert.Equal(Some "rate[B]", found (fit.TryGetQuantity("rate", "B")))
+    Assert.Equal(Some "rate[B]", found (fit.TryGetQuantity(name = "rate", label = "B")))
+    Assert.Equal(None, found (scored.TryGetQuantity "mu"))
+    Assert.Equal(None, found (fit.TryGetQuantity("rate", element = 2)))
+    Assert.Equal(None, found (fit.TryGetQuantity("rate", "C")))
+
+[<Fact>]
 let ``A sequence and a variable print the same summary table`` () =
     let model = Model()
     model.Parameter("rate", Beta(1., 1.), Dimension("site", [| "A"; "B" |])) |> ignore

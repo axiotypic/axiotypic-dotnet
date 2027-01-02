@@ -982,6 +982,44 @@ public sealed class SavedPosteriorTests
     }
 
     [Fact]
+    public void ALogLikelihoodThatWasNotAddedIsFalseAndNull()
+    {
+        var model = Mixed();
+        var fit = Fit(model);
+        var score = model.LogLikelihood(fit, "y", Token);
+        var scored = fit.WithLogLikelihoods(score);
+        foreach (var draws in new[] { scored, Reload(scored) })
+        {
+            // The lookup returns the stored object each time, and a reloaded fit has no data to compute it from.
+            Assert.True(draws.TryGetLogLikelihood("y", out var found));
+            Assert.Same(draws.LogLikelihood("y"), found);
+            Assert.Same(draws, found.Source);
+            Assert.Equal(Bits(Flat(score.AsTensorSpan())), Bits(Flat(found.AsTensorSpan())));
+            AssertMissing(draws, "Y");
+            AssertMissing(draws, "z");
+        }
+
+        // The model can compute the values for these draws, but nobody added them.
+        foreach (var draws in new[] { fit, Reload(fit), scored.Keep("beta"), Reload(scored.Keep("beta")) })
+        {
+            AssertMissing(draws, "y");
+        }
+
+        Assert.Throws<ArgumentNullException>("name", () => fit.TryGetLogLikelihood(null!, out _));
+        foreach (var blank in new[] { "", " " })
+        {
+            Assert.Throws<ArgumentException>("name", () => fit.TryGetLogLikelihood(blank, out _));
+            Assert.Throws<ArgumentException>("name", () => fit.LogLikelihood(blank));
+        }
+
+        static void AssertMissing(Posterior draws, string name)
+        {
+            Assert.False(draws.TryGetLogLikelihood(name, out var missing));
+            Assert.Null(missing);
+        }
+    }
+
+    [Fact]
     public void AnOperationThatNeedsTheDataSaysSo()
     {
         var model = Mixed();
