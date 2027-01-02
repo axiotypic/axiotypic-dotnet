@@ -22,6 +22,7 @@ Report("Noise, 100,000 values", Line(Noise(100_000)));
 Report("Walk, 10,000 values", Line(Walk(10_000)));
 Report("Walk, 100,000 values", Line(Walk(100_000)));
 Report("Points, 100,000 values", Points(Noise(100_000)));
+Report("Outlined points, 10,000 values", Points(Noise(10_000), new Pen(Colors.White, 1.5)));
 
 static double[] Noise(int count)
 {
@@ -72,12 +73,20 @@ static Picture Line(double[] values)
     return page.Build();
 }
 
-static Picture Points(double[] values)
+static Picture Points(double[] values, Pen? outline = null)
 {
     var disc = new PathBuilder();
     disc.AddEllipse(default, 3, 3);
     var page = Page();
-    page.DrawSymbols(disc.Build(), Place(values), Colors.SteelBlue);
+    if (outline is null)
+    {
+        page.DrawSymbols(disc.Build(), Place(values), Colors.SteelBlue);
+    }
+    else
+    {
+        page.DrawSymbols(disc.Build(), Place(values), Colors.SteelBlue, outline);
+    }
+
     return page.Build();
 }
 
