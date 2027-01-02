@@ -159,6 +159,21 @@ public class UtcTickFormatTests
         Assert.Contains("The tick at 2024-01-01T23:59:59.9999999Z would read '1 Jan 2024'", edge.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARepeatedDateIsNamedBeforeADateThatIsCutShort(bool vertical)
+    {
+        // Each step has two or more ticks on January 2. The two ends need less room and have different dates, but hide the repeat.
+        var axis = Axis.Utc(At(1, 1, 23, 59).AddSeconds(59), At(1, 2, 12)).WithTickFormat(TickFormat.Date);
+        var figure = Figure.Single(vertical ? Panel.Create().WithY(axis) : Panel.Create().WithX(axis));
+        Assert.False(figure.Prepare().TryLayout(
+            _size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out _, out var faults));
+        var problem = Assert.Single(faults);
+        Assert.Equal((PlotDiagnosticCode.InvalidData, vertical ? "y" : "x"), (problem.Code, problem.Channel));
+        Assert.Contains("Two ticks would both read '2 Jan 2024'", problem.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnyAxisWrittenAsTimesIsClearOrNamesTheRepeatedLabel()
     {

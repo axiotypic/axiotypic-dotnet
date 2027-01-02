@@ -20,12 +20,17 @@ internal sealed class TickWriter(TextMeasurer text)
         {
             ImmutableArray<ImmutableArray<Tick>> clear = [.. ListUtc(domain, MaxIntervals, scale.TickFormat)];
 
-            // If every choice misleads, keep those with a fault that FindMisleadingLabel can name. Times of day always have one: the
-            // axis is then at least a day long, and the ticks of any step from 12 hours up repeat a time.
-            return clear.IsEmpty && scale.TickFormat is { } calendar
-                ? UtcTicks.Choices(domain, MaxIntervals, text.Culture, calendar).Reverse()
-                    .Where(ticks => FindMisleadingLabel(ticks, calendar, automatic: true) is not null)
-                : clear.Reverse();
+            if (!clear.IsEmpty || scale.TickFormat is not { } calendar)
+            {
+                return clear.Reverse();
+            }
+
+            // Every choice misleads. Prefer those that repeat a label, because the two ends alone can have different labels and hide
+            // it. Times of day always have such a choice: the axis is then at least a day long, and the ticks of any step from 12 hours
+            // up repeat a time. If no choice repeats a label, each has a tick whose date is cut short.
+            ImmutableArray<ImmutableArray<Tick>> all = [.. UtcTicks.Choices(domain, MaxIntervals, text.Culture, calendar).Reverse()];
+            var repeating = all.Where(ticks => FindRepeatedLabel(ticks) is not null).ToArray();
+            return repeating.Length > 0 ? repeating : all;
         }
 
         if (scale.TickFormat is { } format && ListExact(domain, scale, format) is { IsEmpty: false } exact)
@@ -124,20 +129,22 @@ internal sealed class TickWriter(TextMeasurer text)
             ? "No automatic ticks have clear labels in this format. "
             : "No automatic ticks fit the format without rounding. ";
 
-        // Equal numbers are neighbors, but the same time can come back a day later.
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var tick in ticks)
+        if (FindRepeatedLabel(ticks) is { } repeated)
         {
-            if (!seen.Add(tick.Label))
-            {
-                var label = MessageText.Describe(tick.Label);
-                return automatic ? $"{reason}Two ticks would both read '{label}'" : $"Two chosen ticks both read '{label}'";
-            }
+            var label = MessageText.Describe(repeated);
+            return automatic ? $"{reason}Two ticks would both read '{label}'" : $"Two chosen ticks both read '{label}'";
         }
 
         return !automatic ? null : ticks.Where(tick => !format.IsExact(tick.Value))
             .Select(tick => $"{reason}The tick at {(format.IsUtc ? UtcInstant.Describe(tick.Value) : tick.Value.ToString())} would read '{MessageText.Describe(tick.Label)}'")
             .FirstOrDefault();
+    }
+
+    private static string? FindRepeatedLabel(ImmutableArray<Tick> ticks)
+    {
+        // Equal numbers are neighbors, but the same time can come back a day later.
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return ticks.Select(tick => tick.Label).FirstOrDefault(label => !seen.Add(label));
     }
 
     private ImmutableArray<Tick> Write(ImmutableArray<Tick> ticks, PreparedScale scale) =>
