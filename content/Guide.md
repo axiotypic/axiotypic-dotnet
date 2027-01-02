@@ -86,7 +86,8 @@ Dose  Response
   end of your text is then missing.
 - **A long frame shows its first and last rows,** 20 in all. The table says how many it leaves out.
 - **A wide frame shows its first and last columns,** 100 in all. The table says how many it leaves out.
-  [Choose the culture and the limits](#choose-the-culture-and-the-limits) says how to change both numbers.
+  [Choose the culture and the limits](#choose-the-culture-and-the-limits) says how to change both numbers, or how to
+  [show everything](#save-every-row-column-and-digit).
 
 `ConsoleContentWriter` fits the text to the terminal:
 
@@ -1402,12 +1403,60 @@ Every writer takes a `ContentOptions` after its output. `Render` takes one after
 | `MaxDigits` | 6 | The target number of significant digits [in a table](#make-a-table-from-your-own-rows) |
 | `Formatters` | None | [Describes types that you do not own](#describe-a-type-that-you-do-not-own) |
 
-Set a limit to `null` to remove it.
+Set a limit to `null` to remove it, or call `WithoutLimits()` to [remove all three](#save-every-row-column-and-digit).
 
 **Give the writer the number, and not text from `ToString`.** `ToString` uses the culture of the machine, so your report
 could differ on another computer. Some cultures also put an invisible direction mark in a number or a date, such as
 before the minus sign in Hebrew. The mark stays there if the writer formats the number. In text from `ToString` it shows
 as `\u200E`, because the writer cannot tell who put it there. `options.Text($"{value:F2}")` keeps it too.
+
+### Save every row, column and digit
+
+The default limits suit a preview, and `Save` uses them too. For a complete report, pass `options.WithoutLimits()`. It
+copies the options and removes the limits on rows, columns and digits. The copy keeps the culture and the formatters, and
+the original options do not change:
+
+```csharp
+var options = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE") };
+HtmlContentWriter.Save("trial.html", new HtmlPage("Trial"), page => page.Write(trial), options.WithoutLimits());
+```
+
+```fsharp
+let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE")
+HtmlContentWriter.Save("trial.html", HtmlPage "Trial", (fun page -> page.Write trial), options.WithoutLimits())
+```
+
+These options are the same as `options.WithoutLimits()`. Use this form to remove only some of the limits:
+
+```csharp
+var complete = options with { MaxRows = null, MaxColumns = null, MaxDigits = null };
+```
+
+```fsharp
+let complete =
+    ContentOptions(
+        FormatProvider = options.FormatProvider,
+        Formatters = options.Formatters,
+        MaxRows = Nullable(),
+        MaxColumns = Nullable(),
+        MaxDigits = Nullable()
+    )
+```
+
+- **Write the original value.** If you already have its `RichContent`, the rows and digits that it lacks
+  [do not come back](#choose-when-a-value-becomes-text).
+- **`MaxDigits` is a target.** Significant digits count from the first one that is not zero. With the default of 6,
+  `0.123456789` becomes `0.123457`. Below 1E+15 in magnitude, rounding stops at whole numbers, so `1234567.891` becomes
+  `1234568` and keeps all seven digits. Without the limit, both numbers keep every digit.
+- **A format of your own comes first.** A column with the format `F2` shows two decimal places, with or without limits.
+  A type can also choose its own digits, as the summary of a Bayesian fit does.
+- **A terminal still has a width.** `ConsoleContentWriter` can leave out the middle columns of a data frame to fit it.
+- **The output grows with the number of cells.** A browser can be slow to open a page with a very large table.
+
+**A report is for people to read, and not a way to store data.** Its cells are text. They do not say which type a column
+has, and a missing value looks the same as the text `NA`. A culture can also shorten a value. German dates, for example,
+have no fractions of a second. To load the data into another program, export it, for example with
+[CsvFrames.Write](../numerics/src/Axiotypic.DataFrames.Csv/README.md).
 
 ## Choose when a value becomes text
 

@@ -105,6 +105,31 @@ public sealed class ContentTests
     }
 
     [Fact]
+    public async Task Redirected_output_has_the_culture_of_the_tool_and_no_limits()
+    {
+        var culture = CultureInfo.GetCultureInfo("fr-FR");
+        var calls = 0;
+        var writer = new ResultWriter<double>
+        {
+            Culture = culture,
+            Content = (value, options) =>
+            {
+                calls++;
+                Assert.Equal((null, null, null), (options.MaxRows, options.MaxColumns, options.MaxDigits));
+                Assert.Same(culture, options.FormatProvider);
+                return options.GetContent(value);
+            },
+        };
+        foreach (var format in new[] { OutputFormat.Text, OutputFormat.Markdown, OutputFormat.Html })
+        {
+            using var output = new StringWriter();
+            await writer.WriteAsync(1.5, format, output, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(3, calls);
+    }
+
+    [Fact]
     public async Task Markdown_and_redirected_text_describe_a_figure_without_making_it()
     {
         var writer = new ResultWriter<ImageBlock> { Content = (figure, _) => RichContent.Create(figure) };

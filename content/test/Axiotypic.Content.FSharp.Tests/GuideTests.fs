@@ -9,6 +9,7 @@ open System.Globalization
 open System.IO
 open Axiotypic.Content
 open Axiotypic.Content.FSharp.Tests.GuideExamples
+open Axiotypic.DataFrames
 open Xunit
 
 let private page name = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name)).ReplaceLineEndings "\n"
@@ -147,6 +148,24 @@ let ``The F# example that keeps runs apart leaves the images of an earlier one``
         let document = File.ReadAllText "docs/report.md"
         Assert.Single(runs, fun run -> document.Contains $"](images/{Path.GetFileName run}/response-by-dose.svg)")
         |> ignore)
+
+[<Fact>]
+let ``The complete report that the F# example saves has every row and digit`` () =
+    inNewDirectory (fun () ->
+        let doses = Series.Create([| for row in 0..24 -> float row + 0.123456789 |], name = "Dose")
+        saveACompleteReport (DataFrame.Create doses)
+        let text = File.ReadAllText "trial.html"
+
+        for row in 0..24 do
+            Assert.Contains($">{row},123456789<", text))
+
+[<Fact>]
+let ``Both F# forms in the guide remove the same limits`` () =
+    let formatters = ContentFormatters.Empty.With<bool>(fun value _ -> RichContent.Create(ParagraphBlock(string value)))
+
+    let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE", Formatters = formatters)
+
+    Assert.Equal(removeEachLimit options, options.WithoutLimits())
 
 [<Fact>]
 let ``The README shows what its F# example writes`` () =

@@ -284,6 +284,22 @@ let addAFormat (Console: GuideConsole) =
 
 let display (result: obj) = HtmlContentWriter.Render(result, ContentOptions(MaxRows = 2))
 
+let saveACompleteReport (trial: DataFrame) =
+    let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE")
+    HtmlContentWriter.Save("trial.html", HtmlPage "Trial", (fun page -> page.Write trial), options.WithoutLimits())
+
+let removeEachLimit (options: ContentOptions) =
+    let complete =
+        ContentOptions(
+            FormatProvider = options.FormatProvider,
+            Formatters = options.Formatters,
+            MaxRows = Nullable(),
+            MaxColumns = Nullable(),
+            MaxDigits = Nullable()
+        )
+
+    complete
+
 let describeAgain (Console: GuideConsole) =
     let german = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE", MaxRows = 2)
     let american = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "en-US")

@@ -67,6 +67,7 @@ public sealed record ContentOptions
     public int? MaxRows { get; init; }    // 20
     public int? MaxColumns { get; init; } // 100, for a table that has CanDropColumns
     public int? MaxDigits { get; init; }  // 6
+    public ContentOptions WithoutLimits(); // a copy with the three limits set to null
     public RichText Text(string text);
     public RichText Text([InterpolatedStringHandlerArgument("")] OptionsTextHandler text);
     public RichText Format(FormattableString text); // for F#
