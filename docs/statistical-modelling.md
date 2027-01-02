@@ -1,7 +1,7 @@
 # A common API for statistical models
 
 **Implementation status.** Four projects are packages. Version 0.22.0 and earlier do not include Bayesian or its F#
-companion. Versions up to 0.24.0 use the [old names](../README.md#packages-with-new-names).
+companion. Versions up to 0.24.0 use the [old names](versioning.md#packages-with-new-names).
 
 - [Modeling](../numerics/src/Axiotypic.Statistics.Modeling/README.md) provides designs, formulas over series and frames,
   responses, count tables, offsets, contrasts, analysis plans and saved regression predictors.
@@ -351,7 +351,7 @@ the same `On` and `Bind` operations. Preserve the population design and bind the
 
 ## Projects and dependencies
 
-Place the common contracts in a small `Axiotypic.Statistics.Modeling` project in the [Numerics family](../README.md#families).
+Place the common contracts in a small `Axiotypic.Statistics.Modeling` project in the [Numerics family](libraries.md#numerics).
 This lets the regression package and the Bayesian family depend on one representation.
 
 | Project directory | Modeling dependencies | Responsibility |

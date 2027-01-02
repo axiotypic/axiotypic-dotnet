@@ -53,12 +53,12 @@ share `start` and `b`, and each has a rate of their own. 16 people take tests af
 other eight leave after the second test.
 
 ```text
-name       mean       sd      5%     95%     mcse  ess bulk  ess tail   rhat
--------  ------  -------  ------  ------  -------  --------  --------  -----
-start    0.9406  0.04101  0.8635  0.9945  0.00063      3913      4159  1.001
-b         0.679   0.2171  0.3625   1.066   0.0033      4178      5264  1.001
-typical   0.560  0.09763  0.4213  0.7378    0.002      2287      3576  1.001
-spread    0.442  0.09824  0.3071  0.6195   0.0025      1510      2923  1.002
+name       mean       sd      5%     95%     mcse  ess bulk  ess tail  rank R-hat
+-------  ------  -------  ------  ------  -------  --------  --------  ----------
+start    0.9406  0.04101  0.8635  0.9945  0.00063      3913      4159       1.001
+b         0.679   0.2171  0.3625   1.066   0.0033      4178      5264       1.001
+typical   0.560  0.09763  0.4213  0.7378    0.002      2287      3576       1.001
+spread    0.442  0.09824  0.3071  0.6195   0.0025      1510      2923       1.002
 
 Mean error on day 28 after 6 tests: 0.024 with their own rates, 0.096 with the typical rate
 Mean error on day 28 after 2 tests: 0.104 with their own rates, 0.133 with the typical rate
@@ -142,11 +142,11 @@ option that they took moves toward the reward, which is 1 or 0. The learning rat
 closes. The log odds of taking the first option are the difference between the two values times `sensitivity`.
 
 ```text
-name          mean       sd      5%     95%    mcse  ess bulk  ess tail   rhat
------------  -----  -------  ------  ------  ------  --------  --------  -----
-typical      0.230  0.04822  0.1578  0.3139  0.0014      1176      1951  1.002
-spread       1.063   0.2224  0.7462   1.467  0.0057      1464      1857  1.001
-sensitivity  4.497    0.407   3.849   5.175  0.0069      3515      3010  1.001
+name          mean       sd      5%     95%    mcse  ess bulk  ess tail  rank R-hat
+-----------  -----  -------  ------  ------  ------  --------  --------  ----------
+typical      0.230  0.04822  0.1578  0.3139  0.0014      1176      1951       1.002
+spread       1.063   0.2224  0.7462   1.467  0.0057      1464      1857       1.001
+sensitivity  4.497    0.407   3.849   5.175  0.0069      3515      3010       1.001
 
 Mean error of the learning rates: 0.051
 90% intervals that contain the true rate: 19 of 20
