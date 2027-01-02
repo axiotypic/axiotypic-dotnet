@@ -394,11 +394,8 @@ public sealed class Figure : IContentSource
     /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
     public PlotLayout Layout(CancellationToken cancellationToken)
     {
-        return DefaultLayout(Prepare(cancellationToken), cancellationToken);
+        return Prepare(cancellationToken).Layout(cancellationToken);
     }
-
-    private static PlotLayout DefaultLayout(PreparedFigure figure, CancellationToken cancellationToken) =>
-        figure.Layout(new(640, 480), DefaultTextStyle(), CultureInfo.InvariantCulture, cancellationToken);
 
     /// <summary>Prepares and draws the figure at the given size and style with invariant tick labels.</summary>
     /// <inheritdoc cref="Layout(SizeD, TextStyle, CultureInfo)"/>
@@ -414,9 +411,33 @@ public sealed class Figure : IContentSource
     /// <exception cref="OverflowException">A coordinate of the drawing is too large for a double.</exception>
     public PlotLayout Layout(SizeD size, TextStyle style, CultureInfo culture)
     {
+        return Layout(size, style, culture, CancellationToken.None);
+    }
+
+    /// <summary>Prepares and draws the figure with localized numeric and UTC tick labels, with cancellation.</summary>
+    /// <remarks>
+    /// <para>
+    /// The token is checked before preparation starts, and a cancellation then comes before the problems of the figure. It is checked
+    /// again during preparation, as <see cref="Prepare(CancellationToken)"/> describes, and during layout, as
+    /// <see cref="PreparedFigure.Layout(SizeD, TextStyle, CultureInfo, CancellationToken)"/> describes.
+    /// </para>
+    /// <para>
+    /// Reuse the layout for several outputs. To draw at several sizes, start with <see cref="Prepare(CancellationToken)"/>.
+    /// </para>
+    /// </remarks>
+    /// <param name="size">The size of the page, in logical units.</param>
+    /// <param name="style">How to set the titles and the labels.</param>
+    /// <param name="culture">The culture of the numeric and UTC tick labels.</param>
+    /// <param name="cancellationToken">Stops the preparation or the layout. The figure stays usable.</param>
+    /// <exception cref="ArgumentNullException">The style or culture is null.</exception>
+    /// <exception cref="OperationCanceledException">The token requests cancellation.</exception>
+    /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
+    /// <exception cref="OverflowException">A coordinate of the drawing is too large for a double.</exception>
+    public PlotLayout Layout(SizeD size, TextStyle style, CultureInfo culture, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(style);
         ArgumentNullException.ThrowIfNull(culture);
-        return Prepare().Layout(size, style, culture);
+        return Prepare(cancellationToken).Layout(size, style, culture, cancellationToken);
     }
 
     /// <summary>Writes the default 640 by 480 layout as SVG and leaves the stream open.</summary>
@@ -475,7 +496,7 @@ public sealed class Figure : IContentSource
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     /// <exception cref="PlotException">The figure has a problem. See <see cref="PlotException.Diagnostics"/> for the full list.</exception>
     public RichContent ToContent(ContentOptions options) =>
-        ToContent(options, figure => DefaultLayout(figure, CancellationToken.None));
+        ToContent(options, static figure => figure.Layout());
 
     /// <summary>Describes the figure with another way to lay it out, so that a test can count the layouts.</summary>
     internal RichContent ToContent(ContentOptions options, Func<PreparedFigure, PlotLayout> layout)

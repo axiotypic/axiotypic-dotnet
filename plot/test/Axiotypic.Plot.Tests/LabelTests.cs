@@ -22,7 +22,7 @@ public class LabelTests
         var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
         culture.NumberFormat.NegativeSign = "";
         var panel = Plots.Line([start, end], [0, 1]).WithoutMargins();
-        var layout = Figure.Single(panel).Layout(new(640, 480), Figure.DefaultTextStyle(), culture);
+        var layout = Figure.Single(panel).Layout(new(640, 480), Figure.DefaultTextStyle(), culture, Token);
         var ticks = layout.Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text).ToArray();
         Assert.StartsWith("-", ticks[0], StringComparison.Ordinal);
         Assert.Distinct(ticks);
@@ -35,7 +35,7 @@ public class LabelTests
         var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
         culture.NumberFormat.NegativeSign = "1";
         var panel = Plots.Line([-2, 12], [0, 1]).WithoutMargins();
-        var layout = Figure.Single(panel).Layout(new(1600, 480), Figure.DefaultTextStyle(), culture);
+        var layout = Figure.Single(panel).Layout(new(1600, 480), Figure.DefaultTextStyle(), culture, Token);
         var ticks = layout.Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text).ToArray();
         Assert.Contains("-2", ticks);
         Assert.Contains("12", ticks);
@@ -49,9 +49,9 @@ public class LabelTests
         var figure = Figure.Single(Plots.Points([0, 1], [0, 1]).WithX(Axis.Linear().WithTitle("𝑥 ∼ 𝒩(μ, σ²)")));
 
         Assert.Empty(figure.Layout(TestContext.Current.CancellationToken).Diagnostics);
-        Assert.Empty(figure.Layout(new(320, 240), Figure.DefaultTextStyle(9), CultureInfo.InvariantCulture).Diagnostics);
+        Assert.Empty(figure.Layout(new(320, 240), Figure.DefaultTextStyle(9), CultureInfo.InvariantCulture, Token).Diagnostics);
         var error = Assert.Throws<PlotException>(
-            () => figure.Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture));
+            () => figure.Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture, Token));
         Assert.All(error.Diagnostics, problem => Assert.Equal(PlotDiagnosticCode.UnsupportedLabel, problem.Code));
     }
 
@@ -167,7 +167,7 @@ public class LabelTests
         var figure = Figure.Single(Panel.Create(layer)).WithTitle("A\u0002B");
         var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
         using var output = new MemoryStream();
-        figure.Layout(new(640, 480), style, CultureInfo.InvariantCulture).WriteSvg(output);
+        figure.Layout(new(640, 480), style, CultureInfo.InvariantCulture, Token).WriteSvg(output);
         output.Position = 0;
         var root = XDocument.Load(output).Root!;
         Assert.Equal("A\uFFFDB", root.Element(root.Name.Namespace + "title")!.Value);
@@ -222,7 +222,7 @@ public class LabelTests
         var layout = figure.Prepare(Token).Layout(size, style, culture, Token);
         Assert.Contains(layout.Labels, label => label.Text == "0,2");
         using var output = new MemoryStream();
-        figure.Layout(size, style, culture).WriteSvg(output);
+        figure.Layout(size, style, culture, Token).WriteSvg(output);
         output.Position = 0;
         Assert.Equal("640.5", XDocument.Load(output).Root!.Attribute("width")!.Value);
     }

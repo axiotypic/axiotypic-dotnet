@@ -115,7 +115,9 @@ Use `Panel.withEqualUnits true` to [give one unit the same length on both axes][
 `Figure.prepareWith` and `Figure.tryPrepareWith` do the same with a [cancellation token][cancel].
 
 `Figure.tryLayout` draws a prepared figure on a page of one size, and returns a `Result` in the same way. The Plot
-README has [an example in both languages][draw-a-figure].
+README has [an example in both languages][draw-a-figure]. `Figure.tryLayoutWith` also takes a culture for the tick labels
+and a [cancellation token][cancel]. `prepared.Layout()` draws the standard page and raises `PlotException` if the labels
+do not fit.
 
 `Column.ofArray` copies an array into a column, and `Column.ofImmutableArray` shares one. See the [column
 example][hold-the-data-in-columns].

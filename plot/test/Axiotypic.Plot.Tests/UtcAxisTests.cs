@@ -228,7 +228,7 @@ public class UtcAxisTests
         var start = Plots.Points([1], [_february]).WithY(Axis.Utc().WithMargin(0));
         var end = Plots.Points([2], [new DateTime64(_february.AddMonths(2))]).WithY(Axis.Utc().WithMargin(0));
         var layout = Figure.Grid(1, 2, start, end).WithSharedY(AxisSharing.Row)
-            .Layout(new(900, 360), _style, CultureInfo.InvariantCulture);
+            .Layout(new(900, 360), _style, CultureInfo.InvariantCulture, Token);
         foreach (var panel in layout.Panels)
         {
             Assert.Equal(_february, panel.Y!.FromPositionUtc(panel.PlotArea.Bottom));
@@ -242,7 +242,7 @@ public class UtcAxisTests
         var panel = Plots.Points([_february, _february.AddMonths(9)], [1, 2]).WithX(Axis.Utc());
         var figure = Figure.Single(panel);
         var wide = Draw(panel);
-        var narrow = figure.Layout(new(260, 240), _style, CultureInfo.InvariantCulture);
+        var narrow = figure.Layout(new(260, 240), _style, CultureInfo.InvariantCulture, Token);
         Assert.InRange(Labels(narrow).Count(), 2, Labels(wide).Count() - 1);
     }
 

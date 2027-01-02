@@ -186,7 +186,7 @@ public partial class FigureContentTests
     public void ALayoutKeepsItsSizeAndHasNoTables()
     {
         var layout = Figure.Single(Panel.Create(Mark.Counts(Column.Copy(["a", "b", "a"])))).WithTitle("Letters")
-            .Layout(new(300, 200), Figure.DefaultTextStyle(), CultureInfo.InvariantCulture);
+            .Layout(new(300, 200), Figure.DefaultTextStyle(), CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
         var image = Image(layout);
         Assert.Equal("Letters", image.Title);
         Assert.Empty(image.Data.Blocks);

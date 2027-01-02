@@ -225,6 +225,94 @@ let ``A figure and its layout share the same raster scale`` () =
     Assert.Equal<byte[]>(direct.ToArray(), reused.ToArray())
 
 [<Fact>]
+let ``The default page is the same from a figure, a prepared figure and tryLayoutWith`` () =
+    // The first and third points round to the same position on the page, which gives a warning.
+    let figure = Plots.points [| 0.; 10.; Double.Epsilon |] [| 2.; 0.; 1. |] |> Figure.single
+    let prepared = figure |> Figure.prepare
+    let token = TestContext.Current.CancellationToken
+    let invariant = Globalization.CultureInfo.InvariantCulture
+    let expected = figure.Layout()
+    Assert.Equal(PlotDiagnosticCode.PrecisionLoss, (Seq.exactlyOne expected.Diagnostics).Code)
+
+    let tried =
+        match prepared |> Figure.tryLayoutWith (SizeD(640., 480.)) (Figure.DefaultTextStyle()) invariant token with
+        | Ok layout -> layout
+        | Error diagnostics -> failwith diagnostics[0].Message
+
+    // F# must find one overload for a method used as a function, and for named arguments.
+    let asFunction: unit -> PlotLayout = prepared.Layout
+    let withToken: Threading.CancellationToken -> PlotLayout = prepared.Layout
+
+    for layout in
+        [
+            tried
+            figure.Layout(token)
+            figure.Layout(SizeD(640., 480.), Figure.DefaultTextStyle(), invariant, token)
+            figure.Layout(SizeD(640., 480.), Figure.DefaultTextStyle(), cancellationToken = token, culture = invariant)
+            prepared.Layout()
+            prepared.Layout(token)
+            prepared.Layout(cancellationToken = token)
+            asFunction ()
+            withToken token
+        ] do
+        Assert.Equal<byte[]>(write expected, write layout)
+
+        Assert.Equal<string seq>(expected.Diagnostics |> Seq.map string, layout.Diagnostics |> Seq.map string)
+
+[<Fact>]
+let ``tryLayoutWith localizes the ticks and keeps the warnings about replaced text`` () =
+    // This culture writes a half as 0,5 on every operating system.
+    let culture = Globalization.CultureInfo.InvariantCulture.Clone() :?> Globalization.CultureInfo
+    culture.NumberFormat.NumberDecimalSeparator <- ","
+    culture.NumberFormat.NumberGroupSeparator <- " "
+    let replace = TextStyle(DejaVuSans.Regular, 12., UnsupportedText = UnsupportedText.Replace)
+
+    let figure =
+        Plots.points [| 0; 1 |] [| 0.5; 1.5 |]
+        |> Panel.withY (Axis.linear |> Axis.withTicks [| 0.5; 1.5 |])
+        |> Figure.single
+        |> Figure.withTitle "Dose \uE000"
+        |> Figure.prepare
+
+    let size = SizeD(640., 480.)
+    let token = TestContext.Current.CancellationToken
+
+    match figure |> Figure.tryLayoutWith size replace culture token with
+    | Error diagnostics -> Assert.Fail diagnostics[0].Message
+    | Ok layout ->
+        Assert.Equal(PlotDiagnosticCode.UnsupportedLabel, (Seq.exactlyOne layout.Diagnostics).Code)
+        Assert.Contains("0,5", layout.Labels |> Seq.map _.Text)
+        Assert.Equal<byte[]>(write (figure.Layout(size, replace, culture, token)), write layout)
+
+    // Without the replacement, the same title is an error.
+    match figure |> Figure.tryLayoutWith size style culture token with
+    | Ok _ -> Assert.Fail "The font has no such character."
+    | Error diagnostics -> Assert.Equal(PlotDiagnosticCode.UnsupportedLabel, (Seq.exactlyOne diagnostics).Code)
+
+[<Fact>]
+let ``tryLayoutWith returns the problems of a small page but raises a cancellation`` () =
+    let invariant = Globalization.CultureInfo.InvariantCulture
+    let small = SizeD(20., 20.)
+    use source = new Threading.CancellationTokenSource()
+
+    match
+        prepared |> Figure.tryLayout small style, prepared |> Figure.tryLayoutWith small style invariant source.Token
+    with
+    | Error expected, Error diagnostics ->
+        Assert.NotEmpty diagnostics
+        Assert.Equal<string seq>(expected |> Seq.map string, diagnostics |> Seq.map string)
+    | _ -> Assert.Fail "The page has no room."
+
+    source.Cancel()
+
+    for size in [ small; SizeD(640., 480.) ] do
+        let error =
+            Assert.Throws<OperationCanceledException>(fun () ->
+                prepared |> Figure.tryLayoutWith size style invariant source.Token |> ignore)
+
+        Assert.Equal(source.Token, error.CancellationToken)
+
+[<Fact>]
 let ``Every problem with a small page comes back as a value`` () =
     match prepared |> Figure.tryLayout (SizeD(20., 20.)) style with
     | Ok _ -> Assert.Fail "The page has no room."

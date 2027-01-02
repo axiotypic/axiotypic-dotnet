@@ -44,7 +44,7 @@ public class RenderingTests
     {
         var first = Figure.Single(Plots.Points([0, 1, 10], [10, -7, 22])).WithTitle("Dose");
         var second = Figure.Single(Plots.Points([0, 1, 10], [10, -7, 22])).WithTitle("Weight")
-            .Layout(new(480, 320), new(DejaVuSans.Regular, 20), CultureInfo.InvariantCulture);
+            .Layout(new(480, 320), new(DejaVuSans.Regular, 20), CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
         var alone = ShapesOfTheLastFigure(second.WriteSvg);
 
         // This is the limit that the README describes.

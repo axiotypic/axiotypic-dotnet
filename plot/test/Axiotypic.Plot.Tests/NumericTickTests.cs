@@ -29,7 +29,7 @@ public class NumericTickTests
 
         foreach (var direction in new[] { chosen, chosen.Reverse() })
         {
-            var layout = Figure.Single(panel.WithY(direction)).Layout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture);
+            var layout = Figure.Single(panel.WithY(direction)).Layout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token);
             var labels = layout.Labels.Where(label => label.Role == LabelRole.YTick).ToArray();
             Assert.Equal(["-10", "0", "10"], labels.Select(label => label.Text));
             foreach (var label in labels)
@@ -211,7 +211,7 @@ public class NumericTickTests
         var right = Plots.Points([2, 3], [2, 3]);
         var x = Axis.Linear().WithTicks([0, 3], ["low", "high"]);
         var grid = Figure.Grid(1, 2, left, right.WithX(x)).WithSharedX();
-        var layout = grid.Layout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture);
+        var layout = grid.Layout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token);
         Assert.Equal(["low", "high", "low", "high"], layout.Labels.Where(l => l.Role == LabelRole.XTick).Select(l => l.Text));
         Assert.True(Figure.Grid(1, 2, left.WithX(x), right.WithX(Axis.Linear().WithTicks([0m, 3m], ["low", "high"])))
             .WithSharedX().TryPrepare(out _, out _));
@@ -294,7 +294,7 @@ public class NumericTickTests
             Assert.Equal(["panel-1", "panel-2"], faults.Select(fault => fault.Panel));
             Assert.All(faults, fault => Assert.Equal((PlotDiagnosticCode.NotEnoughSpace, "x"), (fault.Code, fault.Channel)));
 
-            var wider = Figure.Single(panel).Layout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture);
+            var wider = Figure.Single(panel).Layout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token);
             var tick = Assert.Single(wider.Labels, item => item.Role == LabelRole.XTick);
             Assert.True(tick.Box.Right <= _size.Width);
         }

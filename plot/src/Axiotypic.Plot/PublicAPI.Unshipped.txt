@@ -1,4 +1,7 @@
 #nullable enable
+Axiotypic.Plot.Figure.Layout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style, System.Globalization.CultureInfo! culture, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Plot.PlotLayout!
+Axiotypic.Plot.PreparedFigure.Layout() -> Axiotypic.Plot.PlotLayout!
+Axiotypic.Plot.PreparedFigure.Layout(System.Threading.CancellationToken cancellationToken) -> Axiotypic.Plot.PlotLayout!
 Axiotypic.Plot.PreparedFigure.Tables.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PreparedTableEntry!>
 Axiotypic.Plot.PreparedTable.GetColumnType(string! name) -> System.Type!
 Axiotypic.Plot.PreparedTable.HasExactValues(string! name) -> bool

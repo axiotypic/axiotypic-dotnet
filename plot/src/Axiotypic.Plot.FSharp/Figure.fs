@@ -5,6 +5,7 @@ namespace Axiotypic.Plot.FSharp
 
 open System
 open System.Collections.Immutable
+open System.Globalization
 open System.Threading
 open Axiotypic.Drawing
 open Axiotypic.Plot
@@ -64,6 +65,17 @@ module Figure =
         (figure: PreparedFigure)
         : Result<PlotLayout, ImmutableArray<PlotDiagnostic>> =
         match figure.TryLayout(size, style) with
+        | true, NonNull layout, _ -> Ok layout
+        | _, _, diagnostics -> Error diagnostics
+
+    let tryLayoutWith
+        (size: SizeD)
+        (style: TextStyle)
+        (culture: CultureInfo)
+        (cancellationToken: CancellationToken)
+        (figure: PreparedFigure)
+        : Result<PlotLayout, ImmutableArray<PlotDiagnostic>> =
+        match figure.TryLayout(size, style, culture, cancellationToken) with
         | true, NonNull layout, _ -> Ok layout
         | _, _, diagnostics -> Error diagnostics
 

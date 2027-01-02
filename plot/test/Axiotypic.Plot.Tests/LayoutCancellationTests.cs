@@ -31,6 +31,21 @@ public class LayoutCancellationTests
         Assert.Equal(token, error.CancellationToken);
         error = Assert.Throws<OperationCanceledException>(() => prepared.TryLayout(tiny, _style, _culture, token, out _, out _));
         Assert.Equal(token, error.CancellationToken);
+        error = Assert.Throws<OperationCanceledException>(() => prepared.Layout(token));
+        Assert.Equal(token, error.CancellationToken);
+    }
+
+    [Fact]
+    public void AFigureStopsDuringLayoutWithTheTokenOfTheCaller()
+    {
+        using var source = new CancellationTokenSource();
+
+        // Only layout reads the font, so preparation has finished when this cancels.
+        var style = new TextStyle(ObservedFont.Load(source.Cancel), 12);
+        var figure = Figure.Single(Plots.Line([0, 1], [1, 2]));
+        var error = Assert.Throws<OperationCanceledException>(() => figure.Layout(_size, style, _culture, source.Token));
+        Assert.Equal(source.Token, error.CancellationToken);
+        Assert.Single(figure.Layout(_size, style, _culture, TestContext.Current.CancellationToken).Panels);
     }
 
     [Theory]
