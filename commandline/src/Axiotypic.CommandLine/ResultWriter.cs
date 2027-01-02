@@ -133,6 +133,7 @@ public sealed class ResultWriter<T>
     /// <returns>
     /// <see langword="true"/> if the format can be the default of <see cref="CreateOption(OutputFormat)"/> and can be written.
     /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="format"/> is <see langword="null"/>.</exception>
     public bool Supports(OutputFormat format)
     {
         ArgumentNullException.ThrowIfNull(format);

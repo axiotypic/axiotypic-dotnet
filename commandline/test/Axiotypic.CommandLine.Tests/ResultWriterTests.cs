@@ -765,9 +765,10 @@ public sealed class ResultWriterTests : IDisposable
     [InlineData("markdown", 0, "json", "--json", "-o", "json")]
     [InlineData("markdown", 0, "html", "--json", "false", "-o", "html")]
     [InlineData("csv", 0, "json", "--json")]
-    [InlineData("csv", 65, "COUNTER_FORMAT is 'csv'. Choose one of: text, markdown, html, json.")]
-    [InlineData("JSON", 65, "COUNTER_FORMAT is 'JSON'. Choose one of: text, markdown, html, json.")]
-    [InlineData("", 65, "COUNTER_FORMAT is ''. Choose one of: text, markdown, html, json.")]
+    [InlineData("csv", 65, "COUNTER_FORMAT has an unsupported value. Choose one of: text, markdown, html, json.")]
+    [InlineData("JSON", 65, "COUNTER_FORMAT has an unsupported value. Choose one of: text, markdown, html, json.")]
+    [InlineData("csv\nDone.", 65, "COUNTER_FORMAT has an unsupported value. Choose one of: text, markdown, html, json.")]
+    [InlineData("", 65, "COUNTER_FORMAT has an unsupported value. Choose one of: text, markdown, html, json.")]
     [InlineData(null, 64, "--json conflicts with --output html.", "--json", "-o", "html")]
     [InlineData(null, 64, "Required argument missing for option: '--output'.", "--json", "--output")]
     [InlineData(null, 64, "Option '-o' expects a single argument but 2 were provided.", "--json", "-o", "json", "-o", "html")]
@@ -801,6 +802,11 @@ public sealed class ResultWriterTests : IDisposable
         Assert.Equal(exitCode, await tool.RunAsync(args, _output, _error, TestContext.Current.CancellationToken));
 
         Assert.Equal(exitCode == 0 ? (expected, "") : ("", expected), (_output.ToString(), OneLine(_error)));
+        if (exitCode == 65)
+        {
+            // The runner keeps the line breaks of a message, so one from the setting would look like a second error.
+            Assert.DoesNotContain('\n', _error.ToString().TrimEnd());
+        }
 
         OutputFormat Choose(ParseResult parsed, string? configured)
         {
@@ -816,7 +822,7 @@ public sealed class ResultWriterTests : IDisposable
 
             return OutputFormat.TryParse(configured, out var chosen) && results.Supports(chosen)
                 ? chosen
-                : throw new FormatException($"COUNTER_FORMAT is '{configured}'. Choose one of: {string.Join(", ", results.SupportedFormats)}.");
+                : throw new FormatException($"COUNTER_FORMAT has an unsupported value. Choose one of: {string.Join(", ", results.SupportedFormats)}.");
         }
     }
 

@@ -433,7 +433,7 @@ OutputFormat Choose(ParseResult parsed, string? configured)
     return OutputFormat.TryParse(configured, out var chosen) && results.Supports(chosen)
         ? chosen
         : throw new FormatException(
-            $"COUNTER_FORMAT is '{configured}'. Choose one of: {string.Join(", ", results.SupportedFormats)}.");
+            $"COUNTER_FORMAT has an unsupported value. Choose one of: {string.Join(", ", results.SupportedFormats)}.");
 }
 ```
 
@@ -477,10 +477,11 @@ let choose (parsed: ParseResult) (configured: string | null) =
         | true, NonNull chosen when results.Supports chosen -> chosen
         | _ ->
             let choices = String.Join(", ", results.SupportedFormats)
-            raise (FormatException $"COUNTER_FORMAT is '{configured}'. Choose one of: {choices}.")
+            raise (FormatException $"COUNTER_FORMAT has an unsupported value. Choose one of: {choices}.")
 ```
 
-Add `FormatException` to `IsExpected`, so that the user sees only the message.
+Add `FormatException` to `IsExpected`, so that the user sees only the message. The runner keeps the line breaks of a
+message, so this one leaves out the value of the setting, which can have some.
 
 ### JSON
 
