@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
+
 namespace Axiotypic.Typography.Tests;
 
 public class PositionedGlyphTests
@@ -32,6 +34,18 @@ public class PositionedGlyphTests
         var (glyphId, originX, originY, offsetX, offsetY, advance) = s_glyph;
 
         Assert.Equal((7, 10, 20, 3, 4, 50), (glyphId, originX, originY, offsetX, offsetY, advance));
+    }
+
+    [Fact]
+    public void JsonLeavesOutTheDrawingPosition()
+    {
+        Assert.Equal(
+            """{"GlyphId":7,"OriginX":10,"OriginY":20,"OffsetX":3,"OffsetY":4,"Advance":50,"IsHidden":false}""",
+            JsonSerializer.Serialize(s_glyph));
+
+        // JSON has no infinity, so a sum that a double cannot hold must not stop a glyph whose parts are finite.
+        var far = s_glyph with { OriginX = double.MaxValue, OffsetX = double.MaxValue };
+        Assert.Equal(far, JsonSerializer.Deserialize<PositionedGlyph>(JsonSerializer.Serialize(far)));
     }
 
     [Fact]

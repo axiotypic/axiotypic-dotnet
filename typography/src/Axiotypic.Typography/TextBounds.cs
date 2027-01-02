@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json.Serialization;
+
 namespace Axiotypic.Typography;
 
 /// <summary>
@@ -22,6 +24,7 @@ public readonly record struct TextBounds(double Left, double Top, double Right, 
     /// It is negative if the right edge is to the left of the left edge, and infinite if a <see cref="double"/> cannot hold
     /// the distance between two finite edges.
     /// </remarks>
+    [JsonIgnore]
     public double Width => Right - Left;
 
     /// <summary>The distance from <see cref="Top"/> down to <see cref="Bottom"/>.</summary>
@@ -29,5 +32,6 @@ public readonly record struct TextBounds(double Left, double Top, double Right, 
     /// It is negative if the bottom edge is above the top edge, and infinite if a <see cref="double"/> cannot hold the
     /// distance between two finite edges.
     /// </remarks>
+    [JsonIgnore]
     public double Height => Bottom - Top;
 }

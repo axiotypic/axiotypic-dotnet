@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json.Serialization;
+
 namespace Axiotypic.Typography;
 
 /// <summary>
@@ -24,10 +26,12 @@ public readonly record struct PositionedGlyph(
 {
     /// <summary>Gets where to draw the glyph across the page, from the start of the baseline.</summary>
     /// <remarks>This is <see cref="OriginX"/> plus <see cref="OffsetX"/>, so do not add the offset again.</remarks>
+    [JsonIgnore]
     public double DrawX => OriginX + OffsetX;
 
     /// <summary>Gets where to draw the glyph down the page, from the baseline. It is negative above the baseline.</summary>
     /// <remarks>This is <see cref="OriginY"/> plus <see cref="OffsetY"/>, so do not add the offset again.</remarks>
+    [JsonIgnore]
     public double DrawY => OriginY + OffsetY;
 
     /// <summary>Gets whether the slot preserves a source range without drawing its outline.</summary>
