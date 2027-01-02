@@ -46,11 +46,11 @@ public interface IProcessRunner
     /// stream keep their order. Two lines from different streams can swap places. Calls can come on any thread.
     /// </para>
     /// <para>
-    /// If the function is slow, the run stops reading, and the program has to wait once the operating system holds no more of
-    /// its output. That time counts toward <see cref="ProcessCommand.Timeout"/>. The run itself holds at most one line from
-    /// each stream, and less than 150 KB of buffers for each. A line can have up to 16,777,216 characters. If
-    /// one is longer, the run does not pass it on, stops the program and throws an <see cref="InvalidDataException"/>. It does
-    /// not wait for the end of the line.
+    /// If the function is slow, the run reads little more, and the program has to wait once the run and the operating system
+    /// hold no more of its output. That time counts toward <see cref="ProcessCommand.Timeout"/>. The run holds at most one
+    /// line from each stream, and less than 150 KB of buffers for each. On Windows, it also reads up to about 1 MB ahead for
+    /// each. A line can have up to 16,777,216 characters. If one is longer, the run does not pass it on, stops the program and
+    /// throws an <see cref="InvalidDataException"/>. It does not wait for the end of the line.
     /// </para>
     /// <para>
     /// After a timeout or a cancellation, the function still gets lines until <see cref="ProcessCommand.GracePeriod"/> is over,

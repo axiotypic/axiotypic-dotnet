@@ -69,6 +69,13 @@ a timeout or a cancellation.
 Your own implementations of `IProcessRunner` still compile and run. They throw a `NotSupportedException` from the new
 method until you add it. `RunAsync` and `RunForBytesAsync` still keep all of the output.
 
+### Faster reading on a busy computer with Windows
+
+`RunAsync`, `RunForEachLineAsync` and `RunForBytesAsync` no longer slow down when other programs keep every processor
+busy on Windows. Each read could wait for a processor, so 16 MB of output could take minutes. A run now reads each stream
+on a thread of its own, and reads up to about 1 MB ahead of your function. This is not in 0.28.0. Nothing changes on other
+systems.
+
 ### A named choice for a command that cannot ask
 
 `Confirmation.AskAsync` has an overload that takes a `NonInteractiveConfirmation`: `RequireExplicitYes`, `Decline` or

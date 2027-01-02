@@ -16,8 +16,8 @@ namespace Axiotypic.Processes;
 internal sealed class LineReader(Stream stream, Encoding encoding, int maxLength, Func<Exception> fail) : IDisposable
 {
     /// <summary>
-    /// The most bytes that are read at a time. Each read can wait for the processor, for 10 milliseconds or more on a busy
-    /// computer with Windows. .NET reads 4096 bytes, and at that pace 16 MB took 45 seconds.
+    /// The most bytes that are read at a time. .NET reads 4096 bytes, which takes more reads. On Windows, a
+    /// <see cref="ReadThread"/> has read them already.
     /// </summary>
     public const int ReadSize = 32 * 1024;
 
