@@ -167,6 +167,10 @@ the changes. Another seed can hide a few divergences without solving their cause
 A [later test][rule-test] added Student t effects and success counts. The other form passed for 99 of 113 centered fits
 with divergences, and for 103 of 108 noncentered fits with only R-hat or ESS warnings.
 
+**Slopes with an estimated scale need the target too.** [`Coefficients`](Priors.md#estimate-the-scale-of-several-slopes)
+offers both forms. In a [test on slopes][slope-test], 65 noncentered fits had divergences. A target of 0.99 repaired 59,
+another seed 21 and the centered form 19.
+
 **Centering a predictor changes the intercept.** Take the predictor minus its mean. The intercept is then the expected
 response at the mean, so give it a prior for that value. With the year as a predictor, this repaired 8 of 8 fits.
 [Raising the depth limit][depth-limit] from 10 to 12 repaired 6 of the 8. It took 1,030 steps for each draw, against 6
@@ -339,18 +343,18 @@ calculation.
 ## Inspect one quantity
 
 ```csharp
-var values = new double[posterior.Chains * posterior.Draws];
+var values = new double[posterior.TotalDraws];
 var chains = new System.Numerics.Tensors.TensorSpan<double>(
-    values, [posterior.Chains, posterior.Draws]);
+    values, [posterior.Chains, posterior.DrawsPerChain]);
 coefficients.CopyDrawsTo(1, chains);
 var (rHat, ess) = ChainDiagnostics.Evaluate(chains);
 var (rankRHat, bulkEss, tailEss) = ChainDiagnostics.EvaluateRanks(chains);
 ```
 
 [ChainDiagnostics][chain-diagnostics] takes one scalar quantity across chains. A single chain's `[draw, element]`
-view has a different meaning. The methods accept strided `[chain, draw]` views. `SplitRHat` and `EffectiveSampleSize`
-also accept equal-length arrays. Unweighted summaries use sample standard deviation, linearly interpolated equal-tailed
-bounds (90% by default) and Monte Carlo standard error of the mean.
+view has a different meaning. The methods accept strided `[chain, draw]` views. `ClassicSplitRHat` and
+`MeanEffectiveSampleSize` also accept equal-length arrays. Unweighted summaries use sample standard deviation,
+linearly interpolated equal-tailed bounds (90% by default) and Monte Carlo standard error of the mean.
 
 `Evaluate` works on the original scale of the draws. It splits each chain in two, omitting the central draw for odd
 lengths. Split R-hat compares pooled and within-chain variation. The
@@ -358,8 +362,8 @@ lengths. Split R-hat compares pooled and within-chain variation. The
 paired autocorrelations with Geyer's initial monotone sequence. It stops at the first pair whose sum is zero or negative.
 If the autocorrelation at that pair's even lag is positive, it counts once. `ess_mean` in R's `posterior` also stops a
 few lags before the end of each half chain, so the two can differ when chains are short or mix slowly. Anticorrelation
-can give ESS above the draw count. The cap is N log₁₀ N for N draws after splitting. With weights, `EffectiveSampleSize`
-estimates precision for a self-normalized weighted mean using
+can give ESS above the draw count. The cap is N log₁₀ N for N draws after splitting. With weights,
+`MeanEffectiveSampleSize` estimates precision for a self-normalized weighted mean using
 [Owen's importance sampling analysis](https://artowen.su.domains/mc/), section 9.2. Equal positive weights give the
 ordinary split estimate when each chain has at least four draws.
 
@@ -461,6 +465,7 @@ energies. `Sampler` is null for draws that began with the prior. A [saved file](
 [trial]: ../docs/bayesian-diagnosis/README.md
 [one-chain-trial]: https://github.com/axiotypic/axiotypic-dotnet/issues/1832
 [rule-test]: ../docs/bayesian-diagnosis/README.md#do-the-ranges-hold-for-other-data
+[slope-test]: ../docs/bayesian-diagnosis/README.md#do-the-ranges-hold-for-the-slopes-of-a-regression
 [repairs]: ../docs/bayesian-diagnosis/README.md#which-change-repairs-a-hierarchy
 [compare-chains]: Sampling.md#find-out-why-chains-disagree
 [learned]: Sampling.md#see-what-warm-up-learned

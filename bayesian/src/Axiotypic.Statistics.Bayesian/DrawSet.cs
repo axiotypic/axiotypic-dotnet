@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.ComponentModel;
 using System.Numerics.Tensors;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -22,8 +23,8 @@ internal enum RowOrder
 /// <summary>Named variables with a common set of joint chain and draw indices.</summary>
 /// <remarks>
 /// A draw is one set of values for all variables. A chain is a sequence of draws.
-/// With four chains of 1,000 draws, <see cref="Draws"/> is 1,000 and there are
-/// 4,000 joint draws. Use <see cref="GetDraw"/> to keep related quantities
+/// With four chains of 1,000 draws, <see cref="DrawsPerChain"/> is 1,000 and
+/// <see cref="TotalDraws"/> is 4,000. Use <see cref="GetDraw"/> to keep related quantities
 /// together, or look up one variable by name to summarize it across draws.
 /// </remarks>
 public closed class DrawSet
@@ -53,8 +54,13 @@ public closed class DrawSet
 
     /// <summary>Gets the number of chains, one for independent prior draws.</summary>
     public int Chains => Variables[0].Chains;
-    /// <summary>Gets the number of draws per chain.</summary>
-    public int Draws => Variables[0].DrawsPerChain;
+    /// <summary>Gets the number of retained draws in each chain.</summary>
+    public int DrawsPerChain => Variables[0].DrawsPerChain;
+    /// <summary>Gets the number of joint draws across all chains, regardless of the number of variables.</summary>
+    public long TotalDraws => Variables[0].TotalDraws;
+    /// <summary>Gets the number of draws per chain. Use <see cref="DrawsPerChain"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public int Draws => DrawsPerChain;
     /// <summary>Gets whether the draws carry importance weights, which can differ from draw to draw.</summary>
     /// <remarks>
     /// This is true after an update or a reweighting, even if the weights turn out equal, and for predictions from such
@@ -160,10 +166,10 @@ public closed class DrawSet
 
     private IReadOnlyList<ElementDraws> ListQuantities()
     {
-        var quantities = new List<ElementDraws>(Variables.Sum(variable => variable.Length));
+        var quantities = new List<ElementDraws>(Variables.Sum(variable => variable.ElementCount));
         foreach (var variable in Variables)
         {
-            for (var element = 0; element < variable.Length; element++)
+            for (var element = 0; element < variable.ElementCount; element++)
             {
                 quantities.Add(new ElementDraws(this, variable, element));
             }
@@ -191,7 +197,7 @@ public closed class DrawSet
         ArgumentOutOfRangeException.ThrowIfNegative(chain);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(chain, Chains);
         ArgumentOutOfRangeException.ThrowIfNegative(draw);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(draw, Draws);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(draw, DrawsPerChain);
         return new JointDraw(this, chain, draw);
     }
 
@@ -230,7 +236,7 @@ public closed class DrawSet
         ArgumentNullException.ThrowIfNull(predicate);
         var weights = Importance?.Normalized;
         var chains = Chains;
-        var draws = Draws;
+        var draws = DrawsPerChain;
         var mass = new EventMass(weights?.Length ?? 0);
         long count = 0;
         for (var c = 0; c < chains; c++)
@@ -297,7 +303,7 @@ public closed class DrawSet
         return table;
     }
 
-    /// <summary>Exports normalized weights in chain-major order.</summary>
+    /// <summary>Copies the normalized weights into a new array, one chain after another.</summary>
     public double[] Weights()
     {
         if (Importance is not null)
@@ -305,7 +311,7 @@ public closed class DrawSet
             return Importance.Normalized.ToArray();
         }
 
-        var weights = new double[checked(Chains * Draws)];
+        var weights = new double[checked((int)TotalDraws)];
         Array.Fill(weights, 1.0 / weights.Length);
         return weights;
     }
@@ -313,13 +319,13 @@ public closed class DrawSet
     /// <summary>Writes normalized weights to a [chain, draw] tensor.</summary>
     public void CopyWeightsTo(TensorSpan<double> destination)
     {
-        VariableDraws.ValidateDestination(destination, [Chains, Draws]);
-        var weight = 1.0 / ((double)Chains * Draws);
+        VariableDraws.ValidateDestination(destination, [Chains, DrawsPerChain]);
+        var weight = 1.0 / TotalDraws;
         for (var i = 0; i < Chains; i++)
         {
-            for (var j = 0; j < Draws; j++)
+            for (var j = 0; j < DrawsPerChain; j++)
             {
-                destination[i, j] = Importance?.Normalized[i * Draws + j] ?? weight;
+                destination[i, j] = Importance?.Normalized[i * DrawsPerChain + j] ?? weight;
             }
         }
     }

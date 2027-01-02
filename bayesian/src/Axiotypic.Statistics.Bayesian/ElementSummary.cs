@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.ComponentModel;
 using System.Globalization;
 using System.Text;
 
@@ -25,7 +26,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// measures how much the estimated mean might vary across repeated runs. More effective draws reduce this
 /// second source of uncertainty.
 /// <para>
-/// <see cref="RHat"/> is the classic split R-hat on the original scale. Start with <see cref="RankNormalizedRHat"/>,
+/// <see cref="ClassicSplitRHat"/> uses the original scale. Start with <see cref="RankNormalizedRHat"/>,
 /// which can detect differences in spread even when chain means agree.
 /// </para>
 /// <para>
@@ -35,7 +36,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </para>
 /// </remarks>
 public sealed record ElementSummary(string Name, double Mean, double StandardDeviation, double Lower,
-    double Upper, double EffectiveSampleSize, double RHat)
+    double Upper, [property: EditorBrowsable(EditorBrowsableState.Never)] double EffectiveSampleSize,
+    [property: EditorBrowsable(EditorBrowsableState.Never)] double RHat)
 {
     private readonly Label _label = new(Name, null);
 
@@ -68,6 +70,13 @@ public sealed record ElementSummary(string Name, double Mean, double StandardDev
     /// </remarks>
     public QuantileMethod? QuantileMethod { get; init; }
 
+    /// <summary>Gets the classic split R-hat on the original scale, or NaN if unavailable.</summary>
+    /// <remarks>Use <see cref="RankNormalizedRHat"/> to check for differences in spread as well as location.</remarks>
+    public double ClassicSplitRHat => RHat;
+
+    /// <summary>Gets the effective sample size for the mean, accounting for any weights, or NaN if unavailable.</summary>
+    public double MeanEffectiveSampleSize => EffectiveSampleSize;
+
     /// <summary>Gets the larger available ranked or folded split R-hat for unweighted chains.</summary>
     /// <remarks>
     /// A printed table and a sampling check call this rank R-hat. With one chain it compares only the two halves, so it can show
@@ -88,7 +97,7 @@ public sealed record ElementSummary(string Name, double Mean, double StandardDev
     /// <see href="https://doi.org/10.1214/20-BA1221">Vehtari et al. (2021)</see>, section 3.2 of the
     /// <see href="https://arxiv.org/abs/1903.08008v5">arXiv version</see>.
     /// </remarks>
-    public double MonteCarloStandardError => StandardDeviation / Math.Sqrt(EffectiveSampleSize);
+    public double MonteCarloStandardError => StandardDeviation / Math.Sqrt(MeanEffectiveSampleSize);
 
     /// <summary>Tests whether the estimated Monte Carlo error of the mean is at most the tolerance in this quantity's units.</summary>
     /// <remarks>A missing or non-finite error never passes. Check sampling and model fit separately.</remarks>

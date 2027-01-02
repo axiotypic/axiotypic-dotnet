@@ -24,10 +24,17 @@ internal static class MulticlassClassifierFormat
     private static readonly SavedFormat s_textFormat = new("axiotypic.text-multiclass-classifier", 1, SavedElementType.Float64);
 
     /// <param name="model">A dense or a sparse classification model. No interface covers both.</param>
-    public static SavedTrainingData TrainingDataOf(object model)
+    public static SavedTrainingData TrainingDataOf(object model) => TryGetTrainingData(model, out var value)
+        ? value
+        : throw PipelineFormat.NoSavedForm(model);
+
+    /// <summary>Gets what a file keeps from the training rows, or returns false if the model has no saved form.</summary>
+    /// <param name="model">A dense or a sparse classification model. No interface covers both.</param>
+    /// <param name="value">The same for every model that has a saved form.</param>
+    public static bool TryGetTrainingData(object model, out SavedTrainingData value)
     {
-        _ = Supported(model);
-        return SavedTrainingData.None;
+        value = SavedTrainingData.None;
+        return IsSupported(model);
     }
 
     /// <summary>Writes a pipeline.</summary>
@@ -89,12 +96,11 @@ internal static class MulticlassClassifierFormat
                 + $"{nameof(Pipeline)}.{nameof(Pipeline.LoadMulticlassClassifier)}.");
     }
 
-    private static MulticlassClassificationModel Supported(object model) => model switch
-    {
-        MultinomialLogisticClassificationModel logistic => logistic,
-        ClassShareClassificationModel shares => shares,
-        _ => throw SavedFileError.Save(SavedFileError.UnknownStep, $"The model '{model.GetType().Name}' has no saved form."),
-    };
+    private static bool IsSupported(object model) =>
+        model is MultinomialLogisticClassificationModel or ClassShareClassificationModel;
+
+    private static MulticlassClassificationModel Supported(object model) =>
+        IsSupported(model) ? (MulticlassClassificationModel)model : throw PipelineFormat.NoSavedForm(model);
 
     private static void Save(Stream destination, MulticlassClassificationModel model, SavedFileLimits limits,
         int features, Action<StepWriter>? writeTransform, FittedWordCounter? words = null)
@@ -106,7 +112,7 @@ internal static class MulticlassClassifierFormat
             throw SavedFileError.Save(SavedFileError.DimensionMismatch, "The steps have different numbers of features.");
         }
 
-        PipelineFormat.WriteFile(destination, words is null ? s_format : s_textFormat, SavedTrainingData.None, limits, features,
+        PipelineFormat.WriteFile(destination, words is null ? s_format : s_textFormat, TrainingDataOf(model), limits, features,
             json => Write(json, model.Classes), words is null ? null : writer => SparsePipelineFormat.Write(writer, words),
             writeTransform, writer => Write(writer, model));
     }

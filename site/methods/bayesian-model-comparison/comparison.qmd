@@ -29,7 +29,8 @@ $\delta_i$:
 $$ \mathrm{se}(\Delta) = \sqrt{\frac{n}{n - 1} \sum_{i=1}^n (\delta_i - \bar{\delta})^2} . $$ {#eq-comparison-error}
 
 Some units are hard to predict for both models. Pairing removes that shared part, so do not combine the standard errors
-of the two scores instead.
+of the two scores instead. Here $n$ and the sum leave out the units [without trials](psis-loo.qmd#algorithm). Their
+$\delta_i$ is always 0, whichever models you compare.
 
 **Checks.** The code refuses to compare scores that differ in any of these:
 
@@ -44,7 +45,8 @@ It also refuses a score that was loaded from a file, because the file does not h
 
 ## Departures
 
-There is none in the calculation. The checks are an addition.
+@vehtari2017 and the [loo package](https://github.com/stan-dev/loo/blob/v2.10.1/R/loo_compare.R#L255) for R count every
+unit in the standard error, also one without trials. The checks are an addition.
 
 ## Accuracy and limits
 

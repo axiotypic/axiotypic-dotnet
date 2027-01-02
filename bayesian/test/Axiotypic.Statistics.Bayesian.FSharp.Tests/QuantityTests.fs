@@ -4,6 +4,7 @@
 module Axiotypic.Statistics.Bayesian.FSharp.Tests.QuantityTests
 
 open System
+open Axiotypic.DataFrames
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
 open Axiotypic.Content
@@ -37,6 +38,19 @@ let ``Seq chooses quantities`` () =
     let one = draws.Quantities |> Seq.find (fun quantity -> quantity.Name = "theta[B]")
     Assert.Same(draws, one.Source)
     Assert.Equal<double>(draws["theta"].Draws 1, one.Draws())
+    Assert.Equal((5, 5L, 3), (draws.DrawsPerChain, draws.TotalDraws, draws["theta"].ElementCount))
+    Assert.Equal<double>(draws["mu"].Draws(), draws["mu"].ToArray())
+    Assert.Equal<double>(draws["theta"].ToArray(element = 1), one.ToArray())
+    Assert.Equal<double>(draws["theta"].ToChainArrays(element = 1)[0], one.ToChainArrays()[0])
+    Assert.Throws<InvalidOperationException>(fun () -> draws["theta"].ToArray() |> ignore) |> ignore
+    let row = draws["theta"].Summary(element = 1)
+    Assert.Equal(row, draws["theta"].Summaries()[1])
+    Assert.Equal(row.ClassicSplitRHat, ChainDiagnostics.ClassicSplitRHat(one.ToChainArrays()))
+    Assert.Equal(row.MeanEffectiveSampleSize, ChainDiagnostics.MeanEffectiveSampleSize(one.ToChainArrays()))
+    let frame = draws["theta"].Summaries().ToDataFrame()
+    Assert.Equal(row.ClassicSplitRHat, (nonNull frame["rHat"] :?> Series<double>)[1])
+    Assert.Equal(row.RankNormalizedRHat, (nonNull frame["rankNormalizedRHat"] :?> Series<double>)[1])
+    Assert.Equal(row.MeanEffectiveSampleSize, (nonNull frame["effectiveSampleSize"] :?> Series<double>)[1])
     let borrowed = Array.zeroCreate 5
     one.ChainValues(0).FlattenTo(Span borrowed)
     Assert.Equal<double>(one.Draws(), borrowed)

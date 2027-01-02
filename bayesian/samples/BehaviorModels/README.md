@@ -99,8 +99,8 @@ Fit the log odds of the start, and turn them into a probability with `1 / (1 + M
 is the same, every refit converges, and none leaves the range. A refit that would have gone above 1 now ends at 1 or
 very close to it. So the largest values show where the range ends, and not what the data say.
 
-You can also set bounds with [L-BFGS-B][bounds], or write a model and call [`FindBestFit`][best-fit]. The Bayesian model
-above keeps the start in its range through its beta prior.
+You can also set bounds with [L-BFGS-B][bounds], or write a model and call [`FitMaximumLikelihood`][best-fit].
+The Bayesian model above keeps the start in its range through its beta prior.
 
 ### Signal detection and a threshold model
 

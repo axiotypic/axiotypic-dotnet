@@ -250,7 +250,9 @@ public sealed class SavedTextMulticlassTests
     [Fact]
     public void WhatCannotBeSavedWritesNothing()
     {
-        var model = Small(null, null).Model;
+        var pipeline = Small(null, null);
+        AssertForeseesTrainingData(SavedTrainingData.None, pipeline.TryGetSavedTrainingData, pipeline.Save);
+        var model = pipeline.Model;
         AssertNoBytes("DimensionMismatch. ", Pipeline(Words("a", "b", "c"), null, null, model).Save);
         AssertNoBytes("DimensionMismatch. ", Pipeline(Words("a", "b", "c"), null, new([1, 1]), model).Save);
         AssertNoBytes("DimensionMismatch. ", Pipeline(Words("a", "b"), null, new([1, 1, 1]), model).Save);
@@ -260,6 +262,7 @@ public sealed class SavedTextMulticlassTests
         var other = Pipeline(Words("a", "b"), null, null, new OtherModel());
         AssertNoBytes("UnknownStep. ", other.Save);
         Assert.Throws<NotSupportedException>(() => other.TrainingData);
+        AssertHasNoSavedForm(other.TryGetSavedTrainingData);
         Assert.Throws<ArgumentNullException>("destination", () => Small(null, null).Save(null!));
         Assert.Throws<ArgumentNullException>("source", () =>
             TextPipeline.LoadMulticlassClassifier<ISparseMulticlassClassificationModel>(null!));

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.ComponentModel;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 using Axiotypic.Statistics.Modeling;
@@ -13,7 +14,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <c>Summary(element: 1)</c> summarizes the second coefficient over every chain and draw.
 /// Use <see cref="Summaries()"/> for all of them, or <see cref="DrawSet.GetQuantity(string, string)"/> to choose one by
 /// its label. A method that needs one element can leave out the index only if the variable has a single element.
-/// <see cref="ChainValues(int)"/> borrows storage. <see cref="Draws()"/> and <see cref="ByChain()"/> return copies.
+/// <see cref="ChainValues(int)"/> borrows storage. <see cref="ToArray()"/> and <see cref="ToChainArrays()"/> return copies.
 /// </remarks>
 public sealed partial class VariableDraws
 {
@@ -191,7 +192,10 @@ public sealed partial class VariableDraws
 
     /// <summary>Gets the declared variable name.</summary>
     public string Name { get; }
-    /// <summary>Gets the number of elements per draw, one for scalars.</summary>
+    /// <summary>Gets the number of elements in each draw, one for a scalar.</summary>
+    public int ElementCount => Length;
+    /// <summary>Gets the number of elements per draw. Use <see cref="ElementCount"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public int Length { get; }
     /// <summary>Gets the optional declared dimension.</summary>
     public Dimension? Dimension { get; }
@@ -212,6 +216,8 @@ public sealed partial class VariableDraws
     public int Chains => _values.Length;
     /// <summary>Gets the number of retained draws per chain.</summary>
     public int DrawsPerChain { get; }
+    /// <summary>Gets the number of draws across all chains for each element.</summary>
+    public long TotalDraws => (long)Chains * DrawsPerChain;
 
     /// <summary>Borrows one [draw, element] tensor. Scalars retain the element axis.</summary>
     public ReadOnlyTensorSpan<double> ChainValues(int chain)
@@ -321,13 +327,21 @@ public sealed partial class VariableDraws
         }
     }
 
-    /// <summary>Copies the draws of a scalar into a separate array for each chain, preserving draw order.</summary>
-    /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
-    public IReadOnlyList<double[]> ByChain() => ByChain(OnlyElement());
+    /// <inheritdoc cref="ToChainArrays()"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public IReadOnlyList<double[]> ByChain() => ToChainArrays();
 
-    /// <summary>Copies one element into a separate array for each chain, preserving draw order.</summary>
+    /// <inheritdoc cref="ToChainArrays(int)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public IReadOnlyList<double[]> ByChain(int element) => ToChainArrays(element);
+
+    /// <summary>Copies a scalar into a new array for each chain, preserving draw order.</summary>
+    /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
+    public IReadOnlyList<double[]> ToChainArrays() => ToChainArrays(OnlyElement());
+
+    /// <summary>Copies one element into a separate new array for each chain, preserving draw order.</summary>
     /// <exception cref="ArgumentOutOfRangeException">There is no such element.</exception>
-    public IReadOnlyList<double[]> ByChain(int element)
+    public IReadOnlyList<double[]> ToChainArrays(int element)
     {
         CheckElement(element);
         var result = new double[Chains][];
@@ -340,24 +354,30 @@ public sealed partial class VariableDraws
         return result;
     }
 
-    /// <summary>Copies the draws of a scalar into an array in chain order, with all draws of each chain together.</summary>
-    /// <remarks>
-    /// The array contains values only. After reweighting, averaging it directly ignores the weights.
-    /// Use <see cref="Mean()"/> for the weighted mean.
-    /// </remarks>
-    /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
-    public double[] Draws() => Draws(OnlyElement());
+    /// <inheritdoc cref="ToArray()"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public double[] Draws() => ToArray();
 
-    /// <summary>Copies one element into an array in chain order, with all draws of each chain together.</summary>
+    /// <inheritdoc cref="ToArray(int)"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public double[] Draws(int element) => ToArray(element);
+
+    /// <summary>Copies a scalar to a new array, one chain after another, without the weights.</summary>
+    /// <exception cref="InvalidOperationException">The variable has more than one element.</exception>
+    /// <exception cref="OverflowException">The total number of draws exceeds <see cref="int.MaxValue"/>.</exception>
+    public double[] ToArray() => ToArray(OnlyElement());
+
+    /// <summary>Copies one element into a new array in chain order, with all draws of each chain together.</summary>
     /// <remarks>
     /// The array contains values only. After reweighting, averaging it directly ignores the weights.
     /// Use <see cref="Mean(int)"/> for the weighted mean.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">There is no such element.</exception>
-    public double[] Draws(int element)
+    /// <exception cref="OverflowException">The total number of draws exceeds <see cref="int.MaxValue"/>.</exception>
+    public double[] ToArray(int element)
     {
         CheckElement(element);
-        var result = new double[checked(Chains * DrawsPerChain)];
+        var result = new double[checked((int)TotalDraws)];
         CopyDrawsTo(element, new TensorSpan<double>(result, [Chains, DrawsPerChain]));
         return result;
     }
@@ -383,7 +403,7 @@ public sealed partial class VariableDraws
             throw new ArgumentOutOfRangeException(nameof(probability));
         }
 
-        var values = Draws(element);
+        var values = ToArray(element);
         return _weights is null ? Stats.Quantile<double>(values, probability)
             : ImportanceWeights.Quantiles(values, _weights.ToArray(), probability, probability).Lower;
     }
@@ -667,7 +687,7 @@ public sealed partial class VariableDraws
         }
         else if (_order == RowOrder.SelectedWithinChains && Chains > 1)
         {
-            diagnostics.RHat = ChainDiagnostics.SplitRHat(matrix);
+            diagnostics.RHat = ChainDiagnostics.ClassicSplitRHat(matrix);
             ranks = ranks with { RankNormalizedRHat = ChainDiagnostics.RankNormalizedRHat(matrix, cancellation) };
         }
 

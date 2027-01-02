@@ -61,7 +61,7 @@ public sealed partial class VariableDraws
     public CredibleInterval ShortestInterval(double level = 0.9, int element = 0)
     {
         SummaryOptions.CheckLevel(level);
-        return FindShortestInterval(Draws(element), level, null) with { Level = level, Kind = SummaryInterval.Shortest };
+        return FindShortestInterval(ToArray(element), level, null) with { Level = level, Kind = SummaryInterval.Shortest };
     }
 
     // Both the standalone interval and the table can sort their private draw buffers in place.

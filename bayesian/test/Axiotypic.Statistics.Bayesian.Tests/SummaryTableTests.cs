@@ -13,6 +13,25 @@ public sealed class SummaryTableTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Fact]
+    public void AnIndexOutsideTheTableNamesTheParameterOfTheIndexer()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1), new Dimension("site", ["A", "B"]));
+        var table = model.SamplePrior(5, 1, Token).Summary(Token);
+        Assert.Equal("x[A]", table[0].Name);
+        Assert.Equal("x[B]", table[^1].Name);
+        foreach (var index in new[] { -1, 2, int.MinValue, int.MaxValue })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>("index", () => table[index]);
+            Assert.Throws<ArgumentOutOfRangeException>("index", () => ((IReadOnlyList<ElementSummary>)table)[index]);
+        }
+
+        var empty = Array.Empty<ElementDraws>().Summary(Token);
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => empty[0]);
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => empty[^1]);
+    }
+
     [Theory]
     [InlineData(1, 50, true)]
     [InlineData(1, 3, false)] // R-hat is undefined, so the table shows a dash.
@@ -66,13 +85,13 @@ public sealed class SummaryTableTests
         var table = fit.Summary(Token);
         var row = Assert.Single(table);
         reference.AssertMatches(new RankDiagnostics(row.RankNormalizedRHat, row.BulkEffectiveSampleSize, row.TailEffectiveSampleSize));
-        Assert.Equal(Math.Sqrt(39.0 / 40), row.RHat, 12);
-        Assert.Equal(ChainDiagnostics.EffectiveSampleSize(chains), row.EffectiveSampleSize);
+        Assert.Equal(Math.Sqrt(39.0 / 40), row.ClassicSplitRHat, 12);
+        Assert.Equal(ChainDiagnostics.MeanEffectiveSampleSize(chains), row.MeanEffectiveSampleSize);
 
         var frame = table.ToDataFrame();
         Assert.Equal(row.RankNormalizedRHat, Number("rankNormalizedRHat"));
-        Assert.Equal(row.RHat, Number("rHat"));
-        Assert.Equal(row.EffectiveSampleSize, Number("effectiveSampleSize"));
+        Assert.Equal(row.ClassicSplitRHat, Number("rHat"));
+        Assert.Equal(row.MeanEffectiveSampleSize, Number("effectiveSampleSize"));
         Assert.Equal(row.BulkEffectiveSampleSize, Number("bulkEffectiveSampleSize"));
         Assert.Equal(row.TailEffectiveSampleSize, Number("tailEffectiveSampleSize"));
 
@@ -86,7 +105,7 @@ public sealed class SummaryTableTests
         var finding = Assert.Single(check.Findings);
         Assert.Equal(SamplingDiagnostic.RankNormalizedRHat, finding.Diagnostic);
         Assert.Equal(row.RankNormalizedRHat, finding.Value);
-        Assert.True(row.RHat <= finding.Limit);
+        Assert.True(row.ClassicSplitRHat <= finding.Limit);
         Assert.StartsWith("x  rank R-hat 1.871 (maximum 1.01). ", finding.ToString(), StringComparison.Ordinal);
 
         double Number(string column) => ((Series<double>)frame[column]!)[0];
