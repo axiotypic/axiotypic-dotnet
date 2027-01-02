@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Content;
+using Axiotypic.Statistics.Bayesian.Sampling;
 using Axiotypic.Statistics.Modeling.Plans;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -152,6 +153,12 @@ public sealed class BayesianComparison : IContentSource
                 // Up to version 0.27, the check passed one chain, and the record of such a run still says so.
                 Add(RunIssueCode.EstimateNotComparable,
                     $"The draws of '{methodId}' for '{record.StudyId}' have only one chain, so nothing shows whether chains from other starts agree.");
+            }
+            else if (recipe.ToOptions(record.Request.Seed, -1).IsWarmupTooShortForScales)
+            {
+                // That version did not look at warm-up either.
+                Add(RunIssueCode.EstimateNotComparable,
+                    $"The number of warm-up steps of '{methodId}' for '{record.StudyId}' is {recipe.Warmup}. The sampler needs at least {MassAdaptation.MinimumIterations} to learn a scale for each parameter.");
             }
 
             // Someone can record another estimate with the details of BayesianLogit, so check that it is one that BayesianLogit gives.

@@ -537,6 +537,7 @@ words:
   - maxiter
   - maxls
   - maxsteps
+  - maxterms
   - McElreath
   - McLatchie
   - mcmc

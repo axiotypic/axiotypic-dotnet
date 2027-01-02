@@ -79,6 +79,8 @@ module Axis =
     val withGridLines: show: bool -> axis: Axis -> Axis
 
     /// Makes an axis with one position per category.
+    /// A number without a value label or a declared category shows no trailing zeros after the decimal point and no
+    /// sign on a zero. To choose the text, give the series value labels.
     val category: Axis
 
     /// Returns an axis with the reverse direction.

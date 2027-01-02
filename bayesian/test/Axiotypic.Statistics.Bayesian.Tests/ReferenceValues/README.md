@@ -27,6 +27,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `prior_scales.py` | `prior_scales.json` | [Other prior scales](#other-prior-scales) for the first of these studies, on a grid. |
 | `held_out_logit.py` | `held_out_logit.json` | [Scores of rows that a fit did not see](#scores-of-rows-that-a-fit-did-not-see) for the first of these studies, on a grid. |
+| `rows_without_trials.py` | `rows_without_trials.json` | [Standard errors without empty rows](#standard-errors-without-empty-rows): exact scores of two beta-binomial models, for rows and for groups. [`UnitsWithoutTrialsTests`](../UnitsWithoutTrialsTests.cs) reads them. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | [Chains of draws](#chain-diagnostics-from-r) with their rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, or their diagnostics on the original scale from base R. |
 | `precision.py` | `precision.json` | [Monte Carlo errors and effective sample sizes](#monte-carlo-precision) from ArviZ Stats. |
 
@@ -1139,6 +1140,28 @@ and those of B and C within ±16. The script stops if a step of 0.08 or a range 
 The totals are −15.155 for the rows and −17.365 for the groups without the product, and −17.401 and −20.238 with it. The
 tests compare `BayesianLogitResult.Score` with these values. An estimate for a row that has no warning must be within
 0.3. The estimates for whole groups have warnings, and a refit without the group must be within 0.15.
+
+### Standard errors without empty rows
+
+`rows_without_trials.py` uses the successes of the same study with one chance of success for all nine rows. The prior of
+the chance is Beta(1, 1) for the reference and Beta(8, 2) for the candidate. The chance of some rows given the others is
+a product of binomial coefficients and a ratio of beta functions. The script calculates it with mpmath at 40 digits.
+
+The script never sees a row without trials. The test adds nine such rows between the others. Three belong to groups that
+have trials, and six form three more groups. `standardErrorWithEmptyUnits` counts each empty unit with a score of 0, as
+the R package loo does. The test fails if the library gives that value.
+
+| Units | Value | Total | Standard error | If empty units counted |
+| --- | --- | ---: | ---: | ---: |
+| Rows | Reference | −19.952 | 2.411 | 5.375 |
+| Rows | Candidate | −20.055 | 2.182 | 5.305 |
+| Rows | Difference | −0.103 | 0.893 | 0.867 |
+| Groups | Reference | −20.618 | 1.360 | 9.301 |
+| Groups | Candidate | −20.685 | 1.931 | 9.410 |
+| Groups | Difference | −0.067 | 1.470 | 1.315 |
+
+The standard error of a score becomes much larger, because 0 is far from the other scores. That of a difference can also
+become smaller, if the mean difference is near 0.
 
 ### Check sampling separately
 

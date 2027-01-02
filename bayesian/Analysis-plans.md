@@ -63,11 +63,12 @@ to 2.49. The difference is simulation error.
 outcome is still `Succeeded` and has the estimates. Its detail `samplingCheck` is then `failed`, and `samplingProblems`
 says what was wrong. Look at `Check`, or at that detail in a saved record, before you use an estimate. The plan holds
 the limits of the check, which `NutsRecipe.Checks` sets, so that nobody can choose them after seeing the draws. With
-`Chains = 1` the draws [cannot pass](Convergence.md#explore-with-one-chain), whatever the limits are.
+`Chains = 1` the draws [cannot pass](Convergence.md#explore-with-one-chain), whatever the limits are. The same is true of
+`Warmup` [below 20](Convergence.md#give-warm-up-enough-steps), unless `AdaptMass` is false.
 
-**An older record can say `passed` for one chain.** Up to version 0.27, the check passed such draws. Loading a record does
-not check them again. So look at the setting `chains` of the method in the plan of the record too. If it is 1, run the
-study again with at least two chains before you report the estimate.
+**An older record can say `passed` for one chain or a short warm-up.** Up to version 0.27, the check could pass such draws.
+Loading a record does not check them again. So look at the settings of the method in the plan of the record too. Run the
+study again before you report the estimate if `chains` is 1, or if `warmup` is below 20 and `adaptMass` is true.
 
 **One prior serves every coefficient, and this includes the intercept.** That is rarely what you know. The intercept is
 the log odds at the center of each number and the reference of each category. A slope is a change for each unit of its
@@ -101,7 +102,7 @@ Each effect has these details. A number that cannot be calculated is text that s
 | `probabilityPositive` | The share of the draws above zero |
 | `posteriorStandardDeviation` | How uncertain the quantity is, given the data and the prior |
 | `estimateSimulationError`, `lowerSimulationError`, `upperSimulationError`, `probabilitySimulationError` | The Monte Carlo standard error of each reported number. More draws make it smaller. |
-| `rHat`, `bulkEss`, `tailEss` | The measures of convergence of the draws of this quantity. With one chain, `rHat` compares only its two halves. |
+| `rHat`, `bulkEss`, `tailEss` | The measures of convergence of the draws of this quantity. Here `rHat` matches the printed `rank R-hat` and the `rankNormalizedRHat` column of [the data frame returned by `SummaryTable.ToDataFrame()`](Posterior-draws.md#read-a-summary-table). The frame's `rHat` column holds classic split R-hat. With one chain, rank R-hat compares only its two halves. |
 | `impliedPriorMean`, `impliedPriorStandardDeviation` | What the prior says about the quantity before any data |
 
 ## Compare a study with its replication
@@ -170,7 +171,7 @@ If `Change` is null, an item of `Issues` with `IsBlocking` says why. The two est
 | `SuspectedReuse` | The two studies have the same counts. One can be a copy of the other. |
 | `PlanChanged` | The two plans differ in something that can change this estimate or its meaning, such as the prior. Any other setting of the method counts too, such as [its score](#record-a-score-and-what-it-left-out). |
 | `EstimateUnavailable` | The method gave no estimate for one of the studies. Its draws are then ignored. |
-| `EstimateNotComparable` | The draws of a study did not pass their check or have only one chain, its recorded estimate is not the one that they give, or the numbers are too large. |
+| `EstimateNotComparable` | The draws of a study did not pass their check, have only one chain or had too few warm-up steps to learn the scales, its recorded estimate is not the one that they give, or the numbers are too large. |
 | `StreamOverlap` | The two samplers have some of the same random numbers. Run the replication again with another seed. |
 | `StreamIdentityUnknown` | A plan does not name the random numbers of its method. |
 | `DrawsUnavailable` | You passed null for the draws of a study, or draws that are not those of its record. |
@@ -289,7 +290,7 @@ outcome gets these details.
 | --- | --- |
 | `elpd` | The sum of the log probability of each unit, as if the fit had not seen it. A higher value is better. |
 | `elpdStandardError` | How much that sum would vary with other units like these |
-| `heldOutUnits` | The number of rows or groups |
+| `heldOutUnits` | The number of rows or groups that have trials |
 | `heldOutWarnings` | The number of units whose estimate is not reliable |
 
 These are the totals for the two models above, with two seeds. Another processor [can give other
@@ -314,8 +315,9 @@ random numbers.
   `ModelComparison.Compare` refuses the scores of two results that leave out different rows.
 - **You cannot compare two saved records.** A record has the total and not the score of each unit, so nothing gives the
   standard error of a difference. Bind each record to its rows again, and compare the two values of `Score`.
-- **A row is the smallest unit.** A row with 3 successes in 10 trials is left out as a whole. A row with no trials is a
-  unit too. Its score is always 0, so it leaves `elpd` as it is, but it makes `elpdStandardError` larger.
+- **A row is the smallest unit.** A row with 3 successes in 10 trials is left out as a whole. A row with no trials
+  predicts nothing. Its score is always 0, so it leaves `elpd` as it is. It changes neither `elpdStandardError` nor
+  `heldOutUnits`. The same holds for a group if none of its rows has trials.
 - **If you change the unit later, the history shows it.** It is a setting of the plan, so
   [`StudyHistory`](../site/guides/modeling/record-a-run.qmd#analyze-the-same-study-again) lists the change with its
   reason. An older version of this library refuses a plan that asks for a score.

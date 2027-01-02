@@ -74,6 +74,15 @@ public sealed class SampleShapeTests
     }
 
     [Fact]
+    public void MedianAbsoluteDeviation_ScalesBeforeRoundingAHalfStepToZero()
+    {
+        // Each distance is half a step. Scaling by about 1.48 brings it closer to one step than to zero.
+        double[] values = [0, double.Epsilon];
+        Assert.Equal(0.0, SampleShape.MedianAbsoluteDeviation(values));
+        Assert.Equal(double.Epsilon, SampleShape.MedianAbsoluteDeviation(values, matchNormal: true));
+    }
+
+    [Fact]
     public void InterquartileRange_KeepsFractionsOfAStep()
     {
         // At 2^52 the quartiles lie between neighboring doubles, a quarter and three quarters along the gap.
@@ -351,6 +360,26 @@ public sealed class SampleShapeTests
         long[] sample = [long.MaxValue - 1, long.MaxValue];
         Assert.Equal(0.5, SampleShape.InterquartileRange(sample));
         Assert.Equal(0.5, SampleShape.MedianAbsoluteDeviation(sample));
+    }
+
+    [Fact]
+    public void Spread_KeepsTheMiddleValuesApartDespiteAnOutlier()
+    {
+        // Apart from the outlier, consecutive values are one unit apart. The quartiles are two units apart,
+        // and the distances from the median are 0, 1, 1, 2 and the distance to the outlier.
+        const long high = long.MaxValue;
+        const ulong top = ulong.MaxValue;
+        const decimal low = decimal.MinValue;
+        Check<long>([long.MinValue, high, high - 1, high - 3, high - 2]);
+        Check<ulong>([top - 2, top - 1, top, 0, top - 3]);
+        Check<decimal>([low, low + 3, low + 1, low + 2, decimal.MaxValue]);
+
+        static void Check<T>(T[] values)
+            where T : struct, INumberBase<T>
+        {
+            Assert.Equal(2.0, SampleShape.InterquartileRange(values));
+            Assert.Equal(1.0, SampleShape.MedianAbsoluteDeviation(values));
+        }
     }
 
     [Fact]

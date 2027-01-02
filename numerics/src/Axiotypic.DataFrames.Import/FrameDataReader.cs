@@ -15,24 +15,23 @@ namespace Axiotypic.DataFrames.Import;
 internal sealed class FrameDataReader : DbDataReader
 {
     private readonly OutputColumn[] _columns;
-    private readonly int _rowCount;
+    private readonly FrameColumnIndex _index;
     private int _row = -1;
     private bool _closed;
 
     internal FrameDataReader(IReadOnlyDataFrame frame, bool keepNaN)
     {
-        var index = new FrameColumnIndex(frame);
-        _rowCount = index.RowCount;
-        _columns = new OutputColumn[index.Count];
+        _index = new FrameColumnIndex(frame);
+        _columns = new OutputColumn[_index.Count];
         for (int i = 0; i < _columns.Length; i++)
         {
-            var (name, series) = index[i];
+            var (name, series) = _index[i];
             if (string.IsNullOrWhiteSpace(name))
             {
                 throw new ArgumentException($"Column {i} has no name.", nameof(frame));
             }
 
-            if (index.TryFind(name, out var match) && match.Second is { } second)
+            if (_index.TryFind(name, out var match) && match.Second is { } second)
             {
                 throw new ArgumentException(
                     $"Columns {match.First} and {second} both have the name '{MessageText.Describe(name)}'.", nameof(frame));
@@ -56,7 +55,7 @@ internal sealed class FrameDataReader : DbDataReader
     }
 
     public override int FieldCount => _columns.Length;
-    public override bool HasRows => _rowCount > 0;
+    public override bool HasRows => _index.RowCount > 0;
     public override bool IsClosed => _closed;
     public override int Depth => 0;
     public override int RecordsAffected => -1;
@@ -66,18 +65,18 @@ internal sealed class FrameDataReader : DbDataReader
     public override bool Read()
     {
         ThrowIfClosed();
-        if (_row < _rowCount)
+        if (_row < _index.RowCount)
         {
             _row++;
         }
 
-        return _row < _rowCount;
+        return _row < _index.RowCount;
     }
 
     public override bool NextResult()
     {
         ThrowIfClosed();
-        _row = _rowCount;
+        _row = _index.RowCount;
         return false;
     }
 
@@ -89,15 +88,22 @@ internal sealed class FrameDataReader : DbDataReader
     public override int GetOrdinal(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        int ordinal = Find(StringComparison.Ordinal);
-        ordinal = ordinal < 0 ? Find(StringComparison.OrdinalIgnoreCase) : ordinal;
-        return ordinal >= 0
-            ? ordinal
-#pragma warning disable CA2201 // DbDataReader documents this exception, and SqlBulkCopy catches it.
-            : throw new IndexOutOfRangeException($"The reader has no column '{MessageText.Describe(name)}'.");
-#pragma warning restore CA2201
+        if (_index.TryFind(name, out var match))
+        {
+            return match.First;
+        }
 
-        int Find(StringComparison comparison) => Array.FindIndex(_columns, column => column.Name.Equals(name, comparison));
+        for (int i = 0; i < _columns.Length; i++)
+        {
+            if (_columns[i].Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+#pragma warning disable CA2201 // DbDataReader documents this exception, and SqlBulkCopy catches it.
+        throw new IndexOutOfRangeException($"The reader has no column '{MessageText.Describe(name)}'.");
+#pragma warning restore CA2201
     }
 
     [return: DynamicallyAccessedMembers(OutputColumn.FieldMembers)]
@@ -200,7 +206,7 @@ internal sealed class FrameDataReader : DbDataReader
     private OutputColumn Current(int ordinal)
     {
         ThrowIfClosed();
-        return (uint)_row < (uint)_rowCount
+        return (uint)_row < (uint)_index.RowCount
             ? _columns[ordinal]
             : throw new InvalidOperationException("The reader is not on a row. Call Read, and stop when it returns false.");
     }

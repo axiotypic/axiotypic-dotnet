@@ -2,7 +2,7 @@
 
 This guide gives the replacement for each call of [NetMC](https://github.com/frankbuckley/netmc). It is for people who
 have a program or saved draws from that library. The examples work with version 0.24.0. The guide
-says where a later version differs. Versions 0.23.0 and 0.24.0 use the [old names](../README.md#packages-with-new-names)
+says where a later version differs. Versions 0.23.0 and 0.24.0 use the [old names](../docs/versioning.md#packages-with-new-names)
 of the packages and namespaces, such as `Axiotypic.Bayesian`.
 
 Both libraries fit the same models and sample them with NUTS. [All the conditions for the move](#what-was-checked) pass
@@ -141,10 +141,10 @@ the same way.
 | --- | --- |
 | `model.Sample(draws, tune, chains, targetAccept, maxTreeDepth, seed)` | `model.Sample(new NutsOptions(seed) { Draws, Warmup, Chains, TargetAcceptance, MaxDepth })` |
 | `Sample()` without a seed | None. Choose a seed, for example with `Random.Shared`. |
-| `posterior["x"]`, `Draws(i)`, `ByChain(i)`, `Summary(i)` | The same, but leave out `i` only if the variable has one element. The variable is a `VariableDraws`. |
+| `posterior["x"]`, `Draws(i)`, `ByChain(i)`, `Summary(i)` | `posterior["x"]`, `ToArray(i)`, `ToChainArrays(i)`, `Summary(i)`. Omit `i` only for one element. |
 | `posterior.Summary()` | The same. Each row also has the Monte Carlo standard error, and R-hat and sample sizes from ranks. |
 | `Console.WriteLine(posterior)` | `Console.WriteLine(fit.Summary())` after version 0.24.0. Before that, print the rows of `Summary()`. |
-| `Chains`, `Draws`, `Seed`, `Variables` | The same |
+| `Chains`, `Draws`, `Seed`, `Variables` | `Chains`, `DrawsPerChain`, `Seed`, `Variables` |
 | `Divergences` | The same for a fit. After an update, use `Sampler!.Divergences`. |
 | `Statistics(chain)` | The same for a fit. After an update, use `Sampler!.Statistics(chain)`. For a file from NetMC, use `Import!.Statistics(chain)`. |
 | `AcceptanceProbability`, `TreeDepth`, `Diverged` | `MeanAcceptance`, `Depth`, `Termination == NutsTermination.Divergence` |
@@ -153,14 +153,14 @@ the same way.
 | `Keep("a", "b")` | The same. A repeated name is an error. |
 | `Weights()` | The same |
 | `IsWeighted`, `ParetoK`, `Moves` | See [uneven weights](#uneven-weights) |
-| `ChainDiagnostics.SplitRHat`, `EffectiveSampleSize` | The same |
+| `ChainDiagnostics.SplitRHat`, `EffectiveSampleSize` | `ChainDiagnostics.ClassicSplitRHat`, `MeanEffectiveSampleSize` |
 
 A summary covers 90% unless you pass another `level`, as in NetMC.
 
 ```csharp
 foreach (var row in fit.Summary())
 {
-    Console.WriteLine($"{row.Name,-14} {row.Mean,8:F3} {row.Lower,8:F3} {row.Upper,8:F3} {row.RHat,6:F3}");
+    Console.WriteLine($"{row.Name,-14} {row.Mean,8:F3} {row.Lower,8:F3} {row.Upper,8:F3} {row.ClassicSplitRHat,6:F3}");
 }
 ```
 

@@ -176,6 +176,9 @@ module ModelProgram =
 
     let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))
 
+    let coefficientsWith name schema prior (coordinates: ParameterCoordinates) =
+        Step(fun context -> context.Coefficients(name, schema, prior, coordinates))
+
     let coefficientsFromProbabilities name (prior: InducedPrior) =
         Step(fun context -> context.Coefficients(name, prior))
 

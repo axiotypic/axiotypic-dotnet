@@ -103,7 +103,7 @@ internal sealed class ImportanceWeights
         // Each original prior draw is independent. For NUTS estimate relative efficiency
         // on the original chains before sorting the pooled ratios.
         // Particles have no chain order. Use the default tail length in that case.
-        var ess = Independent || particleRows ? n : ChainDiagnostics.EffectiveSampleSize(
+        var ess = Independent || particleRows ? n : ChainDiagnostics.MeanEffectiveSampleSize(
             new ReadOnlyTensorSpan<double>(weights, [chains, OriginalDraws]));
         var efficiency = double.IsFinite(ess) && ess > 0 ? ess / n : 1;
         var sorted = Array.ConvertAll(ratios, x => peak - x);

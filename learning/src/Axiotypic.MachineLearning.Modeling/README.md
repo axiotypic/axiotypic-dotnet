@@ -130,7 +130,7 @@ duration. It gets the training mean, which becomes zero after centering. A two-h
 | B, 2 hours | 1.11803398875 | 1 |
 
 Both calls produce the same values. `Transform` returns a dense matrix that owns its data. `TransformInto`
-expects one row per visit and `encoder.Schema.ColumnCount` columns. Here the four elements of `buffer`
+expects one row per visit and `encoder.Columns.Count` columns. Here the four elements of `buffer`
 hold the first row followed by the second. The method checks the shape before preparing values and uses
 temporary storage for prepared columns. The matrix has no intercept column.
 
@@ -173,9 +173,15 @@ var duration = (FittedNumericFeature)encoder.Features[0];
 double fill = duration.FillValue; // 1 hour
 double scale = duration.Standardizer!.Scales[0]; // about 0.894 hours
 
-var siteColumn = encoder.Schema.Columns[1];
+var columnNames = encoder.Columns.Select(column => column.DisplayName).ToArray(); // hours, site[B]
+var siteColumn = encoder.Columns[1];
 var location = (FittedTreatmentFeature)encoder.Features[siteColumn.TermId];
 var keys = location.Levels.Keys; // A, B
+var reference = location.ReferenceLevel; // A
+
+// Pass the raw visits. The encoder fills, scales and trims them.
+var encodedVisits = encoder.Transform(visits);
+var siteB = encodedVisits[1, siteColumn.Index]; // 1, because the second visit is at site B
 ```
 
 ```fsharp
@@ -183,17 +189,35 @@ let duration = encoder.Features[0] :?> FittedNumericFeature
 let fill = duration.FillValue // 1 hour
 let scale = (nonNull duration.Standardizer).Scales[0] // about 0.894 hours
 
-let siteColumn = encoder.Schema.Columns[1]
+let columnNames = [| for column in encoder.Columns -> column.DisplayName |] // hours, site[B]
+let siteColumn = encoder.Columns[1]
 let location = encoder.Features[siteColumn.TermId] :?> FittedTreatmentFeature
 let keys = location.Levels.Keys // A, B
+let reference = location.ReferenceLevel // A
+
+// Pass the raw visits. The encoder fills, scales and trims them.
+let encodedVisits = encoder.Transform visits
+let siteB = encodedVisits[1, siteColumn.Index] // 1., because the second visit is at site B
 ```
 
 Only a branch fitted with `Standardize` exposes a `Standardizer`. It covers one column, so its scale is at index 0.
 Use `duration.Center` and `duration.Scale` with any scaling rule. Without scaling they are 0 and 1.
 
-The site keys include the reference, even though it has no indicator. The corresponding `CategoricalInput<string>` in
-`encoder.Schema.Inputs` gives the reference index. Use the encoder on raw rows. The schema alone skips filling, scaling,
-trimming and handling unseen keys.
+- **Columns.** `encoder.Columns` lists the encoded columns in the order of a fitted model's slopes. Ridge and binary
+  logistic regression have one slope for each column, at `fitted.Model.Slopes[column.Index]`. Multinomial logistic
+  regression has one row of slopes for each class, so the slope for class `k` is `fitted.Model.Slopes[k, column.Index]`.
+  Intercepts are separate.
+- **Reference level.** `ReferenceLevel` is the site that the indicators are compared with. The site keys include it, even
+  though it has no indicator. In ridge regression, the slope of `site[B]` is the prediction at site B minus the prediction
+  at site A for the same hours.
+- **Unknown level.** `UnknownLevel` is the fallback for keys outside the fitted levels, or null if there is none. It is
+  never the reference, and it has an indicator of its own. A site that you declare in `levels` keeps its own indicator
+  even if no training row has it. With levels A and B, reference A and fallback `Other`, training on site A alone still
+  encodes B as `[1, 0]`. Only an undeclared site such as C becomes `[0, 1]`.
+- **Raw rows.** Pass them to `encoder.Transform`. `encoder.Schema.Transform` expects values that are already prepared. It
+  skips filling, scaling, trimming and handling unseen keys, and can give wrong numbers without an error. For example,
+  train `Standardize` on 0 and 2, whose mean and population standard deviation are both 1. The encoder turns a new 3
+  into `(3 − 1) / 1`, which is 2. The schema returns 3.
 
 ### Prepare a column with a few extreme values
 
@@ -712,7 +736,7 @@ that staying longer or changing sites would cause a score to rise.
 The plan supports unweighted regression on dense columns.
 
 - `plan.Fit` learns the encoder and fits the coefficients. The frame must include the finite double response.
-  Inspect `fitted.Encoder.Schema.Columns` in the order of `fitted.Model.Slopes`. Ridge fits its own intercept. The
+  Inspect `fitted.Encoder.Columns` in the order of `fitted.Model.Slopes`. Ridge fits its own intercept. The
   default penalty applies to the slopes alone.
 - `fitted.Predict(visits)` returns one prediction per row. Only the predictors are required. An empty frame
   with the right columns gives an empty result. Each prediction is independent of the other rows in the batch.

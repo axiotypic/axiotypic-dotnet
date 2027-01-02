@@ -25,12 +25,12 @@ public static class CollectionWriter
     private const int StackBufferLength = 1024;
 
     // Collections that hold their items, so that reading the count evaluates nothing. Leave out a type that wraps a
-    // collection from the caller, such as Set<T>, because the count of that collection can evaluate its items.
+    // collection from the caller, such as WrappedSet<T>, because the count of that collection can evaluate its items.
     private static readonly HashSet<Type> s_countedTypes =
     [
         typeof(List<>), typeof(LinkedList<>), typeof(Queue<>), typeof(Stack<>), typeof(HashSet<>), typeof(SortedSet<>),
         typeof(Dictionary<,>), typeof(OrderedDictionary<,>), typeof(SortedDictionary<,>), typeof(SortedList<,>),
-        typeof(ListCollection<>), typeof(ReadOnlyListCollection<>), typeof(ValueCollection<>), typeof(ReadOnlyValueCollection<>),
+        typeof(ListCollection<>), typeof(ReadOnlyListCollection<>), typeof(ValueList<>), typeof(ReadOnlyValueList<>),
         typeof(ValueSet<>), typeof(ReadOnlyValueSet<>), typeof(ValueDictionary<,>), typeof(ReadOnlyValueDictionary<,>),
         typeof(ReadOnlySortedValueDictionary<,>),
     ];

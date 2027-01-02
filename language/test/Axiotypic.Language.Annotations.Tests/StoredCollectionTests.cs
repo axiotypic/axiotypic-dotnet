@@ -162,7 +162,7 @@ public class StoredCollectionTests
         return JsonSerializer.Deserialize<Sentence>(JsonSerializer.Serialize(sentence))!;
     }
 
-    private static void AssertRefusesEdits<T>(ReadOnlyValueCollection<T> collection, T item)
+    private static void AssertRefusesEdits<T>(ReadOnlyValueList<T> collection, T item)
     {
         ICollection<T> editable = collection;
 

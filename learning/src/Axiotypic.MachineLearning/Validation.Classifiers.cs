@@ -197,7 +197,7 @@ public static partial class Validation
     {
         var encoded = BinaryTargets.EncodeTraining(rule, targets);
         return Run(encoded.Length, encoded, split, (actual, predicted, _) => metric(actual, predicted), run, fitAndPredict,
-            keepModels: false, cancellationToken, assignments => CheckFoldLabels(rule, encoded, assignments, split));
+            rule, keepModels: false, cancellationToken, assignments => CheckFoldLabels(rule, encoded, assignments, split));
     }
 
     // A classifier needs both labels in each training set. A regressor needs one row with a positive weight.

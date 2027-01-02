@@ -10,6 +10,10 @@ namespace Axiotypic.Statistics.Modeling;
 /// <summary>Typed keys and row membership on fitted group levels.</summary>
 public sealed class GroupIndex<T> : GroupIndex where T : notnull, IEquatable<T>
 {
+    // NaValue<T> writes its value in the current culture, so the value is formatted on its own. Another type that can be
+    // missing keeps the text that it chose.
+    private static readonly bool s_isOptional = typeof(T).IsGenericType && typeof(T).GetGenericTypeDefinition() == typeof(NaValue<>);
+
     internal GroupIndex(string name, CategoryLookup<T> levels, int[] codes) : base(name, codes) => Levels = levels;
 
     /// <summary>Gets the fitted lookup and its equality rules.</summary>
@@ -73,16 +77,16 @@ public sealed class GroupIndex<T> : GroupIndex where T : notnull, IEquatable<T>
     internal override bool CanMatch(DesignInput input) => input.ItemType == typeof(T) &&
         (input is not CategoricalInput<T> factor || Keys.Any(key => factor.Levels.IndexOf(key) >= 0));
 
-    // The usual text of a date leaves out part of a second, so two keys could look the same. The types that allow a
-    // missing date also use the current culture.
-    internal override string KeyText(int index) => Keys[index] switch
+    internal override string KeyText(int index) => Text(
+        s_isOptional && Keys[index] is INaValue { HasValue: true } key ? key.Value : Keys[index]);
+
+    // The usual text of a date and time leaves out part of a second, so two keys could look the same. The usual text of a
+    // date alone puts the month first.
+    private static string Text(object key) => key switch
     {
-        DateTime key => key.ToString("O", CultureInfo.InvariantCulture),
-        DateTimeOffset key => key.ToString("O", CultureInfo.InvariantCulture),
-        NaValue<DateTime> key => key.Value.ToString("O", CultureInfo.InvariantCulture),
-        NaValue<DateTimeOffset> key => key.Value.ToString("O", CultureInfo.InvariantCulture),
-        IFormattable key => key.ToString(null, CultureInfo.InvariantCulture),
-        var key => key.ToString() ?? "",
+        DateTime or DateTimeOffset or DateOnly => ((IFormattable)key).ToString("O", CultureInfo.InvariantCulture),
+        IFormattable value => value.ToString(null, CultureInfo.InvariantCulture),
+        _ => key.ToString() ?? "",
     };
 
     internal override GroupIndex SelectRows(ReadOnlySpan<int> rows) =>

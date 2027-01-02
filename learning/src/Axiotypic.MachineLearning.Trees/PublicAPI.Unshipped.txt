@@ -3,9 +3,11 @@ Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.Categories.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.Trees.TrainingCategories!>!
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.CountNewCategories(System.Numerics.Tensors.Tensor<double>! features) -> Axiotypic.MachineLearning.Trees.NewCategoryCounts!
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.EarlyStopping.get -> Axiotypic.MachineLearning.Trees.EarlyStoppingClassificationReport?
+Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.SplitCounts.get -> System.ReadOnlySpan<int>
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.StartingLogOdds.get -> double
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.TotalGains.get -> System.ReadOnlySpan<double>
+Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.TreeCount.get -> int
 Axiotypic.MachineLearning.Trees.BoostedTreesClassifier
 Axiotypic.MachineLearning.Trees.BoostedTreesClassifier.ColumnShare.get -> double
@@ -172,6 +174,7 @@ override Axiotypic.MachineLearning.Trees.TreeShapLimits.Equals(object? obj) -> b
 override Axiotypic.MachineLearning.Trees.TreeShapLimits.GetHashCode() -> int
 override Axiotypic.MachineLearning.Trees.TreeShapLimits.ToString() -> string!
 override Axiotypic.MachineLearning.Trees.TreeShapPair.GetHashCode() -> int
+static Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel!
 static Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel!
 static Axiotypic.MachineLearning.Trees.CategoryCodes.Encode<T>(System.ReadOnlySpan<T?> values, Axiotypic.DataFrames.IReadOnlyCategorySet<T>! categories) -> double[]!
 static Axiotypic.MachineLearning.Trees.HuberThreshold.operator !=(Axiotypic.MachineLearning.Trees.HuberThreshold left, Axiotypic.MachineLearning.Trees.HuberThreshold right) -> bool
@@ -184,6 +187,7 @@ static Axiotypic.MachineLearning.Trees.TreeClassifiers.BoostedTrees(int trees = 
 static Axiotypic.MachineLearning.Trees.TreeRegressors.BoostedTrees(int trees = 100, double learningRate = 0.1, Axiotypic.MachineLearning.Trees.RegressionLoss? loss = null, Axiotypic.MachineLearning.Trees.RegressionTreeRegressor? tree = null, double rowShare = 1, double columnShare = 1) -> Axiotypic.MachineLearning.Trees.BoostedTreesRegressor!
 static Axiotypic.MachineLearning.Trees.TreeRegressors.RegressionTree(int maxLeaves = 31, int maxDepth = 2147483647, int minRowsPerLeaf = 1, double minGain = 0, double l1Penalty = 0, double l2Penalty = 0, Axiotypic.MachineLearning.Trees.CategoryColumns? categories = null) -> Axiotypic.MachineLearning.Trees.RegressionTreeRegressor!
 static Axiotypic.MachineLearning.Trees.TreeShap.Exact(Axiotypic.MachineLearning.IRegressionModel! model, System.Numerics.Tensors.Tensor<double>! reference, System.Numerics.Tensors.Tensor<double>! rows, Axiotypic.MachineLearning.Trees.TreeShapLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Explainability.ShapResult!
+static Axiotypic.MachineLearning.Trees.TreeShap.ExactBinary(Axiotypic.MachineLearning.IBinaryClassificationModel! model, System.Numerics.Tensors.Tensor<double>! reference, System.Numerics.Tensors.Tensor<double>! rows, Axiotypic.MachineLearning.Explainability.ShapOutput output, Axiotypic.MachineLearning.Trees.TreeShapLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Explainability.ShapResult!
 static Axiotypic.MachineLearning.Trees.TreeShap.Interactions(Axiotypic.MachineLearning.IRegressionModel! model, System.Numerics.Tensors.Tensor<double>! reference, System.Numerics.Tensors.Tensor<double>! rows, int[]? inputs = null, Axiotypic.MachineLearning.Trees.TreeShapLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Trees.TreeShapInteractions!
 static Axiotypic.MachineLearning.Trees.TreeShapLimits.operator !=(Axiotypic.MachineLearning.Trees.TreeShapLimits? left, Axiotypic.MachineLearning.Trees.TreeShapLimits? right) -> bool
 static Axiotypic.MachineLearning.Trees.TreeShapLimits.operator ==(Axiotypic.MachineLearning.Trees.TreeShapLimits? left, Axiotypic.MachineLearning.Trees.TreeShapLimits? right) -> bool

@@ -39,6 +39,28 @@ let ``Transform factories take named arguments and work as functions`` () =
     Assert.Equal<Affine2D list>([ Affine2D(2., 0., 0., 5., 0., 0.) ], stretches)
 
 [<Fact>]
+let ``Points and vectors have their own transform methods`` () =
+    let shift = Affine2D.CreateTranslation(10., 10.)
+
+    Assert.Equal<PointD list>([ PointD(11., 12.) ], [ PointD(1., 2.) ] |> List.map shift.TransformPoint)
+    Assert.Equal<VectorD list>([ VectorD(1., 2.) ], [ VectorD(1., 2.) ] |> List.map shift.TransformVector)
+    Assert.Equal(PointD(11., 12.), shift.Transform(point = PointD(1., 2.)))
+    Assert.Equal(VectorD(1., 2.), shift.Transform(vector = VectorD(1., 2.)))
+    Assert.Equal(VectorD(10., 10.), PointD(11., 12.).Subtract(start = PointD(1., 2.)))
+    Assert.Equal(PointD(10., 10.), PointD(11., 12.).Subtract(displacement = VectorD(1., 2.)))
+
+[<Fact>]
+let ``A turn or a scale can keep a center in place`` () =
+    let center = PointD(3., 4.)
+
+    Assert.Equal(Affine2D(0., 1., -1., 0., 7., 1.), Affine2D.CreateRotationDegrees(90., center))
+    Assert.Equal(Affine2D(2., 0., 0., 2., -3., -4.), Affine2D.CreateScale(2., center))
+    Assert.Equal(Affine2D(2., 0., 0., 2., -3., -4.), Affine2D.CreateScale(center = center, factor = 2.))
+    Assert.Equal(Affine2D(2., 0., 0., 5., -3., -16.), Affine2D.CreateScale(2., 5., center))
+    Assert.True(Affine2D.CreateRotationDegrees(360., center).IsIdentity)
+    Assert.False(Unchecked.defaultof<Affine2D>.IsIdentity)
+
+[<Fact>]
 let ``An inverse comes back as a pair`` () =
     match Affine2D.CreateScale(2., 4.).TryInvert() with
     | true, inverse -> Assert.Equal(PointD(1., 1.), inverse.Transform(PointD(2., 4.)))
@@ -54,6 +76,21 @@ let ``Bounds convert to an option`` () =
     builder.MoveTo(PointD(0., 0.))
     builder.QuadraticTo(PointD(50., 100.), PointD(100., 0.))
     Assert.Equal(Some(RectD(0., 0., 100., 50.)), Option.ofNullable (builder.Build().Bounds))
+
+let private make<'T when 'T: (new: unit -> 'T)> () = new 'T()
+
+[<Fact>]
+let ``A path builder can be made with or without a fill rule`` () =
+    let fillRule (builder: PathBuilder) = builder.Build().FillRule
+
+    Assert.Equal(FillRule.NonZero, fillRule (PathBuilder()))
+    Assert.Equal(FillRule.NonZero, fillRule (make<PathBuilder>()))
+    Assert.Equal(FillRule.NonZero, None |> Option.defaultWith PathBuilder |> fillRule)
+    Assert.Equal(FillRule.EvenOdd, fillRule (PathBuilder FillRule.EvenOdd))
+    Assert.Equal(FillRule.EvenOdd, fillRule (PathBuilder(fillRule = FillRule.EvenOdd)))
+
+    let rules = [ FillRule.NonZero; FillRule.EvenOdd ]
+    Assert.Equal<FillRule list>(rules, rules |> List.map (PathBuilder >> fillRule))
 
 [<Fact>]
 let ``Corners can come in any order`` () =

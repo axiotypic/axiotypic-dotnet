@@ -15,11 +15,15 @@ public sealed class BehaviorModelsTests
     private const int Words = 20, People = 24, Stayed = 16;
     private static readonly double[] s_tests = [1, 2, 4, 7, 14, 28];
 
+    // The C# version takes about 13 seconds alone. On a slow CI machine that ran every other test too, it has taken more
+    // than five minutes.
+    private static readonly TimeSpan s_limit = TimeSpan.FromMinutes(10);
+
     [Fact]
     public async Task BothLanguagesPrintTheSameLinesWithoutAWarning()
     {
-        var lines = await SampleProgram.OutputAsync("BehaviorModels.cs");
-        Assert.Equal(lines, await SampleProgram.OutputAsync("BehaviorModels.fsx"));
+        var lines = await SampleProgram.OutputAsync("BehaviorModels.cs", s_limit);
+        Assert.Equal(lines, await SampleProgram.OutputAsync("BehaviorModels.fsx", s_limit));
         Assert.Equal(4, lines.Count(line => line == "Divergences: 0"));
         Assert.Equal(4, lines.Count(line =>
             line.StartsWith("Every sampling check ran and found no problem.", StringComparison.Ordinal)));
@@ -31,7 +35,7 @@ public sealed class BehaviorModelsTests
     {
         var (recalled, trueShare) = Recall();
         var (moments, later) = ForgettingPosterior(recalled);
-        var section = SampleTable.Section(await SampleProgram.OutputAsync("BehaviorModels.cs"), ForgettingHeading);
+        var section = SampleTable.Section(await SampleProgram.OutputAsync("BehaviorModels.cs", s_limit), ForgettingHeading);
         string[] names = ["start", "b", "typical", "spread"];
         for (var i = 0; i < names.Length; i++)
         {
@@ -56,7 +60,7 @@ public sealed class BehaviorModelsTests
     {
         var (recalled, _) = Recall();
         double[] average = [.. s_tests.Select((_, t) => recalled.Take(Stayed).Average(person => (double)person[t] / Words))];
-        var table = new SampleTable(await SampleProgram.OutputAsync("BehaviorModels.cs"), "Fitted");
+        var table = new SampleTable(await SampleProgram.OutputAsync("BehaviorModels.cs", s_limit), "Fitted");
         Assert.Equal(["Start itself", "Log odds of the start"], table.Labels);
         Assert.All(table.Labels, label => Assert.Equal(BestStart(average), table.Number(label, "All people"), 0.0006));
         Assert.All(table.Labels, label => Assert.Equal(200, table.Number(label, "Refits")));
@@ -73,7 +77,7 @@ public sealed class BehaviorModelsTests
     [Fact]
     public async Task TheBayesFactorMatchesNumericalIntegration()
     {
-        var lines = await SampleProgram.OutputAsync("BehaviorModels.cs");
+        var lines = await SampleProgram.OutputAsync("BehaviorModels.cs", s_limit);
         var threshold = Threshold();
         var table = new SampleTable(SampleTable.Section(lines, DetectionHeading), "Prior SD of d");
         Assert.Equal(["1", "2"], table.Labels);
@@ -100,7 +104,7 @@ public sealed class BehaviorModelsTests
     [Fact]
     public async Task BothModelsGiveTheSameTwoRates()
     {
-        var lines = await SampleProgram.OutputAsync("BehaviorModels.cs");
+        var lines = await SampleProgram.OutputAsync("BehaviorModels.cs", s_limit);
         foreach (var (heading, names, exact) in new[]
             { ("Signal detection", new[] { "d", "b" }, SignalDetection(1)), ("Threshold", new[] { "t", "g" }, Threshold()) })
         {
@@ -132,7 +136,7 @@ public sealed class BehaviorModelsTests
         var score = Enumerable.Range(0, Count).Average(person => Math.Log(fit["rate"].Draws(person).ToArray()
             .Zip(sensitivity, (rate, k) => Math.Exp(LearningModelTests.LogChances(data, person, rate, k)[^1])).Average()));
 
-        var section = SampleTable.Section(await SampleProgram.OutputAsync("BehaviorModels.cs"), "Learning from rewards");
+        var section = SampleTable.Section(await SampleProgram.OutputAsync("BehaviorModels.cs", s_limit), "Learning from rewards");
         var printed = SampleTable.Value(section, "Average chance that the model gave to a last choice it had not seen: ");
         Assert.Equal(Math.Exp(score), printed, 0.006);
 

@@ -89,6 +89,9 @@ public sealed class GuideTests
             Written(examples => examples.AddToAType(trial)),
             Written(examples => examples.CombineAFormatterAndACulture()),
             Written(examples => examples.AddAFormat()),
+            WrittenTo(output => output.Write(GuideExamples.ReturnHtml(trial))),
+            Written(examples => examples.DescribeAgain(trial)),
+            Written(examples => examples.KeepStyles()),
             Written(examples => examples.WriteMarkup()),
         ];
 
@@ -194,9 +197,10 @@ public sealed class GuideTests
         // F# Interactive gives the reason in its output, which EnsureSuccess leaves out.
         Assert.True(result.ExitCode is 0, $"{result.StandardOutput}\n{result.StandardError}");
         var shown = string.Concat(result.StandardOutput.Split('\n').Select(line => line.TrimEnd() + "\n"));
-        var expected = Assert.Single(examples, block => block.Fence is "text").Text;
-        Assert.Contains("[1; 2; 3]", expected, StringComparison.Ordinal);
-        Assert.Contains(expected, shown.Replace("> ", "", StringComparison.Ordinal), StringComparison.Ordinal);
+        string[] expected = [.. examples.Where(block => block.Fence is "text").Select(block => block.Text)];
+        Assert.Equal(2, expected.Length);
+        Assert.Contains("[1; 2; 3]", expected[0], StringComparison.Ordinal);
+        Assert.All(expected, text => Assert.Contains(text, shown.Replace("> ", "", StringComparison.Ordinal), StringComparison.Ordinal));
     }
 
     private static bool IsForInteractive(GuidePage.Block block) =>

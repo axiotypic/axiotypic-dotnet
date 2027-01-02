@@ -3,6 +3,108 @@
 A fit holds draws of every parameter and named calculation. This guide summarizes them, names their elements and writes
 them to a table or a report. [Check the chains](Convergence.md) before you rely on the numbers.
 
+## Move from 0.27.0
+
+Here `fit` is a set of draws, `p` is a scalar variable, `beta` is a vector and `row` is one `ElementSummary`.
+Editors that honor `EditorBrowsable` hide the old count, copy and diagnostic names from completion.
+
+| Before | Use now | Result |
+| --- | --- | --- |
+| `fit.Draws` | `fit.DrawsPerChain` | Retained draws in each chain |
+| `fit.Chains * fit.Draws` | `fit.TotalDraws` | Joint draws across chains, as a 64-bit integer |
+| `beta.Length` | `beta.ElementCount` | Values per draw |
+| `p.Draws()`, `p.ByChain()` | `p.ToArray()`, `p.ToChainArrays()` | Independent copies, flat or one array per chain |
+| `beta.Draws()`, `beta.ByChain()` | `beta.ToArray(0)`, `beta.ToChainArrays(0)` | Copies of the first element only |
+| `beta.Draws(element: 1)` | `beta.ToArray(element: 1)` | Second element, one chain after another |
+| `beta.ByChain(1)` | `beta.ToChainArrays(1)` | Second element, keeping chains separate |
+| `quantity.Draws()` | `quantity.ToArray()` | A copy of an already selected `ElementDraws` |
+| `p.Summary()` | `p.Summary()` | One row for a scalar |
+| `beta.Summary()` | `beta.Summary(element: 0)` | One row for the first element |
+| `beta.Summaries()` | `beta.Summaries()` | One row per element |
+| `fit.Summary()` | `fit.Summary()` | All elements of every variable |
+| `model.FindBestFit(options)` | `model.FitMaximumLikelihood(options)` | Maximum likelihood estimates or a reason the search failed |
+| `row.RHat` | `row.ClassicSplitRHat` | Split R-hat on the original scale |
+| `row.EffectiveSampleSize` | `row.MeanEffectiveSampleSize` | ESS for the mean |
+| `ChainDiagnostics.SplitRHat(chains)` | `ChainDiagnostics.ClassicSplitRHat(chains)` | Classic split R-hat |
+| `ChainDiagnostics.EffectiveSampleSize(chains)` | `ChainDiagnostics.MeanEffectiveSampleSize(chains)` | ESS for the mean |
+
+When you recompile, [select an element](#select-one-element) for a vector. Without a position, `ToArray()`,
+`ToChainArrays()`, `Draws()`, `ByChain()` and `Summary()` throw `InvalidOperationException` on a vector.
+Programs compiled against 0.27.0 still pass zero for the omitted argument.
+Keep `Summary` for one element and `Summaries` for the whole variable. The machine learning package keeps
+`SummarizePrediction`, `SummarizeContribution` and `SummarizeBaseValue` to say which quantity it summarizes.
+
+Both diagnostic methods accept arrays or a tensor. For a weighted mean, change
+`ChainDiagnostics.EffectiveSampleSize(chains, weights)` to `ChainDiagnostics.MeanEffectiveSampleSize(chains, weights)`.
+`ChainDiagnostics.Evaluate` keeps the tuple names `RHat` and `EffectiveSampleSize`. The `ElementSummary` constructor
+and its `init` properties keep those names too, so named arguments and `with` expressions still work.
+
+**Source change for maximum likelihood.** On both `Model` and `CompiledModel`, the shipped `FindBestFit` issues an
+obsolete warning. A build that treats warnings as errors must change the method name. Existing binaries still call the
+original signature. The overload with `startingValues` appeared only in development builds. Replace
+`FindBestFit(options, startingValues: starts)` with `FitMaximumLikelihood(options, startingValues: starts)`.
+For the shipped overload, keep the same arguments, including names and order.
+
+```csharp
+var result = model.FitMaximumLikelihood(options: options, initialPositions: null, cancellationToken: token);
+var second = beta.ToChainArrays(element: 1);
+var all = beta.Summaries();
+```
+
+```fsharp
+let result = model.FitMaximumLikelihood(options = options, initialPositions = null, cancellationToken = token)
+let second = beta.ToChainArrays(element = 1)
+let all = beta.Summaries()
+```
+
+If you stored the method in C# with `var estimate = model.FindBestFit;`, changing the name alone gives CS8917.
+Both `Model` and `CompiledModel` have two `FitMaximumLikelihood` overloads, so the compiler cannot infer a delegate
+type. For calls that pass only the options, use a lambda to select the overload.
+
+```csharp
+var estimate = (BestFitOptions o) => model.FitMaximumLikelihood(o);
+var result = estimate(options);
+```
+
+Priors set parameter ranges and can supply starting points. Their densities do not enter the likelihood. With six hits
+in nine trials and a Beta(2, 2) prior, the maximum likelihood estimate is 6/9, the posterior mode is 7/11 and the
+posterior mean is 8/13. Keep using `Parameter`, `Observe` and `Sample` for posterior draws. After `CheckSampling()`,
+use `PredictExpectedResponse` for expected outcomes and `Simulate` for replicated observations.
+
+### Read diagnostic columns
+
+`ToDataFrame()` keeps the diagnostic column names, order and statistics. The printed `rank R-hat` and the sampling check
+use `RankNormalizedRHat`. The column `rHat` has always held the classic statistic. On
+[chains with different spreads](Convergence.md#inspect-one-quantity), the two can be far apart.
+
+In 0.27.0, the last column of the printed table was headed `rhat`. The number has not changed. If your code reads the
+printed text, look for `rank R-hat`. The heading is wider and now contains a space. The notes about one chain are new,
+and also use `rank R-hat`. To avoid depending on the text, read the rows or the data frame.
+
+| Property | Column | Meaning |
+| --- | --- | --- |
+| `RankNormalizedRHat` | `rankNormalizedRHat` | Checks location and spread |
+| `ClassicSplitRHat` | `rHat` | Compares split chains on the original scale |
+| `MeanEffectiveSampleSize` | `effectiveSampleSize` | Precision of the mean |
+| `BulkEffectiveSampleSize` | `bulkEffectiveSampleSize` | Precision in the bulk |
+| `TailEffectiveSampleSize` | `tailEffectiveSampleSize` | Precision in the tails |
+
+Use `Series<double>` from `Axiotypic.DataFrames` to read the unrounded numbers. Unavailable estimates are `NaN`.
+
+```csharp
+var frame = fit.Summary().ToDataFrame();
+double rank = ((Series<double>)frame["rankNormalizedRHat"]!)[0];
+double classic = ((Series<double>)frame["rHat"]!)[0];
+double meanEss = ((Series<double>)frame["effectiveSampleSize"]!)[0];
+```
+
+```fsharp
+let frame = fit.Summary().ToDataFrame()
+let rank = (nonNull frame["rankNormalizedRHat"] :?> Series<double>)[0]
+let classic = (nonNull frame["rHat"] :?> Series<double>)[0]
+let meanEss = (nonNull frame["effectiveSampleSize"] :?> Series<double>)[0]
+```
+
 ## Inspect named posterior draws
 
 ```csharp
@@ -53,22 +155,26 @@ let change = draw["change"]
 let coefficient = draw["beta", 1]
 ```
 
+Element positions start at zero, and a scalar has only element 0. A negative position, or one past the last element,
+throws `ArgumentOutOfRangeException`. A name that the draws do not have throws `KeyNotFoundException`. To test a position
+before you use it, compare it with `posterior["beta"].Length`.
+
 | Operation | Axes | Ownership |
 | --- | --- | --- |
 | `v.ChainValues(c)` | draw, element | Borrowed read-only view |
 | `v.CopyDrawsTo(destination)` | chain, draw, element | Caller buffer |
 | `v.CopyDrawsTo(element, destination)` | chain, draw | Caller buffer |
-| `v.ByChain(element)` | One array per chain | Independent copies |
-| `v.Draws(element)` | All draws in chain order | Independent copy |
+| `v.ToChainArrays(element)` | One array per chain | Independent copies |
+| `v.ToArray(element)` | All draws in chain order | Independent copy |
 | `q.ChainValues(c)` | draw | Borrowed read-only view |
 | `q.CopyDrawsTo(destination)` | chain, draw | Caller buffer |
-| `q.ByChain()` | One array per chain | Independent copies |
-| `q.Draws()` | All draws in chain order | Independent copy |
+| `q.ToChainArrays()` | One array per chain | Independent copies |
+| `q.ToArray()` | All draws in chain order | Independent copy |
 | `posterior.CopyWeightsTo(destination)` | chain, draw | Caller buffer |
 
 Here `v` is a variable, such as `posterior["beta"]`, and `q` is one element of it, such as
 `posterior.GetQuantity("beta", 1)`. The view of a variable has the element axis even for a scalar. The NUTS posterior
-has uniform weights summing to one. `Weights()` exports an independent flat array in the same order as `Draws()`.
+has uniform weights summing to one. `Weights()` exports an independent flat array in the same order as `ToArray()`.
 
 ## Select one element
 
@@ -82,7 +188,7 @@ var rates = fit["rate"].Summaries();
 var south = fit.GetQuantity("rate", "South");
 var summary = south.Summary();
 var aboveHalf = south.Probability(rate => rate > 0.5);
-double[] draws = south.Draws();
+double[] draws = south.ToArray();
 var figure = BayesPlots.Forest([south]);
 ```
 
@@ -93,7 +199,7 @@ let rates = fit["rate"].Summaries()
 let south = fit.GetQuantity("rate", "South")
 let summary = south.Summary()
 let aboveHalf = south.Probability(fun rate -> rate > 0.5)
-let draws = south.Draws()
+let draws = south.ToArray()
 let figure = BayesPlots.Forest [ south ]
 ```
 
@@ -111,18 +217,18 @@ let figure = BayesPlots.Forest [ south ]
 | `GetQuantity("rate")` leaves out the element of a vector | `ArgumentException` |
 | `fit["rate"].Summary()` leaves out the element of a vector | `InvalidOperationException` |
 
-The last row also applies to `Draws`, `ByChain`, `Quantile`, `Probability`, `ShortestInterval` and the methods whose
-names end in `Precision`. You can pass the position to them too, as in `fit["rate"].Summary(element: 1)`. To give
+The last row also applies to `ToArray`, `ToChainArrays`, `Draws`, `ByChain`, `Quantile`, `Probability`, `ShortestInterval`
+and the methods whose names end in `Precision`. Pass the position as in `fit["rate"].Summary(element: 1)`. To give
 `ShortestInterval` only the position, name it, as in `ShortestInterval(element: 1)`. A number on its own is the level.
 
-Up to version 0.27, these methods used element 0 of a vector if you left it out. A summary of `beta` could then describe
+In 0.27.0, omitting the index in `Draws`, `ByChain` or `Summary` selected element 0. A summary of `beta` could describe
 only the intercept. If you want element 0, write `Summary(element: 0)`. If you want the whole variable, write
 `Summaries()`. A program that was compiled against an earlier version still gets element 0 until you compile it again.
 
 Each of these methods now has several overloads, so code that passes one as a value may no longer compile, even for a
 scalar. Call the method from a function of your own:
 
-- In F#, replace `let read = fit["mu"].Draws` with `let read () = fit["mu"].Draws()`.
+- In F#, replace `let read = fit["mu"].Draws` with `let read () = fit["mu"].ToArray()`.
 - In C#, replace `probabilities.Select(rate.Quantile)` with `probabilities.Select((p, i) => rate.Quantile(p, i))`. Both
   use the index of each probability as the element. For a scalar, write `probabilities.Select(p => mu.Quantile(p))`.
 
@@ -145,7 +251,7 @@ let median = fit["p"].Median()
 ```
 
 These methods use the weight of each draw, as `Summary()` does. For example, give the values 2 and 6 the weights 0.75
-and 0.25. The mean is 0.75 × 2 + 0.25 × 6 = 3. `Draws()` returns only the values, and their plain average is 4.
+and 0.25. The mean is 0.75 × 2 + 0.25 × 6 = 3. `ToArray()` returns only the values, and their plain average is 4.
 `HasImportanceWeights` on a set of draws says whether you need to think about this. It is true after an
 [update](Updates.md) and for predictions from updated draws. It is false after resampling, because every row then counts
 equally.
@@ -293,7 +399,7 @@ var lines = labeled.SamplePrior(draws: 100, seed: 7).Summary();
 ```
 
 - A name cannot be null, blank or repeated. `North` and `north` are two names.
-- Methods such as `Summary(1)` and `Draws(1)` find an element by its position. Use `GetQuantity("rate", "South")` to
+- Methods such as `Summary(1)` and `ToArray(1)` find an element by its position. Use `GetQuantity("rate", "South")` to
   [find it by name](#select-one-element).
 - Numbers and dates in group keys have the same text in every culture. If you use a key type of your own and two keys
   give the same text, the summary shows positions for all of them.
@@ -310,15 +416,27 @@ update. It prints a dash for each unavailable statistic.
 
 - `mean` and `sd` describe the draws. `mcse` estimates the Monte Carlo standard error of the mean. For example, an
   error of 0.05 calls for two decimal places in the printed mean. The row keeps the unrounded number.
-- `ess bulk` and `ess tail` report effective sample sizes for the center and tails. `rhat` is the rank-normalized
+- `ess bulk` and `ess tail` report effective sample sizes for the center and tails. `rank R-hat` is the rank-normalized
   R-hat. With one chain it compares only the two halves of that chain, and a note below the table says so. If other rows
   come from a fit with several chains, a `*` marks each value from one chain. See
   [convergence and sampling precision](Convergence.md).
 - A note below a table of central intervals names the [quantile method](#compare-intervals-from-different-operations).
   If only some of the rows come from weighted draws, it gives their numbers.
 
-The result is a `SummaryTable`. It implements `IReadOnlyList<ElementSummary>`, so indexing and loops work. If you need
-an array, call `ToArray()` in C# or `Seq.toArray` in F#.
+To read the printed R-hat in code, use the property `RankNormalizedRHat` or the column `rankNormalizedRHat` of
+`ToDataFrame()`. `CheckSampling()` also calls it rank R-hat, and tests the unrounded number when it can. After
+resampling, a table can show an R-hat that the check lists in `Unavailable`. An empty `Findings` then does not mean that
+the value passed.
+
+The property `ClassicSplitRHat` and the column `rHat` hold a different statistic, the classic split R-hat on the
+original scale. It can miss chains with the same mean but different spreads. In
+[one such example](Convergence.md#inspect-one-quantity), the classic value is 0.987 and the rank-normalized one is
+1.871. Only the second is above the limit of 1.01. The [list of columns](#read-diagnostic-columns) has every property
+and its column.
+
+The result is a `SummaryTable`. It implements `IReadOnlyList<ElementSummary>`, so indexing and loops work. An index that
+is negative, or not less than `Count`, throws `ArgumentOutOfRangeException`. If you need an array, call `ToArray()` in C#
+or `Seq.toArray` in F#.
 
 ## Cancel a summary table
 
@@ -424,9 +542,9 @@ method are columns of `NaValue<string>`. The method is missing here, because non
 Each `ElementDraws` has its `Variable`, its position in `Element`, its `Name` and its `Source`, which is the set that you
 took it from. Prior draws, posteriors, updated draws and predictions all have the list.
 
-`ChainValues(chain)` borrows the draws of one chain and never copies them. `Draws()` copies those of every chain.
+`ChainValues(chain)` borrows the draws of one chain and never copies them. `ToArray()` copies those of every chain.
 `Mean()` [uses the weights](#get-a-mean-standard-deviation-or-median). To estimate something else after an update,
-multiply your value for each draw by its weight from `Source.Weights()`, which has the same order as `Draws()`, and add
+multiply your value for each draw by its weight from `Source.Weights()`, which has the same order as `ToArray()`, and add
 the products. Leave out any draw with a weight of zero. Its value can be NaN, and that would make the whole sum NaN.
 
 [causal]: ../causal/src/Axiotypic.Causal.Bayesian/README.md#read-the-draws

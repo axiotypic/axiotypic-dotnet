@@ -274,18 +274,50 @@ if path.Complete then
 ```
 
 Check `chain.Ineligibility` before reading the counts. Each separator divides the product once per occurrence.
-An empty separator divides by the grand total. The active support and the offset must factor over the cliques.
-For a sequence of conditional models use `RecursiveSpec.Create` with the first block and each larger table in order.
-Each later model fixes all preceding axes and adds a joint response block. Its denominators must match the preceding
-table. `StageFit.Combine` returns each contribution to the deviance and the joint probabilities in final table order.
-Choose reference levels on the final table. Each choice takes effect when its axis first appears.
+An empty separator divides by the grand total. For the chain, every possible AC pair must combine with every
+possible BC pair at the same C. Each such pair needs a positive total. At a given C, changing B must change the
+log offset by the same amount for every A, to within 10⁻¹⁰. A large effect of A does not relax that limit.
+
+### Repeat a stepwise search
+
+Forward and alternating searches start at the required terms. A backward search starts at the largest model.
+Pass `start` to choose another hierarchy between those bounds. The trace retains the family, direction, controls
+and starting specification, even if the first fit fails. These calls repeat the search above.
+
+```csharp
+if (path.StepwiseDirection is { } direction)
+{
+    var repeat = Selection.Stepwise(path.Candidates, direction, path.Options, path.StartSpec);
+    Console.WriteLine(repeat.StoppingReason);
+}
+```
+
+```fsharp
+if path.StepwiseDirection.HasValue then
+    let repeat = Selection.Stepwise(path.Candidates, path.StepwiseDirection.Value, path.Options, path.StartSpec)
+    printfn "%s" repeat.StoppingReason
+```
+
+With significance tests, a term can enter at or below `Entry` and leave only above `Removal`. The smallest
+entry probability or the largest removal probability wins. The search compares distinct probabilities directly.
+If both round to one, it compares the probabilities below the test statistics. If either tail is too small to
+distinguish two values, the search compares their logarithms. A zero statistic still ranks above a positive
+statistic for removal. With AIC or Cₚ, the largest decrease wins. Exact ties favor the first term by interaction
+order and then by axis position in the table.
+
+Each move's `Parent` indexes the last accepted move, or is −1 for a proposal at the start. A pass that runs out
+of visits or cache space accepts no move. The trace keeps the last model reached by a full pass. Check
+`Complete` before using it. An edge or branching search leaves `StepwiseDirection` empty.
+
+### Tests and search limits
 
 - `Selection.Marginal` tests an interaction in its margin. `Partial` adjusts for the other terms in a specified model.
   `TestOrder` tests the optional terms of an order together. All three accept `LogLinearOptions` for both fits.
   By default they check for forced zeros with `BoundaryPolicy.Extend`. If the support search hits a limit,
   the exception names the limit and the amount requested. `TestLast` takes an explicit linear hypothesis.
 - `Selection.Stepwise` can add terms, remove terms or alternate. Choose cutoffs or compare AIC or Cₚ. For Cₚ
-  the upper model must have positive residual degrees of freedom and a positive dispersion estimate.
+  the upper model must have positive residual degrees of freedom and a positive dispersion estimate. The trace
+  records that estimate in `Dispersion`.
 - `Selection.Aitkin` branches over adequate reductions. Give an absolute deviance ceiling for each optional order.
   `AitkinCutoff` computes one from consecutive all-order fits and a probability, with an optional family correction.
 - `GraphBackward.Wermuth` preserves decomposability. `GraphBackward.EdwardsKreiner` also considers deletions
@@ -294,16 +326,97 @@ Choose reference levels on the final table. Each choice takes effect when its ax
   cache hits. The cache also charges the workspace estimate for each fit. Check `Complete` and `StoppingReason`.
   Tests after selection are exploratory.
 
-The series keeps structural zeros and empty profiles in place. The fitted count standard error respects conditioning.
-Leverage, Cook distance and `OneStep` describe the working Poisson model. `DeleteCell` omits the observation and
-predicts at the same position. It declines a fixed total. `CellOutlier` keeps the cell and fits an indicator for it.
-Its probability applies to a cell chosen in advance. Unit leverage prevents a deletion comparison.
+## Measure cell influence
+
+In the injury example, 46 of the 55 people in the first profile had the first severity level. The model predicts
+44. Give that cell its own coefficient to see how the other fitted counts change.
+
+```csharp
+var diagnostics = TableDiagnostics.From(injuryFit);
+var indicator = diagnostics.CellOutlier(0);
+if (indicator.OutlierTest is { } test)
+    Console.WriteLine((diagnostics.Series[0].AdjustedResidual, indicator.FittedChanges[1], test.PValue));
+else
+    Console.WriteLine(indicator.Ineligibility);
+```
+
+```fsharp
+let diagnostics = TableDiagnostics.From(injuryFit)
+let indicator = diagnostics.CellOutlier(0)
+if indicator.OutlierTest.HasValue then
+    printfn "%g %g %g" diagnostics.Series[0].AdjustedResidual indicator.FittedChanges[1] indicator.OutlierTest.Value.PValue
+else
+    printfn "%s" indicator.Ineligibility
+```
+
+The indicator raises the first fitted count by 2. The profile total stays at 55, so the next count falls by 2.
+The likelihood ratio test has one degree of freedom. Its probability applies to a cell chosen in advance.
+
+`Series` keeps every original position, including structural zeros and empty profiles. Leverage measures how much
+the fitted count responds to its own observation. The adjusted residual divides the Pearson residual by the square
+root of one minus leverage. The fitted count standard error accounts for the totals that the sampling plan fixes.
+
+Cook distance summarizes how far one step of a Poisson deletion moves the fitted counts. `OneStep` gives those
+changes even for a conditional fit. For an exact Poisson refit, `DeleteCell` omits the observation and predicts at
+its original position with the same exposure. It declines a fixed total. Neither call makes the cell impossible.
+Unit leverage or a saturated fit prevents a deletion comparison.
+
+Check `Ineligibility` before reading changes. Each change is the new value minus the old one. `ParameterChanges`
+excludes the added indicator. Use `ContrastChanges` for a combination of coefficients on the original basis.
+It throws `ArgumentException` if the data cannot determine that combination.
 
 If some zeros are forced, you can ask for a [fit on the boundary](#fit-on-the-boundary). Use
 `TableDiagnostics.FromExtended` for its residuals. Ordinary tests are unavailable.
 
 With only a design and its observed column totals, [fit from column totals](#fit-from-column-totals).
 `MatrixIpf.Fit` selects the update for each column and checks dependencies before iterating.
+
+## Fit a table in stages
+
+The same chain fits in two stages. First fit A and C together, with a separate probability for each pair.
+Then fit B given C. The second stage fixes the observed AC totals, so it uses the same denominators as the first
+table. The BC term makes the probabilities of B depend on C alone. Multiply the stages to get P(A,C) P(B given C).
+
+```csharp
+var first = LogLinearSpec.Create(table.Project(a, c), GeneratorSet.Maximal(Generator.Of(a, c)), SamplingPlan.FixedTotal);
+var last = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(b, c)), SamplingPlan.FixedBy(a, c));
+if (!RecursiveSpec.TryCreate([first, last], out var stages, out var reason))
+    throw new ArgumentException(reason);
+var joint = StageFit.Combine(stages);
+if (joint.Rejection is null)
+    Console.WriteLine(joint.JointProbabilities[0] * table.Total);
+```
+
+```fsharp
+let first =
+    LogLinearSpec.Create(table.Project(a, c), GeneratorSet.Maximal(Generator.Of(a, c)), SamplingPlan.FixedTotal)
+let last = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(b, c)), SamplingPlan.FixedBy(a, c))
+match RecursiveSpec.TryCreate([| first; last |]) with
+| true, NonNull stages, _ ->
+    let joint = StageFit.Combine(stages)
+    if isNull joint.Rejection then
+        printfn "%g" (joint.JointProbabilities[0] * float table.Total)
+| _, _, reason -> printfn "%s" (nonNull reason)
+```
+
+The first fitted count is 80 × 78 / 140. The first stage fits all four AC counts exactly. The second stage leaves
+two residual degrees of freedom, one for each level of C.
+
+Reuse the same axis objects in every stage. Each new table fixes all earlier axes and adds one or more responses
+together. Every possible earlier cell needs a positive count. An impossible cell must stay impossible. Use
+`RecursiveSpec.Create` if you want an exception for incompatible stages. `TryCreate` returns the first reason instead.
+
+Choose the initial sampling plan explicitly. When it fixes several totals, each group gets its observed share of
+the grand total. Choose reference levels on the final table. Each choice takes effect when its axis first appears.
+
+`Stages` gives each working Poisson fit. For each fixed group, the joint deviance compares the observed counts
+with the group's observed total times the fitted conditional probabilities. If the solver stops early, the fitted
+group totals can differ from the observed totals. In that case the sum of the working Poisson deviances includes
+an error in those totals that the joint deviance excludes.
+
+The joint fit sums the residual degrees of freedom and reports probabilities in the last table's order.
+If a stage fails or needs a boundary fit, inspect `Rejection`. The earlier fits remain available.
+The fit omits the joint probabilities, deviance and degrees of freedom.
 
 ## Covariance under the sampling plan
 
@@ -1616,14 +1729,15 @@ bound before allocating the margins, then uses them to count the active levels.
 A table of 1,024 rows and columns, the largest square one that the default limit on cells allows, needs about 160 MB.
 A smaller `MaxDimensions` can lower the estimate. The cancellation token has no effect during the decomposition.
 
-`SupportAnalysis` keeps one row for each independent equation, and one column for each possible cell, each row and the
-total. That is at most 128 × 385 whole numbers at the default limits, or 394 kB as Int64. If a number does not fit in
-Int64, the search starts again with `BigInteger`, which needs more memory and time.
+`SupportAnalysis` allows one row for each independent equation and one for the objective. The columns represent the
+possible cells, the independent equations and the total. At the default limits that is at most 129 × 385 whole numbers,
+or about 397 kB as Int64. If a number does not fit in Int64, the search starts again with `BigInteger`, which needs
+more memory and time.
 
 `SupportOptions.MaxWorkspaceBytes` limits an estimate of what the search holds at once, not the total that it allocates.
 [SupportWorkspace](SupportWorkspace.cs) makes the estimate before the search stores an equation. It adds these parts:
 
-- 64 bytes for each possible cell and each margin with different axes
+- 64 bytes per possible cell for the grand total and another 64 per possible cell for each distinct set of margin axes
 - 384 bytes for each equation, 256 for each possible cell and 40 for each cell of the full table
 - the rows and columns above, once as Int64 and once as `BigInteger`
 

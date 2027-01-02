@@ -422,8 +422,8 @@ public sealed class CollectionWriterTests
         IEnumerable<int>[] lists =
         [
             items, new List<int>(items), new LinkedList<int>(items), new Queue<int>(items), new Stack<int>([3, 2, 1]), new HashSet<int>(items),
-            new SortedSet<int>(items), new ListCollection<int>(items), new ReadOnlyListCollection<int>(items), new ValueCollection<int>(items),
-            new ReadOnlyValueCollection<int>(items), new ValueSet<int>(items), new ReadOnlyValueSet<int>(items),
+            new SortedSet<int>(items), new ListCollection<int>(items), new ReadOnlyListCollection<int>(items), new ValueList<int>(items),
+            new ReadOnlyValueList<int>(items), new ValueSet<int>(items), new ReadOnlyValueSet<int>(items),
         ];
         IEnumerable<KeyValuePair<int, int>>[] dictionaries =
         [
