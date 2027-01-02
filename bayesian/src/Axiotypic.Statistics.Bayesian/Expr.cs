@@ -42,6 +42,11 @@ internal enum Operation
 /// Use an index to select or repeat elements, as in <c>effect[2]</c> for one element or <c>effect[groups]</c> for the
 /// group of each row.
 /// </para>
+/// <para>
+/// A finite number converts to an expression, so <c>Functions.Clip(x, 0, 1)</c> needs no call to
+/// <see cref="Constant(double)"/>. Check a number that you calculate before you pass it. The conversion refuses NaN and the
+/// infinities, and its error cannot name the argument that the number was for.
+/// </para>
 /// </remarks>
 public sealed class Expr
 {
@@ -213,11 +218,13 @@ public sealed class Expr
     internal int Offset { get; }
 
     /// <summary>Creates a finite scalar constant.</summary>
+    /// <param name="value">The number. It must be finite.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The number is NaN or infinite.</exception>
     public static Expr Constant(double value)
     {
         if (!double.IsFinite(value))
         {
-            throw new ArgumentOutOfRangeException(nameof(value));
+            throw new ArgumentOutOfRangeException(nameof(value), value, "A constant must be finite.");
         }
 
         return new Expr(Operation.Constant, 1, data: [value]);
@@ -251,8 +258,20 @@ public sealed class Expr
         return Constant(values, parameter);
     }
 
-    /// <summary>Converts a scalar to a constant expression.</summary>
-    public static implicit operator Expr(double value) => Constant(value);
+    /// <summary>Converts a finite number to a constant expression.</summary>
+    /// <remarks>
+    /// The conversion runs before the method that receives the expression. If the number is not finite, the error
+    /// therefore names <c>value</c> and not the argument of that method. Check a calculated number first if the error
+    /// should name it. <see cref="Constant(double)"/> and <see cref="FromDouble"/> do the same conversion explicitly.
+    /// </remarks>
+    /// <param name="value">The number. It must be finite.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The number is NaN or infinite.</exception>
+    [SuppressMessage("Design", "CA1065:Do not raise exceptions in unexpected locations",
+        Justification = "Nearly every call passes a literal, which is finite. A constant that is not finite must not enter a model.")]
+    public static implicit operator Expr(double value) => double.IsFinite(value)
+        ? Constant(value)
+        : throw new ArgumentOutOfRangeException(nameof(value), value, "A number used as an expression must be finite. " +
+            "It is converted before the call that receives it, so this error cannot name the argument of that call.");
 
     /// <summary>Adds the operands.</summary>
     public static Expr operator +(Expr left, Expr right) => Binary(Operation.Add, left, right);
@@ -324,7 +343,9 @@ public sealed class Expr
     /// <summary>Negates every value.</summary>
     public static Expr operator -(Expr value) => Unary(Operation.Negate, value);
 
-    /// <summary>Creates a scalar expression without implicit conversion.</summary>
+    /// <summary>Creates a finite scalar constant, as <see cref="Constant(double)"/> does.</summary>
+    /// <param name="value">The number. It must be finite.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The number is NaN or infinite.</exception>
     public static Expr FromDouble(double value) => Constant(value);
     /// <summary>Adds two expressions.</summary>
     public static Expr Add(Expr left, Expr right) => left + right;

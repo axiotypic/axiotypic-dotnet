@@ -83,3 +83,28 @@ let ``Arrays and lists of expressions have a sum`` () =
     Assert.Equal<float>(expected, draws["sumBy"].Draws 1)
     Assert.All(draws["sumBy"].Draws 0, fun value -> Assert.Equal(0., value))
     Assert.All(draws["empty"].Draws(), fun value -> Assert.Equal(0., value))
+
+[<Fact>]
+let ``A method that takes an expression accepts a finite float`` () =
+    let density (bounded: Expr -> Expr) =
+        let model = Model()
+        let x = model.Parameter("x", Normal(0., 1.))
+        model.AddLogDensity(bounded x)
+        evaluate model [| 0.3 |]
+
+    // Written inside the call, each calculation would have to return an expression.
+    let half = 0.5
+    let lower, upper = half - 0.5, half + half
+    let expected = density (fun x -> Functions.Clip(x, Expr.FromDouble 0., Expr.Constant 1.))
+    Assert.Equal<float * float array>(expected, density (fun x -> Functions.Clip(x, 0., 1.)))
+    Assert.Equal<float * float array>(expected, density (fun x -> Functions.Clip(x, lower, upper)))
+
+    let x = Model().Parameter("x", Normal(0., 1.))
+    for bad in [ nan; infinity; -infinity ] do
+        let refuses name (call: unit -> Expr) =
+            Assert.Throws<ArgumentOutOfRangeException>(name, (fun () -> call () |> ignore)) |> ignore
+        refuses "value" (fun () -> Functions.Clip(x, 0., bad))
+        refuses "value" (fun () -> Functions.Max(bad, x))
+        refuses "value" (fun () -> Expr.FromDouble bad)
+        refuses "right" (fun () -> x + bad)
+        refuses "left" (fun () -> bad * x)
