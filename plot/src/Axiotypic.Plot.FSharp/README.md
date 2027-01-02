@@ -81,7 +81,8 @@ sign. Use `Figure.withSharedColorScale true` to give a number the same color in 
 The blank leaves the last panel in cell four. Use `Figure.replaceLayerIn "panel-4" "limits" layer` when
 several panels use that layer key. Use `Figure.withSharedX AxisSharing.Column` to align horizontal axes down
 each column, `Figure.withSharedY AxisSharing.Row` to align vertical axes across each row and
-`Figure.withSharedLegend true` to show each titled series once below the grid.
+`Figure.withSharedLegend true` to show each titled series once below the grid. Use
+`Figure.withLegendPlacement LegendPlacement.Right` to put the legends to the right of the plot areas or the grid.
 
 Use `Figure.withBackground Colors.Transparent` and `Figure.withLegend false` to [fit a figure into an app][app] that has
 its own background and draws its own legend.

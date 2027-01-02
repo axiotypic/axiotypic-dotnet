@@ -3,9 +3,10 @@
 This library composes statistical figures from [series and data frames][dataframes]. See the [paired
 gallery][gallery] for working examples of figures, statistics and SVG export in both languages.
 
-Use the bundled [default fonts](#draw-a-figure) or supply a text style. Load only trusted fonts. Labels use one line.
-Figure and axis titles can wrap to three lines. Plot declines right-to-left text, paragraph layout and color fonts.
-Plot writes SVG. Add [Axiotypic.Plot.Raster][plot.raster] for [pixels and PNG](#export-a-png).
+Use the bundled [default fonts](#draw-a-figure) or supply a text style. Load only trusted fonts. Titles, category names
+on a horizontal axis and legend entries can wrap to three lines. Other labels use one line. Plot declines right-to-left
+text, paragraph layout and color fonts. Plot writes SVG. Add [Axiotypic.Plot.Raster][plot.raster] for
+[pixels and PNG](#export-a-png).
 
 See the [plotting plan][plotting-plan] for the scope and the [API design][plotting-api] for the reasons behind the calls
 and for the calls that are still proposals.
@@ -62,8 +63,8 @@ let same = Panel.create [ points; line ] = (Plots.points x y |> Panel.add line) 
 ```
 
 Both languages use the same types. Figure equality compares the title, description, theme, background, choice of legend,
-grid, sharing settings, axes and layers in paint order. For each layer it includes the data, style, title, key and
-whether the caller chose the key. For Q–Q plots the comparison includes the distribution.
+legend placement, grid, sharing settings, axes and layers in paint order. For each layer it includes the data, style,
+title, key and whether the caller chose the key. For Q–Q plots the comparison includes the distribution.
 
 Layers paint in order, so the last one is on top. A factory rejects columns of different lengths with an
 `ArgumentException`.
@@ -231,13 +232,13 @@ several set it, they must agree. A fixed range on any panel applies to the group
 fixed ranges must agree exactly. Use the same scale kind and direction, including any reversal. For categories, use the
 same key type, keys, order and labels. Declare the levels in advance if the panels observe different subsets.
 
-`WithSharedLegend` puts one legend below the grid. Titled series match by explicit key, or by title when neither has an
-explicit key. The first occurrence sets the order, color and noncolor cues. A series can combine lines and points in one
-sample. The title, color override and opacity must agree. A line width, a marker, its size, dashes and a pattern must
-agree between the layers that can use them. A choice that repeats the default of the series agrees with it. A layer
-without a title has no entry and [takes no style](#style-a-layer). Text layers never appear in a legend, even with a
-title. Pass `false` to restore local legends. Add `WithLegend(false)` to match the series and
-[draw no legend](#fit-a-figure-into-an-app).
+`WithSharedLegend` puts one legend below the grid, or [to its right](#place-the-legend). Titled series match by explicit
+key, or by title when neither has an explicit key. The first occurrence sets the order, color and noncolor cues. A
+series can combine lines and points in one sample. The title, color override and opacity must agree. A line width, a
+marker, its size, dashes and a pattern must agree between the layers that can use them. A choice that repeats the
+default of the series agrees with it. A layer without a title has no entry and [takes no style](#style-a-layer). Text
+layers never appear in a legend, even with a title. Pass `false` to restore local legends. Add `WithLegend(false)` to
+match the series and [draw no legend](#fit-a-figure-into-an-app).
 
 An untitled layer used to move the series after it on to the next style, and no longer does. A shared legend that worked
 before can therefore fail with `InvalidData` if a series sets its dashes, marker or pattern in one panel only. Remove
@@ -792,16 +793,20 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 - **Long titles.** The layout breaks a figure or axis title that is too long for one line at its spaces, into two or three
   lines of similar length. It uses the fewest lines that fit, and never breaks inside a word or at a no-break space.
   Summaries and tables keep the title as you wrote it.
+- **Long category names.** On a horizontal axis, names that do not fit on one line break at spaces, into up to three
+  lines. If that is not enough, all the names of the axis turn by 90 degrees and read upward. Names that differ only in
+  their spaces turn and do not break, because a break would hide the difference. One-letter names can turn on a very low
+  page, where that leaves more height for the plot. Summaries and tables keep the names as you wrote them.
 - **Automatic ticks.** Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11.
   An axis of counts has [whole numbers only](#read-counts-from-the-axis), and can have fewer than 2.
   A logarithmic axis favors powers of ten. A square-root axis favors equally spaced roots.
   Numeric ticks use invariant labels if the culture has a blank minus sign or would give two ticks the same label.
   UTC labels use Gregorian dates and a 24-hour clock. For cultures with another calendar they use invariant formatting.
 - **Small pages.** If labels would touch, the layout tries fewer automatic ticks. It keeps every visible
-  [numeric tick](#choose-numeric-ticks) or [UTC tick](#plot-instants-on-a-utc-axis) you chose.
-  Layout reports `NotEnoughSpace` for each title and axis that does not fit, and quotes the title. A page that fits
-  still fits when enlarged, unless the figure [names positions with text](#name-positions-with-text). A category axis
-  never drops a label, so many categories need a larger page.
+  [numeric tick](#choose-numeric-ticks) or [UTC tick](#plot-instants-on-a-utc-axis) you chose. Layout reports
+  `NotEnoughSpace` for each title, legend entry and axis that does not fit, and quotes the text that is too long. A page
+  that fits still fits when enlarged, unless the figure [names positions with text](#name-positions-with-text). A
+  category axis never drops a label, so many categories need a larger page.
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area. On every kind of axis the part that stays is where it would be without the limit.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
@@ -815,6 +820,43 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   [draw the figure another way](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing/README.md#draw-it-another-way).
   It receives the key of each panel and layer as a name. A point, bar or rectangle has its zero-based input row as its
   item number. For a counted category or histogram bin, the item number is the row in the layer's table.
+
+### Place the legend
+
+A panel with titled layers has a legend below its plot area. The entries go from left to right, then down, in as many
+columns as fit. Put the legend to the right of the plot area to keep the full height of the page for the data.
+
+```csharp
+using Axiotypic.Plot;
+
+int[] year = [1, 2, 3];
+var north = Mark.Line(year, [10, 12, 14]).WithTitle("Schools in the north");
+var south = Mark.Line(year, [11, 15, 14]).WithTitle("Schools in the south");
+var figure = Figure.Single(Panel.Create(north, south)).WithLegendPlacement(LegendPlacement.Right);
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let year = [| 1; 2; 3 |]
+let north = Mark.line year [| 10; 12; 14 |] |> Mark.withTitle "Schools in the north"
+let south = Mark.line year [| 11; 15; 14 |] |> Mark.withTitle "Schools in the south"
+
+let figure =
+    Panel.create [ north; south ]
+    |> Figure.single
+    |> Figure.withLegendPlacement LegendPlacement.Right
+```
+
+A legend on the right has one column, or more if the page is too low for all the entries. An entry that does not fit on
+one line breaks at spaces, into up to three lines. Entries also break if the legend would otherwise take more than half
+of the height of the page, or half of the width on the right. Layout does not shrink or cut an entry. The placement
+applies to every panel, and to a [shared legend](#compare-panels-on-common-axes). If there is a color bar too, it goes
+between the plot area and the legend.
+
+Before, every legend had one entry in each row. A figure with two or more entries can therefore look different now, with
+a higher plot area. `LegendPlacement.Right` gives one entry in each row if the page is high enough.
 
 ## Put a figure in a page
 

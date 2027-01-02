@@ -1576,6 +1576,24 @@ no trials adds no information or degrees of freedom. You can predict there if it
 estimates, check for missing data, rank deficiency, separation and failure to converge. The dense joint solver allows
 256 MiB of numerical workspace and 100 steps.
 
+`Separated` usually means that some change of the coefficients, made larger and larger, always increases the likelihood.
+There are then no finite estimates. This often happens when a class never occurs in one group. With counts (5, 2, 0) at
+x = 0 and (3, 4, 6) at x = 1, `MultinomialLogit.Fit` gives `Separated` for every reference class. A zero count alone does
+not settle it, because a predictor with more values can still have finite estimates.
+
+`CumulativeLogit.Fit` also gives `Separated` if a category between two others never occurs at all. The likelihood then
+grows as the cuts on each side of it move together. They can meet at a finite value, but the category then has a
+probability of zero. Other data whose cuts meet at the maximum give `NotConverged`.
+
+If the steps of a joint fit stop early, an exact search looks for such a change. It uses the stored value of each
+predictor, so two values that differ only by rounding, such as 0.1 + 0.2 and 0.3, do not tie. The steps themselves ignore
+differences that small. `NotConverged` then usually means one of three things:
+
+- The estimates are finite, but too extreme to calculate.
+- The maximum is on a boundary where two cumulative curves meet.
+- The search reached its limit on work or memory. A large problem can do that, for example 44 coefficients on 10
+  continuous predictors with 300 rows.
+
 - **Joint nominal fit.** By default each class except the reference gets its own coefficients on every design
   column. To restrict the model, give `classColumns` one list per class, empty for the reference. `LogOdds`
   uses the full covariance across classes and rows. Changing the reference preserves predictions for the
