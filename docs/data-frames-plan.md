@@ -219,6 +219,10 @@ keys stay together. Repeat each group's mean on every row under both missing val
 lags and differences bit for bit with the series methods in the
 [visit example](../numerics/src/Axiotypic.DataFrames/README.md#compare-visits-within-each-participant).
 
+For rolling counts, use groups `[A, B, A, C, B, A, A, B, C]` and values `[2, 10, NA, NA, 12, 4, 8, NA, NA]`. With a window
+of 3, expect `[1, 1, 1, 0, 2, 2, 2, 2, 0]`. Compare random data with a scan that walks back from each row. Changing only
+the dates must leave the counts unchanged.
+
 For running totals, use groups `[A, B, A, C, B, A, A, B, C]` and values `[2, NA, NA, NA, 10, NA, 5, NA, NA]`. With
 `Missing.Omit`, expect `[2, NA, NA, NA, 10, NA, 7, NA, NA]`. By default, only the first row has a total. Compare random
 data with a loop over each group's members. A total that overflows before a gap must throw, although by default the

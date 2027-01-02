@@ -31,6 +31,14 @@ if (!groups.RunningTotal(score).SequenceEqual([5d, 8, 14, 12, 18]))
     throw new InvalidOperationException("Unexpected running total by site.");
 }
 
+var stage = Col.Named<string>("stage");
+var recorded = DataFrame.Create(Series.Create(["A", "B", "A", "A"], "site"), Series.Create(["low", null!, null!, "high"], "stage"))
+    .GroupByColumns(site);
+if (!recorded.RollingCountPresent(stage, 2).SequenceEqual([1, 0, 1, 1]))
+{
+    throw new InvalidOperationException("Unexpected count of recent stages by site.");
+}
+
 var hours = Col.Named<double>("hours");
 var gaps = DataFrame.Create(Series.Create(["A", "B", "A", "B"], "site"), Series.Create([2, double.NaN, double.NaN, 10], "hours"))
     .GroupByColumns(site);

@@ -1247,6 +1247,55 @@ The series rules for result types apply within groups too. For a decimal fee, us
 for every visit in that group. `Missing.Omit` averages the present scores and gives that mean to every visit,
 even one without a score. If no score is present, the mean stays missing.
 
+### Count recent readings
+
+`RollingCountPresent` counts the recorded values in each participant's last few visits, including the current one. Here
+the visits of three participants alternate, and some have no recorded hours. The window covers three visits.
+
+```csharp
+using Axiotypic.DataFrames;
+
+const double Gap = double.NaN;
+var participant = Col.Named<string>("participant");
+var hours = Col.Named<double>("hours");
+var visits = ReadOnlyDataFrame.Create(
+    ReadOnlySeries.Create(["A", "B", "A", "C", "B", "A", "A", "B", "C"], "participant"),
+    ReadOnlySeries.Create([2, 10, Gap, Gap, 12, 4, 8, Gap, Gap], "hours"));
+
+var groups = visits.GroupByColumns(participant);
+var recent = groups.RollingCountPresent(hours, window: 3); // 1, 1, 1, 0, 2, 2, 2, 2, 0
+var report = visits.WithColumn(recent);                    // adds hours_rolling_present
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+
+let participant = Col.Named<string>("participant")
+let hours = Col.Named<float>("hours")
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "A"; "B"; "A"; "C"; "B"; "A"; "A"; "B"; "C" |], "participant"),
+        ReadOnlySeries.Create([| 2.; 10.; nan; nan; 12.; 4.; 8.; nan; nan |], "hours")
+    )
+
+let groups = visits |> Frame.groupByColumns [ participant ]
+let recent = groups.RollingCountPresent(hours, 3) // 1, 1, 1, 0, 2, 2, 2, 2, 0
+let report = visits |> Frame.withSeries recent // adds hours_rolling_present
+```
+
+A records 2, a gap, 4 and 8. At the last of these visits the window holds the gap, 4 and 8, so the count is 2.
+
+- **The window.** It covers the current row and up to `window - 1` earlier rows of the same participant. A gap takes up
+  a row. The first visits use the rows available. A window of one shows whether each visit has a value, and one longer
+  than the group counts every value so far.
+- **Rows, not dates.** Sort by date before grouping. Visits a day apart and a year apart count the same.
+- **Zero.** A window with no recorded values has a count of zero, so the result is never missing. A recorded zero is a
+  value and is counted.
+- **Types.** The column can have any type, including text and categories. The counts are `int`.
+- **Missing participants.** As with the [running total](#total-the-readings-so-far), people who have no identifier can
+  share a group and therefore a window. Call `visits.DropMissing(participant)` before grouping to leave them out.
+
 ### Total the readings so far
 
 `RunningTotal` adds up each participant's readings from their first visit to the current one. Here the visits of three
