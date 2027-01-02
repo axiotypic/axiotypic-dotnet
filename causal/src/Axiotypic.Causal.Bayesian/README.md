@@ -146,7 +146,8 @@ Three questions have separate answers. A yes to one says nothing about the next.
 are invalid, and `InvalidOperationException` if the model cannot compile or sampling cannot start.
 
 This function handles an observation that did not pass its checks, draws that did not pass the sampling check and draws
-that did. Add it to the end of the first example.
+that did. To run it, keep the first example up to and including the line that declares `recipe`, and replace the rest
+with this code. The rest calls `RequirePlan()`, which throws if the observation did not pass.
 
 ```csharp
 Console.WriteLine(Describe(question.AdjustFor(s).BindOutcome(recipe, students), new NutsOptions(8128)));
@@ -165,6 +166,8 @@ static string Describe(OutcomeBinding binding, NutsOptions options)
 ```
 
 ```fsharp
+let normal = Normal(DistributionInput.FromDouble 0., DistributionInput.FromDouble 2.)
+
 let describe (binding: OutcomeBinding) options =
     match binding.TryGetPlan() with
     | true, NonNull plan ->
