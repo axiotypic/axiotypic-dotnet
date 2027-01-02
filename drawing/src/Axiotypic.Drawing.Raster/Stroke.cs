@@ -185,7 +185,7 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
     /// The bars overlap on the inner side of the turn, and <see cref="Bend"/> takes one from the winding in a triangle
     /// there. Nothing changes if both bars cover the triangle and no other triangle needs the same part of either bar.
     /// So each triangle stays within its half of each bar. Its corners must also lie inside the bars by much more than
-    /// the coordinates can round. The joins must all turn the same way, or they would not share one inner side.
+    /// the coordinates and crossings can round. The joins must all turn the same way, or they would not share one inner side.
     /// </remarks>
     private bool CanBend(
         PointD before, PointD center, PointD after, VectorD previous, VectorD arriving, VectorD leaving, VectorD along)
@@ -195,13 +195,19 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         var cross = Cross(previous, along);
         var dot = Dot(previous, along);
 
-        // A distant point can come back to the page. Its pixel is then small, but it was rounded at the size of the terms.
-        var terms = Math.Abs(center.X * transform.M11) + Math.Abs(center.Y * transform.M21) + Math.Abs(transform.OffsetX)
-            + Math.Abs(center.X * transform.M12) + Math.Abs(center.Y * transform.M22) + Math.Abs(transform.OffsetY);
+        // The crossings of a long side round by more than the vertex where it ends, so include all three points.
+        var size = Math.Max(Size(center), Math.Max(Size(before), Size(after)));
         return dot > 0
             && TurnsWith(previous, arriving, cross) && TurnsWith(arriving, leaving, cross) && TurnsWith(leaving, along, cross)
             && _radius * Math.Abs(cross) < Half * Math.Min((center - before).Length, (after - center).Length)
-            && (1 - dot) * _narrowest > Rounding * (1 + terms);
+            && (1 - dot) * _narrowest > Rounding * (1 + size);
+
+        // A distant point can come back to the page. Its pixel is then small, but it was rounded at the size of the terms.
+        double Size(PointD point)
+        {
+            return Math.Abs(point.X * transform.M11) + Math.Abs(point.Y * transform.M21) + Math.Abs(transform.OffsetX)
+                + Math.Abs(point.X * transform.M12) + Math.Abs(point.Y * transform.M22) + Math.Abs(transform.OffsetY);
+        }
     }
 
     // A flattened curve has many vertices. Without the edges that meet at each one, a scanline crosses only the two sides.
@@ -210,15 +216,15 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         Outside(previous, arriving);
         Outside(arriving, leaving);
         Outside(leaving, along);
-        var (start, end, _) = Turn(previous, along);
+        var (start, end) = Turn(previous, along);
         shape.Add(center - end, center - start);
 
         void Outside(VectorD before, VectorD after)
         {
             if (before != after)
             {
-                var (first, last, angle) = Turn(before, after);
-                Arc(center, first, last, angle);
+                var (first, last) = Turn(before, after);
+                Arc(center, first, last, Angle(before, after));
             }
         }
     }
@@ -258,10 +264,10 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         }
 
         var dot = Dot(before, after);
-        var (a, b, angle) = Turn(before, after);
+        var (a, b) = Turn(before, after);
         if (join == LineJoin.Round)
         {
-            Fan(center, a, b, angle);
+            Fan(center, a, b, Angle(before, after));
         }
         else if (join == LineJoin.Miter && 1 / Math.Sqrt(Math.Max(0, (1 + dot) / 2)) <= pen.MiterLimit)
         {
@@ -274,11 +280,14 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
     }
 
     /// <summary>Gets the two ends of the outer side of a turn, in the order that winds the same way as a bar.</summary>
-    private (VectorD Start, VectorD End, double Angle) Turn(VectorD before, VectorD after)
+    private (VectorD Start, VectorD End) Turn(VectorD before, VectorD after)
     {
-        var cross = Cross(before, after);
-        var angle = Math.Atan2(Math.Abs(cross), Dot(before, after));
-        return cross >= 0 ? (-Normal(before), -Normal(after), angle) : (Normal(after), Normal(before), angle);
+        return Cross(before, after) >= 0 ? (-Normal(before), -Normal(after)) : (Normal(after), Normal(before));
+    }
+
+    private static double Angle(VectorD before, VectorD after)
+    {
+        return Math.Atan2(Math.Abs(Cross(before, after)), Dot(before, after));
     }
 
     private void Fan(PointD center, VectorD start, VectorD end, double angle)

@@ -285,6 +285,62 @@ public class CoverageTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALongLineBesideACurveCoversTheSameSamples(bool lineFirst)
+    {
+        // They meet at the origin, which does not round. The line is so long that its crossings round by far more.
+        var random = new GeneratedNumbers(14);
+        for (var i = 0; i < 400; i++)
+        {
+            var far = Math.Pow(10, random.Next(11, 12));
+            var (x, y) = (random.Next(0.5, 1), random.Next(0.5, 1));
+            PointD[] points = [new(-far * x, -far * y), default, new(1.5 * x, 1.5 * y), new(3 * x, (3 * y) + 0.003)];
+            if (!lineFirst)
+            {
+                Array.Reverse(points);
+            }
+
+            var path = new PathBuilder();
+            path.MoveTo(points[0]);
+            if (lineFirst)
+            {
+                path.LineTo(points[1]);
+                path.QuadraticTo(points[2], points[3]);
+            }
+            else
+            {
+                path.QuadraticTo(points[1], points[2]);
+                path.LineTo(points[3]);
+            }
+
+            // Put a sample beside the corner on the inner side of the turn, one unit from the origin.
+            var length = Math.Sqrt((x * x) + (y * y));
+            var offset = new PointD(
+                4.0625 + (y / length) + random.Next(-2e-4, 2e-4), 4.0625 - (x / length) + random.Next(-2e-4, 2e-4));
+            var (isVisible, _) = CompareWithWholeStroke(
+                path.Build(), Affine2D.Identity, new(Colors.Black, 2), 8, offset, $"Line {i}");
+            Assert.True(isVisible);
+        }
+    }
+
+    [Fact]
+    public void ALongLineIntoACurveKeepsEverySampleOfAPixel()
+    {
+        // With every segment and join drawn whole, the line covers 36 of the 64 samples. That gives an alpha of 143.
+        var path = new PathBuilder();
+        path.MoveTo(new(-8e11, -8e11));
+        path.LineTo(default);
+        path.QuadraticTo(new(1, 1), new(2, 2.01));
+        var page = new PictureBuilder(new(1, 1));
+        page.DrawSymbols(path.Build(), new PointD[] { new(0.5941, -0.4665) }, Colors.Transparent, new Pen(Colors.Black, 1.5));
+
+        using var bitmap = Rasterizer.Render(page.Build(), cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(143, bitmap.GetRowSpan(0)[3]);
+    }
+
+    [Theory]
     [InlineData(1e12)]
     [InlineData(5e13)]
     public void AStrokeThatRoundsFarAwayCoversTheSameSamplesOnThePage(double far)
