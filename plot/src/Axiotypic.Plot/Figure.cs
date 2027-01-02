@@ -370,7 +370,7 @@ public sealed class Figure : IContentSource
     /// letter in <c>𝒩(μ, σ²)</c>.
     /// </para>
     /// <para>
-    /// Each call makes a new style. To give several figures the same style, keep the result and pass it to each layout.
+    /// To give several figures the same style, keep the result and pass it to each layout.
     /// </para>
     /// <para>
     /// The first call loads both fonts, unless something else has loaded them. A figure that is drawn with a style of your
@@ -378,7 +378,7 @@ public sealed class Figure : IContentSource
     /// </para>
     /// </remarks>
     /// <param name="size">The em size, in logical units. It is positive and finite. The default is 12.</param>
-    /// <returns>A new style with the two fonts and the size.</returns>
+    /// <returns>A style with the two fonts and the size.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is not positive and finite.</exception>
     public static TextStyle CreateDefaultTextStyle(double size = 12)
     {

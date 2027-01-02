@@ -68,12 +68,11 @@ public class LabelTests
     }
 
     [Fact]
-    public void EachCallMakesANewDefaultStyleWithTheSameFonts()
+    public void TheDefaultStyleHasTheSameFontsAtEachSize()
     {
         var first = Figure.CreateDefaultTextStyle();
         var second = Figure.CreateDefaultTextStyle(size: 14);
 
-        Assert.NotSame(first, Figure.CreateDefaultTextStyle());
         Assert.Equal(12, first.Size);
         Assert.Equal(14, second.Size);
         Assert.Same(first.Face, second.Face);

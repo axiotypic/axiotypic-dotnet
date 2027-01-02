@@ -831,9 +831,10 @@ style that you make with `new TextStyle(face, size)` has only the font that you 
 If you used `PlotSvg.Write`, remove the `Axiotypic.Plot.Svg` import and call `WriteSvg` on the figure or layout.
 For a panel, use `Figure.Single(panel).WriteSvg(stream)`.
 
-After version 0.28.0, `Figure.DefaultTextStyle` is `Figure.CreateDefaultTextStyle`, because each call makes a new style.
-The argument, its default and the result are the same. Update every Axiotypic package that you use to the same version,
-rename each call and rebuild your code. Code that was compiled with the old name fails with the new package.
+After version 0.28.0, `Figure.DefaultTextStyle` is `Figure.CreateDefaultTextStyle`, because it is a method that makes a
+style and not a property. The argument, its default and the result are the same. Update every Axiotypic package that you
+use to the same version, rename each call and rebuild your code. Code that was compiled with the old name fails with the
+new package.
 
 | Language | Up to 0.28.0 | Now |
 | --- | --- | --- |
