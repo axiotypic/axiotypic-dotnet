@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Numerics;
 using Axiotypic.Drawing.Raster;
 
@@ -375,8 +376,31 @@ public class RasterizerTests
         Assert.Equal(new byte[20], direct[46..]);
         Assert.Throws<ArgumentOutOfRangeException>(() => bitmap.GetRowSpan(3));
         bitmap.Dispose();
+        bitmap.Dispose();
+        Assert.Equal((5, 3, 20), (bitmap.Width, bitmap.Height, bitmap.RowBytes));
         Assert.Throws<ObjectDisposedException>(() => bitmap.GetRowSpan(0));
         Assert.Throws<ObjectDisposedException>(() => bitmap.CopyPixelsTo(copy, 23));
+    }
+
+    [Fact]
+    public async Task CompetingDisposalsReturnTheOwnerOnlyOnce()
+    {
+        using var owner = new BlockingOwner();
+        using var bitmap = new RasterBitmap(new(1, 1), owner);
+        var first = Task.Run(bitmap.Dispose, Token);
+        try
+        {
+            await owner.FirstDisposalStarted.Task.WaitAsync(TimeSpan.FromSeconds(30), Token);
+            var second = Task.Run(bitmap.Dispose, Token);
+            await second.WaitAsync(TimeSpan.FromSeconds(30), Token);
+        }
+        finally
+        {
+            owner.ReleaseFirstDisposal.TrySetResult();
+        }
+
+        await first.WaitAsync(TimeSpan.FromSeconds(30), Token);
+        Assert.Equal(1, owner.Disposals);
     }
 
     [Fact]
@@ -508,5 +532,24 @@ public class RasterizerTests
         using var bitmap = Rasterizer.Render(picture, cancellationToken: Token);
         // Independent subdivisions can move the boundary across one row of samples, plus RGBA rounding.
         AssertMatches(expected, bitmap, (1.0 / PixelImage.PointsAcross) + (1.0 / 255));
+    }
+
+    private sealed class BlockingOwner : IMemoryOwner<byte>
+    {
+        private int _disposals;
+
+        public Memory<byte> Memory => new byte[4];
+        public int Disposals => _disposals;
+        public TaskCompletionSource FirstDisposalStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ReleaseFirstDisposal { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Dispose()
+        {
+            if (Interlocked.Increment(ref _disposals) == 1)
+            {
+                FirstDisposalStarted.TrySetResult();
+                ReleaseFirstDisposal.Task.Wait(Token);
+            }
+        }
     }
 }

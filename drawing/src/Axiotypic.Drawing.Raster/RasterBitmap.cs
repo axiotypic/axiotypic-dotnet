@@ -13,9 +13,14 @@ public sealed class RasterBitmap : IDisposable
     private IMemoryOwner<byte>? _owner;
 
     internal RasterBitmap(RasterSize size)
+        : this(size, MemoryPool<byte>.Shared.Rent(checked(size.RowBytes * size.Height)))
+    {
+    }
+
+    internal RasterBitmap(RasterSize size, IMemoryOwner<byte> owner)
     {
         _size = size;
-        _owner = MemoryPool<byte>.Shared.Rent(checked(size.RowBytes * size.Height));
+        _owner = owner;
     }
 
     /// <summary>Gets the number of pixels across.</summary>
@@ -65,7 +70,6 @@ public sealed class RasterBitmap : IDisposable
     /// <summary>Returns the pixel buffer to its pool. Repeated calls do nothing.</summary>
     public void Dispose()
     {
-        _owner?.Dispose();
-        _owner = null;
+        Interlocked.Exchange(ref _owner, null)?.Dispose();
     }
 }
