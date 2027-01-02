@@ -299,7 +299,7 @@ In an update, call `FittedCurve` on the reloaded draws.
 | NetMC | Axiotypic |
 | --- | --- |
 | `posterior.Save("fit.json")` | `using var file = File.Create("fit.axiotypic"); fit.Save(file);` |
-| `Posterior.Load("fit.json")`, for a file of the same library | `ParameterDraws.Load<Posterior>(stream)`, or another type of draws |
+| `Posterior.Load("fit.json")`, for a file of the same library | `ParameterDraws.Load<Posterior>(stream)`, or `ParameterDraws.Load(stream)` for any type of draws |
 | `Posterior.Load("fit.json")`, for a file from NetMC | `ImportedPosterior.FromNetMC(stream, PhiloxStreams.Scheme)` |
 | `InvalidDataException` for a damaged file | `FormatException` |
 

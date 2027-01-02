@@ -16,11 +16,41 @@ var loaded = ParameterDraws.Load<Posterior>(saved);
 To replace a file, save to a new one and then move it over the old one. `File.Create` empties an old file before `Save`
 can [report an error][saved-errors].
 
-Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior` for the other kinds, or
-`ParameterDraws` for any of them. With the same seed, a reloaded posterior gives the same summaries, updates and
-simulated outcomes as the original, bit for bit. This holds for the same version of the library on the same platform.
-The library writes version 5 of the posterior format and reads versions 1 to 5. Version 4 keeps all K proportions
-and the K − 1 log odds that produced them. This preserves the logarithms even when a share rounds to zero.
+Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior` for the other kinds. A file
+that holds another kind gives a `FormatException`.
+
+Leave out the type argument to accept any kind. The result is a `ParameterDraws`, which has everything that the kinds
+share, such as `Summary`. Test its type if you need more:
+
+```csharp
+using var file = File.OpenRead("schools.axiotypic");
+var draws = ParameterDraws.Load(file);
+Console.WriteLine(draws.Summary());
+if (draws is Posterior posterior)
+{
+    Console.WriteLine($"Divergences: {posterior.Divergences}");
+}
+```
+
+```fsharp
+let report (path: string) =
+    use file = File.OpenRead path
+    let draws = ParameterDraws.Load file
+    printfn "%O" (draws.Summary())
+
+    match draws with
+    | :? Posterior as posterior -> printfn "Divergences: %d" posterior.Divergences
+    | _ -> ()
+```
+
+`Posterior.Load(file)` is the same call. It also accepts any kind and returns a `ParameterDraws`. To get a `Posterior`,
+write `ParameterDraws.Load<Posterior>(file)`. F# needs the type argument too, even where the code around the call
+expects a `Posterior`. Versions up to 0.28.0 inferred it there.
+
+With the same seed, a reloaded posterior gives the same summaries, updates and simulated outcomes as the original, bit
+for bit. This holds for the same version of the library on the same platform. The library writes version 5 of the
+posterior format and reads versions 1 to 5. Version 4 keeps all K proportions and the K − 1 log odds that produced them.
+This preserves the logarithms even when a share rounds to zero.
 For grouped proportions, the file keeps a separate set of shares and log odds for each group, in group order.
 
 Version 5 records one-sided bounds for a [truncated prior](Likelihoods.md#fit-censored-and-truncated-values).
