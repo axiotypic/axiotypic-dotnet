@@ -28,7 +28,8 @@ ignore the margin setting. The [residual plot](samples/Residuals/) shows how to
 [choose numeric ticks and labels](src/Axiotypic.Plot/README.md#choose-numeric-ticks) without changing the axis limits.
 It also has a [grid line](src/Axiotypic.Plot/README.md#draw-grid-lines) at each of those ticks.
 The [cumulative distribution](samples/Ecdf/) shows how to
-[write tick labels as percentages](src/Axiotypic.Plot/README.md#format-tick-labels).
+[write tick labels as percentages](src/Axiotypic.Plot/README.md#format-tick-labels), and the
+[UTC axis](samples/UtcAxis/) shows how to [write them as dates](src/Axiotypic.Plot/README.md#format-dates-and-times).
 The [minor ticks](samples/MinorTicks/) show how to
 [mark values between the labels](src/Axiotypic.Plot/README.md#add-minor-ticks), with or without grid lines.
 
@@ -64,7 +65,7 @@ the sample with two views sends both programs the same commands, then compares t
 | `Ecdf` | `ecdf` | Tied readings, cumulative probabilities as percentages and both tails | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ecdf.txt) |
 | `BoxPlots` | `boxes` | Waiting times by route with linear quartiles and an outlier | [Text](test/Axiotypic.Plot.Tests/ExpectedText/boxes.txt) |
 | `QqPlot` | `quantiles` | Tied scores against standard normal quantiles, with original row indices | [Text](test/Axiotypic.Plot.Tests/ExpectedText/quantiles.txt) |
-| `UtcAxis` | `utc` | A labeled tick at each forecast date in UTC, with the original offsets in the table | [Text](test/Axiotypic.Plot.Tests/ExpectedText/utc.txt) |
+| `UtcAxis` | `utc` | A tick with the full date at each forecast in UTC, with the original offsets in the table | [Text](test/Axiotypic.Plot.Tests/ExpectedText/utc.txt) |
 | `NonlinearAxes` | `nonlinear` | A logarithmic dose axis and a square-root count axis in the original units, with grid lines on both | [Text](test/Axiotypic.Plot.Tests/ExpectedText/nonlinear.txt) |
 | `MinorTicks` | `minorTicks` | Shorter marks between the labels of both axes, with a grid line at each minor tick of the dose axis only | [Text](test/Axiotypic.Plot.Tests/ExpectedText/minor-ticks.txt) |
 | `EqualUnits` | `equalUnits` | Two legs of a route, where the second is twice as long on the page in another direction | [Text](test/Axiotypic.Plot.Tests/ExpectedText/equal-units.txt) |

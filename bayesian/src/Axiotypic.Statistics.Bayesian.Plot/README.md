@@ -26,6 +26,22 @@ See the [C# and F# gallery][gallery] for five of these figures.
 | `Densities` | A `PredictiveCheck` with simulations | A kernel density estimate for the observations and one per simulated data set |
 | `Pit` | A `PredictiveCheck` or leave-one-out PIT values | Predictive percentiles against the uniform diagonal, with points from `CheckCalibration` |
 
+### Share a legend with your own layers
+
+Each series of these figures has a key and a fixed style, so it looks the same in any grid. To add your own layer to one
+of them in a grid with a [shared legend][shared], give the layer the same key, title, color and opacity, and the style
+below. A line also needs the same width. Without the style, the figure fails with `InvalidData`. Earlier versions did not
+need it. For example, a line for the series `observed` needs `.WithDashes(LineDashes.Dashed)` in C# or
+`|> Mark.withDashes LineDashes.Dashed` in F#.
+
+| Method | Keys and styles |
+| --- | --- |
+| `Rank` | `chains` solid, `limits` dashed |
+| `Trace` | `trace` solid, or a disc for a chain with one draw, `divergences` square |
+| `Densities` | `simulated` solid, `observed` dashed |
+| `Pit` | `uniform` solid, `pit` dashed, `leading` triangle |
+| `ScoreDifferences`, `ScoreDifferencesByCategory` | `original` disc, `refit` square, `warning` triangle, `mixed` diamond |
+
 ## From a model to an SVG file
 
 The C# and F# examples below follow the same six readings. Add a reference to `Axiotypic.Statistics.Bayesian.Plot`
@@ -376,9 +392,19 @@ Points can overlap. Keep the table with the plot so readers can look up each key
 The [batch examples][batches] use the same table for two views.
 
 For an exact refit, fit the model again without the unit being scored. The legend flags a replacement score or an
-unresolved warning on either model. A pair can have both. If a refit failed, the original score keeps its warning.
-Read the refit report to see whether anyone attempted a refit. Check `IsExactRefit` to identify replacement scores.
+unresolved warning on either model. A pair can have both. Each status has the same marker in every figure:
 
+| Marker | Legend | Meaning |
+| --- | --- | --- |
+| Disc | Original score, or no legend when every score is original | Neither model has a refit or a warning |
+| Square | Exact refit | At least one score comes from an exact refit, and neither has a warning |
+| Triangle | Unresolved warning | At least one score has a warning, and neither comes from an exact refit |
+| Diamond | Refit and warning | The pair has both |
+
+If a refit failed, the original score keeps its warning. Read the refit report to see whether anyone attempted a refit.
+Check `IsExactRefit` to identify replacement scores.
+
+[shared]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#arrange-panels-in-a-grid
 [bayesian]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app

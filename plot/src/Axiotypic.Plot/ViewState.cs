@@ -48,8 +48,8 @@ public sealed class ViewState
     /// <summary>Gets the figure with the visible ranges, to lay out and draw. Its tables are those of <see cref="Figure"/>.</summary>
     /// <remarks>
     /// Use <see cref="PreparedFigure.TryLayout(SizeD, Typography.TextStyle, out PlotLayout?, out ImmutableArray{PlotDiagnostic})"/>.
-    /// The labels of another range can need more room, so a page that fits one range can be too small for another. An app can then
-    /// keep the view that it had.
+    /// The labels of another range can need more room, so a page that fits one range can be too small for another. A short range can
+    /// also have no clear labels in a fixed tick format, such as years alone. An app can then keep the view that it had.
     /// </remarks>
     public PreparedFigure VisibleFigure { get; }
 

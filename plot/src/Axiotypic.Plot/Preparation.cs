@@ -375,9 +375,10 @@ internal sealed partial class ScalePreparation(
 
         if (_format is not null)
         {
-            if (IsCategorical || _kind == ScaleKind.Utc)
+            if (IsCategorical || _format.IsUtc != (_kind == ScaleKind.Utc))
             {
-                Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use a number format for its ticks.");
+                var content = _format.IsUtc ? "date or time" : "number";
+                Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use a {content} format for its ticks.");
             }
             else if (Ticks?.Literal == true)
             {

@@ -98,8 +98,7 @@ let utc () =
             DateTimeOffset(2024, 3, 1, 0, 0, 0, TimeSpan.Zero)
             DateTimeOffset(2024, 3, 31, 20, 0, 0, TimeSpan.FromHours -4.0)
         |]
-    let x =
-        Axis.utc |> Axis.withTitle "Date" |> Axis.withUtcTickLabels dates [| "1 Feb 2024"; "1 Mar 2024"; "1 Apr 2024" |]
+    let x = Axis.utc |> Axis.withTitle "Date" |> Axis.withUtcTicks dates |> Axis.withTickFormat TickFormat.Date
     Mark.rangeY false dates [| 1; 2; 3 |] [| 3; 4; 5 |]
     |> Mark.withKey "forecast"
     |> Panel.single

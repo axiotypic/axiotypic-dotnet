@@ -649,6 +649,29 @@ public class ViewStateTests
     }
 
     [Fact]
+    public void AFormatThatCannotNameAShortRangeIsReported()
+    {
+        var start = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var panel = Plots.Points([start, start.AddYears(8)], [1, 2]).WithX(Axis.Utc().WithTickFormat(TickFormat.Year));
+        var view = ViewState.Create(Figure.Single(panel).Prepare());
+
+        // The axis is still several years long.
+        view = view.Apply(ViewAction.ZoomIn).Apply(ViewAction.ZoomIn);
+        var years = FixedTextLayout.Create(view.VisibleFigure).Labels.Where(label => label.Text.StartsWith("202", StringComparison.Ordinal));
+        Assert.All(years, label => Assert.Equal(4, label.Text.Length));
+        Assert.NotEmpty(years);
+
+        // A few days hold no start of a year, and the caller can keep the view from before.
+        for (var i = 0; i < 20; i++)
+        {
+            view = view.Apply(ViewAction.ZoomIn);
+        }
+
+        Assert.False(view.VisibleFigure.TryLayout(_page, Figure.DefaultTextStyle(), out _, out var diagnostics));
+        Assert.Equal((PlotDiagnosticCode.InvalidData, "x"), (Assert.Single(diagnostics).Code, diagnostics[0].Channel));
+    }
+
+    [Fact]
     public void EqualUnitsStayEqual()
     {
         var view = View(Plots.Points([0, 3], [0, 4]).WithX(_ten).WithY(Axis.Linear(new Range<int>(0, 5))).WithEqualUnits()).Apply(ViewAction.ZoomIn);

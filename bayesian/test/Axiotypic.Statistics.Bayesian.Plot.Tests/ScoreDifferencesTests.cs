@@ -89,7 +89,7 @@ public sealed class ScoreDifferencesTests
         Assert.Equal(["A", "B", "B", "A"], rows.Select(row => row.Predictor));
         Assert.Contains("Process", Text(figure).Description, StringComparison.Ordinal);
         var expected = Mark.Points(Column.Copy(rows.Select(row => row.Predictor).ToArray()), Column.Copy(new double[4]));
-        Assert.Equal(Normalize(expected.WithKey("original")), Plain(figure, "original"));
+        Assert.Equal(Normalize(expected.WithKey("original").WithMarker(MarkerShape.Disc)), Plain(figure, "original"));
         Assert.Contains("1 point", Text(Draw([(rows[0].Pair, 5)])).Description, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>(() => BayesPlots.ScoreDifferencesByCategory(
             [(rows[0].Pair, " ")], "Process", "batch", "first", "second"));
@@ -134,6 +134,23 @@ public sealed class ScoreDifferencesTests
             .ToArray();
 
         CheckCategories(rows, parts.Select(part => part[1]).Distinct(StringComparer.Ordinal).ToArray(), series);
+    }
+
+    [Theory]
+    [InlineData("original:A refit:A")]
+    [InlineData("original:A warning:A")]
+    [InlineData("original:A mixed:A")]
+    [InlineData("refit:A warning:A")]
+    [InlineData("refit:A")]
+    [InlineData("warning:A")]
+    [InlineData("mixed:A")]
+    public void AStatusKeepsItsMarkerWhenAnotherIsMissing(string units)
+    {
+        ArgumentNullException.ThrowIfNull(units);
+        var all = FigureText.Styles(DrawCategories(Units("original:A refit:A warning:A mixed:A").Rows));
+        var some = FigureText.Styles(DrawCategories(Units(units).Rows));
+        Assert.All(units.Split(' '), unit => Assert.Contains(some, style => style.StartsWith($"{Fill(unit.Split(':')[0])} marker ", StringComparison.Ordinal)));
+        Assert.Subset(all, some);
     }
 
     // The names are in neither alphabetical order nor its reverse. There are enough of them for the set to grow several times.
@@ -311,20 +328,20 @@ public sealed class ScoreDifferencesTests
         Assert.True(scale > 10);
         Assert.All(differences.Zip(drawn), item => Assert.Equal(item.First * scale, zero - item.Second.Y, 0.005));
 
-        static string Fill(string key) => key switch
-        {
-            "original" => "#1e3656",
-            "refit" => "#08797e",
-            "warning" => "#bb4318",
-            _ => "#7a4091",
-        };
-
         static (double X, double Y)[] Points(string path) =>
         [
             .. path.Split(['M', 'L', 'Z'], StringSplitOptions.RemoveEmptyEntries).Select(point => point.Split(' ')).Select(pair =>
                 (double.Parse(pair[0], CultureInfo.InvariantCulture), double.Parse(pair[1], CultureInfo.InvariantCulture))),
         ];
     }
+
+    private static string Fill(string key) => key switch
+    {
+        "original" => "#1e3656",
+        "refit" => "#08797e",
+        "warning" => "#bb4318",
+        _ => "#7a4091",
+    };
 
     private static PointwiseLogLikelihood Terms(double[] terms)
     {
@@ -349,7 +366,14 @@ public sealed class ScoreDifferencesTests
     {
         var expected = Mark.Points(Column.Copy(rows.Select(row => row.Predictor).ToArray()),
             Column.Copy(rows.Select(row => row.Pair.ElpdDifference).ToArray()));
-        Assert.Equal(Normalize(expected.WithKey(key)), Plain(figure, key));
+        var marker = key switch
+        {
+            "original" => MarkerShape.Disc,
+            "refit" => MarkerShape.Square,
+            "warning" => MarkerShape.Triangle,
+            _ => MarkerShape.Diamond,
+        };
+        Assert.Equal(Normalize(expected.WithKey(key).WithMarker(marker)), Plain(figure, key));
     }
 
     private static Layer Plain(Figure figure, string key) =>
