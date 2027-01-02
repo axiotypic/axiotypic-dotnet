@@ -33,7 +33,7 @@ Console.WriteLine($"{System.Runtime.InteropServices.RuntimeInformation.OSDescrip
     ("pipe-256K", 256 * 1024, 256 * 1024, false),
     ("pipe-1M", 1024 * 1024, 256 * 1024, false),
 ];
-foreach (var load in (double[])[1.5, 2, 3, 4])
+foreach (var load in (double[])[double.Parse(args[2])])
 {
     List<Process> hogs = [];
     for (var i = 0; i < (int)(load * cores); i++)
