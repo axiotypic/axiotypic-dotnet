@@ -75,8 +75,10 @@ public sealed record LabelRule
     public bool TieIsPositive { get; }
 
     /// <summary>Returns a new array with 1 for the positive label and 0 for the negative label, in input order.</summary>
-    /// <remarks>Use the result with <see cref="Metrics"/> to score predictions of the positive label. A set of
-    /// held-out rows may have only one label. The threshold applies to predictions, not to these observed labels.</remarks>
+    /// <remarks>Use the result with <see cref="Metrics"/> to score predictions of the positive label. Methods such as
+    /// <see cref="Metrics.BrierScoreFromLabels(ReadOnlySpan{double}, ReadOnlySpan{double}, LabelRule)"/> take the
+    /// original labels and this rule instead. A set of held-out rows may have only one label. The threshold applies to
+    /// predictions, not to these observed labels.</remarks>
     /// <param name="targets">Observed labels in the original coding of this rule.</param>
     /// <exception cref="ArgumentException">A target has neither label. The message names the zero-based row.</exception>
     public double[] EncodeTargets(ReadOnlySpan<double> targets) => EncodeTargets<double>(targets);
@@ -115,6 +117,10 @@ public sealed record LabelRule
     // Gets the label that all of these rows have, or null if both labels occur.
     internal string? FindOnlyLabel(int rows, int positiveRows) =>
         positiveRows == 0 ? Text(NegativeLabel) : positiveRows == rows ? Text(PositiveLabel) : null;
+
+    // The labels are common to every plan and fold of a run, but the threshold might not be, so leave it out.
+    internal string DescribeLabels() =>
+        $"The positive label is {Text(PositiveLabel)} and the negative label is {Text(NegativeLabel)}.";
 
     internal bool IsPositive(double probability) => TieIsPositive ? probability >= Threshold : probability > Threshold;
 

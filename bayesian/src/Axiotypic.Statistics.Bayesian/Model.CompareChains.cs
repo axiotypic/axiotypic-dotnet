@@ -7,10 +7,10 @@ public sealed partial class Model
 {
     /// <summary>Names the kind of disagreement between the chains of a fit, because each kind needs a different repair.</summary>
     /// <remarks>
-    /// Call it when <see cref="ParameterDraws.CheckSampling"/> reports a high R-hat. It reads the draws of the fit and does
-    /// not sample again. It estimates how probable the region of each chain is, and compares the log likelihood and the
-    /// expected value of each observed row. A model that has only <see cref="AddLogDensity"/> has no rows, so the only reason
-    /// it can get is <see cref="ChainDisagreement.Stuck"/>.
+    /// Call it when <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/> reports a high R-hat. It
+    /// reads the draws of the fit and does not sample again. It estimates how probable the region of each chain is, and
+    /// compares the log likelihood and the expected value of each observed row. A model that has only
+    /// <see cref="AddLogDensity"/> has no rows, so the only reason it can get is <see cref="ChainDisagreement.Stuck"/>.
     /// It keeps one number for each row and draw while it works, so a model with many rows needs time and memory.
     /// <para>
     /// The result never drops or reweights a chain. Chains that agree can still all have missed another answer.

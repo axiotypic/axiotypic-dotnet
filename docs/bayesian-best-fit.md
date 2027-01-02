@@ -1,9 +1,9 @@
 # Best-fit estimates from Bayesian models
 
 **Decision for [#1434](https://github.com/axiotypic/axiotypic-dotnet/issues/1434): add a method.** It is
-`Model.FindBestFit`, built for [task N66](https://github.com/axiotypic/axiotypic-dotnet/issues/1536). It searches from
-several starting points, checks the best result and returns the estimates with their standard errors, or the reason why
-there are none.
+`Model.FitMaximumLikelihood`, built for [task N66](https://github.com/axiotypic/axiotypic-dotnet/issues/1536).
+It searches from several starting points, checks the best result and returns the estimates with their standard errors,
+or the reason why there are none.
 
 The best-fit estimates are the parameter values that make the observed data most probable. People use them to repeat a
 published analysis, to compare two models with a likelihood ratio test and to get a quick first fit.

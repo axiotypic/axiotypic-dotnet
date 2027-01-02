@@ -45,8 +45,10 @@ public sealed class ProgressDisplayTests
             }
 
             return 3;
-        }, hangs: outcome == "hang");
+        }, hangs: outcome == "hang", clock: outcome == "canceled" ? new StopClock() : null);
 
+        // On a busy computer a canceled command can take over a second to end. The stopped clock keeps the notice about
+        // that out of the output.
         Assert.Equal(code, await runner.RunAsync([], TextWriter.Null, error, cancellation.Token).WaitAsync(s_limit, TestContext.Current.CancellationToken));
         Assert.EndsWith(Clear + (string.IsNullOrEmpty(message) ? "" : message + Environment.NewLine), error.ToString(), StringComparison.Ordinal);
     }
@@ -356,7 +358,7 @@ public sealed class ProgressDisplayTests
         }
     }
 
-    private static CommandLineRunner Tool(Func<ParseResult, CancellationToken, Task<int>> action, bool hangs = false)
+    private static CommandLineRunner Tool(Func<ParseResult, CancellationToken, Task<int>> action, bool hangs = false, TimeProvider? clock = null)
     {
         var root = new RootCommand { HelpName = "tool" };
         root.SetAction(action);
@@ -367,6 +369,7 @@ public sealed class ProgressDisplayTests
             CancellationExitCode = 75,
             CancellationTimeout = hangs ? TimeSpan.FromMilliseconds(200) : s_limit,
             IsExpected = exception => exception is FormatException,
+            Clock = clock ?? TimeProvider.System,
         };
     }
 

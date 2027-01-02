@@ -64,7 +64,7 @@ internal sealed class ConlluTokenBuilder
 
         if (!IsIncomplete)
         {
-            token = new() { Text = word.Form, Words = new FixedValueCollection<Word>([word]), Attributes = word.Attributes };
+            token = new() { Text = word.Form, Words = new FixedValueList<Word>([word]), Attributes = word.Attributes };
             return true;
         }
 
@@ -78,7 +78,7 @@ internal sealed class ConlluTokenBuilder
 
         if (word.Index == _range.End)
         {
-            token = new() { Text = _text, Words = new FixedValueCollection<Word>(_words), Attributes = _attributes };
+            token = new() { Text = _text, Words = new FixedValueList<Word>(_words), Attributes = _attributes };
             _range = default;
             _words = null;
         }

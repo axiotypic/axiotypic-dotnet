@@ -10,7 +10,7 @@ public class ReadOnlyWrappedSetTests
     {
         var inner = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var wrapped = ReadOnlyWrappedSet.Create(inner);
-        var set = new Set<string>(inner);
+        var set = new WrappedSet<string>(inner);
         var view = set.AsReadOnly();
 
         _ = set.Add("one");

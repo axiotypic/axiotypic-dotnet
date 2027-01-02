@@ -93,6 +93,16 @@ module ModelProgram =
     let parameter name prior = Step(fun context -> context.Parameter(name, prior))
     let parameterOn name dimension prior = Step(fun context -> context.Parameter(name, prior, dimension))
     let parameterBy name groups prior = Step(fun context -> context.Parameter(name, prior, Dimension.ForGroups(groups)))
+
+    let parameterWith name prior (coordinates: ParameterCoordinates) =
+        Step(fun context -> context.Parameter(name, prior, null, coordinates))
+
+    let parameterOnWith name dimension prior (coordinates: ParameterCoordinates) =
+        Step(fun context -> context.Parameter(name, prior, dimension, coordinates))
+
+    let parameterByWith name groups prior (coordinates: ParameterCoordinates) =
+        Step(fun context -> context.ParameterBy(name, prior, groups, coordinates))
+
     let deterministic name value = Step(fun context -> context.Deterministic(name, value))
 
     let observeValues name (distribution: RealDistribution) (observed: float array) =
@@ -165,6 +175,9 @@ module ModelProgram =
         Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<CountRange>(data)))
 
     let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))
+
+    let coefficientsWith name schema prior (coordinates: ParameterCoordinates) =
+        Step(fun context -> context.Coefficients(name, schema, prior, coordinates))
 
     let coefficientsFromProbabilities name (prior: InducedPrior) =
         Step(fun context -> context.Coefficients(name, prior))

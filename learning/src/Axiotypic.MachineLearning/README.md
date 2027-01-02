@@ -132,6 +132,18 @@ A fit can need the same work if there are more columns than rows and the penalty
 200 columns, a fit took 0.2 seconds with a penalty of 10⁻¹⁰ and 17 seconds with 10⁻¹³. Pass a cancellation token if you
 try such penalties.
 
+**With thousands of columns, try `Regressors.ElasticNet(penalty, l1Ratio: 0)`.** Ridge is slow with many more columns
+than rows. In one test with 160 rows and 2,000 columns, a fit and prediction took about 9 seconds and allocated 246 MiB.
+That was seven times as long as with 1,000 columns. Fits with penalties from 0.01 to 100 took about as long as each
+other. The elastic net with a ratio of 0 has the [same solution](#set-some-slopes-to-zero), but it stops at a tolerance
+instead of solving exactly. It took less than 0.2 seconds. It does not support row weights, saving or a penalty on the
+intercept.
+
+**Check the difference on new rows.** In that test the targets had a standard deviation of about 1.7. The predictions of
+the two models for the training rows differed by less than 10⁻⁶. For 320 new rows they differed by up to 4 × 10⁻⁶ with a
+penalty of 100, and up to 2 × 10⁻⁴ with 0.01. `ErrorBound` limits the root mean square difference from the exact fit on
+the training rows only.
+
 Ordinary least squares needs linearly independent columns, including the intercept. If you supply the same feature
 twice, only the sum of its two slopes is determined. Ridge can handle such a pair because the penalty favors splitting
 the slope equally between the copies. A dense ridge fit can still fail if rounding makes the reduced system numerically
@@ -810,8 +822,7 @@ double[] results = [0, 0, 0, 1];
 var eventRule = new LabelRule(positiveLabel: 0, negativeLabel: 1);
 var classifier = Classifiers.PositiveShare(eventRule).FitNumeric(years, results);
 var p = classifier.PredictProbabilities(years);
-var observed = classifier.LabelRule.EncodeTargets(results); // [1, 1, 1, 0]
-double scoreForFailure = Metrics.BrierScore(observed, p); // 0.1875
+double scoreForFailure = Metrics.BrierScoreFromLabels(results, p, eventRule); // 0.1875
 ```
 
 ```fsharp
@@ -820,14 +831,17 @@ let results = [| 0.; 0.; 0.; 1. |]
 let eventRule = LabelRule(positiveLabel = 0., negativeLabel = 1.)
 let classifier = Classifiers.PositiveShare(eventRule).FitNumeric(years, results)
 let p = classifier.PredictProbabilities years
-let observed = classifier.LabelRule.EncodeTargets results // [| 1.; 1.; 1.; 0. |]
-let scoreForFailure = Metrics.BrierScore(observed, p) // 0.1875
+let scoreForFailure = Metrics.BrierScoreFromLabels(results, p, eventRule) // 0.1875
 ```
 
-Passing `results` directly would compare each probability of failure with 1 for a pass and give 0.4375. Reuse
-`observed` for `Metrics.LogLoss` and `Metrics.Rank`. Pass the original labels to `Fit` and `CrossValidate`. They encode
-the targets themselves. The example scores the training rows to show the arithmetic. To estimate performance on new
-cases, [hold out rows](#validate-a-classifier).
+`Metrics.BrierScore(results, p)` would compare each probability of failure with 1 for a pass and give 0.4375. It
+expects 1 where the event happened, and it cannot tell that these labels mean the opposite.
+
+`LogLossFromLabels`, `AreaUnderRocCurveFromLabels`, `AveragePrecisionFromLabels` and `RankFromLabels` take the same
+arguments. Each also takes row weights after the rule. The rule's threshold does not affect them. For a metric of your
+own, `eventRule.EncodeTargets(results)` gives the labels as 1 and 0, here `[1, 1, 1, 0]`. Pass the original labels to
+`Fit` and `CrossValidate`. They encode the targets themselves. The example scores the training rows to show the
+arithmetic. To estimate performance on new cases, [hold out rows](#validate-a-classifier).
 
 The positive label plays the role of
 [`pos_label` in scikit-learn](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.brier_score_loss.html).
@@ -1167,6 +1181,9 @@ only if they are exactly equal. Apart from ties, another order of the classes on
 
 **Every class needs a training row.** `Fit` throws `ArgumentException` if a declared class has no row, and the message
 names the class. A row with weight 0 does not count. The model could only guess at such a class.
+
+**Long labels.** A message about a class shows at most 64 characters of its label. If it shortens the label, it adds the
+zero-based position of the class, as in `class 'xx...' at position 2`.
 
 **Weights.** `Classifiers.ClassShares` accepts [row weights](#weight-the-rows) through `FitWeighted`. The share of a
 class is then its part of the total weight. The score methods below accept weights as their last argument.
@@ -1908,6 +1925,10 @@ the negative label, whatever the two labels are. Without a metric, the score is 
 A constant probability of 0.5 scores 0.5, and a perfect classifier scores 0. The square of this score is known as the
 Brier score.
 
+In a metric, call `Metrics.BrierScore` and not `Metrics.BrierScoreFromLabels`, which would encode the labels a second
+time. If the original labels are 0 and 1 and 0 is the positive label, that swaps them and gives a wrong score without
+an error. The same holds for every metric that has a form for the original labels.
+
 **Every training set needs both labels.** If the training rows of a fold have one label only, the call throws
 `ArgumentException` before it fits anything, and the message gives the number of the fold. This can happen if one
 label is rare. Use `Splits.StratifiedKFold(folds, outcomes)` to spread the rows of each label over the folds.
@@ -2289,6 +2310,13 @@ to [test the search](#test-the-selection-procedure). Read `report.Metrics` for a
 for the outer test scores and `result.Selections[i].Scores[j].Metrics` for candidate `j` in search `i`. Each list
 follows the order you supplied. The original `PooledScore`, `MeanFoldScore` and `FoldScores` give the primary results.
 
+**Check which label is the event.** `choice.PositiveLabel` is 0 here and `choice.NegativeLabel` is 7. The reports from
+`CrossValidate`, `CrossValidateRepeated` and the learning and validation curves have the same two properties, and printed
+reports of binary classifiers state both labels. They do not need `KeepModels`. For a nested search, read them from
+`result.Outer`. They are null for a regression. They say nothing about the threshold, because the plans can have
+different ones. After a [search for a threshold](#choose-a-text-classifier-and-its-threshold), each outer fold has its
+own rule in `Selections[i].LabelRule`, and `Decisions` holds the labels that those rules gave.
+
 **Read the scores.** For a measure `m`, `m.FoldScores[i]` gives the value and sample count on test fold `i`.
 `m.PooledScore` scores all test predictions together. `m.MeanFoldScore` gives every fold equal weight. `m.ComparedValue`
 uses the summary specified by `m.Score.Compared`. The two ranking measures use the mean by default. They share one
@@ -2310,7 +2338,8 @@ fold, the error names that fold and the chosen plan.
 
 For a custom measure, give `ValidationScore` a unique name, a `RegressionMetric`, a direction and a comparison rule.
 Use `ScoreInput.Probabilities` if the metric needs probabilities. A classifier supplies 1 for the positive label and
-0 for the other. Use `ValidationScore.FromRanking` to compute a custom measure from the shared `ScoreRanking`.
+0 for the other, so [do not encode the labels again](#validate-a-classifier). Use `ValidationScore.FromRanking` to
+compute a custom measure from the shared `ScoreRanking`.
 
 ### Follow validation progress
 
@@ -2374,9 +2403,9 @@ precedence over cancellation.
 `Metrics` also scores predictions of an outcome that either happens or does not. The predictions can come from a
 [classifier](#predict-one-of-two-labels) or from any other program. Give each row the label 1 if the outcome happened and
 0 if it did not. A row with the label 1 is called positive. Give each row a score too, which is higher where the outcome
-is more likely. If a model predicts another label as positive, [encode the observed labels](#predict-one-of-two-labels)
-with `model.LabelRule.EncodeTargets(targets)` for probability and ranking metrics. For
-[decisions](#count-decisions-and-their-costs), pass the original labels and the rule.
+is more likely. If the labels are coded in another way, use the methods whose names end in `FromLabels`, such as
+[`Metrics.BrierScoreFromLabels`](#predict-one-of-two-labels). They take the original labels and the rule, as the methods
+for [decisions](#count-decisions-and-their-costs) do.
 
 ```csharp
 double[] labels = [0, 0, 1, 1];
@@ -2535,8 +2564,9 @@ include every row. The calculations use the weight in each cell, such as `FalseP
 
 To learn the cutoff from data, use `Validation.SelectThreshold`. It compares rules on pooled held-out probabilities.
 For example, a fold with no predicted positives has undefined precision, but precision across all folds can still be
-defined. Call `PredictLabels` on the returned selection to use the chosen rule. Its `ProbabilityModel` still uses the
-original rule. To estimate performance on separate rows, see [Choose and test a decision threshold][threshold].
+defined. Call `PredictProbabilities` and `PredictLabels` on the returned selection. The labels use the chosen rule. Its
+`ProbabilityModel` gives the same probabilities but still uses the original rule. To estimate performance on separate
+rows, see [Choose and test a decision threshold][threshold].
 
 **Score decisions beside probabilities.** Here a classifier predicts the share of events in each training fold.
 Each fold has one event in two rows, so every prediction is 0.5. The rule at 0.35 raises four alarms. Two are false,
@@ -2598,7 +2628,9 @@ Console.WriteLine($"{errors.FalsePositives} false alarms, {errors.FalseNegatives
 // 6 false alarms, 1 miss, cost 10
 
 var final = Validation.SelectThreshold(plans, messages, urgent, folds, search);
-double[] alarms = final.PredictLabels(["my parcel is broken", "thanks"]); // 1 and 0
+string[] newMessages = ["my parcel is late", "thanks"];
+double[] alarmChances = final.PredictProbabilities(newMessages); // about 0.341 and 0.162
+double[] alarms = final.PredictLabels(newMessages); // 1 and 0
 ```
 
 ```fsharp
@@ -2624,7 +2656,9 @@ printfn $"{errors.FalsePositives} false alarms, {errors.FalseNegatives} miss, co
 // 6 false alarms, 1 miss, cost 10
 
 let final = Validation.SelectThreshold(plans, messages, urgent, folds, search)
-let alarms = final.PredictLabels [ "my parcel is broken"; "thanks" ] // 1 and 0
+let newMessages = [ "my parcel is late"; "thanks" ]
+let alarmChances = final.PredictProbabilities newMessages // about 0.341 and 0.162
+let alarms = final.PredictLabels newMessages // 1 and 0
 ```
 
 At a threshold of 0.5, the same outer probabilities would give three false alarms and four misses, for a cost of 19. But
@@ -2635,9 +2669,9 @@ For outer fold `i`, `test.Selections[i]` gives the winning `BestIndex`, its `Lab
 each plan tried. Here the three cutoffs are 0.403, 0.094 and 0.267. Trying another cutoff needs no new fit.
 
 `SelectThreshold` repeats the search on all twelve messages and refits the winner to all of them. Both penalties cost 6
-there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictLabels` and `Save`
-on `final` itself, because the probability model keeps the threshold of its plan. The file then holds the chosen
-threshold, here about 0.204. It leaves out the search, its scores and the held-out probabilities.
+there, so the first plan wins. Read its words from `final.ProbabilityModel.WordCounter`. Call `PredictProbabilities`,
+`PredictLabels` and `Save` on `final` itself, because the probability model keeps the threshold of its plan. The file
+then holds the chosen threshold, here about 0.204. It leaves out the search, its scores and the held-out probabilities.
 
 ```csharp
 using (var file = File.Create("alarms.pipeline"))
@@ -2647,7 +2681,8 @@ using (var file = File.Create("alarms.pipeline"))
 
 using var savedAlarms = File.OpenRead("alarms.pipeline");
 var loadedAlarms = TextPipeline.LoadClassifier<LogisticClassificationModel>(savedAlarms);
-double[] laterAlarms = loadedAlarms.PredictLabels(["my parcel is late", "thanks"]); // 1 and 0
+double[] laterChances = loadedAlarms.PredictProbabilities(newMessages); // the same probabilities
+double[] laterAlarms = loadedAlarms.PredictLabels(newMessages); // 1 and 0
 ```
 
 ```fsharp
@@ -2663,7 +2698,8 @@ let loadAlarms path =
 
 saveAlarms final "alarms.pipeline"
 let loadedAlarms = loadAlarms "alarms.pipeline"
-let laterAlarms = loadedAlarms.PredictLabels [ "my parcel is late"; "thanks" ] // 1 and 0
+let laterChances = loadedAlarms.PredictProbabilities newMessages // the same probabilities
+let laterAlarms = loadedAlarms.PredictLabels newMessages // 1 and 0
 ```
 
 `final.ProbabilityModel.Save` also works, but [that file](#save-a-classifier-for-documents) holds the plan's threshold of
@@ -2902,6 +2938,27 @@ their size, the model measures them from the one nearest zero, and it needs that
 ridge. The file then also holds the number of rows and exact sums made from the standardized columns and the targets, or
 exact results made from those sums. With few rows, these can reveal the rows. The one exception is a ridge fit in which
 every feature is constant and the intercept is not penalized. It keeps only the mean, so it gives `None`.
+
+**Check first.** `TrainingData` throws `NotSupportedException` if the pipeline's file format does not support the last
+model. If you are unsure whether it does, call `TryGetSavedTrainingData`. Some models, such as boosted trees, can be
+saved alone but not in a pipeline. The pipelines for classifiers, sparse features and documents have this method too.
+
+```csharp
+string kept = model.TryGetSavedTrainingData(out var trainingData)
+    ? $"The file would keep this from the training rows: {trainingData}." // Derived for ridge
+    : "This pipeline cannot be saved.";
+```
+
+```fsharp
+let describe (model: FittedPipeline<'Model>) =
+    match model.TryGetSavedTrainingData() with
+    | true, trainingData -> $"The file would keep this from the training rows: {trainingData}."
+    | false, _ -> "This pipeline cannot be saved."
+```
+
+Look at the returned `bool` first. If it is false, the value is `None`, which then says nothing. The method checks only
+the last model and writes nothing, so `true` does not promise that `Save` will succeed. A file can exceed a limit, or the
+steps can have different numbers of features. `None` still does not mean that a file is anonymous.
 
 **Ridge.** The file keeps the state that the model has at the time. If a later query could still need another solve, it
 holds the sums, and the loaded model solves when a query needs it. Otherwise it holds the exact results. A wide model

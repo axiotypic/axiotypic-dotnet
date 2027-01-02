@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axiotypic.Benchmarking;
 using Axiotypic.Benchmarking.Suite;
@@ -12,6 +13,8 @@ namespace Axiotypic.Engineering;
 /// <summary>Checks the parts of the benchmark comparisons that decide whether an answer is right and a version slower.</summary>
 public sealed class BenchmarkComparisonTests
 {
+    private static readonly Machine s_machine = new("", 1, 128, "", "", "", "", "", "", "", "", "", "", 9);
+
     private static readonly double[] s_steady = [0.98, 1.01, 1.00, 0.99, 1.02, 1.00, 1.01, 0.99, 1.00];
 
     [Theory]
@@ -108,6 +111,8 @@ public sealed class BenchmarkComparisonTests
         Assert.Equal(["schools", "radon"], Parse("fits")!.Names);
         Assert.Null(Parse("nothing"));
         Assert.Null(Parse("--pairs"));
+        Assert.Equal("12", chosen.Text("--pairs"));
+        Assert.Null(chosen.Text("--limit"));
     }
 
     [Fact]
@@ -115,25 +120,173 @@ public sealed class BenchmarkComparisonTests
     {
         using var output = new StringWriter();
 
-        var code = Compare(output, name => name switch
+        var code = Compare(output, (name, _, _) => name switch
         {
-            "slow" => [new("one-thread", [.. s_steady.Select(r => 1.5 * r)]), new("all-threads", [])],
+            "slow" => [new("one-thread", "one-thread", Times(1.5)), new("all-threads", "all-threads", [])],
             "wrong" => throw new InvalidDataException("different answers"),
             "added" => null,
-            _ => [new("one-thread", [.. s_steady]), new("all-threads", [.. s_steady])],
+            _ => [new("one-thread", "one-thread", Times(1)), new("all-threads", "all-threads", Times(1))],
         });
 
         Assert.Equal(1, code);
         var text = output.ToString();
-        Assert.Contains("| slow | 1.50 (1.48 to 1.52) **slower** |  |", text, StringComparison.Ordinal);
+        Assert.Contains("| slow | 1.50 (1.48 to 1.52), then 1.50 (1.48 to 1.52) **slower** |  |", text, StringComparison.Ordinal);
         Assert.Contains("| wrong | failed | |", text, StringComparison.Ordinal);
         Assert.Contains("| added | new | |", text, StringComparison.Ordinal);
         Assert.Contains("| steady | 1.00 (0.99 to 1.01) | 1.00 (0.99 to 1.01) |", text, StringComparison.Ordinal);
-        Assert.Contains("Failed: slow (one-thread), wrong (different answers).", text, StringComparison.Ordinal);
+        Assert.Contains("Slower both times: slow (one-thread).", text, StringComparison.Ordinal);
+        Assert.Contains("Could not compare: wrong (different answers).", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1.5, 1)]
+    [InlineData(1.1, 0)]
+    [InlineData(1.0, 0)]
+    public void ASlowResultFailsOnlyWhenNewPairsAreSlowToo(double again, int expected)
+    {
+        using var output = new StringWriter();
+        var calls = new List<string>();
+
+        var code = Compare(output, (name, parts, firstPair) =>
+        {
+            calls.Add($"{name} {string.Join('+', parts)} from {firstPair}");
+            var times = name == "slow" ? Times(firstPair == 0 ? 1.5 : again) : Times(1);
+            return [new("one-thread", "one-thread", times), new("all-threads", "all-threads", firstPair == 0 ? Times(1) : [])];
+        });
+
+        Assert.Equal(expected, code);
+        // Only the slow part runs again, and its pairs have new numbers, so a fit gets new seeds.
+        Assert.Equal(["slow one-thread+all-threads from 0", "slow one-thread from 9", "wrong one-thread+all-threads from 0"], calls[..3]);
+        Assert.Equal(5, calls.Count);
+        Assert.Contains(expected == 1 ? "**slower** |" : "*not confirmed* |", output.ToString(), StringComparison.Ordinal);
+        Assert.Contains(expected == 1 ? "Slower both times: slow (one-thread)." : "No slowdown beyond the limit in any case.",
+            output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ANewCaseAloneIsNoFailure() => Assert.Equal(0, Compare(TextWriter.Null, _ => null));
+    public void AMeasureThatIsOnlyReportedNeverFailsOrRunsAgain()
+    {
+        using var output = new StringWriter();
+        var calls = 0;
+
+        var code = Compare(output, (_, _, _) =>
+        {
+            calls++;
+            return [new("one-thread", "time", Times(1)), new("one-thread", "steps", Times(1.5), CanFail: false)];
+        });
+
+        Assert.Equal(0, code);
+        Assert.Equal(4, calls);
+        Assert.Contains("| slow | 1.00 (0.99 to 1.01) | 1.50 (1.48 to 1.52) *above the limit* |", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheDataHoldEachRatioThatTheTableSumsUp()
+    {
+        var rows = new List<JsonObject>();
+
+        _ = Compare(TextWriter.Null, (name, _, firstPair) => name switch
+        {
+            "slow" => [new("one-thread", "time", firstPair == 0 ? Times(1.5) : Times(1.2)), new("all-threads", "time", [])],
+            "wrong" => throw new InvalidDataException("different answers"),
+            "added" => null,
+            _ => [new("one-thread", "steps", Times(1), CanFail: false)],
+        }, rows.Add);
+
+        Assert.Equal(
+        [
+            $$"""{"kind":"ratio","name":"slow","part":"one-thread","measure":"time","round":1,"canFail":true,"ratios":{{Json(1.5)}}}""",
+            $$"""{"kind":"ratio","name":"slow","part":"one-thread","measure":"time","round":2,"canFail":true,"ratios":{{Json(1.2)}}}""",
+            """{"kind":"incomparable","name":"wrong","reason":"different answers"}""",
+            """{"kind":"new","name":"added"}""",
+            $$"""{"kind":"ratio","name":"steady","part":"one-thread","measure":"steps","round":1,"canFail":false,"ratios":{{Json(1)}}}""",
+        ], rows.Select(r => r.ToJsonString()));
+
+        static string Json(double change) => JsonSerializer.Serialize(Times(change));
+    }
+
+    [Fact]
+    public void ACaseThatFailsWhenMeasuredAgainHasNoRatios()
+    {
+        var rows = new List<JsonObject>();
+
+        var code = Compare(TextWriter.Null, (_, _, firstPair) => firstPair == 0
+            ? [new("one-thread", "time", Times(2)), new("all-threads", "time", [])]
+            : throw new InvalidDataException("different answers"), rows.Add);
+
+        Assert.Equal(1, code);
+        Assert.All(rows, row => Assert.Equal("incomparable", (string?)row["kind"]));
+        Assert.NotEmpty(rows);
+    }
+
+    [Fact]
+    public void AComparisonDoesNotWriteOverAnEarlierFile()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = Path.Combine(directory.FullName, "results.jsonl");
+            File.WriteAllText(file + ".tmp", "other");
+
+            // Another program creates the file after this one started.
+            var code = OldVersion.Compare(".", "HEAD", "case", file, () =>
+            {
+                File.WriteAllText(file, "earlier");
+                return s_machine;
+            }, 1.1, (_, _) => throw new InvalidOperationException(), TextWriter.Null);
+
+            Assert.Equal(2, code);
+            Assert.Equal("earlier", File.ReadAllText(file));
+            Assert.Equal("other", File.ReadAllText(file + ".tmp"));
+            Assert.Equal(2, directory.GetFiles().Length);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    [Trait("Tier", "Functional")]
+    public void TheDataSayThatTheOlderLibraryDoesNotCompile()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var root = directory.FullName;
+            File.WriteAllText(Path.Combine(root, "Compare.cs"), "#:property PublishAot=false\nMissing.Member();\n");
+            WeeklyBenchmarkTests.Git(root, null, "init", "--quiet", "--initial-branch=main");
+            var commit = WeeklyBenchmarkTests.Commit(root, "note.txt", 0);
+            var file = Path.Combine(root, "results.jsonl");
+            using var table = new StringWriter();
+
+            var code = OldVersion.Compare(root, "main", "case", file, () => s_machine, 1.1,
+                (_, _) => throw new InvalidOperationException(), table);
+
+            Assert.Equal(1, code);
+            Assert.Contains("Could not compare: any case", table.ToString(), StringComparison.Ordinal);
+            var rows = File.ReadAllLines(file).Select(line => JsonNode.Parse(line)!.AsObject()).ToArray();
+            Assert.Equal(2, rows.Length);
+            Assert.Equal(commit[..12], (string?)rows[0]["baseline"]);
+            Assert.Equal(1.1, (double?)rows[0]["limit"]);
+            Assert.Equal($$"""{"kind":"incomparable","name":null,"reason":"the timing code does not compile with the library of {{commit[..12]}}"}""",
+                rows[1].ToJsonString());
+        }
+        finally
+        {
+            WeeklyBenchmarkTests.DeleteRepository(directory);
+        }
+    }
+
+    [Theory]
+    [InlineData("/old/eng/benchmarks/suite/Case.cs(3,7): error CS0246: The type or namespace name 'Real' could not be found", true)]
+    [InlineData("/sdk/Microsoft.NET.Sdk.targets(266,5): error NETSDK1045: The current .NET SDK does not support it", false)]
+    [InlineData("/old/Library.csproj : error NU1301: Unable to load the service index", false)]
+    public void OnlyACompilerErrorMeansThatTheVersionsDoNotFit(string output, bool expected) =>
+        Assert.Equal(expected, OldVersion.IsIncompatible(output));
+
+    [Fact]
+    public void ANewCaseAloneIsNoFailure() => Assert.Equal(0, Compare(TextWriter.Null, (_, _, _) => null));
 
     // The compiler writes the path of the file first, on Windows with the other slash.
     [Theory]
@@ -262,9 +415,11 @@ public sealed class BenchmarkComparisonTests
             FormattableString.Invariant($$"""{"kind":"time","part":"one-thread","case":"sum","size":{{size}},"unit":"values","engine":"{{engine}}","threads":1,"seconds":{{s}}}"""));
     }
 
-    private static int Compare(TextWriter output, Func<string, Ratios[]?> measure) =>
+    private static int Compare(TextWriter output, Measurement measure, Action<JsonObject>? record = null) =>
         VersionTable.Write(("old", "new"), "case", ["Time on one thread", "Time on all threads"],
-            ["slow", "wrong", "added", "steady"], 9, 1.1, measure, output);
+            ["slow", "wrong", "added", "steady"], ["one-thread", "all-threads"], 9, 1.1, measure, output, record);
+
+    private static List<double> Times(double change) => [.. s_steady.Select(r => change * r)];
 
     private static Selection? Parse(params string[] arguments) =>
         Selection.Parse(arguments, ["gradients", "fits"], ["schools", "radon"], ["--pairs", "--limit"], []);

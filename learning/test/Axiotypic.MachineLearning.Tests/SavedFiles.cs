@@ -25,6 +25,27 @@ internal static class SavedFiles
         Assert.StartsWith(word + ". ", error.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>The form of the method that each fitted pipeline has, because no interface covers them all.</summary>
+    internal delegate bool TryGetTrainingData(out SavedTrainingData value);
+
+    /// <summary>Checks that a pipeline says before a save what the start of its file then says.</summary>
+    public static void AssertForeseesTrainingData(SavedTrainingData expected, TryGetTrainingData tryGet,
+        Action<Stream, SavedFileLimits?> save)
+    {
+        Assert.True(tryGet(out var value));
+        Assert.Equal(expected, value);
+        using var stream = new MemoryStream();
+        save(stream, null);
+        stream.Position = 0;
+        Assert.Equal(value, SavedFileInfo.Read(stream).TrainingData);
+    }
+
+    public static void AssertHasNoSavedForm(TryGetTrainingData tryGet)
+    {
+        Assert.False(tryGet(out var value));
+        Assert.Equal(SavedTrainingData.None, value);
+    }
+
     public static byte[] Wrap(string trainingData, string content, SavedArray[] arrays) =>
         Raw($$"""{"trainingData":"{{trainingData}}","content":{{content}}}""", arrays);
 

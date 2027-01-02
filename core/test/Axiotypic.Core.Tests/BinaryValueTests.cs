@@ -31,6 +31,25 @@ public class BinaryValueTests
     }
 
     [Fact]
+    public void Constructor_CopiesTheBytes()
+    {
+        byte[] bytes = [1, 2];
+        var fromArray = new BinaryValue(bytes);
+        var fromSpan = new BinaryValue(bytes.AsSpan());
+
+        bytes[0] = 9;
+
+        Assert.Equal([1, 2], fromArray.ToArray());
+        Assert.Equal([1, 2], fromSpan.ToArray());
+    }
+
+    [Fact]
+    public void Constructor_TreatsANullArrayAsEmpty()
+    {
+        Assert.Equal(BinaryValue.Empty, new BinaryValue((byte[])null!));
+    }
+
+    [Fact]
     public void GetRandomValue_RejectsNegativeLength()
     {
         _ = Assert.Throws<ArgumentOutOfRangeException>("length", () => BinaryValue.GetRandomValue(-1));

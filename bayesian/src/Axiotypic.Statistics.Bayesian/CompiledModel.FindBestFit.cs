@@ -1,28 +1,37 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class CompiledModel
 {
-    // Terms that are zero for a positive scale and NaN for any other.
-    internal List<Expr> ScaleChecks { get; init; } = [];
+    // Terms that are zero where the scale or the location of a prior is valid and NaN elsewhere.
+    internal List<Expr> InputChecks { get; init; } = [];
 
-    /// <inheritdoc cref="Model.FindBestFit(BestFitOptions, IReadOnlyList{double[]}, CancellationToken)"/>
+    /// <inheritdoc cref="FitMaximumLikelihood(BestFitOptions, IReadOnlyList{double[]}, CancellationToken)"/>
+    [Obsolete("Use FitMaximumLikelihood with the same arguments. Priors supply support and starting points only.")]
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public BestFitResult FindBestFit(BestFitOptions options, IReadOnlyList<double[]>? initialPositions = null,
+        CancellationToken cancellationToken = default) => FitMaximumLikelihood(options, initialPositions, cancellationToken);
+
+    /// <inheritdoc cref="Model.FitMaximumLikelihood(BestFitOptions, IReadOnlyList{double[]}, CancellationToken)"/>
+#pragma warning disable RS0026 // Only this overload accepts options alone. Its priority preserves positional null and [] calls.
+    public BestFitResult FitMaximumLikelihood(BestFitOptions options, IReadOnlyList<double[]>? initialPositions = null,
         CancellationToken cancellationToken = default)
+#pragma warning restore RS0026
     {
         CheckSearches(options, cancellationToken);
         return Search(initialPositions is null ? DrawStarts(options, null, cancellationToken)
             : CheckStarts(options, initialPositions), cancellationToken);
     }
 
-    /// <inheritdoc cref="Model.FindBestFit(BestFitOptions, ReadOnlySpan{IReadOnlyDictionary{string, double[]}}, CancellationToken)"/>
+    /// <inheritdoc cref="Model.FitMaximumLikelihood(BestFitOptions, ReadOnlySpan{IReadOnlyDictionary{string, double[]}}, CancellationToken)"/>
 #pragma warning disable RS0026 // The required starting values separate the overloads. No call without them can select this one.
     [OverloadResolutionPriority(-1)] // A null or an empty list by position keeps the meaning that it had before.
-    public BestFitResult FindBestFit(BestFitOptions options, ReadOnlySpan<IReadOnlyDictionary<string, double[]>> startingValues,
+    public BestFitResult FitMaximumLikelihood(BestFitOptions options, ReadOnlySpan<IReadOnlyDictionary<string, double[]>> startingValues,
         CancellationToken cancellationToken = default)
 #pragma warning restore RS0026
     {
@@ -69,12 +78,17 @@ public sealed partial class CompiledModel
             total += Functions.Sum(_observations[i].Terms);
         }
 
-        // A check of a scale reads its parameters, but the log likelihood stays flat along them.
-        var used = Order([total], ScaleChecks)
+        // A check reads the parameters of a prior, but the log likelihood stays flat along them.
+        var used = Order([total], InputChecks)
             .Where(node => node.Operation == Operation.Parameter).Select(node => node.Offset).ToHashSet();
         if (Parameters.FirstOrDefault(parameter => !used.Contains(parameter.Offset)) is { } unused)
         {
             return new FlatLikelihood { Parameter = unused.Name };
+        }
+
+        foreach (var check in InputChecks)
+        {
+            total += Functions.Sum(check);
         }
 
         var target = new CompiledModel(total, CoordinateCount, [.. Parameters], [], null, [], [], new object());

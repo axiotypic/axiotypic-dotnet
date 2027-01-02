@@ -61,6 +61,7 @@ internal static class StudyText
     {
         StudyDesign.Paired => "The same people twice",
         StudyDesign.OneGroup => "One group",
+        StudyDesign.Regression => "From the causal graph",
         _ => "Two independent groups",
     };
 

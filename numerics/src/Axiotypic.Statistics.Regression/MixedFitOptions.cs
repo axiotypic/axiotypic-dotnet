@@ -40,10 +40,10 @@ public sealed record MixedFitOptions
     /// A likelihood can have several maxima, and one search can stop at a lower one. For counts, this happens most often if a
     /// slope varies between groups. With this setting, the solver also starts from other sizes of the group deviations. A Gaussian
     /// fit also starts from strong correlations between them. If two or more columns vary, it also evaluates the likelihood at
-    /// 100 other points and starts from the best 10. The solver keeps the result of the usual start unless the log likelihood
-    /// of another is more than 0.01 higher. A fit then takes several times as long, and a Gaussian fit of many rows up to about
-    /// 30 times as long. Without this setting, only a Gaussian fit searches again, and only if its residuals or a few other
-    /// points suggest a higher maximum.
+    /// 20 or 100 other points and starts from the best 10. The solver keeps the result of the usual start unless the log
+    /// likelihood of another is more than 0.01 higher. A fit then takes several times as long, and a Gaussian fit of many rows up
+    /// to about 30 times as long. Without this setting, only a Gaussian fit searches again, and only if its residuals or a few
+    /// other points suggest a higher maximum.
     /// </para>
     /// <para>
     /// If a group has only zeros or only successes, the approximations for counts can be too high where the group deviations are

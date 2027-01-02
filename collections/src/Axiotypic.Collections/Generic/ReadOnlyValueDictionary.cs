@@ -13,6 +13,7 @@ namespace Axiotypic.Collections.Generic;
 /// <remarks>
 /// Equality and hashing use default key and value equality, independently of the lookup comparer and iteration order.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// A derived class cannot override this equality. To compare by another rule, use an <see cref="IEqualityComparer{T}"/>.
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
 /// All interface members that would change the collection throw <see cref="NotSupportedException"/>.
@@ -111,13 +112,13 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj)
+    public sealed override bool Equals(object? obj)
     {
         return obj is ReadOnlyValueDictionary<TKey, TValue> other && Equals(other);
     }
 
     /// <inheritdoc/>
-    public virtual bool Equals(ReadOnlyValueDictionary<TKey, TValue>? other)
+    public bool Equals(ReadOnlyValueDictionary<TKey, TValue>? other)
     {
         return DictionaryEqualityComparer<TKey, TValue>.Default.Equals(this, other);
     }
@@ -145,7 +146,7 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     }
 
     /// <inheritdoc/>
-    public override int GetHashCode()
+    public sealed override int GetHashCode()
     {
         return DictionaryEqualityComparer<TKey, TValue>.Default.GetHashCode(this);
     }
@@ -204,47 +205,4 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     {
         throw ReadOnlyGuard.Error();
     }
-
-    private static ReadOnlyValueDictionary<TKey, TValue> Copy(IEnumerable<KeyValuePair<TKey, TValue>> value)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        return new(value);
-    }
-
-#pragma warning disable CA2225 // Languages without these operators can use the constructors, which copy too.
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlyValueDictionary{TKey, TValue}"/> containing the entries of the specified array.
-    /// </summary>
-    public static explicit operator ReadOnlyValueDictionary<TKey, TValue>(KeyValuePair<TKey, TValue>[] value)
-    {
-        return Copy(value);
-    }
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlyValueDictionary{TKey, TValue}"/> containing the entries of the specified collection.
-    /// </summary>
-    public static explicit operator ReadOnlyValueDictionary<TKey, TValue>(ListCollection<KeyValuePair<TKey, TValue>> value)
-    {
-        return Copy(value);
-    }
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlyValueDictionary{TKey, TValue}"/> containing the entries of the specified collection.
-    /// </summary>
-    public static explicit operator ReadOnlyValueDictionary<TKey, TValue>(System.Collections.ObjectModel.Collection<KeyValuePair<TKey, TValue>> value)
-    {
-        return Copy(value);
-    }
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlyValueDictionary{TKey, TValue}"/> containing the entries of the specified dictionary.
-    /// Lookups use the default comparer, whatever comparer the source has.
-    /// </summary>
-    public static explicit operator ReadOnlyValueDictionary<TKey, TValue>(Dictionary<TKey, TValue> value)
-    {
-        return Copy(value);
-    }
-
-#pragma warning restore CA2225
 }

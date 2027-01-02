@@ -30,25 +30,28 @@ public static class LogisticEstimation
     /// Samples the checked Bernoulli observation with a prior on its design coefficients.
     /// Each draw averages paired predictions over the same, equally weighted training rows.
     /// </summary>
+    /// <remarks>
+    /// The fit uses only the predictors in the checked specification. To use another one, include it in the formula, then
+    /// bind, check and compare again. <see cref="ModelCheck.WithUnverifiedInput"/> records a predictor that cannot be
+    /// checked. It returns a separate report and does not change the comparison or the fit.
+    /// </remarks>
     /// <param name="comparison">The two interventions and the checked outcome specification.</param>
     /// <param name="prior">The prior for the coefficients in training schema order, including any intercept.</param>
     /// <param name="options">The NUTS settings and seed.</param>
-    /// <param name="additionalPredictor">
-    /// An expression outside the checked specification. Supplying one gives an unverified result without sampling.
-    /// </param>
     /// <param name="cancellationToken">Cancels sampling and the calculation of the posterior estimates.</param>
     /// <exception cref="ArgumentNullException">The comparison, prior or options are null.</exception>
     /// <exception cref="ArgumentException">The outcome is not Bernoulli, the prior does not fit the design or the settings are invalid.</exception>
     /// <exception cref="InvalidOperationException">The model cannot compile or sampling cannot start.</exception>
     /// <exception cref="OperationCanceledException">
-    /// The caller canceled sampling or the posterior summary. The call returns no partial result.
+    /// The caller canceled sampling or the posterior summary. The call returns no partial result. A token that is already
+    /// canceled gives this exception even if the settings are invalid or the prior does not fit the design.
     /// </exception>
     public static LogisticResult SampleLogistic(this OutcomeComparison comparison, RealDistribution prior,
-        NutsOptions options, Expr? additionalPredictor = null, CancellationToken cancellationToken = default) =>
-        SampleLogisticCore(comparison, prior, options, additionalPredictor, null, cancellationToken);
+        NutsOptions options, CancellationToken cancellationToken = default) =>
+        SampleLogisticCore(comparison, prior, options, null, cancellationToken);
 
     internal static LogisticResult SampleLogisticCore(OutcomeComparison comparison, RealDistribution prior,
-        NutsOptions options, Expr? additionalPredictor, Action<LogisticStep>? observe, CancellationToken cancellationToken)
+        NutsOptions options, Action<LogisticStep>? observe, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(comparison);
         ArgumentNullException.ThrowIfNull(prior);
@@ -57,11 +60,6 @@ public static class LogisticEstimation
         if (spec.Response is not BinomialResponse)
         {
             throw new ArgumentException("Use a Bernoulli outcome for logistic regression.", nameof(comparison));
-        }
-
-        if (additionalPredictor is not null)
-        {
-            return new(comparison, comparison.Plan.Report.WithUnverifiedInput(nameof(additionalPredictor)));
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -132,7 +130,7 @@ public static class LogisticEstimation
         double difference = Mean(differences);
         cancellationToken.ThrowIfCancellationRequested();
         Span<double> limits = stackalloc double[2];
-        Stats.Quantiles(differences, [0.025, 0.975], limits);
+        Stats.Quantiles(differences, [0.025, 0.975], limits, QuantileMethod.Linear);
         observe?.Invoke(LogisticStep.SummarizedDifference);
 
         cancellationToken.ThrowIfCancellationRequested();

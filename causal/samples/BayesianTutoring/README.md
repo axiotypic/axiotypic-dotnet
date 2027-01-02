@@ -23,8 +23,8 @@ the changes in each student's probability, with tutoring minus without. Read the
 row. Subtracting the rounded probabilities in the table can give a different last digit.
 
 For just the estimates and the interval of the difference, write `page.Write(result)` in C# or `page.Write result`
-in F#. If sampling did not run, the same call explains why. The sample prints a posterior summary for each of the
-three quantities, then checks sampling across the whole fit, including the coefficients.
+in F#. The sample prints a posterior summary for each of the three quantities, then checks sampling across the whole
+fit, including the coefficients.
 
 Expect pass rates near 47% without tutoring and 60% with tutoring. The
 [independent calculation](../../test/Axiotypic.Causal.Bayesian.Tests/ReferenceValues/README.md) gives a mean increase

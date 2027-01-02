@@ -13,7 +13,7 @@ run `git`, which must be in `PATH`.
 
 | Consumer | Checks |
 | --- | --- |
-| Running.Tests | Lines, bytes, input, `Redact`, a failure, a missing program, a timeout, a cancellation and the terminal, with Native AOT |
+| Running.Tests | Lines, lines that are not kept, bytes, input, `Redact`, a failure, a missing program, a timeout, a cancellation and the terminal, with Native AOT |
 | Running.FSharp.Tests | The same package from F# |
 | Tools.Tests | A tool's exit codes, errors, help and cancellation, and its result as text, a table, Markdown, HTML and JSON, with Native AOT |
 | Tools.FSharp.Tests | The same tool in F# |

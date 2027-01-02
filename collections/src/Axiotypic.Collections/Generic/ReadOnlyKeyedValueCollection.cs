@@ -13,6 +13,7 @@ namespace Axiotypic.Collections.Generic;
 /// Enumeration, <see cref="CopyTo"/>, <see cref="Keys"/> and JSON follow the order in which the items were added.
 /// A copy keeps the order of its source.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
+/// A derived class cannot override this equality. To compare by another rule, use an <see cref="IEqualityComparer{T}"/>.
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
 /// All interface members that would change the collection throw <see cref="NotSupportedException"/>.
@@ -37,14 +38,6 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     protected ReadOnlyKeyedValueCollection()
     {
         _dictionary = [];
-    }
-
-    /// <summary>
-    /// Initializes an empty read-only collection.
-    /// </summary>
-    /// <param name="isReadOnly">Retained for compatibility. Both values create a read-only collection.</param>
-    protected ReadOnlyKeyedValueCollection(bool isReadOnly) : this()
-    {
     }
 
     /// <summary>
@@ -256,7 +249,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     }
 
     /// <inheritdoc/>
-    public virtual bool Equals(ReadOnlyKeyedValueCollection<TKey, TValue>? other)
+    public bool Equals(ReadOnlyKeyedValueCollection<TKey, TValue>? other)
     {
         if (ReferenceEquals(this, other))
         {
@@ -283,7 +276,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     }
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj)
+    public sealed override bool Equals(object? obj)
     {
         return Equals(obj as ReadOnlyKeyedValueCollection<TKey, TValue>);
     }
@@ -305,7 +298,7 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     }
 
     /// <inheritdoc/>
-    public override int GetHashCode()
+    public sealed override int GetHashCode()
     {
         NestingGuard.EnsureStack<TValue>(Count);
         var hash = new HashCode();

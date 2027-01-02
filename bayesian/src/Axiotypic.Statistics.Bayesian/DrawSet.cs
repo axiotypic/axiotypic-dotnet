@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.ComponentModel;
 using System.Numerics.Tensors;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -22,8 +23,8 @@ internal enum RowOrder
 /// <summary>Named variables with a common set of joint chain and draw indices.</summary>
 /// <remarks>
 /// A draw is one set of values for all variables. A chain is a sequence of draws.
-/// With four chains of 1,000 draws, <see cref="Draws"/> is 1,000 and there are
-/// 4,000 joint draws. Use <see cref="GetDraw"/> to keep related quantities
+/// With four chains of 1,000 draws, <see cref="DrawsPerChain"/> is 1,000 and
+/// <see cref="TotalDraws"/> is 4,000. Use <see cref="GetDraw"/> to keep related quantities
 /// together, or look up one variable by name to summarize it across draws.
 /// </remarks>
 public closed class DrawSet
@@ -53,8 +54,13 @@ public closed class DrawSet
 
     /// <summary>Gets the number of chains, one for independent prior draws.</summary>
     public int Chains => Variables[0].Chains;
-    /// <summary>Gets the number of draws per chain.</summary>
-    public int Draws => Variables[0].DrawsPerChain;
+    /// <summary>Gets the number of retained draws in each chain.</summary>
+    public int DrawsPerChain => Variables[0].DrawsPerChain;
+    /// <summary>Gets the number of joint draws across all chains, regardless of the number of variables.</summary>
+    public long TotalDraws => Variables[0].TotalDraws;
+    /// <summary>Gets the number of draws per chain. Use <see cref="DrawsPerChain"/>.</summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public int Draws => DrawsPerChain;
     /// <summary>Gets whether the draws carry importance weights, which can differ from draw to draw.</summary>
     /// <remarks>
     /// This is true after an update or a reweighting, even if the weights turn out equal, and for predictions from such
@@ -66,19 +72,104 @@ public closed class DrawSet
     public IReadOnlyList<VariableDraws> Variables { get; }
     /// <summary>Gets each element of each variable, in the order of <see cref="Summary(double)"/>.</summary>
     /// <remarks>
-    /// Choose some of them with LINQ in C# or <c>Seq</c> in F#. The first call makes the list, and every call returns the
+    /// Use <see cref="GetQuantity(string, int)"/> or <see cref="GetQuantity(string, string)"/> for one of them. Choose
+    /// several with LINQ in C# or <c>Seq</c> in F#. The first call makes the list, and every call returns the
     /// same objects.
     /// </remarks>
     public IReadOnlyList<ElementDraws> Quantities => LazyInitializer.EnsureInitialized(ref _quantities, ListQuantities);
     /// <summary>Gets a named variable using ordinal matching.</summary>
     public VariableDraws this[string name] => _lookup[name];
 
+    /// <summary>Gets the quantity for a scalar variable, such as a mean or a standard deviation.</summary>
+    /// <remarks>It is the same object as in <see cref="Quantities"/>, as for the other overloads.</remarks>
+    /// <exception cref="ArgumentNullException">The name is null.</exception>
+    /// <exception cref="KeyNotFoundException">There is no variable with this name.</exception>
+    /// <exception cref="ArgumentException">The variable has more than one element.</exception>
+    public ElementDraws GetQuantity(string name)
+    {
+        var variable = this[name];
+        return variable.Length == 1 ? QuantityAt(variable, 0)
+            : throw new ArgumentException($"'{name}' has {variable.Length} elements. Give the position or the label of one.",
+                nameof(name));
+    }
+
+    /// <summary>Gets one element of a variable by its position, which starts at zero.</summary>
+    /// <exception cref="ArgumentNullException">The name is null.</exception>
+    /// <exception cref="KeyNotFoundException">There is no variable with this name.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such element.</exception>
+    public ElementDraws GetQuantity(string name, int element)
+    {
+        var variable = this[name];
+        ArgumentOutOfRangeException.ThrowIfNegative(element);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(element, variable.Length);
+        return QuantityAt(variable, element);
+    }
+
+    /// <summary>Gets one element of a variable by its declared label, using ordinal matching.</summary>
+    /// <remarks>
+    /// The label is the name of a design column, the key of a group or a name from <see cref="Dimension.ElementNames"/>.
+    /// A summary shows it in brackets, so <c>GetQuantity("rate", "South")</c> finds <c>rate[South]</c>. For a prediction
+    /// that has a value for each of several categories, it is the row and the category, such as <c>1, sometimes</c>.
+    /// The key of a group has the same text in every culture, and a date has its ISO 8601 form. A position is never a
+    /// label. For groups with the keys 3 and 5, the label "3" finds the first group. To choose by position, pass an integer.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The name or the label is null.</exception>
+    /// <exception cref="KeyNotFoundException">There is no variable with this name, or no element with this label.</exception>
+    /// <exception cref="ArgumentException">
+    /// The elements have no labels, or more than one has this label. Choose by position instead.
+    /// </exception>
+    /// <example>
+    /// <code language="csharp">
+    /// using Axiotypic.Statistics.Bayesian;
+    ///
+    /// var model = new Model();
+    /// model.Parameter("rate", new Beta(2, 2), new Dimension("region", ["North", "South"]));
+    /// var draws = model.SamplePrior(1_000, 42);
+    /// var south = draws.GetQuantity("rate", "South");
+    /// Console.WriteLine(south.Summary().Mean);
+    /// Console.WriteLine(south.Probability(rate =&gt; rate &gt; 0.5));
+    /// </code>
+    /// <code language="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    ///
+    /// let model = Model()
+    /// model.Parameter("rate", Beta(2., 2.), Dimension("region", [| "North"; "South" |])) |&gt; ignore
+    /// let draws = model.SamplePrior(1_000, 42UL)
+    /// let south = draws.GetQuantity("rate", "South")
+    /// printfn "%f" (south.Summary().Mean)
+    /// printfn "%f" (south.Probability(fun rate -&gt; rate &gt; 0.5))
+    /// </code>
+    /// </example>
+    public ElementDraws GetQuantity(string name, string label)
+    {
+        var variable = this[name];
+        ArgumentNullException.ThrowIfNull(label);
+        return QuantityAt(variable, variable.FindLabel(label, nameof(label)));
+    }
+
+    // Callers compare quantities by reference, so return the one in the list and never make another.
+    private ElementDraws QuantityAt(VariableDraws variable, int element)
+    {
+        var start = 0;
+        foreach (var other in Variables)
+        {
+            if (ReferenceEquals(other, variable))
+            {
+                break;
+            }
+
+            start += other.Length;
+        }
+
+        return Quantities[start + element];
+    }
+
     private IReadOnlyList<ElementDraws> ListQuantities()
     {
-        var quantities = new List<ElementDraws>(Variables.Sum(variable => variable.Length));
+        var quantities = new List<ElementDraws>(Variables.Sum(variable => variable.ElementCount));
         foreach (var variable in Variables)
         {
-            for (var element = 0; element < variable.Length; element++)
+            for (var element = 0; element < variable.ElementCount; element++)
             {
                 quantities.Add(new ElementDraws(this, variable, element));
             }
@@ -106,7 +197,7 @@ public closed class DrawSet
         ArgumentOutOfRangeException.ThrowIfNegative(chain);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(chain, Chains);
         ArgumentOutOfRangeException.ThrowIfNegative(draw);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(draw, Draws);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(draw, DrawsPerChain);
         return new JointDraw(this, chain, draw);
     }
 
@@ -145,7 +236,7 @@ public closed class DrawSet
         ArgumentNullException.ThrowIfNull(predicate);
         var weights = Importance?.Normalized;
         var chains = Chains;
-        var draws = Draws;
+        var draws = DrawsPerChain;
         var mass = new EventMass(weights?.Length ?? 0);
         long count = 0;
         for (var c = 0; c < chains; c++)
@@ -212,7 +303,7 @@ public closed class DrawSet
         return table;
     }
 
-    /// <summary>Exports normalized weights in chain-major order.</summary>
+    /// <summary>Copies the normalized weights into a new array, one chain after another.</summary>
     public double[] Weights()
     {
         if (Importance is not null)
@@ -220,7 +311,7 @@ public closed class DrawSet
             return Importance.Normalized.ToArray();
         }
 
-        var weights = new double[checked(Chains * Draws)];
+        var weights = new double[checked((int)TotalDraws)];
         Array.Fill(weights, 1.0 / weights.Length);
         return weights;
     }
@@ -228,13 +319,13 @@ public closed class DrawSet
     /// <summary>Writes normalized weights to a [chain, draw] tensor.</summary>
     public void CopyWeightsTo(TensorSpan<double> destination)
     {
-        VariableDraws.ValidateDestination(destination, [Chains, Draws]);
-        var weight = 1.0 / ((double)Chains * Draws);
+        VariableDraws.ValidateDestination(destination, [Chains, DrawsPerChain]);
+        var weight = 1.0 / TotalDraws;
         for (var i = 0; i < Chains; i++)
         {
-            for (var j = 0; j < Draws; j++)
+            for (var j = 0; j < DrawsPerChain; j++)
             {
-                destination[i, j] = Importance?.Normalized[i * Draws + j] ?? weight;
+                destination[i, j] = Importance?.Normalized[i * DrawsPerChain + j] ?? weight;
             }
         }
     }

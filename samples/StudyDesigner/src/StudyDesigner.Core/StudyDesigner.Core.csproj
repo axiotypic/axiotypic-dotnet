@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../../../../bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj" />
+    <ProjectReference Include="../../../../causal/src/Axiotypic.Causal/Axiotypic.Causal.csproj" />
+    <ProjectReference Include="../../../../causal/src/Axiotypic.Causal.Plot/Axiotypic.Causal.Plot.csproj" />
     <ProjectReference Include="../../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <ProjectReference Include="../../../../drawing/src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj" />
     <ProjectReference Include="../../../../numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />

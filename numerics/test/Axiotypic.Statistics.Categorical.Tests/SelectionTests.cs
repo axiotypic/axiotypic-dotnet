@@ -217,13 +217,90 @@ public sealed class SelectionTests
         var removal = Assert.Single(trace.Moves, move => move.Accepted);
         Assert.Equal([1, 2], removal.Term.AxisIndices);
         Assert.Equal(-2, removal.Criterion!.Value, 1e-9);
+        // The four large cells miss 17.5 by half, the other four miss 2.5 by half, on one residual df.
+        Assert.Equal(1 / 17.5 + 1 / 2.5, trace.Dispersion!.Value, 1e-9);
+        var replay = Selection.Stepwise(trace.Candidates, trace.StepwiseDirection!.Value, trace.Options, trace.StartSpec, Token);
+        Assert.Equal(trace.Moves, replay.Moves);
+        Assert.Equal((trace.Visits, trace.Fits, trace.CacheBytes), (replay.Visits, replay.Fits, replay.CacheBytes));
         Assert.Equal(3, Assert.Single(trace.Models).DegreesOfFreedom);
         Assert.Throws<ArgumentException>(() => Selection.Stepwise(family, SearchDirection.Forward, options, all.Required, Token));
     }
 
-    [Fact]
-    [Trait("Tier", "Slow")]
-    public void C23AndC24RecoverThreeMinimalModelsInBothAxisOrders()
+    [Theory]
+    [InlineData(SearchDirection.Forward, 11, 11)]
+    [InlineData(SearchDirection.Backward, 16, 8)]
+    [InlineData(SearchDirection.Alternating, 29, 12)]
+    public void C23EveryVisitMatchesTheFourPairHierarchy(SearchDirection direction, int visits, int fits)
+    {
+        var (table, r, s, o, a) = OpinionTable();
+        var main = GeneratorSet.Maximal(Generator.Of(r), Generator.Of(s), Generator.Of(o), Generator.Of(a));
+        var pairs = GeneratorSet.Maximal(Generator.Of(r, s), Generator.Of(r, o), Generator.Of(s, o), Generator.Of(o, a));
+        var family = CandidateSet.Create(LogLinearSpec.Create(table, main, SamplingPlan.FixedTotal),
+            LogLinearSpec.Create(table, pairs, SamplingPlan.FixedTotal));
+        var trace = Selection.Stepwise(family, direction, new SelectionOptions { Entry = 0.1 }, cancellationToken: Token);
+        Assert.True(trace.Complete, trace.StoppingReason);
+        Assert.Equal((visits, fits), (trace.Visits, trace.Fits));
+        Assert.Equal(48, Assert.Single(trace.Models).DegreesOfFreedom);
+
+        // Each edge of a tree adds the gain for its own two-way margin. Given O, R and S are independent.
+        const double RS = 12.013927613286434, RO = 301.39093080837955, SO = 72.76940329412335, OA = 558.9180787821479;
+        var index = 0;
+        var parent = -1;
+        if (direction == SearchDirection.Backward)
+        {
+            Pass(false, "RS", ("RS", 0), ("RO", RO - RS), ("SO", SO - RS), ("OA", OA));
+            Pass(false, null, ("RO", RO), ("SO", SO), ("OA", OA));
+        }
+        else
+        {
+            Pass(true, "OA", ("RS", RS), ("RO", RO), ("SO", SO), ("OA", OA));
+            if (direction == SearchDirection.Alternating)
+                Pass(false, null, ("OA", OA));
+            Pass(true, "RO", ("RS", RS), ("RO", RO), ("SO", SO));
+            if (direction == SearchDirection.Alternating)
+                Pass(false, null, ("RO", RO), ("OA", OA));
+            Pass(true, "SO", ("RS", RS), ("SO", SO));
+            if (direction == SearchDirection.Alternating)
+                Pass(false, null, ("RO", RO), ("SO", SO), ("OA", OA));
+            Pass(true, null, ("RS", 0));
+        }
+
+        Assert.Equal(trace.Moves.Count, index);
+
+        void Pass(bool add, string? winner, params (string Pair, double Gain)[] expected)
+        {
+            if (!add)
+            {
+                foreach (var axis in table.Axes)
+                {
+                    var excluded = trace.Moves[index++];
+                    Assert.Same(axis, Assert.Single(excluded.Term.Axes));
+                    Assert.Equal(parent, excluded.Parent);
+                    Assert.False(excluded.Addition);
+                    Assert.False(excluded.Accepted);
+                    Assert.Null(excluded.Test);
+                    Assert.Contains("Required", excluded.Reason, StringComparison.Ordinal);
+                }
+            }
+
+            var next = parent;
+            foreach (var (pair, gain) in expected)
+            {
+                var move = trace.Moves[index++];
+                Assert.Equal(pair, string.Concat(move.Term.Axes.Select(axis => axis.Name)));
+                Assert.Equal((parent, add, pair == winner), (move.Parent, move.Addition, move.Accepted));
+                Assert.Equal(add ? 0.1 : 0.05, move.Cutoff);
+                Assert.Equal(pair switch { "RS" => 1, "OA" => 10, _ => 2 }, move.Test!.Value.DegreesOfFreedom);
+                Assert.Equal(gain, move.Test.Value.Statistic, 1e-8);
+                if (move.Accepted)
+                    next = index - 1;
+            }
+
+            parent = next;
+        }
+    }
+
+    private static (CountTable Table, TableAxis R, TableAxis S, TableAxis O, TableAxis A) OpinionTable()
     {
         var r = Axis("R");
         var s = Axis("S");
@@ -237,7 +314,14 @@ public sealed class SelectionTests
             counts[i] = (2 + (i < 36 ? x : -x)) * (4 + (i / 18 % 2 == 0 ? x : -x)) * (3 + (i % 6 < 3 ? 2 : -2) * x);
         }
 
-        var original = CountTable.Create([r, s, o, a], counts);
+        return (CountTable.Create([r, s, o, a], counts), r, s, o, a);
+    }
+
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void C23AndC24RecoverThreeMinimalModelsInBothAxisOrders()
+    {
+        var (original, r, s, o, a) = OpinionTable();
         Assert.Equal(1728, original.Total);
         var main = GeneratorSet.Maximal(Generator.Of(r), Generator.Of(s), Generator.Of(o), Generator.Of(a));
         var saturated = GeneratorSet.Maximal(Generator.Of(r, s, o, a));

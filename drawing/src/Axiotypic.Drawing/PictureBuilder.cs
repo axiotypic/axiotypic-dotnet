@@ -463,7 +463,7 @@ public sealed class PictureBuilder
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
     internal void DrawOutlinedText(Picture outlines, PointD baseline, string text)
     {
-        AddPicture(outlines, Affine2D.Translation(baseline.X, baseline.Y), null, text);
+        AddPicture(outlines, Affine2D.CreateTranslation(baseline.X, baseline.Y), null, text);
     }
 
     private static Path2D Ellipse(RectD bounds)

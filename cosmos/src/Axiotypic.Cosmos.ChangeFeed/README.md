@@ -93,6 +93,8 @@ the .NET default, which `HostOptions.BackgroundServiceExceptionBehavior` changes
 | --- | --- |
 | Transient | The item is attempted up to `MaxAttempts` times (5). The delays between attempts are random, up to `RetryDelay` (1 second) at first and doubling to `MaxRetryDelay` (30 seconds). If the item still fails, the feed delivers the whole batch again, usually within 15 seconds. |
 | Permanent | The item is stored in the quarantine container, then skipped. |
+| An `AggregateException` with one or more causes, all permanent | The default classifier treats it as permanent. The item is quarantined. |
+| An empty `AggregateException` or one with any transient or unknown cause | The default classifier treats it as transient. The item is retried. |
 | A document without a usable `id` | It is stored in the quarantine container without an attempt to process it. |
 | The quarantine record cannot be stored | The feed delivers the whole batch again. |
 
@@ -101,10 +103,33 @@ Throw `ChangeFeedItemException.Permanent` or `ChangeFeedItemException.Transient`
 a `JsonException`, or that has no type discriminator where the type needs one. Anything else that a constructor or
 converter throws is left as it is, because it can be temporary or a mistake in the type.
 
-For other exceptions, `ChangeFeedFailureClassifier` treats a `CosmosException` with status 400, 413 or 415 as permanent,
-and everything else as transient. That includes a `JsonException`, which can come from the response of a system
-that you call. To change this, register an `IChangeFeedFailureClassifier` as a singleton, either for every processor
-or with the processor name as its key.
+`ChangeFeedFailureClassifier` follows ordinary wrappers to their inner exception. It honors a `ChangeFeedItemException`
+even when that exception wraps an aggregate. It treats a `CosmosException` with status 400, 413 or 415 as permanent.
+It retries unknown failures, including a `JsonException`, which can come from the response of a system that you call.
+
+The aggregate rules in the table apply at every level, including inside a wrapper. Up to version 0.27.0, the default
+classifier checked only the first cause. If an aggregate contains a permanent failure and a timeout, the processor now
+retries the item in either order. An empty nested aggregate also makes the whole failure transient.
+
+To use a different policy, register an `IChangeFeedFailureClassifier` as a singleton. For example, to retry every
+`AggregateException` that `orders-search` throws directly, register a classifier with the processor name as its key.
+
+```csharp
+builder.Services.AddKeyedSingleton<IChangeFeedFailureClassifier, OrderFailureClassifier>("orders-search");
+
+public sealed class OrderFailureClassifier : ChangeFeedFailureClassifier
+{
+    public override ChangeFeedItemFailureKind Classify(Exception exception)
+    {
+        return exception is AggregateException
+            ? ChangeFeedItemFailureKind.Transient
+            : base.Classify(exception);
+    }
+}
+```
+
+Use `builder.Services.AddSingleton<IChangeFeedFailureClassifier, OrderFailureClassifier>()` to apply the policy to
+every processor without its own classifier.
 
 A transient failure that lasts holds up the items after it. Alert on `batches.failed` and `estimated_pending_items`.
 
@@ -168,6 +193,83 @@ where `-1` leaves other items in place.
 
 To store records elsewhere, register an `IChangeFeedQuarantineStore` as a keyed singleton whose key is
 the processor name. The processor then needs no quarantine container.
+
+### Create a record yourself
+
+The processor creates its own records. If you pass one of yours to `CosmosChangeFeedQuarantineStore`, set `Document` and
+leave out `DocumentHash`. The store computes the hash from the document as you give it, and saves both. You can then
+store the same record again, and the first one is kept.
+
+```csharp
+var store = new CosmosChangeFeedQuarantineStore(client.GetContainer("shop", "orders-quarantine"));
+var now = DateTimeOffset.UtcNow;
+
+var record = new QuarantinedChangeFeedItem
+{
+    Id = QuarantinedChangeFeedItem.CreateId("orders-search", source),
+    Partition = source.Partition,
+    Processor = "orders-search",
+    ProcessorVersion = "1",
+    Source = source, // From ChangeFeedItemProvenance.TryRead
+    Reason = "The order has no total.",
+    FirstFailure = now,
+    LastFailure = now,
+    Quarantined = now,
+    Attempts = [],
+    Document = document,
+};
+
+await store.QuarantineAsync(record, cancellationToken);
+```
+
+To leave out the document, for example because it is too large, store a copy without it. The copy has the document's hash,
+and the store accepts it even if an earlier record has the document:
+
+```csharp
+await store.QuarantineAsync(record.WithoutDocument(), cancellationToken);
+```
+
+In F#:
+
+```fsharp
+let record =
+    QuarantinedChangeFeedItem(
+        Id = QuarantinedChangeFeedItem.CreateId("orders-search", source),
+        Partition = source.Partition,
+        Processor = "orders-search",
+        ProcessorVersion = "1",
+        Source = source,
+        Reason = "The order has no total.",
+        FirstFailure = now,
+        LastFailure = now,
+        Quarantined = now,
+        Attempts = [||],
+        Document = document
+    )
+
+task { do! store.QuarantineAsync(record.WithoutDocument(), cancellationToken) }
+```
+
+If you have only the hash of the document, set `DocumentTruncated` and `DocumentHash`. `ComputeDocumentHash` computes it
+from the document as it was delivered. White space and escapes change the hash, and Cosmos does not keep them. So if an
+earlier record has the document, the store may be unable to check it against the hash alone, and then refuses the new
+record.
+
+Up to version 0.27.0, the store saved some records that it then refused when they arrived again. Now it throws an
+`ArgumentException` and writes nothing. Change a record that it refuses as follows:
+
+| Record | Change |
+| --- | --- |
+| No document, and `DocumentTruncated` is not set | Set `Document`, and call `WithoutDocument` to leave it out |
+| No document and no valid `DocumentHash` | Call `WithoutDocument` on a record that has the document |
+| A document, and `DocumentTruncated` is set | Remove one of them |
+| A `DocumentHash` of other text, such as the document before you edited it | Leave out `DocumentHash`, or leave out the document |
+| A document that is JSON `null` or undefined | Call `WithoutDocument` |
+| An `Id` that the SDK cannot read back, such as one with `/`, `%20` or a space at the end | Use `CreateId` |
+
+A record that is already stored with its document but no hash is accepted if its document matches. One that is stored
+with neither does not show which document it is of, so the store throws an `InvalidOperationException` when the item
+arrives again. Delete that record, then store a new one.
 
 ## Leases, names and start positions
 
@@ -259,9 +361,78 @@ exceptions and quarantine reasons.
 ## Test a processor
 
 `ChangeFeedBatchProcessor` applies the same retries and quarantine to a batch that you give it. Use it to test an item
-processor without a Cosmos account. Supply your own `IChangeFeedQuarantineStore` and `IChangeFeedMetrics`.
+processor without a host or a Cosmos account. You supply the quarantine store, so that the test can see which items were
+quarantined:
 
-The constructor throws an `ArgumentException` if the retry or quarantine settings are outside the limits that a host
+```csharp
+using System.Text.Json;
+using Axiotypic.Cosmos.ChangeFeed;
+
+var quarantine = new ListQuarantineStore();
+var options = new ChangeFeedHostOptions { MaxAttempts = 3, RetryDelay = TimeSpan.Zero };
+var batch = new ChangeFeedBatchProcessor("orders", options, quarantine);
+var processor = new OrderProcessor();
+
+// The first item succeeds. The second fails permanently, so it is quarantined.
+await batch.ProcessBatchAsync(
+    processor,
+    "0",
+    [JsonElement.Parse("""{ "id": "order-1", "total": 5 }"""), JsonElement.Parse("""{ "id": "order-2" }""")],
+    CancellationToken.None);
+
+Console.WriteLine(quarantine.Records[0].Source.Id); // order-2
+Console.WriteLine(quarantine.Records[0].Reason); // The order has no total.
+
+// This item fails transiently on each of its three attempts, so the batch fails.
+try
+{
+    await batch.ProcessBatchAsync(
+        processor, "0", [JsonElement.Parse("""{ "id": "order-3", "total": -1 }""")], CancellationToken.None);
+}
+catch (ChangeFeedBatchFailedException exception)
+{
+    Console.WriteLine(exception.InnerException?.Message); // The service is busy.
+}
+
+public sealed class OrderProcessor : IChangeFeedItemProcessor
+{
+    public ValueTask ProcessAsync(ChangeFeedItem item, CancellationToken cancellationToken)
+    {
+        if (!item.Document.TryGetProperty("total", out var total))
+        {
+            throw ChangeFeedItemException.Permanent("The order has no total.");
+        }
+
+        // A negative total stands in for a service that cannot be reached.
+        return total.GetDecimal() < 0 ? throw new TimeoutException("The service is busy.") : ValueTask.CompletedTask;
+    }
+}
+
+public sealed class ListQuarantineStore : IChangeFeedQuarantineStore
+{
+    public List<QuarantinedChangeFeedItem> Records { get; } = [];
+
+    public ValueTask QuarantineAsync(QuarantinedChangeFeedItem item, CancellationToken cancellationToken)
+    {
+        Records.Add(item);
+        return ValueTask.CompletedTask;
+    }
+}
+```
+
+In F#, the constructor and the call are:
+
+```fsharp
+let options = ChangeFeedHostOptions(MaxAttempts = 3, RetryDelay = TimeSpan.Zero)
+let batch = ChangeFeedBatchProcessor("orders", options, quarantine)
+
+task { do! batch.ProcessBatchAsync(processor, "0", documents, cancellationToken) }
+```
+
+This constructor uses `ChangeFeedFailureClassifier.Default` and the system clock, and records no metrics or logs. To
+supply your own classifier, metrics, clock or logger, use the constructor that takes all four.
+
+Both constructors throw an `ArgumentException` if the retry or quarantine settings are outside the limits that a host
 allows. For a single attempt, set `MaxAttempts` to 1. To retry without a delay, set `RetryDelay` to zero. The other
 settings can keep their defaults. The options are not copied, so a change to them applies from the next batch.
 

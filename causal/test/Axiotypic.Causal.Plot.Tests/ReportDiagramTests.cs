@@ -415,7 +415,7 @@ public sealed class ReportDiagramTests
         Assert.Equal(finding.Arrows.Count, highlighted.Length);
         foreach (var arrow in highlighted)
         {
-            Assert.Contains((arrow.From, arrow.To), finding.Arrows);
+            Assert.Contains(finding.Arrows, step => step.From == arrow.From && step.To == arrow.To);
             Assert.Equal(view.Nodes.Single(n => n.Variable == arrow.To).Bounds.Y, arrow.Points[^1].Y);
         }
 

@@ -42,7 +42,7 @@ public sealed class MulticlassPlanSelection<TModel> : IContentSource
     public RichContent ToContent(ContentOptions options)
     {
         var primary = Best.Metrics[0].Score;
-        return SelectionContent.Plans(options, BestIndex, Scores, primary.Compared, primary.Name);
+        return SelectionContent.Plans(options, BestIndex, Scores, primary.Compared, primary.Name, labels: null);
     }
 
     /// <summary>Writes the scores as plain text with the invariant culture and default display limits.</summary>

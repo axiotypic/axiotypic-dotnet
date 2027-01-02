@@ -295,7 +295,7 @@ public class ValueSetTests
     }
 
     private sealed class StringValueSet(IEnumerable<string> values, IEqualityComparer<string> comparer)
-        : ValueSet<string>(new HashSet<string>(values, comparer), noCopy: true);
+        : ValueSet<string>(new HashSet<string>(values, comparer), CollectionOwnership.Transfer);
 
     [Fact]
     public void Copies_KeepTheComparerOnlyFromTheSameType()
@@ -307,13 +307,42 @@ public class ValueSetTests
     }
 
     [Fact]
-    public void BackingStoreCtor_RequiresAStoreAndNoCopy()
+    public void BackingStoreCtor_TakesOverTheSetOrCopiesItWithItsComparer()
     {
-        _ = Assert.Throws<ArgumentNullException>("set", () => new BackedSet(null!, noCopy: true));
-        _ = Assert.Throws<ArgumentException>("noCopy", () => new BackedSet([], noCopy: false));
+        var items = new HashSet<string>(["a"], StringComparer.OrdinalIgnoreCase);
+        var owner = new BackedStringSet(items, CollectionOwnership.Transfer);
+        var copy = new BackedStringSet(items, CollectionOwnership.Copy);
+        Assert.True(owner.Equals(copy));
+
+        _ = items.Add("b");
+
+        Assert.True(owner.SetEquals(["A", "B"]));
+        Assert.True(copy.SetEquals(["A"]));
+
+        _ = copy.Add("c");
+        Assert.DoesNotContain("c", items);
+        _ = owner.Add("d");
+        Assert.Contains("d", items);
     }
 
-    private sealed class BackedSet(HashSet<int> set, bool noCopy) : ValueSet<int>(set, noCopy);
+    [Theory]
+    [InlineData(CollectionOwnership.Copy)]
+    [InlineData(CollectionOwnership.Transfer)]
+    public void BackingStoreCtor_RequiresAStore(CollectionOwnership ownership)
+    {
+        _ = Assert.Throws<ArgumentNullException>("set", () => new BackedStringSet(null!, ownership));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(2)]
+    public void BackingStoreCtor_RefusesAnUndefinedOwnership(int value)
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>("ownership", () => new BackedStringSet([], (CollectionOwnership)value));
+    }
+
+    private sealed class BackedStringSet(HashSet<string> set, CollectionOwnership ownership)
+        : ValueSet<string>(set, ownership);
 
     [Fact]
     public void Equality_DifferentContent_AreNotEqual()

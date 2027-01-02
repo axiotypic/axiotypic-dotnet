@@ -4,6 +4,7 @@
 module Axiotypic.Statistics.Bayesian.FSharp.Tests.QuantityTests
 
 open System
+open Axiotypic.DataFrames
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Statistics.Bayesian.FSharp
 open Axiotypic.Content
@@ -37,6 +38,19 @@ let ``Seq chooses quantities`` () =
     let one = draws.Quantities |> Seq.find (fun quantity -> quantity.Name = "theta[B]")
     Assert.Same(draws, one.Source)
     Assert.Equal<double>(draws["theta"].Draws 1, one.Draws())
+    Assert.Equal((5, 5L, 3), (draws.DrawsPerChain, draws.TotalDraws, draws["theta"].ElementCount))
+    Assert.Equal<double>(draws["mu"].Draws(), draws["mu"].ToArray())
+    Assert.Equal<double>(draws["theta"].ToArray(element = 1), one.ToArray())
+    Assert.Equal<double>(draws["theta"].ToChainArrays(element = 1)[0], one.ToChainArrays()[0])
+    Assert.Throws<InvalidOperationException>(fun () -> draws["theta"].ToArray() |> ignore) |> ignore
+    let row = draws["theta"].Summary(element = 1)
+    Assert.Equal(row, draws["theta"].Summaries()[1])
+    Assert.Equal(row.ClassicSplitRHat, ChainDiagnostics.ClassicSplitRHat(one.ToChainArrays()))
+    Assert.Equal(row.MeanEffectiveSampleSize, ChainDiagnostics.MeanEffectiveSampleSize(one.ToChainArrays()))
+    let frame = draws["theta"].Summaries().ToDataFrame()
+    Assert.Equal(row.ClassicSplitRHat, (nonNull frame["rHat"] :?> Series<double>)[1])
+    Assert.Equal(row.RankNormalizedRHat, (nonNull frame["rankNormalizedRHat"] :?> Series<double>)[1])
+    Assert.Equal(row.MeanEffectiveSampleSize, (nonNull frame["effectiveSampleSize"] :?> Series<double>)[1])
     let borrowed = Array.zeroCreate 5
     one.ChainValues(0).FlattenTo(Span borrowed)
     Assert.Equal<double>(one.Draws(), borrowed)
@@ -48,6 +62,53 @@ let ``Seq chooses quantities`` () =
         |> Seq.map _.Name
 
     Assert.Equal<string>([ "shift[0]"; "shift[1]" ], rest)
+
+[<Fact>]
+let ``A vector needs an element and a scalar does not`` () =
+    let model = Model()
+    model.Parameter("mu", Normal(0., 1.)) |> ignore
+    model.Parameter("rate", Normal(0., 1.), Dimension("site", [| "A"; "B" |])) |> ignore
+    let fit = model.Sample(NutsOptions(7UL, Chains = 2, Warmup = 30, Draws = 20))
+
+    let sets: DrawSet list =
+        [ fit; fit.Keep("rate", "mu"); fit.Reweight((fun draw -> 0.3 * draw["mu"]), smooth = false) ]
+
+    for draws in sets do
+        let mu, rate = draws["mu"], draws["rate"]
+        Assert.Equal(mu.Summary(element = 0), mu.Summary())
+        Assert.Equal(mu.Summary(0, 0.8), mu.Summary(level = 0.8))
+        Assert.Equal<double>(mu.Draws 0, mu.Draws())
+        Assert.Equal(mu.Quantile(0.5, 0), mu.Quantile 0.5)
+        Assert.Equal(mu.Probability((fun x -> x > 0.), 0), mu.Probability(fun x -> x > 0.))
+        Assert.Equal(mu.ShortestInterval(element = 0), mu.ShortestInterval())
+        Assert.Equal(rate.ShortestInterval(0.9, 1), rate.ShortestInterval(element = 1))
+
+        Assert.Throws<ArgumentOutOfRangeException>("level", (fun () -> mu.ShortestInterval 0 |> ignore)) |> ignore
+
+        let refuses (call: unit -> obj) = Assert.Throws<InvalidOperationException>(call >> ignore) |> ignore
+        refuses (fun () -> rate.Summary())
+        refuses (fun () -> rate.Summary(level = 0.8))
+        refuses (fun () -> rate.Draws())
+        refuses (fun () -> rate.ByChain())
+        refuses (fun () -> rate.Quantile 0.5)
+        refuses (fun () -> rate.Probability(fun x -> x > 0.))
+        refuses (fun () -> rate.ShortestInterval())
+        refuses (fun () -> rate.ShortestInterval 0.8)
+        refuses (fun () -> rate.ShortestInterval 0)
+        refuses (fun () -> rate.ProbabilityPrecision(fun x -> x > 0.))
+        refuses (fun () -> rate.QuantilePrecision 0.5)
+        refuses (fun () -> rate.StandardDeviationPrecision())
+
+        let second = draws.GetQuantity("rate", "B")
+        Assert.Same(second, draws.GetQuantity("rate", 1))
+        Assert.Same(draws.GetQuantity "mu", draws.Quantities |> Seq.find (fun q -> q.Name = "mu"))
+        Assert.Equal(rate.Summary 1, second.Summary())
+        Assert.Equal(rate.Summaries()[1], second.Summary 0.9)
+        Assert.Equal(rate.Quantile(0.5, 1), second.Quantile 0.5)
+        Assert.Equal(rate.Probability((fun x -> x > 0.), 1), second.Probability(fun x -> x > 0.))
+        Assert.Throws<Collections.Generic.KeyNotFoundException>(fun () -> draws.GetQuantity("rate", "C") |> ignore)
+        |> ignore
+        Assert.Throws<ArgumentException>(fun () -> draws.GetQuantity "rate" |> ignore) |> ignore
 
 [<Fact>]
 let ``A sequence and a variable print the same summary table`` () =
@@ -62,9 +123,14 @@ let ``A sequence and a variable print the same summary table`` () =
     Assert.Equal(printed, draws["rate"].Summaries(level = 0.9).ToString())
     Assert.Equal("rate[A]", table[0].Name)
     Assert.Equal(2, table.ToDataFrame().Rows.Count)
+    Assert.Equal(Nullable 0.9, table[0].IntervalLevel)
+    Assert.Equal(Nullable SummaryInterval.Central, table[0].IntervalKind)
+    Assert.Equal(Nullable Axiotypic.Statistics.QuantileMethod.Linear, table[0].QuantileMethod)
 
     let options = SummaryOptions(0.8, SummaryInterval.Shortest)
     let shortest = selected.Summary(options)
+    Assert.Equal(Nullable SummaryInterval.Shortest, shortest[0].IntervalKind)
+    Assert.False(shortest[0].QuantileMethod.HasValue)
     Assert.Equal(draws.Summary(options).ToString(), shortest.ToString())
     Assert.Equal(draws["rate"].Summaries(options).ToString(), shortest.ToString())
     let token = TestContext.Current.CancellationToken
@@ -78,8 +144,8 @@ let ``A sequence and a variable print the same summary table`` () =
     Assert.Equal<ElementSummary>(table, selected.Summary(token))
     Assert.Equal<ElementSummary>(table, selected.Summary(level = 0.9, cancellationToken = token))
     Assert.Equal<ElementSummary>(shortest, selected.Summary(options = options, cancellationToken = token))
-    Assert.Equal(variable.Summary(), variable.Summary(0, 0.9, token))
-    Assert.Equal(variable.Summary(level = 0.8), variable.Summary(0, 0.8, token))
+    Assert.Equal(variable.Summary 0, variable.Summary(0, 0.9, token))
+    Assert.Equal(variable.Summary(element = 0, level = 0.8), variable.Summary(0, 0.8, token))
     Assert.Equal(variable.Summary(1), variable.Summary(element = 1, level = 0.9, cancellationToken = token))
     Assert.Equal(variable.Summary(Unchecked.defaultof<int>), table[0])
     let interval = draws["rate"].ShortestInterval(0.8, 1)
@@ -123,6 +189,24 @@ let ``One chain never passes and the guide shows how to explore with it`` (chain
     Assert.Equal(chains > 1, draft.Passed)
     Assert.Equal((if chains = 1 then 1 else 0), draft.Unavailable.Count)
 
+[<Theory>]
+[<InlineData(19, true)>]
+[<InlineData(20, true)>]
+[<InlineData(19, false)>]
+let ``A warm-up too short to learn the scales has a finding for the whole fit`` (warmup: int, adaptMass: bool) =
+    let model = Model()
+    model.Parameter("narrow", Normal(0., 1.)) |> ignore
+    model.Parameter("wide", Normal(0., 100.)) |> ignore
+    let options = NutsOptions(1008UL, Warmup = warmup, AdaptMass = adaptMass, Draws = 50)
+
+    let found =
+        model.Sample(options).CheckSampling().Findings
+        |> Seq.filter (fun finding -> finding.Diagnostic = SamplingDiagnostic.WarmupSteps)
+        |> Seq.map (fun finding -> finding.Value, finding.Chain.HasValue)
+        |> List.ofSeq
+
+    Assert.Equal<(float * bool) list>((if adaptMass && warmup < 20 then [ 19., false ] else []), found)
+
 [<Fact>]
 let ``Sampler findings point to the quantity and use the pooled ESS limit`` () =
     let model = Model()
@@ -156,6 +240,75 @@ let ``Sampler findings point to the quantity and use the pooled ESS limit`` () =
     Assert.Equal(TextContentWriter.Render check, sprintf "%O" check)
     let error = Assert.Throws<SamplingCheckException>(fun () -> check.ThrowIfFailed())
     Assert.Contains("mu: bulk ESS ", error.Message)
+
+[<Fact>]
+let ``A sampling check takes a token, stops while ranking and can then run again`` () =
+    let token = TestContext.Current.CancellationToken
+    let model = Model()
+    model.Parameter("mu", Normal(0., 1.)) |> ignore
+    model.Parameter("nu", Normal(0., 1.)) |> ignore
+    let fit = model.Sample(NutsOptions(1937UL, Chains = 2, Warmup = 50, Draws = 20), cancellationToken = token)
+    let limits = SamplingCheckOptions(minEssPerChain = 150)
+
+    let describe (check: SamplingCheck) =
+        check.Findings
+        |> Seq.map (fun item -> struct (item.Diagnostic, item.Quantity, item.Chain, item.Value, item.Limit))
+        |> Seq.toArray
+
+    let usual = describe (fit.CheckSampling(null, token))
+    Assert.NotEmpty usual
+
+    for check in
+        [
+            fit.CheckSampling()
+            fit.CheckSampling null
+            fit.CheckSampling(options = null)
+            fit.CheckSampling(options = null, cancellationToken = token)
+            fit.CheckSampling(Unchecked.defaultof<_>, Threading.CancellationToken.None)
+        ] do
+        Assert.Equal<struct (_ * _ * _ * _ * _)>(usual, describe check)
+
+    Assert.Equal<struct (_ * _ * _ * _ * _)>(
+        describe (fit.CheckSampling limits),
+        describe (fit.CheckSampling(options = limits, cancellationToken = token))
+    )
+
+    let canceled = Threading.CancellationToken(canceled = true)
+
+    let early = Assert.Throws<OperationCanceledException>(fun () -> fit.CheckSampling(null, canceled) |> ignore)
+
+    Assert.Equal(canceled, early.CancellationToken)
+
+    use stop = Threading.CancellationTokenSource.CreateLinkedTokenSource token
+    let started = ResizeArray<SummaryPhase>()
+
+    let cancellation =
+        SummaryCancellation(
+            stop.Token,
+            fun phase ->
+                started.Add phase
+
+                if phase = SummaryPhase.SortRanks then stop.Cancel()
+        )
+
+    let during =
+        Assert.Throws<OperationCanceledException>(fun () -> fit.CheckSamplingCore(null, cancellation) |> ignore)
+
+    Assert.Equal(stop.Token, during.CancellationToken)
+
+    Assert.Equal<SummaryPhase>(
+        [
+            SummaryPhase.Setup
+            SummaryPhase.Chains
+            SummaryPhase.Chains
+            SummaryPhase.Quantity
+            SummaryPhase.PrepareRanks
+            SummaryPhase.SortRanks
+        ],
+        started
+    )
+
+    Assert.Equal<struct (_ * _ * _ * _ * _)>(usual, describe (fit.CheckSampling(null, token)))
 
 [<Fact>]
 let ``Trace locates the shifted prediction even without energy or termination reasons`` () =

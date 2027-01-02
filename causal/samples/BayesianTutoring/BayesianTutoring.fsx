@@ -22,10 +22,7 @@ open Axiotypic.Content
 let comparison = TutoringStudy.compareTutoring ()
 let prior = Normal(DistributionInput.FromDouble 0., DistributionInput.FromDouble 2.)
 let result = comparison.SampleLogistic(prior, NutsOptions(8128UL))
-let posterior =
-    match result.Posterior with
-    | null -> failwith (result.ToString())
-    | fit -> fit
+let posterior = result.Posterior
 
 // Each draw compares tutoring with no tutoring for the same students.
 let isEstimate (quantity: ElementDraws) = List.contains quantity.Name [ "control"; "treated"; "difference" ]

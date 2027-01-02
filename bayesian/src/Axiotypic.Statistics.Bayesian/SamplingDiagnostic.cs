@@ -3,12 +3,13 @@
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>A measure that <see cref="ParameterDraws.CheckSampling"/> checks.</summary>
+/// <summary>A measure that <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/> checks.</summary>
 /// <remarks>
 /// R-hat checks whether chains agree. Bulk effective sample size measures the
 /// information in the middle of the distribution, while tail effective sample size
 /// focuses on the extremes. Divergences, depth limits and the energy diagnostic
-/// describe how individual chains moved.
+/// describe how individual chains moved. The number of warm-up steps shows whether
+/// the sampler could learn a scale for each parameter before it kept any draws.
 /// </remarks>
 public enum SamplingDiagnostic
 {
@@ -24,4 +25,6 @@ public enum SamplingDiagnostic
     TailEffectiveSampleSize,
     /// <summary>Energy-based fraction of missing information of one chain.</summary>
     Ebfmi,
+    /// <summary>Number of warm-up steps in each chain, if warm-up had to learn a scale for each parameter.</summary>
+    WarmupSteps,
 }

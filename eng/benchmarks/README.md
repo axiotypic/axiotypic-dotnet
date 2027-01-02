@@ -8,7 +8,62 @@ program, `Compare.cs`, which includes this code and says what to time. There are
   has its own way to run fits and score their draws, so it does not use the `suite` directory.
 
 Each has three commands. `run` times everything on one machine and writes a file. `report` makes tables from one or more
-files. `versions` compares a checkout with an older commit, and exits with 1 when something is slower.
+files. `versions` compares a checkout with an older commit, and exits with 1 when something is slower in two measurements
+or cannot be compared.
+
+## The weekly check
+
+The [workflow](../../.github/workflows/benchmarks.yml) runs every Sunday on five runners. On each one it compares `main`
+with an older commit. `Weekly.cs` in the `weekly` directory chooses that commit and sums up the result.
+
+- **The baseline** is the commit that the last complete weekly run timed, so no change falls between two runs. Until
+  there is such a run, it is the last commit that was a week old when the first weekly run started. The report names it
+  and says which of the two it is.
+- **A run is complete** when every job finished its comparison, even if something was slower. If a job broke, for example
+  because a process crashed, the next run keeps the older baseline.
+- **Nothing is timed** when no file under a `src` directory of a family changed since the baseline, nor a
+  `Directory.*` file at the root, which sets packages and compiler options.
+- **The report** starts with one row for each job. It says whether something was slower, whether something could not be
+  compared, or whether the job broke. A job that broke says nothing about the speed.
+
+"Not compared" means that the two versions give different answers, that a sampler did not move, or that the timing code
+does not compile with the older library. The run still counts as complete, because repeating it would give the same
+result. A slowdown in that case or model can then go unnoticed, so check it by hand.
+
+## Where the results are kept
+
+GitHub deletes the results of a workflow run after 90 days. So the workflow also adds them to the branch
+[benchmark-results](https://github.com/axiotypic/axiotypic-dotnet/tree/benchmark-results), which holds only data. It
+keeps each run on `main` that times every case of its suites, weekly or started by hand. It keeps none from a pull
+request, from another branch or of chosen cases alone.
+
+Each run has one directory, `runs/<run id>`, and no run changes the directory of another. It holds:
+
+- `run.json`, which describes the run: the commit, the runners, the suites, and the baseline with the reason for it. The
+  baseline is null without a comparison. `format` is the version of everything in the directory.
+- `report.md`, the report of the run.
+- `<suite>/<runner>.jsonl`, the times of this commit. The first line describes the machine: its processor, operating
+  system, .NET version and, when Python ran, the versions of its packages.
+- `<suite>/<runner>.versions.jsonl`, the comparison with the baseline. Its first line also gives the commit of the
+  baseline and the limit, and its `repeats` is the number of pairs. Each other line has one of these kinds:
+  - `ratio`: new divided by old, once for each pair. `round` is 2 when a slow result was measured again.
+  - `new`: the older version does not have this case.
+  - `incomparable`: the two versions do not compare, and `reason` says why. Such a case has no `ratio` lines. `name` is
+    null when no case compares, because the timing code does not compile with the older library.
+- `<suite>/<runner>.versions.md`, the same comparison as a table. Without its last lines, the job broke before the end.
+
+**Use the ratios, not the times, to follow speed over the weeks.** The same runner label can give another processor from
+one run to the next.
+
+When you change what a file means, raise `format` in the workflow and describe the difference here. Code that reads the
+branch must check it, because the older runs stay as they are. In format 1, the run 52830783397 has no
+`versions.jsonl` files, because it is older than they are.
+
+To write the same data on your machine, give `versions` a new file:
+
+```bash
+dotnet run --file Compare.cs -c Release -- versions origin/main --results ratios.jsonl
+```
 
 ## Add a case
 
