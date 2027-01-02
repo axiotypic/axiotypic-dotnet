@@ -57,11 +57,13 @@ public sealed class PlotItem : IEquatable<PlotItem>
     /// the columns of its table.
     /// </summary>
     /// <remarks>A point whose color number is missing has no <c>color</c>. <see cref="ToString"/> says that it is missing.</remarks>
-    public ImmutableArray<string> Names => ImmutableArray.CreateRange(Columns, column => column.Name);
+    public ImmutableArray<string> Names =>
+        [.. Columns.Select(column => column.Name), .. ColorColumn is { } color ? [color.Name] : ImmutableArray<string>.Empty];
 
-    private ImmutableArray<PreparedColumn> Columns => Source.IsHistogram ? Source.Table!.Columns
-        : Source.Colors is { } colors && colors.Values.IsPresent(Index) ? [.. Source.Channels, colors.Values with { Name = ColorPreparation.Channel }]
-        : Source.Channels;
+    private ImmutableArray<PreparedColumn> Columns => Source.IsHistogram ? Source.Table!.Columns : Source.Channels;
+
+    /// <summary>Gets the column behind the color of the point, or null if the point has no color number.</summary>
+    private PreparedColumn? ColorColumn => Source.Colors?.Values is { } colors && colors.IsPresent(Index) ? colors : null;
 
     /// <summary>Gets a value in the type of the caller's data. Read a density as <see cref="double"/>.</summary>
     /// <remarks>A position on a category axis is the place of the category, as an <see cref="int"/> counted from zero.</remarks>
@@ -143,8 +145,8 @@ public sealed class PlotItem : IEquatable<PlotItem>
         string DescribeColor(PreparedPanel panel)
         {
             const string channel = ColorPreparation.Channel;
-            return Source.Colors is { } colors && panel.ColorBar is { } bar
-                ? $", {Title(bar.Ticks, channel)} = {(colors.Values.IsPresent(Index) ? ValueText(channel) : bar.MissingLabel)}"
+            return Source.Colors is not null && panel.ColorBar is { } bar
+                ? $", {Title(bar.Ticks, channel)} = {(ColorColumn is null ? bar.MissingLabel : ValueText(channel))}"
                 : "";
         }
 
@@ -213,8 +215,17 @@ public sealed class PlotItem : IEquatable<PlotItem>
     private PreparedColumn Find(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return Columns.FirstOrDefault(column => column.Name == name)
-            ?? throw new ArgumentException($"The item has no value '{MessageText.Describe(name)}'. It has {string.Join(", ", Names)}.", nameof(name));
+        foreach (var column in Columns)
+        {
+            if (column.Name == name)
+            {
+                return column;
+            }
+        }
+
+        return ColorColumn is { } color && color.Name == name
+            ? color
+            : throw new ArgumentException($"The item has no value '{MessageText.Describe(name)}'. It has {string.Join(", ", Names)}.", nameof(name));
     }
 
     private sealed class RowsComparer : IEqualityComparer<ImmutableArray<int>>
