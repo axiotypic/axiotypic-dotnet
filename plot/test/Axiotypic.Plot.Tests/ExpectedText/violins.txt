@@ -1,0 +1,26 @@
+figure "Distribution of waiting times by route"
+panel panel-1
+  x: category [North, South, West]
+  y: linear from 0 to 20, "Wait (min)"
+  layer waits: violin plot
+    source: 3 violins, EqualArea
+    rows 0 to 2
+    rows 3 to 5
+    rows 6 to 8
+    x (Int32): 0, 0, 0, 1, 1, 1, 2, 2, 2
+    y (exact): 3.75, 4.5, 6.25, 6.75, 9, 10.25, 5, 6, 6
+    table
+      category (String): North, South, West
+      count (Int32): 12, 12, 3
+      shape (String): density, density, points
+      scale (ViolinScale): EqualArea, EqualArea, EqualArea
+      bandwidth (Double): 1.02150729049, 1.43011020669, missing
+      width (Double): 0.8, 0.538431971971, missing
+      method (QuantileMethod): Linear, Linear, Linear
+      lowerQuartile (exact): 3.75, 6.75, 5.5
+      median (exact): 4.5, 9, 6
+      upperQuartile (exact): 6.25, 10.25, 6
+      density (DensityCurve): 512 points, 512 points, 0 points
+      source rows [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+      source rows [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+      source rows [24, 25, 26]

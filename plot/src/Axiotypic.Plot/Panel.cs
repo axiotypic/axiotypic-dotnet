@@ -168,9 +168,9 @@ public sealed class Panel : IContentSource
         return new(Layers, X, axis, BarLayout, EqualUnits, ColorScale);
     }
 
-    /// <summary>Returns a panel with this scale for the color values of its layers, in place of any earlier one.</summary>
+    /// <summary>Returns a panel with this scale for the numbers that color its layers, in place of any earlier one.</summary>
     /// <remarks>
-    /// All layers of a panel use one scale. It has no effect on a panel whose layers have no color values, unless the panel shares
+    /// All layers of a panel use one scale. It has no effect on a panel without color values and heat maps, unless the panel shares
     /// it with others. See <see cref="Layer.WithColorValues{T}(Column{T})"/> and <see cref="Figure.WithSharedColorScale"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="scale"/> is null.</exception>
