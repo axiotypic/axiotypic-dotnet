@@ -188,15 +188,16 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
                 return DistantIntersection(y);
             }
 
-            // With integer endpoints on the page, multiplying first keeps exact crossings on sample centers.
-            // If the product overflows or loses precision near zero, interpolate by the fraction instead.
+            // Multiply first to preserve sample centers on integer diagonals. If the product rounds,
+            // interpolate by the fraction so an exact midpoint stays on the edge.
             var height = Bottom - Top;
             var width = EndX - X;
             if (double.IsFinite(height))
             {
                 var down = y - Top;
                 var product = down * width;
-                return X + (double.IsNormal(product) ? product / height : down / height * width);
+                var exact = double.IsNormal(product) && Outward.ProductError(down, width, product) == 0;
+                return X + (exact ? product / height : down / height * width);
             }
 
             var t = ((y / 2) - (Top / 2)) / ((Bottom / 2) - (Top / 2));
