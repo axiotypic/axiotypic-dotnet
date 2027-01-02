@@ -168,8 +168,10 @@ public class FontFeatureTests
         var style = new TextStyle(s_noto, 1000) { FallbackFaces = [s_dejaVu], Features = [FontFeature.TabularFigures] };
 
         Assert.Equal([(20, 572), (21, 572)], Set("12", style));
-        AssertUnsupported("12\u2192", 2, 1, style);
-        AssertUnsupported("12\u2192", 2, 1, new(s_noto, 1000) { FallbackFaces = [s_dejaVu], Features = [new("tnum")] });
+        AssertUnsupported("12\u2192", 2, 1, style, FontFeature.TabularFigures, UnsupportedFeatureReason.MissingFromFont, s_dejaVu, "Zyyy");
+        AssertUnsupported(
+            "ab\u2192", 2, 1, new(s_noto, 1000) { FallbackFaces = [s_dejaVu], Features = [new("tnum")] },
+            new("tnum"), UnsupportedFeatureReason.MissingFromFont, s_dejaVu, "Latn");
 
         // Turning a feature off needs nothing from either face.
         var line = TextLayout.SingleLine(
@@ -177,6 +179,154 @@ public class FontFeatureTests
             new(s_noto, 1000) { FallbackFaces = [s_dejaVu], Features = [new("tnum", 0), FontFeature.StandardLigatures(false)] },
             TestContext.Current.CancellationToken);
         Assert.Equal([s_noto, s_dejaVu], line.Runs.Select(run => run.Face));
+    }
+
+    [Theory]
+    [InlineData("salt", 1, UnsupportedFeatureReason.UnsupportedTag, false, null)]
+    [InlineData("salt", 0, UnsupportedFeatureReason.UnsupportedTag, false, null)]
+    [InlineData("salt", 2, UnsupportedFeatureReason.UnsupportedTag, false, null)]
+    [InlineData("tnum", 2, UnsupportedFeatureReason.UnsupportedValue, false, null)]
+    [InlineData("tnum", 1, UnsupportedFeatureReason.MissingFromFont, true, "Zyyy")]
+    public void ARejectedFeatureNamesTheRequestTheReasonAndAnySelectedFace(
+        string tag, int value, UnsupportedFeatureReason reason, bool hasFace, string? script)
+    {
+        var face = Axiotypic.Typography.Fonts.DejaVuSans.Regular;
+        var requested = new FontFeature(tag, value);
+        var style = new TextStyle(face, 16) { Features = [requested] };
+
+        AssertUnsupported("1", 0, 1, style, requested, reason, hasFace ? face : null, script);
+    }
+
+    [Fact]
+    public void SimultaneousFeatureFailuresKeepRequestOrderAndDistinctRequests()
+    {
+        var face = Axiotypic.Typography.Fonts.DejaVuSans.Regular;
+
+        // Style problems reject before font selection, even when a supported feature is also absent from the font.
+        var styleProblems = new TextStyle(face, 16)
+        {
+            Features = [FontFeature.SlashedZero, new("salt"), new("tnum", 2), new("salt")],
+        };
+        Assert.False(TextLayout.TrySingleLine("1", styleProblems, out _, out var rejected));
+        Assert.Equal(
+            [
+                (new FontFeature("salt"), UnsupportedFeatureReason.UnsupportedTag),
+                (new FontFeature("tnum", 2), UnsupportedFeatureReason.UnsupportedValue),
+            ],
+            rejected.Select(diagnostic => (diagnostic.Feature!, diagnostic.FeatureReason!.Value)));
+        Assert.All(rejected, diagnostic =>
+        {
+            Assert.Equal((TextDiagnosticCode.UnsupportedFeature, 0, 1, (string?)null), (diagnostic.Code, diagnostic.Start, diagnostic.Length, diagnostic.Script));
+            Assert.Null(diagnostic.Face);
+            Assert.Empty(diagnostic.Faces);
+        });
+
+        // An unknown language and an unsupported feature are both reported before font selection.
+        var languageAndFeature = new TextStyle(face, 16) { Language = "zz", Features = [new("salt")] };
+        Assert.False(TextLayout.TrySingleLine("1", languageAndFeature, out _, out var mixed));
+        Assert.Collection(
+            mixed,
+            language =>
+            {
+                Assert.Equal(TextDiagnosticCode.UnsupportedLanguage, language.Code);
+                Assert.Null(language.Feature);
+                Assert.Null(language.FeatureReason);
+                Assert.Null(language.Face);
+                Assert.Empty(language.Faces);
+            },
+            feature =>
+            {
+                Assert.Equal(TextDiagnosticCode.UnsupportedFeature, feature.Code);
+                Assert.Equal(new FontFeature("salt"), feature.Feature);
+                Assert.Equal(UnsupportedFeatureReason.UnsupportedTag, feature.FeatureReason);
+                Assert.Null(feature.Face);
+                Assert.Empty(feature.Faces);
+            });
+
+        // Missing features are reported once per tag in request order, skipping present and disabled features.
+        var missingStyle = new TextStyle(face, 16)
+        {
+            Features = [FontFeature.TabularFigures, FontFeature.Kerning(true), new("smcp", 0), FontFeature.SlashedZero, FontFeature.TabularFigures],
+        };
+        Assert.False(TextLayout.TrySingleLine("1", missingStyle, out _, out var missing));
+        Assert.Equal([FontFeature.TabularFigures, FontFeature.SlashedZero], missing.Select(diagnostic => diagnostic.Feature));
+        Assert.All(missing, diagnostic =>
+        {
+            Assert.Equal(TextDiagnosticCode.UnsupportedFeature, diagnostic.Code);
+            Assert.Equal(UnsupportedFeatureReason.MissingFromFont, diagnostic.FeatureReason);
+            Assert.Same(face, diagnostic.Face);
+            Assert.Empty(diagnostic.Faces);
+            Assert.Equal((0, 1, "Zyyy"), (diagnostic.Start, diagnostic.Length, diagnostic.Script));
+        });
+    }
+
+    [Fact]
+    public void AFallbackRunNamesItsSelectedFaceScriptAndRangeWhenFeaturesAreMissing()
+    {
+        // Primary covers A and has tnum. First fallback covers B and has tnum. Second fallback covers C and lacks tnum and zero.
+        var primaryFile = LayoutFont.Create(500, 400);
+        primaryFile.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments(('A', 'A', 1))));
+        primaryFile.Tables["GSUB"] = LayoutFont.TableOf([new("latn", null, null, 0, 1)], [new("tnum", 0), new("zero", 1)], LayoutFont.Replace(1, 1), LayoutFont.Replace(1, 1));
+        var primary = primaryFile.Load();
+
+        var firstFile = LayoutFont.Create(500, 400);
+        firstFile.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments(('B', 'B', 1))));
+        firstFile.Tables["GSUB"] = LayoutFont.TableOf([new("latn", null, null, 0, 1)], [new("tnum", 0), new("zero", 1)], LayoutFont.Replace(1, 1), LayoutFont.Replace(1, 1));
+        var firstFallback = firstFile.Load();
+
+        var secondFallback = Axiotypic.Typography.Fonts.DejaVuSans.Regular;
+
+        foreach (var unsupported in new[] { UnsupportedText.Reject, UnsupportedText.Replace })
+        {
+            var style = new TextStyle(primary, 16)
+            {
+                FallbackFaces = [firstFallback, secondFallback],
+                Features = [FontFeature.TabularFigures, FontFeature.SlashedZero],
+                UnsupportedText = unsupported,
+            };
+
+            Assert.False(TextLayout.TrySingleLine("ABC", style, out var line, out var diagnostics));
+            Assert.Null(line);
+            Assert.Equal([FontFeature.TabularFigures, FontFeature.SlashedZero], diagnostics.Select(diagnostic => diagnostic.Feature));
+            Assert.All(diagnostics, diagnostic =>
+            {
+                Assert.Equal(TextDiagnosticCode.UnsupportedFeature, diagnostic.Code);
+                Assert.Equal(UnsupportedFeatureReason.MissingFromFont, diagnostic.FeatureReason);
+                Assert.Same(secondFallback, diagnostic.Face);
+                Assert.Empty(diagnostic.Faces);
+                Assert.Equal((2, 1, "Latn"), (diagnostic.Start, diagnostic.Length, diagnostic.Script));
+            });
+        }
+
+        // In a multi-script text, only the script run that lacks the feature fails, with its own range and script.
+        var ligatures = new TextStyle(secondFallback, 16) { Features = [FontFeature.StandardLigatures(true)] };
+        AssertUnsupported(
+            "fi \u0436", 3, 1, ligatures, FontFeature.StandardLigatures(true), UnsupportedFeatureReason.MissingFromFont, secondFallback, "Cyrl");
+        AssertUnsupported(
+            "fi", 0, 2, new(secondFallback, 16) { Language = "es", Features = [FontFeature.StandardLigatures(true)] },
+            FontFeature.StandardLigatures(true), UnsupportedFeatureReason.MissingFromFont, secondFallback, "Latn");
+    }
+
+    [Fact]
+    public void OtherDiagnosticsLeaveFeatureFieldsEmpty()
+    {
+        var style = new TextStyle(s_noto, 1000) { FallbackFaces = [s_dejaVu] };
+        foreach (var (text, language) in new[] { ("\U0001F9FF", (string?)null), ("\u05D0", null), ("a\nb", null), ("\uD800", null), ("A", "zz") })
+        {
+            Assert.False(TextLayout.TrySingleLine(text, new(s_noto, 1000) { FallbackFaces = [s_dejaVu], Language = language }, out _, out var diagnostics));
+            Assert.All(diagnostics, diagnostic =>
+            {
+                Assert.Null(diagnostic.Feature);
+                Assert.Null(diagnostic.FeatureReason);
+                Assert.Null(diagnostic.Face);
+            });
+        }
+
+        var warning = Assert.Single(TextLayout.SingleLine("A\uFE0F", style, TestContext.Current.CancellationToken).Diagnostics);
+        Assert.Null(warning.Feature);
+        Assert.Null(warning.FeatureReason);
+        Assert.Null(warning.Face);
+        Assert.Equal([s_noto, s_dejaVu], warning.Faces);
     }
 
     private static (int Glyph, double Advance)[] Set(string text, TextStyle style)
@@ -191,5 +341,38 @@ public class FontFeatureTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal(
             (TextDiagnosticCode.UnsupportedFeature, start, length), (diagnostic.Code, diagnostic.Start, diagnostic.Length));
+        Assert.Equal(UnsupportedFeatureReason.MissingFromFont, diagnostic.FeatureReason);
+        Assert.NotNull(diagnostic.Feature);
+        Assert.NotNull(diagnostic.Face);
+        Assert.Empty(diagnostic.Faces);
+    }
+
+    private static void AssertUnsupported(
+        string text,
+        int start,
+        int length,
+        TextStyle style,
+        FontFeature expectedFeature,
+        UnsupportedFeatureReason expectedReason,
+        FontFace? expectedFace,
+        string? expectedScript)
+    {
+        Assert.False(TextLayout.TrySingleLine(text, style, out var line, out var diagnostics));
+        Assert.Null(line);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(TextDiagnosticCode.UnsupportedFeature, diagnostic.Code);
+        Assert.Equal((start, length, expectedScript), (diagnostic.Start, diagnostic.Length, diagnostic.Script));
+        Assert.Equal(expectedFeature, diagnostic.Feature);
+        Assert.Equal(expectedReason, diagnostic.FeatureReason);
+        Assert.Same(expectedFace, diagnostic.Face);
+        Assert.Empty(diagnostic.Faces);
+
+        var exception = Assert.Throws<TypographyException>(() => TextLayout.SingleLine(text, style, TestContext.Current.CancellationToken));
+        var thrown = Assert.Single(exception.Diagnostics);
+        Assert.Equal(
+            (diagnostic.Code, diagnostic.Start, diagnostic.Length, diagnostic.Script, diagnostic.Feature, diagnostic.FeatureReason),
+            (thrown.Code, thrown.Start, thrown.Length, thrown.Script, thrown.Feature, thrown.FeatureReason));
+        Assert.Same(expectedFace, thrown.Face);
+        Assert.Empty(thrown.Faces);
     }
 }

@@ -55,9 +55,9 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
     {
         line = null;
         cancellationToken.ThrowIfCancellationRequested();
-        if (ShapePlanner.FindProblem(primary) is { } problem)
+        if (ShapePlanner.FindProblems(primary, new(0, text.Length)) is { IsEmpty: false } styleProblems)
         {
-            diagnostics = [new(problem.Code, problem.Message, new SourceRange(0, text.Length))];
+            diagnostics = styleProblems;
             return false;
         }
 

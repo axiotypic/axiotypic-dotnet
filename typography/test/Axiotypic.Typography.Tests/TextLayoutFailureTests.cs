@@ -66,8 +66,19 @@ public class TextLayoutFailureTests
         var language = AssertFailsWithoutThrowing("ab", new(s_noto, 12) { Language = "tlh" });
         Assert.Equal(TextDiagnosticCode.UnsupportedLanguage, Assert.Single(language).Code);
 
-        var feature = AssertFailsWithoutThrowing("ab", new(s_noto, 12) { Features = [new("salt", 1)] });
-        Assert.Equal(TextDiagnosticCode.UnsupportedFeature, Assert.Single(feature).Code);
+        var features = AssertFailsWithoutThrowing("ab", new(s_noto, 12) { Features = [new("salt", 1), new("tnum", 2)] });
+        Assert.Equal(
+            [
+                (new FontFeature("salt", 1), UnsupportedFeatureReason.UnsupportedTag),
+                (new FontFeature("tnum", 2), UnsupportedFeatureReason.UnsupportedValue),
+            ],
+            features.Select(problem => (problem.Feature!, problem.FeatureReason!.Value)));
+        Assert.All(features, problem =>
+        {
+            Assert.Equal(TextDiagnosticCode.UnsupportedFeature, problem.Code);
+            Assert.Null(problem.Face);
+            Assert.Empty(problem.Faces);
+        });
     }
 
     [Fact]
@@ -102,7 +113,8 @@ public class TextLayoutFailureTests
         Assert.Equal(exception.Diagnostics.SelectMany(problem => problem.Faces), diagnostics.SelectMany(problem => problem.Faces));
         return diagnostics;
 
-        static object Describe(TextDiagnostic d) => (d.Code, d.Message, d.Start, d.Length, d.Script, d.Faces.Length);
+        static object Describe(TextDiagnostic d) =>
+            (d.Code, d.Message, d.Start, d.Length, d.Script, d.Feature, d.FeatureReason, d.Face, d.Faces.Length);
     }
 
     // The runtime raises the event on the thread that throws, before it looks for a handler. Other tests run on other

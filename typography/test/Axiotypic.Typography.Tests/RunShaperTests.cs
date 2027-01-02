@@ -73,12 +73,16 @@ public class RunShaperTests
         Assert.Throws<ArgumentException>(() => new TextStyle(noto, 1) { Features = [new("kern"), new("kern", 0)] });
 
         // The library lacks numbered alternates, and does not let a caller turn off what holds a script together.
-        AssertRejected(TextDiagnosticCode.UnsupportedFeature, "1", new(noto, 1) { Features = [new("sups", 2)] });
-        AssertRejected(TextDiagnosticCode.UnsupportedFeature, "a", new(noto, 1) { Features = [new("salt")] });
-        AssertRejected(TextDiagnosticCode.UnsupportedFeature, "a", new(noto, 1) { Features = [new("ccmp", 0)] });
+        AssertRejected(TextDiagnosticCode.UnsupportedFeature, "1", new(noto, 1) { Features = [new("sups", 2)] },
+            feature: new("sups", 2), reason: UnsupportedFeatureReason.UnsupportedValue);
+        AssertRejected(TextDiagnosticCode.UnsupportedFeature, "a", new(noto, 1) { Features = [new("salt")] },
+            feature: new("salt"), reason: UnsupportedFeatureReason.UnsupportedTag);
+        AssertRejected(TextDiagnosticCode.UnsupportedFeature, "a", new(noto, 1) { Features = [new("ccmp", 0)] },
+            feature: new("ccmp", 0), reason: UnsupportedFeatureReason.UnsupportedTag);
 
         // This font has no such feature.
-        AssertRejected(TextDiagnosticCode.UnsupportedFeature, "1", new(dejaVu, 1) { Features = [new("tnum")] });
+        AssertRejected(TextDiagnosticCode.UnsupportedFeature, "1", new(dejaVu, 1) { Features = [new("tnum")] },
+            feature: new("tnum"), reason: UnsupportedFeatureReason.MissingFromFont, face: dejaVu);
 
         AssertRejected(TextDiagnosticCode.UnsupportedLanguage, "a", new(noto, 1) { Language = "zz" });
         AssertRejected(TextDiagnosticCode.UnsupportedScript, "a", new(noto, 1), "Deva");
@@ -87,13 +91,24 @@ public class RunShaperTests
         Assert.False(SourceText.TryCreate("\uD800", out _, out var invalid));
         Assert.Equal(new SourceRange(0, 1), invalid);
 
-        static void AssertRejected(TextDiagnosticCode code, string text, TextStyle style, string script = "Latn")
+        static void AssertRejected(
+            TextDiagnosticCode code,
+            string text,
+            TextStyle style,
+            string script = "Latn",
+            FontFeature? feature = null,
+            UnsupportedFeatureReason? reason = null,
+            FontFace? face = null)
         {
             var run = new ScriptRun(new(3, text.Length), script);
             var exception = Assert.Throws<TypographyException>(() => RunShaper.Shape(style, run, BufferOf(text)));
 
             var diagnostic = Assert.Single(exception.Diagnostics);
             Assert.Equal((code, 3, text.Length, script), (diagnostic.Code, diagnostic.Start, diagnostic.Length, diagnostic.Script));
+            Assert.Equal(feature, diagnostic.Feature);
+            Assert.Equal(reason, diagnostic.FeatureReason);
+            Assert.Same(face, diagnostic.Face);
+            Assert.Empty(diagnostic.Faces);
         }
     }
 

@@ -42,9 +42,9 @@ internal static class ShapePlanner
                 TextDiagnosticCode.UnsupportedScript, $"The library does not lay out the script {run.Script}.", run));
         }
 
-        if (FindProblem(style, out var language) is { } problem)
+        if (FindProblems(style, run.Source, run.Script, out var language) is { IsEmpty: false } styleProblems)
         {
-            throw new TypographyException(new TextDiagnostic(problem.Code, problem.Message, run));
+            throw new TypographyException(styleProblems);
         }
 
         // A style rejects conflicting choices. Track only the requested tags, even in a font with many features.
@@ -67,11 +67,24 @@ internal static class ShapePlanner
 
         if (missing.Count > 0)
         {
-            throw new TypographyException(
-                [.. choices.Keys.Where(missing.Contains).Select(tag => new TextDiagnostic(
-                    TextDiagnosticCode.UnsupportedFeature,
-                    $"The font has no feature '{tag}' for the script {run.Script} and the language of the style.",
-                    run))]);
+            var problems = ImmutableArray.CreateBuilder<TextDiagnostic>(missing.Count);
+            foreach (var feature in style.Features)
+            {
+                if (missing.Remove(Tag.Parse(feature.Tag)))
+                {
+                    problems.Add(new(
+                        TextDiagnosticCode.UnsupportedFeature,
+                        $"The font has no feature '{feature.Tag}' for the script {run.Script} and the language of the style.",
+                        run)
+                    {
+                        Face = style.Face,
+                        Feature = feature,
+                        FeatureReason = UnsupportedFeatureReason.MissingFromFont,
+                    });
+                }
+            }
+
+            throw new TypographyException(problems.MoveToImmutable());
         }
 
         return new ShapePlan(script, substitutions, positions, forms);
@@ -111,29 +124,60 @@ internal static class ShapePlanner
         }
     }
 
-    /// <summary>Finds a language or a feature that the library does not support, whatever the text and the font.</summary>
-    public static (TextDiagnosticCode Code, string Message)? FindProblem(TextStyle style)
+    /// <summary>Finds every language or feature that the library does not support, whatever the text and the font.</summary>
+    public static ImmutableArray<TextDiagnostic> FindProblems(TextStyle style, SourceRange source)
     {
-        return FindProblem(style, out _);
+        return FindProblems(style, source, script: null, out _);
     }
 
-    private static (TextDiagnosticCode Code, string Message)? FindProblem(TextStyle style, out Tag? language)
+    private static ImmutableArray<TextDiagnostic> FindProblems(
+        TextStyle style, SourceRange source, string? script, out Tag? language)
     {
         language = null;
+        ImmutableArray<TextDiagnostic>.Builder? problems = null;
         if (style.Language is { } name && !OpenTypeTags.TryGetLanguage(name, out language))
         {
-            return (TextDiagnosticCode.UnsupportedLanguage, $"The library does not know the language '{name}'.");
+            problems = ImmutableArray.CreateBuilder<TextDiagnostic>();
+            problems.Add(new(TextDiagnosticCode.UnsupportedLanguage, $"The library does not know the language '{name}'.", source)
+            {
+                Script = script,
+            });
         }
 
-        foreach (var feature in style.Features)
+        if (!style.Features.IsEmpty)
         {
-            if (!s_choices.Contains(Tag.Parse(feature.Tag)) || feature.Value > 1)
+            HashSet<string>? seen = null;
+            foreach (var feature in style.Features)
             {
-                var what = feature.Value > 1 ? $"the value {feature.Value} for feature" : "feature";
-                return (TextDiagnosticCode.UnsupportedFeature, $"The library does not support {what} '{feature.Tag}'.");
+                UnsupportedFeatureReason? reason = !s_choices.Contains(Tag.Parse(feature.Tag))
+                    ? UnsupportedFeatureReason.UnsupportedTag
+                    : feature.Value > 1
+                        ? UnsupportedFeatureReason.UnsupportedValue
+                        : null;
+                if (reason is not { } failure)
+                {
+                    continue;
+                }
+
+                seen ??= new(StringComparer.Ordinal);
+                if (!seen.Add(feature.Tag))
+                {
+                    continue;
+                }
+
+                var message = failure == UnsupportedFeatureReason.UnsupportedValue
+                    ? $"The library does not support the value {feature.Value} for feature '{feature.Tag}'."
+                    : $"The library does not support feature '{feature.Tag}'.";
+                problems ??= ImmutableArray.CreateBuilder<TextDiagnostic>();
+                problems.Add(new(TextDiagnosticCode.UnsupportedFeature, message, source)
+                {
+                    Script = script,
+                    Feature = feature,
+                    FeatureReason = failure,
+                });
             }
         }
 
-        return null;
+        return problems is null ? [] : problems.DrainToImmutable();
     }
 }

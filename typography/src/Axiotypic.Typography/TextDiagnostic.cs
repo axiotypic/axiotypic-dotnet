@@ -52,8 +52,32 @@ public sealed class TextDiagnostic
     public string? Script { get; internal init; }
 
     /// <summary>
+    /// The requested feature when <see cref="Code"/> is <see cref="TextDiagnosticCode.UnsupportedFeature"/>, or
+    /// <see langword="null"/> for other problems.
+    /// </summary>
+    public FontFeature? Feature { get; internal init; }
+
+    /// <summary>
+    /// Why <see cref="Feature"/> was rejected when <see cref="Code"/> is
+    /// <see cref="TextDiagnosticCode.UnsupportedFeature"/>, or <see langword="null"/> for other problems.
+    /// </summary>
+    public UnsupportedFeatureReason? FeatureReason { get; internal init; }
+
+    /// <summary>
+    /// The selected face that lacks a requested feature for a run, or <see langword="null"/> when rejection precedes
+    /// font selection or no single selected face applies.
+    /// </summary>
+    /// <remarks>
+    /// Populated when <see cref="Code"/> is <see cref="TextDiagnosticCode.UnsupportedFeature"/> and
+    /// <see cref="FeatureReason"/> is <see cref="UnsupportedFeatureReason.MissingFromFont"/>. For coverage selection,
+    /// see <see cref="Faces"/>.
+    /// </remarks>
+    public FontFace? Face { get; internal init; }
+
+    /// <summary>
     /// The faces tried, in order, for a missing glyph or variation. Only the primary face is listed for a control
-    /// character or unsupported script. Empty for other problems.
+    /// character or unsupported script. Empty for other problems, including a missing feature, which names the selected
+    /// face in <see cref="Face"/>.
     /// </summary>
     public ImmutableArray<FontFace> Faces { get; internal init; } = [];
 }

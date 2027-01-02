@@ -101,6 +101,21 @@ public class LabelTests
     }
 
     [Fact]
+    public void ALabelCarriesTheFailedFeatureItsReasonAndTheSelectedFace()
+    {
+        var figure = Figure.Single(Plots.Points([0, 1], [0, 1])).WithTitle("1");
+        var style = new TextStyle(DejaVuSans.Regular, 16) { Features = [FontFeature.TabularFigures] };
+
+        Assert.False(figure.Prepare(Token).TryLayout(new(640, 480), style, out _, out var problems));
+        var problem = Assert.Single(problems, entry => entry.Label == "1" && entry.Channel is null);
+        Assert.Equal(TextDiagnosticCode.UnsupportedFeature, problem.Text!.Code);
+        Assert.Equal(FontFeature.TabularFigures, problem.Text.Feature);
+        Assert.Equal(UnsupportedFeatureReason.MissingFromFont, problem.Text.FeatureReason);
+        Assert.Same(DejaVuSans.Regular, problem.Text.Face);
+        Assert.Empty(problem.Text.Faces);
+    }
+
+    [Fact]
     public void TheBundledFaceProducesTheSameBytesOnEveryRunner()
     {
         using var stream = new MemoryStream();

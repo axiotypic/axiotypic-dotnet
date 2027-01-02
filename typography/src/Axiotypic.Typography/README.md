@@ -147,9 +147,45 @@ Each name stands for an OpenType tag and a value.
 Use the constructor for the other [supported tags](https://github.com/axiotypic/axiotypic-dotnet/blob/main/typography/src/Axiotypic.Typography/FontFeature.cs).
 A style refuses contradictory choices, such as `TabularFigures` with `ProportionalFigures`, with an `ArgumentException`.
 
-A feature that you turn on is a requirement. Layout reports `UnsupportedFeature` if a face that it uses, including a
-fallback, lacks the feature for the script of the text and the language of the style. To use kerning or ligatures only
-where the font has them, leave them out of `Features`.
+A feature that you turn on is a requirement. Layout reports `UnsupportedFeature` if the library does not support the
+tag or value, or if a face that it uses, including a fallback, lacks the feature for the script of the text and the
+language of the style. To use kerning or ligatures only where the font has them, leave them out of `Features`.
+
+Each `UnsupportedFeature` diagnostic populates `Feature` with the requested tag and value and sets `FeatureReason` to
+`UnsupportedTag`, `UnsupportedValue` or `MissingFromFont`. `Face` names the selected face when `FeatureReason` is
+`MissingFromFont`, and is `null` when rejection precedes font selection. `Faces` remains empty for feature diagnostics
+and lists the faces tried during coverage selection. Other diagnostics leave `Feature`, `FeatureReason` and `Face`
+`null`.
+
+```csharp
+if (!TextLayout.TrySingleLine("1", style, out _, out var diagnostics))
+{
+    foreach (var diagnostic in diagnostics)
+    {
+        if (diagnostic.Code == TextDiagnosticCode.UnsupportedFeature)
+        {
+            Console.WriteLine($"{diagnostic.Feature!.Tag}={diagnostic.Feature.Value}: {diagnostic.FeatureReason}");
+            if (diagnostic.FeatureReason == UnsupportedFeatureReason.MissingFromFont && diagnostic.Face is { } face)
+            {
+                Console.WriteLine($"Selected face has {face.GlyphCount} glyphs and lacks the feature.");
+            }
+        }
+    }
+}
+```
+
+```fsharp
+match TextLayout.TrySingleLine("1", style) with
+| true, _, _ -> ()
+| _, _, diagnostics ->
+    for diagnostic in diagnostics do
+        match diagnostic.Code, diagnostic.Feature, Option.ofNullable diagnostic.FeatureReason, diagnostic.Face with
+        | TextDiagnosticCode.UnsupportedFeature, NonNull feature, Some UnsupportedFeatureReason.MissingFromFont, NonNull face ->
+            printfn $"{feature.Tag}={feature.Value} is missing from the selected face ({face.GlyphCount} glyphs)"
+        | TextDiagnosticCode.UnsupportedFeature, NonNull feature, Some reason, _ ->
+            printfn $"{feature.Tag}={feature.Value} rejected before font selection: {reason}"
+        | _ -> ()
+```
 
 A feature that you turn off needs nothing from the font. Rules that the font requires, or that another active feature
 uses, still apply.

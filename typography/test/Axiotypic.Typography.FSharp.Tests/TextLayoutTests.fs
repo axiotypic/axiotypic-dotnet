@@ -122,3 +122,138 @@ let ``A line that cannot be set throws with its diagnostics`` () =
     Assert.Equal((0, 2), (diagnostic.Start, diagnostic.Length))
     Assert.Equal("Arab", diagnostic.Script)
     Assert.Same(noto, Assert.Single diagnostic.Faces)
+    Assert.Null diagnostic.Feature
+    Assert.False diagnostic.FeatureReason.HasValue
+    Assert.Null diagnostic.Face
+
+[<Fact>]
+let ``Feature diagnostics name the request, reason and selected face without parsing the message`` () =
+    let check text (style: TextStyle) =
+        match TextLayout.TrySingleLine(text, style) with
+        | false, null, diagnostics ->
+            [
+                for diagnostic in diagnostics do
+                    diagnostic.Code,
+                    Option.ofObj diagnostic.Feature,
+                    Option.ofNullable diagnostic.FeatureReason,
+                    Option.ofObj diagnostic.Face,
+                    diagnostic.Faces.Length,
+                    (diagnostic.Start, diagnostic.Length),
+                    Option.ofObj diagnostic.Script
+            ]
+        | _ -> failwith "Expected layout to fail."
+
+    let styleWith (features: FontFeature array) =
+        TextStyle(
+            DejaVuSans.Regular,
+            size = 16.,
+            Features = System.Collections.Immutable.ImmutableArray.CreateRange features
+        )
+
+    Assert.Equal(
+        [
+            TextDiagnosticCode.UnsupportedFeature,
+            Some(FontFeature "salt"),
+            Some UnsupportedFeatureReason.UnsupportedTag,
+            None,
+            0,
+            (0, 1),
+            None
+        ],
+        check "1" (styleWith [| FontFeature "salt" |])
+    )
+
+    Assert.Equal(
+        [
+            TextDiagnosticCode.UnsupportedFeature,
+            Some(FontFeature("tnum", 2)),
+            Some UnsupportedFeatureReason.UnsupportedValue,
+            None,
+            0,
+            (0, 1),
+            None
+        ],
+        check "1" (styleWith [| FontFeature("tnum", 2) |])
+    )
+
+    Assert.Equal(
+        [
+            TextDiagnosticCode.UnsupportedFeature,
+            Some FontFeature.TabularFigures,
+            Some UnsupportedFeatureReason.MissingFromFont,
+            Some DejaVuSans.Regular,
+            0,
+            (0, 1),
+            Some "Zyyy"
+        ],
+        check "1" (styleWith [| FontFeature.TabularFigures |])
+    )
+
+    // Several simultaneous requests before font selection and on a fallback run.
+    Assert.Equal(
+        [
+            TextDiagnosticCode.UnsupportedFeature,
+            Some(FontFeature "salt"),
+            Some UnsupportedFeatureReason.UnsupportedTag,
+            None,
+            0,
+            (0, 1),
+            None
+            TextDiagnosticCode.UnsupportedFeature,
+            Some(FontFeature("tnum", 2)),
+            Some UnsupportedFeatureReason.UnsupportedValue,
+            None,
+            0,
+            (0, 1),
+            None
+        ],
+        check "1" (styleWith [| FontFeature "salt"; FontFeature("tnum", 2) |])
+    )
+
+    let fallbackStyle =
+        TextStyle(
+            noto,
+            size = 16.,
+            FallbackFaces = System.Collections.Immutable.ImmutableArray.Create DejaVuSans.Regular,
+            Features =
+                System.Collections.Immutable.ImmutableArray.Create(FontFeature.TabularFigures, FontFeature.SlashedZero)
+        )
+
+    Assert.Equal(
+        [
+            TextDiagnosticCode.UnsupportedFeature,
+            Some FontFeature.TabularFigures,
+            Some UnsupportedFeatureReason.MissingFromFont,
+            Some DejaVuSans.Regular,
+            0,
+            (2, 1),
+            Some "Latn"
+            TextDiagnosticCode.UnsupportedFeature,
+            Some FontFeature.SlashedZero,
+            Some UnsupportedFeatureReason.MissingFromFont,
+            Some DejaVuSans.Regular,
+            0,
+            (2, 1),
+            Some "Latn"
+        ],
+        check "ab\u2192" fallbackStyle
+    )
+
+    // Disabling an absent supported feature stays valid across faces.
+    let disabledStyle =
+        TextStyle(
+            noto,
+            size = 16.,
+            FallbackFaces = System.Collections.Immutable.ImmutableArray.Create DejaVuSans.Regular,
+            Features =
+                System.Collections.Immutable.ImmutableArray.Create(
+                    FontFeature("tnum", 0),
+                    FontFeature.StandardLigatures false
+                )
+        )
+
+    match TextLayout.TrySingleLine("ab\u2192", disabledStyle) with
+    | true, NonNull line, diagnostics ->
+        Assert.Equal(2, line.Runs.Length)
+        Assert.Empty diagnostics
+    | _ -> failwith "Expected layout to succeed when absent supported features are turned off."

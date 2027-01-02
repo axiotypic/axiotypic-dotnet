@@ -17,13 +17,17 @@ public class ShapePlannerTests
     [Fact]
     public void AStyleCanCheckItsLanguageWithoutAllocating()
     {
-        var style = new TextStyle(Create(500).Load(), 1) { Language = "SR-Latn-RS" };
-        Assert.Null(ShapePlanner.FindProblem(style));
+        var style = new TextStyle(Create(500).Load(), 1)
+        {
+            Language = "SR-Latn-RS",
+            Features = [FontFeature.TabularFigures, FontFeature.Kerning(false)],
+        };
+        Assert.Empty(ShapePlanner.FindProblems(style, new(0, 1)));
 
         // EmbeddedFontTests can unload an assembly at the same time, and that can make one count wrong.
         var allocated = AllocationCounter.Allocated(() =>
         {
-            Assert.Null(ShapePlanner.FindProblem(style));
+            Assert.True(ShapePlanner.FindProblems(style, new(0, 1)).IsEmpty);
             return style;
         });
 
@@ -193,16 +197,22 @@ public class ShapePlannerTests
     {
         var file = Create(500, 500);
         file.Tables["GPOS"] = TableOf([new("latn", null, null, 0)], [new("kern", 0)], AddToPair(1, 1, -80));
+        var face = file.Load();
 
-        Assert.Equal([(1, 500)], Shape(file, "A", new("kern"), new("tnum", 0)));
+        Assert.Equal([(1, 500)], Shape(new TextStyle(face, 1) { Features = [new("kern"), new("tnum", 0)] }, "A"));
 
         // Report each missing feature once in request order, even when a request repeats.
-        var exception = Assert.Throws<TypographyException>(() => Shape(file, "A", new("tnum"), new("kern"), new("zero"), new("tnum")));
-        Assert.All(exception.Diagnostics, diagnostic => Assert.Equal(TextDiagnosticCode.UnsupportedFeature, diagnostic.Code));
-        Assert.Collection(
-            exception.Diagnostics,
-            first => Assert.Contains("'tnum'", first.Message, StringComparison.Ordinal),
-            second => Assert.Contains("'zero'", second.Message, StringComparison.Ordinal));
+        var style = new TextStyle(face, 1) { Features = [new("tnum"), new("kern"), new("zero"), new("tnum")] };
+        var exception = Assert.Throws<TypographyException>(() => Shape(style, "A"));
+        Assert.All(exception.Diagnostics, diagnostic =>
+        {
+            Assert.Equal(TextDiagnosticCode.UnsupportedFeature, diagnostic.Code);
+            Assert.Equal(UnsupportedFeatureReason.MissingFromFont, diagnostic.FeatureReason);
+            Assert.Same(face, diagnostic.Face);
+            Assert.Empty(diagnostic.Faces);
+            Assert.Equal((0, 1, "Latn"), (diagnostic.Start, diagnostic.Length, diagnostic.Script));
+        });
+        Assert.Equal([new FontFeature("tnum"), new FontFeature("zero")], exception.Diagnostics.Select(diagnostic => diagnostic.Feature));
     }
 
     [Fact]

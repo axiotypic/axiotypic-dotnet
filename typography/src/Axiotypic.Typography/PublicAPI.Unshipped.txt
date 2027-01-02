@@ -1,1 +1,8 @@
 #nullable enable
+Axiotypic.Typography.TextDiagnostic.Face.get -> Axiotypic.Typography.FontFace?
+Axiotypic.Typography.TextDiagnostic.Feature.get -> Axiotypic.Typography.FontFeature?
+Axiotypic.Typography.TextDiagnostic.FeatureReason.get -> Axiotypic.Typography.UnsupportedFeatureReason?
+Axiotypic.Typography.UnsupportedFeatureReason
+Axiotypic.Typography.UnsupportedFeatureReason.MissingFromFont = 2 -> Axiotypic.Typography.UnsupportedFeatureReason
+Axiotypic.Typography.UnsupportedFeatureReason.UnsupportedTag = 0 -> Axiotypic.Typography.UnsupportedFeatureReason
+Axiotypic.Typography.UnsupportedFeatureReason.UnsupportedValue = 1 -> Axiotypic.Typography.UnsupportedFeatureReason

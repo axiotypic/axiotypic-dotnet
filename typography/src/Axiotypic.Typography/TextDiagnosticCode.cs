@@ -26,7 +26,11 @@ public enum TextDiagnosticCode
     /// <summary>The library does not know the language of the style.</summary>
     UnsupportedLanguage,
 
-    /// <summary>The library does not support a font feature or its value, or the font lacks a feature that the style turns on.</summary>
+    /// <summary>
+    /// The library does not support a font feature or its value, or the font lacks a feature that the style turns on.
+    /// See <see cref="TextDiagnostic.Feature"/>, <see cref="TextDiagnostic.FeatureReason"/> and
+    /// <see cref="TextDiagnostic.Face"/>.
+    /// </summary>
     UnsupportedFeature,
 
     /// <summary>The font is intact, but the text needs a layout rule of a kind that the library does not apply.</summary>
