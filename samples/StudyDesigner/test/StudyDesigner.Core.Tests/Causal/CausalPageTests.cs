@@ -48,12 +48,13 @@ public class CausalPageTests
     {
         var page = GetPage(Unmeasured);
 
-        Assert.Equal(new(NoticeLevel.Problem, "No choice of variables answers the question",
+        Assert.Equal(new(NoticeLevel.Problem, "Adjusting does not answer the question",
             "Motivation affects both tutoring and score, and it is not measured."), page.Notice);
         Assert.Equal("0.31", page.Tiles[1].Value);
         Assert.Empty(page.Choices);
         Assert.Null(page.UseBest);
-        Assert.Equal("No choice works in this graph. Each of these changes gives one that does.", page.ChoicesSubtitle);
+        Assert.Equal("No choice works in this graph. Each of these changes gives one that does. Another kind of analysis may work " +
+            "without a change, because the page does not look for all of them.", page.ChoicesSubtitle);
         Assert.Equal(
             [
                 ("Measure motivation", "Then adjust for prior grade, exam version and motivation.", "89.8%", "115"),
@@ -93,6 +94,7 @@ public class CausalPageTests
         Assert.Equal("This relies on arrows that the graph does not have. Check that smoking affects cancer only through tar, and that " +
             "nothing you left out affects tar and also smoking or cancer.", page.FrontDoorCaution);
         Assert.Equal("Other ways to answer it", page.RemediesTitle);
+        Assert.Equal("No choice works in this graph. Each of these changes gives one that does.", page.ChoicesSubtitle);
         Assert.Equal(["Measure genotype", "Choose who gets smoking at random"], page.Remedies.Select(row => row.Title));
         Assert.Equal("Not valid", page.Tiles[2].Value);
     }
@@ -115,11 +117,25 @@ public class CausalPageTests
             page.FrontDoor);
     }
 
+    // With C in both regressions, a front-door analysis through M answers this. The page does not look for that one, so it must not
+    // say that nothing does. If Y affects T, there is no such analysis to look for.
+    [Theory]
+    [InlineData("U*>T, U*>Y, T>M, M>Y, C>T, C>M", true)]
+    [InlineData("Y>T", false)]
+    public void Question_MayHaveAnAnswerThatThePageDoesNotFind(string arrows, bool mayHaveOne)
+    {
+        var page = GetPage(Ask(arrows));
+
+        Assert.Empty(page.FrontDoor);
+        Assert.Equal(("Adjusting does not answer the question", "What would make adjusting work"), (page.Notice.Title, page.RemediesTitle));
+        Assert.Equal(mayHaveOne, page.ChoicesSubtitle.Contains("Another kind of analysis may work", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void FrontDoor_IsLeftOut_IfThereIsNone()
     {
         Assert.Empty(GetPage(Unmeasured).FrontDoor);
-        Assert.Equal("What would make it answerable", GetPage(Unmeasured).RemediesTitle);
+        Assert.Equal("What would make adjusting work", GetPage(Unmeasured).RemediesTitle);
         Assert.Empty(GetPage(Tutored).FrontDoor);
     }
 

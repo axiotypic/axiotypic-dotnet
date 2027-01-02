@@ -26,6 +26,7 @@ public sealed class OpenTrail
     /// Returns a read-only directed route from the collider to the conditioned variable that opens it, including both.
     /// If the collider itself is conditioned on, the route holds only the collider.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="collider"/> is null.</exception>
     /// <exception cref="ArgumentException">The variable is not a collider on this trail.</exception>
     public IReadOnlyList<DagVariable> OpeningRoute(DagVariable collider)
     {

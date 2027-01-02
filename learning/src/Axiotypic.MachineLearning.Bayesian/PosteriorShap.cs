@@ -50,6 +50,18 @@ namespace Axiotypic.MachineLearning.Bayesian;
 /// describe uncertainty in the model output and exclude random variation in future observations.
 /// Leave the frames, arrays and tensors unchanged until the call returns. The result owns its data.
 /// </para>
+/// <para>
+/// To follow a long call, set <see cref="ShapLimits.Progress"/> and read the monitor from another thread.
+/// One batch scores up to <see cref="ShapLimits.MaxBatchRows"/> rows with each draw in a group. A group has
+/// at most that many draws, or fewer if the storage limit requires it.
+/// </para>
+/// <para>
+/// The method first checks the row counts, column names and types, query measurements, limits and weights.
+/// A call that fails here leaves the monitor unused, with null totals. Scoring then begins, and the method
+/// checks the coefficients and the values in each row as it reaches them. A missing value, an unknown
+/// category or an invalid coefficient can therefore stop a call after some batches. Use a fresh monitor for
+/// the next call once the totals are set.
+/// </para>
 /// </remarks>
 /// <example>
 /// Suppose a panel needs one unit of paint per square meter on average. The model multiplies
@@ -122,8 +134,9 @@ public static class PosteriorShap
     /// transform inputs into design columns and how to interpret the response.</param>
     /// <param name="source">Parameter draws, including any weights from reweighting. Each draw
     /// supplies all the coefficients for one explanation of every query.</param>
-    /// <param name="coefficients">The name used to declare the entire coefficient block, including
-    /// the intercept if present, with the same <c>spec.Design.Schema</c> instance.</param>
+    /// <param name="coefficientBlockName">The name used to declare the entire coefficient block, including
+    /// the intercept if present, with the same <c>spec.Design.Schema</c> instance. This is a
+    /// name such as <c>"beta"</c> and never the coefficient values.</param>
     /// <param name="reference">One or more rows that define the starting prediction. They have equal
     /// weight within each draw and can differ from the training rows.</param>
     /// <param name="rows">One or more queries to explain. Both frames need each original input
@@ -134,16 +147,17 @@ public static class PosteriorShap
     /// for binomial responses, and <see cref="PredictionScale.ExpectedCount"/> or, with log exposure,
     /// <see cref="PredictionScale.Rate"/> for Poisson responses. All three families also support
     /// <see cref="PredictionScale.LinearPredictor"/>.</param>
-    /// <param name="offsets">One finite number to add to the linear predictor per query.
+    /// <param name="offsets">One finite number to add to the linear predictor per query, in every draw.
     /// Supply only for a model with a fixed offset, where it is required.</param>
-    /// <param name="exposure">One finite, positive exposure per query. Required only for a model with
-    /// log exposure. <see cref="PredictionScale.Rate"/> still requires these values but uses one unit
-    /// of exposure for every comparison.</param>
-    /// <param name="trials">One nonnegative trial count per query. Supply exactly when requesting
-    /// <see cref="PredictionScale.ExpectedSuccesses"/>, even if training used a constant count.</param>
+    /// <param name="exposure">One finite, positive exposure per query, the same in every draw. Required
+    /// only for a model with log exposure. <see cref="PredictionScale.Rate"/> still requires these values
+    /// but uses one unit of exposure for every comparison.</param>
+    /// <param name="trials">One nonnegative trial count per query, the same in every draw. Supply
+    /// exactly when requesting <see cref="PredictionScale.ExpectedSuccesses"/>, even if training used a
+    /// constant count.</param>
     /// <param name="limits">Positive bounds on work and array storage. The defaults allow up to 256
     /// rows and 256 draws per batch, ten million row predictions in total and 64 MiB of array data.
-    /// This method ignores <see cref="ShapLimits.Progress"/>.</param>
+    /// Set <see cref="ShapLimits.Progress"/> to a fresh monitor to follow the prediction batches.</param>
     /// <param name="cancellationToken">Requests cancellation during input checks and between batches,
     /// draws and subsets.</param>
     /// <returns>Reference means, predictions and signed contributions in the original chain, draw
@@ -238,14 +252,15 @@ public static class PosteriorShap
     /// there are more than 30 original inputs, or the work exceeds a score, storage or array limit.</exception>
     /// <exception cref="OverflowException">Encoding an input or interaction, evaluating a prediction
     /// or calculating a contribution exceeds the finite range of a <see cref="double"/>.</exception>
+    /// <exception cref="InvalidOperationException">The progress monitor already belongs to an explanation.</exception>
     /// <exception cref="OperationCanceledException">The call detected a cancellation request.</exception>
-    public static PosteriorShapResult Exact(RegressionSpec spec, ParameterDraws source, string coefficients,
-        IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, PredictionScale scale, double[]? offsets = null,
-        double[]? exposure = null, int[]? trials = null, ShapLimits? limits = null,
+    public static PosteriorShapResult Exact(RegressionSpec spec, ParameterDraws source,
+        string coefficientBlockName, IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, PredictionScale scale,
+        double[]? offsets = null, double[]? exposure = null, int[]? trials = null, ShapLimits? limits = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(spec);
-        return Explain(spec, new CoefficientDraws(spec.Design.Schema, source, coefficients), reference, rows,
+        return Explain(spec, new CoefficientDraws(spec.Design.Schema, source, coefficientBlockName), reference, rows,
             scale, offsets, exposure, trials, limits, cancellationToken);
     }
 
@@ -268,17 +283,19 @@ public static class PosteriorShap
     /// <see cref="PredictionScale.Rate"/> for Poisson responses. All three families also support
     /// <see cref="PredictionScale.LinearPredictor"/>.</param>
     /// <param name="weights">A [chain, draw] tensor of finite, nonnegative weights with at least one
-    /// positive entry. Weights are normalized across all chains together. Null gives equal weights.</param>
-    /// <param name="offsets">One finite number to add to the linear predictor per query.
+    /// positive entry. Each weight belongs to a draw and applies to every query. Weights are normalized
+    /// across all chains together. Null gives equal weights.</param>
+    /// <param name="offsets">One finite number to add to the linear predictor per query, in every draw.
     /// Supply only for a model with a fixed offset, where it is required.</param>
-    /// <param name="exposure">One finite, positive exposure per query. Required only for a model with
-    /// log exposure. <see cref="PredictionScale.Rate"/> still requires these values but uses one unit
-    /// of exposure for every comparison.</param>
-    /// <param name="trials">One nonnegative trial count per query. Supply exactly when requesting
-    /// <see cref="PredictionScale.ExpectedSuccesses"/>, even if training used a constant count.</param>
+    /// <param name="exposure">One finite, positive exposure per query, the same in every draw. Required
+    /// only for a model with log exposure. <see cref="PredictionScale.Rate"/> still requires these values
+    /// but uses one unit of exposure for every comparison.</param>
+    /// <param name="trials">One nonnegative trial count per query, the same in every draw. Supply
+    /// exactly when requesting <see cref="PredictionScale.ExpectedSuccesses"/>, even if training used a
+    /// constant count.</param>
     /// <param name="limits">Positive bounds on work and array storage. The defaults allow up to 256
     /// rows and 256 draws per batch, ten million row predictions in total and 64 MiB of array data.
-    /// This method ignores <see cref="ShapLimits.Progress"/>.</param>
+    /// Set <see cref="ShapLimits.Progress"/> to a fresh monitor to follow the prediction batches.</param>
     /// <param name="cancellationToken">Requests cancellation during input checks and between batches,
     /// draws and subsets.</param>
     /// <returns>Reference means, predictions and signed contributions in the original chain, draw
@@ -295,6 +312,11 @@ public static class PosteriorShap
     /// its position with <see cref="double.NaN"/> results. A draw with finite coefficients is scored
     /// even if its weight is zero. The resource checks include every draw. Summaries skip draws with
     /// zero normalized weight, including tiny positive weights that round to zero during normalization.
+    /// </para>
+    /// <para>
+    /// The method normalizes every set of weights, even one that already sums to one. Weights copied from a
+    /// source can therefore change in the last digit. If a running total of the weights falls on the
+    /// probability of an interval endpoint, that endpoint can differ by one draw from the one <see cref="Exact"/> gives.
     /// </para>
     /// </remarks>
     /// <example>
@@ -371,6 +393,7 @@ public static class PosteriorShap
     /// there are more than 30 original inputs, or the work exceeds a score, storage or array limit.</exception>
     /// <exception cref="OverflowException">Encoding an input or interaction, evaluating a prediction
     /// or calculating a contribution exceeds the finite range of a <see cref="double"/>.</exception>
+    /// <exception cref="InvalidOperationException">The progress monitor already belongs to an explanation.</exception>
     /// <exception cref="OperationCanceledException">The call detected a cancellation request.</exception>
     public static PosteriorShapResult ExactFromCoefficients(RegressionSpec spec, Tensor<double> coefficients,
         IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, PredictionScale scale, Tensor<double>? weights = null,
@@ -402,7 +425,6 @@ public static class PosteriorShap
         }
 
         var data = new FormulaRows(schema, reference, rows, token);
-        var queryScale = new QueryScale(spec.Response.Family, scale, data.QueryCount, offsets, exposure, trials);
         if ((spec.Offset?.IsLogExposure == false) != (offsets is not null))
         {
             throw new ArgumentException("Supply one finite offset per query only for a fixed offset.", nameof(offsets));
@@ -413,8 +435,15 @@ public static class PosteriorShap
             throw new ArgumentException("Supply one positive finite exposure per query only for log exposure.", nameof(exposure));
         }
 
-        var batch = PosteriorBatch.Create(draws, data, queryScale, spec, limits ?? new ShapLimits());
+        // A rate needs exposure. Check the model's own requirement first, so that a caller who leaves
+        // the exposure out hears about that argument and not about the scale.
+        var queryScale = new QueryScale(spec.Response.Family, scale, data.QueryCount, offsets, exposure, trials);
+
+        limits ??= new ShapLimits();
+        var batch = PosteriorBatch.Create(draws, data, queryScale, spec, limits);
         var weights = draws.Weights(token);
+        token.ThrowIfCancellationRequested();
+        limits.Progress?.Begin(batch.BatchCount, 0);
         var n = data.QueryCount;
         var bases = new double[n * weights.Length];
         var predictions = new double[bases.Length];

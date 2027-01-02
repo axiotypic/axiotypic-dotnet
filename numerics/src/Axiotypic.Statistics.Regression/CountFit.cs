@@ -279,8 +279,24 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
         return norm.Length.Restore();
     }
 
-    // Rounds each projection once, after its terms have canceled. The result is infinite only if it does not fit in a double.
-    private protected double GradientError(ReadOnlySpan<ExactProductSum> gradient)
+    // The standard error if no terms canceled: the magnitude for each coefficient times its standard error, added up.
+    private protected Scaled GetLargestGradientError(ReadOnlySpan<double> magnitudes, ReadOnlySpan<double> smallMagnitudes)
+    {
+        var factor = State.Factor.Span;
+        var terms = new Scaled[magnitudes.Length];
+        var errors = new Scaled[magnitudes.Length];
+        for (var i = 0; i < terms.Length; i++)
+        {
+            terms[i] = new Scaled(magnitudes[i], 0).AddSmall(smallMagnitudes.IsEmpty ? 0 : smallMagnitudes[i]);
+            errors[i] = GetLength(factor.Slice(i * terms.Length, terms.Length), []);
+        }
+
+        return Scaled.SumOfMagnitudes(terms, errors);
+    }
+
+    // The error for the gradient / divisor. Rounds each projection once, after its terms have canceled. The result is
+    // infinite only if it does not fit in a double.
+    private protected double GradientError(ReadOnlySpan<ExactProductSum> gradient, double divisor)
     {
         var factor = State.Factor.Span;
         var norm = new ScaledNorm();
@@ -298,7 +314,7 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
             norm.Add(new Scaled(significand, exponent));
         }
 
-        return norm.Length.Restore();
+        return new Scaled(norm.Length.Value / divisor, norm.Length.Exponent).Restore();
     }
 
     internal override double[] EstimateDifferences(Contrast? contrast, ReadOnlySpan<double> origins, Span<double> errors)

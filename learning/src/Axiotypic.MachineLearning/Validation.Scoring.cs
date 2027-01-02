@@ -7,7 +7,7 @@ namespace Axiotypic.MachineLearning;
 
 public static partial class Validation
 {
-    // Single-metric calls use the original delegate and need no per-measure storage.
+    // A call with an unnamed metric uses the original delegate and needs no per-measure storage.
     private readonly struct Scoring
     {
         internal Scoring(RowMetric metric) => Single = metric;

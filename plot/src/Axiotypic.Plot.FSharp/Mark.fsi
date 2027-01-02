@@ -125,6 +125,15 @@ module Mark =
     /// of the axes.
     val withColor: color: Rgba32 -> layer: Layer -> Layer
 
+    /// Points with the color of one number each, in row order. Copies the array. The color scale of the panel turns the numbers
+    /// into colors, and a color bar shows what they mean. Raises ArgumentException for a different number of values, and
+    /// InvalidOperationException for any other mark.
+    val withColorValues: values: 'T array -> layer: Layer -> Layer when 'T: not null
+
+    /// Points with the color of one number each from a column. A point whose number is missing has no fill. Raises
+    /// ArgumentException for a different number of values, and InvalidOperationException for any other mark.
+    val withColorValuesColumn: values: Column<'T> -> layer: Layer -> Layer when 'T: not null
+
     /// The layer with its color's alpha multiplied by a factor from 0 to 1 inclusive. The default is 1.
     val withOpacity: opacity: float -> layer: Layer -> Layer
 

@@ -1,0 +1,33 @@
+figure
+  grid 1 by 2
+  sharing x=Independent, y=Independent, legend=independent, colors=shared
+panel panel-1
+  x: linear from 0.9 to 3.1
+  y: linear from 0.9 to 3.1
+  colors: linear from -10 to 10, "Residual (mm)", middle 0
+  layer residuals: points
+    source: the caller's rows
+    rows 0 to 2
+    x (Int32): 1, 2, 3
+    y (Int32): 1, 3, 2
+    color levels 0, 128, 256
+    table
+      x (Int32): 1, 2, 3
+      y (Int32): 1, 3, 2
+      color (Int32): -10, 0, 10
+      source rows [0, 1, 2]
+panel panel-2
+  x: linear from 0.9 to 3.1
+  y: linear from 0.95 to 2.05
+  colors: linear from -10 to 10, "Residual (mm)", middle 0
+  layer residuals: points
+    source: the caller's rows
+    rows 0 to 1
+    x (Int32): 1, 3
+    y (Int32): 2, 1
+    color levels 128, 256
+    table
+      x (Int32): 1, 3
+      y (Int32): 2, 1
+      color (Int32): 0, 10
+      source rows [0, 1]

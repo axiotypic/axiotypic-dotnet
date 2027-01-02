@@ -27,11 +27,29 @@ public static partial class LevenbergMarquardt
     /// <exception cref="ArgumentNullException">The function is null.</exception>
     /// <exception cref="ArgumentException">The starting vector is empty or non-finite.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The dimensions, tolerances or work limits are invalid.</exception>
+#pragma warning disable RS0027 // The token overload requires all five arguments, so existing calls keep their binding.
     public static LevenbergMarquardtResult Minimize(ResidualJacobian function, ReadOnlySpan<double> initialPoint,
         int residualCount, LevenbergMarquardtOptions? options = null)
+#pragma warning restore RS0027
     {
         ArgumentNullException.ThrowIfNull(function);
         return Fit(function, null, initialPoint, residualCount, options ?? s_default);
+    }
+
+    /// <summary>Seeks a local minimum using an analytic Jacobian and lets the caller cancel the fit.</summary>
+    /// <param name="function">Deterministic callback that fills both destination spans on every call.</param>
+    /// <param name="initialPoint">Nonempty, finite starting vector. The fit takes its own copy.</param>
+    /// <param name="residualCount">Number of residuals returned by the callback.</param>
+    /// <param name="options">Stopping tolerances and work limits, or null for the defaults.</param>
+    /// <param name="cancellationToken">Checked before and after callbacks and between trial steps.</param>
+    /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
+    /// <inheritdoc cref="Minimize(ResidualJacobian, ReadOnlySpan{double}, int, LevenbergMarquardtOptions)"/>
+    public static LevenbergMarquardtResult Minimize(ResidualJacobian function, ReadOnlySpan<double> initialPoint,
+        int residualCount, LevenbergMarquardtOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(function);
+        return Fit(function, null, initialPoint, residualCount, options ?? s_default,
+            cancellationToken: cancellationToken);
     }
 
     /// <summary>Seeks a local minimum of half the sum of squared residuals using numerical derivatives.</summary>
@@ -46,11 +64,31 @@ public static partial class LevenbergMarquardt
     /// uses that side and the current point. Callback exceptions propagate.
     /// </remarks>
     /// <inheritdoc cref="Minimize(ResidualJacobian, ReadOnlySpan{double}, int, LevenbergMarquardtOptions)"/>
+#pragma warning disable RS0027 // The token overload requires all five arguments, so existing calls keep their binding.
     public static LevenbergMarquardtResult Minimize(ResidualFunction function, ReadOnlySpan<double> initialPoint,
         int residualCount, LevenbergMarquardtOptions? options = null)
+#pragma warning restore RS0027
     {
         ArgumentNullException.ThrowIfNull(function);
         return Fit(null, function, initialPoint, residualCount, options ?? s_default);
+    }
+
+    /// <summary>Seeks a local minimum using numerical derivatives and lets the caller cancel the fit.</summary>
+    /// <param name="function">Deterministic callback that fills the residual span on every call.</param>
+    /// <param name="initialPoint">Nonempty, finite starting vector. The fit takes its own copy.</param>
+    /// <param name="residualCount">Number of residuals returned by the callback.</param>
+    /// <param name="options">Stopping tolerances, difference step and work limits, or null for the defaults.</param>
+    /// <param name="cancellationToken">
+    /// Checked before and after callbacks, including difference probes, and between trial steps.
+    /// </param>
+    /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
+    /// <inheritdoc cref="Minimize(ResidualFunction, ReadOnlySpan{double}, int, LevenbergMarquardtOptions)"/>
+    public static LevenbergMarquardtResult Minimize(ResidualFunction function, ReadOnlySpan<double> initialPoint,
+        int residualCount, LevenbergMarquardtOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(function);
+        return Fit(null, function, initialPoint, residualCount, options ?? s_default,
+            cancellationToken: cancellationToken);
     }
 
     private static LevenbergMarquardtResult Fit(ResidualJacobian? analytic, ResidualFunction? numerical,

@@ -4,6 +4,7 @@
 
 #load "../Build.fsx"
 #load "../References.fsx"
+#load "../AttendanceStudy.fs"
 
 open System
 open Axiotypic.Content
@@ -16,12 +17,7 @@ let hours = Col.Named<float>("hours")
 let site = Col.Named<string>("site")
 let score = Col.Named<float>("score")
 
-let visits =
-    ReadOnlyDataFrame.Create(
-        ReadOnlySeries.Create([| 0.; 2.; 0.; 2.; nan |], name = "hours"),
-        ReadOnlySeries.Create([| " A "; " B "; "B"; "A"; "A" |], name = "site"),
-        ReadOnlySeries.Create([| 5.; 8.; 6.; 7.; 6. |], name = "score")
-    )
+let visits = AttendanceStudy.visits ()
 
 let features =
     Features.Combine(hours.ImputeMean().Standardize(), site.Trim().Treatment(reference = "A", levels = [| "A"; "B" |]))

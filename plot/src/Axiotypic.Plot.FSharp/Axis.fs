@@ -39,9 +39,13 @@ module Axis =
 
     let withAutomaticTicks (axis: Axis) : Axis = axis.WithAutomaticTicks()
 
+    let withMinorTicks (values: 'T array) (axis: Axis) : Axis = axis.WithMinorTicks values
+
     let withTickFormat (format: TickFormat) (axis: Axis) : Axis = axis.WithTickFormat format
 
     let withGridLines (show: bool) (axis: Axis) : Axis = axis.WithGridLines show
+
+    let withMinorGridLines (show: bool) (axis: Axis) : Axis = axis.WithMinorGridLines show
 
     let category: Axis = Axis.Category()
 

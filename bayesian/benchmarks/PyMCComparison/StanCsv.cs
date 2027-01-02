@@ -5,9 +5,14 @@ using System.Globalization;
 
 namespace Axiotypic.Statistics.Bayesian.PyMCComparison;
 
-/// <summary>Reads a log density followed by one gradient component per coordinate.</summary>
+/// <summary>Reads numerical fields from CmdStan output.</summary>
 internal static class StanCsv
 {
+    // CmdStan can write infinity as inf, +inf or -inf. Report these and failed parses in the same way.
+    internal static bool TryReadFinite(ReadOnlySpan<char> field, out double value) =>
+        double.TryParse(field, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
+
+    /// <summary>Reads a log density followed by one gradient component per coordinate.</summary>
     internal static double[] ReadPoint(string row, string model, int point, int coordinates)
     {
         var fields = row.Split(',');
@@ -19,9 +24,7 @@ internal static class StanCsv
         var numbers = new double[fields.Length];
         for (var i = 0; i < fields.Length; i++)
         {
-            // CmdStan can write infinity as inf, +inf or -inf. The CSV is deleted after the check.
-            if (!double.TryParse(fields[i], NumberStyles.Float, CultureInfo.InvariantCulture, out numbers[i])
-                || !double.IsFinite(numbers[i]))
+            if (!TryReadFinite(fields[i], out numbers[i]))
             {
                 throw new InvalidDataException($"Invalid or nonfinite result for {model} at point {point}, column {i + 1}: '{fields[i]}'.");
             }

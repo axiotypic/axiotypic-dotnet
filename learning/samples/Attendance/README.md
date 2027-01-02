@@ -31,6 +31,7 @@ The predicted score for two hours at site B is 7.55.
 
 ## Check the predictions
 
+The [C#](../AttendanceStudy.cs) and [F#](../AttendanceStudy.fs) helpers supply the five visits.
 The split gives the first four rows the value −1, which keeps them in training. The last row gets 0, the
 number of the only test fold. The feature plan learns a mean of 1 hour and a population standard deviation
 of 1 hour from the training rows. It fills the missing duration with 1, then subtracts the mean and divides

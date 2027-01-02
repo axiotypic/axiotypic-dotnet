@@ -23,13 +23,15 @@ namespace Axiotypic.Plot;
 public sealed class Panel : IContentSource
 {
     private Panel(
-        ImmutableArray<Layer> layers, Axis? x, Axis? y, BarLayout barLayout = BarLayout.Overlay, bool equalUnits = false)
+        ImmutableArray<Layer> layers, Axis? x, Axis? y, BarLayout barLayout = BarLayout.Overlay, bool equalUnits = false,
+        ColorScale? colorScale = null)
     {
         Layers = layers;
         X = x;
         Y = y;
         BarLayout = barLayout;
         EqualUnits = equalUnits;
+        ColorScale = colorScale;
     }
 
     /// <summary>Gets the layers in paint order. The last one is on top. Each has a key.</summary>
@@ -45,6 +47,9 @@ public sealed class Panel : IContentSource
 
     /// <summary>Gets whether one unit has the same length on the page on both axes.</summary>
     internal bool EqualUnits { get; }
+
+    /// <summary>Gets the color scale that the caller set, or null for the default.</summary>
+    internal ColorScale? ColorScale { get; }
 
     /// <summary>Makes a panel from layers in paint order. A panel can start with no layers.</summary>
     /// <exception cref="ArgumentException">A layer is null, or two layers have the same key.</exception>
@@ -110,7 +115,7 @@ public sealed class Panel : IContentSource
             throw UsedTwice(layer.Key!, used, Layers.Length, nameof(layer));
         }
 
-        return new(Layers.Add(layer), X, Y, BarLayout, EqualUnits);
+        return new(Layers.Add(layer), X, Y, BarLayout, EqualUnits, ColorScale);
     }
 
     /// <summary>Returns a panel with another layer in the place of the one that has a key.</summary>
@@ -144,7 +149,7 @@ public sealed class Panel : IContentSource
             throw UsedTwice(layer.Key!, used, index, nameof(layer));
         }
 
-        return new(Layers.SetItem(index, layer), X, Y, BarLayout, EqualUnits);
+        return new(Layers.SetItem(index, layer), X, Y, BarLayout, EqualUnits, ColorScale);
     }
 
     /// <summary>Returns a panel with this horizontal axis in place of any earlier one.</summary>
@@ -152,7 +157,7 @@ public sealed class Panel : IContentSource
     public Panel WithX(Axis axis)
     {
         ArgumentNullException.ThrowIfNull(axis);
-        return new(Layers, axis, Y, BarLayout, EqualUnits);
+        return new(Layers, axis, Y, BarLayout, EqualUnits, ColorScale);
     }
 
     /// <summary>Returns a panel with this vertical axis in place of any earlier one.</summary>
@@ -160,7 +165,19 @@ public sealed class Panel : IContentSource
     public Panel WithY(Axis axis)
     {
         ArgumentNullException.ThrowIfNull(axis);
-        return new(Layers, X, axis, BarLayout, EqualUnits);
+        return new(Layers, X, axis, BarLayout, EqualUnits, ColorScale);
+    }
+
+    /// <summary>Returns a panel with this scale for the color values of its layers, in place of any earlier one.</summary>
+    /// <remarks>
+    /// All layers of a panel use one scale. It has no effect on a panel whose layers have no color values, unless the panel shares
+    /// it with others. See <see cref="Layer.WithColorValues{T}(Column{T})"/> and <see cref="Figure.WithSharedColorScale"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="scale"/> is null.</exception>
+    public Panel WithColorScale(ColorScale scale)
+    {
+        ArgumentNullException.ThrowIfNull(scale);
+        return new(Layers, X, Y, BarLayout, EqualUnits, scale);
     }
 
     /// <summary>Chooses how the panel arranges bars and counts. Other layers keep their positions.</summary>
@@ -173,7 +190,7 @@ public sealed class Panel : IContentSource
             throw new ArgumentOutOfRangeException(nameof(layout), layout, "Choose a known bar layout.");
         }
 
-        return new(Layers, X, Y, layout, EqualUnits);
+        return new(Layers, X, Y, layout, EqualUnits, ColorScale);
     }
 
     /// <summary>Gives one unit of the horizontal axis and one unit of the vertical axis the same length on the page.</summary>
@@ -193,7 +210,7 @@ public sealed class Panel : IContentSource
     /// </para>
     /// </remarks>
     /// <param name="equal">False to let each axis fill the space again, which is the default for a panel.</param>
-    public Panel WithEqualUnits(bool equal = true) => new(Layers, X, Y, BarLayout, equal);
+    public Panel WithEqualUnits(bool equal = true) => new(Layers, X, Y, BarLayout, equal, ColorScale);
 
     /// <summary>Describes the panel as a figure of its own, which has no title.</summary>
     /// <inheritdoc cref="Figure.ToContent(ContentOptions)"/>
@@ -212,6 +229,7 @@ public sealed class Panel : IContentSource
                 && Equals(Y, other.Y)
                 && BarLayout == other.BarLayout
                 && EqualUnits == other.EqualUnits
+                && Equals(ColorScale, other.ColorScale)
                 && Layers.AsSpan().SequenceEqual(other.Layers.AsSpan()));
     }
 
@@ -223,6 +241,7 @@ public sealed class Panel : IContentSource
         hash.Add(Y);
         hash.Add(BarLayout);
         hash.Add(EqualUnits);
+        hash.Add(ColorScale);
         foreach (var layer in Layers)
         {
             hash.Add(layer);

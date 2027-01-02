@@ -21,6 +21,25 @@ public class GraphFileTests
         Assert.Equal(saved.Adjusted, opened.Adjusted);
     }
 
+    // Without an arrow in the middle, the chain itself needs fewer lines. The places still need all of them.
+    [Fact]
+    public void File_KeepsTheSpaceBetweenTheLines()
+    {
+        var chain = GraphFile.Read($"dag {{ {string.Join(" -> ", Enumerable.Range(1, CausalGraph.MostVariables).Select(i => "v" + i))} }}").Inputs;
+        var saved = chain.WithGraph(chain.Graph.Remove(7, 8));
+        var text = GraphFile.Write(saved);
+
+        Assert.Equal(CausalGraph.MostVariables, GraphFile.Read(text).Inputs.Graph.Lines);
+        Assert.Contains("\"lines\": 15", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"lines\"", GraphFile.Write(chain), StringComparison.Ordinal);
+
+        // A changed file cannot ask for more than any graph needs, or for less than its own graph does.
+        Assert.Equal(CausalGraph.MostVariables,
+            GraphFile.Read(text.Replace("\"lines\": 15", "\"lines\": 2000000000", StringComparison.Ordinal)).Inputs.Graph.Lines);
+        Assert.Equal(saved.Graph.MostLines,
+            GraphFile.Read(text.Replace("\"lines\": 15", "\"lines\": -5", StringComparison.Ordinal)).Inputs.Graph.Lines);
+    }
+
     [Fact]
     public void File_IsReadable()
     {

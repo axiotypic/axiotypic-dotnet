@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axiotypic.Benchmarking;
 using Axiotypic.Benchmarking.Suite;
+using Axiotypic.Engineering.Tests;
 using Axiotypic.Numerics.SciPyComparison;
 using Axiotypic.Statistics.Bayesian.PyMCComparison;
 
@@ -238,30 +239,26 @@ public sealed class BenchmarkComparisonTests
     }
 
     [Fact]
+    [Trait("Tier", "Functional")]
     public void AComparisonDoesNotWriteOverAnEarlierFile()
     {
-        var directory = Directory.CreateTempSubdirectory();
-        try
-        {
-            var file = Path.Combine(directory.FullName, "results.jsonl");
-            File.WriteAllText(file + ".tmp", "other");
+        using var directory = new TemporaryDirectory();
+        var repository = new GitRepository(directory.Path);
+        repository.Git("commit", "--quiet", "--allow-empty", "--message", "Baseline");
+        var file = Path.Combine(directory.Path, "results.jsonl");
+        File.WriteAllText(file + ".tmp", "other");
 
-            // Another program creates the file after this one started.
-            var code = OldVersion.Compare(".", "HEAD", "case", file, () =>
-            {
-                File.WriteAllText(file, "earlier");
-                return s_machine;
-            }, 1.1, (_, _) => throw new InvalidOperationException(), TextWriter.Null);
-
-            Assert.Equal(2, code);
-            Assert.Equal("earlier", File.ReadAllText(file));
-            Assert.Equal("other", File.ReadAllText(file + ".tmp"));
-            Assert.Equal(2, directory.GetFiles().Length);
-        }
-        finally
+        // Another program creates the file after this one started.
+        var code = OldVersion.Compare(directory.Path, "HEAD", "case", file, () =>
         {
-            directory.Delete(recursive: true);
-        }
+            File.WriteAllText(file, "earlier");
+            return s_machine;
+        }, 1.1, (_, _) => throw new InvalidOperationException(), TextWriter.Null);
+
+        Assert.Equal(2, code);
+        Assert.Equal("earlier", File.ReadAllText(file));
+        Assert.Equal("other", File.ReadAllText(file + ".tmp"));
+        Assert.Equal(2, Directory.GetFiles(directory.Path).Length);
     }
 
     [Fact]
@@ -401,6 +398,35 @@ public sealed class BenchmarkComparisonTests
         }
 
         static JsonObject Machine(string harness) => new() { ["kind"] = "machine", ["harness"] = harness };
+    }
+
+    [Fact]
+    public void TheReportComparesStanToolchainsEvenWhenTheFirstFilePredatesStan()
+    {
+        var older = new Results("older", JsonElement.Parse("""{"kind":"machine"}"""), []);
+        var first = new Results("first", JsonElement.Parse("""{"cmdStan":"2.40.0","compiler":"-O3"}"""), []);
+        var second = new Results("second", JsonElement.Parse("""{"cmdStan":"2.39.0","compiler":"-O0"}"""), []);
+        using var output = new StringWriter();
+
+        ReportTables.Machines([older, first, second], output);
+
+        var text = output.ToString();
+        Assert.Contains("| cmdStan |  | 2.40.0 | 2.39.0 |", text, StringComparison.Ordinal);
+        Assert.Contains("| compiler |  | -O3 | -O0 |", text, StringComparison.Ordinal);
+        Assert.Contains("The files also differ in: cmdStan, compiler.", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheReportIgnoresMissingAndEmptyCompilerSettings()
+    {
+        var older = new Results("older", JsonElement.Parse("{}"), []);
+        var empty = new Results("empty", JsonElement.Parse("""{"cmdStan":"","compiler":""}"""), []);
+        var stan = new Results("stan", JsonElement.Parse("""{"cmdStan":"2.40.0","compiler":"-O3"}"""), []);
+        using var output = new StringWriter();
+
+        ReportTables.Machines([older, empty, stan], output);
+
+        Assert.DoesNotContain("differ", output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

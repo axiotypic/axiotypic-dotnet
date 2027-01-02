@@ -53,8 +53,8 @@ internal static class Outward
         return first - (sum - addedToFirst) + (second - addedToFirst);
     }
 
-    /// <summary>Returns a number with the sign of the exact product minus the rounded one.</summary>
-    private static double ProductError(double first, double second, double product)
+    /// <summary>Returns a number with the sign of the exact product minus the supplied product.</summary>
+    internal static double ProductError(double first, double second, double product)
     {
         if (product == 0)
         {

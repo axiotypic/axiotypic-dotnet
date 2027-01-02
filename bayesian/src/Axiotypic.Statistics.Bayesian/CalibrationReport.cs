@@ -23,23 +23,32 @@ public sealed class CalibrationReport : IContentSource
     private const int DisplayCount = 3;
     private readonly bool _reusesData;
 
-    internal CalibrationReport(double[] corrected, double level, IReadOnlyList<LooPitValue>? loo = null, bool reusesData = false)
+    internal CalibrationReport(double[] corrected, double level, Predicate<int> hasNoTrials,
+        IReadOnlyList<LooPitValue>? loo = null, bool reusesData = false)
     {
         _reusesData = reusesData;
         IsLeaveOneOut = loo is not null;
         Level = level;
+
+        // The PIT of a row without trials is a random number, whatever the model is. It would hide an uneven spread.
+        var rows = Enumerable.Range(0, corrected.Length).ToLookup(i => hasNoTrials(i));
+        int[] kept = [.. rows[false]];
+        OmittedPositions = Array.AsReadOnly(rows[true].Select(PositionOf).ToArray());
+        corrected = Array.ConvertAll(kept, i => corrected[i]);
         var test = UniformityTest.PitValues(corrected);
         PValue = test.PValue;
         Direction = RejectsUniformity ? Describe(corrected, level) : CalibrationDirection.Unclear;
-        ParetoWarnings = loo is null ? [] : Array.AsReadOnly(loo.Where(row => row.HasWarning).ToArray());
+        ParetoWarnings = loo is null ? [] : Array.AsReadOnly(loo.Where(row => row.HasWarning && !row.HasNoTrials).ToArray());
 
         var contributions = test.Contributions.ToArray();
         LeadingObservations = Array.AsReadOnly(Enumerable.Range(0, corrected.Length)
             .Where(i => contributions[i] > 0)
             .OrderByDescending(i => contributions[i])
             .Take(DisplayCount)
-            .Select(i => new PitContribution(loo?[i].Unit ?? i, corrected[i], contributions[i]))
+            .Select(i => new PitContribution(PositionOf(kept[i]), corrected[i], contributions[i]))
             .ToArray());
+
+        int PositionOf(int i) => loo?[i].Unit ?? i;
     }
 
     /// <summary>Gets whether the predictions leave out the observation being checked.</summary>
@@ -60,8 +69,15 @@ public sealed class CalibrationReport : IContentSource
     /// <summary>Gets up to three positive contributions, largest first. Ties keep input order.</summary>
     public IReadOnlyList<PitContribution> LeadingObservations { get; }
 
-    /// <summary>Gets all original LOO rows with a Pareto k warning, even if they contribute little to the test.</summary>
+    /// <summary>Gets all original LOO rows that have trials and a Pareto k warning, even if they contribute little to the test.</summary>
     public IReadOnlyList<LooPitValue> ParetoWarnings { get; }
+
+    /// <summary>Gets the positions of the observations that the check leaves out because they have no trials.</summary>
+    /// <remarks>
+    /// These are positions as in <see cref="PitContribution.Position"/>, in input order. Such a count can only be 0, so its
+    /// percentile is a random number that says nothing about the model.
+    /// </remarks>
+    public IReadOnlyList<int> OmittedPositions { get; }
 
     internal static void RequireMeasurements(ReadOnlySpan<double> observations)
     {
@@ -119,7 +135,8 @@ public sealed class CalibrationReport : IContentSource
     /// <summary>Describes the verdict, the reasons for caution and the observations that contribute most.</summary>
     /// <param name="options">The culture, and the most Pareto k warnings to list.</param>
     /// <returns>
-    /// A paragraph with the verdict. A note says if the check reuses the training data. If there are Pareto k warnings, a
+    /// A paragraph with the verdict. A note says if the check reuses the training data, and another how many
+    /// observations it leaves out because they have no trials. If there are Pareto k warnings, a
     /// callout gives their number and a table lists them. Another table holds <see cref="LeadingObservations"/>.
     /// </returns>
     /// <remarks>
@@ -149,6 +166,13 @@ public sealed class CalibrationReport : IContentSource
         if (_reusesData)
         {
             content = content.Add(new CalloutBlock(CalloutKind.Note, "This posterior check reuses the training data."));
+        }
+
+        if (OmittedPositions.Count is var omitted and > 0)
+        {
+            content = content.Add(new CalloutBlock(CalloutKind.Note, omitted == 1
+                ? "This leaves out 1 observation that has no trials."
+                : options.Text($"This leaves out {omitted} observations that have no trials.")));
         }
 
         if (ParetoWarnings.Count > 0)

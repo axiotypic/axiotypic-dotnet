@@ -209,6 +209,20 @@ let ``An index outside a joint draw or a summary table names its argument`` () =
     Assert.Equal("pair[1]", table[2].Name)
 
 [<Fact>]
+let ``A chain outside a fit names its argument`` () =
+    let model = Model()
+    model.Parameter("m", Normal(0., 1.)) |> ignore
+    let options = NutsOptions(5UL, Chains = 2, Warmup = 20, Draws = 10)
+    let fit = model.Sample(options, cancellationToken = TestContext.Current.CancellationToken)
+    Assert.Equal(10, fit.Statistics(1).Length)
+
+    for chain in [ -1; 2 ] do
+        Assert.Throws<ArgumentOutOfRangeException>("chain", fun () -> fit.Statistics(chain).Length |> ignore) |> ignore
+
+        Assert.Throws<ArgumentOutOfRangeException>("chain", fun () -> fit.Warmup chain |> ignore) |> ignore
+        Assert.Throws<ArgumentOutOfRangeException>("chain", fun () -> fit.Ebfmi chain |> ignore) |> ignore
+
+[<Fact>]
 let ``Normal rows keep missing measurements and scoped predictions in column order`` () =
     let data = array2D [ [ 1.; nan ]; [ 0.; -1. ] ]
     let loadings = [| [| Expr.FromDouble 1. |]; [| Expr.FromDouble 2. |] |]

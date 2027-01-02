@@ -213,7 +213,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
 
         var values = workspace[.._size];
         var derivatives = workspace.Slice(_size, _size);
-        foreach (var step in _steps)
+        foreach (ref readonly var step in _steps.AsSpan())
         {
             if (!step.Late && !TryForward(step, position, values))
             {
@@ -226,7 +226,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         derivatives[^1] = 1;
         for (var i = _steps.Length - 1; i >= 0; i--)
         {
-            var step = _steps[i];
+            ref readonly var step = ref _steps[i];
             if (step.Blocks is not { } blocks)
             {
                 step.Reverse(values, derivatives, gradient);
@@ -276,7 +276,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
     private double EvaluateDensity(ReadOnlySpan<double> position, Span<double> workspace)
     {
         var values = workspace[.._size];
-        foreach (var step in _steps)
+        foreach (ref readonly var step in _steps.AsSpan())
         {
             if (step.Blocks is { } blocks)
             {

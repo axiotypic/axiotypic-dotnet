@@ -74,7 +74,10 @@ internal static class WeightedMoments
         var (value, exponent) = StandardDeviation(values, weights, out var sum, out var total);
         // A distant row with little weight can widen the range while leaving the spread smaller than one ulp.
         center = Center(sum, total);
-        return Math.ScaleB(value, exponent);
+
+        // The variance is at most the mean square, so a finite sample's population standard deviation always fits.
+        // Rounding the square root before dividing by the total weight can push it just past the upper limit.
+        return Math.Min(Math.ScaleB(value, exponent), double.MaxValue);
     }
 
     private static (double Value, int Exponent) StandardDeviation(ReadOnlySpan<double> values, ReadOnlySpan<double> weights,

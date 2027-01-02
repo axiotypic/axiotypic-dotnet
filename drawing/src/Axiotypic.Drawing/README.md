@@ -182,11 +182,11 @@ let note = RectD(panel.Center - VectorD(20., 10.), SizeD(40., 20.)) // x 60, y 3
   which is `null` in C#. It never returns a rectangle without an area.
 - **No width or no height.** Such a rectangle contains no point and overlaps nothing, even inside another. `Union` still
   reaches out to it, and `default(RectD)` is a point at the origin.
-- **Rounding.** All comparisons are exact. A union or an overlap never loses an edge. Where its edges are those of one
-  input, it takes that input's width or height unchanged. Otherwise it finds a new length from two edges, and rounding can
-  make that one step of a double too long. The step depends on the length. If a rectangle starts far from zero and ends
-  near it, its right or bottom edge can move by a whole unit or more. The result of `Intersect(a, b)` can then reach past
-  `a`, so `a` may not contain it, and it can overlap a rectangle that `a` only touches.
+- **Rounding.** Comparisons use the four edges exactly. If a pair of edges comes from one input, the result keeps that
+  width or height. If both inputs have the same edges but different lengths, `Union` takes the larger length and
+  `Intersect` the smaller. A new length can round up by one step of a double. For a rectangle that starts far from zero
+  and ends near it, that can move the right or bottom edge by a whole unit or more. The result of `Intersect(a, b)` can
+  then reach past `a` and overlap a rectangle that `a` only touches.
 
 ## Choose a color
 
@@ -394,11 +394,12 @@ page.Build().Replay reader
 let shapes = reader.Shapes // 10, because the bars are one shape and the chart is placed twice
 ```
 
-A real renderer also applies the transform and the clip of each picture that has begun and not ended.
+A renderer applies the transform and clip of each open picture. This reader counts recorded shapes, including any
+hidden by a clip. If a callback throws, replay stops immediately and the sink can be left with open pictures or parts.
 
-To say what each shape stands for, give the builder one item number for each position with `DrawNumberedSymbols`, or for
-each contour with `FillNumberedPath`. A sink that overrides the methods of the same names receives them. No writer shows
-them.
+Give the builder one item number per position with `DrawNumberedSymbols`, per contour with `FillNumberedPath`, or per
+clipped picture with `DrawNumberedPicture`. A sink receives these numbers in `DrawNumberedSymbols`, `FillNumberedPath`
+and `BeginNumberedPicture`, respectively. The builder copies the numbers. They stay out of SVG and PNG files.
 
 ```csharp
 PointD[] visits = [new(10, 20), new(30, 40)];

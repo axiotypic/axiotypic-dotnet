@@ -243,6 +243,8 @@ An untitled layer used to move the series after it on to the next style, and no 
 before can therefore fail with `InvalidData` if a series sets its dashes, marker or pattern in one panel only. Remove
 that setting, or repeat it in every panel that draws the series.
 
+To compare colors as well, [share the color scale](#share-a-color-bar-across-a-grid).
+
 `TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
 Conflicting directions, margins, fixed ranges, tick requests, series titles or styles give `InvalidData`.
 
@@ -322,8 +324,8 @@ let automatic = share |> Axis.withTickFormat TickFormat.Automatic
 
 ## Draw grid lines
 
-A grid line continues a tick across the plot area, so that a reader can compare observations with it. Here the horizontal
-lines pass through the ticks at −10, 0 and 10.
+A grid line continues a major tick across the plot area, so that a reader can compare observations with it. Here the
+horizontal lines pass through the ticks at −10, 0 and 10.
 
 ```csharp
 using Axiotypic;
@@ -349,6 +351,47 @@ They work with automatic and chosen ticks on every kind of axis. An axis without
 The lines are one unit wide, in a faint tint of the axis color. They lie behind the axes and every layer, so the zero
 rule stays on top. The lines stop at the edge of the plot area, so a line at a limit shows only half its width. They
 change no limits, ticks, tables or legends. Panels that share an axis choose separately.
+
+## Add minor ticks
+
+A minor tick is a shorter mark without a label. It helps a reader estimate a value between two labels. This dose axis has
+labels at 1, 10 and 100, and minor ticks at 2, 5, 20 and 50.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Plot;
+
+var dose = Axis.Log10(new Range<int>(1, 100)).WithMinorTicks([2, 5, 20, 50]);
+var panel = Plots.Points([2, 20, 50], [12, 31, 46]).WithX(dose);
+var everyLine = dose.WithGridLines().WithMinorGridLines();
+var minorLines = dose.WithMinorGridLines();
+var none = dose.WithMinorTicks<int>([]);
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Plot.FSharp
+
+let dose = Axis.log10Between (Range<int>(1, 100)) |> Axis.withMinorTicks [| 2; 5; 20; 50 |]
+let panel = Plots.points [| 2; 20; 50 |] [| 12; 31; 46 |] |> Panel.withX dose
+let everyLine = dose |> Axis.withGridLines true |> Axis.withMinorGridLines true
+let minorLines = dose |> Axis.withMinorGridLines true
+let none = dose |> Axis.withMinorTicks ([||] : int array)
+```
+
+- **Positions.** The rules for [numeric ticks](#choose-numeric-ticks) apply: give distinct, increasing, finite numbers in
+  the original units. The ticks follow the scale, so 2 and 20 are equally far from the label before them. UTC axes,
+  category axes and the axes of a [surface](#draw-a-surface) reject minor ticks with `AxisTypeMismatch`.
+- **Conflicts.** If you place both a major and a minor tick at one value, preparation reports `InvalidData`.
+- **Automatic major ticks.** They can move when the page or the data change. Where one meets a minor tick, Plot draws only
+  the major tick. Minor grid lines leave out that position too. A difference that is too small to see counts as the same
+  place, so a minor tick at `3 * 0.1` or `0.3f` does not double the major tick at 0.3.
+- **Everything else stays.** Minor ticks change no limits, labels, margins, tables or major ticks. `WithAutomaticTicks`
+  keeps them. Only those within the final limits appear.
+- **Grid lines.** `WithMinorGridLines` draws lines like those of [`WithGridLines`](#draw-grid-lines). Each method controls
+  its own lines, so an axis can have either kind or both.
+- **Shared axes.** One panel can set the minor ticks for the group. If several set them, the positions must agree. Panels
+  choose their grid lines separately.
 
 ## Compare distances in any direction
 
@@ -963,8 +1006,9 @@ falls inside the edges, the table has no columns or source groups. The lists of 
 For a panel in one call, use `Plots.Histogram(values, bins, scale)` or `Plots.histogram bins scale values`.
 
 `Plots.Counts` and `Mark.Counts` take an array, a column or a series. A series, or a column made from one, keeps its
-declared order and includes zero counts. With no declared categories, as in an array, the order is the first appearance
-of each value. Blank or repeated category labels give `InvalidData`.
+declared order and includes zero counts. So does a column for which you [set the order](#set-the-order-of-categories).
+With no declared categories, as in an array, the order is the first appearance of each value. Blank or repeated category
+labels give `InvalidData`.
 
 Counts and histograms reject missing values. To omit them, pass a column and `MissingValues.Omit` to `Counts` or
 `Histogram`. The table then lists them in `OmittedRows`.
@@ -1002,6 +1046,103 @@ Use `Mark.Bars` for one numeric height per category. Unless stacked, bars start 
 axis. If a nonzero height rounds to the same position as its baseline, the layout reports `PrecisionLoss`.
 Use `Mark.Rectangles` for two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
 
+## Set the order of categories
+
+An array has no list of its possible categories, so an axis shows only those that appear, in order of first appearance.
+Use `Column.Categorical` to give the whole list in order. In this example no order is at the "Processing" stage, and the
+count keeps a place for it with a height of zero.
+
+```csharp
+using Axiotypic.Plot;
+
+string[] order = ["Started", "Processing", "Completed"];
+var stages = Column.Categorical(["Completed", "Started", "Completed"], order);
+var figure = Figure.Single(Plots.Counts(stages));
+var counts = figure.Prepare().GetTable("layer-1").Values<int>("count"); // 1, 0, 2
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let order = [| "Started"; "Processing"; "Completed" |]
+let stages = [| "Completed"; "Started"; "Completed" |] |> Column.ofCategorical order
+let figure = stages |> Plots.countsColumn MissingValues.Reject |> Figure.single
+let counts = (Figure.prepare figure).GetTable("layer-1").Values<int>("count") // 1, 0, 2
+```
+
+Layers on one axis, and panels that share one, need the same categories in the same order. Pass the same list to each
+column, even if a layer has only some of the categories. Here one layer has no "Processing" row and the other has no
+"Started" row.
+
+```csharp
+using Axiotypic.Plot;
+
+string[] order = ["Started", "Processing", "Completed"];
+var planned = Mark.Points(Column.Categorical(["Completed", "Started"], order), Column.Copy([5, 2]));
+var actual = Mark.Points(Column.Categorical(["Processing", "Completed"], order), Column.Copy([4, 6]));
+var figure = Figure.Single(Panel.Create(planned, actual));
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let order = [| "Started"; "Processing"; "Completed" |]
+let points stages days = Mark.pointsColumns (Column.ofCategorical order stages) (Column.ofArray days)
+let planned = points [| "Completed"; "Started" |] [| 5; 2 |]
+let actual = points [| "Processing"; "Completed" |] [| 4; 6 |]
+let figure = Panel.create [ planned; actual ] |> Figure.single
+```
+
+- **Copies.** The column copies both arrays. A later change to either has no effect.
+- **Missing keys.** A null, a NaN or the NA of a type such as `NaInt<int>` stays in its row as a
+  [missing value](#leave-out-missing-values). It cannot be a category.
+- **Text with nulls in F#.** `Column.ofCategorical` does not take a `(string | null) array`. Call
+  `Column.Categorical(values, order)` instead.
+- **Errors in the call.** `Categorical` throws `ArgumentException` if a category is repeated or missing, or if a value is
+  not in the list. The message gives the row of that value. Text must match exactly, including its case.
+- **Errors in the figure.** `Prepare` reports `AxisTypeMismatch` if layers on one axis have different categories, order
+  or labels. It reports `InvalidData` if two categories have the same text or one is blank.
+
+### Keep a name, labels or a comparer
+
+`Categorical` is a shorter way to make a column from a series with an ordered set. These two columns are equal:
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Plot;
+
+string[] values = ["Completed", "Started"];
+string[] order = ["Started", "Processing", "Completed"];
+
+var before = Column.FromSeries(new Series<string>(values).WithCategories(CategorySet.CreateOrdered<string>(order)));
+var after = Column.Categorical(values, order);
+var same = before.Equals(after); // true
+```
+
+```fsharp
+open System
+open Axiotypic.DataFrames
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let values = [| "Completed"; "Started" |]
+let order = [| "Started"; "Processing"; "Completed" |]
+
+let set = CategorySet.CreateOrdered(ReadOnlySpan<string> order)
+let before = Column.FromSeries(Series<string>(values).WithCategories set)
+let after = Column.ofCategorical order values
+let same = before.Equals after // true
+```
+
+For several layers, the longer form passes one set to each `WithCategories`, and the shorter form passes one array to each
+`Categorical`. The shorter form also accepts a null among text keys. A series of `string` with an ordered set does not.
+
+Keep the series if it has a name for the axis or value labels, or if its set has a comparer, such as one that ignores
+case. Keep it too if its set is unordered, made with `CategorySet.Create`. An ordered and an unordered column cannot
+share an axis, even if they list the same categories.
+
 ## Group bars by category
 
 Give each series its own layer and set `BarLayout.Grouped` on the panel. The morning shift comes
@@ -1033,8 +1174,8 @@ let figure =
 ```
 
 The default, `BarLayout.Overlay`, centers every bar on its category. Grouping gives each bar or count
-layer a place in every category. Other marks take no space in the group. To leave gaps, give the series
-the same declared levels in the same order and pass columns to `Mark.Bars` or `Mark.barsColumns`.
+layer a place in every category. Other marks take no space in the group. To leave gaps, [set the same
+order](#set-the-order-of-categories) for each series and pass the columns to `Mark.Bars` or `Mark.barsColumns`.
 Without declared levels, the categories must appear in the same order among the complete pairs.
 
 Read `category` and `height` from the prepared table for each grouped bar layer. The columns keep their
@@ -1514,7 +1655,7 @@ let figure = Panel.create [ simulated; observed ] |> Figure.single
 
 | Setting | Applies to | Values and default |
 | --- | --- | --- |
-| `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. Text and untitled rules use the axis color by default. An explicit color stays the same in both themes. |
+| `WithColor` | All marks, except points with [color values](#color-points-by-a-number) | `Rgba32` with straight alpha, 0 to 255 per channel. Text and untitled rules use the axis color by default. An explicit color stays the same in both themes. |
 | `WithOpacity` | All marks | A finite factor from 0 to 1 inclusive, default 1. At 0 the layer still contributes to the axes, legend and tables. |
 | `WithLineWidth` | Lines, step lines, fitted lines, sampled functions, contours, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
 | `WithDashes` | The same marks as `WithLineWidth` | A `LineDashes`: `Solid`, `Dashed`, `Dotted`, `LongDashed`, `DashDot` or `DashDotDot`. The caps of a range and the crossbars of a box plot stay solid. |
@@ -1611,6 +1752,120 @@ The summary writes a `double` in the shortest form that reads back as the same n
 calculated from binary floating-point values to the nearest `double`, unless that would give infinity or hide a nonzero
 value. If shortening the limits would make them equal or reverse their order, the summary gives both exactly. A linear
 limit from integers or decimals alone is exact, such as `4/15`. A margin depends on both ends of the data range.
+
+## Color points by a number
+
+Show a third measurement with the color of each point. Here the six soil samples have a position and a moisture reading,
+and one reading is missing. A color bar on the right shows which color stands for which number.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Plot;
+
+int?[] moisture = [12, 18, 25, null, 31, 44];
+var points = Mark.Points([0, 1, 2, 3, 4, 5], [2, 4, 1, 3, 5, 2])
+    .WithColorValues(Column.FromNullable(moisture)).WithMarkerSize(12).WithKey("samples");
+var scale = ColorScale.LowToHigh(new Range<int>(10, 40)).WithTitle("Moisture (%)").WithMissingLabel("Not measured");
+var figure = Figure.Single(Panel.Create(points).WithColorScale(scale));
+
+var table = figure.Prepare().GetTable("samples");
+var readings = table.Values<int>("color"); // 12, 18, 25, 0, 31, 44
+var measured = table.Present("color"); // true, true, true, false, true, true
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Plot.FSharp
+
+let moisture = Column.ofOptions [| Some 12; Some 18; Some 25; None; Some 31; Some 44 |]
+
+let scale =
+    ColorScale.lowToHighBetween (Range<int>(10, 40))
+    |> ColorScale.withTitle "Moisture (%)"
+    |> ColorScale.withMissingLabel "Not measured"
+
+let figure =
+    Mark.points [| 0; 1; 2; 3; 4; 5 |] [| 2; 4; 1; 3; 5; 2 |]
+    |> Mark.withColorValuesColumn moisture
+    |> Mark.withMarkerSize 12.
+    |> Mark.withKey "samples"
+    |> Panel.single
+    |> Panel.withColorScale scale
+    |> Figure.single
+
+let table = figure.Prepare().GetTable("samples")
+let readings = table.Values<int>("color") // 12, 18, 25, 0, 31, 44
+let measured = table.Present("color") // true, true, true, false, true, true
+```
+
+Give one number for each row, in the order of the positions. Plot copies an array. Only layers from `Mark.Points` and
+`Plots.Points` take color values, and other layers throw an `InvalidOperationException`.
+
+Choose the scale for the question:
+
+| Scale | Colors | Use it for |
+| --- | --- | --- |
+| `ColorScale.LowToHigh()` | One order of lightness, which stands out more from the page as the numbers rise. This is the default. | Amounts, such as moisture |
+| `ColorScale.Around(0)` | Blue below the middle value, orange to brown above it and gray at it. | Differences with a sign, such as residuals |
+
+Both forms take a range as well, such as `ColorScale.Around(0, new Range<int>(-5, 10))`. Around a middle value, both
+sides change color at the same rate. With limits of −5 and 10, the color of −5 is as strong as that of 5, and only 10
+has the strongest color. Give the middle value the type of the numbers, because Plot compares them exactly.
+
+- **Limits.** Without a range they are the smallest and the largest number of the points that have a position. They
+  have no margin. They do not depend on the limits of the axes, and the colors never change those.
+- **Equal numbers.** They all get the color halfway along the scale. The bar then shows limits on both sides of the
+  number. Around a middle value, the limits reach from that value to the number.
+- **Outside the limits.** In this example 44 has the color of 40, and the bar ends in a point at the top. The summary
+  counts such numbers.
+- **Missing numbers.** The point is an empty outline and never takes the color of a number. A key below the bar names
+  it. If every number is missing and the scale has no range, there is a key and no bar. A range still gives a bar.
+- **Errors.** `TryPrepare` reports `InvalidData` for an infinite number and for limits that leave out the middle value.
+  Plot checks the limits only when a layer uses the scale.
+- **Title.** A scale without a title uses the name of the column, if it has one.
+- **One or the other.** `WithColor` sets one color for a layer, so preparation reports `InvalidData` for a layer with
+  both.
+- **Exact values.** The table of the layer has the columns `x`, `y` and `color`. A reader does not need the colors to
+  find a number. `Values` has a placeholder for a missing one, here 0, so check `Present` as well. `ExactValues` has
+  `NaN` there.
+- **Opacity.** A point with an opacity below 1 mixes with what is behind it and no longer matches the bar.
+- **Legend.** The marker of the layer has the color of the axes. Plain points under the same title get a sample of
+  their own, and a line can share one.
+
+`WithLegend(false)` hides the legends and keeps the color bar. If the page has too little room for the bar, its title or
+its labels, layout reports `NotEnoughSpace` with the channel `color`.
+
+### Share a color bar across a grid
+
+By default each panel finds its own limits, so the same color can stand for different numbers in two panels. Share the
+scale to compare them. Here the two zeros have one color, and so have the two tens.
+
+```csharp
+using Axiotypic.Plot;
+
+var first = Panel.Create(Mark.Points([1, 2, 3], [1, 3, 2]).WithColorValues([-10, 0, 10]))
+    .WithColorScale(ColorScale.Around(0).WithTitle("Residual (mm)"));
+var second = Panel.Create(Mark.Points([1, 3], [2, 1]).WithColorValues([0, 10]));
+var figure = Figure.Grid(1, 2, first, second).WithSharedColorScale();
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let colored x y values = Mark.points x y |> Mark.withColorValues values |> Panel.single
+
+let first =
+    colored [| 1; 2; 3 |] [| 1; 3; 2 |] [| -10; 0; 10 |]
+    |> Panel.withColorScale (ColorScale.around 0 |> ColorScale.withTitle "Residual (mm)")
+
+let second = colored [| 1; 3 |] [| 2; 1 |] [| 0; 10 |]
+let figure = Figure.grid 1 2 [ Some first; Some second ] |> Figure.withSharedColorScale true
+```
+
+The grid has one bar on its right, for all of its panels. The limits cover the numbers of every panel. One panel can set
+the scale for the others. If several set it, they must agree on the middle value, and on each range, title or label for
+missing values that they set. Otherwise `TryPrepare` reports `InvalidData` and names both panels. Pass `false` to
+restore a bar for each panel.
 
 ## Draw ranges and error bars
 
@@ -1885,7 +2140,8 @@ let panel =
 
 A series can have categories in a set that hides its comparer, such as a wrapper around a set that ignores case.
 `FromSeries` rejects the series if a copy would merge two categories or lose the category of a row. Pass the comparer to
-`ReadOnlyCategorySet.Create` with the set to avoid this.
+`ReadOnlyCategorySet.Create` with the set to avoid this. For an array of keys, [give the order of the
+categories](#set-the-order-of-categories) to `Column.Categorical`.
 
 ## Plot records
 
