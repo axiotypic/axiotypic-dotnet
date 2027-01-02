@@ -20,7 +20,8 @@ namespace Axiotypic.Globalization;
 /// repeated extension singletons. It does not check subtags against the IANA registry.
 /// </para>
 /// <para>
-/// The default value formats and serializes as empty text. Parsing or deserializing that text fails.
+/// The default value formats as empty text, which the parser rejects. Writing the default value to JSON throws
+/// <see cref="InvalidOperationException"/>.
 /// </para>
 /// </remarks>
 [ComparableValue]

@@ -254,7 +254,14 @@ public sealed partial class TagToStringConverter;
 ```
 
 The generator writes a `ValueConverter<TValue, TStore>` with a shared `Default` instance and public static `ToStore`
-and `FromStore` methods, which EF Core compiled models call. It picks the first mapping that applies:
+and `FromStore` methods, which EF Core compiled models call. The class name must differ from these names and
+from the private helper `EnsureReadable`. Mappings that use the underlying type also reserve `GetUnderlying` and
+`FromUnderlying`. The string formatting mapping reserves `FormatInvariant` and `ParseInvariant`.
+
+The generator supplies the parameterless constructor. Omit the parentheses after the class name to avoid declaring
+a primary constructor.
+
+The generator picks the first mapping that applies:
 
 | Store type                                  | `ToStore`                                    | `FromStore`                                 |
 | ------------------------------------------- | -------------------------------------------- | ------------------------------------------- |
