@@ -45,7 +45,6 @@ public sealed class PreparedTable
     internal PreparedTable(ImmutableArray<PreparedColumn> columns)
     {
         Columns = columns;
-        Names = ImmutableArray.CreateRange(columns, column => column.Name);
     }
 
     internal PreparedTable(ImmutableArray<PreparedColumn> columns, CompleteRows rows, PreparationCancellation cancellation)
@@ -76,7 +75,19 @@ public sealed class PreparedTable
     }
 
     /// <summary>Gets the column names in table order. Every read returns the same array.</summary>
-    public ImmutableArray<string> Names { get; }
+    public ImmutableArray<string> Names
+    {
+        get
+        {
+            // Drawing a figure does not read the names.
+            if (field.IsDefault)
+            {
+                ImmutableInterlocked.InterlockedInitialize(ref field, ImmutableArray.CreateRange(Columns, column => column.Name));
+            }
+
+            return field;
+        }
+    }
 
     /// <summary>Gets the number of rows in the table, which is the length of each column.</summary>
     /// <remarks>
@@ -122,7 +133,8 @@ public sealed class PreparedTable
     /// <remarks>
     /// It is <see cref="double"/> for a column of fractions, such as the density of a histogram or the median of a box plot. The
     /// outliers of a box plot have the type <see cref="ImmutableArray{T}"/> of the observations. The density of a violin plot has
-    /// the type <see cref="Statistics.DensityCurve"/>. Categories have the type of their keys.
+    /// the type <see cref="Statistics.DensityCurve"/>. Categories have the type of their keys, which can be the caller's own. Code
+    /// that learns a type only at run time needs reflection to pass it to those methods.
     /// </remarks>
     /// <param name="name">One of <see cref="Names"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>

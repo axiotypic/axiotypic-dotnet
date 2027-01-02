@@ -320,9 +320,12 @@ without a table or a key used in several panels. `TryGetTable` returns false in 
 `result.GetTable("panel-2", "heights")` or the corresponding overload of `TryGetTable` to select a panel. For a layer
 replacement, use `figure.ReplaceLayer("panel-2", "heights", bars)` or `Figure.replaceLayerIn` in F#.
 
-To read tables without knowing their keys or types, go through `result.Tables`. Each entry has the panel key, the layer
-key and the table. The table gives its `RowCount`, its `Names` and, from `GetColumnType`, the type of each column. An
-entry holds the table and not only its keys, because a surface has no panel key to look it up with.
+To find the tables without knowing their keys, go through `result.Tables`. Each entry has the panel key, the layer key
+and the table. An entry holds the table and not only its keys, because a surface has no panel key to look it up with.
+
+The table gives its `RowCount`, its `Names` and, from `GetColumnType`, the type of each column. Use `TryGetValues<T>` to
+read the columns whose types your code handles. Finding a type is not enough to read its values. A category can have a
+key of the caller's own type, and code that learns such a type only at run time needs reflection to call the method.
 
 The table has lower bound, upper bound, count and density columns. The counts are 1 and 4. The
 density heights are 1/5 and 4/15. The areas sum to one. Inspect these values without decoding a

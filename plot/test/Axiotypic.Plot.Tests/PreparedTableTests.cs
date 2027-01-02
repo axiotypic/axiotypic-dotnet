@@ -27,6 +27,17 @@ public class PreparedTableTests
     }
 
     [Fact]
+    public void AColumnWithoutRowsKeepsItsTypeAndCanBeRead()
+    {
+        var table = Read(Mark.RangeY([0, 1], [double.NaN, 4], [2, double.NaN], caps: true));
+        Assert.Equal(0, table.RowCount);
+        Assert.Equal(typeof(int), table.GetColumnType("position"));
+        Assert.True(table.TryGetValues<int>("position", out var values));
+        Assert.False(values.IsDefault);
+        Assert.Empty(values);
+    }
+
+    [Fact]
     public void AFractionHasTheTypeDoubleAndExactValues()
     {
         // Five observations in two bins, of widths 1 and 3.

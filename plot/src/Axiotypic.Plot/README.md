@@ -656,6 +656,9 @@ for entry in prepared.Tables do
   line. A histogram with no observation within its edges has no columns and no rows.
 - **Types.** `GetColumnType` returns the type argument that `Values<T>` accepts. It is `double` for fractions, such as a
   density or a median. `HasExactValues` says whether `ExactValues` accepts the column.
+- **Types that you do not handle.** A category can have a key of your own type. `GetColumnType` reports it, but
+  `TryGetValues<T>` needs the type when you compile. Code that learns it only at run time needs reflection to read the
+  values.
 - **Missing columns.** `TryGetValues` returns false and an empty array for an unknown name or another type. A base type
   does not match. All these methods reject a null name.
 
