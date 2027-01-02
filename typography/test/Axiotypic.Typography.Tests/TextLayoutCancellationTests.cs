@@ -69,7 +69,7 @@ public class TextLayoutCancellationTests
     public void AStopLeavesTheResultsOfAnEarlierCall(bool isCanceledFirst)
     {
         using var source = new CancellationTokenSource();
-        Assert.True(TextLayout.TrySingleLine("A\uE000", new(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace },
+        Assert.True(TextLayout.TrySingleLine("A\uE000", new(DejaVuSans.Regular, 12) { UnsupportedTextHandling = UnsupportedTextHandling.Replace },
             out var line, out var diagnostics));
         var (earlier, reasons) = (line, diagnostics);
         Assert.Single(reasons);
