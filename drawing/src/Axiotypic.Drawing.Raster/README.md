@@ -243,6 +243,9 @@ curves to within 0.01 pixel, with at most 16 levels of subdivision. A picture ca
 one million marks and two million nonhorizontal edges. Each stroke contour can have up to 500,000 vertices and one
 million dash boundaries, including those crossed to locate the initial phase.
 
+A stroke of a path with 256 points or more does not need a list of edges. Each segment, join and cap of it counts as two
+edges, however round it is. A solid line with 100,000 values therefore fits, however jagged it is.
+
 An odd dash pattern repeats after two passes. Their combined length must fit in a `double`. If a dashed segment's
 length overflows before scaling, rendering throws `OverflowException`.
 
@@ -256,3 +259,5 @@ edges, clips, scanlines and pixels in total. Exceeding a geometry or work limit 
 Run the [scatter benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/benchmarks/Scatter.cs)
 from the repository root with `dotnet run --file drawing/benchmarks/Scatter.cs -c Release --`.
 It checks all 960,000 pixels and reports recording, first render, repeated renders and PNG encoding separately.
+The [measurements of dense lines](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/benchmarks/Dense-lines.md)
+show how long a jagged line with up to 100,000 values takes.

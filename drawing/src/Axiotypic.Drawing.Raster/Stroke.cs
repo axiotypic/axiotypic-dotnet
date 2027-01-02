@@ -68,6 +68,35 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         }
     }
 
+    /// <summary>Outlines the corner of a miter join. The length is that of the spike along the sum of both sides.</summary>
+    internal static void Miter<T>(T outline, PointD center, VectorD start, VectorD end, double length)
+        where T : IOutline
+    {
+        var tip = center + ((start + end) * length);
+        outline.Add(center + end, center);
+        outline.Add(center, center + start);
+        outline.Add(center + start, tip);
+        outline.Add(tip, center + end);
+    }
+
+    /// <summary>Outlines a sector, or a triangle if there are fewer than two steps.</summary>
+    internal static void Fan<T>(T outline, PointD center, VectorD start, VectorD end, double angle, int steps)
+        where T : IOutline
+    {
+        var last = center + start;
+        outline.Add(center, last);
+        for (var i = 1; i < steps; i++)
+        {
+            var (sin, cos) = Math.SinCos(angle * i / steps);
+            var next = center + new VectorD((start.X * cos) - (start.Y * sin), (start.X * sin) + (start.Y * cos));
+            outline.Add(last, next);
+            last = next;
+        }
+
+        outline.Add(last, center + end);
+        outline.Add(center + end, center);
+    }
+
     private static double Stretch(Affine2D transform, double length)
     {
         // The sum of the axis lengths can overflow even when the transformed pen is only a few pixels wide.
@@ -146,7 +175,14 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
 
     private void Bar(PointD a, PointD b, VectorD normal)
     {
-        shape.Polygon([a - normal, b - normal, b, b + normal, a + normal, a]);
+        if (shape.Parts is { } parts)
+        {
+            parts.AddBar(a, b, normal);
+        }
+        else
+        {
+            shape.Polygon([a - normal, b - normal, b, b + normal, a + normal, a]);
+        }
     }
 
     private void Cap(PointD center, VectorD outward)
@@ -178,11 +214,19 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
         }
         else if (join == LineJoin.Miter && 1 / Math.Sqrt(Math.Max(0, (1 + dot) / 2)) <= pen.MiterLimit)
         {
-            shape.Polygon([center, center + a, center + ((a + b) * (1 / (1 + dot))), center + b]);
+            var length = 1 / (1 + dot);
+            if (shape.Parts is { } parts)
+            {
+                parts.AddMiter(center, a, b, length);
+            }
+            else
+            {
+                Miter(shape, center, a, b, length);
+            }
         }
         else
         {
-            shape.Polygon([center, center + a, center + b]);
+            Fan(center, a, b, 0);
         }
     }
 
@@ -195,18 +239,14 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
                 RasterizationFailureReason.PenTooWide, MaximumFanEdges, "A rounded corner needs too many edges.");
         }
 
-        var last = center + start;
-        shape.Add(center, last);
-        for (var i = 1; i < steps; i++)
+        if (shape.Parts is { } parts)
         {
-            var (sin, cos) = Math.SinCos(angle * i / steps);
-            var next = center + new VectorD((start.X * cos) - (start.Y * sin), (start.X * sin) + (start.Y * cos));
-            shape.Add(last, next);
-            last = next;
+            parts.AddFan(center, start, end, angle, (int)steps);
         }
-
-        shape.Add(last, center + end);
-        shape.Add(center + end, center);
+        else
+        {
+            Fan(shape, center, start, end, angle, (int)steps);
+        }
     }
 
     private void Dash(bool closed)
