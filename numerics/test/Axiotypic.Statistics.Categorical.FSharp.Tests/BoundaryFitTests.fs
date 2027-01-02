@@ -38,6 +38,10 @@ let ``a boundary fit has two counts of degrees of freedom`` () =
     for cell in 0..7 do
         near (float counts[cell]) fit.FittedCounts[cell]
 
+    let result = LogLinear.Fit(spec, extend, token ())
+    let error = Assert.Throws<InvalidOperationException>(fun () -> result.GetRegularFitOrThrow() |> ignore)
+    Assert.Contains("only a boundary fit", error.Message, StringComparison.Ordinal)
+
     // By default the same table is a failure.
     match LogLinear.Fit(spec, LogLinearOptions(), token ()) with
     | :? TableFitResult.Failure as failure -> Assert.Equal(TableFitError.Separated, failure.Error)
@@ -104,9 +108,9 @@ let ``splitting categories splits the deviance`` () =
     Assert.False split.Support[1]
 
     let regular (table: CountTable) (term: Generator) =
-        match LogLinear.Fit(LogLinearSpec.Create(table, GeneratorSet.Maximal term, SamplingPlan.FixedBy road)) with
-        | :? TableFitResult.Regular as result -> result.Fit
-        | other -> failwith $"Expected a fit, not {other}"
+        LogLinear
+            .Fit(LogLinearSpec.Create(table, GeneratorSet.Maximal term, SamplingPlan.FixedBy road))
+            .GetRegularFitOrThrow()
 
     let whole = regular split (Generator.Of(injured, severity))
     let pooled = regular (split.Project(road, injured)) (Generator.Of injured)

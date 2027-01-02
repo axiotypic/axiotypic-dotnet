@@ -100,29 +100,7 @@ public static partial class Selection
     }
 
     private static TableFit FitRegular(LogLinearSpec spec, LogLinearOptions options, CancellationToken token) =>
-        LogLinear.Fit(spec, options, token) switch
-        {
-            TableFitResult.Regular result => result.Fit,
-            TableFitResult.Extended => throw new InvalidOperationException("A boundary fit has no ordinary test."),
-            TableFitResult.Failure failure => throw new InvalidOperationException(FailureMessage(failure))
-        };
-
-    internal static string FailureMessage(TableFitResult.Failure failure)
-    {
-        var message = $"Fit failed ({failure.Error}).";
-        if (failure.SupportFailure is not { } support)
-            return message;
-        var limit = support.Error switch
-        {
-            SupportError.CellLimit => nameof(SupportOptions.MaxCells),
-            SupportError.ConstraintLimit => nameof(SupportOptions.MaxConstraints),
-            SupportError.PivotLimit => nameof(SupportOptions.MaxPivots),
-            SupportError.WorkspaceLimit => nameof(SupportOptions.MaxWorkspaceBytes),
-            _ => null
-        };
-        return limit is null ? $"{message} {support.Error}."
-            : $"{message} The support search needs {support.Requested}, exceeding {limit} of {support.Limit} ({support.Error}).";
-    }
+        LogLinear.Fit(spec, options, token).GetRegularFitOrThrow();
 
     // Compare the probabilities first. Even adjacent subnormal values can have the same logarithm.
     // When both round to one, the smaller lower tail wins. Use logs to separate tails that round alike.

@@ -650,6 +650,7 @@ Axiotypic.Statistics.Categorical.TableFitResult.Failure.Rejection.get -> Axiotyp
 Axiotypic.Statistics.Categorical.TableFitResult.Failure.Spec.get -> Axiotypic.Statistics.Modeling.Tables.LogLinearSpec!
 Axiotypic.Statistics.Categorical.TableFitResult.Failure.Support.get -> Axiotypic.Statistics.Categorical.SupportResult?
 Axiotypic.Statistics.Categorical.TableFitResult.Failure.SupportFailure.get -> Axiotypic.Statistics.Categorical.SupportResult.Indeterminate?
+Axiotypic.Statistics.Categorical.TableFitResult.GetRegularFitOrThrow() -> Axiotypic.Statistics.Categorical.TableFit!
 Axiotypic.Statistics.Categorical.TableFitResult.Regular
 Axiotypic.Statistics.Categorical.TableFitResult.Regular.Fit.get -> Axiotypic.Statistics.Categorical.TableFit!
 Axiotypic.Statistics.Categorical.TableOrdering

@@ -33,6 +33,7 @@ let ``synthetic injury profiles retain the declared event under sum coding`` () 
     let c, result = fit [| 46L; 9L; 34L; 29L; 32L; 19L; 28L; 37L |] options
     match result with
     | :? TableFitResult.Regular as ok ->
+        Assert.Same(ok.Fit, result.GetRegularFitOrThrow())
         Assert.Equal(7, ok.Fit.Rank)
         Assert.Equal(3, ok.Fit.ParameterCount)
         Assert.Equal(1, ok.Fit.DegreesOfFreedom)
@@ -52,3 +53,6 @@ let ``a separating direction is a failure with its solver record`` () =
         | null -> failwith "Expected the solver record"
         | record -> Assert.Equal(FitStatus.Separated, record.Status)
     | _ -> failwith "Expected separation"
+
+    let error = Assert.Throws<InvalidOperationException>(fun () -> result.GetRegularFitOrThrow() |> ignore)
+    Assert.Contains("no finite maximum", error.Message, StringComparison.Ordinal)
