@@ -132,7 +132,16 @@ public static class TTest
     /// Tests whether the population mean of the paired differences <c>x[i] − y[i]</c> equals
     /// <paramref name="difference"/>. Each position must refer to the same subject in both samples.
     /// </summary>
-    /// <remarks>Differences are kept in a buffer rented from <see cref="ArrayPool{T}.Shared"/>.</remarks>
+    /// <remarks>
+    /// <para>Large integers and decimals can have differences that vary only after the digits of a <see cref="double"/>.
+    /// Such a spread counts, unless rounding alone could have caused it. Rounding could have if one difference fits every
+    /// pair when each value stands for any number that its type rounds to it. The pairs then have no spread. Thirds are an
+    /// example, and so are decimals paired with the nearest doubles. Whole numbers count as exact, unless they are so large
+    /// that their type cannot hold thousandths. If all the values of one sample are the same, every spread counts.</para>
+    /// <para>To count every spread, subtract the pairs in a type that holds the differences exactly, and pass the differences
+    /// to <see cref="OneSample{T}(ReadOnlySpan{T}, double, AlternativeHypothesis)"/>.</para>
+    /// <para>Differences are kept in a buffer rented from <see cref="ArrayPool{T}.Shared"/>.</para>
+    /// </remarks>
     /// <param name="x">The first value of each of at least two pairs.</param>
     /// <param name="y">The second value of each pair.</param>
     /// <param name="difference">The mean difference to test.</param>
@@ -171,8 +180,14 @@ public static class TTest
         if (TryGetDifferences(x, y, 1.0, differences))
         {
             var first = differences[0];
+            var isScaled = TryScaleSmallDifferences(x, y, differences, out var exponent);
 
-            if (TryScaleSmallDifferences(x, y, differences, out var exponent))
+            if (TryTestCloseDifferences(x, y, difference, alternative, differences, exponent, out var close))
+            {
+                return close;
+            }
+
+            if (isScaled)
             {
                 // The value tested is a double, so compare one difference that every pair has with it in that type, as
                 // OneSample does. Scaling keeps digits that a double this small does not have.
@@ -199,6 +214,12 @@ public static class TTest
         // A difference of finite values can overflow, and half of it cannot. If a value is itself infinite, so is
         // half of it, and the statistic is NaN either way.
         TryGetDifferences(x, y, 0.5, differences);
+
+        if (TryTestCloseDifferences(x, y, difference, alternative, differences, 1, out var closeHalves))
+        {
+            return closeHalves;
+        }
+
         var half = OneSample<double>(differences, 0.5 * difference, alternative);
         return half with { Estimate = 2.0 * half.Estimate, StandardError = 2.0 * half.StandardError };
     }
@@ -768,27 +789,169 @@ public static class TTest
 
         using var buffer = new PooledBuffer<int>(differences.Length);
         var exponents = buffer.Values;
-        int? largest = null;
 
         for (var i = 0; i < differences.Length; i++)
         {
             (differences[i], exponents[i]) = ExactUnits.GetDistance(x[i], y[i], 0.0);
+        }
 
-            if (differences[i] != 0.0)
+        exponent = ScaleToLargest(differences, exponents);
+        return true;
+    }
+
+    /// <summary>
+    /// Gives values that each have a power of two of their own the same one, which brings the largest between one and two.
+    /// </summary>
+    /// <returns>That power of two, or zero if every value is zero.</returns>
+    private static int ScaleToLargest(Span<double> values, ReadOnlySpan<int> exponents)
+    {
+        int? largest = null;
+
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (values[i] != 0.0)
             {
-                var size = Math.ILogB(differences[i]) + exponents[i];
+                var size = Math.ILogB(values[i]) + exponents[i];
                 largest = Math.Max(largest ?? size, size);
             }
         }
 
-        exponent = largest ?? 0;
+        var exponent = largest ?? 0;
 
-        for (var i = 0; i < differences.Length; i++)
+        for (var i = 0; i < values.Length; i++)
         {
-            differences[i] = double.ScaleB(differences[i], exponents[i] - exponent);
+            values[i] = double.ScaleB(values[i], exponents[i] - exponent);
         }
 
+        return exponent;
+    }
+
+    /// <summary>
+    /// Runs the paired test without rounding the differences if they are so close together that rounding them to
+    /// <see cref="double"/> could change their spread. The mean and its distance from the value tested round once, and so
+    /// does the distance of each difference from the first.
+    /// </summary>
+    /// <param name="x">The first value of each pair.</param>
+    /// <param name="y">The second value of each pair.</param>
+    /// <param name="difference">The mean difference to test.</param>
+    /// <param name="alternative">The alternative hypothesis.</param>
+    /// <param name="differences">The rounded differences, divided by a power of two.</param>
+    /// <param name="exponent">That power of two.</param>
+    /// <param name="result">The result, if this method gives one.</param>
+    /// <returns><see langword="false"/> if the rounded differences serve as well, or are all the same.</returns>
+    private static bool TryTestCloseDifferences<TX, TY>(
+        ReadOnlySpan<TX> x,
+        ReadOnlySpan<TY> y,
+        double difference,
+        AlternativeHypothesis alternative,
+        ReadOnlySpan<double> differences,
+        int exponent,
+        out TTestResult result)
+        where TX : struct, INumberBase<TX>
+        where TY : struct, INumberBase<TY>
+    {
+        result = default;
+
+        if ((NumericsNumberHelper.ConvertsExactlyToDouble<TX>() && NumericsNumberHelper.ConvertsExactlyToDouble<TY>())
+            || !ExactUnits<TX>.IsExact
+            || !ExactUnits<TY>.IsExact
+            || !AreClose(differences))
+        {
+            return false;
+        }
+
+        using var offsetBuffer = new PooledBuffer<double>(differences.Length);
+        using var exponentBuffer = new PooledBuffer<int>(differences.Length);
+        var offsets = offsetBuffer.Values;
+        var exponents = exponentBuffer.Values;
+        var origin = ExactUnits.GetGap(x[0], y[0]);
+        var total = origin;
+        (offsets[0], exponents[0]) = (0.0, 0);
+
+        for (var i = 1; i < offsets.Length; i++)
+        {
+            var gap = ExactUnits.GetGap(x[i], y[i]);
+            var offset = ExactUnits.Subtract(gap, origin);
+            total = ExactUnits.Add(total, gap);
+            (offsets[i], exponents[i]) = ExactUnits.DivideScaled(offset.Gap, offset.PerOne);
+        }
+
+        if (!offsets.ContainsAnyExcept(0.0))
+        {
+            return false;
+        }
+
+        var mean = (total.Gap, PerOne: total.PerOne * offsets.Length);
+        var estimate = ExactUnits.Divide(mean.Gap, mean.PerOne);
+
+        // These are equal or neighbors, so a double cannot show whether they differ.
+        var smallest = TensorPrimitives.Min<double>(differences);
+        var largest = TensorPrimitives.Max<double>(differences);
+
+        if (largest <= double.BitIncrement(smallest) && PairRounding.CanExplainSpread(x, y))
+        {
+            // The difference that the pairs share can be either neighbor. If one is the value tested, there is no distance.
+            // Without any spread only the sign of the distance matters.
+            var isTested = difference != 0.0
+                && (double.ScaleB(smallest, exponent) == difference || double.ScaleB(largest, exponent) == difference);
+            var sign = isTested ? 0.0
+                : double.IsFinite(difference) ? smallest - double.ScaleB(difference, -exponent)
+                : -difference;
+            result = CreateResult(sign, 0, 0.0, 0, offsets.Length - 1, estimate, alternative);
+            return true;
+        }
+
+        var offsetExponent = ScaleToLargest(offsets, exponents);
+        var deviation = SampleVariance.Create<double>(offsets, offsets.Length - 1).GetStandardDeviation();
+        var (distance, distanceExponent) = (-difference, 0);
+
+        if (double.IsFinite(difference))
+        {
+            var fromTested = ExactUnits.Subtract(mean, ExactUnits.GetGap(difference, 0.0));
+            (distance, distanceExponent) = ExactUnits.DivideScaled(fromTested.Gap, fromTested.PerOne);
+        }
+
+        result = CreateResult(
+            distance,
+            distanceExponent,
+            deviation / Math.Sqrt(offsets.Length),
+            offsetExponent,
+            offsets.Length - 1,
+            estimate,
+            alternative);
         return true;
+
+        static bool AreClose(ReadOnlySpan<double> differences)
+        {
+            // Each difference rounds by at most 2⁻⁵³ of its size, so at this ratio the spread changes by a share of about 2⁻³³.
+            // Exact arithmetic takes many times as long, so leave it to samples that are closer together.
+            const double Ratio = 1.0 / (1L << 20);
+
+            var first = differences[0];
+            var limit = Math.Abs(first) * Ratio;
+
+            if (first == 0.0 || !double.IsFinite(first))
+            {
+                return false;
+            }
+
+            // A double holds these whole numbers exactly.
+            if (ExactUnits<TX>.IsIntegerType && ExactUnits<TY>.IsIntegerType && Math.Abs(first) < 1L << 52)
+            {
+                return false;
+            }
+
+            // Most samples leave this loop at their second pair.
+            foreach (var item in differences)
+            {
+                if (!(Math.Abs(item - first) <= limit))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
     }
 
     /// <summary>Gets the scaled difference of each pair, and whether they are all finite.</summary>
