@@ -133,7 +133,7 @@ public class HiddenLegendTests
         {
             foreach (var show in new[] { true, false })
             {
-                var layout = figure.WithLegend(show).Layout(_size, Figure.DefaultTextStyle(), CultureInfo.InvariantCulture);
+                var layout = figure.WithLegend(show).Layout(_size, Figure.DefaultTextStyle(), CultureInfo.InvariantCulture, Token);
                 var warning = Assert.Single(layout.Diagnostics);
                 Assert.Equal((PlotDiagnosticCode.IndistinctSeries, panel, "series-6"), (warning.Code, warning.Panel, warning.Layer));
             }

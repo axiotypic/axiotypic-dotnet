@@ -86,7 +86,7 @@ public class BackgroundTests
         var points = Mark.Points(Column.Copy([5]), Column.Copy([5])).WithTitle("Readings");
         var figure = Figure.Single(Panel.Create(_line, points).WithX(axis).WithY(axis)).WithTheme(theme)
             .WithBackground(new(red, green, blue, alpha));
-        var layout = figure.Layout(new(100, 100), Figure.DefaultTextStyle(4), CultureInfo.InvariantCulture);
+        var layout = figure.Layout(new(100, 100), Figure.DefaultTextStyle(4), CultureInfo.InvariantCulture, Token);
         using var bitmap = layout.ToBitmap(PixelsPerUnit, Token);
         var (x, y) = (layout.Panels[0].X!.ToPosition(5), layout.Panels[0].Y!.ToPosition(5));
 

@@ -180,7 +180,7 @@ public class UtcTickTests
         foreach (var right in new[] { y, same })
         {
             var grid = Figure.Grid(1, 2, first, second.WithY(right)).WithSharedY();
-            var layout = grid.Layout(_page, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture);
+            var layout = grid.Layout(_page, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token);
             Assert.Equal(["start", "end", "start", "end"],
                 layout.Labels.Where(label => label.Role == LabelRole.YTick).Select(label => label.Text));
         }

@@ -4,6 +4,7 @@
 namespace Axiotypic.Plot.FSharp
 
 open System.Collections.Immutable
+open System.Globalization
 open System.Threading
 open Axiotypic.Drawing
 open Axiotypic.Plot
@@ -66,6 +67,17 @@ module Figure =
     /// On success, PlotLayout.Diagnostics lists any warnings.
     val tryLayout:
         size: SizeD -> style: TextStyle -> figure: PreparedFigure -> Result<PlotLayout, ImmutableArray<PlotDiagnostic>>
+
+    /// Draws the figure as tryLayout does, with numeric and UTC tick labels in the given culture and with cancellation.
+    /// On success, PlotLayout.Diagnostics lists any warnings. Cancellation raises OperationCanceledException with the
+    /// given token and never gives an Error, even on a page that is too small.
+    val tryLayoutWith:
+        size: SizeD ->
+        style: TextStyle ->
+        culture: CultureInfo ->
+        cancellationToken: CancellationToken ->
+        figure: PreparedFigure ->
+            Result<PlotLayout, ImmutableArray<PlotDiagnostic>>
 
     /// Sets the description for screen readers.
     val withDescription: description: string -> figure: Figure -> Figure

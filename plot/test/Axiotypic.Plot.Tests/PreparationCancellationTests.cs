@@ -155,6 +155,8 @@ public class PreparationCancellationTests
         var (prepared, diagnostics) = (_sentinel, _noDiagnostics);
         Assert.Equal(token, Assert.Throws<OperationCanceledException>(() => figure.Prepare(token)).CancellationToken);
         Assert.Equal(token, Assert.Throws<OperationCanceledException>(
+            () => figure.Layout(new(640, 480), Figure.DefaultTextStyle(), CultureInfo.InvariantCulture, token)).CancellationToken);
+        Assert.Equal(token, Assert.Throws<OperationCanceledException>(
             () => figure.TryPrepare(token, out prepared, out diagnostics)).CancellationToken);
         Assert.Same(_sentinel, prepared);
         Assert.Equal(_noDiagnostics, diagnostics);
@@ -167,6 +169,7 @@ public class PreparationCancellationTests
         AssertCanceled((figure, token) => figure.Prepare(token));
         AssertCanceled((figure, token) => figure.TryPrepare(token, out _, out _));
         AssertCanceled((figure, token) => figure.Layout(token));
+        AssertCanceled((figure, token) => figure.Layout(new(640, 480), Figure.DefaultTextStyle(), CultureInfo.InvariantCulture, token));
         AssertCanceled((figure, token) => figure.ToBitmap(cancellationToken: token));
         using var stream = new MemoryStream();
         AssertCanceled((figure, token) => figure.WritePng(stream, cancellationToken: token));

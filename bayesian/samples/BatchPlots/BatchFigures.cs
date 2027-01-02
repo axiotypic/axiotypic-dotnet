@@ -63,7 +63,7 @@ internal static class BatchFigures
                 using var stream = File.Create(path + suffix + ".svg");
                 figure.WithTitle($"Separate minus varying with {assignment} labels")
                     .Layout(new SizeD(864, 510), Figure.DefaultTextStyle(14),
-                        CultureInfo.InvariantCulture).WriteSvg(stream);
+                        CultureInfo.InvariantCulture, token).WriteSvg(stream);
             }
 
             PredictiveScore Score(Model model, ulong seed)

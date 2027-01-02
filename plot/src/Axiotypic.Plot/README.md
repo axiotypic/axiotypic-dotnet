@@ -596,11 +596,10 @@ instead. Both methods reject a null key.
 ### Cancel a long preparation
 
 A statistic of a large sample, such as an empirical distribution of a million values, can take a while to prepare.
-Pass a token to stop it. The default `Figure.Layout(token)`, `WritePng` and `ToBitmap` use their tokens for the
-preparation too.
+Pass a token to stop it. `Figure.Layout`, `WritePng` and `ToBitmap` use their tokens for the preparation too. A prepared
+figure uses the token only to draw.
 
 ```csharp
-using System.Globalization;
 using Axiotypic.Plot;
 
 using var source = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -608,7 +607,7 @@ var figure = Figure.Single(Plots.Ecdf([3.0, 1.0, 2.0]));
 
 if (figure.TryPrepare(source.Token, out var prepared, out var diagnostics))
 {
-    var layout = prepared.Layout(new(640, 480), Figure.DefaultTextStyle(), CultureInfo.InvariantCulture, source.Token);
+    var layout = prepared.Layout(source.Token);
 }
 ```
 
@@ -617,14 +616,14 @@ open System
 open System.Threading
 open Axiotypic.Plot.FSharp
 
-let describe figure =
+let draw figure =
     use source = new CancellationTokenSource(TimeSpan.FromSeconds 30.)
 
     match figure |> Figure.tryPrepareWith source.Token with
-    | Ok prepared -> printfn $"{prepared.Summary}"
+    | Ok prepared -> printfn $"{prepared.Layout(source.Token).Panels.Length} panel"
     | Error diagnostics -> printfn $"{diagnostics.Length} problems"
 
-Plots.ecdf [| 3.; 1.; 2. |] |> Figure.single |> describe
+Plots.ecdf [| 3.; 1.; 2. |] |> Figure.single |> draw
 ```
 
 - **Result.** A cancellation throws `OperationCanceledException` with your token, from `TryPrepare` too. You get no
@@ -763,6 +762,7 @@ For a panel, use `Figure.Single(panel).WriteSvg(stream)`.
 
 `figure.Layout()` prepares and draws the default page once. Reuse the layout to write several formats with the same
 ticks and margins. To draw at several page sizes, call `figure.Prepare()` once and lay out the result at each size.
+`prepared.Layout()` draws the default page from a figure that you have already prepared.
 `Prepare`, `Layout` and their `Try` forms also have overloads that take a [cancellation token](#cancel-a-long-preparation).
 The example uses `TryLayout` to inspect problems and locate a point on the page.
 
@@ -825,6 +825,37 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 ```
 
 `Layout` returns the same result or throws a `PlotException` with the diagnostics.
+
+For localized tick labels or a [token](#cancel-a-long-preparation), pass a culture and then the token after the style. In
+F#, use `Figure.tryLayoutWith`. A cancellation throws `OperationCanceledException` and is never an `Error`.
+
+```csharp
+using System.Globalization;
+using Axiotypic.Plot;
+
+var figure = Figure.Single(Plots.Points([0, 1], [0.5, 1.5]));
+var german = CultureInfo.GetCultureInfo("de-DE");
+using var source = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+var layout = figure.Layout(new(640, 480), Figure.DefaultTextStyle(), german, source.Token);
+```
+
+```fsharp
+open System
+open System.Globalization
+open System.Threading
+open Axiotypic.Drawing
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let drawInGerman prepared =
+    use source = new CancellationTokenSource(TimeSpan.FromSeconds 30.)
+    let german = CultureInfo.GetCultureInfo "de-DE"
+
+    prepared
+    |> Figure.tryLayoutWith (SizeD(640., 480.)) (Figure.DefaultTextStyle()) german source.Token
+
+Plots.points [| 0; 1 |] [| 0.5; 1.5 |] |> Figure.single |> Figure.prepare |> drawInGerman |> ignore
+```
 
 - **Text.** Typography measures the outlines that Drawing paints. If it declines a label, `UnsupportedLabel` gives the
   text in `Label` and the reason and range in `Text`. With `UnsupportedText.Replace`, check `layout.Diagnostics` for
@@ -1060,7 +1091,6 @@ axis. It never changes. Each action returns another view, so an app keeps one va
 This example zooms one of two views, and selects a bin in the other.
 
 ```csharp
-using Axiotypic.Drawing;
 using Axiotypic.Plot;
 
 var bars = Mark.Histogram<double>([0, 1, 1, 2, 4], Bins.Edges<double>([0, 1, 4]), HistogramScale.Density);
@@ -1069,7 +1099,7 @@ var left = ViewState.Create(prepared);
 var right = ViewState.Create(prepared);
 
 // A turn of the wheel over the left view.
-var layout = left.VisibleFigure.Layout(new SizeD(640, 480), Figure.DefaultTextStyle());
+var layout = left.VisibleFigure.Layout();
 left = left.Zoom(layout, layout.Panels[0].PlotArea.Center, 2);
 
 // A key in the right view.
@@ -1078,7 +1108,6 @@ Console.WriteLine(right.Selection);
 ```
 
 ```fsharp
-open Axiotypic.Drawing
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 
@@ -1091,7 +1120,7 @@ let prepared =
 let start = View.create prepared
 
 // A turn of the wheel over the left view.
-let layout = start.VisibleFigure.Layout(SizeD(640., 480.), Figure.DefaultTextStyle())
+let layout = start.VisibleFigure.Layout()
 let left = start |> View.zoom layout layout.Panels[0].PlotArea.Center 2.
 
 // A key in the right view.
@@ -1201,7 +1230,6 @@ the last interval includes both ends. Here the bins have widths 1 and 3. Their d
 total area is one. Prepare once to read the counts and draw the bars.
 
 ```csharp
-using Axiotypic.Drawing;
 using Axiotypic.Plot;
 
 double[] values = [0, 1, 1, 2, 4];
@@ -1210,13 +1238,12 @@ var bars = Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density).Wit
 var figure = Figure.Single(Panel.Create(bars)).WithTitle("Heights");
 var prepared = figure.Prepare();
 var counts = prepared.GetTable("heights").Values<int>("count");
-var layout = prepared.Layout(new SizeD(640, 480), Figure.DefaultTextStyle());
+var layout = prepared.Layout();
 using var output = File.Create("heights.svg");
 layout.WriteSvg(output);
 ```
 
 ```fsharp
-open Axiotypic.Drawing
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 
@@ -1231,7 +1258,7 @@ let figure =
 
 let prepared = Figure.prepare figure
 let counts = prepared.GetTable("heights").Values<int>("count")
-let layout = prepared.Layout(SizeD(640., 480.), Figure.DefaultTextStyle())
+let layout = prepared.Layout()
 
 let writeHistogram () =
     use output = System.IO.File.Create "heights.svg"

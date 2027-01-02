@@ -563,6 +563,29 @@ public sealed partial class PreparedFigure
         return match;
     }
 
+    /// <summary>
+    /// Draws a 640 by 480 page with <see cref="Figure.DefaultTextStyle"/> at 12 logical units and invariant tick labels.
+    /// </summary>
+    /// <remarks>
+    /// These are the defaults of <see cref="Figure.Layout()"/>. The layout uses the limits and tables that are already worked out.
+    /// </remarks>
+    /// <exception cref="PlotException">A label is unsupported or the labels do not fit.</exception>
+    public PlotLayout Layout()
+    {
+        return Layout(CancellationToken.None);
+    }
+
+    /// <summary>Draws the same page as <see cref="Layout()"/>, observing cancellation while placing and drawing marks.</summary>
+    /// <param name="cancellationToken">Stops the layout. The prepared figure stays usable.</param>
+    /// <exception cref="OperationCanceledException">The token requests cancellation.</exception>
+    /// <exception cref="PlotException">A label is unsupported or the labels do not fit.</exception>
+    public PlotLayout Layout(CancellationToken cancellationToken)
+    {
+        // The first use of the default style loads two fonts, which a canceled call does not need.
+        cancellationToken.ThrowIfCancellationRequested();
+        return Layout(new(640, 480), Figure.DefaultTextStyle(), CultureInfo.InvariantCulture, cancellationToken);
+    }
+
     /// <summary>Chooses the ticks and margins for a page, and draws the figure on it.</summary>
     /// <remarks>
     /// <para>
