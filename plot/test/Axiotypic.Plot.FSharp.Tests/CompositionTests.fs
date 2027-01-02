@@ -489,3 +489,26 @@ let ``Text takes arrays or columns and leaves out an absent label`` () =
     |> ignore
 
     Assert.Throws<ArgumentException>("labels", (fun () -> Mark.text x y [| "North" |] |> ignore)) |> ignore
+
+[<Fact>]
+let ``Each form of a heat map matches the call in C#`` () =
+    let terms, schools, change = [| "Spring"; "Summer" |], [| "Ash"; "Bridge" |], [| 1.; 2.; 3.; nan |]
+    let x, y = [| "Spring"; "Summer"; "Spring" |], [| "Ash"; "Ash"; "Bridge" |]
+    let values = Column.ofOptions [| Some 1; None; Some 3 |]
+    let matrix = ReadOnlyTensorSpan<float>(change, ReadOnlySpan [| 2n; 2n |])
+
+    Assert.Equal(Mark.HeatMap(terms, schools, &matrix), Mark.heatMapOfMatrix terms schools &matrix)
+    Assert.Equal(Plots.HeatMap(terms, schools, &matrix), Plots.heatMapOfMatrix terms schools &matrix)
+
+    let rows = Mark.heatMap x y [| 1; 2; 3 |]
+    Assert.Equal(Mark.HeatMap(x, y, [| 1; 2; 3 |]), rows)
+    Assert.Equal(Panel.single rows, Plots.heatMap x y [| 1; 2; 3 |])
+
+    let columns = Mark.heatMapColumns (Column.ofArray x) (Column.ofArray y) values
+    Assert.Equal(Mark.HeatMap(Column.ofArray x, Column.ofArray y, values), columns)
+    Assert.Equal(Panel.single columns, Plots.heatMapColumns (Column.ofArray x) (Column.ofArray y) values)
+    Assert.NotEqual(rows, columns)
+
+    let percent = TickFormat.Percent 0
+    Assert.Equal(rows.WithCellLabels percent, rows |> Mark.withCellLabels percent)
+    Assert.NotEqual(rows, rows |> Mark.withCellLabels percent)

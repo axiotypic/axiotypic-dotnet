@@ -47,6 +47,23 @@ public sealed class PlotSampleTests
         CheckBothAsync("BoxPlots", Gallery.boxes(), "Waiting times by route", "2 boxes, 9 observations, 1 outlier, 0 omitted.");
 
     [Fact]
+    public Task Violins() =>
+        CheckBothAsync(
+            "Violins",
+            Gallery.violins(),
+            "Distribution of waiting times by route",
+            "waits (violin plot, equal areas, Silverman bandwidth 1.022 to 1.43, lower limit 0, linear quartiles), 2 shapes, 1 category as points, "
+            + "27 observations, 0 omitted.");
+
+    [Fact]
+    public Task HeatMap() =>
+        CheckBothAsync(
+            "HeatMap",
+            Gallery.heatMap(),
+            "Change in reading score by school and term",
+            "change (heat map), 3 rows and 3 columns of cells, 1 without a value.");
+
+    [Fact]
     public Task UtcAxis() =>
         CheckBothAsync(
             "UtcAxis",

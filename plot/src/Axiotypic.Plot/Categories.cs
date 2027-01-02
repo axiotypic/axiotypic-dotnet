@@ -121,16 +121,26 @@ internal sealed partial class ScalePreparation
                 {
                     Report(PlotDiagnosticCode.InvalidData, "Give one height per category.", layer, row);
                 }
+                else if (use == CategoryUse.Labels && !seen.Add(index))
+                {
+                    Report(
+                        PlotDiagnosticCode.InvalidData,
+                        $"Give each {(name == "x" ? "column" : "row")} of a matrix its own label. '{MessageText.Describe(column.DescribeLabel(value).Text)}' comes twice.",
+                        layer, row);
+                }
 
                 indices[row] = index;
             }
         }
 
         var keys = levels.Keys.ToImmutableArray();
-        // A count table exposes even unused levels as exact keys. Prefer a row diagnostic when one is available.
-        if (use == CategoryUse.Counts && column.Categories is not null && !reportedInfinity && keys.Any(Column<T>.IsInfinite))
+        // The table of counts or of cells exposes even unused levels as exact keys. Prefer a row diagnostic when one is available.
+        if (use is CategoryUse.Counts or CategoryUse.Cells or CategoryUse.Labels
+            && column.Categories is not null && !reportedInfinity && keys.Any(Column<T>.IsInfinite))
         {
-            Report(PlotDiagnosticCode.InvalidData, "A count table needs finite category keys.", layer);
+            Report(
+                PlotDiagnosticCode.InvalidData,
+                $"A {(use == CategoryUse.Counts ? "count table" : "heat map")} needs finite category keys.", layer);
         }
 
         // A layer with no observations and no declared levels supplies no order for the other layers.
@@ -213,4 +223,10 @@ internal enum CategoryUse
     Positions,
     Bars,
     Counts,
+
+    /// <summary>Each value names the row or column of one cell.</summary>
+    Cells,
+
+    /// <summary>Each value names a whole row or column of a matrix.</summary>
+    Labels,
 }

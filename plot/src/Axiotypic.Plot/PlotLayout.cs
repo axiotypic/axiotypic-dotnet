@@ -41,8 +41,8 @@ public sealed class PlotLayout : IContentSource
     /// layer has a part inside that of its panel, even if it shows nothing.
     /// </para>
     /// <para>
-    /// Points, bars, bins and rectangles have item numbers. The number is the zero-based row in the caller's data. A category
-    /// that Plot counted, or a bin, has its place in the layer's table instead. A row that shows nothing, such as a bar of no
+    /// Points, bars, bins, rectangles and cells have item numbers. The number is the zero-based row in the caller's data. A category
+    /// that Plot counted, a bin or a cell of a heat map has its place in the layer's table instead. A row that shows nothing, such as a bar of no
     /// height, has no shape, and the other rows keep their numbers. The pattern on a bar has the number of the bar.
     /// Other marks have no numbers.
     /// </para>
@@ -174,8 +174,11 @@ internal enum LabelRole
     /// <summary>The title of a color bar, which reads upward.</summary>
     ColorTitle,
 
-    /// <summary>The text beside the sample of a point whose color value is missing.</summary>
+    /// <summary>The text beside the sample of a point or a cell whose number is missing.</summary>
     ColorMissing,
+
+    /// <summary>The number in a cell of a heat map.</summary>
+    Cell,
 }
 
 /// <summary>The room for one text.</summary>
