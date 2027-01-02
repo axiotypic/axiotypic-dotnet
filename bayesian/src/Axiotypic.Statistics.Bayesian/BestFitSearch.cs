@@ -12,7 +12,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <remarks>
 /// Several searches climb from different points. Newton steps from the best end then measure the curvature. At a peak
 /// they shrink to zero. Where the log likelihood only rises toward a limit, each step shrinks the curvature to about 1/e
-/// of its value and never arrives.
+/// of its value and never arrives. Along a curved ridge without a peak, the steps or the standard errors keep changing, or
+/// each step repeats the last.
 /// </remarks>
 internal sealed class BestFitSearch(CompiledModel target, CancellationToken cancellationToken)
 {
@@ -25,7 +26,9 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
     private const double Flat = 1e-7;
     // The longest last step that counts as settled, in standard errors.
     private const double Settled = 1e-4;
-    // The limit on the relative change of a curvature over one Newton step at a peak.
+    // A step repeats the last one if the two differ by less than this share of the last one.
+    private const double Repeated = 0.5;
+    // The limit on the relative change of a curvature, or of a standard error, over one Newton step at a peak.
     private const double Fading = 0.05;
     // The factor by which one Newton step changes a curvature that fades. It is e⁻¹ = 0.37 for exp(−h(u)) with any smooth
     // rising h, and from 0.30 to 0.37 for a power of 1/u.
@@ -224,7 +227,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
         var deferred = new List<(int Start, int FirstFlat)>();
         // The final loss must not be higher. A move to the edges must not raise it either.
         var most = Loss(end, new double[_d]) + SameFit;
-        double[]? before = null;
+        (double[] Curvature, double[] Errors, double[] Moves)? before = null;
         for (var step = 0; step < Steps && free.Length > 0; step++)
         {
             if (Newton(point, free, out failure) is not { } parabola)
@@ -243,11 +246,13 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
             }
 
             var (next, curvature, errors) = (parabola.Next, parabola.Curvature, parabola.Errors);
-            if (before is not null && Fades(point, next, free, before, curvature) is { } fades)
+            // Each move is in standard errors.
+            double[] moves = [.. free.Select(j => (next[j] - point[j]) / errors[j])];
+            if (before is { } last && Fades(point, next, free, last.Curvature, curvature) is { } fades)
             {
                 if (!fades.Contains(true))
                 {
-                    if (free.All(j => Math.Abs(next[j] - point[j]) <= Settled * errors[j]))
+                    if (free.All(j => Math.Abs((errors[j] / last.Errors[j]) - 1) <= Fading) && Arrives(moves, last.Moves))
                     {
                         return Finish(point, errors, parabola);
                     }
@@ -279,7 +284,7 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
             }
 
             point = next;
-            before = curvature;
+            before = (curvature, errors, moves);
         }
 
         return free.Length == 0 ? Finish(point, new double[_d]) : (null, new SearchStopped());
@@ -305,6 +310,17 @@ internal sealed class BestFitSearch(CompiledModel target, CancellationToken canc
                 [.. errors.Select((error, j) => edges[j] is null ? error : (double?)null)], rises);
             return (result with { Estimates = Estimates(result, shape) }, default);
         }
+    }
+
+    // Whether the moves end at a peak, given standard errors that stay the same. Near a peak each move is far shorter than the
+    // last, until only rounding is left. A curved ridge can rise without end and still have short moves. Each straight move
+    // lands beside it, and the slope back to it adds to the curvature. But each move then repeats the last. Look only at the
+    // longest move. With many coordinates, rounding alone makes one of the others repeat.
+    private static bool Arrives(double[] moves, double[] last)
+    {
+        var longest = Enumerable.Range(0, moves.Length).MaxBy(i => Math.Abs(moves[i]));
+        return moves.All(move => Math.Abs(move) <= Settled)
+            && !(Math.Abs(moves[longest] - last[longest]) < Repeated * Math.Abs(last[longest]));
     }
 
     // A count of zero in every remaining category can leave the last splits absent from the likelihood.

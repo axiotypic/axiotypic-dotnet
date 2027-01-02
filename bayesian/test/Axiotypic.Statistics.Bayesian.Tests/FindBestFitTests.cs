@@ -147,6 +147,47 @@ public sealed class FindBestFitTests
         Assert.Equal(0, perfect.LogLikelihood, 1e-9);
     }
 
+    // The reading pulls x below zero, but the responses need an x above zero. The log likelihood then rises without end along a
+    // curved ridge toward x = 0. A Newton step is straight, so it lands beside the ridge. The slope back to the ridge looks like
+    // the curvature of a peak there.
+    [Theory]
+    [InlineData(true, -0.5)]
+    [InlineData(false, -0.01)] // With so weak a pull, the standard errors can agree from one step to the next.
+    public void ACurvedRidgeIsNoPeak(bool product, double reading)
+    {
+        var model = Ridge(reading, [1, 1.2, 0.8, 1.1], product);
+        var fits = Enumerable.Range(0, 300).AsParallel().Select(i =>
+            FitFrom(model, s_options with { Searches = 1 }, Values(("x", [0.05 + (i / 150.0)]), ("free", [0.1]))))
+            .Count(result => result.Value is BestFit);
+        Assert.Equal(0, fits);
+    }
+
+    // From the best fit itself, each step of the check is only rounding. Of 40 such steps, some repeat the last one.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1e6)]
+    public void ASearchCanStartAtTheBestFit(double center)
+    {
+        const int Predictors = 40;
+        for (var dataset = 0u; dataset < 5; dataset++)
+        {
+            var random = new Philox(1434, dataset);
+            var model = new Model();
+            var mean = model.Parameter("intercept", new Normal(center, 1 + center)) * Enumerable.Repeat(1.0, 200).ToArray();
+            for (var i = 0; i < Predictors; i++)
+            {
+                mean += model.Parameter($"slope {i}", new Normal(0, 1)) * Draws(random);
+            }
+
+            model.Observe("responses", new Normal(mean, 1), [.. Draws(random).Select(x => center + x)]);
+            var fit = Assert.IsType<BestFit>(Fit(model).Value);
+            var start = Values([.. fit.Estimates.Select(estimate => (estimate.Name, new[] { estimate.Value }))]);
+            Assert.IsType<BestFit>(FitFrom(model, s_options with { Searches = 1 }, start).Value);
+        }
+
+        static double[] Draws(Philox random) => [.. Enumerable.Range(0, 200).Select(_ => Normal(random))];
+    }
+
     [Fact]
     public void SwappingTheTwoSourcesOfAMixtureGivesTheSameFit()
     {
@@ -550,6 +591,7 @@ public sealed class FindBestFitTests
     [InlineData("groups")]
     [InlineData("24 groups of counts", 200)] // 25 unknowns.
     [InlineData("repeated predictor")]
+    [InlineData("curved ridge")]
     public void EveryDatasetIsClassifiedCorrectly(string kind, int datasets = Datasets)
     {
         var edges = 0;
@@ -622,6 +664,7 @@ public sealed class FindBestFitTests
         "zero-inflated" => ZeroInflatedStudy(random),
         "groups" => GroupStudy(random),
         "24 groups of counts" => CountStudy(random),
+        "curved ridge" => RidgeStudy(random),
         _ => RepeatedStudy(random),
     };
 
@@ -889,6 +932,27 @@ public sealed class FindBestFitTests
         var slopes = model.Parameter("slope", new Normal(0, 2), new Dimension("copy", 2));
         model.Observe("hits", new Binomial(Logistic(intercept + (slopes[0] * x) + (slopes[1] * x))), Response.Binomial(hits, 1));
         return (model, null);
+    }
+
+    // One reading of x with a known error of 1, and responses that follow x times a free factor, or log(x) plus a free offset.
+    private static Model Ridge(double reading, double[] responses, bool product)
+    {
+        var model = new Model();
+        var x = model.Parameter("x", product ? new HalfNormal(1) : new Normal(0, 1));
+        var free = model.Parameter("free", new Normal(0, 1));
+        model.Observe("reading", new Normal(x, 1), [reading]);
+        model.Observe("responses", new Normal(product ? x * free : Log(x) + free, 1), responses);
+        return model;
+    }
+
+    // The free parameter fits the responses equally well for every x above zero, so the reading alone decides x. No x is best
+    // exactly when the reading is not above zero.
+    private static (Model, BestFitEstimate[]?) RidgeStudy(Philox random)
+    {
+        var product = random.NextDouble() < 0.5;
+        var reading = random.NextDouble() < 0.5 ? 0.2 + random.NextDouble() : -Math.Pow(10, -3 * random.NextDouble());
+        double[] responses = [.. Enumerable.Range(0, 4).Select(_ => 1 + (0.5 * Normal(random)))];
+        return (Ridge(reading, responses, product), reading > 0 ? [Inside(reading, 1), Inside(double.NaN)] : null);
     }
 
     private static void CheckReference(string name, Model model, bool nearEdge = false)
