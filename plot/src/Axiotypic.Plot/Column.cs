@@ -103,15 +103,17 @@ public static partial class Column
         where T : IEquatable<T>
     {
         var categories = values.IsCategorical ? CopyCategories(values, parameter) : null;
+        var lookup = categories is null ? null : IndexCategories(categories);
         var labels = values.HasValueLabels ? new ReadOnlyValueLabelCollection<T>(values.ValueLabels) : null;
         return new(
             [.. values.AsReadOnlySpan()],
             name,
             categories,
-            categories is null ? null : IndexCategories(categories).IndexOf,
+            lookup is null ? null : lookup.IndexOf,
             labels)
         {
             LabelOf = labels is null ? null : value => labels.TryGetLabel(value, out var label) ? label : null,
+            CategoryOf = lookup is null ? null : value => lookup.IndexOf(value) is >= 0 and var index ? lookup.Keys[index] : value,
         };
     }
 
