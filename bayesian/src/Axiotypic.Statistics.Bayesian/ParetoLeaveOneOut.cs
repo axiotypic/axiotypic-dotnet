@@ -13,34 +13,29 @@ internal static class ParetoLeaveOneOut
     // Scratch for the profile likelihood, small enough for the stack.
     private const int Chunk = 256;
 
-    // Below this magnitude, rounding exp(x) near one can lose half the digits of x or more.
-    internal static double CenteringLimit => Math.Sqrt(DoubleConstants.MachineEpsilon);
-
     internal static (double Elpd, double ParetoK) Estimate(Span<double> logLikelihood, double efficiency)
     {
         logLikelihood.Sort();
         var n = logLikelihood.Length;
         var minimum = logLikelihood[0];
-        var (shape, tail) = FitTail(logLikelihood, efficiency);
+        var centered = minimum >= -CenteredLikelihood.Limit && logLikelihood[^1] <= CenteredLikelihood.Limit;
+        var (shape, tail) = FitTail(logLikelihood, efficiency, centered);
         if (double.IsNegativeInfinity(shape))
         {
             return (minimum, shape);
         }
 
-        if (minimum >= -CenteringLimit && logLikelihood[^1] <= CenteringLimit)
+        if (centered)
         {
-            // Average the changes from one with the same weights as the ordinary estimate.
-            // Subtracting the logs of two nearly equal sums can erase the entire score.
-            var change = new CompensatedSum();
-            var mass = new CompensatedSum();
+            // Keep weight changes even when the raw or fitted weights round to one.
+            var mean = new CenteredLikelihood();
             for (var i = 0; i < n; i++)
             {
-                var weight = i < tail.Length ? tail[i] : Math.Exp(minimum - logLikelihood[i]);
-                change.Add(weight * BinomialKernels.ExpMinusOne(logLikelihood[i]));
-                mass.Add(weight);
+                var change = i < tail.Length ? tail[i] : BinomialKernels.ExpMinusOne(minimum - logLikelihood[i]);
+                mean.Add(logLikelihood[i], change);
             }
 
-            return (VectorFunctions.LogOnePlus(change.Value / mass.Value), shape);
+            return (mean.LogMean, shape);
         }
 
         if (tail.Length == 0)
@@ -95,7 +90,9 @@ internal static class ParetoLeaveOneOut
 
     // A common Pareto fit for both LOO and sequential importance sampling. The input
     // is sorted in decreasing ratio order. Tail weights are relative to the raw maximum.
-    internal static (double Shape, double[] Tail) FitTail(ReadOnlySpan<double> negativeLogRatios, double efficiency)
+    // Centered weights subtract one from both the cutoff and the cap before adding fitted excesses.
+    internal static (double Shape, double[] Tail) FitTail(ReadOnlySpan<double> negativeLogRatios, double efficiency,
+        bool centered = false)
     {
         var n = negativeLogRatios.Length;
         var minimum = negativeLogRatios[0];
@@ -131,13 +128,14 @@ internal static class ParetoLeaveOneOut
             return (double.PositiveInfinity, []);
         }
 
-        var cutoff = Math.Exp(minimum - boundary);
+        var cutoff = centered ? BinomialKernels.ExpMinusOne(minimum - boundary) : Math.Exp(minimum - boundary);
+        var cap = centered ? 0 : 1;
         for (var i = 0; i < count; i++)
         {
             var t = Math.Log(count / (i + 0.5));
             var quantile = shape == 0 ? t : BinomialKernels.ExpMinusOne(shape * t) / shape;
-            var weight = Math.Min(1, cutoff + scale * quantile);
-            if (!(weight > 0))
+            var weight = Math.Min(cap, cutoff + scale * quantile);
+            if (!(weight > cap - 1))
             {
                 return (double.PositiveInfinity, []);
             }

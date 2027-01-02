@@ -353,6 +353,21 @@ public sealed class ModelComparisonTests
     }
 
     [Fact]
+    public void OppositeLogDensitiesKeepTheQuadraticContributionToBothScores()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var fit = model.Sample(s_settings with { Chains = 1, Draws = 2 }, cancellationToken: token);
+        var likelihood = PointwiseLogLikelihood.FromValues(fit, "y", LikelihoodKind.Density,
+            new ReadOnlyTensorSpan<double>(new[] { -1e-20, 1e-20 }, [1, 2, 1]), [1]);
+
+        // The log mean is log(cosh(x)) ≈ x²/2. Unsmoothed LOO negates it and WAIC subtracts 2x².
+        Assert.Equal(-5e-41, likelihood.Loo(token).Elpd, 1e-54);
+        Assert.Equal(-1.5e-40, likelihood.Waic(token).Elpd, 1e-54);
+    }
+
+    [Fact]
     public void WaicAndPairedErrorsMatchDirectCalculations()
     {
         var token = TestContext.Current.CancellationToken;
