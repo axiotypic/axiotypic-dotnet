@@ -30,6 +30,7 @@ public class ModelFigureTests
         // Equal counts with equal margins have equal residuals, but the fit can round them apart. Put the ties back.
         var tied = Array.ConvertAll(residuals, residual => Math.Round(residual, 9));
         var ranks = Figure.Single(Plots.QqPlot(tied, NormalDistribution.Standard)).Prepare().GetTable("layer-1");
+        var probabilities = ranks.Values<double>("probability");
         var theoretical = ranks.Values<double>("theoretical");
         var observed = ranks.Values<double>("observed");
 
@@ -47,6 +48,7 @@ public class ModelFigureTests
         {
             Assert.Equal(direct[order[rank]], direct[unrounded[rank][0]], 1e-9);
             Assert.Equal(direct[order[rank]], observed[rank], 1e-9);
+            Assert.Equal((rank + 0.5) / 72, probabilities[rank], 1e-14);
             Assert.Equal((rank + 0.5) / 72, NormalProbability(theoretical[rank]), 1e-14);
         }
 
@@ -124,10 +126,12 @@ public class ModelFigureTests
         var order = Enumerable.Range(0, 20).OrderBy(cell => direct[cell]).ToArray();
         Assert.Equal(order, ranks.SourceRows.Select(source => Assert.Single(source)));
         var observed = ranks.Values<double>("observed");
+        var probabilities = ranks.Values<double>("probability");
         var theoretical = ranks.Values<double>("theoretical");
         for (var rank = 0; rank < 20; rank++)
         {
             Assert.Equal(direct[order[rank]], observed[rank], 1e-9);
+            Assert.Equal((rank + 0.5) / 20, probabilities[rank], 1e-14);
             Assert.Equal((rank + 0.5) / 20, NormalProbability(theoretical[rank]), 1e-14);
         }
 
@@ -293,6 +297,8 @@ public class ModelFigureTests
     /// <summary>Adds the density times z + z³/3 + z⁵/(3 × 5) + ... to a half. Its terms all have the sign of z.</summary>
     private static double NormalProbability(double z)
     {
+        // The series overflows and never ends for a large value. Every quantile in these tests is within 3 of zero.
+        Assert.InRange(z, -3.0, 3.0);
         var (sum, term) = (z, z);
         for (var k = 3; Math.Abs(term) > 1e-18; k += 2)
             sum += term *= z * z / k;
