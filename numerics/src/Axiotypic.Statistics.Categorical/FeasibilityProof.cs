@@ -33,13 +33,14 @@ internal static class FeasibilityProof
     }
 
     /// <summary>Gets yᵀA, the sum of the weights that each cell receives.</summary>
-    internal static BigInteger[] CellSums(FeasibilityProblem problem, ReadOnlySpan<BigInteger> weights)
+    internal static BigInteger[] CellSums<T>(FeasibilityProblem<T> problem, ReadOnlySpan<BigInteger> weights)
+        where T : struct, IBinaryInteger<T>
     {
         var sums = new BigInteger[problem.CellCount];
         for (var cell = 0; cell < sums.Length; cell++)
         {
             foreach (var (equation, coefficient) in problem.Cell(cell))
-                sums[cell] += coefficient * weights[equation];
+                sums[cell] += BigInteger.CreateChecked(coefficient) * weights[equation];
         }
 
         return sums;
@@ -49,7 +50,8 @@ internal static class FeasibilityProof
     /// <remarks>
     /// Zero proves that each cell with a positive sum is zero. A negative sign proves that the equations have no solution.
     /// </remarks>
-    internal static int? Sign(FeasibilityProblem problem, ReadOnlySpan<BigInteger> weights)
+    internal static int? Sign<T>(FeasibilityProblem<T> problem, ReadOnlySpan<BigInteger> weights)
+        where T : struct, IBinaryInteger<T>
     {
         if (weights.Length != problem.Targets.Length)
             return null;
@@ -61,7 +63,7 @@ internal static class FeasibilityProof
 
         BigInteger total = 0;
         for (var i = 0; i < weights.Length; i++)
-            total += weights[i] * problem.Targets[i];
+            total += weights[i] * BigInteger.CreateChecked(problem.Targets[i]);
         return total.Sign;
     }
 }
