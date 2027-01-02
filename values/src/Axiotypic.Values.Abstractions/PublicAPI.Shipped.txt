@@ -16,24 +16,14 @@ Axiotypic.Values.IDivisibleValue<TSelf, T>.Zero.get -> TSelf
 Axiotypic.Values.IEnumeratedValue<TSelf>
 Axiotypic.Values.IEnumeratedValue<TSelf>.All.get -> System.Collections.Generic.IReadOnlyCollection<TSelf>!
 Axiotypic.Values.IEquatableValue<TSelf, T>
-Axiotypic.Values.IFormattableValue<TSelf, T>
-Axiotypic.Values.IFormattableValue<TSelf, T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Axiotypic.Values.INegatableValue<TSelf>
-Axiotypic.Values.IParsableValue<TSelf, T>
-Axiotypic.Values.IParsableValue<TSelf, T>.Parse(string! s, System.IFormatProvider? provider) -> TSelf
-Axiotypic.Values.IParsableValue<TSelf, T>.TryParse(string? s, System.IFormatProvider? provider, out TSelf result) -> bool
-Axiotypic.Values.ISpanFormattableValue<TSelf, T>
-Axiotypic.Values.ISpanFormattableValue<TSelf, T>.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
-Axiotypic.Values.ISpanParsableValue<TSelf, T>
-Axiotypic.Values.ISpanParsableValue<TSelf, T>.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> TSelf
-Axiotypic.Values.ISpanParsableValue<TSelf, T>.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out TSelf result) -> bool
-Axiotypic.Values.ISpanSerializableValue<TSelf, T>
 Axiotypic.Values.IValue<TSelf, T>
 Axiotypic.Values.IValue<TSelf, T>.IsValidValue(T value) -> bool
 Axiotypic.Values.Units.IQuantity<TAmount, TUnits>
 Axiotypic.Values.Units.IQuantity<TAmount, TUnits>.Amount.get -> TAmount
 Axiotypic.Values.Units.IQuantity<TAmount, TUnits>.ToString(string? format, System.IFormatProvider? formatProvider, TUnits units) -> string!
 Axiotypic.Values.Units.IQuantity<TAmount, TUnits>.Units.get -> TUnits
+Axiotypic.Values.Units.IQuantity<TAmount, TUnits>.Units.get -> TUnits?
 Axiotypic.Values.Units.IUnitOfMeasure<T>
 Axiotypic.Values.Units.IUnitOfMeasure<T>.Abbreviation.get -> string!
 Axiotypic.Values.Units.IUnitOfMeasure<T>.BaseUnitOfMeasure.get -> Axiotypic.Values.Units.IUnitOfMeasure<T>!
