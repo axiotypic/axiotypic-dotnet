@@ -124,13 +124,7 @@ public closed class DrawSet
     /// <exception cref="ArgumentNullException">The name is null.</exception>
     /// <exception cref="KeyNotFoundException">There is no variable with this name.</exception>
     /// <exception cref="ArgumentException">The variable has more than one element.</exception>
-    public ElementDraws GetQuantity(string name)
-    {
-        var variable = this[name];
-        return variable.Length == 1 ? QuantityAt(variable, 0)
-            : throw new ArgumentException($"'{name}' has {variable.Length} elements. Give the position or the label of one.",
-                nameof(name));
-    }
+    public ElementDraws GetQuantity(string name) => ScalarQuantity(this[name], nameof(name));
 
     /// <summary>Gets one element of a variable by its position, which starts at zero.</summary>
     /// <exception cref="ArgumentNullException">The name is null.</exception>
@@ -197,7 +191,7 @@ public closed class DrawSet
     /// <exception cref="ArgumentException">The variable has more than one element, so the name does not choose one.</exception>
     public bool TryGetQuantity(string name, [NotNullWhen(true)] out ElementDraws? quantity)
     {
-        quantity = TryGetVariable(name, out _) ? GetQuantity(name) : null;
+        quantity = TryGetVariable(name, out var variable) ? ScalarQuantity(variable, nameof(name)) : null;
         return quantity is not null;
     }
 
@@ -237,6 +231,11 @@ public closed class DrawSet
             ? QuantityAt(variable, element) : null;
         return quantity is not null;
     }
+
+    private ElementDraws ScalarQuantity(VariableDraws variable, string parameter) =>
+        variable.Length == 1 ? QuantityAt(variable, 0)
+        : throw new ArgumentException(
+            $"'{variable.Name}' has {variable.Length} elements. Give the position or the label of one.", parameter);
 
     // Callers compare quantities by reference, so return the one in the list and never make another.
     private ElementDraws QuantityAt(VariableDraws variable, int element)

@@ -1005,6 +1005,12 @@ public sealed class SavedPosteriorTests
             AssertMissing(draws, "y");
         }
 
+        // A report can look up many fits, so neither answer may allocate.
+        var before = AllocationCounter.Start();
+        var answers = (scored.TryGetLogLikelihood("y", out _), scored.TryGetLogLikelihood("z", out _), fit.TryGetLogLikelihood("y", out _));
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal((true, false, false), answers);
+
         Assert.Throws<ArgumentNullException>("name", () => fit.TryGetLogLikelihood(null!, out _));
         foreach (var blank in new[] { "", " " })
         {

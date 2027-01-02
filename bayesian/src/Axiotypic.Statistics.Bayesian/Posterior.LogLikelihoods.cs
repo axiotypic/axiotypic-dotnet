@@ -67,7 +67,17 @@ public sealed partial class Posterior
     public bool TryGetLogLikelihood(string name, [NotNullWhen(true)] out PointwiseLogLikelihood? logLikelihood)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        logLikelihood = Array.Find(_logLikelihoods, item => item.Name == name);
-        return logLikelihood is not null;
+        // A predicate that captures the name would allocate on every call.
+        foreach (var item in _logLikelihoods)
+        {
+            if (item.Name == name)
+            {
+                logLikelihood = item;
+                return true;
+            }
+        }
+
+        logLikelihood = null;
+        return false;
     }
 }
