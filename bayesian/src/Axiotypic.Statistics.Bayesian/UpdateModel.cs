@@ -172,6 +172,11 @@ public sealed partial class UpdateModel
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts) =>
         _graph.Observe(name, distribution, counts);
 
+    /// <summary>Copies exact counts with no known upper limit and adds them as new evidence.</summary>
+    /// <inheritdoc cref="Model.ObserveCounts" path="/param|/remarks|/exception"/>
+    public void ObserveCounts(string name, CountDistribution distribution, ReadOnlySpan<int> counts) =>
+        _graph.ObserveCounts(name, distribution, counts);
+
     /// <inheritdoc cref="Model.Observe(string, CountDistribution, ReadOnlySpan{CountRange})"/>
     [OverloadResolutionPriority(-1)]
     public void Observe(string name, CountDistribution distribution, ReadOnlySpan<CountRange> counts) =>

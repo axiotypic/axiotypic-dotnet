@@ -186,6 +186,7 @@ let ``a null array is refused under the name of the argument`` () =
     refuses "observed" (fun () -> observeLogLikelihoodsWithTrials "y" one LikelihoodKind.Probability absent [| 1 |])
     refuses "trials" (fun () -> observeLogLikelihoodsWithTrials "y" one LikelihoodKind.Probability [| 1. |] absent)
     refuses "observed" (fun () -> observeMultivariateNormal "y" absent absent)
+    refuses "counts" (fun () -> observeExactCounts "y" (Poisson one) absent)
     refuses "counts" (fun () -> observeCountRanges "y" (Poisson one) absent)
     refuses "trials" (fun () -> outcomeSuccesses "y" absent absent)
     refuses "trials" (fun () -> outcomeCategories "y" absent absent)

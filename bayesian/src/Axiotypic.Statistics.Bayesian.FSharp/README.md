@@ -268,7 +268,7 @@ distribution][core-continuous].
 
 Use `observeNumeric` for an array of another number type, such as `int` or `decimal`. It converts each value to a float
 when the program is built, which can round. Here the integers are lengths measured to the nearest centimeter.
-For a model of event counts, use `observeCounts`. See [other number types][core-numbers].
+For a model of event counts, use `observeExactCounts`. See [other number types][core-numbers].
 
 ```fsharp
 let lengths =
@@ -424,8 +424,9 @@ let example =
 See [Define a distribution][core-custom] for a normal distribution in both languages, optional draws and means, and
 `observeLogLikelihoods` for an expression with one score per row. If the rows count successes in known numbers of
 trials, use `observeLogLikelihoodsWithTrials`, so that you can compare the model with a binomial one. For counts without
-a known limit, pass a [`CustomCountDistribution`][core-custom-counts] to `observeCounts` and `outcomeCounts`. A call to
-`addLogDensity` prevents prior sampling for the whole model. The added factor has no separate observation scores.
+a known limit, pass a [`CustomCountDistribution`][core-custom-counts] to `observeExactCounts` and `outcomeCounts`. A
+call to `addLogDensity` prevents prior sampling for the whole model. The added factor has no separate observation
+scores.
 
 ## Log-normal and beta priors
 
@@ -540,16 +541,20 @@ each. The priors add no rows.
 
 ## Counts with any rate
 
-Use `observeCounts` for counts with no fixed upper limit. Supply a nonnegative expected count for each row.
-Multiply a rate per hour by the number of hours. If you have the logarithm `x` of the expected count, use
-`Functions.Exp x` to recover it. The example below assumes nonnegative signal strength.
+Use `observeExactCounts` for an array of counts with no fixed upper limit. If you already have a `PoissonResponse`, use
+`observeCounts`. Both give the same model, and the distribution you pass chooses the likelihood. For successes in a known
+number of trials, use `observeSuccesses`, because a count cannot exceed its trials.
+
+Supply a nonnegative expected count for each row. Multiply a rate per hour by the number of hours. If you have the
+logarithm `x` of the expected count, use `Functions.Exp x` to recover it. The example below assumes nonnegative signal
+strength.
 
 ```fsharp
-let detections (strength: Expr) (counts: PoissonResponse) =
+let detections (strength: Expr) (counts: int array) =
     bayes {
         let! background = parameter "background" (HalfNormal 5.)
         let! gain = parameter "gain" (HalfNormal 5.)
-        do! observeCounts "events" (poisson (background + gain * strength)) counts
+        do! observeExactCounts "events" (poisson (background + gain * strength)) counts
     }
 ```
 
@@ -558,11 +563,11 @@ counts. Its variance is `mean + mean² / precision`. `Gamma` takes a rate. For a
 [how the names compare with PyMC, R and SciPy][core-rate-or-scale].
 
 ```fsharp
-let visits (events: PoissonResponse) =
+let visits (events: int array) =
     bayes {
         let! mean = parameter "mean" (Gamma(shape = 2., rate = 1.))
         let! precision = parameter "precision" (Exponential(rate = 0.5))
-        do! observeCounts "events" (NegativeBinomial(mean = mean, precision = precision)) events
+        do! observeExactCounts "events" (NegativeBinomial(mean = mean, precision = precision)) events
     }
 ```
 

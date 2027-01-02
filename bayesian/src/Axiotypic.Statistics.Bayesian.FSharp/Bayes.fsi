@@ -708,7 +708,7 @@ module ModelProgram =
     /// <remarks>
     /// Converting a large <c>int64</c> or a <c>decimal</c> to a double can lose precision. The distribution determines
     /// what the measurements mean. For example, a temperature recorded to the nearest integer can still use a normal
-    /// model. Use <c>observeCounts</c> for a Poisson model of event counts.
+    /// model. Use <c>observeExactCounts</c> for a model of event counts.
     /// </remarks>
     /// <exception cref="T:System.ArgumentException">
     /// A measurement is missing, nonfinite, outside the range of a double or outside the distribution's range.
@@ -829,7 +829,8 @@ module ModelProgram =
     /// log probabilities, use a <c>CustomCountDistribution</c>.
     /// <para>
     /// The <c>PoissonResponse</c> holds the observed counts even if you choose a negative binomial likelihood.
-    /// The distribution you pass determines the formula for the log probability.
+    /// The distribution you pass determines the formula for the log probability. To pass an array of counts without a
+    /// response, use <c>observeExactCounts</c>.
     /// </para>
     /// </remarks>
     /// <example>
@@ -861,6 +862,39 @@ module ModelProgram =
     /// <c>CustomCountDistribution</c> is refused.
     /// </exception>
     val observeCounts: name: string -> distribution: CountDistribution -> counts: PoissonResponse -> Step<unit>
+
+    /// <summary>Adds one exact count per row from an array, for counts with no known upper limit.</summary>
+    /// <remarks>
+    /// The step copies the array when created. It gives the same model as <c>observeCounts</c> with
+    /// <c>Response.Poisson</c> of the same counts. Only the distribution chooses the likelihood.
+    /// <para>
+    /// If each row counts successes in a known number of trials, such as 6 correct answers to 9 questions, a count
+    /// cannot exceed its trials. Use <c>observeSuccesses</c> with <c>Response.Binomial</c> instead. For counts reported
+    /// as ranges, use <c>observeCountRanges</c>.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// These counts vary more than a Poisson distribution allows, so the model uses a negative binomial.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    ///
+    /// let model =
+    ///     bayes {
+    ///         let! mean = parameter "mean" (gamma 2. 1.)
+    ///         let! precision = parameter "precision" (exponential 0.5)
+    ///         do! observeExactCounts "events" (negativeBinomial mean precision) [| 3; 0; 10; 0; 5; 1; 2; 6 |]
+    ///     }
+    ///     |> build
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentNullException">The array is null.</exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">There are no counts.</exception>
+    /// <exception cref="T:System.ArgumentException">
+    /// A count is negative, the distribution inputs do not match the rows, or the formula of a
+    /// <c>CustomCountDistribution</c> is refused.
+    /// </exception>
+    val observeExactCounts: name: string -> distribution: CountDistribution -> counts: int array -> Step<unit>
 
     /// <summary>Adds one count per row, reported exactly or between two inclusive limits.</summary>
     /// <remarks>
