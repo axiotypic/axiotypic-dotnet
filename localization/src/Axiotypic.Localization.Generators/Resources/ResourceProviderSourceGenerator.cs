@@ -65,13 +65,7 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
 
                 foreach (var argument in attribute.ArgumentList.Arguments)
                 {
-                    var expression = argument.Expression;
-                    while (expression is ParenthesizedExpressionSyntax parenthesized)
-                    {
-                        expression = parenthesized.Expression;
-                    }
-
-                    if (expression is TypeOfExpressionSyntax)
+                    if (IsTypeOf(argument.Expression))
                     {
                         return true;
                     }
@@ -80,6 +74,27 @@ public sealed class ResourceProviderSourceGenerator : IIncrementalGenerator
         }
 
         return false;
+    }
+
+    private static bool IsTypeOf(ExpressionSyntax expression)
+    {
+        while (true)
+        {
+            switch (expression)
+            {
+                case ParenthesizedExpressionSyntax parenthesized:
+                    expression = parenthesized.Expression;
+                    break;
+                case CheckedExpressionSyntax wrapper:
+                    expression = wrapper.Expression;
+                    break;
+                case PostfixUnaryExpressionSyntax postfix when postfix.IsKind(SyntaxKind.SuppressNullableWarningExpression):
+                    expression = postfix.Operand;
+                    break;
+                default:
+                    return expression is TypeOfExpressionSyntax;
+            }
+        }
     }
 
     private static EquatableArray<ResourceProviderInformation> SyntaxProviderTransform(

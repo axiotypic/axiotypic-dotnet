@@ -74,6 +74,7 @@ amount of data can tell the two networks apart. The direction of the arrows has 
 ## Check the calculation
 
 [Networks.cs](Networks.cs) and [Networks.fs](Networks.fs) reach the same answers in different ways.
+In both, write the equations in order, with each parent before its children.
 
 | Step | C# | F# |
 | --- | --- | --- |
@@ -81,11 +82,13 @@ amount of data can tell the two networks apart. The direction of the arrows has 
 | Condition on a variable | Subtract what it explains from the covariance | Invert a block of the precision matrix |
 | Recover the equations | Solve one regression at a time | Read them all from one Cholesky factor |
 
-The examples of conditioning start with a nonsingular covariance. An intervention fixes a variable, so the full
-covariance after an intervention is singular. To condition on other variables, leave the fixed one out of the
-observations. The C# `Observe` and F# `observe` functions call `GaussianConditioning.Joint` from `Axiotypic.Numerics`
-and take several observations at once. Its [guide](../../../numerics/Gaussian-conditioning.md) explains
-the inputs and what to do when it cannot give an answer.
+The C# `Observe` and F# `observe` functions take several observations at once. Both call
+[`GaussianConditioning.Joint`](../../../numerics/Gaussian-conditioning.md) from `Axiotypic.Numerics`.
+
+An intervention fixes a variable, so the full covariance becomes singular. The F# `given` function then calls
+`observe` instead of inverting that matrix. For example, after setting X to 3 in the fork, observing M at 4 leaves
+X at 3 and gives Y a mean of 14 and variance 1. Both programs throw `InvalidOperationException` if you include the
+fixed variable itself in the observations.
 
 The [C# tests](../../test/Axiotypic.Causal.Tests/GaussianNetworkTests.cs) and
 [F# tests](../../test/Axiotypic.Causal.FSharp.Tests/GaussianNetworkTests.fs) compare all of these with answers worked
@@ -95,3 +98,7 @@ out by hand, to an absolute tolerance of 1e−12. They also pass the last equati
 The last table draws each variable after its parents, 262,144 times, from a fixed seed. It divides the error in each
 mean by the standard deviation of that variable, and the error in each covariance by the product of the two standard
 deviations. It prints the largest of each. The tests require every error to stay below 0.02.
+
+The sample covariance needs at least two draws. Give `LargestErrors` or `largestErrors` the same number of draws
+for each variable. Use a network without fixed variables, since a standard deviation of zero makes the scaled error
+undefined.

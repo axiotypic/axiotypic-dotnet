@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="AssemblyTests.fs" />
     <Compile Include="Gallery.fs" />
+    <Compile Include="ModelGallery.fs" />
     <Compile Include="ColumnTests.fs" />
     <Compile Include="MissingDataTests.fs" />
     <Compile Include="CompositionTests.fs" />
@@ -21,6 +22,8 @@
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../../src/Axiotypic.Plot.FSharp/Axiotypic.Plot.FSharp.fsproj" />
     <ProjectReference Include="../../src/Axiotypic.Plot.Raster/Axiotypic.Plot.Raster.csproj" />
+    <!-- Plot must be able to draw the residuals and curves of fitted models. -->
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics.Categorical/Axiotypic.Statistics.Categorical.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
   </ItemGroup>
 </Project>

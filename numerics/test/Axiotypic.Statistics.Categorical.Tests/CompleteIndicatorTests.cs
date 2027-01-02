@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Statistics.Modeling.Tables;
+using Axiotypic.Testing;
 using static Axiotypic.Statistics.Categorical.Tests.TableReference;
 
 namespace Axiotypic.Statistics.Categorical.Tests;
@@ -53,6 +54,31 @@ public sealed class CompleteIndicatorTests
                 Assert.Equal(expected[7 * j + k], Enumerable.Range(0, 16).Sum(row => matrix[row, j] * matrix[row, k]));
             }
         }
+    }
+
+    [Fact]
+    public void TheAxesCannotBeReplacedThroughTheCollection()
+    {
+        var indicator = CompleteIndicator.FromTable(Pairs);
+        if (indicator.Axes is System.Collections.ICollection collection)
+            Assert.Throws<NotSupportedException>(() => collection.SyncRoot);
+        if (indicator.Axes is IList<TableAxis> list)
+            Assert.Throws<NotSupportedException>(() => list[0] = Pairs.Axes[1]);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1024)]
+    public void FromTableAllocatesLittleBeyondTheIndicator(int step)
+    {
+        var counts = new long[64 * 64 * 8];
+        for (var i = 0; i < counts.Length; i += step)
+            counts[i] = i + 1;
+        var table = CountTable.Create(Axes(64, 64, 8), counts);
+
+        // One row index per cell, three columns and a frequency per occupied cell, plus the axis lookups.
+        var bytes = counts.Length * sizeof(int) + counts.Length / step * (3 * sizeof(int) + sizeof(long));
+        Assert.InRange(AllocationCounter.Allocated(() => CompleteIndicator.FromTable(table)), bytes, bytes + 8_192);
     }
 
     [Fact]

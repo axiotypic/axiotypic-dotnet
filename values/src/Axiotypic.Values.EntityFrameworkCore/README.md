@@ -105,3 +105,27 @@ If the value is required, give each of these rows a valid value. Leave the empty
 To write a converter for your own value type, mark a partial class with
 [`[EfCoreValueConverter<TValue, TStore>]`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/values/src/Axiotypic.Values.Generators/README.md#ef-core-value-converters)
 and reference `Axiotypic.Values.Generators`.
+
+### Dates with times
+
+EF Core saves a tracked property only if its new value differs from the old one. `DateTime` equality ignores the `Kind`,
+`DateTimeOffset` equality ignores the offset, and a generated wrapper compares in the same way. If you change only the
+`Kind` or the offset, `SaveChanges` therefore does nothing. To save these changes, add a comparer:
+
+```csharp
+// ToBinary includes the Kind, and tells apart the two local times that share a clock reading when summer time ends.
+public sealed class RecordedAtComparer() : ValueComparer<RecordedAt>(
+    (left, right) => ((DateTime)left).ToBinary() == ((DateTime)right).ToBinary(),
+    value => value.GetHashCode());
+
+public sealed class SentAtComparer() : ValueComparer<SentAt>(
+    (left, right) => ((DateTimeOffset)left).EqualsExact(right),
+    value => value.GetHashCode());
+```
+
+```csharp
+configurationBuilder.Properties<RecordedAt>().HaveConversion<RecordedAtToStringConverter, RecordedAtComparer>();
+configurationBuilder.Properties<SentAt>().HaveConversion<SentAtToStringConverter, SentAtComparer>();
+```
+
+The comparer affects only EF Core. The wrappers still compare as before elsewhere.

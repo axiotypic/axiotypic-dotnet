@@ -55,8 +55,7 @@ public sealed class BayesianTutoringSampleTests
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            var output = await Run("cs");
-            Assert.Equal(output, await Run("fsx"));
+            var output = await SamplePictures.CompareOutputAsync(root, "Effects");
             var summary = Assert.Single(output.Split('\n'), line => line.StartsWith("All 200 training rows", StringComparison.Ordinal));
             Assert.Contains("Frequentist probabilities are 0.45 under tutoring = 0 and 0.6 under tutoring = 1. " +
                 "The probability difference is 0.15. Confidence interval from 0.00588932 to 0.294111.", summary, StringComparison.Ordinal);
@@ -71,7 +70,7 @@ public sealed class BayesianTutoringSampleTests
             Assert.All(shown, (text, index) =>
                 Assert.Equal(Parse(text), Parse(bayesian.Groups[index + 1].Value), Rounding(text) + 1e-6));
 
-            XNamespace svg = "http://www.w3.org/2000/svg";
+            var svg = SamplePictures.Svg;
             var estimates = await Check("estimates.svg", "0 0 840 400", "All 200 training rows, equally weighted");
             var combined = await Check("tutoring.svg", "0 0 1194 400", "Causal graph and standardized probabilities");
             var graph = combined.Element(svg + "desc")!.Value;
@@ -85,24 +84,10 @@ public sealed class BayesianTutoringSampleTests
             XElement[] Arrows(XElement picture) =>
                 picture.Elements(svg + "path").Where(path => (string?)path.Attribute("stroke") == "#435869").ToArray();
 
-            async Task<string> Run(string extension)
-            {
-                var directory = Path.Combine(root.FullName, extension);
-                var result = await SampleProgram.RunSampleAsync("Effects." + extension, SampleProgram.DefaultLimit, directory);
-                result.EnsureSuccess();
-                return result.StandardOutput;
-            }
-
             async Task<XElement> Check(string name, string viewBox, string title)
             {
-                var token = TestContext.Current.CancellationToken;
-                var bytes = await File.ReadAllBytesAsync(Path.Combine(root.FullName, "cs", name), token);
-                Assert.Equal(bytes, await File.ReadAllBytesAsync(Path.Combine(root.FullName, "fsx", name), token));
-                using var stream = new MemoryStream(bytes);
-                var picture = XElement.Load(stream);
-                Assert.Equal(svg + "svg", picture.Name);
+                var picture = await SamplePictures.CompareSvgAsync(root, name, title);
                 Assert.Equal(viewBox, (string?)picture.Attribute("viewBox"));
-                Assert.Equal(title, picture.Element(svg + "title")!.Value);
                 Assert.Contains(summary, picture.Element(svg + "desc")!.Value, StringComparison.Ordinal);
                 var labels = picture.Descendants(svg + "title").Select(node => node.Value).ToArray();
                 Assert.Contains("Confidence interval", labels);

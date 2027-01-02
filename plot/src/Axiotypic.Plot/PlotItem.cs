@@ -170,6 +170,7 @@ public sealed class PlotItem : IEquatable<PlotItem>
         return layer.Kind == Source.Kind
             && layer.IsHistogram == Source.IsHistogram
             && layer.Channels.SequenceEqual(Source.Channels)
+            && Equals(layer.Colors?.Values, Source.Colors?.Values)
             && layer.Runs.SequenceEqual(Source.Runs)
             && Equals(before.X.CategoryKeys, after.X.CategoryKeys)
             && Equals(before.Y.CategoryKeys, after.Y.CategoryKeys)

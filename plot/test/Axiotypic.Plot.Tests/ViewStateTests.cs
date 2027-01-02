@@ -612,6 +612,42 @@ public class ViewStateTests
             [.. view.VisibleFigure.Panels[panel].X.MinorTicks.Select(tick => (tick.Value.ToDouble(), Math.Round(tick.Fraction, 9)))];
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ZoomingKeepsTheColorBar(bool shared)
+    {
+        var first = Panel.Create(Mark.Points([1, 5, 9], [1, 5, 9]).WithColorValues([-10, 0, 10]));
+        var second = Panel.Create(Mark.Points([1, 5], [1, 5]).WithColorValues([0, 10]));
+        var view = ViewState.Create(Figure.Grid(1, 2, first, second).WithSharedColorScale(shared).Prepare());
+        var whole = Labels(view);
+        Assert.NotEmpty(whole);
+
+        // The colors do not depend on the limits of the axes, so the bar stays as it was.
+        view = view.Apply(ViewAction.ZoomIn).Apply(ViewAction.ZoomIn);
+        Assert.NotEqual(view.Figure.Panels[0].X.Domain, view.VisibleFigure.Panels[0].X.Domain);
+        Assert.Equal(whole, Labels(view));
+        Assert.Equal(shared, view.VisibleFigure.Summary.Contains("Colors shared across the grid.", StringComparison.Ordinal));
+
+        static string[] Labels(ViewState view) =>
+            [.. FixedTextLayout.Create(view.VisibleFigure).Labels.Where(label => label.Role == LabelRole.ColorTick).Select(label => label.Text)];
+    }
+
+    [Fact]
+    public void AnotherColorNumberClearsTheSelection()
+    {
+        var view = ViewState.Create(Prepare([12, 18, null], ColorScale.LowToHigh())).Apply(ViewAction.SelectFirst);
+
+        // A scale is a style, but the numbers are data, also in a row that is not selected.
+        Assert.Equal(0, view.WithFigure(Prepare([12, 18, null], ColorScale.Around(15))).Selection?.Row);
+        Assert.Null(view.WithFigure(Prepare([12, 19, null], ColorScale.LowToHigh())).Selection);
+        Assert.Null(view.WithFigure(Prepare([12, 18, 0], ColorScale.LowToHigh())).Selection);
+        Assert.Null(view.WithFigure(Figure.Single(Plots.Points([1, 2, 3], [1, 2, 3])).Prepare()).Selection);
+
+        static PreparedFigure Prepare(int?[] colors, ColorScale scale) =>
+            Figure.Single(Panel.Create(Mark.Points([1, 2, 3], [1, 2, 3]).WithColorValues(Column.FromNullable(colors))).WithColorScale(scale)).Prepare();
+    }
+
     [Fact]
     public void EqualUnitsStayEqual()
     {

@@ -4,6 +4,7 @@
 module Axiotypic.Numerics.FSharp.Tests.DifferentiationTests
 
 open System
+open System.Numerics
 open Axiotypic.Numerics.AutomaticDifferentiation
 open Axiotypic.Numerics.Optimization
 open Xunit
@@ -48,3 +49,26 @@ let ``a default evaluation has no output and asks for a forward pass`` () =
     asksForForward (fun () -> Evaluation<double>().Backward().Parameters.Length |> ignore)
     asksForForward (fun () ->
         Evaluation<single>().Backward(ReadOnlySpan<single>([| 1.f |])).Parameters.Length |> ignore)
+
+// The README has this function. If it changes here, change it there too.
+let rec private slope<'T
+    when 'T: struct and 'T: (new: unit -> 'T) and 'T :> ValueType and 'T :> IFloatingPointIeee754<'T>>
+    (at: double)
+    : double =
+    if not (DifferentiationGraph.IsSupported<'T>()) then
+        slope<double> at
+    else
+        let graph = DifferentiationGraph()
+        let x = graph.Input(1, 1)
+        let plan = graph.Compile<'T>(graph.Multiply(x, x))
+        let workspace = Array.zeroCreate<'T> plan.WorkspaceLength
+        let input = [| 'T.CreateChecked at |]
+        let pass = plan.Forward(ReadOnlySpan<'T>(input), ReadOnlySpan<'T>.Empty, workspace.AsSpan())
+        Double.CreateChecked(pass.Backward().Inputs[0])
+
+[<Fact>]
+let ``generic code chooses a supported precision before it compiles a plan`` () =
+    Assert.Equal(6.0, slope<Half> 3.0)
+    Assert.Equal(0.2, slope<double> 0.1)
+    Assert.Equal(double 0.2f, slope<single> 0.1)
+    Assert.Equal(0.2, slope<Half> 0.1)
