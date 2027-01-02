@@ -26,6 +26,9 @@ Axiotypic.DataFrames.CategorySet<T>.Copy() -> Axiotypic.DataFrames.CategorySet<T
 Axiotypic.DataFrames.CategorySet<T>.IndexOf(T category) -> int
 Axiotypic.DataFrames.CategorySet<T>.IsOrdered.get -> bool
 Axiotypic.DataFrames.CategorySet<T>.this[int index].get -> T
+Axiotypic.DataFrames.ClosedSide
+Axiotypic.DataFrames.ClosedSide.Left = 0 -> Axiotypic.DataFrames.ClosedSide
+Axiotypic.DataFrames.ClosedSide.Right = 1 -> Axiotypic.DataFrames.ClosedSide
 Axiotypic.DataFrames.Col
 Axiotypic.DataFrames.ColumnDescription
 Axiotypic.DataFrames.ColumnDescription.Categories.get -> Axiotypic.DataFrames.IReadOnlyCategorySet!
@@ -108,6 +111,7 @@ Axiotypic.DataFrames.DataFrameRow.Enumerator.Enumerator() -> void
 Axiotypic.DataFrames.DataFrameRow.Enumerator.MoveNext() -> bool
 Axiotypic.DataFrames.DataFrameRow.Equals(Axiotypic.DataFrames.DataFrameRow other) -> bool
 Axiotypic.DataFrames.DataFrameRow.GetEnumerator() -> Axiotypic.DataFrames.DataFrameRow.Enumerator
+Axiotypic.DataFrames.DataFrameRow.GetValue<T>(int columnIndex) -> T
 Axiotypic.DataFrames.DataFrameRow.this[int index].get -> Axiotypic.DataFrames.SeriesValue
 Axiotypic.DataFrames.DataFrameRowCollection
 Axiotypic.DataFrames.DataFrameRowCollection.Count.get -> int
@@ -149,6 +153,9 @@ Axiotypic.DataFrames.EmptyPeriods
 Axiotypic.DataFrames.EmptyPeriods.Missing = 1 -> Axiotypic.DataFrames.EmptyPeriods
 Axiotypic.DataFrames.EmptyPeriods.Omit = 0 -> Axiotypic.DataFrames.EmptyPeriods
 Axiotypic.DataFrames.EmptyPeriods.Zero = 2 -> Axiotypic.DataFrames.EmptyPeriods
+Axiotypic.DataFrames.ExactTimes
+Axiotypic.DataFrames.ExactTimes.Exclude = 1 -> Axiotypic.DataFrames.ExactTimes
+Axiotypic.DataFrames.ExactTimes.Include = 0 -> Axiotypic.DataFrames.ExactTimes
 Axiotypic.DataFrames.FrameBinding
 Axiotypic.DataFrames.FrameBinding.Column<T>(Axiotypic.DataFrames.ColumnRef<T>! reference) -> Axiotypic.DataFrames.IReadOnlySeries<T>!
 Axiotypic.DataFrames.FrameBinding.RowCount.get -> int
@@ -174,6 +181,13 @@ Axiotypic.DataFrames.FrameGroups.Mean<T>(Axiotypic.DataFrames.ColumnRef<T>! colu
 Axiotypic.DataFrames.FrameGroups.Mean<T>(Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
 Axiotypic.DataFrames.FrameGroups.Members(int group) -> Axiotypic.DataFrames.RowSelection!
 Axiotypic.DataFrames.FrameGroups.Rank<T>(Axiotypic.DataFrames.ColumnRef<T>! column) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<decimal>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<double>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<float>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<System.Half>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal<T>(Axiotypic.DataFrames.ColumnRef<Axiotypic.Numerics.NaFloat<T>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.RunningTotal<T>(Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.Numerics.NaInt<long>>!
 Axiotypic.DataFrames.FrameGroups.Summarize(params Axiotypic.DataFrames.GroupSummary![]! summaries) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 Axiotypic.DataFrames.FrameIssue
 Axiotypic.DataFrames.FrameIssue.ActualType.get -> System.Type?
@@ -302,6 +316,14 @@ Axiotypic.DataFrames.Missing.Propagate = 0 -> Axiotypic.DataFrames.Missing
 Axiotypic.DataFrames.MissingPlacement
 Axiotypic.DataFrames.MissingPlacement.First = 0 -> Axiotypic.DataFrames.MissingPlacement
 Axiotypic.DataFrames.MissingPlacement.Last = 1 -> Axiotypic.DataFrames.MissingPlacement
+Axiotypic.DataFrames.NumericBins
+Axiotypic.DataFrames.NumericBins.Categories.get -> Axiotypic.DataFrames.ReadOnlyCategorySet<Axiotypic.NaValue<string!>>!
+Axiotypic.DataFrames.NumericBins.Closed.get -> Axiotypic.DataFrames.ClosedSide
+Axiotypic.DataFrames.NumericBins.Count.get -> int
+Axiotypic.DataFrames.NumericBins.Edges.get -> System.Collections.Generic.IReadOnlyList<double>!
+Axiotypic.DataFrames.NumericBins.HasOpenEnds.get -> bool
+Axiotypic.DataFrames.NumericBins.HoldsWholeNumbers.get -> bool
+Axiotypic.DataFrames.NumericBins.WithNames(params string![]! names) -> Axiotypic.DataFrames.NumericBins!
 Axiotypic.DataFrames.PeriodSequence
 Axiotypic.DataFrames.PeriodSequence.Count.get -> int
 Axiotypic.DataFrames.PeriodSequence.Frequency.get -> Axiotypic.DataFrames.ResamplingFrequency
@@ -346,6 +368,7 @@ Axiotypic.DataFrames.ReadOnlyDataFrameRow.Enumerator.Enumerator() -> void
 Axiotypic.DataFrames.ReadOnlyDataFrameRow.Enumerator.MoveNext() -> bool
 Axiotypic.DataFrames.ReadOnlyDataFrameRow.Equals(Axiotypic.DataFrames.ReadOnlyDataFrameRow other) -> bool
 Axiotypic.DataFrames.ReadOnlyDataFrameRow.GetEnumerator() -> Axiotypic.DataFrames.ReadOnlyDataFrameRow.Enumerator
+Axiotypic.DataFrames.ReadOnlyDataFrameRow.GetValue<T>(int columnIndex) -> T
 Axiotypic.DataFrames.ReadOnlyDataFrameRow.ReadOnlyDataFrameRow() -> void
 Axiotypic.DataFrames.ReadOnlyDataFrameRow.this[int index].get -> Axiotypic.DataFrames.SeriesValue
 Axiotypic.DataFrames.ReadOnlyDataFrameRowCollection
@@ -778,6 +801,7 @@ static Axiotypic.DataFrames.DataFrameExtensions.FilterRows(this Axiotypic.DataFr
 static Axiotypic.DataFrames.DataFrameExtensions.GroupByColumns(this Axiotypic.DataFrames.IReadOnlyDataFrame! frame, params Axiotypic.DataFrames.ColumnRef![]! keys) -> Axiotypic.DataFrames.FrameGroups!
 static Axiotypic.DataFrames.DataFrameExtensions.Join(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right)[]! keys, Axiotypic.DataFrames.JoinKind kind, Axiotypic.DataFrames.JoinRelationship relationship, int maxRows) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 static Axiotypic.DataFrames.DataFrameExtensions.Join<T>(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, Axiotypic.DataFrames.ColumnRef<T>! leftKey, Axiotypic.DataFrames.ColumnRef<T>! rightKey, Axiotypic.DataFrames.JoinKind kind, Axiotypic.DataFrames.JoinRelationship relationship, int maxRows) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
+static Axiotypic.DataFrames.DataFrameExtensions.JoinAsOf(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right) times, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right)[]! keys, Axiotypic.DataFrames.ExactTimes exactTimes, System.TimeSpan maxAge, int maxRows) -> Axiotypic.DataFrames.FrameJoin!
 static Axiotypic.DataFrames.DataFrameExtensions.JoinWithPositions(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right)[]! keys, Axiotypic.DataFrames.JoinKind kind, Axiotypic.DataFrames.JoinRelationship relationship, int maxRows) -> Axiotypic.DataFrames.FrameJoin!
 static Axiotypic.DataFrames.DataFrameExtensions.JoinWithPositions<T>(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, Axiotypic.DataFrames.ColumnRef<T>! leftKey, Axiotypic.DataFrames.ColumnRef<T>! rightKey, Axiotypic.DataFrames.JoinKind kind, Axiotypic.DataFrames.JoinRelationship relationship, int maxRows) -> Axiotypic.DataFrames.FrameJoin!
 static Axiotypic.DataFrames.DataFrameExtensions.PivotLonger<T>(this Axiotypic.DataFrames.IReadOnlyDataFrame! frame, string! namesTo, string! valuesTo, params Axiotypic.DataFrames.ColumnRef<T>![]! columns) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
@@ -817,6 +841,8 @@ static Axiotypic.DataFrames.DataPointCollectionExtensions.ToTensor<T>(this Syste
 static Axiotypic.DataFrames.DataPointCollectionExtensions.ToTensorSpan<T>(this System.Collections.Generic.IEnumerable<Axiotypic.DataFrames.DataPoint<T>>! source) -> System.Numerics.Tensors.TensorSpan<T>
 static Axiotypic.DataFrames.FrameColumnExtensions.AllowMissing(this Axiotypic.DataFrames.ColumnRef! column) -> Axiotypic.DataFrames.ColumnExpression!
 static Axiotypic.DataFrames.FrameColumnExtensions.Ascending(this Axiotypic.DataFrames.ColumnRef! column, Axiotypic.DataFrames.MissingPlacement missing) -> Axiotypic.DataFrames.RowSort!
+static Axiotypic.DataFrames.FrameColumnExtensions.Bin(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<string!>>! destination, Axiotypic.DataFrames.NumericBins! bins) -> Axiotypic.DataFrames.ColumnExpression!
+static Axiotypic.DataFrames.FrameColumnExtensions.Bin<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<string!>>! destination, Axiotypic.DataFrames.NumericBins! bins) -> Axiotypic.DataFrames.ColumnExpression!
 static Axiotypic.DataFrames.FrameColumnExtensions.ConvertChecked<T, TResult>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.ColumnRef<TResult>! destination) -> Axiotypic.DataFrames.ColumnExpression!
 static Axiotypic.DataFrames.FrameColumnExtensions.ConvertChecked<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! destination) -> Axiotypic.DataFrames.ColumnExpression!
 static Axiotypic.DataFrames.FrameColumnExtensions.ConvertChecked<TResult>(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.ColumnRef<TResult>! destination) -> Axiotypic.DataFrames.ColumnExpression!
@@ -838,6 +864,8 @@ static Axiotypic.DataFrames.FrameColumnExtensions.Trim(this Axiotypic.DataFrames
 static Axiotypic.DataFrames.FrameSchema.Create(params Axiotypic.DataFrames.IFrameField![]! fields) -> Axiotypic.DataFrames.FrameSchema!
 static Axiotypic.DataFrames.HighLowDataPoint<T>.operator !=(Axiotypic.DataFrames.HighLowDataPoint<T> left, Axiotypic.DataFrames.HighLowDataPoint<T> right) -> bool
 static Axiotypic.DataFrames.HighLowDataPoint<T>.operator ==(Axiotypic.DataFrames.HighLowDataPoint<T> left, Axiotypic.DataFrames.HighLowDataPoint<T> right) -> bool
+static Axiotypic.DataFrames.NumericBins.FromEdges(System.Collections.Generic.IEnumerable<double>! edges, Axiotypic.DataFrames.ClosedSide closed, bool openEnds = false) -> Axiotypic.DataFrames.NumericBins!
+static Axiotypic.DataFrames.NumericBins.FromWholeNumbers(System.Collections.Generic.IEnumerable<int>! edges, Axiotypic.DataFrames.ClosedSide closed, bool openEnds = false) -> Axiotypic.DataFrames.NumericBins!
 static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<Axiotypic.DateTime64> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!
 static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<System.DateTime> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!
 static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<System.DateTimeOffset> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!
