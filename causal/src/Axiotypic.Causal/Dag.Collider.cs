@@ -14,6 +14,11 @@ public sealed partial class Dag
         bool[]? activators = null)
     {
         var marked = MarkAncestors(first, second, given);
+        if (marked is null)
+        {
+            return null;
+        }
+
         var size = checked(2 * Variables.Count);
         var usedBy = new int[size];
         var previous = new int[size];

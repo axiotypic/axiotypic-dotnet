@@ -13,7 +13,9 @@ internal static class UtcTicks
     private static readonly long[] _steps = Steps();
 
     /// <summary>Offers whole months and years, then shorter steps, each from fine to coarse. No step generates more than the requested number of intervals.</summary>
-    public static IEnumerable<ImmutableArray<Tick>> Choices(PreparedDomain domain, int intervals, CultureInfo culture)
+    /// <remarks>A format changes the labels and not the choices, so it can make a label misleading.</remarks>
+    public static IEnumerable<ImmutableArray<Tick>> Choices(
+        PreparedDomain domain, int intervals, CultureInfo culture, TickFormat? format = null)
     {
         // A margin can put a limit between two instants. Use the first and last instants inside the limits.
         var start = new DateTime((long)domain.Start.Ceiling(), DateTimeKind.Utc);
@@ -62,7 +64,7 @@ internal static class UtcTicks
 
         ImmutableArray<Tick> Make(ImmutableArray<DateTime> dates, string pattern)
         {
-            var labels = Labels(dates, pattern, culture);
+            var labels = format is null ? Labels(dates, pattern, culture) : Labels(dates, format, culture);
             var width = domain.End - domain.Start;
             return ImmutableArray.CreateRange(dates.Select((date, i) =>
             {
@@ -73,15 +75,16 @@ internal static class UtcTicks
     }
 
     /// <summary>Names every visible requested instant without moving it to a calendar boundary.</summary>
-    public static ImmutableArray<Tick> Label(ImmutableArray<TickPosition> positions, PreparedDomain domain, CultureInfo culture)
+    public static ImmutableArray<Tick> Label(
+        ImmutableArray<TickPosition> positions, PreparedDomain domain, CultureInfo culture, TickFormat? format)
     {
         if (positions.IsEmpty)
         {
             return [];
         }
 
-        var dates = ImmutableArray.CreateRange(positions, tick => new DateTime((long)tick.Value.RoundToInteger(), DateTimeKind.Utc));
-        var labels = Labels(dates, Pattern(dates, domain), culture);
+        var dates = ImmutableArray.CreateRange(positions, tick => UtcInstant.ToDateTime(tick.Value));
+        var labels = format is null ? Labels(dates, Pattern(dates, domain), culture) : Labels(dates, format, culture);
         return ImmutableArray.CreateRange(positions.Select((position, i) => new Tick(position.Value, position.Fraction, labels[i])));
     }
 
@@ -97,7 +100,14 @@ internal static class UtcTicks
             return "d MMM yyyy";
         }
 
-        // Irregular ticks need a common precision that represents every time, down to 100 ns.
+        var firstDay = (long)domain.Start.Ceiling() / TimeSpan.TicksPerDay;
+        var lastDay = (long)domain.End.Floor() / TimeSpan.TicksPerDay;
+        return ClockFormat(FindUnit(dates), firstDay == lastDay);
+    }
+
+    /// <summary>Finds the precision that represents the time of every instant, from a minute down to 100 ns.</summary>
+    public static long FindUnit(ImmutableArray<DateTime> dates)
+    {
         var unit = TimeSpan.TicksPerMinute;
         foreach (var date in dates)
         {
@@ -107,12 +117,11 @@ internal static class UtcTicks
             }
         }
 
-        var firstDay = (long)domain.Start.Ceiling() / TimeSpan.TicksPerDay;
-        var lastDay = (long)domain.End.Floor() / TimeSpan.TicksPerDay;
-        return ClockFormat(unit, firstDay == lastDay);
+        return unit;
     }
 
-    private static string ClockFormat(long step, bool sameDay)
+    /// <summary>Returns the .NET pattern of a clock with this precision. It includes the date unless one day holds the whole axis.</summary>
+    public static string ClockFormat(long step, bool sameDay)
     {
         var pattern = sameDay ? "HH:mm" : "d MMM yyyy HH:mm";
         if (step < TimeSpan.TicksPerMinute)
@@ -137,13 +146,34 @@ internal static class UtcTicks
 
     private static ImmutableArray<string> Labels(ImmutableArray<DateTime> dates, string pattern, CultureInfo culture)
     {
-        // The boundaries are Gregorian even when the display culture uses a different calendar or date range.
-        var format = culture.DateTimeFormat.Calendar is GregorianCalendar ? culture : CultureInfo.InvariantCulture;
-        var labels = ImmutableArray.CreateRange(dates, date => date.ToString(pattern, format));
+        var labels = Write(dates, pattern, culture);
         // A culture can give several months the same abbreviation.
         return labels.Distinct(StringComparer.Ordinal).Count() == dates.Length
             ? labels
             : ImmutableArray.CreateRange(dates, date => date.ToString("O", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Writes the labels of a format. If the culture makes more of them alike than the format does, all of them are invariant.</summary>
+    private static ImmutableArray<string> Labels(ImmutableArray<DateTime> dates, TickFormat format, CultureInfo culture)
+    {
+        var pattern = format.FindPattern(dates);
+        var localized = Write(dates, pattern, culture);
+        if (Count(localized) == dates.Length)
+        {
+            return localized;
+        }
+
+        var invariant = Write(dates, pattern, CultureInfo.InvariantCulture);
+        return Count(localized) < Count(invariant) ? invariant : localized;
+
+        static int Count(ImmutableArray<string> labels) => labels.Distinct(StringComparer.Ordinal).Count();
+    }
+
+    // The boundaries are Gregorian even when the display culture uses a different calendar or date range.
+    private static ImmutableArray<string> Write(ImmutableArray<DateTime> dates, string pattern, CultureInfo culture)
+    {
+        var format = culture.DateTimeFormat.Calendar is GregorianCalendar ? culture : CultureInfo.InvariantCulture;
+        return ImmutableArray.CreateRange(dates, date => date.ToString(pattern, format));
     }
 
     private static long[] Steps()

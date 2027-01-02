@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Causal.Modeling;
 
-internal enum PredictionStep { TreatedPredictor, ControlPredictor, Difference, StandardError, Interval }
+internal enum PredictionStep { Difference, StandardError, Interval }
 
 // Tests observe each check to request cancellation at a known row without racing a timer.
 internal readonly struct PredictionCancellation(CancellationToken token, Action<PredictionStep, int>? observe = null)

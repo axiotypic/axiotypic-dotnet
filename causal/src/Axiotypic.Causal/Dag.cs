@@ -41,14 +41,17 @@ public sealed partial class Dag : IContentSource
     public IReadOnlyList<DagVariable> TopologicalOrder { get; }
 
     /// <summary>Returns the direct causes of a variable in arrow declaration order.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="variable"/> is null.</exception>
     /// <exception cref="ArgumentException">The variable does not belong to this graph.</exception>
     public IReadOnlyList<DagVariable> Parents(DagVariable variable) => _parents[IndexOf(variable)];
 
     /// <summary>Returns the direct effects of a variable in arrow declaration order.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="variable"/> is null.</exception>
     /// <exception cref="ArgumentException">The variable does not belong to this graph.</exception>
     public IReadOnlyList<DagVariable> Children(DagVariable variable) => _children[IndexOf(variable)];
 
     /// <summary>Returns all variables that can reach this one by following one or more arrows, nearest first.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="variable"/> is null.</exception>
     /// <exception cref="ArgumentException">The variable does not belong to this graph.</exception>
     public IReadOnlyList<DagVariable> Ancestors(DagVariable variable)
     {
@@ -56,6 +59,7 @@ public sealed partial class Dag : IContentSource
     }
 
     /// <summary>Returns all variables reachable from this one by following one or more arrows, nearest first.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="variable"/> is null.</exception>
     /// <exception cref="ArgumentException">The variable does not belong to this graph.</exception>
     public IReadOnlyList<DagVariable> Descendants(DagVariable variable)
     {
@@ -63,6 +67,7 @@ public sealed partial class Dag : IContentSource
     }
 
     /// <summary>Returns whether a directed path leads from the first variable to the second.</summary>
+    /// <exception cref="ArgumentNullException">An endpoint is null.</exception>
     /// <exception cref="ArgumentException">The endpoints coincide or one does not belong to this graph.</exception>
     public bool CanReach(DagVariable first, DagVariable second)
     {
@@ -79,6 +84,7 @@ public sealed partial class Dag : IContentSource
     /// Finding the first path or ruling it out takes linear time in the graph size. The number of paths can
     /// grow exponentially. A limit of zero returns no paths.
     /// </remarks>
+    /// <exception cref="ArgumentNullException">An endpoint is null.</exception>
     /// <exception cref="ArgumentException">The endpoints coincide or one does not belong to this graph.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The limit is negative.</exception>
     public IEnumerable<IReadOnlyList<DagVariable>> SimplePaths(DagVariable first, DagVariable second, int limit) =>

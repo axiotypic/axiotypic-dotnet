@@ -4,13 +4,13 @@
 using System.Buffers.Text;
 using System.Text;
 using Axiotypic.Numerics;
+using Axiotypic.Processes;
 
 namespace Axiotypic.DataFrames.Import;
 
 // Each test measures the memory of the whole process, so no other test may run at the same time.
 [CollectionDefinition(nameof(FixedWidthSizeTests), DisableParallelization = true)]
 [Collection(nameof(FixedWidthSizeTests))]
-[Trait("Tier", "Slow")]
 public sealed class FixedWidthSizeTests
 {
     private const int RecordLength = 1_500;
@@ -19,7 +19,11 @@ public sealed class FixedWidthSizeTests
     // The columns hold 8, 4, 8 and 8 bytes for each row, and the text of each site is shared.
     private const int BytesPerRow = 28;
 
+    // Set in the process that a test starts to measure memory.
+    private const string OwnProcess = "AXIOTYPIC_SIZE_TEST_PROCESS";
+
     [Fact]
+    [Trait("Tier", "Slow")]
     public async Task AMillionLongRecordsGiveTheSameTotalsAndMemoryFollowsTheBatch()
     {
         // The whole file is 1.5 GB. The buffer of the reader and the four columns of a batch are all that is live.
@@ -31,9 +35,29 @@ public sealed class FixedWidthSizeTests
         }
     }
 
+    // This measures the first reads of a new process. In this one, an earlier test may already have grown a buffer that the
+    // reader shares between reads. The new process also turns off the telemetry of the test platform. Its first report, about
+    // 30 seconds after the process starts, loads the networking libraries, and they keep about 250 KB.
     [Fact]
+    [Trait("Tier", "Functional")]
     public async Task AFileTenTimesAsLongNeedsNoMoreMemory()
     {
+        if (Environment.GetEnvironmentVariable(OwnProcess) is null)
+        {
+            string program = Path.ChangeExtension(typeof(FixedWidthSizeTests).Assembly.Location, OperatingSystem.IsWindows() ? ".exe" : null);
+            string test = $"{typeof(FixedWidthSizeTests).FullName}.{nameof(AFileTenTimesAsLongNeedsNoMoreMemory)}";
+            var command = new ProcessCommand(program, ["--filter-method", test])
+            {
+                Environment = new Dictionary<string, string?> { [OwnProcess] = "1", ["TESTINGPLATFORM_TELEMETRY_OPTOUT"] = "1" },
+                Timeout = TimeSpan.FromMinutes(5),
+            };
+
+            // The platform also reports failure if the filter finds no test.
+            var result = await new ProcessRunner().RunAsync(command, TestContext.Current.CancellationToken);
+            Assert.True(result.IsSuccess, result.StandardOutput + result.StandardError);
+            return;
+        }
+
         var (_, small) = await ReadAsync(Records / 10, 10_000);
         var (_, large) = await ReadAsync(Records, 10_000);
         Assert.InRange(large, 0, small + 200_000);

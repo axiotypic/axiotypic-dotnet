@@ -56,10 +56,11 @@ internal sealed class Layer
     /// <summary>Gets the height of the tallest item that the caller did not place.</summary>
     internal double FreeHeight => Free.Select(item => item.Height).DefaultIfEmpty().Max();
 
-    /// <summary>Fits the free items beside the pins, leaving room for the layers above.</summary>
-    internal void Place(double earliestTop)
+    /// <summary>Fits the free items beside the pins and returns the height of the free items.</summary>
+    internal double Place(double earliestTop)
     {
-        double half = FreeHeight / 2;
+        double height = FreeHeight;
+        double half = height / 2;
         double first = double.PositiveInfinity;
         Top = double.PositiveInfinity;
         Bottom = double.NegativeInfinity;
@@ -83,6 +84,7 @@ internal sealed class Layer
 
         Top = Math.Min(Top, Middle - half);
         Bottom = Math.Max(Bottom, Middle + half);
+        return height;
     }
 
     /// <summary>Gives the spaces for free items between the pinned items and the page edges.</summary>

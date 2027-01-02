@@ -1,4 +1,7 @@
 #nullable enable
+Axiotypic.Statistics.Bayesian.CalibrationReport.OmittedPositions.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Statistics.Bayesian.LooPitValue.HasNoTrials.get -> bool
+Axiotypic.Statistics.Bayesian.LooPitValue.HasNoTrials.init -> void
 Axiotypic.Statistics.Bayesian.PredictiveScore.UnitCount.get -> int
 Axiotypic.Statistics.Bayesian.BayesianLogitResult.LogLikelihood(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!
 Axiotypic.Statistics.Bayesian.BayesianLogitResult.Score.get -> Axiotypic.Statistics.Bayesian.PredictiveScore?

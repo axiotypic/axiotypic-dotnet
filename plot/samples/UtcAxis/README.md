@@ -5,8 +5,10 @@ Each tick marks the start of a forecast. The first two ranges are closer togethe
 "1 Apr 2024" because that instant is midnight on April 1 in UTC. The
 [range table](../../test/Axiotypic.Plot.Tests/ExpectedText/utc.txt) keeps the original offsets.
 
-To let Plot name the months, use `WithUtcTicks(dates)` in C# or `Axis.withUtcTicks dates` in F#.
-The tick positions stay the same.
+Each tick is on the first of a month, so Plot would leave out the day and write "Apr 2024". The sample sets
+`TickFormat.Date` to [show the whole date](../../src/Axiotypic.Plot/README.md#format-dates-and-times). To write your
+own text, use `WithUtcTicks(dates, labels)` in C# or `Axis.withUtcTickLabels dates labels` in F#. The tick positions
+stay the same.
 
 ## Run the sample
 

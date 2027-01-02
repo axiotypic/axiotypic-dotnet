@@ -162,6 +162,26 @@ let ``running totals stay within each participant and choose their type from the
     Assert.Equal(0.30M, fees[6].Value)
 
 [<Fact>]
+let ``filling uses the nearest reading of the same participant up to the limit`` () =
+    let participant = Col.Named<string>("participant")
+    let hours = Col.Named<float>("hours")
+    let data =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([| "A"; "B"; "A"; "C"; "B"; "A"; "A"; "B"; "C" |], "participant"),
+            ReadOnlySeries.Create([| 2.; nan; nan; nan; 10.; nan; 5.; nan; nan |], "hours")
+        )
+    let groups = data |> Frame.groupByColumns [ participant ]
+    let filled =
+        data
+        |> Frame.withSeries (groups.FillForward(hours, 1))
+        |> Frame.withSeries (groups.FillBackward(hours, limit = 1))
+    let forward = Col.Named<float>("hours_filled_forward")
+    Assert.Equal<float>([| 2.; nan; 2.; nan; 10.; nan; 5.; 10.; nan |], filled.Column forward)
+    Assert.Equal<float>([| 2.; 10.; nan; nan; 10.; 5.; 5.; nan; nan |], filled.Column<float>("hours_filled_backward"))
+    let totals = (filled |> Frame.groupByColumns [ participant ]).RunningTotal(forward, Missing.Omit)
+    Assert.Equal<float>([| 2.; nan; 4.; nan; 10.; nan; 9.; 20.; nan |], totals)
+
+[<Fact>]
 let ``a decimal change can use a floating point result while the mean stays decimal`` () =
     let fee = Col.Named<decimal>("fee")
     let data =

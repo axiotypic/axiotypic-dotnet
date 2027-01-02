@@ -41,7 +41,8 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
     public string? DocumentId { get; init => field = SurrogatePairs.ThrowIfIncomplete(value); }
 
     /// <summary>
-    /// The optional language of the sentence.
+    /// The language of the sentence, or <see langword="null"/> if unknown. The CoNLL-U writer throws
+    /// <see cref="FormatException"/> for <c>default(LanguageTag)</c>, which has no text.
     /// </summary>
     [JsonPropertyName("language")]
     public LanguageTag? Language { get; init; }
@@ -244,6 +245,11 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
         if (Id.AsSpan().ContainsAny('\r', '\n'))
         {
             throw new FormatException("A sentence ID cannot contain a line break.");
+        }
+
+        if (Language is { Length: 0 })
+        {
+            throw new FormatException("A language tag cannot be empty. Use null for an unknown language.");
         }
 
         CheckComments(forConllu: true);

@@ -9,6 +9,8 @@ internal static class GlobalTypes
     public const string Span = "global::System.Span";
     public const string ReadOnlySpan = "global::System.ReadOnlySpan";
 
+    public const string DateOnly = "global::System.DateOnly";
+
     public const string IFormattable = "global::System.IFormattable";
     public const string IParsable = "global::System.IParsable";
 
@@ -49,6 +51,7 @@ internal static class GlobalTypes
     public const string CultureInfo = "global::System.Globalization.CultureInfo";
 
     public const string CultureInfoInvariantCulture = $"{CultureInfo}.InvariantCulture";
+    public const string DateTimeStyles = "global::System.Globalization.DateTimeStyles";
 
     // System.ComponentModel
     public const string TypeConverter = "global::System.ComponentModel.TypeConverter";

@@ -6,6 +6,8 @@ Axiotypic.DataFrames.DataFrameRow.GetValue<T>(int columnIndex) -> T
 Axiotypic.DataFrames.ExactTimes
 Axiotypic.DataFrames.ExactTimes.Exclude = 1 -> Axiotypic.DataFrames.ExactTimes
 Axiotypic.DataFrames.ExactTimes.Include = 0 -> Axiotypic.DataFrames.ExactTimes
+Axiotypic.DataFrames.FrameGroups.FillBackward<T>(Axiotypic.DataFrames.ColumnRef<T>! column, int limit) -> Axiotypic.DataFrames.ReadOnlySeries<T>!
+Axiotypic.DataFrames.FrameGroups.FillForward<T>(Axiotypic.DataFrames.ColumnRef<T>! column, int limit) -> Axiotypic.DataFrames.ReadOnlySeries<T>!
 Axiotypic.DataFrames.FrameGroups.RollingCountPresent<T>(Axiotypic.DataFrames.ColumnRef<T>! column, int window) -> Axiotypic.DataFrames.ReadOnlySeries<int>!
 Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
 Axiotypic.DataFrames.FrameGroups.RunningTotal(Axiotypic.DataFrames.ColumnRef<System.Half>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.ReadOnlySeries<double>!

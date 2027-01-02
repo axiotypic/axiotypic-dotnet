@@ -129,6 +129,15 @@ internal enum LabelRole
 
     /// <summary>The level of a contour, in a gap of its line.</summary>
     Level,
+
+    /// <summary>A number beside a tick of a color bar.</summary>
+    ColorTick,
+
+    /// <summary>The title of a color bar, which reads upward.</summary>
+    ColorTitle,
+
+    /// <summary>The text beside the sample of a point whose color value is missing.</summary>
+    ColorMissing,
 }
 
 /// <summary>The room for one text.</summary>
@@ -140,4 +149,7 @@ internal sealed record PlacedLabel(LabelRole Role, string Text, PointD Baseline,
 {
     /// <summary>Gets whether the text reads upward, as the title of a vertical axis does.</summary>
     public bool IsTurned { get; init; }
+
+    /// <summary>Gets the row in the source, for a label of a text layer.</summary>
+    public int? Row { get; init; }
 }

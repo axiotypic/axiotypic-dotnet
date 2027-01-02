@@ -27,6 +27,18 @@ let equalUnits () =
     |> Figure.single
     |> Figure.withTitle "Two legs of a route"
 
+let labeledPoints () =
+    let number = [| 1..12 |]
+    let energy = [| 13.60m; 24.59m; 5.39m; 9.32m; 8.30m; 11.26m; 14.53m; 13.62m; 17.42m; 21.56m; 5.14m; 7.65m |]
+    let symbols: (string | null) array = [| "H"; "He"; "Li"; "Be"; "B"; "C"; "N"; "O"; "F"; "Ne"; "Na"; "Mg" |]
+
+    Plots.points number energy
+    |> Panel.add (Mark.text number energy symbols |> Mark.withKey "symbols")
+    |> Panel.withX (Axis.linear |> Axis.withTitle "Atomic number")
+    |> Panel.withY (Axis.linear |> Axis.withTitle "First ionization energy (eV)")
+    |> Figure.single
+    |> Figure.withTitle "Energy to remove an electron"
+
 let grid () =
     let height =
         Mark.rangeY false [| 1; 2 |] [| 10; 20 |] [| 15; 25 |]
@@ -56,6 +68,41 @@ let sharedGrid () =
     |> Figure.withSharedY AxisSharing.Row
     |> Figure.withSharedLegend true
 
+let coloredPoints () =
+    let east = Column.ofArray [| 0; 1; 2; 3; 4; 5 |]
+    let north = Column.ofArray [| 2; 4; 1; 3; 5; 2 |]
+    let moisture = Column.ofOptions [| Some 12; Some 18; Some 25; None; Some 31; Some 44 |]
+
+    Mark.pointsColumns east north
+    |> Mark.withColorValuesColumn moisture
+    |> Mark.withMarkerSize 12.
+    |> Mark.withKey "samples"
+    |> Panel.single
+    |> Panel.withX (Axis.linear |> Axis.withTitle "East (m)")
+    |> Panel.withY (Axis.linear |> Axis.withTitle "North (m)")
+    |> Panel.withColorScale (
+        ColorScale.lowToHighBetween (Range<int>(10, 40))
+        |> ColorScale.withTitle "Moisture (%)"
+        |> ColorScale.withMissingLabel "Not measured"
+    )
+    |> Figure.single
+    |> Figure.withTitle "Soil moisture by position"
+
+let sharedColors () =
+    let residuals x y errors =
+        Mark.points x y
+        |> Mark.withColorValues errors
+        |> Mark.withMarkerSize 12.
+        |> Mark.withKey "residuals"
+        |> Panel.single
+
+    let first =
+        residuals [| 1; 2; 3 |] [| 1; 3; 2 |] [| -10; 0; 10 |]
+        |> Panel.withColorScale (ColorScale.around 0 |> ColorScale.withTitle "Residual (mm)")
+    let second = residuals [| 1; 3 |] [| 2; 1 |] [| 0; 10 |]
+
+    Figure.grid 1 2 [ Some first; Some second ] |> Figure.withSharedColorScale true
+
 let utc () =
     let dates =
         [|
@@ -63,8 +110,7 @@ let utc () =
             DateTimeOffset(2024, 3, 1, 0, 0, 0, TimeSpan.Zero)
             DateTimeOffset(2024, 3, 31, 20, 0, 0, TimeSpan.FromHours -4.0)
         |]
-    let x =
-        Axis.utc |> Axis.withTitle "Date" |> Axis.withUtcTickLabels dates [| "1 Feb 2024"; "1 Mar 2024"; "1 Apr 2024" |]
+    let x = Axis.utc |> Axis.withTitle "Date" |> Axis.withUtcTicks dates |> Axis.withTickFormat TickFormat.Date
     Mark.rangeY false dates [| 1; 2; 3 |] [| 3; 4; 5 |]
     |> Mark.withKey "forecast"
     |> Panel.single

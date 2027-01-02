@@ -13,6 +13,8 @@ namespace Axiotypic.Drawing;
 /// </remarks>
 public sealed class Pen
 {
+    private readonly ImmutableArray<double> _dashes = [];
+
     /// <summary>Creates a pen that draws solid lines.</summary>
     /// <param name="color">The color of the stroke.</param>
     /// <param name="width">The width in logical units. A pen with no width draws nothing.</param>
@@ -41,7 +43,9 @@ public sealed class Pen
         Join = source.Join;
         Cap = source.Cap;
         MiterLimit = source.MiterLimit;
-        Dashes = source.Dashes;
+        // The pattern cannot change, so reuse its measured length even when the copy changes the phase.
+        _dashes = source._dashes;
+        DashCycle = source.DashCycle;
         DashPhase = source.DashPhase;
     }
 
@@ -109,13 +113,13 @@ public sealed class Pen
     /// <exception cref="ArgumentException">The lengths add up to zero, or to more than a double can hold.</exception>
     public ImmutableArray<double> Dashes
     {
-        get;
+        get => _dashes;
         init
         {
             DashCycle = MeasureCycle(value);
-            field = value.IsDefault ? [] : value;
+            _dashes = value.IsDefault ? [] : value;
         }
-    } = [];
+    }
 
     /// <summary>Gets how far into the pattern of <see cref="Dashes"/> each contour starts.</summary>
     /// <remarks>
@@ -131,6 +135,26 @@ public sealed class Pen
     // Keep the result of validation so a renderer can reuse this pen without summing the pattern on every stroke.
     internal double DashCycle { get; private init; }
 
+    // Use the same sums for the cycle, the phase and the stroke. A boundary one step away from a
+    // vertex can add or remove a whole cap. Carry the rounding error into the next addition.
+    internal static double AddDashDistance(double first, double second, ref double correction)
+    {
+        var sum = first + second;
+        if (!double.IsFinite(sum))
+        {
+            return sum;
+        }
+
+        var lost = correction + Outward.LostInSum(first, second, sum);
+        var result = sum + lost;
+        if (double.IsFinite(result))
+        {
+            correction = lost - (result - sum);
+        }
+
+        return result;
+    }
+
     private static double MeasureCycle(ImmutableArray<double> value)
     {
         if (value.IsDefaultOrEmpty)
@@ -139,9 +163,10 @@ public sealed class Pen
         }
 
         var total = 0.0;
+        var correction = 0.0;
         foreach (var length in value)
         {
-            total += Finite.Length(length, nameof(value));
+            total = AddDashDistance(total, Finite.Length(length, nameof(value)), ref correction);
         }
 
         // A renderer that steps through a pattern with no length would never reach the end of the path.

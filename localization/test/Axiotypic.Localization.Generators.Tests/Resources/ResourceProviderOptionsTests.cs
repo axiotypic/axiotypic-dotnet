@@ -560,6 +560,22 @@ public sealed class ResourceProviderOptionsTests
         AssertCompiles(run.Compilation);
     }
 
+    [Theory]
+    [InlineData("(typeof(Strings)!)")]
+    [InlineData("checked(typeof(Strings))")]
+    [InlineData("unchecked(typeof(Strings))")]
+    [InlineData("checked((unchecked(typeof(Strings)))!)")]
+    public void AResourceTypeCanUseAnEquivalentExpression(string expression)
+    {
+        var provider = Provider.Replace("typeof(Strings)", expression, StringComparison.Ordinal);
+
+        var run = Run(provider, Restext, new Dictionary<string, string>());
+
+        AssertCompiles(run.Compilation);
+        Assert.Empty(run.Result.Diagnostics);
+        Assert.Single(run.Result.GeneratedSources);
+    }
+
     [Fact]
     public void GeneratedLocalsAvoidParametersWithTrailingUnderscores()
     {
@@ -689,6 +705,13 @@ public sealed class ResourceProviderOptionsTests
     [InlineData("ReadOnlySpan<char>?")]
     [InlineData("global::System.ReadOnlySpan<char>?")]
     [InlineData("System.ReadOnlySpan<char>?")]
+    [InlineData("System.ReadOnlySpan< char >?")]
+    [InlineData("ReadOnlySpan <char>?")]
+    [InlineData("READONLYSPAN<CHAR>?")]
+    [InlineData("global::System.ReadOnlySpan<System.Char>?")]
+    [InlineData("System.@ReadOnlySpan<char>?")]
+    [InlineData("System.ReadOnlySpan<global::System.Char>?")]
+    [InlineData("@System.ReadOnlySpan<@System.@Char>?")]
     public void APlaceholderMustHaveASupportedType(string type)
     {
         ArgumentNullException.ThrowIfNull(type);
@@ -715,6 +738,8 @@ public sealed class ResourceProviderOptionsTests
     [InlineData("ref int")]
     [InlineData("System.Collections.Generic.List<int?>")]
     [InlineData("ReadOnlySpan<char>")]
+    [InlineData("global::System.ReadOnlySpan<System.Char>")]
+    [InlineData("System.@ReadOnlySpan<char>")]
     [InlineData("int[]")]
     [InlineData("(int, string)")]
     public void SupportedPlaceholderTypesCompile(string type)

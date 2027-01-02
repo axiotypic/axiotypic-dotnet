@@ -3,7 +3,6 @@
 
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
-using Axiotypic.Statistics;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Causal.Modeling;
@@ -82,28 +81,35 @@ public sealed class OutcomeComparison
         ArgumentNullException.ThrowIfNull(coefficients);
         if (MeanDifferenceContrast is not { } contrast)
         {
-            return PredictLogistic(coefficients, out _, out _);
+            return PredictLogistic(coefficients, default, [], []);
         }
 
-        var specification = Plan.Specification;
-        var treated = specification.PredictMean(TreatedRows, coefficients);
-        var control = specification.PredictMean(ControlRows, coefficients);
+        Plan.Specification.ValidatePrediction(TreatedRows, coefficients, null);
+        var beta = coefficients.AsReadOnlySpan();
+        double control = Mean(ControlRows, beta);
+        double treated = Mean(TreatedRows, beta);
+        double difference = Dot(contrast.RowSpan(0), beta);
+        // If one result needs exact products, rounding the products in either of the others can
+        // erase the same treatment effect. Recompute all three together.
+        if (!double.IsFinite(control) || !double.IsFinite(treated) || !double.IsFinite(difference))
+        {
+            control = ExactMean(ControlRows, beta);
+            treated = ExactMean(TreatedRows, beta);
+            difference = ExactDot(contrast.RowSpan(0), beta);
+        }
+
         return [
-            new(EffectMeasure.ControlMean, Mean(control), TreatedLabel, ControlLabel, Plan.Target),
-            new(EffectMeasure.TreatedMean, Mean(treated), TreatedLabel, ControlLabel, Plan.Target),
-            new(EffectMeasure.MeanDifference, contrast.Evaluate(coefficients)[0], TreatedLabel, ControlLabel, Plan.Target)
+            new(EffectMeasure.ControlMean, control, TreatedLabel, ControlLabel, Plan.Target),
+            new(EffectMeasure.TreatedMean, treated, TreatedLabel, ControlLabel, Plan.Target),
+            new(EffectMeasure.MeanDifference, difference, TreatedLabel, ControlLabel, Plan.Target)
         ];
     }
-
-    internal IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients,
-        out double[] treatedSlopes, out double[] controlSlopes) =>
-        PredictLogistic(coefficients, default, out treatedSlopes, out controlSlopes, [], []);
 
     internal IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients, PredictionCancellation cancellation,
         out Contrast gradient)
     {
         var sums = new NeumaierSum<double>[TreatedRows.ColumnCount];
-        var rows = PredictLogistic(coefficients, cancellation, out _, out _, sums, []);
+        var rows = PredictLogistic(coefficients, cancellation, sums, []);
         var weights = new double[sums.Length];
         for (int column = 0; column < weights.Length; column++)
         {
@@ -114,7 +120,7 @@ public sealed class OutcomeComparison
         {
             // A subtotal overflowed. Each contribution is at most half of the largest double, so the mean is still finite.
             var exact = new ExactDouble.FiniteSum[weights.Length];
-            _ = PredictLogistic(coefficients, cancellation, out _, out _, [], exact);
+            _ = PredictLogistic(coefficients, cancellation, [], exact);
             for (int column = 0; column < weights.Length; column++)
             {
                 weights[column] = exact[column].Scale(1, TreatedRows.RowCount);
@@ -126,40 +132,48 @@ public sealed class OutcomeComparison
     }
 
     private IReadOnlyList<EffectRow> PredictLogistic(CoefficientVector coefficients, PredictionCancellation cancellation,
-        out double[] treatedSlopes, out double[] controlSlopes,
         NeumaierSum<double>[] gradient, ExactDouble.FiniteSum[] exactGradient)
     {
-        treatedSlopes = LinearPredictor(TreatedRows, PredictionStep.TreatedPredictor);
-        controlSlopes = LinearPredictor(ControlRows, PredictionStep.ControlPredictor);
-        double commonChange = ContrastRowCount == 1 ? LogitChange(0) : 0;
-        int count = treatedSlopes.Length;
+        Plan.Specification.ValidatePrediction(TreatedRows, coefficients, null);
+        var beta = coefficients.AsReadOnlySpan();
+        double commonChange = ContrastRowCount == 1 ? LogitChange(TreatedRows.RowSpan(0), ControlRows.RowSpan(0)) : 0;
+        double? exactCommonChange = null;
+        int count = TreatedRows.RowCount;
         var treated = new NeumaierSum<double>();
         var control = new NeumaierSum<double>();
         var difference = new NeumaierSum<double>();
         for (int i = 0; i < count; i++)
         {
             cancellation.CheckRow(PredictionStep.Difference, i);
-            double a = treatedSlopes[i];
-            double b = controlSlopes[i];
-            var (p, q) = Tails(a);
-            var (r, s) = Tails(b);
+            var first = TreatedRows.RowSpan(i);
+            var second = ControlRows.RowSpan(i);
+            double firstLogit = Dot(first, beta);
+            double secondLogit = Dot(second, beta);
+            double delta = ContrastRowCount == 1 ? commonChange : LogitChange(first, second);
+            // The probabilities, their paired difference and its gradient need the same products.
+            if (!double.IsFinite(firstLogit) || !double.IsFinite(secondLogit) || !double.IsFinite(delta))
+            {
+                firstLogit = ExactDot(first, beta);
+                secondLogit = ExactDot(second, beta);
+                delta = ContrastRowCount == 1
+                    ? exactCommonChange ??= ExactLogitChange(first, second)
+                    : ExactLogitChange(first, second);
+            }
+
+            var (p, q) = Tails(firstLogit);
+            var (r, s) = Tails(secondLogit);
             treated.Add(p);
             control.Add(r);
 
-            // Opposite extreme design values can overflow when subtracted before multiplication.
-            double change = ContrastRowCount == 1 ? commonChange : LogitChange(i);
-            double delta = double.IsFinite(change) ? change : a - b;
-            // p - r = ps - qr and ps / qr = exp(a - b). Use their sum and tanh to avoid
+            // p - r = ps - qr and ps / qr = exp(delta). Use their sum and tanh to avoid
             // subtracting nearly equal probabilities, even when both have rounded to one.
             double paired = (p * s + q * r) * Math.Tanh(delta / 2);
             difference.Add(paired);
-            treatedSlopes[i] = p * q;
-            controlSlopes[i] = r * s;
             if (gradient.Length > 0 || exactGradient.Length > 0)
             {
                 // p(1-p) - r(1-r) = (p-r)(1-p-r). Use the smaller tails for the second factor.
                 double slopeChange = paired * (p >= r ? q - r : s - p);
-                AddGradient(i, gradient, exactGradient, treatedSlopes[i], controlSlopes[i], slopeChange);
+                AddGradient(first, second, gradient, exactGradient, p * q, r * s, slopeChange);
             }
         }
 
@@ -169,36 +183,29 @@ public sealed class OutcomeComparison
             new(EffectMeasure.ProbabilityDifference, difference.GetSum() / count, TreatedLabel, ControlLabel, Plan.Target)
         ];
 
-        double[] LinearPredictor(DesignMatrix rows, PredictionStep step)
-        {
-            Plan.Specification.ValidatePrediction(rows, coefficients, null);
-            // Check before allocating a value for every row. A stop can come at the end of the previous pass.
-            cancellation.Check(step);
-            var values = new double[rows.RowCount];
-            for (int start = 0; start < values.Length; start += PredictionCancellation.BlockSize)
-            {
-                if (start > 0)
-                {
-                    cancellation.CheckRow(step, start);
-                }
-
-                int length = Math.Min(PredictionCancellation.BlockSize, values.Length - start);
-                RegressionSpec.LinearPredictorInto(rows, coefficients, start, values.AsSpan(start, length));
-            }
-
-            return values;
-        }
-
-        double LogitChange(int row)
+        double LogitChange(ReadOnlySpan<double> treated, ReadOnlySpan<double> control)
         {
             // A shared intercept or baseline predictor can hide the change in the rounded logits.
             var sum = new NeumaierSum<double>();
             foreach (int column in _treatmentColumns)
             {
-                sum.Add((TreatedRows[row, column] - ControlRows[row, column]) * coefficients[column]);
+                sum.Add((treated[column] - control[column]) * coefficients[column]);
             }
 
             return sum.GetSum();
+        }
+
+        double ExactLogitChange(ReadOnlySpan<double> treated, ReadOnlySpan<double> control)
+        {
+            // The design difference can overflow and subtracting rounded logits can lose the entire change.
+            var exact = new ExactProductSum();
+            foreach (int column in _treatmentColumns)
+            {
+                exact.AddProduct(treated[column], coefficients[column]);
+                exact.AddProduct(-control[column], coefficients[column]);
+            }
+
+            return exact.GetSum();
         }
 
         static (double Success, double Failure) Tails(double logit)
@@ -210,13 +217,12 @@ public sealed class OutcomeComparison
         }
     }
 
-    private void AddGradient(int row, NeumaierSum<double>[] gradient, ExactDouble.FiniteSum[] exactGradient,
+    private static void AddGradient(ReadOnlySpan<double> treated, ReadOnlySpan<double> control,
+        NeumaierSum<double>[] gradient, ExactDouble.FiniteSum[] exactGradient,
         double treatedSlope, double controlSlope, double slopeChange)
     {
         // For slopes a <= b and design values x, y, write ax - by as a(x-y) + (a-b)y.
         // Factoring out the smaller slope keeps both products small even in opposite tails.
-        var treated = TreatedRows.RowSpan(row);
-        var control = ControlRows.RowSpan(row);
         var larger = treatedSlope <= controlSlope ? control : treated;
         double smallerSlope = Math.Min(treatedSlope, controlSlope);
         for (int column = 0; column < treated.Length; column++)
@@ -236,21 +242,45 @@ public sealed class OutcomeComparison
         }
     }
 
-    private static double Mean(ReadOnlySpan<double> values)
+    // Both the design and the contrast can have a small term between two large opposing terms.
+    private static double Dot(ReadOnlySpan<double> row, ReadOnlySpan<double> beta)
     {
-        double sum = Stats.SumChecked(values, SummationCompensation.KahanBabushkaNeumaier);
-        if (double.IsFinite(sum))
+        var sum = new NeumaierSum<double>();
+        for (int i = 0; i < row.Length; i++)
         {
-            return sum / values.Length;
+            sum.Add(row[i] * beta[i]);
         }
 
+        return sum.GetSum();
+    }
+
+    private static double ExactDot(ReadOnlySpan<double> row, ReadOnlySpan<double> beta)
+    {
+        double result = ExactDotProduct.Compute(row, beta).GetSum();
+        return double.IsFinite(result) ? result
+            : throw new OverflowException("The linear predictor or contrast exceeds the range of a double.");
+    }
+
+    private static double Mean(DesignMatrix rows, ReadOnlySpan<double> beta)
+    {
+        var sum = new NeumaierSum<double>();
+        for (int i = 0; i < rows.RowCount; i++)
+        {
+            sum.Add(Dot(rows.RowSpan(i), beta));
+        }
+
+        return sum.GetSum() / rows.RowCount;
+    }
+
+    private static double ExactMean(DesignMatrix rows, ReadOnlySpan<double> beta)
+    {
         // Rescaling a subtotal that overflowed can lose small terms between opposite predictions.
         var exact = new ExactDouble.FiniteSum();
-        foreach (double value in values)
+        for (int i = 0; i < rows.RowCount; i++)
         {
-            exact.Add(value);
+            exact.Add(ExactDot(rows.RowSpan(i), beta));
         }
 
-        return exact.Scale(1, values.Length);
+        return exact.Scale(1, rows.RowCount);
     }
 }

@@ -3,7 +3,7 @@
 
 namespace Axiotypic.MachineLearning.Explainability;
 
-/// <summary>Reports the latest counts for one call to <see cref="Shap"/>.</summary>
+/// <summary>Reports the latest counts for one call to <see cref="Shap"/> or <c>PosteriorShap</c>.</summary>
 /// <remarks>
 /// Set <see cref="ShapLimits.Progress"/> before the call. Use a fresh monitor for each explanation.
 /// The monitor keeps no rows, predictions or contributions. A failed or canceled call leaves the last counts available.

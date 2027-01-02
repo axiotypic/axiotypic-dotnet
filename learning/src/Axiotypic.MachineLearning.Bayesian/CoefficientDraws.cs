@@ -18,15 +18,15 @@ internal sealed class CoefficientDraws
     private readonly Tensor<double>? _coefficients;
     private readonly Tensor<double>? _weights;
 
-    internal CoefficientDraws(DesignSchema schema, ParameterDraws source, string coefficients)
+    internal CoefficientDraws(DesignSchema schema, ParameterDraws source, string coefficientBlockName)
     {
         ArgumentNullException.ThrowIfNull(source);
-        ArgumentException.ThrowIfNullOrWhiteSpace(coefficients);
+        ArgumentException.ThrowIfNullOrWhiteSpace(coefficientBlockName);
         _source = source;
-        _variable = source[coefficients];
+        _variable = source[coefficientBlockName];
         if (_variable.Schema != schema)
         {
-            throw new ArgumentException("Use a coefficient block declared with this regression schema.", nameof(coefficients));
+            throw new ArgumentException("Use a coefficient block declared with this regression schema.", nameof(coefficientBlockName));
         }
 
         Chains = source.Chains;
@@ -132,7 +132,8 @@ internal sealed class CoefficientDraws
                     return null;
                 }
 
-                throw new ArgumentException($"Nonfinite coefficient {i} at chain {chain}, draw {draw}.", nameof(coefficients));
+                throw new ArgumentException($"Nonfinite coefficient {i} at chain {chain}, draw {draw}.",
+                    _variable is null ? nameof(coefficients) : "source");
             }
 
             coefficients[i] = value;

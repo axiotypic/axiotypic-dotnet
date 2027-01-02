@@ -206,19 +206,7 @@ public sealed class CoefficientCoordinatesTests
         CheckRejection(model.Compile());
         Assert.Throws<ArithmeticException>(() => model.SamplePrior(200, 1, Token));
         Assert.Equal(1, Assert.IsType<BestFit>(FindBestFit(1).Value)["x"].Value, 1e-6);
-
-        // No case has a highest likelihood. It rises toward the edge of the valid values of x.
-        var result = FindBestFit(invalid).Value;
-        if (coordinates == Standardized && !inScale)
-        {
-            // The standardized values can offset any logarithm of x. This leaves a narrow ridge, where a search from some
-            // starting points reports a fit just above the edge. A fit must never have an x without a logarithm.
-            Assert.True(result is not BestFit fit || fit["x"].Value > 0);
-        }
-        else
-        {
-            Assert.IsNotType<BestFit>(result);
-        }
+        Assert.IsNotType<BestFit>(FindBestFit(invalid).Value);
 
         BestFitResult FindBestFit(double observed)
         {
