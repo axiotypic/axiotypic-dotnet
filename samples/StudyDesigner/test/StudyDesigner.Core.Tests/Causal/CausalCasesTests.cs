@@ -111,6 +111,7 @@ public class CausalCasesTests
                 Analysis = before.Analysis,
                 Claim = before.Claim,
                 Level = before.Level,
+                GainIsUncertain = before.GainIsUncertain,
             });
             Assert.Equal(expected.Inputs is null, study is null);
             Assert.Equal(expected.Inputs is null, expected.Results is null);
@@ -198,7 +199,7 @@ public class CausalCasesTests
         Assert.Equal(expected.Level, study.Level, s_cases.Tolerances.Level);
         Assert.Equal(expected.TargetPercent, study.TargetPercent, s_cases.Tolerances.TargetPercent);
         Assert.Equal(expected.People, study.Size);
-        Assert.True(study.GainIsUncertain);
+        Assert.Equal(expected.GainIsUncertain, study.GainIsUncertain);
     }
 
     private static void AssertResults(PlannerResults expected, StudyPlan plan)
@@ -208,11 +209,18 @@ public class CausalCasesTests
         Assert.Equal(expected.CriticalEstimate, plan.CriticalEstimate, s_cases.Tolerances.CriticalEstimate);
         Assert.Equal(expected.SmallestGain, plan.SmallestGain, s_cases.Tolerances.SmallestGain);
         Assert.Equal(expected.Power, plan.Planned.Power, s_cases.Tolerances.Power);
-        Assert.Equal(expected.Success, plan.ProbabilityOfSuccess!.Value, s_cases.Tolerances.Success);
         Assert.Equal((expected.SizeForPower.Status, expected.SizeForPower.Size), (plan.SizeForPower.Status, plan.SizeForPower.Size));
-        var success = plan.SizeForSuccess!.Value;
-        Assert.Equal((expected.SizeForSuccess.Status, expected.SizeForSuccess.Size), (success.Status, success.Size));
-        Assert.Equal(expected.SizeForSuccess.Ceiling!.Value, success.Ceiling, s_cases.Tolerances.Ceiling);
+
+        // A fixed gain has neither.
+        Assert.Equal(expected.Success is null, plan.ProbabilityOfSuccess is null);
+        Assert.Equal(expected.SizeForSuccess is null, plan.SizeForSuccess is null);
+        if (expected is { Success: { } chance, SizeForSuccess: { } size })
+        {
+            var success = plan.SizeForSuccess!.Value;
+            Assert.Equal(chance, plan.ProbabilityOfSuccess!.Value, s_cases.Tolerances.Success);
+            Assert.Equal((size.Status, size.Size), (success.Status, success.Size));
+            Assert.Equal(size.Ceiling!.Value, success.Ceiling, s_cases.Tolerances.Ceiling);
+        }
     }
 
     // The file has null where the app has a number that is not a number.
@@ -262,15 +270,17 @@ public class CausalCasesTests
 
     private sealed record PlannedStudy(PlannerSettings Before, PlannerInputs? Inputs, PlannerResults? Results);
 
-    private sealed record PlannerSettings(double? StandardDeviation, AnalysisKind Analysis, StudyClaim Claim, double Level);
+    private sealed record PlannerSettings(
+        double? StandardDeviation, AnalysisKind Analysis, StudyClaim Claim, double Level, bool GainIsUncertain);
 
     private sealed record PlannerInputs(
         string Cause, string Outcome, string[] Adjusted, double Spread, bool LowersOutcome, double Gain, double StandardDeviation,
-        double GainStandardDeviation, AnalysisKind Analysis, StudyClaim Claim, double Level, int People, double TargetPercent);
+        bool GainIsUncertain, double GainStandardDeviation, AnalysisKind Analysis, StudyClaim Claim, double Level, int People,
+        double TargetPercent);
 
     private sealed record PlannerResults(
-        double DegreesOfFreedom, double StandardError, double CriticalEstimate, double SmallestGain, double Power, double Success,
-        PlannerSize SizeForPower, PlannerSize SizeForSuccess);
+        double DegreesOfFreedom, double StandardError, double CriticalEstimate, double SmallestGain, double Power, double? Success,
+        PlannerSize SizeForPower, PlannerSize? SizeForSuccess);
 
     private sealed record PlannerSize(PlannedSizeStatus Status, int? Size, double? Ceiling = null);
 }

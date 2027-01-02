@@ -1,5 +1,5 @@
 {
-  "description": "What Study Designer says about causal graphs, for apps in other languages too. CausalCasesTests checks it, and graphs.py calculates it with NumPy and SciPy. study is a file in the format of study-designer-files.json. effect, finds and spread are in standard deviations. finds is the coefficient of the cause in a regression with the adjusted variables. power is for a one-sided t test at level 0.025 in the direction of finds, with the people of the study. The variables have normal distributions. The cause varies more in some studies than in others. So the standard error is spread divided by the square root of a number with a chi-squared distribution, which has people less the adjusted variables and 1 degrees of freedom. power is the average over that number, and every result that uses the power uses this average. The people in a choice are the smallest size with the target power, up to 100,000. null is a result that does not exist, and not zero. current is the choice of the study. Its noSize says why people is null: biased, noEffect, overLimit or impossible. impossible names a variable whose causes explain more than all of it, and then there are no numbers. choices has every choice of measured variables in order. The valid ones come first, and of those the one that needs the fewest people. Of the others, the ones with the fewest variables come first. Those with equally many go by the sum of 2 to the power of each variable's place, from 0, among the ones to choose from. faults are the reasons for bias in order, and the app explains the first. fix is a variable to add to the choice or to take out, or null if neither helps. obstacle is the reason that no choice removes. A remedy measures a variable, or chooses the cause at random. In the second, arrows has the effects in the standard deviations of the new study. Do not round them, because paths that cancel would then leave a small effect. predictions are the pairs without a link among people who are alike in some variables. Each of plans sends the current choice to the planner. before has the settings that the planner had. Its standardDeviation is the points in one standard deviation of the outcome, or null for an empty box. inputs is what the planner then has, or null if it gets nothing. It keeps the points, and the other settings in before change to those of the graph page. Its gain is never negative, and lowersOutcome says that a lower outcome is the gain. In results, standardError is spread, in points, divided by the square root of people less the adjusted variables and 3. Its square is the average over many studies. criticalEstimate is the smallest estimate that is significant with that standard error. smallestGain has the target power with the people of the study. sizeForPower is the size with the target power, and sizeForSuccess the one with the same chance averaged over the plausible gains, both up to 1,000,000. tolerances are the largest absolute differences. A value without one must be equal: counts, sizes, names, order, what is valid and why something is missing.",
+  "description": "What Study Designer says about causal graphs, for apps in other languages too. CausalCasesTests checks it, and graphs.py calculates it with NumPy and SciPy. study is a file in the format of study-designer-files.json. effect, finds and spread are in standard deviations. finds is the coefficient of the cause in a regression with the adjusted variables. power is for a one-sided t test at level 0.025 in the direction of finds, with the people of the study. The variables have normal distributions. The cause varies more in some studies than in others. So the standard error is spread divided by the square root of a number with a chi-squared distribution, which has people less the adjusted variables and 1 degrees of freedom. power is the average over that number, and every result that uses the power uses this average. The people in a choice are the smallest size with the target power, up to 100,000. null is a result that does not exist, and not zero. current is the choice of the study. Its noSize says why people is null: biased, noEffect, overLimit or impossible. impossible names a variable whose causes explain more than all of it, and then there are no numbers. choices has every choice of measured variables in order. The valid ones come first, and of those the one that needs the fewest people. Of the others, the ones with the fewest variables come first. Those with equally many go by the sum of 2 to the power of each variable's place, from 0, among the ones to choose from. faults are the reasons for bias in order, and the app explains the first. fix is a variable to add to the choice or to take out, or null if neither helps. obstacle is the reason that no choice removes. A remedy measures a variable, or chooses the cause at random. In the second, arrows has the effects in the standard deviations of the new study. Do not round them, because paths that cancel would then leave a small effect. predictions are the pairs without a link among people who are alike in some variables. Each of plans sends the current choice to the planner. before has the settings that the planner had. Its standardDeviation is the points in one standard deviation of the outcome, or null for an empty box. inputs is what the planner then has, or null if it gets nothing. It keeps the points and gainIsUncertain, and the other settings in before change to those of the graph page. Its gain is never negative, and lowersOutcome says that a lower outcome is the gain. In results, standardError is spread, in points, divided by the square root of people less the adjusted variables and 3. Its square is the average over many studies. criticalEstimate is the smallest estimate that is significant with that standard error. smallestGain has the target power with the people of the study. success is the chance that there is a gain and that it is significant. The plausible gains have a normal distribution with mean gain and standard deviation gainStandardDeviation. success is the integral of the power times the density of that distribution over the gains above zero. A gain of zero or less adds nothing, and the density of the others stays the same. So success never exceeds ceiling, the chance of a gain above zero. sizeForPower is the size with the target power, and sizeForSuccess the one with the target success, both up to 1,000,000. If gainIsUncertain is false, the gain is fixed, and success and sizeForSuccess are null. tolerances are the largest absolute differences. A value without one must be equal: counts, sizes, names, order, what is valid and why something is missing.",
   "tolerances": {
     "effect": 1e-12,
     "explained": 1e-12,
@@ -341,7 +341,7 @@
       ],
       "plans": [
         {
-          "before": {"standardDeviation": 10, "analysis": "posteriorProbability", "claim": "gainOrLoss", "level": 0.05},
+          "before": {"standardDeviation": 10, "analysis": "posteriorProbability", "claim": "gainOrLoss", "level": 0.05, "gainIsUncertain": true},
           "inputs": {
             "cause": "Tutoring",
             "outcome": "Score",
@@ -350,6 +350,7 @@
             "lowersOutcome": false,
             "gain": 2.0,
             "standardDeviation": 10,
+            "gainIsUncertain": true,
             "gainStandardDeviation": 1.0,
             "analysis": "pValue",
             "claim": "gainOnly",
@@ -366,6 +367,35 @@
             "success": 0.7186470910392908,
             "sizeForPower": {"status": "found", "size": 132},
             "sizeForSuccess": {"status": "found", "size": 230, "ceiling": 0.9772498680518208}
+          }
+        },
+        {
+          "before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025, "gainIsUncertain": false},
+          "inputs": {
+            "cause": "Tutoring",
+            "outcome": "Score",
+            "adjusted": ["Prior grade", "Exam version"],
+            "spread": 0.7969435661444589,
+            "lowersOutcome": false,
+            "gain": 2.0,
+            "standardDeviation": 10,
+            "gainIsUncertain": false,
+            "gainStandardDeviation": 1.0,
+            "analysis": "pValue",
+            "claim": "gainOnly",
+            "level": 0.025,
+            "people": 150,
+            "targetPercent": 80
+          },
+          "results": {
+            "degreesOfFreedom": 146,
+            "standardError": 0.6618256086681735,
+            "criticalEstimate": 1.3079961657902501,
+            "smallestGain": 1.8643603362823158,
+            "power": 0.8511812558921722,
+            "success": null,
+            "sizeForPower": {"status": "found", "size": 132},
+            "sizeForSuccess": null
           }
         }
       ]
@@ -426,7 +456,7 @@
         {"first": "Distance", "second": "Survey reply", "alike": ["Prior grade", "Tutoring"]},
         {"first": "Practice", "second": "Survey reply", "alike": ["Tutoring", "Score"]}
       ],
-      "plans": [{"before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025}, "inputs": null, "results": null}]
+      "plans": [{"before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025, "gainIsUncertain": true}, "inputs": null, "results": null}]
     },
     {
       "name": "a cause of both that nobody measures",
@@ -509,7 +539,7 @@
         {"first": "Distance", "second": "Survey reply", "alike": ["Tutoring", "Score"]},
         {"first": "Practice", "second": "Survey reply", "alike": ["Tutoring", "Score"]}
       ],
-      "plans": [{"before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025}, "inputs": null, "results": null}]
+      "plans": [{"before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025, "gainIsUncertain": true}, "inputs": null, "results": null}]
     },
     {
       "name": "a decrease",
@@ -560,7 +590,7 @@
       ],
       "plans": [
         {
-          "before": {"standardDeviation": null, "analysis": "pValue", "claim": "gainOnly", "level": 0.025},
+          "before": {"standardDeviation": null, "analysis": "pValue", "claim": "gainOnly", "level": 0.025, "gainIsUncertain": true},
           "inputs": {
             "cause": "Tutoring",
             "outcome": "Score",
@@ -569,6 +599,7 @@
             "lowersOutcome": true,
             "gain": 4.2,
             "standardDeviation": 10,
+            "gainIsUncertain": true,
             "gainStandardDeviation": 2.1,
             "analysis": "pValue",
             "claim": "gainOnly",
@@ -606,7 +637,7 @@
       "impossible": {"variable": "Y", "explained": 1.06},
       "current": {"adjusted": [], "valid": true, "faults": [], "finds": null, "spread": null, "power": null, "people": null, "noSize": "impossible"},
       "predictions": [{"first": "T", "second": "B", "alike": []}],
-      "plans": [{"before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025}, "inputs": null, "results": null}]
+      "plans": [{"before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025, "gainIsUncertain": true}, "inputs": null, "results": null}]
     },
     {
       "name": "effects that cancel",
@@ -624,7 +655,7 @@
       "effect": 0,
       "current": {"adjusted": [], "valid": true, "faults": [], "finds": 0, "spread": 1.0, "power": 0.025, "people": null, "noSize": "noEffect"},
       "predictions": [],
-      "plans": [{"before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025}, "inputs": null, "results": null}]
+      "plans": [{"before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025, "gainIsUncertain": true}, "inputs": null, "results": null}]
     },
     {
       "name": "a small effect",
@@ -644,7 +675,7 @@
       "predictions": [],
       "plans": [
         {
-          "before": {"standardDeviation": 15, "analysis": "pValue", "claim": "gainOnly", "level": 0.025},
+          "before": {"standardDeviation": 15, "analysis": "pValue", "claim": "gainOnly", "level": 0.025, "gainIsUncertain": true},
           "inputs": {
             "cause": "T",
             "outcome": "Y",
@@ -653,6 +684,7 @@
             "lowersOutcome": false,
             "gain": 0.15,
             "standardDeviation": 15,
+            "gainIsUncertain": true,
             "gainStandardDeviation": 0.075,
             "analysis": "pValue",
             "claim": "gainOnly",
@@ -691,7 +723,7 @@
       "predictions": [],
       "plans": [
         {
-          "before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025},
+          "before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025, "gainIsUncertain": true},
           "inputs": {
             "cause": "T",
             "outcome": "Y",
@@ -700,6 +732,7 @@
             "lowersOutcome": false,
             "gain": 0.05,
             "standardDeviation": 10,
+            "gainIsUncertain": true,
             "gainStandardDeviation": 0.025,
             "analysis": "pValue",
             "claim": "gainOnly",
@@ -743,7 +776,7 @@
       "predictions": [{"first": "T", "second": "B", "alike": ["A"]}, {"first": "T", "second": "Y", "alike": ["A"]}, {"first": "A", "second": "Y", "alike": ["B"]}],
       "plans": [
         {
-          "before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025},
+          "before": {"standardDeviation": 10, "analysis": "pValue", "claim": "gainOnly", "level": 0.025, "gainIsUncertain": true},
           "inputs": {
             "cause": "T",
             "outcome": "Y",
@@ -752,6 +785,7 @@
             "lowersOutcome": false,
             "gain": 1e-05,
             "standardDeviation": 10,
+            "gainIsUncertain": true,
             "gainStandardDeviation": 5e-06,
             "analysis": "pValue",
             "claim": "gainOnly",
