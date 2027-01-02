@@ -871,7 +871,10 @@ var fitted = logisticPlan.Fit(years, results);
 var children = Tensor.Create(new double[] { 6, 11 }, [2, 1]);
 double[] chances = fitted.PredictProbabilities(children); // 0.225 and 0.775
 double slope = fitted.Model.Slopes[0]; // 1.131
-double held = Validation.CrossValidate(logisticPlan, years, results, Splits.KFold(8)).PooledScore; // 0.421
+
+var measures = new ValidationScores(ValidationScore.RootMeanSquaredError);
+var heldOut = Validation.CrossValidate(measures, logisticPlan, years, results, Splits.KFold(8));
+double held = heldOut.PooledScore; // 0.421
 ```
 
 ```fsharp
@@ -886,7 +889,10 @@ let logisticPlan =
 let fitted = logisticPlan.Fit(years, results)
 let chances = fitted.PredictProbabilities(column [| 6.; 11. |]) // 0.225 and 0.775
 let slope = fitted.Model.Slopes[0] // 1.131
-let held = Validation.CrossValidate(logisticPlan, years, results, Splits.KFold(8)).PooledScore // 0.421
+
+let measures = ValidationScores(ValidationScore.RootMeanSquaredError)
+let heldOut = Validation.CrossValidate(measures, logisticPlan, years, results, Splits.KFold(8))
+let held = heldOut.PooledScore // 0.421
 ```
 
 **Read a slope.** Holding the other features fixed, increasing a feature by one adds its slope to the log odds. After
@@ -1088,7 +1094,9 @@ double wordSlope = filter.Slopes[0]; // 3.257
 
 var scaledFilter = SparsePipeline.Start(Transforms.ScaleSparse())
                                  .Then(Classifiers.Logistic(penalty: 1.0));
-double scaledError = Validation.CrossValidate(scaledFilter, words, spam, Splits.KFold(6)).PooledScore; // 0.437
+var measures = new ValidationScores(ValidationScore.RootMeanSquaredError);
+var scaledReport = Validation.CrossValidate(measures, scaledFilter, words, spam, Splits.KFold(6));
+double scaledError = scaledReport.PooledScore; // 0.437
 ```
 
 ```fsharp
@@ -1114,7 +1122,9 @@ let scaledFilter =
     SparsePipeline.Start(Transforms.ScaleSparse())
         .Then(Classifiers.Logistic(penalty = 1.0))
 
-let scaledError = Validation.CrossValidate(scaledFilter, words, spam, Splits.KFold(6)).PooledScore // 0.437
+let measures = ValidationScores(ValidationScore.RootMeanSquaredError)
+let scaledReport = Validation.CrossValidate(measures, scaledFilter, words, spam, Splits.KFold(6))
+let scaledError = scaledReport.PooledScore // 0.437
 ```
 
 **Same model as for dense features.** Put the same data in a dense tensor, and the probabilities are the same up to the
@@ -1723,8 +1733,8 @@ because the targets vary across the three rows.
 
 ### Ways to ask for a score
 
-The calls to `CrossValidate` below use the same folds and predictions. They differ in what they score and in the name
-that the report shows.
+With the same seed, the calls to `CrossValidate` below use the same folds and predictions. They differ in what they score
+and in the name that the report shows.
 
 | What you pass | What is scored | Heading in the report |
 | --- | --- | --- |
@@ -1797,10 +1807,10 @@ also lists which plan won in each outer split. The final row averages all repeti
 
 ### Keep each fold's model
 
-Set `KeepModels` to keep the models that made the predictions. The folds, predictions and scores stay the same. For a
-row that was held out, its entry in `FoldAssignments` is the position of its model in `FoldModels`. For example, find the
-model that predicted the last row and read its ridge slope. The other two rows have standardized features −1 and 1
-and targets 1 and 4. With a penalty of 3, the slope is (4 − 1) / (2 + 3) = 0.6.
+Set `KeepModels` to keep the models that made the predictions. With the same seed, the folds, predictions and scores stay
+the same. For a row that was held out, its entry in `FoldAssignments` is the position of its model in `FoldModels`. For
+example, find the model that predicted the last row and read its ridge slope. The other two rows have standardized
+features −1 and 1 and targets 1 and 4. With a penalty of 3, the slope is (4 − 1) / (2 + 3) = 0.6.
 
 ```csharp
 var keep = new ValidationScores(ValidationScore.RootMeanSquaredError) { KeepModels = true };

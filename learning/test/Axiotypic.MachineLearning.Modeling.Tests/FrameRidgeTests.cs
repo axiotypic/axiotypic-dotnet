@@ -315,6 +315,29 @@ public sealed class FrameRidgeTests
     }
 
     [Fact]
+    public void OneRepetitionHasTheShuffledFoldsOfAnOrdinaryRunWithTheSameSeed()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var split = Splits.KFold(3);
+        for (var seed = 1UL; seed <= 5; seed++)
+        {
+            var report = FrameValidation.CrossValidate(Attendance(["A", "B"]), Fixture, Score, split,
+                Metrics.RootMeanSquaredError, new FitOptions { Seed = seed }, cancellationToken: token);
+            var run = Assert.Single(FrameValidation.CrossValidateRepeated(Attendance(["A", "B"]), Fixture, Score,
+                Splits.Repeat(split, 1), options: new FitOptions { Seed = report.Seed },
+                cancellationToken: token).Repetitions);
+
+            for (var fold = 0; fold < 3; fold++)
+            {
+                Assert.Equal(Enumerable.Range(0, 5).Where(row => report.FoldAssignments[row] == fold),
+                    run.Splits[fold].TestRows);
+            }
+
+            Assert.Equal(report.PooledScore, run.PooledScore);
+        }
+    }
+
+    [Fact]
     public void InvalidRolesAndNonfiniteTargetsFailBeforeSplittingEvenForOmittedRows()
     {
         var token = TestContext.Current.CancellationToken;

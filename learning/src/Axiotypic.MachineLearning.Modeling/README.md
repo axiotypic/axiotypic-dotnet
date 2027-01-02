@@ -801,7 +801,8 @@ One visit illustrates the calculation but gives little evidence about performanc
   score is `(0 + 4) / 2 = 2`. Pooling first gives `sqrt((0² + 4²) / 2) ≈ 2.83`.
 
 For this plan, `CrossValidate` and `CrossValidateWithModels` take a function, so the report calls the score `Score`. To
-name one or more measures, use `CrossValidateRepeated` with one repetition. It holds out the same rows:
+name one or more measures, use `CrossValidateRepeated` with one repetition. It holds out the same rows here, because the
+split fixes them. For a split that shuffles, also pass the seed of the first run: `new FitOptions { Seed = report.Seed }`.
 
 ```csharp
 var measures = new ValidationScores(ValidationScore.RootMeanSquaredError, ValidationScore.MeanAbsoluteError)

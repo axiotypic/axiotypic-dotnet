@@ -739,7 +739,9 @@ did not add it, for three reasons:
 **Ridge regression on a data frame.** `FrameValidation.CrossValidate` takes only a delegate for this plan. An overload
 with the scores first would stop some F# functions from compiling: one that passes on a classifier without a type, along
 with a typed target and fit options, would match both plans (FS0041). `CrossValidateRepeated` already takes named scores.
-With `Splits.Repeat(split, 1)` it uses the same folds as one ordinary run.
+With `Splits.Repeat(split, 1)` it uses the same folds as one ordinary run, if the assignments are fixed or both runs have
+the same seed. Each call chooses a new seed by default. To repeat the folds of an existing run, pass
+`new FitOptions { Seed = report.Seed }`.
 
 ### Weight fits and scores
 
