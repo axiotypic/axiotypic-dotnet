@@ -3,6 +3,7 @@ Axiotypic.Processes.IProcessRunner
 Axiotypic.Processes.IProcessRunner.Find(string! program) -> string?
 Axiotypic.Processes.IProcessRunner.RunAsync(Axiotypic.Processes.ProcessCommand! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axiotypic.Processes.ProcessTextResult!>!
 Axiotypic.Processes.IProcessRunner.RunForBytesAsync(Axiotypic.Processes.ProcessCommand! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axiotypic.Processes.ProcessBytesResult!>!
+Axiotypic.Processes.IProcessRunner.RunForEachLineAsync(Axiotypic.Processes.ProcessCommand! command, System.Func<System.Diagnostics.ProcessOutputLine, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! onLine, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axiotypic.Processes.ProcessResult!>!
 Axiotypic.Processes.IProcessRunner.RunInTerminalAsync(Axiotypic.Processes.ProcessCommand! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axiotypic.Processes.ProcessResult!>!
 Axiotypic.Processes.ProcessBytesResult
 Axiotypic.Processes.ProcessBytesResult.ProcessBytesResult(string! program, int exitCode, System.ReadOnlyMemory<byte> standardOutput, System.ReadOnlyMemory<byte> standardError) -> void
@@ -36,13 +37,19 @@ Axiotypic.Processes.ProcessCommand.WorkingDirectory.init -> void
 Axiotypic.Processes.ProcessFailedException
 Axiotypic.Processes.ProcessFailedException.ProcessFailedException(Axiotypic.Processes.ProcessResult! result) -> void
 Axiotypic.Processes.ProcessFailedException.Result.get -> Axiotypic.Processes.ProcessResult!
+Axiotypic.Processes.ProcessOutputIncompleteException
+Axiotypic.Processes.ProcessOutputIncompleteException.ProcessOutputIncompleteException(Axiotypic.Processes.ProcessResult! result) -> void
+Axiotypic.Processes.ProcessOutputIncompleteException.Result.get -> Axiotypic.Processes.ProcessResult!
 Axiotypic.Processes.ProcessResult
+Axiotypic.Processes.ProcessResult.EnsureCompleteOutput() -> void
 Axiotypic.Processes.ProcessResult.EnsureSuccess() -> void
 Axiotypic.Processes.ProcessResult.ExitCode.get -> int
+Axiotypic.Processes.ProcessResult.IsOutputComplete.get -> bool
 Axiotypic.Processes.ProcessResult.IsOutputIncomplete.get -> bool
 Axiotypic.Processes.ProcessResult.IsOutputIncomplete.init -> void
 Axiotypic.Processes.ProcessResult.IsStopIncomplete.get -> bool
 Axiotypic.Processes.ProcessResult.IsStopIncomplete.init -> void
+Axiotypic.Processes.ProcessResult.IsSuccess.get -> bool
 Axiotypic.Processes.ProcessResult.ProcessResult(string! program, int exitCode) -> void
 Axiotypic.Processes.ProcessResult.Program.get -> string!
 Axiotypic.Processes.ProcessRunner
@@ -50,6 +57,7 @@ Axiotypic.Processes.ProcessRunner.Find(string! program) -> string?
 Axiotypic.Processes.ProcessRunner.ProcessRunner() -> void
 Axiotypic.Processes.ProcessRunner.RunAsync(Axiotypic.Processes.ProcessCommand! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axiotypic.Processes.ProcessTextResult!>!
 Axiotypic.Processes.ProcessRunner.RunForBytesAsync(Axiotypic.Processes.ProcessCommand! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axiotypic.Processes.ProcessBytesResult!>!
+Axiotypic.Processes.ProcessRunner.RunForEachLineAsync(Axiotypic.Processes.ProcessCommand! command, System.Func<System.Diagnostics.ProcessOutputLine, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! onLine, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axiotypic.Processes.ProcessResult!>!
 Axiotypic.Processes.ProcessRunner.RunInTerminalAsync(Axiotypic.Processes.ProcessCommand! command, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Axiotypic.Processes.ProcessResult!>!
 Axiotypic.Processes.ProcessStartException
 Axiotypic.Processes.ProcessStartException.ProcessStartException(string! program, string! message, System.Exception? innerException = null) -> void
