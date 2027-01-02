@@ -1186,6 +1186,10 @@ panel-1, layer-1, bin 1 (counted from 0): x from 1 (included) to 4 (included), c
 - **Selected item.** `Selection` is a `PlotItem` with the keys of the panel and the layer, and the exact values. A point
   has a `Row` in your data, which counts any omitted rows before it. A bin has no `Row`, because no single row stands
   for it. It has a `Bin` and every row that it counts, in `SourceRows`. `ToString` gives a sentence for a screen reader.
+- **Color number.** A point with a [color value](#color-points-by-a-number) also has that number. Read it with
+  `Value<int>("color")` for an `int` column. The type must match the column, so a `long` column needs
+  `Value<long>("color")`. If the number is missing, `Names` leaves out `color`, and the sentence has the label for missing
+  values.
 - **What can be selected.** Points, including those of residual and Q–Q plots, and the bins of histograms. Only marks
   that are drawn count. An empty bin, a point outside the limits and a layer with no opacity do not.
 - **Ranges.** A range only changes what is drawn. The tables, counts, fits and prepared summary stay the same. To leave

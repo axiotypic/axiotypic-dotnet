@@ -6,6 +6,7 @@ using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
 using Axiotypic.Plot.Raster;
+using Axiotypic.Testing;
 using Gallery = Axiotypic.Plot.FSharp.Tests.Gallery;
 
 namespace Axiotypic.Plot.Tests;
@@ -478,7 +479,7 @@ public class ViewStateTests
     {
         // The places of the categories are 0 and 1 each time.
         static PreparedFigure Make(params string[] sites) =>
-            Figure.Single(Plots.Points(sites, [2, 7]).WithX(Axis.Category()).WithY(_ten)).Prepare();
+            Figure.Single(Plots.Points(sites, [2, 7]).WithX(Axis.Category()).WithY(_ten)).Prepare(Token);
         var view = ViewState.Create(Make("North", "South")).Apply(ViewAction.SelectFirst);
 
         Assert.Equal("North", view.WithFigure(Make("North", "South")).Selection?.ValueText("x"));
@@ -636,6 +637,72 @@ public class ViewStateTests
     }
 
     [Fact]
+    public void AColoredPointHasItsNumber()
+    {
+        // The position of row 1 is missing, so the rows of the caller and of the table differ. Row 3 has no color number.
+        decimal?[] colors = [12.50m, 18m, 99m, null];
+        var scale = ColorScale.LowToHigh(new Range<decimal>(10, 40)).WithTitle("Moisture (%)").WithMissingLabel("Not measured");
+        var points = Mark.Points([1, double.NaN, 3, 4], [1, 2, 3.0, 4]).WithColorValues(Column.FromNullable(colors));
+        var view = ViewState.Create(Figure.Single(Panel.Create(points).WithColorScale(scale)).Prepare(Token));
+
+        var first = view.Apply(ViewAction.SelectFirst).Selection!;
+        Assert.Equal(["x", "y", "color"], first.Names);
+        Assert.Equal((12.50m, "12.5"), (first.Value<decimal>("color"), first.ValueText("color")));
+        Assert.Equal("panel-1, layer-1, row 0 (counted from 0): x = 1, y = 1, Moisture (%) = 12.5.", first.ToString());
+        Assert.Throws<ArgumentException>("name", () => first.Value<int>("color"));
+
+        // A number above the limits has the color of 40, and only the text says what it is.
+        var above = view.Apply(ViewAction.SelectFirst).Apply(ViewAction.SelectNext).Selection!;
+        Assert.Equal((2, 99m), (above.Row, above.Value<decimal>("color")));
+
+        // The table has a placeholder for a missing number. An item has no such value.
+        var missing = view.Apply(ViewAction.SelectLast).Selection!;
+        Assert.Equal(["x", "y"], missing.Names);
+        Assert.Throws<ArgumentException>("name", () => missing.Value<decimal>("color"));
+        Assert.Throws<ArgumentException>("name", () => missing.ValueText("color"));
+        Assert.Equal("panel-1, layer-1, row 3 (counted from 0): x = 4, y = 4, Moisture (%) = Not measured.", missing.ToString());
+    }
+
+    [Theory]
+    [InlineData("x")]
+    [InlineData("y")]
+    [InlineData("color")]
+    public void ReadingAValueOfAColoredPointAllocatesNothing(string name)
+    {
+        var points = Mark.Points([1, 2], [3, 4]).WithColorValues([5, 6]);
+        var item = ViewState.Create(Figure.Single(Panel.Create(points)).Prepare(Token)).Apply(ViewAction.SelectLast).Selection!;
+
+        // The first call can compile code.
+        var expected = item.Value<int>(name);
+        var before = AllocationCounter.Start();
+        var value = item.Value<int>(name);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal((expected, 0L), (value, allocated));
+    }
+
+    [Fact]
+    public void AColorNumberIsNotReadAsACategoryOfAnAxis()
+    {
+        var points = Mark.Points([1, 2], ["North", "South"]).WithColorValues([1, 0]);
+        var item = ViewState.Create(Figure.Single(Panel.Create(points).WithY(Axis.Category())).Prepare(Token)).Apply(ViewAction.SelectFirst).Selection!;
+
+        Assert.Equal(("North", "1"), (item.ValueText("y"), item.ValueText("color")));
+        Assert.EndsWith("x = 1, y = North, color = 1.", item.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AColoredPointUsesTheTitleAndLabelThatTheGridShares()
+    {
+        var scale = ColorScale.Around(0).WithTitle("Residual (mm)").WithMissingLabel("No reading");
+        var first = Panel.Create(Mark.Points([1], [1]).WithColorValues([-10])).WithColorScale(scale);
+        var second = Panel.Create(Mark.Points([1, 2], [1, 2]).WithColorValues(Column.FromNullable(new int?[] { 10, null })));
+        var view = ViewState.Create(Figure.Grid(1, 2, first, second).WithSharedColorScale().Prepare(Token)).Apply(ViewAction.NextPanel);
+
+        Assert.EndsWith("Residual (mm) = 10.", view.Apply(ViewAction.SelectFirst).Selection!.ToString(), StringComparison.Ordinal);
+        Assert.EndsWith("Residual (mm) = No reading.", view.Apply(ViewAction.SelectLast).Selection!.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnotherColorNumberClearsTheSelection()
     {
         var view = ViewState.Create(Prepare([12, 18, null], ColorScale.LowToHigh())).Apply(ViewAction.SelectFirst);
@@ -647,7 +714,7 @@ public class ViewStateTests
         Assert.Null(view.WithFigure(Figure.Single(Plots.Points([1, 2, 3], [1, 2, 3])).Prepare(Token)).Selection);
 
         static PreparedFigure Prepare(int?[] colors, ColorScale scale) =>
-            Figure.Single(Panel.Create(Mark.Points([1, 2, 3], [1, 2, 3]).WithColorValues(Column.FromNullable(colors))).WithColorScale(scale)).Prepare();
+            Figure.Single(Panel.Create(Mark.Points([1, 2, 3], [1, 2, 3]).WithColorValues(Column.FromNullable(colors))).WithColorScale(scale)).Prepare(Token);
     }
 
     [Fact]
@@ -967,7 +1034,7 @@ public class ViewStateTests
             var stages = Column.FromSeries(new Series<int>([first, 20])
                 .WithCategories(CategorySet.CreateOrdered(first, 20))
                 .WithValueLabels([new(first, "Started"), new(20, "Complete")]));
-            return Figure.Single(Plots.Points(stages, Column.Copy([2, 7])).WithX(Axis.Category()).WithY(_ten)).Prepare();
+            return Figure.Single(Plots.Points(stages, Column.Copy([2, 7])).WithX(Axis.Category()).WithY(_ten)).Prepare(Token);
         }
 
         var view = ViewState.Create(Make(10)).Apply(ViewAction.SelectFirst);
@@ -976,7 +1043,7 @@ public class ViewStateTests
         Assert.Null(view.WithFigure(Make(30)).Selection);
     }
 
-    private static ViewState View(Panel panel) => ViewState.Create(Figure.Single(panel).Prepare());
+    private static ViewState View(Panel panel) => ViewState.Create(Figure.Single(panel).Prepare(Token));
 
     private static PlotLayout Layout(PreparedFigure figure, SizeD size) =>
         figure.Layout(size, Figure.DefaultTextStyle(), CultureInfo.InvariantCulture);

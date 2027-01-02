@@ -52,10 +52,18 @@ public sealed class PlotItem : IEquatable<PlotItem>
     /// <summary>Gets the rows of the caller's data behind the item, counted from zero. A point has one, and a bin has each row that it counts.</summary>
     public ImmutableArray<int> SourceRows => Source.IsHistogram ? Source.Table!.SourceRows[Index] : [Source.ItemAt(Index)];
 
-    /// <summary>Gets the names of the values. A point has <c>x</c> and <c>y</c>. A bin has the columns of its table.</summary>
-    public ImmutableArray<string> Names => ImmutableArray.CreateRange(Columns, column => column.Name);
+    /// <summary>
+    /// Gets the names of the values. A point has <c>x</c> and <c>y</c>, and also <c>color</c> if its color comes from a number. A bin has
+    /// the columns of its table.
+    /// </summary>
+    /// <remarks>A point whose color number is missing has no <c>color</c>. <see cref="ToString"/> says that it is missing.</remarks>
+    public ImmutableArray<string> Names =>
+        [.. Columns.Select(column => column.Name), .. ColorColumn is { } color ? [color.Name] : ImmutableArray<string>.Empty];
 
     private ImmutableArray<PreparedColumn> Columns => Source.IsHistogram ? Source.Table!.Columns : Source.Channels;
+
+    /// <summary>Gets the column behind the color of the point, or null if the point has no color number.</summary>
+    private PreparedColumn? ColorColumn => Source.Colors?.Values is { } colors && colors.IsPresent(Index) ? colors : null;
 
     /// <summary>Gets a value in the type of the caller's data. Read a density as <see cref="double"/>.</summary>
     /// <remarks>A position on a category axis is the place of the category, as an <see cref="int"/> counted from zero.</remarks>
@@ -112,7 +120,8 @@ public sealed class PlotItem : IEquatable<PlotItem>
     /// <summary>Describes the item in one sentence, for a screen reader or a status line.</summary>
     /// <remarks>
     /// It gives the keys of the panel and the layer, the row or bin counted from zero, and the values under the titles of the axes. For
-    /// a bin it says which edges the bin includes, and lists up to ten of its rows.
+    /// a bin it says which edges the bin includes, and lists up to ten of its rows. The number behind the color of a point has the title
+    /// of the color scale. If it is missing, the label of the scale for missing values takes its place.
     /// </remarks>
     public override string ToString()
     {
@@ -121,7 +130,7 @@ public sealed class PlotItem : IEquatable<PlotItem>
         if (!Source.IsHistogram)
         {
             return string.Create(CultureInfo.InvariantCulture,
-                $"{Panel}, {Layer}, row {Row} (counted from 0): {x} = {ValueText("x")}, {y} = {ValueText("y")}.");
+                $"{Panel}, {Layer}, row {Row} (counted from 0): {x} = {ValueText("x")}, {y} = {ValueText("y")}{DescribeColor(panel)}.");
         }
 
         // Each bin includes its first edge, and only the last one includes its second edge too.
@@ -132,6 +141,14 @@ public sealed class PlotItem : IEquatable<PlotItem>
         var rest = rows.Length > MostRowsInText ? string.Create(CultureInfo.InvariantCulture, $" and {rows.Length - MostRowsInText} more") : "";
         return string.Create(CultureInfo.InvariantCulture,
             $"{Panel}, {Layer}, bin {Bin} (counted from 0): {x} from {ValueText(columns[0].Name)} (included) to {ValueText(columns[1].Name)} ({(isLast ? "included" : "excluded")}), count = {ValueText("count")}, density = {ValueText("density")}, {(rows.Length == 1 ? "row" : "rows")} {list}{rest} (counted from 0).");
+
+        string DescribeColor(PreparedPanel panel)
+        {
+            const string channel = ColorPreparation.Channel;
+            return Source.Colors is not null && panel.ColorBar is { } bar
+                ? $", {Title(bar.Ticks, channel)} = {(ColorColumn is null ? bar.MissingLabel : ValueText(channel))}"
+                : "";
+        }
 
         static string Title(PreparedScale scale, string channel) => string.IsNullOrWhiteSpace(scale.Title) ? channel : scale.Title;
     }
@@ -192,13 +209,23 @@ public sealed class PlotItem : IEquatable<PlotItem>
 
     private PreparedScale? ScaleOf(string name) => Source.IsHistogram ? null
         : name == "x" ? _figure.Panels[PanelIndex].X
-        : _figure.Panels[PanelIndex].Y;
+        : name == "y" ? _figure.Panels[PanelIndex].Y
+        : null;
 
     private PreparedColumn Find(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return Columns.FirstOrDefault(column => column.Name == name)
-            ?? throw new ArgumentException($"The item has no value '{MessageText.Describe(name)}'. It has {string.Join(", ", Names)}.", nameof(name));
+        foreach (var column in Columns)
+        {
+            if (column.Name == name)
+            {
+                return column;
+            }
+        }
+
+        return ColorColumn is { } color && color.Name == name
+            ? color
+            : throw new ArgumentException($"The item has no value '{MessageText.Describe(name)}'. It has {string.Join(", ", Names)}.", nameof(name));
     }
 
     private sealed class RowsComparer : IEqualityComparer<ImmutableArray<int>>
