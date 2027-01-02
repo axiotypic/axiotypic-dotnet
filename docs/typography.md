@@ -95,8 +95,9 @@ Bold and oblique faces can follow as further resources in the DejaVu Sans packag
 | `TextBounds` | Left, top, right and bottom, measured from the start of the baseline with y pointing down. Typography has its own type because `RectD` belongs to Drawing. |
 | `GlyphRun` | One face and em size, the glyphs from left to right, and the `TextRange` of the original text that each one shows. Each script has a run of its own. |
 | `TextRange` | A start and a length in UTF-16 units |
-| `PositionedGlyph` | Face-local glyph ID, origin relative to the baseline, offset and advance |
+| `PositionedGlyph` | Face-local glyph ID, origin relative to the baseline, offset, advance and whether the slot is hidden. Only layout makes one, so that no caller can lose the hidden flag by rebuilding it. |
 | `GlyphOutline` | Ordered contours in unscaled font units with move, line, quadratic, cubic and close operations. No color or drawing types. |
+| `OutlineSegment` | One step of an outline, with its kind, its end and up to two control points. Only the font reader makes one, so an unused control point is always zero. |
 | `TextDiagnostic` | A code, a message, a UTF-16 range and, where they apply, a script and the faces tried. Callers test the code and never the message. |
 | `TextBlock`, later | Lines, baselines, paragraph level, height, width constraints and a logical-to-visual position map |
 

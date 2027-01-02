@@ -78,10 +78,13 @@ internal static class RunShaper
         foreach (var glyph in glyphs)
         {
             positioned.Add(new(
-                glyph.GlyphId, origin + (scale * pen), 0, scale * glyph.OffsetX, scale * -(long)glyph.OffsetY, scale * glyph.Advance)
-            {
-                IsHidden = glyph.IsHidden,
-            });
+                glyph.GlyphId,
+                origin + (scale * pen),
+                0,
+                scale * glyph.OffsetX,
+                scale * -(long)glyph.OffsetY,
+                scale * glyph.Advance,
+                glyph.IsHidden));
             pen += glyph.Advance;
         }
 

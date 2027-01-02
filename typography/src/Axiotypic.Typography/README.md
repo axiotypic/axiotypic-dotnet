@@ -213,6 +213,51 @@ Use it to inspect a font, not to set text. It does not shape text, form ligature
 layout supports the script or try a fallback face. `TextLayout` does those. To draw a line, use the glyph IDs and the
 `Face` of each run.
 
+### Update code from version 0.28.0
+
+Up to version 0.28.0, your code could also make a `PositionedGlyph` or an `OutlineSegment`, change a copy of one or take
+it apart. Now only the library makes them, and you read their properties. No layout or drawing method ever took one from
+you. Update all Axiotypic packages to the same version and rebuild your code.
+
+| Up to 0.28.0 | Now |
+| --- | --- |
+| `var (id, x, y, dx, dy, advance) = glyph` | Read `glyph.GlyphId`, `glyph.OriginX` and the others. Check `glyph.IsHidden` too, which the six values left out. |
+| `segment is (OutlineSegmentKind.Line, var x, var y, _, _, _, _)` | `segment is { Kind: OutlineSegmentKind.Line, X: var x, Y: var y }` |
+| `glyph with { OriginX = x }` or `new PositionedGlyph(...)` | Keep the numbers that you need in a type of your own, as below |
+| `new OutlineSegment(...)` | Call the methods of your path type directly, or use a type of your own |
+| `JsonSerializer.Deserialize<PositionedGlyph>(json)` | Read the JSON into a type of your own. This call still compiles, but now **every property is zero or false**. The same applies to `OutlineSegment`. |
+
+This moves the glyphs of a line 10 units to the right. It leaves out the hidden ones, which have nothing to draw.
+
+```csharp
+var moved = line.Runs
+    .SelectMany(run => run.Glyphs)
+    .Where(glyph => !glyph.IsHidden)
+    .Select(glyph => new PlacedGlyph(glyph.GlyphId, glyph.OriginX + glyph.OffsetX + 10, glyph.OriginY + glyph.OffsetY))
+    .ToArray();
+
+record struct PlacedGlyph(int Id, double X, double Y);
+```
+
+```fsharp
+[<Struct>]
+type PlacedGlyph = { Id: int; X: float; Y: float }
+
+let moved =
+    [
+        for run in line.Runs do
+            for glyph in run.Glyphs do
+                if not glyph.IsHidden then
+                    {
+                        Id = glyph.GlyphId
+                        X = glyph.OriginX + glyph.OffsetX + 10.
+                        Y = glyph.OriginY + glyph.OffsetY
+                    }
+    ]
+```
+
+To test your own renderer, lay out a real line. In DejaVu Sans, `"A\u200BV"` gives a hidden glyph between two visible ones.
+
 ## Which fonts it reads
 
 The library reads static TrueType fonts, usually `.ttf` files, with a Unicode character map in format 4 or 12. It

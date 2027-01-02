@@ -158,7 +158,7 @@ public class RunShaperTests
         var glyphs = RunShaper.Scale(style, run);
 
         var scale = 10.0 / 3 / 1000;
-        Assert.Equal(new PositionedGlyph(0, 0, 0, -7 * scale, -9 * scale, 333 * scale), glyphs[0]);
+        Assert.Equal(new PositionedGlyph(0, 0, 0, -7 * scale, -9 * scale, 333 * scale, isHidden: false), glyphs[0]);
         Assert.Equal(Enumerable.Range(0, 1000).Select(i => 333 * i * scale), glyphs.Select(glyph => glyph.OriginX));
         Assert.NotEqual(glyphs[999].OriginX, glyphs.Take(999).Aggregate(0.0, (pen, glyph) => pen + glyph.Advance));
     }

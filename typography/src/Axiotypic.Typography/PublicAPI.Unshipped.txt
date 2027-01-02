@@ -1,1 +1,18 @@
 #nullable enable
+*REMOVED*Axiotypic.Typography.OutlineSegment.Control1X.init -> void
+*REMOVED*Axiotypic.Typography.OutlineSegment.Control1Y.init -> void
+*REMOVED*Axiotypic.Typography.OutlineSegment.Control2X.init -> void
+*REMOVED*Axiotypic.Typography.OutlineSegment.Control2Y.init -> void
+*REMOVED*Axiotypic.Typography.OutlineSegment.Deconstruct(out Axiotypic.Typography.OutlineSegmentKind Kind, out double X, out double Y, out double Control1X, out double Control1Y, out double Control2X, out double Control2Y) -> void
+*REMOVED*Axiotypic.Typography.OutlineSegment.Kind.init -> void
+*REMOVED*Axiotypic.Typography.OutlineSegment.OutlineSegment(Axiotypic.Typography.OutlineSegmentKind Kind, double X, double Y, double Control1X, double Control1Y, double Control2X, double Control2Y) -> void
+*REMOVED*Axiotypic.Typography.OutlineSegment.X.init -> void
+*REMOVED*Axiotypic.Typography.OutlineSegment.Y.init -> void
+*REMOVED*Axiotypic.Typography.PositionedGlyph.Advance.init -> void
+*REMOVED*Axiotypic.Typography.PositionedGlyph.Deconstruct(out int GlyphId, out double OriginX, out double OriginY, out double OffsetX, out double OffsetY, out double Advance) -> void
+*REMOVED*Axiotypic.Typography.PositionedGlyph.GlyphId.init -> void
+*REMOVED*Axiotypic.Typography.PositionedGlyph.OffsetX.init -> void
+*REMOVED*Axiotypic.Typography.PositionedGlyph.OffsetY.init -> void
+*REMOVED*Axiotypic.Typography.PositionedGlyph.OriginX.init -> void
+*REMOVED*Axiotypic.Typography.PositionedGlyph.OriginY.init -> void
+*REMOVED*Axiotypic.Typography.PositionedGlyph.PositionedGlyph(int GlyphId, double OriginX, double OriginY, double OffsetX, double OffsetY, double Advance) -> void

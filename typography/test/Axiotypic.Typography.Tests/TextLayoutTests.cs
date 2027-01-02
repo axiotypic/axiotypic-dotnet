@@ -83,7 +83,7 @@ public class TextLayoutTests
 
         // Both glyphs show the letter and its mark. The mark has no width, and it sets the left, top and right edges.
         AssertGlyphs(line, [(79, 258), (2665, 0)], [new(0, 2), new(0, 2)]);
-        Assert.Equal(new PositionedGlyph(2665, 258, 0, -131, -224, 0), line.Runs[0].Glyphs[1]);
+        Assert.Equal(new PositionedGlyph(2665, 258, 0, -131, -224, 0, isHidden: false), line.Runs[0].Glyphs[1]);
         Assert.Equal(new TextBounds(-40, -990, 298, 0), line.InkBounds);
     }
 
