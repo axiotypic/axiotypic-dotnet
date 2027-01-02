@@ -298,7 +298,12 @@ public class CausalPageTests
     [Fact]
     public void Problems_SayWhatIsMissing()
     {
-        Assert.Equal(NoticeLevel.Information, CausalPage.ForProblems(Tutored with { Cause = null }).Notice.Level);
+        Assert.Equal(new(NoticeLevel.Information, "Start with the question", "Choose the cause. The results appear here."),
+            CausalPage.ForProblems(Tutored with { Cause = null }).Notice);
+        Assert.Equal("Choose the outcome. The results appear here.",
+            CausalPage.ForProblems(Tutored with { Outcome = null }).Notice.Message);
+        Assert.Equal("Choose the cause and the outcome. The results appear here.",
+            CausalPage.ForProblems(Tutored with { Cause = null, Outcome = null }).Notice.Message);
         Assert.Equal("Enter a whole number from 20 to 100,000.", CausalPage.ForProblems(Tutored with { People = 5 }).Notice.Message);
         Assert.Equal("Some inputs need a change",
             CausalPage.ForProblems(Tutored with { People = 5, TargetPercent = 0 }).Notice.Title);

@@ -46,6 +46,12 @@ public sealed record CausalInputs
     /// <summary>The variables that the analysis could adjust for, whether or not they are measured.</summary>
     public IEnumerable<GraphVariable> Others => Graph.Variables.Where(variable => variable.Id != Cause && variable.Id != Outcome);
 
+    /// <summary>The variables that a person can choose as the cause.</summary>
+    public IEnumerable<GraphVariable> CauseChoices => GetChoices(Cause, Outcome);
+
+    /// <summary>The variables that a person can choose as the outcome.</summary>
+    public IEnumerable<GraphVariable> OutcomeChoices => GetChoices(Outcome, Cause);
+
     /// <summary>What a person has to change before there can be results. It is empty if the inputs are complete.</summary>
     public ImmutableArray<InputProblem> GetProblems()
     {
@@ -70,6 +76,11 @@ public sealed record CausalInputs
             }
         }
     }
+
+    // The study can only ask about what it measures. A variable that is no longer measured stays until somebody chooses. If one end of
+    // the question is open, the other end is not a choice for it, because it would only move and leave its own place open.
+    private IEnumerable<GraphVariable> GetChoices(int? selected, int? other) => Graph.Variables.Where(variable =>
+        (variable.IsMeasured || variable.Id == selected) && (selected is not null || variable.Id != other));
 
     /// <summary>Uses another graph. The question loses the variables that the graph no longer has.</summary>
     /// <param name="graph">The new graph.</param>

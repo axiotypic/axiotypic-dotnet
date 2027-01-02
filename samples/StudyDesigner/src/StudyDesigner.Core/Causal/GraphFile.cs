@@ -139,17 +139,29 @@ public static partial class GraphFile
             variables.SelectMany(variable => file.Graph.Children(variable)
                 .Select(child => new GraphArrow(ids[variable], ids[child], UsualEffect))));
         var inputs = new CausalInputs { Graph = isPlaced ? graph : graph.Arrange() };
+
+        // One variable cannot be both ends of the question. If it is the only choice for one end, it is not a choice for the other.
+        var causes = Without(file.Treatments, file.Outcomes);
+        var outcomes = Without(file.Outcomes, file.Treatments);
         return new(
-            Ask(inputs, First(file.Treatments), First(file.Outcomes), file.Adjusted.Select(variable => ids[variable])),
+            Ask(inputs, GetOnly(causes), GetOnly(outcomes), file.Adjusted.Select(variable => ids[variable])),
             $"A file from DAGitty has no effects. Each arrow has an effect of {GraphText.Effect(UsualEffect)} until you change it." +
-            DescribeRest("causes", file.Treatments) + DescribeRest("outcomes", file.Outcomes));
+            DescribeShared(causes, file.Treatments, "outcome") + DescribeShared(outcomes, file.Outcomes, "cause") +
+            AskFor("cause", causes) + (causes.Count > 1 ? " It does not give their joint effect." : "") + AskFor("outcome", outcomes));
 
-        int? First(IReadOnlyList<DagVariable> roles) => roles.Count == 0 ? null : ids[roles[0]];
+        // The page asks about one cause and one outcome. The file does not say which of several a person means.
+        int? GetOnly(IReadOnlyList<DagVariable> roles) => roles.Count == 1 ? ids[roles[0]] : null;
 
-        // DAGitty can ask about the joint effect of several causes. The page asks about one cause and one outcome.
-        static string DescribeRest(string kind, IReadOnlyList<DagVariable> roles) => roles.Count < 2 ? ""
-            : $" The file asks about the {kind} {GraphText.List([.. roles.Select(variable => variable.Id)])}. The page can ask about " +
-                $"one at a time, and it starts with {roles[0].Id}.";
+        static IReadOnlyList<DagVariable> Without(IReadOnlyList<DagVariable> roles, IReadOnlyList<DagVariable> others) =>
+            roles.Count > 1 && others is [var other] ? [.. roles.Where(role => role != other)] : roles;
+
+        static string DescribeShared(IReadOnlyList<DagVariable> left, IReadOnlyList<DagVariable> all, string role) =>
+            left.Count == all.Count ? ""
+                : $" The file has {all.Except(left).Single().Id} as a cause and as an outcome. The page takes it as the {role}.";
+
+        static string AskFor(string role, IReadOnlyList<DagVariable> roles) => roles.Count < 2 ? ""
+            : $" The file has the {role}s {GraphText.List([.. roles.Select(variable => variable.Id)])}. Choose one of them, because " +
+                $"the page asks about one {role} at a time.";
 
         static double Fit(double place, List<double> all) =>
             all.Max() - all.Min() is > 0 and var length && double.IsFinite(length) ? (place - all.Min()) / length : 0.5;

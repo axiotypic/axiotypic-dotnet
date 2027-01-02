@@ -145,19 +145,49 @@ public class GraphFileTests
         Assert.Empty(inputs.GetProblems());
     }
 
-    // The page asks about one cause and one outcome. A person has to know which ones it took.
+    // The page asks about one cause and one outcome. It must not choose for the person.
     [Theory]
     [InlineData("dag { X [exposure] W [exposure] Y [outcome] X -> Y W -> Y }",
-        "The file asks about the causes X and W. The page can ask about one at a time, and it starts with X.")]
+        null, "Y", "until you change it. The file has the causes X and W. Choose one of them, because the page asks about one cause at " +
+        "a time. It does not give their joint effect.")]
     [InlineData("dag { X [exposure] Y [outcome] Z [outcome] V [outcome] X -> Y X -> Z X -> V }",
-        "The file asks about the outcomes Y, Z and V. The page can ask about one at a time, and it starts with Y.")]
-    [InlineData("dag { X [exposure] Y [outcome] X -> Y }", "until you change it.")]
-    public void Dagitty_WithSeveralQuestions_SaysWhichOneItAsks(string text, string end)
+        "X", null, "until you change it. The file has the outcomes Y, Z and V. Choose one of them, because the page asks about one " +
+        "outcome at a time.")]
+    [InlineData("dag { X [exposure] W [exposure] Y [outcome] Z [outcome] X -> Y W -> Z }",
+        null, null, "It does not give their joint effect. The file has the outcomes Y and Z. Choose one of them, because the page asks " +
+        "about one outcome at a time.")]
+    [InlineData("dag { X [exposure,outcome] W [exposure] W -> X }",
+        "W", "X", "until you change it. The file has X as a cause and as an outcome. The page takes it as the outcome.")]
+    [InlineData("dag { X [exposure,outcome] Y [outcome] X -> Y }",
+        "X", "Y", "until you change it. The file has X as a cause and as an outcome. The page takes it as the cause.")]
+    [InlineData("dag { X [exposure,outcome] W [exposure] V [exposure] W -> X V -> X }",
+        null, "X", "The page takes it as the outcome. The file has the causes W and V. Choose one of them, because the page asks about " +
+        "one cause at a time. It does not give their joint effect.")]
+    [InlineData("dag { X [exposure,outcome] W [exposure,outcome] X -> W }",
+        null, null, "The file has the outcomes X and W. Choose one of them, because the page asks about one outcome at a time.")]
+    [InlineData("dag { X [exposure] Y [outcome] X -> Y }", "X", "Y", "until you change it.")]
+    public void Dagitty_WithSeveralCausesOrOutcomes_LeavesTheChoice(string text, string? cause, string? outcome, string end)
     {
         var (inputs, note) = GraphFile.Read(text);
 
-        Assert.Equal(("X", "Y"), (inputs.Graph[inputs.Cause!.Value].Name, inputs.Graph[inputs.Outcome!.Value].Name));
+        Assert.Equal((cause, outcome), (GetName(inputs.Cause), GetName(inputs.Outcome)));
         Assert.EndsWith(end, note, StringComparison.Ordinal);
+
+        string? GetName(int? id) => id is { } known ? inputs.Graph[known].Name : null;
+    }
+
+    // The file can also say what to adjust for. A cause that a person then chooses is no longer one of those.
+    [Fact]
+    public void Dagitty_WithSeveralCauses_GoesOnAfterTheChoice()
+    {
+        var inputs = GraphFile.Read("dag { X [exposure] W [exposure,adjusted] Y [outcome] W -> X -> Y W -> Y }").Inputs;
+        var (x, w) = (inputs.Graph.Find("X").Id, inputs.Graph.Find("W").Id);
+
+        Assert.Equal("Cause", Assert.Single(inputs.GetProblems()).Field);
+        Assert.Equal([w], inputs.WithCause(x).Adjusted);
+        Assert.Empty(inputs.WithCause(x).GetProblems());
+        Assert.Empty(inputs.WithCause(w).Adjusted);
+        Assert.Empty(inputs.WithCause(w).GetProblems());
     }
 
     [Fact]
