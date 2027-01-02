@@ -168,6 +168,8 @@ Axiotypic.DataFrames.FrameGroups.Count.get -> int
 Axiotypic.DataFrames.FrameGroups.Difference<T, TResult>(Axiotypic.DataFrames.ColumnRef<T>! column, int rows) -> Axiotypic.DataFrames.ReadOnlySeries<TResult>!
 Axiotypic.DataFrames.FrameGroups.Difference<T>(Axiotypic.DataFrames.ColumnRef<T>! column, int rows) -> Axiotypic.DataFrames.ReadOnlySeries<T>!
 Axiotypic.DataFrames.FrameGroups.DuplicateRows() -> Axiotypic.DataFrames.RowSelection!
+Axiotypic.DataFrames.FrameGroups.FillBackward<T>(Axiotypic.DataFrames.ColumnRef<T>! column, int limit) -> Axiotypic.DataFrames.ReadOnlySeries<T>!
+Axiotypic.DataFrames.FrameGroups.FillForward<T>(Axiotypic.DataFrames.ColumnRef<T>! column, int limit) -> Axiotypic.DataFrames.ReadOnlySeries<T>!
 Axiotypic.DataFrames.FrameGroups.HasDuplicates.get -> bool
 Axiotypic.DataFrames.FrameGroups.Lag<T, TResult>(Axiotypic.DataFrames.ColumnRef<T>! column, int rows) -> Axiotypic.DataFrames.ReadOnlySeries<TResult>!
 Axiotypic.DataFrames.FrameGroups.Lag<T>(Axiotypic.DataFrames.ColumnRef<T>! column, int rows) -> Axiotypic.DataFrames.ReadOnlySeries<T>!

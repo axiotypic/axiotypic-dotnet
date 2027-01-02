@@ -224,6 +224,10 @@ For running totals, use groups `[A, B, A, C, B, A, A, B, C]` and values `[2, NA,
 data with a loop over each group's members. A total that overflows before a gap must throw, although by default the
 grouped sum of the same values is missing.
 
+For filling, use the same groups and values with a limit of 1. Forward, expect `[2, NA, 2, NA, 10, NA, 5, 10, NA]`.
+Backward, expect `[2, 10, NA, NA, 10, 5, 5, NA, NA]`. C stays missing. A filled value must not start the limit again.
+Fill an ordered category with an unused level and labels, then change the source and check that the result keeps both.
+
 ## Stage 3. Fit and reuse a model
 
 **7. Fit a feature plan.** Start with the [two branches](data-frames.md#fit-a-recipe-on-training-rows).
