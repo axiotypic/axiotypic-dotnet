@@ -55,13 +55,14 @@ module Plots =
 
     /// A Q–Q plot with an explicit policy for missing observations.
     val qqPlotColumn:
-        distribution: ContinuousDistribution -> missing: MissingValues -> values: Column<'T> -> Panel when 'T: not null
+        distribution: ContinuousDistribution -> missing: MissingObservationHandling -> values: Column<'T> -> Panel
+            when 'T: not null
 
     /// Copies the observations for a right-continuous empirical cumulative distribution.
     val ecdf: values: 'T array -> Panel when 'T: not null
 
     /// The share of the sample at or below each distinct value, with an explicit missing value policy.
-    val ecdfColumn: missing: MissingValues -> values: Column<'T> -> Panel when 'T: not null
+    val ecdfColumn: missing: MissingObservationHandling -> values: Column<'T> -> Panel when 'T: not null
 
     /// A point for each pair of values. Copies both arrays.
     val points: x: 'X array -> y: 'Y array -> Panel when 'X: not null and 'Y: not null
@@ -103,27 +104,28 @@ module Plots =
     val countsArray: values: 'T array -> Panel when 'T: not null
 
     /// Counts the levels of a column, including unused categories, with an explicit missing value policy.
-    val countsColumn: missing: MissingValues -> values: Column<'T> -> Panel when 'T: not null
+    val countsColumn: missing: MissingObservationHandling -> values: Column<'T> -> Panel when 'T: not null
 
     /// Groups observations by the supplied edges. Missing rows fail preparation.
     val histogram: bins: Bins -> scale: HistogramScale -> values: 'T array -> Panel when 'T: not null
 
     /// Groups a column by exact edges, optionally omitting missing rows.
     val histogramColumn:
-        bins: Bins -> scale: HistogramScale -> missing: MissingValues -> values: Column<'T> -> Panel when 'T: not null
+        bins: Bins -> scale: HistogramScale -> missing: MissingObservationHandling -> values: Column<'T> -> Panel
+            when 'T: not null
 
     /// Copies a numeric sample for a vertical box plot with linear quartiles.
     val boxPlot: values: 'T array -> Panel when 'T: not null
 
     /// Draws a vertical box plot, optionally omitting missing values.
-    val boxPlotColumn: missing: MissingValues -> values: Column<'T> -> Panel when 'T: not null
+    val boxPlotColumn: missing: MissingObservationHandling -> values: Column<'T> -> Panel when 'T: not null
 
     /// Copies numeric observations for a box plot per category.
     val boxPlotBy: categories: 'Key array -> values: 'T array -> Panel when 'Key: not null and 'T: not null
 
     /// Draws a box per observed category, optionally omitting incomplete rows.
     val boxPlotByColumns:
-        missing: MissingValues -> categories: Column<'Key> -> values: Column<'T> -> Panel
+        missing: MissingObservationHandling -> categories: Column<'Key> -> values: Column<'T> -> Panel
             when 'Key: not null and 'T: not null
 
     /// Copies the arrays and draws a colored cell for each pair of a column label and a row label. The color scale of the panel turns
@@ -153,7 +155,8 @@ module Plots =
     val violinWith: options: ViolinOptions -> values: 'T array -> Panel when 'T: not null
 
     /// Draws a vertical violin plot, optionally omitting missing values.
-    val violinColumn: options: ViolinOptions -> missing: MissingValues -> values: Column<'T> -> Panel when 'T: not null
+    val violinColumn:
+        options: ViolinOptions -> missing: MissingObservationHandling -> values: Column<'T> -> Panel when 'T: not null
 
     /// Copies numeric observations for a violin per category with equal areas and the default density.
     val violinBy: categories: 'Key array -> values: 'T array -> Panel when 'Key: not null and 'T: not null
@@ -166,7 +169,11 @@ module Plots =
 
     /// Draws a violin per observed category, optionally omitting incomplete rows.
     val violinByColumns:
-        options: ViolinOptions -> missing: MissingValues -> categories: Column<'Key> -> values: Column<'T> -> Panel
+        options: ViolinOptions ->
+        missing: MissingObservationHandling ->
+        categories: Column<'Key> ->
+        values: Column<'T> ->
+            Panel
             when 'Key: not null and 'T: not null
 
     /// Draws a bar from zero for each complete row. A category with two heights fails preparation.

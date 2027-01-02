@@ -8,7 +8,7 @@ namespace Axiotypic.Plot;
 internal sealed partial class PanelPreparation
 {
     private int[] OrderSample<T>(
-        Layer layer, Column<T> sample, MissingValues missing, ScalePreparation axis, string channel, out ImmutableArray<int> omitted)
+        Layer layer, Column<T> sample, MissingObservationHandling missing, ScalePreparation axis, string channel, out ImmutableArray<int> omitted)
         where T : notnull
     {
         var before = faults.Count;

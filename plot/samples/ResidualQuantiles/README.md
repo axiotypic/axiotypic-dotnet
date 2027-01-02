@@ -18,8 +18,8 @@ about 10⁻¹⁴. Their order is then arbitrary. To keep tied cells in the order
 decimals before you draw them.
 
 A cell has no adjusted residual if it is impossible or if the model always fits it exactly. The plot then fails and
-reports the index of the cell. To leave such cells out, pass a column and `MissingValues.Omit`. The table lists them in
-`OmittedRows`.
+reports the index of the cell. To leave such cells out, pass a column and `MissingObservationHandling.Omit`. The table
+lists them in `OmittedRows`.
 
 ## Run the sample
 

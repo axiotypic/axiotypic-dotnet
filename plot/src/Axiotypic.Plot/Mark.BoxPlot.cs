@@ -16,12 +16,12 @@ public static partial class Mark
     public static Layer BoxPlot<T>(Column<T> values)
         where T : notnull
     {
-        return BoxPlot(values, MissingValues.Reject);
+        return BoxPlot(values, MissingObservationHandling.Reject);
     }
 
     /// <summary>Draws one box with linear quartiles and whiskers to the last observations within 1.5 interquartile ranges.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The missing value policy is unknown.</exception>
-    public static Layer BoxPlot<T>(Column<T> values, MissingValues missing)
+    public static Layer BoxPlot<T>(Column<T> values, MissingObservationHandling missing)
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -38,14 +38,14 @@ public static partial class Mark
         ArgumentNullException.ThrowIfNull(categories);
         ArgumentNullException.ThrowIfNull(values);
         CheckSampleLengths(categories.Length, values.Length);
-        return new(new BoxPlotData<TKey, T>(Column.Copy(categories), Column.Copy(values), MissingValues.Reject));
+        return new(new BoxPlotData<TKey, T>(Column.Copy(categories), Column.Copy(values), MissingObservationHandling.Reject));
     }
 
     /// <summary>Draws a box per observed category, with linear quartiles and points beyond the whiskers.</summary>
     /// <remarks>A row needs both a category and a value. By default a missing row fails preparation.</remarks>
     /// <exception cref="ArgumentException">The columns have different lengths.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The missing value policy is unknown.</exception>
-    public static Layer BoxPlot<TKey, T>(Column<TKey> categories, Column<T> values, MissingValues missing = MissingValues.Reject)
+    public static Layer BoxPlot<TKey, T>(Column<TKey> categories, Column<T> values, MissingObservationHandling missing = MissingObservationHandling.Reject)
         where TKey : notnull
         where T : notnull
     {
@@ -65,7 +65,7 @@ public static partial class Mark
     }
 }
 
-internal sealed record BoxPlotData<TKey, T>(Column<TKey> Categories, Column<T> Values, MissingValues Missing) : MarkData
+internal sealed record BoxPlotData<TKey, T>(Column<TKey> Categories, Column<T> Values, MissingObservationHandling Missing) : MarkData
     where TKey : notnull
     where T : notnull
 {

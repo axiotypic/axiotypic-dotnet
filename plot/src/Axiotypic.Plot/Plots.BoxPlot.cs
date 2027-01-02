@@ -19,8 +19,8 @@ public static partial class Plots
         return Panel.Create(Mark.BoxPlot(values));
     }
 
-    /// <inheritdoc cref="Mark.BoxPlot{T}(Column{T}, MissingValues)"/>
-    public static Panel BoxPlot<T>(Column<T> values, MissingValues missing)
+    /// <inheritdoc cref="Mark.BoxPlot{T}(Column{T}, MissingObservationHandling)"/>
+    public static Panel BoxPlot<T>(Column<T> values, MissingObservationHandling missing)
         where T : notnull
     {
         return Panel.Create(Mark.BoxPlot(values, missing));
@@ -34,8 +34,8 @@ public static partial class Plots
         return Panel.Create(Mark.BoxPlot(categories, values));
     }
 
-    /// <inheritdoc cref="Mark.BoxPlot{TKey, T}(Column{TKey}, Column{T}, MissingValues)"/>
-    public static Panel BoxPlot<TKey, T>(Column<TKey> categories, Column<T> values, MissingValues missing = MissingValues.Reject)
+    /// <inheritdoc cref="Mark.BoxPlot{TKey, T}(Column{TKey}, Column{T}, MissingObservationHandling)"/>
+    public static Panel BoxPlot<TKey, T>(Column<TKey> categories, Column<T> values, MissingObservationHandling missing = MissingObservationHandling.Reject)
         where TKey : notnull
         where T : notnull
     {

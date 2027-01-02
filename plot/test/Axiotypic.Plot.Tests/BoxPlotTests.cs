@@ -148,7 +148,7 @@ public class BoxPlotTests
         Assert.False(Figure.Single(Plots.BoxPlot(keys, values)).TryPrepare(out _, out var problems));
         Assert.Equal([1, 2, 4], problems.Select(fault => fault.Row));
         Assert.Equal(["x", "y", "x"], problems.Select(fault => fault.Channel));
-        var prepared = Figure.Single(Plots.BoxPlot(keys, values, MissingValues.Omit)).Prepare(Token);
+        var prepared = Figure.Single(Plots.BoxPlot(keys, values, MissingObservationHandling.Omit)).Prepare(Token);
         var table = prepared.GetTable("layer-1");
         Assert.Equal([1, 2, 4], table.OmittedRows);
         Assert.Equal([0, 3], Assert.Single(table.SourceRows));
@@ -160,7 +160,7 @@ public class BoxPlotTests
     [Fact]
     public void NoObservationsGiveAnEmptyTableAndNoInventedLimits()
     {
-        var panel = Plots.BoxPlot(Column.Copy<double>([double.NaN]), MissingValues.Omit);
+        var panel = Plots.BoxPlot(Column.Copy<double>([double.NaN]), MissingObservationHandling.Omit);
         var prepared = Figure.Single(panel).Prepare(Token);
         Assert.True(prepared.IsEmpty);
         Assert.Contains("No usable rows.", prepared.Summary, StringComparison.Ordinal);
@@ -178,7 +178,7 @@ public class BoxPlotTests
     {
         var keys = Column.Copy<double>([double.NaN, double.PositiveInfinity]);
         var values = Column.Copy<double>([double.NegativeInfinity, double.NaN]);
-        Assert.False(Figure.Single(Plots.BoxPlot(keys, values, MissingValues.Omit)).TryPrepare(out _, out var problems));
+        Assert.False(Figure.Single(Plots.BoxPlot(keys, values, MissingObservationHandling.Omit)).TryPrepare(out _, out var problems));
         Assert.Equal([0, 1], problems.Select(fault => fault.Row));
         Assert.Equal(["y", "x"], problems.Select(fault => fault.Channel));
     }
@@ -201,8 +201,8 @@ public class BoxPlotTests
     public void InvalidObservationsAndAxesFailBeforeDrawing()
     {
         Assert.Throws<ArgumentException>(() => Mark.BoxPlot([1], [1, 2]));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Mark.BoxPlot(Column.Copy([1]), (MissingValues)9));
-        var invalid = Plots.BoxPlot(Column.Copy<double>([1, double.PositiveInfinity, 4]), MissingValues.Omit);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Mark.BoxPlot(Column.Copy([1]), (MissingObservationHandling)9));
+        var invalid = Plots.BoxPlot(Column.Copy<double>([1, double.PositiveInfinity, 4]), MissingObservationHandling.Omit);
         Assert.False(Figure.Single(invalid).TryPrepare(out _, out var problems));
         Assert.Equal(1, Assert.Single(problems).Row);
         var nonpositive = Plots.BoxPlot([0, 2, 3]).WithY(Axis.Log10());

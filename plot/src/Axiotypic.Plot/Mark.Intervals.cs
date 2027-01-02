@@ -51,7 +51,7 @@ public static partial class Mark
 
     /// <summary>Counts each category. By default a missing value fails preparation.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The missing value policy is unknown.</exception>
-    public static Layer Counts<T>(Column<T> values, MissingValues missing = MissingValues.Reject)
+    public static Layer Counts<T>(Column<T> values, MissingObservationHandling missing = MissingObservationHandling.Reject)
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -75,7 +75,7 @@ public static partial class Mark
     /// <summary>Groups numeric observations by exact edges. By default a missing value fails preparation.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The scale or the missing value policy is unknown.</exception>
     public static Layer Histogram<T>(
-        Column<T> values, Bins bins, HistogramScale scale, MissingValues missing = MissingValues.Reject)
+        Column<T> values, Bins bins, HistogramScale scale, MissingObservationHandling missing = MissingObservationHandling.Reject)
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -142,7 +142,7 @@ public static partial class Mark
         }
     }
 
-    private static void CheckMissing(MissingValues missing)
+    private static void CheckMissing(MissingObservationHandling missing)
     {
         if (!Enum.IsDefined(missing))
         {
@@ -151,7 +151,7 @@ public static partial class Mark
     }
 }
 
-internal sealed record CountData<T>(Column<T> Values, MissingValues Missing) : MarkData
+internal sealed record CountData<T>(Column<T> Values, MissingObservationHandling Missing) : MarkData
     where T : notnull
 {
     public override bool IsCount => true;
@@ -161,7 +161,7 @@ internal sealed record CountData<T>(Column<T> Values, MissingValues Missing) : M
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Counts(layer, this);
 }
 
-internal sealed record HistogramData<T>(Column<T> Values, Bins Bins, HistogramScale Scale, MissingValues Missing) : MarkData
+internal sealed record HistogramData<T>(Column<T> Values, Bins Bins, HistogramScale Scale, MissingObservationHandling Missing) : MarkData
     where T : notnull
 {
     public override bool IsCount => Scale == HistogramScale.Count;

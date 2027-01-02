@@ -14,7 +14,7 @@ public class QqPlotTests
     {
         var values = Column.FromNullable<int>([4, null, 2, 2, 1]);
         var distribution = new TriangularDistribution(0, 2, 4);
-        var prepared = Figure.Single(Plots.QqPlot(values, distribution, MissingValues.Omit)).Prepare(Token);
+        var prepared = Figure.Single(Plots.QqPlot(values, distribution, MissingObservationHandling.Omit)).Prepare(Token);
         var table = prepared.GetTable("layer-1");
         Assert.Equal(["probability", "theoretical", "observed"], table.Names);
         Assert.Equal(["0.125", "0.375", "0.625", "0.875"], table.ExactValues("probability"));
@@ -66,7 +66,7 @@ public class QqPlotTests
     {
         var normal = NormalDistribution.Standard;
         var empty = Plots.QqPlot(Array.Empty<int>(), normal);
-        var omitted = Plots.QqPlot(Column.Copy([double.NaN]), normal, MissingValues.Omit);
+        var omitted = Plots.QqPlot(Column.Copy([double.NaN]), normal, MissingObservationHandling.Omit);
         foreach (var panel in new[] { empty, omitted })
         {
             var prepared = Figure.Single(panel).Prepare(Token);
@@ -131,9 +131,9 @@ public class QqPlotTests
         Assert.Throws<ArgumentNullException>("distribution", () => Mark.QqPlot([1], null!));
         Assert.Throws<ArgumentNullException>("values", () => Mark.QqPlot((int[])null!, normal));
         Assert.Throws<ArgumentNullException>("values", () => Mark.QqPlot((Column<int>)null!, normal));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Mark.QqPlot(Column.Copy([1]), normal, (MissingValues)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Mark.QqPlot(Column.Copy([1]), normal, (MissingObservationHandling)99));
         Check(Plots.QqPlot([3.0, double.NaN], normal), "y", 1);
-        Check(Plots.QqPlot(Column.Copy([3.0, double.PositiveInfinity]), normal, MissingValues.Omit), "y", 1);
+        Check(Plots.QqPlot(Column.Copy([3.0, double.PositiveInfinity]), normal, MissingObservationHandling.Omit), "y", 1);
         Check(Plots.QqPlot([4, 0, 2], normal).WithY(Axis.Log10()), "y", 1);
         Check(Plots.QqPlot([4, 2], normal).WithX(Axis.Log10()), "x", 1);
         Check(Plots.QqPlot([8, 2], new NormalDistribution(double.MaxValue, double.MaxValue)), "x", 0);

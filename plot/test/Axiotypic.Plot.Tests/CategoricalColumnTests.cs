@@ -145,7 +145,7 @@ public class CategoricalColumnTests
         {
             Assert.Equal([true, false, true], Enumerable.Range(0, 3).Select(column.IsValid));
             Assert.False(Figure.Single(Plots.Counts(column)).TryPrepare(out _, out _));
-            var table = Prepare(Plots.Counts(column, MissingValues.Omit)).GetTable("layer-1");
+            var table = Prepare(Plots.Counts(column, MissingObservationHandling.Omit)).GetTable("layer-1");
             Assert.Equal([1, 0, 1], table.Values<int>("count"));
             Assert.Equal([1], table.OmittedRows);
         }
@@ -162,7 +162,7 @@ public class CategoricalColumnTests
         Assert.Equal([true, false], Enumerable.Range(0, 2).Select(column.IsValid));
         foreach (var keys in new[] { Column.Copy(values), column })
         {
-            var table = Prepare(Plots.Counts(keys, MissingValues.Omit)).GetTable("layer-1");
+            var table = Prepare(Plots.Counts(keys, MissingObservationHandling.Omit)).GetTable("layer-1");
             Assert.Equal([1], table.Values<int>("count"));
             Assert.Equal([1], table.OmittedRows);
         }

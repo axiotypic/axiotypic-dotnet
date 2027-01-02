@@ -13,7 +13,7 @@ public class EcdfTests
     public void TiesKeepSourceOrderAndOmissionsDoNotCountTowardTheDenominator()
     {
         double[] sample = [5, double.NaN, 1, 5, 2, 2, 5];
-        var panel = Plots.Ecdf(Column.Copy(sample), MissingValues.Omit);
+        var panel = Plots.Ecdf(Column.Copy(sample), MissingObservationHandling.Omit);
         var prepared = Figure.Single(panel).Prepare(Token);
         var table = prepared.GetTable("layer-1");
         Assert.Equal(["value", "count", "probability"], table.Names);
@@ -50,7 +50,7 @@ public class EcdfTests
     [Fact]
     public void EmptyAndAllOmittedSamplesHaveNoLimitsOrSteps()
     {
-        foreach (var panel in new[] { Plots.Ecdf(Array.Empty<int>()), Plots.Ecdf(Column.Copy([double.NaN]), MissingValues.Omit) })
+        foreach (var panel in new[] { Plots.Ecdf(Array.Empty<int>()), Plots.Ecdf(Column.Copy([double.NaN]), MissingObservationHandling.Omit) })
         {
             var prepared = Figure.Single(panel).Prepare(Token);
             Assert.Contains("No usable rows.", prepared.Summary, StringComparison.Ordinal);
@@ -68,7 +68,7 @@ public class EcdfTests
     public void InvalidObservationsIdentifyTheSourceRow()
     {
         Check(Plots.Ecdf([1.0, double.NaN]));
-        Check(Plots.Ecdf(Column.Copy([1.0, double.NegativeInfinity]), MissingValues.Omit));
+        Check(Plots.Ecdf(Column.Copy([1.0, double.NegativeInfinity]), MissingObservationHandling.Omit));
         Check(Plots.Ecdf([1, 0]).WithX(Axis.Log10()));
 
         static void Check(Panel panel)
@@ -90,7 +90,7 @@ public class EcdfTests
         Assert.Equal(PlotDiagnosticCode.InvalidData, Assert.Single(faults).Code);
         Assert.Throws<ArgumentNullException>("values", () => Mark.Ecdf((int[])null!));
         Assert.Throws<ArgumentNullException>("values", () => Mark.Ecdf((Column<int>)null!));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Mark.Ecdf(Column.Copy([1]), (MissingValues)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Mark.Ecdf(Column.Copy([1]), (MissingObservationHandling)99));
     }
 
     [Theory]

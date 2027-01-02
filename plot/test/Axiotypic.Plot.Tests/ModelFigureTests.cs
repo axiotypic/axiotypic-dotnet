@@ -94,7 +94,7 @@ public class ModelFigureTests
         Assert.Equal([(PlotDiagnosticCode.InvalidData, "y", 2), (PlotDiagnosticCode.InvalidData, "y", 5)], problems.Select(Place));
         Assert.Equal(problems.Select(Place), fsharp.ErrorValue.Select(Place));
 
-        var panel = Plots.QqPlot(Column.Copy(residuals), NormalDistribution.Standard, MissingValues.Omit);
+        var panel = Plots.QqPlot(Column.Copy(residuals), NormalDistribution.Standard, MissingObservationHandling.Omit);
         var ranks = Figure.Single(panel).Prepare(Token).GetTable("layer-1");
         Assert.Equal([2, 5], ranks.OmittedRows);
         Assert.Equal(["0.125", "0.375", "0.625", "0.875"], ranks.ExactValues("probability"));

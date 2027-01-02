@@ -125,7 +125,7 @@ public class MissingDataTests
         Assert.Equal(Enumerable.Range(0, 15).Select(row => row >= missing.Length), Enumerable.Range(0, 15).Select(column.IsValid));
         Assert.Equal(
             [1, 1, 1],
-            Figure.Single(Panel.Create(Mark.Counts(column, MissingValues.Omit))).Prepare(TestContext.Current.CancellationToken).GetTable("layer-1").Values<int>("count"));
+            Figure.Single(Panel.Create(Mark.Counts(column, MissingObservationHandling.Omit))).Prepare(TestContext.Current.CancellationToken).GetTable("layer-1").Values<int>("count"));
         Assert.False(Figure.Single(Panel.Create(Mark.Counts(column))).TryPrepare(out _, out var faults));
         Assert.Equal(Enumerable.Range(0, missing.Length), faults.Select(fault => fault.Row!.Value));
     }
@@ -141,14 +141,14 @@ public class MissingDataTests
         ];
         Assert.All(infinities, infinity =>
         {
-            var counts = Mark.Counts(Column.Copy<object>(["a", double.NaN, infinity]), MissingValues.Omit);
+            var counts = Mark.Counts(Column.Copy<object>(["a", double.NaN, infinity]), MissingObservationHandling.Omit);
             Assert.False(Figure.Single(Panel.Create(counts)).TryPrepare(out _, out var faults));
             var fault = Assert.Single(faults);
             Assert.Equal((PlotDiagnosticCode.InvalidData, "x", 2), (fault.Code, fault.Channel, fault.Row));
         });
 
         var masked = Column.Copy<object>(["a", double.NegativeInfinity], [true, false]);
-        var table = Prepare(Panel.Create(Mark.Counts(masked, MissingValues.Omit))).GetTable("layer-1");
+        var table = Prepare(Panel.Create(Mark.Counts(masked, MissingObservationHandling.Omit))).GetTable("layer-1");
         Assert.Equal([1], table.Values<int>("count"));
         Assert.Equal([1], table.OmittedRows);
     }
@@ -158,7 +158,7 @@ public class MissingDataTests
     {
         var categories = Column.Copy([(Decimal64)1, Decimal64.NegativeInfinity]);
         var sample = Column.Copy([1, double.NaN]);
-        var panel = Plots.BoxPlot(categories, sample, MissingValues.Omit);
+        var panel = Plots.BoxPlot(categories, sample, MissingObservationHandling.Omit);
         Assert.False(Figure.Single(panel).TryPrepare(out _, out var faults));
         var fault = Assert.Single(faults);
         Assert.Equal((PlotDiagnosticCode.InvalidData, "x", 1), (fault.Code, fault.Channel, fault.Row));
@@ -238,7 +238,7 @@ public class MissingDataTests
             [(PlotDiagnosticCode.InvalidData, 1), (PlotDiagnosticCode.InvalidData, 4)],
             faults.Select(fault => (fault.Code, fault.Row!.Value)));
 
-        var table = Prepare(Panel.Create(Mark.Counts(groups, MissingValues.Omit))).GetTable("layer-1");
+        var table = Prepare(Panel.Create(Mark.Counts(groups, MissingObservationHandling.Omit))).GetTable("layer-1");
         Assert.Equal([2, 1], table.Values<int>("count"));
         Assert.Equal([1, 4], table.OmittedRows);
     }

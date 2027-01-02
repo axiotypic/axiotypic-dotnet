@@ -80,12 +80,12 @@ public class IntervalTests
     {
         var values = Column.FromNullable<double>([0, null, 2]);
         var bins = Bins.Edges<int>([0, 1, 2]);
-        foreach (var policy in new[] { MissingValues.Reject, MissingValues.Omit })
+        foreach (var policy in new[] { MissingObservationHandling.Reject, MissingObservationHandling.Omit })
         {
             foreach (var layer in new[] { Mark.Histogram(values, bins, HistogramScale.Count, policy), Mark.Counts(values, policy) })
             {
                 var figure = Figure.Single(Panel.Create(layer));
-                if (policy == MissingValues.Omit)
+                if (policy == MissingObservationHandling.Omit)
                 {
                     var table = figure.Prepare(Token).GetTable("layer-1");
                     Assert.Equal([1], table.OmittedRows);

@@ -45,12 +45,16 @@ module Plots =
 
     let qqPlot (distribution: ContinuousDistribution) (values: 'T array) : Panel = Plots.QqPlot(values, distribution)
 
-    let qqPlotColumn (distribution: ContinuousDistribution) (missing: MissingValues) (values: Column<'T>) : Panel =
+    let qqPlotColumn
+        (distribution: ContinuousDistribution)
+        (missing: MissingObservationHandling)
+        (values: Column<'T>)
+        : Panel =
         Plots.QqPlot(values, distribution, missing)
 
     let ecdf (values: 'T array) : Panel = Plots.Ecdf<'T>(values)
 
-    let ecdfColumn (missing: MissingValues) (values: Column<'T>) : Panel = Plots.Ecdf(values, missing)
+    let ecdfColumn (missing: MissingObservationHandling) (values: Column<'T>) : Panel = Plots.Ecdf(values, missing)
 
     let points (x: 'X array) (y: 'Y array) : Panel = Plots.Points(x, y)
 
@@ -81,20 +85,26 @@ module Plots =
 
     let countsArray (values: 'T array) : Panel = Plots.Counts<'T>(values)
 
-    let countsColumn (missing: MissingValues) (values: Column<'T>) : Panel = Plots.Counts(values, missing)
+    let countsColumn (missing: MissingObservationHandling) (values: Column<'T>) : Panel = Plots.Counts(values, missing)
 
     let histogram (bins: Bins) (scale: HistogramScale) (values: 'T array) : Panel = Plots.Histogram(values, bins, scale)
 
-    let histogramColumn (bins: Bins) (scale: HistogramScale) (missing: MissingValues) (values: Column<'T>) : Panel =
+    let histogramColumn
+        (bins: Bins)
+        (scale: HistogramScale)
+        (missing: MissingObservationHandling)
+        (values: Column<'T>)
+        : Panel =
         Plots.Histogram(values, bins, scale, missing)
 
     let boxPlot (values: 'T array) : Panel = Plots.BoxPlot values
 
-    let boxPlotColumn (missing: MissingValues) (values: Column<'T>) : Panel = Plots.BoxPlot(values, missing)
+    let boxPlotColumn (missing: MissingObservationHandling) (values: Column<'T>) : Panel =
+        Plots.BoxPlot(values, missing)
 
     let boxPlotBy (categories: 'Key array) (values: 'T array) : Panel = Plots.BoxPlot(categories, values)
 
-    let boxPlotByColumns (missing: MissingValues) (categories: Column<'Key>) (values: Column<'T>) : Panel =
+    let boxPlotByColumns (missing: MissingObservationHandling) (categories: Column<'Key>) (values: Column<'T>) : Panel =
         Plots.BoxPlot(categories, values, missing)
 
     let heatMap (x: 'X array) (y: 'Y array) (values: 'T array) : Panel = Plots.HeatMap<'X, 'Y, 'T>(x, y, values)
@@ -108,7 +118,7 @@ module Plots =
 
     let violinWith (options: ViolinOptions) (values: 'T array) : Panel = Plots.Violin(values, options)
 
-    let violinColumn (options: ViolinOptions) (missing: MissingValues) (values: Column<'T>) : Panel =
+    let violinColumn (options: ViolinOptions) (missing: MissingObservationHandling) (values: Column<'T>) : Panel =
         Plots.Violin(values, missing, options)
 
     let violinBy (categories: 'Key array) (values: 'T array) : Panel = Plots.Violin(categories, values)
@@ -118,7 +128,7 @@ module Plots =
 
     let violinByColumns
         (options: ViolinOptions)
-        (missing: MissingValues)
+        (missing: MissingObservationHandling)
         (categories: Column<'Key>)
         (values: Column<'T>)
         : Panel =

@@ -247,7 +247,7 @@ let ``Each function passes its arguments to the C# method in the right order`` (
     let keys, values = [| "a"; "b"; "a" |], [| 1.; 3.; 2. |]
     let p, l, u = Column.ofArray positions, Column.ofArray lower, Column.ofArray upper
     let k, v = Column.ofArray keys, Column.ofArray values
-    let omit = MissingValues.Omit
+    let omit = MissingObservationHandling.Omit
     let normal = NormalDistribution(0., 1.)
     let bins = Bins.edges [| 0.; 2.; 4. |]
     let positive = Range<int>(1, 100)
