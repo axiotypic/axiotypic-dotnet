@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Buffers;
 using Axiotypic.Drawing.Raster;
 
 namespace Axiotypic.Drawing.Tests;
@@ -375,8 +376,26 @@ public class RasterizerTests
         Assert.Equal(new byte[20], direct[46..]);
         Assert.Throws<ArgumentOutOfRangeException>(() => bitmap.GetRowSpan(3));
         bitmap.Dispose();
+        bitmap.Dispose();
+        Assert.Equal((5, 3, 20), (bitmap.Width, bitmap.Height, bitmap.RowBytes));
         Assert.Throws<ObjectDisposedException>(() => bitmap.GetRowSpan(0));
         Assert.Throws<ObjectDisposedException>(() => bitmap.CopyPixelsTo(copy, 23));
+    }
+
+    [Fact]
+    public async Task CompetingDisposalsReturnTheOwnerOnlyOnce()
+    {
+        var owner = new BlockingOwner();
+        var bitmap = new RasterBitmap(new(1, 1), owner);
+        var first = Task.Run(bitmap.Dispose);
+        await owner.FirstDisposalStarted.Task.WaitAsync(Token);
+        var second = Task.Run(bitmap.Dispose);
+
+        await second.WaitAsync(Token);
+        owner.ReleaseFirstDisposal.TrySetResult();
+        await first.WaitAsync(Token);
+
+        Assert.Equal(1, owner.Disposals);
     }
 
     [Fact]
@@ -508,5 +527,24 @@ public class RasterizerTests
         using var bitmap = Rasterizer.Render(picture, cancellationToken: Token);
         // Independent subdivisions can move the boundary across one row of samples, plus RGBA rounding.
         AssertMatches(expected, bitmap, (1.0 / PixelImage.PointsAcross) + (1.0 / 255));
+    }
+
+    private sealed class BlockingOwner : IMemoryOwner<byte>
+    {
+        private int _disposals;
+
+        public Memory<byte> Memory => new byte[4];
+        public int Disposals => _disposals;
+        public TaskCompletionSource FirstDisposalStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource ReleaseFirstDisposal { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Dispose()
+        {
+            if (Interlocked.Increment(ref _disposals) == 1)
+            {
+                FirstDisposalStarted.TrySetResult();
+                ReleaseFirstDisposal.Task.Wait(Token);
+            }
+        }
     }
 }
