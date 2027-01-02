@@ -65,7 +65,7 @@ internal static class Experiment
         {
             var model = analysis(difference, DifferenceSd, PriorSd);
             var fit = model.Sample(Sampler(study.AnalysisSeed), cancellationToken: cancellationToken);
-            fit.CheckSampling().ThrowIfFailed();
+            fit.CheckSampling(null, cancellationToken).ThrowIfFailed();
             var probability = fit["gain"].Probability(value => value > 0);
             cancellationToken.ThrowIfCancellationRequested();
             return probability;
