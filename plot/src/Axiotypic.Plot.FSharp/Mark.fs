@@ -128,6 +128,8 @@ module Mark =
     let withTextPlacement (placement: TextPlacement) (distance: float) (layer: Layer) : Layer =
         layer.WithTextPlacement(placement, distance)
 
+    let withTextConnector (connector: TextConnector) (layer: Layer) : Layer = layer.WithTextConnector connector
+
     let withCellLabels (format: TickFormat) (layer: Layer) : Layer = layer.WithCellLabels format
 
     let withKey (key: string) (layer: Layer) : Layer = layer.WithKey key

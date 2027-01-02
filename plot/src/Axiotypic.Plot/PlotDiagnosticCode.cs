@@ -32,4 +32,7 @@ public enum PlotDiagnosticCode
 
     /// <summary>A label of a text layer overlaps another one or the label of a tick. Both are drawn where they are.</summary>
     OverlappingLabels,
+
+    /// <summary>A connector from a text label to its position cannot be drawn. The label is still drawn.</summary>
+    OmittedConnector,
 }

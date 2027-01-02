@@ -12,6 +12,8 @@ internal sealed partial class FigureLayout
 {
     /// <summary>The distance from a position to the nearest edge of its label, unless the caller chooses another.</summary>
     internal const double DefaultTextDistance = 6;
+    private const double TextArrowLength = 6;
+    private const double TextArrowWidth = 4;
 
     /// <summary>Finds the places of the labels in each text layer, or returns null if one cannot be drawn or leaves the page.</summary>
     /// <remarks>
@@ -63,7 +65,24 @@ internal sealed partial class FigureLayout
             foreach (var (row, label, position) in rows)
             {
                 var box = PlaceText(layer.Style, position, new(text.Measure(label), text.Ascent + text.Descent));
-                labels.Add(new(LabelRole.Text, label, new(box.X, box.Y + text.Ascent), box) { Row = row });
+                var placedLabel = new PlacedLabel(LabelRole.Text, label, new(box.X, box.Y + text.Ascent), box) { Row = row };
+                var connector = layer.Style.TextConnector is not null and not TextConnector.None
+                    ? PlaceConnector(box, position, layer.Style.TextConnector == TextConnector.Arrow)
+                    : null;
+                if (connector is { } path)
+                {
+                    placedLabel = placedLabel with { Connector = path };
+                }
+                else if (layer.Style.TextConnector is TextConnector.Line or TextConnector.Arrow)
+                {
+                    var reason = box.Contains(position) ? "the label covers its position" : "there is too little room for the arrowhead";
+                    problems.Add(new(
+                        PlotDiagnosticCode.OmittedConnector,
+                        $"The connector for label '{MessageText.Describe(label)}' in row {row} of layer '{MessageText.Describe(layer.Key)}' is omitted because {reason}.",
+                        _panel.Key, layer.Key, TextSource.Channel, row) { Label = label });
+                }
+
+                labels.Add(placedLabel);
                 if (DescribeOverhang(box) is { } overhang)
                 {
                     valid = false;
@@ -80,6 +99,53 @@ internal sealed partial class FigureLayout
         }
 
         return valid ? placed : null;
+    }
+
+    private static PlacedConnector? PlaceConnector(RectD box, PointD position, bool arrow)
+    {
+        if (box.Contains(position))
+        {
+            return null;
+        }
+
+        var start = new PointD(
+            Math.Clamp(position.X, box.X, box.Right),
+            Math.Clamp(position.Y, box.Y, box.Bottom));
+        var length = double.Hypot(position.X - start.X, position.Y - start.Y);
+        return arrow && length < TextArrowLength ? null : new(start, position, arrow);
+    }
+
+    internal static void DrawTextConnector(PictureBuilder picture, PlacedConnector connector, Rgba32 color)
+    {
+        if (connector.HasArrow && TextArrowHead(connector) is { } arrow)
+        {
+            picture.DrawLine(connector.Start, arrow.Base, new(color, 1));
+            var head = new PathBuilder();
+            head.MoveTo(connector.Tip);
+            head.LineTo(arrow.Left);
+            head.LineTo(arrow.Right);
+            head.Close();
+            picture.FillPath(head.Build(), color);
+        }
+        else
+        {
+            picture.DrawLine(connector.Start, connector.Tip, new(color, 1));
+        }
+    }
+
+    internal static (PointD Base, PointD Left, PointD Right)? TextArrowHead(PlacedConnector connector)
+    {
+        var (dx, dy) = (connector.Tip.X - connector.Start.X, connector.Tip.Y - connector.Start.Y);
+        var length = double.Hypot(dx, dy);
+        if (!connector.HasArrow || length < TextArrowLength)
+        {
+            return null;
+        }
+
+        var (ux, uy) = (dx / length, dy / length);
+        var basePoint = new PointD(connector.Tip.X - (TextArrowLength * ux), connector.Tip.Y - (TextArrowLength * uy));
+        var (nx, ny) = (-uy * TextArrowWidth / 2, ux * TextArrowWidth / 2);
+        return (basePoint, new(basePoint.X + nx, basePoint.Y + ny), new(basePoint.X - nx, basePoint.Y - ny));
     }
 
     private static RectD PlaceText(LayerStyle style, PointD position, SizeD size)

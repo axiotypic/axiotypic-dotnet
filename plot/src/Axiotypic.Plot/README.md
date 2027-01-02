@@ -1832,6 +1832,7 @@ let figure = Panel.create [ simulated; observed ] |> Figure.single
 | `WithMarkerSize` | The same marks as `WithMarker` | The diameter in logical page units of a disc with the same area, greater than 0 and at most 16, default 6. |
 | `WithFillPattern` | Bars, counts, histograms and rectangles | A `FillPattern`: `Plain`, `RisingLines`, `FallingLines`, `Dots`, `CrossedLines` or `HorizontalLines`. Bands and areas are always plain and reject a pattern. |
 | `WithTextPlacement` | [Text labels](#name-positions-with-text) | `Above` by default, or `Below`, `Left`, `Right` or `Center`. The distance must be finite and nonnegative. It defaults to 6 logical units. `Center` ignores it. |
+| `WithTextConnector` | [Text labels](#name-positions-with-text) | `None` by default, or `Line` or `Arrow` to connect the nearest edge of the label to its position. |
 
 By default the order of the titled series in a panel sets their markers, dashes and patterns. The table lists these
 six styles in order. They let a reader match a mark to its name in the legend without color.
@@ -2170,7 +2171,8 @@ using Axiotypic.Plot;
 
 double[] east = [0, 3, 7, 11];
 double[] north = [0, 4, 1, -2];
-var names = Mark.Text(east, north, ["Ashby", "Brook", null, "Castle Hill"]).WithTextPlacement(TextPlacement.Below, 8);
+var names = Mark.Text(east, north, ["Ashby", "Brook", null, "Castle Hill"]).WithTextPlacement(TextPlacement.Below, 8)
+    .WithTextConnector(TextConnector.Arrow);
 var panel = Plots.Points(east, north).Add(names.WithKey("names"))
     .WithX(Axis.Linear().WithMargin(0.1)).WithY(Axis.Linear().WithMargin(0.1));
 var labels = Figure.Single(panel).Prepare().GetTable("names").Values<string>("label");
@@ -2186,12 +2188,17 @@ let north = [| 0.; 4.; 1.; -2. |]
 let names =
     Mark.text east north [| "Ashby"; "Brook"; null; "Castle Hill" |]
     |> Mark.withTextPlacement TextPlacement.Below 8.
+    |> Mark.withTextConnector TextConnector.Arrow
     |> Mark.withKey "names"
 
 let wide = Axis.linear |> Axis.withMargin 0.1
 let panel = Plots.points east north |> Panel.add names |> Panel.withX wide |> Panel.withY wide
 let labels = (panel |> Figure.single |> Figure.prepare).GetTable("names").Values<string>("label")
 ```
+
+The connector starts at the nearest point of the measured label box and ends at the projected position. It uses the label's
+color and opacity and keeps the arrowhead the same size at any page size. A label that covers its position, or leaves too
+little room for the head, stays in the drawing without a connector. `PlotLayout.Diagnostics` identifies that source row.
 
 Positions take the same types as points. For columns, use the same `Mark.Text` in C# and `Mark.textColumns` in F#.
 

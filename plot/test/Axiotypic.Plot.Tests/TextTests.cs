@@ -69,6 +69,88 @@ public class TextTests
         static RectD Box(Layer layer) => Assert.Single(Texts(Layout(Panel.Create(layer)))).Box;
     }
 
+    [Theory]
+    [InlineData(TextConnector.Line)]
+    [InlineData(TextConnector.Arrow)]
+    public void AConnectorStartsAtTheNearestEdgeAndEndsAtTheProjectedPosition(TextConnector kind)
+    {
+        foreach (var page in new[] { _page, new SizeD(480, 640) })
+        foreach (var reversed in new[] { false, true })
+        {
+            var axis = Axis.Linear(new Range<int>(0, 10));
+            axis = reversed ? axis.Reverse() : axis;
+            var text = Mark.Text([2], [5], ["North"]).WithTextPlacement(TextPlacement.Right, 14).WithTextConnector(kind);
+            var layout = Layout(Panel.Create(text).WithX(axis).WithY(axis), page);
+            var panel = layout.Panels[0];
+            var position = new PointD(panel.X!.ToPosition(2), panel.Y!.ToPosition(5));
+            var label = Assert.Single(Texts(layout));
+            var connector = label.Connector;
+            Assert.NotNull(connector);
+            var line = connector!;
+
+            Assert.Equal(Math.Clamp(position.X, label.Box.X, label.Box.Right), line.Start.X, 1e-9);
+            Assert.Equal(Math.Clamp(position.Y, label.Box.Y, label.Box.Bottom), line.Start.Y, 1e-9);
+            Assert.Equal(position.X, line.Tip.X, 1e-9);
+            Assert.Equal(position.Y, line.Tip.Y, 1e-9);
+
+            if (kind == TextConnector.Arrow)
+            {
+                var head = FigureLayout.TextArrowHead(line)!.Value;
+                Assert.Equal(6, double.Hypot(head.Base.X - position.X, head.Base.Y - position.Y), 1e-9);
+                Assert.Equal(4, double.Hypot(head.Left.X - head.Right.X, head.Left.Y - head.Right.Y), 1e-9);
+            }
+            else
+            {
+                Assert.Null(FigureLayout.TextArrowHead(line));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(TextPlacement.Center, 50, "covers")]
+    [InlineData(TextPlacement.Above, 5, "too little room")]
+    public void AConnectorIsOmittedButTheLabelAndItsSourceRowStay(TextPlacement placement, double distance, string reason)
+    {
+        var names = Mark.Text([1, 2], [1, 2], ["first", "second"])
+            .WithTextPlacement(placement, distance).WithTextConnector(TextConnector.Arrow).WithKey("names");
+        var layout = FigureLayout.Create(Figure.Single(Panel.Create(names)).Prepare(), _page, _text, out var problems, Token);
+
+        Assert.NotNull(layout);
+        Assert.Equal(["first", "second"], Texts(layout).Select(label => label.Text));
+        Assert.All(Texts(layout), label => Assert.Null(label.Connector));
+        Assert.Equal(2, problems.Length);
+        Assert.All(problems, problem =>
+        {
+            Assert.Equal(
+                (PlotDiagnosticCode.OmittedConnector, "panel-1", "names", "label"),
+                (problem.Code, problem.Panel, problem.Layer, problem.Channel));
+            Assert.Contains(reason, problem.Message, StringComparison.Ordinal);
+        });
+        Assert.Equal([0, 1], problems.Select(problem => problem.Row));
+    }
+
+    [Fact]
+    public void AConnectorUsesTheLabelColorAndOpacityAndIsDrawnBeforeTheText()
+    {
+        var names = Mark.Text([1], [1], ["North"]).WithTextPlacement(TextPlacement.Right, 20)
+            .WithTextConnector(TextConnector.Arrow).WithColor(new(200, 10, 20, 255)).WithOpacity(0.4);
+        var page = XDocument.Parse(Svg(Panel.Create(names)));
+        var connector = page.Descendants().Single(element => element.Attribute("stroke")?.Value == "#c80a14");
+        var label = page.Descendants().Single(element => element.Name.LocalName == "title" && element.Value == "North");
+
+        Assert.Equal("0.4", connector.Attribute("stroke-opacity")?.Value);
+        Assert.True(connector.IsBefore(label));
+        var head = page.Descendants().Single(element => element.Attribute("fill")?.Value == "#c80a14" && element.Name.LocalName == "path");
+        Assert.Equal("0.4", head.Attribute("fill-opacity")?.Value);
+    }
+
+    [Fact]
+    public void TurningConnectorsOffKeepsTheSvgByteForByte()
+    {
+        var text = Mark.Text([1, 2], [3, 4], ["a", "b"]);
+        Assert.Equal(Svg(Panel.Create(text)), Svg(Panel.Create(text.WithTextConnector(TextConnector.None))));
+    }
+
     [Fact]
     public void MissingPositionsAndLabelsAreOmittedBeforeTheLimitsAreChosen()
     {
@@ -437,6 +519,8 @@ public class TextTests
         }
 
         Assert.Throws<InvalidOperationException>(() => Mark.Points(Column.Copy([1]), Column.Copy([1])).WithTextPlacement(TextPlacement.Below));
+        Assert.Throws<InvalidOperationException>(() => Mark.Points(Column.Copy([1]), Column.Copy([1])).WithTextConnector(TextConnector.Line));
+        Assert.Throws<ArgumentOutOfRangeException>("connector", () => layer.WithTextConnector((TextConnector)3));
         Assert.Throws<InvalidOperationException>(() => layer.WithLineWidth(2));
         Assert.Throws<InvalidOperationException>(() => layer.WithMarkerSize(2));
         Assert.Throws<InvalidOperationException>(() => layer.WithFillPattern(FillPattern.Dots));
@@ -451,6 +535,8 @@ public class TextTests
         Assert.NotEqual(layer, Mark.Text([1, 2], [3, 4], ["a", "b"]));
         Assert.NotEqual(layer, layer.WithTextPlacement(TextPlacement.Below));
         Assert.NotEqual(layer.WithTextPlacement(TextPlacement.Below), layer.WithTextPlacement(TextPlacement.Below, 7));
+        Assert.NotEqual(layer, layer.WithTextConnector(TextConnector.Line));
+        Assert.NotEqual(layer.WithTextConnector(TextConnector.Line), layer.WithTextConnector(TextConnector.Arrow));
 
         // The layer has a copy.
         labels[0] = "changed";
@@ -465,8 +551,11 @@ public class TextTests
         string?[] labels = ["North", null, "South"];
         var color = new Rgba32(200, 10, 20, 255);
         var csharp = Figure.Single(Panel.Create(
-            Mark.Text(x, y, labels).WithTextPlacement(TextPlacement.Below, 8).WithColor(color).WithKey("names")));
-        var layer = FSharp.Mark.withColor(color, FSharp.Mark.withTextPlacement(TextPlacement.Below, 8, FSharp.Mark.text(x, y, labels)));
+            Mark.Text(x, y, labels).WithTextPlacement(TextPlacement.Below, 8).WithTextConnector(TextConnector.Arrow)
+                .WithColor(color).WithKey("names")));
+        var layer = FSharp.Mark.withColor(color,
+            FSharp.Mark.withTextConnector(TextConnector.Arrow,
+                FSharp.Mark.withTextPlacement(TextPlacement.Below, 8, FSharp.Mark.text(x, y, labels))));
         var fsharp = FSharp.Figure.single(FSharp.Panel.single(FSharp.Mark.withKey("names", layer)));
         var columns = FSharp.Mark.textColumns(Column.Copy(x), Column.Copy(y), Column.FromNullable(labels));
 

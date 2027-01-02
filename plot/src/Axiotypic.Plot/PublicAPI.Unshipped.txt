@@ -25,6 +25,7 @@ Axiotypic.Plot.Layer.WithDashes(Axiotypic.Plot.LineDashes dashes) -> Axiotypic.P
 Axiotypic.Plot.Layer.WithFillPattern(Axiotypic.Plot.FillPattern pattern) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithMarker(Axiotypic.Plot.MarkerShape shape) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithMarkerSize(double diameter) -> Axiotypic.Plot.Layer!
+Axiotypic.Plot.Layer.WithTextConnector(Axiotypic.Plot.TextConnector connector) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithTextPlacement(Axiotypic.Plot.TextPlacement placement, double distance = 6) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.LegendPlacement
 Axiotypic.Plot.LegendPlacement.Below = 0 -> Axiotypic.Plot.LegendPlacement
@@ -53,6 +54,7 @@ Axiotypic.Plot.Panel.WithEqualUnits(bool equal = true) -> Axiotypic.Plot.Panel!
 Axiotypic.Plot.PlotDiagnostic.Overlapped.get -> Axiotypic.Plot.OverlappedLabel?
 Axiotypic.Plot.PlotDiagnosticCode.OutsideLimits = 6 -> Axiotypic.Plot.PlotDiagnosticCode
 Axiotypic.Plot.PlotDiagnosticCode.OverlappingLabels = 7 -> Axiotypic.Plot.PlotDiagnosticCode
+Axiotypic.Plot.PlotDiagnosticCode.OmittedConnector = 8 -> Axiotypic.Plot.PlotDiagnosticCode
 Axiotypic.Plot.PlotItem
 Axiotypic.Plot.PlotItem.Bin.get -> int?
 Axiotypic.Plot.PlotItem.Equals(Axiotypic.Plot.PlotItem? other) -> bool
@@ -75,6 +77,10 @@ Axiotypic.Plot.SurfacePanel.WithX(Axiotypic.Plot.Axis! axis) -> Axiotypic.Plot.S
 Axiotypic.Plot.SurfacePanel.WithY(Axiotypic.Plot.Axis! axis) -> Axiotypic.Plot.SurfacePanel!
 Axiotypic.Plot.SurfacePanel.WithZ(Axiotypic.Plot.Axis! axis) -> Axiotypic.Plot.SurfacePanel!
 Axiotypic.Plot.TextPlacement
+Axiotypic.Plot.TextConnector
+Axiotypic.Plot.TextConnector.Arrow = 2 -> Axiotypic.Plot.TextConnector
+Axiotypic.Plot.TextConnector.Line = 1 -> Axiotypic.Plot.TextConnector
+Axiotypic.Plot.TextConnector.None = 0 -> Axiotypic.Plot.TextConnector
 Axiotypic.Plot.TextPlacement.Above = 0 -> Axiotypic.Plot.TextPlacement
 Axiotypic.Plot.TextPlacement.Below = 1 -> Axiotypic.Plot.TextPlacement
 Axiotypic.Plot.TextPlacement.Center = 4 -> Axiotypic.Plot.TextPlacement

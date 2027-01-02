@@ -163,6 +163,10 @@ module Mark =
     /// nonfinite distance or an unknown placement, and InvalidOperationException for any other mark.
     val withTextPlacement: placement: TextPlacement -> distance: float -> layer: Layer -> Layer
 
+    /// Text with a straight connector to each position, with or without an arrowhead. TextConnector.None removes it.
+    /// Raises InvalidOperationException for any other mark.
+    val withTextConnector: connector: TextConnector -> layer: Layer -> Layer
+
     /// A heat map with the number written in each cell, in black or white. TickFormat.Automatic gives all the numbers the same
     /// number of decimal places. A number that does not fit its cell is left out. Raises ArgumentException for a date or time format,
     /// and InvalidOperationException for any other mark.

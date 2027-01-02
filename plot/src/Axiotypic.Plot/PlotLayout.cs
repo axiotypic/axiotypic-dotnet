@@ -193,4 +193,10 @@ internal sealed record PlacedLabel(LabelRole Role, string Text, PointD Baseline,
 
     /// <summary>Gets the row in the source, for a label of a text layer.</summary>
     public int? Row { get; init; }
+
+    /// <summary>Gets the connector from this label to its position, or null if there is none.</summary>
+    public PlacedConnector? Connector { get; init; }
 }
+
+/// <summary>The straight connector from the edge of a text label to its position.</summary>
+internal sealed record PlacedConnector(PointD Start, PointD Tip, bool HasArrow);
