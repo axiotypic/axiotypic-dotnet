@@ -125,6 +125,7 @@ public class MarkerTests
         // Each cell of a grid cuts off what leaves it. Panels with common axes stay in line.
         var grid = Figure.Grid(1, 2, panel, small);
         Assert.All(FindRoom(grid).Take(4), room => Assert.True(room >= reach));
+        Assert.Equal(FindRoom(grid), FindRoom(grid.WithSharedX(AxisSharing.Column)));
         var shared = FindRoom(grid.WithSharedX().WithSharedY());
         Assert.All(shared, room => Assert.True(room >= reach));
         Assert.Equal(shared[..4], shared[4..]);
@@ -141,6 +142,30 @@ public class MarkerTests
                 panel.Bounds.Right - panel.PlotArea.Right, panel.Bounds.Bottom - panel.PlotArea.Bottom,
             }.Select(room => Math.Round(room, 9)))];
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALargeMarkerLeavesIndependentAxesInOtherPanelsAlone(bool shareX)
+    {
+        var axis = Axis.Linear(new Range<int>(0, 10)).WithTicks<int>([]);
+        var points = Mark.Points(Column.Copy([0, 10]), Column.Copy([0, 10])).WithMarker(MarkerShape.Diamond).WithMarkerSize(16);
+        var large = Panel.Create(points).WithX(axis).WithY(axis);
+        var small = Panel.Create().WithX(axis).WithY(axis);
+        var titled = axis.WithTitle("Day");
+        var grid = shareX
+            ? Figure.Grid(1, 2, large, small.WithX(titled)).WithSharedX()
+            : Figure.Grid(2, 1, large, small.WithY(titled)).WithSharedY();
+
+        // Two margins of eight and a title strip of fourteen leave two units along the independent axis.
+        var size = shareX ? new SizeD(200, 32) : new SizeD(32, 200);
+        var layout = FigureLayout.Create(grid.Prepare(), size, new FixedTextMeasurer(), out var faults, TestContext.Current.CancellationToken);
+        Assert.Empty(faults);
+        Assert.NotNull(layout);
+        var (first, second) = (layout.Panels[0].PlotArea, layout.Panels[1].PlotArea);
+        Assert.Equal(2, shareX ? second.Height : second.Width);
+        Assert.Equal(shareX ? first.Width : first.Height, shareX ? second.Width : second.Height);
     }
 
     [Theory]

@@ -28,19 +28,7 @@ internal sealed class CoefficientFactor(CoefficientVector coefficients, ReadOnly
     }
 
     /// <summary>Writes the row of L B for one row of L.</summary>
-    internal void GetRow(ReadOnlySpan<double> weights, Span<double> row)
-    {
-        var root = factor.Span;
-        var p = Rank;
-        row.Clear();
-        for (var i = 0; i < p; i++)
-        {
-            for (var j = 0; j < p; j++)
-            {
-                row[j] = Math.FusedMultiplyAdd(weights[i], root[i * p + j], row[j]);
-            }
-        }
-    }
+    internal void GetRow(ReadOnlySpan<double> weights, Span<double> row) => CountErrors.ApplyFactor(factor.Span, weights, row);
 
     /// <summary>Gets L B by rows.</summary>
     internal double[] GetRows(Contrast contrast)

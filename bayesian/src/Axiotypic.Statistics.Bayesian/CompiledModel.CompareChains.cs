@@ -113,11 +113,17 @@ public sealed partial class CompiledModel
         var order = mean.Length;
         Array.Clear(mean);
         Array.Clear(scale);
-        for (var start = 0; start < values.Length; start += order)
+        // Subtract the first draw before averaging. Otherwise even a constant coordinate can appear to
+        // vary when the sum rounds, making a singular covariance look invertible.
+        var first = values.AsSpan(0, order);
+        for (var start = order; start < values.Length; start += order)
         {
-            PinnedPrimitives.Add(mean, values.AsSpan(start, order), mean);
+            var row = values.AsSpan(start, order);
+            PinnedPrimitives.Subtract(row, first, row);
+            PinnedPrimitives.Add(mean, row, mean);
         }
 
+        first.Clear();
         PinnedPrimitives.Divide(mean, values.Length / order, mean);
         for (var start = 0; start < values.Length; start += order)
         {

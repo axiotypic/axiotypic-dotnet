@@ -2,7 +2,7 @@
 
 This design note describes the trial behind `RegressionPredictor` and the proposed extensions. For the current API, see
 [Predict from a saved regression](../site/guides/modeling/predict-from-a-saved-regression.qmd). The predictor accepts
-known groups and returns means or posterior draws. The examples of intervals and new groups below are proposals.
+known groups and returns means, intervals or posterior draws. The examples of new groups below are proposals.
 
 One small file lets a service predict from a Bayesian regression, a linear or generalized linear model, or a mixed
 model. Keep the full fit for diagnostics, updates and model comparison.
@@ -21,7 +21,7 @@ Some words used below:
 | Saved file | Says how to predict | Input | Uncertainty for new rows |
 | --- | --- | --- | --- |
 | Gaussian fit | Yes | An encoded design | Intervals for the mean and for a new observation |
-| Logistic or Poisson fit | Yes | An encoded design | No direct method. A caller can make a contrast from each row and apply the inverse link to its limits. |
+| Logistic or Poisson fit | Yes | An encoded design | No direct method at the time. A caller could make a contrast from each row and apply the inverse link to its limits. |
 | Mixed fit | Yes | An encoded design, and mapped groups for each block | None that includes the group effects |
 | Bayesian posterior | No | The caller writes the formula, or declares the model again | Every draw |
 | `FittedFrameRidge` | Yes | A data frame | None |
@@ -160,6 +160,7 @@ let means = predictor.Predict frame
 | --- | --- |
 | `Inputs` | The name, type and roles of each column the model can use. One column can be both a predictor and a group. |
 | `Predict` and `PredictInto` | One prediction for each row, averaged over draws on the requested scale for a posterior |
+| `PredictIntervals` | A mean and two limits for each row, with their level, scale and kind. A mixed fit has none. |
 | `PredictDraws` | Predictions in every draw, for a posterior only |
 
 - **A predictor never changes,** and any number of threads can use it at once. Each call has its own working memory.
@@ -185,18 +186,52 @@ The names come from [`PredictionScale`](../site/guides/modeling/model-counts.qmd
 in Modeling. The [explanations of a formula](../learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-what-to-explain)
 use it too.
 
-### Proposed intervals and new groups
+### Intervals
 
-The proposed `PredictIntervals` would return means and limits with their level, scale and kind of interval. The caller
-would choose a level explicitly because Regression and Bayesian use different defaults.
+`PredictIntervals` returns means and limits with their level, scale and kind of interval. The caller chooses the level,
+because Regression and Bayesian use different defaults.
 
 ```csharp
 var known = predictor.PredictIntervals(frame, level: 0.9);
-var mixed = predictor.PredictIntervals(frame, level: 0.9, new PredictionOptions { UnseenGroups = UnseenGroups.Draw(seed: 7) });
+var onTheLink = predictor.PredictIntervals(frame, level: 0.9, new PredictionOptions { Scale = PredictionScale.LinearPredictor });
 ```
 
 ```fsharp
 let known = predictor.PredictIntervals(frame, level = 0.9)
+let onTheLink =
+    predictor.PredictIntervals(frame, level = 0.9, options = PredictionOptions(Scale = PredictionScale.LinearPredictor))
+```
+
+For a posterior, one buffer holds the draws of one row at a time. The call never stores every draw of every row.
+
+### Intervals mean different things
+
+| Source | Mean | Interval |
+| --- | --- | --- |
+| Posterior | The average of the means in all draws | Credible. Quantiles of the means in the draws, with the rule of `VariableDraws.Quantile`. |
+| Gaussian fit | At the estimate | Confidence, from the t distribution, as in `GetConfidenceIntervals` |
+| Logistic or Poisson fit | At the estimate | Confidence, from the normal distribution on the linear predictor, then the inverse link |
+| Mixed fit | At the estimates, with the group effects of the fit | None |
+
+The result names the kind of interval. We do not hide the difference, because the two kinds answer different questions.
+
+The means differ too, if the link is curved. Suppose a posterior has two draws, with log odds of 0 and 2. The
+probabilities are 0.5 and 0.881, and their average is 0.690. The average log odds is 1, which gives 0.731. In the trial,
+the two calculations differed by up to 0.022. So a change from one kind of fit to the other can move a prediction even
+if the coefficients agree.
+
+Intervals for a new observation come later in the [order of work](#order-of-work). They add the noise of a single
+outcome.
+
+### Proposed new groups
+
+A later version would add `UnseenGroups` to the options.
+
+```csharp
+var mixed = predictor.PredictIntervals(frame, level: 0.9, new PredictionOptions { UnseenGroups = UnseenGroups.Draw(seed: 7) });
+```
+
+```fsharp
 let mixed = predictor.PredictIntervals(frame, level = 0.9, options = PredictionOptions(UnseenGroups = UnseenGroups.Draw(seed = 7UL)))
 ```
 
@@ -213,25 +248,6 @@ groups. Version 1 does not offer it. The result marks each row that used an unse
 
 Within one call, all rows with the same new key share an effect. Nothing links a key to the same key in another call.
 The same seed and rows give the same result.
-
-### Intervals mean different things
-
-| Source | Mean | Interval |
-| --- | --- | --- |
-| Posterior | The average of the means in all draws | Credible. Quantiles of the means in the draws, with the rule of `VariableDraws.Quantile` |
-| Gaussian fit | At the estimate | Confidence, from the t distribution, as in `GetConfidenceIntervals` |
-| Logistic or Poisson fit | At the estimate | Confidence, from the normal distribution on the linear predictor, then the inverse link |
-| Mixed fit | At the estimates, with the group effects of the fit | None |
-
-The result names the kind of interval. We do not hide the difference, because the two kinds answer different questions.
-
-The means differ too, if the link is curved. Suppose a posterior has two draws, with log odds of 0 and 2. The
-probabilities are 0.5 and 0.881, and their average is 0.690. The average log odds is 1, which gives 0.731. In the trial,
-the two calculations differed by up to 0.022. So a change from one kind of fit to the other can move a prediction even
-if the coefficients agree.
-
-Intervals for a new observation come later in the [order of work](#order-of-work). They add the noise of a single
-outcome.
 
 ## The file
 
@@ -323,8 +339,8 @@ and the model both have it, and the link and offset only if both record them. Th
 [script for ArviZ](../bayesian/arviz-export/README.md) refuses a version that it does not know, so it needs the same
 change.
 
-**Intervals for logistic and Poisson fits.** Add `GetConfidenceIntervals` to both fits, with the same shape as for a
-Gaussian fit. Everything it needs is already in their files, and `Contrast.Linear` gives the same limits one row at a
+**Intervals for logistic and Poisson fits.** Both fits have `GetConfidenceIntervals`, with the same shape as for a
+Gaussian fit. Everything it needs was already in their files, and `Contrast.Linear` gives the same limits one row at a
 time.
 
 ## Order of work

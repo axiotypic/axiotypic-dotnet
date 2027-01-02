@@ -257,6 +257,64 @@ The locked packages have ready-made builds for Linux x64, Windows x64 and Macs w
 be compiled first, which can fail: PyTensor on Linux arm64, nutpie and others on Windows arm64, and numba on Macs with
 an Intel processor. Linux x64 and Windows x64 have been tested.
 
+## Check the models against Stan
+
+The [eight Stan programs](stan) use the same observations and priors as [Models.cs](Models.cs). To check them, install
+[CmdStan 2.40.0](https://github.com/stan-dev/cmdstan/releases/tag/v2.40.0) from the release archive. Follow the
+[installation guide](https://mc-stan.org/docs/cmdstan-guide/installation.html) for your C++ compiler and GNU Make,
+then run `make build` in the CmdStan directory. On Windows Arm, follow the [steps below](#windows-on-arm) instead.
+The check needs write access to the CmdStan directory to build the models in a temporary directory.
+
+```bash
+dotnet run --file Compare.cs -c Release -- check-stan /path/to/cmdstan-2.40.0
+```
+
+Append model names such as `schools radon` to check a subset. The command prints the compiler settings and the largest
+gaps for each model. It runs without Python. The other commands work without Stan or a C++ compiler.
+
+For each model the check sends CmdStan the same ten unconstrained positions as the PyMC check, five near the start
+of a chain and five from the posterior (seed 77). It verifies the order and names of the coordinates. CmdStan's
+[`log_prob`](https://mc-stan.org/docs/cmdstan-guide/log_prob_config.html) includes the Jacobian of each parameter
+transform and leaves out constant terms. To allow a constant difference, the check subtracts the first log density
+from each of the others in each engine.
+
+The gradient gap is the largest absolute difference in derivatives at a point divided by the largest absolute
+Axiotypic derivative there, with a minimum divisor of 1. The density gap uses the absolute change in Axiotypic's log
+density as its divisor, also with a minimum of 1. Both gaps must be below `1e-8` at every point. A disagreement
+makes the command exit with 1.
+
+All 80 points passed on both runners below. The largest gradient gap was on `growth` and the largest density gap
+on `visits`. Changing the scale of the prior on `mu` in `schools` from 5 to 5.5 made the Linux check fail with a
+gradient gap of 0.0262.
+
+| Runner | Compiler | Largest gradient gap | Largest density gap |
+| --- | --- | ---: | ---: |
+| [Windows Arm](https://github.com/axiotypic/axiotypic-dotnet/actions/runs/53172188936) | Clang 19.1.7, `-O3` | 1.268e-13 | 2.581e-12 |
+| [Linux Arm](https://github.com/axiotypic/axiotypic-dotnet/actions/runs/53171246460) | Clang 21.1.8, `-O3` | 1.859e-13 | 2.535e-12 |
+
+The [weekly check](../../../.github/workflows/benchmarks.yml) compares two revisions of Axiotypic. It uses
+`run --no-python` and `versions`. It does not compile the Stan programs or use their results to decide whether
+Axiotypic slowed down.
+
+### Windows on Arm
+
+The [Windows Arm trial](https://github.com/axiotypic/axiotypic-dotnet/actions/runs/53171268926) built the Bernoulli
+example from CmdStan 2.40.0 as an Arm64 executable with Clang 19.1.7 from `Rtools45`. It evaluated two gradients
+and ran 100 warmup iterations and 50 sampling iterations. With the default settings, CmdStan failed to detect
+Windows and then its TBB library failed to detect the architecture.
+
+With the Arm64 edition of `Rtools45` in its default location, run these commands in Git Bash from this directory.
+Set `cmdstan` to the unpacked release. The Windows system directory comes before `usr/bin` so that TBB finds the
+Windows `cmd.exe`. The check builds the libraries it needs with the first model.
+
+```bash
+cmdstan=/c/path/to/cmdstan-2.40.0
+export PATH="/c/rtools45-aarch64/aarch64-w64-mingw32.static.posix/bin:/c/Windows/System32:/c/rtools45-aarch64/usr/bin:$PATH"
+export PATH="$cmdstan/stan/lib/stan_math/lib/tbb:$PATH"
+export MAKEFLAGS="-j2 OS=Windows_NT CXX=clang++ TBB_CXX_TYPE=gcc arch=arm64 runtime=mingw"
+dotnet run --file Compare.cs -c Release -- check-stan "$(cygpath -w "$cmdstan")"
+```
+
 ## Check a change for slowdowns
 
 This command times an older commit against your checkout, including edits that you have not committed. It needs no

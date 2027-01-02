@@ -400,14 +400,5 @@ public sealed class RobustInference : IContentSource
         }
     }
 
-    internal static double Length(ReadOnlySpan<double> vector)
-    {
-        var length = 0.0;
-        foreach (var value in vector)
-        {
-            length = double.Hypot(length, value);
-        }
-
-        return length;
-    }
+    internal static double Length(ReadOnlySpan<double> vector) => CountErrors.GetLength(vector);
 }

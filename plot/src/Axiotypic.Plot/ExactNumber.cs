@@ -29,6 +29,8 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
 
     public bool IsZero => _numerator.IsZero;
 
+    public bool IsInteger => _denominator.IsOne;
+
     /// <summary>Gets -1, 0 or 1.</summary>
     public int Sign => _numerator.Sign;
 

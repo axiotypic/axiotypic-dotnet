@@ -88,24 +88,24 @@ know that this does not change what the model means. `ExpectedRHat` can rule it 
 chain expects for each row.
 
 - At 1.05 or above, the chains expect different new data. A fixed sign would discard an answer.
-- Below 1.05, they expect the same means. They can still disagree about other features of new data, such as how two
-  measurements vary together.
-- If it is null, the model gives only log likelihoods, or a row has no finite mean.
+- Below 1.05, the available means show little disagreement. The chains can still disagree about how two measurements
+  vary together. Check `Rows` to see which observations have a comparison of means.
+- If it is null, no observation has a comparison of means. For example, the model may give only log likelihoods.
 
 **The result holds the numbers behind the name**, so that you can judge a value near a limit.
 
 | Property | Meaning | Limit |
 | --- | --- | --- |
 | `RHat` | The largest R-hat over all quantities. `Quantity` says which one | 1.1 |
-| `LogProbabilities` | The estimated log probability of the region of each chain, relative to the most probable one | -9.2, which is 1/10,000 |
+| `LogProbabilities` | The estimated log probability of the region of each chain, relative to the most probable one | ln(1/10,000), about −9.2 |
 | `RowRHat` | The largest R-hat over the log likelihoods of the observed rows | 1.05 |
 | `ExpectedRHat` | The largest R-hat over the expected values of those rows | 1.05 |
 
 **A probability needs a height and a width.** A narrow region can have a high density and hold little probability. So
 the method takes the mean log density of a chain, which is the height, and adds how widely its draws spread in all
 directions, which is the width. It treats each region as a normal distribution, so the estimate is rough for other
-shapes. It also needs at least twice as many draws in each chain as the model has parameters. With fewer, the list is
-empty and the result is `Unknown`.
+shapes. Each chain in the estimate needs at least two draws per unconstrained coordinate and variation in every
+direction. If either is missing, `LogProbabilities` is empty and the disagreement remains `Unknown`.
 
 `SeparatedQuantity` is a quantity that keeps the chains apart. Without one the result is `Unknown`. `Rows` gives both
 R-hats for each named observation. A model that has only `AddLogDensity` has no rows, so the only reason it can get is

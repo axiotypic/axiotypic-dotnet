@@ -206,16 +206,9 @@ internal sealed class PosteriorExport
         };
 
         // A conditional expression would turn null into empty memory, which is not the same.
-        ReadOnlyMemory<double>? FindWeights()
-        {
-            if (_draws.Importance is not { } importance)
-            {
-                return null;
-            }
-
-            var weights = Array.ConvertAll(Kept, i => importance.Normalized[i]);
-            return Array.TrueForAll(weights, weight => weight == weights[0]) ? (ReadOnlyMemory<double>?)null : weights;
-        }
+        // Equal weights matter too, because a quantile of draws with weights follows another rule than one without.
+        ReadOnlyMemory<double>? FindWeights() => _draws.Importance is { } importance
+            ? Array.ConvertAll(Kept, i => importance.Normalized[i]) : (ReadOnlyMemory<double>?)null;
 
         PredictorNumbers Convert(DrawTable table) => PredictorNumbers.Create(table.Values, useDoublePrecision);
     }
