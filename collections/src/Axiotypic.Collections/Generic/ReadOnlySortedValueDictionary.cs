@@ -154,6 +154,16 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     {
     }
 
+    /// <summary>
+    /// Gets the comparer that sorts the keys and that lookups use.
+    /// </summary>
+    /// <remarks>
+    /// Equality and hashing of the dictionary do not use it. To edit the entries without changing how keys compare,
+    /// pass it to a <see cref="SortedDictionary{TKey, TValue}"/> with this dictionary, and again to the constructor of
+    /// the new read-only dictionary.
+    /// </remarks>
+    public IComparer<TKey> Comparer => _inner.Comparer;
+
     /// <inheritdoc/>
     public TValue this[TKey key] => _inner[key];
 

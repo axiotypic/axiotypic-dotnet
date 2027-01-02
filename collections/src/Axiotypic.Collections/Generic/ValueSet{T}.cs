@@ -31,6 +31,15 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
         _set = [];
     }
 
+    /// <summary>
+    /// Initializes a new, empty <see cref="ValueSet{T}"/> that compares items with <paramref name="comparer"/>.
+    /// </summary>
+    /// <param name="comparer">Compares items. Null selects the default comparer.</param>
+    public ValueSet(IEqualityComparer<T>? comparer)
+    {
+        _set = new(comparer);
+    }
+
     internal ValueSet(HashSet<T> set)
     {
         _set = set;
@@ -70,6 +79,39 @@ public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
         ArgumentNullException.ThrowIfNull(set);
 
         _set = new(BackingSet.Unwrap(set), (set as ValueSet<T>)?._set.Comparer);
+    }
+
+    /// <summary>
+    /// Initializes a new <see cref="ValueSet{T}"/> containing the elements of <paramref name="set"/> that are distinct
+    /// under <paramref name="comparer"/>.
+    /// </summary>
+    /// <remarks>If the comparer treats several elements as equal, the new set keeps the first.</remarks>
+    /// <param name="set">The elements to copy.</param>
+    /// <param name="comparer">
+    /// Compares items. Null selects the default comparer, even if <paramref name="set"/> is another
+    /// <see cref="ValueSet{T}"/>.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="set"/> is null.</exception>
+    public ValueSet(IEnumerable<T> set, IEqualityComparer<T>? comparer)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+
+        _set = new(BackingSet.Unwrap(set), comparer);
+    }
+
+    /// <summary>
+    /// Gets the comparer that lookups, equality and hashing use for items.
+    /// </summary>
+    public IEqualityComparer<T> Comparer => _set.Comparer;
+
+    /// <summary>
+    /// Makes a shallow copy of the current items. Changes to the set leave the snapshot intact.
+    /// Items of reference types are shared.
+    /// </summary>
+    /// <remarks>The snapshot keeps the <see cref="Comparer"/>.</remarks>
+    public ReadOnlyValueSet<T> CreateSnapshot()
+    {
+        return new(this, Comparer);
     }
 
     /// <inheritdoc/>

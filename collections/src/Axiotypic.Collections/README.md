@@ -78,7 +78,8 @@ let same =
 
 Three rules decide whether contents match:
 
-- **Lookup.** `ContainsKey`, `TryGetValue` and the `Contains` method of a set use the comparer of the collection.
+- **Lookup.** `ContainsKey`, `TryGetValue` and the `Contains` method of a set use the comparer of the collection, which
+  its `Comparer` property returns.
 - **Equality.** `Equals`, `==` and `GetHashCode` of a dictionary use the default equality of keys and values. For
   example, `"a"` and `"A"` are distinct even if lookups ignore case. Two sets must have equal comparers, and then their
   items match by that comparer.
@@ -203,9 +204,10 @@ compiled against an earlier version fails to load.
 `WrappedSet<T>.AsReadOnly()` and `new ReadOnlyKeyedCollection<TKey, TItem>(source)` give live views.
 Use the keyed view's `SyncRoot` only for locking. It can be the underlying list, and editing it bypasses the key index.
 
-Use `ListCollection<T>.CreateSnapshot()` or `ValueDictionary<TKey, TValue>.CreateSnapshot()` for a shallow copy.
-The existing `AsReadOnly()` methods on these two types do the same thing. Adding, removing or replacing an entry in
-the source leaves the snapshot intact. If an item is a reference, both collections still refer to the same object.
+Use the `CreateSnapshot()` method of `ListCollection<T>`, `ValueSet<T>` or `ValueDictionary<TKey, TValue>` for a shallow
+copy. The `AsReadOnly()` methods of the list and the dictionary do the same thing. Adding, removing or replacing an
+entry in the source leaves the snapshot intact. If an item is a reference, both collections still refer to the same
+object.
 
 `ListCollection<T>.InsertRange` and `AddRange` can read from the list they change. They use pooled storage to
 finish queries such as `list.Where(x => x > 0)` before changing the list. Inserting a view can also rent a buffer.
@@ -219,6 +221,75 @@ own lists is copied once. Any other source, including a query or a subclass, is 
 The argument's declared type selects the constructor. `WrappedSet<T>` wraps an `ISet<T>` and `ReadOnlyWrappedSet<T>`
 wraps an `IReadOnlySet<T>`. The `IEnumerable<T>` overloads copy items with the default comparer. The `ISet<T>` overload
 copies a `ReadOnlyValueSet<T>` and keeps its comparer.
+
+### Keep the comparer when you edit
+
+A comparer decides which keys or items a lookup treats as the same. If an edited copy has a different one, an update can
+become an insertion. To edit a `ReadOnlyValueDictionary<TKey, TValue>` or a `ReadOnlyValueSet<T>`, call
+`CreateMutableCopy()`, change the copy, and then call `CreateSnapshot()`. Both methods keep the comparer.
+
+```csharp
+using Axiotypic.Collections.Generic;
+
+var source = new ReadOnlyValueDictionary<string, int>(
+    new Dictionary<string, int> { ["id"] = 1 }, StringComparer.OrdinalIgnoreCase);
+
+var edits = source.CreateMutableCopy();
+edits["ID"] = 2;                       // updates "id"
+var result = edits.CreateSnapshot();
+Console.WriteLine(result.Count);       // 1
+Console.WriteLine(result["id"]);       // 2
+Console.WriteLine(source["id"]);       // 1
+
+// To choose the comparer yourself, pass it to a constructor.
+var tags = new ValueSet<string>(["new"], StringComparer.OrdinalIgnoreCase);
+Console.WriteLine(tags.Add("NEW"));    // False
+var copy = new ValueDictionary<string, int>(source, source.Comparer);
+```
+
+```fsharp
+open System
+open Axiotypic.Collections.Generic
+
+let source = ReadOnlyValueDictionary<string, int>(dict [ "id", 1 ], StringComparer.OrdinalIgnoreCase)
+
+let edits = source.CreateMutableCopy()
+edits["ID"] <- 2 // updates "id"
+let result = edits.CreateSnapshot()
+printfn "%d %d %d" result.Count result["id"] source["id"] // 1 2 1
+
+// To choose the comparer yourself, pass it to a constructor.
+let tags = ValueSet<string>([ "new" ], StringComparer.OrdinalIgnoreCase)
+printfn "%b" (tags.Add "NEW") // false
+let copy = ValueDictionary<string, int>(source, source.Comparer)
+```
+
+A constructor that you call without a comparer uses the default one, with these exceptions:
+
+| You copy | Into | Comparer |
+| --- | --- | --- |
+| `ValueSet<T>` | `ValueSet<T>` | Kept |
+| `ReadOnlyValueSet<T>` | `ReadOnlyValueSet<T>` | Kept |
+| `ReadOnlyValueDictionary<TKey, TValue>` | `ReadOnlyValueDictionary<TKey, TValue>` | Kept, also if you pass null |
+| `ReadOnlySortedValueDictionary<TKey, TValue>` | `ReadOnlySortedValueDictionary<TKey, TValue>` | Kept, also if you pass null |
+
+- **Null.** For `ValueDictionary<TKey, TValue>` and both sets, a null comparer selects the default. To get the default from
+  any constructor here, pass `EqualityComparer<T>.Default`, or `Comparer<T>.Default` for a sorted dictionary.
+- **Keys and items that become equal.** A dictionary throws `ArgumentException` if the comparer treats two of the keys as
+  equal. A set keeps the first of the equal items.
+- **Interfaces.** `IReadOnlyDictionary<TKey, TValue>` and the other interfaces do not show the comparer. Pass it with the
+  collection if the receiver has to keep the lookup rules.
+- **Sorted dictionaries.** There is no mutable form here. Edit a
+  `new SortedDictionary<TKey, TValue>(source, source.Comparer)`, and pass the result to
+  `new ReadOnlySortedValueDictionary<TKey, TValue>(edits, edits.Comparer)`.
+
+Two changes can stop code written for an earlier version from compiling:
+
+- **A bare `null`.** `new ValueSet<string>(null)` and `new ValueDictionary<string, int>(null)` are now ambiguous. They used
+  to throw. Cast the null to the type that you mean.
+- **Subclasses of a set or a read-only dictionary.** If yours already has a member called `Comparer`, `CreateSnapshot` or
+  `CreateMutableCopy`, the compiler can warn that it hides the inherited one (CS0108). Rename yours, or delete it if it
+  does the same.
 
 ## Give a keyed collection its keys
 
@@ -358,7 +429,8 @@ old.TryAdd("a", 1);
 // Fill the mutable dictionary first. Use a fresh copy for later edits.
 var counts = new ValueDictionary<string, int> { ["a"] = 1 };
 var first = counts.CreateSnapshot();
-var edits = new ValueDictionary<string, int>(first) { ["a"] = 2 };
+var edits = first.CreateMutableCopy(); // keeps the comparer
+edits["a"] = 2;
 var second = edits.CreateSnapshot(); // first["a"] is still 1
 
 ListCollection<int> numbers = [1, 2];
@@ -377,7 +449,7 @@ old.TryAdd("a", 1) |> ignore
 let counts = ValueDictionary<string, int>()
 counts["a"] <- 1
 let first = counts.CreateSnapshot()
-let edits = ValueDictionary<string, int>(source = first)
+let edits = first.CreateMutableCopy() // keeps the comparer
 edits["a"] <- 2
 let second = edits.CreateSnapshot() // first["a"] is still 1
 
@@ -385,9 +457,9 @@ let numbers = ListCollection<int>([ 1; 2 ])
 let saved = numbers.CreateSnapshot()
 ```
 
-For a live set view, keep the original `WrappedSet<T>` and edit it. For a fixed set of items, pass the completed
-sequence to the `ReadOnlyValueSet<T>` constructor. Likewise, pass a completed sequence to a read-only value list, sorted
-dictionary or keyed collection.
+For a live set view, keep the original `WrappedSet<T>` and edit it. For a fixed set of items, call
+`ValueSet<T>.CreateSnapshot()` or pass the completed sequence to the `ReadOnlyValueSet<T>` constructor. Likewise, pass a
+completed sequence to a read-only value list, sorted dictionary or keyed collection.
 
 ### Use the new names of lists and sets
 
@@ -424,7 +496,8 @@ collection. Call a constructor, which copies the items as the cast did. It takes
 In F#, the old call was `ReadOnlyValueCollection<int>.op_Explicit items`.
 
 - **Comparers.** The casts never kept the comparer of a `HashSet<T>` or a `Dictionary<TKey, TValue>`, and the
-  constructors do not either. For a dictionary, pass it: `new ReadOnlyValueDictionary<string, int>(map, map.Comparer)`.
+  constructors do not either. Pass it: `new ReadOnlyValueDictionary<string, int>(map, map.Comparer)` or
+  `new ReadOnlyValueSet<string>(items, items.Comparer)`.
 - **Empty sources.** For a list or a set, a cast of an empty source returned the shared `Empty`. `[.. items]` does too,
   but a constructor creates a new instance. The two are equal.
 - **Null sources.** The constructors also throw `ArgumentNullException`, but `ParamName` can differ.

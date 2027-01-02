@@ -137,7 +137,10 @@ Axiotypic.Collections.Generic.ListCollection<T>.ListCollection(int capacity) -> 
 Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>? other) -> bool
 Axiotypic.Collections.Generic.ReadOnlyKeyedValueCollection<TKey, TValue>.ReadOnlyKeyedValueCollection(System.Collections.Generic.IEnumerable<TValue>! items, System.Func<TValue, TKey>! keySelector) -> void
 Axiotypic.Collections.Generic.ReadOnlyListCollection<T>.Contains(T item, System.Collections.Generic.IEqualityComparer<T>? comparer) -> bool
+Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.Comparer.get -> System.Collections.Generic.IComparer<TKey>!
 Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>? other) -> bool
+Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.Comparer.get -> System.Collections.Generic.IEqualityComparer<TKey>!
+Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.CreateMutableCopy() -> Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>!
 Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>? other) -> bool
 Axiotypic.Collections.Generic.ReadOnlyValueList
 Axiotypic.Collections.Generic.ReadOnlyValueList<T>
@@ -158,15 +161,26 @@ Axiotypic.Collections.Generic.ReadOnlyValueList<T>.ReadOnlyValueList() -> void
 Axiotypic.Collections.Generic.ReadOnlyValueList<T>.ReadOnlyValueList(System.Collections.Generic.IEnumerable<T>! list) -> void
 Axiotypic.Collections.Generic.ReadOnlyValueList<T>.ReadOnlyValueList(System.Collections.Generic.List<T>! items, Axiotypic.Collections.Generic.CollectionOwnership ownership) -> void
 Axiotypic.Collections.Generic.ReadOnlyValueList<T>.this[int index].get -> T
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.Comparer.get -> System.Collections.Generic.IEqualityComparer<T>!
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.CreateMutableCopy() -> Axiotypic.Collections.Generic.ValueSet<T>!
 Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.Equals(Axiotypic.Collections.Generic.ReadOnlyValueSet<T>? other) -> bool
 Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.ReadOnlyValueSet(System.Collections.Generic.HashSet<T>! set, Axiotypic.Collections.Generic.CollectionOwnership ownership) -> void
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.ReadOnlyValueSet(System.Collections.Generic.IEnumerable<T>! set, System.Collections.Generic.IEqualityComparer<T>? comparer) -> void
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.Comparer.get -> System.Collections.Generic.IEqualityComparer<TKey>!
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.ValueDictionary(System.Collections.Generic.IDictionary<TKey, TValue>! source, System.Collections.Generic.IEqualityComparer<TKey>? comparer) -> void
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.ValueDictionary(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, TValue>>! collection, System.Collections.Generic.IEqualityComparer<TKey>? comparer) -> void
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.ValueDictionary(System.Collections.Generic.IEqualityComparer<TKey>? comparer) -> void
 Axiotypic.Collections.Generic.ValueList<T>
 Axiotypic.Collections.Generic.ValueList<T>.Equals(Axiotypic.Collections.Generic.ValueList<T>? other) -> bool
 Axiotypic.Collections.Generic.ValueList<T>.ValueList() -> void
 Axiotypic.Collections.Generic.ValueList<T>.ValueList(System.Collections.Generic.IEnumerable<T>! list) -> void
+Axiotypic.Collections.Generic.ValueSet<T>.Comparer.get -> System.Collections.Generic.IEqualityComparer<T>!
+Axiotypic.Collections.Generic.ValueSet<T>.CreateSnapshot() -> Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!
 Axiotypic.Collections.Generic.ValueSet<T>.Equals(Axiotypic.Collections.Generic.ValueSet<T>? other) -> bool
 Axiotypic.Collections.Generic.ValueSet<T>.IsReadOnly.get -> bool
 Axiotypic.Collections.Generic.ValueSet<T>.ValueSet(System.Collections.Generic.HashSet<T>! set, Axiotypic.Collections.Generic.CollectionOwnership ownership) -> void
+Axiotypic.Collections.Generic.ValueSet<T>.ValueSet(System.Collections.Generic.IEnumerable<T>! set, System.Collections.Generic.IEqualityComparer<T>? comparer) -> void
+Axiotypic.Collections.Generic.ValueSet<T>.ValueSet(System.Collections.Generic.IEqualityComparer<T>? comparer) -> void
 Axiotypic.Collections.Generic.WrappedSet
 Axiotypic.Collections.Generic.WrappedSet<T>
 Axiotypic.Collections.Generic.WrappedSet<T>.Add(T item) -> bool
