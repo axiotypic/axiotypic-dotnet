@@ -454,11 +454,13 @@ public class PathTests
     [Theory]
     [InlineData(2, -1, 5, 1)]
     [InlineData(0, -99, 165, -27)]
-    public void AClipKeepsAQuadraticWhoseTurnIsAnInteger(double start, double control, double end, double minimum)
+    [InlineData(0, -99_999_999, 99_999_999, -33_333_333)]
+    [InlineData(0, -0.21, 0, -0.105)]
+    public void AClipKeepsAQuadraticWhoseTurnIsExact(double start, double control, double end, double minimum)
     {
-        // The heights are (3t - 1)² + 1 and 3(11t - 3)² - 27. The heights at the turns are exact,
-        // but the positions 1/3 and 3/11 are not.
+        // The heights are exact even when the turn position or the square of the slope rounds.
         var curve = Quadratic(new(0, start), new(1, control), new(2, end));
+        var reversed = Quadratic(new(2, end), new(1, control), new(0, start));
         var clip = new RectD(0, minimum, 2, Math.BitIncrement(minimum) - minimum);
         var child = new PictureBuilder(new(2, 1));
         child.FillPath(curve, Colors.Red);
@@ -466,7 +468,19 @@ public class PathTests
         page.DrawPicture(child.Build(), Affine2D.Identity, clip);
 
         Assert.Equal(minimum, curve.Bounds!.Value.Y);
+        Assert.Equal(curve.Bounds, reversed.Bounds);
         Assert.NotNull(page.Build().InkBounds);
+    }
+
+    [Fact]
+    public void AQuadraticRoundsTheDivisionOutwardForBothTurns()
+    {
+        // The turns at t = 1/3 have coordinates -1/3 and 1/3. Division rounds both toward zero.
+        var curve = Quadratic(default, new(-1, 1), new(1, -1));
+        var outside = Math.BitIncrement(1.0 / 3);
+        var bounds = curve.Bounds!.Value;
+        Assert.Equal(-outside, bounds.X);
+        Assert.True(bounds.Bottom >= outside);
     }
 
     [Theory]

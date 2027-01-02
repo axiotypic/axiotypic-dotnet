@@ -81,44 +81,53 @@ internal static class PathBounds
             // The curve turns back where its slope is zero. The control point is beyond both ends, so the two
             // differences have the same sign and the position is between 0 and 1.
             var scale = ScaleFor(start, control, end);
-            var scaledControl = control * scale;
-            var before = (start * scale) - scaledControl;
-            var after = (end * scale) - scaledControl;
+            var a = start * scale;
+            var b = control * scale;
+            var c = end * scale;
+            var before = a - b;
+            var after = c - b;
+            var (near, part) = Math.Abs(after) < Math.Abs(before) ? (c, after) : (a, before);
+            var denominator = before + after;
+            var square = part * part;
 
-            // From the nearer end the turn is at t = part / (before + after), at height near - part × t.
-            // Divide last so that rounding t cannot move an exact height across a clip. Divide first only
-            // where squaring part would overflow or lose digits to underflow.
-            var (near, far, part) = Math.Abs(after) < Math.Abs(before) ? (end, start, after) : (start, end, before);
-            if (part != 0)
+            // The displacement from the nearer end is -part² / denominator. Check that the
+            // numerator and denominator are exact before rounding the quotient outward.
+            if (double.IsNormal(square) && Outward.ProductError(part, part, square) == 0
+                && Outward.LostInSum(a, -b, before) == 0 && Outward.LostInSum(c, -b, after) == 0
+                && Outward.LostInSum(before, after, denominator) == 0
+                && (scale > 1 || (a * 4 == start && b * 4 == control && c * 4 == end)))
             {
-                var denominator = before + after;
-                var square = part * part;
-                var offset = double.IsNormal(square) ? -square / denominator : -part * (part / denominator);
-                var scaledNear = near * scale;
-                var height = scaledNear + offset;
-                // Use the original heights if two bits cancel or quartering can round a tiny turn inward.
-                // Compare in the original units because quartering can also erase a subnormal endpoint.
-                if (Math.Abs(height) * (4 / scale) < Math.Abs(near) || (scale < 1 && !double.IsNormal(height)))
+                var offset = -square / denominator;
+                var height = near + offset;
+                // Use the exact formula if cancellation would magnify the error or the displacement lost precision.
+                if (double.IsNormal(offset) && Math.Abs(height) * 4 >= Math.Abs(near))
                 {
-                    Include(QuadraticTurnNearZero(near, control, far));
-                }
-                else
-                {
-                    IncludeTurn(scaledNear, offset, scale);
+                    // A product below the square means division rounded the displacement toward zero.
+                    if (Outward.ProductError(-offset, denominator, square) < 0)
+                    {
+                        offset = offset < 0 ? Math.BitDecrement(offset) : Math.BitIncrement(offset);
+                    }
+
+                    IncludeTurn(near, offset, scale);
+                    return;
                 }
             }
 
-            IncludeDeparture(near, control);
+            Include(QuadraticTurn(start, control, end));
         }
 
-        private static double QuadraticTurnNearZero(double near, double control, double far)
+        private static double QuadraticTurn(double start, double control, double end)
         {
-            // Substituting the exact t gives (near × far - control²) / (near + far - 2 × control).
-            // Even rounding the denominator can move the turn onto a clip edge. Keep both parts exact.
-            var a = Outward.ToWhole(near);
+            // The height at the turn is (a × c - b²) / (a + c - 2b). Cancel the common power
+            // of two before multiplying and restore it in the numerator.
+            var a = Outward.ToWhole(start);
             var b = Outward.ToWhole(control);
-            var c = Outward.ToWhole(far);
-            return TurnHeight((a * c) - (b * b), a + c - (2 * b));
+            var c = Outward.ToWhole(end);
+            var unit = (int)BigInteger.TrailingZeroCount(a | b | c);
+            a >>= unit;
+            b >>= unit;
+            c >>= unit;
+            return TurnHeight(((a * c) - (b * b)) << unit, a + c - (2 * b));
         }
 
         internal void IncludeCubic(double start, double control1, double control2, double end)
