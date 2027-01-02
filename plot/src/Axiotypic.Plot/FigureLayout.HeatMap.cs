@@ -13,8 +13,11 @@ internal sealed partial class FigureLayout
     // The least room between a number and each side of its cell.
     private const double CellPadding = 2;
 
-    /// <summary>A number in a cell, in a color that contrasts with the cell.</summary>
-    private readonly record struct CellLabel(PlacedLabel Label, Rgba32 Color);
+    /// <summary>A number in a cell.</summary>
+    /// <param name="Label">The text and its place.</param>
+    /// <param name="Color">A color that contrasts with the cell.</param>
+    /// <param name="Backing">The color to fill behind the number, or null if nothing but heat maps shows through the cell.</param>
+    private readonly record struct CellLabel(PlacedLabel Label, Rgba32 Color, Rgba32? Backing);
 
     /// <summary>Places the number of each cell, or returns null if one that fits cannot be drawn. A heat map without labels gets none.</summary>
     /// <remarks>
@@ -57,7 +60,7 @@ internal sealed partial class FigureLayout
             if (across.Any(cell => Fits(cell, narrowest + (2 * CellPadding))) && down.Any(cell => Fits(cell, text.Ascent + text.Descent)))
             {
                 ExactNumber[] numbers = [.. cells.Select(cell => ReadShown(colors.Values, cell))];
-                written = format.ForCells(numbers).Write(numbers, text.Culture);
+                written = format.WriteCells(numbers, text.Culture);
             }
 
             // Measure every number now, so that all of them get the same height.
@@ -78,9 +81,11 @@ internal sealed partial class FigureLayout
                 }
 
                 var box = new RectD(Middle(across[column]) - (width / 2), Middle(down[row]) - (height / 2), width, height);
+                var (behind, known) = PanelPainter.CellColor(_panel.Layers, layer, cells[i], style);
                 labels.Add(new(
                     new(LabelRole.Cell, written[i], new(box.X, box.Y + text.Ascent), box),
-                    PanelPainter.CellInk(layer, colors.LevelOf(cells[i])!.Value, style)));
+                    PanelPainter.ContrastingInk(behind),
+                    known ? null : behind));
             }
 
             foreach (var label in labels.Select(label => label.Label.Text).Distinct(StringComparer.Ordinal))

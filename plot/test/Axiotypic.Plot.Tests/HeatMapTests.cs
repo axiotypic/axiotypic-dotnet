@@ -198,6 +198,30 @@ public class HeatMapTests
         Assert.Equal([[1], [0], []], table.SourceRows.Select(rows => rows.ToArray()));
     }
 
+    [Theory]
+    [InlineData("x", false)]
+    [InlineData("y", false)]
+    [InlineData("x", true)]
+    [InlineData("y", true)]
+    public void AnInfiniteCategoryIsAProblemEvenIfNoRowUsesIt(string channel, bool observed)
+    {
+        // The table would need the infinite category as an exact key.
+        double[] keys = observed ? [0, double.PositiveInfinity] : [0];
+        var categories = Column.FromSeries(new Series<double>(keys).WithCategories(CategorySet.CreateOrdered(0, double.PositiveInfinity)));
+        var names = Column.Copy(Enumerable.Repeat("a", keys.Length).ToArray());
+        var numbers = Column.Copy(Enumerable.Range(1, keys.Length).ToArray());
+        var layer = channel == "x"
+            ? Mark.HeatMap(categories, names, numbers)
+            : Mark.HeatMap(names, categories, numbers);
+
+        var problem = Assert.Single(Problems(layer));
+
+        Assert.Equal(PlotDiagnosticCode.InvalidData, problem.Code);
+        Assert.Equal("layer-1", problem.Layer);
+        Assert.Equal(channel, problem.Channel);
+        Assert.Equal(observed ? 1 : null, problem.Row);
+    }
+
     [Fact]
     public void TwoRowsForOneCellAreAProblem()
     {
@@ -351,6 +375,44 @@ public class HeatMapTests
         }
     }
 
+    [Theory]
+    [InlineData(PlotTheme.Light)]
+    [InlineData(PlotTheme.Dark)]
+    public void EachLabelContrastsWithTheHeatMapBehindItsCell(PlotTheme theme)
+    {
+        // The ends of the scale need different inks, and the layer behind has the ends the other way round.
+        string[] columns = ["a", "b"];
+        foreach (var behind in new[] { 1.0, 0.6 })
+        {
+            foreach (var opacity in new[] { 0.2, 0.5, 0.8 })
+            {
+                var first = Mark.HeatMap(columns, ["r"], new ReadOnlyTensorSpan<int>([0, 1], [1, 2])).WithOpacity(behind);
+                var second = Mark.HeatMap(columns, ["r"], new ReadOnlyTensorSpan<int>([1, 0], [1, 2])).WithOpacity(opacity).WithCellLabels();
+                AssertLabelsContrast(Figure.Single(Panel.Create(first, second)).WithTheme(theme), 2);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(PlotTheme.Light)]
+    [InlineData(PlotTheme.Dark)]
+    public void EachLabelContrastsWithOtherMarksBehindItsCell(PlotTheme theme)
+    {
+        string[] columns = ["a", "b"];
+        Layer Cells(params double[] values) => Mark.HeatMap(columns, ["r"], new ReadOnlyTensorSpan<double>(values, [1, 2]));
+        Layer[] behind =
+        [
+            Mark.Points(columns, ["r", "r"]).WithMarkerSize(16).WithColor(theme == PlotTheme.Light ? Colors.Black : Colors.White),
+            Cells(double.NaN, double.NaN),
+            Cells(1, 0).WithCellLabels(),
+        ];
+        foreach (var (i, layer) in behind.Index())
+        {
+            var panel = Panel.Create(layer, Cells(0, 1).WithOpacity(0.2).WithCellLabels()).WithX(Axis.Category()).WithY(Axis.Category());
+            AssertLabelsContrast(Figure.Single(panel).WithTheme(theme), 2, i == 2 ? 2 : 0);
+        }
+    }
+
     [Fact]
     public void LabelsHaveTheSameNumberOfDecimalPlaces()
     {
@@ -365,6 +427,29 @@ public class HeatMapTests
         Assert.Equal(["0.333", "0.667"], CellTexts(Row(1 / 3.0, 2 / 3.0).WithCellLabels()));
         Assert.Equal(["33.3", "-66.7"], CellTexts(Row(100 / 3.0, -200 / 3.0).WithCellLabels()));
         Assert.Equal(["0", "0"], CellTexts(Row(0.0, 0.0).WithCellLabels()));
+    }
+
+    [Fact]
+    public void TinyNumbersHaveAnExponentLikeTheColorBar()
+    {
+        Assert.Equal(["1e-32", "2e-32"], CellTexts(Row(1e-32, 2e-32).WithCellLabels()));
+        Assert.Equal(["-1.25e-32", "0", "3.3e-33"], CellTexts(Row(-1.25e-32, 0, 1e-32 / 3).WithCellLabels()));
+        Assert.Equal(["5e-324", "1e-323"], CellTexts(Row(double.Epsilon, 2 * double.Epsilon).WithCellLabels()));
+
+        // Without an exponent, a number can have up to 28 decimal places.
+        Assert.Equal([$"0.{new string('0', 27)}1"], CellTexts(Row(1e-28).WithCellLabels()));
+        Assert.Equal(["1e-29"], CellTexts(Row(1e-29).WithCellLabels()));
+
+        // A caller's own format rounds as it always does.
+        Assert.Equal(["0.00", "0.00"], CellTexts(Row(1e-32, 2e-32).WithCellLabels(TickFormat.Fixed(2))));
+
+        var culture = (CultureInfo)CultureInfo.GetCultureInfo("de-DE").Clone();
+        culture.NumberFormat.NegativeSign = "\u2212";
+        var layout = Figure.Single(Panel.Create(Row(-1.25e-32, 2e-32).WithCellLabels())).Prepare().Layout(
+            new(600, 400), new TextStyle(DejaVuSans.Regular, 12), culture, TestContext.Current.CancellationToken);
+        Assert.Equal(
+            ["\u22121,25e\u221232", "2e\u221232"],
+            layout.Labels.Where(label => label.Role == LabelRole.Cell).Select(label => label.Text));
     }
 
     [Fact]
@@ -476,6 +561,25 @@ public class HeatMapTests
 
     private static Layer Change() => Mark.HeatMap(_terms, _schools, new ReadOnlyTensorSpan<double>(_change, [3, 3]));
 
+    /// <summary>Draws one row of cells, and compares each label with every color around it that is not its own.</summary>
+    private static void AssertLabelsContrast(Figure figure, int columns, int labelsBehind = 0)
+    {
+        var text = new InkRecorder { LabelsToFill = labelsBehind };
+        var layout = Layout(figure, new(400, 200), text);
+        using var page = Render(layout);
+        var last = text.Drawn.Where(drawn => drawn.Role == LabelRole.Cell).TakeLast(columns).ToArray();
+        Assert.Equal(columns, last.Length);
+        var boxes = layout.Labels.Where(label => label.Role == LabelRole.Cell).TakeLast(columns).ToArray();
+        Assert.All(Enumerable.Range(0, columns), i =>
+        {
+            // The recorder does not draw this label, so its box shows only what is behind it.
+            var box = boxes[i].Box;
+            var colors = ColorsAround(page, new(box.X + (box.Width / 2), box.Y + (box.Height / 2)), (box.Width / 2) - 1, (box.Height / 2) - 1);
+            Assert.All(colors.Keys, color =>
+                Assert.True(Contrast(last[i].Ink, color) >= 4.5, $"The contrast of {last[i].Ink} with {color} is {Contrast(last[i].Ink, color)}."));
+        });
+    }
+
     private static Layer Row<T>(params T[] values)
         where T : notnull =>
         Mark.HeatMap(Enumerable.Range(0, values.Length).ToArray(), ["a"], new ReadOnlyTensorSpan<T>(values, [1, values.Length]));
@@ -574,13 +678,24 @@ public class HeatMapTests
     {
         public List<(LabelRole Role, string Text, Rgba32 Ink)> Drawn { get; } = [];
 
+        /// <summary>The number of cell labels, from the first, to draw as solid boxes. The others are not drawn.</summary>
+        public int LabelsToFill { get; init; }
+
         public override double Ascent => _text.Ascent;
 
         public override double Descent => _text.Descent;
 
         public override double Measure(string text) => _text.Measure(text);
 
-        public override void Draw(PictureBuilder picture, PlacedLabel label, Rgba32 ink) => Drawn.Add((label.Role, label.Text, ink));
+        public override void Draw(PictureBuilder picture, PlacedLabel label, Rgba32 ink)
+        {
+            if (label.Role == LabelRole.Cell && Drawn.Count(drawn => drawn.Role == LabelRole.Cell) < LabelsToFill)
+            {
+                picture.FillRectangle(label.Box, ink);
+            }
+
+            Drawn.Add((label.Role, label.Text, ink));
+        }
     }
 
     /// <summary>Lists the item numbers of the marks and the fills of the symbols.</summary>

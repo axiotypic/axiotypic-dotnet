@@ -425,8 +425,10 @@ page show between them in some viewers.
 bottom, and let each opaque cell reach one unit under the next, for the same reason as in the color bar. Do not do so
 for a translucent layer, because the overlap would show. Neighbors of one color share a path. Draw a missing cell in the
 color of the page with diagonal lines, and use the same lines for its key. Choose black or white for the number in a
-cell by its contrast with the color that the reader sees, after the opacity. Measure the numbers before drawing, leave
-out those wider or higher than their cell and report them once for the layer.
+cell by its contrast with the color that the reader sees, after the opacity and with the heat maps behind the cell. If
+another mark, another number or the lines of a missing cell show through, fill the box of the number with that color
+first. Measure the numbers before drawing, leave out those wider or higher than their cell and report them once for the
+layer.
 
 **Equal units.** Choose the margins as usual, then shorten one axis so that [one unit](plotting-api.md#equal-units) has
 the same length on both. Put the shorter axis in the middle of its space, and move its title with it. Choose the ticks

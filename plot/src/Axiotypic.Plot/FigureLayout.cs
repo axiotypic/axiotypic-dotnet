@@ -680,9 +680,15 @@ internal sealed partial class FigureLayout
         {
             if (cells.TryGetValue(layer, out var values))
             {
-                foreach (var (label, ink) in values)
+                foreach (var (label, ink, backing) in values)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    if (backing is { } fill)
+                    {
+                        var box = label.Box;
+                        marks.FillRectangle(new(box.X - CellPadding, box.Y, box.Width + (2 * CellPadding), box.Height), fill);
+                    }
+
                     numbers.Draw(marks, label, ink);
                 }
 

@@ -278,13 +278,18 @@ public sealed class Layer
     /// and the decimal separator. The table of the layer keeps the original numbers.
     /// </para>
     /// <para>
+    /// The color of a translucent cell includes the heat maps behind it. If other marks or numbers are behind it, a plain background
+    /// hides them around the number. A later layer can cover the number.
+    /// </para>
+    /// <para>
     /// A cell without a number gets no label. Neither does a cell that is too small for its label, and the layout then reports
     /// <see cref="PlotDiagnosticCode.NotEnoughSpace"/> once for the layer.
     /// </para>
     /// </remarks>
     /// <param name="format">
     /// How to write the numbers. Null or <see cref="TickFormat.Automatic"/> gives all of them the same number of decimal places. That is as
-    /// many as they need, but no more than show three digits of the number furthest from zero.
+    /// many as they need, but no more than show three digits of the number furthest from zero. If that takes more than 28 places, the
+    /// numbers have exponents, such as 1.25e-32.
     /// </param>
     /// <exception cref="InvalidOperationException">The layer is not a heat map.</exception>
     public Layer WithCellLabels(TickFormat? format = null)

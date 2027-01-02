@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 
 namespace Axiotypic.Plot;
@@ -63,16 +64,17 @@ public sealed class TickFormat
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(_percent, _decimals);
 
-    /// <summary>Returns this format or, if it is the automatic one, a fixed one for numbers that stand side by side.</summary>
+    /// <summary>Writes numbers that stand side by side.</summary>
     /// <remarks>
-    /// It has as many decimal places as the numbers need, but no more than show three digits of the number furthest from zero.
-    /// Calculated numbers would otherwise be too long to read.
+    /// The automatic format gives them as many decimal places as they need, but no more than show three digits of the number furthest
+    /// from zero. Calculated numbers would otherwise be too long to read. Numbers that need more places than a fixed format can have
+    /// get an exponent, as they do beside a color bar.
     /// </remarks>
-    internal TickFormat ForCells(IReadOnlyList<ExactNumber> values)
+    internal string[] WriteCells(IReadOnlyList<ExactNumber> values, CultureInfo culture)
     {
         if (_decimals >= 0)
         {
-            return this;
+            return Write(values, culture);
         }
 
         var largest = ExactNumber.FromInteger(0);
@@ -82,54 +84,65 @@ public sealed class TickFormat
             largest = distance.CompareTo(largest) > 0 ? distance : largest;
         }
 
-        var most = largest.IsZero ? 0 : Math.Clamp(2 - largest.FloorLog10(), 0, MostDecimals);
-        for (var decimals = 0; decimals < most; decimals++)
+        // With fewer places than this, the largest number would lose its first digit.
+        var decimals = largest.IsZero ? 0 : Math.Max(0, -largest.FloorLog10());
+        var most = largest.IsZero ? 0 : Math.Max(0, 2 - largest.FloorLog10());
+        while (decimals < most && !values.All(new TickFormat(percent: false, decimals).IsExact))
         {
-            var format = Fixed(decimals);
-            if (values.All(format.IsExact))
-            {
-                return format;
-            }
+            decimals++;
         }
 
-        return Fixed(most);
+        if (decimals <= MostDecimals)
+        {
+            return Fixed(decimals).Write(values, culture);
+        }
+
+        var scale = ExactNumber.PowerOfTen(decimals);
+        var labels = Ticks.Format([.. values.Select(value => Round(value * scale))], -decimals);
+        return WriteLocal(culture, format => [.. labels.Select(label => Localize(label, format))]);
+
+        static string Localize(string label, NumberFormatInfo format) => string.Concat(label.Select(c => c switch
+        {
+            '-' => format.NegativeSign,
+            '.' => format.NumberDecimalSeparator,
+            _ => c.ToString(),
+        }));
     }
 
     /// <summary>Says whether the format can write a number without rounding it.</summary>
     internal bool IsExact(ExactNumber value) => (value * _scale).IsInteger;
 
     /// <summary>Writes the numbers of one axis. If the culture could mislead a reader, all of them are invariant.</summary>
-    internal string[] Write(IReadOnlyList<ExactNumber> values, CultureInfo culture)
+    internal string[] Write(IReadOnlyList<ExactNumber> values, CultureInfo culture) =>
+        WriteLocal(culture, format => [.. values.Select(value => Write(value, format))]);
+
+    private string[] WriteLocal(CultureInfo culture, Func<NumberFormatInfo, string[]> writeAll)
     {
         var numbers = culture.NumberFormat;
         if (numbers == NumberFormatInfo.InvariantInfo || string.IsNullOrWhiteSpace(numbers.NegativeSign)
             || (_percent && string.IsNullOrWhiteSpace(numbers.PercentSymbol)))
         {
-            return WriteAll(NumberFormatInfo.InvariantInfo);
+            return writeAll(NumberFormatInfo.InvariantInfo);
         }
 
         // Only a collision needs a second pass. Keep local labels when rounding alone explains it.
-        var localized = WriteAll(numbers);
+        var localized = writeAll(numbers);
         var distinct = Count(localized);
         if (distinct == localized.Length)
         {
             return localized;
         }
 
-        var invariant = WriteAll(NumberFormatInfo.InvariantInfo);
+        var invariant = writeAll(NumberFormatInfo.InvariantInfo);
         return distinct < Count(invariant) ? invariant : localized;
-
-        string[] WriteAll(NumberFormatInfo format) => [.. values.Select(value => Write(value, format))];
 
         static int Count(string[] labels) => labels.Distinct(StringComparer.Ordinal).Count();
     }
 
     private string Write(ExactNumber value, NumberFormatInfo format)
     {
-        // Round the distance from zero in units of the last decimal place, with halves away from zero.
-        var scaled = value * _scale;
-        var distance = scaled.Sign < 0 ? ExactNumber.FromInteger(0) - scaled : scaled;
-        var number = (distance + ExactNumber.FromDecimal(0.5m)).Floor();
+        // Round in units of the last decimal place.
+        var number = BigInteger.Abs(Round(value * _scale));
         var digits = number.ToString(CultureInfo.InvariantCulture).PadLeft(_decimals + 1, '0');
         if (_decimals > 0)
         {
@@ -156,6 +169,14 @@ public sealed class TickFormat
         }
 
         return result.ToString();
+    }
+
+    /// <summary>Rounds to a whole number, with halves away from zero.</summary>
+    private static BigInteger Round(ExactNumber value)
+    {
+        var distance = value.Sign < 0 ? ExactNumber.FromInteger(0) - value : value;
+        var number = (distance + ExactNumber.FromDecimal(0.5m)).Floor();
+        return value.Sign < 0 ? -number : number;
     }
 
     private static int Check(int decimals)

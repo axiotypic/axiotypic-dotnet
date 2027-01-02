@@ -152,19 +152,59 @@ internal static partial class PanelPainter
         }
     }
 
-    /// <summary>Gets black or white, whichever contrasts more with a cell.</summary>
+    /// <summary>Finds the color that a cell has on the page, with what shows through it.</summary>
+    /// <param name="layers">The layers of the panel, from the bottom to the top.</param>
     /// <param name="layer">The heat map.</param>
-    /// <param name="level">The level of the color of the cell.</param>
+    /// <param name="cell">A cell of it with a number.</param>
     /// <param name="style">Chooses the colors.</param>
+    /// <returns>
+    /// The color, and whether all of the cell has it. Other marks, the numbers of an earlier heat map and the lines of a missing cell
+    /// can show through too, and the color leaves them out.
+    /// </returns>
+    public static (Rgba32 Color, bool Known) CellColor(
+        ImmutableArray<PreparedLayer> layers, PreparedLayer layer, int cell, FigureStyle style)
+    {
+        var color = Edge(style);
+        var known = true;
+        foreach (var under in layers)
+        {
+            var alpha = Color(under, style.Theme).A;
+            if (alpha != 0)
+            {
+                if (under.Source is not HeatMapSource)
+                {
+                    known = false;
+                }
+                else if (!under.Runs.IsEmpty)
+                {
+                    // Layers that share both axes have the same categories, so a cell has one number in all of them.
+                    var level = under.Colors!.LevelOf(cell);
+                    var top = level is { } found
+                        ? ColorLevels.Get(under.Colors.Scale?.Middle is not null, style.Theme)[found]
+                        : Edge(style);
+                    color = Blend(top with { A = alpha }, color);
+                    known |= alpha == byte.MaxValue;
+                    known &= ReferenceEquals(under, layer) || (level is not null && under.Style.CellLabels is null);
+                }
+            }
+
+            if (ReferenceEquals(under, layer))
+            {
+                break;
+            }
+        }
+
+        return (color, known);
+    }
+
+    /// <summary>Gets black or white, whichever contrasts more with an opaque color.</summary>
     /// <remarks>
     /// The contrast ratio is that of the Web Content Accessibility Guidelines, at https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio. Black
     /// and white have equal contrast with a luminance of √(1.05 × 0.05) − 0.05. The better of them has at least 4.58 to 1 with any color.
     /// </remarks>
-    public static Rgba32 CellInk(PreparedLayer layer, int level, FigureStyle style)
+    public static Rgba32 ContrastingInk(Rgba32 color)
     {
-        var colors = ColorLevels.Get(layer.Colors!.Scale?.Middle is not null, style.Theme);
-        var cell = Blend(colors[level] with { A = Color(layer, style.Theme).A }, Edge(style));
-        var luminance = (0.2126 * Linear(cell.R)) + (0.7152 * Linear(cell.G)) + (0.0722 * Linear(cell.B));
+        var luminance = (0.2126 * Linear(color.R)) + (0.7152 * Linear(color.G)) + (0.0722 * Linear(color.B));
         return luminance > Math.Sqrt(1.05 * 0.05) - 0.05 ? Colors.Black : Colors.White;
 
         static double Linear(byte component)

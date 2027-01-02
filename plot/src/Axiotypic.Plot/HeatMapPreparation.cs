@@ -21,7 +21,7 @@ internal sealed partial class PanelPreparation
         var runs = data.IsMatrix ? WholeOf(data.Values.Values.Length) : FindRuns(data.X, data.Y);
         var (use, across, down) = data.IsMatrix
             ? (CategoryUse.Labels, WholeOf(data.X.Values.Length), WholeOf(data.Y.Values.Length))
-            : (CategoryUse.Positions, runs, runs);
+            : (CategoryUse.Cells, runs, runs);
         var (columnOf, columns) = _x.Categorize(name, data.X, across, use);
         var (rowOf, rows) = _y.Categorize(name, data.Y, down, use);
 

@@ -1941,9 +1941,12 @@ cover every cell.
 - **Two numbers for one cell.** Preparation reports `InvalidData` and names the second row. Plot does not choose a
   number or take a mean.
 - **Numbers in the cells.** `WithCellLabels` writes them in black or white, whichever contrasts more with the cell. All
-  have the same number of decimal places, which is no more than show three digits of the largest number. Pass a
-  `TickFormat` to choose the places or to write percentages. Layout leaves out a number that does not fit its cell and
-  reports one `NotEnoughSpace` warning for the layer.
+  have the same number of decimal places, which is no more than show three digits of the largest number. If that takes
+  more than 28 places, the numbers have exponents, such as `1.25e-32`. Pass a `TickFormat` to choose the places or to
+  write percentages. Layout leaves out a number that does not fit its cell and reports one `NotEnoughSpace` warning for
+  the layer.
+- **Numbers over other layers.** The color of a translucent cell includes the heat maps behind it. If other marks or
+  numbers are behind it, a plain background hides them around the number. A later layer can cover the number.
 - **Exact values.** The table has a row for each cell and the columns `x`, `y` and `value`. It goes along the first row
   of cells, then the second. `SourceRows` gives the caller's row for each cell. For a matrix, that is the same index.
 - **Size.** A heat map can have up to 1,048,576 cells. The axes show every label, so a large matrix needs a large page.
