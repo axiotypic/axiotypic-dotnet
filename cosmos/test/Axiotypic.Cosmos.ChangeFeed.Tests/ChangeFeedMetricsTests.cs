@@ -2,7 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.Metrics;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace Axiotypic.Cosmos.ChangeFeed.Tests;
@@ -12,7 +14,7 @@ public sealed class ChangeFeedMetricsTests
     private static readonly DateTimeOffset s_now = new(2026, 8, 1, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void PublishesEachMeasurement()
+    public async Task PublishesEachMeasurement()
     {
         Assert.Equal(
             [
@@ -24,17 +26,20 @@ public sealed class ChangeFeedMetricsTests
                 "cosmos.change_feed.items.retries = 1 {processor=orders-search}",
                 "cosmos.change_feed.last_processed_age = 90 s {processor=orders-search}",
             ],
-            Collect("Axiotypic.Cosmos.ChangeFeed", configure: null));
+            await CollectAsync("Axiotypic.Cosmos.ChangeFeed", configure: null, RecordEach));
     }
 
     [Fact]
-    public void PublishesUnderConfiguredNames()
+    public async Task PublishesUnderConfiguredNames()
     {
-        var measurements = Collect("Shop.Feeds", options =>
-        {
-            options.MeterName = "Shop.Feeds";
-            options.InstrumentPrefix = "shop.feeds";
-        });
+        var measurements = await CollectAsync(
+            "Shop.Feeds",
+            options =>
+            {
+                options.MeterName = "Shop.Feeds";
+                options.InstrumentPrefix = "shop.feeds";
+            },
+            RecordEach);
 
         Assert.Equal(7, measurements.Count);
         Assert.All(measurements, text => Assert.StartsWith("shop.feeds.", text, StringComparison.Ordinal));
@@ -44,16 +49,98 @@ public sealed class ChangeFeedMetricsTests
     [Theory]
     [InlineData("", "shop.feeds")]
     [InlineData("Shop.Feeds", " ")]
-    public void RefusesAnEmptyName(string meterName, string prefix)
+    public async Task RefusesAnEmptyName(string meterName, string prefix)
     {
-        _ = Assert.Throws<OptionsValidationException>(() => Collect(meterName, options =>
-        {
-            options.MeterName = meterName;
-            options.InstrumentPrefix = prefix;
-        }));
+        _ = await Assert.ThrowsAsync<OptionsValidationException>(() => CollectAsync(
+            meterName,
+            options =>
+            {
+                options.MeterName = meterName;
+                options.InstrumentPrefix = prefix;
+            },
+            RecordEach));
     }
 
-    private static List<string> Collect(string meterName, Action<ChangeFeedMetricsOptions>? configure)
+    // The tags are written out here, because dashboards and alerts depend on them. The two reasons have different
+    // counts, so that the test fails if they are the wrong way around.
+    [Fact]
+    public async Task TagsEachQuarantinedItemWithItsReason()
+    {
+        var itemProcessor = new ScriptedItemProcessor
+        {
+            Fallback = _ => ChangeFeedItemException.Permanent("Unknown type."),
+        };
+
+        var measurements = await CollectAsync(
+            "Axiotypic.Cosmos.ChangeFeed",
+            configure: null,
+            metrics => new ChangeFeedBatchProcessor(
+                "orders-search",
+                new ChangeFeedHostOptions(),
+                new FakeQuarantineStore(),
+                ChangeFeedFailureClassifier.Default,
+                metrics,
+                TimeProvider.System,
+                NullLogger.Instance).ProcessBatchAsync(
+                    itemProcessor,
+                    "0",
+                    [
+                        TestDocuments.Order("order-1"),
+                        TestDocuments.Order("order-2"),
+                        JsonElement.Parse("""{ "partition": "p" }"""),
+                    ],
+                    TestContext.Current.CancellationToken));
+
+        Assert.Equal(
+            [
+                "cosmos.change_feed.batches.processed = 1 {processor=orders-search}",
+                "cosmos.change_feed.items.quarantined = 1 {processor=orders-search, reason=malformed}",
+                "cosmos.change_feed.items.quarantined = 1 {processor=orders-search, reason=permanent}",
+                "cosmos.change_feed.items.quarantined = 1 {processor=orders-search, reason=permanent}",
+            ],
+            measurements);
+    }
+
+    [Theory]
+    [InlineData(ChangeFeedQuarantineReason.Permanent, "permanent")]
+    [InlineData(ChangeFeedQuarantineReason.Malformed, "malformed")]
+    [InlineData((ChangeFeedQuarantineReason)99, "unknown")]
+    public async Task PublishesEachQuarantineReasonAsItsTag(ChangeFeedQuarantineReason reason, string expectedTag)
+    {
+        var measurements = await CollectAsync(
+            "Axiotypic.Cosmos.ChangeFeed",
+            configure: null,
+            metrics =>
+            {
+                metrics.RecordQuarantined("orders-search", reason);
+                return Task.CompletedTask;
+            });
+
+        Assert.Equal(
+            $"cosmos.change_feed.items.quarantined = 1 {{processor=orders-search, reason={expectedTag}}}",
+            Assert.Single(measurements));
+    }
+
+    private static Task RecordEach(IChangeFeedMetrics metrics)
+    {
+        metrics.RecordProcessed("orders-search");
+        metrics.RecordRetry("orders-search");
+        metrics.RecordQuarantined("orders-search", ChangeFeedQuarantineReason.Malformed);
+        metrics.RecordBatchFailed("orders-search");
+        metrics.RecordBatchProcessed("orders-search", itemCount: 3);
+        metrics.RecordEstimatedPendingItems("orders-search", 7);
+
+        // The age is of the newest item, not the last one.
+        metrics.RecordProcessedTimestamp("orders-search", s_now.AddSeconds(-90));
+        metrics.RecordProcessedTimestamp("orders-search", s_now.AddSeconds(-120));
+
+        return Task.CompletedTask;
+    }
+
+    private static async Task<List<string>> CollectAsync(
+        string meterName,
+        Action<ChangeFeedMetricsOptions>? configure,
+        Func<IChangeFeedMetrics, Task> record)
     {
         var services = new ServiceCollection().AddMetrics();
         _ = services.AddSingleton<TimeProvider>(new FixedTimeProvider(s_now));
@@ -83,17 +170,7 @@ public sealed class ChangeFeedMetricsTests
         listener.SetMeasurementEventCallback<double>((instrument, value, tags, _) => Add(instrument, value, tags));
         listener.Start();
 
-        var metrics = provider.GetRequiredService<IChangeFeedMetrics>();
-        metrics.RecordProcessed("orders-search");
-        metrics.RecordRetry("orders-search");
-        metrics.RecordQuarantined("orders-search", "malformed");
-        metrics.RecordBatchFailed("orders-search");
-        metrics.RecordBatchProcessed("orders-search", itemCount: 3);
-        metrics.RecordEstimatedPendingItems("orders-search", 7);
-
-        // The age is of the newest item, not the last one.
-        metrics.RecordProcessedTimestamp("orders-search", s_now.AddSeconds(-90));
-        metrics.RecordProcessedTimestamp("orders-search", s_now.AddSeconds(-120));
+        await record(provider.GetRequiredService<IChangeFeedMetrics>()).ConfigureAwait(false);
 
         listener.RecordObservableInstruments();
         measurements.Sort(StringComparer.Ordinal);

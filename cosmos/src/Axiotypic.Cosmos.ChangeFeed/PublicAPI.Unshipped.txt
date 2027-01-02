@@ -1,1 +1,6 @@
 #nullable enable
+*REMOVED*Axiotypic.Cosmos.ChangeFeed.IChangeFeedMetrics.RecordQuarantined(string! processorName, string! reasonKind) -> void
+Axiotypic.Cosmos.ChangeFeed.ChangeFeedQuarantineReason
+Axiotypic.Cosmos.ChangeFeed.ChangeFeedQuarantineReason.Malformed = 1 -> Axiotypic.Cosmos.ChangeFeed.ChangeFeedQuarantineReason
+Axiotypic.Cosmos.ChangeFeed.ChangeFeedQuarantineReason.Permanent = 0 -> Axiotypic.Cosmos.ChangeFeed.ChangeFeedQuarantineReason
+Axiotypic.Cosmos.ChangeFeed.IChangeFeedMetrics.RecordQuarantined(string! processorName, Axiotypic.Cosmos.ChangeFeed.ChangeFeedQuarantineReason reason) -> void

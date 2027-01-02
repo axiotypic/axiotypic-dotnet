@@ -11,6 +11,10 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// <see cref="System.Diagnostics.Metrics.Meter"/>. Each name starts with
 /// <see cref="ChangeFeedMetricsOptions.InstrumentPrefix"/>, and each measurement has a <c>processor</c> tag.
 /// An exception from an implementation is logged, and does not change what happens to an item or a batch.
+/// <para>
+/// An implementation must be thread-safe. All the processors in a host share one instance, and each can call it from
+/// several batches and from its lag estimate at the same time.
+/// </para>
 /// </remarks>
 public interface IChangeFeedMetrics
 {
@@ -30,9 +34,10 @@ public interface IChangeFeedMetrics
     /// Records that an item was quarantined (<c>items.quarantined</c>).
     /// </summary>
     /// <param name="processorName">The processor name.</param>
-    /// <param name="reasonKind"><c>permanent</c> for a permanent failure, or <c>malformed</c> for a document
-    /// with no usable id. It becomes the <c>reason</c> tag.</param>
-    void RecordQuarantined(string processorName, string reasonKind);
+    /// <param name="reason">Why the item was quarantined. The default implementation publishes it as the
+    /// <c>reason</c> tag, <c>permanent</c> or <c>malformed</c>. A later version can add a value, so count the item even
+    /// if you do not know its reason. The default implementation then publishes <c>unknown</c>.</param>
+    void RecordQuarantined(string processorName, ChangeFeedQuarantineReason reason);
 
     /// <summary>
     /// Records that a batch failed and will be delivered again (<c>batches.failed</c>).

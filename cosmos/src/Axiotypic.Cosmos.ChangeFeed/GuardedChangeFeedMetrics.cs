@@ -30,9 +30,9 @@ internal sealed class GuardedChangeFeedMetrics : IChangeFeedMetrics
         Record(processorName, 0, static (inner, name, _) => inner.RecordRetry(name));
     }
 
-    public void RecordQuarantined(string processorName, string reasonKind)
+    public void RecordQuarantined(string processorName, ChangeFeedQuarantineReason reason)
     {
-        Record(processorName, reasonKind, static (inner, name, kind) => inner.RecordQuarantined(name, kind));
+        Record(processorName, reason, static (inner, name, why) => inner.RecordQuarantined(name, why));
     }
 
     public void RecordBatchFailed(string processorName)

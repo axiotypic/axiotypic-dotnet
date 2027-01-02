@@ -93,9 +93,9 @@ internal sealed class ChangeFeedMetrics : IChangeFeedMetrics
         _retries.Add(1, ProcessorTag(processorName));
     }
 
-    public void RecordQuarantined(string processorName, string reasonKind)
+    public void RecordQuarantined(string processorName, ChangeFeedQuarantineReason reason)
     {
-        _quarantined.Add(1, ProcessorTag(processorName), new KeyValuePair<string, object?>("reason", reasonKind));
+        _quarantined.Add(1, ProcessorTag(processorName), new KeyValuePair<string, object?>("reason", ReasonTag(reason)));
     }
 
     public void RecordBatchFailed(string processorName)
@@ -126,6 +126,17 @@ internal sealed class ChangeFeedMetrics : IChangeFeedMetrics
     private static KeyValuePair<string, object?> ProcessorTag(string processorName)
     {
         return new KeyValuePair<string, object?>("processor", processorName);
+    }
+
+    // Written out, because dashboards and alerts depend on these values and the enum's own names have capitals.
+    private static string ReasonTag(ChangeFeedQuarantineReason reason)
+    {
+        return reason switch
+        {
+            ChangeFeedQuarantineReason.Permanent => "permanent",
+            ChangeFeedQuarantineReason.Malformed => "malformed",
+            _ => "unknown",
+        };
     }
 
     private IEnumerable<Measurement<double>> ObserveLastProcessedAge()
