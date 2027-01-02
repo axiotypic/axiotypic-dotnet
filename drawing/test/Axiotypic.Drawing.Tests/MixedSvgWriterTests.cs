@@ -226,7 +226,7 @@ public class MixedSvgWriterTests
         Assert.Equal("scale", large.ParamName);
         Assert.Equal("scale", Assert.Throws<ArgumentOutOfRangeException>(() => Write([], double.NaN)).ParamName);
         Assert.Equal("scale", Assert.Throws<ArgumentOutOfRangeException>(() => Write([], 0)).ParamName);
-        Assert.Throws<InvalidOperationException>(() => Write(["first", "many"], 1));
+        Assert.Throws<RasterizationException>(() => Write(["first", "many"], 1));
         Assert.Throws<OperationCanceledException>(() =>
             MixedSvgWriter.Write(picture, file, ["first"], 1, cancellationToken: new(true)));
         Assert.Equal(0, file.Length);
@@ -678,9 +678,9 @@ public class MixedSvgWriterTests
         page.DrawPicture(isLongFirst ? shared : Wrap(shared, 100), Affine2D.Identity);
         var picture = page.Build();
 
-        Assert.Throws<InvalidOperationException>(() => Mixed(picture, ["square"], 1));
+        Assert.Throws<RasterizationException>(() => Mixed(picture, ["square"], 1));
         Assert.Single(Mixed(Wrap(Square(), 256), ["square"], 1).Descendants(s_svg + "image"));
-        Assert.Throws<InvalidOperationException>(() => Mixed(Wrap(Square(), 257), ["square"], 1));
+        Assert.Throws<RasterizationException>(() => Mixed(Wrap(Square(), 257), ["square"], 1));
     }
 
     [Fact]
@@ -691,8 +691,8 @@ public class MixedSvgWriterTests
 
         using var bitmap = Rasterizer.Render(deepest, cancellationToken: Token);
         Assert.Equal([(108, 108)], Sizes(Mixed(deepest, ["deep"], 1)));
-        Assert.Throws<InvalidOperationException>(() => Rasterizer.Render(tooDeep, cancellationToken: Token));
-        Assert.Throws<InvalidOperationException>(() => Mixed(tooDeep, ["deep"], 1));
+        Assert.Throws<RasterizationException>(() => Rasterizer.Render(tooDeep, cancellationToken: Token));
+        Assert.Throws<RasterizationException>(() => Mixed(tooDeep, ["deep"], 1));
 
         static Picture Part(int levels)
         {
