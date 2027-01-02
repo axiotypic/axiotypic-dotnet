@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="AssemblyTests.fs" />
     <Compile Include="FontFaceTests.fs" />
+    <Compile Include="GlyphValueTests.fs" />
     <Compile Include="TextStyleTests.fs" />
     <Compile Include="DejaVuSansTests.fs" />
     <Compile Include="NotoSansMathTests.fs" />
