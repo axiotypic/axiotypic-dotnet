@@ -137,6 +137,30 @@ public sealed class BetaElicitationTests
         Assert.Equal("Beta(2, 1): 0.5 for 0.5 at level 0.25, 0.9 for 0.9 at level 0.81", fit.ToString());
     }
 
+    [Theory]
+    [InlineData(1e-300, "1E-300")]
+    [InlineData(0.00001, "1E-05")]
+    [InlineData(0.025, "0.025")]
+    [InlineData(0.05, "0.05")]
+    [InlineData(1 / 3.0, "0.3333")]
+    [InlineData(0.5, "0.5")]
+    [InlineData(0.95, "0.95")]
+    [InlineData(0.975, "0.975")]
+    [InlineData(0.9999, "0.9999")]
+    [InlineData(0.99994, "0.9999")]
+    [InlineData(0.99996, "0.99996")]
+    [InlineData(0.99999, "0.99999")]
+    [InlineData(0.999996, "0.999996")]
+    [InlineData(0.99999949, "0.999999")]
+    [InlineData(0.9999999999999999, "0.9999999999999999")]
+    public void TheTextNeverRoundsALevelToZeroOrOne(double level, string expected)
+    {
+        var (fit, levels) = level < 0.5
+            ? (BetaElicitation.FromQuantiles((level, 0.3), (0.6, 0.9)), new[] { expected, "0.6" })
+            : (BetaElicitation.FromQuantiles((0.4, 0.3), (level, 0.9)), ["0.4", expected]);
+        Assert.Equal(levels, fit.ToString().Split(" at level ").Skip(1).Select(part => part.Split(',')[0]));
+    }
+
     private static (double Level, double Value)[] Stated(JsonElement test) =>
         [.. test.GetProperty("stated").EnumerateArray().Select(pair => (pair[0].GetDouble(), pair[1].GetDouble()))];
 
