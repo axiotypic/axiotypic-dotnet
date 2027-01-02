@@ -660,6 +660,172 @@ public sealed class ResultWriterTests : IDisposable
         Assert.Throws<ArgumentOutOfRangeException>(() => new ResultWriter<int> { TableWidth = 0 });
     }
 
+    [Theory]
+    [InlineData(true, false, "text", "markdown", "html")]
+    [InlineData(false, true, "json")]
+    [InlineData(true, true, "text", "markdown", "html", "json")]
+    [InlineData(false, false)]
+    public async Task The_supported_formats_are_those_of_the_option_help_completion_and_writes(bool content, bool json, params string[] expected)
+    {
+        var results = new ResultWriter<Place[]>
+        {
+            Content = content ? EveryFormat.Content : null,
+            Json = json ? PlaceJson.Default.PlaceArray : null,
+        };
+
+        Assert.Equal(expected, results.SupportedFormats.Select(format => format.ToString()));
+
+        var sorted = expected.Order(StringComparer.Ordinal).ToArray();
+        foreach (var format in (OutputFormat[])[OutputFormat.Text, OutputFormat.Markdown, OutputFormat.Html, OutputFormat.Json])
+        {
+            using var output = new StringWriter();
+            Assert.Equal(expected.Contains(format.ToString()), results.Supports(format));
+            if (!results.Supports(format))
+            {
+                Assert.Throws<ArgumentException>("defaultFormat", () => results.CreateOption(format));
+                await Assert.ThrowsAsync<ArgumentException>("format", () => results.WriteAsync(s_places, format, output, TestContext.Current.CancellationToken));
+                Assert.Empty(output.ToString());
+                continue;
+            }
+
+            await results.WriteAsync(s_places, format, output, TestContext.Current.CancellationToken);
+            Assert.NotEmpty(output.ToString());
+            var option = results.CreateOption(format);
+            var root = new RootCommand { option };
+            Assert.Equal(sorted, root.Parse("--output ").GetCompletions().Select(completion => completion.Label));
+            Assert.All(results.SupportedFormats, other => Assert.Same(other, root.Parse(["-o", other.ToString()]).GetRequiredValue(option)));
+            Assert.Equal(0, await new CommandLineRunner(root) { ParseErrorExitCode = 64, FailureExitCode = 70, CancellationExitCode = 75 }
+                .RunAsync(["--help"], output, _error, TestContext.Current.CancellationToken));
+            Assert.Contains($"--output <{string.Join('|', sorted)}>", output.ToString(), StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void A_caller_cannot_change_the_supported_formats(bool content, bool json)
+    {
+        var results = new ResultWriter<Place[]>
+        {
+            Content = content ? EveryFormat.Content : null,
+            Json = json ? PlaceJson.Default.PlaceArray : null,
+        };
+
+        // Writers share the lists, so a cast must not give a way in.
+        var formats = Assert.IsType<IList<OutputFormat>>(results.SupportedFormats, exactMatch: false);
+
+        Assert.True(formats.IsReadOnly);
+        Assert.Throws<NotSupportedException>(() => formats.Add(OutputFormat.Text));
+        Assert.Throws<NotSupportedException>(formats.Clear);
+        Assert.False(results.SupportedFormats is OutputFormat[] { Length: > 0 });
+        Assert.Throws<ArgumentNullException>("format", () => results.Supports(null!));
+    }
+
+    [Fact]
+    public void Parsing_a_name_gives_the_existing_format()
+    {
+        Assert.Same(OutputFormat.Text, Parse("text"));
+        Assert.Same(OutputFormat.Markdown, Parse("markdown"));
+        Assert.Same(OutputFormat.Html, Parse("html"));
+        Assert.Same(OutputFormat.Json, Parse("json"));
+
+        static OutputFormat? Parse(string name) => OutputFormat.TryParse(name, out var format) ? format : null;
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("csv")]
+    [InlineData("JSON")]
+    [InlineData("Text")]
+    [InlineData(" json")]
+    [InlineData("json ")]
+    [InlineData("3")]
+    public void Parsing_refuses_a_name_that_the_option_refuses(string? name)
+    {
+        Assert.False(OutputFormat.TryParse(name, out var format));
+        Assert.Null(format);
+        if (name is not null)
+        {
+            var root = new RootCommand { EveryFormat.CreateOption(OutputFormat.Text) };
+            Assert.StartsWith($"Argument '{name}' not recognized.", Assert.Single(root.Parse(["--output", name]).Errors).Message, StringComparison.Ordinal);
+        }
+    }
+
+    // The package's README has this command.
+    [Theory]
+    [InlineData(null, 0, "text")]
+    [InlineData("markdown", 0, "markdown")]
+    [InlineData("markdown", 0, "html", "-o", "html")]
+    [InlineData("markdown", 0, "text", "-o", "text")] // The default, but the user gave it.
+    [InlineData("markdown", 0, "json", "--json")]
+    [InlineData("markdown", 0, "json", "--json", "-o", "json")]
+    [InlineData("markdown", 0, "html", "--json", "false", "-o", "html")]
+    [InlineData("csv", 0, "json", "--json")]
+    [InlineData("csv", 65, "COUNTER_FORMAT has an unsupported value. Choose one of: text, markdown, html, json.")]
+    [InlineData("JSON", 65, "COUNTER_FORMAT has an unsupported value. Choose one of: text, markdown, html, json.")]
+    [InlineData("csv\nDone.", 65, "COUNTER_FORMAT has an unsupported value. Choose one of: text, markdown, html, json.")]
+    [InlineData("", 65, "COUNTER_FORMAT has an unsupported value. Choose one of: text, markdown, html, json.")]
+    [InlineData(null, 64, "--json conflicts with --output html.", "--json", "-o", "html")]
+    [InlineData(null, 64, "Required argument missing for option: '--output'.", "--json", "--output")]
+    [InlineData(null, 64, "Option '-o' expects a single argument but 2 were provided.", "--json", "-o", "json", "-o", "html")]
+    [InlineData(null, 64, "Option '--json' expects a single argument but 2 were provided.", "--json", "true", "--json", "false", "-o", "html")]
+    [InlineData(null, 64, "Argument 'csv' not recognized. Must be one of: 'text' 'markdown' 'html' 'json'", "--json", "-o", "csv")]
+    public async Task A_command_can_combine_the_option_with_a_setting_and_a_second_flag(
+        string? setting, int exitCode, string expected, params string[] args)
+    {
+        var results = EveryFormat;
+        var format = results.CreateOption(OutputFormat.Text);
+        var json = new Option<bool>("--json");
+        var root = new RootCommand { format, json };
+        root.Validators.Add(result =>
+        {
+            if (result.GetResult(format) is { Implicit: false, Tokens: [var value] }
+                && OutputFormat.TryParse(value.Value, out var given) && results.Supports(given) && given != OutputFormat.Json
+                && result.GetResult(json) is { Tokens.Count: <= 1 } flag && flag.GetValueOrDefault<bool>())
+            {
+                result.AddError($"--json conflicts with --output {given}.");
+            }
+        });
+        root.SetAction(parsed => parsed.InvocationConfiguration.Output.Write(Choose(parsed, setting)));
+        var tool = new CommandLineRunner(root)
+        {
+            ParseErrorExitCode = 64,
+            FailureExitCode = 65,
+            CancellationExitCode = 75,
+            IsExpected = exception => exception is FormatException,
+        };
+
+        Assert.Equal(exitCode, await tool.RunAsync(args, _output, _error, TestContext.Current.CancellationToken));
+
+        Assert.Equal(exitCode == 0 ? (expected, "") : ("", expected), (_output.ToString(), OneLine(_error)));
+        if (exitCode == 65)
+        {
+            // The runner keeps the line breaks of a message, so one from the setting would look like a second error.
+            Assert.DoesNotContain('\n', _error.ToString().TrimEnd());
+        }
+
+        OutputFormat Choose(ParseResult parsed, string? configured)
+        {
+            if (parsed.GetValue(json))
+            {
+                return OutputFormat.Json;
+            }
+
+            if (configured is null || parsed.GetResult(format) is { Implicit: false })
+            {
+                return parsed.GetRequiredValue(format);
+            }
+
+            return OutputFormat.TryParse(configured, out var chosen) && results.Supports(chosen)
+                ? chosen
+                : throw new FormatException($"COUNTER_FORMAT has an unsupported value. Choose one of: {string.Join(", ", results.SupportedFormats)}.");
+        }
+    }
+
     public void Dispose()
     {
         _output.Dispose();

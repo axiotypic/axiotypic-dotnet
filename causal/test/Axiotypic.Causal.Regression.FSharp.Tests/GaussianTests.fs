@@ -41,6 +41,7 @@ let ``Tutoring changes the mean score by sixteen thirds of a point`` () =
     Assert.Equal(16. / 3., change.Value, tolerance)
     Assert.Equal(Math.Sqrt(209. / 54.), result.StandardError.Value, tolerance)
     Assert.Equal(EffectInterval.Confidence, change.Interval)
+    Assert.Equal(Nullable 0.95, (nonNull change.Uncertainty).Level)
     Assert.Equal(0.7966721569958164, change.Lower.Value, tolerance)
     Assert.Equal(9.86999450967081, change.Upper.Value, tolerance)
     Assert.Contains("Mean difference", sprintf "%O" result, StringComparison.Ordinal)

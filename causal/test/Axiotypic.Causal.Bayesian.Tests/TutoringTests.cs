@@ -54,6 +54,7 @@ public sealed class TutoringTests
         Assert.Equal(EffectInterval.None, rows[0].Interval);
         Assert.Equal(EffectInterval.None, rows[1].Interval);
         Assert.Equal(EffectInterval.Credible, rows[2].Interval);
+        Assert.Equal(0.95, rows[2].Uncertainty!.Level);
         Assert.Equal(difference.Quantile(0.025), rows[2].Lower!.Value, 1e-12);
         Assert.Equal(difference.Quantile(0.975), rows[2].Upper!.Value, 1e-12);
 

@@ -326,11 +326,53 @@ probabilities without tutoring and squares those with it. For the regression the
 shows the difference, tutoring minus no tutoring. The estimate of 0.15 means 15 percentage points. The horizontal line at
 zero marks no difference.
 
-The regression bar gives a confidence interval. The Bayesian bar gives a credible interval from the posterior
-draws of the difference. A point estimate without bounds has no bar. `effects.Rows` keeps the original control,
-treated and difference rows for each fit, including the unrounded values and bounds. The plot compares the target
-and intervention labels exactly, including case and order. Check that the fits use the same population, outcome
-and units, since the labels alone cannot establish that. An empty summary cannot be plotted.
+The regression bar gives a 95% confidence interval. The Bayesian bar gives a 95% credible interval from the posterior
+draws of the difference. Each label takes its level from the row. If a row does not record the level, the label leaves
+it out and the description says that it is unknown. A point estimate without bounds has no bar. `effects.Rows` keeps the
+original control, treated and difference rows for each fit, including the unrounded values and bounds. The plot compares
+the target and intervention labels exactly, including case and order. Check that the fits use the same population,
+outcome and units, since the labels alone cannot establish that. An empty summary cannot be plotted.
+
+### Plot an estimate from another program
+
+The plot needs only rows, and no estimator. Name the labels and the limits, so that none of them change places. Supply
+the control, treated and difference rows in that order.
+
+```csharp
+using Axiotypic.Causal;
+using Axiotypic.Causal.Plot;
+
+var labels = new EffectLabels { Treated = "tutoring = 1", Control = "tutoring = 0", Target = "All 200 students" };
+var published = CausalPlot.Effects([
+    new EffectRow(EffectMeasure.ControlProbability, 0.45, labels),
+    new EffectRow(EffectMeasure.TreatedProbability, 0.60, labels),
+    new EffectRow(EffectMeasure.ProbabilityDifference, 0.15, labels,
+        UncertaintyInterval.Confidence(level: 0.9, lower: 0.0291, upper: 0.2709))
+]);
+```
+
+```fsharp
+open Axiotypic.Causal
+open Axiotypic.Causal.Plot
+
+let labels =
+    EffectLabels(Treated = "tutoring = 1", Control = "tutoring = 0", Target = "All 200 students")
+
+let interval = UncertaintyInterval.Confidence(level = 0.9, lower = 0.0291, upper = 0.2709)
+
+let published =
+    CausalPlot.Effects(
+        [| EffectRow(EffectMeasure.ControlProbability, 0.45, labels)
+           EffectRow(EffectMeasure.TreatedProbability, 0.60, labels)
+           EffectRow(EffectMeasure.ProbabilityDifference, 0.15, labels, interval) |]
+    )
+```
+
+Use `UncertaintyInterval.Credible` for a credible interval. If the source does not give the level, use
+`UncertaintyInterval.WithUnknownLevel`. The `EffectRow` constructor that takes the kind and limits as separate arguments
+also leaves the level unknown.
+
+### Add your own points to a panel
 
 You can put a panel of the figure in a grid with a shared legend. To add your own points to one of its two series, use
 the same key, `control` or `treated`, the same title and the same marker. Without the marker, the figure fails with

@@ -22,6 +22,7 @@ Near(3.0 / 5, tutoring.Summary[1].Value, 1e-12);
 Near(3.0 / 20, tutoring.Summary[2].Value, 1e-12);
 Near(error, tutoring.StandardError, 1e-12);
 Check(tutoring.Summary[2].Interval == EffectInterval.Confidence, "The difference has a confidence interval.");
+Check(tutoring.Summary[2].Uncertainty is { Level: 0.95 }, "The row must carry the level of its interval.");
 Near(0.15 - Normal975 * error, tutoring.Summary[2].Lower, 1e-12);
 Near(0.15 + Normal975 * error, tutoring.Summary[2].Upper, 1e-12);
 

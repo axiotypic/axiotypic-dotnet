@@ -114,11 +114,11 @@ The example uses four chains with 500 warmup iterations and 1,000 retained draws
 | `difference` | Average of the paired changes, treated minus control |
 
 `Summary` gives the posterior means in that order. The difference row also carries the central 95% credible interval.
-Its level is fixed, and its limits [interpolate between sorted draws][intervals] (`Linear`). The posterior mean
-difference is about 0.128, or 12.8 percentage points. Using the mean coefficients in a single prediction would change
-the estimate because the inverse link is nonlinear. Use `difference` for the change. The model computes it from the
-treatment and interaction terms before averaging over students, so a small change can survive even when the two
-probabilities round to the same value.
+`Uncertainty` on that row holds the kind, the level and the limits. The level is fixed, and the limits [interpolate
+between sorted draws][intervals] (`Linear`). The posterior mean difference is about 0.128, or 12.8 percentage points.
+Using the mean coefficients in a single prediction would change the estimate because the inverse link is nonlinear. Use
+`difference` for the change. The model computes it from the treatment and interaction terms before averaging over
+students, so a small change can survive even when the two probabilities round to the same value.
 
 For another level or kind of interval, summarize the draws of `difference`. That summary also records how its limits
 were chosen. At 95% they are those of the difference row, up to rounding.

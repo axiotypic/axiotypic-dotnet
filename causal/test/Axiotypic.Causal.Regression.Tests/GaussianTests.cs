@@ -65,6 +65,7 @@ public sealed class GaussianTests
         Assert.Equal(EffectInterval.None, rows[0].Interval);
         Assert.Equal(EffectInterval.None, rows[1].Interval);
         Assert.Equal(EffectInterval.Confidence, rows[2].Interval);
+        Assert.Equal(0.95, rows[2].Uncertainty!.Level);
         // R's lm, vcov and qt, with the original treatment coding.
         Assert.Equal(50.00000000000002, rows[0].Value, Tolerance);
         Assert.Equal(55.333333333333336, rows[1].Value, Tolerance);

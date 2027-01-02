@@ -87,10 +87,17 @@ for arrow in across.Arrows do
     check (arrow.Points[0].X < arrow.Points[arrow.Points.Length - 1].X) (arrow.To.Id + " must be on the right.")
 
 // An estimate can come from any program. The plot needs only its rows, and no estimator.
-let row measure value =
-    EffectRow(measure, value, "tutoring = 1", "tutoring = 0", "All 200 training rows, equally weighted")
+let labels =
+    EffectLabels(Treated = "tutoring = 1", Control = "tutoring = 0", Target = "All 200 training rows, equally weighted")
 
-let change =
+let row measure value = EffectRow(measure, value, labels)
+
+let interval = UncertaintyInterval.Confidence(level = 0.95, lower = 0.0058893, upper = 0.2941107)
+
+let change = EffectRow(EffectMeasure.ProbabilityDifference, 0.15, labels, interval)
+
+// The original constructor still works. It cannot say what the level is.
+let unrecorded =
     EffectRow(
         EffectMeasure.ProbabilityDifference,
         0.15,
@@ -102,10 +109,12 @@ let change =
         upper = Nullable 0.2941107
     )
 
-let effects =
+let plot difference =
     CausalPlot.Effects(
-        [| row EffectMeasure.ControlProbability 0.45; row EffectMeasure.TreatedProbability 0.6; change |]
+        [| row EffectMeasure.ControlProbability 0.45; row EffectMeasure.TreatedProbability 0.6; difference |]
     )
 
-contains "The probability difference is 0.15. Confidence interval from 0.0058893 to 0.294111." effects.Summary
+let effects = plot change
+contains "The probability difference is 0.15. 95% confidence interval from 0.0058893 to 0.294111." effects.Summary
+contains "Confidence interval from 0.0058893 to 0.294111. Its level is unknown." (plot unrecorded).Summary
 Console.WriteLine(effects.Summary)

@@ -54,6 +54,7 @@ public sealed class TutoringTests
         Assert.Equal(EffectInterval.None, rows[0].Interval);
         Assert.Equal(EffectInterval.None, rows[1].Interval);
         Assert.Equal(EffectInterval.Confidence, rows[2].Interval);
+        Assert.Equal(0.95, rows[2].Uncertainty!.Level);
         Assert.Equal(0.15 - Critical * error, rows[2].Lower!.Value, Tolerance);
         Assert.Equal(0.15 + Critical * error, rows[2].Upper!.Value, Tolerance);
 

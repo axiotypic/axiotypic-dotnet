@@ -30,6 +30,7 @@ near (3. / 20.) (Nullable tutoring.Summary[2].Value) 1e-12
 let error = sqrt (173. / 32000.)
 near error tutoring.StandardError 1e-12
 check (tutoring.Summary[2].Interval = EffectInterval.Confidence) "The difference has a confidence interval."
+check ((nonNull tutoring.Summary[2].Uncertainty).Level = Nullable 0.95) "The row must carry the level of its interval."
 near (0.15 - 1.959963984540054 * error) tutoring.Summary[2].Lower 1e-12
 near (0.15 + 1.959963984540054 * error) tutoring.Summary[2].Upper 1e-12
 

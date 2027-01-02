@@ -14,7 +14,8 @@ public sealed partial class UpdateModel
     /// <remarks>
     /// The curve stays the one that was fitted. New observations change the weights of the draws and add no freedom to the
     /// curve. To use the curve again after this update, retain its coefficients with <see cref="RetainAll"/> or
-    /// <c>Retain(name + ".coefficients")</c>.
+    /// <c>Retain(name + ".coefficients")</c>. The curve refuses <see cref="ApproximateGaussianProcess.StraightLine"/> and
+    /// <see cref="ApproximateGaussianProcess.Average"/>, which belong to the inputs of the fit.
     /// </remarks>
     /// <exception cref="ArgumentException">The source draws do not hold the curve, or there are no inputs.</exception>
     /// <exception cref="ArgumentOutOfRangeException">An input is not a number or lies outside the interval, or there are too
@@ -24,7 +25,7 @@ public sealed partial class UpdateModel
         var variable = _source.CurveCoefficients(name);
         var basis = variable.Dimension!.Basis!;
         var points = new CurvePoints(basis, inputs);
-        return new ApproximateGaussianProcess(basis, Fitted(variable.Name), points);
+        return new ApproximateGaussianProcess(basis, Fitted(variable.Name), points, isRebuilt: true);
     }
 
     /// <summary>Rebuilds an approximate curve at inputs of any number type, after converting them to doubles.</summary>
