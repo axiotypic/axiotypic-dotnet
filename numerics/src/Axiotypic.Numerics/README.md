@@ -619,6 +619,11 @@ create a rule with `Optimizers.Sgd` or `Optimizers.Adam`. Call `Start` with the 
 `float` or `double` parameters, then pass each gradient to `Step`. The state supports
 frozen blocks, global norm clipping, per-step learning rates and independent copies for replay.
 
+The losses and `Start` accept only `float` and `double`. In generic code, check `Losses.IsSupported<T>()` and
+`StochasticOptimizer.IsSupported<T>()` before you allocate a gradient. See
+[how to choose a precision](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Optimization.md#choose-a-precision-in-generic-code)
+in C# and F#.
+
 ## Missing values
 
 `NaInt<T>`, `NaFloat<T>` and `NaValue<T>` hold a value or NA. `NaFloat<T>` uses NaN for NA. `NaValue<T>` stores a

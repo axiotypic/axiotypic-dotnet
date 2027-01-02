@@ -53,6 +53,8 @@ static Axiotypic.Numerics.Optimization.LevenbergMarquardt.MinimizeBounded(Axioty
 static Axiotypic.Numerics.Optimization.LevenbergMarquardt.MinimizeBounded(Axiotypic.Numerics.Optimization.ResidualJacobian! function, System.ReadOnlySpan<double> initialPoint, int residualCount, System.ReadOnlySpan<double> lowerBounds, System.ReadOnlySpan<double> upperBounds) -> Axiotypic.Numerics.Optimization.LevenbergMarquardtResult!
 static Axiotypic.Numerics.Optimization.LevenbergMarquardt.MinimizeBounded(Axiotypic.Numerics.Optimization.ResidualJacobian! function, System.ReadOnlySpan<double> initialPoint, int residualCount, System.ReadOnlySpan<double> lowerBounds, System.ReadOnlySpan<double> upperBounds, Axiotypic.Numerics.Optimization.LevenbergMarquardtOptions? options) -> Axiotypic.Numerics.Optimization.LevenbergMarquardtResult!
 static Axiotypic.Numerics.Optimization.LevenbergMarquardt.MinimizeBounded(Axiotypic.Numerics.Optimization.ResidualJacobian! function, System.ReadOnlySpan<double> initialPoint, int residualCount, System.ReadOnlySpan<double> lowerBounds, System.ReadOnlySpan<double> upperBounds, Axiotypic.Numerics.Optimization.LevenbergMarquardtOptions? options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Numerics.Optimization.LevenbergMarquardtResult!
+static Axiotypic.Numerics.Optimization.Losses.IsSupported<T>() -> bool
+static Axiotypic.Numerics.Optimization.StochasticOptimizer.IsSupported<T>() -> bool
 static Axiotypic.Numerics.RandomNumbers.HaltonSequence.MaxDimension.get -> int
 static Axiotypic.Numerics.SpecialFunctions.Digamma(double z) -> double
 static Axiotypic.Numerics.SpecialFunctions.LogGamma(double z) -> double
