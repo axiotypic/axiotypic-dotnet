@@ -20,7 +20,7 @@ public sealed class ChangeFeedHostOptionsConfigurationTests
     {
         var options = Bind((name, "shop"));
 
-        Assert.Equal("shop", options.CosmosClientServiceKey);
+        Assert.Equal("shop", options.ClientServiceKey);
         Assert.True(IsValid(options));
         AssertSelects(options, keyed: true);
     }
@@ -30,7 +30,7 @@ public sealed class ChangeFeedHostOptionsConfigurationTests
     {
         var options = Bind();
 
-        Assert.Null(options.CosmosClientServiceKey);
+        Assert.Null(options.ClientServiceKey);
         Assert.Null(options.MaxItemsPerBatch);
         Assert.True(IsValid(options));
         AssertSelects(options, keyed: false);
@@ -70,11 +70,34 @@ public sealed class ChangeFeedHostOptionsConfigurationTests
         Assert.False(IsValid(options));
     }
 
-    [Fact]
-    public void TheSameNameCanBeSetAgain()
+    [Theory]
+    [InlineData(CurrentName, ObsoleteName)]
+    [InlineData(ObsoleteName, CurrentName)]
+    public void AKeyThatRepeatsAnEarlierOneStillCounts(string first, string second)
     {
-        var options = Bind((CurrentName, "other"));
-        Configuration((CurrentName, "shop")).Bind(options);
+        var options = Bind((first, "shop"));
+        Configuration((second, "shop"), (first, "other")).Bind(options);
+
+        Assert.False(IsValid(options));
+    }
+
+    [Fact]
+    public void ALaterSourceCanSettleADifference()
+    {
+        var options = Bind((CurrentName, "other"), (ObsoleteName, "shop"));
+        Configuration((CurrentName, "shop"), (ObsoleteName, "shop")).Bind(options);
+
+        Assert.True(IsValid(options));
+        AssertSelects(options, keyed: true);
+    }
+
+    [Theory]
+    [InlineData(CurrentName)]
+    [InlineData(ObsoleteName)]
+    public void TheSameNameCanBeSetAgain(string name)
+    {
+        var options = Bind((name, "other"));
+        Configuration((name, "shop")).Bind(options);
 
         Assert.True(IsValid(options));
         AssertSelects(options, keyed: true);
@@ -95,20 +118,17 @@ public sealed class ChangeFeedHostOptionsConfigurationTests
         Assert.Same(client, options.GetCosmosClient(services));
     }
 
-#pragma warning disable CS0618 // These tests are of the obsolete name.
+#pragma warning disable CS0618 // This test is of the obsolete name.
     [Fact]
-    public void TheObsoleteNameReadsAndWritesTheSameKey()
+    public void EachNameHasItsOwnValue()
     {
         var options = new ChangeFeedHostOptions { CosmosClientKey = "shop" };
-        Assert.Equal("shop", options.CosmosClientServiceKey);
+        Assert.Null(options.CosmosClientServiceKey);
+        Assert.Equal("shop", options.ClientServiceKey);
 
-        options.CosmosClientServiceKey = null;
-        Assert.Null(options.CosmosClientKey);
-
-        // Null also forgets the key that was set under the other name.
         options.CosmosClientServiceKey = "other";
-        Assert.Equal("other", options.CosmosClientKey);
-        Assert.False(options.HasConflictingClientKeys);
+        options.CosmosClientKey = null;
+        Assert.Equal("other", options.ClientServiceKey);
     }
 #pragma warning restore CS0618
 

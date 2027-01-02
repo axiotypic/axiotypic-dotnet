@@ -114,6 +114,9 @@ Two properties have new names. The old ones still work, with a compiler warning.
 | `ChangeFeedHostOptions.CosmosClientKey` | `ChangeFeedHostOptions.CosmosClientServiceKey` |
 | `ChangeFeedProcessingAttempt.At` | `ChangeFeedProcessingAttempt.FailedAt` |
 
+`CosmosClientKey` and `CosmosClientServiceKey` have separate values. The processor uses the old one only if the new one
+is `null`, and setting one does not change what you read from the other.
+
 Change the client's key in configuration too, such as in `appsettings.json` and environment variables. The compiler
 cannot warn you about the old name there.
 

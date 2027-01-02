@@ -16,12 +16,6 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// </remarks>
 public sealed class ChangeFeedHostOptions
 {
-    private object? _clientServiceKey;
-
-    // The last key set under each name, to tell whether the two disagree.
-    private object? _keyFromCurrentName;
-    private object? _keyFromObsoleteName;
-
     /// <summary>
     /// The default for <see cref="MaxAttempts"/>.
     /// </summary>
@@ -97,24 +91,18 @@ public sealed class ChangeFeedHostOptions
     /// account, so do not put a credential here. A key from configuration is a <see cref="string"/>, and it finds only a
     /// client whose key is an equal string.
     /// </remarks>
-    public object? CosmosClientServiceKey
-    {
-        get => _clientServiceKey;
-        set => SetClientServiceKey(value, ref _keyFromCurrentName);
-    }
+    public object? CosmosClientServiceKey { get; set; }
 
     /// <summary>
-    /// Gets or sets the value of <see cref="CosmosClientServiceKey"/>, under its name up to version 0.28.0.
+    /// Gets or sets the service key under its name up to version 0.28.0. The processor uses it if
+    /// <see cref="CosmosClientServiceKey"/> is <see langword="null"/>.
     /// </summary>
     /// <remarks>
-    /// An enabled processor does not start if this and <see cref="CosmosClientServiceKey"/> are set to different keys.
+    /// The two properties have separate values, so setting one does not change the other. An enabled processor does not
+    /// start if they have different keys.
     /// </remarks>
     [Obsolete("CosmosClientKey has been renamed to CosmosClientServiceKey. Use CosmosClientServiceKey instead, in code and in configuration.")]
-    public object? CosmosClientKey
-    {
-        get => _clientServiceKey;
-        set => SetClientServiceKey(value, ref _keyFromObsoleteName);
-    }
+    public object? CosmosClientKey { get; set; }
 
     /// <summary>
     /// Gets or sets the database that holds the source, lease and quarantine containers.
@@ -254,13 +242,20 @@ public sealed class ChangeFeedHostOptions
     /// </remarks>
     public bool IsolateProcessorNamePerMachine { get; set; }
 
+    // The two names cannot share a value. For a property without a setting, the configuration binder can set the value
+    // that it has just read, and would then set the key of one name under the other.
+#pragma warning disable CS0618 // The obsolete name still works.
     /// <summary>
-    /// Gets whether the current and the obsolete name of the client's service key were set to different keys.
+    /// Gets the service key of the client to use, from either name.
+    /// </summary>
+    internal object? ClientServiceKey => CosmosClientServiceKey ?? CosmosClientKey;
+
+    /// <summary>
+    /// Gets whether the current and the obsolete name of the client's service key have different keys.
     /// </summary>
     internal bool HasConflictingClientKeys =>
-        _keyFromCurrentName is not null
-        && _keyFromObsoleteName is not null
-        && !_keyFromCurrentName.Equals(_keyFromObsoleteName);
+        CosmosClientServiceKey is { } key && CosmosClientKey is { } obsoleteKey && !key.Equals(obsoleteKey);
+#pragma warning restore CS0618
 
     /// <summary>
     /// Copies the settings, so that a host does not see a later change to an object that it shares.
@@ -268,22 +263,5 @@ public sealed class ChangeFeedHostOptions
     internal ChangeFeedHostOptions Copy()
     {
         return (ChangeFeedHostOptions)MemberwiseClone();
-    }
-
-    private void SetClientServiceKey(object? value, ref object? keyFromName)
-    {
-        // For a property without a setting, the configuration binder can set the value that it has just read. That value
-        // can come from the other name, so it does not count as set under this one.
-        if (Equals(value, _clientServiceKey))
-        {
-            return;
-        }
-
-        if (value is null)
-        {
-            _keyFromCurrentName = _keyFromObsoleteName = null;
-        }
-
-        _clientServiceKey = keyFromName = value;
     }
 }

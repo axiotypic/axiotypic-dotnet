@@ -119,8 +119,8 @@ internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeF
 
         if (options.HasConflictingClientKeys)
         {
-            // Which one was set last depends on the order that configuration sets properties in. The wrong client could
-            // read another account. The message leaves out the keys, in case one is a credential set by mistake.
+            // Neither is sure to be the right one, and the wrong client could read another account. The message leaves
+            // out the keys, in case one is a credential set by mistake.
             failures.Add(
                 $"{nameof(options.CosmosClientServiceKey)} and its obsolete name CosmosClientKey are set to different keys. Set only {nameof(options.CosmosClientServiceKey)}.");
         }
