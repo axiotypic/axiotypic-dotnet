@@ -223,8 +223,9 @@ copies a `ReadOnlyValueSet<T>` and keeps its comparer.
 
 ### Copies, slices and filters that compare contents
 
-`ValueList<T>` inherits its snapshots, slices and filters from `ListCollection<T>`. Their results compare by reference,
-so two of them are not equal even if they hold the same items.
+`ValueList<T>` inherits its snapshots, slices and filters from `ListCollection<T>`. Two of their results are equal only
+if they are the same object, even if they hold the same items. Every snapshot of an empty list is the same object,
+`ReadOnlyListCollection<T>.Empty`, so those are equal. Each slice or filtered list is a new object, even if it is empty.
 
 | Call on a `ValueList<T>` | Returns |
 | --- | --- |
@@ -263,8 +264,8 @@ a.Add 4
 let sameFilter = (large = b.FindAll(fun item -> item > 1).ToReadOnlyValueList()) // true
 ```
 
-`ToReadOnlyValueSet()` does the same for a set. It keeps the comparer of a `ValueSet<T>` or `ReadOnlyValueSet<T>`. For
-any other source, including a `HashSet<T>` or a filter of a set, it uses the default comparer. Pass the comparer to keep
+`ToReadOnlyValueSet()` does the same for a set. It keeps the comparer of a `ValueSet<T>`, `ReadOnlyValueSet<T>` or
+`HashSet<T>`. For any other source, including a filter of a set, it uses the default comparer. Pass the comparer to keep
 it, because two sets with different comparers are never equal.
 
 ```csharp
@@ -494,7 +495,7 @@ collection. Call a constructor, which copies the items as the cast did. It takes
 In F#, the old call was `ReadOnlyValueCollection<int>.op_Explicit items`.
 
 - **Comparers.** The casts never kept the comparer of a `HashSet<T>` or a `Dictionary<TKey, TValue>`, and the
-  constructors do not either. For a set, call `items.ToReadOnlyValueSet(items.Comparer)`. For a dictionary, call
+  constructors do not either. For a set, call `items.ToReadOnlyValueSet()`, which keeps it. For a dictionary, call
   `new ReadOnlyValueDictionary<string, int>(map, map.Comparer)`.
 - **Empty sources.** For a list or a set, a cast of an empty source returned the shared `Empty`. `[.. items]` does too,
   but a constructor creates a new instance. The two are equal.

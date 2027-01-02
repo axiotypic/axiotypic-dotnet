@@ -124,7 +124,8 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// Makes a shallow copy of the current items, just like <see cref="CreateSnapshot"/>.
     /// </summary>
     /// <remarks>
-    /// The result compares by reference, even if this list is a <see cref="ValueList{T}"/>. To compare contents, call
+    /// Two snapshots are equal only if they are the same object, even if this list is a <see cref="ValueList{T}"/>. Every
+    /// empty list returns the shared <see cref="ReadOnlyListCollection{T}.Empty"/>. To compare contents, call
     /// <see cref="ReadOnlyValueList.ToReadOnlyValueList{T}"/> instead.
     /// </remarks>
     public ReadOnlyListCollection<T> AsReadOnly()
@@ -137,7 +138,8 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// Items of reference types are shared.
     /// </summary>
     /// <remarks>
-    /// The result compares by reference, even if this list is a <see cref="ValueList{T}"/>. To compare contents, call
+    /// Two snapshots are equal only if they are the same object, even if this list is a <see cref="ValueList{T}"/>. Every
+    /// empty list returns the shared <see cref="ReadOnlyListCollection{T}.Empty"/>. To compare contents, call
     /// <see cref="ReadOnlyValueList.ToReadOnlyValueList{T}"/> instead.
     /// </remarks>
     public ReadOnlyListCollection<T> CreateSnapshot()
@@ -287,7 +289,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// Returns a new <see cref="ListCollection{T}"/> containing all elements that match the specified predicate.
     /// </summary>
     /// <remarks>
-    /// The result compares by reference, even if this list is a <see cref="ValueList{T}"/>. To compare contents, call
+    /// The result equals only itself, even if this list is a <see cref="ValueList{T}"/>. To compare contents, call
     /// <see cref="ReadOnlyValueList.ToReadOnlyValueList{T}"/> on the result.
     /// </remarks>
     public ListCollection<T> FindAll(Predicate<T> match)
@@ -484,7 +486,7 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// Returns a new <see cref="ListCollection{T}"/> containing the specified range of elements.
     /// </summary>
     /// <remarks>
-    /// A range such as <c>list[1..3]</c> calls this method. The result compares by reference, even if this list is a
+    /// A range such as <c>list[1..3]</c> calls this method. The result equals only itself, even if this list is a
     /// <see cref="ValueList{T}"/>. To compare contents, call <see cref="ReadOnlyValueList.ToReadOnlyValueList{T}"/> on
     /// the result.
     /// </remarks>

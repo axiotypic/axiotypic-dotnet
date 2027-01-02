@@ -124,6 +124,18 @@ public sealed class ValueSnapshotTests
     }
 
     [Fact]
+    public void EmptyListsShareOneSnapshotButNotSlicesOrFilteredLists()
+    {
+        ValueList<int> first = [];
+        ValueList<int> second = [];
+
+        Assert.Same(ReadOnlyListCollection<int>.Empty, first.CreateSnapshot());
+        Assert.Same(first.AsReadOnly(), second.CreateSnapshot());
+        Assert.False(first[..].Equals(second[..]));
+        Assert.False(first.FindAll(_ => true).Equals(second.FindAll(_ => true)));
+    }
+
+    [Fact]
     public void ACopyOfAValueSetKeepsItsComparer()
     {
         var mutable = new Names(["a", "b"], StringComparer.OrdinalIgnoreCase);
@@ -145,12 +157,21 @@ public sealed class ValueSnapshotTests
     }
 
     [Fact]
+    public void ACopyOfAHashSetKeepsItsComparerAndItems()
+    {
+        var ignoresCase = new HashSet<string>(["a"], StringComparer.OrdinalIgnoreCase);
+        var references = new HashSet<string>(ReferenceEqualityComparer.Instance) { new('a', 1), new('a', 1) };
+
+        Assert.True(ignoresCase.ToReadOnlyValueSet().SetEquals(["A"]));
+        Assert.Equal(2, references.ToReadOnlyValueSet().Count);
+        _ = Assert.Single(references.ToReadOnlyValueSet(comparer: null));
+    }
+
+    [Fact]
     public void ACopyOfAnotherSourceUsesTheDefaultComparer()
     {
-        var hashSet = new HashSet<string>(["a"], StringComparer.OrdinalIgnoreCase);
         var names = new Names(["a"], StringComparer.OrdinalIgnoreCase);
 
-        Assert.False(hashSet.ToReadOnlyValueSet().SetEquals(["A"]));
         Assert.False(names.Where(_ => true).ToReadOnlyValueSet().SetEquals(["A"]));
     }
 

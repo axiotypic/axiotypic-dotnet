@@ -23,9 +23,9 @@ public static class ReadOnlyValueSet
     /// Copies the distinct items into an independent set that compares its contents.
     /// </summary>
     /// <remarks>
-    /// Keeps the comparer of a <see cref="ValueSet{T}"/> or <see cref="ReadOnlyValueSet{T}"/>. For any other source,
-    /// including a <see cref="HashSet{T}"/> or a query over a set, the new set uses the default comparer. To choose the
-    /// comparer, call <see cref="ToReadOnlyValueSet{T}(IEnumerable{T}, IEqualityComparer{T})"/>.
+    /// Keeps the comparer of a <see cref="ValueSet{T}"/>, <see cref="ReadOnlyValueSet{T}"/> or <see cref="HashSet{T}"/>.
+    /// For any other source, including a query over a set, the new set uses the default comparer. To choose the comparer,
+    /// call <see cref="ToReadOnlyValueSet{T}(IEnumerable{T}, IEqualityComparer{T})"/>.
     /// Items of reference types are shared.
     /// </remarks>
     /// <typeparam name="T">The type of element stored in the set.</typeparam>
@@ -38,6 +38,8 @@ public static class ReadOnlyValueSet
         {
             ValueSet<T> set => set.InnerSet.Comparer,
             ReadOnlyValueSet<T> set => set.InnerSet.Comparer,
+            // Another comparer could treat distinct items of the source as equal and drop some of them.
+            HashSet<T> set => set.Comparer,
             _ => null,
         });
     }
