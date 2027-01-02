@@ -94,6 +94,8 @@ public static partial class Mark
 /// <param name="Levels">The caller's levels, or null for automatic ones. A column compares them by value.</param>
 internal sealed record ContourData(ContourGrid Grid, Column<double>? Levels) : MarkData
 {
+    public override LayerKind LayerKind => LayerKind.Contours;
+
     public override bool SupportsStroke => true;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Contours(layer, this);

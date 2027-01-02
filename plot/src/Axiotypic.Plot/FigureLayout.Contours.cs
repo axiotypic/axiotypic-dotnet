@@ -47,7 +47,7 @@ internal sealed partial class FigureLayout
                     if (names.IsDefault)
                     {
                         // Only strokes that reach the plot area need room around labels.
-                        widest = Math.Max(widest, layer.Style.LineWidth);
+                        widest = Math.Max(widest, PanelPainter.LineWidth(layer));
                         names = _ticks.Localize(ContourLevels.Write(source.Levels));
                     }
 

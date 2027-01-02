@@ -529,7 +529,7 @@ public class ViewStateTests
         ];
         foreach (var axis in axes)
         {
-            var isUtc = axis.Kind == ScaleKind.Utc;
+            var isUtc = axis.Kind == AxisKind.Utc;
             var view = View((isUtc ? Plots.Line([start, start.AddDays(1)], [1, 2]) : Plots.Line([4, 5], [1, 2])).WithX(axis).WithY(_ten));
             foreach (var action in new[] { ViewAction.ZoomIn, ViewAction.PanLeft, ViewAction.ZoomOut, ViewAction.PanRight, ViewAction.PanLeft })
             {

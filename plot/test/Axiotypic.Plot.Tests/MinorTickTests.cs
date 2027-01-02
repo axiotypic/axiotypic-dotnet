@@ -63,7 +63,7 @@ public class MinorTickTests
             var layout = FixedTextLayout.Create(Figure.Single(Plots.Points([1, 2], [1, 2]).WithX(chosen).WithY(chosen)).Prepare(Token));
             var area = layout.Panels[0].PlotArea;
             int[] values = [.. major ? [0, 5, 10] : Array.Empty<int>(), .. minor ? [1, 2] : Array.Empty<int>()];
-            var shares = values.Select(value => axis.Reversed ? 1 - (value / 10.0) : value / 10.0).Order().ToArray();
+            var shares = values.Select(value => axis.IsReversed ? 1 - (value / 10.0) : value / 10.0).Order().ToArray();
             var lines = AxisSvg.Lines(layout);
             var columns = lines.Where(line => line[0].X == line[1].X).OrderBy(line => line[0].X).ToArray();
             var rows = lines.Where(line => line[0].Y == line[1].Y).OrderByDescending(line => line[0].Y).ToArray();

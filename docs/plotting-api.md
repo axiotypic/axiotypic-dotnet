@@ -167,6 +167,11 @@ panels unchanged. Call `Add` on the panel that needs the new layer. Layers are r
 All `With…`, `Add` and replacement operations return new values and share unchanged data. Two views can display the
 same figure independently.
 
+[Properties](../plot/src/Axiotypic.Plot/README.md#read-and-reuse-the-settings) give what the caller set, so a helper can
+change one setting of an axis and keep the others. They never give what preparation chose. A null is no choice, and an
+explicit default is a choice. Layout holds the resolved scales. `AxisKind` and `LayerKind` name the factory methods and
+not the internal way of drawing.
+
 By default the panels have separate axes and legends. Choose `WithSharedX` and `WithSharedY` independently to
 [compare panels](../plot/src/Axiotypic.Plot/README.md#compare-panels-on-common-axes) by row, column or grid.
 `WithSharedLegend` matches titled layers across the page by explicit key, falling back to the title for layers with

@@ -37,13 +37,25 @@ public sealed class Panel : IContentSource
     /// <summary>Gets the layers in paint order. The last one is on top. Each has a key.</summary>
     public ImmutableArray<Layer> Layers { get; }
 
-    /// <summary>Gets the horizontal axis, or null when it follows from the columns.</summary>
-    internal Axis? X { get; }
+    /// <summary>Gets the horizontal axis that <see cref="WithX"/> set, or null when there is none.</summary>
+    /// <remarks>
+    /// <para>
+    /// A panel without an axis of its own takes one from its data, or from a panel that shares the axis, when the figure is prepared.
+    /// This property does not read the data and does not change then. For the scale that a figure drew, see
+    /// <see cref="PanelLayout.X"/>.
+    /// </para>
+    /// <para>
+    /// To change one setting and keep the others, call a method of this axis and give the result to <see cref="WithX"/>.
+    /// </para>
+    /// </remarks>
+    public Axis? X { get; }
 
-    /// <summary>Gets the vertical axis, or null when it follows from the columns.</summary>
-    internal Axis? Y { get; }
+    /// <summary>Gets the vertical axis that <see cref="WithY"/> set, or null when there is none.</summary>
+    /// <remarks>See <see cref="X"/>, which follows the same rules.</remarks>
+    public Axis? Y { get; }
 
-    internal BarLayout BarLayout { get; }
+    /// <summary>Gets how the panel arranges bars and counts. The default is <see cref="BarLayout.Overlay"/>.</summary>
+    public BarLayout BarLayout { get; }
 
     /// <summary>Gets whether one unit has the same length on the page on both axes.</summary>
     internal bool EqualUnits { get; }

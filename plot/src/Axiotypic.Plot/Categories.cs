@@ -66,7 +66,7 @@ internal sealed class Categories<T>
 internal sealed partial class ScalePreparation
 {
     private bool _numeric;
-    private ScaleKind _kind = axis?.Kind ?? ScaleKind.Linear;
+    private ScaleKind _kind = axis?.Scale ?? ScaleKind.Linear;
     private object? _keys;
     private Func<object?, bool>? _matchesKeys;
     private CategoryLabels? _labels;

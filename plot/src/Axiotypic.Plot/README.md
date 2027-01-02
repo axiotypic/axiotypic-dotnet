@@ -138,6 +138,58 @@ layer an explicit key to keep it when moving it to another panel.
 
 The new layer takes over the key, unless `WithKey` gave it one of its own.
 
+## Read and reuse the settings
+
+A method that receives a panel can read what the caller set and change one part of it. This one adds grid lines to the
+horizontal axis. The axis keeps its logarithmic scale, limits, ticks and title. `WithX(Axis.Linear().WithGridLines())`
+would replace them all.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Plot;
+
+static Panel AddGridLines(Panel panel) =>
+    panel.X is { } axis ? panel.WithX(axis.WithGridLines()) : panel;
+
+var dose = Axis.Log10(new Range<int>(1, 1000)).WithTicks([1, 30, 1000]).WithTitle("Dose (mg)");
+var panel = Plots.Points([1, 10, 100], [2.0, 5.0, 3.0]).WithX(dose);
+var lined = AddGridLines(panel);
+var (before, after) = (panel.X!.HasGridLines, lined.X!.HasGridLines); // null, true
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let addGridLines (panel: Panel) =
+    match panel.X with
+    | null -> panel
+    | axis -> panel |> Panel.withX (axis |> Axis.withGridLines true)
+
+let dose =
+    Axis.log10Between (Range<int>(1, 1000)) |> Axis.withTicks [| 1; 30; 1000 |] |> Axis.withTitle "Dose (mg)"
+
+let panel = Plots.points [| 1; 10; 100 |] [| 2.; 5.; 3. |] |> Panel.withX dose
+let lined = addGridLines panel
+```
+
+Each property gives what the caller set and never prepares the figure. A null means that the caller set nothing, so Plot
+chooses. `panel.X` is null if the axis follows from the data, even after preparation. An explicit choice counts even if
+it repeats the default. `Axis.Linear().Margin` is null, and `Axis.Linear().WithMargin(0.05).Margin` is 0.05. In the same
+way, `HasGridLines` is false only if the caller hid the lines. A helper can then leave that axis as it is.
+
+| Value | Properties |
+| --- | --- |
+| `Figure` | `Title`, `Description`, `Theme`, `SharedX`, `SharedY`, `HasSharedLegend` and `HasSharedColorScale` |
+| `Panel` | `X`, `Y` and `BarLayout` |
+| `Axis` | `Kind`, `Title`, `IsReversed`, `Margin`, `HasGridLines` and `HasMinorGridLines` |
+| `Layer` | `Kind`, `Title` and the [style](#style-a-layer): `Color`, `Opacity`, `LineWidth`, `Dashes`, `Marker`, `MarkerSize`, `FillPattern`, `TextPlacement`, `TextDistance` and `CellLabels` |
+| `Column<T>` | `Name`, `Length` and `IsValid(row)`, which is false for a [missing value](#leave-out-missing-values) |
+
+`Layer.Kind` names the method of `Mark` that made the layer. In F#, use `Option.ofObj` or `Option.ofNullable` to turn a
+null into `None`. To turn a value into a position on the page, use the scales of a [layout](#draw-a-figure).
+
 ## Arrange panels in a grid
 
 Give `Figure.Grid` a row count, a column count and panels from left to right, then top to bottom.

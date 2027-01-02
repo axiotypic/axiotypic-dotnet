@@ -63,7 +63,11 @@ public sealed class Column<T>
     internal bool HasMissing => _isMissing is not null;
 
     /// <summary>Gets the name that the source gives the values, or null when it has none.</summary>
-    internal string? Name { get; }
+    /// <remarks>An axis without a title can take this name. Only a source with names, such as a series, gives one.</remarks>
+    public string? Name { get; }
+
+    /// <summary>Gets the number of rows, including those with a missing value.</summary>
+    public int Length => Values.Length;
 
     /// <summary>Gets the column's own copy of the categories that its source declares, or null when there are none.</summary>
     /// <remarks>
@@ -112,8 +116,10 @@ public sealed class Column<T>
     internal Column<T> WithValues(ImmutableArray<T> values, ReadOnlySpan<bool> present = default) =>
         new(values, present: present) { LabelOf = LabelOf, CategoryOf = CategoryOf };
 
-    /// <summary>Says whether a source row has a value.</summary>
-    internal bool IsValid(int row)
+    /// <summary>Says whether a row has a value. It is false for every kind of missing value that the column can hold.</summary>
+    /// <param name="row">The row in the source, from 0 up to but not including <see cref="Length"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="row"/> is negative, or not less than <see cref="Length"/>.</exception>
+    public bool IsValid(int row)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(row);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, Values.Length);

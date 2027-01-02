@@ -214,7 +214,7 @@ public class GridLineTests
         var axis = Axis.Linear().WithGridLines();
         Assert.NotEqual(Axis.Linear(), axis);
         Assert.NotEqual(Axis.Linear().GetHashCode(), axis.GetHashCode());
-        Assert.Equal(Axis.Linear(), axis.WithGridLines(false));
+        Assert.Equal(Axis.Linear().WithGridLines(false), axis.WithGridLines(false));
         Assert.Equal(axis, axis.WithGridLines());
 
         AssertSame(value => value.WithTitle("Dose"));

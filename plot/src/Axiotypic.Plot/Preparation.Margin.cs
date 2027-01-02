@@ -8,7 +8,7 @@ internal sealed partial class ScalePreparation
     // Matplotlib uses the same share. See https://matplotlib.org/stable/users/explain/axes/autoscale.html#margins.
     public static readonly ExactNumber UsualMargin = ExactNumber.FromDecimal(0.05m);
 
-    private ExactNumber? _margin = axis?.Margin;
+    private ExactNumber? _margin = axis?.ExactMargin;
     private bool _smallestIsBaseline;
     private bool _largestIsBaseline;
 

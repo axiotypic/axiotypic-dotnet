@@ -103,5 +103,7 @@ internal sealed record ViolinData<TKey, T>(
     where TKey : notnull
     where T : notnull
 {
+    public override LayerKind LayerKind => LayerKind.Violin;
+
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Violin(layer, this);
 }

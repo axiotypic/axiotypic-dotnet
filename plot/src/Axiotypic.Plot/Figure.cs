@@ -48,11 +48,38 @@ public sealed class Figure : IContentSource
     /// <summary>Gets the number of columns, including empty ones.</summary>
     public int Columns => Shape.Columns;
 
+    /// <summary>Gets the title that <see cref="WithTitle"/> set, or null when there is none.</summary>
+    public string? Title { get; }
+
+    /// <summary>Gets the description that <see cref="WithDescription"/> set, or null when there is none.</summary>
+    /// <remarks>A figure without a description uses <see cref="PreparedFigure.Summary"/> for a screen reader.</remarks>
+    public string? Description { get; }
+
+    /// <summary>Gets the theme. The default is <see cref="PlotTheme.Light"/>.</summary>
+    public PlotTheme Theme => Style.Theme;
+
+    /// <summary>Gets which panels share a horizontal axis. The default is <see cref="AxisSharing.Independent"/>.</summary>
+    /// <remarks>
+    /// A figure with a surface or a grid of one cell has nothing to share. <see cref="WithSharedX"/> then returns the same figure, and
+    /// this stays <see cref="AxisSharing.Independent"/>. The same is true of the other kinds of sharing.
+    /// </remarks>
+    public AxisSharing SharedX => Shape.Sharing.X;
+
+    /// <summary>Gets which panels share a vertical axis. The default is <see cref="AxisSharing.Independent"/>.</summary>
+    /// <remarks>A figure with a surface or a grid of one cell is always independent. See <see cref="SharedX"/>.</remarks>
+    public AxisSharing SharedY => Shape.Sharing.Y;
+
+    /// <summary>Gets whether the grid has one legend for all panels. See <see cref="WithSharedLegend"/>.</summary>
+    /// <remarks>
+    /// It is false for a figure with a surface or a grid of one cell. It can be true while <see cref="WithLegend"/> hides the legend.
+    /// </remarks>
+    public bool HasSharedLegend => Shape.Sharing.Legend;
+
+    /// <summary>Gets whether the grid has one color scale for all panels. See <see cref="WithSharedColorScale"/>.</summary>
+    /// <remarks>It is false for a figure with a surface or a grid of one cell.</remarks>
+    public bool HasSharedColorScale => Shape.Sharing.Colors;
+
     internal GridShape Shape { get; }
-
-    internal string? Title { get; }
-
-    internal string? Description { get; }
 
     internal FigureStyle Style { get; }
 
