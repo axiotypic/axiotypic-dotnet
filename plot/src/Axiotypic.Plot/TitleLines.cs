@@ -7,14 +7,14 @@ using System.Text;
 
 namespace Axiotypic.Plot;
 
-/// <summary>A title on one line, or broken at spaces into the fewest lines that fit.</summary>
+/// <summary>A title, a category name or a legend entry on one line, or broken at spaces into the fewest lines that fit.</summary>
 /// <param name="Lines">The lines from first to last. A blank title has none, and one that does not fit has one.</param>
 /// <param name="Need">The room that the title needs, on as many lines as <paramref name="Tried"/> says.</param>
 /// <param name="Tried">The number of lines that need this room.</param>
 /// <param name="Fits">Whether each line fits.</param>
 internal sealed record TitleLines(ImmutableArray<string> Lines, double Need, int Tried, bool Fits)
 {
-    private const int MaxLines = 3;
+    public const int MaxLines = 3;
 
     /// <summary>Returns the height of the lines, without a gap after them.</summary>
     public double Height(double lineHeight) => Lines.Length * lineHeight;
@@ -24,7 +24,11 @@ internal sealed record TitleLines(ImmutableArray<string> Lines, double Need, int
     /// The breaks for a number of lines make the longest line as short as possible, whatever the room is. More room can therefore
     /// never need more lines.
     /// </remarks>
-    public static TitleLines Break(string? title, double room, TextMeasurer text)
+    /// <param name="title">The text to break.</param>
+    /// <param name="room">The room for each line.</param>
+    /// <param name="text">Measures the lines.</param>
+    /// <param name="most">The most lines, up to <see cref="MaxLines"/>.</param>
+    public static TitleLines Break(string? title, double room, TextMeasurer text, int most = MaxLines)
     {
         if (string.IsNullOrWhiteSpace(title))
         {
@@ -52,7 +56,7 @@ internal sealed record TitleLines(ImmutableArray<string> Lines, double Need, int
         var tried = whole;
 
         // One line can fit without the spaces around the title.
-        for (var count = 1; count <= Math.Min(MaxLines, words.Length); count++)
+        for (var count = 1; count <= Math.Min(most, words.Length); count++)
         {
             // Some numbers of lines can have no breaks that leave only lines that can be drawn.
             var (lines, longest) = search.Split(count);
@@ -69,6 +73,32 @@ internal sealed record TitleLines(ImmutableArray<string> Lines, double Need, int
 
         // One line keeps a title that fails from causing other faults.
         return tried with { Lines = whole.Lines };
+    }
+
+    /// <summary>Lists the shortest lines for a title on at most one line, at most two lines and so on.</summary>
+    /// <remarks>
+    /// Break the title first, because that limits the work for one that is far too long. If the result is one line, it leaves out
+    /// any spaces around the title that did not fit.
+    /// </remarks>
+    public ImmutableArray<LineChoice> ListShortest(string title, TextMeasurer text)
+    {
+        var choices = ImmutableArray.CreateBuilder<LineChoice>(MaxLines);
+        var whole = Lines.Length == 1 ? Lines[0] : title;
+        choices.Add(new([whole], text.Measure(whole)));
+        if (!Fits)
+        {
+            return choices.DrainToImmutable();
+        }
+
+        var words = FindWords(title);
+        var search = new Search(title, words, text);
+        for (var count = 2; count <= Math.Min(MaxLines, words.Length); count++)
+        {
+            var (lines, longest) = search.Split(count);
+            choices.Add(longest < choices[^1].Length ? new(lines, longest) : choices[^1]);
+        }
+
+        return choices.DrainToImmutable();
     }
 
     /// <summary>Returns the title without the spaces at its ends and in its two widest gaps.</summary>
@@ -213,3 +243,8 @@ internal sealed record TitleLines(ImmutableArray<string> Lines, double Need, int
                 is not (UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark));
     }
 }
+
+/// <summary>A title on some number of lines.</summary>
+/// <param name="Lines">The lines from first to last.</param>
+/// <param name="Length">The length of the longest line.</param>
+internal readonly record struct LineChoice(ImmutableArray<string> Lines, double Length);

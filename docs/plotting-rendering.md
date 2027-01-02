@@ -381,6 +381,19 @@ that give such a line. Settle the figure title, then the vertical title, then th
 each take room from the next. If three lines do not fit, report the need of the longest line and quote the title. Never
 shrink or cut it. Shared axes reserve the deepest and widest titles of their group.
 
+**Long category names.** On a horizontal axis, try the names on one line, then on up to two lines, then on up to three,
+then turned by 90 degrees. Use the first choice that fits, for all the names of the axis. On several lines, each name
+must fit its own share of the axis, less half a line. It uses the fewest lines that do. A turned name ends at its tick
+and reads upward, like a vertical title. Each choice needs another margin, so choose the vertical ticks again for it. If
+none fits, report the width that the turned names need, or quote the longest name with the height that it needs.
+
+**Legends.** Arrange the entries in rows, from left to right. Each column is as wide as its widest entry, and an entry
+takes the fewest lines that fit its column. Below the plot, use as many columns as fit the width. On the right, use as
+few as fit the height. First try one line for each entry, then up to two, then up to three. Stop when the legend fits and
+takes at most half of the page from the plot. If none does, or if the rest of the figure then does not fit, use the
+choice that takes least from the plot. The size of a choice does not depend on the page, so a larger page allows every
+choice that a smaller one does. Treat a shared legend in the same way, with the grid in the place of the plot.
+
 **Independent panels.** Reserve the measured figure title once. Divide the rest of the page into equal cells with eight
 logical units between neighbors. Count cells from one, left to right and then top to bottom. A blank reserves its space
 and number. Measure ticks, axis titles and legends within each occupied cell. A wider label can narrow its own plot area
@@ -392,10 +405,12 @@ the single-panel layout, including its title placement.
 category keys and labels in order, direction, margin settings and fixed limits during preparation. Combine exact
 observations before padding a single value or adding the margin once. Reserve the bottom strip needed by the tallest
 legend and horizontal title together in each vertical group. Then reserve room for the widest vertical labels in each
-horizontal group. Equal axis lengths and common limits give matching ticks. A shared legend takes space below the grid
-once. Assign styles in panel and layer order and combine the marks of each series into one sample with the same
-noncolor cues. A hidden legend takes no space and its titles need no glyphs. Keep the styles, the check that a series has
-one style and the warning about series that look alike, because the caller's own legend depends on them.
+horizontal group, and for the widest legend on their right. Panels that share a horizontal axis break or turn their
+category names together. Equal axis lengths and common limits give matching ticks. A shared legend takes space once,
+below the grid or to its right. Assign styles in panel and layer order and combine the marks of each series into one
+sample with the same noncolor cues. A hidden legend takes no space and its titles need no glyphs. Keep the styles, the
+check that a series has one style and the warning about series that look alike, because the caller's own legend depends
+on them.
 
 **Equal units.** Choose the margins as usual, then shorten one axis so that [one unit](plotting-api.md#equal-units) has
 the same length on both. Put the shorter axis in the middle of its space, and move its title with it. Choose the ticks

@@ -120,9 +120,9 @@ internal sealed partial class FigureLayout
     }
 
     private static (FigureLayout Layout, Margins Margins)[] AlignUnits(
-        PreparedFigure figure, SizeD size, TextMeasurer text, CancellationToken cancellationToken)
+        PreparedFigure figure, SizeD size, TextMeasurer text, LegendRequest legend, CancellationToken cancellationToken)
     {
-        return EqualizeUnits(figure.Panels, figure.Shape, requests => Align(figure, size, text, cancellationToken, requests));
+        return EqualizeUnits(figure.Panels, figure.Shape, requests => Align(figure, size, text, legend, cancellationToken, requests));
     }
 
     private static (FigureLayout Layout, Margins Margins)[] EqualizeUnits(
@@ -185,7 +185,7 @@ internal sealed partial class FigureLayout
     private Margins MoveTitles(Margins margins, Margins longest)
     {
         var (x, y) = (margins.X, margins.Y);
-        var bottom = _size.Height - Padding - BottomStrip;
+        var bottom = _size.Height - Padding - BottomStrip(margins.Names);
         var rise = Math.Min(longest.Y.Start + longest.Y.Length - y.Start - y.Length, bottom - y.Start - y.Length - (HasXTicks ? margins.XLabelOffset : 0));
         foreach (var (share, half) in HalvesY(y.Ticks))
         {
