@@ -696,9 +696,13 @@ let view =
   it stays correct after a resize or a reversed axis. The keys need no layout at all.
 * **A bin has no row of its own.** `Row` is null for a bin. `SourceRows` has every row that the bin counts, from the
   table that preparation made.
+* **A limit is inside the range.** A point exactly on a limit stays visible. The reported limits are rounded, so a pointer
+  action works from the limits that the layout drew.
+* **The keys select only what is drawn.** They have no page, so the painter skips a histogram bar by a rule that needs
+  none. It skips a bar whose visible part is at most a billionth of either axis.
 * **A changed layer clears the selection.** `WithFigure` keeps it only if the key, the kind and all values of the layer
-  are the same. Without keys for the observations, nothing says that row 3 of the new data is the same observation as
-  before.
+  are the same. On an axis of categories it compares their keys and labels too. Without keys for the observations,
+  nothing says that row 3 of the new data is the same observation as before.
 * **Hosts own the input.** Plot has no events, timers or key bindings. It names the actions in `ViewAction`, and the
   host decides what starts each one.
 

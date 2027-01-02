@@ -135,8 +135,13 @@ internal static class PlacedItems
                 : null;
         }
 
+        if (!PanelPainter.HasVisibleBar(layer, index, x, y))
+        {
+            return null;
+        }
+
         var (a, b) = (x.Clamped(channels[0].ReadExact(index)), x.Clamped(channels[1].ReadExact(index)));
         var (c, d) = (y.Clamped(channels[2].ReadExact(index)), y.Clamped(channels[3].ReadExact(index)));
-        return a == b || c == d ? null : RectD.FromCorners(new(a, c), new(b, d));
+        return RectD.FromCorners(new(a, c), new(b, d));
     }
 }

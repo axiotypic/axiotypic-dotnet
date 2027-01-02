@@ -345,6 +345,23 @@ public sealed class PlotScale
         };
     }
 
+    /// <summary>Says whether the part of an interval that is inside the limits is long enough to draw.</summary>
+    /// <remarks>
+    /// The answer does not depend on the page, so the painter and a search without a layout agree. An interval of a billionth of the
+    /// axis is far too small to see, and still has two different ends on a page of any usual size.
+    /// </remarks>
+    internal bool HasVisibleLength(ExactNumber from, ExactNumber to)
+    {
+        return Math.Abs(ClampedShare(to) - ClampedShare(from)) > 1e-9;
+
+        double ClampedShare(ExactNumber value) => SideOf(value) switch
+        {
+            -1 => 0,
+            1 => 1,
+            _ => _nonlinear?.Share(value) ?? value.ToShare(_domain.Start, _width),
+        };
+    }
+
     private int SideOf(ExactNumber value)
     {
         return value.CompareTo(_domain.Start) < 0 ? -1 : value.CompareTo(_domain.End) > 0 ? 1 : 0;

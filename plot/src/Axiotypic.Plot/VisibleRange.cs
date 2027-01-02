@@ -6,12 +6,15 @@ namespace Axiotypic.Plot;
 /// <summary>The part of an axis that a view shows, from 0 at the start of the prepared axis to 1 at its end.</summary>
 /// <remarks>
 /// A share is in proportion to the distance on the page, on every kind of axis. Panning and zooming therefore need no logarithm. The
-/// limits are calculated from the prepared ones each time, so the rounding of one range does not carry over to the next.
+/// limits are calculated from the prepared ones each time, so the rounding of the limits does not carry over to the next range.
 /// </remarks>
 internal readonly record struct VisibleRange(double Start, double End)
 {
     // An end this close to that of the prepared axis, as a share of what is visible, is meant to be there.
     private const double Snap = 1e-9;
+
+    // Three steps of a tenth then end at 0.3, and not at 0.30000000000000004. What is left is a hundred millionth of the shortest range.
+    private const int Digits = 14;
 
     public static VisibleRange Whole => new(0, 1);
 
@@ -35,7 +38,8 @@ internal readonly record struct VisibleRange(double Start, double End)
     private static VisibleRange Fit(double start, double length, AxisReach reach)
     {
         start = Math.Max(reach.First, Math.Min(start, reach.Last - length));
-        var end = start + length;
+        var end = Math.Min(reach.Last, Math.Round(start + length, Digits));
+        start = Math.Max(reach.First, Math.Round(start, Digits));
         return new(Math.Abs(start) < Snap * length ? 0 : start, Math.Abs(end - 1) < Snap * length ? 1 : end);
     }
 }
@@ -92,6 +96,27 @@ internal readonly record struct AxisReach(double First, double Last, double Shor
         }
     }
 
+    /// <summary>Finds the range between the limits that a layout drew, which are rounded.</summary>
+    /// <remarks>A position on the page is a share of these limits. A zoom would enlarge the small distance from the range that was asked for.</remarks>
+    /// <param name="scale">The prepared scale.</param>
+    /// <param name="shown">The scale that <see cref="Show"/> made from it.</param>
+    public static VisibleRange FindShown(PreparedScale scale, PreparedScale shown)
+    {
+        if (scale.Domain is not { } whole || shown.Domain is not { } domain || domain == whole)
+        {
+            return VisibleRange.Whole;
+        }
+
+        if (scale.Kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
+        {
+            var nonlinear = new NonlinearScale(whole, scale.Kind);
+            return new(nonlinear.Share(domain.Start), nonlinear.Share(domain.End));
+        }
+
+        var width = whole.End - whole.Start;
+        return new(domain.Start.ToShare(whole.Start, width), domain.End.ToShare(whole.Start, width));
+    }
+
     /// <summary>Returns the scale with the limits of a visible range, and the chosen ticks that are within them.</summary>
     public static PreparedScale Show(PreparedScale scale, VisibleRange range)
     {
@@ -103,8 +128,8 @@ internal readonly record struct AxisReach(double First, double Last, double Shor
         var nonlinear = scale.Kind is ScaleKind.Log10 or ScaleKind.SquareRoot ? new NonlinearScale(whole, scale.Kind) : null;
         var width = whole.End - whole.Start;
         var (start, end) = (At(range.Start), At(range.End));
-        var (first, firstFromDouble) = Round(start, range.Start == 0, whole.StartFromDouble);
-        var (last, lastFromDouble) = Round(end, range.End == 1, whole.EndFromDouble);
+        var (first, firstFromDouble) = Round(start, range.Start == 0, whole.StartFromDouble, isStart: true);
+        var (last, lastFromDouble) = Round(end, range.End == 1, whole.EndFromDouble, isStart: false);
         var domain = new PreparedDomain(first, last) { StartFromDouble = firstFromDouble, EndFromDouble = lastFromDouble };
         // An axis without a number says nothing, so choose ticks when every chosen one is out of sight.
         var ticks = scale.TickRequest?.Project(domain, scale.Kind);
@@ -118,7 +143,8 @@ internal readonly record struct AxisReach(double First, double Last, double Shor
 
         ExactNumber At(double share)
         {
-            var exact = ExactNumber.FromDouble(share);
+            // A tenth of the axis is exactly a tenth, which no double is.
+            var exact = ExactNumber.FromShortestText(share);
             if (nonlinear is not null)
             {
                 return nonlinear.Invert(exact);
@@ -136,21 +162,34 @@ internal readonly record struct AxisReach(double First, double Last, double Shor
         }
 
         // The limits are in the text for the reader, so keep their digits few. The error is too small to see.
-        (ExactNumber Limit, bool FromDouble) Round(ExactNumber limit, bool isPrepared, bool fromDouble)
+        (ExactNumber Limit, bool FromDouble) Round(ExactNumber limit, bool isPrepared, bool fromDouble, bool isStart)
         {
-            if (isPrepared || limit.IsZero || scale.Kind == ScaleKind.Utc)
+            if (isPrepared || limit.IsZero)
             {
                 return (limit, fromDouble);
             }
 
             var visible = end - start;
+            if (scale.Kind == ScaleKind.Utc)
+            {
+                // The text rounds to the nearest instant, so a point there must be visible. Keep a range of very few instants as long as it is.
+                return (visible.CompareTo(ExactNumber.FromInteger(LeastInstants)) < 0 ? limit : ExactNumber.FromInteger(limit.RoundToInteger()), fromDouble);
+            }
+
             if (scale.Kind == ScaleKind.SquareRoot && (limit / visible).CompareTo(ExactNumber.PowerOfTen(-15)) < 0)
             {
                 // The start of the reach is a rounded share, so it can miss zero.
                 return (ExactNumber.FromInteger(0), false);
             }
 
-            return PreparedDomain.Round(limit, nonlinear is not null && limit.CompareTo(visible) < 0 ? limit : visible);
+            var (rounded, number) = PreparedDomain.Round(limit, nonlinear is not null && limit.CompareTo(visible) < 0 ? limit : visible);
+            if (number is not { } nearest)
+            {
+                return (rounded, false);
+            }
+
+            // The decimal 0.1 and the double 0.1 have the same text but differ. The outer one of them keeps a point at either in sight.
+            return (nearest.CompareTo(rounded) < 0 == isStart ? nearest : rounded, true);
         }
     }
 }

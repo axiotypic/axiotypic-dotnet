@@ -45,6 +45,9 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
 
     public ImmutableArray<string> Categories { get; init; } = [];
 
+    /// <summary>Gets the keys of the categories in the caller's type and in the same order, or null if there are none.</summary>
+    public PreparedColumn? CategoryKeys { get; init; }
+
     /// <summary>Gets whether automatic ticks must be whole numbers because every layer on the axis shows counts.</summary>
     public bool WholeNumbers { get; init; }
 
@@ -81,19 +84,17 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End)
     public override int GetHashCode() => HashCode.Combine(Start, End);
 
     /// <summary>
-    /// Rounds a calculated limit to a decimal that keeps at least six significant digits of a smaller number. It then becomes the
-    /// nearest double, if a double keeps those digits.
+    /// Rounds a calculated limit to a decimal that keeps at least six significant digits of a smaller number. It also finds the
+    /// double nearest to that decimal, or null if no double keeps those digits.
     /// </summary>
     /// <param name="limit">The limit.</param>
     /// <param name="detail">A positive number that the limit must still show, such as its distance from another limit.</param>
-    public static (ExactNumber Limit, bool FromDouble) Round(ExactNumber limit, ExactNumber detail)
+    public static (ExactNumber Rounded, ExactNumber? Double) Round(ExactNumber limit, ExactNumber detail)
     {
         var unit = ExactNumber.PowerOfTen(detail.FloorLog10() - 5);
         var rounded = Nearest(limit);
         var number = rounded.ToDouble();
-        return double.IsFinite(number) && Nearest(ExactNumber.FromDouble(number)) == rounded
-            ? (ExactNumber.FromDouble(number), true)
-            : (rounded, false);
+        return (rounded, double.IsFinite(number) && Nearest(ExactNumber.FromDouble(number)) == rounded ? ExactNumber.FromDouble(number) : null);
 
         ExactNumber Nearest(ExactNumber value) => ExactNumber.FromInteger((value / unit).RoundToInteger()) * unit;
     }

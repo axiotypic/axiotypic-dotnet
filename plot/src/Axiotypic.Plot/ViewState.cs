@@ -105,7 +105,7 @@ public sealed class ViewState
             return this;
         }
 
-        var (place, shown) = (layout.Panels[panel], layout.Figure.Ranges[panel]);
+        var (place, shown) = (layout.Panels[panel], FindShown(layout, panel));
         return Change(
             panel,
             (range, reach) => range.Pan(Distance(place.X!, from.X, to.X) * shown.X.Length, reach),
@@ -138,7 +138,7 @@ public sealed class ViewState
             return this;
         }
 
-        var (place, shown) = (layout.Panels[panel], layout.Figure.Ranges[panel]);
+        var (place, shown) = (layout.Panels[panel], FindShown(layout, panel));
         return Change(
             panel,
             (range, reach) => range.Zoom(ShareOf(place.X!, position.X, shown.X), factor, reach),
@@ -177,8 +177,9 @@ public sealed class ViewState
     /// <remarks>
     /// <para>
     /// The selection stays only if the same panel has a layer with the same key, the same kind of mark, equal values in the same rows
-    /// and, for a bin, the same rows in each bin. A new style or title does not clear it. Any other change does, even if the selected
-    /// row itself is the same, because nothing says that two rows with the same number are the same observation.
+    /// and, for a bin, the same rows in each bin. On an axis of categories, their keys and labels must be the same too. A new style or
+    /// title does not clear it. Any other change does, even if the selected row itself is the same, because nothing says that two
+    /// rows with the same number are the same observation.
     /// </para>
     /// <para>
     /// An axis keeps its visible range only if its kind and its prepared limits are the same. Otherwise it shows all of the new axis,
@@ -227,6 +228,12 @@ public sealed class ViewState
 
         static VisibleRange Keep(PreparedScale old, PreparedScale scale, VisibleRange range) =>
             old.Kind == scale.Kind && old.Domain == scale.Domain ? range : VisibleRange.Whole;
+    }
+
+    private static PanelRange FindShown(PlotLayout layout, int panel)
+    {
+        var (whole, shown) = (layout.Figure.Whole.Panels[panel], layout.Figure.Panels[panel]);
+        return new(AxisReach.FindShown(whole.X, shown.X), AxisReach.FindShown(whole.Y, shown.Y));
     }
 
     private static int? FindPlotArea(PlotLayout layout, PointD position)

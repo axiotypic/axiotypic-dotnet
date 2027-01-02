@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
 using Axiotypic.Plot.Raster;
 using Gallery = Axiotypic.Plot.FSharp.Tests.Gallery;
@@ -642,6 +643,166 @@ public class ViewStateTests
             other.Select(step => Layout(step.VisibleFigure, _page).Diagnostics.AsEnumerable()));
     }
 
+    [Theory]
+    [InlineData(nameof(ScaleKind.Linear), false)]
+    [InlineData(nameof(ScaleKind.Linear), true)]
+    [InlineData(nameof(ScaleKind.Log10), false)]
+    [InlineData(nameof(ScaleKind.SquareRoot), false)]
+    public void AnotherZoomKeepsThePointUnderThePointer(string kind, bool reversed)
+    {
+        // A third has no last digit, so the layout after the first zoom draws rounded limits.
+        var x = kind switch
+        {
+            nameof(ScaleKind.Log10) => Axis.Log10(new Range<int>(1, 10)),
+            nameof(ScaleKind.SquareRoot) => Axis.SquareRoot(new Range<int>(1, 9)),
+            _ => Axis.Linear(new Range<int>(0, 1)),
+        };
+        var value = kind == nameof(ScaleKind.Linear) ? 0.35 : 3.1;
+        var view = View(Plots.Points([value], [0.5]).WithX(reversed ? x.Reverse() : x).WithY(Axis.Linear(new Range<int>(0, 1))));
+        var layout = FixedTextLayout.Create(view.VisibleFigure);
+        view = view.Zoom(layout, layout.Panels[0].PlotArea.Center, 3);
+        layout = FixedTextLayout.Create(view.VisibleFigure);
+        var place = At(layout, value, 0.5);
+        var share = (place.X - layout.Panels[0].PlotArea.Left) / layout.Panels[0].PlotArea.Width;
+
+        var zoomed = view.Zoom(layout, place, 1e6);
+
+        var after = FixedTextLayout.Create(zoomed.VisibleFigure);
+        var item = zoomed.Apply(ViewAction.SelectFirst).Selection;
+        Assert.NotNull(item);
+        Assert.NotNull(after.GetBounds(item));
+        // The labels differ, so compare the place within the plot area.
+        var area = after.Panels[0].PlotArea;
+        Assert.Equal(share, (At(after, value, 0.5).X - area.Left) / area.Width, 1e-4);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void APointOnACalculatedLimitStaysVisible(bool decimalAxis, bool decimalData)
+    {
+        // The double 0.1 is slightly more than a tenth, and 0.3 is slightly less than three tenths.
+        var axis = decimalAxis ? Axis.Linear(new Range<decimal>(0m, 1m)) : Axis.Linear(new Range<double>(0, 1));
+        int[] tenths = [.. Enumerable.Range(-10, 31)];
+        var y = tenths.Select(_ => 5).ToArray();
+        var panel = decimalData
+            ? Plots.Points([.. tenths.Select(tenth => tenth / 10m)], y)
+            : Plots.Points([.. tenths.Select(tenth => tenth / 10d)], y);
+        var view = View(panel.WithX(axis).WithY(_ten));
+
+        for (var step = 1; step <= 10; step++)
+        {
+            view = view.Apply(ViewAction.PanRight);
+            AssertVisibleRows(view, 10 + step, 20 + step);
+        }
+
+        for (var step = 9; step >= -10; step--)
+        {
+            view = view.Apply(ViewAction.PanLeft);
+            AssertVisibleRows(view, 10 + step, 20 + step);
+        }
+    }
+
+    [Theory]
+    [InlineData(10, 0)]
+    [InlineData(10, 1_234_567)]
+    [InlineData(36_500, 0)]
+    public void AnInstantOnACalculatedLimitStaysVisible(int days, int extraTicks)
+    {
+        var start = DateTimeOffset.UnixEpoch.AddTicks(extraTicks);
+        var tenth = TimeSpan.FromDays(days / 10d);
+        int[] tenths = [.. Enumerable.Range(-10, 31)];
+        var view = View(Plots.Points([.. tenths.Select(i => start + (i * tenth))], tenths.Select(_ => 5).ToArray())
+            .WithX(Axis.Utc(start, start.AddDays(days))).WithY(_ten));
+
+        for (var step = 1; step <= 10; step++)
+        {
+            view = view.Apply(ViewAction.PanRight);
+            AssertVisibleRows(view, 10 + step, 20 + step);
+            var place = FixedTextLayout.Create(view.VisibleFigure).Panels[0];
+            Assert.Equal(start + (step * tenth), place.X!.FromPositionUtc(place.PlotArea.Left));
+        }
+
+        for (var step = 9; step >= -10; step--)
+        {
+            view = view.Apply(ViewAction.PanLeft);
+            AssertVisibleRows(view, 10 + step, 20 + step);
+        }
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(7)]
+    public void TheInstantThatALimitReportsIsVisible(int extraTicks)
+    {
+        // A tenth of the axis is a day and a part of a tick. The limits then report 0.3 as the tick before it and 0.7 as the one after.
+        var start = DateTimeOffset.UnixEpoch;
+        var end = start.AddDays(10).AddTicks(extraTicks);
+        var shift = TimeSpan.FromDays(1) + TimeSpan.FromTicks(extraTicks < 5 ? 0 : 1);
+        var view = View(Plots.Points([start + shift, end + shift], [5, 5]).WithX(Axis.Utc(start, end)).WithY(_ten)).Apply(ViewAction.PanRight);
+
+        var place = FixedTextLayout.Create(view.VisibleFigure).Panels[0];
+
+        Assert.Equal(start + shift, place.X!.FromPositionUtc(place.PlotArea.Left));
+        Assert.Equal(end + shift, place.X.FromPositionUtc(place.PlotArea.Right));
+        AssertVisibleRows(view, 0, 1);
+    }
+
+    [Fact]
+    public void TheKeysPassOverABinThatIsTooNarrowToDraw()
+    {
+        // Both bins have a reading, but the first one has no width on any page.
+        var view = View(Panel.Create(Mark.Histogram<double>([0, 0.5], Bins.Edges<double>([0, 1e-20, 1]), HistogramScale.Count)).WithX(_ten).WithY(_ten));
+        var layout = Layout(view.VisibleFigure, _page);
+
+        var first = view.Apply(ViewAction.SelectFirst);
+
+        Assert.Equal(1, first.Selection!.Bin);
+        Assert.NotNull(layout.GetBounds(first.Selection));
+        Assert.Same(first, first.Apply(ViewAction.SelectPrevious));
+        Assert.Equal([1], layout.FindItems(At(layout, 0, 0.5)).Select(item => item.Bin));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ABinThatOnlyTouchesALimitIsNotSelected(bool reversed)
+    {
+        decimal[] edges = [.. Enumerable.Range(0, 11).Select(i => i / 10m)];
+        decimal[] readings = [.. Enumerable.Range(0, 10).Select(i => (i / 10m) + 0.05m)];
+        var axis = Axis.Linear(new Range<decimal>(0m, 1m));
+        var view = View(Panel.Create(Mark.Histogram(readings, Bins.Edges(edges), HistogramScale.Count)).WithX(reversed ? axis.Reverse() : axis).WithY(_ten));
+
+        for (var step = 1; step < 10; step++)
+        {
+            view = view.Apply(reversed ? ViewAction.PanLeft : ViewAction.PanRight);
+            var layout = FixedTextLayout.Create(view.VisibleFigure);
+            var first = view.Apply(ViewAction.SelectFirst).Selection!;
+            Assert.Equal(step, first.Bin);
+            Assert.NotNull(layout.GetBounds(first));
+        }
+    }
+
+    [Fact]
+    public void AnotherKeyWithTheSameLabelClearsTheSelection()
+    {
+        // The places of the categories are 0 and 1, and the labels are the same, each time.
+        static PreparedFigure Make(int first)
+        {
+            var stages = Column.FromSeries(new Series<int>([first, 20])
+                .WithCategories(CategorySet.CreateOrdered(first, 20))
+                .WithValueLabels([new(first, "Started"), new(20, "Complete")]));
+            return Figure.Single(Plots.Points(stages, Column.Copy([2, 7])).WithX(Axis.Category()).WithY(_ten)).Prepare();
+        }
+
+        var view = ViewState.Create(Make(10)).Apply(ViewAction.SelectFirst);
+
+        Assert.Equal("Started", view.WithFigure(Make(10)).Selection?.ValueText("x"));
+        Assert.Null(view.WithFigure(Make(30)).Selection);
+    }
+
     private static ViewState View(Panel panel) => ViewState.Create(Figure.Single(panel).Prepare());
 
     private static PlotLayout Layout(PreparedFigure figure, SizeD size) =>
@@ -662,6 +823,20 @@ public class ViewStateTests
             Assert.Equal(expected.Start, actual.Start, tolerance);
             Assert.Equal(expected.End, actual.End, tolerance);
         }
+    }
+
+    // The keys and the layout must agree with the limits about which of the rows are visible.
+    private static void AssertVisibleRows(ViewState view, int first, int last)
+    {
+        var layout = FixedTextLayout.Create(view.VisibleFigure);
+        var rows = new List<int>();
+        for (var next = view.Apply(ViewAction.ClearSelection).Apply(ViewAction.SelectFirst); next.Selection?.Row != rows.LastOrDefault(-1); next = next.Apply(ViewAction.SelectNext))
+        {
+            rows.Add(next.Selection!.Row!.Value);
+            Assert.NotNull(layout.GetBounds(next.Selection));
+        }
+
+        Assert.Equal(Enumerable.Range(first, last - first + 1), rows);
     }
 
     private static string Svg(PreparedFigure figure)

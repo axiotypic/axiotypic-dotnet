@@ -60,6 +60,7 @@ internal sealed partial class ScalePreparation
     private object? _keys;
     private Func<object?, bool>? _matchesKeys;
     private ImmutableArray<string> _categories = [];
+    private PreparedColumn? _categoryKeys;
 
     public bool IsCategorical => _kind is ScaleKind.Category or ScaleKind.Ordinal;
 
@@ -149,6 +150,7 @@ internal sealed partial class ScalePreparation
             _matchesKeys = other => other is ImmutableArray<T> levels && keys.SequenceEqual(levels);
             _kind = kind;
             _categories = labels;
+            _categoryKeys = new PreparedColumn<T>(name, Column.Share(keys));
             if (labels.Any(string.IsNullOrWhiteSpace) || labels.Distinct(StringComparer.Ordinal).Count() != labels.Length)
             {
                 Report(PlotDiagnosticCode.InvalidData, "Category labels must be distinct and nonblank.", layer);

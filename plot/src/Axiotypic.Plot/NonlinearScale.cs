@@ -168,7 +168,8 @@ internal sealed class NonlinearScale
         {
             // The digits must be finer than the distance too. Otherwise the limits of a narrow axis could round onto the data.
             var distance = limit.CompareTo(from) < 0 ? from - limit : limit - from;
-            return PreparedDomain.Round(limit, distance.CompareTo(limit) < 0 ? distance : limit);
+            var (rounded, number) = PreparedDomain.Round(limit, distance.CompareTo(limit) < 0 ? distance : limit);
+            return (number ?? rounded, number is not null);
         }
     }
 

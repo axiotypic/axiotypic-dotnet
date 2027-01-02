@@ -459,6 +459,7 @@ internal sealed partial class ScalePreparation(
             Reversed = _reversed,
             WholeNumbers = _hasCounts && !_hasOtherLayers,
             Categories = _categories,
+            CategoryKeys = _categoryKeys,
             RequestedTicks = domain is null ? null : _sharedTicks?.Positions ?? Ticks?.Project(domain, _kind),
             TickRequest = Ticks,
             LiteralTickLabels = Ticks?.Literal == true,

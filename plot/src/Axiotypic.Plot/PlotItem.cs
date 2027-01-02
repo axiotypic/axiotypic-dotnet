@@ -165,12 +165,14 @@ public sealed class PlotItem : IEquatable<PlotItem>
             return null;
         }
 
-        // The channel of a category is only its place, so compare the labels too. Every layer on an axis has the same ones.
+        // The channel of a category is only its place, so compare the keys and the labels too. Every layer on an axis has the same ones.
         var (before, after) = (_figure.Panels[PanelIndex], figure.Panels[panelIndex]);
         return layer.Kind == Source.Kind
             && layer.IsHistogram == Source.IsHistogram
             && layer.Channels.SequenceEqual(Source.Channels)
             && layer.Runs.SequenceEqual(Source.Runs)
+            && Equals(before.X.CategoryKeys, after.X.CategoryKeys)
+            && Equals(before.Y.CategoryKeys, after.Y.CategoryKeys)
             && before.X.Categories.SequenceEqual(after.X.Categories)
             && before.Y.Categories.SequenceEqual(after.Y.Categories)
             && HasSameRows(layer)
