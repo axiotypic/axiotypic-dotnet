@@ -96,6 +96,8 @@ public sealed class LeapfrogIntegrator
     internal LeapfrogState CreateState(ReadOnlySpan<double> position, ReadOnlySpan<double> momentum,
         LeapfrogState? destination)
     {
+        // A state from another mass can have the same length, and would then pair this energy with that mass.
+        System.Diagnostics.Debug.Assert(destination is null || destination.Integrator == this);
         if (position.Length != CoordinateCount || !Numerics.VectorKernels.AllFinite(position))
         {
             throw new ArgumentException("Supply a finite position for each coordinate.", nameof(position));

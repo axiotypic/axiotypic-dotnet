@@ -206,16 +206,27 @@ public sealed class MoveTuningTests
         var moved = group.ResampleAndMove(weighted, 3, 0.05, seed: 11, cancellationToken: Token);
         Assert.Null(moved.MoveDiagnostics!.Tuning);
         Assert.Equal(0.05, moved.MoveDiagnostics.StepSize);
-        AssertDraws("c", [-0.006768380840161775, -0.4363688733794041, 0.9692459710246059, 0.6147475106668179], 0.7862550493374235);
-        AssertDraws("e", [1.4841202237084479, 1.3777426439908902, 1.5985944429538912, 1.5855063026920755], 1.493468476218717);
+        AssertDraws(moved["c"], [-0.006768380840161775, -0.4363688733794041, 0.9692459710246059, 0.6147475106668179], 0.7862550493374235);
+        AssertDraws(moved["e"], [1.4841202237084479, 1.3777426439908902, 1.5985944429538912, 1.5855063026920755], 1.493468476218717);
         Assert.Equal(0.9833459356436072, moved.MoveDiagnostics.MeanAcceptance, 1e-9);
+    }
 
-        void AssertDraws(string name, double[] firstAndLast, double mean)
-        {
-            var draws = moved[name].Draws();
-            Assert.Equal(firstAndLast, [draws[0], draws[1], draws[^2], draws[^1]], (a, b) => Math.Abs(a - b) < 1e-9);
-            Assert.Equal(mean, draws.Average(), 1e-9);
-        }
+    // Recorded with the code from before the transitions reused their states. The runs cross both changes of scale.
+    [Fact]
+    public void TuningGivesTheRecordedSettingsAndDraws()
+    {
+        var (group, weighted) = FixedExample();
+        var moved = group.ResampleAndMove(weighted, 3, seed: 11, cancellationToken: Token);
+        var tuning = Tuning(moved);
+        Assert.True(tuning.Succeeded);
+        Assert.Equal(800, tuning.Transitions);
+        Assert.Equal(21, tuning.Divergences);
+        Assert.Equal(0.771009209180732, tuning.MeanAcceptance, 1e-9);
+        Assert.Equal(0.1026724696510389, Assert.Single(tuning.Scales).Value, 1e-9);
+        Assert.Equal(1.3229138883445568, moved.MoveDiagnostics!.StepSize, 1e-9);
+        Assert.Equal(0.8372701550053872, moved.MoveDiagnostics.MeanAcceptance, 1e-9);
+        AssertDraws(moved["c"], [0.59944186132037, 0.16985388310387434, 1.2668017464211185, 0.44836736037282166], 0.8149046237694272);
+        AssertDraws(moved["e"], [1.3916245880394384, 1.3737788856176407, 1.4571713721805626, 1.6241530139673168], 1.4902858696374182);
     }
 
     [Fact]
@@ -537,6 +548,13 @@ public sealed class MoveTuningTests
     {
         double[] values = [.. moved["c"].Draws(), .. moved["e"].Draws()];
         return Convert.ToHexStringLower(SHA256.HashData(values.SelectMany(BitConverter.GetBytes).ToArray()));
+    }
+
+    private static void AssertDraws(VariableDraws variable, double[] firstAndLast, double mean)
+    {
+        var draws = variable.Draws();
+        Assert.Equal(firstAndLast, [draws[0], draws[1], draws[^2], draws[^1]], (a, b) => Math.Abs(a - b) < 1e-9);
+        Assert.Equal(mean, draws.Average(), 1e-9);
     }
 
     private static void AssertMoments(VariableDraws variable, double mean, double deviation) =>
