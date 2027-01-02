@@ -85,6 +85,10 @@ public sealed class CandidateSet
     internal LogLinearSpec Spec(BigInteger mask) =>
         TableModels.WithTerms(Largest, Largest.Terms.Where((_, i) => !(mask & Bit(i)).IsZero));
 
+    // Highest order first. Each group has the positions of its optional terms.
+    internal IGrouping<int, int>[] OptionalOrders() => [.. Enumerable.Range(1, Largest.Terms.Count - 1)
+        .Where(i => (Minimum & Bit(i)).IsZero).GroupBy(i => Largest.Terms[i].Axes.Count).OrderByDescending(group => group.Key)];
+
     internal bool CanChange(BigInteger current, int i, bool add) => add
         ? (current & _parents[i]) == _parents[i]
         : (current & _children[i]).IsZero && (Minimum & Bit(i)).IsZero;
