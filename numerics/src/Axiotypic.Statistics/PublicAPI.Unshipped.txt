@@ -1,1 +1,15 @@
 #nullable enable
+static Axiotypic.Statistics.Stats.ComplexVariance(this System.Numerics.Tensors.ReadOnlyTensorSpan<System.Numerics.Complex> span, System.Numerics.Complex? mean = null) -> double
+static Axiotypic.Statistics.Stats.ComplexVariance(this System.ReadOnlySpan<System.Numerics.Complex> span, System.Numerics.Complex? mean = null) -> double
+static Axiotypic.Statistics.Stats.MeanAsDouble<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span) -> double
+static Axiotypic.Statistics.Stats.MeanAsDouble<T>(this T[]? span) -> double
+static Axiotypic.Statistics.Stats.PopulationComplexVariance(this System.Numerics.Tensors.ReadOnlyTensorSpan<System.Numerics.Complex> span, System.Numerics.Complex? mean = null) -> double
+static Axiotypic.Statistics.Stats.PopulationComplexVariance(this System.ReadOnlySpan<System.Numerics.Complex> span, System.Numerics.Complex? mean = null) -> double
+static Axiotypic.Statistics.Stats.PopulationPseudoVariance(this System.Numerics.Tensors.ReadOnlyTensorSpan<System.Numerics.Complex> span, System.Numerics.Complex? mean = null) -> System.Numerics.Complex
+static Axiotypic.Statistics.Stats.PopulationPseudoVariance(this System.ReadOnlySpan<System.Numerics.Complex> span, System.Numerics.Complex? mean = null) -> System.Numerics.Complex
+static Axiotypic.Statistics.Stats.PopulationVarianceAsDouble<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, double? mean = null) -> double
+static Axiotypic.Statistics.Stats.PopulationVarianceAsDouble<T>(this T[]? span, double? mean = null) -> double
+static Axiotypic.Statistics.Stats.PseudoVariance(this System.Numerics.Tensors.ReadOnlyTensorSpan<System.Numerics.Complex> span, System.Numerics.Complex? mean = null) -> System.Numerics.Complex
+static Axiotypic.Statistics.Stats.PseudoVariance(this System.ReadOnlySpan<System.Numerics.Complex> span, System.Numerics.Complex? mean = null) -> System.Numerics.Complex
+static Axiotypic.Statistics.Stats.VarianceAsDouble<T>(this System.Numerics.Tensors.ReadOnlyTensorSpan<T> span, double? mean = null) -> double
+static Axiotypic.Statistics.Stats.VarianceAsDouble<T>(this T[]? span, double? mean = null) -> double

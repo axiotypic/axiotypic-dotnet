@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
@@ -134,6 +135,35 @@ public sealed class StatisticsReferenceTests
             Stats.PopulationStandardDeviation<double>(values),
             series.PopulationStandardDeviation(),
             Sequence.PopulationStandardDeviation(Lazy(values)));
+    }
+
+    [Theory]
+    [MemberData(nameof(Samples))]
+    public void TensorAndComplexVariances_MatchNumPy(string name)
+    {
+        var sample = Find("samples", name);
+        var values = ReferenceFile.Doubles(sample.GetProperty("values"));
+        var padded = new double[2 * values.Length];
+        Array.Fill(padded, double.NaN);
+        for (var i = 0; i < values.Length; i++)
+        {
+            padded[2 * i] = values[i];
+        }
+
+        var view = padded.AsReadOnlyTensorSpan([values.Length], [2]);
+        var real = Array.ConvertAll(values, value => new Complex(value, 0));
+        var imaginary = Array.ConvertAll(values, value => new Complex(0, value));
+
+        AssertRelative(sample.GetProperty("mean").GetDouble(), view.MeanAsDouble());
+
+        // A quarter turn keeps every distance and changes the sign of every square.
+        var variance = sample.GetProperty("variance").GetDouble();
+        AssertRelative(variance, view.VarianceAsDouble(), real.ComplexVariance(), imaginary.ComplexVariance(),
+            real.PseudoVariance().Real, -imaginary.PseudoVariance().Real);
+        var population = sample.GetProperty("populationVariance").GetDouble();
+        AssertRelative(population, view.PopulationVarianceAsDouble(), real.PopulationComplexVariance(),
+            imaginary.PopulationComplexVariance(), real.PopulationPseudoVariance().Real,
+            -imaginary.PopulationPseudoVariance().Real);
     }
 
     [Theory]

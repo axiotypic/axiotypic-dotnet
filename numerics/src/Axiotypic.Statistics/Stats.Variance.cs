@@ -47,6 +47,10 @@ public static partial class Stats
     /// <remarks>
     /// For n values this divides the sum of squared deviations by <c>n - 1</c>. An integer result can lose fractions
     /// in both the mean and the final division. Use <c>VarianceAsDouble</c> to keep them.
+    /// For <see cref="Complex"/> values this adds the squares of the deviations, not of their absolute values. The result
+    /// is the pseudo-variance, which is complex and can be negative. For i and -i it is -2. Use <c>ComplexVariance</c>
+    /// for the average squared distance from the mean, which is 2, and <c>PseudoVariance</c> for this statistic without
+    /// unnecessary overflow.
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequence has fewer than two values.</exception>
     public static T Variance<T>(this ReadOnlySpan<T> span, T? mean = default)
@@ -182,6 +186,10 @@ public static partial class Stats
     /// Use this to describe the entire set of n values. A single finite value has zero spread about its own mean. An
     /// integer result can lose fractions in both the mean and the final division. Use
     /// <c>PopulationVarianceAsDouble</c> to keep them.
+    /// For <see cref="Complex"/> values this adds the squares of the deviations, not of their absolute values. The result
+    /// is the pseudo-variance, which is complex and can be negative. For i and -i it is -1. Use
+    /// <c>PopulationComplexVariance</c> for the average squared distance from the mean, which is 1, and
+    /// <c>PopulationPseudoVariance</c> for this statistic without unnecessary overflow.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static T PopulationVariance<T>(this ReadOnlySpan<T> span, T? mean = default)

@@ -29,6 +29,7 @@ public static partial class SeriesStatistics
     /// <param name="series">The numbers.</param>
     /// <param name="mean">The mean of the numbers, if it is known. It saves one pass over them, and the squared
     /// deviations are from this value.</param>
+    /// <inheritdoc cref="Stats.Variance{T}(ReadOnlySpan{T}, T?)" path="/remarks"/>
     /// <inheritdoc cref="Stats.Variance{T}(ReadOnlySpan{T}, T?)" path="/exception"/>
     public static T Variance<T>(this IReadOnlySeries<T> series, T? mean = default)
         where T : struct, INumberBase<T>

@@ -11,6 +11,16 @@ namespace Axiotypic.Statistics;
 public static partial class Stats
 {
     // Prefer the span overloads for calls with arrays, collection expressions or default literals.
+    /// <inheritdoc cref="MeanAsDouble{T}(ReadOnlySpan{T})"/>
+    /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static double MeanAsDouble<T>(this ReadOnlyTensorSpan<T> span)
+        where T : struct, INumberBase<T>
+    {
+        using var sample = new TensorSample<T>(span);
+        return MeanAsDouble(sample.Values);
+    }
+
     /// <inheritdoc cref="Mean{T}(ReadOnlySpan{T})"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
@@ -113,6 +123,26 @@ public static partial class Stats
         return Mode<T, TResult>(sample.Values);
     }
 
+    /// <inheritdoc cref="VarianceAsDouble{T}(ReadOnlySpan{T}, double?)"/>
+    /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static double VarianceAsDouble<T>(this ReadOnlyTensorSpan<T> span, double? mean = null)
+        where T : struct, INumberBase<T>
+    {
+        using var sample = new TensorSample<T>(span);
+        return VarianceAsDouble(sample.Values, mean);
+    }
+
+    /// <inheritdoc cref="PopulationVarianceAsDouble{T}(ReadOnlySpan{T}, double?)"/>
+    /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static double PopulationVarianceAsDouble<T>(this ReadOnlyTensorSpan<T> span, double? mean = null)
+        where T : struct, INumberBase<T>
+    {
+        using var sample = new TensorSample<T>(span);
+        return PopulationVarianceAsDouble(sample.Values, mean);
+    }
+
     /// <inheritdoc cref="Variance{T}(ReadOnlySpan{T}, T?)"/>
     /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
     [OverloadResolutionPriority(-1)]
@@ -151,6 +181,42 @@ public static partial class Stats
     {
         using var sample = new TensorSample<T>(span);
         return PopulationVariance<T, TResult>(sample.Values, mean);
+    }
+
+    /// <inheritdoc cref="ComplexVariance(ReadOnlySpan{Complex}, Complex?)"/>
+    /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static double ComplexVariance(this ReadOnlyTensorSpan<Complex> span, Complex? mean = null)
+    {
+        using var sample = new TensorSample<Complex>(span);
+        return ComplexVariance(sample.Values, mean);
+    }
+
+    /// <inheritdoc cref="PopulationComplexVariance(ReadOnlySpan{Complex}, Complex?)"/>
+    /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static double PopulationComplexVariance(this ReadOnlyTensorSpan<Complex> span, Complex? mean = null)
+    {
+        using var sample = new TensorSample<Complex>(span);
+        return PopulationComplexVariance(sample.Values, mean);
+    }
+
+    /// <inheritdoc cref="PseudoVariance(ReadOnlySpan{Complex}, Complex?)"/>
+    /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static Complex PseudoVariance(this ReadOnlyTensorSpan<Complex> span, Complex? mean = null)
+    {
+        using var sample = new TensorSample<Complex>(span);
+        return PseudoVariance(sample.Values, mean);
+    }
+
+    /// <inheritdoc cref="PopulationPseudoVariance(ReadOnlySpan{Complex}, Complex?)"/>
+    /// <exception cref="NumericsArgumentException">The tensor must have rank one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static Complex PopulationPseudoVariance(this ReadOnlyTensorSpan<Complex> span, Complex? mean = null)
+    {
+        using var sample = new TensorSample<Complex>(span);
+        return PopulationPseudoVariance(sample.Values, mean);
     }
 
     /// <inheritdoc cref="StandardDeviation{T}(ReadOnlySpan{T})"/>
