@@ -374,6 +374,9 @@ choices, even if a validator of the command reads the option.
 | `Content` | `text`, `markdown`, `html` |
 | `Json` | `json` |
 
+`SupportedFormats` lists the same formats in this order, and `Supports` tells you whether one is there. A writer with
+neither property has an empty list. `CreateOption` and `WriteAsync` then throw an `ArgumentException` for every format.
+
 Choose the default format when you make the option. You can also change its name.
 
 ```csharp
@@ -387,6 +390,97 @@ var json = new Option<bool>("--json") { Description = "Write JSON." };
 // In the action:
 var chosen = parsed.GetValue(json) ? OutputFormat.Json : OutputFormat.Text;
 ```
+
+### Take the format from a setting or a second flag
+
+A tool can have `--output`, a shorter `--json` and a setting for the user's usual format. Use `OutputFormat.TryParse` to
+find the format that a name stands for, and `Supports` to check that the writer can write it. Both are needed, because
+`html` is a known name even if the writer has only `Json`. `TryParse` accepts the names that the option does, in
+lowercase only.
+
+Here `--json` comes first, then `--output`, then the environment variable `COUNTER_FORMAT`. If the user gives `--json` with
+another format, the command reports the conflict. The tool reads the setting only when it needs it, so a mistake there
+does not stop `--help`.
+
+```csharp
+var format = results.CreateOption(OutputFormat.Text);
+var json = new Option<bool>("--json") { Description = "Write JSON. Same as --output json." };
+var list = new Command("list", "List files and how many lines they have.") { format, json };
+list.Validators.Add(result =>
+{
+    // This runs before the options report a missing, repeated or unknown value, so leave those to them.
+    if (result.GetResult(format) is { Implicit: false, Tokens: [var value] }
+        && OutputFormat.TryParse(value.Value, out var given) && results.Supports(given) && given != OutputFormat.Json
+        && result.GetResult(json) is { Tokens.Count: <= 1 } flag && flag.GetValueOrDefault<bool>())
+    {
+        result.AddError($"--json conflicts with --output {given}.");
+    }
+});
+
+// In the action, call Choose(parsed, Environment.GetEnvironmentVariable("COUNTER_FORMAT")).
+OutputFormat Choose(ParseResult parsed, string? configured)
+{
+    if (parsed.GetValue(json))
+    {
+        return OutputFormat.Json;
+    }
+
+    if (configured is null || parsed.GetResult(format) is { Implicit: false })
+    {
+        return parsed.GetRequiredValue(format);
+    }
+
+    return OutputFormat.TryParse(configured, out var chosen) && results.Supports(chosen)
+        ? chosen
+        : throw new FormatException(
+            $"COUNTER_FORMAT is '{configured}'. Choose one of: {string.Join(", ", results.SupportedFormats)}.");
+}
+```
+
+```fsharp
+let format = results.CreateOption OutputFormat.Text
+
+let json =
+    Option<bool>("--json", Description = "Write JSON. Same as --output json.", DefaultValueFactory = fun _ -> false)
+
+let list = Command("list", "List files and how many lines they have.")
+list.Add format
+list.Add json
+
+list.Validators.Add(fun result ->
+    // This runs before the options report a missing, repeated or unknown value, so leave those to them.
+    match result.GetResult format, result.GetResult json with
+    | null, _
+    | _, null -> ()
+    | given, flag when not given.Implicit && given.Tokens.Count = 1 && flag.Tokens.Count <= 1 ->
+        match OutputFormat.TryParse given.Tokens[0].Value with
+        | true, NonNull other when
+            results.Supports other && other <> OutputFormat.Json && flag.GetValueOrDefault<bool>()
+            ->
+            result.AddError $"--json conflicts with --output {other}."
+        | _ -> ()
+    | _ -> ())
+
+// In the action, call choose parsed (Environment.GetEnvironmentVariable "COUNTER_FORMAT").
+let choose (parsed: ParseResult) (configured: string | null) =
+    let isGiven =
+        match parsed.GetResult format with
+        | null -> false
+        | given -> not given.Implicit
+
+    if parsed.GetRequiredValue json then
+        OutputFormat.Json
+    elif isNull configured || isGiven then
+        parsed.GetRequiredValue format
+    else
+        match OutputFormat.TryParse configured with
+        | true, NonNull chosen when results.Supports chosen -> chosen
+        | _ ->
+            let choices = String.Join(", ", results.SupportedFormats)
+            raise (FormatException $"COUNTER_FORMAT is '{configured}'. Choose one of: {choices}.")
+```
+
+Add `FormatException` to `IsExpected`, so that the user sees only the message.
 
 ### JSON
 

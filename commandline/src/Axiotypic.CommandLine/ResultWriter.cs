@@ -15,7 +15,10 @@ namespace Axiotypic.CommandLine;
 /// <summary>Writes the result of a command in the format that the user chooses.</summary>
 /// <typeparam name="T">The type of the result.</typeparam>
 /// <remarks>
-/// <para>A command supports the formats that are set here.</para>
+/// <para>
+/// A writer supports the formats that are set here. <see cref="Content"/> gives text, Markdown and HTML, and
+/// <see cref="Json"/> gives JSON. A writer with neither supports no format, so it can make no option and write nothing.
+/// </para>
 /// <para>
 /// The whole result is made first and then written in one piece. If making it fails, nothing is written.
 /// </para>
@@ -113,6 +116,29 @@ public sealed class ResultWriter<T>
         }
     }
 
+    /// <summary>
+    /// The formats that this writer can write, in the order in which an error lists them: text, Markdown, HTML and JSON. It is
+    /// empty if neither <see cref="Content"/> nor <see cref="Json"/> is set. The list cannot be changed.
+    /// </summary>
+    public IReadOnlyList<OutputFormat> SupportedFormats => (Content, Json) switch
+    {
+        (not null, not null) => OutputFormat.All,
+        (not null, null) => OutputFormat.ContentOnly,
+        (null, not null) => OutputFormat.JsonOnly,
+        (null, null) => [],
+    };
+
+    /// <summary>Whether this writer can write a format, which is whether <see cref="SupportedFormats"/> has it.</summary>
+    /// <param name="format">The format.</param>
+    /// <returns>
+    /// <see langword="true"/> if the format can be the default of <see cref="CreateOption(OutputFormat)"/> and can be written.
+    /// </returns>
+    public bool Supports(OutputFormat format)
+    {
+        ArgumentNullException.ThrowIfNull(format);
+        return SupportedFormats.Contains(format);
+    }
+
     /// <summary>Makes the option <c>--output</c>, or <c>-o</c>, which accepts only the formats that are set here.</summary>
     /// <param name="defaultFormat">The format when the user does not give the option.</param>
     /// <returns>The option, to add to the command.</returns>
@@ -128,12 +154,12 @@ public sealed class ResultWriter<T>
     public Option<OutputFormat> CreateOption(OutputFormat defaultFormat, string name, params string[] aliases)
     {
         ArgumentNullException.ThrowIfNull(defaultFormat);
-        if (!IsSet(defaultFormat))
+        if (!Supports(defaultFormat))
         {
             throw new ArgumentException(NotSet(defaultFormat), nameof(defaultFormat));
         }
 
-        OutputFormat[] formats = [.. OutputFormat.All.Where(IsSet)];
+        var formats = SupportedFormats;
         return new Option<OutputFormat>(name, aliases)
         {
             Description = "How to write the result.",
@@ -144,15 +170,15 @@ public sealed class ResultWriter<T>
         OutputFormat? Parse(ArgumentResult result)
         {
             var value = result.Tokens[0].Value;
-            var format = formats.FirstOrDefault(format => format.ToString() == value);
-            if (format is null)
+            if (OutputFormat.TryParse(value, out var format) && Supports(format))
             {
-                // A validator of the command can read the option before the option checks its value. The default would then
-                // hide the error. This is the message that the option's own check gives.
-                result.AddError($"Argument '{value}' not recognized. Must be one of:{string.Concat(formats.Select(choice => $"\n\t'{choice}'"))}");
+                return format;
             }
 
-            return format;
+            // A validator of the command can read the option before the option checks its value. The default would then
+            // hide the error. This is the message that the option's own check gives.
+            result.AddError($"Argument '{value}' not recognized. Must be one of:{string.Concat(formats.Select(choice => $"\n\t'{choice}'"))}");
+            return null;
         }
     }
 
@@ -175,7 +201,7 @@ public sealed class ResultWriter<T>
     {
         ArgumentNullException.ThrowIfNull(format);
         ArgumentNullException.ThrowIfNull(output);
-        if (!IsSet(format))
+        if (!Supports(format))
         {
             throw new ArgumentException(NotSet(format), nameof(format));
         }
@@ -324,8 +350,6 @@ public sealed class ResultWriter<T>
             CanDropColumns = table.CanDropColumns,
         };
     }
-
-    private bool IsSet(OutputFormat format) => format == OutputFormat.Json ? Json is not null : Content is not null;
 
     /// <summary>Removes saved figures after another error, which is the one that the caller must see.</summary>
     private static void Delete(string directory)

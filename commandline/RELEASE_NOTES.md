@@ -28,6 +28,29 @@ The path of a saved figure is now a `file:` address if the output has no links a
 to have `?` or an escape in place of a character, so it led nowhere. Output in UTF-8 changes only for a path with a
 character that could act on a terminal.
 
+### The formats that a result supports
+
+`ResultWriter<T>.SupportedFormats` lists the formats that a writer can write, and `Supports` checks one.
+`OutputFormat.TryParse` finds a format by its name. Use them in place of your own list of names when the format comes from
+a setting or has to agree with a second flag:
+
+```csharp
+// Old
+if (name is "text" or "markdown" or "html" or "json")
+
+// New
+if (OutputFormat.TryParse(name, out var format) && results.Supports(format))
+```
+
+```fsharp
+match OutputFormat.TryParse name with
+| true, NonNull format when results.Supports format -> Some format
+| _ -> None
+```
+
+Names are in lowercase only, as in the option. The [guide](src/Axiotypic.CommandLine/README.md#take-the-format-from-a-setting-or-a-second-flag)
+has a whole command. The option, its errors, help and completion have not changed.
+
 ### Confirmation before an action
 
 `Confirmation.AskAsync` asks a yes or no question on standard error. Add an option such as `--yes` for scripts.
