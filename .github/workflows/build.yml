@@ -82,9 +82,6 @@ jobs:
         if: runner.os == 'Windows'
         run: echo "NUGET_PACKAGES=$RUNNER_TEMP\\packages" >> "$GITHUB_ENV"
 
-      - name: Restore
-        run: dotnet restore Axiotypic.slnx
-
       # Keep the path relative to the solution the same as in the job that wrote the filter.
       - name: Write the test filter
         if: inputs.tests != ''
@@ -93,6 +90,12 @@ jobs:
         run: |
           mkdir -p artifacts
           printf '%s\n' "$TESTS" > artifacts/tests.slnf
+
+      # Restore the same solution or filter as the build.
+      - name: Restore
+        env:
+          SOLUTION: ${{ inputs.build-tests-only && 'artifacts/tests.slnf' || 'Axiotypic.slnx' }}
+        run: dotnet restore "$SOLUTION"
 
       # Source generators and compiler warnings do not depend on the analyzers.
       - name: Build
