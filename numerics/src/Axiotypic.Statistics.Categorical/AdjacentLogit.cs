@@ -12,6 +12,8 @@ public static class AdjacentLogit
 {
     /// <summary>Fits one intercept per adjacent pair and common slopes by joint maximum likelihood.</summary>
     /// <remarks>The design intercept, if present, is replaced by the pair intercepts.</remarks>
+    /// <returns>A fit or a structured failure. The search for a separating direction is the same as in
+    /// <see cref="MultinomialLogit.Fit"/>.</returns>
     /// <exception cref="ArgumentException">The dense workspace exceeds 256 MiB.</exception>
     public static FitResult<CategoryFit> Fit(CategoricalResponseSpec spec, CancellationToken cancellationToken = default)
     {
