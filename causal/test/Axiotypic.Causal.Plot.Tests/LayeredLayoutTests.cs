@@ -164,12 +164,14 @@ public sealed class LayeredLayoutTests
         Assert.Throws<InvalidOperationException>(() => diagram.Layout(new SizeD(200, 223.29), Style));
     }
 
-    [Fact]
-    public void ALongChainCanReuseItsPositionsOnTheChosenPage()
+    [Theory]
+    [InlineData(256, 16, 15_400)]
+    [InlineData(2_976, 12, 134_409, Traits = ["Tier", "Slow"])]
+    public void ALongChainCanReuseItsPositionsOnTheChosenPage(int count, double em, double height)
     {
         var builder = new DagBuilder();
         var previous = builder.Observed("v0");
-        for (int i = 1; i < 256; i++)
+        for (int i = 1; i < count; i++)
         {
             var next = builder.Observed($"v{i}");
             builder.Arrow(previous, next);
@@ -178,12 +180,35 @@ public sealed class LayeredLayoutTests
 
         var graph = builder.Build();
         var diagram = CausalPlot.Diagram(graph);
-        var view = diagram.Layout(Style);
-        // 256 outlines of height 34.625, 255 gaps of 25.6 and two margins of 4 fill this page exactly.
-        Assert.Equal(15_400, view.Picture.Size.Height);
+        var style = new TextStyle(DejaVuSans.Regular, em);
+        var view = diagram.Layout(style);
+        Assert.Equal(height, view.Picture.Size.Height);
         var saved = DagLayout.Layered(graph).WithPositions(view.Positions);
+        var repeat = diagram.WithLayout(saved).Layout(view.Picture.Size, style);
+        Assert.Equal(view.Positions, repeat.Positions);
+        var tooShort = new SizeD(view.Picture.Size.Width, height - 0.01);
+        Assert.Throws<InvalidOperationException>(() => diagram.WithLayout(saved).Layout(tooShort, style));
+    }
+
+    [Fact]
+    public void AChainFarFromThePageOriginCanReuseItsPositionsButStillNeedsTheMinimumGap()
+    {
+        var builder = new DagBuilder();
+        var first = builder.Observed("v0");
+        var second = builder.Observed("v1");
+        var third = builder.Observed("v2");
+        var last = builder.Observed("v3");
+        var graph = builder.Arrow(first, second).Arrow(second, third).Arrow(third, last).Build();
+        var diagram = CausalPlot.Diagram(graph);
+        var layout = DagLayout.Layered(graph).Pin(first, 100, 131_072.0125);
+        var view = diagram.WithLayout(layout).Layout(Style);
+        var saved = layout.WithPositions(view.Positions);
         var repeat = diagram.WithLayout(saved).Layout(view.Picture.Size, Style);
         Assert.Equal(view.Positions, repeat.Positions);
+
+        var position = view.Positions["v1"];
+        var tooClose = saved.Pin(second, position.X, position.Y - 0.01);
+        Assert.Throws<InvalidOperationException>(() => diagram.WithLayout(tooClose).Layout(view.Picture.Size, Style));
     }
 
     [Fact]

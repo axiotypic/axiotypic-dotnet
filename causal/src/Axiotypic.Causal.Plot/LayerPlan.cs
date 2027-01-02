@@ -98,7 +98,7 @@ internal sealed class LayerPlan
     internal string? Fit(SizeD page)
     {
         double tolerance = LayeredLayout.FitTolerance(_em);
-        if (page.Height < SpreadLayers(page.Height) - tolerance)
+        if (page.Height < FitLimit(SpreadLayers(page.Height)!.Value))
         {
             return "The page has too little room for all layers and their arrows.";
         }
@@ -186,6 +186,14 @@ internal sealed class LayerPlan
     private LongArrow[] LongArrows() => [.. _steps.Where(arrow => arrow.Value.Length > 1).Select(arrow =>
         new LongArrow(_variables[arrow.Key.From], _variables[arrow.Key.To], arrow.Value, _ranks[arrow.Key.From] + 1))];
 
+    // Reconstructing an edge from a saved center can round it one step past the required coordinate.
+    // On a tall page that step can exceed the usual tolerance, even at the bottom page margin.
+    private double FitLimit(double required, int gaps = 1)
+    {
+        double limit = required - gaps * LayeredLayout.FitTolerance(_em);
+        return limit == required && double.IsFinite(required) ? Math.BitDecrement(required) : limit;
+    }
+
     // Spaces the free layers evenly between the pinned layers and the page edges. Gives the least height of the page, or null
     // if the pinned layers leave too little room. Without a page height, it does not place the layers below the last pin.
     private double? SpreadLayers(double? pageHeight)
@@ -204,9 +212,11 @@ internal sealed class LayerPlan
                 continue;
             }
 
-            _layers[i].Place(bottom + height + (i - first + 1) * gap);
-            double space = (_layers[i].Top - bottom - height) / (i - first + 1);
-            if (space < gap - LayeredLayout.FitTolerance(_em))
+            int gapCount = i - first + 1;
+            double earliestTop = bottom + height + gapCount * gap;
+            _layers[i].Place(earliestTop);
+            double space = (_layers[i].Top - bottom - height) / gapCount;
+            if (space <= 0 || _layers[i].Top < FitLimit(earliestTop, gapCount))
             {
                 return null;
             }
