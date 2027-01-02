@@ -113,7 +113,9 @@ public class TextTests
     {
         var names = Mark.Text([1, 2], [1, 2], ["first", "second"])
             .WithTextPlacement(placement, distance).WithTextConnector(TextConnector.Arrow).WithKey("names");
-        var layout = FigureLayout.Create(Figure.Single(Panel.Create(names)).Prepare(), _page, _text, out var problems, Token);
+        var layout = FigureLayout.Create(
+            Figure.Single(Panel.Create(names)).Prepare(TestContext.Current.CancellationToken),
+            _page, _text, out var problems, TestContext.Current.CancellationToken);
 
         Assert.NotNull(layout);
         Assert.Equal(["first", "second"], Texts(layout).Select(label => label.Text));
@@ -136,7 +138,9 @@ public class TextTests
     {
         var names = Mark.Text([5], [5], ["middle"]).WithTextPlacement(TextPlacement.Left, 0).WithTextConnector(kind)
             .WithKey("names");
-        var layout = FigureLayout.Create(Figure.Single(Panel.Create(names)).Prepare(), _page, _text, out var problems, Token);
+        var layout = FigureLayout.Create(
+            Figure.Single(Panel.Create(names)).Prepare(TestContext.Current.CancellationToken),
+            _page, _text, out var problems, TestContext.Current.CancellationToken);
 
         Assert.NotNull(layout);
         Assert.Null(Assert.Single(Texts(layout)).Connector);
@@ -151,11 +155,11 @@ public class TextTests
         var axis = Axis.Linear(new Range<int>(0, 10));
         var names = Mark.Text([5], [4.451], ["middle"]).WithTextPlacement(TextPlacement.Below, 6)
             .WithTextConnector(TextConnector.Arrow).WithKey("names");
-        var prepared = Figure.Single(Panel.Create(names).WithX(axis).WithY(axis)).Prepare();
+        var prepared = Figure.Single(Panel.Create(names).WithX(axis).WithY(axis)).Prepare(TestContext.Current.CancellationToken);
 
         foreach (var page in new[] { _page, new SizeD(480, 640) })
         {
-            var layout = prepared.Layout(page, _style, CultureInfo.InvariantCulture, Token);
+            var layout = prepared.Layout(page, _style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
             Assert.DoesNotContain(layout.Diagnostics, diagnostic => diagnostic.Code == PlotDiagnosticCode.OmittedConnector);
             Assert.NotNull(Assert.Single(Texts(layout)).Connector);
         }
