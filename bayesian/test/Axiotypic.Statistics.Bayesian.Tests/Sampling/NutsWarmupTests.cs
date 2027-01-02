@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Bayesian.Comparison;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Reference;
 
@@ -127,6 +128,25 @@ public sealed class NutsWarmupTests
         Assert.NotSame(start, result.State);
         Assert.Equal(0, result.State.Position[0]);
         Assert.Equal(0, start.Hamiltonian);
+    }
+
+    // Each leapfrog step evaluates the target once, because no position overflows here. Only the start and the searches
+    // evaluate it as well.
+    [Theory]
+    [InlineData(MassAdaptationMode.Position, 4)]
+    [InlineData(MassAdaptationMode.LowRankFisher, 4)]
+    [InlineData(MassAdaptationMode.SmoothFisher, 351)]
+    internal void AMassUpdateNeverEvaluatesTheTarget(MassAdaptationMode mode, int updates)
+    {
+        var target = new Counter(Target.Gaussian(rotated: true).Model);
+        var start = new LeapfrogIntegrator(target).CreateState([0.1, 0.5], [0, 0]);
+        var audit = new SearchAudit(target);
+        var metrics = new List<MetricSetup>();
+        var warm = NutsWarmup.RunChain(start, new Philox(2512), new NutsOptions(2512) { Warmup = 500 }, mode, out _,
+            TestContext.Current.CancellationToken, report: metrics.Add, searches: audit);
+        Assert.Equal(updates, warm.MassUpdates);
+        Assert.Equal(mode == MassAdaptationMode.LowRankFisher, metrics.Exists(metric => metric.Rank > 0));
+        Assert.Equal(1 + warm.LeapfrogSteps + audit.Calls, target.Calls);
     }
 
     [Fact]

@@ -168,7 +168,7 @@ public sealed class SmoothFisherTests
                 ? iterations switch { 19 => 0, 20 => 6, _ => 366 }
                 : searches.Length - (supplyStep ? 0 : 1);
             Assert.Equal(refreshes, warm.MassUpdates);
-            var attempts = warm.LeapfrogSteps + audit.Calls + refreshes;
+            var attempts = warm.LeapfrogSteps + audit.Calls;
             Assert.InRange(target.Calls - before, attempts - warm.Divergences, attempts);
             var frozen = warm.Trajectory.Integrator;
             var diagonal = frozen.InverseMass.ToArray();
@@ -201,7 +201,7 @@ public sealed class SmoothFisherTests
     }
 
     [Fact]
-    public void SmoothFitsReplayAcrossWorkersAndAccountForSearchAndMetricCallsSeparately()
+    public void SmoothFitsReplayAcrossWorkersAndAccountForSearchCalls()
     {
         var target = Target.Gaussian(true);
         var token = TestContext.Current.CancellationToken;

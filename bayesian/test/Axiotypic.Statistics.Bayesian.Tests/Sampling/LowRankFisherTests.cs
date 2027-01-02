@@ -49,6 +49,36 @@ public sealed class LowRankFisherTests
     }
 
     [Fact]
+    public void ANewCorrectionKeepsTheEvaluationAndUsesTheFullMetric()
+    {
+        var target = new StandardNormalDensity(2);
+        var start = new LeapfrogIntegrator(target).CreateState([1, -2], [0.5, 1]);
+        var rotated = Rotated();
+        var integrator = start.Integrator.WithInverseMass([4, 0.25], rotated.Correction);
+        var next = integrator.Adopt(start);
+        Assert.Equal(1, target.Calls);
+        Assert.Same(integrator, next.Integrator);
+        var fresh = integrator.CreateState([1, -2], [0, 0]);
+        Assert.Equal(fresh.Position.ToArray(), next.Position.ToArray());
+        Assert.Equal(fresh.Momentum.ToArray(), next.Momentum.ToArray());
+        Assert.Equal(fresh.Gradient.ToArray(), next.Gradient.ToArray());
+        Assert.Equal(fresh.LogDensity, next.LogDensity);
+        Assert.Equal(0, next.KineticEnergy);
+        Assert.Equal(2.5, next.Hamiltonian);
+
+        // W = [[6.4, 1.8], [1.8, 0.6625]], so p = [1, 2] has kinetic energy (6.4 + 2 × 3.6 + 2.65) / 2 = 8.125.
+        // The diagonal alone would give 4.525.
+        var pushed = next.Copy([1, 2]);
+        Assert.Equal(8.125, pushed.KineticEnergy, 12);
+        Assert.Equal(10.625, pushed.Hamiltonian, 12);
+
+        // Removing the correction again also needs no evaluation.
+        var diagonal = integrator.WithInverseMass([4, 0.25]).Adopt(pushed).Copy([1, 2]);
+        Assert.Equal(2.5, diagonal.KineticEnergy);
+        Assert.Equal(2, target.Calls);
+    }
+
+    [Fact]
     public void AnOverflowingVelocityStillUsesTheFullMetric()
     {
         // W = d × [[0.91, -0.12], [-0.12, 0.84]]. The first velocity overflows but h d = 3.

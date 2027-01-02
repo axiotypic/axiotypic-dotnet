@@ -83,6 +83,52 @@ public sealed class LeapfrogTests
     }
 
     [Fact]
+    public void ANewMassKeepsTheEvaluationAndRecomputesOnlyTheEnergies()
+    {
+        var target = new StandardNormalDensity(2);
+        var start = new LeapfrogIntegrator(target, [0.5, 2]).CreateState([1, -2], [0.5, 1]);
+        var saved = start.Copy();
+        var integrator = start.Integrator.WithInverseMass([3, 0.25]);
+        var next = integrator.Adopt(start);
+        Assert.Equal(1, target.Calls);
+        Assert.Same(integrator, next.Integrator);
+        Assert.Equal([0, 0], next.Momentum.ToArray());
+        Assert.Equal(0, next.KineticEnergy);
+        Assert.Equal(2.5, next.Hamiltonian);
+        AssertSame(integrator.CreateState([1, -2], [0, 0]), next);
+
+        // With the new mass, momentum [2, -4] has kinetic energy (3 × 4 + 0.25 × 16) / 2 = 8.
+        var pushed = next.Copy([2, -4]);
+        Assert.Equal(8, pushed.KineticEnergy);
+        Assert.Equal(10.5, pushed.Hamiltonian);
+        Assert.Equal(2, target.Calls);
+
+        // The two states share no buffer.
+        Assert.True(integrator.TryStep(pushed, 0.1));
+        Assert.True(integrator.TryStep(next, 0.1));
+        AssertSame(saved, start);
+    }
+
+    [Fact]
+    public void AStateOfAnotherTargetIsNeverReused()
+    {
+        var target = new StandardNormalDensity(2);
+        var other = new StandardNormalDensity(2);
+        var state = new LeapfrogIntegrator(other).CreateState([1, -2], [0, 0]);
+        var integrator = new LeapfrogIntegrator(target).WithInverseMass([3, 0.25]);
+        Assert.Throws<ArgumentException>("source", () => integrator.Adopt(state));
+        Assert.Throws<ArgumentNullException>("source", () => integrator.Adopt(null!));
+        Assert.Equal(0, target.Calls);
+        Assert.Equal(1, other.Calls);
+
+        // The source keeps its owner, so each integrator still refuses the state of the other.
+        var source = new LeapfrogIntegrator(target).CreateState([1, -2], [0, 0]);
+        var adopted = integrator.Adopt(source);
+        Assert.Throws<ArgumentException>("state", () => integrator.TryStep(source, 0.1));
+        Assert.Throws<ArgumentException>("state", () => source.Integrator.TryStep(adopted, 0.1));
+    }
+
+    [Fact]
     public void HalvingTheStepAtFixedTimeReducesGlobalErrorByFour()
     {
         var integrator = new LeapfrogIntegrator(new StandardNormalDensity(1));

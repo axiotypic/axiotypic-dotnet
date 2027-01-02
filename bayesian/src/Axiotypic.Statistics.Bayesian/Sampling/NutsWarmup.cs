@@ -131,7 +131,7 @@ public static class NutsWarmup
             if (mass?.Observe(i + 1, state) is { } inverseMass)
             {
                 var integrator = state.Integrator.WithInverseMass(inverseMass, mass.Correction);
-                state = integrator.CreateState(state.Position, new double[integrator.CoordinateCount]);
+                state = integrator.Adopt(state);
                 workspace = new NutsWorkspace(integrator, maxDepth);
                 // Only the original window boundaries restart step tuning.
                 if (mass.RestartStep)

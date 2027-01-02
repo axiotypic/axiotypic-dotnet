@@ -221,7 +221,7 @@ internal static class Fit
         return [.. chains.Select(chain => Enumerable.Range(0, chain.Diagnostics.Length).Select(draw => declare(chain.Position(draw)[coordinate])).ToArray())];
     }
 
-    // Notes the count before the first change of the mass. The sampler evaluates the state once more before that search starts.
+    // Notes the count at the first change of the mass, which evaluates nothing, before the search that follows it.
     private sealed class FirstWindow(Counter counter) : IStepSearchObserver
     {
         internal long Calls { get; private set; }
@@ -230,7 +230,7 @@ internal static class Fit
         {
             if (iteration == FirstWindowEnd)
             {
-                Calls = counter.Calls - 1;
+                Calls = counter.Calls;
             }
         }
 

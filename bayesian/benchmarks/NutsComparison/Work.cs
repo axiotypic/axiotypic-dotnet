@@ -113,11 +113,11 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
             }
         }
 
-        // A metric change reevaluates one position. A divergent step can overflow before Evaluate, at most
+        // A metric change evaluates nothing. A divergent step can overflow before Evaluate, at most
         // once per divergent trajectory. Bound the search share instead of counting such a step as a call.
         var searches = restarts + (options.InitialStepSize.HasValue ? 0 : options.Chains);
         var searchCalls = metrics.Sum(m => m.SearchCalls);
-        var residual = warmCalls - updates - warmSteps;
+        var residual = warmCalls - warmSteps;
         var samplingCalls = totalCalls - starts - warmCalls;
         if (samplingCalls > sampleSteps || samplingCalls < sampleSteps - retainedDivergences
             || searches != metrics.Sum(m => m.SearchAt.Length) || searchCalls < residual || searchCalls > residual + divergences)

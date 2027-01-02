@@ -121,8 +121,8 @@ public sealed partial class UpdateModel
                     integrator = integrator.WithInverseMass(mass);
                     for (var i = 0; i < states.Length; i++)
                     {
-                        target.SelectParent(starts[i].Parent);
-                        states[i] = integrator.CreateState(states[i].Position, new double[integrator.CoordinateCount]);
+                        // The cached density belongs to the fitted row of this run, which never changes.
+                        states[i] = integrator.Adopt(states[i]);
                         workspaces[i] = new NutsWorkspace(integrator, maxDepth);
                         moments[i] = new RunningVariance(target.CoordinateCount);
                     }
