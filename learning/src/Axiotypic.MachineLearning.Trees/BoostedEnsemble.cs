@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.Numerics.Tensors;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.MachineLearning.Trees;
 
@@ -55,6 +56,9 @@ internal sealed class BoostedEnsemble
 
     // Each split on categories has the position of its set here, plus 1.
     internal ReadOnlySpan<CategoryBins> CategorySets => _sets;
+
+    // Cuts and leaf values come from the training rows.
+    internal SavedTrainingData TrainingData => _nodes.Length > 0 ? SavedTrainingData.Derived : SavedTrainingData.None;
 
     internal NewCategoryCounts CountNewCategories(Tensor<double> features) =>
         (_encoder ?? new CategoryEncoder(FeatureCount, [])).CountNew(features);

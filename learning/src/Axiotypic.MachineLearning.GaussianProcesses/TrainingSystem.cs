@@ -28,6 +28,63 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
 
     internal ReadOnlySpan<double> Row(int index) => rows.AsSpan(index * featureCount, featureCount);
 
+    // At identical inputs, contrasts between responses see only the fixed noise variance. Both K and its derivative
+    // annihilate those contrasts, so replacing each response by its group mean leaves the slope unchanged. Do this
+    // before solving, since even two doubles per weight can lose the sum of large opposing weights.
+    internal AveragedResponses? AverageRepeatedResponses(ReadOnlySpan<double> targets)
+    {
+        if (NoiseVariance == 0)
+        {
+            // A noiseless fit with repeated rows would have failed the rank check.
+            return null;
+        }
+
+        var indices = Enumerable.Range(0, Order).ToArray();
+        Array.Sort(indices, (i, j) => Row(i).SequenceCompareTo(Row(j)));
+        AveragedResponses? averaged = null;
+        for (var start = 0; start < indices.Length;)
+        {
+            var end = start + 1;
+            while (end < indices.Length && Row(indices[start]).SequenceEqual(Row(indices[end])))
+            {
+                end++;
+            }
+
+            if (end - start > 1)
+            {
+                averaged ??= new AveragedResponses(targets);
+                var group = indices.AsSpan(start, end - start);
+                var sum = new ExactProductSum();
+                foreach (var i in group)
+                {
+                    sum.AddProduct(targets[i], 1);
+                }
+
+                // A mean halfway between doubles can differ from the other sites only in its remainder.
+                // Keep the remainder's scale separate until the refined solve scales the responses.
+                var mean = sum.GetSum(group.Length);
+                sum.AddProduct(-mean, group.Length);
+                var remainder = sum.GetNormalizedSum(group.Length);
+                foreach (var i in group)
+                {
+                    averaged.Values[i] = mean;
+                    averaged.Remainders[i] = remainder;
+                }
+            }
+
+            start = end;
+        }
+
+        return averaged;
+    }
+
+    internal sealed class AveragedResponses(ReadOnlySpan<double> targets)
+    {
+        internal double[] Values { get; } = targets.ToArray();
+
+        internal (double Value, int Exponent)[] Remainders { get; } = new (double, int)[targets.Length];
+    }
+
     // The covariances of a query with every training row.
     internal ExactProductSum[] Cross(in ReadOnlyTensorSpan<double> queries, int row, int weightPower,
         CancellationToken cancellationToken)
@@ -63,8 +120,11 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
             alpha[i] = Math.ScaleB(value, exponent + halfPower);
         }
 
-        // D is then wrong by less than 2^-1060 where a covariance leaves the normal range.
-        if (VectorKernels.MaxAbs(alpha) > Math.ScaleB(1, 450))
+        // The factor used the original covariances. A pair of unscaled weights below 2^450 each can lift an
+        // underflow error of 2^-1074 to at most 2^-174. The exponential derivative also needs the square root
+        // of a squared distance. Even 2^31 lost squares change that root by less than 2^-521. Bound the scaled
+        // weights by 2^180 so this error stays below 2^-128 after the variance (< 4) and up to 2^31 pairs.
+        if (VectorKernels.MaxAbs(alpha) > Math.ScaleB(1, Math.Min(180, 450 + halfPower)))
         {
             return double.NaN;
         }

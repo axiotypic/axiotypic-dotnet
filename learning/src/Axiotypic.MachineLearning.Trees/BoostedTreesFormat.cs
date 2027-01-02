@@ -12,24 +12,27 @@ internal static class BoostedTreesFormat
     private const string KeyType = "int32";
     private const string Comparer = "default";
 
-    private static readonly SavedFormat s_format = new("axiotypic.boosted-trees", 1,
-        SavedElementType.Float64, SavedElementType.Int32, SavedElementType.Bool);
+    private static readonly SavedFormat s_format = CreateFormat(1);
 
-    // Version 2 adds columns of categories. A model without one still gives a file of version 1, which older code can read.
-    private static readonly SavedFormat s_categoryFormat = new("axiotypic.boosted-trees", 2,
-        SavedElementType.Float64, SavedElementType.Int32, SavedElementType.Bool);
+    // Version 2 adds columns of categories. A regression model without one still gives a file of version 1, which older code
+    // can read.
+    private static readonly SavedFormat s_categoryFormat = CreateFormat(2);
 
-    public static void Save(Stream destination, BoostedTreesRegressionModel model, SavedFileLimits limits)
+    // Version 3 holds a classifier. It adds the label rule, and its columns of categories are optional.
+    private static readonly SavedFormat s_classifierFormat = CreateFormat(3);
+
+    /// <summary>Writes a classifier if there is a label rule, and a regression model otherwise.</summary>
+    public static void Save(Stream destination, BoostedEnsemble model, LabelRule? labelRule, SavedFileLimits limits)
     {
         ArgumentNullException.ThrowIfNull(destination);
-        var format = model.Categories.Count > 0 ? s_categoryFormat : s_format;
+        var format = labelRule is not null ? s_classifierFormat : model.Categories.Count > 0 ? s_categoryFormat : s_format;
         var nodes = model.Nodes.ToArray();
         List<SavedArray> arrays = [SavedArray.Create<double>("gains", model.TotalGains.ToArray(), model.FeatureCount)];
 
         // An array cannot be empty, so a model without trees leaves these out.
         if (nodes.Length > 0)
         {
-            arrays.Add(SavedArray.Create<int>("roots", model.Roots.ToArray(), model.TreeCount));
+            arrays.Add(SavedArray.Create<int>("roots", model.Roots.ToArray(), model.Roots.Length));
             arrays.Add(SavedArray.Create<double>("numbers", Array.ConvertAll(nodes, node => node.Number), nodes.Length));
             arrays.Add(SavedArray.Create<int>("children", Array.ConvertAll(nodes, node => node.Left), nodes.Length));
             arrays.Add(SavedArray.Create<int>("columns", Array.ConvertAll(nodes, node => node.Column), nodes.Length));
@@ -50,8 +53,13 @@ internal static class BoostedTreesFormat
             format.Write(json);
             json.WriteNumber("features", model.FeatureCount);
             json.WriteNumber("nodes", nodes.Length);
-            json.WriteNumber("trees", model.TreeCount);
-            SavedJson.WriteFiniteNumber(json, "start", model.StartingValue);
+            json.WriteNumber("trees", model.Roots.Length);
+            SavedJson.WriteFiniteNumber(json, "start", model.Start);
+            if (labelRule is not null)
+            {
+                BinaryClassifierFormat.Write(json, labelRule);
+            }
+
             if (model.Categories.Count > 0)
             {
                 WriteCategories(json, model.Categories);
@@ -66,13 +74,45 @@ internal static class BoostedTreesFormat
         }
     }
 
-    public static BoostedTreesRegressionModel Load(Stream source, SavedFileLimits limits)
+    public static BoostedTreesRegressionModel LoadRegression(Stream source, SavedFileLimits limits)
     {
-        var file = SavedFile.Read(source, s_categoryFormat, limits);
+        var (file, version) = Read(source, limits);
+        return version != s_classifierFormat.Version
+            ? new BoostedTreesRegressionModel(ReadEnsemble(file, version), null)
+            : throw SavedFileError.Load(SavedFileError.UnsupportedContent, "The file holds a classifier. Load it with " +
+                $"{nameof(BoostedTreesClassificationModel)}.{nameof(BoostedTreesClassificationModel.Load)}.");
+    }
+
+    public static BoostedTreesClassificationModel LoadClassifier(Stream source, SavedFileLimits limits)
+    {
+        var (file, version) = Read(source, limits);
+        if (version != s_classifierFormat.Version)
+        {
+            throw SavedFileError.Load(SavedFileError.UnsupportedContent, "The file holds a regression model. Load it with " +
+                $"{nameof(BoostedTreesRegressionModel)}.{nameof(BoostedTreesRegressionModel.Load)}.");
+        }
+
+        var labelRule = BinaryClassifierFormat.ReadLabelRule(file.Content.Required("labelRule"));
+        return new BoostedTreesClassificationModel(ReadEnsemble(file, version), labelRule, null);
+    }
+
+    private static SavedFormat CreateFormat(int version) => new("axiotypic.boosted-trees", version,
+        SavedElementType.Float64, SavedElementType.Int32, SavedElementType.Bool);
+
+    private static (SavedFile File, int Version) Read(Stream source, SavedFileLimits limits)
+    {
+        var file = SavedFile.Read(source, s_classifierFormat, limits);
+        return (file, s_classifierFormat.Check(file.Content));
+    }
+
+    // Reads everything but the label rule.
+    private static BoostedEnsemble ReadEnsemble(SavedFile file, int version)
+    {
         var content = file.Content;
-        var hasCategories = s_categoryFormat.Check(content) == s_categoryFormat.Version;
         content.CheckObject(["format", "version", "features", "nodes", "trees", "start", "gains", "roots", "numbers",
-            "children", "columns", "missingLeft", .. hasCategories ? (ReadOnlySpan<string>)["categories", "keysLeft"] : []]);
+            "children", "columns", "missingLeft",
+            .. version >= s_categoryFormat.Version ? (ReadOnlySpan<string>)["categories", "keysLeft"] : [],
+            .. version == s_classifierFormat.Version ? (ReadOnlySpan<string>)["labelRule"] : []]);
         var features = Count("features", 1);
         var nodeCount = Count("nodes", 0);
         var start = content.Required("start").FiniteNumber();
@@ -82,7 +122,11 @@ internal static class BoostedTreesFormat
             throw content.Required("gains").Invalid("numbers that are not negative");
         }
 
-        var encoder = new CategoryEncoder(features, hasCategories ? ReadCategories(content.Required("categories"), features) : []);
+        // CheckObject has refused the fields of categories in version 1. Version 2 always has a column of categories.
+        var columnsOfCategories = version == s_categoryFormat.Version
+            ? content.Required("categories") : content.Optional("categories");
+        var encoder = new CategoryEncoder(features,
+            columnsOfCategories is { } categories ? ReadCategories(categories, features) : []);
         var trees = Count("trees", 0);
         if (nodeCount == 0 && trees == 0)
         {
@@ -111,13 +155,13 @@ internal static class BoostedTreesFormat
 
         CheckTrees(content, roots, nodes, features);
 
-        // CheckObject has refused the fields of categories in version 1.
-        return Create(roots, nodes, hasCategories ? ReadSets(file, nodes, encoder) : []);
+        // A model of numbers needs no list of its columns, unless the file has an array that no split uses.
+        return Create(roots, nodes,
+            encoder.IsEmpty && content.Optional("keysLeft") is null ? [] : ReadSets(file, nodes, encoder));
 
-        BoostedTreesRegressionModel Create(int[] roots, BoostedNode[] nodes, CategoryBins[] sets)
+        BoostedEnsemble Create(int[] roots, BoostedNode[] nodes, CategoryBins[] sets)
         {
-            var model = new BoostedTreesRegressionModel(
-                new BoostedEnsemble(start, roots, nodes, gains, sets, encoder), null);
+            var model = new BoostedEnsemble(start, roots, nodes, gains, sets, encoder);
             PipelineFormat.CheckTrainingData(file, model.TrainingData);
             return model;
         }
@@ -226,7 +270,7 @@ internal static class BoostedTreesFormat
 
     // One value for each kept key of the column of each split on categories, in the order of the nodes. Each takes a byte, so
     // this checks the bytes that the file has left before it makes the array. SavedFile.Write checks the exact length.
-    private static bool[] GetKeysLeft(BoostedTreesRegressionModel model, long bytesLeft)
+    private static bool[] GetKeysLeft(BoostedEnsemble model, long bytesLeft)
     {
         var counts = CountKept(model.FeatureCount, model.Categories);
         var total = 0L;

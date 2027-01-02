@@ -3,9 +3,11 @@ Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.Categories.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.Trees.TrainingCategories!>!
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.CountNewCategories(System.Numerics.Tensors.Tensor<double>! features) -> Axiotypic.MachineLearning.Trees.NewCategoryCounts!
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.EarlyStopping.get -> Axiotypic.MachineLearning.Trees.EarlyStoppingClassificationReport?
+Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.SplitCounts.get -> System.ReadOnlySpan<int>
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.StartingLogOdds.get -> double
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.TotalGains.get -> System.ReadOnlySpan<double>
+Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.TreeCount.get -> int
 Axiotypic.MachineLearning.Trees.BoostedTreesClassifier
 Axiotypic.MachineLearning.Trees.BoostedTreesClassifier.ColumnShare.get -> double
@@ -172,6 +174,7 @@ override Axiotypic.MachineLearning.Trees.TreeShapLimits.Equals(object? obj) -> b
 override Axiotypic.MachineLearning.Trees.TreeShapLimits.GetHashCode() -> int
 override Axiotypic.MachineLearning.Trees.TreeShapLimits.ToString() -> string!
 override Axiotypic.MachineLearning.Trees.TreeShapPair.GetHashCode() -> int
+static Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.Trees.BoostedTreesClassificationModel!
 static Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.Trees.BoostedTreesRegressionModel!
 static Axiotypic.MachineLearning.Trees.CategoryCodes.Encode<T>(System.ReadOnlySpan<T?> values, Axiotypic.DataFrames.IReadOnlyCategorySet<T>! categories) -> double[]!
 static Axiotypic.MachineLearning.Trees.HuberThreshold.operator !=(Axiotypic.MachineLearning.Trees.HuberThreshold left, Axiotypic.MachineLearning.Trees.HuberThreshold right) -> bool

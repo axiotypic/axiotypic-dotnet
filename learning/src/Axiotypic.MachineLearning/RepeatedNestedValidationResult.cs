@@ -23,7 +23,8 @@ public sealed class RepeatedNestedValidationResult<TModel> : IContentSource
     public IReadOnlyList<RepeatedFoldSelection> Selections { get; }
 
     /// <summary>Shows plan indices by outer split and scores by repetition, then means over all repetitions.</summary>
-    public RichContent ToContent(ContentOptions options) => SelectionContent.Repetitions(options, Outer.Repetitions, Selections);
+    public RichContent ToContent(ContentOptions options) =>
+        SelectionContent.Repetitions(options, Outer.Repetitions, Selections, Outer.Labels);
 
     /// <summary>Writes the scores as plain text with the invariant culture and default display limits.</summary>
     public override string ToString() => TextContentWriter.Render(this);

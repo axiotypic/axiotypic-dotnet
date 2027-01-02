@@ -205,7 +205,7 @@ internal sealed class Stalls : ReadOnlyKeyedValueCollection<string, Stall>
     protected override string GetKeyForItem(Stall item) => item.Name;
 }
 
-internal sealed record Market(Stalls Stalls, ReadOnlyValueCollection<Basket> Baskets, ValueCollection<Basket>? Mutable);
+internal sealed record Market(Stalls Stalls, ReadOnlyValueList<Basket> Baskets, ValueList<Basket>? Mutable);
 
 [JsonSerializable(typeof(Basket))]
 [JsonSerializable(typeof(Basket[]))]

@@ -52,7 +52,7 @@ public static partial class Validation
         var (rows, _) = DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets, plan.AcceptsMissingFeatures);
         RowWeights.Check(weights, rows);
         return Run(rows, targets, split, WeightedScore(metric, weights, weightUse), run,
-            FoldFitOf(plan, features, cancellationToken, fitWeights: fitWeights), keepModels: false, cancellationToken,
+            FoldFitOf(plan, features, cancellationToken, fitWeights: fitWeights), rule: null, keepModels: false, cancellationToken,
             assignments => CheckFoldWeights(fitWeights, assignments, split.Folds));
     }
 
@@ -101,7 +101,7 @@ public static partial class Validation
         var encoded = BinaryTargets.EncodeTraining(rule, targets);
         return Run(encoded.Length, encoded, split, WeightedScore(metric, weights, weightUse), run,
             FoldFitOf(plan, rule, features, targets, cancellationToken, fitWeights),
-            keepModels: false, cancellationToken,
+            rule, keepModels: false, cancellationToken,
             assignments => CheckFoldLabels(rule, encoded, assignments, split, fitWeights));
     }
 #pragma warning restore RS0026

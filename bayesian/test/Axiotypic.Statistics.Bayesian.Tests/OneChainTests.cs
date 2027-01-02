@@ -32,7 +32,7 @@ public sealed class OneChainTests
         var fit = model.Sample(new NutsOptions(42) { Chains = chains, Warmup = 500, Draws = 2000 }, cancellationToken: Token);
         foreach (var draws in new[] { fit, SavedPosteriorFiles.Reload(fit) })
         {
-            var check = draws.CheckSampling();
+            var check = draws.CheckSampling(null, Token);
             Assert.Empty(check.Findings);
             Assert.Equal(chains > 1, check.Passed);
             Assert.Equal(chains > 1, draws.Trace(draws.Quantities[0]).Check.Passed);
@@ -55,7 +55,7 @@ public sealed class OneChainTests
         model.AddLogDensity(Functions.LogAddExp(-0.5 * (b + 10) * (b + 10), -0.5 * (b - 10) * (b - 10)));
         var fit = model.Sample(new NutsOptions(1) { Chains = 1 }, cancellationToken: Token);
         Assert.InRange(Math.Abs(fit["b"].Draws().Average()), 9, 11);
-        var check = fit.CheckSampling();
+        var check = fit.CheckSampling(null, Token);
         Assert.Empty(check.Findings);
         AssertOnlyTheChainsAreMissing(check);
     }
@@ -64,7 +64,7 @@ public sealed class OneChainTests
     public void DriftIsStillAFindingAndItsLimitIsApartFromTheMissingChains()
     {
         var fit = Fit(draw => draw < 500 ? 0 : 1);
-        var check = fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 0));
+        var check = fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 0), Token);
         AssertOnlyTheChainsAreMissing(check);
         var finding = Assert.Single(check.Findings);
         Assert.Equal((RankNormalizedRHat, 1.01), (finding.Diagnostic, finding.Limit));
@@ -74,7 +74,7 @@ public sealed class OneChainTests
         Assert.Contains("at least two chains", finding.Advice, StringComparison.Ordinal);
 
         // A higher limit clears the finding and no more.
-        var loose = fit.CheckSampling(new SamplingCheckOptions(maxRHat: finding.Value, minEssPerChain: 0));
+        var loose = fit.CheckSampling(new SamplingCheckOptions(maxRHat: finding.Value, minEssPerChain: 0), Token);
         Assert.Empty(loose.Findings);
         AssertOnlyTheChainsAreMissing(loose);
     }
@@ -82,7 +82,7 @@ public sealed class OneChainTests
     [Fact]
     public void AConstantChainHasUndefinedMeasuresAndNoComparison()
     {
-        var check = Fit(_ => 1, noise: 0).CheckSampling();
+        var check = Fit(_ => 1, noise: 0).CheckSampling(null, Token);
         AssertOnlyTheChainsAreMissing(check);
         Assert.Equal([RankNormalizedRHat, BulkEffectiveSampleSize, TailEffectiveSampleSize], check.Findings.Select(item => item.Diagnostic));
         Assert.All(check.Findings, item => Assert.True(double.IsNaN(item.Value)));
@@ -96,7 +96,7 @@ public sealed class OneChainTests
     [InlineData(5, Reason, "incomplete")]
     public void AShortChainNamesEachThingThatIsMissing(int draws, string reason, string state)
     {
-        var check = Fit(_ => 0, draws: draws).CheckSampling(s_loose);
+        var check = Fit(_ => 0, draws: draws).CheckSampling(s_loose, Token);
         Assert.False(check.Passed);
         var missing = Assert.Single(check.Unavailable, item => item.Diagnostic == RankNormalizedRHat);
         Assert.Equal(reason, missing.Reason);
@@ -112,13 +112,13 @@ public sealed class OneChainTests
         model.Parameter("a", new Normal(0, 1));
         model.Parameter("b", new Normal(0, 1));
         var fit = model.Sample(new NutsOptions(5) { Chains = 1 }, cancellationToken: Token);
-        Assert.True(IsCleanSoFar(fit.CheckSampling()));
-        Assert.False(IsCleanSoFar(fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 100_000))));
-        var kept = fit.Keep("a").CheckSampling();
+        Assert.True(IsCleanSoFar(fit.CheckSampling(null, Token)));
+        Assert.False(IsCleanSoFar(fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 100_000), Token)));
+        var kept = fit.Keep("a").CheckSampling(null, Token);
         Assert.False(IsCleanSoFar(kept));
         Assert.Equal($"{Reason} The draws omit the parameter 'b'. Check the fit before calling Keep.", kept.Unavailable[0].Reason);
         Assert.Equal("The draws omit the parameter 'b'. Check the fit before calling Keep.", kept.Unavailable[1].Reason);
-        Assert.False(IsCleanSoFar(Fit(_ => 0, draws: 3).CheckSampling(s_loose)));
+        Assert.False(IsCleanSoFar(Fit(_ => 0, draws: 3).CheckSampling(s_loose, Token)));
 
         static bool IsCleanSoFar(SamplingCheck check) =>
             check.Findings.Count == 0 && check.Unavailable.All(missing => missing.Diagnostic == RankNormalizedRHat);

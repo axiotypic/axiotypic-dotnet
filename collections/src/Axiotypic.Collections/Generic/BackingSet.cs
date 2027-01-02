@@ -81,7 +81,7 @@ internal static class BackingSet
         {
             ValueSet<T> set when set.GetType() == typeof(ValueSet<T>) => set.InnerSet,
             ReadOnlyValueSet<T> set when set.GetType() == typeof(ReadOnlyValueSet<T>) => set.InnerSet,
-            Set<T> set when set.GetType() == typeof(Set<T>) => set.InnerSet,
+            WrappedSet<T> set when set.GetType() == typeof(WrappedSet<T>) => set.InnerSet,
             ReadOnlyWrappedSet<T> set when set.GetType() == typeof(ReadOnlyWrappedSet<T>) => set.InnerSet,
             _ => null
         };

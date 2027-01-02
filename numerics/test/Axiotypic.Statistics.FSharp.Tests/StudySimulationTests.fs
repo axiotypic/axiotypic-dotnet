@@ -4,6 +4,7 @@
 module Axiotypic.Statistics.FSharp.Tests.StudySimulationTests
 
 open System
+open System.IO
 open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Statistics
 open Axiotypic.Statistics.Distributions
@@ -134,3 +135,28 @@ let ``a report compares the results with the truth`` () =
     let wrong = report.GetWrongSignRate(id, isClaim)
     Assert.Equal((1, 3), (wrong.Met, wrong.Studies))
     Assert.Equal(2., report.GetExaggeration(id, isClaim).Value, 1e-12)
+
+// The C# tests made this file from studies with every status.
+[<Fact>]
+let ``a file from C# has the same studies, and F# writes the same file`` () =
+    let bytes = File.ReadAllBytes "SavedFiles/mixed.v1.studies"
+    let studies = StudySimulation.Load(new MemoryStream(bytes))
+    Assert.Equal<string>([ "p"; "gain" ], studies.ValueNames)
+    Assert.Equal("p ≤ 0.05", studies.Settings["claim"])
+
+    let mixed = studies.Reports[0]
+    Assert.Equal((3, 9UL), (mixed.Size, mixed.Seed))
+    Assert.Equal((2, 2, 1, 1), (mixed.Completed, mixed.Failed, mixed.Canceled, mixed.NotStarted))
+    let claim = mixed.GetRate(fun result -> result["p"] <= 0.05)
+    Assert.Equal((1, 4), (claim.Met, claim.Missing))
+    Assert.Equal(UInt64.MaxValue, studies.Reports[1].Seed)
+
+    for index, outcome in Seq.indexed mixed.Outcomes do
+        let random = PhiloxStreams.Create(mixed.Seed, mixed.Streams.Operation, mixed.Size, index)
+        Assert.Equal(StudyReplicate(mixed.Size, index, random.NextUInt64()), outcome.Study)
+
+    use copy = new MemoryStream()
+    let values =
+        [| for name in studies.ValueNames -> StudyValue(name, fun (result: SavedStudyResult) -> result[name]) |]
+    StudySimulation.Save(copy, studies.Reports, values, studies.Settings)
+    Assert.Equal<byte>(bytes, copy.ToArray())

@@ -2,8 +2,8 @@
 title: Effective sample size
 description: Find how many independent draws would be as precise as the dependent draws of a Markov chain.
 apis:
-  - Axiotypic.Statistics.Bayesian.ChainDiagnostics.EffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
-  - Axiotypic.Statistics.Bayesian.ChainDiagnostics.EffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double},System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
+  - Axiotypic.Statistics.Bayesian.ChainDiagnostics.MeanEffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
+  - Axiotypic.Statistics.Bayesian.ChainDiagnostics.MeanEffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double},System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
   - Axiotypic.Statistics.Bayesian.ChainDiagnostics.BulkEffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
   - Axiotypic.Statistics.Bayesian.ChainDiagnostics.TailEffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})
   - Axiotypic.Statistics.Bayesian.ChainDiagnostics.Evaluate(System.Numerics.Tensors.ReadOnlyTensorSpan{System.Double})

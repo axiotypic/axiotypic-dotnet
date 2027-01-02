@@ -373,6 +373,74 @@ var draws = sites.SamplePrior(draws: 100, seed: 7); // draws common first, then 
 - `ModelScope` and `UpdateModel` accept the same arguments. In an update the scale can be a fitted
   value, such as `batch.Fitted("common")`.
 
+## Estimate the scale of several slopes
+
+With many predictors, you may expect most slopes to be small without knowing how small. Give the slopes one shared scale
+and let the model estimate it. Each slope is then pulled toward zero, and the data decide how strongly. Put the
+predictors in comparable units first, because one scale treats all slopes alike.
+
+```csharp
+var design = new DesignMatrixBuilder().Intercept()
+    .Continuous<double>("sleep", [-1.2, 0.4, 0.9, -0.3, 1.5, -0.8, 0.1, -0.6])
+    .Continuous<double>("practice", [0.3, -1.1, 1.4, 0.2, -0.5, 1.0, -1.6, 0.3])
+    .Continuous<double>("noise", [0.7, 1.2, -0.4, -1.5, 0.1, 0.6, -0.9, 0.2]).Build();
+var scores = Response.Gaussian([-0.1, -0.4, 2.3, 0.9, 0.8, 1.1, -1.2, 0.2]);
+var model = new Model();
+var spread = model.Parameter("spread", new HalfNormal(1));
+var prior = new Normal(0, Functions.Concat(5, spread, spread, spread));
+var beta = model.Coefficients("beta", design.Schema, prior, ParameterCoordinates.Standardized);
+model.Observe("score", new RegressionSpec(design, scores, Link.Identity), beta, standardDeviation: 1);
+```
+
+```fsharp
+let design =
+    DesignMatrixBuilder().Intercept()
+        .Continuous<float>("sleep", [| -1.2; 0.4; 0.9; -0.3; 1.5; -0.8; 0.1; -0.6 |])
+        .Continuous<float>("practice", [| 0.3; -1.1; 1.4; 0.2; -0.5; 1.0; -1.6; 0.3 |])
+        .Continuous<float>("noise", [| 0.7; 1.2; -0.4; -1.5; 0.1; 0.6; -0.9; 0.2 |]).Build()
+let scores = Response.Gaussian([| -0.1; -0.4; 2.3; 0.9; 0.8; 1.1; -1.2; 0.2 |])
+let spec = RegressionSpec(design, scores, Link.Identity)
+let model =
+    bayes {
+        let! spread = parameter "spread" (halfNormal 1.)
+        let prior = Normal(0., Functions.Concat(Expr.FromDouble 5., spread, spread, spread))
+        let! beta = coefficientsWith "beta" design.Schema prior ParameterCoordinates.Standardized
+        do! observeGaussian "score" spec beta (Expr.FromDouble 1.)
+    }
+```
+
+The prior has one scale for each column, in order. The intercept comes first and keeps a fixed scale of 5, because the
+spread of the slopes says nothing about it.
+
+**The last argument of `Coefficients` chooses what the sampler moves.** `ParameterCoordinates.Values` moves the
+coefficients, as a call without the argument does. `ParameterCoordinates.Standardized` moves each coefficient divided by
+its scale, and saves those values as `beta.z`. The model is the same. `beta` keeps its columns, so summaries,
+contrasts and predictions work in the same way.
+
+- **With few rows, start with `Standardized`.** If it gives divergences, set `TargetAcceptance = 0.99`.
+- **With many rows, use `Values`.** They also suit a standardized fit that has only R-hat or ESS warnings.
+
+We [fitted both forms][slope-test] to 360 simulated datasets. A row was a reading with a standard deviation of 1, or one
+yes or no answer. With more slopes each true slope was smaller, so the signal had the same size. Each cell counts the
+fits that passed `CheckSampling` at the default settings, out of 24.
+
+| Rows | 5 slopes, standardized | 5 slopes, values | 12 slopes, standardized | 12 slopes, values | 50 slopes, standardized | 50 slopes, values |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 23 | 0 | 12 | 0 | 8 | 0 |
+| 16 | 19 | 6 | 17 | 7 | 19 | 0 |
+| 64 | 18 | 19 | 23 | 17 | 21 | 7 |
+| 256 | 17 | 24 | 20 | 23 | 23 | 19 |
+| 1,024 | 5 | 24 | 16 | 24 | 22 | 24 |
+
+Of the 97 standardized fits that failed, 65 had divergences. A target of 0.99 repaired 59 of those, and another seed
+alone repaired 21. The other 32 had only R-hat or ESS warnings, and the values themselves passed for 29 of them.
+
+The calls that [depend on the form](Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior) are the same as for
+other parameters. For example, starting values belong to `beta.z`. The prior must be `Normal` or `StudentT`.
+
+To save a smaller file that the model can still predict from, keep the coefficients as well as the sampled values:
+`fit.Keep("spread", "beta.z", "beta")`. The design belongs to `beta`, and a [reloaded fit](Saved-draws.md) needs it.
+
 ## Pair the inputs of a distribution
 
 An input with one value for each element pairs with the elements by position. If the input and the new parameter have the
@@ -453,7 +521,7 @@ static double ExtremeFraction(RealDistribution prior)
     var deviation = model.Parameter("newGroup", new Normal(0, 1));
     var p = Functions.Logistic(average + (spread * deviation));
     model.Outcome("successes", new Binomial(p), [10]);
-    var counts = model.Simulate(model.SamplePrior(50_000, 31), 32)["successes"].Draws();
+    var counts = model.Simulate(model.SamplePrior(50_000, 31), 32)["successes"].ToArray();
     return counts.Count(k => k is 0 or 10) / (double)counts.Length;
 }
 
@@ -472,7 +540,7 @@ let extremeFraction (prior: RealDistribution) =
             do! outcomeSuccesses "successes" (Binomial p) [| 10 |]
         }
         |> build
-    let counts = model.Simulate(model.SamplePrior(50_000, 31UL), 32UL).["successes"].Draws()
+    let counts = model.Simulate(model.SamplePrior(50_000, 31UL), 32UL).["successes"].ToArray()
     counts |> Array.averageBy (fun k -> if k = 0. || k = 10. then 1. else 0.)
 
 let halfNormal = extremeFraction (HalfNormal 1.)
@@ -555,3 +623,4 @@ not identify a prior or a likelihood. For a different question, what observation
 seeing the data, use [prior predictive simulation](Predictions.md#predict-means-and-simulate-outcomes).
 
 [quickstart-csharp]: samples/QuickStart/QuickStart.cs
+[slope-test]: ../docs/bayesian-diagnosis/README.md#do-the-ranges-hold-for-the-slopes-of-a-regression

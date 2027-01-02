@@ -19,7 +19,7 @@ public static partial class Validation
         RejectFrameFitWeights(scoring);
         scores.Progress?.Begin(split.Folds);
         return (CrossValidationResult<TModel>)RunFolds(assignments, split.Folds, encoded, scoring, run, fit,
-            scoring.KeepModels, planIndex: null, cancellationToken);
+            rule, scoring.KeepModels, planIndex: null, cancellationToken);
     }
 
     internal static RepeatedValidationResult<TModel> RunRepeatedFrameClassifier<TModel>(ValidationScores scores,
@@ -60,7 +60,8 @@ public static partial class Validation
                 fitForRepetition(repetition), history, plan: null, search: null, selections: null, cancellationToken);
         }
 
-        return new RepeatedValidationResult<TModel>(run.Seed!.Value, repetitions, history.Predictions, history.Counts);
+        return new RepeatedValidationResult<TModel>(run.Seed!.Value, repetitions, history.Predictions, history.Counts,
+            rule);
     }
 
     // The frame package checks the outcomes, and gives the position of each row's class. Every class occurs.

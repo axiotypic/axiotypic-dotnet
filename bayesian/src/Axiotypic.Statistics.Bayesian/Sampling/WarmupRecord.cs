@@ -31,7 +31,7 @@ public sealed record WarmupRecord(double InitialStepSize, double StepSize, Immut
         }
 
         // The sampler always starts at unit mass. Only a completed window can change it.
-        if (!options.AdaptMass || options.Warmup < MassAdaptation.MinimumIterations)
+        if (!options.AdaptMass || options.IsWarmupTooShortForScales)
         {
             return MassUpdates == 0 && !InverseMass.AsSpan().ContainsAnyExcept(1.0);
         }

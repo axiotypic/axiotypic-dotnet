@@ -38,8 +38,9 @@ public static partial class FrameValidation
     /// <param name="splitKey">A column to exclude from predictors and outcome. The split determines the groups.</param>
     /// <param name="cancellationToken">A token for canceling the search.</param>
     /// <returns>The winning plan fitted to all rows and its chosen rule. Call
+    /// <see cref="FrameThresholdSelectionExtensions.PredictProbabilities"/>,
     /// <see cref="FrameThresholdSelectionExtensions.PredictLabels"/> and
-    /// <see cref="ThresholdSelection{TModel}.Save"/> on the selection to use that rule.</returns>
+    /// <see cref="ThresholdSelection{TModel}.Save"/> on the selection. The labels and the saved file use that rule.</returns>
     /// <exception cref="ArgumentNullException">A required argument is null.</exception>
     /// <exception cref="ArgumentException">The plans, columns, labels, split, search, weights or options are invalid.</exception>
     /// <exception cref="InvalidOperationException">A fit or score failed, or a plan has no threshold with a defined

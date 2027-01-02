@@ -361,6 +361,28 @@ public sealed class BayesianLogitTests
         Assert.Equal(outcome.Effects[0].Estimate, loose.Outcome.Effects[0].Estimate);
     }
 
+    // The limits in the plan pass everything else, so the record fails only for the number of steps.
+    [Theory]
+    [InlineData(19, true, "failed")]
+    [InlineData(20, true, "passed")]
+    [InlineData(19, false, "passed")]
+    public void AWarmupTooShortForTheScalesFailsTheCheckInTheRecord(int warmup, bool adaptMass, string status)
+    {
+        var bound = Bind(BayesianLogit.Plan(Nuts, s_prior,
+            new() { Warmup = warmup, AdaptMass = adaptMass, Draws = 50, Checks = new SamplingCheckOptions(100, 0, 0, 50, 50) }, 0.95, Effect));
+        var result = Run(bound);
+        var outcome = Save(bound, result.Outcome).Outcomes[0];
+        Assert.Equal(MethodStatus.Succeeded, outcome.Status);
+        Assert.True(outcome.Details.TryGetText("samplingCheck", out var check));
+        Assert.Equal(status, check);
+        Assert.Equal(status == "failed", outcome.Details.TryGetText("samplingProblems", out var problems));
+        if (status == "failed")
+        {
+            Assert.Equal(Assert.Single(result.Check!.Findings).ToString(), problems);
+            Assert.StartsWith("Each chain  warm-up steps 19 (minimum 20).", problems, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void AMeasureThatDoesNotExistIsSavedAsText()
     {

@@ -156,7 +156,7 @@ of LightGBM.
 [TreeSHAP](shap-plan.md#trees-and-figures) explains regressions and the log odds of classifiers, with either kind of
 split.
 
-Next, save classifiers. Then train on tens of millions of rows.
+Next, train on tens of millions of rows.
 
 ## Model selection and evaluation
 

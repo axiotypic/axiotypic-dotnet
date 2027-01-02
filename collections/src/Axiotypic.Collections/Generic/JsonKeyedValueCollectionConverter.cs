@@ -25,7 +25,7 @@ namespace Axiotypic.Collections.Generic;
 /// </para>
 /// <para>
 /// If this collection is inside another that is read by its own converter, such as a
-/// <see cref="ReadOnlyValueCollection{T}"/>, the path starts at the nearest one and not at the root of the document. To
+/// <see cref="ReadOnlyValueList{T}"/>, the path starts at the nearest one and not at the root of the document. To
 /// get the whole path, call <see cref="JsonTypeInfoResolverExtensions.WithValueCollections"/> on the resolver in the
 /// options.
 /// </para>

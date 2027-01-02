@@ -34,14 +34,14 @@ public sealed partial class PredictiveScore
         ArgumentNullException.ThrowIfNull(rebuild);
         var indices = SelectRows(full, target, rowKeys);
         var scalar = target.Scalar(full);
-        var check = full.CheckSampling(checks);
+        // Even a pre-canceled request reports the full estimate and every reserved stream, so this work ignores the token.
+        var check = full.CheckSampling(checks, CancellationToken.None);
         if (!check.Passed)
         {
             var reason = check.Findings.Count > 0 ? check.Findings[0].ToString() : check.Unavailable[0].ToString();
             throw new InvalidOperationException($"The full fit failed its sampling check. {reason}");
         }
 
-        // Even a pre-canceled request reports the full estimate and every reserved stream.
         var summary = scalar.Summary(element: 0, level: 0.9, CancellationToken.None);
         if (!double.IsFinite(summary.Mean))
         {

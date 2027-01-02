@@ -43,13 +43,13 @@ internal static class NumericsEnumerableExtensions
         {
             span = ((ReadOnlyListCollection<TSource>)source).AsSpan();
         }
-        else if (type == typeof(ValueCollection<TSource>))
+        else if (type == typeof(ValueList<TSource>))
         {
-            span = ((ValueCollection<TSource>)source).AsSpan();
+            span = ((ValueList<TSource>)source).AsSpan();
         }
-        else if (type == typeof(ReadOnlyValueCollection<TSource>))
+        else if (type == typeof(ReadOnlyValueList<TSource>))
         {
-            span = ((ReadOnlyValueCollection<TSource>)source).AsSpan();
+            span = ((ReadOnlyValueList<TSource>)source).AsSpan();
         }
         else if (source is IReadOnlySeries<TSource> series)
         {

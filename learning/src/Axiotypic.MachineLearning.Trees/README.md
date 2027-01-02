@@ -147,8 +147,8 @@ Boosted trees and classifiers take the marks with their tree, as in `BoostedTree
   most rows, or the most weight. The others count as missing. `Categories` lists all of them, and those that count as
   missing. The latter are pooled codes. They still count as known when you call `CountNewCategories`.
 
-A boosted regression with categories can be [saved](#save-a-model). A single tree and a classifier cannot.
-[TreeSHAP](#explain-a-prediction-with-treeshap) can explain all three.
+Boosted trees with categories can be [saved](#save-a-model), and a single tree cannot.
+[TreeSHAP](#explain-a-prediction-with-treeshap) can explain all of them.
 
 ### Limit rare categories
 
@@ -428,8 +428,9 @@ wins ties. Neither measure establishes cause and effect.
 
 [Run the SavedTrees sample](../../samples/SavedTrees/README.md) to exchange a model between C# and F#.
 
-For a boosted regression model, `Save` writes a file for prediction and `BoostedTreesRegressionModel.Load` reads it. The
-loaded model gives the same predictions. The file omits the training rows but stores numbers derived from them.
+For a boosted regression model, `Save` writes a file for prediction and `BoostedTreesRegressionModel.Load` reads it. A
+[classifier](#save-a-classifier) has its own `Load`. The loaded model gives the same predictions. The file omits the
+training rows but stores numbers derived from them.
 
 - **Cuts.** Each comes from the training values of a column. It lies halfway between two of them, equals one, or is the
   next double below one. A split that only separates missing values stores the largest double.
@@ -492,8 +493,9 @@ let probabilities = model.PredictProbabilities x // 0.119, 0.119, 0.881, 0.881
 let predicted = model.PredictLabels x            // 0, 0, 1, 1
 ```
 
-The classifier also takes missing values, samples of rows and columns, and row weights, as in regression. It cannot yet
-be saved. To see what each input adds to the log odds, [explain it with TreeSHAP](#explain-a-classifier).
+The classifier also takes missing values, samples of rows and columns, and row weights, as in regression. You can
+[save it](#save-a-classifier). To see what each input adds to the log odds,
+[explain it with TreeSHAP](#explain-a-classifier).
 
 ### Check the defaults on a small data set
 
@@ -812,6 +814,62 @@ let after = correction.PredictProbabilities(column (heldOut.Model.PredictLogOdds
 - **Keep groups together.** If several rows belong to one person, use folds that keep them on the same side.
 - **Score the result on other rows.** The held-out predictions were used to fit the correction, so they no longer give a
   fair score.
+
+### Save a classifier
+
+`Save` writes the trees together with the labels, the threshold and the tie rule. `BoostedTreesClassificationModel.Load`
+reads them. Here the label 2 means that a customer renews, and 7 that they leave. The loaded model returns the same two
+labels.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.MachineLearning;
+using Axiotypic.MachineLearning.Trees;
+
+var x = Tensor.Create<double>([1, 2, 3, 4], [4, 1]);
+var renews = new LabelRule(positiveLabel: 2, negativeLabel: 7);
+var tree = TreeRegressors.RegressionTree(maxLeaves: 2);
+var model = TreeClassifiers.BoostedTrees(trees: 1, learningRate: 1, labelRule: renews, tree: tree).Fit(x, [7, 7, 2, 2]);
+using (var output = File.Create("renewals.trees"))
+{
+    model.Save(output);
+}
+
+using var input = File.OpenRead("renewals.trees");
+var loaded = BoostedTreesClassificationModel.Load(input);
+var scores = loaded.PredictLogOdds(x); // -2, -2, 2, 2
+var labels = loaded.PredictLabels(x);  // 7, 7, 2, 2
+```
+
+```fsharp
+open System
+open System.IO
+open System.Numerics.Tensors
+open Axiotypic.MachineLearning
+open Axiotypic.MachineLearning.Trees
+
+let x = Tensor.Create([| 1.; 2.; 3.; 4. |], ReadOnlySpan<nativeint>([| 4n; 1n |]))
+let renews = LabelRule(positiveLabel = 2., negativeLabel = 7.)
+let tree = TreeRegressors.RegressionTree(maxLeaves = 2)
+
+let plan = TreeClassifiers.BoostedTrees(trees = 1, learningRate = 1., labelRule = renews, tree = tree)
+let model = plan.Fit(x, [| 7.; 7.; 2.; 2. |])
+
+using (File.Create "renewals.trees") model.Save
+
+let loaded = using (File.OpenRead "renewals.trees") BoostedTreesClassificationModel.Load
+let scores = loaded.PredictLogOdds x // -2, -2, 2, 2
+let labels = loaded.PredictLabels x  // 7, 7, 2, 2
+```
+
+- **Privacy and categories.** The advice for [a regression model](#save-a-model) applies. A leaf with few rows can reveal
+  their labels. Keep the names of the categories with the file.
+- **A chosen threshold.** After `Validation.SelectThreshold`, call `Save` on the selection. The file then has the chosen
+  rule. `ProbabilityModel.Save` keeps the rule of the plan.
+- **Version.** A classifier needs [version 3](../../../docs/saved-files.md#boosted-trees-for-two-labels) of the format.
+  An older build of the library refuses it with `UnknownVersion`.
+- **What cannot be saved.** A pipeline that ends in boosted trees has no saved form, and neither does a model for
+  [several classes](#predict-several-classes).
 
 ### Predict several classes
 
