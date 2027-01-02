@@ -21,8 +21,8 @@ namespace Axiotypic.MachineLearning.Explainability.Plot;
 /// <para>
 /// Use <see cref="FromDense"/> for a <see cref="ShapResult"/> or <see cref="FromFormula"/> for a
 /// <see cref="FormulaShapResult"/>. The plot keeps the result without retaining or calling the fitted model.
-/// Use <see cref="Waterfall"/> to follow one prediction from the reference mean to the final score.
-/// Use <see cref="Distribution"/> to compare the size and direction of each input's contributions
+/// Use <see cref="CreateWaterfall"/> to follow one prediction from the reference mean to the final score.
+/// Use <see cref="CreateDistribution"/> to compare the size and direction of each input's contributions
 /// across queries. A row of the distribution chart represents an input. A point represents a query.
 /// </para>
 /// <para>
@@ -103,7 +103,7 @@ public sealed class ShapPlot
     /// var model = Regressors.Ridge(1).Fit(training, [2, 4, 6, 8]);
     /// var result = Shap.Exact(model, training, query, groups: [[1, 2], [0]]);
     /// var plots = ShapPlot.FromDense(result, ["Category", "Length"], "Training rows", units: "kg");
-    /// foreach (var step in plots.Waterfall(0).Steps)
+    /// foreach (var step in plots.CreateWaterfall(0).Steps)
     /// {
     ///     var input = step.Members[0].Input;
     ///     var columns = string.Join(", ", result.GetColumns(input).ToArray());
@@ -183,7 +183,7 @@ public sealed class ShapPlot
     /// var plots = ShapPlot.FromFormula(result, "Training rows");
     /// for (var row = 0; row &lt; 2; row++)
     /// {
-    ///     var chart = plots.Waterfall(row);
+    ///     var chart = plots.CreateWaterfall(row);
     ///     Console.WriteLine($"{chart.BaseValue:F1} + {chart.Steps[0].Change:F1} = {chart.Prediction:F1}");
     /// }
     /// </code>
@@ -215,7 +215,7 @@ public sealed class ShapPlot
     /// <remarks>
     /// <para>
     /// The chart sorts by absolute contribution for this query. A change of −6 comes before +4.
-    /// Ties keep input order. The order can differ for another query or for <see cref="Distribution"/>.
+    /// Ties keep input order. The order can differ for another query or for <see cref="CreateDistribution"/>.
     /// Each intermediate level adds another contribution to the running total. Because the contributions
     /// average changes across input orders, these levels can differ from predictions made by changing the
     /// inputs in display order. On a probability chart, a running total can even fall outside 0% to 100%.
@@ -244,7 +244,7 @@ public sealed class ShapPlot
     /// var model = Regressors.OrdinaryLeastSquares().Fit(training, [5, 1, 11, 7]);
     /// var result = Shap.Linear(model, training, queries);
     /// var plots = ShapPlot.FromDense(result, ["x", "y"], "Training rows", units: "kg");
-    /// var chart = plots.Waterfall(0, maxInputs: 1);
+    /// var chart = plots.CreateWaterfall(0, maxInputs: 1);
     /// var step = chart.Steps[0];
     /// Console.WriteLine($"{step.Start:F1} + {step.Change:F1} = {step.End:F1} kg"); // 6.0 + 1.0 = 7.0 kg
     /// foreach (var part in step.Members)
@@ -255,7 +255,7 @@ public sealed class ShapPlot
     /// </example>
     /// <exception cref="ArgumentOutOfRangeException">The row is out of range or the step limit is less than one.</exception>
     /// <exception cref="OverflowException">An intermediate level or a group total exceeds the range of a double.</exception>
-    public ShapWaterfall Waterfall(int row, int? maxInputs = null)
+    public ShapWaterfall CreateWaterfall(int row, int? maxInputs = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(row);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, _rows);
@@ -335,7 +335,7 @@ public sealed class ShapPlot
     /// var model = Regressors.OrdinaryLeastSquares().Fit(training, [5, 1, 11, 7]);
     /// var result = Shap.Linear(model, training, queries);
     /// var plots = ShapPlot.FromDense(result, ["x", "y"], "Training rows", units: "kg");
-    /// var top = plots.Distribution().Inputs[0];
+    /// var top = plots.CreateDistribution().Inputs[0];
     /// Console.WriteLine($"{top.Name} is input {top.Input}"); // y is input 1
     /// Console.WriteLine(top.MeanAbsoluteContribution); // About 2
     /// Console.WriteLine(top.Values[0]); // About -2 for the first query
@@ -343,7 +343,7 @@ public sealed class ShapPlot
     /// </code>
     /// </example>
     /// <exception cref="InvalidOperationException">An intercept-only result has no inputs to rank.</exception>
-    public ShapDistribution Distribution()
+    public ShapDistribution CreateDistribution()
     {
         if (_names.Length == 0)
         {

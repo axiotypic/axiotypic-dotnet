@@ -43,7 +43,7 @@ public sealed class NotificationCollectionExtensionsTests
 
         List<Notification> notifications = [];
         notifications.AddWarning(voucherExpired, "The voucher has expired.");
-        notifications.Add(Notification.Error(quantityMissing, "Enter a quantity.") with { Field = "quantity" });
+        notifications.Add(Notification.CreateError(quantityMissing, "Enter a quantity.") with { Field = "quantity" });
 
         if (DiagnosticCode.TryParse(text, out var code))
         {
@@ -66,7 +66,7 @@ public sealed class NotificationCollectionExtensionsTests
         List<Notification> notifications = [];
 
         Assert.Throws(refusal, () => notifications.AddWarning(text!, "Message"));
-        Assert.Throws(refusal, () => notifications.Add(Notification.Warning(text!, "Message")));
+        Assert.Throws(refusal, () => notifications.Add(Notification.CreateWarning(text!, "Message")));
         Assert.Throws(refusal, () => (object)notifications.HasNotificationWithCode(text!));
         Assert.Empty(notifications);
     }
@@ -81,7 +81,7 @@ public sealed class NotificationCollectionExtensionsTests
     public void Queries_find_a_notification_by_its_level(NotificationLevel level, bool critical, bool error, bool warning)
     {
         // The queries must look past the first one.
-        Notification[] notifications = [Notification.Trace(s_code, "First"), new(s_code, level, "Second")];
+        Notification[] notifications = [Notification.CreateTrace(s_code, "First"), new(s_code, level, "Second")];
 
         Assert.Equal(critical, notifications.AnyCritical());
         Assert.Equal(error, notifications.AnyErrors());
@@ -109,7 +109,7 @@ public sealed class NotificationCollectionExtensionsTests
     public void HasNotificationWithCode_looks_at_every_notification()
     {
         Notification[] notifications =
-            [Notification.Information("TEST123001", "First"), Notification.Warning("TEST123002", "Second")];
+            [Notification.CreateInformation("TEST123001", "First"), Notification.CreateWarning("TEST123002", "Second")];
 
         Assert.True(notifications.HasNotificationWithCode("TEST123001"));
         Assert.True(notifications.HasNotificationWithCode("TEST123002"));
@@ -120,7 +120,7 @@ public sealed class NotificationCollectionExtensionsTests
     public void ToDiagnosticString_puts_each_notification_in_braces()
     {
         Notification[] notifications =
-            [Notification.Information("TEST123001", "First"), Notification.Warning("TEST123002", "Second")];
+            [Notification.CreateInformation("TEST123001", "First"), Notification.CreateWarning("TEST123002", "Second")];
 
         Assert.Equal("[ ]", notifications[..0].ToDiagnosticString());
         Assert.Equal("[ { Information (TEST123001): First } ]", notifications[..1].ToDiagnosticString());

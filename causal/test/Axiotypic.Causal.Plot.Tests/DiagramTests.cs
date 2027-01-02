@@ -39,7 +39,7 @@ public sealed class DiagramTests
         var effect = builder.Observed("effect");
         var graph = builder.Arrow(cause, effect).Build();
         var view = CausalPlot.Diagram(graph).Highlight(graph.TotalEffect(cause, effect).CheckAdjustment())
-            .AdjustmentView().Layout(Page, Style);
+            .CreateAdjustmentView().Layout(Page, Style);
         Assert.NotNull(view.Caption);
         Assert.StartsWith(view.Caption, view.ToString(), StringComparison.Ordinal);
         CheckImage(view);
@@ -95,7 +95,7 @@ public sealed class DiagramTests
         [
             diagram.Highlight(trail),
             original.Highlight(question.CheckAdjustment()),
-            adjusted.AdjustmentView(),
+            adjusted.CreateAdjustmentView(),
             adjusted.Intervene(tutoring, value: 1),
             adjusted.InterveneAt(tutoring, "yes"),
             adjusted.InterveneAt(tutoring, 9_007_199_254_740_993),

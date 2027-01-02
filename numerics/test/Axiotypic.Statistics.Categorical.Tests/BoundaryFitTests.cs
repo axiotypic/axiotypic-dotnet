@@ -231,7 +231,7 @@ public sealed class BoundaryFitTests
             // The log of a fitted count is finite exactly for a cell with a positive one.
             for (var cell = 0; cell < 8; cell++)
             {
-                var log = Assert.Single(fit.Estimate(fit.NominalBasis.Contrast([cell], [1])));
+                var log = Assert.Single(fit.Estimate(fit.NominalBasis.CreateContrast([cell], [1])));
                 if (fit.Support.Cells[cell] == CellSupport.Supported)
                     CheckFinite(Math.Log(fit.FittedCounts[cell]), log);
                 else
@@ -258,7 +258,7 @@ public sealed class BoundaryFitTests
             0, 1, 0, -1, 0, -1, 0, 1,
             1, 0, 0, 0, 0, 0, 0, -1,
         ];
-        var contrast = fit.NominalBasis.Contrast([0, 1, 2, 3, 4, 5, 6, 7], weights);
+        var contrast = fit.NominalBasis.CreateContrast([0, 1, 2, 3, 4, 5, 6, 7], weights);
         var estimates = fit.Estimate(contrast);
         Assert.Equal(3, estimates.Count);
         CheckFinite(Math.Log(9), estimates[0]);
@@ -298,8 +298,8 @@ public sealed class BoundaryFitTests
         Contrast[] rows =
         [
             Contrast.ForColumn(schema.Columns[0]),
-            fit.NominalBasis.Contrast([7], [1]),
-            fit.NominalBasis.Contrast([1, 3], [1, -1]),
+            fit.NominalBasis.CreateContrast([7], [1]),
+            fit.NominalBasis.CreateContrast([1, 3], [1, -1]),
         ];
         var estimates = fit.Estimate(Contrast.Stack(rows));
         Assert.Equal([BoundaryEstimateStatus.NotEstimable, BoundaryEstimateStatus.Divergent, BoundaryEstimateStatus.Finite],
@@ -309,11 +309,11 @@ public sealed class BoundaryFitTests
         CheckFinite(Math.Log(3.0 / 2) - Math.Log(2.0 / 4), estimates[2]);
 
         // The columns of the two designs match, so a contrast from either one asks the same question.
-        CheckFinite(estimates[2].Value!.Value, Assert.Single(fit.Estimate(fit.FaceBasis.Contrast([1, 3], [1, -1]))));
-        Assert.Throws<ArgumentException>("cells", () => fit.FaceBasis.Contrast([7], [1]));
-        Assert.Throws<ArgumentException>("cells", () => fit.NominalBasis.Contrast([0], [1]));
+        CheckFinite(estimates[2].Value!.Value, Assert.Single(fit.Estimate(fit.FaceBasis.CreateContrast([1, 3], [1, -1]))));
+        Assert.Throws<ArgumentException>("cells", () => fit.FaceBasis.CreateContrast([7], [1]));
+        Assert.Throws<ArgumentException>("cells", () => fit.NominalBasis.CreateContrast([0], [1]));
         var other = Extended(LogLinear.Fit(spec, Extend, Token));
-        Assert.Throws<ArgumentException>("contrast", () => fit.Estimate(other.NominalBasis.Contrast([1], [1])));
+        Assert.Throws<ArgumentException>("contrast", () => fit.Estimate(other.NominalBasis.CreateContrast([1], [1])));
         Assert.Throws<ArgumentNullException>("contrast", () => fit.Estimate(null!));
     }
 
@@ -411,7 +411,7 @@ public sealed class BoundaryFitTests
             Near(Math.Log(3) * (1 + (center ? 1 : x + 1)), Assert.Single(values).Value!.Value);
         }
 
-        var cells = fit.Estimate(fit.NominalBasis.Contrast([0, 1, 3], [-1, 1, 0, 1, 0, 0, 0, 0, 1]));
+        var cells = fit.Estimate(fit.NominalBasis.CreateContrast([0, 1, 3], [-1, 1, 0, 1, 0, 0, 0, 0, 1]));
         Assert.Equal([BoundaryEstimateStatus.Finite, BoundaryEstimateStatus.Divergent, BoundaryEstimateStatus.Finite],
             cells.Select(cell => cell.Status));
         Near(2 * Math.Log(3), cells[0].Value!.Value);

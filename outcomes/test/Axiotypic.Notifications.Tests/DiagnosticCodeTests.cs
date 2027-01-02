@@ -234,7 +234,8 @@ public sealed class DiagnosticCodeTests
         var code = new DiagnosticCode("ABCD12345678");
         var some = CreateNullable("ABCD12345678");
         var none = CreateNullable(null);
-        var notification = Notification.Error(code, "Message");
+        Notification[] notifications = [Notification.CreateError(code, "Message")];
+        var notification = Array.Find(notifications, item => item.Level == NotificationLevel.Error);
 
         Assert.True(notification?.Code == "ABCD12345678");
         Assert.True("ABCD12345678" == some);

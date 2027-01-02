@@ -77,6 +77,11 @@ This applies to text, JSON, files and messages that a caller may have received f
   the documentation disagree, decide which is wrong and correct it in the same pull request.
 - **Say who owns the data.** Document whether a type copies a collection or keeps a reference to it. Never let a
   caller change an instance that others share, even through a cast.
+- **Start the name of a method with `Create` if it makes a new object and the rest of the name only says what the object
+  is.** `Notification.Error(...)` could report an error, but `Notification.CreateError(...)` only makes a notification.
+  Keep a name that chooses a kind of thing and reads as a description, such as `Mark.Points` or `Axis.Linear`, one that
+  declares part of a model, such as `Model.Parameter`, and one that starts with `From` or `For`. Do not use `Create` for
+  a method that calculates or searches.
 - **Call a new API from F# too.** An overload that is clear in C# can be ambiguous in F#. Show both languages in the
   documentation.
 - **Keep F# libraries thin.** They call the C# library and return its types. Their signature files hold the public API

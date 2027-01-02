@@ -22,7 +22,7 @@ public static class NotificationCollectionExtensions
     public static void AddCritical(this ICollection<Notification> notifications, DiagnosticCode code, string message)
     {
         ArgumentNullException.ThrowIfNull(notifications);
-        notifications.Add(Notification.Critical(code, message));
+        notifications.Add(Notification.CreateCritical(code, message));
     }
 
     /// <summary>
@@ -40,7 +40,7 @@ public static class NotificationCollectionExtensions
     public static void AddDebug(this ICollection<Notification> notifications, DiagnosticCode code, string message)
     {
         ArgumentNullException.ThrowIfNull(notifications);
-        notifications.Add(Notification.Debug(code, message));
+        notifications.Add(Notification.CreateDebug(code, message));
     }
 
     /// <summary>
@@ -53,7 +53,7 @@ public static class NotificationCollectionExtensions
     public static void AddError(this ICollection<Notification> notifications, DiagnosticCode code, string message)
     {
         ArgumentNullException.ThrowIfNull(notifications);
-        notifications.Add(Notification.Error(code, message));
+        notifications.Add(Notification.CreateError(code, message));
     }
 
     /// <summary>
@@ -66,7 +66,7 @@ public static class NotificationCollectionExtensions
     public static void AddInformation(this ICollection<Notification> notifications, DiagnosticCode code, string message)
     {
         ArgumentNullException.ThrowIfNull(notifications);
-        notifications.Add(Notification.Information(code, message));
+        notifications.Add(Notification.CreateInformation(code, message));
     }
 
     /// <summary>
@@ -84,7 +84,7 @@ public static class NotificationCollectionExtensions
     public static void AddTrace(this ICollection<Notification> notifications, DiagnosticCode code, string message)
     {
         ArgumentNullException.ThrowIfNull(notifications);
-        notifications.Add(Notification.Trace(code, message));
+        notifications.Add(Notification.CreateTrace(code, message));
     }
 
     /// <summary>
@@ -97,7 +97,7 @@ public static class NotificationCollectionExtensions
     public static void AddWarning(this ICollection<Notification> notifications, DiagnosticCode code, string message)
     {
         ArgumentNullException.ThrowIfNull(notifications);
-        notifications.Add(Notification.Warning(code, message));
+        notifications.Add(Notification.CreateWarning(code, message));
     }
 
     /// <summary>

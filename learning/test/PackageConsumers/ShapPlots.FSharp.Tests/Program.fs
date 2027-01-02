@@ -117,7 +117,7 @@ let plots = ShapPlot.FromFormula(result, "Training rows")
 
 let checkWaterfall row (expected: float array) (bars: string) =
     // The chart returns the probabilities and contributions of the result. Only its drawing multiplies them by 100.
-    let waterfall = plots.Waterfall row
+    let waterfall = plots.CreateWaterfall row
     let steps = waterfall.Steps |> Seq.toArray
     same expected[0] waterfall.BaseValue
     same expected[3] waterfall.Prediction
@@ -169,7 +169,7 @@ let checkWaterfall row (expected: float array) (bars: string) =
 checkWaterfall 0 (expected 2 1) "increases"
 checkWaterfall 1 (expected 0 0) "decreases"
 
-let distribution = plots.Distribution()
+let distribution = plots.CreateDistribution()
 let inputs = distribution.Inputs |> Seq.toArray
 require (inputs |> Array.map _.Name = [| "age"; "group" |]) "Age has the larger mean."
 
@@ -196,7 +196,7 @@ let zeros = Tensor.Create([| 0.; 0.; 0. |], ReadOnlySpan [| 1n; 3n |])
 let rows = Tensor.Create([| 3.; 1.; -2.; -3.; 1.; 2. |], ReadOnlySpan [| 2n; 3n |])
 let sum = Shap.Exact(Sum(), zeros, rows)
 let dense = ShapPlot.FromDense(sum, [| "first"; "second"; "third" |], "Zeros", "kg")
-let spread = dense.Distribution()
+let spread = dense.CreateDistribution()
 let ranked = spread.Inputs |> Seq.toArray
 require (ranked |> Array.map _.Name = [| "first"; "third"; "second" |]) "The inputs must follow their mean size."
 require (Seq.toArray ranked[0].Values = [| 3.; -3. |]) "Both signs must remain."
@@ -204,7 +204,7 @@ require (ranked[0].MeanAbsoluteContribution = 3.) "The signs must not cancel in 
 spread |> checkPicture [| "first   3.00"; "kg" |]
 
 // The last step adds the changes that do not fit, with their signs, and still lists each one.
-let short = dense.Waterfall(0, maxInputs = 2)
+let short = dense.CreateWaterfall(0, maxInputs = 2)
 let rest = short.Steps[1]
 let members = rest.Members |> Seq.toArray
 require (rest.Change = -1. && rest.End = 2. && short.Prediction = 2.) "The remainder must keep its sign."

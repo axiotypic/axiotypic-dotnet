@@ -56,7 +56,7 @@ let failed = diagram.Highlight(question.CheckAdjustment [||]) |> layout "Tutorin
 contains "Adjustment criterion failed" failed.Summary
 contains "tutoring <- prior -> passed" failed.Summary
 let adjusted = diagram.Highlight(question.CheckAdjustment [| prior |])
-let adjustment = adjusted.AdjustmentView() |> layout "Adjust for prior attainment"
+let adjustment = adjusted.CreateAdjustmentView() |> layout "Adjust for prior attainment"
 let intervention = adjusted.Intervene(tutoring, value = 1.) |> layout "Give everyone tutoring"
 contains "prior [observed] [adjusted]" adjustment.Summary
 contains "Adjustment criterion passed" adjustment.Summary

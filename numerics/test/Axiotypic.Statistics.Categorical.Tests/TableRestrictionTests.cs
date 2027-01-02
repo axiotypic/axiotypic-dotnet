@@ -96,7 +96,7 @@ public sealed class TableRestrictionTests
             _ => SamplingPlan.FixedBy(a)
         };
         var full = Fit(table, plan, [Generator.Of(a, b)]);
-        var hypothesis = full.Basis.Contrast([0, 1, 2, 3], [1, -1, -1, 1]).EqualTo([Math.Log(2)]);
+        var hypothesis = full.Basis.CreateContrast([0, 1, 2, 3], [1, -1, -1, 1]).EqualTo([Math.Log(2)]);
         var reduced = Restrict(full, hypothesis);
         Near([43.86733451385493, 31.132665486145072, 35.13266548614507, 49.86733451385493], reduced.FittedCounts);
         Check(reduced, full, 1, (1.7920559246714882, 0.1806758695523691), (1.7665304186046766, 0.18381205056960115),
@@ -115,7 +115,7 @@ public sealed class TableRestrictionTests
         // If the table has an offset, the equation is about the counts for each unit of exposure.
         double[] logs = [Math.Log(2), Math.Log(0.5), 0, Math.Log(3)];
         var exposed = Fit(table, plan, [Generator.Of(a, b)], offset: Offset.Fixed(logs));
-        reduced = Restrict(exposed, exposed.Basis.Contrast([0, 1, 2, 3], [1, -1, -1, 1]).EqualTo([Math.Log(2)]));
+        reduced = Restrict(exposed, exposed.Basis.CreateContrast([0, 1, 2, 3], [1, -1, -1, 1]).EqualTo([Math.Log(2)]));
         offset = Fit(table, plan, [Generator.Of(a), Generator.Of(b)], offset: Offset.Fixed([Math.Log(4), logs[1], logs[2], logs[3]]));
         Near(offset.FittedCounts, reduced.FittedCounts);
         Near(offset.LogLikelihood, reduced.LogLikelihood);
@@ -132,7 +132,7 @@ public sealed class TableRestrictionTests
         var a = TableAxis.Create<int>("a", [0, 1, 2, 3]);
         var full = Fit(CountTable.Create([a], [93, 41, 27, 19]), SamplingPlan.FixedTotal, [Generator.Of(a)],
             sum ? CodingOptions.Sum : CodingOptions.Treatment);
-        var hypothesis = full.Basis.Contrast([0, 1, 2, 3], [-1, 1, 0, 0, -1, 0, 1, 0, -1, 0, 0, 1])
+        var hypothesis = full.Basis.CreateContrast([0, 1, 2, 3], [-1, 1, 0, 0, -1, 0, 1, 0, -1, 0, 0, 1])
             .EqualTo([Math.Log(0.5), Math.Log(0.25), Math.Log(0.25)]);
         var reduced = Restrict(full, hypothesis);
         Near([90, 45, 22.5, 22.5], reduced.FittedCounts);
@@ -247,7 +247,7 @@ public sealed class TableRestrictionTests
         Assert.Equal(6, Infer(full).WaldTest(hypothesis).NumeratorDegreesOfFreedom);
         Assert.Equal(0, reduced.FittedCounts[3]);
         Assert.True(double.IsNaN(reduced.PearsonResiduals[3]));
-        Refuse("cells", "Cell 3 has a fitted count of zero", () => full.Basis.Contrast([2, 3], [1, -1]));
+        Refuse("cells", "Cell 3 has a fitted count of zero", () => full.Basis.CreateContrast([2, 3], [1, -1]));
     }
 
     [Fact]
@@ -302,11 +302,11 @@ public sealed class TableRestrictionTests
         var full = Square(Three, 3, poisson: false, sum: false);
         var basis = full.Basis;
         var inference = Infer(full);
-        var pair = basis.Contrast([1, 3], [1, -1]);
-        var twice = basis.Contrast([1, 3], [1, -1, -2, 2]);
+        var pair = basis.CreateContrast([1, 3], [1, -1]);
+        var twice = basis.CreateContrast([1, 3], [1, -1, -2, 2]);
         Both("The rows of the hypothesis contradict each other.", twice.EqualTo([1, 1]));
-        Both("The rows of the hypothesis contradict each other.", basis.Contrast([1, 3], [1, -1, 0, 0]).EqualTo([0, 1]));
-        Both("The hypothesis does not restrict any coefficient.", basis.Contrast([1, 1], [1, -1]).EqualTo());
+        Both("The rows of the hypothesis contradict each other.", basis.CreateContrast([1, 3], [1, -1, 0, 0]).EqualTo([0, 1]));
+        Both("The hypothesis does not restrict any coefficient.", basis.CreateContrast([1, 1], [1, -1]).EqualTo());
         Both("Use the schema of Basis.ColumnRank.", Symmetry(Square(Three, 3, false, false), 3));
         Assert.Equal(1, inference.WaldTest(twice.EqualTo([1, -2])).NumeratorDegreesOfFreedom);
 
@@ -368,7 +368,7 @@ public sealed class TableRestrictionTests
         Refuse("hypothesis", "The hypothesis leaves no parameter to fit.",
             () => Restrict(level, Cells(level, one).EqualTo([Math.Log(30)])));
 
-        static Contrast Cells(TableFit fit, double[] weights) => fit.Basis.Contrast([0, 1, 2, 3], weights);
+        static Contrast Cells(TableFit fit, double[] weights) => fit.Basis.CreateContrast([0, 1, 2, 3], weights);
     }
 
     [Fact]
@@ -399,18 +399,18 @@ public sealed class TableRestrictionTests
         var (table, a, b, c) = Injuries();
         double[] offset = [0, 0.5, 0, 0, -1, 0, 0, 2];
         var fit = Fit(table, SamplingPlan.FixedBy(a, b), [Generator.Of(a, c), Generator.Of(b, c)], CodingOptions.Sum, Offset.Fixed(offset));
-        var contrast = fit.Basis.Contrast([1, 4, 7], [2, -1, 0, 0, 0, 0.5]);
+        var contrast = fit.Basis.CreateContrast([1, 4, 7], [2, -1, 0, 0, 0, 0.5]);
         Assert.Equal(["Sum 0", "Sum 1"], contrast.Labels);
         var values = Infer(fit).Estimate(contrast).Values;
         Near((2 * (Math.Log(fit.FittedCounts[1]) - 0.5)) - Math.Log(fit.FittedCounts[4]) - 1, values[0]);
         Near(0.5 * (Math.Log(fit.FittedCounts[7]) - 2), values[1]);
 
-        Refuse("cells", "Expected at least one position.", () => fit.Basis.Contrast([], [1]));
-        Refuse("weights", "Expected 2 weights for each sum.", () => fit.Basis.Contrast([0, 1], [1, 2, 3]));
-        Refuse("weights", "Expected 2 weights for each sum.", () => fit.Basis.Contrast([0, 1], []));
-        Refuse("weights", "Expected only finite numbers.", () => fit.Basis.Contrast([0, 1], [1, double.NaN]));
-        Assert.Throws<ArgumentOutOfRangeException>("cells", () => fit.Basis.Contrast([0, 8], [1, 1]));
-        Assert.Throws<ArgumentOutOfRangeException>("cells", () => fit.Basis.Contrast([-1], [1]));
+        Refuse("cells", "Expected at least one position.", () => fit.Basis.CreateContrast([], [1]));
+        Refuse("weights", "Expected 2 weights for each sum.", () => fit.Basis.CreateContrast([0, 1], [1, 2, 3]));
+        Refuse("weights", "Expected 2 weights for each sum.", () => fit.Basis.CreateContrast([0, 1], []));
+        Refuse("weights", "Expected only finite numbers.", () => fit.Basis.CreateContrast([0, 1], [1, double.NaN]));
+        Assert.Throws<ArgumentOutOfRangeException>("cells", () => fit.Basis.CreateContrast([0, 8], [1, 1]));
+        Assert.Throws<ArgumentOutOfRangeException>("cells", () => fit.Basis.CreateContrast([-1], [1]));
     }
 
     private static TableFit Square(long[] counts, int size, bool poisson, bool sum)
@@ -461,7 +461,7 @@ public sealed class TableRestrictionTests
                 weights[(i * cells.Length) + Array.IndexOf(cells, cell)] = weight;
         }
 
-        return fit.Basis.Contrast(cells, weights).EqualTo();
+        return fit.Basis.CreateContrast(cells, weights).EqualTo();
     }
 
     // The columns of each term, given by the positions of its axes.

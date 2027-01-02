@@ -24,7 +24,7 @@ let ``quasi-symmetry is tested with and without a second fit`` () =
 
     let full = LogLinear.Fit(spec, LogLinearOptions(), token) |> regular
     let cells = ReadOnlySpan [| 1; 5; 6; 3; 7; 2 |]
-    let contrast = full.Basis.Contrast(cells, ReadOnlySpan [| 1.0; 1.0; 1.0; -1.0; -1.0; -1.0 |])
+    let contrast = full.Basis.CreateContrast(cells, ReadOnlySpan [| 1.0; 1.0; 1.0; -1.0; -1.0; -1.0 |])
     let equation = contrast.EqualTo()
     let wald = SamplingInference.From(full, token).WaldTest(equation)
     Assert.Equal(3.131901841600701, wald.Statistic, 1e-7)
@@ -37,7 +37,7 @@ let ``quasi-symmetry is tested with and without a second fit`` () =
     Assert.Equal(0.0741876689156485, test.PValue, 1e-9)
 
     // The mean of one cell depends on the total, which the design fixed.
-    let mean = full.Basis.Contrast(ReadOnlySpan [| 0 |], ReadOnlySpan [| 1.0 |]).EqualTo(ReadOnlySpan [| 4.0 |])
+    let mean = full.Basis.CreateContrast(ReadOnlySpan [| 0 |], ReadOnlySpan [| 1.0 |]).EqualTo(ReadOnlySpan [| 4.0 |])
 
     Assert.Throws<ArgumentException>("hypothesis", (fun () -> LogLinear.FitRestricted(full, mean, token) |> ignore))
     |> ignore

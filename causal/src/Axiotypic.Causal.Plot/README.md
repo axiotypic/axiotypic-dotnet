@@ -120,7 +120,7 @@ var question = dag.TotalEffect(tutoring, passed);
 var original = CausalPlot.Diagram(dag);
 var problem = original.Highlight(question.CheckAdjustment());
 var adjusted = original.Highlight(question.CheckAdjustment(prior));
-var check = adjusted.AdjustmentView();
+var check = adjusted.CreateAdjustmentView();
 var intervention = adjusted.Intervene(tutoring, value: 1);
 ```
 
@@ -136,7 +136,7 @@ let question = dag.TotalEffect(tutoring, passed)
 let original = CausalPlot.Diagram dag
 let problem = original.Highlight(question.CheckAdjustment [||])
 let adjusted = original.Highlight(question.CheckAdjustment [| prior |])
-let check = adjusted.AdjustmentView()
+let check = adjusted.CreateAdjustmentView()
 let intervention = adjusted.Intervene(tutoring, value = 1.)
 ```
 
@@ -144,7 +144,7 @@ Call `Layout` with the same page size and text style on each diagram. The center
 The adjustment check hides the first arrow of each causal path, here `tutoring -> passed`. The intervention
 sets tutoring to 1 and hides the arrows into tutoring, here `prior -> tutoring`. Each picture carries its own
 caption. The layout lists the visible `Arrows` and the omitted `HiddenArrows` separately. To see the adjustment
-view without a report, use `original.AdjustmentView(question)`.
+view without a report, use `original.CreateAdjustmentView(question)`.
 
 `Intervene` takes a `double`. Use `InterveneAt` for a category, a date or an integer that a `double` cannot hold exactly.
 
@@ -186,6 +186,17 @@ A highlight and a view combine in either order.
 
 In version 0.27.0 and earlier, highlighting a trail removed the view, and so did a report about another question. To show
 either without the view, call `Highlight` on the diagram from before you added the view.
+
+### Update calls from version 0.28.0
+
+After version 0.28.0, `AdjustmentView` is `CreateAdjustmentView`, because each call makes a new diagram and leaves the
+original as it was. The arguments, results and exceptions are the same. Update every Axiotypic package that you use to
+the same version, rename each call and rebuild your code. Code compiled with an old name fails with the new package.
+
+| Up to 0.28.0, in C# and F# | Now |
+| --- | --- |
+| `adjusted.AdjustmentView()` | `adjusted.CreateAdjustmentView()` |
+| `original.AdjustmentView(question)` | `original.CreateAdjustmentView(question)` |
 
 ## Choose the page, the direction and the line breaks
 

@@ -24,13 +24,13 @@ public class NotificationTests
         var code = new DiagnosticCode(text);
         Notification[] notifications = level switch
         {
-            NotificationLevel.Trace => [Notification.Trace(text, "Message"), Notification.Trace(code, "Message")],
-            NotificationLevel.Debug => [Notification.Debug(text, "Message"), Notification.Debug(code, "Message")],
+            NotificationLevel.Trace => [Notification.CreateTrace(text, "Message"), Notification.CreateTrace(code, "Message")],
+            NotificationLevel.Debug => [Notification.CreateDebug(text, "Message"), Notification.CreateDebug(code, "Message")],
             NotificationLevel.Information =>
-                [Notification.Information(text, "Message"), Notification.Information(code, "Message")],
-            NotificationLevel.Warning => [Notification.Warning(text, "Message"), Notification.Warning(code, "Message")],
-            NotificationLevel.Error => [Notification.Error(text, "Message"), Notification.Error(code, "Message")],
-            NotificationLevel.Critical => [Notification.Critical(text, "Message"), Notification.Critical(code, "Message")],
+                [Notification.CreateInformation(text, "Message"), Notification.CreateInformation(code, "Message")],
+            NotificationLevel.Warning => [Notification.CreateWarning(text, "Message"), Notification.CreateWarning(code, "Message")],
+            NotificationLevel.Error => [Notification.CreateError(text, "Message"), Notification.CreateError(code, "Message")],
+            NotificationLevel.Critical => [Notification.CreateCritical(text, "Message"), Notification.CreateCritical(code, "Message")],
             _ => throw new ArgumentOutOfRangeException(nameof(level)),
         };
 
@@ -62,7 +62,7 @@ public class NotificationTests
     {
         var code = DiagnosticCode.FromString("CODE123456");
 
-        Assert.Equal(Notification.Error(code, "Message"),
+        Assert.Equal(Notification.CreateError(code, "Message"),
             new Notification(code: code, level: NotificationLevel.Error, message: "Message"));
         _ = Assert.Throws<ArgumentException>("code", () =>
             new Notification(level: NotificationLevel.Error, message: "Message", code: DiagnosticCode.Empty));
@@ -82,9 +82,9 @@ public class NotificationTests
     [Fact]
     public void Copies_follow_the_same_rules_as_new_notifications()
     {
-        var notification = Notification.Warning("CODE123456", "Message");
+        var notification = Notification.CreateWarning("CODE123456", "Message");
 
-        Assert.Equal(Notification.Error("CODE123456", "Other"),
+        Assert.Equal(Notification.CreateError("CODE123456", "Other"),
             notification with { Level = NotificationLevel.Error, Message = "Other" });
         _ = Assert.Throws<ArgumentException>(() => notification with { Code = DiagnosticCode.Empty });
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => notification with { Level = (NotificationLevel)999 });
@@ -95,7 +95,7 @@ public class NotificationTests
     [Fact]
     public void Equality_compares_every_property()
     {
-        static Notification Create() => Notification.Warning("CODE123456", "Message") with { Field = "name" };
+        static Notification Create() => Notification.CreateWarning("CODE123456", "Message") with { Field = "name" };
         var notification = Create();
 
         Assert.Equal(notification, Create());
@@ -108,7 +108,7 @@ public class NotificationTests
     [Fact]
     public void ToString_gives_the_level_code_and_message()
     {
-        var notification = Notification.Warning("CODE123456", "Message") with { Field = "name" };
+        var notification = Notification.CreateWarning("CODE123456", "Message") with { Field = "name" };
 
         Assert.Equal("Warning (CODE123456): Message", notification.ToString());
     }
@@ -364,7 +364,7 @@ public class NotificationTests
     {
         Assert.Equal("\"\"", JsonSerializer.Serialize(DiagnosticCode.Empty));
         Assert.Equal(DiagnosticCode.Empty, JsonSerializer.Deserialize<DiagnosticCode>("\"\""));
-        _ = Assert.Throws<ArgumentException>(() => Notification.Error(DiagnosticCode.Empty, "Message"));
+        _ = Assert.Throws<ArgumentException>(() => Notification.CreateError(DiagnosticCode.Empty, "Message"));
     }
 
     // Longer than any escaped code, so the converter refuses it before copying it to its stack buffer.
@@ -398,7 +398,7 @@ public class NotificationTests
     [Fact]
     public void Source_generated_metadata_writes_and_reads_the_same_form()
     {
-        var notification = Notification.Error("CODE123456", "Message") with { Field = "name" };
+        var notification = Notification.CreateError("CODE123456", "Message") with { Field = "name" };
 
         var json = JsonSerializer.Serialize(notification, NotificationJsonContext.Default.Notification);
 

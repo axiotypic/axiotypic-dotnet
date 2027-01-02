@@ -88,7 +88,7 @@ var slopes = ScoreTerms.SlopesByLevel(column, scores, row);
 if (LogLinear.FitScored(model, [product]) is TableFitResult.Regular common &&
     LogLinear.FitScored(model, [slopes]) is TableFitResult.Regular separate)
 {
-    var odds = common.Fit.Basis.Contrast([0, 1, 4, 5], [1, -1, -1, 1]);
+    var odds = common.Fit.Basis.CreateContrast([0, 1, 4, 5], [1, -1, -1, 1]);
     var estimate = SamplingInference.From(common.Fit).Estimate(odds)[0];
     var test = TableComparison.Nested(common.Fit, separate.Fit, NestedStatistic.LikelihoodRatio);
     Console.WriteLine($"{Math.Exp(estimate.Estimate):F2} {test.Statistic:F3} {test.DegreesOfFreedom}"); // 2.00 0.238 2
@@ -111,7 +111,7 @@ let fit effect = LogLinear.FitScored(model, ReadOnlySpan [| effect |])
 match fit product, fit slopes with
 | (:? TableFitResult.Regular as common), (:? TableFitResult.Regular as separate) ->
     let cells = ReadOnlySpan [| 0; 1; 4; 5 |]
-    let odds = common.Fit.Basis.Contrast(cells, ReadOnlySpan [| 1.; -1.; -1.; 1. |])
+    let odds = common.Fit.Basis.CreateContrast(cells, ReadOnlySpan [| 1.; -1.; -1.; 1. |])
     let estimate = SamplingInference.From(common.Fit).Estimate(odds)[0]
     let test = TableComparison.Nested(common.Fit, separate.Fit, NestedStatistic.LikelihoodRatio)
     printfn $"%.2f{exp estimate.Estimate} %.3f{test.Statistic} %d{test.DegreesOfFreedom}" // 2.00 0.238 2
@@ -140,7 +140,7 @@ more parameters. Exchange the axes to fit a different slope on the row scores in
   shifting either origin keeps the same fitted counts. Without those effects, the choice can change the model.
   `Basis.GetColumn` and `Basis.Matrix` retain the requested scale. The solver can move the origins internally
   before forming a product, so use `SamplingInference.Estimate` for the original coefficients. For cell contrasts,
-  `Basis.Contrast` and `SamplingInference.Contrast` preserve small differences between large products.
+  `Basis.CreateContrast` and `SamplingInference.Contrast` preserve small differences between large products.
 - **Pooling.** For three sites, `ScoreTerms.Layered(product, site, [0, 1, 0])` fits one product coefficient for
   the first and third sites and another for the second. Each site retains its profiles and totals. Group numbers
   start at zero with no gaps. Include the main effects by site to let each site's margins vary separately.
@@ -598,8 +598,8 @@ match LogLinear.Fit(spec.Reduce(Generator.Of(b, c)), options, CancellationToken.
 
 ### Test a restriction
 
-A model can also be a set of equations for the coefficients of a larger one. `Basis.Contrast` states such equations in
-terms of cells. Two methods test them.
+A model can also be a set of equations for the coefficients of a larger one. `Basis.CreateContrast` states such equations
+in terms of cells. Two methods test them.
 
 - `SamplingInference.WaldTest` needs only the fit of the larger model. Its chi-squared approximation can be poor
   when counts are small.
@@ -620,7 +620,7 @@ var ratings = CountTable.Create([first, second], [62, 14, 7, 23, 41, 18, 5, 29, 
 var every = GeneratorSet.Maximal(Generator.Of(first, second));
 if (LogLinear.Fit(LogLinearSpec.Create(ratings, every, SamplingPlan.FixedTotal)) is TableFitResult.Regular full)
 {
-    var equation = full.Fit.Basis.Contrast([1, 5, 6, 3, 7, 2], [1, 1, 1, -1, -1, -1]).EqualTo();
+    var equation = full.Fit.Basis.CreateContrast([1, 5, 6, 3, 7, 2], [1, 1, 1, -1, -1, -1]).EqualTo();
     var wald = SamplingInference.From(full.Fit).WaldTest(equation);
     Console.WriteLine($"{wald.Statistic:F3} {wald.NumeratorDegreesOfFreedom} {wald.PValue:F3}"); // 3.132 1 0.077
     if (LogLinear.FitRestricted(full.Fit, equation) is TableFitResult.Regular quasi)
@@ -641,7 +641,7 @@ let every = GeneratorSet.Maximal(Generator.Of(first, second))
 match LogLinear.Fit(LogLinearSpec.Create(ratings, every, SamplingPlan.FixedTotal)) with
 | :? TableFitResult.Regular as full ->
     let cells = ReadOnlySpan [| 1; 5; 6; 3; 7; 2 |]
-    let equation = full.Fit.Basis.Contrast(cells, ReadOnlySpan [| 1.0; 1.0; 1.0; -1.0; -1.0; -1.0 |]).EqualTo()
+    let equation = full.Fit.Basis.CreateContrast(cells, ReadOnlySpan [| 1.0; 1.0; 1.0; -1.0; -1.0; -1.0 |]).EqualTo()
     let wald = SamplingInference.From(full.Fit).WaldTest(equation)
     printfn $"%.3f{wald.Statistic} %d{wald.NumeratorDegreesOfFreedom} %.3f{wald.PValue}" // 3.132 1 0.077
 
@@ -765,7 +765,7 @@ var without = CategoricalWls.Fit(spec.Reduce(Generator.Of(b, c)), options).GetFi
 var difference = CategoricalWls.Compare(without, weighted);
 Console.WriteLine($"{difference.Statistic:F3} {difference.NumeratorDegreesOfFreedom}"); // 14.067 1
 
-var odds = weighted.Estimate(weighted.Basis.Contrast([0, 1, 4, 5], [1, -1, -1, 1]))[0];
+var odds = weighted.Estimate(weighted.Basis.CreateContrast([0, 1, 4, 5], [1, -1, -1, 1]))[0];
 Console.WriteLine($"{odds.Estimate:F3} {odds.StandardError:F3}"); // 0.686 0.283
 ```
 
@@ -778,7 +778,7 @@ let difference = CategoricalWls.Compare(without, weighted)
 printfn $"%.3f{difference.Statistic} %d{difference.NumeratorDegreesOfFreedom}" // 14.067 1
 
 let cells = ReadOnlySpan [| 0; 1; 4; 5 |]
-let odds = weighted.Estimate(weighted.Basis.Contrast(cells, ReadOnlySpan [| 1.0; -1.0; -1.0; 1.0 |]))[0]
+let odds = weighted.Estimate(weighted.Basis.CreateContrast(cells, ReadOnlySpan [| 1.0; -1.0; -1.0; 1.0 |]))[0]
 printfn $"%.3f{odds.Estimate} %.3f{odds.StandardError}" // 0.686 0.283
 ```
 
@@ -1232,7 +1232,7 @@ switch (LogLinear.Fit(LogLinearSpec.Create(sparse, pairs, SamplingPlan.FixedTota
     case TableFitResult.Extended { Fit: var limit }:
         Console.WriteLine($"{limit.NominalDegreesOfFreedom} and {limit.FaceDegreesOfFreedom}"); // 1 and 0
         // The log means of cells 1 and 0, and the log of the ratio of cell 0 to cell 7.
-        var contrast = limit.NominalBasis.Contrast([1, 0, 7], [1, 0, 0, 0, 1, 0, 0, 1, -1]);
+        var contrast = limit.NominalBasis.CreateContrast([1, 0, 7], [1, 0, 0, 0, 1, 0, 0, 1, -1]);
         foreach (var estimate in limit.Estimate(contrast))
             Console.WriteLine($"{estimate.Status} {estimate.Value:F3}"); // Finite 2.197, Divergent, Finite 1.754
         break;
@@ -1252,7 +1252,7 @@ match LogLinear.Fit(LogLinearSpec.Create(sparse, pairs, SamplingPlan.FixedTotal)
     printfn $"{limit.NominalDegreesOfFreedom} and {limit.FaceDegreesOfFreedom}" // 1 and 0
     // The log means of cells 1 and 0, and the log of the ratio of cell 0 to cell 7.
     let weights = [| 1.0; 0.0; 0.0; 0.0; 1.0; 0.0; 0.0; 1.0; -1.0 |]
-    let contrast = limit.NominalBasis.Contrast(ReadOnlySpan [| 1; 0; 7 |], ReadOnlySpan weights)
+    let contrast = limit.NominalBasis.CreateContrast(ReadOnlySpan [| 1; 0; 7 |], ReadOnlySpan weights)
 
     for estimate in limit.Estimate contrast do
         match Option.ofNullable estimate.Value with

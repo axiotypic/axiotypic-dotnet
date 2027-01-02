@@ -55,9 +55,9 @@ public sealed class CategoricalWlsTests
             0.059666167615459655, 0.9407834387819553, -1.0305766222963149], fit.Residuals);
 
         // The log odds of c does not depend on a fixed total. The log mean of a cell does.
-        var odds = fit.Estimate(fit.Basis.Contrast([0, 1], [1, -1]))[0];
+        var odds = fit.Estimate(fit.Basis.CreateContrast([0, 1], [1, -1]))[0];
         Near([-0.41515617199893945, 0.23989078229074479], [odds.Estimate, odds.StandardError]);
-        var log = fit.Estimate(fit.Basis.Contrast([0], [1]))[0];
+        var log = fit.Estimate(fit.Basis.CreateContrast([0], [1]))[0];
         Near(Math.Log(means[0]), log.Estimate);
         Near(kind switch
         {
@@ -88,7 +88,7 @@ public sealed class CategoricalWlsTests
     {
         var (table, a, b, c) = Table(Responses);
         var saturated = TableComparisonTests.Fit(table, Plan(kind, a), [Generator.Of(a, b, c)]);
-        var equations = saturated.Basis.Contrast([0, 1, 2, 3, 4, 5, 6, 7],
+        var equations = saturated.Basis.CreateContrast([0, 1, 2, 3, 4, 5, 6, 7],
             [1, -1, -1, 1, 0, 0, 0, 0, 1, -1, 0, 0, -1, 1, 0, 0, 1, -1, 0, 0, 0, 0, -1, 1]).EqualTo();
         var wald = SamplingInference.From(saturated, Token).WaldTest(equations);
         var fit = Fit(Spec(table, Plan(kind, a), Generator.Of(a, b), Generator.Of(c)), Coding(sum));
@@ -121,15 +121,15 @@ public sealed class CategoricalWlsTests
         var least = Within(larger, Spec(table, plan, Generator.Of(a), Generator.Of(b), Generator.Of(c)));
         Near([10.76363912619519, 0.0045994453304354767], [least.SumOfSquares, least.PValue]);
         Assert.Equal(2, least.DegreesOfFreedom);
-        var odds = least.Estimate(least.Basis.Contrast([0, 1], [1, -1]))[0];
+        var odds = least.Estimate(least.Basis.CreateContrast([0, 1], [1, -1]))[0];
         Near([-0.1991668156005378, 0.2643373611455367], [odds.Estimate, odds.StandardError]);
         Check(CategoricalWls.Compare(least, fit), 1, 10.76363912619519 - 7.7674654392704093, null);
 
         // The larger fit alone gives the same tests.
         var inference = SamplingInference.From(larger, Token);
-        var equal = larger.Basis.Contrast([0, 1, 2, 3], [1, -1, -1, 1]).EqualTo();
+        var equal = larger.Basis.CreateContrast([0, 1, 2, 3], [1, -1, -1, 1]).EqualTo();
         Near(inference.WaldTest(equal).Statistic, fit.SumOfSquares);
-        var both = larger.Basis.Contrast([0, 1, 2, 3, 4, 6], [1, -1, -1, 1, 0, 0, 1, 0, -1, 0, -1, 1]).EqualTo();
+        var both = larger.Basis.CreateContrast([0, 1, 2, 3, 4, 6], [1, -1, -1, 1, 0, 0, 1, 0, -1, 0, -1, 1]).EqualTo();
         Near(inference.WaldTest(both).Statistic, least.SumOfSquares);
     }
 
@@ -148,7 +148,7 @@ public sealed class CategoricalWlsTests
         var fit = Fit(spec, Coding(sum));
         Near(8.8896852433690197, fit.SumOfSquares);
         Near(Math.Log(9), fit.Response[0]);
-        Near(-0.66645654423382002, fit.Estimate(fit.Basis.Contrast([0, 1], [1, -1]))[0].Estimate);
+        Near(-0.66645654423382002, fit.Estimate(fit.Basis.CreateContrast([0, 1], [1, -1]))[0].Estimate);
         Near(16.593590810171779, fit.FittedCounts[0]);
         Refuse("reduced", "The two fits do not have the same offsets.", () => CategoricalWls.Compare(fit, plain));
 
@@ -177,7 +177,7 @@ public sealed class CategoricalWlsTests
         Assert.Equal(double.NaN, fit.PValue);
         int[] cells = [0, 1, 4, 5];
         double[] weights = [1, 0, 0, 0, 1, -1, -1, 1];
-        var actual = fit.Estimate(fit.Basis.Contrast(cells, weights));
+        var actual = fit.Estimate(fit.Basis.CreateContrast(cells, weights));
         var direct = GskTransform.LogCounts(plan.Apply(table), cells, weights);
         double total = kind switch { SamplingKind.Poisson => double.PositiveInfinity, SamplingKind.Multinomial => 76, _ => 30 };
         Near((1.0 / 9) - (1 / total), actual.Covariance[0, 0]);
@@ -209,7 +209,7 @@ public sealed class CategoricalWlsTests
             8.2604348625827495, 0, 8.479267144230646, 11.808130243402864, 12.114653479102581, 5, 12.542774374395554,
             11.729271037182258, 15.1859670403262, 7], fit.FittedCounts);
 
-        var ratio = fit.Estimate(fit.Basis.Contrast([0, 4, 8, 12], [1, -1, -1, 1]))[0];
+        var ratio = fit.Estimate(fit.Basis.CreateContrast([0, 4, 8, 12], [1, -1, -1, 1]))[0];
         Near([0.098558197736962845, 0.36432280581169501], [ratio.Estimate, ratio.StandardError]);
         var alias = Contrast.ForColumn(Assert.Single(fit.ColumnRank.AliasedColumns));
         Refuse("contrast", "The design cannot determine row 0 of the contrast.", () => fit.Estimate(alias));
@@ -373,7 +373,7 @@ public sealed class CategoricalWlsTests
 
         // An odds ratio of one leaves the model without an interaction, which contains the main effects. An odds ratio of two
         // leaves a model that contains neither.
-        var interaction = larger.Basis.Contrast([0, 2, 4, 6], [1, -1, -1, 1]);
+        var interaction = larger.Basis.CreateContrast([0, 2, 4, 6], [1, -1, -1, 1]);
         TableFit Restrict(double target) => Assert.IsType<TableFitResult.Regular>(
             LogLinear.FitRestricted(larger, interaction.EqualTo([target]), Token)).Fit;
         var main = Of(SamplingPlan.FixedTotal, Generator.Of(a), Generator.Of(b));

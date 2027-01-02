@@ -36,7 +36,7 @@ public static partial class SeriesStatistics
     /// <exception cref="ArgumentException">The values give fewer groups than requested and <paramref name="allowFewer"/> is
     /// <see langword="false"/>, they cannot be split at all, or a quantile is infinite. The series can also hold characters, or
     /// two values so close together that no <see cref="double"/> separates them.</exception>
-    public static NumericBins QuantileBins<T>(
+    public static NumericBins CreateQuantileBins<T>(
         this IReadOnlySeries<T> series,
         int groups,
         ClosedSide closed = ClosedSide.Right,
@@ -64,8 +64,8 @@ public static partial class SeriesStatistics
         return GetQuantileBins<T>([.. present], groups, closed, method, allowFewer);
     }
 
-    /// <inheritdoc cref="QuantileBins{T}(IReadOnlySeries{T}, int, ClosedSide, QuantileMethod, bool)"/>
-    public static NumericBins QuantileBins(
+    /// <inheritdoc cref="CreateQuantileBins{T}(IReadOnlySeries{T}, int, ClosedSide, QuantileMethod, bool)"/>
+    public static NumericBins CreateQuantileBins(
         this IReadOnlySeries<NaValue<decimal>> series,
         int groups,
         ClosedSide closed = ClosedSide.Right,

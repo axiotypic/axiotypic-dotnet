@@ -14,7 +14,7 @@ public partial union GetOrderOutcome(OrderFound, NotFoundOutcome, AccessDeniedOu
 public static class Orders
 {
     public static GetOrderOutcome Get(int id) => id == 1
-        ? new OrderFound(1, 25m) { Notifications = [Notification.Warning("SHOP100003", "The price has changed.")] }
+        ? new OrderFound(1, 25m) { Notifications = [Notification.CreateWarning("SHOP100003", "The price has changed.")] }
         : new NotFoundOutcome();
 
     public static string Describe(GetOrderOutcome outcome) => outcome switch

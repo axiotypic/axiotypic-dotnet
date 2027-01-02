@@ -138,7 +138,7 @@ public sealed class SelectionTests
     {
         var family = Family([18, 18, 2, 2, 2, 2, 18, 18]);
         var fit = Assert.IsType<TableFitResult.Regular>(LogLinear.Fit(family.Largest)).Fit;
-        var contrast = fit.Basis.Contrast([0, 1, 2, 3, 4, 5, 6, 7], [1, 1, -1, -1, -1, -1, 1, 1]);
+        var contrast = fit.Basis.CreateContrast([0, 1, 2, 3, 4, 5, 6, 7], [1, 1, -1, -1, -1, -1, 1, 1]);
         var test = Selection.TestLast(fit, contrast.EqualTo(), Token);
         var estimate = 4 * Math.Log(9);
         Assert.Equal(estimate * estimate / (4.0 / 18 + 4.0 / 2), test.Statistic, 1e-8);

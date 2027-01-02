@@ -157,7 +157,7 @@ public sealed class InterventionValueTests
         var question = _graph.TotalEffect(_treatment, _outcome);
         var check = question.CheckAdjustment(_strata);
         var first = _diagram.InterveneAt(_treatment, "yes").Highlight(check).Layout(Page, Style);
-        var last = _diagram.Highlight(check).AdjustmentView().InterveneAt(_treatment, "yes").Layout(Page, Style);
+        var last = _diagram.Highlight(check).CreateAdjustmentView().InterveneAt(_treatment, "yes").Layout(Page, Style);
         Assert.Equal(DiagramTests.Svg(first), DiagramTests.Svg(last));
         Assert.Equal(view.Caption, first.Caption);
         Assert.Contains("Adjustment criterion passed", first.Summary, StringComparison.Ordinal);

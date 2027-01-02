@@ -5,7 +5,6 @@ using System.Collections.Immutable;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
-using LinearFunction = Axiotypic.Statistics.Modeling.Contrast;
 
 namespace Axiotypic.Statistics.Categorical;
 
@@ -116,7 +115,7 @@ public sealed class TableBasis
     /// <exception cref="ArgumentOutOfRangeException">A position is outside the table.</exception>
     /// <exception cref="ArgumentException">There are no positions, a cell is impossible or its fixed total is zero, or the
     /// weights are not finite or have the wrong length.</exception>
-    public Contrast Contrast(ReadOnlySpan<int> cells, ReadOnlySpan<double> weights) => BuildContrast(cells, weights, []);
+    public Contrast CreateContrast(ReadOnlySpan<int> cells, ReadOnlySpan<double> weights) => BuildContrast(cells, weights, []);
 
     // SamplingInference includes offsets in log means. Use the same combined weights for offsets and coefficients.
     internal Contrast BuildContrast(ReadOnlySpan<int> cells, ReadOnlySpan<double> weights, Span<DoubleDouble> offsets)
@@ -193,11 +192,11 @@ public sealed class TableBasis
                     fitted[Design.Columns.Count + k] = _scores[k].Centered ? centered.High : sum.High;
             }
 
-            rows[i] = fitted is null ? LinearFunction.Linear(ColumnRank.Schema, sums, $"Sum {i}")
-                : LinearFunction.WithFittedRow(ColumnRank.Schema, sums, $"Sum {i}", fitted);
+            rows[i] = fitted is null ? Contrast.Linear(ColumnRank.Schema, sums, $"Sum {i}")
+                : Contrast.WithFittedRow(ColumnRank.Schema, sums, $"Sum {i}", fitted);
         }
 
-        return LinearFunction.Stack(rows);
+        return Contrast.Stack(rows);
     }
 
     /// <summary>Gets the weights of each row of a contrast on the independent columns alone, one row after the other.</summary>
@@ -212,7 +211,7 @@ public sealed class TableBasis
     internal Contrast Rebind(TableBasis other, Contrast contrast, int row)
     {
         var source = contrast.Schema == ColumnRank.Schema ? ColumnRank : other.ColumnRank;
-        return LinearFunction.WithFittedRow(ColumnRank.Schema, contrast.RowSpan(row), contrast.Labels[row],
+        return Contrast.WithFittedRow(ColumnRank.Schema, contrast.RowSpan(row), contrast.Labels[row],
             source.FittedRow(contrast, row).ToArray());
     }
 

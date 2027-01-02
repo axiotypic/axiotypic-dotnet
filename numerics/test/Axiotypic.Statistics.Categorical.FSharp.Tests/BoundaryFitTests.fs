@@ -50,7 +50,7 @@ let ``only some functions of the coefficients are finite`` () =
     let weights = [| 1.0; 0.0; 0.0; 0.0; 1.0; 0.0; 0.0; 1.0; -1.0 |]
 
     let estimates =
-        fit.Estimate(fit.NominalBasis.Contrast(ReadOnlySpan [| 1; 0; 7 |], ReadOnlySpan weights))
+        fit.Estimate(fit.NominalBasis.CreateContrast(ReadOnlySpan [| 1; 0; 7 |], ReadOnlySpan weights))
         |> Seq.map (fun estimate -> estimate.Status, Option.ofNullable estimate.Value)
         |> Seq.toList
 

@@ -13,8 +13,8 @@ The new column lists all four bands as ordered categories. The second survey has
 
 The last part asks for four groups of about equal size from the scores 31, 40, 40, 52 and 47. The three cuts are the
 quartiles 40, 40 and 47. The first two are equal because two people scored 40. No cut can put equal scores in different
-groups. `QuantileBins` throws an error in this case unless you pass `allowFewer`. The programs pass it and print how many
-groups there are.
+groups. `CreateQuantileBins` throws an error in this case unless you pass `allowFewer`. The programs pass it and print
+how many groups there are.
 
 ## Run the examples
 

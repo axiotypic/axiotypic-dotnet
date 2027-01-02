@@ -588,7 +588,7 @@ Axiotypic.Statistics.Categorical.TableBasis
 Axiotypic.Statistics.Categorical.TableBasis.BasisToCandidate.get -> System.ReadOnlySpan<int>
 Axiotypic.Statistics.Categorical.TableBasis.CandidateToBasis.get -> System.ReadOnlySpan<int>
 Axiotypic.Statistics.Categorical.TableBasis.ColumnRank.get -> Axiotypic.Statistics.Regression.DesignRank!
-Axiotypic.Statistics.Categorical.TableBasis.Contrast(System.ReadOnlySpan<int> cells, System.ReadOnlySpan<double> weights) -> Axiotypic.Statistics.Modeling.Contrast!
+Axiotypic.Statistics.Categorical.TableBasis.CreateContrast(System.ReadOnlySpan<int> cells, System.ReadOnlySpan<double> weights) -> Axiotypic.Statistics.Modeling.Contrast!
 Axiotypic.Statistics.Categorical.TableBasis.Design.get -> Axiotypic.Statistics.Modeling.Tables.TableDesign!
 Axiotypic.Statistics.Categorical.TableBasis.GetColumn(int candidate) -> double[]!
 Axiotypic.Statistics.Categorical.TableBasis.Matrix.get -> Axiotypic.Statistics.Modeling.DesignMatrix!

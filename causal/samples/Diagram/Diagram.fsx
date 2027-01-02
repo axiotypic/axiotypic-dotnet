@@ -62,7 +62,7 @@ do
     save "interest.svg" "A common cause of study time and exam results" (highlighted.Layout(size, style))
     save "unadjusted.svg" "Tutoring without adjustment" (original.Highlight(openCheck).Layout(size, style))
     page.Write openCheck.Report
-    save "adjustment.svg" "Adjust for prior attainment" (adjusted.AdjustmentView().Layout(size, style))
+    save "adjustment.svg" "Adjust for prior attainment" (adjusted.CreateAdjustmentView().Layout(size, style))
     save "intervention.svg" "Give everyone tutoring" (adjusted.Intervene(tutoring, value = 1.).Layout(size, style))
 
     // Longer labels need more room. Break them over several lines, draw the graph across the page and let it choose its size.

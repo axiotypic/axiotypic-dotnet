@@ -37,7 +37,7 @@ public sealed class ShapPlotTests
         var result = FormulaShap.Exact(Fit(), Training(), Rows([12, 8], ["B", "A"]),
             PredictionScale.Probability, cancellationToken: Token);
         var plots = ShapPlot.FromFormula(result, "Training rows");
-        ShapChart[] charts = [plots.Waterfall(0), plots.Distribution()];
+        ShapChart[] charts = [plots.CreateWaterfall(0), plots.CreateDistribution()];
         foreach (var chart in charts)
         {
             Assert.Equal(chart.Figure.ToString(), chart.ToString());
@@ -160,7 +160,7 @@ public sealed class ShapPlotTests
     [Fact]
     public void TheRowLimitShortensTheTablesOfAWaterfallAndKeepsEveryMark()
     {
-        var chart = ShapPlot.FromDense(Sum(5, 4, 3, 2, 1), ["a", "b", "c", "d", "e"], "Controls").Waterfall(0);
+        var chart = ShapPlot.FromDense(Sum(5, 4, 3, 2, 1), ["a", "b", "c", "d", "e"], "Controls").CreateWaterfall(0);
         var all = Image(chart.ToContent(new() { MaxRows = null }).Blocks);
         var limited = Image(chart.ToContent(new() { MaxRows = 2 }).Blocks);
         Assert.Equal(chart.ToString(), $"{limited.Title}\n{limited.Description}\n");
@@ -182,7 +182,7 @@ public sealed class ShapPlotTests
     {
         // The library cannot lay out hieroglyphs, so any attempt to draw these charts fails.
         var plots = ShapPlot.FromDense(Sum(2, 1), ["\U00013000", "b"], "Controls");
-        foreach (var chart in new ShapChart[] { plots.Waterfall(0), plots.Distribution() })
+        foreach (var chart in new ShapChart[] { plots.CreateWaterfall(0), plots.CreateDistribution() })
         {
             Assert.Throws<TypographyException>(chart.Layout);
             Assert.Contains("\U00013000", TextContentWriter.Render(chart), StringComparison.Ordinal);
@@ -195,8 +195,8 @@ public sealed class ShapPlotTests
     {
         const string Name = "x|y\n\u202Ez";
         var plots = ShapPlot.FromDense(Sum(2, 1), [Name, @"x|y\n\u202Ez"], "Controls\nA\uFFFE\uFFFF", "kg\nper row");
-        var waterfall = plots.Waterfall(0);
-        var distribution = plots.Distribution();
+        var waterfall = plots.CreateWaterfall(0);
+        var distribution = plots.CreateDistribution();
         Assert.Equal(Name, waterfall.Steps[0].Name);
         Assert.Equal(Name, distribution.Inputs[0].Name);
         ShapChart[] charts = [waterfall, distribution];
@@ -225,7 +225,7 @@ public sealed class ShapPlotTests
         var queries = Rows([12, 8], ["B", "A"]);
         var result = FormulaShap.Exact(Fit(), Training(), queries, PredictionScale.Probability, cancellationToken: Token);
         var plots = ShapPlot.FromFormula(result, "Training rows");
-        var waterfall = plots.Waterfall(0);
+        var waterfall = plots.CreateWaterfall(0);
 
         Assert.Equal(empty, waterfall.BaseValue, Tolerance);
         Assert.Equal(first, waterfall.Steps[0].Change, Tolerance);
@@ -246,7 +246,7 @@ public sealed class ShapPlotTests
         Assert.Contains("Reference mean   46.67%", svg, StringComparison.Ordinal);
         Assert.Contains("Prediction   70.00%", svg, StringComparison.Ordinal);
         Assert.Contains("percentage points", svg, StringComparison.Ordinal);
-        var distribution = plots.Distribution();
+        var distribution = plots.CreateDistribution();
         Assert.Equal("age", distribution.Inputs[0].Name);
         Assert.Equal(first, distribution.Inputs[0].Values[0], Tolerance);
         Assert.Equal(result.GetValues(1)[0], distribution.Inputs[0].Values[1]);
@@ -262,7 +262,7 @@ public sealed class ShapPlotTests
         // A reference of 0 has a probability of 0.50, so the one input changes it by 0.05.
         var result = Explain(ShapOutput.Probability, sign);
         var plots = ShapPlot.FromDense(result, ["dose"], "Untreated rows");
-        var waterfall = plots.Waterfall(0);
+        var waterfall = plots.CreateWaterfall(0);
         var step = Assert.Single(waterfall.Steps);
         Assert.Equal(0.5, waterfall.BaseValue, 1e-15);
         Assert.Equal(0.5 + sign * 0.05, waterfall.Prediction, 1e-15);
@@ -284,7 +284,7 @@ public sealed class ShapPlotTests
         Assert.Equal(lower, Assert.Single(bars.Values<double>("lower")), 1e-13);
         Assert.Equal(upper, Assert.Single(bars.Values<double>("upper")), 1e-13);
 
-        var distribution = plots.Distribution();
+        var distribution = plots.CreateDistribution();
         var series = Assert.Single(distribution.Inputs);
         Assert.Equal(result.GetValues(0)[0], Assert.Single(series.Values));
         Assert.Equal(0.05, series.MeanAbsoluteContribution, 1e-15);
@@ -302,7 +302,7 @@ public sealed class ShapPlotTests
         // points the mean is 50 times the smallest double.
         var result = Shap.ExactBinary(new Classifier(), Tensor.Create<double>([-746], [1, 1]),
             Tensor.Create<double>([-746, -745], [2, 1]), ShapOutput.Probability, cancellationToken: Token);
-        var distribution = ShapPlot.FromDense(result, ["dose"], "Untreated rows").Distribution();
+        var distribution = ShapPlot.FromDense(result, ["dose"], "Untreated rows").CreateDistribution();
         var series = Assert.Single(distribution.Inputs);
         Assert.Equal([0, double.Epsilon], series.Values);
         Assert.Equal(0, series.MeanAbsoluteContribution);
@@ -341,7 +341,7 @@ public sealed class ShapPlotTests
         var plots = ShapPlot.FromFormula(result, "Training rows");
         for (var row = 0; row < 2; row++)
         {
-            var waterfall = plots.Waterfall(row);
+            var waterfall = plots.CreateWaterfall(row);
             Assert.Equal(result.BaseValues[row], waterfall.BaseValue);
             Assert.Equal(result.Predictions[row], waterfall.Prediction);
             foreach (var member in waterfall.Steps.SelectMany(step => step.Members))
@@ -354,9 +354,9 @@ public sealed class ShapPlotTests
             Assert.Equal(drawn == 100, Labels(waterfall).Any(label => label.Contains('%', StringComparison.Ordinal)));
         }
 
-        var inputs = plots.Distribution().Inputs;
+        var inputs = plots.CreateDistribution().Inputs;
         Assert.All(inputs, input => Assert.Equal([result.GetValues(0)[input.Input], result.GetValues(1)[input.Input]], input.Values));
-        CheckPoints(plots.Distribution(), [.. inputs.SelectMany(input => input.Values).Select(value => drawn * value)]);
+        CheckPoints(plots.CreateDistribution(), [.. inputs.SelectMany(input => input.Values).Select(value => drawn * value)]);
     }
 
     [Fact]
@@ -365,8 +365,8 @@ public sealed class ShapPlotTests
         var result = FormulaShap.Exact(Fit(), Training(), Rows([12, 12], ["B", "B"]),
             PredictionScale.ExpectedSuccesses, trials: [1, 25], cancellationToken: Token);
         var plots = ShapPlot.FromFormula(result, "Training rows");
-        var second = plots.Waterfall(1);
-        Assert.Equal(25 * plots.Waterfall(0).BaseValue, second.BaseValue, Tolerance);
+        var second = plots.CreateWaterfall(1);
+        Assert.Equal(25 * plots.CreateWaterfall(0).BaseValue, second.BaseValue, Tolerance);
         Assert.Equal(17.5, second.Prediction, Tolerance);
         Assert.Contains("Expected successes", Svg(second), StringComparison.Ordinal);
     }
@@ -382,7 +382,7 @@ public sealed class ShapPlotTests
         string[] names = ["constant", longName, "second", "unused"];
         var plots = ShapPlot.FromDense(result, names, "Controls", "kg");
         names[1] = "changed";
-        var chart = plots.Distribution();
+        var chart = plots.CreateDistribution();
 
         Assert.Equal([1, 2, 0, 3], chart.Inputs.Select(input => input.Input));
         Assert.Equal([2d, 2, 1, 0], chart.Inputs.Select(input => input.MeanAbsoluteContribution));
@@ -391,7 +391,7 @@ public sealed class ShapPlotTests
         CheckPoints(chart, [-2, 2, 2, -2, 1, 1, 0, 0]);
         Assert.Contains(longName, Svg(chart), StringComparison.Ordinal);
         Assert.Contains("kg", Svg(chart), StringComparison.Ordinal);
-        var waterfall = plots.Waterfall(0);
+        var waterfall = plots.CreateWaterfall(0);
         Assert.Equal([-2d, 2, 1, 0], waterfall.Steps.Select(step => step.Change));
         Assert.Equal(longName, waterfall.Steps[0].Name);
         var decreases = waterfall.Figure.Prepare(Token).GetTable("decreases");
@@ -406,7 +406,7 @@ public sealed class ShapPlotTests
     {
         var result = Sum(8, -5, 2, 0);
         var plots = ShapPlot.FromDense(result, ["a", "b", "c", "d"], "Controls");
-        var waterfall = plots.Waterfall(0, maxInputs: 2);
+        var waterfall = plots.CreateWaterfall(0, maxInputs: 2);
         Assert.Equal(2, waterfall.Steps.Length);
         var tail = waterfall.Steps[1];
         Assert.Equal(8, tail.Start);
@@ -415,7 +415,7 @@ public sealed class ShapPlotTests
         Assert.Equal(["b", "c", "d"], tail.Members.Select(member => member.Name));
         Assert.Equal([-5d, 2, 0], tail.Members.Select(member => member.Value));
         Assert.Contains("Other 3 inputs   -3.00", Svg(waterfall), StringComparison.Ordinal);
-        Assert.Equal(5, Assert.Single(plots.Waterfall(0, maxInputs: 1).Steps).Change);
+        Assert.Equal(5, Assert.Single(plots.CreateWaterfall(0, maxInputs: 1).Steps).Change);
     }
 
     [Theory]
@@ -425,7 +425,7 @@ public sealed class ShapPlotTests
     [InlineData(0, 0)]
     public void AWaterfallLooksTheSameWhateverTheSignsOfItsChanges(double first, double second)
     {
-        var root = XElement.Parse(Svg(ShapPlot.FromDense(Sum(first, second), ["a", "b"], "Controls").Waterfall(0)));
+        var root = XElement.Parse(Svg(ShapPlot.FromDense(Sum(first, second), ["a", "b"], "Controls").CreateWaterfall(0)));
         var ns = root.Name.Namespace;
         var strokes = root.Elements(ns + "path").Where(path => path.Attribute("stroke") is not null)
             .ToLookup(path => path.Attribute("stroke")!.Value, path => path.Attribute("stroke-dasharray")?.Value);
@@ -441,7 +441,7 @@ public sealed class ShapPlotTests
     [Fact]
     public void ADistributionDrawsDotsAndASolidZeroLine()
     {
-        var root = XElement.Parse(Svg(ShapPlot.FromDense(Sum(3, -2), ["a", "b"], "Controls").Distribution()));
+        var root = XElement.Parse(Svg(ShapPlot.FromDense(Sum(3, -2), ["a", "b"], "Controls").CreateDistribution()));
         Assert.DoesNotContain(root.Descendants(), element => element.Attribute("stroke-dasharray") is not null);
         CheckDiscs(root);
     }
@@ -450,7 +450,7 @@ public sealed class ShapPlotTests
     public void AWaterfallHasTheDefaultMarginOfPlot()
     {
         // The running total goes from 0 to 8, 3 and then 5.
-        var waterfall = ShapPlot.FromDense(Sum(8, -5, 2, 0), ["a", "b", "c", "d"], "Controls").Waterfall(0);
+        var waterfall = ShapPlot.FromDense(Sum(8, -5, 2, 0), ["a", "b", "c", "d"], "Controls").CreateWaterfall(0);
         Assert.Contains(" from -0.4 to 8.4.", waterfall.Figure.Prepare(Token).Summary, StringComparison.Ordinal);
         AxisClearance.Check(Svg(waterfall));
     }
@@ -459,16 +459,16 @@ public sealed class ShapPlotTests
     public void ADistributionKeepsZeroInTheMiddleWithTheSameMargin()
     {
         // The largest contribution is -5, so the points could span 10. A twentieth of that is 0.5.
-        var distribution = ShapPlot.FromDense(Sum(4, -5, 2, 0), ["a", "b", "c", "d"], "Controls").Distribution();
+        var distribution = ShapPlot.FromDense(Sum(4, -5, 2, 0), ["a", "b", "c", "d"], "Controls").CreateDistribution();
         Assert.Contains(" from -5.5 to 5.5.", distribution.Figure.Prepare(Token).Summary, StringComparison.Ordinal);
         AxisClearance.Check(Svg(distribution), (0, 0));
-        AxisClearance.Check(Svg(ShapPlot.FromDense(Sum(double.Epsilon), ["a"], "Controls").Distribution()), (0, 0));
+        AxisClearance.Check(Svg(ShapPlot.FromDense(Sum(double.Epsilon), ["a"], "Controls").CreateDistribution()), (0, 0));
     }
 
     [Fact]
     public void ADistributionLimitIsTheNearestDouble()
     {
-        var distribution = ShapPlot.FromDense(Sum(50), ["a"], "Controls").Distribution();
+        var distribution = ShapPlot.FromDense(Sum(50), ["a"], "Controls").CreateDistribution();
         Assert.Contains(" from -55 to 55.", distribution.Figure.Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
@@ -478,7 +478,7 @@ public sealed class ShapPlotTests
     [InlineData(double.MaxValue)]
     public void ContributionsAtTheLimitsOfADoubleAreClearOfTheAxisLines(double value)
     {
-        AxisClearance.Check(Svg(ShapPlot.FromDense(Sum(value), ["a"], "Controls").Distribution()), (0, 0));
+        AxisClearance.Check(Svg(ShapPlot.FromDense(Sum(value), ["a"], "Controls").CreateDistribution()), (0, 0));
     }
 
     [Theory]
@@ -488,7 +488,7 @@ public sealed class ShapPlotTests
     {
         var row = Tensor.Create<double>([0], [1, 1]);
         var result = Shap.Exact(new TestRegressor(1, _ => value), row, row, cancellationToken: Token);
-        AxisClearance.Check(Svg(ShapPlot.FromDense(result, ["dose"], "Controls").Waterfall(0)));
+        AxisClearance.Check(Svg(ShapPlot.FromDense(result, ["dose"], "Controls").CreateWaterfall(0)));
     }
 
     [Theory]
@@ -498,18 +498,18 @@ public sealed class ShapPlotTests
     {
         var row = Tensor.Create<double>([0], [1, 1]);
         var plots = ShapPlot.FromDense(Shap.ExactBinary(new Classifier(), row, row, scale, cancellationToken: Token), ["dose"], "Untreated rows");
-        Assert.Contains(limits, plots.Waterfall(0).Figure.Prepare(Token).Summary, StringComparison.Ordinal);
-        Assert.Contains(" from -1 to 1.", plots.Distribution().Figure.Prepare(Token).Summary, StringComparison.Ordinal);
-        AxisClearance.Check(Svg(plots.Waterfall(0)));
-        AxisClearance.Check(Svg(plots.Distribution()), (0, 0));
+        Assert.Contains(limits, plots.CreateWaterfall(0).Figure.Prepare(Token).Summary, StringComparison.Ordinal);
+        Assert.Contains(" from -1 to 1.", plots.CreateDistribution().Figure.Prepare(Token).Summary, StringComparison.Ordinal);
+        AxisClearance.Check(Svg(plots.CreateWaterfall(0)));
+        AxisClearance.Check(Svg(plots.CreateDistribution()), (0, 0));
     }
 
     [Fact]
     public void ConstantPredictionsStillShowEveryZero()
     {
         var plots = ShapPlot.FromDense(Sum(0, 0), ["Prediction", "b"], "Controls");
-        Assert.Contains("1. Prediction   0.00", Svg(plots.Waterfall(0)), StringComparison.Ordinal);
-        Assert.Contains("b   0.00", Svg(plots.Distribution()), StringComparison.Ordinal);
+        Assert.Contains("1. Prediction   0.00", Svg(plots.CreateWaterfall(0)), StringComparison.Ordinal);
+        Assert.Contains("b   0.00", Svg(plots.CreateDistribution()), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -520,11 +520,11 @@ public sealed class ShapPlotTests
         var result = Shap.ExactBinary(new Classifier(), Tensor.Create<double>([0], [1, 1]),
             Tensor.Create<double>([1], [1, 1]), scale, cancellationToken: Token);
         var plots = ShapPlot.FromDense(result, ["dose"], "Untreated rows");
-        var waterfall = plots.Waterfall(0);
+        var waterfall = plots.CreateWaterfall(0);
         Assert.Equal(start, waterfall.BaseValue);
         Assert.Equal(result.Predictions[0], waterfall.Prediction);
         Assert.Contains(label, Svg(waterfall), StringComparison.Ordinal);
-        Assert.Contains(label, Svg(plots.Distribution()), StringComparison.Ordinal);
+        Assert.Contains(label, Svg(plots.CreateDistribution()), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -544,11 +544,11 @@ public sealed class ShapPlotTests
         var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
         var result = FormulaShap.Exact(fit, Training(), Training(), PredictionScale.Probability, cancellationToken: Token);
         var plots = ShapPlot.FromFormula(result, "Training rows");
-        var waterfall = plots.Waterfall(0);
+        var waterfall = plots.CreateWaterfall(0);
         Assert.Empty(waterfall.Steps);
         Assert.Equal(waterfall.BaseValue, waterfall.Prediction);
         Assert.Contains("Prediction   46.67%", Svg(waterfall), StringComparison.Ordinal);
-        Assert.Throws<InvalidOperationException>(() => plots.Distribution());
+        Assert.Throws<InvalidOperationException>(() => plots.CreateDistribution());
     }
 
     [Fact]
@@ -560,20 +560,20 @@ public sealed class ShapPlotTests
         Assert.Throws<ArgumentException>(() => ShapPlot.FromDense(result, ["a", " "], "Controls"));
         Assert.Throws<ArgumentException>(() => ShapPlot.FromDense(result, ["a", "b"], ""));
         var plots = ShapPlot.FromDense(result, ["a", "b"], "Controls");
-        Assert.Throws<ArgumentOutOfRangeException>(() => plots.Waterfall(1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => plots.Waterfall(0, maxInputs: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => plots.CreateWaterfall(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => plots.CreateWaterfall(0, maxInputs: 0));
     }
 
     private static void CheckUnconverted(
         ShapPlot plots, double start, double change, string startLabel, string changeLabel, string predictionLabel)
     {
-        var waterfall = plots.Waterfall(0);
+        var waterfall = plots.CreateWaterfall(0);
         var step = Assert.Single(waterfall.Steps);
         Assert.Equal(start, waterfall.BaseValue, 1e-15);
         Assert.Equal(change, step.Change, 1e-15);
         Assert.Equal(start + change, waterfall.Prediction, 1e-15);
         CheckPoints(waterfall, [start, start + change, start + change]);
-        var distribution = plots.Distribution();
+        var distribution = plots.CreateDistribution();
         Assert.Equal(change, Assert.Single(Assert.Single(distribution.Inputs).Values), 1e-15);
         CheckPoints(distribution, [change]);
 
@@ -628,7 +628,7 @@ public sealed class ShapPlotTests
     private static ShapChart[] LongCharts()
     {
         var plots = ShapPlot.FromDense(Sum(2, 1), [new string('W', 80), "b"], "Controls");
-        return [plots.Waterfall(0), plots.Distribution()];
+        return [plots.CreateWaterfall(0), plots.CreateDistribution()];
     }
 
     private static ImageBlock Image(IEnumerable<Block> blocks) => Assert.IsType<ImageBlock>(Assert.Single(blocks));

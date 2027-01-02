@@ -44,6 +44,6 @@ page.WriteLine($"They hold {string.Join(", ", banded.Column(ageBand).CategoryCou
 // Two people scored 40, so no cut can put them in different groups. Four groups become three.
 var score = Col.Named<double>("score");
 var scoreGroup = Col.Named<NaValue<string>>("score_group");
-var groups = survey.Column(score).QuantileBins(4, allowFewer: true);
+var groups = survey.Column(score).CreateQuantileBins(4, allowFewer: true);
 page.WriteLine($"The scores give {groups.Count} groups.");
 page.Write(survey.SelectColumns(score).WithColumn(score.Bin(scoreGroup, groups)));

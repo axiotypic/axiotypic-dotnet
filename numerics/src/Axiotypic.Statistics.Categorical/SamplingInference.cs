@@ -175,7 +175,7 @@ public sealed class SamplingInference
 
     /// <summary>Tests one or more linear equations for the coefficients together, with a chi-squared reference.</summary>
     /// <param name="hypothesis">Equations on the schema of <see cref="TableBasis.ColumnRank"/>.
-    /// <see cref="TableBasis.Contrast"/> can state them in terms of cells.</param>
+    /// <see cref="TableBasis.CreateContrast"/> can state them in terms of cells.</param>
     /// <returns>The Wald statistic. Its degrees of freedom are the number of independent equations.</returns>
     /// <remarks>
     /// The statistic is the squared distance between the estimates and their targets, in units of their covariance under the

@@ -41,10 +41,10 @@ static void CheckFormula()
 
     // R lists ages 8, 10 and 12 within each group. The first query has age 12 in group B, and the second age 8 in A.
     var probabilities = ReadFittedProbabilities();
-    CheckWaterfall(plots.Waterfall(0), result, 0, Expected(probabilities, age: 2, group: 1), "increases");
-    CheckWaterfall(plots.Waterfall(1), result, 1, Expected(probabilities, age: 0, group: 0), "decreases");
+    CheckWaterfall(plots.CreateWaterfall(0), result, 0, Expected(probabilities, age: 2, group: 1), "increases");
+    CheckWaterfall(plots.CreateWaterfall(1), result, 1, Expected(probabilities, age: 0, group: 0), "decreases");
 
-    var distribution = plots.Distribution();
+    var distribution = plots.CreateDistribution();
     Require(distribution.Inputs.Select(input => input.Name).SequenceEqual(["age", "group"]), "Age has the larger mean.");
     double[] changes = [result.GetValues(0)[0], result.GetValues(1)[0], result.GetValues(0)[1], result.GetValues(1)[1]];
     Require(changes.AsSpan().SequenceEqual([.. distribution.Inputs.SelectMany(input => input.Values)]),
@@ -108,7 +108,7 @@ static void CheckDense()
     var rows = Tensor.Create<double>([3, 1, -2, -3, 1, 2], [2, 3]);
     var result = Shap.Exact(new Sum(), zeros, rows);
     var plots = ShapPlot.FromDense(result, ["first", "second", "third"], "Zeros", "kg");
-    var distribution = plots.Distribution();
+    var distribution = plots.CreateDistribution();
     Require(distribution.Inputs.Select(input => input.Name).SequenceEqual(["first", "third", "second"]),
         "The inputs must follow their mean size.");
     Require(distribution.Inputs[0].Values.SequenceEqual([3, -3]), "Both signs must remain.");
@@ -116,7 +116,7 @@ static void CheckDense()
     CheckPicture(distribution, "first   3.00", "kg");
 
     // The last step adds the changes that do not fit, with their signs, and still lists each one.
-    var waterfall = plots.Waterfall(0, maxInputs: 2);
+    var waterfall = plots.CreateWaterfall(0, maxInputs: 2);
     var rest = waterfall.Steps[1];
     Require(rest.Change == -1 && rest.End == 2 && waterfall.Prediction == 2, "The remainder must keep its sign.");
     Require(rest.Members.Select(member => member.Name).SequenceEqual(["third", "second"]), "A member is missing.");

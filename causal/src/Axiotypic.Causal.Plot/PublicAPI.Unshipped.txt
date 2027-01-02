@@ -1,1 +1,5 @@
 #nullable enable
+*REMOVED*Axiotypic.Causal.Plot.DagDiagram.AdjustmentView() -> Axiotypic.Causal.Plot.DagDiagram!
+*REMOVED*Axiotypic.Causal.Plot.DagDiagram.AdjustmentView(Axiotypic.Causal.TotalEffectQuestion! question) -> Axiotypic.Causal.Plot.DagDiagram!
+Axiotypic.Causal.Plot.DagDiagram.CreateAdjustmentView() -> Axiotypic.Causal.Plot.DagDiagram!
+Axiotypic.Causal.Plot.DagDiagram.CreateAdjustmentView(Axiotypic.Causal.TotalEffectQuestion! question) -> Axiotypic.Causal.Plot.DagDiagram!
