@@ -5,7 +5,8 @@ namespace Axiotypic.MachineLearning.Explainability;
 
 /// <summary>Work completed and planned for one explanation across all query rows.</summary>
 /// <param name="CompletedBatches">Prediction calls that passed cancellation and score checks.
-/// A batch counts once even when it contains only one row.</param>
+/// A batch counts once even when it contains only one row. In <c>PosteriorShap</c> a batch scores its rows
+/// with a whole group of draws and still counts once.</param>
 /// <param name="TotalBatches">Planned prediction calls for the reference, queries and any mixed rows,
 /// or null until validation succeeds.</param>
 /// <param name="CompletedPairs">Orders evaluated in both directions, counting each query separately.
