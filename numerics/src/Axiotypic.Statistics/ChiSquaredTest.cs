@@ -98,9 +98,10 @@ public static partial class ChiSquaredTest
             squares += deviation * deviation;
         }
 
-        // The counts can lie outside the range of a double while their squared deviations divided by the mean fit.
+        // The counts can lie outside the range of a double while their squared deviations divided by the mean fit. The
+        // expected count above loses an origin that is too small for a double.
         if (!NumericsNumberHelper.StaysInTheRangeOfDouble<T>() && ExactUnits<T>.IsExact
-            && (expected == 0.0 || !double.IsFinite(expected)))
+            && (center.IsBelowResult || expected == 0.0 || !double.IsFinite(expected)))
         {
             return ExactGoodnessOfFit(observed);
         }

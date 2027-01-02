@@ -2,6 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Numerics.Tensors;
+using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Plot;
@@ -241,6 +243,74 @@ public sealed class BayesPlotsTests
         Check(figure, "estimates", Mark.Points(Column.Copy<double>([0]), Column.Copy<string>(["only"])));
     }
 
+    // Each case lists the models in rank order. The lines of "over" and "beyond" end below the smallest double. The best
+    // model is always level with itself, so the second is the first whose line can overflow.
+    [Theory]
+    [InlineData("best over")]
+    [InlineData("best over far")]
+    [InlineData("best near over")]
+    [InlineData("best near over far")]
+    [InlineData("best over beyond far")]
+    [InlineData("best near over beyond")]
+    public void CompareKeepsEveryModelInRankOrderWhenALineOverflows(string names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        var models = names.Split(' ');
+        var ranking = Ranking(models);
+        Assert.Equal(models, ranking.Models.Select(model => model.Name));
+        var figure = BayesPlots.Compare(ranking);
+
+        // For two units with score differences a and b, the total is a + b and its paired error is |a - b|.
+        var expected = models.Select<string, (double Difference, double Error)>(name => name switch
+        {
+            "best" => (0, 0),
+            "near" => (-1, 3),
+            "over" => (-1.7e308, double.NaN),
+            "beyond" => (-1.71e308, double.NaN),
+            _ => (-1.72e308, 0),
+        }).ToArray();
+        Check(figure, "estimates", Mark.Points(Column.Copy(expected.Select(item => item.Difference).ToArray()), Column.Copy(models)));
+        var x = new List<double>();
+        var y = new List<string>();
+        foreach (var (name, (difference, error)) in models.Zip(expected).Where(item => !double.IsNaN(item.Second.Error)))
+        {
+            if (x.Count > 0)
+            {
+                x.Add(double.NaN);
+                y.Add(name);
+            }
+
+            x.AddRange([difference - error, difference + error]);
+            y.AddRange([name, name]);
+        }
+
+        Check(figure, "intervals", Mark.Line(Column.Copy(x.ToArray()),
+            Column.FromSeries(new Series<string>(y.ToArray()).WithCategories(CategorySet.Create<string>(models)))));
+
+        // The description lists the categories in order, as the drawn axis does.
+        var text = FigureText.Description(figure).Split('\n');
+        Assert.Equal(models, text.Where(models.Contains));
+    }
+
+    [Theory]
+    [InlineData("best over far")]
+    [InlineData("best near over")]
+    public void CompareSharesItsAxisWithPlainCategoriesWhenALineOverflows(string names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        var models = names.Split(' ');
+        var panel = BayesPlots.Compare(Ranking(models)).Panels[0];
+        var plain = Mark.Points(Column.Copy(new double[models.Length]), Column.Copy(models)).WithKey("plain");
+        var other = Panel.Create(plain).WithX(Axis.Linear()).WithY(Axis.Category().Reverse());
+
+        AssertPrepares(Figure.Single(panel.Add(plain)));
+        AssertPrepares(Figure.Grid(1, 2, panel, other).WithSharedY());
+        AssertPrepares(Figure.Grid(1, 2, other, panel).WithSharedY());
+
+        static void AssertPrepares(Figure figure) => Assert.True(figure.TryPrepare(out _, out var faults),
+            string.Join('\n', faults.Select(item => $"{item.Code}: {item.Message}")));
+    }
+
     [Fact]
     public void DensitiesUseWholeSimulationsFromBothChainsAndTheObservedSample()
     {
@@ -428,6 +498,27 @@ public sealed class BayesPlotsTests
         {
             var plain = layer.WithTitle("Data").WithColor(new Rgba32(0, 0, 0, 255)).WithOpacity(1);
             return key is "estimates" or "leading" ? plain : plain.WithLineWidth(2);
+        }
+    }
+
+    // Every draw gives a unit the same log likelihood, so the score of the unit is that number.
+    private static ModelRanking Ranking(string[] names)
+    {
+        var draws = Fit().Draws;
+        return ModelRanking.Create(names.Reverse().Select(name => KeyValuePair.Create(name, Score(name switch
+        {
+            "best" => (-1, -2),
+            "near" => (-3, -1),
+            "over" => (-1e308, -7e307),
+            "beyond" => (-1.02e308, -6.9e307),
+            _ => (-8.6e307, -8.6e307),
+        }))));
+
+        PredictiveScore Score((double First, double Second) units)
+        {
+            double[] values = [.. Enumerable.Repeat(new[] { units.First, units.Second }, 2 * 50).SelectMany(pair => pair)];
+            return PointwiseLogLikelihood.FromValues(draws, "y", LikelihoodKind.Density,
+                new ReadOnlyTensorSpan<double>(values, [2, 50, 2]), [0, 0]).Waic(Token);
         }
     }
 

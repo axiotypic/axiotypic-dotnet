@@ -39,10 +39,10 @@ public static class TukeyTest
     /// </para>
     /// <para>
     /// If no group has any spread, different means give a p-value of zero, equal means give NaN, and each interval is the
-    /// difference alone. The differences between large integers or decimals are kept, as in <see cref="TTest"/>. If a
-    /// difference between two means is too large for a <see cref="double"/>, the results of that pair can be NaN. If the
-    /// spread within a group is too large, the pooled variance and every standard error, p-value and interval can be NaN,
-    /// because all the pairs share it.
+    /// difference alone. The differences between large integers or decimals are kept, as in <see cref="TTest"/>, and so are
+    /// those between decimals that are too small for a <see cref="double"/>. If a difference between two means is too large
+    /// for a <see cref="double"/>, the results of that pair can be NaN. If the spread within a group is too large, the
+    /// pooled variance and every standard error, p-value and interval can be NaN, because all the pairs share it.
     /// </para>
     /// <para>
     /// With three groups or more, each pair takes about a millisecond, or up to about 15 with fewer than four degrees of
@@ -110,15 +110,13 @@ public static class TukeyTest
 
         // The variance has a scale of its own, because it can be far smaller or larger than the values.
         var shares = new SampleVariance[count];
-        var largest = 0.0;
         for (var i = 0; i < count; i++)
         {
             shares[i] = SampleVariance.Create(getValues(groups[i]), degreesOfFreedom);
-            largest = Math.Max(largest, shares[i].GetStandardDeviation(2));
         }
 
-        // The larger exponent leaves room for the sum of the squares.
-        var exponent = 2 + TTest.GetExponent(largest);
+        // No part is larger than two, so the sum of the squares cannot overflow.
+        var exponent = SampleVariance.GetExponent(shares);
         var squares = 0.0;
         foreach (var share in shares)
         {
@@ -148,7 +146,7 @@ public static class TukeyTest
                 // The spread of the other groups must not decide how many digits this difference keeps.
                 var spread = double.Hypot(shares[i].GetStandardDeviation(exponent), shares[j].GetStandardDeviation(exponent));
                 var (difference, distance, distanceExponent) = TTest.GetMeanDifference(
-                    x, y, 0.0, IsConstant(shares[i]), IsConstant(shares[j]), Math.Min(error, spread), exponent);
+                    x, y, 0.0, shares[i].IsZero, shares[j].IsZero, Math.Min(error, spread), exponent);
                 var statistic = Math.Abs(double.ScaleB(distance / error, distanceExponent - exponent));
 
                 comparisons[next++] = new TukeyComparison
@@ -168,9 +166,6 @@ public static class TukeyTest
         }
 
         return new TukeyTestResult(comparisons, level, degreesOfFreedom, double.ScaleB(squares, 2 * exponent));
-
-        // Scaling up keeps a spread that is too small for a double from looking like none.
-        static bool IsConstant(SampleVariance variance) => variance.GetStandardDeviation(-1_000) == 0.0;
     }
 
     private static double GetPValue(StudentizedRangeDistribution distribution, double statistic)

@@ -1,16 +1,21 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers.Binary;
+using System.Globalization;
 using System.Numerics.Tensors;
 using System.Text;
 using System.Xml.Linq;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
+using Axiotypic.Drawing.Raster;
 using Axiotypic.MachineLearning.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Plot;
 using Axiotypic.Plot.Tests;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
+using Axiotypic.Typography;
 
 namespace Axiotypic.MachineLearning.Explainability.Plot;
 
@@ -49,6 +54,139 @@ public sealed class ShapPlotTests
             chart.Layout().WriteSvg(expected);
             image.Source.WriteTo(actual);
             Assert.Equal(expected.ToArray(), actual.ToArray());
+        }
+    }
+
+    [Fact]
+    public void AFormatterForFigureReplacesTheContentOfBothCharts()
+    {
+        var text = RichContent.Create(new ParagraphBlock("Alternative"));
+        var blocks = RichContent.Create(new ParagraphBlock("First"), new ParagraphBlock("Second"));
+        foreach (var chart in LongCharts())
+        {
+            foreach (var custom in new[] { text, blocks, RichContent.Empty })
+            {
+                var options = new ContentOptions
+                {
+                    Formatters = ContentFormatters.Empty.With<Figure>((figure, _) => ReferenceEquals(figure, chart.Figure)
+                        ? custom : throw new InvalidOperationException()),
+                };
+                Assert.Same(custom, chart.ToContent(options));
+                Assert.Same(custom, options.GetContent(chart));
+            }
+        }
+    }
+
+    [Fact]
+    public void AFormatterThatAddsACaptionKeepsTheSizeThatFitsTheLabels()
+    {
+        var options = new ContentOptions
+        {
+            Formatters = ContentFormatters.Empty.With<Figure>((figure, inner) =>
+                RichContent.Create([new ParagraphBlock("Caption"), .. inner.GetContent(figure).Blocks])),
+        };
+        foreach (var chart in LongCharts())
+        {
+            // The default page of a figure is too small for these labels.
+            Assert.Throws<PlotException>(() => Svg(Image(chart.Figure.ToContent(ContentOptions.Default).Blocks)));
+
+            var blocks = chart.ToContent(options).Blocks;
+            Assert.Equal(2, blocks.Length);
+            Assert.Equal("Caption\n", blocks[0].ToString());
+            Assert.Equal(Svg(chart), Svg(Image(blocks[1..])));
+
+            // A formatter that replaces the content comes before the image of the chart.
+            var text = new ParagraphBlock("Alternative");
+            var replaced = ContentFormatters.Empty.With<Figure>((_, _) => RichContent.Create(text))
+                .With<Figure>((figure, inner) => inner.GetContent(figure));
+            Assert.Same(text, Assert.Single(chart.ToContent(new() { Formatters = replaced }).Blocks));
+        }
+    }
+
+    [Fact]
+    public void AFormatterForTheChartComesBeforeOneForFigure()
+    {
+        var formatters = ContentFormatters.Empty
+            .With<ShapChart>((chart, _) => chart.ToContent(ContentOptions.Default))
+            .With<Figure>((_, _) => throw new InvalidOperationException());
+        foreach (var chart in LongCharts())
+        {
+            var image = Image(new ContentOptions { Formatters = formatters }.GetContent(chart).Blocks);
+            Assert.Equal(Svg(chart), Svg(image));
+        }
+    }
+
+    [Fact]
+    public void AFormatterThatDrawsTheFigureAnotherWayNeedsTheSizeOfTheChart()
+    {
+        // The formatter of the Content guide draws every figure at its default size.
+        var figures = ContentFormatters.Empty.With<Figure>((figure, inner) =>
+            Png(Image(figure.ToContent(inner).Blocks), () => figure.Layout()));
+        var charts = figures.With<ShapChart>((chart, _) => Png(Image(chart.ToContent(ContentOptions.Default).Blocks), chart.Layout));
+        var copies = ContentFormatters.Empty.With<Figure>((figure, inner) => inner.GetContent(figure.WithTitle("Figure 1")));
+        var sized = copies.With<ShapChart>((chart, inner) => inner.GetContent(
+            chart.Figure.WithTitle("Figure 1").Layout(chart.Layout().Picture.Size, Figure.DefaultTextStyle(14), CultureInfo.InvariantCulture)));
+        foreach (var chart in LongCharts())
+        {
+            Assert.Throws<PlotException>(() => Write(figures));
+            Assert.Throws<PlotException>(() => Write(copies));
+
+            // A PNG file gives its width and height in the 8 bytes that start at byte 16.
+            var size = chart.Layout().Picture.Size;
+            var png = Write(charts);
+            Assert.Equal(2 * size.Width, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)), 1d);
+            Assert.Equal(2 * size.Height, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)), 1d);
+
+            var svg = XElement.Parse(Encoding.UTF8.GetString(Write(sized)));
+            Assert.Equal("Figure 1", svg.Element(svg.Name.Namespace + "title")?.Value);
+            Assert.Equal(XElement.Parse(Svg(chart)).Attribute("viewBox")?.Value, svg.Attribute("viewBox")?.Value);
+
+            byte[] Write(ContentFormatters formatters)
+            {
+                using var stream = new MemoryStream();
+                Image(new ContentOptions { Formatters = formatters }.GetContent(chart).Blocks).Source.WriteTo(stream);
+                return stream.ToArray();
+            }
+        }
+
+        static RichContent Png(ImageBlock image, Func<PlotLayout> layout) => RichContent.Create(
+            new ImageBlock(image.Description, ImageSource.Png(stream => PngWriter.Write(layout().Picture, stream, scale: 2)))
+            {
+                Title = image.Title,
+                Data = image.Data,
+            });
+    }
+
+    [Fact]
+    public void TheRowLimitShortensTheTablesOfAWaterfallAndKeepsEveryMark()
+    {
+        var chart = ShapPlot.FromDense(Sum(5, 4, 3, 2, 1), ["a", "b", "c", "d", "e"], "Controls").Waterfall(0);
+        var all = Image(chart.ToContent(new() { MaxRows = null }).Blocks);
+        var limited = Image(chart.ToContent(new() { MaxRows = 2 }).Blocks);
+        Assert.Equal(chart.ToString(), $"{limited.Title}\n{limited.Description}\n");
+
+        // Every change is positive, so one table has all five bars.
+        Assert.Equal(5, Assert.IsType<TableBlock>(Assert.Single(all.Data.Blocks)).Rows.Length);
+        var table = Assert.IsType<TableBlock>(Assert.Single(limited.Data.Blocks));
+        Assert.Equal(2, table.Rows.Length);
+        Assert.Equal(3, table.Omitted!.Count);
+        Assert.Equal(Svg(chart), Svg(limited));
+
+        // The HTML writer shows a table only if the caller writes the data of the image.
+        Assert.DoesNotContain("<table", HtmlContentWriter.Render(chart), StringComparison.Ordinal);
+        Assert.Contains("<table", HtmlContentWriter.Render(limited.Data), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PlainTextDoesNotLayOutTheChart()
+    {
+        // The library cannot lay out hieroglyphs, so any attempt to draw these charts fails.
+        var plots = ShapPlot.FromDense(Sum(2, 1), ["\U00013000", "b"], "Controls");
+        foreach (var chart in new ShapChart[] { plots.Waterfall(0), plots.Distribution() })
+        {
+            Assert.Throws<TypographyException>(chart.Layout);
+            Assert.Contains("\U00013000", TextContentWriter.Render(chart), StringComparison.Ordinal);
+            Assert.Throws<TypographyException>(() => HtmlContentWriter.Render(chart));
         }
     }
 
@@ -485,6 +623,21 @@ public sealed class ShapPlotTests
             .Distinct();
         var outline = root.Descendants().Single(element => $"#{element.Attribute("id")?.Value}" == Assert.Single(marker));
         Assert.Contains("C", outline.Attribute("d")!.Value, StringComparison.Ordinal);
+    }
+
+    private static ShapChart[] LongCharts()
+    {
+        var plots = ShapPlot.FromDense(Sum(2, 1), [new string('W', 80), "b"], "Controls");
+        return [plots.Waterfall(0), plots.Distribution()];
+    }
+
+    private static ImageBlock Image(IEnumerable<Block> blocks) => Assert.IsType<ImageBlock>(Assert.Single(blocks));
+
+    private static string Svg(ImageBlock image)
+    {
+        using var stream = new MemoryStream();
+        image.Source.WriteTo(stream);
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     private static string Svg(ShapChart chart)

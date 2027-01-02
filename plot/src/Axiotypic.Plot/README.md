@@ -1843,6 +1843,42 @@ while the column is in use. This is true of `Copy` too.
 
 A column keeps [missing values](#leave-out-missing-values) in place, so every value stays at its original row.
 
+### Label numeric categories
+
+On a category axis, a number without a label or a declared category shows no trailing zeros after the decimal point and
+no sign on a zero. So `1.0m` and `1.00m` both show 1, and `-0.0` shows 0. They are one category, because they are
+equal. `Values<T>` still returns the original numbers from the table of a layer.
+
+- **Choose the text.** Give the series value labels, then pass it to `Column.FromSeries`. Layers and panels that share
+  the axis need the same labels.
+- **Declare the categories.** Each declared category keeps its own text, such as 1.00. Columns with no declared
+  categories take that text if they share the axis and have equal numbers in the same order. A set with a comparer that
+  tells 0.0 from -0.0 gives each its own category, 0 and -0.
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Plot;
+
+var doses = new Series<decimal>([1.0m, 2.5m]).WithValueLabels([new(1.0m, "1.00"), new(2.5m, "2.50")]);
+var panel = Plots.Points(Column.FromSeries(doses), Column.Copy([3, 5])).WithX(Axis.Category());
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let doses = Series<decimal>([| 1.0m; 2.5m |])
+doses.ValueLabels.Add(1.0m, "1.00")
+doses.ValueLabels.Add(2.5m, "2.50")
+
+let panel =
+    Plots.pointsColumns (Column.FromSeries doses) (Column.ofArray [| 3; 5 |])
+    |> Panel.withX Axis.category
+```
+
+### Copy categories with a comparer
+
 A series can have categories in a set that hides its comparer, such as a wrapper around a set that ignores case.
 `FromSeries` rejects the series if a copy would merge two categories or lose the category of a row. Pass the comparer to
 `ReadOnlyCategorySet.Create` with the set to avoid this.
