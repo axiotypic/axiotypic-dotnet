@@ -10,11 +10,13 @@ namespace Axiotypic.Statistics.ItemResponse;
 public sealed class ItemGroupCheckSimulationTests
 {
     private const int Threads = 4;
-    private const int Items = 10;
-    private const int Faulty = 6;
+
+    // The time grows with the square of the number of items, so these tests are short.
+    private const int Items = 6;
+    private const int Faulty = 3;
     private const double Level = 0.05;
 
-    private static readonly string[] s_links = ["item 0", "item 3", "item 5", "item 9"];
+    private static readonly string[] s_links = ["item 0", "item 2", "item 5"];
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -43,12 +45,13 @@ public sealed class ItemGroupCheckSimulationTests
     [InlineData(ItemModel.TwoParameter)]
     public void PeopleWithDifferentFormsGiveTheRightNumberOfFalseAlarmsToo(ItemModel model)
     {
-        // The first group did not get the two hardest items, and the second group did not get the two easiest ones. The groups
-        // differ in size.
+        // The first group did not get the two hardest items, and the second group did not get the two easiest ones. Six items are
+        // left that link the groups. The groups differ in size.
+        const int Forms = 10;
         var checks = Run(300, set => Check(model, seed: 100_000 + (ulong)set, people: 600, harder: 0, hasLinks: false,
-            secondPeople: 1_500, keep: (group, _, item) => group == 0 ? item < Items - 2 : item >= 2));
+            secondPeople: 1_500, keep: (group, _, item) => group == 0 ? item < Forms - 2 : item >= 2, items: Forms));
 
-        Assert.All(checks, check => Assert.Equal(Items - 4, check.TestedCount));
+        Assert.All(checks, check => Assert.Equal(Forms - 4, check.TestedCount));
         AssertFalseAlarms(checks);
     }
 
@@ -70,12 +73,12 @@ public sealed class ItemGroupCheckSimulationTests
     }
 
     private static ItemGroupChecks Check(ItemModel model, ulong seed, int people, double harder, bool hasLinks,
-        int? secondPeople = null, Func<int, int, int, bool>? keep = null)
+        int? secondPeople = null, Func<int, int, int, bool>? keep = null, int items = Items)
     {
         var banks = new[] { 0, harder }.Select(added => ItemBank.FromDifficulty(
-            Enumerable.Range(0, Items).Select(i => $"item {i}"),
-            Enumerable.Range(0, Items).Select(i => model == ItemModel.Rasch ? 1.3 : 0.8 + 1.2 * (i * 7 % Items) / (Items - 1)),
-            Enumerable.Range(0, Items).Select(i => -1.5 + 3.0 * i / (Items - 1) + (i == Faulty ? added : 0))));
+            Enumerable.Range(0, items).Select(i => $"item {i}"),
+            Enumerable.Range(0, items).Select(i => model == ItemModel.Rasch ? 1.3 : 0.8 + 1.2 * (i * 7 % items) / (items - 1)),
+            Enumerable.Range(0, items).Select(i => -1.5 + 3.0 * i / (items - 1) + (i == Faulty ? added : 0))));
         var answers = GroupedAnswers.Simulate([.. banks], seed, [("a", people, -0.5, 1), ("b", secondPeople ?? people, 0.5, 1)],
             keep ?? ((_, _, _) => true));
         return ItemResponseModel.Fit(answers.Responses, model, answers.Groups, cancellationToken: Token).GetFitOrThrow()
