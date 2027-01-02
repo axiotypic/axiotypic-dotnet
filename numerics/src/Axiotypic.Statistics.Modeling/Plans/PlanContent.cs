@@ -13,7 +13,7 @@ internal static class PlanContent
         var shown = options.MaxRows ?? int.MaxValue;
         return new TableBlock(TableBlock.Create(options, rows.Take(shown), columns))
         {
-            Omitted = count > shown ? new OmittedRows(shown, count - shown) : null,
+            OmittedRows = count > shown ? new OmittedRows(shown, count - shown) : null,
         };
     }
 

@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Content.TableBlock.OmittedRows.get -> Axiotypic.Content.OmittedRows?
+Axiotypic.Content.TableBlock.OmittedRows.init -> void

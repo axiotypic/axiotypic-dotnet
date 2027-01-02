@@ -31,7 +31,7 @@ public sealed class RichContentTests
     {
         var content = RichContent.Create(new TableBlock(TableBlock.Create(s_german, [1234.5], new ContentColumn<double>("a", value => value) { Format = "N1" }))
         {
-            Omitted = new OmittedRows(1, 2980),
+            OmittedRows = new OmittedRows(1, 2980),
         });
 
         Assert.Equal("a\n-------\n1.234,5\n(2.980 rows not shown)\n", WithoutPadding(TextContentWriter.Render(content, s_german)));

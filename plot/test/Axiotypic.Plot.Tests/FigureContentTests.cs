@@ -206,11 +206,11 @@ public partial class FigureContentTests
         Assert.Equal(["value", "count", "probability"], table.Columns.Select(column => column.Text.ToString()));
         Assert.Equal(["0", "1", "2", "98", "99"], table.Rows.Select(row => row[0].ToString()));
         Assert.Equal(["0.01", "0.02", "0.03", "0.99", "1"], table.Rows.Select(row => row[2].ToString()));
-        Assert.Equal(new OmittedRows(3, 95), table.Omitted);
+        Assert.Equal(new OmittedRows(3, 95), table.OmittedRows);
 
         var whole = Assert.Single(Tables(figure, new() { MaxRows = null }));
         Assert.Equal(100, whole.Rows.Length);
-        Assert.Null(whole.Omitted);
+        Assert.Null(whole.OmittedRows);
     }
 
     [Fact]
@@ -283,7 +283,7 @@ public partial class FigureContentTests
         var outliers = Tables(figure, new() { MaxRows = 3, MaxDigits = 3 })[1];
 
         Assert.Equal([["A", "0", "1.000000000000000000000000001"], ["A", "3", "-2"], ["C", "5", "4"]], Cells(outliers));
-        Assert.Equal(new OmittedRows(2, 1), outliers.Omitted);
+        Assert.Equal(new OmittedRows(2, 1), outliers.OmittedRows);
         Assert.Null(outliers.RoundedDigits);
     }
 

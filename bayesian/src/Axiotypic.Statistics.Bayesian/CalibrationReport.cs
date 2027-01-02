@@ -203,7 +203,7 @@ public sealed class CalibrationReport : IContentSource
             new TableBlock(table)
             {
                 Title = "Pareto k warnings",
-                Omitted = shown < count ? new OmittedRows(shown, count - shown) : null,
+                OmittedRows = shown < count ? new OmittedRows(shown, count - shown) : null,
             },
         ];
     }

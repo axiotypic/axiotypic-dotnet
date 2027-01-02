@@ -38,7 +38,7 @@ public sealed class SelectionContentTests
         scores[271] = new PlanScores(best);
         var result = new PlanSelection<int>(0, 271, best, scores, ComparedScore.Pooled, null);
         var table = Table(result, 1);
-        Assert.Equal(new OmittedRows(1, 499), table.Omitted);
+        Assert.Equal(new OmittedRows(1, 499), table.OmittedRows);
         Assert.Equal(["271 (best)", "2"], Assert.Single(table.Rows).Select(cell => cell.ToString()));
         Assert.Contains("271 (best)", result.ToString(), StringComparison.Ordinal);
         Assert.Contains("480", result.ToString(), StringComparison.Ordinal);
@@ -117,7 +117,7 @@ public sealed class SelectionContentTests
         Assert.Equal(pooled.Append(pooled.Average()).Select(Number), Column(table, 4));
         Assert.Equal(folds.Append(folds.Average()).Select(Number), Column(table, 5));
         var limited = Table(result, 1);
-        Assert.Equal(new OmittedRows(1, 1), limited.Omitted);
+        Assert.Equal(new OmittedRows(1, 1), limited.OmittedRows);
         Assert.Equal(["0", "Mean"], Column(limited, 0));
         Assert.Equal(table.Rows[^1].Skip(2).Select(cell => cell.ToString()),
             limited.Rows[^1].Skip(1).Select(cell => cell.ToString()));

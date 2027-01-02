@@ -105,7 +105,7 @@ public sealed partial class PredictiveScore : IContentSource
             new("Unit", unit => unit.Unit),
             new("ELPD", unit => ContentNumbers.Score(unit.Elpd, options)) { Alignment = CellAlignment.End }))
         {
-            Omitted = shown < WarningCount ? new(shown, WarningCount - shown) : null,
+            OmittedRows = shown < WarningCount ? new(shown, WarningCount - shown) : null,
         };
         return RichContent.Create(summary, new CalloutBlock(CalloutKind.Warning, warning), table);
     }

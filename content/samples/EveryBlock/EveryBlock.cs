@@ -40,7 +40,7 @@ page.WriteBlock(new TableBlock(
 {
     Title = "A table that can lose columns",
     CanDropColumns = true,
-    Omitted = new OmittedRows(1, 1000),
+    OmittedRows = new OmittedRows(1, 1000),
 });
 
 page.WriteHeading(2, "Other blocks");

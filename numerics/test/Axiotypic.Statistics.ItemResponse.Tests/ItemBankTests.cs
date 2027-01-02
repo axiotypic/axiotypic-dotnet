@@ -220,8 +220,8 @@ public sealed class ItemBankTests
             bank.Score(bank.Simulate(people: 9, seed: 1, cancellationToken: Token), cancellationToken: Token)
                 .ToContent(options).Blocks));
 
-        Assert.Equal((5, new OmittedRows(3, 45)), (items.Rows.Length, items.Omitted));
-        Assert.Equal((5, new OmittedRows(3, 4)), (scores.Rows.Length, scores.Omitted));
+        Assert.Equal((5, new OmittedRows(3, 45)), (items.Rows.Length, items.OmittedRows));
+        Assert.Equal((5, new OmittedRows(3, 4)), (scores.Rows.Length, scores.OmittedRows));
         Assert.Contains("item 50", TextContentWriter.Render(bank, options), StringComparison.Ordinal);
         Assert.Contains("item 25", TextContentWriter.Render(bank, new ContentOptions { MaxRows = null }),
             StringComparison.Ordinal);

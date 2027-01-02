@@ -547,7 +547,7 @@ each stage. The [content stream](https://github.com/axiotypic/axiotypic-dotnet/i
 
 ## Decisions
 
-Accepting the plan settled the first seven of these choices. The last came later:
+Accepting the plan settled the first seven of these choices. The others came later:
 
 1. Each type describes its content once. A formatter on a writer covers the exceptions.
 2. `ContentWriter` takes a `TextWriter` and does not derive from it.
@@ -571,5 +571,14 @@ Accepting the plan settled the first seven of these choices. The last came later
      a format has none either. The notes that a table writes itself never go to it.
 
    `ContentFormatters.With<T>` stays. It can return any content, and an `ICustomFormatter` gives only a string.
+9. A review of three property names changed one of them:
+   - **`TableBlock.OmittedRows` replaces `Omitted`.** A table can also lose columns, which `CanDropColumns` controls, so
+     `table.Omitted.Count` did not say what it counts. The libraries that make long tables set this property, so many
+     readers meet it. `Omitted` stays as an obsolete name for the same value until a release before 1.0.0 removes it.
+   - **`ContentColumn<TRow>.Value` stays.** `TableBlock.Create` is its only reader here, and callers pass the function to
+     the constructor without naming the property. The type of the property already shows that it is a function.
+   - **`RawBlock.Otherwise` stays.** Few programs read it, and mostly to write a format of their own. A new name for the
+     property alone would no longer match the constructor's `otherwise`, and a new name for both would break callers that
+     write `otherwise: list`.
 
 [handler]: https://learn.microsoft.com/dotnet/csharp/advanced-topics/performance/interpolated-string-handler

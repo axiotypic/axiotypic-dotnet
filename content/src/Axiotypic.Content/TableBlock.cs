@@ -47,7 +47,7 @@ public sealed class TableBlock : Block
         ArgumentNullException.ThrowIfNull(table);
         (Columns, Rows) = (table.Columns, table.Rows);
         (Title, EmptyText, Notes) = (table.Title, table.EmptyText, table.Notes);
-        (RoundedDigits, Omitted, CanDropColumns) = (table.RoundedDigits, table.Omitted, table.CanDropColumns);
+        (RoundedDigits, OmittedRows, CanDropColumns) = (table.RoundedDigits, table.OmittedRows, table.CanDropColumns);
 
         // This comes last, because RoundedDigits clears it.
         RoundedColumns = table.RoundedColumns;
@@ -104,7 +104,7 @@ public sealed class TableBlock : Block
 
     /// <summary>The rows that the table leaves out, or <see langword="null"/> if it holds them all.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Their place is after the last row.</exception>
-    public OmittedRows? Omitted
+    public OmittedRows? OmittedRows
     {
         get;
         init
@@ -113,6 +113,11 @@ public sealed class TableBlock : Block
             field = value;
         }
     }
+
+    /// <summary>The same as <see cref="TableBlock.OmittedRows"/>, which replaces it.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The place of the rows is after the last row.</exception>
+    [Obsolete("Use OmittedRows instead, with the same value.")]
+    public OmittedRows? Omitted { get => OmittedRows; init => OmittedRows = value; }
 
     /// <summary>
     /// Whether a writer can leave out columns from the middle, because there are more than <see cref="ContentOptions.MaxColumns"/>

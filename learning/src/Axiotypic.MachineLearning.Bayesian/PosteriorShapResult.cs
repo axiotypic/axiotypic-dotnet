@@ -486,7 +486,7 @@ public sealed class PosteriorShapResult : IContentSource
                 "Each limit is the first draw where the cumulative weight reaches the percentile (InvertedCdf).",
             ],
             RoundedDigits = digits,
-            Omitted = shown < _names.Length ? new OmittedRows(shown, _names.Length - shown) : null,
+            OmittedRows = shown < _names.Length ? new OmittedRows(shown, _names.Length - shown) : null,
         });
     }
 

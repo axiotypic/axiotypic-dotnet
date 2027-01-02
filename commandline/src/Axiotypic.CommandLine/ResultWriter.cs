@@ -318,7 +318,7 @@ public sealed class ResultWriter<T>
             Title = table.Title is { } title ? Show(title) : null,
             EmptyText = table.EmptyText is { } empty ? Show(empty) : null,
             Notes = [.. table.Notes.Select(Show)],
-            Omitted = table.Omitted,
+            OmittedRows = table.OmittedRows,
             RoundedDigits = table.RoundedDigits,
             RoundedColumns = table.RoundedColumns, // After RoundedDigits, which clears it.
             CanDropColumns = table.CanDropColumns,

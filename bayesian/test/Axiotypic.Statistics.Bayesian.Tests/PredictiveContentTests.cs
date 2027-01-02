@@ -27,7 +27,7 @@ public sealed class PredictiveContentTests
         Assert.Contains("2 of 3 units", warning.Text.ToString(), StringComparison.Ordinal);
         Assert.Contains("Pareto k", warning.Text.ToString(), StringComparison.Ordinal);
         var units = Assert.IsType<TableBlock>(blocks[2]);
-        Assert.Equal(new OmittedRows(1, 1), units.Omitted);
+        Assert.Equal(new OmittedRows(1, 1), units.OmittedRows);
         Assert.Equal(["0", "-1.00000"], Assert.Single(units.Rows).Select(cell => cell.ToString()));
         var updated = score.WithExactRefits(new Dictionary<int, double> { [0] = -1.25 });
         var content = updated.ToContent(ContentOptions.Default);
@@ -103,7 +103,7 @@ public sealed class PredictiveContentTests
         }
 
         var table = Assert.IsType<TableBlock>(blocks[5]);
-        Assert.Equal(new OmittedRows(1, 1), table.Omitted);
+        Assert.Equal(new OmittedRows(1, 1), table.OmittedRows);
         Assert.Equal(Name, Assert.Single(table.Rows)[0].ToString());
         var all = Assert.IsType<TableBlock>(result.ToContent(new() { MaxRows = null, MaxDigits = null }).Blocks[^1]);
         Assert.Equal(result.Quantities.Count, all.Rows.Length);

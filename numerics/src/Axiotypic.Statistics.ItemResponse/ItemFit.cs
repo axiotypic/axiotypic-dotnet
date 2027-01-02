@@ -389,7 +389,7 @@ public sealed class ItemFit : IContentSource
             TableBlock.Create(options, rows.Select(row => _items[row]), [.. columns]))
         {
             Notes = [.. notes],
-            Omitted = omitted,
+            OmittedRows = omitted,
         });
         if (_groups.IsEmpty)
         {
@@ -403,7 +403,7 @@ public sealed class ItemFit : IContentSource
             new ContentColumn<AbilityGroup>("Mean ability", group => group.Mean),
             new ContentColumn<AbilityGroup>("Standard deviation", group => group.StandardDeviation)))
         {
-            Omitted = omittedGroups,
+            OmittedRows = omittedGroups,
         });
     }
 

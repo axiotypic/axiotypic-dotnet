@@ -177,7 +177,7 @@ public sealed class FormulaShapResult : IContentSource
         {
             Notes = [ShapReport.Description(options, Method, Scale, _predictions.Length, ReferenceCount), baseline],
             RoundedDigits = digits,
-            Omitted = shown < _names.Length ? new OmittedRows(shown, _names.Length - shown) : null,
+            OmittedRows = shown < _names.Length ? new OmittedRows(shown, _names.Length - shown) : null,
         });
     }
 

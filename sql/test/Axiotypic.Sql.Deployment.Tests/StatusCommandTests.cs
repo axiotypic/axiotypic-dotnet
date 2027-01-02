@@ -68,7 +68,7 @@ public sealed class StatusCommandTests
         Assert.All(tables, table =>
         {
             Assert.Equal(limit, table.Rows.Length);
-            Assert.Equal(omitted == 0 ? null : new OmittedRows(limit, omitted), table.Omitted);
+            Assert.Equal(omitted == 0 ? null : new OmittedRows(limit, omitted), table.OmittedRows);
         });
         Assert.Equal($"v{limit}", tables[0].Rows[^1][0].ToString());
         Assert.Equal($"s{limit}", tables[1].Rows[^1][0].ToString());

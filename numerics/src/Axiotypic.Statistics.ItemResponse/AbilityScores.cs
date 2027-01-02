@@ -115,7 +115,7 @@ public sealed class AbilityScores : IReadOnlyList<AbilityScore>, IContentSource
             new ContentColumn<int>("Answers", row => _scores[row].AnswerCount)))
         {
             Notes = [.. notes],
-            Omitted = omitted,
+            OmittedRows = omitted,
         });
 
         static double? GetNumber(double value) => double.IsNaN(value) ? null : value;

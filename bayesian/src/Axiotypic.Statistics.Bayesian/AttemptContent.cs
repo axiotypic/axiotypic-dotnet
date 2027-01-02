@@ -17,7 +17,7 @@ internal static class AttemptContent
         {
             Title = title,
             EmptyText = "No attempts were needed.",
-            Omitted = shown < attempts.Count ? new(shown, attempts.Count - shown) : null,
+            OmittedRows = shown < attempts.Count ? new(shown, attempts.Count - shown) : null,
         };
 
         // Count every unsuccessful attempt, even if the table ends before the first failure.

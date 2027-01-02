@@ -29,7 +29,7 @@ public sealed class DataContentTests
             Cells(table));
         Assert.Equal(6, table.RoundedDigits);
         Assert.Equal("3 rows and 7 columns.", Assert.Single(table.Notes).ToString());
-        Assert.Null(table.Omitted);
+        Assert.Null(table.OmittedRows);
         Assert.True(table.CanDropColumns);
         // Numbers go to the end, although two of these columns also hold a word.
         Assert.Equal(
@@ -140,7 +140,7 @@ public sealed class DataContentTests
         foreach (var table in new[] { Table(series, options), Table(DataFrame.Create(series), options) })
         {
             Assert.Equal(expected, Cells(table).Select(row => int.Parse(row[0], CultureInfo.InvariantCulture)));
-            Assert.Equal(expected.Length is 10 ? null : new OmittedRows((expected.Length + 1) / 2, 10 - expected.Length), table.Omitted);
+            Assert.Equal(expected.Length is 10 ? null : new OmittedRows((expected.Length + 1) / 2, 10 - expected.Length), table.OmittedRows);
         }
     }
 

@@ -39,7 +39,7 @@ public sealed class ValidationContentTests
 
         var limited = Table(result, new ContentOptions { MaxRows = 2, MaxDigits = 3 });
         Assert.Equal(["0", "2", "Mean", "Pooled"], limited.Rows.Select(row => row[0].ToString()));
-        Assert.Equal(new OmittedRows(1, 1), limited.Omitted);
+        Assert.Equal(new OmittedRows(1, 1), limited.OmittedRows);
         Assert.Equal(3, limited.RoundedDigits);
         Assert.Equal(result.Metrics[0].PooledScore.Value.ToString("G3", CultureInfo.InvariantCulture),
             limited.Rows[^1][1].ToString());

@@ -340,7 +340,7 @@ public sealed class SummaryTableTests
             Assert.Equal(expected, block.Rows.Select(row => row.Select(cell => cell.ToString()).ToArray()));
             Assert.Equal("- means unavailable.", Assert.Single(block.Notes).ToString());
             Assert.Null(block.RoundedDigits);
-            Assert.Null(block.Omitted);
+            Assert.Null(block.OmittedRows);
             Assert.Equal(CellAlignment.Start, block.Columns[0].Alignment);
             Assert.All(block.Columns.Skip(1), column => Assert.Equal(CellAlignment.End, column.Alignment));
         }

@@ -106,7 +106,7 @@ public sealed class BacktestContentTests
         var content = report.ToContent(new ContentOptions { MaxRows = 1, MaxDigits = 1 });
 
         Assert.Equal(30, content.Blocks.OfType<TableBlock>().Last().Rows.Length);
-        Assert.All(content.Blocks.OfType<TableBlock>(), table => Assert.Null(table.Omitted ?? (object?)table.RoundedDigits));
+        Assert.All(content.Blocks.OfType<TableBlock>(), table => Assert.Null(table.OmittedRows ?? (object?)table.RoundedDigits));
         Assert.Equal(report.ToString(CultureInfo.InvariantCulture), TextContentWriter.Render(content));
     }
 

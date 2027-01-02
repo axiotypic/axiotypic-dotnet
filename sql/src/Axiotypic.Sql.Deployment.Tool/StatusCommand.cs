@@ -93,7 +93,7 @@ internal static class StatusCommand
         return new TableBlock(TableBlock.Create(options, rows.Take(shown), columns))
         {
             EmptyText = empty,
-            Omitted = shown < rows.Count ? new OmittedRows(shown, rows.Count - shown) : null,
+            OmittedRows = shown < rows.Count ? new OmittedRows(shown, rows.Count - shown) : null,
         };
     }
 

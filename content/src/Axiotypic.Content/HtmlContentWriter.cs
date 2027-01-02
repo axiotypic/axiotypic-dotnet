@@ -287,7 +287,7 @@ public sealed class HtmlContentWriter : ContentWriter
     private void WriteTable(TableBlock whole)
     {
         var (table, notes) = TableLimit.Apply(whole, Options);
-        if (table.Rows.IsEmpty && table.Omitted is null && table.EmptyText is { } empty)
+        if (table.Rows.IsEmpty && table.OmittedRows is null && table.EmptyText is { } empty)
         {
             WriteParagraphs(table.Title is { } name ? [RichText.Strong(name), empty] : [empty]);
         }
@@ -305,7 +305,7 @@ public sealed class HtmlContentWriter : ContentWriter
             Output.WriteLine("<tbody>");
             for (var row = 0; row <= table.Rows.Length; row++)
             {
-                if (table.Omitted is { } omitted && omitted.Index == row)
+                if (table.OmittedRows is { } omitted && omitted.Index == row)
                 {
                     Output.WriteLine($"<tr><td colspan=\"{table.Columns.Length.ToString(CultureInfo.InvariantCulture)}\"><em>{Text(TableNotes.Omitted(omitted, Options))}</em></td></tr>");
                 }

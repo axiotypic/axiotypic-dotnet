@@ -149,7 +149,7 @@ public sealed class ItemGroupChecks : IReadOnlyList<ItemGroupCheck>, IContentSou
         return RichContent.Create(new TableBlock(TableBlock.Create(options, rows.Take(shown), [.. columns]))
         {
             Notes = [.. notes],
-            Omitted = shown < rows.Length ? new OmittedRows(shown, rows.Length - shown) : null,
+            OmittedRows = shown < rows.Length ? new OmittedRows(shown, rows.Length - shown) : null,
         });
 
         static double? Show(double value) => double.IsNaN(value) ? null : value;

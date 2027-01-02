@@ -127,7 +127,7 @@ public sealed class TableBlock(IEnumerable<TableHeading> columns, IEnumerable<IE
     public RichText? EmptyText { get; init; }
     public ImmutableArray<RichText> Notes { get; init; }
     public int? RoundedDigits { get; init; } // set by Create if a number lost digits, and the writer adds the note
-    public OmittedRows? Omitted { get; init; } // where rows are left out, and how many
+    public OmittedRows? OmittedRows { get; init; } // where rows are left out, and how many
     public bool CanDropColumns { get; init; }
 }
 
@@ -187,7 +187,7 @@ Two names differ from the first sketch:
   both.
 
 `TableBlock.Create` never leaves out a row, whatever `MaxRows` says. Only a type of unlimited size reads `MaxRows`, and
-it sets `Omitted`. A writer applies `MaxColumns`, because a terminal can also have to leave out columns.
+it sets `OmittedRows`. A writer applies `MaxColumns`, because a terminal can also have to leave out columns.
 
 Stage 1 added a few members to the first list. These four change how the types are used:
 

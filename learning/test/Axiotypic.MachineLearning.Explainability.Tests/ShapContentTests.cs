@@ -40,7 +40,7 @@ public sealed class ShapContentTests
         var limited = Table(result, new ContentOptions { MaxRows = 1, MaxDigits = 3 });
         Assert.Equal("3.67", limited.Rows[0][1].ToString());
         Assert.Equal(3, limited.RoundedDigits);
-        Assert.Equal(new OmittedRows(1, 2), limited.Omitted);
+        Assert.Equal(new OmittedRows(1, 2), limited.OmittedRows);
     }
 
     [Fact]
@@ -97,13 +97,13 @@ public sealed class ShapContentTests
         var options = new ContentOptions { MaxRows = 3 };
         var table = Table(result, options);
         Assert.Equal(["499", "498", "497"], table.Rows.Select(row => row[0].ToString()));
-        Assert.Equal(new OmittedRows(3, 497), table.Omitted);
+        Assert.Equal(new OmittedRows(3, 497), table.OmittedRows);
         var text = TextContentWriter.Render(result, options);
         Assert.Contains("497 rows not shown", text, StringComparison.Ordinal);
         Assert.Contains("Permutation SHAP on the Prediction scale for 1 query row and 1 reference row.", text, StringComparison.Ordinal);
         var all = Table(result, options with { MaxRows = null });
         Assert.Equal(Width, all.Rows.Length);
-        Assert.Null(all.Omitted);
+        Assert.Null(all.OmittedRows);
     }
 
     [Fact]

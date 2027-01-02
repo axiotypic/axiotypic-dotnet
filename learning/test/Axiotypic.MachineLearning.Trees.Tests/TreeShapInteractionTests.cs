@@ -509,7 +509,7 @@ public sealed class TreeShapInteractionTests
         var table = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(new ContentOptions { MaxRows = 2 }).Blocks));
         Assert.Equal(["Input", "Other input", "Mean absolute interaction"], table.Columns.Select(column => column.Text.ToString()));
         Assert.Equal([["7", "5", "3"], ["7", "9", "2"]], table.Rows.Select(cells => cells.Select(cell => cell.ToString()).ToArray()));
-        Assert.Equal(new OmittedRows(2, 4), table.Omitted);
+        Assert.Equal(new OmittedRows(2, 4), table.OmittedRows);
         Assert.Contains("for 2 rows.", result.ToString(), StringComparison.Ordinal);
         Assert.Contains("for 1 row.", new TreeShapInteractions(0, [1], [4], [1], [0], 1, 0).ToString(), StringComparison.Ordinal);
         Assert.Throws<ArgumentNullException>("options", () => result.ToContent(null!));
@@ -545,7 +545,7 @@ public sealed class TreeShapInteractionTests
             var options = new ContentOptions { MaxRows = shown };
             var table = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(options).Blocks));
             Assert.Equal(ranking.Take(shown).Select(pair => $"{pair.First} {pair.Second}"), table.Rows.Select(cells => $"{cells[0]} {cells[1]}"));
-            Assert.Equal(new OmittedRows(shown, ranking.Count - shown), table.Omitted);
+            Assert.Equal(new OmittedRows(shown, ranking.Count - shown), table.OmittedRows);
         }
 
         // A list of every pair needs at least 16 bytes for each, or 717,600 in all.

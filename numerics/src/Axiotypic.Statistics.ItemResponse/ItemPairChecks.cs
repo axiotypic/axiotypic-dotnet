@@ -107,7 +107,7 @@ public sealed class ItemPairChecks : IReadOnlyList<ItemPairCheck>, IContentSourc
             new ContentColumn<ItemPairCheck>("P-value", check => double.IsNaN(check.PValue) ? null : check.PValue)))
         {
             Notes = [.. notes],
-            Omitted = shown < rows.Length ? new OmittedRows(shown, rows.Length - shown) : null,
+            OmittedRows = shown < rows.Length ? new OmittedRows(shown, rows.Length - shown) : null,
         });
     }
 

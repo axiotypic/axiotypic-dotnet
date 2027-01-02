@@ -97,7 +97,7 @@ public sealed class PersonChecks : IReadOnlyList<PersonCheck>, IContentSource
             new ContentColumn<PersonCheck>("P-value", check => double.IsNaN(check.PValue) ? null : check.PValue)))
         {
             Notes = [.. notes],
-            Omitted = shown < rows.Length ? new OmittedRows(shown, rows.Length - shown) : null,
+            OmittedRows = shown < rows.Length ? new OmittedRows(shown, rows.Length - shown) : null,
         });
     }
 
