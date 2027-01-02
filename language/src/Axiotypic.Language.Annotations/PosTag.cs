@@ -20,7 +20,6 @@ namespace Axiotypic.Language.Annotations;
 [JsonConverter(typeof(JsonSpanSerializableValueConverter<PosTag, CharSequence>))]
 public readonly partial struct PosTag
     : IEquatableValue<PosTag, CharSequence>,
-      ISpanSerializableValue<PosTag, CharSequence>,
       IRepeatableHash64
 {
     /// <summary>

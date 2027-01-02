@@ -219,6 +219,9 @@ Uninterrupted calls kept the same ordered statistics and probability bounds for 
 - The search for [minimal adjustment sets][sets] checks the token while exploring branches, when checking existence
   at a limit of zero and when looking for one more set. Finding an extra set gives `IsComplete = false`. Cancellation
   throws even if some sets are ready. A check of an adjustment formula can finish before the search stops.
+- The enumeration of [simple paths][paths] in a causal graph is lazy. The call checks its other arguments, and the
+  enumeration checks the token. It does so at each request for a path, even at a limit of zero, and at each step of the
+  search between two paths. The caller keeps the paths it already has.
 - [Figure layout][prepare] checks before preparation and while placing and drawing marks. Preparation runs to
   completion. In a [trial with 100,000 points][plot-trial], one worker took about 1 ms to prepare the figure. A stop
   1 ms into layout took a median of 21.5 ms to take effect with a check only at the end and 1.1 ms with checks inside
@@ -280,19 +283,32 @@ their 2.5th and 97.5th percentiles for the central 95% credible interval. It the
 mean probabilities in turn and checks before returning the [posterior estimates][cancel-logistic].
 
 A copy and its mean, or a sort already in progress, can finish. If a check observes cancellation, the method throws
-`OperationCanceledException` with the caller's token and returns no partial estimates or draws. An extra predictor
-outside the checked model still gives an unverified report without sampling.
+`OperationCanceledException` with the caller's token and returns no partial estimates or draws. A token that is
+already canceled stops the call before it samples.
 
 #### Logistic regression comparisons
 
 [`FitLogistic`][fit-logistic] passes the caller's token to the [count solver](#regression-fits-and-refits). It then
 predicts every training row at both treatment levels and averages the paired differences and their gradient. It checks
-before every 256th row in each of these three passes and once more before returning. Extreme predictor values can make the
-sum of the gradient overflow. The passes then run again with exact sums and the same checks.
+before every 256th row in each of these three passes, before it computes the standard error and once more before
+returning. Extreme predictor values can make the sum of the gradient overflow. The passes then run again with exact sums
+and the same checks.
 
-The solve for the standard error can finish after a request. If a check observes cancellation, the method throws
-`OperationCanceledException` with the caller's token and returns no estimates. It rejects a null comparison or a
-response that is not Bernoulli before it reads the token. `FitGlm` runs the same calculation without a token.
+A solve for the standard error already in progress can finish after a request. If a check observes cancellation, the
+method throws `OperationCanceledException` with the caller's token and returns no estimates. It rejects a null comparison
+or a response that is not Bernoulli before it reads the token. `FitGlm` runs the same calculation without a token.
+
+### Sampling checks
+
+[`CheckSampling`][sampling-check] accepts a token after its limits and passes it to the same ranking code as a
+[summary](#posterior-summaries). It checks before any work, before each chain and quantity, between the steps of the
+ranking and before it returns. The copy or the sort of one quantity can finish. The caller gets every finding or an
+exception. The [caller guide][check-calls] shows the call in C# and F#. The fit keeps the ranks only once every quantity
+has them, so a later check ranks nothing again and a canceled one leaves nothing behind.
+
+A [refit](#bayesian-refits) passes its token to the check of its fit. An attempt that stops there is `Canceled` and has
+no `Check`, and the report keeps the attempts that finished. `Influence` checks the full fit without the token, because
+even a canceled report gives the full estimate.
 
 ### Hierarchical clustering
 
@@ -478,12 +494,15 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [shuffle-study]: ../numerics/benchmarks/RefitCancellation/README.md#shuffling-within-small-blocks
 [least-squares]: ../numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
 [sets]: ../causal/src/Axiotypic.Causal/TotalEffectQuestion.Sets.cs
+[paths]: ../causal/src/Axiotypic.Causal/Dag.cs
 [prepare]: ../plot/src/Axiotypic.Plot/Figure.cs
 [render]: ../drawing/src/Axiotypic.Drawing.Raster/Rasterizer.cs
 [plot-trial]: ../plot/benchmarks/Cancellation.md#interrupted-work
 [summary]: ../bayesian/src/Axiotypic.Statistics.Bayesian/DrawSet.cs
 [variables]: ../bayesian/src/Axiotypic.Statistics.Bayesian/VariableDraws.cs
 [summary-calls]: ../bayesian/Posterior-draws.md#cancel-a-summary-table
+[sampling-check]: ../bayesian/src/Axiotypic.Statistics.Bayesian/SamplingCheck.cs
+[check-calls]: ../bayesian/Convergence.md#cancel-a-check
 [selected]: ../bayesian/src/Axiotypic.Statistics.Bayesian/SummaryExtensions.cs
 [summary-study]: ../bayesian/benchmarks/PosteriorSummaries/README.md
 [selection-study]: ../bayesian/benchmarks/PosteriorSummaries/README.md#selected-quantities-and-individual-elements

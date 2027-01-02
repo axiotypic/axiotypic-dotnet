@@ -35,14 +35,14 @@ overflows.
 $S - 1$ [@vehtari2017, equation 13]. The sum of the penalties is the effective number of parameters.
 
 **Standard error.** For the total, it is $\sqrt{n}$ times the sample standard deviation of the $n$ scores
-[@vehtari2017, equation 23].
+[@vehtari2017, equation 23]. It leaves out the units [without trials](psis-loo.qmd#algorithm).
 
 `InformationCriterion` gives $-2\,\mathrm{elpd}$, where a smaller value is better.
 
 ## Departures
 
-There is none from @vehtari2017. The criterion of @watanabe2010 has the opposite sign and is an average, so it is
-$-\mathrm{elpd} / n$ when its parameter $\beta$ is 1.
+The only one from @vehtari2017 is that the standard error leaves out the units without trials. The criterion of
+@watanabe2010 has the opposite sign and is an average, so it is $-\mathrm{elpd} / n$ when its parameter $\beta$ is 1.
 
 ## Accuracy and limits
 

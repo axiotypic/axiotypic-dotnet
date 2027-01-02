@@ -1,6 +1,7 @@
 #nullable enable
 Axiotypic.Plot.Axis.WithGridLines(bool show = true) -> Axiotypic.Plot.Axis!
 Axiotypic.Plot.Axis.WithTickFormat(Axiotypic.Plot.TickFormat! format) -> Axiotypic.Plot.Axis!
+Axiotypic.Plot.Figure.Surface.get -> Axiotypic.Plot.SurfacePanel?
 Axiotypic.Plot.Figure.WithBackground(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WithLegend(bool show = true) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.FillPattern
@@ -30,7 +31,15 @@ Axiotypic.Plot.MarkerShape.InvertedTriangle = 4 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.Square = 1 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.MarkerShape.Triangle = 2 -> Axiotypic.Plot.MarkerShape
 Axiotypic.Plot.Panel.WithEqualUnits(bool equal = true) -> Axiotypic.Plot.Panel!
+Axiotypic.Plot.PlotDiagnosticCode.OutsideLimits = 6 -> Axiotypic.Plot.PlotDiagnosticCode
 Axiotypic.Plot.PreparedTable.EmptyLevels.get -> System.Collections.Immutable.ImmutableArray<double>
+Axiotypic.Plot.SurfacePanel
+Axiotypic.Plot.SurfacePanel.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Plot.SurfacePanel.WithColor(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.SurfacePanel!
+Axiotypic.Plot.SurfacePanel.WithView(double turn, double elevation) -> Axiotypic.Plot.SurfacePanel!
+Axiotypic.Plot.SurfacePanel.WithX(Axiotypic.Plot.Axis! axis) -> Axiotypic.Plot.SurfacePanel!
+Axiotypic.Plot.SurfacePanel.WithY(Axiotypic.Plot.Axis! axis) -> Axiotypic.Plot.SurfacePanel!
+Axiotypic.Plot.SurfacePanel.WithZ(Axiotypic.Plot.Axis! axis) -> Axiotypic.Plot.SurfacePanel!
 Axiotypic.Plot.TextPlacement
 Axiotypic.Plot.TextPlacement.Above = 0 -> Axiotypic.Plot.TextPlacement
 Axiotypic.Plot.TextPlacement.Below = 1 -> Axiotypic.Plot.TextPlacement
@@ -49,19 +58,38 @@ Axiotypic.Plot.ViolinOptions.ViolinOptions() -> void
 Axiotypic.Plot.ViolinScale
 Axiotypic.Plot.ViolinScale.EqualArea = 0 -> Axiotypic.Plot.ViolinScale
 Axiotypic.Plot.ViolinScale.EqualWidth = 1 -> Axiotypic.Plot.ViolinScale
+override Axiotypic.Plot.SurfacePanel.Equals(object? obj) -> bool
+override Axiotypic.Plot.SurfacePanel.GetHashCode() -> int
+override Axiotypic.Plot.SurfacePanel.ToString() -> string!
 override Axiotypic.Plot.TickFormat.Equals(object? obj) -> bool
 override Axiotypic.Plot.TickFormat.GetHashCode() -> int
 override Axiotypic.Plot.ViolinOptions.Equals(object? obj) -> bool
 override Axiotypic.Plot.ViolinOptions.GetHashCode() -> int
 override Axiotypic.Plot.ViolinOptions.ToString() -> string!
+static Axiotypic.Plot.Column.FromNullable<T>(System.ReadOnlySpan<T?> values) -> Axiotypic.Plot.Column<T!>!
+static Axiotypic.Plot.Column.FromNullable<T>(T?[]! values) -> Axiotypic.Plot.Column<T!>!
+static Axiotypic.Plot.Figure.Single(Axiotypic.Plot.SurfacePanel! panel) -> Axiotypic.Plot.Figure!
 static Axiotypic.Plot.Mark.Contours(double[]! x, double[]! y, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, double[]? levels = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Contours(System.Func<double, double, double>! function, Axiotypic.Range<double> x, Axiotypic.Range<double> y, int xCount, int yCount, double[]? levels = null) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Counts<T>(T[]! values) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Line<T, TX, TY>(System.Collections.Generic.IEnumerable<T>! rows, System.Func<T, TX>! x, System.Func<T, TY>! y) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Line<TX, TY>(TX[]! x, TY[]! y) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Points<T, TX, TY>(System.Collections.Generic.IEnumerable<T>! rows, System.Func<T, TX>! x, System.Func<T, TY>! y) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Points<TX, TY>(TX[]! x, TY[]! y) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Text<TX, TY>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, Axiotypic.Plot.Column<string!>! labels) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Text<TX, TY>(TX[]! x, TY[]! y, string?[]! labels) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Violin<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Violin<T>(T[]! values, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Violin<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Violin<TKey, T>(TKey[]! categories, T[]! values, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Plots.Bars<T, THeight>(Axiotypic.Plot.Column<T>! categories, Axiotypic.Plot.Column<THeight>! heights) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Counts<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Counts<T>(T[]! values) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Histogram<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.Bins! bins, Axiotypic.Plot.HistogramScale scale, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Histogram<T>(T[]! values, Axiotypic.Plot.Bins! bins, Axiotypic.Plot.HistogramScale scale) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Line<T, TX, TY>(System.Collections.Generic.IEnumerable<T>! rows, System.Func<T, TX>! x, System.Func<T, TY>! y) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Surface(double[]! x, double[]! y, in System.Numerics.Tensors.ReadOnlyTensorSpan<double> values) -> Axiotypic.Plot.SurfacePanel!
+static Axiotypic.Plot.Plots.Surface(System.Func<double, double, double>! function, Axiotypic.Range<double> x, Axiotypic.Range<double> y, int xCount, int yCount) -> Axiotypic.Plot.SurfacePanel!
 static Axiotypic.Plot.Plots.Violin<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Violin<T>(T[]! values, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Violin<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject, Axiotypic.Plot.ViolinOptions? options = null) -> Axiotypic.Plot.Panel!

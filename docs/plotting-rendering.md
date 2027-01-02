@@ -208,6 +208,15 @@ contributes to statistics. Omitting a row upstream loses the gap unless a source
   come from the whole grid, and the axes only move the finished lines. To check for lost precision, project the grid
   positions, and compare neighboring levels that cross the same side of a cell. Other points of a line can differ by a
   rounding error alone.
+* **Contour labels.** Cut each line at the limits first, and label each part that is left. Join the two ends of a closed
+  line before that, because its first point means nothing to a reader. Center a level box on the line. Try the middle of
+  an open line or the highest point of a closed one, then every four units on both sides. On a line of more than 80,000
+  units, take 10,000 wider steps on each side instead, so that a search ends on any page. Take the first place where the
+  box is inside the plot area, and where the box and a small margin meet no other contour, no other label and no second
+  part of the same line. Hide at most a third of the line, and leave at least half the length of the gap on each side of
+  an open one. Place the text of the caller first. Cut the line where it enters and leaves the margin, rather than paint
+  over it, so that the page shows through. Sort the segments into the cells of a coarse grid, so that a search reads
+  only those near the box.
 * **Time.** `Resampler` omits empty periods and an integer mean truncates. Choose a fractional result
   before aggregating where needed. Calendar aggregation changes the data. Rendering fewer vertices
   at a narrow width must leave every statistic, domain and table unchanged.
@@ -458,12 +467,12 @@ beyond its tick, on the outer side of the line through the edge. The whole box i
 touch it. Write the x and y titles upright beyond the labels, and turn the z title by 90°.
 
 Start with the most ticks and keep at least four units between labels. If two touch, move the floor labels out by up to
-a line, then try fewer automatic ticks. Keep every tick from `Axis.WithTicks`. Report `NotEnoughSpace` with the channel
-if an axis still has no room. This always happens to an axis seen end on, such as y at a turn and an elevation of 0, and
-to z just below 90°. It can happen at other steep views too. A trial drew the example at 640 × 480 and at 480 × 640, at
-every whole turn. All turns had room at 30°, and none had room at 85°. At 60° and 75° all turns had room with the z
-title "Error". With "Root mean squared error", 19 turns failed at 60° and 25 at 75°, because the title is longer than
-the axis.
+a line, then try fewer automatic ticks on one of their two axes. The labels of all three axes limit the size of the box,
+so fewer ticks on the third axis can also make room. If the first two run out of choices, try every combination, from
+many ticks to few. Keep every tick from `Axis.WithTicks`. Report `NotEnoughSpace` with the channel if an axis still has
+no room, or if its labels alone are too wide for the page. This always happens to an axis seen end on, such as y at a
+turn and an elevation of 0, and to z just below 90°. It can happen at other steep views too. The example has room at
+every whole turn at 30°, 60° and 75°, on pages of 640 × 480 and 480 × 640. At 85° it has room at none of them.
 
 **Checks.** Compare the painted cell at sampled page positions with a direct search along the line of sight. Use a ridge
 that hides lower ground, and a rough surface with many folded cells. Check the labels at every whole turn, at an

@@ -354,23 +354,24 @@ row the two models are the same, so the data cannot tell you α + β.
 
 For a Poisson count, the variance equals the mean. `NegativeBinomial(mean, precision)` lets the variance exceed it.
 With mean μ and positive precision r, the variance is **μ + μ² / r**. For example, a mean of 3 and a precision of 2
-give a variance of 7.5. Larger precisions bring the variance closer to 3.
+give a variance of 7.5. Larger precisions bring the variance closer to 3. PyMC calls the precision `alpha` and R calls
+it `size`. See [the table of names](Priors.md#choose-a-rate-or-a-scale).
 
 ```csharp
 var counts = Response.Poisson([3, 0, 10, 0, 5, 1, 2, 6]);
 var visits = new Model();
-var mean = visits.Parameter("mean", new Gamma(2, 1));
-var precision = visits.Parameter("precision", new Exponential(0.5));
-visits.Observe("events", new NegativeBinomial(mean, precision), counts);
+var mean = visits.Parameter("mean", new Gamma(shape: 2, rate: 1));
+var precision = visits.Parameter("precision", new Exponential(rate: 0.5));
+visits.Observe("events", new NegativeBinomial(mean: mean, precision: precision), counts);
 ```
 
 ```fsharp
 let counts = Response.Poisson(ReadOnlySpan<int>([| 3; 0; 10; 0; 5; 1; 2; 6 |]))
 let visits =
     bayes {
-        let! mean = parameter "mean" (Gamma(2., 1.))
-        let! precision = parameter "precision" (Exponential 0.5)
-        do! observeCounts "events" (NegativeBinomial(mean, precision)) counts
+        let! mean = parameter "mean" (Gamma(shape = 2., rate = 1.))
+        let! precision = parameter "precision" (Exponential(rate = 0.5))
+        do! observeCounts "events" (NegativeBinomial(mean = mean, precision = precision)) counts
     }
     |> build
 ```
@@ -454,7 +455,7 @@ value per row. The sum must be finite. With two categories, the first count foll
   [Leave-one-out scoring](Model-comparison.md#compare-predictive-accuracy) holds out all the counts of one child
   together. A row with no trials has log probability and score 0. It still needs valid shapes.
 - `PredictExpectedResponse` and `Simulate` return the cells in row order. For example,
-  `words.Simulate(fit, 4)["words"].Draws(5)` gives draws of the second child's count in both languages. A summary labels
+  `words.Simulate(fit, 4)["words"].ToArray(5)` gives draws of the second child's count in both languages. A summary labels
   that cell `words[1, 2]`, with the row and then the category. Both start at 0. The dimension of the result is `cell`,
   because each observation has several.
 - After each simulated category, the next one uses the trials left by that draw. The counts always add up to the row
@@ -646,7 +647,7 @@ rota.Outcome("next", new OrderedLogistic(change * [0, 1], cuts), count: 2);
 
 var fit = rota.Sample(new NutsOptions(42));
 var often = rota.PredictExpectedResponse(fit)["next"].Summary(5).Mean;
-var answer = labels[(int)rota.Simulate(fit, 43)["next"].Draws(1)[0]];
+var answer = labels[(int)rota.Simulate(fit, 43)["next"].ToArray(1)[0]];
 ```
 
 ```fsharp
@@ -666,7 +667,7 @@ rota.Outcome("next", OrderedLogistic(nextPredictor, cuts), 2)
 
 let fit = rota.Sample(NutsOptions 42UL)
 let often = rota.PredictExpectedResponse(fit).["next"].Summary(5).Mean
-let answer = labels[int (rota.Simulate(fit, 43UL).["next"].Draws(1)[0])]
+let answer = labels[int (rota.Simulate(fit, 43UL).["next"].ToArray(1)[0])]
 ```
 
 By numerical integration, the posterior mean of `change` is -0.73. The probability of often is 0.47 on the old rota and
@@ -678,10 +679,10 @@ settle whether the new rota helps. In a `bayes` program, declare the thresholds 
   leaves the share of often as it was, the model cannot describe that.
 - **Leave out the intercept.** Adding the same number to the predictor and to every threshold changes no probability.
   The thresholds already do the work of an intercept.
-- **Priors.** `first` is the prior of the first threshold and `gaps` is the prior of each distance to the next one. The
-  gaps need a prior without negative values. The thresholds then always increase. A gap is the width of one middle
-  answer, so a wide gap makes that answer more likely. Draw from the prior with `SamplePrior` and look at the
-  probabilities of the answers before you fit.
+- **Priors.** `first` is the prior of the first threshold and `gaps` is the prior of each distance to the next one.
+  Each gap must be positive. Use [`Truncated.ByRow`](#fit-censored-and-truncated-values) for different limits.
+  A wide gap makes the corresponding middle answer more likely. Draw from the prior with `SamplePrior` and look
+  at the probabilities of the answers before you fit.
 - **Names in the results.** The draws hold `cuts`, with the names `never|sometimes` and `sometimes|often`, and the
   parameters `cuts.first` and `cuts.gaps`.
 - **Labels.** List every possible answer from the lowest to the highest, even one that nobody gave. An answer that is
@@ -744,7 +745,7 @@ in this example, but they record different information.
 
 ```csharp
 var study = new Model();
-var rate = study.Parameter("rate", new Gamma(2, 1));
+var rate = study.Parameter("rate", new Gamma(shape: 2, rate: 1));
 ValueRange[] recovery = [ValueRange.Exactly(1.3), ValueRange.Above(2), new ValueRange(0.5, 1)];
 study.Observe("recovery", new Exponential(rate), recovery);
 study.Observe("enrolled", new Truncated(new Exponential(rate), lower: 1), [1.2, 1.7, 3.1]);
@@ -759,7 +760,7 @@ var scores = study.LogLikelihood(fit, "recovery").Loo();
 let recovery = [| ValueRange.Exactly 1.3; ValueRange.Above 2.; ValueRange(0.5, 1.) |]
 let study =
     bayes {
-        let! rate = parameter "rate" (Gamma(2., 1.))
+        let! rate = parameter "rate" (Gamma(shape = 2., rate = 1.))
         do! observeValueRanges "recovery" (Exponential rate) recovery
         do! observeValues "enrolled" (Truncated(Exponential rate, lower = 1.)) [| 1.2; 1.7; 3.1 |]
     }
@@ -796,10 +797,11 @@ For [leave-one-out scoring](Model-comparison.md#compare-predictive-accuracy), th
 `LikelihoodKind.Censored` marks a response with at least one censored row. Comparisons require the same reports and
 truncation limits in the same order. If any measurement in a cross-validation unit is censored,
 `ValidationUnit.ValueRanges` gives all its reports. Checks that need a single measured value cannot use censored reports.
+To check times until an event, [compare survival curves](Predictions.md#compare-survival-curves).
 
-[Saved draws](Saved-draws.md) now use posterior file version 4. It records one-sided prior bounds, separate bounds for
-each parameter element and the censored score type. The reader also accepts versions 1 through 3. The file omits the
-observations, so keep the reporting and selection limits with your data when you rebuild the model for prediction.
+Version 5 of the [posterior format](Saved-draws.md) records one-sided prior bounds, separate bounds for each parameter
+element and the censored score type. The file omits the observations, so keep the reporting and selection limits with
+your data when you rebuild the model for prediction.
 The [ArviZ exporter](arviz-export/README.md#leave-one-out-and-compare-fits) keeps the score type with the log likelihoods.
 
 These calculations assume that once you account for the predictors and limits, the reporting process tells you
@@ -820,7 +822,7 @@ var rate = districts.Parameter("rate", new LogNormal(1, 1));
 districts.Observe("cases", new Poisson(rate), [new CountRange(0), hidden, new CountRange(12)]);
 
 var prior = districts.SamplePrior(500, 41);
-var simulated = districts.Simulate(prior, 42)["cases"].Draws(1);
+var simulated = districts.Simulate(prior, 42)["cases"].ToArray(1);
 var wouldHide = simulated.Count(hidden.Contains);
 ```
 
@@ -834,7 +836,7 @@ let districts =
     |> build
 
 let prior = districts.SamplePrior(500, 41UL)
-let simulated = districts.Simulate(prior, 42UL).["cases"].Draws(1)
+let simulated = districts.Simulate(prior, 42UL).["cases"].ToArray(1)
 let wouldHide = simulated |> Seq.filter hidden.Contains |> Seq.length
 ```
 

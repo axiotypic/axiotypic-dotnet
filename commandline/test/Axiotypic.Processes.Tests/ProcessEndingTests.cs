@@ -604,13 +604,31 @@ public sealed class ProcessEndingTests
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux is sure to have setsid.");
         using var cancellation = new CancellationTokenSource();
-        // As above, but the program succeeds.
-        string[] arguments = ["-c", "setsid sh -c 'sleep 1; echo id $$; sleep 30' & exit 0"];
+        // As above, but the program succeeds. It writes its own number first, so that the run is canceled only after it has ended.
+        string[] arguments = ["-c", "echo id $$; setsid sh -c 'echo id $$; sleep 30' & exit 0"];
+        var hasEnded = false;
 
         var result = await s_runner.RunAsync(
-            new ProcessCommand("/bin/sh", arguments) { StopTimeout = TimeSpan.FromMilliseconds(300), OnLine = _ => cancellation.Cancel() }, cancellation.Token).InTime();
+            new ProcessCommand("/bin/sh", arguments)
+            {
+                StopTimeout = TimeSpan.FromMilliseconds(300),
+                OnLine = line =>
+                {
+                    if (hasEnded)
+                    {
+                        cancellation.Cancel();
+                        return;
+                    }
 
-        using var left = Process.GetProcessById(Assert.Single(TestProgram.Ids(result)));
+                    TestProgram.WaitUntilEnded(line.Content);
+                    hasEnded = true;
+                },
+            },
+            cancellation.Token).InTime();
+
+        var ids = TestProgram.Ids(result);
+        Assert.Equal(2, ids.Count);
+        using var left = Process.GetProcessById(ids[1]);
         left.Kill(entireProcessTree: true);
         Assert.True(result.IsStopIncomplete);
         result.EnsureSuccess();

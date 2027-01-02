@@ -178,7 +178,7 @@ public static partial class Validation
             }
 
             var outer = RunFolds<TModel>(assignments, outerSplit.Folds, targets, outerScoring, run, Search,
-                scoring.KeepModels, planIndex: null, cancellationToken, selections);
+                rule, scoring.KeepModels, planIndex: null, cancellationToken, selections);
             return new NestedValidationResult(outer, selections, decisions);
 
             (TModel, double[]) Search(int fold, int[] training, double[] y, int[] test, FitOptions fitOptions,
@@ -229,7 +229,7 @@ public static partial class Validation
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 local.Scores?.Progress?.StartCandidate(search, i, folds);
-                var report = RunFolds(assignments, folds, actual, local, run, candidates[i], keepModels,
+                var report = RunFolds(assignments, folds, actual, local, run, candidates[i], rule, keepModels,
                     planIndex: i, cancellationToken, search: search);
                 scores[i] = new PlanScores(report);
 

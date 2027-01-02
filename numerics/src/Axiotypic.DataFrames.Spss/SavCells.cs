@@ -149,23 +149,27 @@ internal abstract class SavCells
 
 internal static class SavTime
 {
+    private const double Day = 24 * 60 * 60;
+
     // SPSS counts seconds from the start of 14 October 1582, the day before the Gregorian calendar began.
     private static readonly DateTime Start = new(1582, 10, 14, 0, 0, 0, DateTimeKind.Unspecified);
 
-    // A double holds a time of our century to about one microsecond, and .NET counts in tenths of that.
-    internal static double ToSeconds(DateTime time)
+    // The first second of year 10000. The last 152 ticks of year 9999 round up to this second.
+    private static readonly long End = (DateTime.MaxValue.Ticks + 1 - Start.Ticks) / TimeSpan.TicksPerSecond;
+
+    internal static double? ToSeconds(DateTime time)
     {
         var (seconds, ticks) = Math.DivRem(time.Ticks - Start.Ticks, TimeSpan.TicksPerSecond);
-        return seconds + ((double)ticks / TimeSpan.TicksPerSecond);
+        double rounded = seconds + ((double)ticks / TimeSpan.TicksPerSecond);
+        return rounded < End ? rounded : null;
     }
 
-    internal static double ToSeconds(DateOnly date) => ToSeconds(date.ToDateTime(TimeOnly.MinValue));
+    internal static double ToSeconds(DateOnly date) => (date.DayNumber - DateOnly.FromDateTime(Start).DayNumber) * Day;
 
     // The start of the day that holds this time. Rounding to ticks could move a time just before midnight to the next day,
     // but a remainder is exact.
     internal static (double Midnight, bool HasTime) Split(double seconds)
     {
-        const double Day = 24 * 60 * 60;
         double time = seconds % Day;
         return (seconds - time - (time < 0 ? Day : 0), time != 0);
     }
@@ -174,7 +178,7 @@ internal static class SavTime
     internal static DateTime? ToDateTime(double seconds)
     {
         double whole = Math.Floor(seconds);
-        if (!(whole >= (DateTime.MinValue - Start).TotalSeconds && whole <= (DateTime.MaxValue - Start).TotalSeconds))
+        if (!(whole >= (DateTime.MinValue - Start).TotalSeconds && whole < End))
         {
             return null;
         }

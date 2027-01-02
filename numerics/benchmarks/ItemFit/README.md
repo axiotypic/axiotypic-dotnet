@@ -7,26 +7,26 @@ items. The others get about one item in seven, chosen at random. That makes abou
 
 | Model | Threads | Seconds | Allocated |
 | --- | ---: | ---: | ---: |
-| Two-parameter | 1 | 6.6 | 510 MB |
-| Two-parameter | 4 | 2.9 | 667 MB |
-| Rasch | 1 | 3.1 | 239 MB |
-| Rasch | 4 | 1.4 | 292 MB |
+| Two-parameter | 1 | 6.6 | 510 MiB |
+| Two-parameter | 4 | 2.9 | 667 MiB |
+| Rasch | 1 | 3.1 | 239 MiB |
+| Rasch | 4 | 1.4 | 292 MiB |
 
 Each number is the median of the last four fits of a process that made five. The first one took 1.4 to 3.0 seconds
 longer, because .NET was still compiling. All fits started with 61 nodes, added more until they had 481, and set no item
 aside.
 
-The answers alone brought the process to 449 MB. After five two-parameter fits its peak was 861 MB on one thread and
-1,151 MB on four. For the Rasch model it was 771 and 717 MB.
+The answers alone brought the process to 449 MiB. After five two-parameter fits its peak was 861 MiB on one thread and
+1,151 MiB on four. For the Rasch model it was 771 and 717 MiB.
 
 The machine was a shared cloud machine with four threads of an Intel Xeon at 2.1 GHz and Linux, .NET SDK 11.0.101 and
 the Release JIT.
 
 ## What the errors cost
 
-`Fit` has no option to leave out the errors, because they are almost free. They need the inverse of a table with two
-rows for each item. The fit needs the same table and its factor for the last Newton steps, and to find items that the
-answers cannot place. The inverse of 1,360 rows took 0.15 seconds and 14 MB, which is about 5% of a two-parameter fit.
+In a two-parameter fit the errors need the inverse of a matrix with two rows per item. The fit already needs that
+matrix and its factor for the last Newton steps and to find items that the answers cannot place. Inverting the matrix
+of 1,360 rows took 0.15 seconds and 14 MiB, about 5% of the time of a four-thread fit.
 
 ## Items to set aside
 

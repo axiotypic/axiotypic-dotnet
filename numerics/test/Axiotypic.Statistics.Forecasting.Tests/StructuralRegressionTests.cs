@@ -18,6 +18,29 @@ public sealed class StructuralRegressionTests
 
     public static TheoryData<string> Names => ReferenceFile.Names(s_cases);
 
+    [Fact]
+    public void TooManyReadingsForTheCovarianceAreRefused()
+    {
+        // One fewer contrast than readings. Squaring 65,536 as an int would give zero.
+        Assert.Throws<OverflowException>(() => new StructuralRegression(new double[65_537], hasSlope: true, 1));
+    }
+
+    [Fact]
+    public void MissingPeriodsAfterTheLastReadingDoNotChangeTheLikelihood()
+    {
+        // The readings need a small covariance, but a square of the whole history would not fit in an array.
+        double[] readings = [1, 2, 2, 4, 6];
+        var history = new double[65_536];
+        readings.CopyTo(history, 0);
+        history.AsSpan(readings.Length).Fill(double.NaN);
+        var setting = new StructuralSetting(0.1, 0.01, 0, 0.9);
+        var filter = new StructuralForecaster(Trend.Damped, 1, setting.GetVariances(1), setting.Damping).Filter(readings);
+        var regression = new StructuralRegression(history, hasSlope: true, 1);
+        var evidence = regression.Evaluate(setting);
+
+        Assert.Equal(filter.LogLikelihood, LogLikelihood(evidence, readings.Length, regression.DegreesOfFreedom, 1), Tolerance);
+    }
+
     [Theory]
     [MemberData(nameof(Names))]
     public void TheLikelihoodAndTheForecastsMatchTheReference(string name)

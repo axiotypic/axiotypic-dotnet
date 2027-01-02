@@ -41,14 +41,6 @@ public abstract class ReadOnlyKeyedValueCollection<TKey, TValue>
     }
 
     /// <summary>
-    /// Initializes an empty read-only collection.
-    /// </summary>
-    /// <param name="isReadOnly">Retained for compatibility. Both values create a read-only collection.</param>
-    protected ReadOnlyKeyedValueCollection(bool isReadOnly) : this()
-    {
-    }
-
-    /// <summary>
     /// Copies the keys and values of a collection of the same runtime type. For other sources,
     /// derives each key with <see cref="GetKeyForItem"/>.
     /// </summary>

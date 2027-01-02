@@ -146,6 +146,27 @@ sets tutoring to 1 and hides the arrows into tutoring, here `prior -> tutoring`.
 caption. The layout lists the visible `Arrows` and the omitted `HiddenArrows` separately. To see the adjustment
 view without a report, use `original.AdjustmentView(question)`.
 
+`Intervene` takes a `double`. Use `InterveneAt` for a category, a date or an integer that a `double` cannot hold exactly.
+
+```csharp
+var offered = adjusted.InterveneAt(tutoring, "yes");
+var started = adjusted.InterveneAt(tutoring, new DateOnly(2026, 9, 1));
+```
+
+```fsharp
+let offered = adjusted.InterveneAt(tutoring, "yes")
+let started = adjusted.InterveneAt(tutoring, System.DateOnly(2026, 9, 1))
+```
+
+The caption writes the value as the labels of an [`OutcomeComparison`][modeling] do, so the diagram and the estimates
+agree. Times keep fractions of a second, and the text does not depend on the culture. Special characters are escaped as
+in the summary. To show an instant, pass a UTC `DateTime` or a `DateTimeOffset`. A local `DateTime` keeps its clock time
+but is labeled as UTC.
+
+The diagram has no data, so it accepts a value that nobody observed. If a category has several spellings, pass
+`comparison.Treated` or `comparison.Control` to show the one that the comparison uses. `InterveneAt` rejects a missing
+value, a null string and a number that is not finite.
+
 Pass the whole adjustment check to `Highlight` so it has the endpoints and candidate set, even when the check fails. You
 can also pass the result of [`CheckOutcome`][modeling]. The second outlines then mark the mapped adjustment predictors
 in the model. The summary gives the decision and findings. By default the diagram highlights the first reported open
@@ -319,6 +340,46 @@ For a [Gaussian outcome][scores], pass `result.Summary` from `FitGaussian` to `C
 two means and their difference in outcome units, such as exam points. The vertical range follows the means. Use the same
 units for all estimates in one plot. Combining mean rows and probability rows raises an argument error.
 
+### Change how a report shows an effect plot
+
+A [formatter][formatters] for `Figure` also applies to an effect plot. It can return any content, such as text or
+several blocks. This one puts a note above each figure:
+
+```csharp
+using Axiotypic.Content;
+using Axiotypic.Plot;
+
+var notes = ContentFormatters.Empty.With<Figure>((figure, inner) => RichContent.Create(
+    [new ParagraphBlock("From the tutoring study."), .. inner.GetContent(figure).Blocks]));
+var page = HtmlContentWriter.Render(effects, new ContentOptions { Formatters = notes });
+```
+
+```fsharp
+open Axiotypic.Content
+open Axiotypic.Plot
+
+let notes =
+    ContentFormatters.Empty.With<Figure>(fun figure inner ->
+        let note = ParagraphBlock "From the tutoring study."
+        RichContent.Create [| note :> Block; yield! inner.GetContent(figure).Blocks |])
+
+let page = HtmlContentWriter.Render(effects, ContentOptions(Formatters = notes))
+```
+
+To treat effect plots differently from other figures, add a formatter for `EffectPlot`. It comes before one for `Figure`,
+whatever the order you add them in. This one keeps the original content of the plot:
+
+```csharp
+var original = notes.With<EffectPlot>((chart, _) => chart.ToContent(ContentOptions.Default));
+```
+
+```fsharp
+let original = notes.With<EffectPlot>(fun chart _ -> chart.ToContent ContentOptions.Default)
+```
+
+`ContentOptions.Default` has no formatters, the invariant culture and a limit of 20 rows. For another culture or limit,
+pass your own options, without a formatter for `Figure`.
+
 [bayesian]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Bayesian/README.md
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [diagram-sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/Diagram/README.md
@@ -326,6 +387,7 @@ units for all estimates in one plot. Combining mean rows and probability rows ra
 [effects-sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/Effects/README.md
 [effects-script]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/test/Axiotypic.Causal.Plot.Tests/Effects.fsx
 [figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
+[formatters]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#describe-a-type-that-you-do-not-own
 [formula]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal/README.md#test-for-a-formula
 [graph]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal/README.md
 [modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Modeling/README.md

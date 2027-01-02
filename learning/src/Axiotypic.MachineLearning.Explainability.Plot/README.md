@@ -7,7 +7,7 @@ Use `Axiotypic.MachineLearning.Explainability.Plot` to draw two views of the sam
 how the contributions add up for one prediction. A **distribution plot** compares each input's contributions across
 all the rows you asked to explain (the queries). Both charts use a completed result and make no further model calls.
 
-Install the package in a C# or F# project. Version 0.26.0 and earlier do not include it.
+Install the package in a C# or F# project. Version 0.27.0 and earlier do not include it.
 
 ```shell
 dotnet add package Axiotypic.MachineLearning.Explainability.Plot
@@ -73,12 +73,14 @@ The ranking depends on the queries. Repeating a query gives it more weight here,
 
 For sampled explanations, each dot is an estimate. Call `result.GetStandardErrors(row)` on the original
 `ShapResult` to see how much the estimates might vary across repeated samples of input orders. With only one
-pair of orders, the span is empty. Otherwise, use the series' `Input` index to read its standard error. Multiply
-probability standard errors by 100 to compare them with the plotted changes.
+pair of orders, the span is empty. Otherwise, use the series' `Input` index to read its standard error. It uses the
+same scale as the series' `Values`. For probabilities, multiply both by 100 to compare them with the axis.
 
 [waterfall]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/ShapPlots/images/waterfall.png?raw=true
 [distribution]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/ShapPlots/images/distribution.png?raw=true
 [explain]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Explainability/README.md#calculate-a-contribution-by-hand
+[formatters]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#describe-a-type-that-you-do-not-own
+[png]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#write-figures-as-png-images
 [worked]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/shap-plan.md#a-prediction-we-can-check-by-hand
 
 ## Draw both figures in C# and F#
@@ -172,34 +174,141 @@ save "distribution.svg" distribution
 
 ### Inspect the charts and include them in a report
 
-Continue the example in your language. Indices start at zero. The steps and series keep the values before the
-labels are rounded. The chart sorts the inputs but keeps the original query order. Use the series' `Input`
-index to look up the same point in the explanation. Here the second query is age 8 in group A.
+Continue the example in your language. Indices start at zero. The steps and series keep the values of the
+explanation, without conversion or rounding. Only the drawing shows percentages, so a level of 0.65 in the steps is
+a probability. Multiply by 100 where you print it. The chart sorts the inputs but keeps the original query order. Use
+the series' `Input` index to look up the same point in the explanation. Here the second query is age 8 in group A.
 
 ```csharp
-var level = waterfall.Steps[0].End; // About 64.95 percent
+var level = waterfall.Steps[0].End; // About 0.6495, drawn as 64.95%
 var top = distribution.Inputs[0]; // Age has the largest mean absolute contribution.
-var other = top.Values[1]; // About -13.22 percentage points
-var source = result.GetValues(1)[top.Input]; // About -0.1322 on the probability scale
-Console.WriteLine($"{top.Name} changes the probability by {100 * source:F2} percentage points.");
+var other = top.Values[1]; // About -0.1322, drawn as -13.22 percentage points
+var source = result.GetValues(1)[top.Input]; // The same number
+Console.WriteLine($"{top.Name} changes the probability by {100 * other:F2} percentage points.");
 Console.Write(waterfall);
 var html = Axiotypic.Content.HtmlContentWriter.Render(distribution);
 ```
 
 ```fsharp
-let level = waterfall.Steps[0].End // About 64.95 percent
+let level = waterfall.Steps[0].End // About 0.6495, drawn as 64.95%
 let top = distribution.Inputs[0] // Age has the largest mean absolute contribution.
-let other = top.Values[1] // About -13.22 percentage points
-let source = result.GetValues(1)[top.Input] // About -0.1322 on the probability scale
-printfn "%s changes the probability by %.2f percentage points." top.Name (100. * source)
+let other = top.Values[1] // About -0.1322, drawn as -13.22 percentage points
+let source = result.GetValues(1)[top.Input] // The same number
+printfn "%s changes the probability by %.2f percentage points." top.Name (100. * other)
 System.Console.Write(waterfall)
 let html = Axiotypic.Content.HtmlContentWriter.Render(distribution)
 ```
 
 Plain text gives the title and description without drawing the figure. The HTML writer embeds the SVG produced
 by `Layout()`. The chart measures its labels in the default Plot fonts and sizes the page for them. The SVG
-contains the glyph outlines. Use the chart's `Figure` for a custom page size or text style. Setting
-`ContentOptions.MaxRows` limits each table in a report. The chart still includes every point.
+contains the glyph outlines. Use the chart's `Figure` for a custom page size or text style. Its positions match the drawn
+axis, so they are percentages for probabilities.
+
+The image of a waterfall also holds a table of its increases and a table of its decreases, if it has any, in
+`ImageBlock.Data`. The tables also match the drawn axis. `ContentOptions.MaxRows` limits each of them, and the chart
+still includes every step. A distribution has no tables. The HTML writer does not show the tables. The page that
+`ConsoleContentWriter` saves for a figure does. To put them in an HTML report, write `Data` yourself:
+
+```csharp
+var content = waterfall.ToContent(Axiotypic.Content.ContentOptions.Default);
+var image = (Axiotypic.Content.ImageBlock)content.Blocks[0];
+var tables = Axiotypic.Content.HtmlContentWriter.Render(image.Data);
+```
+
+```fsharp
+let content = waterfall.ToContent Axiotypic.Content.ContentOptions.Default
+let image = content.Blocks[0] :?> Axiotypic.Content.ImageBlock
+let tables = Axiotypic.Content.HtmlContentWriter.Render image.Data
+```
+
+#### Change how a report shows these charts
+
+A [formatter][formatters] for `Figure` also applies to these charts. It can return any content, such as text or
+several blocks. This one puts a note above each figure:
+
+```csharp
+using Axiotypic.Content;
+using Axiotypic.Plot;
+
+var notes = ContentFormatters.Empty.With<Figure>((figure, inner) => RichContent.Create(
+    [new ParagraphBlock("Made from the training rows."), .. inner.GetContent(figure).Blocks]));
+var page = HtmlContentWriter.Render(distribution, new ContentOptions { Formatters = notes });
+```
+
+```fsharp
+open Axiotypic.Content
+open Axiotypic.Plot
+
+let notes =
+    ContentFormatters.Empty.With<Figure>(fun figure inner ->
+        let note = ParagraphBlock "Made from the training rows."
+        RichContent.Create [| note :> Block; yield! inner.GetContent(figure).Blocks |])
+
+let page = HtmlContentWriter.Render(distribution, ContentOptions(Formatters = notes))
+```
+
+`inner.GetContent(figure)` asks the other formatters that apply to the figure, such as an earlier one for `Figure`. If
+none of them replaces the content, it gives the usual image, on a page that fits the chart's labels. Do not assume that
+the result is an `ImageBlock`. Pass the same figure, and do not use `figure.ToContent(inner)` or `figure.Layout()`.
+Those two draw the default page of 640 by 480, and so does `inner.GetContent` for a changed copy, such as
+`figure.WithTitle("Figure 1")`. That page can be too small for long names or many inputs, and the writer then throws a
+`PlotException`.
+
+To treat these charts differently from other figures, add a formatter for `ShapChart`. It comes before one for `Figure`,
+whatever the order you add them in. This one keeps the original content of the chart:
+
+```csharp
+var original = notes.With<ShapChart>((chart, _) => chart.ToContent(ContentOptions.Default));
+```
+
+```fsharp
+let original = notes.With<ShapChart>(fun chart _ -> chart.ToContent ContentOptions.Default)
+```
+
+`ContentOptions.Default` has no formatters, the invariant culture and a limit of 20 rows. For another culture or limit,
+pass your own options, without a formatter for `Figure`.
+
+The formatter that [writes figures as PNG images][png] calls `figure.Layout()`, so give these charts a formatter of their
+own beside it. `chart.Layout()` chooses a page that fits the labels. This example needs the `Axiotypic.Drawing.Raster`
+package:
+
+```csharp
+using Axiotypic.Drawing.Raster;
+
+var images = ContentFormatters.Empty.With<ShapChart>((chart, _) =>
+{
+    var image = (ImageBlock)chart.ToContent(ContentOptions.Default).Blocks[0];
+    var png = ImageSource.Png(stream => PngWriter.Write(chart.Layout().Picture, stream, scale: 2));
+    return RichContent.Create(new ImageBlock(image.Description, png) { Title = image.Title, Data = image.Data });
+});
+```
+
+```fsharp
+open Axiotypic.Drawing.Raster
+
+let images =
+    ContentFormatters.Empty.With<ShapChart>(fun chart _ ->
+        let image = chart.ToContent(ContentOptions.Default).Blocks[0] :?> ImageBlock
+        let png = ImageSource.Png(fun stream -> PngWriter.Write(chart.Layout().Picture, stream, scale = 2.0))
+        RichContent.Create(ImageBlock(image.Description, png, Title = image.Title, Data = image.Data)))
+```
+
+To change the figure itself, lay out the copy at the size of the chart. The image of a layout has no tables:
+
+```csharp
+var retitled = ContentFormatters.Empty.With<ShapChart>((chart, inner) =>
+{
+    var size = chart.Layout().Picture.Size;
+    return inner.GetContent(chart.Figure.WithTitle("Figure 1").Layout(size, Figure.DefaultTextStyle(14)));
+});
+```
+
+```fsharp
+let retitled =
+    ContentFormatters.Empty.With<ShapChart>(fun chart inner ->
+        let size = chart.Layout().Picture.Size
+        inner.GetContent(chart.Figure.WithTitle("Figure 1").Layout(size, Figure.DefaultTextStyle 14.)))
+```
 
 ### Choose the comparison and units
 
@@ -207,9 +316,12 @@ contains the glyph outlines. Use the chart's `Figure` for a custom page size or 
   explanation with those reference rows.
 - A [formula explanation][formula] uses each query's trial count, exposure or offset where applicable, even for
   the reference rows. Rates use one unit of exposure.
-- For probabilities, both chart types multiply the result's values by 100. Leave `units` unset. For other outputs
-  it labels the axis without converting the numbers. For example, adding `ln(2)` to the log odds doubles the odds.
-  The corresponding probability change depends on the starting odds.
+- For probabilities, both drawings show levels as percentages and changes in percentage points. `BaseValue`,
+  `Prediction`, the steps and the series keep the result's own values, which are 100 times smaller. Leave `units` unset.
+  Earlier source builds returned these properties already multiplied by 100. If your code divides them by 100, remove
+  the division. It still compiles, but turns 0.55 into 0.0055.
+- For other outputs, the drawing shows the same numbers as the result, and `units` only labels the axis. For example,
+  adding `ln(2)` to the log odds doubles the odds. The corresponding probability change depends on the starting odds.
 - For a formula with only an intercept, the waterfall has a starting value and a prediction with no steps.
   `Distribution()` throws `InvalidOperationException` because there are no inputs to rank.
 

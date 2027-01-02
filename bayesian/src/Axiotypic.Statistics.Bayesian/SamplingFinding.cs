@@ -10,16 +10,18 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <summary>One diagnostic outside its limit or undefined despite having the required records.</summary>
 public sealed class SamplingFinding
 {
+    private const string EachChain = "Each chain";
+
     internal SamplingFinding(SamplingDiagnostic diagnostic, double value, double limit, ElementDraws? quantity, int? chain) =>
         (Diagnostic, Value, Limit, Quantity, Chain) = (diagnostic, value, limit, quantity, chain);
 
     /// <summary>Gets the measure that raised the warning.</summary>
     public SamplingDiagnostic Diagnostic { get; }
 
-    /// <summary>Gets the quantity for R-hat and ESS, or null for a chain diagnostic.</summary>
+    /// <summary>Gets the quantity for R-hat and ESS, or null for a chain diagnostic and for the warm-up steps.</summary>
     public ElementDraws? Quantity { get; }
 
-    /// <summary>Gets the zero-based chain index, or null for a quantity diagnostic.</summary>
+    /// <summary>Gets the zero-based chain index, or null for a quantity diagnostic and for the warm-up steps, which every chain shares.</summary>
     public int? Chain { get; }
 
     /// <summary>Gets the measured value, NaN if undefined. R-hat can be positive infinity.</summary>
@@ -42,6 +44,9 @@ public sealed class SamplingFinding
         SamplingDiagnostic.MaximumDepthHits =>
             "Center predictors that are far from zero, or merge parameters that the data cannot tell apart. "
                 + "If neither applies, raise the depth limit.",
+        SamplingDiagnostic.WarmupSteps =>
+            "With so few steps, the sampler cannot learn a scale for each parameter and uses the same one for all. Raise Warmup, "
+                + "preferably to its default of 500. If you want equal scales, set AdaptMass to false.",
         SamplingDiagnostic.Ebfmi when double.IsNaN(Value) => "Check whether the energy changes between draws.",
         SamplingDiagnostic.Ebfmi => "Try group effects in noncentered form, or lighter tails for a prior such as the Cauchy.",
         _ when double.IsNaN(Value) => "Check for constant or non-finite draws and chains that do not move.",
@@ -59,7 +64,8 @@ public sealed class SamplingFinding
     /// </remarks>
     public override string ToString()
     {
-        var subject = Quantity is null ? string.Create(CultureInfo.InvariantCulture, $"Chain {Chain}") : PlanText.Escape(Quantity.Name);
+        var subject = Quantity is not null ? PlanText.Escape(Quantity.Name)
+            : Chain is null ? EachChain : string.Create(CultureInfo.InvariantCulture, $"Chain {Chain}");
         var value = double.IsNaN(Value) ? "undefined" : Value.ToString(ValueFormat(), CultureInfo.InvariantCulture);
         return string.Create(CultureInfo.InvariantCulture, $"{subject}  {Label} {value} ({Bound} {Limit}). {Advice}");
     }
@@ -67,7 +73,7 @@ public sealed class SamplingFinding
     /// <summary>The same words as <see cref="ToString"/>, with the name as it is, because a writer escapes it.</summary>
     internal RichText Describe(ContentOptions options)
     {
-        var subject = Quantity is null ? options.Text($"Chain {Chain}") : Quantity.Name;
+        var subject = Quantity is not null ? Quantity.Name : Chain is null ? EachChain : options.Text($"Chain {Chain}");
         var value = double.IsNaN(Value) ? "undefined" : ContentNumbers.Show(Value, ValueFormat(), options);
         return subject + options.Text($": {Label} {value} ({Bound} {Limit}). {Advice}");
     }
@@ -114,6 +120,7 @@ public sealed class SamplingFinding
         SamplingDiagnostic.BulkEffectiveSampleSize => "bulk ESS",
         SamplingDiagnostic.TailEffectiveSampleSize => "tail ESS",
         SamplingDiagnostic.Ebfmi => "E-BFMI",
+        SamplingDiagnostic.WarmupSteps => "warm-up steps",
         _ => throw new ArgumentOutOfRangeException(nameof(diagnostic)),
     };
 }

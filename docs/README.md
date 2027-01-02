@@ -1,7 +1,7 @@
 # Documentation
 
-These pages are for people who work on the libraries. To use a library, start with its own guide in the
-[list of families](../README.md#families).
+Most of these pages are for people who work on the libraries. To use a library, start with its own guide in the
+[list of libraries](libraries.md). For an app that runs in the browser, read [Browser apps](browser-apps.md) too.
 
 | To | Read |
 | --- | --- |
@@ -22,12 +22,13 @@ rules that the streams share.
 | Area | Start with | Then |
 | --- | --- | --- |
 | Long computations | [Cancellation and progress](cancellation-and-progress.md) | [Parallel execution](machine-learning-execution.md#parallel-execution) |
+| Collections | [Names and conversions of the collection types](collection-types.md) | |
 | Data frames | [Loading, cleaning and fitting in C# and F#](data-frames.md) | [Loading from databases, Parquet, JSON Lines and Excel](data-frames-sources.md), [implementation plan](data-frames-plan.md) and [missing decimal values](data-frames-decimal.md) |
 | Statistical models | [Common API for regression and Bayesian models](statistical-modelling.md) and [F# guide](statistical-modelling-fsharp.md) | [Remaining work and the NetMC migration](statistical-modelling-plan.md), Bayesian models in [C#](bayesian-csharp-api.md) and [F#](bayesian-fsharp-api.md), [hierarchical formulas](hierarchical-formulas.md), [correlated effects](bayesian-correlated-effects.md) and [multiple slopes](multiple-varying-slopes.md) |
-| Bayesian inference | [Why the library has no Laplace approximation](bayesian-laplace.md) | [Why it has a method for best-fit estimates](bayesian-best-fit.md) |
+| Bayesian inference | [Why the library has no Laplace approximation](bayesian-laplace.md) | [Why it has no embedded Laplace approximation](bayesian-embedded-laplace.md) and [why it has a method for best-fit estimates](bayesian-best-fit.md) |
 | Exploring Bayesian models | [Checks, summaries and figures with the range of ArviZ](bayesian-exploration.md) | [Review of ArviZ](bayesian-exploration-review.md) and [implementation plan](bayesian-exploration-plan.md) |
 | Bayesian workflow | [Checking assumptions and comparing conclusions across fits](bayesian-workflow.md) | [Implementation plan across exploration and replication](bayesian-workflow-plan.md) |
-| Diagnosing Bayesian models | [From a failed check to a better model](bayesian-diagnosis.md) | [Trial of rules that name a cause](bayesian-diagnosis/README.md) |
+| Diagnosing Bayesian models | [From a failed check to a better model](bayesian-diagnosis.md) | [Trial of rules that name a cause](bayesian-diagnosis/README.md) and [study of the log density](bayesian-log-density/README.md) |
 | Statistical replication | [One scientific question across independent studies](statistical-replication.md) | [Implementation plan](statistical-replication-plan.md) |
 | Categorical models | [Log-linear models and logistic regression](categorical-models-plan.md) | [Methods and worked checks](categorical-models-checks.md) |
 | Item response models | [Plan](item-response-plan.md) | |

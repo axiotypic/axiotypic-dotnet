@@ -7,12 +7,12 @@ public sealed partial class PointwiseLogLikelihood
 {
     /// <summary>Restores values from a file, which does not hold the responses.</summary>
     internal PointwiseLogLikelihood(Posterior source, string name, string distribution, LikelihoodKind kind, double[] values,
-        int length, int[]? keys)
+        int length, int[]? keys, bool[]? withoutTrials = null)
     {
         Source = source;
         Distribution = distribution;
         _values = values;
-        _target = new ScoringTarget(name, kind, null, null, null);
+        _target = new ScoringTarget(name, kind, null, null, null) { SavedWithoutTrials = withoutTrials };
         IsGrouped = keys is not null;
         Units = Array.AsReadOnly(keys ?? Enumerable.Range(0, length).ToArray());
     }
@@ -31,6 +31,9 @@ public sealed partial class PointwiseLogLikelihood
     internal bool IsGrouped { get; }
 
     internal double[] Values => _values;
+
+    /// <summary>Marks each unit whose rows have no trials at all, or gives null if there are none.</summary>
+    internal bool[]? FindUnitsWithoutTrials() => _target.FindUnitsWithoutTrials(Units.Count);
 
     internal PointwiseLogLikelihood For(Posterior source) => new(source, this);
 }

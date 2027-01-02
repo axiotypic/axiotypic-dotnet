@@ -45,8 +45,11 @@ public class SvgWriterTests
             """;
         var icon = Icon();
         var page = new PictureBuilder(new(60, 30));
-        page.DrawPicture(icon, Affine2D.Translation(5, 5));
-        page.DrawPicture(icon, Affine2D.RotationDegrees(30).Then(Affine2D.Translation(40, 5)), new(0, 0, 10, 20));
+        page.DrawPicture(icon, Affine2D.CreateTranslation(5, 5));
+        page.DrawPicture(
+            icon,
+            Affine2D.CreateRotationDegrees(30).Then(Affine2D.CreateTranslation(40, 5)),
+            new(0, 0, 10, 20));
 
         var bytes = Write(
             page.Build(),
@@ -62,7 +65,7 @@ public class SvgWriterTests
         var picture = Build(builder =>
         {
             builder.DrawPicture(icon, Affine2D.Identity);
-            builder.DrawPicture(icon, Affine2D.Translation(40, 0), new(0, 0, 10, 20));
+            builder.DrawPicture(icon, Affine2D.CreateTranslation(40, 0), new(0, 0, 10, 20));
         });
 
         var text = Encoding.UTF8.GetString(Write(picture, new() { IdPrefix = "Fig_2-" }));
@@ -149,10 +152,49 @@ public class SvgWriterTests
         var child = Build(builder => builder.DrawPolyline([new(0, 0), new(1200, 800)], new(Colors.Black, 1)));
         for (var degrees = -180.0; degrees < 180; degrees += 7.3)
         {
-            var picture = Build(builder => builder.DrawPicture(child, Affine2D.RotationDegrees(degrees)));
+            var picture = Build(builder => builder.DrawPicture(child, Affine2D.CreateRotationDegrees(degrees)));
 
             AssertSame(PageMark.Replay(picture), Read(picture));
         }
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(-2)]
+    public void AClipKeepsTheBlueFillAtAShallowQuadraticTurn(double top)
+    {
+        // At t = 1/4 the curve passes through (0, -1) and continues upwards into the clip ending at -1.
+        var path = new PathBuilder();
+        path.MoveTo(new(-2e9, 1e16));
+        path.QuadraticTo(new(2e9, -3e16), new(6e9, 9e16 - 16));
+        var child = new PictureBuilder(new(8, 1));
+        child.FillPath(path.Build(), Colors.Blue);
+        var page = new PictureBuilder(new(8, 1));
+        page.DrawPicture(child.Build(), Affine2D.CreateTranslation(0, -top), new(0, top, 8, 1));
+        AssertClippedBlueCurve(page.Build(), PathCommand.Quadratic);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AClipKeepsACubicThatCrossesItsEdgeAtTheQuarterPoint(bool reverse)
+    {
+        // At t = 1/4 the forward curve passes through (0, -change) and continues into the clip.
+        const double Change = 74_506_000;
+        PointD[] points = [new(-3e9, 1e16), new(1e9, -1e16), new(5e9, -3e16), new(9e9, 27e16 - (64 * Change))];
+        if (reverse)
+        {
+            Array.Reverse(points);
+        }
+
+        var path = new PathBuilder();
+        path.MoveTo(points[0]);
+        path.CubicTo(points[1], points[2], points[3]);
+        var child = new PictureBuilder(new(8, 1));
+        child.FillPath(path.Build(), Colors.Blue);
+        var page = new PictureBuilder(new(8, 1));
+        page.DrawPicture(child.Build(), Affine2D.CreateTranslation(0, Change + 1), new(0, -Change - 1, 8, 1));
+        AssertClippedBlueCurve(page.Build(), PathCommand.Cubic);
     }
 
     [Theory]
@@ -163,7 +205,7 @@ public class SvgWriterTests
     public void TheFarEndOfATurnedLineStaysInPlace(double x, double y)
     {
         var child = Build(builder => builder.DrawLine(new(0, 0), new(x, y), new(Colors.Black, 1)));
-        var picture = Build(builder => builder.DrawPicture(child, Affine2D.RotationDegrees(30)));
+        var picture = Build(builder => builder.DrawPicture(child, Affine2D.CreateRotationDegrees(30)));
 
         AssertSame(PageMark.Replay(picture), Read(picture));
     }
@@ -195,17 +237,17 @@ public class SvgWriterTests
                 builder.DrawPolyline(line, pen);
                 builder.DrawSymbols(Triangle(), positions, Colors.Red);
             });
-            var turn = Affine2D.Translation(-x - (size / 2), -y - (size / 2))
-                .Then(Affine2D.RotationDegrees(numbers.Next(-180, 180)))
-                .Then(Affine2D.Translation(x + (size / 2), y + (size / 2)));
+            var turn = Affine2D.CreateTranslation(-x - (size / 2), -y - (size / 2))
+                .Then(Affine2D.CreateRotationDegrees(numbers.Next(-180, 180)))
+                .Then(Affine2D.CreateTranslation(x + (size / 2), y + (size / 2)));
             var clip = RectD.FromCorners(Point(), Point());
             var outer = Build(builder =>
             {
                 builder.DrawPicture(inner, turn, clip);
-                builder.DrawPicture(inner, Affine2D.Translation(size / 9, 0));
+                builder.DrawPicture(inner, Affine2D.CreateTranslation(size / 9, 0));
                 builder.DrawPolyline(positions, pen);
             });
-            var toPage = Affine2D.Translation(-x, -y).Then(Affine2D.Scaling(scale));
+            var toPage = Affine2D.CreateTranslation(-x, -y).Then(Affine2D.CreateScale(scale));
             var picture = Build(builder => builder.DrawPicture(outer, toPage, new(x, y, size, size)));
             var root = Parse(Write(picture));
             var expected = PageMark.Replay(picture);
@@ -232,11 +274,11 @@ public class SvgWriterTests
             {
                 if (i == 0 == isWholeFirst)
                 {
-                    builder.DrawPicture(series, Affine2D.Scaling(1e-7, 1));
+                    builder.DrawPicture(series, Affine2D.CreateScale(1e-7, 1));
                 }
                 else
                 {
-                    builder.DrawPicture(series, Affine2D.Translation(-1e9, 0));
+                    builder.DrawPicture(series, Affine2D.CreateTranslation(-1e9, 0));
                 }
             }
         });
@@ -286,7 +328,7 @@ public class SvgWriterTests
             picture = Build(builder => builder.DrawPicture(inner, step));
         }
 
-        var page = Build(builder => builder.DrawPicture(picture, Affine2D.Scaling(9999)));
+        var page = Build(builder => builder.DrawPicture(picture, Affine2D.CreateScale(9999)));
 
         AssertSame(PageMark.Replay(page), Read(page));
     }
@@ -296,8 +338,8 @@ public class SvgWriterTests
     {
         // Nine decimals would lose this offset, which is 0.004 units on the page.
         var dot = Build(builder => builder.FillRectangle(new(0, 0, 1e-6, 1e-6), Colors.Red));
-        var moved = Build(builder => builder.DrawPicture(dot, Affine2D.Translation(4e-10, 0)));
-        var picture = Build(builder => builder.DrawPicture(moved, Affine2D.Scaling(1e7)));
+        var moved = Build(builder => builder.DrawPicture(dot, Affine2D.CreateTranslation(4e-10, 0)));
+        var picture = Build(builder => builder.DrawPicture(moved, Affine2D.CreateScale(1e7)));
 
         AssertSame(PageMark.Replay(picture), Read(picture));
     }
@@ -306,7 +348,7 @@ public class SvgWriterTests
     public void ASlantStretchesMoreThanEitherAxis()
     {
         Assert.Equal((1 + Math.Sqrt(5)) / 2, SvgNumber.Stretch(new(1, 0, 1, 1, 0, 0)), 1e-15);
-        Assert.Equal(3, SvgNumber.Stretch(Affine2D.Scaling(2, -3)));
+        Assert.Equal(3, SvgNumber.Stretch(Affine2D.CreateScale(2, -3)));
     }
 
     [Theory]
@@ -318,7 +360,7 @@ public class SvgWriterTests
     {
         PointD[] ends = [new(1.0 / 3, 2.0 / 3), new(-1.0 / 3, 2.0 / 3)];
         var child = Build(builder => builder.DrawPolyline(ends, new(Colors.Black, 1)));
-        var root = Parse(Write(Build(builder => builder.DrawPicture(child, Affine2D.Scaling(scale)))));
+        var root = Parse(Write(Build(builder => builder.DrawPicture(child, Affine2D.CreateScale(scale)))));
 
         Assert.Equal(expected, Only(root, "d"));
     }
@@ -329,7 +371,7 @@ public class SvgWriterTests
         // The pattern repeats, so an error in it adds up along the line.
         var pen = new Pen(Colors.Black, 1.0 / 3) { Dashes = [1.0 / 3, 2.0 / 3], DashPhase = 1.0 / 3 };
         var child = Build(builder => builder.DrawLine(new(0, 0), new(1, 0), pen));
-        var root = Parse(Write(Build(builder => builder.DrawPicture(child, Affine2D.Scaling(200)))));
+        var root = Parse(Write(Build(builder => builder.DrawPicture(child, Affine2D.CreateScale(200)))));
 
         Assert.Equal("0.333333", Only(root, "stroke-width"));
         Assert.Equal("0.333333333333 0.666666666667", Only(root, "stroke-dasharray"));
@@ -489,7 +531,7 @@ public class SvgWriterTests
 
         string Clip(Picture picture, double scale)
         {
-            var root = Parse(Write(Build(builder => builder.DrawPicture(picture, Affine2D.Scaling(scale), clip))));
+            var root = Parse(Write(Build(builder => builder.DrawPicture(picture, Affine2D.CreateScale(scale), clip))));
             return Attribute(Assert.Single(root.Descendants(Svg("clipPath"))).Element(Svg("path"))!, "d")!;
         }
     }
@@ -500,7 +542,8 @@ public class SvgWriterTests
         var child = Build(builder => builder.DrawLine(new(1.0 / 3, 0), new(9, 0), new(Colors.Black, 1)));
         for (var degrees = 0; degrees < 360; degrees++)
         {
-            var root = Parse(Write(Build(builder => builder.DrawPicture(child, Affine2D.RotationDegrees(degrees)))));
+            var turn = Affine2D.CreateRotationDegrees(degrees);
+            var root = Parse(Write(Build(builder => builder.DrawPicture(child, turn))));
 
             Assert.Equal("M0.333 0L9 0", Only(root, "d"));
         }
@@ -511,11 +554,11 @@ public class SvgWriterTests
     {
         var symbol = Triangle();
         var small = Build(builder => builder.DrawSymbols(symbol, [new(1.0 / 3, 0)], Colors.Red));
-        var large = Build(builder => builder.DrawPicture(small, Affine2D.Scaling(50)));
+        var large = Build(builder => builder.DrawPicture(small, Affine2D.CreateScale(50)));
         var picture = Build(builder =>
         {
             builder.DrawPicture(small, Affine2D.Identity);
-            builder.DrawPicture(large, Affine2D.Scaling(1, 50));
+            builder.DrawPicture(large, Affine2D.CreateScale(1, 50));
         });
         var root = Parse(Write(picture));
 
@@ -532,7 +575,7 @@ public class SvgWriterTests
 
         Assert.Equal(expected, Enumerable.Range(1, 3).Select(quarter =>
         {
-            var turn = Affine2D.RotationDegrees(90 * quarter);
+            var turn = Affine2D.CreateRotationDegrees(90 * quarter);
             return Only(Parse(Write(Build(builder => builder.DrawPicture(child, turn)))), "transform");
         }));
     }
@@ -556,12 +599,12 @@ public class SvgWriterTests
     [Fact]
     public void ATurnAndItsOppositeLeaveNoTransform()
     {
-        var there = Affine2D.RotationDegrees(33).Then(Affine2D.RotationDegrees(-33));
+        var there = Affine2D.CreateRotationDegrees(33).Then(Affine2D.CreateRotationDegrees(-33));
         var child = Build(builder => builder.FillRectangle(new(0, 0, 1, 1), Colors.Red));
         var root = Parse(Write(Build(builder =>
         {
             builder.DrawPicture(child, there);
-            builder.DrawPicture(child, there.Then(Affine2D.Translation(3, 4)));
+            builder.DrawPicture(child, there.Then(Affine2D.CreateTranslation(3, 4)));
         })));
 
         Assert.Equal(
@@ -696,11 +739,11 @@ public class SvgWriterTests
     public void VeryLargeAndSmallNumbersAreWritten()
     {
         var child = Build(builder => builder.DrawLine(new(-1e-300, 0), new(1e-300, 2e-300), new(Colors.Black, 1e-300)));
-        var larger = Build(builder => builder.DrawPicture(child, Affine2D.Scaling(1e150)));
+        var larger = Build(builder => builder.DrawPicture(child, Affine2D.CreateScale(1e150)));
         var marks = Read(Build(builder =>
         {
             builder.DrawLine(new(-1e300, 0), new(1e300, 1), new(Colors.Black, 1));
-            builder.DrawPicture(larger, Affine2D.Scaling(1e150));
+            builder.DrawPicture(larger, Affine2D.CreateScale(1e150));
         }));
 
         Assert.Equal(1e300, marks[0].Points[1].X);
@@ -715,8 +758,8 @@ public class SvgWriterTests
         var line = Build(builder => builder.DrawLine(new(0, 0), new(2e200, 0), new(Colors.Black, 1)));
         var root = Parse(Write(Build(builder =>
         {
-            builder.DrawPicture(line, Affine2D.Translation(-1e200, 0));
-            builder.DrawPicture(line, Affine2D.Scaling(1e150, 1), new(0, 0, 1e-100, 1));
+            builder.DrawPicture(line, Affine2D.CreateTranslation(-1e200, 0));
+            builder.DrawPicture(line, Affine2D.CreateScale(1e150, 1), new(0, 0, 1e-100, 1));
         })));
 
         var data = Only(root.Element(Svg("defs"))!.Element(Svg("g"))!, "d");
@@ -730,7 +773,7 @@ public class SvgWriterTests
     {
         var child = Build(builder => builder.DrawLine(new(0, 0), new(9, 0), new(Colors.Black, 1)));
 
-        Assert.Equal("M0 0L9 0", Data(builder => builder.DrawPicture(child, Affine2D.Translation(x, 0))));
+        Assert.Equal("M0 0L9 0", Data(builder => builder.DrawPicture(child, Affine2D.CreateTranslation(x, 0))));
     }
 
     [Fact]
@@ -740,7 +783,7 @@ public class SvgWriterTests
         for (var i = 0; i < 3; i++)
         {
             var smaller = picture;
-            picture = Build(builder => builder.DrawPicture(smaller, Affine2D.Scaling(1e150)));
+            picture = Build(builder => builder.DrawPicture(smaller, Affine2D.CreateScale(1e150)));
         }
 
         // No transform can hold all three scales at once, so this looks at the shape alone.
@@ -756,7 +799,7 @@ public class SvgWriterTests
         for (var i = 0; i < 3; i++)
         {
             var inner = picture;
-            picture = Build(builder => builder.DrawPicture(inner, Affine2D.Scaling(1e108)));
+            picture = Build(builder => builder.DrawPicture(inner, Affine2D.CreateScale(1e108)));
         }
 
         var data = Only(Parse(Write(picture)), "d");
@@ -775,7 +818,7 @@ public class SvgWriterTests
             picture = Build(builder =>
             {
                 builder.DrawPicture(half, Affine2D.Identity);
-                builder.DrawPicture(half, Affine2D.Translation(1, 0));
+                builder.DrawPicture(half, Affine2D.CreateTranslation(1, 0));
             });
         }
 
@@ -812,7 +855,7 @@ public class SvgWriterTests
         for (var i = 0; i < levels; i++)
         {
             var inner = picture;
-            picture = Build(builder => builder.DrawPicture(inner, Affine2D.Translation(1, 0)));
+            picture = Build(builder => builder.DrawPicture(inner, Affine2D.CreateTranslation(1, 0)));
         }
 
         byte[] bytes = [];
@@ -1086,9 +1129,9 @@ public class SvgWriterTests
                     break;
                 default:
                     var scale = Math.Pow(10, numbers.Next(-2, 2));
-                    var transform = Affine2D.Scaling(scale, scale * numbers.Next(-2, -0.1))
-                        .Then(Affine2D.RotationDegrees(Pick(3) == 0 ? 90 * Pick(4) : numbers.Next(-180, 180)))
-                        .Then(Affine2D.Translation(numbers.Next(-500, 500), numbers.Next(-500, 500)));
+                    var transform = Affine2D.CreateScale(scale, scale * numbers.Next(-2, -0.1))
+                        .Then(Affine2D.CreateRotationDegrees(Pick(3) == 0 ? 90 * Pick(4) : numbers.Next(-180, 180)))
+                        .Then(Affine2D.CreateTranslation(numbers.Next(-500, 500), numbers.Next(-500, 500)));
                     var child = made[Pick(made.Count)];
                     if (Pick(2) == 0)
                     {
@@ -1240,6 +1283,15 @@ public class SvgWriterTests
     {
         using var stream = new MemoryStream(bytes);
         return XDocument.Load(stream).Root!;
+    }
+
+    private static void AssertClippedBlueCurve(Picture picture, PathCommand curve)
+    {
+        Assert.NotNull(picture.InkBounds);
+        var mark = Assert.Single(Read(picture));
+        Assert.Equal(Colors.Blue, mark.Fill);
+        Assert.Equal([PathCommand.Move, curve], mark.Commands);
+        Assert.Equal([new(0, 0), new(8, 0), new(8, 1), new(0, 1)], Assert.Single(mark.Clips));
     }
 
     private static List<PageMark> Read(Picture picture)

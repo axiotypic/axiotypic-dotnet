@@ -7,17 +7,17 @@ The others get about one item in seven, chosen at random. A test of 680 items ha
 
 | Model | Threads | Seconds | Allocated |
 | --- | ---: | ---: | ---: |
-| Two-parameter | 1 | 94.7 | 341 MB |
-| Two-parameter | 4 | 28.4 | 822 MB |
-| Rasch | 1 | 96.6 | 345 MB |
-| Rasch | 4 | 30.6 | 826 MB |
+| Two-parameter | 1 | 94.7 | 341 MiB |
+| Two-parameter | 4 | 28.4 | 822 MiB |
+| Rasch | 1 | 96.6 | 345 MiB |
+| Rasch | 4 | 30.6 | 826 MiB |
 
 Each number is the median of three checks in one process, after a fit that is not timed. The machine is shared, and at
 another time the check on four threads took about 21 seconds. The time grows with the number of people times the square
 of the number of answers that each one gave.
 
-The answers and the fit brought the process to a peak of 776 to 860 MB. The checks raised that to between 808 and 1,008
-MB. The two-parameter check gave 225,663 of the pairs a p-value, and the Rasch check 229,700. In the others the model
+The answers and the fit brought the process to a peak of 776 to 860 MiB. The checks raised that to between 808 and 1,008
+MiB. The two-parameter check gave 225,663 of the pairs a p-value, and the Rasch check 229,700. In the others the model
 expects fewer than two people with one of the four combinations of answers.
 
 The machine was a shared cloud machine with four threads of an Intel Xeon at 2.1 GHz and Linux, .NET SDK 11.0.101 and

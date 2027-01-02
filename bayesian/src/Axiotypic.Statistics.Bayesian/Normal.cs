@@ -9,8 +9,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <summary>A normal (Gaussian) distribution for measurements scattered symmetrically around a mean.</summary>
 /// <remarks>
 /// The standard deviation measures spread in the same units as the observations. About 68% of values fall
-/// within one standard deviation of the mean and about 95% within two. For example, <c>new Normal(10, 2)</c>
-/// has mean 10, standard deviation 2 and variance 4. The mean and standard deviation can vary by element.
+/// within one standard deviation of the mean and about 95% within two. For example,
+/// <c>new Normal(mean: 10, standardDeviation: 2)</c> has variance 4. The mean and standard deviation can vary by element.
 /// </remarks>
 public sealed class Normal : RealDistribution
 {
@@ -38,6 +38,9 @@ public sealed class Normal : RealDistribution
     internal override Expr Mean => _mean;
     internal Expr StandardDeviation => _standardDeviation;
     internal override string InputName => "scale";
+
+    internal override (RealDistribution Standard, Expr Location, Expr Scale)? Standardize() =>
+        (new Normal(0, 1), _mean, _standardDeviation);
 
     internal override (Expr Target, Expr Density) PriorTerms(Expr coordinates, Expr values)
     {

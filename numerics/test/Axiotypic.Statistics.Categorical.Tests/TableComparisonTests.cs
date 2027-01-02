@@ -13,6 +13,26 @@ public sealed class TableComparisonTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void EqualTotalsNeedNotMeanZeroGainWithUnequalExposureOrExcludedCells()
+    {
+        var a = TableAxis.Create<int>("A", [0, 1]);
+        var b = TableAxis.Create<int>("B", [0, 1]);
+        var pair = CountTable.Create([b], [20, 20]);
+        var masked = CountTable.Create([a, b], [0, 10, 20, 10], CellMask.Create([false, true, true, true]));
+        CheckGain(pair, Offset.LogExposure([1, 2]));
+        CheckGain(masked, null);
+
+        void CheckGain(CountTable table, Offset? offset)
+        {
+            var term = Generator.Of(b);
+            var full = LogLinearSpec.Create(table, GeneratorSet.Maximal(term), SamplingPlan.FixedTotal, offset);
+            var test = Selection.Partial(full, term, cancellationToken: Token);
+            // The reduced model splits 40 in the ratio 1:2. The two observed totals are both 20.
+            Assert.Equal(40 * Math.Log(9.0 / 8), test.Statistic, 1e-10);
+        }
+    }
+
+    [Fact]
     public void C04IndependenceInATwoByTwoTable()
     {
         var a = TableAxis.Create<string>("group", ["first", "second"]);

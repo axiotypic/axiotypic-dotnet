@@ -322,6 +322,25 @@ public sealed class ExportTests
     }
 
     [Fact]
+    public void LookingUpColumnPositionsAllocatesNothing()
+    {
+        using var reader = s_visits.AsDataReader();
+        _ = reader.GetOrdinal("score");
+        _ = reader.GetOrdinal("FEE");
+
+        var before = AllocationCounter.Start();
+        int sum = 0;
+        for (int i = 0; i < 1_000; i++)
+        {
+            sum += reader.GetOrdinal("score") + reader.GetOrdinal("FEE");
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(7_000, sum);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
     public void ValuesCanBeReadByNamePositionOrType()
     {
         using var reader = Frame(new ReadOnlySeries<int>([7], "id"), new ReadOnlySeries<int>([8], "ID"),
@@ -384,6 +403,10 @@ public sealed class ExportTests
     {
         var frame = new DataFrame([new Series<int>([1, 2], "id")]);
         using var reader = frame.AsDataReader();
+        frame[0].Name = "new";
+        Assert.Equal(0, reader.GetOrdinal("id"));
+        Assert.Equal(0, reader.GetOrdinal("ID"));
+        Assert.Throws<IndexOutOfRangeException>(() => reader.GetOrdinal("new"));
         Assert.Equal([1, 2], reader.ReadFrame(FrameSchema.Create(Col.Named<int>("id"))).Column<int>("id"));
         Assert.Throws<ArgumentNullException>("frame", () => ((DataFrame)null!).AsDataReader());
     }

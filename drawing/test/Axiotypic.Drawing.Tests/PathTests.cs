@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Testing;
+
 namespace Axiotypic.Drawing.Tests;
 
 public class PathTests
@@ -30,6 +32,175 @@ public class PathTests
                 new(5, 5), new(6, 6),
             ],
             path.Points.ToArray());
+    }
+
+    [Fact]
+    public void EachSegmentHasTheCommandAndItsPoints()
+    {
+        var path = MixedPath();
+        (PathCommand, PointD[])[] expected =
+        [
+            (PathCommand.Move, [new(0, 0)]),
+            (PathCommand.Line, [new(1, 0)]),
+            (PathCommand.Quadratic, [new(2, 0), new(2, 1)]),
+            (PathCommand.Cubic, [new(2, 2), new(1, 3), new(0, 3)]),
+            (PathCommand.Close, []),
+            (PathCommand.Move, [new(5, 5)]),
+            (PathCommand.Line, [new(6, 6)]),
+            (PathCommand.Move, [new(7, 8)]),
+            (PathCommand.Close, []),
+        ];
+
+        var segments = Segments(path);
+
+        Assert.Equal(expected.Length, segments.Count);
+        Assert.All(expected, (item, index) =>
+        {
+            Assert.Equal(item.Item1, segments[index].Command);
+            Assert.Equal(item.Item2, segments[index].Points.ToArray());
+        });
+    }
+
+    [Fact]
+    public void TheSegmentsShareTheStorageOfThePath()
+    {
+        var path = MixedPath();
+        var next = 0;
+        foreach (var segment in path.EnumerateSegments())
+        {
+            // Spans are equal when they start at the same place in memory and have the same length.
+            Assert.True(segment.Points == path.Points.Slice(next, segment.Points.Length));
+            next += segment.Points.Length;
+        }
+
+        Assert.Equal(path.Points.Length, next);
+    }
+
+    [Fact]
+    public void AnEmptyPathHasNoSegments()
+    {
+        var builder = new PathBuilder();
+        Assert.Empty(Segments(builder.Build()));
+
+        builder.MoveTo(new(1, 1));
+        Assert.Empty(Segments(builder.Build()));
+        Assert.Empty(default(PathSegmentEnumerator));
+
+        // The default segment has the first command of the enum, Move, but no point.
+        var missing = builder.Build().EnumerateSegments().FirstOrDefault();
+        Assert.Equal(PathCommand.Move, missing.Command);
+        Assert.True(missing.Points.IsEmpty);
+    }
+
+    [Fact]
+    public void SegmentsCanBeKeptAndEnumeratedAgain()
+    {
+        var segments = MixedPath().EnumerateSegments();
+        var first = segments.ToArray();
+        var second = segments.ToArray();
+
+        Assert.Equal(9, first.Length);
+        Assert.Equal(first, second);
+        Assert.Equal(first.Length, first.Distinct().Count());
+        Assert.NotEqual(first[0], Segments(MixedPath())[0]);
+        Assert.Equal([new(2, 2), new(1, 3), new(0, 3)], first[3].Points.ToArray());
+    }
+
+    [Fact]
+    public void ACopyOfASegmentEnumeratorMovesOnItsOwn()
+    {
+        var segments = MixedPath().EnumerateSegments();
+        Assert.True(segments.MoveNext());
+        Assert.True(segments.MoveNext());
+
+        Assert.Equal(PathCommand.Quadratic, segments.First().Command);
+        Assert.Equal(7, segments.Count());
+        Assert.Equal(PathCommand.Line, segments.Current.Command);
+        while (segments.MoveNext())
+        {
+        }
+
+        Assert.False(segments.MoveNext());
+    }
+
+    [Fact]
+    public void ResettingASegmentEnumeratorStartsAgain()
+    {
+        IEnumerator<PathSegment> segments = MixedPath().EnumerateSegments();
+        Assert.True(segments.MoveNext());
+        var first = segments.Current;
+        Assert.True(segments.MoveNext());
+        segments.Reset();
+
+        Assert.True(segments.MoveNext());
+        Assert.Equal(first, segments.Current);
+    }
+
+    [Fact]
+    public void ALoopOverSegmentsAllocatesNothing()
+    {
+        var path = MixedPath();
+        var expected = Sum();
+
+        var before = AllocationCounter.Start();
+        var actual = Sum();
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.Equal(54, expected);
+        Assert.Equal(expected, actual);
+
+        double Sum()
+        {
+            var sum = 0.0;
+            foreach (var segment in path.EnumerateSegments())
+            {
+                foreach (var point in segment.Points)
+                {
+                    sum += point.X + point.Y;
+                }
+            }
+
+            return sum;
+        }
+    }
+
+    [Fact]
+    public void TheReadmeExampleAddsUpTheStraightLines()
+    {
+        // A triangle with sides of 3, 4 and 5, then an open line of 2 before a curve.
+        var builder = new PathBuilder();
+        builder.MoveTo(new(0, 0));
+        builder.LineTo(new(3, 0));
+        builder.LineTo(new(3, 4));
+        builder.Close();
+        builder.MoveTo(new(10, 0));
+        builder.LineTo(new(12, 0));
+        builder.QuadraticTo(new(14, 0), new(14, 2));
+
+        Assert.Equal(14, StraightLength(builder.Build()));
+
+        static double StraightLength(Path2D path)
+        {
+            PointD start = default, last = default;
+            var length = 0.0;
+            foreach (var segment in path.EnumerateSegments())
+            {
+                var end = segment.Command == PathCommand.Close ? start : segment.Points[^1];
+                if (segment.Command == PathCommand.Move)
+                {
+                    start = end;
+                }
+                else if (segment.Command is PathCommand.Line or PathCommand.Close)
+                {
+                    length += (end - last).Length;
+                }
+
+                last = end;
+            }
+
+            return length;
+        }
     }
 
     [Fact]
@@ -139,6 +310,47 @@ public class PathTests
         Assert.Equal(FillRule.NonZero, new PathBuilder().Build().FillRule);
         Assert.Equal(FillRule.EvenOdd, new PathBuilder(FillRule.EvenOdd).Build().FillRule);
         _ = Assert.Throws<ArgumentOutOfRangeException>("fillRule", () => new PathBuilder((FillRule)2));
+    }
+
+    [Fact]
+    public void GenericCodeAndReflectionCanCreateABuilder()
+    {
+        var expected = Build(new PathBuilder(FillRule.NonZero));
+
+        AssertSame(new PathBuilder());
+        AssertSame(Make<PathBuilder>());
+        AssertSame(Assert.IsType<PathBuilder>(typeof(PathBuilder).GetConstructor(Type.EmptyTypes)?.Invoke(null)));
+
+        void AssertSame(PathBuilder builder)
+        {
+            var path = Build(builder);
+            Assert.Equal(FillRule.NonZero, path.FillRule);
+            Assert.Equal(expected.Commands.ToArray(), path.Commands.ToArray());
+            Assert.Equal(expected.Points.ToArray(), path.Points.ToArray());
+        }
+
+        static T Make<T>()
+            where T : new()
+        {
+            return new();
+        }
+
+        static Path2D Build(PathBuilder builder)
+        {
+            builder.AddCircle(new(1, 2), 3);
+            return builder.Build();
+        }
+    }
+
+    [Fact]
+    public void TheFillRuleStaysOptionalForCallersCompiledAgainstIt()
+    {
+        var parameter = Assert.Single(typeof(PathBuilder).GetConstructor([typeof(FillRule)])!.GetParameters());
+
+        Assert.Equal("fillRule", parameter.Name);
+        Assert.True(parameter.IsOptional);
+        Assert.Equal((int)FillRule.NonZero, Convert.ToInt32(parameter.RawDefaultValue, null));
+        Assert.Equal(FillRule.EvenOdd, new PathBuilder(fillRule: FillRule.EvenOdd).Build().FillRule);
     }
 
     [Fact]
@@ -252,7 +464,7 @@ public class PathTests
             var shape = new PictureBuilder(new(10, 10));
             shape.FillPath(path, Colors.Black);
             var page = new PictureBuilder(new(10, 10));
-            page.DrawPicture(shape.Build(), Affine2D.Translation(-clip.X, 0), clip);
+            page.DrawPicture(shape.Build(), Affine2D.CreateTranslation(-clip.X, 0), clip);
 
             Assert.Equal(new RectD(0, 0, clip.Width, 10), page.Build().InkBounds);
             Assert.Equal(clip, path.Bounds);
@@ -278,6 +490,78 @@ public class PathTests
 
         Assert.Equal(1, quadratic.Bounds!.Value.Y);
         Assert.Equal(3, cubic.Bounds!.Value.Y);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-900)]
+    [InlineData(900)]
+    public void AQuadraticTurnJustBeyondTheClipRoundsOutwardOnBothAxes(int exponent)
+    {
+        // In units of 2^exponent, Y = 1e16 (4t - 1)² - 16t². At t = 1/4 it is -1 and still decreasing.
+        // The minimum is -1 - 1/(1e16 - 1), less than one step below -1. X runs in reverse.
+        var unit = Math.ScaleB(1, exponent);
+        var near = 1e16 * unit;
+        var control = -3e16 * unit;
+        var far = (9e16 - 16) * unit;
+        var curve = Quadratic(new(far, near), new(control, control), new(near, far));
+        var bounds = curve.Bounds!.Value;
+
+        Assert.Equal(Math.BitDecrement(-unit), bounds.X);
+        Assert.Equal(Math.BitDecrement(-unit), bounds.Y);
+    }
+
+    [Theory]
+    [InlineData(8, -8)]
+    [InlineData(10_000_000, -10_000_000.015)]
+    [InlineData(74_506_000, -74_506_000.83267161)]
+    public void CubicBoundsIncludeTheTurnNearTheQuarterPointInBothDirections(double change, double expected)
+    {
+        // Y = 1e16 (4t - 1)² (1 + 2t) - 64k t³ reaches -k at t = 1/4. X runs in reverse.
+        // The minimum is at t = 1/(4 √(1 - 2k/1e16)). Expanding its height 1e16 (1 - 4t)
+        // gives -k - 1.5k²/1e16 - 2.5k³/1e32 to within 2e-16 for all three changes.
+        var far = 27e16 - (64 * change);
+        var curve = Cubic(new(far, 1e16), new(-3e16, -1e16), new(-1e16, -3e16), new(1e16, far));
+        var bounds = curve.Bounds!.Value;
+
+        Assert.InRange(bounds.X, expected - (change * 2e-15), expected);
+        Assert.InRange(bounds.Y, expected - (change * 2e-15), expected);
+    }
+
+    [Fact]
+    public void CubicBoundsIncludeATurnNearAnEndMuchSmallerThanTheControls()
+    {
+        // Y = (8t - 7)² (3000 + 3e13 (1 - t)) - 1536 t³ is exactly -1029 at t = 7/8, where it is still decreasing.
+        // X runs in reverse.
+        const double Start = 1_470_000_000_147_000;
+        const double Control1 = -139_999_999_965_000;
+        const double Control2 = 9_999_999_987_000;
+        const double End = 1464;
+        var curve = Cubic(new(End, Start), new(Control2, Control1), new(Control1, Control2), new(Start, End));
+        var bounds = curve.Bounds!.Value;
+
+        // The slope there is -3528 and the curvature is 2 × 64 × 3.75e12, so the turn is less than 1e-7 lower.
+        Assert.InRange(bounds.X, -1029 - 1e-7, -1029);
+        Assert.InRange(bounds.Y, -1029 - 1e-7, -1029);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void AnExactlyRepresentableCubicTurnStaysOnTheClipEdge(int sign)
+    {
+        // Y = 1 + s (4t - 1)² (1 + 2t) touches 1 at t = 1/4. Reflect it to test a maximum too.
+        var scale = sign * (1L << 32);
+        var curve = Cubic(
+            new(0, scale + sign), new(1, -scale + sign), new(2, (-3 * scale) + sign), new(3, (27 * scale) + sign));
+        var child = new PictureBuilder(new(3, 1));
+        child.FillPath(curve, Colors.Blue);
+        var page = new PictureBuilder(new(3, 1));
+        page.DrawPicture(child.Build(), Affine2D.Identity, new(0, -1, 3, 2));
+
+        var bounds = curve.Bounds!.Value;
+        Assert.Equal(sign, sign > 0 ? bounds.Y : bounds.Bottom);
+        Assert.Null(page.Build().InkBounds);
     }
 
     [Theory]
@@ -694,7 +978,7 @@ public class PathTests
     public void TheReadmeWasherHasTheStatedBoundsAndPosition()
     {
         var path = Washer(new PointD(0, 0), 10, 4);
-        var place = Affine2D.RotationDegrees(90).Then(Affine2D.Translation(50, 20));
+        var place = Affine2D.CreateRotationDegrees(90).Then(Affine2D.CreateTranslation(50, 20));
 
         Assert.Equal(new RectD(-10, -10, 20, 20), path.Bounds);
         Assert.Equal(new PointD(50, 30), place.Transform(path.Points[0]));
@@ -731,5 +1015,32 @@ public class PathTests
         return new(
             (a * start.X) + (b * control1.X) + (c * control2.X) + (d * end.X),
             (a * start.Y) + (b * control1.Y) + (c * control2.Y) + (d * end.Y));
+    }
+
+    /// <summary>A closed contour with every command, an open one, and one that closes right after its move.</summary>
+    private static Path2D MixedPath()
+    {
+        var builder = new PathBuilder();
+        builder.MoveTo(new(0, 0));
+        builder.LineTo(new(1, 0));
+        builder.QuadraticTo(new(2, 0), new(2, 1));
+        builder.CubicTo(new(2, 2), new(1, 3), new(0, 3));
+        builder.Close();
+        builder.MoveTo(new(5, 5));
+        builder.LineTo(new(6, 6));
+        builder.MoveTo(new(7, 8));
+        builder.Close();
+        return builder.Build();
+    }
+
+    private static List<PathSegment> Segments(Path2D path)
+    {
+        List<PathSegment> segments = [];
+        foreach (var segment in path.EnumerateSegments())
+        {
+            segments.Add(segment);
+        }
+
+        return segments;
     }
 }

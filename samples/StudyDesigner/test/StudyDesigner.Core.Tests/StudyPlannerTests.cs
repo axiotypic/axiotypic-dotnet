@@ -2,40 +2,147 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Statistics;
+using Axiotypic.Statistics.Distributions;
+using StudyDesigner.Core.Planning;
 
 namespace StudyDesigner.Core;
 
 public class StudyPlannerTests
 {
-    // The expected values come from SciPy 1.18.1: power from the noncentral t distribution, and the probability of success from
-    // its integral over the gains above zero with quad.
+    public static TheoryData<string> SharedCases => [.. StudyPlanCase.All.Select(example => example.Name)];
+
     [Theory]
-    [InlineData(StudyDesign.TwoGroups, StudyClaim.GainOnly, 0.025, 64,
-        0.80145862336793, 0.6668610062478859, 3.4983588310909934, 0.6476796279065042, 64, 148)]
-    [InlineData(StudyDesign.TwoGroups, StudyClaim.GainOnly, 0.05, 40,
-        0.7162548686500985, 0.6334121711375327, 3.7222138621382124, 0.5801739365730367, 51, 111)]
-    [InlineData(StudyDesign.OneGroup, StudyClaim.GainOnly, 0.025, 40,
-        0.8693979112082977, 0.7030747521536737, 3.198155154928837, 0.7290392011379403, 34, 76)]
-    [InlineData(StudyDesign.Paired, StudyClaim.GainOnly, 0.025, 40,
-        0.8693979112082977, 0.7030747521536737, 3.198155154928837, 0.7290392011379403, 34, 76)]
-    [InlineData(StudyDesign.TwoGroups, StudyClaim.GainOrLoss, 0.05, 64,
-        0.80145862336793, 0.6668610062478859, 3.4983588310909934, 0.6476796279065042, 64, 148)]
-    public void Plan_MatchesTheReference(StudyDesign design, StudyClaim claim, double level, int size, double power, double success,
-        double limit, double powerWithLargerSpread, int sizeForPower, int sizeForSuccess)
+    [MemberData(nameof(SharedCases))]
+    [Trait("Tier", "Slow")]
+    public void Plan_MatchesTheSharedCase(string name)
+    {
+        var example = StudyPlanCase.All.Single(example => example.Name == name);
+        var inputs = example.Inputs;
+        var plan = new StudyPlanner().Plan(inputs, TestContext.Current.CancellationToken);
+
+        Dictionary<string, object?> actual = new()
+        {
+            ["standardError"] = plan.Planned.StandardError,
+            ["degreesOfFreedom"] = plan.Planned.DegreesOfFreedom,
+            ["criticalEstimate"] = plan.CriticalEstimate,
+            ["power"] = plan.Planned.Power,
+            ["wrongSignRate"] = plan.Planned.WrongSignRate,
+            ["exaggeration"] = plan.Planned.Exaggeration,
+            ["smallestGain"] = plan.SmallestGain,
+            ["powerWithLargerSpread"] = plan.PowerWithLargerSpread,
+            ["probabilityOfSuccess"] = plan.ProbabilityOfSuccess,
+            ["shareBelowZero"] = plan.ShareBelowZero,
+        };
+        var isOneSided = inputs.Claim == StudyClaim.GainOnly;
+        var test = CreateTest(isOneSided ? AlternativeHypothesis.Greater : AlternativeHypothesis.TwoSided, inputs.Level);
+        var successTest = CreateTest(AlternativeHypothesis.Greater, isOneSided ? inputs.Level : inputs.Level / 2);
+        AddSize("sizeForPower", plan.SizeForPower, size => test.GetPower(size, inputs.Gain));
+        AddSize("sizeForSuccess", plan.SizeForSuccess, size => successTest.GetProbabilityOfSuccess(
+            size, new NormalDistribution(inputs.Gain, inputs.GainStandardDeviation)));
+        example.Check(actual);
+
+        void AddSize(string field, PlannedSize? needed, Func<int, double> getProbability)
+        {
+            if (needed is not { } found)
+            {
+                actual[field] = null;
+                return;
+            }
+
+            // Check the study that is one smaller too, so that the size is the first one that is large enough. It can be larger than
+            // the planner accepts as an input.
+            double? oneSmaller = null;
+            if (found.Size is { } size && size > StudyPlanCase.SmallestSize)
+            {
+                oneSmaller = getProbability(size - 1);
+                Assert.True(oneSmaller < found.Target);
+            }
+
+            Assert.Equal(found.Size is not null, found.Probability >= found.Target);
+            Assert.Equal(StudyPlanCase.LargestSize, found.LargestSize);
+            actual[$"{field}.status"] = found.Status;
+            actual[$"{field}.size"] = found.Size;
+            actual[$"{field}.probability"] = found.Probability;
+            actual[$"{field}.probabilityOneSmaller"] = oneSmaller;
+            actual[$"{field}.ceiling"] = found.Ceiling;
+        }
+
+        PlannedTTest CreateTest(AlternativeHypothesis alternative, double level) => inputs.Design switch
+        {
+            StudyDesign.TwoGroups => PlannedTTest.TwoSample(inputs.StandardDeviation, alternative, level),
+            StudyDesign.Paired => PlannedTTest.Paired(inputs.StandardDeviation, alternative, level),
+            _ => PlannedTTest.OneSample(inputs.StandardDeviation, alternative, level),
+        };
+    }
+
+    [Fact]
+    public void SharedCases_CoverEveryKindOfPlanAndResult()
+    {
+        var inputs = StudyPlanCase.All.Select(example => example.Inputs).ToList();
+
+        Assert.Equal(6, inputs.Select(input => (input.Design, input.Claim)).Distinct().Count());
+        Assert.Equal(6, inputs.Select(input => (input.Design, input.GainIsUncertain)).Distinct().Count());
+        Assert.Equal(
+            [PlannedSizeStatus.Found, PlannedSizeStatus.LargestSizeTooSmall, PlannedSizeStatus.OutOfReach],
+            StudyPlanCase.All.SelectMany(example => example.Statuses).Distinct().Order());
+    }
+
+    [Fact]
+    public void OtherSpreads_AreAFifthSmallerAndLarger()
+    {
+        var plan = new StudyPlanner().Plan(Examples.Plan, TestContext.Current.CancellationToken);
+
+        Assert.Equal((8, 12), (plan.SmallerSpread, plan.LargerSpread));
+    }
+
+    // The expected values come from SciPy 1.18.1 in the same way, but the standard error is not the same in every study. It is 7.969
+    // divided by the square root of a value with a chi-squared distribution with 147 degrees of freedom, and each result is an average
+    // over those values. On average, the squared standard error is 7.969 squared divided by 145. The t test has 146 degrees of freedom.
+    [Fact]
+    public void Regression_MatchesTheReference()
+    {
+        var plan = new StudyPlanner().Plan(Examples.Regression, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0.8511812558921719, plan.Planned.Power, 1e-9);
+        Assert.Equal((150, 146), (plan.Planned.Size, plan.Planned.DegreesOfFreedom));
+        Assert.Equal(1.3079961657902501, plan.CriticalEstimate, 1e-9);
+        Assert.Equal(1.08900090963205, plan.Planned.Exaggeration, 1e-9);
+        Assert.Equal(1.864360336282319, plan.SmallestGain, 1e-9);
+        Assert.Equal(0.7084082817719584, plan.PowerWithLargerSpread, 1e-9);
+        Assert.Equal(0.7186470910392945, plan.ProbabilityOfSuccess!.Value, 1e-9);
+        Assert.Equal(132, plan.SizeForPower.Size);
+        Assert.Equal(230, plan.SizeForSuccess!.Value.Size);
+        Assert.Equal(0.9772498680518208, plan.SizeForSuccess.Value.Ceiling, 1e-12);
+
+        // With two other variables, a study of fewer than six people has no t test.
+        Assert.Equal(6, plan.BySize[0].Size);
+    }
+
+    // In a small study it matters most that the standard error is not the same every time. The values are from SciPy again.
+    [Theory]
+    [InlineData(StudyClaim.GainOnly, 0.0974730149348409)]
+    [InlineData(StudyClaim.GainOrLoss, 0.05727006063062786)]
+    public void SmallRegression_MatchesTheReference(StudyClaim claim, double power)
+    {
+        var plan = new StudyPlanner().Plan(Examples.Regression with { Claim = claim, Size = 12 }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(power, plan.Planned.Power, 1e-9);
+        if (claim == StudyClaim.GainOnly)
+        {
+            Assert.Equal(3.1284813229573847, plan.Planned.Exaggeration, 1e-9);
+            Assert.Equal(0.10868495082086084, plan.ProbabilityOfSuccess!.Value, 1e-9);
+        }
+    }
+
+    [Fact]
+    public void Regression_CanBeOutOfReach()
     {
         var plan = new StudyPlanner().Plan(
-            Examples.Plan with { Design = design, Claim = claim, Level = level, Size = size }, TestContext.Current.CancellationToken);
+            Examples.Regression with { TargetPercent = 98, Gain = 0.001, GainStandardDeviation = 0.001 }, TestContext.Current.CancellationToken);
 
-        // The power of a two-sided test also counts false losses. With 64 per group there are about 2 in a million.
-        var tolerance = claim == StudyClaim.GainOnly ? 1e-9 : 1e-5;
-        Assert.Equal(power, plan.Planned.Power, tolerance);
-        Assert.Equal(powerWithLargerSpread, plan.PowerWithLargerSpread, tolerance);
-        Assert.Equal(success, plan.ProbabilityOfSuccess!.Value, 1e-9);
-        Assert.Equal(limit, plan.CriticalEstimate, 1e-9);
-        Assert.Equal(sizeForPower, plan.SizeForPower.Size);
-        Assert.Equal(sizeForSuccess, plan.SizeForSuccess!.Value.Size);
-        Assert.Equal(0.0477903522728147, plan.ShareBelowZero, 1e-12);
-        Assert.Equal((8, 12), (plan.SmallerSpread, plan.LargerSpread));
+        Assert.Equal(PlannedSizeStatus.OutOfReach, plan.SizeForSuccess!.Value.Status);
+        Assert.Equal(PlannedSizeStatus.LargestSizeTooSmall, plan.SizeForPower.Status);
+        Assert.Null(plan.SizeForPower.Size);
     }
 
     [Fact]
@@ -64,16 +171,6 @@ public class StudyPlannerTests
             (second.Gain - first.Gain) * (first.Found + second.Found) / 2).Sum();
         Assert.Equal(plan.ProbabilityOfSuccess!.Value, found, 0.001);
         Assert.All(plan.PlausibleGains, point => Assert.InRange(point.Found, 0, point.Density));
-    }
-
-    [Fact]
-    public void Target_CanBeOutOfReach()
-    {
-        var plan = new StudyPlanner().Plan(Examples.Plan with { TargetPercent = 98 }, TestContext.Current.CancellationToken);
-
-        Assert.Equal(PlannedSizeStatus.OutOfReach, plan.SizeForSuccess!.Value.Status);
-        Assert.Equal(1 - 0.0477903522728147, plan.SizeForSuccess.Value.Ceiling, 1e-9);
-        Assert.Equal(130, plan.SizeForPower.Size);
     }
 
     [Fact]

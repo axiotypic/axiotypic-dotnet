@@ -6,15 +6,14 @@ using Axiotypic.MachineLearning.Explainability;
 
 namespace Axiotypic.MachineLearning.Trees;
 
-/// <summary>Explains fitted regression trees with one exact Shapley value per feature column.</summary>
+/// <summary>Explains fitted trees with one exact Shapley value per feature column.</summary>
 public static class TreeShap
 {
     /// <summary>Divides the difference between a prediction and the mean reference prediction among the features.</summary>
-    /// <param name="model">A <see cref="RegressionTreeModel"/> or <see cref="BoostedTreesRegressionModel"/>
-    /// with no columns marked as categorical.</param>
+    /// <param name="model">A <see cref="RegressionTreeModel"/> or <see cref="BoostedTreesRegressionModel"/>.</param>
     /// <param name="reference">A nonempty matrix of comparison rows. Each row gets equal weight.</param>
     /// <param name="rows">A nonempty matrix of observations to explain. Both matrices must use the same
-    /// feature order and units as training. NaN follows the fitted missing direction.</param>
+    /// feature order, units and category codes as training. NaN and new categories follow the fitted missing direction.</param>
     /// <param name="limits">Positive limits on rows, node visits and array storage, or null for the defaults.</param>
     /// <param name="cancellationToken">A token checked during input validation, prediction and tree traversal.</param>
     /// <returns>A base value, the predictions and signed contributions in prediction units. For query
@@ -45,57 +44,92 @@ public static class TreeShap
     /// </example>
     /// <exception cref="ArgumentNullException">The model or a matrix is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A limit is zero or negative.</exception>
-    /// <exception cref="ArgumentException">A matrix shape is invalid or a feature is infinite.</exception>
-    /// <exception cref="NotSupportedException">The model is unsupported, a column is marked as categorical,
-    /// or the calculation exceeds a work or storage limit.</exception>
+    /// <exception cref="ArgumentException">A matrix shape is invalid, a feature is infinite or a marked column contains
+    /// a value other than NaN or an integer from zero to <see cref="int.MaxValue"/>.</exception>
+    /// <exception cref="NotSupportedException">The model is unsupported or the calculation exceeds a work or storage
+    /// limit.</exception>
     /// <exception cref="OverflowException">A prediction or contribution is nonfinite.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static ShapResult Exact(IRegressionModel model, Tensor<double> reference, Tensor<double> rows,
         TreeShapLimits? limits = null, CancellationToken cancellationToken = default)
     {
-        var (count, queries, depth) = Measure(model, reference, rows, cancellationToken);
-        limits ??= new TreeShapLimits();
-        var width = model.FeatureCount;
-        CheckRows(limits, count, queries);
-        CheckStorage(limits, queries, width, sizeof(int) * (2L * width + 1) + TreeShapWalk.WorkspaceBytes(width, depth));
-        var background = reference.AsReadOnlyTensorSpan();
-        var inputs = rows.AsReadOnlyTensorSpan();
-        Shap.CheckFeatures(background, acceptsMissing: true, nameof(reference), cancellationToken);
-        Shap.CheckFeatures(inputs, acceptsMissing: true, nameof(rows), cancellationToken);
+        ThrowIfNullOrCanceled(model, reference, rows, cancellationToken);
+        return Explain(Read(model), reference, rows, ShapOutput.Prediction, null, limits, cancellationToken);
+    }
 
-        var walk = new TreeShapWalk(model, background, inputs, depth, limits.MaxNodeVisits, cancellationToken);
-        var baseline = MeanPrediction(ref walk, background, count);
-        var predictions = new double[queries];
-        var values = new double[queries * width];
-        for (var row = 0; row < queries; row++)
+    /// <summary>Divides the difference between the log odds of a row and their mean over the reference rows among the
+    /// features of a classifier.</summary>
+    /// <param name="model">A <see cref="BoostedTreesClassificationModel"/>.</param>
+    /// <param name="reference">A nonempty matrix of comparison rows. Each row gets equal weight.</param>
+    /// <param name="rows">A nonempty matrix of observations to explain. Both matrices must use the same feature order,
+    /// units and category codes as training. NaN and new categories follow the fitted missing direction.</param>
+    /// <param name="output">Must be <see cref="ShapOutput.LogOdds"/>.</param>
+    /// <param name="limits">Positive limits on rows, node visits and array storage, or null for the defaults.</param>
+    /// <param name="cancellationToken">A token checked during input validation, prediction and tree traversal.</param>
+    /// <returns>The mean log odds over the reference rows, the log odds of each query and signed contributions to them.
+    /// All are for the label in <see cref="ShapResult.PositiveLabel"/>, even for a row that the model gives the other
+    /// label. For query <c>i</c>, adding the entries of <c>GetValues(i)</c> to <c>BaseValue</c> gives
+    /// <c>Predictions[i]</c> up to rounding.</returns>
+    /// <remarks>
+    /// The calculation is the one in <see cref="Exact"/>, with log odds in place of the prediction. It uses only the
+    /// trees that the model kept after early stopping. <see cref="BoostedTreesClassificationModel.StartingLogOdds"/> is
+    /// part of the base value and of every prediction, so it cancels in the contributions.
+    /// <para>A contribution of <c>c</c> multiplies the odds by <c>exp(c)</c>. The change in probability also depends on
+    /// where the odds start, so these numbers do not add up as probabilities. To explain probabilities, use
+    /// <see cref="Shap.ExactBinary"/> or <see cref="Shap.PermutationBinary"/>. The base value is a mean of log odds. It can
+    /// differ from the log odds of the mean probability.</para>
+    /// </remarks>
+    /// <example>
+    /// The log odds are −2 or 2 on the reference rows, so the base value is 0. The only feature accounts for the log
+    /// odds of 2 at the query. It multiplies the odds of the positive label by about 7.4.
+    /// <code>
+    /// using System;
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning.Explainability;
+    /// using Axiotypic.MachineLearning.Trees;
+    ///
+    /// var x = Tensor.Create&lt;double&gt;([1, 2, 3, 4], [4, 1]);
+    /// var tree = TreeRegressors.RegressionTree(maxLeaves: 2);
+    /// var model = TreeClassifiers.BoostedTrees(trees: 1, learningRate: 1, tree: tree).Fit(x, [0, 0, 1, 1]);
+    /// var query = Tensor.Create&lt;double&gt;([4], [1, 1]);
+    /// var result = TreeShap.ExactBinary(model, x, query, ShapOutput.LogOdds);
+    /// var contribution = result.GetValues(0)[0]; // 2
+    /// var multiplier = Math.Exp(contribution);   // 7.389
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException">The model or a matrix is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="output"/> is not <see cref="ShapOutput.LogOdds"/>, or
+    /// a limit is zero or negative.</exception>
+    /// <exception cref="ArgumentException">A matrix shape is invalid, a feature is infinite or a marked column contains
+    /// a value other than NaN or an integer from zero to <see cref="int.MaxValue"/>.</exception>
+    /// <exception cref="NotSupportedException">The model is unsupported or the calculation exceeds a work or storage
+    /// limit.</exception>
+    /// <exception cref="OverflowException">A prediction or contribution is nonfinite.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
+    public static ShapResult ExactBinary(IBinaryClassificationModel model, Tensor<double> reference, Tensor<double> rows,
+        ShapOutput output, TreeShapLimits? limits = null, CancellationToken cancellationToken = default)
+    {
+        ThrowIfNullOrCanceled(model, reference, rows, cancellationToken);
+        if (output != ShapOutput.LogOdds)
         {
-            predictions[row] = walk.Predict(inputs, row);
-            walk.Explain(row, count, values.AsSpan(row * width, width));
+            throw new ArgumentOutOfRangeException(nameof(output), output, "TreeShap.ExactBinary requires log odds. To explain "
+                + "probabilities, use Shap.ExactBinary or Shap.PermutationBinary.");
         }
 
-        var columns = new int[width];
-        var offsets = new int[width + 1];
-        for (var column = 0; column < width; column++)
+        if (model is not BoostedTreesClassificationModel classifier)
         {
-            if ((column & 1023) == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
-            columns[column] = column;
-            offsets[column + 1] = column + 1;
+            throw new NotSupportedException("Use TreeShap.ExactBinary with a fitted classifier of boosted trees.");
         }
 
-        return new ShapResult(baseline, predictions, values, columns, offsets,
-            ShapOutput.Prediction, null, count, (long)count + queries, 0, ShapMethod.Tree, 0, null, null, walk.Visits);
+        return Explain(new FittedTrees(classifier.Ensemble), reference, rows, output, classifier.LabelRule.PositiveLabel,
+            limits, cancellationToken);
     }
 
     /// <summary>Divides the difference between a prediction and the mean reference prediction among pairs of features.</summary>
-    /// <param name="model">A <see cref="RegressionTreeModel"/> or <see cref="BoostedTreesRegressionModel"/>
-    /// with no columns marked as categorical.</param>
+    /// <param name="model">A <see cref="RegressionTreeModel"/> or <see cref="BoostedTreesRegressionModel"/>.</param>
     /// <param name="reference">A nonempty matrix of comparison rows. Each row gets equal weight.</param>
     /// <param name="rows">A nonempty matrix of observations to explain. Both matrices must use the same
-    /// feature order and units as training. NaN follows the fitted missing direction.</param>
+    /// feature order, units and category codes as training. NaN and new categories follow the fitted missing direction.</param>
     /// <param name="inputs">Distinct zero-based feature columns to include, in the order you want for the tables, or
     /// null for every column. The storage grows with the square of their number.</param>
     /// <param name="limits">Positive limits on rows, node visits and array storage, or null for the defaults.</param>
@@ -131,18 +165,22 @@ public static class TreeShap
     /// </example>
     /// <exception cref="ArgumentNullException">The model or a matrix is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A limit is zero or negative, or an input is not a feature column.</exception>
-    /// <exception cref="ArgumentException">A matrix shape is invalid, a feature is infinite, or the inputs are empty or
-    /// repeat a column.</exception>
-    /// <exception cref="NotSupportedException">The model is unsupported, a column is marked as categorical,
-    /// or the calculation exceeds a work or storage limit.</exception>
+    /// <exception cref="ArgumentException">A matrix shape is invalid, a feature is infinite, a marked column contains a
+    /// value other than NaN or an integer from zero to <see cref="int.MaxValue"/>, or the inputs are empty or repeat a
+    /// column.</exception>
+    /// <exception cref="NotSupportedException">The model is unsupported or the calculation exceeds a work or storage
+    /// limit.</exception>
     /// <exception cref="OverflowException">A prediction, contribution or interaction is nonfinite.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static TreeShapInteractions Interactions(IRegressionModel model, Tensor<double> reference, Tensor<double> rows,
         int[]? inputs = null, TreeShapLimits? limits = null, CancellationToken cancellationToken = default)
     {
-        var (count, queries, depth) = Measure(model, reference, rows, cancellationToken);
+        ThrowIfNullOrCanceled(model, reference, rows, cancellationToken);
+        var trees = Read(model);
+        var width = trees.Width;
+        var count = Shap.RowCount(reference.Lengths, width, nameof(reference));
+        var queries = Shap.RowCount(rows.Lengths, width, nameof(rows));
         limits ??= new TreeShapLimits();
-        var width = model.FeatureCount;
         var size = inputs?.Length ?? width;
         if (size == 0 || size > width)
         {
@@ -158,7 +196,7 @@ public static class TreeShap
 
         // Besides the tables, store a total for each query, the chosen columns and one row of contributions.
         CheckStorage(limits, queries, cells, sizeof(double) * ((long)queries + width) + sizeof(int) * (long)size
-            + TreeShapWalk.WorkspaceBytes(width, depth) + PairTotals.WorkspaceBytes(size, width, depth));
+            + TreeShapWalk.WorkspaceBytes(trees) + PairTotals.WorkspaceBytes(size, width, trees.Depth));
         var chosen = new int[size];
         for (var i = 0; i < size; i++)
         {
@@ -171,13 +209,13 @@ public static class TreeShap
             chosen[i] = column;
         }
 
-        var pairs = new PairTotals(chosen, width, depth, cancellationToken);
+        var pairs = new PairTotals(chosen, width, trees.Depth, cancellationToken);
         var background = reference.AsReadOnlyTensorSpan();
         var observations = rows.AsReadOnlyTensorSpan();
-        Shap.CheckFeatures(background, acceptsMissing: true, nameof(reference), cancellationToken);
-        Shap.CheckFeatures(observations, acceptsMissing: true, nameof(rows), cancellationToken);
+        CheckFeatures(background, trees.Categories, nameof(reference), cancellationToken);
+        CheckFeatures(observations, trees.Categories, nameof(rows), cancellationToken);
 
-        var walk = new TreeShapWalk(model, background, observations, depth, limits.MaxNodeVisits, cancellationToken, pairs);
+        var walk = new TreeShapWalk(trees, background, observations, limits.MaxNodeVisits, cancellationToken, pairs);
         var baseline = MeanPrediction(ref walk, background, count);
         var predictions = new double[queries];
         var values = new double[queries * (int)cells];
@@ -207,28 +245,85 @@ public static class TreeShap
         return new TreeShapInteractions(baseline, predictions, chosen, values, others, count, walk.Visits);
     }
 
-    private static (int Count, int Queries, int Depth) Measure(IRegressionModel model, Tensor<double> reference,
-        Tensor<double> rows, CancellationToken cancellationToken)
+    private static ShapResult Explain(in FittedTrees trees, Tensor<double> reference, Tensor<double> rows, ShapOutput output,
+        double? positiveLabel, TreeShapLimits? limits, CancellationToken cancellationToken)
+    {
+        var width = trees.Width;
+        var count = Shap.RowCount(reference.Lengths, width, nameof(reference));
+        var queries = Shap.RowCount(rows.Lengths, width, nameof(rows));
+        limits ??= new TreeShapLimits();
+        CheckRows(limits, count, queries);
+        CheckStorage(limits, queries, width, sizeof(int) * (2L * width + 1) + TreeShapWalk.WorkspaceBytes(trees));
+        var background = reference.AsReadOnlyTensorSpan();
+        var inputs = rows.AsReadOnlyTensorSpan();
+        CheckFeatures(background, trees.Categories, nameof(reference), cancellationToken);
+        CheckFeatures(inputs, trees.Categories, nameof(rows), cancellationToken);
+
+        var walk = new TreeShapWalk(trees, background, inputs, limits.MaxNodeVisits, cancellationToken);
+        var baseline = MeanPrediction(ref walk, background, count);
+        var predictions = new double[queries];
+        var values = new double[queries * width];
+        for (var row = 0; row < queries; row++)
+        {
+            predictions[row] = walk.Predict(inputs, row);
+            walk.Explain(row, count, values.AsSpan(row * width, width));
+        }
+
+        var columns = new int[width];
+        var offsets = new int[width + 1];
+        for (var column = 0; column < width; column++)
+        {
+            if ((column & 1023) == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            columns[column] = column;
+            offsets[column + 1] = column + 1;
+        }
+
+        return new ShapResult(baseline, predictions, values, columns, offsets,
+            output, positiveLabel, count, (long)count + queries, 0, ShapMethod.Tree, 0, null, null, walk.Visits);
+    }
+
+    private static void ThrowIfNullOrCanceled(object model, Tensor<double> reference, Tensor<double> rows,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(rows);
         cancellationToken.ThrowIfCancellationRequested();
-        var splits = model switch
-        {
-            RegressionTreeModel tree => tree.Nodes.Length / 2,
-            BoostedTreesRegressionModel forest => forest.Nodes.Length / 2,
-            _ => throw new NotSupportedException("Use TreeShap with a fitted regression tree or boosted regression trees."),
-        };
-        if (model is RegressionTreeModel { Categories.Count: > 0 } or BoostedTreesRegressionModel { Categories.Count: > 0 })
-        {
-            throw new NotSupportedException("TreeShap does not support columns marked as categories yet. Use Shap.Exact or "
-                + "Shap.Permutation.");
-        }
+    }
 
-        var width = model.FeatureCount;
-        return (Shap.RowCount(reference.Lengths, width, nameof(reference)), Shap.RowCount(rows.Lengths, width, nameof(rows)),
-            Math.Min(width, splits));
+    private static FittedTrees Read(IRegressionModel model) => model switch
+    {
+        RegressionTreeModel tree => new FittedTrees(tree),
+        BoostedTreesRegressionModel boosted => new FittedTrees(boosted.Ensemble),
+        _ => throw new NotSupportedException("Use TreeShap with a fitted regression tree or boosted regression trees."),
+    };
+
+    // Like prediction, check every marked column, even one that no split uses.
+    private static void CheckFeatures(in ReadOnlyTensorSpan<double> matrix, IReadOnlyList<TrainingCategories> categories,
+        string name, CancellationToken cancellationToken)
+    {
+        Shap.CheckFeatures(matrix, acceptsMissing: true, name, cancellationToken);
+        for (var row = 0; row < matrix.Lengths[0] && categories.Count > 0; row++)
+        {
+            for (var i = 0; i < categories.Count; i++)
+            {
+                if ((i & 1023) == 0)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                var column = categories[i].Column;
+                var value = matrix[row, column];
+                if (!CategoryColumns.IsCategory(value))
+                {
+                    throw CategoryColumns.InvalidCategory(column, value, name);
+                }
+            }
+        }
     }
 
     private static double MeanPrediction(ref TreeShapWalk walk, in ReadOnlyTensorSpan<double> reference, int count)

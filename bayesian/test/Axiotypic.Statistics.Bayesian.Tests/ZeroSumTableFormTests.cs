@@ -149,7 +149,7 @@ public sealed class ZeroSumTableFormTests
         var both = model.ZeroSumTable("both", 1.5, Dimension.ForGroups(years), Dimension.ForGroups(ages), coordinates);
         model.Observe("y", new Normal(average + yearEffect[years] + ageEffect[ages] + both[years, ages], 1.2), y);
         var fit = model.Sample(new NutsOptions(17), cancellationToken: Token);
-        var check = fit.CheckSampling();
+        var check = fit.CheckSampling(null, Token);
         Assert.True(check.Passed, check.ToString());
 
         // Two readings per cell give its mean the variance 0.72, against 2.25 for the scale.
@@ -235,7 +235,8 @@ public sealed class ZeroSumTableFormTests
         Assert.Equal(["average", "year.z", "age.z", "scale", Sampled("year and age", coordinates), "year", "age", "year and age"],
             loaded.Variables.Select(v => v.Name));
         Assert.Equal("year and age[2024, middle]", loaded["year and age"].Summary(4, 0.95, Token).Name);
-        Assert.Equal(fit["year and age"].Draws(), loaded["year and age"].Draws());
+        Assert.All(fit.Quantities, quantity =>
+            Assert.Equal(quantity.Draws(), loaded.GetQuantity(quantity.Variable.Name, quantity.Element).Draws()));
         var means = Declare().PredictExpectedResponse(loaded, Token)["next"];
         for (var chain = 0; chain < loaded.Chains; chain++)
         {
@@ -394,15 +395,15 @@ public sealed class ZeroSumTableFormTests
         Assert.Throws<ArithmeticException>(() => model.SamplePrior(200, 1, Token));
 
         // A best fit leaves the priors out. The data settle x here, and an observation of -2 would put the scale at -1.
-        Assert.Equal(1, Assert.IsType<BestFit>(FindBestFit(1).Value)["x"].Value, 1e-6);
-        Assert.IsType<SearchStopped>(FindBestFit(-2).Value);
+        Assert.Equal(1, Assert.IsType<BestFit>(FitMaximumLikelihood(1).Value)["x"].Value, 1e-6);
+        Assert.IsType<SearchStopped>(FitMaximumLikelihood(-2).Value);
 
-        BestFitResult FindBestFit(double observed)
+        BestFitResult FitMaximumLikelihood(double observed)
         {
             var (fitted, x, effects) = Declare();
             fitted.Observe("measured", new Normal(x, 1), [observed]);
             fitted.Observe("y", new Normal(effects.Values, 1), [-1, 0, 1, 1, 0, -1]);
-            return fitted.FindBestFit(new BestFitOptions(1) { Searches = 1 }, [[0, 0, 0]], Token);
+            return fitted.FitMaximumLikelihood(new BestFitOptions(1) { Searches = 1 }, [[0, 0, 0]], Token);
         }
 
         (Model Model, Expr X, ZeroSumEffectTable Table) Declare()

@@ -15,6 +15,12 @@ public sealed record StudyInputs
     /// <summary>The smallest amount that the inputs accept, for a value that has to be above zero.</summary>
     internal const double SmallestAmount = 0.001;
 
+    /// <summary>
+    /// The smallest gain of a regression, and the smallest standard deviation of its plausible gains. An effect in a causal graph can be
+    /// the product of many small ones.
+    /// </summary>
+    internal const double SmallestRegressionAmount = 1e-9;
+
     /// <summary>The largest amount that the inputs accept.</summary>
     internal const double LargestAmount = 100_000;
 
@@ -31,6 +37,12 @@ public sealed record StudyInputs
 
     /// <summary>Who takes part.</summary>
     public StudyDesign Design { get; init; }
+
+    /// <summary>
+    /// The regression that a causal graph chose, or null if none did. <see cref="StudyDesign.Regression"/> needs it. It stays here
+    /// while a person looks at another design.
+    /// </summary>
+    public RegressionDesign? Regression { get; init; }
 
     /// <summary>The gain that is expected, in points. It starts empty, because no value is right for every study.</summary>
     public double Gain { get; init; } = double.NaN;
@@ -84,25 +96,37 @@ public sealed record StudyInputs
 
     internal int PlannedSize => (int)Size;
 
+    /// <summary>The smallest study that the design allows. A regression needs people for each of its coefficients.</summary>
+    internal int SmallestSize => Design == StudyDesign.Regression && Regression is { } regression ? regression.Adjusted.Length + 4 : 2;
+
     /// <summary>What a person has to change before there can be results. It is empty if the inputs are complete.</summary>
     public ImmutableArray<InputProblem> GetProblems()
     {
         var problems = ImmutableArray.CreateBuilder<InputProblem>();
+        var (smallest, range) = Design == StudyDesign.Regression
+            ? (SmallestRegressionAmount, "above 0, up to 100,000")
+            : (SmallestAmount, "from 0.001 to 100,000");
         if (double.IsNaN(Gain))
         {
             problems.Add(new(nameof(Gain), "Enter the gain you expect."));
         }
         else
         {
-            Require(nameof(Gain), IsPositive(Gain), "Enter a gain above 0, up to 100,000. If lower is better, enter the improvement.");
+            Require(nameof(Gain), Gain >= smallest && Gain <= LargestAmount,
+                $"Enter a gain {range}. If lower is better, enter the improvement.");
         }
 
+        Require(nameof(Design), Design != StudyDesign.Regression || Regression is not null, "Choose this design on the causal graph page.");
+        Require(nameof(Analysis), Design != StudyDesign.Regression || Analysis == AnalysisKind.PValue,
+            "This page plans a regression with a p-value only.");
         Require(nameof(StandardDeviation), IsPositive(StandardDeviation), AmountMessage);
-        Require(nameof(GainStandardDeviation), !GainIsUncertain || IsPositive(GainStandardDeviation), AmountMessage);
+        Require(nameof(GainStandardDeviation),
+            !GainIsUncertain || (GainStandardDeviation >= smallest && GainStandardDeviation <= LargestAmount), $"Enter a number {range}.");
         if (Analysis == AnalysisKind.PValue)
         {
             Require(nameof(Level), Level is >= 1e-6 and < 0.5, "Enter a level above 0 and below 0.5.");
-            Require(nameof(Size), IsWhole(Size, 2, LargestSize), $"Enter a whole number from 2 to {Count(LargestSize)}.");
+            Require(nameof(Size), IsWhole(Size, SmallestSize, LargestSize),
+                $"Enter a whole number from {SmallestSize} to {Count(LargestSize)}.");
             Require(nameof(TargetPercent), Target > Level && TargetPercent <= 99.9, "Enter a target above the level, up to 99.9.");
         }
         else

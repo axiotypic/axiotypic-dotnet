@@ -24,6 +24,8 @@
     <Compile Include="../../samples/LaunchRisk/*.cs" Exclude="../../samples/LaunchRisk/LaunchRisk.cs" LinkBase="LaunchRisk" />
     <Compile Include="../../samples/ModelAveraging/Growth.cs" Link="Growth.cs" />
     <Compile Include="../../samples/NormalMixture/NormalMixtureModel.cs" Link="NormalMixtureModel.cs" />
+    <Compile Include="../../samples/PowerCheck/*.cs" Exclude="../../samples/PowerCheck/PowerCheck.cs"
+             LinkBase="PowerCheck" />
     <Compile Include="../../samples/QuickStart/GroupPrediction.cs" Link="GroupPrediction.cs" />
     <Compile Include="../../samples/QuickStart/ReferencePopulation.cs" Link="ReferencePopulation.cs" />
     <Using Include="Axiotypic.Testing" />
@@ -36,6 +38,10 @@
     <Compile Include="../../../docs/bayesian-laplace/LaplaceFit.cs" Link="LaplaceFit.cs" />
     <Compile Include="../../../docs/bayesian-laplace/LaplaceWeights.cs" Link="LaplaceWeights.cs" />
     <Compile Include="../../../docs/bayesian-laplace/AnalyticCases.cs" Link="AnalyticCases.cs" />
+    <Compile Include="../../../docs/bayesian-embedded-laplace/EmbeddedLaplace.cs" Link="EmbeddedLaplace.cs" />
+    <Compile Include="../../../docs/bayesian-embedded-laplace/HiddenPrior.cs" Link="HiddenPrior.cs" />
+    <Compile Include="../../../docs/bayesian-embedded-laplace/RowLikelihood.cs" Link="RowLikelihood.cs" />
+    <Compile Include="../../../docs/bayesian-embedded-laplace/Cases.cs" Link="EmbeddedLaplaceCases.cs" />
     <Compile Include="../../../docs/bayesian-diagnosis/Faults.cs" Link="Faults.cs" />
     <Compile Include="../../../docs/bayesian-diagnosis/UnseenFaults.cs" Link="UnseenFaults.cs" />
     <Compile Include="../../../docs/bayesian-diagnosis/Published.cs" Link="Published.cs" />
@@ -44,11 +50,14 @@
     <Compile Include="../../../docs/bayesian-diagnosis/KnownFaults.cs" Link="KnownFaults.cs" />
     <Compile Include="../../../docs/bayesian-log-density/Cases.cs" Link="LogDensityCases.cs" />
     <Compile Include="../../../docs/bayesian-log-density/Fits.cs" Link="LogDensityFits.cs" />
+    <Compile Include="../../../docs/bayesian-log-density/HeavyTail.cs" Link="LogDensityHeavyTail.cs" />
     <Compile Include="../../../docs/bayesian-log-density/Report.cs" Link="LogDensityReport.cs" />
     <None Include="../Fixtures/*.axiotypic" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
     <!-- One test checks that the compiler refuses a count distribution as a prior. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <Content Include="../../samples/CatchRates/Catches.csv" Link="ReferenceValues/Catches.csv" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/binary_mixed.json"
+             Link="ReferenceValues/binary_mixed.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../samples/ChangeYear/coal.json" Link="ReferenceValues/coal.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../samples/LaunchRisk/Flights.csv" Link="ReferenceValues/Flights.csv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/replication.csv" CopyToOutputDirectory="PreserveNewest" />

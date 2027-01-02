@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Testing;
+using Axiotypic.Typography.Fonts;
 using Axiotypic.Typography.Internal.Layout;
 using Axiotypic.Typography.Internal.Unicode;
 
@@ -14,6 +15,7 @@ namespace Axiotypic.Typography.Tests;
 public class TextReuseTests
 {
     private const string Font = "NotoSans-Regular.ttf";
+    private const string MathText = "x \u223C \U0001D4A9(\u03BC, \u03C3\u00B2)"; // Only the second font has the script N.
     private static readonly string[] s_texts = ["AV office", "12.5", "\u03B1 AV \u0436\u0431", "office", " ", ""];
 
     [Fact]
@@ -152,6 +154,51 @@ public class TextReuseTests
         });
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(0.5)]
+    public void AResizedStyleScalesTheTextOfEveryFont(double factor)
+    {
+        // A power of two scales a double exactly, so these comparisons need no tolerance.
+        var style = MathStyle(12);
+        var original = TextLayout.SingleLine(MathText, style, TestContext.Current.CancellationToken);
+
+        var resized = TextLayout.SingleLine(MathText, style.WithSize(12 * factor), TestContext.Current.CancellationToken);
+
+        Assert.Single(original.Runs, run => run.Face == NotoSansMath.Regular);
+        Assert.Contains(original.Runs, run => run.Face == DejaVuSans.Regular);
+        Assert.Equal(original.Runs.Select(run => run.Face), resized.Runs.Select(run => run.Face));
+        Assert.All(original.Runs, run => Assert.Equal(12, run.Size));
+        Assert.All(resized.Runs, run => Assert.Equal(12 * factor, run.Size));
+        Assert.Equal(
+            original.Runs.SelectMany(run => run.Glyphs).Select(glyph => (glyph.GlyphId, glyph.OriginX * factor, glyph.OriginY * factor)),
+            resized.Runs.SelectMany(run => run.Glyphs).Select(glyph => (glyph.GlyphId, glyph.OriginX, glyph.OriginY)));
+        Assert.Equal(
+            (original.Advance * factor, original.Ascent * factor, original.Descent * factor),
+            (resized.Advance, resized.Ascent, resized.Descent));
+
+        AssertSame(original, TextLayout.SingleLine(MathText, style, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void ManyThreadsCanResizeAStyleAndUseIt()
+    {
+        double[] sizes = [12, 10.2, 24, 7];
+        var expected = sizes.Select(size => TextLayout.SingleLine(MathText, MathStyle(size), TestContext.Current.CancellationToken)).ToArray();
+        for (var round = 0; round < 10; round++)
+        {
+            // The original has the first size. Some threads use it while others resize it.
+            var style = MathStyle(sizes[0]);
+            var shared = style.WithSize(sizes[1]);
+            Parallel.For(0, 40 * sizes.Length, i =>
+            {
+                var size = i % sizes.Length;
+                var resized = size == 1 ? shared : style.WithSize(sizes[size]);
+                AssertSame(expected[size], TextLayout.SingleLine(MathText, resized, TestContext.Current.CancellationToken));
+            });
+        }
+    }
+
     [Fact]
     public void AStylePlansEachScriptOnce()
     {
@@ -162,6 +209,8 @@ public class TextReuseTests
         Assert.Same(latin, style.PlanFor(new(new SourceRange(5, 2), "Latn")));
         Assert.NotSame(latin, new TextStyle(style.Face, 1).PlanFor(new(new SourceRange(0, 1), "Latn")));
     }
+
+    private static TextStyle MathStyle(double size) => new(DejaVuSans.Regular, size) { FallbackFaces = [NotoSansMath.Regular] };
 
     private static void AssertSame(TextLine expected, TextLine actual)
     {

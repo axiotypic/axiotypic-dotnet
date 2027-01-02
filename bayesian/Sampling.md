@@ -30,10 +30,11 @@ Repeat with several seeds, matching the seed, starts, warm-up and draw counts wi
 Compare estimates and tail probabilities against a reference when available, allowing for Monte Carlo error.
 Compare bulk and tail ESS per second for the quantities you report on reliable fits.
 
-If chains disagree, tails move substantially or trajectories keep hitting the depth limit, check the model.
-Center and scale predictors with very different units. For weakly informed groups, try a standard normal deviation
-multiplied by the group scale. In the [comparison across datasets][acceptance-study], changing to this noncentered
-form helped more than raising the target. Even a fit with zero divergences can miss a tail.
+If chains disagree, tails move substantially or trajectories keep hitting the depth limit, check the model. Center and
+scale predictors with very different units. For weakly informed groups, [sample standardized
+values](Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior), which the group scale multiplies. In the
+[comparison across datasets][acceptance-study], changing to this noncentered form helped more than raising the target.
+Even a fit with zero divergences can miss a tail.
 
 Set the target yourself in an analysis that you will repeat. Changing it can change the draws for the same seed. Saved
 fits keep their recorded target.
@@ -87,24 +88,24 @@ know that this does not change what the model means. `ExpectedRHat` can rule it 
 chain expects for each row.
 
 - At 1.05 or above, the chains expect different new data. A fixed sign would discard an answer.
-- Below 1.05, they expect the same means. They can still disagree about other features of new data, such as how two
-  measurements vary together.
-- If it is null, the model gives only log likelihoods, or a row has no finite mean.
+- Below 1.05, the available means show little disagreement. The chains can still disagree about how two measurements
+  vary together. Check `Rows` to see which observations have a comparison of means.
+- If it is null, no observation has a comparison of means. For example, the model may give only log likelihoods.
 
 **The result holds the numbers behind the name**, so that you can judge a value near a limit.
 
 | Property | Meaning | Limit |
 | --- | --- | --- |
 | `RHat` | The largest R-hat over all quantities. `Quantity` says which one | 1.1 |
-| `LogProbabilities` | The estimated log probability of the region of each chain, relative to the most probable one | -9.2, which is 1/10,000 |
+| `LogProbabilities` | The estimated log probability of the region of each chain, relative to the most probable one | ln(1/10,000), about −9.2 |
 | `RowRHat` | The largest R-hat over the log likelihoods of the observed rows | 1.05 |
 | `ExpectedRHat` | The largest R-hat over the expected values of those rows | 1.05 |
 
 **A probability needs a height and a width.** A narrow region can have a high density and hold little probability. So
 the method takes the mean log density of a chain, which is the height, and adds how widely its draws spread in all
 directions, which is the width. It treats each region as a normal distribution, so the estimate is rough for other
-shapes. It also needs at least twice as many draws in each chain as the model has parameters. With fewer, the list is
-empty and the result is `Unknown`.
+shapes. Each chain in the estimate needs at least two draws per unconstrained coordinate and variation in every
+direction. If either is missing, `LogProbabilities` is empty and the disagreement remains `Unknown`.
 
 `SeparatedQuantity` is a quantity that keeps the chains apart. Without one the result is `Unknown`. `Rows` gives both
 R-hats for each named observation. A model that has only `AddLogDensity` has no rows, so the only reason it can get is
@@ -274,7 +275,8 @@ Chain 3: step size 0.72, 3 divergences in warm-up
   [estimated in its last window](#adapt-the-diagonal-mass-and-run-independent-chains). It applies to the coordinate that
   the sampler moves. For a positive parameter, that is the logarithm.
 - **Every scale is 1 if warm-up did not learn them.** This happens with fewer than 20 warm-up steps or with
-  `AdaptMass = false`.
+  `AdaptMass = false`. If `AdaptMass` is true and there are fewer than 20 steps,
+  [`CheckSampling` does not pass](Convergence.md#give-warm-up-enough-steps).
 - **No limit says which values are bad.** We have not tested one, and `CheckSampling` does not use these numbers.
   Compare the chains with each other. They sample the same model, so one that learned very different values deserves a
   look. Expect some spread: here the largest step size is 1.2 times the smallest.
@@ -404,11 +406,11 @@ var chain = Enumerable.Range(0, original.Chains)
     .MaxBy(c => original.Statistics(c).ToArray().Average(d => d.LogDensity));
 for (var i = 1; i <= 3; i++)
 {
-    var draw = (i * original.Draws / 3) - 1;
+    var draw = (i * original.DrawsPerChain / 3) - 1;
     var (dataSeed, fitSeed) = (100 + (ulong)i, 200 + (ulong)i);
-    var simulated = model.Simulate(original, dataSeed)["y"];
-    double[] y = [.. Enumerable.Range(0, simulated.Length)
-        .Select(e => simulated.Draws(e)[(chain * original.Draws) + draw])];
+    var simulated = model.Simulate(original, dataSeed);
+    var row = simulated.GetDraw(chain, draw);
+    double[] y = [.. Enumerable.Range(0, simulated["y"].ElementCount).Select(e => row["y", e])];
     var check = build(y).Sample(original.Options with { Seed = fitSeed }).CheckSampling();
     Console.WriteLine($"Chain {chain}, draw {draw}, seeds {dataSeed} and {fitSeed}: {check}");
 }
@@ -418,10 +420,11 @@ for (var i = 1; i <= 3; i++)
 let logDensity chain = original.Statistics(chain).ToArray() |> Array.averageBy _.LogDensity
 let chain = Seq.maxBy logDensity (seq { 0 .. original.Chains - 1 })
 for i in 1..3 do
-    let draw = i * original.Draws / 3 - 1
+    let draw = i * original.DrawsPerChain / 3 - 1
     let dataSeed, fitSeed = 100UL + uint64 i, 200UL + uint64 i
-    let simulated = model.Simulate(original, dataSeed)["y"]
-    let y = Array.init simulated.Length (fun e -> simulated.Draws(e)[chain * original.Draws + draw])
+    let simulated = model.Simulate(original, dataSeed)
+    let row = simulated.GetDraw(chain, draw)
+    let y = Array.init simulated["y"].ElementCount (fun e -> row["y", e])
     let check = (build y).Sample(optionsFor fitSeed).CheckSampling()
     printfn $"Chain {chain}, draw {draw}, seeds {dataSeed} and {fitSeed}: {check}"
 ```

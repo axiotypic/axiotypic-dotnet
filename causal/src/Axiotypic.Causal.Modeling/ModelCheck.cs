@@ -67,6 +67,10 @@ public sealed class ModelCheck : IContentSource
     public AdjustmentFormula? Formula { get; }
 
     /// <summary>Gives the verdict and every diagnostic, with a warning for each failure or unverified finding.</summary>
+    /// <remarks>
+    /// A path with more variables than <see cref="ContentOptions.MaxRows"/> shows both ends and says how many variables it leaves
+    /// out of the middle. Set the limit to <see langword="null"/> to show every path in full.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     public RichContent ToContent(ContentOptions options)
     {
@@ -85,7 +89,7 @@ public sealed class ModelCheck : IContentSource
     /// <summary>
     /// Returns a new report for an observation that also uses an input outside the specification.
     /// It adds an unverified diagnostic and keeps the other findings, except for advice on precision, which needs to know
-    /// every input. The original check is unchanged.
+    /// every input. The original check is unchanged, and so is any comparison or fit made from it.
     /// </summary>
     /// <param name="sourceName">The name of the additional input whose sources cannot be checked.</param>
     /// <exception cref="ArgumentException">The name is null or blank.</exception>

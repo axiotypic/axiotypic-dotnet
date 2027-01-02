@@ -197,6 +197,10 @@ public static partial class BayesPlots
     /// the middle of the interval. For a simulated response the interval also reflects random variation in a new
     /// observation. Its width can be much greater than the interval for the expected response.
     /// </para>
+    /// <para>
+    /// The description of the figure names the level, the kind of interval and, for a central one, how the percentiles
+    /// were estimated from the draws. The endpoints are those of <see cref="SummaryExtensions"/> with the same options.
+    /// </para>
     /// <para>The rows share one horizontal scale. Choose quantities in comparable units.</para>
     /// </remarks>
     /// <example>
@@ -253,12 +257,13 @@ public static partial class BayesPlots
         }
 
         var kind = table.Options.Interval == SummaryInterval.Central ? "central" : "shortest";
+        var quantiles = table.DescribeQuantiles() is { } rule ? " " + rule : "";
         return Intervals(names, table.Select(row => row.Mean).ToArray(),
                 table.Select(row => (row.Lower, row.Upper)), "Estimate")
             .WithTitle("Means and credible intervals")
             .WithDescription(string.Create(CultureInfo.InvariantCulture,
                 $"The forest has {Count(table.Count, "row")}. Each point shows the mean. " +
-                $"Each line spans the {kind} {Percent(table.Options.Level)} credible interval."));
+                $"Each line spans the {kind} {Percent(table.Options.Level)} credible interval.{quantiles}"));
     }
 
     /// <summary>Plots each model's estimated predictive performance relative to the highest scoring model.</summary>
@@ -279,9 +284,9 @@ public static partial class BayesPlots
     /// <para>
     /// Lines extend one paired standard error in each direction. For n held-out units, take the sample standard
     /// deviation of the n score differences and multiply it by the square root of n. This calculation treats the units
-    /// as independent. A single unit gives no error estimate, so only the point appears. Use the lines to judge the
-    /// size of the gap relative to its uncertainty. They give no probability that a model is best. Check score
-    /// warnings before interpreting the order.
+    /// as independent. Only the point appears if there is a single unit, which gives no error estimate, or if an end of
+    /// the line is outside the range of a double. Use the lines to judge the size of the gap relative to its
+    /// uncertainty. They give no probability that a model is best. Check score warnings before interpreting the order.
     /// </para>
     /// <para>
     /// A model always ranks first, even when the scores are close. <see cref="ModelRanking.HasClearBest"/> uses
@@ -313,6 +318,7 @@ public static partial class BayesPlots
         var x = new List<double>();
         var y = new List<string>();
         var index = 0;
+        var lines = 0;
         foreach (var (lower, upper) in intervals)
         {
             var label = names[index++];
@@ -326,15 +332,26 @@ public static partial class BayesPlots
 
                 x.AddRange([lower, upper]);
                 y.AddRange([label, label]);
+                lines++;
             }
         }
 
+        // A name without a line is absent from the line layer, so that layer then declares every name in order. The two
+        // layers must have the same categories to share an axis.
+        var labels = y.ToArray();
+        var rows = lines == names.Length ? Column.Copy(labels) : Categories(labels, names);
+
         var points = Mark.Points(Column.Copy(estimates), Column.Copy(names)).WithKey("estimates").WithColor(Ink);
         var panel = x.Count == 0 ? Panel.Create(points) : Panel.Create(
-            Mark.Line(Column.Copy(x.ToArray()), Column.Copy(y.ToArray())).WithKey("intervals").WithColor(Teal).WithLineWidth(2.5),
+            Mark.Line(Column.Copy(x.ToArray()), rows).WithKey("intervals").WithColor(Teal).WithLineWidth(2.5),
             points);
         return Figure.Single(panel.WithX(Axis.Linear().WithTitle(title)).WithY(Axis.Category().Reverse()));
     }
+
+    // Declares the categories of a column that can lack some of them. The set is not an ordered one, because that would make
+    // the scale ordinal, and the figure could then share no axis with a plain column of the same names.
+    private static Column<string> Categories(string[] values, IEnumerable<string> categories) =>
+        Column.FromSeries(new Series<string>(values).WithCategories(CategorySet.Create<string>([.. categories])));
 
     private static Figure UnitSquare(Panel panel, string x, string y)
     {

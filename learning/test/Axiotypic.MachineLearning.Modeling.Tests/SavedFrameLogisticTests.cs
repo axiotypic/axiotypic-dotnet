@@ -103,6 +103,8 @@ public sealed class SavedFrameLogisticTests
         var site = Assert.IsType<FittedTreatmentFeature>(loaded.Encoder.Features[1]);
         Assert.Equal(["A", "B", "Other"], site.Levels.Keys);
         Assert.Equal("Other", site.UnknownLevel);
+        Assert.Equal("A", site.ReferenceLevel);
+        Assert.Equal(["hours", "site[B]", "site[Other]"], loaded.Encoder.Columns.Select(column => column.DisplayName));
         Assert.Equal(1, loaded.Encoder.Transform(Query)[0, 2]);
         Assert.Equal(0.516550, loaded.PredictProbabilities(Query)[0], 1e-6);
         AssertSameBits(original.PredictLogOdds(Query), loaded.PredictLogOdds(Query));

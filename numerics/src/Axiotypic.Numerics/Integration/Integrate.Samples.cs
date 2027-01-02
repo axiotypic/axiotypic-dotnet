@@ -176,7 +176,8 @@ public static partial class Integrate
             if (!destination.IsEmpty)
             {
                 var partial = sum;
-                partial.Add(FirstInterval(a, b, c, h, k, exponent + shift, minimumMean));
+                partial.Add(TryFirstInterval(a, b, c, h, k, exponent + shift, minimumMean, out var first) ? first
+                    : RecoverArea(first, a, b, c, SampleGrid.At(x, i, dx), exponent, firstOnly: true));
                 destination[i - 1] = partial.GetSum();
             }
 
@@ -187,7 +188,7 @@ public static partial class Integrate
             var area = uniform ? RescaleProduct(dx, 2 * mean, exponent)
                 : ScaleByHalfWidth(x[i - 2], x[i], 2 * mean, exponent);
             sum.Add(Math.Abs(mean) >= minimumMean && double.IsFinite(area) ? area
-                : RecoverArea(area, a, b, c, h, k, exponent + shift, firstOnly: false));
+                : RecoverArea(area, a, b, c, SampleGrid.At(x, i, dx), exponent, firstOnly: false));
             if (!destination.IsEmpty)
             {
                 destination[i] = sum.GetSum();
@@ -201,7 +202,8 @@ public static partial class Integrate
             var b = y[^2];
             var c = y[^3];
             var (exponent, minimumMean) = NormalizeTriple(ref a, ref b, ref c);
-            sum.Add(FirstInterval(a, b, c, h, k, exponent + shift, minimumMean));
+            sum.Add(TryFirstInterval(a, b, c, h, k, exponent + shift, minimumMean, out var last) ? last
+                : RecoverArea(last, a, b, c, SampleGrid.At(x, y.Length - 1, dx).Reflect(), exponent, firstOnly: true));
             if (!destination.IsEmpty)
             {
                 destination[y.Length - 1] = sum.GetSum();
@@ -218,22 +220,38 @@ public static partial class Integrate
         return double.IsFinite(h) && double.IsFinite(k) ? (h, k, 0) : (HalfWidth(a, b), HalfWidth(b, c), 1);
     }
 
+    private readonly record struct SampleGrid(double Left, double Middle, double Right)
+    {
+        internal static SampleGrid At(ReadOnlySpan<double> x, int end, double dx) =>
+            x.IsEmpty ? new(-dx, 0, dx) : new(x[end - 2], x[end - 1], x[end]);
+
+        // Put the last interval first without changing the sign of the widths.
+        internal SampleGrid Reflect() => new(-Right, -Middle, -Left);
+
+        internal bool IsSymmetric()
+        {
+            var h = Middle - Left;
+            var k = Right - Middle;
+            return h == k && FloatingPointSummation<double>.RoundingError(Middle, -Left, h)
+                == FloatingPointSummation<double>.RoundingError(Right, -Middle, k);
+        }
+    }
+
     // Integral on just the first interval of a three-point quadratic.
     // The correction to the trapezoid is -h³/6 times the second divided difference.
-    private static double FirstInterval(double a, double b, double c, double h, double k, int exponent,
-        double minimumMean)
+    private static bool TryFirstInterval(double a, double b, double c, double h, double k, int exponent,
+        double minimumMean, out double area)
     {
         var denominator = 6 * (1 + k / h);
         var mean = (a + b) * 0.5 + ((b - a) - h / k * (c - b)) / denominator;
-        var area = RescaleProduct(h, mean, exponent);
+        area = RescaleProduct(h, mean, exponent);
         // An infinite denominator can erase the whole correction and leave a finite area.
-        return Math.Abs(mean) >= minimumMean && double.IsFinite(area) && double.IsFinite(denominator)
-            ? area : RecoverArea(area, a, b, c, h, k, exponent, firstOnly: true);
+        return Math.Abs(mean) >= minimumMean && double.IsFinite(area) && double.IsFinite(denominator);
     }
 
     // To recover from overflow or cancellation, integrate the parabola as a trapezoid minus width³/6 times
     // the second divided difference. Clear the denominators before combining the terms.
-    private static double RecoverArea(double area, double a, double b, double c, double h, double k,
+    private static double RecoverArea(double area, double a, double b, double c, in SampleGrid grid,
         int exponent, bool firstOnly)
     {
         if (!double.IsFinite(a) || !double.IsFinite(b) || !double.IsFinite(c))
@@ -242,7 +260,7 @@ public static partial class Integrate
         }
 
         // A symmetric crossing has exactly zero area, even if the samples are too small to scale.
-        if (!firstOnly && h == k && b == 0 && a == -c)
+        if (!firstOnly && b == 0 && a == -c && grid.IsSymmetric())
         {
             return 0;
         }
@@ -250,8 +268,10 @@ public static partial class Integrate
         var left = ExactDouble.InSubnormalUnits(a);
         var middle = ExactDouble.InSubnormalUnits(b);
         var right = ExactDouble.InSubnormalUnits(c);
-        var first = ExactDouble.InSubnormalUnits(h);
-        var second = ExactDouble.InSubnormalUnits(k);
+        // Subtract the coordinates exactly. Rounding the two widths can erase the entire area.
+        var center = ExactDouble.InSubnormalUnits(grid.Middle);
+        var first = center - ExactDouble.InSubnormalUnits(grid.Left);
+        var second = ExactDouble.InSubnormalUnits(grid.Right) - center;
         var width = firstOnly ? first : first + second;
         var endpoints = left + (firstOnly ? middle : right);
         var curvature = (right - middle) * first - (middle - left) * second;

@@ -2,8 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text;
-using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Content;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Modeling.Plans;
 using static Axiotypic.Statistics.Modeling.ReplicationStudy;
 using static Axiotypic.Statistics.Modeling.RunRecordTests;

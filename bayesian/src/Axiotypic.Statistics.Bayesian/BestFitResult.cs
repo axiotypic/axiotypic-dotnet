@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>A best fit, or the reason why there is none.</summary>
+/// <summary>Maximum likelihood estimates, or the reason why the search found no single best fit.</summary>
 /// <remarks>
 /// Match the cases to handle each reason, or call <see cref="GetFitOrThrow"/> when a failure is unexpected.
 /// In F#, match <c>result.Value</c> with type tests such as <c>:? FlatLikelihood</c>. Include a fallback for the empty case of

@@ -11,6 +11,7 @@
     <Compile Include="IntegrationTests.fs" />
     <Compile Include="InterpolationTests.fs" />
     <Compile Include="MatrixCopyTests.fs" />
+    <Compile Include="MatrixOperandTests.fs" />
     <Compile Include="OdeTests.fs" />
     <Compile Include="OptimizationTests.fs" />
     <Compile Include="SignalProcessingTests.fs" />

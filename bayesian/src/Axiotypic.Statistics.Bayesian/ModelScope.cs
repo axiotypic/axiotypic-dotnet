@@ -41,13 +41,27 @@ public sealed partial class ModelScope
     public void AddLogDensity(Expr factor) => _model.AddLogDensity(factor);
 
     /// <summary>Declares values in this scope, independent given the inputs of their continuous prior.</summary>
+#pragma warning disable RS0027 // The overload with coordinates requires all four arguments, so no existing call can select it.
     public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
+#pragma warning restore RS0027
         _model.Parameter(Qualify(name), prior, dimension);
 
+    /// <summary>Declares values in this scope, independent given the prior inputs, and chooses what the sampler moves.</summary>
+    /// <inheritdoc cref="Model.Parameter(string, RealDistribution, Dimension?, ParameterCoordinates)"
+    ///   path="/param|/returns|/remarks|/exception"/>
+    public Expr Parameter(string name, RealDistribution prior, Dimension? dimension, ParameterCoordinates coordinates) =>
+        _model.Parameter(Qualify(name), prior, dimension, coordinates);
+
     /// <summary>Declares one value per group in this scope, independent given the prior inputs.</summary>
-    /// <inheritdoc cref="Model.ParameterBy" path="/param|/returns|/remarks|/exception"/>
+    /// <inheritdoc cref="Model.ParameterBy(string, RealDistribution, GroupIndex)" path="/param|/returns|/remarks|/exception"/>
     public Expr ParameterBy(string name, RealDistribution prior, GroupIndex groups) =>
         _model.ParameterBy(Qualify(name), prior, groups);
+
+    /// <summary>Declares one value per group in this scope, and chooses what the sampler moves.</summary>
+    /// <inheritdoc cref="Model.ParameterBy(string, RealDistribution, GroupIndex, ParameterCoordinates)"
+    ///   path="/param|/returns|/remarks|/exception"/>
+    public Expr ParameterBy(string name, RealDistribution prior, GroupIndex groups, ParameterCoordinates coordinates) =>
+        _model.ParameterBy(Qualify(name), prior, groups, coordinates);
 
     /// <inheritdoc cref="Model.ProportionsBy"/>
     public GroupedProportions ProportionsBy(string name, Dirichlet prior, GroupIndex groups, Dimension? dimension = null) =>
@@ -60,6 +74,13 @@ public sealed partial class ModelScope
     /// <summary>Declares one coefficient for each column of a design in this scope, with any continuous prior.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior) =>
         _model.Coefficients(Qualify(name), schema, prior);
+
+    /// <summary>Declares one coefficient for each column of a design in this scope, and chooses what the sampler moves.</summary>
+    /// <inheritdoc cref="Model.Coefficients(string, DesignSchema, RealDistribution, ParameterCoordinates)"
+    ///   path="/param|/returns|/remarks|/exception"/>
+    public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior,
+        ParameterCoordinates coordinates) =>
+        _model.Coefficients(Qualify(name), schema, prior, coordinates);
 
     /// <summary>Declares the coefficients of a design in this scope from priors for the probabilities at a few profiles.</summary>
     /// <inheritdoc cref="Model.Coefficients(string, InducedPrior)" path="/param|/returns|/remarks|/exception"/>

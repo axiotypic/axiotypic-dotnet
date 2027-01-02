@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using Axiotypic.Statistics.Modeling.Tables;
 
 namespace Axiotypic.Statistics.Categorical;
 
@@ -14,9 +15,24 @@ internal sealed class ModelSearch(CandidateSet candidates, SelectionOptions opti
     private int _fits;
     private bool _unresolved;
 
+    internal CandidateSet Candidates => candidates;
+    internal SelectionOptions Options => options;
+    internal SearchDirection? StepwiseDirection { get; init; }
+    internal LogLinearSpec StartSpec { get; private set; } = candidates.Largest;
+    internal TableFit? Start { get; private set; }
+    internal double? Dispersion { get; set; }
     internal List<SearchMove> Moves { get; } = [];
     internal string? Stop { get; set; }
-    internal TableFit? Start { get; set; }
+
+    internal TableFit? Begin(BigInteger mask)
+    {
+        Charge();
+        StartSpec = candidates.Spec(mask);
+        Start = Fit(mask, StartSpec, out var reason);
+        if (Start is null)
+            Stop = reason;
+        return Start;
+    }
 
     internal bool Charge()
     {
@@ -36,7 +52,12 @@ internal sealed class ModelSearch(CandidateSet candidates, SelectionOptions opti
         reason = "";
         if (_cache.TryGetValue(mask, out var cached))
             return cached;
-        var spec = candidates.Spec(mask);
+        return Fit(mask, candidates.Spec(mask), out reason);
+    }
+
+    private TableFit? Fit(BigInteger mask, LogLinearSpec spec, out string reason)
+    {
+        reason = "";
         var bytes = TableWorkspace.Estimate(spec);
         if (bytes is null || bytes > options.MaxCacheBytes - _bytes)
         {
@@ -81,6 +102,6 @@ internal sealed class ModelSearch(CandidateSet candidates, SelectionOptions opti
     }
 
     internal SearchTrace Finish(IEnumerable<TableFit> models) =>
-        new(Start, models, Moves, Stop ?? (_unresolved ? "Some comparisons were unavailable." : "No further eligible move."),
+        new(this, models, Stop ?? (_unresolved ? "Some comparisons were unavailable." : "No further eligible move."),
             Stop is null && !_unresolved, _visits, _fits, _bytes);
 }

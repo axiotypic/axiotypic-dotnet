@@ -111,6 +111,9 @@ let ``Every short call equals its explicit composition`` () =
     Assert.Equal(line, Plots.line x y)
     Assert.Equal(line, Plots.lineColumns columnX columnY)
     Assert.Equal(line, Plots.lineSeries seriesX seriesY)
+    Assert.Equal(line, Seq.zip x y |> Plots.lineBy fst snd)
+    Assert.Equal(points, Seq.zip x y |> Mark.pointsBy fst snd |> Panel.single)
+    Assert.Equal(line, Seq.zip x y |> Mark.lineBy fst snd |> Panel.single)
     Assert.NotEqual(line, points)
 
     // F# also finds each C# method from the types of the arguments.
@@ -120,6 +123,29 @@ let ``Every short call equals its explicit composition`` () =
     Assert.Equal(line, Plots.Line(x, y))
     Assert.Equal(line, Plots.Line(columnX, columnY))
     Assert.Equal(line, Plots.Line(seriesX, seriesY))
+    Assert.Equal(points, Plots.Points(Seq.zip x y, fst, snd))
+    Assert.Equal(line, Plots.Line(Seq.zip x y, (fun (x, _) -> x), (fun (_, y) -> y)))
+    Assert.Equal(points, Mark.Points(columnX, columnY) |> Panel.single)
+    Assert.Equal(line, (columnX, columnY) |> Mark.Line |> Panel.single)
+
+    // With several overloads, F# needs the types of the arguments before it can store a method as a function.
+    let makePoints (x: Column<float>, y: Column<float>) = Mark.Points(x, y)
+    let makeLine: Column<float> * Column<float> -> Layer = Mark.Line
+    Assert.Equal(points, makePoints (columnX, columnY) |> Panel.single)
+    Assert.Equal(line, makeLine (columnX, columnY) |> Panel.single)
+    Assert.Equal(points, Mark.Points(Array.zip x y, fst, snd) |> Panel.single)
+    Assert.Equal(line, Mark.Line(List.zip (List.ofArray x) (List.ofArray y), fst, snd) |> Panel.single)
+
+[<Fact>]
+let ``The same arrays make a panel and a layer`` () =
+    let points, line =
+        Mark.pointsColumns (Column.ofArray x) (Column.ofArray y), Mark.lineColumns (Column.ofArray x) (Column.ofArray y)
+    let expected = Panel.create [ line; points ]
+
+    Assert.Equal(expected, Plots.line x y |> Panel.add (Mark.points x y))
+    Assert.Equal(expected, Plots.Line(x, y).Add(Mark.Points(x, y)))
+    Assert.Equal(Plots.countsArray [| "A"; "A"; "B" |], Plots.Counts [| "A"; "A"; "B" |])
+    Assert.Equal(Plots.counts (Series<int>(x)), Plots.countsArray x)
 
 [<Fact>]
 let ``A grid stops reading at the first excess cell`` () =
@@ -189,6 +215,13 @@ let ``Each function passes its arguments to the C# method in the right order`` (
             Mark.Histogram(values, bins, HistogramScale.Density), Mark.histogram bins HistogramScale.Density values
             Mark.Histogram(v, bins, HistogramScale.Density, omit),
             Mark.histogramColumn bins HistogramScale.Density omit v
+            Mark.Points(keys, values), Mark.points keys values
+            Mark.Points(k, v), Mark.pointsColumns k v
+            Mark.Line(keys, values), Mark.line keys values
+            Mark.Line(k, v), Mark.lineColumns k v
+            Mark.Counts keys, Mark.countsArray keys
+            Mark.Counts(k, omit), Mark.countsColumn omit k
+            Mark.Counts(k, omit), Mark.counts omit k
             Mark.Ecdf values, Mark.ecdf values
             Mark.Ecdf(v, omit), Mark.ecdfColumn omit v
             Mark.QqPlot(values, normal), Mark.qqPlot normal values
@@ -208,6 +241,13 @@ let ``Each function passes its arguments to the C# method in the right order`` (
 
     for expected, actual in
         [
+            Plots.Counts keys, Plots.countsArray keys
+            Plots.Counts(k, omit), Plots.countsColumn omit k
+            Plots.Bars(keys, values), Plots.bars keys values
+            Plots.Bars(k, v), Plots.barsColumns k v
+            Plots.Histogram(values, bins, HistogramScale.Density), Plots.histogram bins HistogramScale.Density values
+            Plots.Histogram(v, bins, HistogramScale.Density, omit),
+            Plots.histogramColumn bins HistogramScale.Density omit v
             Plots.Ecdf values, Plots.ecdf values
             Plots.Ecdf(v, omit), Plots.ecdfColumn omit v
             Plots.QqPlot(values, normal), Plots.qqPlot normal values
@@ -269,10 +309,41 @@ let ``Different lengths are rejected`` () =
     check (fun () -> Plots.lineColumns (Column.ofArray x) (Column.ofArray [| 1 |]))
 
 [<Fact>]
-let ``A missing selector is rejected even when there are no rows`` () =
+let ``A missing sequence or selector is rejected even when there are no rows`` () =
     let missing = Unchecked.defaultof<int -> int>
-    Assert.Throws<ArgumentNullException>("x", (fun () -> Plots.pointsBy missing id Seq.empty |> ignore)) |> ignore
-    Assert.Throws<ArgumentNullException>("y", (fun () -> Plots.pointsBy id missing Seq.empty |> ignore)) |> ignore
+
+    let check (create: (int -> int) -> (int -> int) -> int seq -> 'T) =
+        Assert.Throws<ArgumentNullException>("x", (fun () -> create missing id Seq.empty |> ignore)) |> ignore
+        Assert.Throws<ArgumentNullException>("y", (fun () -> create id missing Seq.empty |> ignore)) |> ignore
+        Assert.Throws<ArgumentNullException>("rows", (fun () -> create id id Unchecked.defaultof<int seq> |> ignore))
+        |> ignore
+
+    check Plots.pointsBy
+    check Plots.lineBy
+    check Mark.pointsBy
+    check Mark.lineBy
+
+[<Fact>]
+let ``An exception from a selector stops the read and reaches the caller`` () =
+    let check (create: (int -> int) -> (int -> int) -> int seq -> 'T) =
+        let reads = ref 0
+
+        let rows =
+            seq {
+                for row in 1..3 do
+                    reads.Value <- reads.Value + 1
+                    row
+            }
+
+        let error = InvalidOperationException "The second record is wrong."
+        let select row = if row = 2 then raise error else row
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(fun () -> create id select rows |> ignore))
+        Assert.Equal(2, reads.Value)
+
+    check Plots.pointsBy
+    check Plots.lineBy
+    check Mark.pointsBy
+    check Mark.lineBy
 
 [<Fact>]
 let ``Contours of a tensor and of a function are the layers that C# makes`` () =
@@ -302,6 +373,31 @@ let ``Contours reject a missing function and missing levels`` () =
     check "levels" (fun () -> Mark.functionContoursAt noLevels unit unit 2 2 (+))
     check "f" (fun () -> Mark.functionContoursAt [| 1. |] unit unit 2 2 noFunction)
     check "f" (fun () -> Mark.functionContours unit unit 2 2 noFunction)
+
+[<Fact>]
+let ``Surfaces of a tensor and of a function are the ones that C# makes`` () =
+    let x, y = [| 0.; 1.; 2. |], [| 0.; 1. |]
+    let f x y = x + 10. * y
+    let values = ReadOnlyTensorSpan<float>([| 0.; 1.; 2.; 10.; 11.; 12. |], ReadOnlySpan [| 2n; 3n |])
+    let expected = Plots.Surface(x, y, &values)
+
+    Assert.Equal(expected, Plots.surface x y &values)
+    Assert.Equal(expected, Plots.surfaceFunction (Range<float>(0., 2.)) (Range<float>(0., 1.)) 3 2 f)
+    Assert.Equal(Figure.Single expected, Figure.ofSurface expected)
+
+    let axis = Axis.linear |> Axis.withTitle "Title"
+    let color = Axiotypic.Drawing.Rgba32.FromRgb(1uy, 2uy, 3uy)
+    Assert.Equal(expected.WithX axis, expected |> SurfacePanel.withX axis)
+    Assert.Equal(expected.WithY axis, expected |> SurfacePanel.withY axis)
+    Assert.Equal(expected.WithZ axis, expected |> SurfacePanel.withZ axis)
+    Assert.Equal(expected.WithView(10., 20.), expected |> SurfacePanel.withView 10. 20.)
+    Assert.Equal(expected.WithColor color, expected |> SurfacePanel.withColor color)
+
+    let noFunction = Unchecked.defaultof<float -> float -> float>
+    let unit = Range<float>(0., 1.)
+
+    Assert.Throws<ArgumentNullException>("f", (fun () -> Plots.surfaceFunction unit unit 2 2 noFunction |> ignore))
+    |> ignore
 
 [<Fact>]
 let ``A missing argument is rejected`` () =

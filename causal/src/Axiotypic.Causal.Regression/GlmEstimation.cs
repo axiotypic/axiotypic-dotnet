@@ -68,6 +68,7 @@ public static class GlmEstimation
         }
 
         var rows = comparison.PredictLogistic(fit.Coefficients, cancellation, out var gradient);
+        cancellation.Check(PredictionStep.StandardError);
         var difference = rows[2];
         // The gradient gives the standard error. Center the interval on the paired probability difference.
         double standardError = fit.Estimate(gradient)[0].StandardError;

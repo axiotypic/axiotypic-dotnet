@@ -64,16 +64,16 @@ This page covers the layout of the repository, the checks that CI runs and the t
 - **`main`.** The builds and lint do not run after a merge, because `main` moves to a commit that the merge queue has
   already checked. The site is built and published, and the packages that the change can affect are checked.
 - **Each night, and before a release.** The [full checks](../.github/workflows/full.yml) run every test on every runner,
-  including the sample tests. Five slow test classes run on all five builds here, but only on Windows Arm64 for a pull
+  including the sample tests. Six slow test classes run on all five builds here, but only on Windows Arm64 for a pull
   request. They are [PublishedPosteriorTests](numerical-validation.md#what-the-posterior-check-does), and
-  `AbilityCheckSimulationTests`, `ItemCheckSimulationTests`, `ItemFitSimulationTests` and `ItemPairCheckSimulationTests`
-  for item response models. The full checks add the tests that need a SQL Server, every sample in a clean checkout and
-  the packages of every family. If a pull request breaks something that its own checks left out, it shows here, up to a
-  day later.
+  `AbilityCheckSimulationTests`, `ItemCheckSimulationTests`, `ItemFitSimulationTests`, `ItemPairCheckSimulationTests` and
+  `PersonCheckSimulationTests` for item response models. The full checks add the tests that need a SQL Server, every
+  sample in a clean checkout and the packages of every family. If a pull request breaks something that its own checks
+  left out, it shows here, up to a day later.
 - **Prose does not start a build.** If a pull request touches only Markdown, `.qmd` files, `site/references.bib` and
-  `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint still runs, and it also
-  compiles the examples on the plotting pages. The site build runs once the pull request is ready for review. On a
-  draft, only lint runs, and GitHub waits for the rest.
+  `cspell.config.yaml`, CI skips the five builds, and GitHub counts them as passed. Lint still runs. It also compiles
+  the examples on the plotting pages, and compares the example in the root README with its sample. The site build runs
+  once the pull request is ready for review. On a draft, only lint runs, and GitHub waits for the rest.
 - **Proofs.** If a pull request changes `proofs/`, the [proofs workflow](../.github/workflows/proofs.yml) checks the
   [Lean proofs](../proofs/README.md). The .NET build does not need Lean.
 - **Benchmarks.** The [benchmark workflow](../.github/workflows/benchmarks.yml) times the Bayesian models and the SciPy

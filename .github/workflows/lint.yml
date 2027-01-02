@@ -1,7 +1,7 @@
 name: Lint
 
-# Checks spelling, F# formatting, Markdown, Python, R, YAML and PowerShell, and compiles the examples on the plotting
-# design pages. The .NET build checks C#, including its formatting, and compiles F#.
+# Checks spelling, F# formatting, Markdown, Python, R, YAML and PowerShell, and checks the examples in the README and
+# on the plotting design pages. The .NET build checks C#, including its formatting, and compiles F#.
 
 # As in ci.yml, main needs no run of its own.
 on:
@@ -36,7 +36,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      # For Fantomas, which dotnet-tools.json pins, and the plotting examples.
+      # For Fantomas, which dotnet-tools.json pins, and the examples.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
@@ -52,3 +52,6 @@ jobs:
       # The examples are in Markdown, and CI does not build a change to Markdown alone.
       - name: Compile the plotting examples against the contract signatures
         run: dotnet run --file docs/plotting-contracts/Check.cs
+
+      - name: Compare the example in the README with its sample
+        run: dotnet run --file eng/CheckReadme.cs

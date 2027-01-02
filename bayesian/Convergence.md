@@ -1,8 +1,8 @@
 # Check convergence and sampling precision
 
 The sampler runs several chains of draws. This guide shows how to tell whether they agree, and how precise an estimate
-from them is. Start with `CheckSampling()` after a fit. It checks the retained draws, excluding warm-up. Here
-`posterior` is the fit from [Inspect named posterior draws](Posterior-draws.md#inspect-named-posterior-draws).
+from them is. Start with `CheckSampling()` after a fit. It checks the retained draws, and whether
+[warm-up had enough steps](#give-warm-up-enough-steps). Here `posterior` is the fit from [Inspect named posterior draws](Posterior-draws.md#inspect-named-posterior-draws).
 
 ```csharp
 var check = posterior.CheckSampling();
@@ -21,7 +21,8 @@ first 20 and counts the others. `Findings` and `Unavailable` hold them all. To s
 
 `Passed` is true only when every check ran and found no problem. **A pass does not prove that the sampler reached
 every region.** For example, all the chains can miss the same mode. Use several chains with different starting points. A
-fit with [one chain](#explore-with-one-chain) never passes.
+fit with [one chain](#explore-with-one-chain) never passes, and neither does one with
+[fewer than 20 warm-up steps](#give-warm-up-enough-steps), unless you turn off `AdaptMass`.
 
 A pass also says nothing about what the check did not compare:
 
@@ -32,6 +33,7 @@ A pass also says nothing about what the check did not compare:
 
 | For each | The default check warns when |
 | --- | --- |
+| Fit | Each chain has [fewer than 20 warm-up steps](#give-warm-up-enough-steps) and `AdaptMass` is on |
 | Chain | Any transition diverges or stops at the depth limit |
 | Chain | [E-BFMI](#check-that-the-chains-reach-the-edges) is below 0.3 |
 | Quantity | Rank-normalized split R-hat is above 1.01 |
@@ -41,7 +43,8 @@ R-hat compares the chains with each other, and is near 1 when they agree. The ef
 many independent draws would give similar precision. Bulk ESS is for the center of the distribution, and tail ESS for
 the ends of an interval.
 
-A finding gives the `Diagnostic`, the `Quantity` or zero-based `Chain`, the `Value`, the `Limit` and `Advice`. Each
+A finding gives the `Diagnostic`, the `Quantity` or zero-based `Chain`, the `Value`, the `Limit` and `Advice`. A finding
+about the number of warm-up steps applies to every chain, so its `Quantity` and `Chain` are both null. Each
 element of a vector counts as a quantity, including deterministic outputs. An undefined estimate also gives a finding.
 For example, constant energy gives an E-BFMI of `NaN`. The printed text rounds the value, but keeps enough digits to show
 which side of the limit it is on. `Value` holds every digit. To change a limit for one call, use
@@ -70,6 +73,32 @@ not converge, the draws of the others can be wrong too. `Unavailable` then lists
 names the parameter, so `Passed` is false. `Findings` still has the problems of the variables that remain. This also
 holds for draws that you save after `Keep` and load again. You can drop a `Deterministic` output, because the parameters
 determine it.
+
+## Cancel a check
+
+A check copies, sorts and ranks the draws of every quantity, so it can take a while on a fit with many of them. To stop
+it early, pass a `CancellationToken` after the limits. Use `null` for the default limits. The call still runs on the
+calling thread.
+
+```csharp
+var usual = posterior.CheckSampling(null, token);
+var strict = posterior.CheckSampling(options: new SamplingCheckOptions(maxRHat: 1.005), cancellationToken: token);
+```
+
+```fsharp
+let usual = posterior.CheckSampling(null, token)
+let strict = posterior.CheckSampling(options = SamplingCheckOptions(maxRHat = 1.005), cancellationToken = token)
+```
+
+The call reads the token before any work, before it reads the transitions of each chain, before it copies the draws of
+each quantity, between the steps of the ranking and before it returns. A step that has started finishes first. The copy
+of one quantity is one step, and so is its sort. If the call sees the request, it throws `OperationCanceledException`
+with your token. You get no partial findings, and you can check the same fit again. Without a request, the findings are
+the same as those of a call without a token.
+
+The first check that finishes keeps the R-hat and effective sample sizes of the fit, so a later one is quick. A check that
+stops early keeps none of them. Checks of the same fit at the same time do not wait for each other, so stopping one does
+not affect the others.
 
 ## Explore with one chain
 
@@ -109,6 +138,58 @@ Up to version 0.27, `Passed` gave this answer for one chain. Run several chains 
   printed report says why. `Influence` throws if the full fit has one chain.
 - [Comparisons of studies, and of models in analysis plans](Analysis-plans.md). The estimates of each study remain.
 
+## Give warm-up enough steps
+
+Before it keeps any draws, each chain [learns a scale for each parameter](Sampling.md#see-what-warm-up-learned). With
+fewer than 20 warm-up steps it cannot, so it uses the same scale for all of them. If the parameters vary by very
+different amounts, the chain then moves too slowly along the widest. The other checks can miss this, so the number of
+steps is a finding of its own, and `Passed` is false. No limit in `SamplingCheckOptions` changes this.
+
+```csharp
+var brief = model.Sample(new NutsOptions(42) { Warmup = 19 }).CheckSampling();
+var tooShort = brief.Findings.Any(finding => finding.Diagnostic == SamplingDiagnostic.WarmupSteps);
+```
+
+```fsharp
+let brief = model.Sample(NutsOptions(42UL, Warmup = 19)).CheckSampling()
+
+let tooShort =
+    brief.Findings
+    |> Seq.exists (fun finding -> finding.Diagnostic = SamplingDiagnostic.WarmupSteps)
+```
+
+The printed check then has this warning:
+
+```text
+Warning: Each chain: warm-up steps 19 (minimum 20). With so few steps, the sampler cannot learn a scale for each parameter and uses the same one for all. Raise Warmup, preferably to its default of 500. If you want equal scales, set AdaptMass to false.
+```
+
+We [fitted a model][short-warm-up] of two independent normal parameters, with standard deviations of 1 and 100. Each
+row is 200 fits with different seeds. A fit is inaccurate if its mean, its 95th percentile or its upper tail misses a
+[tolerance][rhat-study] for either parameter. An error equal to the tolerance is accurate. The program in the issue
+counts one such fit as inaccurate in each of the last three rows, because it rounds the error up.
+
+| Warm-up steps | Fits that passed the other checks | Inaccurate fits among them |
+| ---: | ---: | ---: |
+| 5 | 44 | 22 |
+| 19 | 41 | 18 |
+| 20 | 59 | 6 |
+| 50 | 200 | 14 |
+| 100 | 200 | 5 |
+| 500 | 200 | 3 |
+
+**Twenty steps avoid the finding, but they are not enough for most work.** With 20, the other checks failed 141 of the 200
+fits. Keep the default of 500 unless you have tested a shorter warm-up on your model.
+
+**If you want equal scales, set `AdaptMass` to false.** For fewer than 20 steps this gives exactly the same draws, without
+the finding. It suits parameters that vary by similar amounts. Warm-up still tunes the step size, and a few steps can leave
+it far from its best value. No finding says so directly.
+
+Up to version 0.27, the check did not look at warm-up, so such a fit could pass. Work that needs a pass now gives no
+result for it, as [with one chain](#explore-with-one-chain). Draws that you saved with an earlier version get the finding
+too, because the file holds the settings. A [NetMC file](Move-from-NetMC.md#import-a-fit-from-netmc) does not give the
+number of steps, so the check says nothing about them.
+
 ## Choose what to change after a warning
 
 `Advice` depends on the diagnostic and never looks at your model. It names a change that repaired fits with that warning
@@ -116,21 +197,23 @@ in our [trial][trial], and then the next one to try.
 
 | Warning | Try first | If that does not apply or help |
 | --- | --- | --- |
+| Too few warm-up steps | Raise `Warmup`, preferably to 500 | Set `AdaptMass` to false if [you want equal scales](#give-warm-up-enough-steps) |
 | Divergences | Group effects in noncentered form, or lighter tails for a prior such as the Cauchy | Raise the [target acceptance](Sampling.md#choose-a-target-acceptance) |
 | Low E-BFMI | The same two changes | [See what else can cause it](#check-that-the-chains-reach-the-edges) |
 | Depth limit hits | Center a predictor that is far from zero, or merge parameters that the data cannot tell apart | Raise `MaxDepth` |
 | High R-hat | Run longer | [Compare the chains](Sampling.md#find-out-why-chains-disagree) and [their starting points](Sampling.md#choose-where-the-chains-start) |
 | Low ESS | Run longer | The other form of group effects |
 
-Change one thing at a time. For divergences and depth limit hits, look at the model before you raise a setting. Running
-longer comes first for R-hat and ESS because it needs no change to the model. It repaired all 8 runs that were too short,
-but none of 22 with another fault.
+Change one thing at a time. Start with the warm-up if it has a warning, because it can cause the others. For divergences
+and depth limit hits, look at the model before you raise a setting. Running longer comes first for R-hat and ESS because
+it needs no change to the model. It repaired all 8 runs that were too short, but none of 22 with another fault.
 
 **The warning shows which form of group effects to try.** The *centered* form samples the mean of each group. The
 *noncentered* form samples standard normal values, and a scale turns them into deviations. Both have the same posterior.
-[`GroupEffects`](Groups.md#choose-what-the-sampler-moves) offers both, and uses the noncentered form by default. We
-[fitted both forms][repairs] to simulated groups, and tried five changes on each fit that failed. The table counts the
-fits that then passed.
+[`GroupEffects`](Groups.md#choose-what-the-sampler-moves) offers both, and uses the noncentered form by default.
+[`Parameter`](Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior) offers both for a normal or Student t
+prior, and uses the centered form by default. We [fitted both forms][repairs] to simulated groups, and tried five
+changes on each fit that failed. The table counts the fits that then passed.
 
 | Fit that failed | Fits | Another seed | Target 0.95 | Target 0.99 | Four times longer | Other form |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -140,6 +223,13 @@ fits that then passed.
 
 These are all normal models with one level of groups, so treat the table as a guide. The last row is too small to rank
 the changes. Another seed can hide a few divergences without solving their cause, so raise the target acceptance instead.
+
+A [later test][rule-test] added Student t effects and success counts. The other form passed for 99 of 113 centered fits
+with divergences, and for 103 of 108 noncentered fits with only R-hat or ESS warnings.
+
+**Slopes with an estimated scale need the target too.** [`Coefficients`](Priors.md#estimate-the-scale-of-several-slopes)
+offers both forms. In a [test on slopes][slope-test], 65 noncentered fits had divergences. A target of 0.99 repaired 59,
+another seed 21 and the centered form 19.
 
 **Centering a predictor changes the intercept.** Take the predictor minus its mean. The intercept is then the expected
 response at the mean, so give it a prior for that value. With the year as a predictor, this repaired 8 of 8 fits.
@@ -244,6 +334,10 @@ establish identity. Select from the same fit object, even after `Keep` or a relo
 before reweighting or importance selection. Simulated observations add noise to the expected response and
 are excluded. Expected responses for new groups still depend on their group seed.
 
+The check runs when you first read `trace.Check`, so a loop that reads only the rows of each quantity does not pay for
+it. The fit keeps its R-hat and effective sample sizes after the first check. Tracing or plotting its other quantities
+then reuses them, even with other limits. The [timings](benchmarks/TraceChecks/README.md) show the effect.
+
 Set the tolerance for the Monte Carlo standard error of a mean in the quantity's own units. A missing
 error cannot meet it. Meeting it says nothing about sampling warnings or predictive fit.
 
@@ -275,17 +369,17 @@ Each result gives the `Estimate`, its `MonteCarloStandardError` (MCSE) and its o
 For example, `spread.Estimate` describes posterior variation in the water probability. Its MCSE estimates how
 much that **standard deviation** would vary across separate runs. The summary table still gives MCSE for the mean.
 
-For a quantity selected from `fit.Quantities`, the same methods use its element index automatically. The
+A quantity from `fit.GetQuantity` has the same methods, and they apply to its own element. The
 [Precision sample][precision-sample] checks each number against a tolerance in its own units. A probability can
 meet its tolerance while an interval endpoint from the same fit needs a longer run.
 
 ```csharp
-var selected = fit.Quantities.Single(q => q.Name == "p");
+var selected = fit.GetQuantity("p");
 var enough = selected.QuantilePrecision(0.95).MeetsTolerance(0.01);
 ```
 
 ```fsharp
-let selected = fit.Quantities |> Seq.find (fun q -> q.Name = "p")
+let selected = fit.GetQuantity "p"
 let enough = selected.QuantilePrecision(0.95).MeetsTolerance 0.01
 ```
 
@@ -313,18 +407,18 @@ calculation.
 ## Inspect one quantity
 
 ```csharp
-var values = new double[posterior.Chains * posterior.Draws];
+var values = new double[posterior.TotalDraws];
 var chains = new System.Numerics.Tensors.TensorSpan<double>(
-    values, [posterior.Chains, posterior.Draws]);
+    values, [posterior.Chains, posterior.DrawsPerChain]);
 coefficients.CopyDrawsTo(1, chains);
 var (rHat, ess) = ChainDiagnostics.Evaluate(chains);
 var (rankRHat, bulkEss, tailEss) = ChainDiagnostics.EvaluateRanks(chains);
 ```
 
 [ChainDiagnostics][chain-diagnostics] takes one scalar quantity across chains. A single chain's `[draw, element]`
-view has a different meaning. The methods accept strided `[chain, draw]` views. `SplitRHat` and `EffectiveSampleSize`
-also accept equal-length arrays. Unweighted summaries use sample standard deviation, linearly interpolated equal-tailed
-bounds (90% by default) and Monte Carlo standard error of the mean.
+view has a different meaning. The methods accept strided `[chain, draw]` views. `ClassicSplitRHat` and
+`MeanEffectiveSampleSize` also accept equal-length arrays. Unweighted summaries use sample standard deviation,
+linearly interpolated equal-tailed bounds (90% by default) and Monte Carlo standard error of the mean.
 
 `Evaluate` works on the original scale of the draws. It splits each chain in two, omitting the central draw for odd
 lengths. Split R-hat compares pooled and within-chain variation. The
@@ -332,15 +426,15 @@ lengths. Split R-hat compares pooled and within-chain variation. The
 paired autocorrelations with Geyer's initial monotone sequence. It stops at the first pair whose sum is zero or negative.
 If the autocorrelation at that pair's even lag is positive, it counts once. `ess_mean` in R's `posterior` also stops a
 few lags before the end of each half chain, so the two can differ when chains are short or mix slowly. Anticorrelation
-can give ESS above the draw count. The cap is N log₁₀ N for N draws after splitting. With weights, `EffectiveSampleSize`
-estimates precision for a self-normalized weighted mean using
+can give ESS above the draw count. The cap is N log₁₀ N for N draws after splitting. With weights,
+`MeanEffectiveSampleSize` estimates precision for a self-normalized weighted mean using
 [Owen's importance sampling analysis](https://artowen.su.domains/mc/), section 9.2. Equal positive weights give the
 ordinary split estimate when each chain has at least four draws.
 
-Fewer than four draws per chain, non-finite draws or no variation give undefined unweighted diagnostics. Chains stuck
-at different constants have infinite R-hat. A single split chain can show drift but cannot demonstrate agreement between
-independent starts, so [`CheckSampling` does not pass it](#explore-with-one-chain). Check divergences, depth limits and
-several parameters together.
+Fewer than four draws per chain, non-finite draws or no variation give undefined unweighted diagnostics. If each half
+is constant but the halves disagree, split R-hat is infinite. A single split chain can show drift but cannot demonstrate
+agreement between independent starts, so [`CheckSampling` does not pass it](#explore-with-one-chain). Check divergences,
+depth limits and several parameters together.
 
 [Rank diagnostics][rank-diagnostics] follow [Vehtari et al. (2021)](https://doi.org/10.1214/20-BA1221).
 Use `EvaluateRanks` for all three together, or request each by name. They also appear
@@ -388,6 +482,13 @@ let logDensityRanks = ChainDiagnostics.EvaluateRanks logDensities
 Compare the R-hat and both sample sizes with the limits for a quantity in the
 [first table](#check-convergence-and-sampling-precision).
 
+**If you need a quantity that depends on many values together, name it as a `Deterministic` output.** Examples are a
+total or a sum of squares. The default check then covers it. In [a study of the log density][log-density-study], it
+warned on 3 of 4,264 fits of sound models that passed the default check. It warned often in a model where 50 values
+shared a scale that had no name. With the sum of squares as an output, the default check gave that warning itself. It
+also warned on a third of the passing fits of a model with very long tails, but those were no less accurate than the
+others.
+
 ## Check that the chains reach the edges
 
 R-hat and the effective sample sizes can look good when the chains rarely visit the edges of a posterior. The energy
@@ -427,10 +528,14 @@ energies. `Sampler` is null for draws that began with the prior. A [saved file](
 [depth-limit]: ../docs/bayesian-diagnosis/README.md#a-higher-depth-limit
 [trial]: ../docs/bayesian-diagnosis/README.md
 [one-chain-trial]: https://github.com/axiotypic/axiotypic-dotnet/issues/1832
+[short-warm-up]: https://github.com/axiotypic/axiotypic-dotnet/issues/2142
+[rule-test]: ../docs/bayesian-diagnosis/README.md#do-the-ranges-hold-for-other-data
+[slope-test]: ../docs/bayesian-diagnosis/README.md#do-the-ranges-hold-for-the-slopes-of-a-regression
 [repairs]: ../docs/bayesian-diagnosis/README.md#which-change-repairs-a-hierarchy
 [compare-chains]: Sampling.md#find-out-why-chains-disagree
 [learned]: Sampling.md#see-what-warm-up-learned
 [rhat-study]: ../docs/bayesian-rhat/README.md
+[log-density-study]: ../docs/bayesian-log-density/README.md
 [stan-global]: https://mc-stan.org/docs/2_40/reference-manual/analysis.html#convergence-is-global
 [rhat-decision]: https://github.com/axiotypic/axiotypic-dotnet/issues/949
 [precision-globe]: samples/Globe/README.md

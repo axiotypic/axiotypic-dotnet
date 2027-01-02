@@ -13,6 +13,8 @@ namespace Axiotypic.Engineering;
 /// <summary>Checks the parts of the benchmark comparisons that decide whether an answer is right and a version slower.</summary>
 public sealed class BenchmarkComparisonTests
 {
+    private static readonly Machine s_machine = new("", 1, 128, "", "", "", "", "", "", "", "", "", "", 9);
+
     private static readonly double[] s_steady = [0.98, 1.01, 1.00, 0.99, 1.02, 1.00, 1.01, 0.99, 1.00];
 
     [Theory]
@@ -127,6 +129,8 @@ public sealed class BenchmarkComparisonTests
         Assert.Equal(["schools", "radon"], Parse("fits")!.Names);
         Assert.Null(Parse("nothing"));
         Assert.Null(Parse("--pairs"));
+        Assert.Equal("12", chosen.Text("--pairs"));
+        Assert.Null(chosen.Text("--limit"));
     }
 
     [Fact]
@@ -192,6 +196,104 @@ public sealed class BenchmarkComparisonTests
         Assert.Equal(0, code);
         Assert.Equal(4, calls);
         Assert.Contains("| slow | 1.00 (0.99 to 1.01) | 1.50 (1.48 to 1.52) *above the limit* |", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheDataHoldEachRatioThatTheTableSumsUp()
+    {
+        var rows = new List<JsonObject>();
+
+        _ = Compare(TextWriter.Null, (name, _, firstPair) => name switch
+        {
+            "slow" => [new("one-thread", "time", firstPair == 0 ? Times(1.5) : Times(1.2)), new("all-threads", "time", [])],
+            "wrong" => throw new InvalidDataException("different answers"),
+            "added" => null,
+            _ => [new("one-thread", "steps", Times(1), CanFail: false)],
+        }, rows.Add);
+
+        Assert.Equal(
+        [
+            $$"""{"kind":"ratio","name":"slow","part":"one-thread","measure":"time","round":1,"canFail":true,"ratios":{{Json(1.5)}}}""",
+            $$"""{"kind":"ratio","name":"slow","part":"one-thread","measure":"time","round":2,"canFail":true,"ratios":{{Json(1.2)}}}""",
+            """{"kind":"incomparable","name":"wrong","reason":"different answers"}""",
+            """{"kind":"new","name":"added"}""",
+            $$"""{"kind":"ratio","name":"steady","part":"one-thread","measure":"steps","round":1,"canFail":false,"ratios":{{Json(1)}}}""",
+        ], rows.Select(r => r.ToJsonString()));
+
+        static string Json(double change) => JsonSerializer.Serialize(Times(change));
+    }
+
+    [Fact]
+    public void ACaseThatFailsWhenMeasuredAgainHasNoRatios()
+    {
+        var rows = new List<JsonObject>();
+
+        var code = Compare(TextWriter.Null, (_, _, firstPair) => firstPair == 0
+            ? [new("one-thread", "time", Times(2)), new("all-threads", "time", [])]
+            : throw new InvalidDataException("different answers"), rows.Add);
+
+        Assert.Equal(1, code);
+        Assert.All(rows, row => Assert.Equal("incomparable", (string?)row["kind"]));
+        Assert.NotEmpty(rows);
+    }
+
+    [Fact]
+    public void AComparisonDoesNotWriteOverAnEarlierFile()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = Path.Combine(directory.FullName, "results.jsonl");
+            File.WriteAllText(file + ".tmp", "other");
+
+            // Another program creates the file after this one started.
+            var code = OldVersion.Compare(".", "HEAD", "case", file, () =>
+            {
+                File.WriteAllText(file, "earlier");
+                return s_machine;
+            }, 1.1, (_, _) => throw new InvalidOperationException(), TextWriter.Null);
+
+            Assert.Equal(2, code);
+            Assert.Equal("earlier", File.ReadAllText(file));
+            Assert.Equal("other", File.ReadAllText(file + ".tmp"));
+            Assert.Equal(2, directory.GetFiles().Length);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    [Trait("Tier", "Functional")]
+    public void TheDataSayThatTheOlderLibraryDoesNotCompile()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var root = directory.FullName;
+            File.WriteAllText(Path.Combine(root, "Compare.cs"), "#:property PublishAot=false\nMissing.Member();\n");
+            WeeklyBenchmarkTests.Git(root, null, "init", "--quiet", "--initial-branch=main");
+            var commit = WeeklyBenchmarkTests.Commit(root, "note.txt", 0);
+            var file = Path.Combine(root, "results.jsonl");
+            using var table = new StringWriter();
+
+            var code = OldVersion.Compare(root, "main", "case", file, () => s_machine, 1.1,
+                (_, _) => throw new InvalidOperationException(), table);
+
+            Assert.Equal(1, code);
+            Assert.Contains("Could not compare: any case", table.ToString(), StringComparison.Ordinal);
+            var rows = File.ReadAllLines(file).Select(line => JsonNode.Parse(line)!.AsObject()).ToArray();
+            Assert.Equal(2, rows.Length);
+            Assert.Equal(commit[..12], (string?)rows[0]["baseline"]);
+            Assert.Equal(1.1, (double?)rows[0]["limit"]);
+            Assert.Equal($$"""{"kind":"incomparable","name":null,"reason":"the timing code does not compile with the library of {{commit[..12]}}"}""",
+                rows[1].ToJsonString());
+        }
+        finally
+        {
+            WeeklyBenchmarkTests.DeleteRepository(directory);
+        }
     }
 
     [Theory]
@@ -360,9 +462,9 @@ public sealed class BenchmarkComparisonTests
             FormattableString.Invariant($$"""{"kind":"time","part":"one-thread","case":"sum","size":{{size}},"unit":"values","engine":"{{engine}}","threads":1,"seconds":{{s}}}"""));
     }
 
-    private static int Compare(TextWriter output, Measurement measure) =>
+    private static int Compare(TextWriter output, Measurement measure, Action<JsonObject>? record = null) =>
         VersionTable.Write(("old", "new"), "case", ["Time on one thread", "Time on all threads"],
-            ["slow", "wrong", "added", "steady"], ["one-thread", "all-threads"], 9, 1.1, measure, output);
+            ["slow", "wrong", "added", "steady"], ["one-thread", "all-threads"], 9, 1.1, measure, output, record);
 
     private static List<double> Times(double change) => [.. s_steady.Select(r => change * r)];
 

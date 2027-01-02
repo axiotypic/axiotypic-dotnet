@@ -5,13 +5,58 @@ using Axiotypic.Statistics.Modeling.Tables;
 
 namespace Axiotypic.Statistics.Categorical;
 
-/// <summary>Replaces one set of categories by broad groups and the choice within each group.</summary>
+/// <summary>Builds tables of groups and the possible choices within each group.</summary>
 /// <remarks>
 /// For example, "none", "minor" and "severe" injury can become a first question, whether there was an injury, and a second one,
 /// how bad it was. The second question does not arise for "none", so some combinations of the two answers are impossible.
 /// </remarks>
 public static class SplitCategories
 {
+    /// <summary>Builds the pair-by-winner table and fixes each pair's total for a Bradley-Terry fit.</summary>
+    /// <param name="items">The winner axis. Declare at least two items.</param>
+    /// <param name="pairs">One or more distinct unordered pairs. The table copies their counts in the supplied order.</param>
+    /// <param name="maxCells">Limit on the number of pairs times the number of items, including impossible cells.</param>
+    /// <param name="maxColumns">Limit on the number of pairs plus the number of items minus one.</param>
+    /// <returns>A specification for <see cref="LogLinear.Fit(LogLinearSpec)"/>. The first axis has keys
+    /// <c>(First, Second)</c> of type <c>(int, int)</c>. Only those two positions on the winner axis are possible.
+    /// A zero total leaves the pair in the table but out of the fit.</returns>
+    /// <remarks>The winner main effect gives the same odds as <see cref="PairedComparison.BradleyTerry"/>.
+    /// This method builds the model even when no finite fit exists.</remarks>
+    /// <exception cref="ArgumentException">Invalid or repeated pairs, negative counts or a pair total above
+    /// <see cref="int.MaxValue"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An invalid or exceeded size limit.</exception>
+    /// <exception cref="NotSupportedException">A pair has ties.</exception>
+    public static LogLinearSpec PairWinner(TableAxis items, ReadOnlySpan<PairedComparison> pairs,
+        int maxCells = CountTable.DefaultMaxCells, int maxColumns = LogLinearSpec.DefaultMaxColumns)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var width = items.LevelCount;
+        TableLayout.CheckSize((long)pairs.Length * width, maxCells);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxColumns, Array.MaxLength);
+        if ((long)pairs.Length + width - 1 > maxColumns)
+            throw new ArgumentOutOfRangeException(nameof(maxColumns), maxColumns, "The model exceeds the column limit.");
+        PairedComparison.ValidateAndCountPlayed(items, pairs, CancellationToken.None);
+
+        var keys = new (int First, int Second)[pairs.Length];
+        var counts = new long[pairs.Length * width];
+        var support = new bool[counts.Length];
+        for (var row = 0; row < pairs.Length; row++)
+        {
+            var pair = pairs[row];
+            keys[row] = (pair.First, pair.Second);
+            var first = row * width + pair.First;
+            var second = row * width + pair.Second;
+            counts[first] = pair.FirstWins;
+            counts[second] = pair.SecondWins;
+            support[first] = support[second] = true;
+        }
+
+        var contests = TableAxis.Create(items.Name == "pair" ? "contest" : "pair", keys);
+        var table = CountTable.Create([contests, items], counts, CellMask.Create(support, maxCells), maxCells);
+        return LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(items)), SamplingPlan.FixedBy(contests),
+            maxColumns: maxColumns);
+    }
+
     /// <summary>Replaces one axis by two, in the same place.</summary>
     /// <param name="table">The table that has the categories.</param>
     /// <param name="category">The axis to replace. Use the object from <see cref="CountTable.Axes"/>.</param>

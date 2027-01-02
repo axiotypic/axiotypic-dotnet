@@ -548,6 +548,84 @@ If the curve is wrong, fit again with `AbilityShape.Estimated`. If you know who 
 groups](#name-the-groups-if-age-chose-the-items) instead. A fit that already estimated the shape assumed no normal curve,
 so `CheckAbility` throws for it.
 
+### Look at one person's answers
+
+The model says that a person fails hard items sooner than easy ones. Someone who guesses, who gives up halfway or whose
+answer sheet was read wrongly can fail easy items and pass hard ones. The score of that person then means little.
+`CheckPeople` checks each person. It needs only the values of the items and the answers, so it is a method of the bank.
+It works with a published list too, and for a single new person. After a fit, use `fit.Bank`.
+
+In this example, the computer read the answer sheet of one of 500 pupils from the bottom up:
+
+```csharp
+var questions = Enumerable.Range(1, 20).Select(number => $"question {number}");
+var quiz = ItemBank.FromDifficulty(questions, Enumerable.Repeat(1.4, 20),
+    Enumerable.Range(0, 20).Select(place => -1.9 + 0.2 * place));
+var sheets = quiz.Simulate(people: 500, seed: 42).ToDataFrame();
+int[] marks = [.. sheets.Column<int>("answer")];
+Array.Reverse(marks, 6 * 20, 20);  // the seventh pupil
+var marked = ItemResponses.Create(sheets.Column<string>("person"), sheets.Column<string>("item"), Series.Create(marks));
+
+var people = quiz.CheckPeople(marked);
+Console.WriteLine(people.Count(person => person.PValue < 0.05));  // 23
+
+var allowed = PValueAdjustment.BenjaminiHochberg([.. people.Select(person => person.PValue)]);
+foreach (var (person, value) in people.Zip(allowed).Where(person => person.Second < 0.05))
+{
+    Console.WriteLine($"{person} ({value:G2} after the adjustment)");
+}
+```
+
+```fsharp
+let showUnusual (bank: ItemBank) (answers: ItemResponses) =
+    for person in bank.CheckPeople answers do
+        if person.PValue < 0.001 then
+            printfn "%O" person
+```
+
+```text
+23
+person 7: an agreement of -1.29, with a p-value of 7.2E-11 (3.6E-08 after the adjustment)
+```
+
+- **The agreement says how closely the answers follow the difficulty of the items.** It is about 1 on average if the
+  model is right. It is about 0 for someone who tosses a coin, and below 0 for someone who mostly fails the easy items
+  and passes the hard ones.
+- **One person's agreement is rough.** Nine in ten people had a value between 0.5 and 1.4 in simulations of a right
+  Rasch model with 20 items. In a short test the average is a little above 1. It was 1.11 with 5 items.
+- **The p-value says whether it can be chance.** It is how often a person who follows the model would give answers that
+  follow the items this little or less. Answers that follow the items more closely than usual get a value near 1.
+- **A search of many people finds some by chance.** In the example, 23 of the 500 pupils have a p-value below 0.05, and
+  22 of them answered as the model says. So adjust the p-values, as the example does.
+- **The p-values are a little cautious.** Nobody knows the exact ability of a person, so the p-value is an average over
+  the abilities that the answers allow. That makes very small values slightly rarer. We simulated 1,000 sets of 20 items
+  for 500 people, and 1,000 sets of two forms with 1,000 people. The model was right. Of the people, 4.4% to 4.6% had a
+  p-value below 0.05 and not 5%. About 0.1% had one below 0.001. The check treats the values of the items as exact.
+- **Some tests give fewer false alarms, and can also miss more.** In tests of 5 and 8 items, 3.1% to 4.5% of the people
+  had a p-value below 0.05. In a test where earlier answers choose the later items it was 3.4% and 3.5%. In tests that
+  were too easy or too hard for most people it was 1.8% to 3.5%.
+- **A short test gets an exact count.** With up to 16 different items, or a few groups of identical ones, the library
+  counts every pattern of answers that the person could give. In a longer test it uses a formula. In simulations of
+  tests where the formula takes over, a p-value below 0.1 was 0.85 to 1.09 times the exact one.
+- **A check can miss a problem.** We let one person toss a coin in each of 200 sets, or 1,000 for the test of 10 items.
+  The share of them with a p-value below 0.05 depends on the number of items. The first figure is for the Rasch model
+  and the second for the two-parameter model:
+
+  | Items answered by a coin | Found |
+  | --- | --- |
+  | All of 10 | 74% and 79% |
+  | All of 20 | 90% and 94% |
+  | About half of 20 | 61% and 63% |
+  | About a quarter of 20 | 30% and 40% |
+
+- **A value can be NaN.** One answer says nothing about a pattern, and neither do items of equal difficulty. Then there
+  is no p-value. If all the answers of a person are the same, there is a p-value but no agreement.
+- **If many people stand out, look at the items first.** An item with the wrong values makes good answers look unusual.
+
+A small p-value does not say why the answers are unusual. It is no proof that someone cheated or did not try. A pupil who
+missed the first lessons can also fail easy questions and pass hard ones. Look at the answers, and ask. The library
+removes nobody.
+
 ## Save the items
 
 A fit needs the answers of many people, but a score needs only the bank. Save the bank to a file, and another program can
@@ -663,8 +741,8 @@ The same bank and seed give the same people on any number of threads. Person *i*
 | Value | Limits |
 | --- | --- |
 | Discrimination, in log odds | 0.001 to 100 |
-| Difficulty in the bank, and the mean of a prior | −1,000 to 1,000 |
-| Standard deviation of a prior | 0.01 to 10 |
+| Difficulty in the bank, and the mean of each normal curve in a prior | −1,000 to 1,000 |
+| Standard deviation of each normal curve in a prior | 0.01 to 10 |
 
 Look closely at a very large discrimination. In the [trial in the
 plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/item-response-plan.md#what-a-dedicated-fit-can-do),
@@ -674,13 +752,17 @@ moved a score from −0.02 to 2.81.
 A fit to 7,633 people and 680 items took 2.9 seconds on four threads of a cloud machine for the two-parameter model, and
 1.4 seconds for the Rasch model. A
 [benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/ItemFit/README.md) gives the
-details. A fit works with a square table that has two rows for each item, so its memory grows with the square of the
-number of items. A two-parameter fit can hold 23,170 items and a Rasch fit 46,339. Pass a `CancellationToken` to stop a
-long fit.
+details. A fit uses a square matrix with two rows per item in a two-parameter fit, or one per item and one for the
+shared discrimination in a Rasch fit. With one normal curve, the array can hold at most 23,170 items in a two-parameter
+fit and 46,339 in a Rasch fit. Each additional group or an estimated shape takes two more rows. Pass a
+`CancellationToken` to stop a long fit.
 
 `CheckPairs` took about 30 seconds for the 230,860 pairs of those 680 items on four threads, and about 95 seconds on
 one. A [benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/ItemPairs/README.md)
 gives the details.
+
+`CheckPeople` took about 33 seconds for 7,633 people with 680 answers each on one thread, and about 9 seconds on four.
+For 20,000 people with 15 answers each it took about 14 seconds on one thread, because it counts every pattern.
 
 On one thread of a 4-core cloud machine, the default method scored 7,633 people on 680 items each in under 3 seconds. It
 scored 20,000 people on 15 items in about 0.2 seconds. Very steep items and a very wide prior take longer.

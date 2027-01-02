@@ -130,7 +130,7 @@ duration. It gets the training mean, which becomes zero after centering. A two-h
 | B, 2 hours | 1.11803398875 | 1 |
 
 Both calls produce the same values. `Transform` returns a dense matrix that owns its data. `TransformInto`
-expects one row per visit and `encoder.Schema.ColumnCount` columns. Here the four elements of `buffer`
+expects one row per visit and `encoder.Columns.Count` columns. Here the four elements of `buffer`
 hold the first row followed by the second. The method checks the shape before preparing values and uses
 temporary storage for prepared columns. The matrix has no intercept column.
 
@@ -173,25 +173,51 @@ var duration = (FittedNumericFeature)encoder.Features[0];
 double fill = duration.FillValue; // 1 hour
 double scale = duration.Standardizer!.Scales[0]; // about 0.894 hours
 
-var siteColumn = encoder.Schema.Columns[1];
+var columnNames = encoder.Columns.Select(column => column.DisplayName).ToArray(); // hours, site[B]
+var siteColumn = encoder.Columns[1];
 var location = (FittedTreatmentFeature)encoder.Features[siteColumn.TermId];
 var keys = location.Levels.Keys; // A, B
+var reference = location.ReferenceLevel; // A
+
+// Pass the raw visits. The encoder fills, scales and trims them.
+var encodedVisits = encoder.Transform(visits);
+var siteB = encodedVisits[1, siteColumn.Index]; // 1, because the second visit is at site B
 ```
 
 ```fsharp
 let duration = encoder.Features[0] :?> FittedNumericFeature
 let fill = duration.FillValue // 1 hour
-let scale = duration.Standardizer.Scales[0] // about 0.894 hours
+let scale = (nonNull duration.Standardizer).Scales[0] // about 0.894 hours
 
-let siteColumn = encoder.Schema.Columns[1]
+let columnNames = [| for column in encoder.Columns -> column.DisplayName |] // hours, site[B]
+let siteColumn = encoder.Columns[1]
 let location = encoder.Features[siteColumn.TermId] :?> FittedTreatmentFeature
 let keys = location.Levels.Keys // A, B
+let reference = location.ReferenceLevel // A
+
+// Pass the raw visits. The encoder fills, scales and trims them.
+let encodedVisits = encoder.Transform visits
+let siteB = encodedVisits[1, siteColumn.Index] // 1., because the second visit is at site B
 ```
 
 Each numeric branch has its own single-column standardizer, so its scale is at index 0. A branch that only
-fills gaps has no standardizer. The site keys include the reference, even though it has no indicator. The
-corresponding `CategoricalInput<string>` in `encoder.Schema.Inputs` gives the reference index.
-Use the encoder on raw rows. The schema alone skips filling, scaling, trimming and handling unseen keys.
+fills gaps has no standardizer.
+
+- **Columns.** `encoder.Columns` lists the encoded columns in the order of a fitted model's slopes. Ridge and binary
+  logistic regression have one slope for each column, at `fitted.Model.Slopes[column.Index]`. Multinomial logistic
+  regression has one row of slopes for each class, so the slope for class `k` is `fitted.Model.Slopes[k, column.Index]`.
+  Intercepts are separate.
+- **Reference level.** `ReferenceLevel` is the site that the indicators are compared with. The site keys include it, even
+  though it has no indicator. In ridge regression, the slope of `site[B]` is the prediction at site B minus the prediction
+  at site A for the same hours.
+- **Unknown level.** `UnknownLevel` is the fallback for keys outside the fitted levels, or null if there is none. It is
+  never the reference, and it has an indicator of its own. A site that you declare in `levels` keeps its own indicator
+  even if no training row has it. With levels A and B, reference A and fallback `Other`, training on site A alone still
+  encodes B as `[1, 0]`. Only an undeclared site such as C becomes `[0, 1]`.
+- **Raw rows.** Pass them to `encoder.Transform`. `encoder.Schema.Transform` expects values that are already prepared. It
+  skips filling, scaling, trimming and handling unseen keys, and can give wrong numbers without an error. For example,
+  train `Standardize` on 0 and 2, whose mean and population standard deviation are both 1. The encoder turns a new 3
+  into `(3 − 1) / 1`, which is 2. The schema returns 3.
 
 ### Prepare a column with a few extreme values
 
@@ -526,14 +552,30 @@ choice. To get one classifier to use, call `SelectThreshold` on all the visits.
 
 ```csharp
 var chosen = FrameValidation.SelectThreshold(candidates, history, missed, byPerson, search, splitKey: person);
-var chance = chosen.ProbabilityModel.PredictProbabilities(next);
-var call = chosen.PredictLabels(next);
+double[] chance = chosen.PredictProbabilities(next); // about 0.343
+double[] call = chosen.PredictLabels(next); // 1
+
+using var chosenFile = new System.IO.MemoryStream();
+chosen.Save(chosenFile);
+chosenFile.Position = 0;
+var loadedChoice = FittedFrameLogistic.Load(chosenFile);
+double[] laterChance = loadedChoice.PredictProbabilities(next); // the same probability
+double[] laterCall = loadedChoice.PredictLabels(next); // 1
 ```
 
 ```fsharp
 let chosen = FrameValidation.SelectThreshold(candidates, history, missed, byPerson, search, splitKey = person)
-let chance = chosen.ProbabilityModel.PredictProbabilities next
-let call = chosen.PredictLabels next
+let chance = chosen.PredictProbabilities next // about 0.343
+let call = chosen.PredictLabels next // 1
+
+let loadedChoice =
+    use file = new System.IO.MemoryStream()
+    chosen.Save file
+    file.Position <- 0L
+    FittedFrameLogistic.Load file
+
+let laterChance = loadedChoice.PredictProbabilities next // the same probability
+let laterCall = loadedChoice.PredictLabels next // 1
 ```
 
 Both penalties reach a cost of 1 on the pooled probabilities, so the first in the list wins. Its threshold is about
@@ -541,9 +583,11 @@ Both penalties reach a cost of 1 on the pooled probabilities, so the first in th
 
 `next` is the visit from the [yes-or-no example](#predict-a-yes-or-no-outcome), with a new site and no duration. Its
 probability of a missed visit is about 0.343. That is above 0.268, so the chosen rule gives label 1 and the clinic
-phones. The classifier in `chosen.ProbabilityModel` keeps the rule of its plan. Its own `PredictLabels` uses 0.5 and
-gives label 0. Call `PredictLabels` and `Save` on `chosen` to use the chosen rule. `FittedFrameLogistic.Load` reads the
-saved file and restores that rule.
+phones. Call `PredictProbabilities`, `PredictLabels` and `Save` on `chosen`, so that the labels and the saved file use the
+chosen rule. `FittedFrameLogistic.Load` reads the file and restores that rule.
+
+To inspect the fitted classifier, read `chosen.ProbabilityModel`. It gives the same probabilities but keeps the rule of
+its plan. Its own `PredictLabels` uses 0.5 and gives label 0, and a file from its own `Save` does the same.
 
 List the plans in order of preference, because the first one wins a tie. They can differ in their columns as well as
 their penalty, but must share both labels. Use `search.WithWeights(weights, WeightUse.ScoreOnly)` to weight the decisions.
@@ -690,7 +734,7 @@ that staying longer or changing sites would cause a score to rise.
 The plan supports unweighted regression on dense columns.
 
 - `plan.Fit` learns the encoder and fits the coefficients. The frame must include the finite double response.
-  Inspect `fitted.Encoder.Schema.Columns` in the order of `fitted.Model.Slopes`. Ridge fits its own intercept. The
+  Inspect `fitted.Encoder.Columns` in the order of `fitted.Model.Slopes`. Ridge fits its own intercept. The
   default penalty applies to the slopes alone.
 - `fitted.Predict(visits)` returns one prediction per row. Only the predictors are required. An empty frame
   with the right columns gives an empty result. Each prediction is independent of the other rows in the batch.
@@ -1056,6 +1100,21 @@ Here `46.67 + 18.28 + 5.05 = 70`. Each contribution is a change in probability. 
 Use `result.GetValues(i)` to inspect the signs for query row `i` in `result.InputNames` order. Printing
 `result` instead ranks the inputs by their mean absolute contribution across all the queries. Opposite
 signs count toward the ranking without canceling each other.
+
+To read a number from the ranking before it is rounded, call `GetMeanAbsoluteContribution` with the position of the
+input in `InputNames`. `Scale` says what it measures. Here it is a probability, so multiply by 100 for percentage
+points. With one query, the value is the size of that query's contribution.
+
+```csharp
+var ageSize = result.GetMeanAbsoluteContribution(result.InputNames.IndexOf("age"));
+Console.WriteLine($"age {ageSize:F4} on the {result.Scale} scale"); // 0.1828, or 18.28 percentage points
+```
+
+```fsharp
+let agePosition = result.InputNames.ToArray() |> Array.findIndex ((=) "age")
+let ageSize = result.GetMeanAbsoluteContribution agePosition
+printfn "age %.4f on the %O scale" ageSize result.Scale // 0.1828, or 18.28 percentage points
+```
 
 The comparison can combine inputs rarely seen together in real data. If you use only the three rows in group B as the
 reference, the starting probability is 50%. The group never changes in that comparison, so its contribution is zero. The

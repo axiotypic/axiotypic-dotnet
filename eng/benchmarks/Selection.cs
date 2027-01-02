@@ -42,6 +42,9 @@ internal sealed record Selection(string[] Parts, string[] Names, Dictionary<stri
 
     internal bool Has(string flag) => Options.ContainsKey(flag);
 
+    /// <summary>The text after an option, or null without the option.</summary>
+    internal string? Text(string option) => Options.GetValueOrDefault(option);
+
     /// <summary>The whole number after an option, or null when the text is not one.</summary>
     internal int? Count(string option, int absent) =>
         !Options.TryGetValue(option, out var text) ? absent

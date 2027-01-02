@@ -27,7 +27,8 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `prior_scales.py` | `prior_scales.json` | [Other prior scales](#other-prior-scales) for the first of these studies, on a grid. |
 | `held_out_logit.py` | `held_out_logit.json` | [Scores of rows that a fit did not see](#scores-of-rows-that-a-fit-did-not-see) for the first of these studies, on a grid. |
-| `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
+| `rows_without_trials.py` | `rows_without_trials.json` | [Standard errors without empty rows](#standard-errors-without-empty-rows): exact scores of two beta-binomial models, for rows and for groups. [`UnitsWithoutTrialsTests`](../UnitsWithoutTrialsTests.cs) reads them. |
+| `chain_diagnostics.R` | `chain_diagnostics.json` | [Chains of draws](#chain-diagnostics-from-r) with their rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, or their diagnostics on the original scale from base R. |
 | `precision.py` | `precision.json` | [Monte Carlo errors and effective sample sizes](#monte-carlo-precision) from ArviZ Stats. |
 
 ## Hunter counts
@@ -302,7 +303,8 @@ stops if the two disagree. This checks that the script has the right formula.
 | --- | --- | --- |
 | `logGamma` | Value and derivative | Arguments from 1e-300 to 1e300 |
 | `beta` | Density of the log odds, and derivatives for both shapes and the log odds | Shapes from 1e-300 to 1e300, and log odds from -1000 to 1000 |
-| `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, and up to 2,147,483,647 trials |
+| `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, up to 2,147,483,647 trials, and both sides of each change of formula |
+| `betaShapes` | A beta shape `k p` from the log odds of `p` and the concentration `k`, and its derivatives for both, times a weight | Log odds from -3000 to 1000, with both sides of ±700, and concentrations from 1e-300 to 1e308 |
 | `dirichletMultinomial` | Joint log probability and derivatives for all shapes | Two to eight categories, empty cells, rows with no trials, shapes from 1e-300 to 1e300 and up to 2,147,483,647 trials |
 | `binomialProbability` | Log probability, and the derivative for the probability | No successes, all successes, probabilities from 1e-300 to 1 - 2⁻⁵³, and up to 2,147,483,647 trials |
 | `binomialLogit` | Log probability, and the derivative for the log odds | The same counts, and log odds from -700 to 1000 |
@@ -314,6 +316,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | `logNormalData` | Density of an observed value, and derivatives for the log mean and the log standard deviation | Values from the smallest to the largest `double` |
 | `betaData` | Density of an observed value, and derivatives for both shapes | Values from the smallest `double` to 1 - 2⁻⁵³, and shapes from 1e-300 to 6e90, some with a mean that is exactly the value |
 | `gammaPrior`, `gammaData` | Log density and derivatives for shape, rate and any free coordinate | Shape one, the smallest positive value and values close to the mean at large shapes |
+| `gammaScalePrior`, `gammaScaleData` | The same, with a scale in place of the rate | As above, with scales from 1e-308 to the largest `double` and values one rounding error from the mean |
 | `inverseGammaPrior`, `inverseGammaData` | Log density and derivatives for shape, scale and any free coordinate | Values from the smallest to the largest `double`, shapes from 1e-300 to 1e300, and values close to the mean at large shapes |
 | `studentPrior`, `studentData` | Log density and derivatives for degrees of freedom, location, scale and any free coordinate | Values at the center and in both tails, with degrees of freedom from 1e-10 to 1e15 |
 | `halfStudentPrior`, `halfStudentData` | As for Student t, with a fixed center and the change of variables for a prior | Zero, log coordinates of ±1000 and the half-Cauchy case |
@@ -364,6 +367,7 @@ these symbols:
 | Beta, derivative for the log odds | `r` |
 | Beta-binomial | `1`, plus `\|ln\|` of `α`, `β`, `α + β`, `α + k`, `β + m`, `N` and `n`, plus `d(O, E)` for `α`, `β`, `k` and `m` |
 | Beta-binomial, derivative for `α` | `c + q(α) + \|k β - m α\| / (N α) + \|ln(E / α)\|`, and the same for `β` |
+| Beta shape and its derivatives | The size of the result |
 | Dirichlet-multinomial | `K (1 + \|L\| + ln(1 + n))` plus the sum of `\|ln α\|` over categories |
 | Dirichlet-multinomial, derivative for `α` | `K (gain + loss)` |
 | Binomial | `1 + C + k \|ln p\| + m \|ln q\|` |
@@ -388,7 +392,7 @@ The same factor of 16 × ε applies to these distributions:
 - For gamma shape a, rate b and value x, set z = b x. The density scale includes `d(a, z)`, the log of the shape
   and, for data, the log of the value. For a prior near the mean, allow for rounding the log mean as above. The rate
   and log coordinate derivatives depend on the difference `a - z`. The shape derivative adds the error of replacing
-  the digamma by a logarithm, bounded by 1/a.
+  the digamma by a logarithm, bounded by 1/a. For a scale s, b is the exact reciprocal.
 - For inverse gamma shape a, scale b and value x, set z = b / x. The scales are those of the gamma distribution, with one
   change. The density is flat at z = a, so for a prior near the mean the rounding of the log mean counts only through its
   square. `density` in the JSON is the log density of x itself, without the change of variables. The tests compare it
@@ -769,6 +773,52 @@ records and saved draws in new processes and reproduce the reported values bit f
   [`ChainDiagnostics`](../../../src/Axiotypic.Statistics.Bayesian/ChainDiagnostics.cs) does, because `posterior` uses
   another rule. These values check the arithmetic, but not the choice of rule.
 
+The file holds the draws as well as the results, so a port to another language can check the same cases without R or C#.
+Each case has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `operation` | The calculation to check: `rankDiagnostics` or `originalScaleDiagnostics`. |
+| `centering` | `none` for draws as they were made. `eachHalf` if the script has already subtracted the mean of each half of each chain. |
+| `chains` | One array for each chain, with its draws in sampling order. |
+| `rHat` and the effective sample sizes | The results from R. |
+| `tolerances` | The largest absolute difference allowed for each result. |
+
+**Every case holds whole chains, and the operation splits them.** Pass `chains` to the .NET methods as they are. A
+function that expects split chains needs the two halves of each chain instead. The early half is the first ⌊n/2⌋ of the
+n draws, and the late half is the last ⌊n/2⌋. An odd chain therefore leaves out its middle draw. The 65 draws of each
+chain in `ties` test this. `splitAndCentered` also holds whole chains. They are the chains of `split` after the
+centering, so do not center them again.
+
+`rankDiagnostics` is `ChainDiagnostics.EvaluateRanks`. In `posterior`, the results are `rhat`, `ess_bulk` and `ess_tail`:
+
+- **`bulkEffectiveSampleSize`** splits the chains, and then replaces each draw with a normal score. The score is the
+  standard normal quantile of (r − 3/8) / (S + 1/4). Here S is the number of draws left after the split, and r is the
+  rank among them. Tied draws share their average rank.
+- **`rHat`** is the larger of two values. One is the R-hat of those scores. The other uses the distance of each draw
+  from the median, and then splits and scores the distances in the same way.
+- **`tailEffectiveSampleSize`** is the smaller of two sizes. One is for the indicator that a draw is at most the 5%
+  quantile, and the other for the indicator that it is at least the 95% quantile. The indicators are split but not scored.
+- **The median and the quantiles** use every draw, with the middle draw of an odd chain. The quantiles interpolate
+  linearly between ordered draws, as R does by default.
+
+`originalScaleDiagnostics` is `ChainDiagnostics.SplitRHat` for `rHat`, and `ChainDiagnostics.EffectiveSampleSize` for
+`effectiveSampleSize`. It splits the chains and uses the draws without ranks.
+
+Both operations use these formulas on the split values, which are draws, scores or indicators. Each half has m values,
+and S is the number of values in all the halves.
+
+1. W is the mean of the variances of the halves, with divisor m − 1. V is W(m − 1)/m plus the variance of the means of the
+   halves, with divisor one less than the number of halves. R-hat is √(V/W).
+2. C(t) is the mean over the halves of the autocovariance at lag t, with divisor m. The autocorrelation at lag t is
+   1 − (W − C(t))/V, or exactly 1 at lag 0.
+3. Add the autocorrelations in pairs of lags: 0 and 1, then 2 and 3, and so on. Stop at the first pair whose sum is not
+   positive. `rankDiagnostics` also stops when the even lag of a pair is at least m − 5, whatever the sum of the pair.
+4. Lower each sum before the stop to the smallest sum so far. τ is twice their total, minus 1.
+5. Add the autocorrelation at the even lag of the pair at the stop, if it is positive. `rankDiagnostics` adds a negative
+   one too if the sum of the pair is not negative. If `rankDiagnostics` stops at the first pair, τ is 2.
+6. The effective sample size is S divided by the larger of τ and 1/log₁₀(S).
+
 The [Regression guide](../../../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#check-the-values)
 says how to install R and the locked packages. Its commands work in this directory too. To check the file, run:
 
@@ -776,8 +826,9 @@ says how to install R and the locked packages. Its commands work in this directo
 Rscript chain_diagnostics.R --check
 ```
 
-The check allows a difference of 5e-14 for R-hat, 5e-13 for a sample size on the original scale and 5e-12 for the
-others. To lock newer packages, name `jsonlite`, `posterior` and `renv` in `renv::snapshot`.
+The draws, labels and tolerances must match exactly. The check allows a difference of 5e-14 for R-hat, 5e-13 for a
+sample size on the original scale and 5e-12 for the others. These limits are at most a tenth of the recorded
+tolerances. To lock newer packages, name `jsonlite`, `posterior` and `renv` in `renv::snapshot`.
 
 ## Priors set through probabilities
 
@@ -1089,6 +1140,28 @@ and those of B and C within ±16. The script stops if a step of 0.08 or a range 
 The totals are −15.155 for the rows and −17.365 for the groups without the product, and −17.401 and −20.238 with it. The
 tests compare `BayesianLogitResult.Score` with these values. An estimate for a row that has no warning must be within
 0.3. The estimates for whole groups have warnings, and a refit without the group must be within 0.15.
+
+### Standard errors without empty rows
+
+`rows_without_trials.py` uses the successes of the same study with one chance of success for all nine rows. The prior of
+the chance is Beta(1, 1) for the reference and Beta(8, 2) for the candidate. The chance of some rows given the others is
+a product of binomial coefficients and a ratio of beta functions. The script calculates it with mpmath at 40 digits.
+
+The script never sees a row without trials. The test adds nine such rows between the others. Three belong to groups that
+have trials, and six form three more groups. `standardErrorWithEmptyUnits` counts each empty unit with a score of 0, as
+the R package loo does. The test fails if the library gives that value.
+
+| Units | Value | Total | Standard error | If empty units counted |
+| --- | --- | ---: | ---: | ---: |
+| Rows | Reference | −19.952 | 2.411 | 5.375 |
+| Rows | Candidate | −20.055 | 2.182 | 5.305 |
+| Rows | Difference | −0.103 | 0.893 | 0.867 |
+| Groups | Reference | −20.618 | 1.360 | 9.301 |
+| Groups | Candidate | −20.685 | 1.931 | 9.410 |
+| Groups | Difference | −0.067 | 1.470 | 1.315 |
+
+The standard error of a score becomes much larger, because 0 is far from the other scores. That of a difference can also
+become smaller, if the mean difference is near 0.
 
 ### Check sampling separately
 

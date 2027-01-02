@@ -1,5 +1,6 @@
 #nullable enable
 Axiotypic.MachineLearning.Modeling.FeaturePlan.Then(Axiotypic.MachineLearning.MultinomialLogisticClassifier! multinomialClassifier) -> Axiotypic.MachineLearning.Modeling.FrameMultinomialLogisticPlan!
+Axiotypic.MachineLearning.Modeling.FittedFeaturePlan.Columns.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Modeling.DesignColumn!>!
 Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic
 Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic.Classes.get -> Axiotypic.MachineLearning.ClassLabels!
 Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic.Encoder.get -> Axiotypic.MachineLearning.Modeling.FittedFeaturePlan!
@@ -13,6 +14,8 @@ Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic.TrainingData.g
 Axiotypic.MachineLearning.Modeling.FittedNumericFeature.Center.get -> double
 Axiotypic.MachineLearning.Modeling.FittedNumericFeature.Scale.get -> double
 Axiotypic.MachineLearning.Modeling.FittedNumericFeature.Scaling.get -> Axiotypic.MachineLearning.Modeling.NumericScaling
+Axiotypic.MachineLearning.Modeling.FittedTreatmentFeature.ReferenceLevel.get -> string!
+Axiotypic.MachineLearning.Modeling.FormulaShapResult.GetMeanAbsoluteContribution(int input) -> double
 Axiotypic.MachineLearning.Modeling.FrameMultinomialLogisticPlan
 Axiotypic.MachineLearning.Modeling.FrameMultinomialLogisticPlan.Classes.get -> Axiotypic.MachineLearning.ClassLabels!
 Axiotypic.MachineLearning.Modeling.FrameMultinomialLogisticPlan.Classifier.get -> Axiotypic.MachineLearning.MultinomialLogisticClassifier!
@@ -36,6 +39,7 @@ override Axiotypic.MachineLearning.Modeling.FrameThresholdResult.ToString() -> s
 static Axiotypic.MachineLearning.Modeling.Features.ImputeMedian(this Axiotypic.DataFrames.ColumnRef<double>! column) -> Axiotypic.MachineLearning.Modeling.NumericFeature!
 static Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic!
 static Axiotypic.MachineLearning.Modeling.FrameThresholdSelectionExtensions.PredictLabels(this Axiotypic.MachineLearning.ThresholdSelection<Axiotypic.MachineLearning.Modeling.FittedFrameLogistic!>! selection, Axiotypic.DataFrames.IReadOnlyDataFrame! data) -> double[]!
+static Axiotypic.MachineLearning.Modeling.FrameThresholdSelectionExtensions.PredictProbabilities(this Axiotypic.MachineLearning.ThresholdSelection<Axiotypic.MachineLearning.Modeling.FittedFrameLogistic!>! selection, Axiotypic.DataFrames.IReadOnlyDataFrame! data) -> double[]!
 static Axiotypic.MachineLearning.Modeling.FrameValidation.CrossValidate(Axiotypic.MachineLearning.ValidationScores! scores, Axiotypic.MachineLearning.Modeling.FrameLogisticPlan! classifier, Axiotypic.DataFrames.IReadOnlyDataFrame! data, Axiotypic.DataFrames.ColumnRef<double>! target, Axiotypic.MachineLearning.ValidationSplit! split) -> Axiotypic.MachineLearning.CrossValidationResult<Axiotypic.MachineLearning.Modeling.FittedFrameLogistic!>!
 static Axiotypic.MachineLearning.Modeling.FrameValidation.CrossValidate(Axiotypic.MachineLearning.ValidationScores! scores, Axiotypic.MachineLearning.Modeling.FrameMultinomialLogisticPlan! classifier, Axiotypic.DataFrames.IReadOnlyDataFrame! data, Axiotypic.DataFrames.ColumnRef<string!>! target, Axiotypic.MachineLearning.ValidationSplit! split, Axiotypic.MachineLearning.FitOptions? options = null, Axiotypic.DataFrames.ColumnRef? splitKey = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.MulticlassValidationResult<Axiotypic.MachineLearning.Modeling.FittedFrameMultinomialLogistic!>!
 static Axiotypic.MachineLearning.Modeling.FrameValidation.EvaluateThreshold(System.Collections.Generic.IReadOnlyList<Axiotypic.MachineLearning.Modeling.FrameLogisticPlan!>! plans, Axiotypic.DataFrames.IReadOnlyDataFrame! data, Axiotypic.DataFrames.ColumnRef<double>! target, Axiotypic.MachineLearning.ValidationSplit! outerSplit, System.Func<System.Collections.Generic.IReadOnlyList<int>!, Axiotypic.MachineLearning.ValidationSplit!>! innerSplit, Axiotypic.MachineLearning.ThresholdSearch! search, Axiotypic.MachineLearning.FitOptions? options = null, Axiotypic.DataFrames.ColumnRef? splitKey = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.Modeling.FrameThresholdResult!

@@ -16,6 +16,18 @@ public sealed record ContentOptions
     /// The culture for numbers and dates. The default is the invariant culture. A provider that lacks one kind of format, such as
     /// a <see cref="NumberFormatInfo"/>, uses the invariant one for that kind and never the culture of the machine.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// If the provider gives an <see cref="ICustomFormatter"/>, it can replace the text of any value, as in
+    /// <see cref="string.Format(IFormatProvider, string, object)"/>. A value with a format goes to it first. A value without one goes
+    /// to it only if none of the <see cref="Formatters"/> fits and the value does not describe itself. If it gives
+    /// <see langword="null"/>, the value has its usual text.
+    /// </para>
+    /// <para>
+    /// It never gets a <see langword="null"/>, or text that the caller gives to <see cref="ContentWriter.Write(string)"/>. A writer
+    /// escapes what it returns, as any other string. A table says nothing about digits that it leaves out.
+    /// </para>
+    /// </remarks>
     public IFormatProvider FormatProvider
     {
         get;
@@ -26,7 +38,11 @@ public sealed record ContentOptions
         }
     } = CultureInfo.InvariantCulture;
 
-    /// <summary>The formatters to ask before a value describes itself.</summary>
+    /// <summary>
+    /// The formatters to ask before a value describes itself. They are not asked for an <see cref="IFormattable"/> value, such as a
+    /// number or a date, that has a format of its own in an interpolated string or from <see cref="ContentColumn{TRow}.Format"/>, or
+    /// for a value whose format an <see cref="ICustomFormatter"/> uses.
+    /// </summary>
     public ContentFormatters Formatters
     {
         get;
@@ -95,6 +111,18 @@ public sealed record ContentOptions
     /// <summary>Makes text from an interpolated string, with its values in the culture of these options.</summary>
     /// <param name="text">The interpolated string. A <see cref="RichText"/> in it keeps its style.</param>
     /// <returns>The text.</returns>
+    /// <remarks>
+    /// <para>
+    /// Use this where a method takes any value, such as <see cref="HtmlContentWriter.Render"/>, and pass the result as it is.
+    /// Where a method needs a string, such as the heading of a <see cref="ContentColumn{TRow}"/>, add <c>.ToString()</c>. That
+    /// keeps the culture of the numbers but drops styles and links.
+    /// </para>
+    /// <para>
+    /// C# makes <c>$"..." + "..."</c> and <c>known ? $"..." : "..."</c> into a plain string first, and this method then cannot
+    /// bring back the styles or the culture. So call it for each interpolated string. <see cref="Format"/> refuses such a string
+    /// when you build the program.
+    /// </para>
+    /// </remarks>
     /// <exception cref="ArgumentException">The content of a value does not fit on one line of a paragraph.</exception>
     public RichText Text([InterpolatedStringHandlerArgument("")] OptionsTextHandler text) => text.ToText();
 #pragma warning restore CA1822
@@ -103,6 +131,17 @@ public sealed record ContentOptions
     /// <param name="text">The interpolated string. A <see cref="RichText"/> in it keeps its style.</param>
     /// <returns>The text.</returns>
     /// <exception cref="ArgumentException">The content of a value does not fit on one line of a paragraph.</exception>
+    /// <remarks>
+    /// <para>
+    /// Use this where a method takes any value, such as <see cref="HtmlContentWriter.Render"/>, and pass the result as it is.
+    /// Where a method needs a string, such as the heading of a <see cref="ContentColumn{TRow}"/>, add <c>.ToString()</c>. That
+    /// keeps the culture of the numbers but drops styles and links.
+    /// </para>
+    /// <para>
+    /// A writer has <see cref="ContentWriter.WriteFormat"/>, <see cref="ContentWriter.WriteLineFormat"/> and
+    /// <see cref="ContentWriter.WriteHeadingFormat"/>, which do the same with its own options.
+    /// </para>
+    /// </remarks>
     /// <exception cref="FormatException">The format of the string is not valid. A compiler never makes such a string.</exception>
     public RichText Format(FormattableString text)
     {
@@ -112,13 +151,29 @@ public sealed record ContentOptions
 
     /// <summary>
     /// Finds the content of a value. It asks the <see cref="Formatters"/> first, the last one added before the others. Then it
-    /// takes content, a block or an <see cref="IContentSource"/>, then text, a number or a date, and then
-    /// <see cref="object.ToString"/>. It never lists the properties of a type that it does not know.
+    /// takes content, a block or an <see cref="IContentSource"/>, then the text from an <see cref="ICustomFormatter"/> in the
+    /// <see cref="FormatProvider"/>, then text, a number or a date, and then <see cref="object.ToString"/>. It never lists
+    /// the properties of a type that it does not know.
     /// </summary>
     /// <param name="value">The value. A <see langword="null"/> has no content.</param>
     /// <returns>The content.</returns>
     public RichContent GetContent(object? value) =>
         value is { } && TryDescribe(value, out var content) ? content : GetText(value);
+
+    /// <summary>
+    /// Finds the content of a value for its owner, which describes it in its own way if no formatter does. A formatter that asks
+    /// for the usual content of the value gets the owner's description too. Another value of the type describes itself.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <param name="usual">Describes the value in place of the value itself.</param>
+    /// <returns>The content.</returns>
+    internal RichContent GetContent<T>(T value, Func<ContentOptions, RichContent> usual)
+        where T : class
+    {
+        var formatters = Formatters.WithLast<T>((other, inner) =>
+            ReferenceEquals(other, value) ? usual(inner) : inner.GetContent(other));
+        return (this with { Formatters = formatters }).GetContent(value);
+    }
 
     /// <summary>The content of a value that is only text. A string has a line for each of its own, and none is lost.</summary>
     internal RichContent GetText(object? value)
@@ -133,15 +188,17 @@ public sealed record ContentOptions
             return RichContent.Create(new ParagraphBlock(styled));
         }
 
-        var text = ValueText.Of(value, null, FormatProvider);
+        var line = ValueText.Custom(value, null, FormatProvider) ?? ValueText.Usual(value, null, FormatProvider);
+        var text = line.ToString();
         if (value is string)
         {
             return RichContent.Create(new ParagraphBlock([.. LineBreaks.Split(text).Select(RichText.FromString)]));
         }
 
         // Several lines are probably columns or a list, so keep them in place.
-        text = LineBreaks.TrimLast(text);
-        return RichContent.Create(text.Contains('\n', StringComparison.Ordinal) ? new CodeBlock(text) : new ParagraphBlock(ValueText.Mark(value, text)));
+        var trimmed = LineBreaks.TrimLast(text);
+        return RichContent.Create(trimmed.Contains('\n', StringComparison.Ordinal) ? new CodeBlock(trimmed)
+            : new ParagraphBlock(trimmed.Length == text.Length ? line : trimmed));
     }
 
     /// <summary>Finds the content of a value that is more than text: from a formatter, or because the value is content.</summary>
@@ -197,16 +254,38 @@ public sealed record ContentOptions
         }
 
         return TryDescribe(value, out var content) ? Line(value, content, name)
-            : ValueText.Mark(value, value is DateTime date
-                ? ValueText.Date(date, FormatProvider, showsTime)
-                : ValueText.Rounded(value, MaxDigits, FormatProvider, out lostDigits));
+            // The table did not round a custom text, so it says nothing about it.
+            : ValueText.Custom(value, null, FormatProvider)
+                ?? ValueText.Mark(value, value is DateTime date
+                    ? ValueText.Date(date, FormatProvider, showsTime)
+                    : ValueText.Rounded(value, MaxDigits, FormatProvider, out lostDigits));
     }
 
-    private RichText InLine(object? value, string? format, string name) =>
-        // The format is the caller's choice for this one value, so it comes before a formatter for the type.
-        value is { } && (value is not IFormattable || string.IsNullOrEmpty(format)) && TryDescribe(value, out var content)
-            ? Line(value, content, name)
-            : value as RichText ?? ValueText.Mark(value, ValueText.Of(value, format, FormatProvider));
+    private RichText InLine(object? value, string? format, string name)
+    {
+        if (value is null)
+        {
+            return RichText.Empty;
+        }
+
+        // The format is the caller's choice for this one value, so what can use it comes before a formatter for the type. A custom
+        // formatter can use one for any value, but content has no text for it to replace.
+        var hasFormat = !string.IsNullOrEmpty(format);
+        if (hasFormat && value is IFormattable or not (RichText or RichContent or Block or IContentSource))
+        {
+            var custom = ValueText.Custom(value, format, FormatProvider);
+            if (custom is not null || value is IFormattable)
+            {
+                return custom ?? ValueText.Usual(value, format, FormatProvider);
+            }
+        }
+
+        return TryDescribe(value, out var content) ? Line(value, content, name)
+            : value as RichText
+                // It is asked once for each value.
+                ?? (hasFormat ? null : ValueText.Custom(value, null, FormatProvider))
+                ?? ValueText.Usual(value, format, FormatProvider);
+    }
 
     private static RichText Line(object value, RichContent content, string name) => content.Blocks switch
     {

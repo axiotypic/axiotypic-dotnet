@@ -110,7 +110,11 @@ public sealed class EffectPlot : IContentSource
     public string Summary { get; }
 
     /// <summary>Describes the figure and its tables, honoring any formatter for <see cref="Figure"/>.</summary>
-    /// <remarks>The default formatter waits for a writer to request the SVG before laying out the figure.</remarks>
+    /// <remarks>
+    /// Without a formatter, the figure waits for a writer to request the SVG before it lays itself out. A formatter for
+    /// <see cref="Figure"/> can return any blocks. A writer asks a formatter for <see cref="EffectPlot"/> first, whatever the
+    /// order you add them in.
+    /// </remarks>
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -135,8 +139,8 @@ public sealed class EffectPlot : IContentSource
         double height = Math.Max(graph.Size.Height, plotSize.Height);
         double left = graph.Size.Width + textStyle.Size;
         var page = new PictureBuilder(new(left + plotSize.Width, height));
-        page.DrawPicture(graph, Affine2D.Translation(0, (height - graph.Size.Height) / 2));
-        page.DrawPicture(plot, Affine2D.Translation(left, (height - plotSize.Height) / 2));
+        page.DrawPicture(graph, Affine2D.CreateTranslation(0, (height - graph.Size.Height) / 2));
+        page.DrawPicture(plot, Affine2D.CreateTranslation(left, (height - plotSize.Height) / 2));
         return page.Build();
     }
 

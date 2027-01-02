@@ -2,15 +2,55 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
 public sealed class SummaryTableTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public void ATableOfSelectedQuantitiesDoesNotKeepTheDrawsAlive()
+    {
+        var (table, draws) = Summarize();
+        GC.Collect();
+        Assert.False(draws.TryGetTarget(out _));
+        Assert.Contains("With one chain", table.ToString(), StringComparison.Ordinal);
+
+        // Leave the scope of the draw set before collecting, even when the JIT extends a local's lifetime.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static (SummaryTable Table, WeakReference<DrawSet> Draws) Summarize()
+        {
+            var model = new Model();
+            model.Parameter("x", new Normal(0, 1));
+            var draws = model.SamplePrior(50, 1, Token);
+            return (draws.Quantities.Summary(Token), new(draws));
+        }
+    }
+
+    [Fact]
+    public void AnIndexOutsideTheTableNamesTheParameterOfTheIndexer()
+    {
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1), new Dimension("site", ["A", "B"]));
+        var table = model.SamplePrior(5, 1, Token).Summary(Token);
+        Assert.Equal("x[A]", table[0].Name);
+        Assert.Equal("x[B]", table[^1].Name);
+        foreach (var index in new[] { -1, 2, int.MinValue, int.MaxValue })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>("index", () => table[index]);
+            Assert.Throws<ArgumentOutOfRangeException>("index", () => ((IReadOnlyList<ElementSummary>)table)[index]);
+        }
+
+        var empty = Array.Empty<ElementDraws>().Summary(Token);
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => empty[0]);
+        Assert.Throws<ArgumentOutOfRangeException>("index", () => empty[^1]);
+    }
 
     [Theory]
     [InlineData(1, 50, true)]
@@ -24,16 +64,16 @@ public sealed class SummaryTableTests
         foreach (var table in new[] { fit.Summary(0.9, Token), fit["x"].Summaries(new SummaryOptions(), Token), fit.Quantities.Summary(Token) })
         {
             var notes = Assert.IsType<TableBlock>(Assert.Single(table.ToContent(ContentOptions.Default).Blocks)).Notes.Select(note => note.ToString());
-            Assert.Equal(hasNote, notes.Contains("With one chain, rhat compares only its two halves."));
+            Assert.Equal(hasNote, notes.Contains("With one chain, rank R-hat compares only its two halves."));
         }
     }
 
     // Both fits have the same parameter, so only a mark can show which R-hat compares the halves of one chain.
     [Theory]
-    [InlineData(1, 50, 2, 50, true, "* means one chain, so rhat compares only its two halves.")]
+    [InlineData(1, 50, 2, 50, true, "* means one chain, so rank R-hat compares only its two halves.")]
     [InlineData(1, 3, 2, 50, false, null)] // The only R-hat comes from two chains.
-    [InlineData(1, 50, 2, 3, false, "With one chain, rhat compares only its two halves.")]
-    [InlineData(1, 50, 1, 50, false, "With one chain, rhat compares only its two halves.")]
+    [InlineData(1, 50, 2, 3, false, "With one chain, rank R-hat compares only its two halves.")]
+    [InlineData(1, 50, 1, 50, false, "With one chain, rank R-hat compares only its two halves.")]
     [InlineData(2, 50, 2, 50, false, null)]
     public void ATableOfSeveralFitsMarksEachRHatFromOneChain(int chains, int draws, int otherChains, int otherDraws, bool hasMark, string? note)
     {
@@ -52,6 +92,64 @@ public sealed class SummaryTableTests
 
         Posterior Fit(int count, int length) =>
             model.Sample(new NutsOptions(3) { Chains = count, Warmup = 50, Draws = length }, cancellationToken: Token);
+    }
+
+    // All the half chains have mean zero, so the classic R-hat accepts these chains. Their spreads differ, so the rank R-hat does
+    // not. A report that showed one under the name of the other would change the decision. The reference comes from R's posterior.
+    [Fact]
+    public void EveryReportGivesTheSameRankRHatForChainsWithUnequalSpreads()
+    {
+        var reference = ChainCase.Load("scales");
+        var chains = reference.ReadChains();
+        var fit = Fit(chains);
+        var table = fit.Summary(Token);
+        var row = Assert.Single(table);
+        reference.AssertMatches(new RankDiagnostics(row.RankNormalizedRHat, row.BulkEffectiveSampleSize, row.TailEffectiveSampleSize));
+        Assert.Equal(Math.Sqrt(39.0 / 40), row.ClassicSplitRHat, 12);
+        Assert.Equal(ChainDiagnostics.MeanEffectiveSampleSize(chains), row.MeanEffectiveSampleSize);
+
+        var frame = table.ToDataFrame();
+        Assert.Equal(row.RankNormalizedRHat, Number("rankNormalizedRHat"));
+        Assert.Equal(row.ClassicSplitRHat, Number("rHat"));
+        Assert.Equal(row.MeanEffectiveSampleSize, Number("effectiveSampleSize"));
+        Assert.Equal(row.BulkEffectiveSampleSize, Number("bulkEffectiveSampleSize"));
+        Assert.Equal(row.TailEffectiveSampleSize, Number("tailEffectiveSampleSize"));
+
+        var block = Assert.IsType<TableBlock>(Assert.Single(table.ToContent(ContentOptions.Default).Blocks));
+        var printed = block.Columns.Zip(block.Rows[0]).ToDictionary(cell => cell.First.Text.ToString(), cell => cell.Second.ToString());
+        Assert.Equal("1.871", printed["rank R-hat"]);
+        Assert.Equal(row.BulkEffectiveSampleSize.ToString("F0", CultureInfo.InvariantCulture), printed["ess bulk"]);
+        Assert.Equal(row.TailEffectiveSampleSize.ToString("F0", CultureInfo.InvariantCulture), printed["ess tail"]);
+
+        var check = fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 0), Token);
+        var finding = Assert.Single(check.Findings);
+        Assert.Equal(SamplingDiagnostic.RankNormalizedRHat, finding.Diagnostic);
+        Assert.Equal(row.RankNormalizedRHat, finding.Value);
+        Assert.True(row.ClassicSplitRHat <= finding.Limit);
+        Assert.StartsWith("x  rank R-hat 1.871 (maximum 1.01). ", finding.ToString(), StringComparison.Ordinal);
+
+        double Number(string column) => ((Series<double>)frame[column]!)[0];
+
+        // The energies alternate, so that the check has nothing to report about them.
+        static Posterior Fit(double[][] chains)
+        {
+            var draws = chains[0].Length;
+            var variable = new VariableDraws(chains.Length, draws, "x", 1, null, null, derived: false);
+            var records = new ReadOnlyMemory<NutsDrawDiagnostics>[chains.Length];
+            for (var chain = 0; chain < chains.Length; chain++)
+            {
+                for (var draw = 0; draw < draws; draw++)
+                {
+                    variable.Store(chain, draw, [chains[chain][draw]], ParameterTransform.Identity);
+                }
+
+                records[chain] = Enumerable.Range(0, draws)
+                    .Select(draw => new NutsDrawDiagnostics(-1, draw % 2, NutsTermination.Turning, 1, 1, 0.9, 0)).ToArray();
+            }
+
+            var options = new NutsOptions(1) { Draws = draws, Chains = chains.Length };
+            return new Posterior(new SavedDraws(options.Seed, [variable], [], 0, Sampler: new SamplerDiagnostics(options, records)));
+        }
     }
 
     [Fact]
@@ -79,7 +177,7 @@ public sealed class SummaryTableTests
         Assert.Equal(["-", "-", "-"], columns[^3..]);
 
         var shortest = weighted.Summaries(new SummaryOptions(0.5, SummaryInterval.Shortest), token);
-        Assert.Equal(row with { Upper = 0 }, Assert.Single(shortest));
+        Assert.Equal(row with { Upper = 0, IntervalKind = SummaryInterval.Shortest, QuantileMethod = null }, Assert.Single(shortest));
         Assert.StartsWith("50% shortest interval", shortest.ToString(), StringComparison.Ordinal);
         Assert.Contains("lower  upper", shortest.ToString(), StringComparison.Ordinal);
         Assert.Equal(row, Assert.Single(weighted.Summaries(0.5, token)));
@@ -166,11 +264,17 @@ public sealed class SummaryTableTests
         var table = new SummaryTable([row], new SummaryOptions());
         var frame = table.ToDataFrame();
         Assert.Equal(["name", "mean", "standardDeviation", "lower", "upper", "monteCarloStandardError",
-            "effectiveSampleSize", "rHat", "bulkEffectiveSampleSize", "tailEffectiveSampleSize", "rankNormalizedRHat"],
+            "effectiveSampleSize", "rHat", "bulkEffectiveSampleSize", "tailEffectiveSampleSize", "rankNormalizedRHat",
+            "intervalLevel", "intervalKind", "quantileMethod"],
             frame.Select(column => column.Name));
         Assert.Equal("x", ((Series<string>)frame[0])[0]);
         Assert.Equal([Math.PI, 1.2, -9, 10, 1.2 / Math.Sqrt(40.2), 40.2, 1.01, 34.5, double.NaN, 1.001],
-            frame.Skip(1).Cast<Series<double>>().Select(column => column[0]));
+            frame.Skip(1).Take(10).Cast<Series<double>>().Select(column => column[0]));
+
+        // No one said how the limits of this row were chosen.
+        Assert.True(double.IsNaN(((Series<double>)frame["intervalLevel"]!)[0]));
+        Assert.True(((Series<NaValue<string>>)frame["intervalKind"]!)[0].IsNa);
+        Assert.True(((Series<NaValue<string>>)frame["quantileMethod"]!)[0].IsNa);
         ((Series<double>)frame["mean"]!)[0] = 0;
         Assert.Equal(Math.PI, table[0].Mean);
     }
@@ -231,7 +335,7 @@ public sealed class SummaryTableTests
         {
             var block = Block(options);
             Assert.Equal("95% central interval", block.Title!.ToString());
-            Assert.Equal(["name", "mean", "sd", "2.5%", "97.5%", "mcse", "ess bulk", "ess tail", "rhat"],
+            Assert.Equal(["name", "mean", "sd", "2.5%", "97.5%", "mcse", "ess bulk", "ess tail", "rank R-hat"],
                 block.Columns.Select(column => column.Text.ToString()));
             Assert.Equal(expected, block.Rows.Select(row => row.Select(cell => cell.ToString()).ToArray()));
             Assert.Equal("- means unavailable.", Assert.Single(block.Notes).ToString());
