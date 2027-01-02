@@ -20,7 +20,9 @@ internal sealed class InputsPanel : Component<InputsPanelProps>
     public override Element Render()
     {
         var draft = Props.Draft;
-        var form = draft.Inputs.Kind.GetForm(draft.Inputs);
+
+        // A form can be empty. The choice of a kind still needs a place, or a person could not go back to another one.
+        var form = draft.Inputs.Kind.GetForm(draft.Inputs) is { IsDefaultOrEmpty: false } sections ? sections : [new("The study", [])];
         return VStack(Parts.Gap, [.. form.Select((section, i) => Parts.Section(section.Title,
         [
             .. i == 0 ? [Kinds()] : Array.Empty<Element>(),
@@ -34,7 +36,8 @@ internal sealed class InputsPanel : Component<InputsPanelProps>
                 .Header("Design").HAlign(Microsoft.UI.Xaml.HorizontalAlignment.Stretch).WithKey("kind");
     }
 
-    // A key keeps a field and its keyboard focus when other fields come or go around it.
+    // A key keeps a field and its keyboard focus when other fields come or go around it. Each starts with what it is for, so that no
+    // name of a field can make two of them the same.
     private IEnumerable<Element> Draw(FormItem item, int line)
     {
         switch (item)
@@ -44,14 +47,14 @@ internal sealed class InputsPanel : Component<InputsPanelProps>
                 break;
             case FormRow row:
                 yield return Parts.SideBySide(FieldGap, Parts.Repeat(GridSize.Star(), row.Fields.Length),
-                    [.. row.Fields.Select(Draw)]).WithKey(row.Fields[0].Id);
+                    [.. row.Fields.Select(Draw)]).WithKey($"field {row.Fields[0].Id}");
                 break;
             case NumberField { Slider: { } range } field:
-                yield return Slide(field, range.First, range.Last).WithKey(field.Id);
-                yield return Problem(field).WithKey(field.Id + " problem");
+                yield return Slide(field, range.First, range.Last).WithKey($"field {field.Id}");
+                yield return Problem(field).WithKey($"problem {field.Id}");
                 break;
             case FormField field:
-                yield return Draw(field).WithKey(field.Id);
+                yield return Draw(field).WithKey($"field {field.Id}");
                 break;
             default:
                 throw new NotSupportedException($"The form cannot show {item.GetType().Name}.");

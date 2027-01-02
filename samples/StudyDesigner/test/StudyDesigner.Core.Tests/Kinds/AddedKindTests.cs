@@ -62,6 +62,19 @@ public class AddedKindTests
             StudyPage.ForProblems(inputs).Notice);
     }
 
+    [Fact]
+    public void InputThatStartsEmpty_IsNamedNextToAnotherProblem()
+    {
+        // The form marks only the table, so the page has to ask for the people.
+        var inputs = new PrecisionInputs { Spreads = [0, 20] };
+        var fields = Assert.Single(inputs.Kind.GetForm(inputs)).Items.Cast<FormField>();
+
+        Assert.Equal([null, "Enter two numbers above 0."], fields.Select(field => field.Problem));
+        Assert.Equal(new(true, "Some inputs need a change",
+                "Enter the number of people. Each input with a message says what to enter."),
+            StudyPage.ForProblems(inputs).Notice);
+    }
+
     // By hand: 1.96 standard errors of 10 and 20 divided by the square root of 100.
     [Fact]
     public void PageAndReport_ComeFromTheModule()
