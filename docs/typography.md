@@ -322,8 +322,8 @@ The preview therefore closes 22 of the 23 recorded differences and declines the 
 
 **A declined run stops the line.** `TextLayout.SingleLine` fails with the source range, the script and the faces tried.
 It never returns a line with some glyphs missing or a string shaped by a default path that is wrong for the script. A
-caller can ask for a visible replacement glyph by setting `TextStyle.UnsupportedText` to `Replace`, and the line then
-lists the replaced ranges. A letter and its marks are replaced together.
+caller can ask for a visible replacement glyph by setting `TextStyle.UnsupportedTextHandling` to `Replace`, and the line
+then lists the replaced ranges. A letter and its marks are replaced together.
 
 Some problems stop the line with either choice. They are a line break, a size that is too large or too small, a language
 or a feature that is not supported, a damaged font, a layout rule of a kind that the library lacks, and a limit on the

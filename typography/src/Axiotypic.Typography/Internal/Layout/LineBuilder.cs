@@ -25,7 +25,7 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
     // Zyyy is for a run of only shared characters, such as digits.
     private static readonly string[] s_scripts = ["Zyyy", "Latn", "Grek", "Cyrl"];
 
-    private readonly bool _replaces = primary.UnsupportedText == UnsupportedText.Replace;
+    private readonly bool _replaces = primary.UnsupportedTextHandling == UnsupportedTextHandling.Replace;
     private TextStyle? _alternate;
     private TextStyle Current => _alternate ?? primary;
     private double _scale = primary.Size / primary.Face.UnitsPerEm;

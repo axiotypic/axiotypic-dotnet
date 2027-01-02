@@ -37,7 +37,7 @@ later change to the types that leave it.
 | From | To | Types |
 | --- | --- | --- |
 | Typography | The text bridge | `TextLine`, `TextBounds`, `GlyphRun`, `TextRange`, `PositionedGlyph`, `GlyphOutline`, `OutlineSegment`, `OutlineSegmentKind`, `FontFace` |
-| Typography | Plot | `TextStyle`, `FontFeature`, `UnsupportedText`, `TextLayout`, `TextLine`, `TextBounds`, `TextDiagnostic`, `TextDiagnosticCode`, `TypographyException`, `DejaVuSans`, `NotoSansMath` |
+| Typography | Plot | `TextStyle`, `FontFeature`, `UnsupportedTextHandling`, `TextLayout`, `TextLine`, `TextBounds`, `TextDiagnostic`, `TextDiagnosticCode`, `TypographyException`, `DejaVuSans`, `NotoSansMath` |
 | Drawing | The text bridge | `PictureBuilder`, `PathBuilder`, `Path2D`, `FillRule`, `PointD`, `RectD`, `Rgba32` |
 | Drawing | Plot | The types in the row above, with `VectorD`, `SizeD`, `Affine2D`, `Colors`, `Pen`, `Picture`, `SvgWriter`, `SvgOptions` and the bridge's `DrawText` and `ToRectD` |
 | Drawing.Raster | Applications, in C# and F# | `Rasterizer`, `RasterBitmap`, `PngWriter` and `MixedSvgWriter` |
@@ -57,7 +57,7 @@ Writing the signatures raised nine more, which no page had settled. The owner ac
 | Where the bridge finds the font size | `GlyphRun` holds the face and the em size. | The bridge receives only the line. It cannot scale an outline without the size, and no page listed one. |
 | How a glyph outline is read | `GlyphOutline.Segments` is one flat list. Each segment has a kind, an end point and up to two control points, as `double`. | Typography cannot return a Drawing path. A scaled part of a glyph can have coordinates that are not whole numbers. |
 | Type of a glyph number | `int` | F# callers then need no casts or suffixes. |
-| How to ask for a replacement glyph | `TextStyle.UnsupportedText`, which is `Reject` unless set to `Replace`. | Plot already receives a style, so it needs no option of its own. |
+| How to ask for a replacement glyph | `TextStyle.UnsupportedTextHandling`, which is `Reject` unless set to `Replace`. | Plot already receives a style, so it needs no option of its own. |
 | Shape of the `Try` methods | Each returns `bool` and gives the result and an immutable array of diagnostics as `out` values. The method that throws puts the same array in its exception. | C# has this pattern already. F# reads it as a tuple, and the Plot modules turn it into a `Result`. |
 | Type of a diagnostic code | One `enum` for each family. | The compiler checks the names, and F# can match on them. |
 | Diagnostics from Drawing | None yet. Drawing throws standard .NET exceptions. | They report a mistake in the call, a result too large for a double, or pictures nested too deep for the stack. None needs a code for a caller to match. Add a type with the first failure that does. |

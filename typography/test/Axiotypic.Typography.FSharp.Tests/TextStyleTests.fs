@@ -98,22 +98,22 @@ let ``Named features that contradict each other are refused`` () =
 let ``A style takes either choice for unsupported text`` () =
     let face = load ()
 
-    Assert.Equal(UnsupportedText.Reject, TextStyle(face, size = 16.).UnsupportedText)
+    Assert.Equal(UnsupportedTextHandling.Reject, TextStyle(face, size = 16.).UnsupportedTextHandling)
 
-    for choice in [ UnsupportedText.Reject; UnsupportedText.Replace ] do
-        Assert.Equal(choice, TextStyle(face, size = 16., UnsupportedText = choice).UnsupportedText)
+    for choice in [ UnsupportedTextHandling.Reject; UnsupportedTextHandling.Replace ] do
+        Assert.Equal(choice, TextStyle(face, size = 16., UnsupportedTextHandling = choice).UnsupportedTextHandling)
 
 [<Theory>]
 [<InlineData(-1)>]
 [<InlineData(42)>]
 let ``Another number is not a choice for unsupported text`` (number: int) =
     let face = load ()
-    let choice = enum<UnsupportedText> number
+    let choice = enum<UnsupportedTextHandling> number
 
     let error =
         Assert.Throws<ArgumentOutOfRangeException>(
             "value",
-            fun () -> TextStyle(face, size = 16., UnsupportedText = choice) |> ignore
+            fun () -> TextStyle(face, size = 16., UnsupportedTextHandling = choice) |> ignore
         )
 
     Assert.Equal(box choice, error.ActualValue)
@@ -127,7 +127,7 @@ let ``Another size keeps the other settings`` () =
             FallbackFaces = ImmutableArray.Create(load ()),
             Language = "sr",
             Features = ImmutableArray.Create(FontFeature "tnum"),
-            UnsupportedText = UnsupportedText.Replace
+            UnsupportedTextHandling = UnsupportedTextHandling.Replace
         )
 
     let caption = style.WithSize(style.Size * 0.5)
@@ -138,7 +138,7 @@ let ``Another size keeps the other settings`` () =
     Assert.Equal<FontFace>(style.FallbackFaces, caption.FallbackFaces)
     Assert.Equal(style.Language, caption.Language)
     Assert.Equal<FontFeature>(style.Features, caption.Features)
-    Assert.Equal(style.UnsupportedText, caption.UnsupportedText)
+    Assert.Equal(style.UnsupportedTextHandling, caption.UnsupportedTextHandling)
     Assert.Same(style, style.WithSize 16.)
 
 [<Theory>]

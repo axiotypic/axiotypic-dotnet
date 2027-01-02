@@ -42,8 +42,9 @@ public static class TextLayout
 
     /// <summary>Sets a text on one line, or says why it cannot.</summary>
     /// <remarks>
-    /// With <see cref="UnsupportedText.Replace"/>, layout replaces unsupported text and missing glyphs. A line break,
-    /// an unusable size, an unsupported language, feature or layout rule, a damaged font or a work limit still stops layout.
+    /// With <see cref="UnsupportedTextHandling.Replace"/>, layout replaces unsupported text and missing glyphs. A line
+    /// break, an unusable size, an unsupported language, feature or layout rule, a damaged font or a work limit still
+    /// stops layout.
     /// </remarks>
     /// <param name="text">The text. It has no line break.</param>
     /// <param name="style">The font, the size and the other choices.</param>
@@ -72,8 +73,9 @@ public static class TextLayout
     /// stay usable after a stop.
     /// </para>
     /// <para>
-    /// With <see cref="UnsupportedText.Replace"/>, layout replaces unsupported text and missing glyphs. A line break,
-    /// an unusable size, an unsupported language, feature or layout rule, a damaged font or a work limit still stops layout.
+    /// With <see cref="UnsupportedTextHandling.Replace"/>, layout replaces unsupported text and missing glyphs. A line
+    /// break, an unusable size, an unsupported language, feature or layout rule, a damaged font or a work limit still
+    /// stops layout.
     /// </para>
     /// </remarks>
     /// <param name="text">The text. It has no line break.</param>

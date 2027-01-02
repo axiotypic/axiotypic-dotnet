@@ -1,1 +1,11 @@
 #nullable enable
+*REMOVED*Axiotypic.Typography.TextStyle.UnsupportedText.get -> Axiotypic.Typography.UnsupportedText
+*REMOVED*Axiotypic.Typography.TextStyle.UnsupportedText.init -> void
+*REMOVED*Axiotypic.Typography.UnsupportedText
+*REMOVED*Axiotypic.Typography.UnsupportedText.Reject = 0 -> Axiotypic.Typography.UnsupportedText
+*REMOVED*Axiotypic.Typography.UnsupportedText.Replace = 1 -> Axiotypic.Typography.UnsupportedText
+Axiotypic.Typography.TextStyle.UnsupportedTextHandling.get -> Axiotypic.Typography.UnsupportedTextHandling
+Axiotypic.Typography.TextStyle.UnsupportedTextHandling.init -> void
+Axiotypic.Typography.UnsupportedTextHandling
+Axiotypic.Typography.UnsupportedTextHandling.Reject = 0 -> Axiotypic.Typography.UnsupportedTextHandling
+Axiotypic.Typography.UnsupportedTextHandling.Replace = 1 -> Axiotypic.Typography.UnsupportedTextHandling

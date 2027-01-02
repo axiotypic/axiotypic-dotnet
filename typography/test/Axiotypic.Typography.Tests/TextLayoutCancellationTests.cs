@@ -15,14 +15,14 @@ public class TextLayoutCancellationTests
     private const string Text = "AV office \u0416 fi";
 
     [Theory]
-    [InlineData("AV office", UnsupportedText.Reject, true, 0)]
-    [InlineData("", UnsupportedText.Reject, true, 0)]
-    [InlineData("A\uE000B", UnsupportedText.Replace, true, 1)]
-    [InlineData("A\uE000B", UnsupportedText.Reject, false, 1)]
-    [InlineData("a\nb", UnsupportedText.Replace, false, 1)]
-    public void ATokenThatIsNotCanceledChangesNothing(string text, UnsupportedText unsupported, bool isSet, int problems)
+    [InlineData("AV office", UnsupportedTextHandling.Reject, true, 0)]
+    [InlineData("", UnsupportedTextHandling.Reject, true, 0)]
+    [InlineData("A\uE000B", UnsupportedTextHandling.Replace, true, 1)]
+    [InlineData("A\uE000B", UnsupportedTextHandling.Reject, false, 1)]
+    [InlineData("a\nb", UnsupportedTextHandling.Replace, false, 1)]
+    public void ATokenThatIsNotCanceledChangesNothing(string text, UnsupportedTextHandling unsupported, bool isSet, int problems)
     {
-        var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = unsupported };
+        var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedTextHandling = unsupported };
         using var source = new CancellationTokenSource();
 
         Assert.Equal(isSet, TextLayout.TrySingleLine(text, style, out var expected, out var reasons));
@@ -145,7 +145,7 @@ public class TextLayoutCancellationTests
     public void LayoutChecksBetweenTheClustersOfAnUnsupportedRun()
     {
         using var source = new CancellationTokenSource();
-        var style = new TextStyle(ObservedFont.Load(source.Cancel), 12) { UnsupportedText = UnsupportedText.Replace };
+        var style = new TextStyle(ObservedFont.Load(source.Cancel), 12) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
 
         AssertCanceled(() => TextLayout.TrySingleLine("\u0633\u0644", style, source.Token, out _, out _), source.Token);
     }

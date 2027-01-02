@@ -126,7 +126,7 @@ public class PreviewTests
         var face = Create(500, 400).Load();
         var style = new TextStyle(face, 1000)
         {
-            UnsupportedText = UnsupportedText.Replace,
+            UnsupportedTextHandling = UnsupportedTextHandling.Replace,
             FallbackFaces = [.. Enumerable.Repeat(face, LineBuilder.MaxFallbacks + 1)],
         };
 
