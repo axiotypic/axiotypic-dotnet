@@ -186,7 +186,7 @@ public sealed class ValueLabelCollection<T> : ValueLabelCollection, IValueLabelC
     /// <summary>Returns a read-only snapshot of this collection.</summary>
     public ReadOnlyValueLabelCollection<T> AsReadOnly()
     {
-        return new ReadOnlyValueLabelCollection<T>(_valueLabels.AsReadOnly(), nameof(_valueLabels));
+        return new ReadOnlyValueLabelCollection<T>(_valueLabels.CreateSnapshot(), nameof(_valueLabels));
     }
 
     internal override ReadOnlyValueLabelCollection ToReadOnly()

@@ -34,7 +34,7 @@ public class ReadOnlyDataFrameJsonConverter : JsonConverter<ReadOnlyDataFrame>
 
         try
         {
-            return new ReadOnlyDataFrame(columns.AsReadOnly(), name);
+            return new ReadOnlyDataFrame(columns.CreateSnapshot(), name);
         }
         catch (ArgumentException ex)
         {

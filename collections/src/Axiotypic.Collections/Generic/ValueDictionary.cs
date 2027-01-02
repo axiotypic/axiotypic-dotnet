@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Axiotypic.Collections.Generic;
@@ -190,6 +191,12 @@ public sealed class ValueDictionary<TKey, TValue>
     /// <summary>
     /// Makes a shallow copy of the current entries, just like <see cref="CreateSnapshot"/>.
     /// </summary>
+    /// <remarks>
+    /// Obsolete, because the <c>AsReadOnly</c> methods of .NET return a live view. Call <see cref="CreateSnapshot"/> for
+    /// this copy. For a live view, pass the dictionary to the constructor of <see cref="ReadOnlyDictionary{TKey, TValue}"/>.
+    /// </remarks>
+    // Keep this member. Without it, a call compiles against CollectionExtensions.AsReadOnly and returns a live view.
+    [Obsolete("AsReadOnly copies the entries. Use CreateSnapshot() for the same copy, or new ReadOnlyDictionary<TKey, TValue>(dictionary) for a live view.")]
     public ReadOnlyValueDictionary<TKey, TValue> AsReadOnly()
     {
         return CreateSnapshot();
@@ -199,6 +206,10 @@ public sealed class ValueDictionary<TKey, TValue>
     /// Makes a shallow copy of the current entries. Changes to the dictionary leave the snapshot intact.
     /// Keys and values of reference types are shared.
     /// </summary>
+    /// <remarks>
+    /// For a read-only view that follows the dictionary, pass the dictionary to the constructor of
+    /// <see cref="ReadOnlyDictionary{TKey, TValue}"/>.
+    /// </remarks>
     public ReadOnlyValueDictionary<TKey, TValue> CreateSnapshot()
     {
         return new(this);

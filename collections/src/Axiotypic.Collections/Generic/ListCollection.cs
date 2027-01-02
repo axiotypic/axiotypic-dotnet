@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Collections.ObjectModel;
 using System.Runtime.InteropServices;
 using Axiotypic.Collections.Memory;
 
@@ -123,6 +124,12 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// <summary>
     /// Makes a shallow copy of the current items, just like <see cref="CreateSnapshot"/>.
     /// </summary>
+    /// <remarks>
+    /// Obsolete, because the <c>AsReadOnly</c> methods of .NET return a live view. Call <see cref="CreateSnapshot"/> for
+    /// this copy. For a live view, pass the list to the constructor of <see cref="ReadOnlyCollection{T}"/>.
+    /// </remarks>
+    // Keep this member. Without it, a call compiles against CollectionExtensions.AsReadOnly and returns a live view.
+    [Obsolete("AsReadOnly copies the items. Use CreateSnapshot() for the same copy, or new ReadOnlyCollection<T>(list) for a live view.")]
     public ReadOnlyListCollection<T> AsReadOnly()
     {
         return CreateSnapshot();
@@ -132,6 +139,9 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
     /// Makes a shallow copy of the current items. Changes to the list leave the snapshot intact.
     /// Items of reference types are shared.
     /// </summary>
+    /// <remarks>
+    /// For a read-only view that follows the list, pass the list to the constructor of <see cref="ReadOnlyCollection{T}"/>.
+    /// </remarks>
     public ReadOnlyListCollection<T> CreateSnapshot()
     {
         return ReadOnlyListCollection.Create(AsSpan());

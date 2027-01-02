@@ -46,7 +46,7 @@ public sealed class ReadOnlyValueMutationTests
     [Fact]
     public void TryAddCannotChangeAPublishedDictionary()
     {
-        var published = new ValueDictionary<string, int>().AsReadOnly();
+        var published = new ValueDictionary<string, int>().CreateSnapshot();
         _ = Assert.Throws<NotSupportedException>(() => published.TryAdd("k", 1));
         Assert.Empty(published);
     }
@@ -134,7 +134,6 @@ public sealed class ReadOnlyValueMutationTests
         var source = new ValueDictionary<string, int> { ["a"] = 1 };
         CheckDictionary(ReadOnlyValueDictionary<string, int>.Empty);
         CheckDictionary(new ReadOnlyValueDictionary<string, int>());
-        CheckDictionary(source.AsReadOnly());
         CheckDictionary(source.CreateSnapshot());
         CheckDictionary(RoundTrip<ReadOnlyValueDictionary<string, int>>("""{"a":1}"""));
         CheckDictionary(ReadOnlySortedValueDictionary<string, int>.Empty);
