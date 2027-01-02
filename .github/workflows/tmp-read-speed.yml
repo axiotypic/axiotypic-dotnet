@@ -1,0 +1,40 @@
+name: Temporary read speed
+
+# For #2459 only. Remove before this branch is merged.
+
+on:
+  push:
+    branches: [claude/process-read-speed-2459]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025-vs2026, windows-11-vs2026-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Build the test program
+        run: dotnet build commandline/test/Axiotypic.Processes.TestProgram -c Release
+      - name: Measure
+        run: |
+          program=$(ls "$PWD"/commandline/test/Axiotypic.Processes.TestProgram/bin/Release/net11.0/Axiotypic.Processes.TestProgram.exe)
+          dotnet run --file eng/measure/ReadSpeed.cs -c Release -- "$(cygpath -w "$program")" 2
