@@ -2,12 +2,14 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using StudyDesigner.Core.Kinds;
+using StudyDesigner.Core.Pages;
 
 namespace StudyDesigner.Core.Simulation;
 
-/// <summary>What a page knows about a simulation, before, during and after it.</summary>
+/// <summary>The simulation of a study of means with a Bayesian analysis.</summary>
 /// <param name="Inputs">The inputs that it belongs to.</param>
-public sealed record SimulationState(StudyInputs Inputs)
+public sealed record SimulationState(MeansInputs Inputs) : PageSimulation
 {
     /// <summary>The sizes that have finished, from small to large.</summary>
     public ImmutableArray<SimulatedSize> Finished { get; init; } = [];
@@ -21,23 +23,32 @@ public sealed record SimulationState(StudyInputs Inputs)
     /// <summary>Whether a person stopped the simulation before every size was finished.</summary>
     public bool IsStopped { get; init; }
 
-    /// <summary>Whether these results also hold for other inputs. Not every input changes a simulation.</summary>
-    /// <param name="inputs">The other inputs.</param>
-    public bool IsFor(StudyInputs inputs)
+    /// <inheritdoc/>
+    public override bool IsFor(StudyInputs inputs)
     {
-        ArgumentNullException.ThrowIfNull(inputs);
-        return KeepUsed(inputs) == KeepUsed(Inputs);
+        return inputs is MeansInputs means && KeepUsed(means) == KeepUsed(Inputs);
 
-        static StudyInputs KeepUsed(StudyInputs inputs) => inputs with
+        static MeansInputs KeepUsed(MeansInputs inputs) => inputs with
         {
             Analysis = default,
-            Claim = default,
-            Level = 0,
-            Size = 0,
-            TargetPercent = 0,
-            GainStandardDeviation = inputs.GainIsUncertain ? inputs.GainStandardDeviation : 0,
+            TTest = new(),
+            Target = new(),
+            Expected = inputs.Expected with
+            {
+                GainStandardDeviation = inputs.Expected.GainIsUncertain ? inputs.Expected.GainStandardDeviation : 0,
+            },
         };
     }
+
+    /// <inheritdoc/>
+    public override StudyPage CreatePage(StudyInputs inputs) => inputs is MeansInputs means
+        ? SimulationPage.Create(this with { Inputs = means })
+        : throw new ArgumentException("The simulation is for a study of means.", nameof(inputs));
+
+    /// <inheritdoc/>
+    public override async Task<PageSimulation> RunAsync(
+        Action<PageSimulation> report, int workers, CancellationToken cancellationToken = default) =>
+        await SimulationRun.RunAsync(Inputs, report, workers, cancellationToken).ConfigureAwait(false);
 
     /// <summary>How much of the whole simulation has finished, from 0 to 1.</summary>
     public double Share
@@ -45,7 +56,7 @@ public sealed record SimulationState(StudyInputs Inputs)
         get
         {
             double studies = PosteriorSimulation.StudiesPerSize(Inputs);
-            return double.Min(1, (Finished.Length + (FinishedStudies / studies)) / Inputs.GetSizes().Length);
+            return double.Min(1, (Finished.Length + (FinishedStudies / studies)) / Inputs.Bayesian.GetSizes().Length);
         }
     }
 }

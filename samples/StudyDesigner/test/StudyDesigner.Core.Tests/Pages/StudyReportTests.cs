@@ -8,8 +8,7 @@ public class StudyReportTests
     [Fact]
     public void Markdown_HasTheInputsAndTheResults()
     {
-        var report = StudyReport.ToMarkdown(PlanPage.Create(
-            new StudyPlanner().Plan(Examples.Plan with { TargetPercent = 98 }, TestContext.Current.CancellationToken)));
+        var report = StudyReport.ToMarkdown((Examples.Plan with { TargetPercent = 98 }).ToPage());
 
         Assert.Contains("| Expected gain | 5 points |", report, StringComparison.Ordinal);
         Assert.Contains("| Significance level | 0.025 |", report, StringComparison.Ordinal);
@@ -26,15 +25,14 @@ public class StudyReportTests
             StringComparison.Ordinal);
         Assert.Contains("| Spread of the coefficient | 0.9 times the standard deviation of scores.", GetReport(0.9), StringComparison.Ordinal);
 
-        static string GetReport(double spread) => StudyReport.ToMarkdown(PlanPage.Create(new StudyPlanner().Plan(
-            Examples.Regression with { Regression = Examples.Regression.Regression! with { Spread = spread } },
-            TestContext.Current.CancellationToken)));
+        static string GetReport(double spread) => StudyReport.ToMarkdown(
+            (Examples.Regression with { Regression = Examples.Regression.Regression! with { Spread = spread } }).ToPage());
     }
 
     [Fact]
     public void Html_HasTheSimulation()
     {
-        var page = SimulationPage.Create(new(Examples.Simulation with { Sizes = "50, 70" })
+        var page = SimulationPage.Create(new((Examples.Simulation with { Sizes = "50, 70" }).ToMeans())
         {
             Finished = [Results.Create(50, 0.6), Results.Create(70, 0.8)],
         });

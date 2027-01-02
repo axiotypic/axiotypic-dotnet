@@ -33,7 +33,7 @@ public sealed class StudyCodeTests : IDisposable
             Size = 40,
             TargetPercent = 98,
         };
-        var tiles = PlanPage.Create(new StudyPlanner().Plan(inputs, TestContext.Current.CancellationToken)).Tiles;
+        var tiles = inputs.ToPage().Tiles;
         var lines = await RunAsync(inputs);
 
         Assert.Equal("Power: " + tiles[0].Value, lines[0]);
@@ -62,9 +62,9 @@ public sealed class StudyCodeTests : IDisposable
             GainIsUncertain = isUncertain,
             Size = size,
         };
-        Assert.Equal(lowersOutcome, StudyCode.Create(inputs).Contains("effect: -2,", StringComparison.Ordinal));
-        var plan = new StudyPlanner().Plan(inputs, TestContext.Current.CancellationToken);
-        var tiles = PlanPage.Create(plan).Tiles;
+        Assert.Equal(lowersOutcome, GetCode(inputs).Contains("effect: -2,", StringComparison.Ordinal));
+        var plan = inputs.ToPlan();
+        var tiles = inputs.ToPage().Tiles;
         string[] expected =
         [
             "Power: " + tiles[0].Value, $"Exaggeration: {tiles[3].Value.TrimEnd('\u00d7')}", $"Size for the target power: {plan.SizeForPower.Size}",
@@ -92,7 +92,7 @@ public sealed class StudyCodeTests : IDisposable
             StandardDeviation = gain < 1 ? 1 : 10,
             TargetPercent = target,
         };
-        var plan = new StudyPlanner().Plan(inputs, TestContext.Current.CancellationToken);
+        var plan = inputs.ToPlan();
 
         Assert.Equal([$"Size for the target power: {forPower}", $"Size for the target success: {forSuccess}"],
             (await RunAsync(inputs)).Where(line => line.StartsWith("Size", StringComparison.Ordinal)));
@@ -123,7 +123,7 @@ public sealed class StudyCodeTests : IDisposable
             Studies = 20,
         };
         var size = PosteriorSimulation.Run(
-            inputs, people, new(), Environment.ProcessorCount, TestContext.Current.CancellationToken);
+            inputs.ToMeans(), people, new(), Environment.ProcessorCount, TestContext.Current.CancellationToken);
         SimulatedShare?[] shares = [size.FalseClaims, size.Claims, size.Success];
         var lines = (await RunAsync(inputs)).Select(line => line[(line.LastIndexOf(": ", StringComparison.Ordinal) + 2)..])
             .Select(line => line.Split(", ")).ToArray();
@@ -138,5 +138,11 @@ public sealed class StudyCodeTests : IDisposable
             : $"{share.Lowest.ToString("P1", StudyText.Culture)} to {share.Highest.ToString("P1", StudyText.Culture)} ({ShareText.Interval(share)})";
     }
 
-    private Task<string[]> RunAsync(StudyInputs inputs) => _program.RunAsync(StudyCode.Create(inputs));
+    private static string GetCode(StudyExample example)
+    {
+        var inputs = example.ToInputs();
+        return inputs.Kind.CreateCode(inputs);
+    }
+
+    private Task<string[]> RunAsync(StudyExample inputs) => _program.RunAsync(GetCode(inputs));
 }

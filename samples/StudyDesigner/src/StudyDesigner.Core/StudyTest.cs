@@ -69,6 +69,24 @@ internal sealed class StudyTest
         };
     }
 
+    /// <summary>
+    /// The distribution of the estimate divided by its planned standard error, if each estimate is scaled to the planned spread.
+    /// </summary>
+    /// <param name="planned">The planned study. Only its size and its standard error matter.</param>
+    /// <param name="effect">The true effect.</param>
+    public (Func<double, double> Density, Func<double, double> ShareAbove) GetScaledEstimates(PlannedTTestResult planned, double effect)
+    {
+        if (_means is null)
+        {
+            var coefficient = new CoefficientStatistic(planned.Size!.Value, _regression.Adjusted);
+            var shift = effect / _regression.Spread;
+            return (value => coefficient.GetDensity(value, shift), value => coefficient.GetShareAbove(value, shift));
+        }
+
+        var statistic = new NoncentralStudentTDistribution(planned.DegreesOfFreedom, effect / planned.StandardError);
+        return (statistic.Density, statistic.UpperProbability);
+    }
+
     public double FindEffect(int size, double target)
     {
         if (_means is not null)

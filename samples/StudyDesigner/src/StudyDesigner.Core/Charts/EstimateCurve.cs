@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Statistics.Distributions;
-
 namespace StudyDesigner.Core.Charts;
 
 /// <summary>
@@ -24,20 +22,9 @@ internal sealed class EstimateCurve
     /// <param name="gain">The true gain. It is not negative.</param>
     public EstimateCurve(StudyPlan plan, double gain)
     {
-        var (planned, inputs) = (plan.Planned, plan.Inputs);
-        _standardError = planned.StandardError;
+        _standardError = plan.Planned.StandardError;
         var errors = gain / _standardError;
-        if (inputs is { Design: StudyDesign.Regression, Regression: { } regression })
-        {
-            var statistic = new CoefficientStatistic(inputs.PlannedSize, regression.Adjusted.Length);
-            var effect = gain / (inputs.StandardDeviation * regression.Spread);
-            (_getDensity, _getShareAbove) = (value => statistic.GetDensity(value, effect), value => statistic.GetShareAbove(value, effect));
-        }
-        else
-        {
-            var statistic = new NoncentralStudentTDistribution(planned.DegreesOfFreedom, errors);
-            (_getDensity, _getShareAbove) = (statistic.Density, statistic.UpperProbability);
-        }
+        (_getDensity, _getShareAbove) = plan.Study.CreateTest().GetScaledEstimates(plan.Planned, gain);
 
         // The density has one top. It is near the gain in standard errors or below it, so leave out the lower third or the upper one
         // in turn.
