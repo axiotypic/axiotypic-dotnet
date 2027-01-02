@@ -133,6 +133,8 @@ public sealed class SavedFrameMultinomialLogisticTests
         var site = Assert.IsType<FittedTreatmentFeature>(loaded.Encoder.Features[1]);
         Assert.Equal(["A", "B", "Other"], site.Levels.Keys);
         Assert.Equal("Other", site.UnknownLevel);
+        Assert.Equal("A", site.ReferenceLevel);
+        Assert.Equal(["hours", "site[B]", "site[Other]"], loaded.Encoder.Columns.Select(column => column.DisplayName));
         AssertSameBits(Values(original, Query), Values(loaded, Query));
         Assert.Equal(original.PredictLabels(Query), loaded.PredictLabels(Query));
         Assert.Equal(bytes, Save(loaded));

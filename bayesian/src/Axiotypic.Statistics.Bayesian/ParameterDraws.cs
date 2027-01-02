@@ -14,6 +14,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </remarks>
 public closed partial class ParameterDraws : DrawSet
 {
+    private RankDiagnostics[]? _quantityRanks;
+
     // F# ignores closed, so only the constructors keep other assemblies from deriving there.
     private protected ParameterDraws(ulong seed, VariableDraws[] variables, IReadOnlyList<ModelParameter> parameters,
         ImportanceWeights? importance = null, ParameterDraws? source = null, RowOrder? selection = null, int moves = 0)
@@ -59,6 +61,21 @@ public closed partial class ParameterDraws : DrawSet
         return Lineage?.Groups[particle] ?? particle;
     }
 
+    // The rank diagnostics of each item in Quantities, in the same order. The draws never change and the limits of a check
+    // do not affect these values, so every check of this set can share them. They are kept only once all of them are known,
+    // so a canceled check leaves nothing behind. Checks that start before that each do the work. A lock would save it, but a
+    // caller that waits for a lock cannot be canceled. The set does not keep the workspace.
+    internal IReadOnlyList<RankDiagnostics> QuantityRanks(RankWorkspace workspace, SummaryCancellation cancellation)
+    {
+        if (Volatile.Read(ref _quantityRanks) is { } known)
+        {
+            return known;
+        }
+
+        RankDiagnostics[] ranks = [.. Quantities.Select(quantity => SamplingCheck.EvaluateRanks(quantity, workspace, cancellation))];
+        return Interlocked.CompareExchange(ref _quantityRanks, ranks, null) ?? ranks;
+    }
+
     /// <summary>Gets the settings and transitions of the original NUTS run, or null if there is no record of one.</summary>
     /// <remarks>
     /// Draws that began with the prior had no such run. For imported draws, <see cref="Import"/> has what the file says about it.
@@ -73,6 +90,10 @@ public closed partial class ParameterDraws : DrawSet
     /// every other check is unavailable. Check the original fit before updating or resampling it, and before
     /// <see cref="Posterior.Keep"/> drops a parameter. Without the draws of every parameter, the rank diagnostics are
     /// incomplete, and the check cannot pass.
+    /// <para>
+    /// The first check computes the rank diagnostics and keeps three numbers for each quantity. Later checks of the same
+    /// object reuse them, even with other limits. A canceled check keeps none.
+    /// </para>
     /// </remarks>
 #pragma warning disable RS0027 // Requiring both arguments on the token overload preserves existing calls.
     public SamplingCheck CheckSampling(SamplingCheckOptions? options = null) => CheckSampling(options, CancellationToken.None);
@@ -95,10 +116,12 @@ public closed partial class ParameterDraws : DrawSet
     internal SamplingCheck CheckSamplingCore(SamplingCheckOptions? options, SummaryCancellation cancellation) =>
         new(this, options ?? new SamplingCheckOptions(), cancellation: cancellation);
 
-    /// <summary>Pairs one scalar quantity with its retained transitions and checks sampling with the given or default limits.</summary>
+    /// <summary>Pairs one scalar quantity with its retained transitions. Null selects the default limits for the check.</summary>
     /// <remarks>
-    /// Choose a quantity from this fit or from its named calculations and expected responses. The check includes
-    /// every quantity in the fit and the selected prediction. It does not read <see cref="SamplerDiagnostics.Warmup"/>.
+    /// Choose a quantity from this fit or from its named calculations and expected responses. This call
+    /// refuses a quantity that does not match, but it does not check sampling. The first read of
+    /// <see cref="SamplingTrace.Check"/> does that, for every quantity in the fit and the selected prediction. It does
+    /// not read <see cref="SamplerDiagnostics.Warmup"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The quantity is null.</exception>
     /// <exception cref="ArgumentException">The quantity comes from another fit, has different indices or is a simulation.</exception>

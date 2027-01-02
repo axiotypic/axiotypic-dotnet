@@ -22,15 +22,23 @@ internal sealed class SavNumberOutput : SavOutputColumn
     internal SavNumberOutput(SpssVariable variable, ReadOnlySeries column, ReadOnlySeries<NaValue<string>>? reasons, SavNumbers numbers)
         : base(variable, column)
     {
-        (_at, _kind, _reasons, _range) = (numbers.At, numbers.Kind, reasons, variable.MissingRange);
+        (_at, _kind, _reasons) = (numbers.At, numbers.Kind, reasons);
         Format = Choose(variable, column, _kind, numbers.DefaultFormat);
-        _codes = Join(variable, code => CheckCode(SavNumbers.OfCode(code)), numbers.Labels.Select(label => (CheckCode(label.Value), label.Label)));
-        _missing = [.. _codes.Where(code => code.Value.IsMissing && !IsInRange(code.Key)).Select(code => code.Key)];
-        if (_range is { } range && !(range.Low <= range.High))
+        if (variable.MissingRange is { } range)
         {
-            throw Reject($"The range of missing codes of '{MessageText.Describe(Name)}' does not go from a lower to a higher number.");
+            // The file uses finite values for LOWEST and HIGHEST. Check and match the range that it will store.
+            double low = Math.Max(range.Low, SavDictionary.Lowest);
+            double high = Math.Min(range.High, double.MaxValue);
+            if (!(low <= high))
+            {
+                throw Reject($"The range of missing codes of '{MessageText.Describe(Name)}' does not go from a lower to a higher number that SPSS can store.");
+            }
+
+            _range = new(low, high);
         }
 
+        _codes = Join(variable, code => CheckCode(SavNumbers.OfCode(code)), numbers.Labels.Select(label => (CheckCode(label.Value), label.Label)));
+        _missing = [.. _codes.Where(code => code.Value.IsMissing && !IsInRange(code.Key)).Select(code => code.Key)];
         if (_missing.Length > (_range is null ? 3 : 1))
         {
             throw Reject($"'{MessageText.Describe(Name)}' has {_missing.Length} missing codes{(_range is null ? "" : " outside its range")}. "
@@ -39,8 +47,7 @@ internal sealed class SavNumberOutput : SavOutputColumn
 
         ValueLabels = [.. _codes.Where(code => code.Value.Label is not null).Select(code => (ToCell(code.Key), code.Value.Label!))];
 
-        // The file has numbers for LOWEST and HIGHEST. The lowest number of all already means that there is no answer.
-        double[] ends = _range is { } limits ? [Math.Max(limits.Low, SavDictionary.Lowest), Math.Min(limits.High, double.MaxValue)] : [];
+        double[] ends = _range is { } limits ? [limits.Low, limits.High] : [];
         Missing = [.. ends.Concat(_missing).Select(ToCell)];
         for (int row = 0; row < column.Length; row++)
         {
@@ -64,14 +71,15 @@ internal sealed class SavNumberOutput : SavOutputColumn
 
     private double Value(int row)
     {
-        double value = _at(row) ?? throw RejectRow(row,
-            "has a number with more digits than SPSS can store. Convert the column to double to write the nearest number.");
+        double value = _at(row) ?? throw RejectRow(row, _kind == SavKind.DateTime
+            ? "has a time that rounds past 31 December 9999 in SPSS."
+            : "has a number with more digits than SPSS can store. Convert the column to double to write the nearest number.");
         if (Reason(_reasons, row, double.IsNaN(value)) is { } reason)
         {
             return ToCode(row, reason);
         }
 
-        if (double.IsInfinity(value) || value == -double.MaxValue)
+        if (IsReserved(value))
         {
             throw RejectRow(row, "is infinite, or the lowest number, which means a missing value in SPSS.");
         }
@@ -90,7 +98,8 @@ internal sealed class SavNumberOutput : SavOutputColumn
     {
         if (!_codeByReason.TryGetValue(reason, out double value))
         {
-            var known = _codes.Where(code => (code.Value.IsMissing || IsInRange(code.Key))
+            // A system-missing value can have a label, but the reader never gives it a reason.
+            var known = _codes.Where(code => !double.IsNaN(code.Key) && (code.Value.IsMissing || IsInRange(code.Key))
                 && (code.Value.Label ?? SavTime.Describe(_kind, code.Key)) == reason).Select(code => code.Key);
             value = Find(row, reason, known.Concat(Parse(reason).Where(code => IsInRange(code) && !_codes.ContainsKey(code))));
             _codeByReason.Add(reason, value);
@@ -109,7 +118,10 @@ internal sealed class SavNumberOutput : SavOutputColumn
         else if (_kind is SavKind.DateTime && DateTime.TryParseExact(reason, "yyyy-MM-ddTHH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture,
             DateTimeStyles.None, out var time))
         {
-            yield return SavTime.ToSeconds(time);
+            if (SavTime.ToSeconds(time) is { } seconds)
+            {
+                yield return seconds;
+            }
         }
         else if (double.TryParse(reason, NumberStyles.Float, CultureInfo.InvariantCulture, out double number))
         {
@@ -119,7 +131,9 @@ internal sealed class SavNumberOutput : SavOutputColumn
 
     private bool IsInRange(double value) => _range is { } range && value >= range.Low && value <= range.High;
 
-    private double CheckCode(double? code) => code is { } value && !double.IsInfinity(value)
+    private static bool IsReserved(double value) => double.IsInfinity(value) || value == -double.MaxValue;
+
+    private double CheckCode(double? code) => code is { } value && !IsReserved(value)
         ? value
         : throw Reject($"A code of '{MessageText.Describe(Name)}' is not a number or a date that SPSS can store.");
 }

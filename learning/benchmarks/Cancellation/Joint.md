@@ -54,8 +54,9 @@ obscures the cost of the checks. Median allocation on the calling thread changed
 
 ## Repeat the trial
 
-From the repository root in a POSIX shell, build two copies that differ only in the two prediction files. Publish the
-ordinary builds first. Apply the probes only to the copies used for cancellation.
+From the repository root in a POSIX shell, use the prediction files from the original build and the
+[cancellation change](https://github.com/axiotypic/axiotypic-dotnet/commit/9e0acc65f). Publish the ordinary builds first.
+Apply the probes only to the copies used for cancellation.
 
 ```sh
 set -e
@@ -68,7 +69,7 @@ for variant in before after; do
   git archive 3330907fa | tar -x -C "$root"
   cp "$study/Joint.cs" "$study/joint.patch" "$root/$study/"
   if [ "$variant" = after ]; then
-    cp "$src/UnknownScaleGaussianProcessModel.cs" "$src/JointStudentTPrediction.cs" "$root/$src/"
+    git archive 9e0acc65f "$src/UnknownScaleGaussianProcessModel.cs" "$src/JointStudentTPrediction.cs" | tar -x -C "$root"
   fi
   (cd "$root" && dotnet publish "$study/Joint.cs" -c Release -p:PublishAot=false -o "$tmp/bin/$variant")
   (cd "$root" && git apply "$study/joint.patch")

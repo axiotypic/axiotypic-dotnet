@@ -219,9 +219,9 @@ public static partial class ColumnStatistics
                 // When the products nearly cancel, a small mean lost in centering or an offset lost in
                 // scaling can determine the covariance. Center the saved values in the exact sum.
                 if (Math.Abs(product) < Stats.SmallOffset
-                    && (table.Unscaled[i] is not null || table.Unscaled[j] is not null))
+                    && (table.Offsets[i] is not null || table.Offsets[j] is not null))
                 {
-                    result[(i * count) + j] = result[(j * count) + i] = GetUnscaledCovariance(table, i, j);
+                    result[(i * count) + j] = result[(j * count) + i] = GetExactCovariance(table, i, j);
                     continue;
                 }
 
@@ -252,17 +252,15 @@ public static partial class ColumnStatistics
         }
     }
 
-    private static double GetUnscaledCovariance(in CenteredColumns table, int i, int j)
+    private static double GetExactCovariance(in CenteredColumns table, int i, int j)
     {
         // A saved column contains offsets from its origin. Subtract the product of the sums to center them exactly.
-        var x = table.Unscaled[i] is { } a ? a.AsSpan() : table[i];
-        var y = table.Unscaled[j] is { } b ? b.AsSpan() : table[j];
+        var x = table.Offsets[i] is { } a ? a.AsSpan() : table[i];
+        var y = table.Offsets[j] is { } b ? b.AsSpan() : table[j];
         var sumX = ExactDotProduct.Sum(x, CancellationToken.None);
         var sumY = ExactDotProduct.Sum(y, CancellationToken.None);
         var spread = Stats.GetSpread(x, y, sumX, sumY);
-        var exponent = (table.Unscaled[i] is null ? table.Exponents[i] : 0)
-            + (table.Unscaled[j] is null ? table.Exponents[j] : 0);
-        spread.Multiply(1.0, exponent);
+        spread.Multiply(1.0, table.OffsetExponents[i] + table.OffsetExponents[j]);
         return spread.GetSum(ExactProductSum.FromFixedPoint((long)table.Length * (table.Length - 1), 0));
     }
 
@@ -381,7 +379,10 @@ public static partial class ColumnStatistics
         public int[] Exponents { get; } = new int[count];
 
         // Only covariance restores the original units. Keep the offsets only for columns that lose digits.
-        public double[]?[] Unscaled { get; } = keepSmallOffsets ? new double[count][] : [];
+        public double[]?[] Offsets { get; } = keepSmallOffsets ? new double[count][] : [];
+
+        // The power of two that the offsets of each column are divided by. Without offsets it is that of the column.
+        public int[] OffsetExponents { get; } = keepSmallOffsets ? new int[count] : [];
 
         /// <summary>
         /// Gets the typical rounding of the values of each column, as a multiple of the column's standard deviation. It
@@ -433,11 +434,11 @@ public static partial class ColumnStatistics
         {
             if (method != CorrelationMethod.Spearman)
             {
-                Center(column, source);
+                var center = Center(column, source);
 
                 if (measureRoundings)
                 {
-                    Roundings[column] = GetRounding(column, source, GetStep<T>());
+                    Roundings[column] = GetRounding(column, source, GetStep<T>(), center);
                 }
 
                 return;
@@ -455,7 +456,7 @@ public static partial class ColumnStatistics
             }
         }
 
-        private void Center<T>(int column, ReadOnlySpan<T> source)
+        private SampleCenter<T, double> Center<T>(int column, ReadOnlySpan<T> source)
             where T : struct, INumber<T>
         {
             var center = new SampleCenter<T, double>(source);
@@ -482,17 +483,36 @@ public static partial class ColumnStatistics
                 }
             }
 
+            if (keepSmallOffsets)
+            {
+                OffsetExponents[column] = center.Exponent;
+            }
+
             if (saveOffsets)
             {
                 var offsets = new double[length];
-                if (ExactOffsets.TryRead(source, center.Origin, offsets))
+                if (center.IsBelowResult)
                 {
-                    Unscaled[column] = offsets;
+                    // Without their scale these would lose digits, or become zero.
+                    for (var i = 0; i < offsets.Length; i++)
+                    {
+                        offsets[i] = center.GetValue(source[i]);
+                    }
+
+                    Offsets[column] = offsets;
+                }
+                else if (ExactOffsets.TryRead(source, center.Origin, offsets))
+                {
+                    Offsets[column] = offsets;
+                    OffsetExponents[column] = 0;
                 }
             }
+
+            return center;
         }
 
-        private double GetRounding<T>(int column, ReadOnlySpan<T> source, double step)
+        private double GetRounding<T>(
+            int column, ReadOnlySpan<T> source, double step, SampleCenter<T, double>? center = null)
             where T : struct, INumber<T>
         {
             if (step == 0.0)
@@ -507,7 +527,9 @@ public static partial class ColumnStatistics
             foreach (var value in source)
             {
                 var size = Math.Abs(NumericsNumberHelper.ConvertInputChecked<T, double>(value));
-                var scaled = double.ScaleB(size, -Exponents[column]);
+                var scaled = center is { IsBelowResult: true } small
+                    ? small.GetSmallDistance(value, T.Zero)
+                    : double.ScaleB(size, -Exponents[column]);
                 largest = Math.Max(largest, size);
                 squares += scaled * scaled;
                 isWhole &= T.IsInteger(value);

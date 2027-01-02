@@ -51,6 +51,24 @@ public sealed class EffectPlotTests
     }
 
     [Fact]
+    public void AFormatterForFigureCanAddACaptionAndOneForThePlotComesFirst()
+    {
+        var plot = CausalPlot.Effects(Estimate(0.45, 0.60, 0.15));
+        var captions = ContentFormatters.Empty.With<Figure>((figure, inner) =>
+            RichContent.Create([new ParagraphBlock("Caption"), .. inner.GetContent(figure).Blocks]));
+        var blocks = plot.ToContent(new() { Formatters = captions }).Blocks;
+        Assert.Equal(2, blocks.Length);
+        Assert.Equal("Caption\n", blocks[0].ToString());
+        Assert.Equal(plot.Summary, Assert.IsType<ImageBlock>(blocks[1]).Description);
+
+        var formatters = ContentFormatters.Empty
+            .With<EffectPlot>((effects, _) => effects.ToContent(ContentOptions.Default))
+            .With<Figure>((_, _) => throw new InvalidOperationException());
+        var content = new ContentOptions { Formatters = formatters }.GetContent(plot);
+        Assert.Equal(plot.Summary, Assert.IsType<ImageBlock>(Assert.Single(content.Blocks)).Description);
+    }
+
+    [Fact]
     public void EachEstimateKeepsItsPointsBoundsAndIntervalKind()
     {
         var first = Estimate(0.45, 0.60, 0.15, EffectInterval.Confidence, 0.0059, 0.2941);

@@ -37,10 +37,16 @@ internal static class Example
     /// <summary>Saves the pipeline and loads it again.</summary>
     public static FittedPipeline<RidgeRegressionModel> Reload(FittedPipeline<RidgeRegressionModel> pipeline)
     {
-        using var file = new MemoryStream();
-        pipeline.Save(file);
-        file.Position = 0;
+        using var file = Save(pipeline);
         return Pipeline.Load<RidgeRegressionModel>(file);
+    }
+
+    /// <summary>Saves the pipeline and loads it again as one whose model is known only through an interface.</summary>
+    public static FittedPipeline<IRegressionModel> ReloadAny<TModel>(FittedPipeline<TModel> pipeline)
+        where TModel : IRegressionModel
+    {
+        using var file = Save(pipeline);
+        return Pipeline.Load<IRegressionModel>(file);
     }
 
     /// <summary>Gives the rows that a graph sees. In single precision, rounding the input is up to the caller.</summary>
@@ -53,7 +59,7 @@ internal static class Example
             : Tensor.Create(Array.ConvertAll(values, value => (double)(float)value), rows.Lengths);
     }
 
-    /// <summary>Checks that the pipeline, its reloaded copy and the graph agree within the limit of the plan.</summary>
+    /// <summary>Checks that the pipeline, its reloaded copies and the graph agree within the limit of the plan.</summary>
     /// <remarks>Set <c>unit</c> to the size of small targets, because the absolute part of the limit would otherwise
     /// accept any small prediction.</remarks>
     public static void Check(FittedPipeline<RidgeRegressionModel> pipeline, Tensor<double> rows, OnnxPrecision precision,
@@ -61,11 +67,13 @@ internal static class Example
     {
         // Save first, because a prediction can change the state that the file holds.
         var loaded = Reload(pipeline);
+        var loadedAny = ReloadAny(pipeline);
         rows = Narrow(rows, precision);
         var expected = pipeline.Predict(rows);
         Assert.Equal(expected, loaded.Predict(rows));
         var model = OnnxExporter.Export(pipeline, precision);
         Assert.Equal(model, OnnxExporter.Export(loaded, precision));
+        Assert.Equal(model, OnnxExporter.Export(loadedAny, precision));
         foreach (var optimize in (bool[])[true, false])
         {
             using var graph = new OnnxGraph(model, optimize);
@@ -94,5 +102,13 @@ internal static class Example
         }
 
         return worst;
+    }
+
+    private static MemoryStream Save<TModel>(FittedPipeline<TModel> pipeline) where TModel : IRegressionModel
+    {
+        var file = new MemoryStream();
+        pipeline.Save(file);
+        file.Position = 0;
+        return file;
     }
 }

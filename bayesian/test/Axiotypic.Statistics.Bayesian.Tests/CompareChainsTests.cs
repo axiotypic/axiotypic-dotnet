@@ -298,6 +298,23 @@ public sealed class CompareChainsTests
     }
 
     [Fact]
+    public void AConstantCoordinateGivesNoRegionProbabilityEvenWhenItsMeanRoundsAway()
+    {
+        // The sampler moves between draws of mu, but a step of order one cannot change the other coordinate.
+        // Adding 500 copies of 1e30 and dividing by 500 gives a different number in double precision.
+        var model = TwoPeaks(0);
+        model.Parameter("fixed", new Normal(1e30, 1));
+        var fit = Sample(model, [4, 1e30], [4, 1e30], [-4, 1e30], [-4, 1e30]);
+        Assert.Single(fit["fixed"].Draws().Distinct());
+
+        var comparison = Compare(model, fit);
+        Assert.NotNull(comparison.SeparatedQuantity);
+        Assert.Empty(comparison.LogProbabilities);
+        Assert.Equal(ChainDisagreement.Unknown, comparison.Disagreement);
+        Assert.DoesNotContain("too few draws", comparison.Advice, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ChainsThatMoveSlowlyThroughOneRegionGetNoReason()
     {
         // Only the sum matters, so the model has one long ridge. These settings move along it too slowly for the chains to meet.

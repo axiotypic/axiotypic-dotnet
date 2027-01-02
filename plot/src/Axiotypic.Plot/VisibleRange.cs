@@ -143,6 +143,7 @@ internal readonly record struct AxisReach(double First, double Last, double Shor
             Domain = domain,
             RequestedTicks = isOutOfSight ? null : ticks,
             LiteralTickLabels = scale.LiteralTickLabels && !isOutOfSight,
+            MinorTicks = scale.MinorTickRequest?.Project(domain, scale.Kind) ?? [],
         };
 
         ExactNumber At(double share)

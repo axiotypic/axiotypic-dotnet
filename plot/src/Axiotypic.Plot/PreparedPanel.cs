@@ -65,8 +65,17 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
     /// <summary>Gets the format of generated labels, or null for the automatic one.</summary>
     public TickFormat? TickFormat { get; init; }
 
-    /// <summary>Gets whether this panel draws a line at each tick. Panels that share the scale can differ.</summary>
+    /// <summary>Gets the minor ticks inside the limits, in increasing order. Layout leaves out any that meets a major tick.</summary>
+    public ImmutableArray<TickPosition> MinorTicks { get; init; } = [];
+
+    /// <summary>Gets every minor tick, also those outside the limits, so that a view can show them. Null if there are none.</summary>
+    public TickRequest? MinorTickRequest { get; init; }
+
+    /// <summary>Gets whether this panel draws a line at each major tick. Panels that share the scale can differ.</summary>
     public bool GridLines { get; init; }
+
+    /// <summary>Gets whether this panel draws a line at each minor tick.</summary>
+    public bool MinorGridLines { get; init; }
 
     /// <summary>Gets whether the title is the name of a column, because the caller set none.</summary>
     public bool HasColumnTitle { get; init; }
@@ -355,7 +364,7 @@ internal sealed record FractionColumn(string Name, ImmutableArray<ExactNumber> V
         var value = Values[row];
         var rounded = value.ToDouble();
         return !double.IsFinite(rounded) || (rounded == 0 && !value.IsZero) ? value.ToString()
-            : ExactNumber.FromDouble(rounded) != value && ExactNumber.FromInteger(value.RoundToInteger()) == value ? value.RoundToInteger()
+            : value.IsInteger && ExactNumber.FromDouble(rounded) != value ? value.RoundToInteger()
             : rounded;
     }
 

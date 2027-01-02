@@ -38,7 +38,8 @@ internal sealed class TreatmentFeature : Feature
         var levels = series.IsCategorical
             ? DesignMatrixBuilder.Levels(column.Name, series, _levels)
             : Undeclared(series);
-        if (levels.IndexOf(_reference) < 0)
+        var reference = levels.IndexOf(_reference);
+        if (reference < 0)
         {
             throw new ArgumentException($"Unknown reference level for '{column.Name}'.", nameof(train));
         }
@@ -63,11 +64,12 @@ internal sealed class TreatmentFeature : Feature
                 throw new ArgumentException($"The unknown level of '{column.Name}' must be a new key.", nameof(train));
             }
 
+            // The new key goes last, so the reference keeps its position.
             levels = extended;
         }
 
         builder.PreparedCategorical(column.Name, values, levels, Coding.Treatment(_reference));
-        return new FittedTreatmentFeature(column, levels, _unknownLevel);
+        return new FittedTreatmentFeature(column, levels, reference, _unknownLevel);
     }
 
     private CategoryLookup<string> Undeclared(ReadOnlySeries<string> series)

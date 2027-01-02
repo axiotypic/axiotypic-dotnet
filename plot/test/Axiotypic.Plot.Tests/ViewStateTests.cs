@@ -592,6 +592,27 @@ public class ViewStateTests
     }
 
     [Fact]
+    public void MinorTicksFollowTheVisibleRange()
+    {
+        // Only the first panel sets them, and both show them.
+        var panel = Plots.Points([5], [5]).WithX(_ten).WithY(_ten);
+        var figure = Figure.Grid(1, 2, panel.WithX(_ten.WithMinorTicks([0.5, 5.5, 10.5])), panel).WithSharedX().Prepare();
+        var view = ViewState.Create(figure);
+
+        Assert.Equal([(0.5, 0.05), (5.5, 0.55)], Ticks(view, 0));
+        // The range is 1 to 11, and then 2 to 10.
+        view = view.Apply(ViewAction.PanRight);
+        Assert.Equal([(5.5, 0.45), (10.5, 0.95)], Ticks(view, 0));
+        view = view.Apply(ViewAction.ZoomIn);
+        Assert.Equal([(5.5, 0.4375)], Ticks(view, 0));
+        Assert.Equal(Ticks(view, 0), Ticks(view, 1));
+        Assert.Equal([(0.5, 0.05), (5.5, 0.55)], Ticks(view.Apply(ViewAction.Reset), 1));
+
+        static (double, double)[] Ticks(ViewState view, int panel) =>
+            [.. view.VisibleFigure.Panels[panel].X.MinorTicks.Select(tick => (tick.Value.ToDouble(), Math.Round(tick.Fraction, 9)))];
+    }
+
+    [Fact]
     public void EqualUnitsStayEqual()
     {
         var view = View(Plots.Points([0, 3], [0, 4]).WithX(_ten).WithY(Axis.Linear(new Range<int>(0, 5))).WithEqualUnits()).Apply(ViewAction.ZoomIn);

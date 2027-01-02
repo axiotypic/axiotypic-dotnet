@@ -110,13 +110,13 @@ public static class LinearRegression
 
         // A near-perfect fit can lose all the significant digits in the residuals. Scaling can also erase a small
         // value or product that determines a coefficient. The intercept needs the origins. If a value is too large for
-        // a double, so can the origin be, and one just below the largest double loses digits when it is converted. In
-        // each case use the original observations.
+        // a double, so can the origin be, and one just below the largest double loses digits when it is converted. So does
+        // one that is too small for a double. In each case use the original observations.
         var originX = GetOrigin(centerX);
         var originY = GetOrigin(centerY);
         // If large products cancel, the part lost when subtracting the mean can decide the slope.
         lostPrecision |= lostCentering && Math.Abs(correlation) < Stats.SmallOffset;
-        var needsExact = centerX.ExceedsResult || centerY.ExceedsResult
+        var needsExact = centerX.ExceedsResult || centerY.ExceedsResult || centerX.IsBelowResult || centerY.IsBelowResult
             ? double.IsFinite(slope)
             : double.IsFinite(correlation) && (degrees == 0 || lostPrecision || Math.Abs(correlation) >= 1.0 - 1e-14);
         if (needsExact && ExactLinearRegression.CanFit(x, y, includeIntercept))
@@ -260,6 +260,11 @@ public static class LinearRegression
     private static double GetOrigin<T>(SampleCenter<T, double> center)
         where T : struct, INumberBase<T>
     {
+        if (center.IsBelowResult)
+        {
+            return center.GetSmallDistance(center.Origin, T.Zero);
+        }
+
         var origin = NumericsNumberHelper.ConvertInputChecked<T, double>(center.Origin);
         return double.IsFinite(origin) ? Math.ScaleB(origin, -center.Exponent) : double.NaN;
     }
@@ -269,7 +274,8 @@ public static class LinearRegression
     private static double GetOriginRemainder<T>(SampleCenter<T, double> center)
         where T : struct, INumberBase<T>
     {
-        if (NumericsNumberHelper.ConvertsExactlyToDouble<T>() || T.IsZero(center.Origin))
+        // GetOrigin keeps as many digits of a small decimal origin as the slope has.
+        if (NumericsNumberHelper.ConvertsExactlyToDouble<T>() || T.IsZero(center.Origin) || center.IsBelowResult)
         {
             return 0;
         }

@@ -134,12 +134,14 @@ public sealed class CategoryColumns
             }
         }
 
-        static bool IsCategory(double value) => double.IsNaN(value) || (value >= 0 && value == (int)value);
-
-        // A weighted or validated fit can see only some rows, so a row number would mislead.
-        static void ThrowInvalidCategory(int column, double value) =>
-            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
-                $"Column {column} holds categories, but has the value {value}. A category is a whole number from 0 to "
-                + $"{int.MaxValue}, or NaN if it is missing."), nameof(features));
+        static void ThrowInvalidCategory(int column, double value) => throw InvalidCategory(column, value, nameof(features));
     }
+
+    internal static bool IsCategory(double value) => double.IsNaN(value) || (value >= 0 && value == (int)value);
+
+    // A weighted or validated fit can see only some rows, so a row number would mislead.
+    internal static ArgumentException InvalidCategory(int column, double value, string parameter) =>
+        new(string.Create(CultureInfo.InvariantCulture,
+            $"Column {column} holds categories, but has the value {value}. A category is a whole number from 0 to "
+            + $"{int.MaxValue}, or NaN if it is missing."), parameter);
 }
