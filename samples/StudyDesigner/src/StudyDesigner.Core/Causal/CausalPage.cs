@@ -440,7 +440,7 @@ public sealed record CausalPage
             ? "Then there is nothing that you have to adjust for."
             : $"Then adjust for {Names(inputs, choice.Adjusted)}.";
 
-        // The random study has the same arrows in the same order, and effects with six decimals.
+        // The random study has the same arrows in the same order. Effects that did not change can differ by a rounding error.
         var isRescaled = remedy.IsRandom && inputs.Graph.RemoveCauses(inputs.Cause!.Value).Arrows.Zip(remedy.Inputs.Graph.Arrows)
             .Any(pair => double.Abs(pair.First.Effect - pair.Second.Effect) > 0.000001);
         return new(
