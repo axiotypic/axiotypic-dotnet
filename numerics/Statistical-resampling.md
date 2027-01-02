@@ -238,9 +238,77 @@ one, so `large.PValue` is 1/6. Converting the counts to `double` first merges th
 
 ### Count a score in place of the statistic
 
-`PairingsBy` counts one value and shows another. Pass a `score` after the `statistic`. The score decides which orders
-are more extreme, and `Statistic` in the result holds the estimate. Use a score for a value that a `double` cannot hold,
-such as a large whole number. Here an integer sum of products gives the same p-value as `PearsonPairings`.
+`TwoSampleBy`, `PairedBy` and `PairingsBy` rearrange the samples as `TwoSample`, `Paired` and `Pairings` do, but they
+count one value and show another. Pass a `score` after the `statistic`. The score decides which assignments are more
+extreme, and `Statistic` in the result holds the estimate. Use a score for a value that a `double` cannot hold, such as
+a large whole number or a decimal.
+
+In this example both samples have the same mean. The groups have the same sizes in every assignment, so the difference
+of the sums puts the assignments in the same order as the difference of the means. Decimals add up exactly here.
+
+```csharp
+using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics;
+
+decimal[] before = [10.1m, 10.4m, 10.2m];
+decimal[] after = [10.3m, 10.1m, 10.3m];
+static double MeanDifference(ReadOnlySpan<decimal> a, ReadOnlySpan<decimal> b) =>
+    Stats.Mean<decimal, double>(a) - Stats.Mean<decimal, double>(b);
+static decimal SumDifference(ReadOnlySpan<decimal> a, ReadOnlySpan<decimal> b)
+{
+    var difference = 0m;
+    foreach (var value in a)
+    {
+        difference += value;
+    }
+
+    foreach (var value in b)
+    {
+        difference -= value;
+    }
+
+    return difference;
+}
+
+var rng = new Philox(42);
+var upper = AlternativeHypothesis.Greater;
+var groups = PermutationTest.TwoSampleBy(before, after, MeanDifference, SumDifference, 20, rng, upper);
+// Statistic = 0, PValue = 12/20.
+var pairs = PermutationTest.PairedBy(before, after, MeanDifference, SumDifference, 8, rng, upper);
+// Statistic = 0, PValue = 5/8.
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Statistics
+
+let before = [| 10.1M; 10.4M; 10.2M |]
+let after = [| 10.3M; 10.1M; 10.3M |]
+let meanDifference (a: ReadOnlySpan<decimal>) (b: ReadOnlySpan<decimal>) =
+    Stats.Mean<decimal, float> a - Stats.Mean<decimal, float> b
+let sumDifference (a: ReadOnlySpan<decimal>) (b: ReadOnlySpan<decimal>) =
+    let mutable difference = 0M
+    for value in a do
+        difference <- difference + value
+    for value in b do
+        difference <- difference - value
+    difference
+
+let rng = Philox 42
+let upper = AlternativeHypothesis.Greater
+let groups =
+    PermutationTest.TwoSampleBy(
+        ReadOnlySpan before, ReadOnlySpan after, meanDifference, sumDifference, 20, rng, upper)
+let pairs =
+    PermutationTest.PairedBy(
+        ReadOnlySpan before, ReadOnlySpan after, meanDifference, sumDifference, 8, rng, upper)
+```
+
+Of the 20 ways to form the groups, 8 have a larger difference than the original and 4 tie with it. With the same
+numbers as `double` values, the mean callback of `TwoSample` misses one of the ties and gives 11/20.
+
+For an association, an integer sum of products gives the same p-value as `PearsonPairings`.
 
 ```csharp
 using System.Numerics;
@@ -285,10 +353,12 @@ let test =
         alternative = AlternativeHypothesis.Greater)
 ```
 
-In F#, define functions such as `products` at the top level of a module or script, because a nested function cannot take
-spans. An inline score may need the types of its parameters, as in
+In F#, define functions such as `sumDifference` and `products` at the top level of a module or script, because a nested
+function cannot take spans. An inline score may need the types of its parameters, as in
 `fun (a: ReadOnlySpan<int64>) (b: ReadOnlySpan<int64>) -> b[0]`.
 
+- **Groups.** A score for `TwoSampleBy` must not depend on the order within each group, because exact enumeration visits
+  each grouping once.
 - **Order.** The test uses the order that the type of the score defines. To use another, pass an `IComparer<TScore>` as
   `comparer`. A type with no order of its own needs one, or the test throws `ArgumentException`. The default order of
   strings depends on the culture of the computer. For the same result everywhere, pass `StringComparer.Ordinal`.
@@ -326,8 +396,9 @@ For decimals, SciPy can miss ties and give a smaller p-value. The wider allowanc
   only slightly. The test can count different statistics as ties, and the p-value is then too large, as in the
   [Pearson example](#test-pearson-correlation).
 
-To avoid the first two, test integers. For values recorded to one decimal place, test tenths. For the third, use a
-larger unit, so that the numbers are smaller.
+To avoid the first two, test integers. For values recorded to one decimal place, test tenths. You can also keep the
+decimals and [count a `decimal` score](#count-a-score-in-place-of-the-statistic). For the third, use a larger unit, so
+that the numbers are smaller.
 
 ```csharp
 int[] first = [10002, 10005, 10007, 10004, 10003, 10005]; // Tenths: 1000.2, 1000.5, ...

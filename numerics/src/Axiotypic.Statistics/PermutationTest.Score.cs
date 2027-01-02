@@ -13,10 +13,400 @@ namespace Axiotypic.Statistics;
 
 public static partial class PermutationTest
 {
-    // These calls need a name of their own. As overloads of Pairings, they would stop F# from choosing the overload for a
-    // progress monitor that is null or has no stated type. As there, the type of the samples and the seed separate the
-    // overloads, and the lower priority keeps arrays bound to spans.
+    // These calls need names of their own. As overloads of TwoSample, Paired and Pairings, they would stop F# from
+    // choosing the overload for a progress monitor that is null or has no stated type. As there, the type of the
+    // samples and the seed separate the overloads, and the lower priority keeps arrays bound to spans.
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
+
+    /// <summary>Tests whether observations are exchangeable between two independent samples, and counts a score in
+    /// place of the statistic.</summary>
+    /// <remarks>
+    /// <para>
+    /// The test reassigns the observations to groups of the original sizes, as <c>TwoSample</c> does. The score must
+    /// not depend on the order within each group.
+    /// </para>
+    /// <para>
+    /// The test compares each score with the score of the original samples. Only scores that compare as equal tie, with
+    /// no allowance for rounding. A two-sided test doubles the smaller tail, so it needs an order and no absolute value.
+    /// </para>
+    /// <para>
+    /// The order must be consistent. The test compares the scores in both directions and stops if the answers
+    /// contradict each other. It cannot detect an order that is consistent and wrong. The test keeps the score of the
+    /// original samples, so return a value that does not change later.
+    /// </para>
+    /// </remarks>
+    /// <param name="x">The first sample. The test rearranges a copy.</param>
+    /// <param name="y">The second sample. The test rearranges a copy.</param>
+    /// <param name="statistic">The estimate to show in <see cref="PermutationTestResult.Statistic"/>. The test calls
+    /// it once, for the original samples. The value does not affect the p-value, even if it is nonfinite.</param>
+    /// <param name="score"><inheritdoc cref="PairingsBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, IRandomSource, AlternativeHypothesis, IComparer{TScore})"
+    ///     path="/param[@name='score']"/></param>
+    /// <param name="iterations">The most permutations to evaluate.</param>
+    /// <param name="rng">The generator to use when the budget cannot cover all assignments.</param>
+    /// <param name="alternative">The tail or tails to count.</param>
+    /// <param name="comparer">The order of the scores, or null for the order that <typeparamref name="TScore"/>
+    /// defines.</param>
+    /// <inheritdoc cref="PairingsBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, IRandomSource, AlternativeHypothesis, IComparer{TScore})"
+    ///     path="/*[self::typeparam or self::returns or self::exception[not(contains(@cref, 'NumericsArgumentException'))]]"/>
+    /// <exception cref="EmptySequenceException">Either sample is empty.</exception>
+    /// <exception cref="OverflowException">The two samples together have more than <see cref="int.MaxValue"/>
+    /// observations.</exception>
+    public static PermutationTestResult TwoSampleBy<T, TScore>(
+        ReadOnlySpan<T> x,
+        ReadOnlySpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, TScore> score,
+        int iterations,
+        IRandomSource rng,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        IComparer<TScore>? comparer = null)
+    {
+        var order = new ScoreOrder<T, TScore>(statistic, score, comparer);
+        var result = TwoSample(x, y, order.Compare, iterations, rng, alternative);
+        return result with { Statistic = order.Statistic };
+    }
+
+    /// <inheritdoc cref="TwoSampleBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, IRandomSource, AlternativeHypothesis, IComparer{TScore})"/>
+    /// <exception cref="NumericsArgumentException">Either tensor has rank other than one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static PermutationTestResult TwoSampleBy<T, TScore>(
+        ReadOnlyTensorSpan<T> x,
+        ReadOnlyTensorSpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, TScore> score,
+        int iterations,
+        IRandomSource rng,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        IComparer<TScore>? comparer = null)
+    {
+        var order = new ScoreOrder<T, TScore>(statistic, score, comparer);
+        var result = TwoSample(x, y, order.Compare, iterations, rng, alternative);
+        return result with { Statistic = order.Statistic };
+    }
+
+    /// <inheritdoc cref="TwoSampleBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, IRandomSource, AlternativeHypothesis, IComparer{TScore})"/>
+    /// <exception cref="ArgumentNullException">Either series is null.</exception>
+    public static PermutationTestResult TwoSampleBy<T, TScore>(
+        IReadOnlySeries<T> x,
+        IReadOnlySeries<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, TScore> score,
+        int iterations,
+        IRandomSource rng,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        IComparer<TScore>? comparer = null)
+        where T : IEquatable<T>
+    {
+        var order = new ScoreOrder<T, TScore>(statistic, score, comparer);
+        var result = TwoSample(x, y, order.Compare, iterations, rng, alternative);
+        return result with { Statistic = order.Statistic };
+    }
+
+    /// <summary>Tests exchangeability between two independent samples from a seed, on one or more workers, and counts a
+    /// score in place of the statistic.</summary>
+    /// <remarks>
+    /// <para>
+    /// The test reassigns the observations to groups of the original sizes. It draws the same permutations as the
+    /// seeded <c>TwoSample</c>, and the number of workers does not change a result. The score must not depend on the
+    /// order within each group. With more than one worker, the score and the comparer run on several threads at the
+    /// same time, so they must not change anything that the calls share.
+    /// </para>
+    /// <para>
+    /// The test compares each score with the score of the original samples. Only scores that compare as equal tie, with
+    /// no allowance for rounding. A two-sided test doubles the smaller tail, so it needs an order and no absolute value.
+    /// </para>
+    /// <para>
+    /// The order must be consistent. The test compares the scores in both directions and stops if the answers
+    /// contradict each other. It cannot detect an order that is consistent and wrong. The test keeps the score of the
+    /// original samples, so return a value that does not change later.
+    /// </para>
+    /// </remarks>
+    /// <param name="x">The first sample. The test rearranges a copy.</param>
+    /// <param name="y">The second sample. The test rearranges a copy.</param>
+    /// <param name="statistic">The estimate to show in <see cref="PermutationTestResult.Statistic"/>. The test calls
+    /// it once, for the original samples. The value does not affect the p-value, even if it is nonfinite.</param>
+    /// <param name="score"><inheritdoc cref="PairingsBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, ulong, int, AlternativeHypothesis, IComparer{TScore},
+    ///     ResamplingProgress, CancellationToken)"
+    ///     path="/param[@name='score']"/></param>
+    /// <param name="iterations">The most permutations to evaluate.</param>
+    /// <param name="seed">The seed that replays the draws. Exact enumeration makes none.</param>
+    /// <param name="maxDegreeOfParallelism">The most workers at once, or -1 for no limit.</param>
+    /// <param name="alternative">The tail or tails to count.</param>
+    /// <param name="comparer">The order of the scores, or null for the order that <typeparamref name="TScore"/>
+    /// defines.</param>
+    /// <param name="progress">Counts the permutations that finish, or null. Pass a fresh monitor to each call.</param>
+    /// <param name="cancellationToken">Stops the test between permutations.</param>
+    /// <inheritdoc cref="PairingsBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, ulong, int, AlternativeHypothesis, IComparer{TScore},
+    ///     ResamplingProgress, CancellationToken)"
+    ///     path="/*[self::typeparam or self::returns or self::exception[not(contains(@cref, 'NumericsArgumentException'))]]"/>
+    /// <exception cref="EmptySequenceException">Either sample is empty.</exception>
+    /// <exception cref="OverflowException">The two samples together have more than <see cref="int.MaxValue"/>
+    /// observations.</exception>
+    public static PermutationTestResult TwoSampleBy<T, TScore>(
+        ReadOnlySpan<T> x,
+        ReadOnlySpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, TScore> score,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        IComparer<TScore>? comparer = null,
+        ResamplingProgress? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        var order = new ScoreOrder<T, TScore>(statistic, score, comparer);
+        var result = TwoSample(x, y, order.Compare, progress, iterations, seed, maxDegreeOfParallelism,
+            alternative, cancellationToken);
+        return result with { Statistic = order.Statistic };
+    }
+
+    /// <inheritdoc cref="TwoSampleBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, ulong, int, AlternativeHypothesis, IComparer{TScore},
+    ///     ResamplingProgress, CancellationToken)"/>
+    /// <exception cref="NumericsArgumentException">Either tensor has rank other than one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static PermutationTestResult TwoSampleBy<T, TScore>(
+        ReadOnlyTensorSpan<T> x,
+        ReadOnlyTensorSpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, TScore> score,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        IComparer<TScore>? comparer = null,
+        ResamplingProgress? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        var order = new ScoreOrder<T, TScore>(statistic, score, comparer);
+        var result = TwoSample(x, y, order.Compare, progress, iterations, seed, maxDegreeOfParallelism,
+            alternative, cancellationToken);
+        return result with { Statistic = order.Statistic };
+    }
+
+    /// <inheritdoc cref="TwoSampleBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, ulong, int, AlternativeHypothesis, IComparer{TScore},
+    ///     ResamplingProgress, CancellationToken)"/>
+    /// <exception cref="ArgumentNullException">Either series is null.</exception>
+    public static PermutationTestResult TwoSampleBy<T, TScore>(
+        IReadOnlySeries<T> x,
+        IReadOnlySeries<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, TScore> score,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        IComparer<TScore>? comparer = null,
+        ResamplingProgress? progress = null,
+        CancellationToken cancellationToken = default)
+        where T : IEquatable<T>
+    {
+        var order = new ScoreOrder<T, TScore>(statistic, score, comparer);
+        var result = TwoSample(x, y, order.Compare, progress, iterations, seed, maxDegreeOfParallelism,
+            alternative, cancellationToken);
+        return result with { Statistic = order.Statistic };
+    }
+
+    /// <summary>Tests whether labels are exchangeable within each pair of observations, and counts a score in place of
+    /// the statistic.</summary>
+    /// <remarks>
+    /// <para>
+    /// Observations at the same position form a pair. The test swaps the labels within each pair independently, as
+    /// <c>Paired</c> does.
+    /// </para>
+    /// <para>
+    /// The test compares each score with the score of the original samples. Only scores that compare as equal tie, with
+    /// no allowance for rounding. A two-sided test doubles the smaller tail, so it needs an order and no absolute value.
+    /// </para>
+    /// <para>
+    /// The order must be consistent. The test compares the scores in both directions and stops if the answers
+    /// contradict each other. It cannot detect an order that is consistent and wrong. The test keeps the score of the
+    /// original samples, so return a value that does not change later.
+    /// </para>
+    /// </remarks>
+    /// <param name="x">The first observation of each pair. The test rearranges a copy.</param>
+    /// <param name="y">The second observation of each pair. The test rearranges a copy.</param>
+    /// <param name="statistic">The estimate to show in <see cref="PermutationTestResult.Statistic"/>. The test calls
+    /// it once, for the original samples. The value does not affect the p-value, even if it is nonfinite.</param>
+    /// <param name="score"><inheritdoc cref="PairingsBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, IRandomSource, AlternativeHypothesis, IComparer{TScore})"
+    ///     path="/param[@name='score']"/></param>
+    /// <param name="iterations">The most permutations to evaluate.</param>
+    /// <param name="rng">The generator to use when the budget cannot cover all assignments.</param>
+    /// <param name="alternative">The tail or tails to count.</param>
+    /// <param name="comparer">The order of the scores, or null for the order that <typeparamref name="TScore"/>
+    /// defines.</param>
+    /// <inheritdoc cref="PairingsBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, IRandomSource, AlternativeHypothesis, IComparer{TScore})"
+    ///     path="/*[self::typeparam or self::returns or self::exception[not(contains(@cref, 'NumericsArgumentException'))]]"/>
+    /// <exception cref="NumericsArgumentException">The samples differ in length or are empty.</exception>
+    public static PermutationTestResult PairedBy<T, TScore>(
+        ReadOnlySpan<T> x,
+        ReadOnlySpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, TScore> score,
+        int iterations,
+        IRandomSource rng,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        IComparer<TScore>? comparer = null)
+    {
+        var order = new ScoreOrder<T, TScore>(statistic, score, comparer);
+        var result = Paired(x, y, order.Compare, iterations, rng, alternative);
+        return result with { Statistic = order.Statistic };
+    }
+
+    /// <inheritdoc cref="PairedBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, IRandomSource, AlternativeHypothesis, IComparer{TScore})"/>
+    /// <exception cref="NumericsArgumentException">Either tensor has rank other than one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static PermutationTestResult PairedBy<T, TScore>(
+        ReadOnlyTensorSpan<T> x,
+        ReadOnlyTensorSpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, TScore> score,
+        int iterations,
+        IRandomSource rng,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        IComparer<TScore>? comparer = null)
+    {
+        var order = new ScoreOrder<T, TScore>(statistic, score, comparer);
+        var result = Paired(x, y, order.Compare, iterations, rng, alternative);
+        return result with { Statistic = order.Statistic };
+    }
+
+    /// <inheritdoc cref="PairedBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, IRandomSource, AlternativeHypothesis, IComparer{TScore})"/>
+    /// <exception cref="ArgumentNullException">Either series is null.</exception>
+    public static PermutationTestResult PairedBy<T, TScore>(
+        IReadOnlySeries<T> x,
+        IReadOnlySeries<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, TScore> score,
+        int iterations,
+        IRandomSource rng,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        IComparer<TScore>? comparer = null)
+        where T : IEquatable<T>
+    {
+        var order = new ScoreOrder<T, TScore>(statistic, score, comparer);
+        var result = Paired(x, y, order.Compare, iterations, rng, alternative);
+        return result with { Statistic = order.Statistic };
+    }
+
+    /// <summary>Tests exchangeability within each pair of observations from a seed, on one or more workers, and counts a
+    /// score in place of the statistic.</summary>
+    /// <remarks>
+    /// <para>
+    /// Observations at the same position form a pair, and the test swaps the labels within each pair independently. It
+    /// draws the same permutations as the seeded <c>Paired</c>, and the number of workers does not change a result.
+    /// With more than one worker, the score and the comparer run on several threads at the same time, so they must not
+    /// change anything that the calls share.
+    /// </para>
+    /// <para>
+    /// The test compares each score with the score of the original samples. Only scores that compare as equal tie, with
+    /// no allowance for rounding. A two-sided test doubles the smaller tail, so it needs an order and no absolute value.
+    /// </para>
+    /// <para>
+    /// The order must be consistent. The test compares the scores in both directions and stops if the answers
+    /// contradict each other. It cannot detect an order that is consistent and wrong. The test keeps the score of the
+    /// original samples, so return a value that does not change later.
+    /// </para>
+    /// </remarks>
+    /// <param name="x">The first observation of each pair. The test rearranges a copy.</param>
+    /// <param name="y">The second observation of each pair. The test rearranges a copy.</param>
+    /// <param name="statistic">The estimate to show in <see cref="PermutationTestResult.Statistic"/>. The test calls
+    /// it once, for the original samples. The value does not affect the p-value, even if it is nonfinite.</param>
+    /// <param name="score"><inheritdoc cref="PairingsBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, ulong, int, AlternativeHypothesis, IComparer{TScore},
+    ///     ResamplingProgress, CancellationToken)"
+    ///     path="/param[@name='score']"/></param>
+    /// <param name="iterations">The most permutations to evaluate.</param>
+    /// <param name="seed">The seed that replays the draws. Exact enumeration makes none.</param>
+    /// <param name="maxDegreeOfParallelism">The most workers at once, or -1 for no limit.</param>
+    /// <param name="alternative">The tail or tails to count.</param>
+    /// <param name="comparer">The order of the scores, or null for the order that <typeparamref name="TScore"/>
+    /// defines.</param>
+    /// <param name="progress">Counts the permutations that finish, or null. Pass a fresh monitor to each call.</param>
+    /// <param name="cancellationToken">Stops the test between permutations.</param>
+    /// <inheritdoc cref="PairingsBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, ulong, int, AlternativeHypothesis, IComparer{TScore},
+    ///     ResamplingProgress, CancellationToken)"
+    ///     path="/*[self::typeparam or self::returns or self::exception[not(contains(@cref, 'NumericsArgumentException'))]]"/>
+    /// <exception cref="NumericsArgumentException">The samples differ in length or are empty.</exception>
+    public static PermutationTestResult PairedBy<T, TScore>(
+        ReadOnlySpan<T> x,
+        ReadOnlySpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, TScore> score,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        IComparer<TScore>? comparer = null,
+        ResamplingProgress? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        var order = new ScoreOrder<T, TScore>(statistic, score, comparer);
+        var result = Paired(x, y, order.Compare, progress, iterations, seed, maxDegreeOfParallelism,
+            alternative, cancellationToken);
+        return result with { Statistic = order.Statistic };
+    }
+
+    /// <inheritdoc cref="PairedBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, ulong, int, AlternativeHypothesis, IComparer{TScore},
+    ///     ResamplingProgress, CancellationToken)"/>
+    /// <exception cref="NumericsArgumentException">Either tensor has rank other than one.</exception>
+    [OverloadResolutionPriority(-1)]
+    public static PermutationTestResult PairedBy<T, TScore>(
+        ReadOnlyTensorSpan<T> x,
+        ReadOnlyTensorSpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, TScore> score,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        IComparer<TScore>? comparer = null,
+        ResamplingProgress? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        var order = new ScoreOrder<T, TScore>(statistic, score, comparer);
+        var result = Paired(x, y, order.Compare, progress, iterations, seed, maxDegreeOfParallelism,
+            alternative, cancellationToken);
+        return result with { Statistic = order.Statistic };
+    }
+
+    /// <inheritdoc cref="PairedBy{T, TScore}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     Func{ReadOnlySpan{T}, ReadOnlySpan{T}, TScore}, int, ulong, int, AlternativeHypothesis, IComparer{TScore},
+    ///     ResamplingProgress, CancellationToken)"/>
+    /// <exception cref="ArgumentNullException">Either series is null.</exception>
+    public static PermutationTestResult PairedBy<T, TScore>(
+        IReadOnlySeries<T> x,
+        IReadOnlySeries<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, TScore> score,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        IComparer<TScore>? comparer = null,
+        ResamplingProgress? progress = null,
+        CancellationToken cancellationToken = default)
+        where T : IEquatable<T>
+    {
+        var order = new ScoreOrder<T, TScore>(statistic, score, comparer);
+        var result = Paired(x, y, order.Compare, progress, iterations, seed, maxDegreeOfParallelism,
+            alternative, cancellationToken);
+        return result with { Statistic = order.Statistic };
+    }
 
     /// <summary>Tests an association by permuting y relative to a fixed x, and counts a score in place of the
     /// statistic.</summary>
@@ -39,8 +429,8 @@ public static partial class PermutationTest
     /// <param name="x">The sample that keeps its order.</param>
     /// <param name="y">The sample to permute. The test shuffles a copy.</param>
     /// <param name="statistic">The estimate to show in <see cref="PermutationTestResult.Statistic"/>. The test calls
-    /// it once, for the original pairs. The value does not affect the p-value, even if it is nonfinite.</param>
-    /// <param name="score">The value to count. The test calls it for the original pairs and for each permutation.
+    /// it once, for the original samples. The value does not affect the p-value, even if it is nonfinite.</param>
+    /// <param name="score">The value to count. The test calls it for the original samples and for each permutation.
     /// A score is undefined if it is null, a missing value such as <see cref="NaInt{T}.Na"/>, or a NaN or infinite
     /// floating-point or complex number. For <see cref="NaFloat{T}"/> and <see cref="Complex{T}"/>, the test recognizes
     /// infinity, and NaN in a complex number, only if they hold <see cref="double"/>, <see cref="float"/> or
@@ -51,7 +441,7 @@ public static partial class PermutationTest
     /// <param name="alternative">The tail or tails to count.</param>
     /// <param name="comparer">The order of the scores, or null for the order that <typeparamref name="TScore"/>
     /// defines.</param>
-    /// <returns>The estimate for the original pairs and the p-value of their score. The p-value is NaN if any score
+    /// <returns>The estimate for the original samples and the p-value of their score. The p-value is NaN if any score
     /// is undefined, as <paramref name="score"/> describes.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="statistic"/>, <paramref name="score"/> or
     /// <paramref name="rng"/> is null.</exception>
@@ -135,8 +525,8 @@ public static partial class PermutationTest
     /// <param name="x">The sample that keeps its order.</param>
     /// <param name="y">The sample to permute. The test shuffles a copy.</param>
     /// <param name="statistic">The estimate to show in <see cref="PermutationTestResult.Statistic"/>. The test calls
-    /// it once, for the original pairs. The value does not affect the p-value, even if it is nonfinite.</param>
-    /// <param name="score">The value to count. The test calls it for the original pairs and for each permutation.
+    /// it once, for the original samples. The value does not affect the p-value, even if it is nonfinite.</param>
+    /// <param name="score">The value to count. The test calls it for the original samples and for each permutation.
     /// A score is undefined if it is null, a missing value such as <see cref="NaInt{T}.Na"/>, or a NaN or infinite
     /// floating-point or complex number. For <see cref="NaFloat{T}"/> and <see cref="Complex{T}"/>, the test recognizes
     /// infinity, and NaN in a complex number, only if they hold <see cref="double"/>, <see cref="float"/> or
@@ -150,7 +540,7 @@ public static partial class PermutationTest
     /// defines.</param>
     /// <param name="progress">Counts the permutations that finish, or null. Pass a fresh monitor to each call.</param>
     /// <param name="cancellationToken">Stops the test between permutations.</param>
-    /// <returns>The estimate for the original pairs and the p-value of their score. The p-value is NaN if any score
+    /// <returns>The estimate for the original samples and the p-value of their score. The p-value is NaN if any score
     /// is undefined, as <paramref name="score"/> describes.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="statistic"/> or <paramref name="score"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="comparer"/> is null and <typeparamref name="TScore"/>
