@@ -47,8 +47,15 @@ public sealed class PlotDiagnostic
     /// </remarks>
     public int? Row { get; }
 
-    /// <summary>Gets the original label when the problem is with text.</summary>
+    /// <summary>Gets the original label when the problem is with unsupported text or an overlap.</summary>
     public string? Label { get; internal init; }
+
+    /// <summary>Gets the label that this one overlaps.</summary>
+    /// <remarks>
+    /// It is null for any other problem. It is also null for the last warning of a panel with many overlaps, which says that the
+    /// others are not listed.
+    /// </remarks>
+    public OverlappedLabel? Overlapped { get; internal init; }
 
     /// <summary>Gets the reason and range reported by Typography for this label.</summary>
     public TextDiagnostic? Text { get; internal init; }

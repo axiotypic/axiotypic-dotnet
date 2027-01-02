@@ -37,7 +37,7 @@ internal sealed partial class FigureLayout
 
     // Lengths that differ by less than this are equal. It is far more than rounding can add on a page that anyone can see, and far
     // less than anyone can see.
-    private const double Slack = 1e-6;
+    internal const double Slack = 1e-6;
 
     // The room for each interval at first, as a multiple of the height of a line.
     private const double LinesPerInterval = 4;
@@ -370,7 +370,7 @@ internal sealed partial class FigureLayout
         var intervals = wanted >= MinIntervals ? (int)Math.Min(wanted, MaxIntervals) : MinIntervals;
         if (scale.Kind == ScaleKind.Utc)
         {
-            foreach (var ticks in UtcTicks.Choices(domain, intervals, _text.Culture))
+            foreach (var ticks in _ticks.ListUtc(domain, intervals, scale.TickFormat))
             {
                 var candidate = arrange(ticks);
                 if (candidate.Fits)
@@ -568,7 +568,7 @@ internal sealed partial class FigureLayout
             {
                 faults.Add(new(
                     PlotDiagnosticCode.InvalidData,
-                    $"{problem} on the {channel} axis of panel '{_panel.Key}'. Use a tick format with more decimal places, or choose other ticks.",
+                    $"{problem} on the {channel} axis of panel '{_panel.Key}'. {format.Remedy}",
                     _panel.Key, null, channel));
                 return;
             }
@@ -650,6 +650,7 @@ internal sealed partial class FigureLayout
         // A legend that the caller draws needs series that look different too.
         CheckStyles(series, _ => _panel.Key, diagnostics);
         var labels = PlaceLabels(margins, area, x, y);
+        CheckOverlaps(texts, labels, diagnostics, cancellationToken);
         var builder = PanelPainter.Paint(
             _panel, _page, area, x, y, AxisMarks.Create(_panel.X, x, margins.X.Ticks), AxisMarks.Create(_panel.Y, y, margins.Y.Ticks),
             TickLength, style, page, layer => contours[layer].Path, DrawTexts, cancellationToken);

@@ -19,6 +19,7 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 | Data sources | [Frame and tensor](samples/FrameAndTensor/) |
 | Category bars | [Grouped bars](samples/GroupedBars/), [Stacked bars](samples/StackedBars/) |
 | Lines and legends | [Step line](samples/StepLine/), [Styled lines](samples/StyledLines/), [Markers and dashes](samples/MarkersAndDashes/), [Shared legend](samples/SharedLegend/) |
+| Labels | [Labeled points](samples/LabeledPoints/) |
 | Grids | [Independent panels](samples/IndependentPanels/), [Shared panels](samples/SharedPanels/) |
 
 By default, Plot adds a [margin](src/Axiotypic.Plot/README.md#change-the-margin-around-the-data) of 5% at each end of
@@ -27,7 +28,8 @@ ignore the margin setting. The [residual plot](samples/Residuals/) shows how to
 [choose numeric ticks and labels](src/Axiotypic.Plot/README.md#choose-numeric-ticks) without changing the axis limits.
 It also has a [grid line](src/Axiotypic.Plot/README.md#draw-grid-lines) at each of those ticks.
 The [cumulative distribution](samples/Ecdf/) shows how to
-[write tick labels as percentages](src/Axiotypic.Plot/README.md#format-tick-labels).
+[write tick labels as percentages](src/Axiotypic.Plot/README.md#format-tick-labels), and the
+[UTC axis](samples/UtcAxis/) shows how to [write them as dates](src/Axiotypic.Plot/README.md#format-dates-and-times).
 The [minor ticks](samples/MinorTicks/) show how to
 [mark values between the labels](src/Axiotypic.Plot/README.md#add-minor-ticks), with or without grid lines.
 
@@ -63,7 +65,7 @@ They check the SVG page size, title and description and compare the file byte fo
 | `BoxPlots` | `boxes` | Waiting times by route with linear quartiles and an outlier | [Text](test/Axiotypic.Plot.Tests/ExpectedText/boxes.txt) |
 | `Violins` | `violins` | Two violins of equal area that stop at zero, and three points for a route with too few waits | [Text](test/Axiotypic.Plot.Tests/ExpectedText/violins.txt) |
 | `QqPlot` | `quantiles` | Tied scores against standard normal quantiles, with original row indices | [Text](test/Axiotypic.Plot.Tests/ExpectedText/quantiles.txt) |
-| `UtcAxis` | `utc` | A labeled tick at each forecast date in UTC, with the original offsets in the table | [Text](test/Axiotypic.Plot.Tests/ExpectedText/utc.txt) |
+| `UtcAxis` | `utc` | A tick with the full date at each forecast in UTC, with the original offsets in the table | [Text](test/Axiotypic.Plot.Tests/ExpectedText/utc.txt) |
 | `NonlinearAxes` | `nonlinear` | A logarithmic dose axis and a square-root count axis in the original units, with grid lines on both | [Text](test/Axiotypic.Plot.Tests/ExpectedText/nonlinear.txt) |
 | `MinorTicks` | `minorTicks` | Shorter marks between the labels of both axes, with a grid line at each minor tick of the dose axis only | [Text](test/Axiotypic.Plot.Tests/ExpectedText/minor-ticks.txt) |
 | `EqualUnits` | `equalUnits` | Two legs of a route, where the second is twice as long on the page in another direction | [Text](test/Axiotypic.Plot.Tests/ExpectedText/equal-units.txt) |
@@ -86,6 +88,7 @@ They check the SVG page size, title and description and compare the file byte fo
 | `StepLine` | `step` | Stock levels that change at the end of each interval | [Text](test/Axiotypic.Plot.Tests/ExpectedText/step.txt) |
 | `StyledLines` | `styled` | A thin, translucent simulation and a heavier observed line | [Text](test/Axiotypic.Plot.Tests/ExpectedText/styled.txt) |
 | `MarkersAndDashes` | `marked` | A plan and its measurements, told apart without color | [Text](test/Axiotypic.Plot.Tests/ExpectedText/marked.txt) |
+| `LabeledPoints` | `labeledPoints` | Twelve chemical elements, each with its symbol above its point | [Text](test/Axiotypic.Plot.Tests/ExpectedText/labeled-points.txt) |
 | `SharedLegend` | `shared` | A dark page with bars and points that share a legend | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared.txt) |
 
 Two more samples fit their models with the categorical and regression libraries. The
@@ -104,6 +107,9 @@ margin of zero and fixed limits give the same SVG bytes as before margins were a
 [Contour tests](test/Axiotypic.Plot.Tests/ContourTests.cs) check where the lines of equal value go and how they join.
 [Layer tests](test/Axiotypic.Plot.Tests/ContourLayerTests.cs) check how a figure draws and describes them.
 [Label tests](test/Axiotypic.Plot.Tests/ContourLabelTests.cs) check the levels on the lines and the gaps around them.
+
+[Text tests](test/Axiotypic.Plot.Tests/TextTests.cs) check where a label goes around its position and when layout refuses
+it. [Overlap tests](test/Axiotypic.Plot.Tests/TextOverlapTests.cs) check which labels get a warning and in what order.
 
 [Surface tests](test/Axiotypic.Plot.Tests/SurfaceTests.cs) compare the painted surface with a direct search along the
 line of sight. [Panel tests](test/Axiotypic.Plot.Tests/SurfacePanelTests.cs) check its table and text.

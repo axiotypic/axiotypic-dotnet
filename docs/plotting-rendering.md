@@ -266,7 +266,9 @@ position outside the limits. Measure the labels of a panel together and give the
 from that of the ticks. A tall letter then moves no axis. Reserve no space for labels, so that a larger page can refuse
 one that a smaller page draws. Report `NotEnoughSpace` for each one that crosses the edge of the page or of its cell,
 and go on past a label with unsupported text. Leave out a layer whose color is fully transparent. Paint in layer order,
-in the color of the axes by default.
+in the color of the axes by default. Then compare the box of each label with those of earlier labels and of the ticks.
+Visit labels by layer and row, and for each one the earlier labels in that order, then the ticks of x and of y. Warn about
+the first ten overlaps of a panel, and once more if there are others. Boxes that only touch do not overlap.
 
 **Step lines.** Require strictly increasing numeric or UTC positions, even across gaps. For a change at the
 start of an interval, draw the vertical segment first. For a change at the end, draw the horizontal segment
@@ -285,6 +287,11 @@ that rounds to zero. Apply the culture before measuring. Leave out each automati
 are left from fine to coarse. If no step in powers or roots is left, try higher powers and then steps in data units.
 Report `InvalidData` if none is left, or if two visible chosen ticks read alike. If some are left but none fits, report
 `NotEnoughSpace`.
+
+On a UTC axis leave out each automatic step with a tick that the format would cut short. For a time without a date, also
+leave out steps whose first and last ticks are a day or more apart. Their labels can differ and still look as if they
+belong to one day. Cut the labels of chosen ticks short, and never round an instant up to the next day, month or year.
+If the names in a culture make more labels alike than the format does, write the whole axis with the invariant culture.
 
 **Grid lines.** Draw a [grid](plotting-api.md#grid-lines) at the final tick positions, after layout has settled them. A
 grid therefore moves no tick, label or margin. Paint it after the background and before the axes and layers. Record the
@@ -365,6 +372,10 @@ order so SVG and raster output composite the same drawing commands. See the [uni
 defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer). Make a sample wide enough to show the line beside a large
 marker, with at least one period of its dashes. Leave a clear strip in a fill for a line of the same color, and keep the
 plot area far enough from each edge of the page or cell to draw a point on a limit whole.
+
+A library that builds a figure for its callers sets the marker, dashes or pattern of each titled layer itself. Otherwise
+the style of a layer would change when the data have no rows for another one, or when a caller puts the panel in a grid
+with a shared legend.
 
 **Page color.** Paint the page once. An opaque page can go under each cell of a grid again, but a second coat of a
 translucent color would show. Paint nothing for a transparent page, so that every writer leaves it clear. An outline in

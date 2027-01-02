@@ -291,9 +291,15 @@ public sealed class Layer
     /// many as they need, but no more than show three digits of the number furthest from zero. If that takes more than 28 places, the
     /// numbers have exponents, such as 1.25e-32.
     /// </param>
+    /// <exception cref="ArgumentException">The format is for dates or times.</exception>
     /// <exception cref="InvalidOperationException">The layer is not a heat map.</exception>
     public Layer WithCellLabels(TickFormat? format = null)
     {
+        if (format?.IsUtc == true)
+        {
+            throw new ArgumentException("The cells of a heat map have numbers. Use a number format.", nameof(format));
+        }
+
         return Data.IsHeatMap
             ? WithStyle(Style with { CellLabels = format ?? TickFormat.Automatic })
             : throw new InvalidOperationException("Only a heat map has cells to label.");

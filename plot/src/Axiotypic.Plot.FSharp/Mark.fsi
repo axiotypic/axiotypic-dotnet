@@ -164,7 +164,8 @@ module Mark =
     val withTextPlacement: placement: TextPlacement -> distance: float -> layer: Layer -> Layer
 
     /// A heat map with the number written in each cell, in black or white. TickFormat.Automatic gives all the numbers the same
-    /// number of decimal places. A number that does not fit its cell is left out. Raises InvalidOperationException for any other mark.
+    /// number of decimal places. A number that does not fit its cell is left out. Raises ArgumentException for a date or time format,
+    /// and InvalidOperationException for any other mark.
     val withCellLabels: format: TickFormat -> layer: Layer -> Layer
 
     /// The layer with a key to find it by. Raises ArgumentException for a key with no text.

@@ -453,6 +453,13 @@ public class HeatMapTests
     }
 
     [Fact]
+    public void CellsRefuseDatesAndTimes()
+    {
+        TickFormat[] formats = [TickFormat.Year, TickFormat.MonthAndYear, TickFormat.Date, TickFormat.Time, TickFormat.DateAndTime];
+        Assert.All(formats, format => Assert.Throws<ArgumentException>(nameof(format), () => Change().WithCellLabels(format)));
+    }
+
+    [Fact]
     public void LabelsUseTheCultureOfTheLayout()
     {
         var layout = Figure.Single(Panel.Create(Row(0.5, 1.5).WithCellLabels())).Prepare().Layout(
