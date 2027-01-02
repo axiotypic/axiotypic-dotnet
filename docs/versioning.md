@@ -204,6 +204,26 @@ With central package management, one property keeps every Axiotypic package at t
 </Project>
 ```
 
+## Packages with new names
+
+After version 0.24.0, series and data frames, statistics, and machine learning have packages and namespaces with names of
+their own. The guides here use the new names. If you use version 0.24.0 or earlier, read the names on the left instead.
+
+| Up to version 0.24.0 | Later versions |
+| --- | --- |
+| `Axiotypic.Numerics` | `Axiotypic.DataFrames` for series and data frames, `Axiotypic.Statistics` for statistics, tests and distributions, and `Axiotypic.Numerics` for the rest |
+| `Axiotypic.Numerics.FSharp` | `Axiotypic.DataFrames.FSharp` for data frames, and `Axiotypic.Statistics.FSharp` for units of measure |
+| `Axiotypic.Modeling` | `Axiotypic.Statistics.Modeling` |
+| `Axiotypic.Numerics.Regression` | `Axiotypic.Statistics.Regression` |
+| `Axiotypic.Numerics.GaussianProcesses` | `Axiotypic.Statistics.GaussianProcesses` |
+| `Axiotypic.Bayesian` | `Axiotypic.Statistics.Bayesian` |
+| `Axiotypic.Bayesian.FSharp` | `Axiotypic.Statistics.Bayesian.FSharp` |
+| `Axiotypic.Learning` | `Axiotypic.MachineLearning` |
+| `Axiotypic.Learning.GaussianProcesses` | `Axiotypic.MachineLearning.GaussianProcesses` |
+
+To move a project, replace each package on the left with those on the right that you use. Then change the namespaces in
+the same way. The formats of saved files did not change, so files from the old packages still load.
+
 ## Earlier versions
 
 Up to and including 0.18.0, each family had its own version and its packages went to GitHub Packages. This repository
