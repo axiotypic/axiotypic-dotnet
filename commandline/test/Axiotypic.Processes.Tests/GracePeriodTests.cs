@@ -425,6 +425,21 @@ public sealed class GracePeriodTests
         Assert.Contains("clean", await ReadToEndAsync(program));
     }
 
+    // On a busy machine, the new process may not get a processor in the time that it can go on. The run then kills it. The test
+    // program used to wait forever for it to open a pipe. Here the new process gets no time at all.
+    [Fact]
+    public async Task What_was_killed_before_it_ran_does_not_hold_up_its_starter()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only on Linux does the run pause programs.");
+        using var program = StartTool("start-held-up:echo went on");
+        Assert.Equal("ready", await program.ReadLineInTimeAsync());
+
+        using var below = new Below(LinuxProcessTree.Ask(program, session: null, isAsked: false, holdLimit: TimeSpan.Zero, out _));
+
+        Assert.Equal(["went on", "clean"], await ReadToEndAsync(program));
+        await TestProgram.AssertEndedAsync([program.Id, .. below.Ids]);
+    }
+
     // A new process is a copy of the shell until it runs its program. The function of the shell for the request used to take it
     // there, and the program never got it. This copy has stopped just before it runs its program, so that the request always
     // comes in between.

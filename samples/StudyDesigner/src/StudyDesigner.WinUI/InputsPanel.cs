@@ -4,99 +4,120 @@
 using Microsoft.UI.Reactor;
 using Microsoft.UI.Reactor.Core;
 using StudyDesigner.Core;
-using StudyDesigner.Core.Pages;
+using StudyDesigner.Core.Forms;
 using static Microsoft.UI.Reactor.Factories;
 
 namespace StudyDesigner.WinUI;
 
-/// <summary>The form. A field shows its problem below it, and the results say when one is still missing.</summary>
+/// <summary>
+/// The form. The kind of study describes its fields as data, and this draws them, so a new kind needs no change here. A field shows
+/// its problem below it, and the results say when one is still missing.
+/// </summary>
 internal sealed class InputsPanel : Component<InputsPanelProps>
 {
-    private const int LargestSliderSize = 200;
+    private const double FieldGap = 12;
 
     public override Element Render()
     {
-        var inputs = Props.Inputs;
-        var update = Props.Update;
-        var problems = inputs.GetProblems().ToDictionary(problem => problem.Field, problem => problem.Message);
-        return VStack(Parts.Gap, Truth(), Analysis(), inputs.Analysis == AnalysisKind.PValue ? Size() : Simulation());
+        var draft = Props.Draft;
 
-        Element Truth() => Parts.Section("What is true",
-            ComboBox([.. InputLabels.GetDesigns(inputs)], (int)inputs.Design, i => update(old => Choose(old, i)))
-                .Header("Design").HAlign(Microsoft.UI.Xaml.HorizontalAlignment.Stretch),
-            When(InputLabels.Regression(inputs) is not null, () => Parts.Note(InputLabels.Regression(inputs)!)),
-            Pair(
-                Number("Gain (points)", nameof(StudyInputs.Gain), inputs.Gain, static (old, value) => old with { Gain = value }),
-                Number(InputLabels.Spread(inputs.Design), nameof(StudyInputs.StandardDeviation), inputs.StandardDeviation,
-                    static (old, value) => old with { StandardDeviation = value })),
-            CheckBox(inputs.GainIsUncertain, isOn => update(old => old with { GainIsUncertain = isOn }), "The gain is uncertain"),
-            When(inputs.GainIsUncertain, () => Number("SD of plausible gains (points)", nameof(StudyInputs.GainStandardDeviation),
-                inputs.GainStandardDeviation, static (old, value) => old with { GainStandardDeviation = value })),
-            When(InputLabels.PlausibleGains(inputs) is not null, () => Parts.Note(InputLabels.PlausibleGains(inputs)!)));
+        // A form can be empty. The choice of a kind still needs a place, or a person could not go back to another one.
+        var form = draft.Inputs.Kind.GetForm(draft.Inputs) is { IsDefaultOrEmpty: false } sections ? sections : [new("The study", [])];
+        return VStack(Parts.Gap, [.. form.Select((section, i) => Parts.Section(section.Title,
+        [
+            .. i == 0 ? [Kinds()] : Array.Empty<Element>(),
+            .. section.Items.SelectMany((item, line) => Draw(item, line)),
+        ]))]);
 
-        Element Analysis() => Parts.Section("How the study will be analyzed",
-            RadioButtons(["p-value", "Posterior probability"], (int)inputs.Analysis,
-                i => update(old => old with { Analysis = (AnalysisKind)i })).AutomationName("Analysis")
-                .IsEnabled(inputs.Design != StudyDesign.Regression),
-            inputs.Analysis == AnalysisKind.PValue
-                ? VStack(12,
-                    ComboBox(["Gains only (one-sided)", "Gains or losses (two-sided)"], (int)inputs.Claim,
-                            i => update(old => old with { Claim = (StudyClaim)i }))
-                        .Header("Claim").HAlign(Microsoft.UI.Xaml.HorizontalAlignment.Stretch),
-                    Number("Significance level", nameof(StudyInputs.Level), inputs.Level,
-                        static (old, value) => old with { Level = value }))
-                : VStack(12,
-                    Pair(
-                        Number("Prior mean", nameof(StudyInputs.PriorMean), inputs.PriorMean,
-                            static (old, value) => old with { PriorMean = value }),
-                        Number("Prior SD", nameof(StudyInputs.PriorStandardDeviation), inputs.PriorStandardDeviation,
-                            static (old, value) => old with { PriorStandardDeviation = value })),
-                    Number("Claim a gain if its probability is above", nameof(StudyInputs.ClaimAbove), inputs.ClaimAbove,
-                        static (old, value) => old with { ClaimAbove = value }),
-                    Number("A narrow interval is at most (points)", nameof(StudyInputs.NarrowWidth), inputs.NarrowWidth,
-                        static (old, value) => old with { NarrowWidth = value })));
-
-        Element Size() => Parts.Section("Size and target",
-            Parts.SideBySide(12, [GridSize.Star(), GridSize.Px(96)],
-                Slider(double.IsNaN(inputs.Size) ? 2 : double.Clamp(inputs.Size, 2, LargestSliderSize), 2, LargestSliderSize,
-                        size => update(old => old with { Size = size }))
-                    .Header(InputLabels.Size(inputs.Design)),
-                NumberBox(inputs.Size, size => update(old => old with { Size = size })).NumberFormatter(Parts.WholeNumber)
-                    .AutomationName(InputLabels.Size(inputs.Design))
-                    .VAlign(Microsoft.UI.Xaml.VerticalAlignment.Bottom)),
-            Problem(nameof(StudyInputs.Size)),
-            TargetPercent());
-
-        Element Simulation() => Parts.Section("Sizes and simulation",
-            WithProblem(nameof(StudyInputs.Sizes),
-                TextBox(inputs.Sizes, text => update(old => old with { Sizes = text }))
-                    .Header(InputLabels.Size(inputs.Design) + ", separated by commas")),
-            Pair(
-                Number("Studies per size", nameof(StudyInputs.Studies), inputs.Studies,
-                    static (old, value) => old with { Studies = value }),
-                Number("Seed", nameof(StudyInputs.Seed), inputs.Seed, static (old, value) => old with { Seed = value })),
-            TargetPercent());
-
-        Element TargetPercent() => Number("Target chance of success (%)", nameof(StudyInputs.TargetPercent), inputs.TargetPercent,
-            static (old, value) => old with { TargetPercent = value });
-
-        Element Number(string label, string field, double value, Func<StudyInputs, double, StudyInputs> change) =>
-            WithProblem(field, NumberBox(value, entered => update(old => change(old, entered)), label).NumberFormatter(Parts.WholeNumber));
-
-        Element WithProblem(string field, Element control) => VStack(4, control, Problem(field));
-
-        // An empty gain is where everybody starts. The results ask for it, and a red text would look like a mistake.
-        Element Problem(string field) =>
-            problems.TryGetValue(field, out var message) && !(field == nameof(StudyInputs.Gain) && double.IsNaN(inputs.Gain))
-                ? Parts.Note(message).Foreground(Theme.SystemCritical).LiveRegion()
-                : Empty();
+        // The kinds differ in their forms, so this choice is not part of any of them.
+        Element Kinds() =>
+            ComboBox([.. draft.Kinds.Select(kind => kind.Name)], draft.Kinds.IndexOf(draft.Inputs.Kind),
+                    i => Props.Update(old => i >= 0 && i < old.Kinds.Length ? old.Choose(old.Kinds[i]) : old))
+                .Header("Design").HAlign(Microsoft.UI.Xaml.HorizontalAlignment.Stretch).WithKey("kind");
     }
 
-    // The app can only plan a p-value for a regression.
-    private static StudyInputs Choose(StudyInputs old, int design) => (StudyDesign)design == StudyDesign.Regression
-        ? old with { Design = StudyDesign.Regression, Analysis = AnalysisKind.PValue }
-        : old with { Design = (StudyDesign)design };
+    // A key keeps a field and its keyboard focus when other fields come or go around it. Each starts with what it is for, so that no
+    // name of a field can make two of them the same.
+    private IEnumerable<Element> Draw(FormItem item, int line)
+    {
+        switch (item)
+        {
+            case FormNote note:
+                yield return Parts.Note(note.Text).WithKey($"note {line}");
+                break;
+            case FormRow row:
+                yield return Parts.SideBySide(FieldGap, Parts.Repeat(GridSize.Star(), row.Fields.Length),
+                    [.. row.Fields.Select(Draw)]).WithKey($"field {row.Fields[0].Id}");
+                break;
+            case NumberField { Slider: { } range } field:
+                yield return Slide(field, range.First, range.Last).WithKey($"field {field.Id}");
+                yield return Problem(field).WithKey($"problem {field.Id}");
+                break;
+            case FormField field:
+                yield return Draw(field).WithKey($"field {field.Id}");
+                break;
+            default:
+                throw new NotSupportedException($"The form cannot show {item.GetType().Name}.");
+        }
+    }
 
-    private static GridElement Pair(Element first, Element second) =>
-        Parts.SideBySide(12, [GridSize.Star(), GridSize.Star()], first, second);
+    // A field is the same element with and without a problem, because another one would lose the keyboard focus.
+    private StackElement Draw(FormField field) => field switch
+    {
+        NumberField { Slider: { } range } number => WithProblem(field, Slide(number, range.First, range.Last)),
+        NumberField number => WithProblem(field,
+            NumberBox(number.Value, value => Change(number.Change, value), field.Label).NumberFormatter(Parts.WholeNumber)
+                .IsEnabled(field.IsEnabled)),
+        ListField list => WithProblem(field,
+            TextBox(list.Text, text => Change(list.Change, text)).Header(field.Label).IsEnabled(field.IsEnabled)),
+        SwitchField box => WithProblem(field,
+            CheckBox(box.IsOn, isOn => Change(box.Change, isOn), field.Label).IsEnabled(field.IsEnabled)),
+        ChoiceField choice => WithProblem(field, Choose(choice)),
+        TableField table => WithProblem(field, Table(table)),
+        _ => throw new NotSupportedException($"The form cannot show {field.GetType().Name}."),
+    };
+
+    private GridElement Slide(NumberField field, int first, int last) => Parts.SideBySide(FieldGap, [GridSize.Star(), GridSize.Px(96)],
+        Slider(double.IsNaN(field.Value) ? first : double.Clamp(field.Value, first, last), first, last,
+                value => Change(field.Change, value))
+            .Header(field.Label).IsEnabled(field.IsEnabled),
+        NumberBox(field.Value, value => Change(field.Change, value)).NumberFormatter(Parts.WholeNumber)
+            .AutomationName(field.Label).IsEnabled(field.IsEnabled)
+            .VAlign(Microsoft.UI.Xaml.VerticalAlignment.Bottom));
+
+    private Element Choose(ChoiceField field) => field.ShowsAllOptions
+        ? RadioButtons([.. field.Options], field.Selected, i => Change(field.Change, i)).AutomationName(field.Label)
+            .IsEnabled(field.IsEnabled)
+        : ComboBox([.. field.Options], field.Selected, i => Change(field.Change, i)).Header(field.Label)
+            .HAlign(Microsoft.UI.Xaml.HorizontalAlignment.Stretch).IsEnabled(field.IsEnabled);
+
+    private StackElement Table(TableField table)
+    {
+        List<Element> cells = [.. table.Columns.Select((column, i) => Parts.Note(column).Grid(row: 0, column: i + 1))];
+        foreach (var (row, (name, values)) in table.Rows.Index())
+        {
+            cells.Add(TextBlock(name).TextWrapping().VAlign(Microsoft.UI.Xaml.VerticalAlignment.Center).Grid(row: row + 1, column: 0));
+            cells.AddRange(values.Select((value, column) =>
+                NumberBox(value, entered => Props.Update(old => old.Change(inputs => table.Change(inputs, row, column, entered))))
+                    .NumberFormatter(Parts.WholeNumber).AutomationName($"{name}, {table.Columns[column]}").IsEnabled(table.IsEnabled)
+                    .Grid(row: row + 1, column: column + 1)));
+        }
+
+        return VStack(4, TextBlock(table.Label).TextWrapping(),
+            Grid(Parts.Repeat(GridSize.Star(), table.Columns.Length + 1), Parts.Repeat(GridSize.Auto, table.Rows.Length + 1),
+                [.. cells]) with
+            {
+                ColumnSpacing = FieldGap,
+                RowSpacing = 4,
+            });
+    }
+
+    private void Change<T>(Func<StudyInputs, T, StudyInputs> change, T value) =>
+        Props.Update(old => old.Change(inputs => change(inputs, value)));
+
+    private static StackElement WithProblem(FormField field, Element control) => VStack(4, control, Problem(field));
+
+    private static Element Problem(FormField field) => field.Problem is { } message
+        ? Parts.Note(message).Foreground(Theme.SystemCritical).LiveRegion()
+        : Empty();
 }

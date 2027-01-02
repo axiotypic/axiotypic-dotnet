@@ -139,6 +139,9 @@ public sealed partial class UpdateModel
             integrator = trajectory.Integrator;
         }
 
+        // The sweeps share these buffers, so copy what must outlast a transition before the next one.
+        var start = new LeapfrogState(integrator);
+        var workspace = new NutsWorkspace(integrator, maxDepth);
         var selected = new HashSet<int>(SeededEqualityComparer<int>.Instance);
         var finalSources = new int[ancestors.Length];
         var zero = new double[target.CoordinateCount];
@@ -161,8 +164,8 @@ public sealed partial class UpdateModel
                 for (var sweep = 0; sweep < moves; sweep++)
                 {
                     // A changed parent changes the gradient even at the same continuous position.
-                    var state = integrator.CreateState(position, zero);
-                    var transition = trajectory.Transition(state, rng, cancellationToken);
+                    var state = integrator.CreateState(position, zero, start);
+                    var transition = trajectory.Transition(state, rng, workspace, cancellationToken);
                     transition.State.Position.CopyTo(position);
                     acceptance += transition.MeanAcceptance;
                     divergences += transition.Termination == NutsTermination.Divergence ? 1 : 0;

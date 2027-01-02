@@ -2,21 +2,21 @@
   "versions": {
     "Julia": "1.13.6",
     "MixedModelsSmallSample": "0.1.0",
-    "MixedModels": "5.16.0",
+    "MixedModels": "5.17.0",
     "JSON": "1.15.0"
   },
   "cases": [
     {
       "name": "satterthwaiteCorrelatedReml",
       "single": {
-        "estimate": 3.352869016647106,
-        "standardError": 0.19925983476600673,
-        "degreesOfFreedom": 15.045165637882441,
-        "statistic": 1.7708988721258574
+        "estimate": 3.35286901664711,
+        "standardError": 0.19925983476600695,
+        "degreesOfFreedom": 15.045165637882295,
+        "statistic": 1.7708988721258754
       },
       "joint": {
-        "degreesOfFreedom": 15.393230243382465,
-        "statistic": 1.4368000392542104
+        "degreesOfFreedom": 15.393230243382366,
+        "statistic": 1.4368000392542175
       }
     },
     {
@@ -24,7 +24,7 @@
       "single": {
         "estimate": 3.3580213807629713,
         "standardError": 0.17087356269700027,
-        "degreesOfFreedom": 20.131162723820296,
+        "degreesOfFreedom": 20.1311627238203,
         "statistic": 2.095241505544242
       },
       "joint": {
@@ -35,24 +35,24 @@
     {
       "name": "kenwardRogerCorrelated",
       "single": {
-        "estimate": 3.352869016647106,
-        "standardError": 0.1993733482441595,
-        "degreesOfFreedom": 14.979110292583682,
-        "statistic": 1.7698906085229125
+        "estimate": 3.35286901664711,
+        "standardError": 0.1993733482441597,
+        "degreesOfFreedom": 14.979110292583673,
+        "statistic": 1.769890608522931
       },
       "joint": {
-        "degreesOfFreedom": 13.911572163056348,
-        "statistic": 1.3338624017458975,
-        "scaling": 0.9330603468824713
+        "degreesOfFreedom": 13.911572163056343,
+        "statistic": 1.3338624017459053,
+        "scaling": 0.9330603468824714
       },
       "covariance": [
         [
-          0.028134476569998516,
-          0.005955688860189164
+          0.028134476569998613,
+          0.005955688860189163
         ],
         [
-          0.005955688860189164,
-          0.0066883490118848
+          0.005955688860189161,
+          0.006688349011884773
         ]
       ]
     },
@@ -60,128 +60,128 @@
       "name": "kenwardRogerUncorrelated",
       "single": {
         "estimate": 3.3583980520607315,
-        "standardError": 0.17645698558298417,
-        "degreesOfFreedom": 18.81068703104021,
-        "statistic": 2.031078854014448
+        "standardError": 0.17645698558298423,
+        "degreesOfFreedom": 18.810687031040242,
+        "statistic": 2.0310788540144475
       },
       "joint": {
-        "degreesOfFreedom": 19.184275191115717,
-        "statistic": 1.3592182881046395,
-        "scaling": 0.9667003239015716
+        "degreesOfFreedom": 19.184275191115738,
+        "statistic": 1.3592182881046393,
+        "scaling": 0.9667003239015715
       },
       "covariance": [
         [
-          0.027578320754146353,
-          0.00020481284888889854
+          0.027578320754146374,
+          0.000204812848888899
         ],
         [
-          0.00020481284888889843,
-          0.006677569425393214
+          0.00020481284888889816,
+          0.006677569425393213
         ]
       ]
     },
     {
       "name": "kenwardRogerCrossed",
       "partial": {
-        "degreesOfFreedom": 11.739323372059056,
-        "statistic": 2.0955068640136254,
+        "degreesOfFreedom": 11.739323372059133,
+        "statistic": 2.0955068640135623,
         "scaling": 0.9450014827406197
       },
       "full": {
-        "degreesOfFreedom": 16.333489220197855,
-        "statistic": 1.4007626822572572,
-        "scaling": 0.9271891489161591
+        "degreesOfFreedom": 16.333489220197798,
+        "statistic": 1.4007626822571995,
+        "scaling": 0.9271891489161589
       },
       "covariance": [
         [
-          0.17359229066992268,
-          0.006000396033613359,
-          -7.162602757213255e-5
+          0.1735922906699173,
+          0.006000396033613537,
+          -7.162602757213665e-5
         ],
         [
-          0.0060003960336133515,
-          0.006904303471476928,
-          0.0001995889159311981
+          0.006000396033613528,
+          0.006904303471477106,
+          0.00019958891593121117
         ],
         [
-          -7.16260275721303e-5,
-          0.00019958891593119848,
-          0.004940939165715552
+          -7.162602757213423e-5,
+          0.000199588915931211,
+          0.004940939165715849
         ]
       ]
     },
     {
       "name": "satterthwaiteCrossed",
       "partial": {
-        "degreesOfFreedom": 9.42920476471623,
-        "statistic": 2.2693434269054547
+        "degreesOfFreedom": 9.429204764717394,
+        "statistic": 2.2693434269053867
       },
       "full": {
-        "degreesOfFreedom": 10.325202109975214,
-        "statistic": 1.560407038490658
+        "degreesOfFreedom": 10.325202109976239,
+        "statistic": 1.5604070384905924
       }
     },
     {
       "name": "smallSampleCalibration",
       "covariance": [
         [
-          3.312806506945257e-5
+          3.312806506945259e-5
         ]
       ],
       "kenwardRoger": {
-        "estimate": 0.0308105595569505,
-        "standardError": 0.00575569848666976,
-        "degreesOfFreedom": 12.053033882366815,
-        "statistic": 5.353053087875952
+        "estimate": 0.03081055955695045,
+        "standardError": 0.005755698486669762,
+        "degreesOfFreedom": 12.053033882366853,
+        "statistic": 5.353053087875941
       },
       "kenwardRogerJoint": {
-        "degreesOfFreedom": 12.053033882366815,
-        "statistic": 28.655177361618243,
-        "scaling": 0.9999999999999997
+        "degreesOfFreedom": 12.053033882366853,
+        "statistic": 28.65517736161814,
+        "scaling": 0.9999999999999999
       },
       "satterthwaite": {
-        "estimate": 0.0308105595569505,
-        "standardError": 0.005696940639287155,
-        "degreesOfFreedom": 11.608102049277317,
-        "statistic": 5.4082641031003895
+        "estimate": 0.03081055955695045,
+        "standardError": 0.0056969406392871555,
+        "degreesOfFreedom": 11.608102049277335,
+        "statistic": 5.408264103100379
       },
       "satterthwaiteJoint": {
-        "degreesOfFreedom": 11.608102049277317,
-        "statistic": 29.249320608884258
+        "degreesOfFreedom": 11.608102049277335,
+        "statistic": 29.24932060888415
       }
     },
     {
       "name": "smallSampleProbes",
       "covariance": [
         [
-          1.6942122454024169,
-          -1.5395577226625253e-5
+          1.6942122452752046,
+          -1.5395577226476887e-5
         ],
         [
-          -1.53955772267261e-5,
-          3.079115445315061e-5
+          -1.539557722685021e-5,
+          3.079115445314493e-5
         ]
       ],
       "kenwardRoger": {
-        "estimate": 0.048828666666665854,
-        "standardError": 0.0055489777845248766,
-        "degreesOfFreedom": 290.0000000250722,
-        "statistic": 8.799578690482493
+        "estimate": 0.048828666666667374,
+        "standardError": 0.005548977784524365,
+        "degreesOfFreedom": 290.0000000127945,
+        "statistic": 8.799578690483578
       },
       "kenwardRogerJoint": {
-        "degreesOfFreedom": 9.8300551529238,
-        "statistic": 38.46647622043835,
-        "scaling": 0.9372756602063773
+        "degreesOfFreedom": 9.830055152903782,
+        "statistic": 38.46647622063152,
+        "scaling": 0.9372756602062603
       },
       "satterthwaite": {
-        "estimate": 0.048828666666665854,
-        "standardError": 0.005548977784524041,
-        "degreesOfFreedom": 289.99999082538585,
-        "statistic": 8.799578690483816
+        "estimate": 0.048828666666667374,
+        "standardError": 0.005548977784523932,
+        "degreesOfFreedom": 289.99999081314854,
+        "statistic": 8.799578690484264
       },
       "satterthwaiteJoint": {
-        "degreesOfFreedom": 5.973386545846346,
-        "statistic": 41.04072884137588
+        "degreesOfFreedom": 5.973386547555475,
+        "statistic": 41.0407288416005
       }
     }
   ]

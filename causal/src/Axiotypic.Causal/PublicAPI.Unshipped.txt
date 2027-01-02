@@ -1,1 +1,36 @@
 #nullable enable
+Axiotypic.Causal.EffectLabels
+Axiotypic.Causal.EffectLabels.<Clone>$() -> Axiotypic.Causal.EffectLabels!
+Axiotypic.Causal.EffectLabels.Control.get -> string!
+Axiotypic.Causal.EffectLabels.Control.init -> void
+Axiotypic.Causal.EffectLabels.EffectLabels() -> void
+Axiotypic.Causal.EffectLabels.Equals(Axiotypic.Causal.EffectLabels? other) -> bool
+Axiotypic.Causal.EffectLabels.Target.get -> string!
+Axiotypic.Causal.EffectLabels.Target.init -> void
+Axiotypic.Causal.EffectLabels.Treated.get -> string!
+Axiotypic.Causal.EffectLabels.Treated.init -> void
+Axiotypic.Causal.EffectRow.EffectRow(Axiotypic.Causal.EffectMeasure measure, double value, Axiotypic.Causal.EffectLabels! labels) -> void
+Axiotypic.Causal.EffectRow.EffectRow(Axiotypic.Causal.EffectMeasure measure, double value, Axiotypic.Causal.EffectLabels! labels, Axiotypic.Causal.UncertaintyInterval? uncertainty) -> void
+Axiotypic.Causal.EffectRow.IntervalLevel.get -> double?
+Axiotypic.Causal.EffectRow.IntervalLevel.init -> void
+Axiotypic.Causal.EffectRow.Uncertainty.get -> Axiotypic.Causal.UncertaintyInterval?
+Axiotypic.Causal.UncertaintyInterval
+Axiotypic.Causal.UncertaintyInterval.<Clone>$() -> Axiotypic.Causal.UncertaintyInterval!
+Axiotypic.Causal.UncertaintyInterval.Equals(Axiotypic.Causal.UncertaintyInterval? other) -> bool
+Axiotypic.Causal.UncertaintyInterval.Kind.get -> Axiotypic.Causal.EffectInterval
+Axiotypic.Causal.UncertaintyInterval.Level.get -> double?
+Axiotypic.Causal.UncertaintyInterval.Lower.get -> double
+Axiotypic.Causal.UncertaintyInterval.Upper.get -> double
+override Axiotypic.Causal.EffectLabels.Equals(object? obj) -> bool
+override Axiotypic.Causal.EffectLabels.GetHashCode() -> int
+override Axiotypic.Causal.EffectLabels.ToString() -> string!
+override Axiotypic.Causal.UncertaintyInterval.Equals(object? obj) -> bool
+override Axiotypic.Causal.UncertaintyInterval.GetHashCode() -> int
+override Axiotypic.Causal.UncertaintyInterval.ToString() -> string!
+static Axiotypic.Causal.EffectLabels.operator !=(Axiotypic.Causal.EffectLabels? left, Axiotypic.Causal.EffectLabels? right) -> bool
+static Axiotypic.Causal.EffectLabels.operator ==(Axiotypic.Causal.EffectLabels? left, Axiotypic.Causal.EffectLabels? right) -> bool
+static Axiotypic.Causal.UncertaintyInterval.Confidence(double level, double lower, double upper) -> Axiotypic.Causal.UncertaintyInterval!
+static Axiotypic.Causal.UncertaintyInterval.Credible(double level, double lower, double upper) -> Axiotypic.Causal.UncertaintyInterval!
+static Axiotypic.Causal.UncertaintyInterval.operator !=(Axiotypic.Causal.UncertaintyInterval? left, Axiotypic.Causal.UncertaintyInterval? right) -> bool
+static Axiotypic.Causal.UncertaintyInterval.operator ==(Axiotypic.Causal.UncertaintyInterval? left, Axiotypic.Causal.UncertaintyInterval? right) -> bool
+static Axiotypic.Causal.UncertaintyInterval.WithUnknownLevel(Axiotypic.Causal.EffectInterval kind, double lower, double upper) -> Axiotypic.Causal.UncertaintyInterval!
