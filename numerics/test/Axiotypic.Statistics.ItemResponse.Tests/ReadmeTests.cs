@@ -146,6 +146,46 @@ public sealed class ReadmeTests
     }
 
     [Fact]
+    public void TheCheckOfTheGroupsMatches()
+    {
+        string[] snowWords = ["snow", "sled", "mitten", "scarf", "boot"];
+        string[] townWords = ["milk", "dog", "ball", "tree", "jump", .. snowWords];
+        double[] inNorth = [-1.6, -1.0, -0.2, 0.6, 1.2, -0.8, 0.9, 0.2, 0.5, -0.4];
+        double[] inSouth = [.. townWords.Zip(inNorth, (word, place) => snowWords.Contains(word) ? place + 1 : place)];
+        List<string> names = [], heard = [];
+        List<int> known = [];
+        var towns = new Dictionary<string, string>();
+        foreach (var (town, places, seed) in new[] { ("north", inNorth, 1UL), ("south", inSouth, 2UL) })
+        {
+            var table = ItemBank.FromDifficulty(townWords, Enumerable.Repeat(1.5, 10), places)
+                .Simulate(people: 600, seed, cancellationToken: Token).ToDataFrame();
+            foreach (var (number, item, answer) in table.Column<string>("person")
+                .Zip(table.Column<string>("item"), table.Column<int>("answer")))
+            {
+                names.Add($"{town} {number}");
+                heard.Add(item);
+                known.Add(answer);
+                towns[$"{town} {number}"] = town;
+            }
+        }
+
+        var twoTowns = ItemResponses.Create(Series.Create([.. names]), Series.Create([.. heard]), Series.Create([.. known]));
+        var townFit = ItemResponseModel.Fit(twoTowns, ItemModel.Rasch, towns, cancellationToken: Token).GetFitOrThrow();
+        var all = townFit.CheckGroups(twoTowns, towns, cancellationToken: Token);
+        var linked = townFit.CheckGroups(twoTowns, towns, linkingItems: ["milk", "dog", "ball"], cancellationToken: Token);
+
+        Assert.Equal(
+            ["tree: harder for north by 0.69, with a p-value of 9.7E-13", "snow: harder for south by 0.59, with a p-value of 4.7E-09"],
+            all.OrderBy(check => check.PValue).Take(2).Select(check => check.ToString()));
+        Assert.Equal(["snow", "mitten", "scarf", "boot", "sled", "tree", "jump"],
+            linked.OrderBy(check => check.PValue).Select(check => check.Name));
+        Assert.Equal("snow: harder for south by 0.93, with a p-value of 1.8E-16", linked["snow"].ToString());
+        Assert.Equal("tree: harder for north by 0.18, with a p-value of 0.12", linked["tree"].ToString());
+        Assert.Equal(-0.236, linked["snow"].ChanceDifference, 0.0005);
+        Assert.Contains("Each difference is south minus north, for people of equal ability.", linked.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheCheckOfPeopleMatches()
     {
         var questions = Enumerable.Range(1, 20).Select(number => $"question {number}");

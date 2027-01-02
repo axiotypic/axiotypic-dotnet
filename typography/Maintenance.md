@@ -105,6 +105,8 @@ The source review took place on December 27, 2026, with a Unicode update on Dece
   [generator](https://github.com/meziantou/Meziantou.Framework/commit/2b4f02da73cae9a6faf5067a08fc719de654f323)
   now writes text tables as UTF-8 literals. The bytes of the tables are unchanged.
   Typography uses Unicode 18 properties. The dependency carries its own [Unicode notice](https://www.unicode.org/license.txt).
+- [Meziantou.Framework.Unicode 3.0.0](https://github.com/meziantou/Meziantou.Framework/tree/77a8cc43a0e64044392b8623b720b596799c6fb1/src/Meziantou.Framework.Unicode)
+  still uses Unicode 18.0.0. The package includes the Unicode data notice and a .NET 11 assembly.
 - The unchanged DejaVu Sans 2.35 file comes from
   [Matplotlib 3.10.7](https://github.com/matplotlib/matplotlib/tree/v3.10.7/lib/matplotlib/mpl-data/fonts/ttf),
   dated October 8, 2025. Verify its hash against the font inventory and keep the

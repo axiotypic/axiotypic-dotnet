@@ -67,6 +67,33 @@ let ``log odds with a continuous predictor match the observed odds and a missing
     | other -> failwith $"Expected no fit but found {other}"
 
 [<Fact>]
+let ``a positive ordinal slope favors higher classes and an absent class stops every joint model`` () =
+    let token = TestContext.Current.CancellationToken
+    let classes = TableAxis.Create("answer", [| "low"; "middle"; "high" |])
+    let design = DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan [| 0.0; 1.0 |]).Build()
+
+    let spec first second =
+        CategoricalResponseSpec.Create(classes, Response.Multinomial(ReadOnlySpan [| first; second |]), design)
+
+    // The odds of an answer at or below each cut are 1 and 2 at x = 0. They halve at x = 1.
+    let rising = spec [| 3; 1; 2 |] [| 2; 1; 3 |]
+    let fit = CumulativeLogit.Fit(rising, cancellationToken = token).GetFitOrThrow()
+    Array.iter2 near [| 0.0; log 2.0; log 2.0 |] (fit.Coefficients.ToArray())
+
+    let absent = spec [| 3; 0; 2 |] [| 2; 0; 3 |]
+
+    let failures: (obj | null) array =
+        [|
+            CumulativeLogit.Fit(absent, cancellationToken = token).Value
+            AdjacentLogit.Fit(absent, token).Value
+            ContinuationRatio.Fit(absent, ReadOnlySpan [| 0; 1; 2 |], token).Value
+            RetrospectiveLogit.Fit(absent, cancellationToken = token).Value
+        |]
+
+    for failure in failures do
+        Assert.IsType<Separated>(failure) |> ignore
+
+[<Fact>]
 let ``allocation uses external priors and an absent class gives no fit`` () =
     let token = TestContext.Current.CancellationToken
     let spec = example [| 2; 3; 5 |]

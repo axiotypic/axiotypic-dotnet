@@ -254,7 +254,7 @@ Load only trusted fonts. The checks catch many damaged files but cannot guarante
 ## Scope
 
 The library sets one horizontal line using only fonts the caller supplies. It does not break paragraphs.
-It uses Unicode 18 from Meziantou.Framework.Unicode 2.0.21 and a fork of SharpAstro.Fonts.Shaping 3.2.1951
+It uses Unicode 18 from Meziantou.Framework.Unicode 3.0.0 and a fork of SharpAstro.Fonts.Shaping 3.2.1951
 based on revision `65775137a7d716babd806a7e3e2272225644741b`.
 
 | Capability | Qualification |

@@ -88,6 +88,9 @@ internal sealed class ItemFitter
 
     internal int NodeCount => _likelihood.NodeCount;
 
+    /// <summary>The weights of the people at <see cref="Values"/>.</summary>
+    internal MarginalLikelihood Likelihood => _likelihood;
+
     /// <summary>The item to set aside, if the fit ended with one.</summary>
     internal int ItemToSetAside { get; private set; } = -1;
 
@@ -155,6 +158,67 @@ internal sealed class ItemFitter
 
         return errors;
     }
+
+    /// <summary>
+    /// Gets the standard errors of the differences in discrimination and difficulty between two items, after a fit that worked
+    /// with normal curves.
+    /// </summary>
+    /// <remarks>
+    /// The covariances hold while the largest group stays where it is. Over everyone, ability has a standard deviation of 1. When
+    /// another group moves, that unit changes, and every slope and difficulty with it.
+    /// </remarks>
+    internal (double Discrimination, double Difficulty) GetDifferenceErrors(int first, int second)
+    {
+        var layout = new ValueLayout(Values.Count, _isShared, _curves.FreeCount);
+        var (firstDifficulty, secondDifficulty) = (GetDifficulty(first), GetDifficulty(second));
+        var discrimination = new double[layout.Count];
+        discrimination[layout.GetSlope(second)] += 1;
+        discrimination[layout.GetSlope(first)] -= 1;
+        AddUnit(discrimination, Values.Slopes[second] - Values.Slopes[first]);
+
+        var difficulty = new double[layout.Count];
+        AddDifficulty(second, secondDifficulty, 1);
+        AddDifficulty(first, firstDifficulty, -1);
+        AddUnit(difficulty, firstDifficulty - secondDifficulty);
+        return (GetError(discrimination), GetError(difficulty));
+
+        double GetDifficulty(int item) => -Values.Intercepts[item] / Values.Slopes[item];
+
+        void AddDifficulty(int item, double value, int sign)
+        {
+            difficulty[layout.GetSlope(item)] -= sign * value / Values.Slopes[item];
+            difficulty[layout.GetIntercept(item)] -= sign / Values.Slopes[item];
+        }
+
+        void AddUnit(double[] changes, double difference)
+        {
+            var curves = (NormalCurves)_curves;
+            for (var place = 0; place < curves.FreeCount; place++)
+            {
+                var curve = curves.GetFreeCurve(place);
+                var (mean, deviation) = (curves.Means[curve], curves.Deviations[curve]);
+                var share = (double)_data.GroupCounts[curve] / _data.PersonCount;
+                changes[layout.GetCurve(place)] += difference * share * mean * deviation;
+                changes[layout.GetCurve(place) + 1] += difference * share * deviation * deviation / Math.Sqrt(2);
+            }
+        }
+
+        double GetError(double[] changes)
+        {
+            var solution = _factor!.Solve(changes);
+            var variance = 0.0;
+            for (var i = 0; i < changes.Length; i++)
+            {
+                variance += solution[i] * changes[i];
+            }
+
+            return Math.Sqrt(variance);
+        }
+    }
+
+    /// <summary>Whether a bank can hold the discrimination and the difficulty of an item.</summary>
+    internal static bool HasDifficulty(double slope, double intercept) =>
+        slope >= SmallestSlope && Math.Abs(intercept / slope) <= LargestDifficulty;
 
     private void Weigh()
     {
@@ -463,7 +527,7 @@ internal sealed class ItemFitter
         {
             // An item with a slope of almost zero can have a difficulty that the bank cannot hold.
             item = 0;
-            while (item < values.Count && Math.Abs(values.Intercepts[item] / values.Slopes[item]) <= LargestDifficulty)
+            while (item < values.Count && HasDifficulty(values.Slopes[item], values.Intercepts[item]))
             {
                 item++;
             }

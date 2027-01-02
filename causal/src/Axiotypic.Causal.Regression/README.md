@@ -104,6 +104,22 @@ Each prior attainment group contributes 100 students, so the two changes, 0.20 a
 in `Lower` and `Upper`. The normal approximation assumes independent students and fixed target weights.
 Its limits can extend beyond the range of possible differences.
 
+To export the interval, read `Uncertainty` on the same row. It holds the kind, the level and both limits. It is null for
+the two probabilities, which have no interval.
+
+```csharp
+if (result.Summary[2].Uncertainty is { } interval)
+{
+    Console.WriteLine($"{interval.Kind} {interval.Level}: {interval.Lower:F4} to {interval.Upper:F4}");
+}
+```
+
+```fsharp
+match result.Summary[2].Uncertainty with
+| null -> ()
+| interval -> printfn "%O %O: %.4f to %.4f" interval.Kind interval.Level interval.Lower interval.Upper
+```
+
 For probability `p` and design row `x`, the derivative is `p(1 - p) x`. The [delta method][uncertainty] averages the
 paired differences of these derivatives. For close treatment levels, the two slopes can round to the same value.
 `FitLogistic` uses the paired probability change to retain their difference. Using the average derivative difference in

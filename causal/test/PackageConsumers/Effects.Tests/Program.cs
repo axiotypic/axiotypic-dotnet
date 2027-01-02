@@ -25,9 +25,9 @@ var bounds = effects.Figure.Prepare().GetTable("intervals");
 Check(bounds.Values<double>("lower").SequenceEqual([fit.Summary[2].Lower!.Value, draws.Summary[2].Lower!.Value]), "Lower bounds.");
 Check(bounds.Values<double>("upper").SequenceEqual([fit.Summary[2].Upper!.Value, draws.Summary[2].Upper!.Value]), "Upper bounds.");
 Contains(effects.Summary, "Frequentist probabilities are 0.45 under tutoring = 0 and 0.6 under tutoring = 1.");
-Contains(effects.Summary, "The probability difference is 0.15. Confidence interval from 0.00588932 to 0.294111.");
+Contains(effects.Summary, "The probability difference is 0.15. 95% confidence interval from 0.00588932 to 0.294111.");
 Contains(effects.Summary, "Bayesian probabilities are ");
-Contains(effects.Summary, "Credible interval from ");
+Contains(effects.Summary, "95% credible interval from ");
 Contains(effects.Summary, "All 200 training rows, equally weighted");
 
 // Put the graph that justifies the adjustment beside the estimates.
