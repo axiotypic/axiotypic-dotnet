@@ -240,6 +240,31 @@ public sealed class QuantityTests
     }
 
     [Fact]
+    public void CountsAndCopiesDistinguishChainsFromElements()
+    {
+        var draws = Fit();
+        var theta = draws["theta"];
+        Assert.Equal((2, 20, 40L), (draws.Chains, draws.DrawsPerChain, draws.TotalDraws));
+        Assert.Equal((3, 20, 40L), (theta.ElementCount, theta.DrawsPerChain, theta.TotalDraws));
+        Assert.Equal(draws.Draws, draws.DrawsPerChain);
+        Assert.Equal(theta.Length, theta.ElementCount);
+        Assert.Throws<InvalidOperationException>(() => theta.ToArray());
+        Assert.Throws<InvalidOperationException>(() => theta.ToChainArrays());
+        Assert.Throws<ArgumentOutOfRangeException>("element", () => theta.ToArray(element: -1));
+        Assert.Throws<ArgumentOutOfRangeException>("element", () => theta.ToChainArrays(element: 3));
+
+        var mu = draws["mu"];
+        Assert.Equal(1, mu.ElementCount);
+        Assert.Equal(mu.Draws(), mu.ToArray());
+        Assert.Equal(mu.ByChain()[1], mu.ToChainArrays()[1]);
+        Assert.Equal(theta.Draws(element: 0), theta.ToArray(element: 0));
+        Assert.Equal(theta.ByChain(element: 0)[1], theta.ToChainArrays(element: 0)[1]);
+        var all = theta.Summaries(Token);
+        Assert.Equal(3, all.Count);
+        Assert.Equal(all[0], theta.Summary(element: 0, level: 0.9, cancellationToken: Token));
+    }
+
+    [Fact]
     public void NamesComeFromTheVariableAndTheElement()
     {
         string[] names = ["mu", "theta[A]", "theta[B]", "theta[C]", "shift[0]", "shift[1]", "double[A]", "double[B]", "double[C]"];
@@ -280,9 +305,15 @@ public sealed class QuantityTests
             }
 
             // The other export belongs to the caller.
-            var copy = quantity.Draws();
+            var copy = quantity.ToArray();
+            var chains = quantity.ToChainArrays();
+            Assert.Equal(quantity.Draws(), copy);
+            Assert.Equal(copy, chains.SelectMany(chain => chain));
+            Assert.Equal(quantity.Variable.ToArray(element: quantity.Element), copy);
             copy[0]++;
+            chains[1][0]++;
             Assert.NotEqual(copy[0], quantity.ChainValues(0)[0]);
+            Assert.NotEqual(chains[1][0], quantity.ChainValues(1)[0]);
         }
     }
 

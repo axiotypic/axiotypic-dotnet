@@ -3,13 +3,13 @@
 
 namespace Axiotypic.Collections.Generic;
 
-public class SetTests
+public class WrappedSetTests
 {
     [Fact]
     public void SetBuilders_AcceptElementsWithoutIEquatable()
     {
         var item = new object();
-        Set<object> set = [item, item];
+        WrappedSet<object> set = [item, item];
         ReadOnlyWrappedSet<object> wrapped = [item, item];
 
         Assert.Same(item, Assert.Single(set));
@@ -19,7 +19,7 @@ public class SetTests
     [Fact]
     public void Create()
     {
-        Set<int> set = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+        WrappedSet<int> set = [1, 2, 3, 4, 5, 6, 7, 8, 9];
         Assert.Equal(9, set.Count);
         Assert.All(Enumerable.Range(1, 9), i => Assert.Contains(i, set));
     }
@@ -30,7 +30,7 @@ public class SetTests
         var enumerations = 0;
         var disposals = 0;
 
-        var set = new Set<int>(Items());
+        var set = new WrappedSet<int>(Items());
 
         Assert.True(set.SetEquals([1, 2, 3]));
         Assert.Equal(1, enumerations);
@@ -57,7 +57,7 @@ public class SetTests
     {
         var source = new CaseInsensitiveValueSet(["a"]);
         Assert.All(
-            [new Set<string>(source), new Set<string>((ISet<string>)source), Set.Create(source)],
+            [new WrappedSet<string>(source), new WrappedSet<string>((ISet<string>)source), WrappedSet.Create(source)],
             set =>
             {
                 Assert.False(set.Add("A"));
@@ -67,7 +67,7 @@ public class SetTests
             });
 
         Assert.Equal(["a"], source);
-        Assert.True(new Set<int>(ReadOnlyValueSet<int>.Empty).Add(1));
+        Assert.True(new WrappedSet<int>(ReadOnlyValueSet<int>.Empty).Add(1));
     }
 
     private sealed class CaseInsensitiveValueSet(IEnumerable<string> items)
@@ -76,7 +76,7 @@ public class SetTests
     [Fact]
     public void IsReadOnly_ReflectsMutableBackingSet()
     {
-        var set = new Set<int>();
+        var set = new WrappedSet<int>();
 
         Assert.False(set.IsReadOnly);
         Assert.True(set.Add(1));
@@ -92,10 +92,10 @@ public class SetTests
         Assert.Equal([1, 2, 3], After(set => set.IntersectWith(set)));
         Assert.Equal([1, 2, 3], After(set => set.UnionWith(set)));
 
-        int[] After(Action<Set<int>> operation)
+        int[] After(Action<WrappedSet<int>> operation)
         {
             ISet<int> inner = sorted ? new SortedSet<int> { 1, 2, 3 } : new HashSet<int> { 1, 2, 3 };
-            var set = new Set<int>(inner);
+            var set = new WrappedSet<int>(inner);
             operation(set);
             return [.. set.Order()];
         }
@@ -106,12 +106,12 @@ public class SetTests
     [InlineData(true)]
     public void SetOperations_WithAnotherViewOfTheSameItems(bool sorted)
     {
-        Func<Set<int>, ISet<int>, IEnumerable<int>>[] views =
+        Func<WrappedSet<int>, ISet<int>, IEnumerable<int>>[] views =
         [
             (set, _) => set.AsReadOnly(),
-            (_, inner) => new Set<int>(inner),
-            (set, _) => new Set<int>(set),
-            (set, _) => new Set<int>(set).AsReadOnly(),
+            (_, inner) => new WrappedSet<int>(inner),
+            (set, _) => new WrappedSet<int>(set),
+            (set, _) => new WrappedSet<int>(set).AsReadOnly(),
         ];
 
         Assert.All(views, view =>
@@ -122,10 +122,10 @@ public class SetTests
             Assert.Equal([1, 2, 3], After(view, (set, other) => set.UnionWith(other)));
         });
 
-        int[] After(Func<Set<int>, ISet<int>, IEnumerable<int>> view, Action<Set<int>, IEnumerable<int>> operation)
+        int[] After(Func<WrappedSet<int>, ISet<int>, IEnumerable<int>> view, Action<WrappedSet<int>, IEnumerable<int>> operation)
         {
             ISet<int> inner = sorted ? new SortedSet<int> { 1, 2, 3 } : new HashSet<int> { 1, 2, 3 };
-            var set = new Set<int>(inner);
+            var set = new WrappedSet<int>(inner);
             operation(set, view(set, inner));
             return [.. set.Order()];
         }
@@ -134,27 +134,27 @@ public class SetTests
     [Fact]
     public void ExceptWith_RemovesTheItemsOfAnotherSet()
     {
-        Set<int> sorted = new(new SortedSet<int> { 1, 2, 3 });
-        sorted.ExceptWith(new Set<int>([2, 9]));
+        WrappedSet<int> sorted = new(new SortedSet<int> { 1, 2, 3 });
+        sorted.ExceptWith(new WrappedSet<int>([2, 9]));
         Assert.Equal([1, 3], sorted);
 
-        Set<int> hashed = [1, 2, 3];
-        hashed.ExceptWith(new Set<int>([2, 9]));
+        WrappedSet<int> hashed = [1, 2, 3];
+        hashed.ExceptWith(new WrappedSet<int>([2, 9]));
         Assert.True(hashed.SetEquals([1, 3]));
 
-        var empty = new Set<int>();
+        var empty = new WrappedSet<int>();
         empty.ExceptWith([1]);
         empty.ExceptWith(empty);
         Assert.Empty(empty);
         _ = Assert.Throws<ArgumentNullException>("other", () => empty.ExceptWith(null!));
 
-        var unsupported = new Set<int>((ISet<int>)new System.Collections.ObjectModel.ReadOnlySet<int>(new HashSet<int> { 1 }));
+        var unsupported = new WrappedSet<int>((ISet<int>)new System.Collections.ObjectModel.ReadOnlySet<int>(new HashSet<int> { 1 }));
         _ = Assert.Throws<NotSupportedException>(() => unsupported.ExceptWith(unsupported));
         Assert.Equal([1], unsupported);
     }
 
-    private static Set<int> Empty => [];
-    private static Set<int> NonEmpty => [1];
+    private static WrappedSet<int> Empty => [];
+    private static WrappedSet<int> NonEmpty => [1];
 
     [Fact]  // ∅ ⊆ ∅  → true
     public void Empty_IsSubsetOf_Empty()
@@ -210,7 +210,7 @@ public class SetTests
     public void Empty_IsSupersetOf_EnumeratesOtherOnce(bool hasItem)
     {
         var enumerations = 0;
-        var set = new Set<int>();
+        var set = new WrappedSet<int>();
 
         Assert.Equal(!hasItem, set.IsSupersetOf(Items()));
         Assert.Equal(1, enumerations);
@@ -229,7 +229,7 @@ public class SetTests
     public void Empty_IsProperSubsetOf_EnumeratesEmptyOtherOnce()
     {
         var enumerations = 0;
-        var set = new Set<int>();
+        var set = new WrappedSet<int>();
 
         Assert.False(set.IsProperSubsetOf(Items()));
         Assert.Equal(1, enumerations);
@@ -244,7 +244,7 @@ public class SetTests
     [Fact]
     public void Empty_SetQueries_RejectNullOther()
     {
-        var set = new Set<int>();
+        var set = new WrappedSet<int>();
 
         _ = Assert.Throws<ArgumentNullException>(() => set.IsProperSubsetOf(null!));
         _ = Assert.Throws<ArgumentNullException>(() => set.IsProperSupersetOf(null!));
@@ -259,7 +259,7 @@ public class SetTests
     {
         // The threads meet before each batch, so that they stay close together without waiting for every set.
         const int BatchSize = 100;
-        Set<int>[] sets = [.. Enumerable.Range(0, 50 * BatchSize).Select(_ => new Set<int>())];
+        WrappedSet<int>[] sets = [.. Enumerable.Range(0, 50 * BatchSize).Select(_ => new WrappedSet<int>())];
         using var barrier = new Barrier(2);
 
         var views = await Task.WhenAll(TakeViews(), TakeViews());

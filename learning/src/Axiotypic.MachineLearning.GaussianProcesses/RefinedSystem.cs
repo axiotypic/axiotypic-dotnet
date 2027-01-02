@@ -35,8 +35,6 @@ internal sealed class RefinedSystem
         var n = targets.Length;
         var training = system.Rows;
         _diagonalTails = new double[n];
-        _z = new (double High, double Low)[n];
-        var halfQuadratic = new ExactProductSum();
         var logDeterminant = new ExactProductSum();
         var exponentSum = 0;
         for (var i = 0; i < n; i++)
@@ -51,8 +49,6 @@ internal sealed class RefinedSystem
 
             // Rounding even one multiplier can erase bits of the next pivot
             // when the training rows are almost parallel.
-            var response = new ExactProductSum();
-            response.AddProduct(targets[i], 1, -exponent);
             var row = Row(i);
             var tails = Tails(i);
             for (var j = 0; j < i; j++)
@@ -64,7 +60,6 @@ internal sealed class RefinedSystem
                 row[j] = high;
                 tails[j] = low;
                 AddProduct(ref diagonal, -high, -low, high, low);
-                AddProduct(ref response, -high, -low, _z[j].High, _z[j].Low);
             }
 
             var pivot = diagonal.GetSum();
@@ -78,10 +73,13 @@ internal sealed class RefinedSystem
             matrix[i * n + i] = root;
             diagonal.AddProduct(-root, root);
             _diagonalTails[i] = diagonal.GetSum(2 * root);
+        }
 
-            // Solve L z = S⁻¹ y and accumulate zᵀz / 2 without first rounding z.
-            _z[i] = Divide(response, root, _diagonalTails[i]);
-            var (leading, remainder) = _z[i];
+        // Accumulate zᵀz / 2 without first rounding z.
+        _z = SolveLower(targets, [], cancellationToken);
+        var halfQuadratic = new ExactProductSum();
+        foreach (var (leading, remainder) in _z)
+        {
             halfQuadratic.AddProduct(leading, leading, -1);
             halfQuadratic.AddProduct(leading, remainder);
             halfQuadratic.AddProduct(remainder, remainder, -1);
@@ -98,11 +96,42 @@ internal sealed class RefinedSystem
 
     private int Order => _diagonalTails.Length;
 
+    // Solve L z = S⁻¹ y. The slope can use the same factor with different responses at repeated inputs.
+    private (double High, double Low)[] SolveLower(ReadOnlySpan<double> targets,
+        ReadOnlySpan<(double Value, int Exponent)> remainders, CancellationToken cancellationToken)
+    {
+        var z = new (double High, double Low)[Order];
+        for (var i = 0; i < Order; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var response = new ExactProductSum();
+            response.AddProduct(targets[i], 1, -_exponents[i]);
+            if (!remainders.IsEmpty)
+            {
+                var (value, exponent) = remainders[i];
+                response.AddProduct(value, 1, exponent - _exponents[i]);
+            }
+
+            var row = Row(i);
+            var tails = Tails(i);
+            for (var j = 0; j < i; j++)
+            {
+                AddProduct(ref response, -row[j], -tails[j], z[j].High, z[j].Low);
+            }
+
+            z[i] = Divide(response, _factor[i * Order + i], _diagonalTails[i]);
+        }
+
+        return z;
+    }
+
     // The derivative that TrainingSystem.LogLengthScaleDerivative gives, at the precision of this factorization. With
     // E = S⁻¹ D S⁻¹ and β = B⁻¹S⁻¹y it is ½(βᵀEβ − tr(B⁻¹E)). The scales keep B⁻¹ in range where A⁻¹ can overflow.
-    internal double LogLengthScaleDerivative(DistanceKernel kernel, CancellationToken cancellationToken)
+    internal double LogLengthScaleDerivative(DistanceKernel kernel, TrainingSystem.AveragedResponses? averaged,
+        CancellationToken cancellationToken)
     {
         var n = Order;
+        var z = averaged is null ? _z : SolveLower(averaged.Values, averaged.Remainders, cancellationToken);
         var inverse = InvertFactor(cancellationToken);
         var weights = new (double High, double Low)[n];
         // The largest weight on a response, α = S⁻¹β, is below 2^largestPower.
@@ -115,7 +144,7 @@ internal sealed class RefinedSystem
             var tails = inverse.Tails(j);
             for (var i = j; i < n; i++)
             {
-                AddProduct(ref weight, column[i - j], tails[i - j], _z[i].High, _z[i].Low);
+                AddProduct(ref weight, column[i - j], tails[i - j], z[i].High, z[i].Low);
             }
 
             weights[j] = Divide(weight, 1, 0);

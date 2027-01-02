@@ -16,7 +16,7 @@ public static class ValueSet
     /// <returns>A <see cref="ValueSet{T}"/> containing the specified items.</returns>
     public static ValueSet<T> Create<T>(ReadOnlySpan<T> items)
     {
-        return new(Set.CreateHashSet(items));
+        return new(WrappedSet.CreateHashSet(items));
     }
 
     internal static bool ContentEquals<T>(HashSet<T> left, HashSet<T> right)

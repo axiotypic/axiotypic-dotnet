@@ -180,6 +180,12 @@ faster. These ranges came from the same fits, so we [tested them on other data][
 fit, try the other form whatever the share says. [Gorinova, Moore and
 Hoffman][reparam] automate this choice and also search between the two forms.
 
+The slopes of a regression need one more step. `Coefficients` has the same choice, for a model that estimates the scale
+of its slopes. [In that test][slope-ranges] the centered form passed all 100 fits above 0.9, and the noncentered form
+passed 110 of 155 below 0.5. That is 71%, below the 90% that we had set. Most of its failures had divergences. A target
+of 0.99 repaired 41 of those 43, and another seed alone repaired 15. So below 0.5 use the noncentered form, and raise the
+target if it has divergences.
+
 ### Use what the published examples taught
 
 [Gelman and colleagues][article] show models that fail and how they repaired them. The trial ran ten faults from the
@@ -314,6 +320,7 @@ keep their value without it.
 [boxlm]: https://proceedings.mlr.press/v235/li24v.html
 [pedantic]: https://mc-stan.org/docs/stan-users-guide/using-stanc.html
 [ranges]: bayesian-diagnosis/README.md#do-the-ranges-hold-for-other-data
+[slope-ranges]: bayesian-diagnosis/README.md#do-the-ranges-hold-for-the-slopes-of-a-regression
 [reparam]: https://proceedings.mlr.press/v119/gorinova20a.html
 [replication]: statistical-replication.md
 [scope]: bayesian-workflow-plan.md#schedule-fits-and-retain-failures

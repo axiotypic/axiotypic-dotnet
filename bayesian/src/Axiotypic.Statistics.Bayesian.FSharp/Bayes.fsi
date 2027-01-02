@@ -887,6 +887,28 @@ module ModelProgram =
     /// </remarks>
     val coefficients: name: string -> schema: DesignSchema -> prior: RealDistribution -> Step<CoefficientExpr>
 
+    /// <summary>Declares a regression coefficient for each column of the design, and chooses what the sampler moves.</summary>
+    /// <remarks>
+    /// Both forms describe the same model as <c>coefficients</c>. <c>ParameterCoordinates.Values</c> is its form and works
+    /// with any prior. <c>ParameterCoordinates.Standardized</c> needs a normal or Student t prior. It samples the distance
+    /// of each coefficient from the location divided by the scale, and saves it under the name plus <c>.z</c>. The
+    /// coefficients are then a calculation with the name that you gave, and they keep their columns.
+    /// <para>
+    /// The choice matters if the model estimates the scale of the coefficients. To leave the intercept out of that, give the
+    /// prior one scale for each column. A saved posterior needs a model in the form of its fit.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// A prior input has the wrong length or comes from another model, or the prior has no standardized form.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">The coordinates are not one of the defined values.</exception>
+    val coefficientsWith:
+        name: string ->
+        schema: DesignSchema ->
+        prior: RealDistribution ->
+        coordinates: ParameterCoordinates ->
+            Step<CoefficientExpr>
+
     /// <summary>Declares regression coefficients whose prior follows from priors for probabilities.</summary>
     /// <remarks>
     /// Choose one profile (a row of predictor values) per coefficient. Encode the profiles with the training

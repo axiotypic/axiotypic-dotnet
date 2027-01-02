@@ -9,21 +9,21 @@ namespace Axiotypic.Language.Annotations;
 /// A collection known to own its backing list. A derived collection supplied by a caller might be a live view.
 /// </summary>
 /// <param name="items">The items. Nothing else may keep this list.</param>
-internal sealed class FixedValueCollection<T>(List<T> items)
-    : ReadOnlyValueCollection<T>(items, CollectionOwnership.Transfer)
+internal sealed class FixedValueList<T>(List<T> items)
+    : ReadOnlyValueList<T>(items, CollectionOwnership.Transfer)
 {
     /// <summary>
     /// Returns a snapshot of the items. Only collections known to own their storage can be reused.
     /// </summary>
-    public static ReadOnlyValueCollection<T> From(ReadOnlyValueCollection<T> value)
+    public static ReadOnlyValueList<T> From(ReadOnlyValueList<T> value)
     {
         // A read-only view can reflect changes to the list behind it.
-        return value is FixedValueCollection<T> || ReferenceEquals(value, Empty)
+        return value is FixedValueList<T> || ReferenceEquals(value, Empty)
             ? value
-            : new FixedValueCollection<T>([.. value.AsSpan()]);
+            : new FixedValueList<T>([.. value.AsSpan()]);
     }
 
-    public static FixedValueCollection<T> CopyOf(IEnumerable<T> values)
+    public static FixedValueList<T> CopyOf(IEnumerable<T> values)
     {
         ArgumentNullException.ThrowIfNull(values);
         return new([.. values]);

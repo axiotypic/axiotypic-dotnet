@@ -370,11 +370,11 @@ public class RasterizerTests
         curve.QuadraticTo(new(1e12, 1e12), new(0, 1));
         var page = new PictureBuilder(new(4, 4));
         page.FillPath(curve.Build(), Colors.Black);
-        Assert.Throws<InvalidOperationException>(() => Rasterizer.Render(page.Build(), cancellationToken: Token));
+        Assert.Throws<RasterizationException>(() => Rasterizer.Render(page.Build(), cancellationToken: Token));
 
         var line = new PictureBuilder(new(4, 4));
         line.DrawLine(new(0, 1), new(4, 1), new(Colors.Black, 1) { Dashes = [1, double.Epsilon] });
-        Assert.Throws<InvalidOperationException>(() => Rasterizer.Render(line.Build(), cancellationToken: Token));
+        Assert.Throws<RasterizationException>(() => Rasterizer.Render(line.Build(), cancellationToken: Token));
     }
 
     [Fact]
@@ -401,7 +401,7 @@ public class RasterizerTests
             page.DrawPicture(child, Affine2D.Identity);
         }
 
-        Assert.Throws<InvalidOperationException>(() => Rasterizer.Render(page.Build(), cancellationToken: Token));
+        Assert.Throws<RasterizationException>(() => Rasterizer.Render(page.Build(), cancellationToken: Token));
     }
 
     internal static void AssertMatches(PixelImage expected, RasterBitmap bitmap, double tolerance)

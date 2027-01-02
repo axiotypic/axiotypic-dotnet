@@ -131,7 +131,8 @@ internal sealed partial class ScalePreparation
             ? new(request, limits is null ? null : request.Project(limits, _kind))
             : null;
 
-    private string PanelKey => panel;
+    // Only panels share axes.
+    private string PanelKey => panel!;
 
     /// <summary>Gets the limits that the caller fixed. After <see cref="Share"/> it is the range of the whole group.</summary>
     public PreparedDomain? FixedLimits => _limits;

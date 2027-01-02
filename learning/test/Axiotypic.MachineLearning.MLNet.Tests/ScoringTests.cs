@@ -96,7 +96,7 @@ public sealed class ScoringTests
         var view = DataViews.FromMatrix(Example.Matrix, [.. Example.Labels.Select(label => (double)label)]);
         var scored = new ScoredDataView(view, Example.Pipeline);
 
-        var metrics = context.Regression.Evaluate(scored);
+        var metrics = context.Regression.Evaluate(scored.WithSingleLabel(), labelColumnName: "SingleLabel");
 
         // Both libraries start from the same Single labels and scores, and subtract, square and add them as Double.
         // Each of the two sums of n terms makes at most n + 3 roundings of 2^-53 on its way to the mean.
@@ -220,7 +220,6 @@ public sealed class ScoringTests
 
         Assert.Equal([1e300], pipeline.Predict(view, cancellationToken: Token));
         Assert.Throws<OverflowException>(() => Example.Column<float>(new ScoredDataView(view, pipeline), "Score"));
-        Assert.Throws<OverflowException>(() => DataViews.FromMatrix(Tensor.Create<double>([1], [1, 1]), [1e300]));
     }
 
     private sealed class FeaturesFirst

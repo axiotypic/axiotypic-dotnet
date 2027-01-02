@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
@@ -9,7 +10,7 @@ using System.Text.Json.Serialization;
 namespace Axiotypic.Collections.Generic;
 
 /// <summary>
-/// An <see cref="IReadOnlyCollection{T}"/> that defines equality based on the equality of the items it contains.
+/// A read-only list with an order and an index. Two lists are equal when their items match in order.
 /// </summary>
 /// <typeparam name="T">The type of element stored in the collection.</typeparam>
 /// <remarks>
@@ -19,43 +20,45 @@ namespace Axiotypic.Collections.Generic;
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
 /// </remarks>
-[CollectionBuilder(typeof(ReadOnlyValueCollection), nameof(ReadOnlyValueCollection.Create))]
-[JsonConverter(typeof(JsonReadOnlyValueCollectionConverter<>))]
-public class ReadOnlyValueCollection<T>
+[CollectionBuilder(typeof(ReadOnlyValueList), nameof(ReadOnlyValueList.Create))]
+[JsonConverter(typeof(JsonReadOnlyValueListConverter<>))]
+[SuppressMessage("Naming", "CA1710:Identifiers should have correct suffix",
+    Justification = "A general list, not a collection of one kind of item. List says that the items have an order and an index.")]
+public class ReadOnlyValueList<T>
     : IReadOnlyList<T>,
       ICollection<T>,
       IList,
-      IEquatable<ReadOnlyValueCollection<T>>
+      IEquatable<ReadOnlyValueList<T>>
 {
     /// <summary>
-    /// An empty <see cref="ReadOnlyValueCollection{T}"/> that every caller shares and that rejects changes.
+    /// An empty <see cref="ReadOnlyValueList{T}"/> that every caller shares and that rejects changes.
     /// </summary>
     // The collection expression [] would call the builder, which returns this field.
-    public static readonly ReadOnlyValueCollection<T> Empty = new();
+    public static readonly ReadOnlyValueList<T> Empty = new();
 
     internal readonly List<T> _items;
 
     /// <summary>
-    /// Initializes a new, empty <see cref="ReadOnlyValueCollection{T}"/>.
+    /// Initializes a new, empty <see cref="ReadOnlyValueList{T}"/>.
     /// </summary>
-    public ReadOnlyValueCollection()
+    public ReadOnlyValueList()
     {
         _items = [];
     }
 
     /// <summary>
-    /// Initializes a new <see cref="ReadOnlyValueCollection{T}"/> containing the elements of <paramref name="list"/>.
+    /// Initializes a new <see cref="ReadOnlyValueList{T}"/> containing the elements of <paramref name="list"/>.
     /// </summary>
-    public ReadOnlyValueCollection(IEnumerable<T> list)
+    public ReadOnlyValueList(IEnumerable<T> list)
     {
         ArgumentNullException.ThrowIfNull(list);
-        _items = [.. list];
+        _items = ListCopy.Create(list);
     }
 
     /// <summary>
     /// Takes ownership of the list without copying it.
     /// </summary>
-    internal ReadOnlyValueCollection(List<T> items)
+    internal ReadOnlyValueList(List<T> items)
     {
         ArgumentNullException.ThrowIfNull(items);
         _items = items;
@@ -73,7 +76,7 @@ public class ReadOnlyValueCollection<T>
     /// <exception cref="ArgumentNullException"><paramref name="items"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="ownership"/> is not a defined value.</exception>
 #pragma warning disable CA1002 // The point of this member is to take over a list without a copy.
-    protected ReadOnlyValueCollection(List<T> items, CollectionOwnership ownership)
+    protected ReadOnlyValueList(List<T> items, CollectionOwnership ownership)
     {
         ArgumentNullException.ThrowIfNull(items);
         _items = ownership switch
@@ -174,21 +177,21 @@ public class ReadOnlyValueCollection<T>
     }
 
     /// <inheritdoc/>
-    public bool Equals(ReadOnlyValueCollection<T>? other)
+    public bool Equals(ReadOnlyValueList<T>? other)
     {
-        return ReferenceEquals(this, other) || (other is not null && ReadOnlyValueCollection.ContentEquals(AsSpan(), other.AsSpan()));
+        return ReferenceEquals(this, other) || (other is not null && ReadOnlyValueList.ContentEquals(AsSpan(), other.AsSpan()));
     }
 
     /// <inheritdoc/>
     public sealed override bool Equals(object? obj)
     {
-        return Equals(obj as ReadOnlyValueCollection<T>);
+        return Equals(obj as ReadOnlyValueList<T>);
     }
 
     /// <summary>
     /// Indicates whether the two collections contain the same sequence of elements.
     /// </summary>
-    public static bool operator ==(ReadOnlyValueCollection<T>? left, ReadOnlyValueCollection<T>? right)
+    public static bool operator ==(ReadOnlyValueList<T>? left, ReadOnlyValueList<T>? right)
     {
         return left?.Equals(right) ?? right is null;
     }
@@ -196,7 +199,7 @@ public class ReadOnlyValueCollection<T>
     /// <summary>
     /// Indicates whether the two collections do not contain the same sequence of elements.
     /// </summary>
-    public static bool operator !=(ReadOnlyValueCollection<T>? left, ReadOnlyValueCollection<T>? right)
+    public static bool operator !=(ReadOnlyValueList<T>? left, ReadOnlyValueList<T>? right)
     {
         return !(left == right);
     }
@@ -204,7 +207,7 @@ public class ReadOnlyValueCollection<T>
     /// <inheritdoc/>
     public sealed override int GetHashCode()
     {
-        return ReadOnlyValueCollection.ContentHashCode(AsSpan());
+        return ReadOnlyValueList.ContentHashCode(AsSpan());
     }
 
     /// <summary>
@@ -268,65 +271,8 @@ public class ReadOnlyValueCollection<T>
         ((IList)_items).CopyTo(array, index);
     }
 
-    private static ReadOnlyValueCollection<T> Copy(IEnumerable<T> collection)
-    {
-        ArgumentNullException.ThrowIfNull(collection);
-        return collection is ICollection<T> { Count: 0 } ? Empty : new(collection);
-    }
-
-#pragma warning disable CA2225 // Languages without these operators can use the constructors, which copy too.
-
     /// <summary>
-    /// Creates a <see cref="ReadOnlyValueCollection{T}"/> containing a copy of the specified array.
-    /// </summary>
-    public static explicit operator ReadOnlyValueCollection<T>(T[] collection)
-    {
-        return Copy(collection);
-    }
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlyValueCollection{T}"/> containing a copy of the specified collection.
-    /// </summary>
-    public static explicit operator ReadOnlyValueCollection<T>(ReadOnlyListCollection<T> collection)
-    {
-        return Copy(collection);
-    }
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlyValueCollection{T}"/> containing a copy of the specified collection.
-    /// </summary>
-    public static explicit operator ReadOnlyValueCollection<T>(ListCollection<T> collection)
-    {
-        return Copy(collection);
-    }
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlyValueCollection{T}"/> containing a copy of the specified collection.
-    /// </summary>
-    public static explicit operator ReadOnlyValueCollection<T>(System.Collections.ObjectModel.ReadOnlyCollection<T> collection)
-    {
-        return Copy(collection);
-    }
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlyValueCollection{T}"/> containing a copy of the specified collection.
-    /// </summary>
-    public static explicit operator ReadOnlyValueCollection<T>(System.Collections.ObjectModel.Collection<T> collection)
-    {
-        return Copy(collection);
-    }
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlyValueCollection{T}"/> containing a copy of the specified hash set.
-    /// </summary>
-    public static explicit operator ReadOnlyValueCollection<T>(HashSet<T> collection)
-    {
-        return Copy(BackingSet.Unwrap(collection));
-    }
-#pragma warning restore CA2225
-
-    /// <summary>
-    /// An enumerator over a <see cref="ReadOnlyValueCollection{T}"/>.
+    /// An enumerator over a <see cref="ReadOnlyValueList{T}"/>.
     /// </summary>
     public struct Enumerator : IEnumerator<T>
     {
@@ -335,7 +281,7 @@ public class ReadOnlyValueCollection<T>
         /// <summary>
         /// Initializes a new enumerator that iterates the specified collection.
         /// </summary>
-        public Enumerator(ReadOnlyValueCollection<T> collection)
+        public Enumerator(ReadOnlyValueList<T> collection)
         {
             ArgumentNullException.ThrowIfNull(collection);
             _inner = collection._items.GetEnumerator();

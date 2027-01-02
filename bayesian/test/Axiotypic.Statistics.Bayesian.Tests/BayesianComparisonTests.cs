@@ -258,16 +258,45 @@ public sealed class BayesianComparisonTests
         var first = Fit(Plan(chains: 2), Original, OriginalRequest, "original");
         var second = Fit(Plan(chains: 2), Replication, Replicate(first.Record), "replication");
         Assert.NotNull(Compare(AsPassed(first, Original), AsPassed(second, Replication)).Change);
+    }
 
-        // Up to version 0.27, a record of one chain had this status and no problems.
-        static Study AsPassed(Study study, Cell[] cells)
+    [Fact]
+    public void AWarmupTooShortForTheScalesHasNoChangeEvenIfAnOlderRecordSaysThatItPassed()
+    {
+        var (original, replication) = Pair(warmup: 19, adaptMass: true);
+        var comparison = Compare(Reload(original), Reload(replication));
+        AssertHeldBack(comparison, RunIssueCode.EstimateNotComparable, RunIssueCode.EstimateNotComparable);
+        Assert.All(comparison.Issues, issue => Assert.Contains("passed their check. Each chain  warm-up steps 19 (minimum 20).", issue.Message, StringComparison.Ordinal));
+
+        var older = Compare(Reload(AsPassed(original, Original)), Reload(AsPassed(replication, Replication)));
+        AssertHeldBack(older, RunIssueCode.EstimateNotComparable, RunIssueCode.EstimateNotComparable);
+        Assert.Equal("The number of warm-up steps of 'nuts' for 'original' is 19. The sampler needs at least 20 to learn a scale for each parameter.",
+            older.Issues[0].Message);
+
+        // The same step leaves these as they were, so only the number of steps holds back the change above.
+        foreach (var (warmup, adaptMass) in new[] { (20, true), (19, false) })
         {
-            var bound = study.Record.Plan.Bind(Data(cells, study.Record.StudyId), study.Record.Request);
-            var outcome = study.Record.Outcomes[0];
-            var details = MethodValues.Empty.With("samplingCheck", "passed");
-            Assert.True(outcome.Details.TryGetText("orderedDrawsSha256", out var fingerprint));
-            return study with { Record = Finish(bound, MethodOutcome.Succeeded(bound, Nuts, [.. outcome.Effects], details.With("orderedDrawsSha256", fingerprint))) };
+            var (first, second) = Pair(warmup, adaptMass);
+            Assert.NotNull(Compare(AsPassed(first, Original), AsPassed(second, Replication)).Change);
         }
+
+        static (Study Original, Study Replication) Pair(int warmup, bool adaptMass)
+        {
+            var recipe = new NutsRecipe { Warmup = warmup, AdaptMass = adaptMass, Draws = 60, Checks = s_loose };
+            var plan = PlanWith(BayesianLogit.Plan(Nuts, CoefficientPrior.IndependentNormal(0, 1), recipe, 0.8, Other, Effect));
+            var original = Fit(plan, Original, OriginalRequest, "original");
+            return (original, Fit(plan, Replication, Replicate(original.Record), "replication"));
+        }
+    }
+
+    // Up to version 0.27, a record of one chain or of a short warm-up had this status and no problems.
+    private static Study AsPassed(Study study, Cell[] cells)
+    {
+        var bound = study.Record.Plan.Bind(Data(cells, study.Record.StudyId), study.Record.Request);
+        var outcome = study.Record.Outcomes[0];
+        var details = MethodValues.Empty.With("samplingCheck", "passed");
+        Assert.True(outcome.Details.TryGetText("orderedDrawsSha256", out var fingerprint));
+        return study with { Record = Finish(bound, MethodOutcome.Succeeded(bound, Nuts, [.. outcome.Effects], details.With("orderedDrawsSha256", fingerprint))) };
     }
 
     [Fact]

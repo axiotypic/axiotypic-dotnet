@@ -30,7 +30,7 @@ namespace Axiotypic.DataFrames;
 /// </para>
 /// </remarks>
 [CollectionBuilder(typeof(CategorySet), nameof(CategorySet.Create))]
-public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
+public sealed class CategorySet<T> : WrappedSet<T>, ICategorySet<T>
     where T : IEquatable<T>
 {
     // The set that gives the positions: this set's own ordered storage, or an ordered set that it wraps.

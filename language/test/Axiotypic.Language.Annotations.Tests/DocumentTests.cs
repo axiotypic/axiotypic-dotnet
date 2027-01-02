@@ -67,14 +67,14 @@ public sealed class DocumentTests
         {
             Id = "doc-1",
             Language = LanguageTag.EnglishUk,
-            Sentences = new ReadOnlyValueCollection<Sentence>([]),
+            Sentences = new ReadOnlyValueList<Sentence>([]),
         };
 
         var b = new Document
         {
             Id = "doc-1",
             Language = LanguageTag.EnglishUk,
-            Sentences = new ReadOnlyValueCollection<Sentence>([]),
+            Sentences = new ReadOnlyValueList<Sentence>([]),
         };
 
         Assert.Equal(a.GetRepeatableHashCode(), b.GetRepeatableHashCode());

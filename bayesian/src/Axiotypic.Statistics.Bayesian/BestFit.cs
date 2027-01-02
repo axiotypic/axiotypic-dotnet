@@ -3,10 +3,10 @@
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>The parameter values that make the observed data most probable. They are also called maximum likelihood estimates.</summary>
+/// <summary>Maximum likelihood estimates of the parameters from the observed data.</summary>
 /// <remarks>
-/// These are single values and not draws from a posterior, so no method that summarizes draws accepts them. Priors have no
-/// effect on them, except that each prior sets the range of its parameter.
+/// These are point estimates. Priors set the range and can supply starting points for the searches.
+/// Their densities do not enter the objective.
 /// </remarks>
 public sealed class BestFit
 {

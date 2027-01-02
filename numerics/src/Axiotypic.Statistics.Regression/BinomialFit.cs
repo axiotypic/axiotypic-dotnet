@@ -96,6 +96,7 @@ public sealed class BinomialFit : CountFit
     /// <exception cref="ArgumentException">The population belongs to another study or specification.</exception>
     /// <exception cref="NotSupportedException">A cell needs a distribution of new group effects.</exception>
     /// <exception cref="InvalidOperationException">The fit has no training data.</exception>
+    /// <exception cref="OverflowException">The standard error or the log odds of a cell are too large for a double.</exception>
     public PopulationEstimate EstimatePopulation(BoundPopulation population)
     {
         ArgumentNullException.ThrowIfNull(population);
@@ -117,20 +118,9 @@ public sealed class BinomialFit : CountFit
         var smallEstimate = 0.0;
         for (var i = 0; i < logOdds.Length; i++)
         {
-            // The root of p(1 - p) is still representable when p rounds to zero or one.
             var eta = logOdds[i];
-            var half = Math.Exp(-Math.Abs(eta) / 2);
-            var denominator = 1 + half * half;
-            // When the tail odds are below 2^-512, keep a separate sum scaled up by 2^512.
-            // Many small cells or a large covariance factor can bring the result back into range.
-            var small = half < Math.ScaleB(1, -Scaled.SplitExponent / 2);
-            var sum = gradient;
-            if (small)
-            {
-                sum = smallGradient ??= new double[gradient.Length];
-                half = Math.ScaleB(half, Scaled.SplitExponent / 2);
-            }
-
+            var (half, denominator, small) = GetTailRoot(eta);
+            var sum = small ? smallGradient ??= new double[gradient.Length] : gradient;
             var root = half / denominator;
             var weight = target.Multiplier(i);
             var weightedRoot = weight * root;
@@ -154,7 +144,51 @@ public sealed class BinomialFit : CountFit
             }
         }
 
-        return new PopulationEstimate(new Scaled(estimate, 0).AddSmall(smallEstimate).Restore(),
-            GradientError(gradient, smallGradient));
+        var error = GradientError(gradient, smallGradient);
+        if (!double.IsFinite(error))
+        {
+            // A large predictor can overflow the gradient although its coefficient has a small error.
+            error = GradientError(GetExactGradient(population, logOdds));
+            if (!double.IsFinite(error))
+            {
+                throw new OverflowException("The standard error is too large for a double.");
+            }
+        }
+
+        return new PopulationEstimate(new Scaled(estimate, 0).AddSmall(smallEstimate).Restore(), error);
+    }
+
+    // The root of p(1 - p) is Half / Denominator. It is still representable when p rounds to zero or one.
+    private static (double Half, double Denominator, bool Small) GetTailRoot(double eta)
+    {
+        var half = Math.Exp(-Math.Abs(eta) / 2);
+        var denominator = 1 + half * half;
+        // When the tail odds are below 2^-512, keep a separate sum scaled up by 2^512.
+        // Many small cells or a large covariance factor can bring the result back into range.
+        var small = half < Math.ScaleB(1, -Scaled.SplitExponent / 2);
+        return (small ? Math.ScaleB(half, Scaled.SplitExponent / 2) : half, denominator, small);
+    }
+
+    private static ExactProductSum[] GetExactGradient(BoundPopulation population, ReadOnlySpan<double> logOdds)
+    {
+        var gradient = new ExactProductSum[population.Design.ColumnCount];
+        for (var i = 0; i < logOdds.Length; i++)
+        {
+            var (half, denominator, small) = GetTailRoot(logOdds[i]);
+            var root = half / denominator;
+            var slope = new ExactProductSum();
+            slope.AddProduct(root, root, small ? -Scaled.SplitExponent : 0);
+            // A rounded product can differ when a cell is split, and a large predictor would magnify the difference.
+            slope.Multiply(population.Target.Multiplier(i));
+            var row = population.Design.RowSpan(i);
+            for (var j = 0; j < gradient.Length; j++)
+            {
+                var term = slope;
+                term.Multiply(row[j]);
+                gradient[j].Add(term);
+            }
+        }
+
+        return gradient;
     }
 }
