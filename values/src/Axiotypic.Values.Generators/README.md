@@ -406,8 +406,9 @@ such a value as empty text or zero. Before you rebuild a converter with a later 
   struct to opt out of generating that member. The generator matches by signature, not just name, and an alias, a
   qualified name or a nullable annotation makes no difference. An `Equals(object)` override is kept too.
 - The generator also keeps a `Parse`, `TryParse` or `TryFormat` that you declare without a provider, such as
-  `Parse(ReadOnlySpan<char>)`. If you declare the overload that takes a provider, the generator leaves out the matching
-  one without a provider and the matching `Invariant` one. Declare those too if callers need them.
+  `Parse(ReadOnlySpan<char>)` or `Parse(ReadOnlySpan<char>, bool strict = true)`. If you declare the overload that takes
+  a provider, the generator leaves out the matching one without a provider and the matching `Invariant` one. Declare
+  those too if callers need them.
 - To add a rule such as trimming to your own `TryParse`, call `ValueParser.TryParseUnderlying<TSelf, T>` with the changed
   text. Do not call `ValueParser.TryParse<TSelf>`, which calls your method again. For a wrapper around `DateOnly`, call
   `DateOnly.TryParseExact` instead. See [Dates and times](#dates-and-times).

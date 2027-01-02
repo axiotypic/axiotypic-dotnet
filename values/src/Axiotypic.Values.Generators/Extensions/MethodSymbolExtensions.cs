@@ -117,19 +117,21 @@ internal static class MethodSymbolExtensions
     }
 
     /// <summary>
-    /// Determines which generated overload without a format or provider could not be declared beside this method.
+    /// Determines which generated overload without a format or provider must not be declared beside this method.
     /// </summary>
     /// <remarks>
-    /// C# does not allow two methods that differ only in return type, in static or instance, or in ref or out.
+    /// C# does not allow two methods that differ only in return type, in static or instance, or in ref or out. A parser
+    /// that takes a span and only optional parameters keeps the calls that pass one argument.
     /// </remarks>
     public static ShortOverloads GetShortOverload(this IMethodSymbol method)
     {
         switch (method.Name)
         {
-            case TargetNames.ParseMethodName when method.HasParameters(1):
-                return method.Parameters[0].IsString() ? ShortOverloads.ParseString
-                    : method.Parameters[0].IsSpan("ReadOnlySpan", SpecialType.System_Char) ? ShortOverloads.ParseSpan
-                    : ShortOverloads.None;
+            case TargetNames.ParseMethodName when method.HasParameters(1) && method.Parameters[0].IsString():
+                return ShortOverloads.ParseString;
+
+            case TargetNames.ParseMethodName when method.AcceptsOnlyCharSpan():
+                return ShortOverloads.ParseSpan;
 
             case TargetNames.TryParseMethodName when method.HasParameters(2)
                 && method.Parameters[1].RefKind != RefKind.None
@@ -147,6 +149,18 @@ internal static class MethodSymbolExtensions
             default:
                 return ShortOverloads.None;
         }
+    }
+
+    // True if C# accepts a call that passes one ReadOnlySpan<char>, including one that it infers as ReadOnlySpan<T>.
+    private static bool AcceptsOnlyCharSpan(this IMethodSymbol method)
+    {
+        return method.Parameters.Length > 0
+            && method.Parameters[0] is { RefKind: not (RefKind.Ref or RefKind.Out), Type: INamedTypeSymbol { Name: "ReadOnlySpan", Arity: 1 } span }
+            && span.IsInSystemNamespace()
+            && (method.Arity == 0
+                ? span.TypeArguments[0].SpecialType == SpecialType.System_Char
+                : method.Arity == 1 && SymbolEqualityComparer.Default.Equals(span.TypeArguments[0], method.TypeParameters[0]))
+            && method.Parameters.Skip(1).All(static parameter => parameter.IsOptional || parameter.IsParams);
     }
 
     private static bool HasParameters(this IMethodSymbol method, int count)

@@ -688,6 +688,7 @@ public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
     [Theory]
     [InlineData("public static Self Parse(CharSpan s, int radix) => FromValue(99);")]
     [InlineData("public static Self Parse<TText>(CharSpan s) => FromValue(99);")]
+    [InlineData("public static Self Parse(ReadOnlySpan<byte> s, bool strict = true) => FromValue(99);")]
     [InlineData("public static Self Parse(ReadOnlySpan<byte> s) => FromValue(99);")]
     [InlineData("public static bool TryParse(CharSpan s, out int result) { result = 99; return true; }")]
     [InlineData("public static bool TryParse(Text? s, int result) => false;")]
@@ -735,6 +736,43 @@ public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
             + "public readonly partial struct Sample { public static Self Parse(CharSpan s) => FromValue(99); }");
 
         Assert.Equal(99, Invoke(type, "CallParse", [typeof(string)], null, "7"));
+    }
+
+    // Callers could already use these with one argument, so a generated overload would take those calls over.
+    [Theory]
+    [InlineData("public static Self Parse(CharSpan s, bool strict = true) => FromValue(strict ? 99 : 0);")]
+    [InlineData("public static Self Parse(CharSpan s, System.Globalization.CultureInfo? culture = null, int radix = 10) => FromValue(99);")]
+    [InlineData("public static Self Parse(CharSpan s, params int[] widths) => FromValue(99);")]
+    [InlineData("public static Self Parse(in CharSpan s) => FromValue(99);")]
+    [InlineData("public static Self Parse<T>(ReadOnlySpan<T> s) => FromValue(99);")]
+    [InlineData("public static Self Parse<T>(ReadOnlySpan<T> s, bool strict = true) => FromValue(99);")]
+    public void A_span_parser_that_can_be_called_with_one_argument_still_receives_those_calls(string member)
+    {
+        var type = GenerateAndLoad(GetShortOverloadSource(member));
+
+        Assert.Equal(99, Invoke(type, "CallParse", [typeof(string)], null, "7"));
+        Assert.NotNull(type.GetMethod("Parse", [typeof(ReadOnlySpan<char>), typeof(IFormatProvider)]));
+    }
+
+    [Theory]
+    [InlineData("TryParse")]
+    [InlineData("TryParseInvariant")]
+    public void A_parser_for_a_more_specific_provider_cannot_make_the_generated_ones_accept_null(string name)
+    {
+        var type = GenerateAndLoad(GetShortOverloadSource(
+            """
+            public static bool TryParse(Text? s, System.Globalization.CultureInfo? culture, out Self result)
+            {
+                result = FromValue(99);
+                return true;
+            }
+            """));
+        var method = type.GetMethod(name, [typeof(string), type.MakeByRefType()])!;
+
+        Assert.Equal(false, method.Invoke(null, [null, null]));
+        object?[] arguments = ["7", null];
+        Assert.Equal(true, method.Invoke(null, arguments));
+        Assert.Equal(Create(type, 7), arguments[1]);
     }
 
     private static string GetShortOverloadSource(string member) =>

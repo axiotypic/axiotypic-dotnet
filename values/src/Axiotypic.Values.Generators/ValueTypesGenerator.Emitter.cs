@@ -735,6 +735,7 @@ public partial class ValueTypesGenerator
                 }
                 writer.WriteBlock("}");
 
+                // The casts choose the overload above, which refuses null, over one that the struct declares for a CultureInfo.
                 if (!spec.DeclaredShortOverloads.HasFlag(ShortOverloads.TryParseString))
                 {
                     writer.WriteBlock($"""
@@ -744,7 +745,7 @@ public partial class ValueTypesGenerator
                                        public static bool TryParse(
                                            [{GlobalTypes.NotNullWhen}(true)] string? s,
                                            out {spec.ValueTypeName} result)
-                                           => TryParse(s, default, out result);
+                                           => TryParse(s, ({GlobalTypes.IFormatProvider}?)null, out result);
                                        """);
                 }
 
@@ -755,7 +756,7 @@ public partial class ValueTypesGenerator
                                    public static bool TryParseInvariant(
                                        [{GlobalTypes.NotNullWhen}(true)] string? s,
                                        out {spec.ValueTypeName} result)
-                                       => TryParse(s, {GlobalTypes.CultureInfoInvariantCulture}, out result);
+                                       => TryParse(s, ({GlobalTypes.IFormatProvider}){GlobalTypes.CultureInfoInvariantCulture}, out result);
                                    """);
             }
 

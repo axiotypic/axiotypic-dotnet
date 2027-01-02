@@ -281,7 +281,7 @@ partial class Outer
         public static bool TryParse(
             [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
             out NestedLevel result)
-            => TryParse(s, default, out result);
+            => TryParse(s, (global::System.IFormatProvider?)null, out result);
 
         /// <summary>
         /// Attempts to parse a string into a <see cref="NestedLevel"/> using the invariant culture.
@@ -289,7 +289,7 @@ partial class Outer
         public static bool TryParseInvariant(
             [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
             out NestedLevel result)
-            => TryParse(s, global::System.Globalization.CultureInfo.InvariantCulture, out result);
+            => TryParse(s, (global::System.IFormatProvider)global::System.Globalization.CultureInfo.InvariantCulture, out result);
 
         /// <inheritdoc/>
         public int CompareTo(NestedLevel other)

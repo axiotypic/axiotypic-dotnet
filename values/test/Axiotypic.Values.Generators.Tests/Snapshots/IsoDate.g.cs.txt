@@ -290,7 +290,7 @@ public readonly partial struct IsoDate
     public static bool TryParse(
         [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         out IsoDate result)
-        => TryParse(s, default, out result);
+        => TryParse(s, (global::System.IFormatProvider?)null, out result);
 
     /// <summary>
     /// Attempts to parse a string into a <see cref="IsoDate"/> using the invariant culture.
@@ -298,7 +298,7 @@ public readonly partial struct IsoDate
     public static bool TryParseInvariant(
         [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         out IsoDate result)
-        => TryParse(s, global::System.Globalization.CultureInfo.InvariantCulture, out result);
+        => TryParse(s, (global::System.IFormatProvider)global::System.Globalization.CultureInfo.InvariantCulture, out result);
 
     /// <inheritdoc/>
     public int CompareTo(IsoDate other)

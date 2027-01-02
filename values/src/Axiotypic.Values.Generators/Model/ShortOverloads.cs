@@ -4,7 +4,7 @@
 namespace Axiotypic.Values.Generators.Model;
 
 /// <summary>
-/// The overloads without a format or provider. A struct that declares one of these signatures keeps its own.
+/// The overloads without a format or provider that the generator leaves to the struct.
 /// </summary>
 [Flags]
 internal enum ShortOverloads
