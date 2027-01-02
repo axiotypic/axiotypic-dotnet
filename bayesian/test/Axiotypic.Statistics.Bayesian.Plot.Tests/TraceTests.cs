@@ -82,7 +82,9 @@ public sealed class TraceTests
             var layers = figure.Panels[chain.Key].Layers;
             var x = Column.Copy(chain.Select(row => row.Draw).ToArray());
             var y = Column.Copy(chain.Select(row => row.Value).ToArray());
-            var path = chain.Count() == 1 ? Mark.Points(x, y) : Mark.Line(x, y);
+            var path = chain.Count() == 1
+                ? Mark.Points(x, y).WithMarker(MarkerShape.Disc)
+                : Mark.Line(x, y).WithDashes(LineDashes.Solid);
             SameData(path.WithKey("trace").WithTitle(trace.Quantity.Name), layers[0]);
             var divergent = chain.Where(row => row.Diverged).ToArray();
             if (divergent.Length == 0)
@@ -93,10 +95,10 @@ public sealed class TraceTests
 
             var points = Mark.Points(Column.Copy(divergent.Select(row => row.Draw).ToArray()),
                 Column.Copy(divergent.Select(row => row.Value).ToArray()));
-            SameData(points.WithKey("divergences").WithTitle("Divergence"), layers[1]);
+            SameData(points.WithKey("divergences").WithTitle("Divergence").WithMarker(MarkerShape.Square), layers[1]);
         }
 
-        // Layer equality compares both columns. Ignore the palette when checking the data.
+        // Layer equality compares both columns and the style. Ignore the palette.
         static void SameData(Layer expected, Layer actual)
         {
             var black = new Rgba32(0, 0, 0, 255);
