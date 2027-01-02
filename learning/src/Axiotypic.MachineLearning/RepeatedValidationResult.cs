@@ -14,8 +14,9 @@ namespace Axiotypic.MachineLearning;
 public sealed class RepeatedValidationResult<TModel> : IContentSource
 {
     internal RepeatedValidationResult(ulong seed, ValidationRepetition<TModel>[] repetitions,
-        List<TestPrediction> predictions, int[] testCounts)
+        List<TestPrediction> predictions, int[] testCounts, LabelRule? labels)
     {
+        Labels = labels;
         Seed = seed;
         Repetitions = ImmutableCollectionsMarshal.AsImmutableArray(repetitions);
         Predictions = ReadOnlyListCollection.CreateUnsafe(predictions);
@@ -23,6 +24,18 @@ public sealed class RepeatedValidationResult<TModel> : IContentSource
         MeanPooledScore = CrossValidationResult.Mean(Array.ConvertAll(repetitions, run => run.PooledScore));
         MeanFoldScore = CrossValidationResult.Mean(Array.ConvertAll(repetitions, run => run.MeanFoldScore));
     }
+
+    // Plans and splits share these two labels. They can differ in the threshold, so only the labels are public.
+    internal LabelRule? Labels { get; }
+
+    /// <summary>Gets the label that the probabilities are about, or null unless the plan is a classifier for two
+    /// labels.</summary>
+    /// <remarks>Scores count this label as 1 and the other as 0. Plans chosen for different splits can have different
+    /// thresholds.</remarks>
+    public double? PositiveLabel => Labels?.PositiveLabel;
+
+    /// <summary>Gets the other label, or null unless the plan is a classifier for two labels.</summary>
+    public double? NegativeLabel => Labels?.NegativeLabel;
 
     /// <summary>Gets the seed of the whole run, including when generated automatically.</summary>
     public ulong Seed { get; }
@@ -43,7 +56,7 @@ public sealed class RepeatedValidationResult<TModel> : IContentSource
     public double MeanFoldScore { get; }
 
     /// <summary>Shows pooled and mean fold scores by repetition, then means over all repetitions.</summary>
-    public RichContent ToContent(ContentOptions options) => SelectionContent.Repetitions(options, Repetitions, null);
+    public RichContent ToContent(ContentOptions options) => SelectionContent.Repetitions(options, Repetitions, null, Labels);
 
     /// <summary>Writes the scores as plain text with the invariant culture and default display limits.</summary>
     public override string ToString() => TextContentWriter.Render(this);

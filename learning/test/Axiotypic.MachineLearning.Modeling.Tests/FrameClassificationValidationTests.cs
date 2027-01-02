@@ -49,6 +49,9 @@ public sealed class FrameClassificationValidationTests
         var serial = FrameValidation.CrossValidateRepeated(scores, plan, data, Outcome, sequence,
             s_options with { MaxDegreeOfParallelism = 1 }, Person, Token);
 
+        Assert.Equal((0, 1), (single.PositiveLabel, single.NegativeLabel));
+        Assert.Equal((0, 1), (repeated.PositiveLabel, repeated.NegativeLabel));
+        Assert.Empty(repeated.Repetitions[0].FoldModels);
         Assert.Equal(9, progress.Read().CompletedFolds);
         Assert.All(repeated.TestCounts, count => Assert.Equal(3, count));
         Assert.Equal(serial.Predictions, repeated.Predictions);
