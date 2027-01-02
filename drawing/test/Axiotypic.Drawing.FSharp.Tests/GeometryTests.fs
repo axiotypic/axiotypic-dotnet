@@ -63,6 +63,7 @@ let ``A path builder can be made with or without a fill rule`` () =
 
     Assert.Equal(FillRule.NonZero, fillRule (PathBuilder()))
     Assert.Equal(FillRule.NonZero, fillRule (make<PathBuilder>()))
+    Assert.Equal(FillRule.NonZero, None |> Option.defaultWith PathBuilder |> fillRule)
     Assert.Equal(FillRule.EvenOdd, fillRule (PathBuilder FillRule.EvenOdd))
     Assert.Equal(FillRule.EvenOdd, fillRule (PathBuilder(fillRule = FillRule.EvenOdd)))
 
