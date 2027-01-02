@@ -37,4 +37,16 @@ check "score_median" [| 6.; 7. |]
 check "score_quantile" [| 5.5; 6.5 |]
 if Seq.toArray (groups.RunningTotal(score)) <> [| 5.; 8.; 14.; 12.; 18. |] then
     failwith "Unexpected running total by site"
+let stage = Col.Named<string>("stage")
+let gaps =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "A"; "B"; "A"; "B" |], "site"),
+        ReadOnlySeries.Create([| "low"; null; null; "high" |], "stage")
+    )
+    |> Frame.groupByColumns [ site ]
+if
+    Seq.toArray (gaps.FillForward(stage, 1)) <> [| "low"; null; "low"; "high" |]
+    || Seq.toArray (gaps.FillBackward(stage, 1)) <> [| "low"; "high"; null; "high" |]
+then
+    failwith "Unexpected filled stages by site"
 Console.WriteLine("Score medians for A and B are 6 and 7.")
