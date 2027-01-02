@@ -60,9 +60,12 @@ public static class SummaryExtensions
         ArgumentNullException.ThrowIfNull(options);
         cancellation.Start(SummaryPhase.Setup);
         var hasOneChain = new List<bool>();
-        var table = new SummaryTable(Rows(), options, row => hasOneChain[row]);
+        var table = new SummaryTable(Rows(), options, OneChainFlags(hasOneChain));
         cancellation.Check();
         return table;
+
+        // Capture only the flags. A closure shared with Rows would keep every source draw set alive.
+        static Predicate<int> OneChainFlags(List<bool> flags) => row => flags[row];
 
         IEnumerable<ElementSummary> Rows()
         {

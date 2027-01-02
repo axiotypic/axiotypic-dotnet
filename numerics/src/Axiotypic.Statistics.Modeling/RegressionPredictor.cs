@@ -29,15 +29,26 @@ namespace Axiotypic.Statistics.Modeling;
 /// the last digits can depend on the processor, which of its instructions .NET uses, the operating system and the
 /// version of .NET.
 /// </para>
+/// <para>
+/// <see cref="PredictIntervals"/> adds two limits to each mean. They show how uncertain the mean is. A single new observation
+/// varies more, because it also differs from its mean.
+/// </para>
 /// <para>A predictor never changes, so any number of threads can use it at once.</para>
 /// </remarks>
-public sealed class RegressionPredictor : IFramePredictor
+public sealed partial class RegressionPredictor : IFramePredictor
 {
     private readonly PredictorState _state;
+    private readonly GaussianErrors? _errors;
 
     internal RegressionPredictor(PredictorState state)
     {
         _state = state;
+        if (state is { Link: Link.Identity, Covariance: { } covariance })
+        {
+            _errors = new GaussianErrors(state.Solver, state.Coefficients, covariance.Factor ?? default, covariance.ResidualNorm,
+                covariance.DegreesOfFreedom);
+        }
+
         Inputs = ImmutableCollectionsMarshal.AsImmutableArray(state.ListInputs());
         (Family, DefaultScale) = state.Link switch
         {
@@ -235,7 +246,7 @@ public sealed class RegressionPredictor : IFramePredictor
         return new PredictionDraws(values, frame.RowCount, posterior.DrawCount, scale, posterior.Weights);
     }
 
-    private void CheckScale(PredictionScale scale)
+    private void CheckScale(PredictionScale scale, string parameter = "scale")
     {
         var problem = scale switch
         {
@@ -250,7 +261,7 @@ public sealed class RegressionPredictor : IFramePredictor
         };
         if (problem is not null)
         {
-            throw new ArgumentException(problem, nameof(scale));
+            throw new ArgumentException(problem, parameter);
         }
     }
 

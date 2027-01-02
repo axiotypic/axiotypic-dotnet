@@ -125,9 +125,11 @@ public sealed class Figure : IContentSource
         Enum.IsDefined(sharing) ? WithSharing(Shape.Sharing with { Y = sharing }) : throw new ArgumentOutOfRangeException(nameof(sharing));
 
     /// <summary>Uses one legend for the grid, or restores per-panel legends when <paramref name="shared"/> is false.</summary>
-    /// <remarks>A titled layer identifies a series by its explicit key, or by title if it has no explicit key.
-    /// Layers of the same series must have the same title and style. A choice of marker, dashes or pattern must agree only between
-    /// layers that can use it.</remarks>
+    /// <remarks>
+    /// Text layers never appear in a legend. Other titled layers identify a series by explicit key, or by title if they have no key
+    /// of their own. Layers of the same series must have the same title and style. A choice of marker, dashes or pattern must agree
+    /// only between layers that can use it.
+    /// </remarks>
     public Figure WithSharedLegend(bool shared = true) => WithSharing(Shape.Sharing with { Legend = shared });
 
     private Figure WithSharing(GridSharing sharing) =>
@@ -260,15 +262,15 @@ public sealed class Figure : IContentSource
     /// <summary>Checks the figure and works out its limits and tables. It chooses no size and draws nothing.</summary>
     /// <remarks>
     /// <para>
-    /// An axis infers limits from the smallest and largest values drawn. A single value on a linear axis gets one step
-    /// on each side. The step is 1 for zero and for integer types, and a tenth of the magnitude for other types.
-    /// A logarithmic axis adds a decade on each side. A square-root axis runs from zero to four times the value,
-    /// or to one for zero. A UTC axis adds one second on each side within the supported dates.
-    /// With no values a continuous axis has no inferred limits.
+    /// A continuous axis infers its limits from the range of the data and the margin (see <see cref="Axis.WithMargin"/>).
+    /// With no values it has no inferred limits. With one distinct value, the limits depend on the scale. A linear axis adds
+    /// one step on each side, 1 for zero and for integer types, and a tenth of the magnitude for other types. A logarithmic
+    /// axis adds a decade on each side. A square-root axis runs from zero to four times the value, or to one for zero.
+    /// A UTC axis adds one second on each side within the supported dates.
     /// </para>
     /// <para>
     /// A point, line, bar or rectangle skips a row with a missing coordinate. Such a row does not count for the limits and
-    /// breaks a line. Counts, histograms, empirical distributions, box plots and Q–Q plots reject missing values
+    /// breaks a line. Counts, histograms, empirical distributions, box plots, violin plots and Q–Q plots reject missing values
     /// unless you request <see cref="MissingValues.Omit"/>.
     /// Numeric axes compare values exactly, even when the layers have different number types.
     /// </para>

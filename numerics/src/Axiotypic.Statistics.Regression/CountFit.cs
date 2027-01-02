@@ -126,6 +126,84 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
         return RegressionSpec.PredictMean(rows, Coefficients, Summary.Link, offset);
     }
 
+    /// <summary>Calculates an interval for the mean of each new row.</summary>
+    /// <remarks>
+    /// <para>
+    /// The interval describes how uncertain the mean is, and not how much single outcomes vary around it. Each interval is for
+    /// one row alone. Over many repeated samples from the model, about 95% of the intervals at a level of 0.95 would contain the
+    /// true mean.
+    /// </para>
+    /// <para>
+    /// The linear predictor is the log odds for binomial data, or the log of the expected count for Poisson data. The interval is
+    /// first calculated there, with a normal distribution. The inverse link then turns its two ends into means. So a probability
+    /// stays between 0 and 1 and an expected count is never negative, but the mean is usually not in the middle. The normal
+    /// distribution is a large-sample approximation, which can be poor with few events or nearly separated data.
+    /// </para>
+    /// An offset or exposure is a known number. It moves the interval and adds no uncertainty. An upper limit is infinite if it is
+    /// too large for a double.
+    /// </remarks>
+    /// <param name="rows">New predictors encoded with the fitted schema.</param>
+    /// <param name="offset">One offset per row of the same kind used in training, or null if none was used.</param>
+    /// <param name="level">The confidence level, between 0 and 1. The default is 0.95.</param>
+    /// <returns>One interval per row, on the scale of <see cref="PredictMean"/>. A row with a missing input gives NaN.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not between 0 and 1.</exception>
+    /// <exception cref="ArgumentException">The schema, offset kind or offset length does not match.</exception>
+    /// <exception cref="OverflowException">The predictor or mean overflows for a row with complete inputs.</exception>
+    /// <example>
+    /// At x = 0 the log odds are zero and their standard error is 0.79. A 95% interval for the log odds goes from −1.55 to 1.55.
+    /// <code language="csharp">
+    /// using Axiotypic.DataFrames;
+    /// using Axiotypic.Statistics.Modeling;
+    /// using Axiotypic.Statistics.Regression;
+    /// using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+    ///
+    /// var x = Series.Create([-1d, 1], name: "x");
+    /// var hits = Series.Create([1, 4], name: "hits");
+    /// var fit = GeneralizedLinearModel.FitBinomial(Binomial(hits, 5).On(Intercept + x)).GetFitOrThrow();
+    /// ReadOnlyDataFrame next = [ReadOnlySeries.Create([0d], name: "x")];
+    /// var interval = fit.GetConfidenceIntervals(fit.Schema.Transform(next), level: 0.95)[0];
+    /// // The probability is 0.5, with limits of about 0.175 and 0.825.
+    /// </code>
+    /// <code language="fsharp">
+    /// open Axiotypic.DataFrames
+    /// open Axiotypic.Statistics.Modeling
+    /// open Axiotypic.Statistics.Regression
+    /// open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+    ///
+    /// let x = Series.Create([| -1.; 1. |], name = "x")
+    /// let hits = Series.Create([| 1; 4 |], name = "hits")
+    /// let fit = GeneralizedLinearModel.FitBinomial(Binomial(hits, 5).On(Intercept + Effect x)).GetFitOrThrow()
+    /// let next = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| 0. |], name = "x"))
+    /// let interval = fit.GetConfidenceIntervals(fit.Schema.Transform next, level = 0.95)[0]
+    /// </code>
+    /// </example>
+    public FittedInterval[] GetConfidenceIntervals(DesignMatrix rows, Offset? offset = null, double level = 0.95)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        StudentTInference.ValidateLevel(level);
+        var means = PredictMean(rows, offset);
+        var critical = CountErrors.GetCritical(level);
+        var intervals = new FittedInterval[means.Length];
+        var factor = new double[Rank];
+        for (var i = 0; i < means.Length; i++)
+        {
+            if (double.IsNaN(means[i]))
+            {
+                intervals[i] = new(double.NaN, double.NaN, double.NaN);
+                continue;
+            }
+
+            var row = rows.RowSpan(i);
+            var predictor = NumericInput.Dot(row, Coefficients.AsReadOnlySpan()) + (offset is null ? 0 : offset.Values[i]);
+            var (lower, upper) = CountErrors.GetLimits(State.Factor.Span, row, predictor, critical, factor);
+            // Rounding in the inverse link must not move a limit past the mean.
+            intervals[i] = new(means[i], Math.Min(RegressionSpec.Mean(Summary.Link, lower), means[i]),
+                Math.Max(RegressionSpec.Mean(Summary.Link, upper), means[i]));
+        }
+
+        return intervals;
+    }
+
     /// <summary>Gets count-scale residuals divided by their fitted standard deviations.</summary>
     /// <remarks>
     /// <para>

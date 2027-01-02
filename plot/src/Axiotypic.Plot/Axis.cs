@@ -55,14 +55,20 @@ public sealed class Axis
     public static Axis Utc<TStart, TEnd>(TStart start, TEnd end)
         where TStart : struct
         where TEnd : struct
+        => UtcBetween(start, end, nameof(end));
+
+    // F# calls the second parameter "finish".
+    internal static Axis UtcBetween<TStart, TEnd>(TStart start, TEnd end, string endParameter)
+        where TStart : struct
+        where TEnd : struct
     {
         // Infer the two types independently. Otherwise a mixed pair can silently convert a wall time
         // to DateTimeOffset with the local machine's offset before we have a chance to reject it.
         var first = UtcInstant.Ticks(start, nameof(start));
-        var last = UtcInstant.Ticks(end, nameof(end));
+        var last = UtcInstant.Ticks(end, endParameter);
         if (last <= first)
         {
-            throw new ArgumentException("The end of a UTC axis must be later than its start.", nameof(end));
+            throw new ArgumentException("The end of a UTC axis must be later than its start.", endParameter);
         }
 
         return new(new Domain<long>(new(first, last)), null, kind: ScaleKind.Utc);

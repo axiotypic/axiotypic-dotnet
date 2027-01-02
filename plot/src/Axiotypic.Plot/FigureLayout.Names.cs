@@ -106,7 +106,7 @@ internal sealed partial class FigureLayout
         // The ticks that did not fit are those that need the smallest page.
         var highest = Padding + _titleStrip;
         var ticks = margins.Y.Ticks;
-        var least = PageFor(HalvesY(ticks), RoomY(ticks), highest, Math.Max(highest, _edge), BelowAxis);
+        var least = PageFor(HalvesY(ticks), RoomY(ticks), highest, Math.Max(highest, _edge.Y), BelowAxis);
         var room = _size.Height - Padding - _legendStrip - _xTitleStrip - least;
         var longest = _panel.X.Categories.MaxBy(_text.Measure)!;
         var need = _text.Measure(longest);

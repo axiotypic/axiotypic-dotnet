@@ -113,7 +113,8 @@ internal static class NormalKernels
 
         // The probability is too small for a double, but its logarithm rounds to the log odds. Solve for that logarithm.
         // Its curve bends down, so each step of Newton's method moves up and stops short of the root.
-        var x = -Math.Sqrt(-2 * logOdds);
+        // Start at −√(−2t) for log odds t. Doubling t before taking the square root can overflow.
+        var x = -2 * Math.Sqrt(-0.5 * logOdds);
         for (var i = 0; i < 4; i++)
         {
             x += (logOdds - LogProbability(x)) / WeightedLogSlope(x, 1);
