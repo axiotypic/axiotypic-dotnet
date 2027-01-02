@@ -11,9 +11,24 @@ namespace StudyDesigner.Core.Charts;
 /// <summary>The charts of a study with a t test.</summary>
 internal static class PlanCharts
 {
-    public static ImmutableArray<StudyChart> Create(StudyPlan plan) => plan.ProbabilityOfSuccess is { } success
-        ? [Estimates(plan), Sizes(plan), Found(plan, success), Differences(plan)]
-        : [Estimates(plan), Sizes(plan), Differences(plan)];
+    public static ImmutableArray<StudyChart> Create(StudyPlan plan)
+    {
+        var charts = ImmutableArray.CreateBuilder<StudyChart>();
+        charts.Add(Estimates(plan));
+        charts.Add(Sizes(plan));
+        if (plan.ProbabilityOfSuccess is { } success)
+        {
+            charts.Add(Found(plan, success));
+        }
+
+        charts.Add(Differences(plan));
+        if (plan is { ProbabilityOfNarrowInterval: { } narrow, SizeForNarrowInterval: { } needed })
+        {
+            charts.Add(Precision(plan, narrow, needed));
+        }
+
+        return charts.ToImmutable();
+    }
 
     private static StudyChart Estimates(StudyPlan plan)
     {
@@ -98,7 +113,11 @@ internal static class PlanCharts
         var labels = ImmutableArray.CreateBuilder<ChartLabel>();
         var power = plan.Planned.Power;
         var isUncertain = plan.ProbabilityOfSuccess is not null;
-        labels.Add(ChartLabel.ForLine($"Target {Target(study.Target)}", target));
+
+        // Two lines that are this close have room for a label only above the upper one and below the lower one.
+        const double close = 0.12;
+        var ceiling = plan.SizeForSuccess?.Ceiling;
+        labels.Add(ChartLabel.ForLine($"Target {Target(study.Target)}", target, isBelow: ceiling > target && ceiling < target + close));
         labels.Add(new(Percent(power), ChartLabel.At(size, power),
             plan.ProbabilityOfSuccess > power
                 ? [LabelPlace.BelowRight, LabelPlace.Right, LabelPlace.Below]
@@ -124,10 +143,10 @@ internal static class PlanCharts
                 [LabelPlace.Below, LabelPlace.BelowLeft, LabelPlace.BelowRight, LabelPlace.Above], ChartLabel.MarkerGap));
         }
 
-        var ceiling = plan.SizeForSuccess?.Ceiling;
         if (ceiling is { } highest)
         {
-            labels.Add(ChartLabel.ForLine($"Highest possible {Percent(highest)}", highest));
+            labels.Add(ChartLabel.ForLine($"Highest possible {Percent(highest)}", highest,
+                isBelow: target >= highest && target < highest + close));
         }
 
         return new("sizes", isUncertain ? "Chance of success by size" : "Power by size", SizesSubtitle(plan),
@@ -169,16 +188,18 @@ internal static class PlanCharts
     {
         var study = plan.Study;
         var target = Target(study.Target);
+        var matters = study.Goals.GainThatMatters;
+        var counted = matters > 0 ? $" Only gains of at least {Points(matters)} count." : "";
         var forPower = plan.SizeForPower.Size is { } size
             ? $"If the gain is exactly {Entered(study.Expected.Gain)}, {study.Words.Describe(size)} {study.Words.Verb} enough for {target}."
             : $"If the gain is exactly {Entered(study.Expected.Gain)}, no size up to {Count(plan.SizeForPower.LargestSize)} reaches {target}.";
         return plan.SizeForSuccess switch
         {
             null => forPower,
-            { Size: { } needed } => $"{forPower} Allowing for the uncertainty in the gain, it takes {Count(needed)}.",
+            { Size: { } needed } => $"{forPower} Allowing for the uncertainty in the gain, it takes {Count(needed)}.{counted}",
             { Status: PlannedSizeStatus.LargestSizeTooSmall } tried =>
-                $"{forPower} Allowing for the uncertainty in the gain, no size up to {Count(tried.LargestSize)} does.",
-            _ => $"{forPower} Allowing for the uncertainty in the gain, no size is enough.",
+                $"{forPower} Allowing for the uncertainty in the gain, no size up to {Count(tried.LargestSize)} does.{counted}",
+            _ => $"{forPower} Allowing for the uncertainty in the gain, no size is enough.{counted}",
         };
     }
 
@@ -187,10 +208,12 @@ internal static class PlanCharts
         var gains = plan.PlausibleGains;
         var highest = gains.Max(point => point.Density);
         var x = gains.Select(point => point.Gain).ToArray();
+        var matters = plan.Study.Goals.GainThatMatters;
+        var showsLimit = gains[0].Gain < matters && matters < gains[^1].Gain;
         var labels = ImmutableArray.CreateBuilder<ChartLabel>();
-        if (gains[0].Gain < 0)
+        if (showsLimit)
         {
-            labels.Add(new($"{Percent(plan.ShareBelowZero)} below 0", ChartLabel.AtTop(0),
+            labels.Add(new($"{Percent(plan.ShareTooSmall)} below {Entered(matters)}", ChartLabel.AtTop(matters),
                 [LabelPlace.BelowLeft, LabelPlace.BelowRight], 6));
         }
 
@@ -205,7 +228,8 @@ internal static class PlanCharts
 
         return new("found", "Which plausible gains the study would find",
             $"All the gains you think plausible, split by whether a study with {plan.Study.Words.Describe(plan.Study.TTest.PlannedSize)} " +
-            $"would find them. It finds {Percent(success)} overall and tends to miss the small ones.",
+            $"would find them. It finds {Percent(success)} overall and tends to miss the small ones." +
+            (matters > 0 ? $" A gain below {Points(matters)} does not count, even if the study finds it." : ""),
             palette =>
             {
                 List<Layer> layers =
@@ -214,9 +238,9 @@ internal static class PlanCharts
                         .WithColor(palette[ChartColor.Muted]).WithOpacity(0.27),
                     ChartMarks.Fill(x, gains.Select(point => point.Found), ChartColor.Success, 0.4, palette),
                 ];
-                if (gains[0].Gain < 0)
+                if (showsLimit)
                 {
-                    layers.Add(ChartMarks.Upright(0));
+                    layers.Add(ChartMarks.Upright(matters));
                 }
 
                 layers.Add(ChartMarks.Curve(x, gains.Select(point => point.Density), ChartColor.Muted, palette));
@@ -225,7 +249,7 @@ internal static class PlanCharts
                     .WithY(ChartMarks.Densities(highest));
             })
         {
-            Legend = [new("Found", ChartColor.Success), new("Missed", ChartColor.Muted)],
+            Legend = [new("Found", ChartColor.Success), new(matters > 0 ? "Missed or too small" : "Missed", ChartColor.Muted)],
             Labels = labels.ToImmutable(),
         };
     }
@@ -273,4 +297,43 @@ internal static class PlanCharts
             plan.ByGain.FirstOrDefault(point => value(point) >= height, plan.ByGain[^1]);
     }
 
+    private static StudyChart Precision(StudyPlan plan, double narrow, PlannedSize needed)
+    {
+        var study = plan.Study;
+        var (size, target) = (study.TTest.PlannedSize, study.Target.Target);
+        var largest = NiceNumber.AtLeast(plan.BySize[^1].Size);
+        var enough = needed.Size is { } found
+            ? $"{study.Words.Describe(found)} {study.Words.Verb} enough for {Target(study.Target)}."
+            : $"No size up to {Count(needed.LargestSize)} is enough for {Target(study.Target)}.";
+        List<(double X, double Y)> markers = [(size, narrow)];
+        var labels = ImmutableArray.CreateBuilder<ChartLabel>();
+        labels.Add(new($"Planned: {Count(size)}", ChartLabel.At(size, 0), [LabelPlace.AboveRight, LabelPlace.AboveLeft], 6));
+        labels.Add(ChartLabel.ForLine($"Target {Target(study.Target)}", target));
+        labels.Add(new(Percent(narrow), ChartLabel.At(size, narrow),
+            [LabelPlace.BelowRight, LabelPlace.Right, LabelPlace.AboveLeft, LabelPlace.Above], ChartLabel.MarkerGap - 3));
+        if (needed.Size is { } shown && shown <= largest && shown != size)
+        {
+            markers.Add((shown, needed.Probability));
+            labels.Add(new(study.Words.Describe(shown), ChartLabel.At(shown, needed.Probability),
+                [LabelPlace.BelowRight, LabelPlace.Below, LabelPlace.BelowLeft, LabelPlace.Above], ChartLabel.MarkerGap));
+        }
+
+        return new("precision", "Chance of a narrow interval by size",
+            $"With {study.Words.Describe(size)}, {Percent(narrow)} of studies give a {IntervalLevel(study.TTest.Level)} interval that is " +
+            $"at most {Points(study.Goals.NarrowWidth)} wide. {enough} The true gain does not matter.",
+            palette => Panel.Create(
+                [
+                    ChartMarks.Across(target),
+                    ChartMarks.Stem(size, narrow, palette),
+                    ChartMarks.Curve(plan.BySize.Select(point => (double)point.Size), plan.BySize.Select(point => point.Narrow!.Value),
+                        ChartColor.Precision, palette),
+                    .. markers.SelectMany(marker => ChartMarks.Marker(marker.X, marker.Y, ChartColor.Precision, palette)),
+                ])
+                .WithX(ChartMarks.Amounts(0, largest, study.Words.Name)).WithY(ChartMarks.Chances()))
+        {
+            Legend = [new($"At most {Points(study.Goals.NarrowWidth)} wide", ChartColor.Precision)],
+            Labels = labels.ToImmutable(),
+            Markers = [.. markers],
+        };
+    }
 }

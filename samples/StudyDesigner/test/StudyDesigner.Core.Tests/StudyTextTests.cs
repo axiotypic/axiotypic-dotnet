@@ -30,6 +30,16 @@ public class StudyTextTests
     public void RoundedPair_HasTheSameNumberOfDecimals() =>
         Assert.Equal(("\u22120.9", "10.9"), StudyText.RoundedPair(-0.88, 10.88));
 
+    // The second level is what a number box can give for 0.05.
+    [Theory]
+    [InlineData(0.05, "95%")]
+    [InlineData(0.05000000074505806, "95%")]
+    [InlineData(0.01, "99%")]
+    [InlineData(0.0025, "99.75%")]
+    [InlineData(1e-6, "99.9999%")]
+    public void IntervalLevel_IsOneMinusTheLevel(double level, string expected) =>
+        Assert.Equal(expected, StudyText.IntervalLevel(level));
+
     [Fact]
     public void List_ReadsAsASentence()
     {

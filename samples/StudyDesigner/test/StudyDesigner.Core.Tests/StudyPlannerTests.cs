@@ -31,14 +31,16 @@ public class StudyPlannerTests
             ["smallestGain"] = plan.SmallestGain,
             ["powerWithLargerSpread"] = plan.PowerWithLargerSpread,
             ["probabilityOfSuccess"] = plan.ProbabilityOfSuccess,
-            ["shareBelowZero"] = plan.ShareBelowZero,
+            ["shareTooSmall"] = plan.ShareTooSmall,
+            ["probabilityOfNarrowInterval"] = plan.ProbabilityOfNarrowInterval,
         };
         var isOneSided = inputs.Claim == StudyClaim.GainOnly;
         var test = CreateTest(isOneSided ? AlternativeHypothesis.Greater : AlternativeHypothesis.TwoSided, inputs.Level);
         var successTest = CreateTest(AlternativeHypothesis.Greater, isOneSided ? inputs.Level : inputs.Level / 2);
         AddSize("sizeForPower", plan.SizeForPower, size => test.GetPower(size, inputs.Gain));
         AddSize("sizeForSuccess", plan.SizeForSuccess, size => successTest.GetProbabilityOfSuccess(
-            size, new NormalDistribution(inputs.Gain, inputs.GainStandardDeviation)));
+            size, new NormalDistribution(inputs.Gain, inputs.GainStandardDeviation), inputs.GainThatMatters));
+        AddSize("sizeForNarrowInterval", plan.SizeForNarrowInterval, size => test.GetProbabilityOfWidth(size, inputs.NarrowWidth));
         example.Check(actual);
 
         void AddSize(string field, PlannedSize? needed, Func<int, double> getProbability)
@@ -134,6 +136,112 @@ public class StudyPlannerTests
         }
     }
 
+    // SciPy again. It averages the chi-squared probability of a narrow interval over the variation of the cause, which needs no F
+    // distribution.
+    [Theory]
+    [InlineData(150, 3, 5.532099481826542e-07, 0.9586518410771161, 0.69541097590432)]
+    [InlineData(12, 12, 0.04787747518816476, 0.48206786992585593, 0.10324500632178192)]
+    public void RegressionGoals_MatchTheReference(int size, double width, double wrongSign, double narrow, double success)
+    {
+        var plan = (Examples.Regression with
+        {
+            Claim = StudyClaim.GainOrLoss,
+            Level = 0.05,
+            Size = size,
+            GainThatMatters = 1,
+            NarrowWidth = width,
+        }).ToPlan();
+
+        Assert.Equal(wrongSign, plan.Planned.WrongSignRate, 1e-9);
+        Assert.Equal(narrow, plan.ProbabilityOfNarrowInterval!.Value, 1e-9);
+        Assert.Equal(success, plan.ProbabilityOfSuccess!.Value, 1e-9);
+        Assert.Equal(0.8413447460685429, plan.SizeForSuccess!.Value.Ceiling, 1e-12);
+        Assert.Equal(0.15865525393145707, plan.ShareTooSmall, 1e-12);
+        if (width == 3)
+        {
+            Assert.Equal(132, plan.SizeForNarrowInterval!.Value.Size);
+        }
+    }
+
+    // Small studies of a small gain, where a claim in the wrong direction is likely. Each one draws people and tests them.
+    [Theory]
+    [InlineData(StudyDesign.TwoGroups, 10)]
+    [InlineData(StudyDesign.Regression, 12)]
+    [Trait("Tier", "Slow")]
+    public void WrongDirection_AgreesWithSimulatedStudies(StudyDesign design, int size)
+    {
+        const int studies = 200_000;
+        var inputs = Examples.Plan with
+        {
+            Design = design,
+            Regression = new("T", "Y", [], 1),
+            Claim = StudyClaim.GainOrLoss,
+            Level = 0.05,
+            Gain = 1.5,
+            Size = size,
+            NarrowWidth = design == StudyDesign.Regression ? 13 : 18,
+        };
+        var plan = inputs.ToPlan();
+        var noise = new NormalDistribution(0, inputs.StandardDeviation);
+        var report = Assert.Single(StudySimulation.Run([size], studies, seed: 2368,
+            (people, random) => new SimulatedStudy<(double[] First, double[] Second)>(design == StudyDesign.Regression
+                ? (new NormalDistribution(0, 1).Sample(people, random), noise.Sample(people, random))
+                : (noise.Sample(people, random), noise.Sample(people, random)), inputs.Gain),
+            (data, _, _) => design == StudyDesign.Regression ? Regress(data.First, data.Second) : Compare(data.First, data.Second),
+            cancellationToken: TestContext.Current.CancellationToken));
+
+        var results = report.Outcomes.Select(outcome => outcome.Result).ToList();
+        Assert.Equal(0, report.Failed);
+        var claims = results.Count(result => result.PValue <= inputs.Level);
+        CheckShare(plan.Planned.WrongSignRate, results.Count(result => result.PValue <= inputs.Level && result.Estimate < 0), claims);
+        CheckShare(plan.Planned.Power, claims, studies);
+        CheckShare(plan.ProbabilityOfNarrowInterval!.Value, results.Count(result => result.Width <= inputs.NarrowWidth), studies);
+        Assert.InRange(plan.Planned.WrongSignRate, 0.1, 0.4);
+
+        static void CheckShare(double exact, int count, int all) =>
+            Assert.Equal(exact, (double)count / all, 4 * double.Sqrt(exact * (1 - exact) / all));
+
+        (double Estimate, double PValue, double Width) Compare(double[] usual, double[] changed)
+        {
+            var difference = changed.Average() + inputs.Gain - usual.Average();
+            var variance = (SumOfSquares(usual) + SumOfSquares(changed)) / (2 * (size - 1));
+            return Test(difference, double.Sqrt(2 * variance / size), 2 * (size - 1));
+        }
+
+        (double Estimate, double PValue, double Width) Regress(double[] cause, double[] error)
+        {
+            var outcome = cause.Zip(error, (x, e) => (inputs.Gain * x) + e).ToArray();
+            var (meanOfCause, meanOfOutcome) = (cause.Average(), outcome.Average());
+            var ofCause = SumOfSquares(cause);
+            var slope = cause.Zip(outcome, (x, y) => (x - meanOfCause) * (y - meanOfOutcome)).Sum() / ofCause;
+            var left = cause.Zip(outcome, (x, y) => y - meanOfOutcome - (slope * (x - meanOfCause))).Sum(rest => rest * rest);
+            return Test(slope, double.Sqrt(left / (size - 2) / ofCause), size - 2);
+        }
+
+        (double Estimate, double PValue, double Width) Test(double estimate, double error, int degrees)
+        {
+            var t = new StudentTDistribution(degrees);
+            return (estimate, 2 * t.UpperProbability(double.Abs(estimate) / error), 2 * t.UpperQuantile(inputs.Level / 2) * error);
+        }
+
+        static double SumOfSquares(double[] values)
+        {
+            var mean = values.Average();
+            return values.Sum(value => (value - mean) * (value - mean));
+        }
+    }
+
+    [Fact]
+    public void OneSidedTest_HasNoWidth()
+    {
+        var plan = Examples.Plan.ToPlan();
+
+        Assert.Null(plan.ProbabilityOfNarrowInterval);
+        Assert.Null(plan.SizeForNarrowInterval);
+        Assert.Equal(0, plan.Planned.WrongSignRate);
+        Assert.All(plan.BySize, point => Assert.Null(point.Narrow));
+    }
+
     [Fact]
     public void Regression_CanBeOutOfReach()
     {
@@ -161,15 +269,19 @@ public class StudyPlannerTests
     }
 
     [Fact]
-    public void PlausibleGains_AddUpToTheProbabilityOfSuccess()
+    public void PlausibleGains_AddUpToTheProbabilityOfSuccess() =>
+        Assert.All(new[] { 0.0, 2, 5, 20 }, CheckPlausibleGains);
+
+    private static void CheckPlausibleGains(double matters)
     {
-        var plan = Examples.Plan.ToPlan();
+        var plan = (Examples.Plan with { GainThatMatters = matters }).ToPlan();
 
         // The trapezoidal rule over the curve that the chart fills. The curve leaves out 0.07% of the gains.
         var found = plan.PlausibleGains.Zip(plan.PlausibleGains.Skip(1), (first, second) =>
             (second.Gain - first.Gain) * (first.Found + second.Found) / 2).Sum();
         Assert.Equal(plan.ProbabilityOfSuccess!.Value, found, 0.001);
         Assert.All(plan.PlausibleGains, point => Assert.InRange(point.Found, 0, point.Density));
+        Assert.All(plan.PlausibleGains.Where(point => point.Gain <= matters), point => Assert.Equal(0, point.Found));
     }
 
     [Fact]
@@ -193,6 +305,7 @@ public class StudyPlannerTests
             inputs, inputs with { Size = 65 }, inputs with { Size = 400 }, inputs, inputs with { TargetPercent = 90 },
             inputs with { Level = 0.05 }, inputs with { Gain = 6 }, inputs with { GainStandardDeviation = 2 },
             inputs with { StandardDeviation = 12 }, inputs with { Claim = StudyClaim.GainOrLoss },
+            inputs with { Claim = StudyClaim.GainOrLoss, NarrowWidth = 6 }, inputs with { GainThatMatters = 2 },
             inputs with { Design = StudyDesign.Paired }, inputs with { GainIsUncertain = false }, inputs,
         ];
         var kept = new StudyPlanner();
@@ -203,6 +316,7 @@ public class StudyPlannerTests
             Assert.Equal(second.SizeForPower.Probability, first.SizeForPower.Probability);
             Assert.Equal(second.SizeForSuccess?.Size, first.SizeForSuccess?.Size);
             Assert.Equal(second.SizeForSuccess?.Probability, first.SizeForSuccess?.Probability);
+            Assert.Equal(second.SizeForNarrowInterval?.Size, first.SizeForNarrowInterval?.Size);
             Assert.Equal(second.BySize, first.BySize);
         }
     }

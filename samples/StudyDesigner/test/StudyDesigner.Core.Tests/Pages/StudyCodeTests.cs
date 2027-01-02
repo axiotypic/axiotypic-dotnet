@@ -37,9 +37,52 @@ public sealed class StudyCodeTests : IDisposable
         var lines = await RunAsync(inputs);
 
         Assert.Equal("Power: " + tiles[0].Value, lines[0]);
-        Assert.Equal("Probability of success: " + tiles[1].Value, lines[3]);
-        Assert.Equal("Size for the target success: none", lines[4]);
+        Assert.Equal("Probability of success: " + tiles[1].Value, lines[6]);
+        Assert.Equal("Size for the target success: none", lines[7]);
     }
+
+    // A small gain, so that the share of wrong claims has digits to compare.
+    [Theory]
+    [InlineData(StudyDesign.TwoGroups, 20, 12)]
+    [InlineData(StudyDesign.OneGroup, 8, 20)]
+    [InlineData(StudyDesign.Regression, 12, 12)]
+    public async Task Goals_PrintTheNumbersOfThePage(StudyDesign design, int size, double width)
+    {
+        var inputs = Examples.Regression with
+        {
+            Design = design,
+            Regression = Examples.Regression.Regression! with { LowersOutcome = design == StudyDesign.Regression },
+            Claim = StudyClaim.GainOrLoss,
+            Level = 0.05,
+            Size = size,
+            GainThatMatters = 1.5,
+            NarrowWidth = width,
+            TargetPercent = 60,
+        };
+        var (plan, tiles) = (inputs.ToPlan(), inputs.ToPage().Tiles);
+        var lines = await RunAsync(inputs);
+
+        Assert.Contains("Narrow interval", tiles[4].Label, StringComparison.Ordinal);
+        Assert.Contains("Claims in the wrong direction: " + tiles[5].Value, lines);
+        Assert.Contains("Chance of a narrow interval: " + tiles[4].Value, lines);
+        Assert.Contains($"Size for a narrow interval: {plan.SizeForNarrowInterval!.Value.Size}", lines);
+        Assert.Contains("Probability of success: " + tiles[1].Value, lines);
+        Assert.Contains($"Size for the target success: {plan.SizeForSuccess!.Value.Size}", lines);
+    }
+
+    [Fact]
+    public async Task OneSidedPlanWithAGainThatMatters_PrintsTheNumbersOfThePage()
+    {
+        var lines = await RunAsync(Examples.Plan with { GainThatMatters = 2 });
+
+        Assert.Equal(["Probability of success: 65.5%", "Size for the target success: 189", "Highest possible success: 84.1%"],
+            lines.TakeLast(3));
+    }
+
+    [Fact]
+    public async Task IntervalThatNoSizeMakesNarrow_SaysWhereTheSearchStopped() => Assert.Contains(
+        "Size for a narrow interval: over 1,000,000",
+        await RunAsync(Examples.Plan with { Claim = StudyClaim.GainOrLoss, NarrowWidth = 0.01 }));
 
     [Fact]
     public async Task CertainPlan_PrintsTheNumbersOfThePage() => Assert.Equal(
@@ -68,6 +111,11 @@ public sealed class StudyCodeTests : IDisposable
         string[] expected =
         [
             "Power: " + tiles[0].Value, $"Exaggeration: {tiles[3].Value.TrimEnd('\u00d7')}", $"Size for the target power: {plan.SizeForPower.Size}",
+            .. claim == StudyClaim.GainOnly ? Array.Empty<string>() :
+            [
+                "Claims in the wrong direction: " + tiles[5].Value.Replace("<0.1%", "0.0%", StringComparison.Ordinal),
+                "Chance of a narrow interval: " + tiles[4].Value, $"Size for a narrow interval: {plan.SizeForNarrowInterval!.Value.Size}",
+            ],
         ];
 
         Assert.Equal(

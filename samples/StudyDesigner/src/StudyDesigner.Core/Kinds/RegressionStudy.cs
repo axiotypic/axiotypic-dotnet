@@ -50,7 +50,9 @@ public sealed class RegressionStudy : StudyKind<RegressionInputs>
                 .. inputs.TTest.GetAnalysisFields(test),
             ]),
             inputs.TTest.GetSizeSection(test, Words, TargetChance.GetField(
-                inputs.Target, fields.ForPart(static part => part.Target, static (old, part) => old with { Target = part }))),
+                inputs.Target, fields.ForPart(static part => part.Target, static (old, part) => old with { Target = part })),
+                inputs.Goals.GetFields(fields.ForPart(static part => part.Goals, static (old, part) => old with { Goals = part }),
+                    inputs.Expected.GainIsUncertain, inputs.TTest.HasWidth)),
         ];
     }
 
@@ -77,6 +79,7 @@ public sealed class RegressionStudy : StudyKind<RegressionInputs>
                 "of scores. The standard error is about this divided by the square root of the number of people."),
             .. inputs.Expected.GetAssumptions("Standard deviation of scores"),
             .. inputs.TTest.GetAssumptions(Words, tested),
+            .. inputs.Goals.GetAssumptions(inputs.Expected.GainIsUncertain, inputs.TTest.HasWidth),
             inputs.Target.ToAssumption(),
         ];
     }

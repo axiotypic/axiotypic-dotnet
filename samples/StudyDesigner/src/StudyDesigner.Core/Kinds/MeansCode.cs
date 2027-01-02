@@ -30,7 +30,7 @@ internal static class MeansCode
             Console.WriteLine($"Exaggeration: {planned.Exaggeration:F2}");
             Console.WriteLine($"Size for the target power: {Describe(test.FindSize({{target}}, effect: {{Write(inputs.Expected.Gain)}}))}");
 
-            """;
+            """ + (twoSided ? CreateTwoSidedResults(inputs) : "");
         if (!inputs.Expected.GainIsUncertain)
         {
             return code + $$"""
@@ -40,6 +40,9 @@ internal static class MeansCode
         }
 
         var name = twoSided ? "gainTest" : "test";
+        var matters = inputs.Goals.GainThatMatters;
+        var relevant = matters > 0 ? $", relevant: {Write(matters)}" : "";
+        var counted = matters > 0 ? " Only those from the relevant one up count as a success." : "";
         var gainTest = twoSided
             ? $$"""
 
@@ -51,14 +54,34 @@ internal static class MeansCode
             : "";
         return code + gainTest + $$"""
 
-            // The gains that are plausible before the study.
+            // The gains that are plausible before the study.{{counted}}
             var gains = new NormalDistribution(mean: {{Write(inputs.Expected.Gain)}}, standardDeviation: {{Write(inputs.Expected.GainStandardDeviation)}});
-            Console.WriteLine($"Probability of success: {{{name}}.GetProbabilityOfSuccess(size: {{inputs.TTest.PlannedSize}}, gains):P1}");
-            var needed = {{name}}.FindSize({{target}}, gains);
+            Console.WriteLine($"Probability of success: {{{name}}.GetProbabilityOfSuccess(size: {{inputs.TTest.PlannedSize}}, gains{{relevant}}):P1}");
+            var needed = {{name}}.FindSize({{target}}, gains{{relevant}});
             Console.WriteLine($"Size for the target success: {Describe(needed)}");
             Console.WriteLine($"Highest possible success: {needed.Ceiling:P1}");
 
             """ + DescribeSize;
+    }
+
+    private static string CreateTwoSidedResults(MeansInputs inputs)
+    {
+        var width = Write(inputs.Goals.NarrowWidth);
+        return $$"""
+            Console.WriteLine($"Claims in the wrong direction: {planned.WrongSignRate:P1}");
+
+            // A larger study is more likely to have a narrow interval, so the first size that is enough is the smallest one.
+            Console.WriteLine($"Chance of a narrow interval: {test.GetProbabilityOfWidth(size: {{inputs.TTest.PlannedSize}}, width: {{width}}):P1}");
+            const int largest = {{StudyPlanner.LargestSize}};
+            var enough = 2;
+            while (enough <= largest && test.GetProbabilityOfWidth(enough, width: {{width}}) < {{Write(inputs.Target.Target)}})
+            {
+                enough++;
+            }
+
+            Console.WriteLine($"Size for a narrow interval: {(enough > largest ? $"over {largest:N0}" : enough)}");
+
+            """;
     }
 
     private static string CreateSimulation(MeansInputs inputs)

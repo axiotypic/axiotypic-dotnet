@@ -23,6 +23,42 @@ public class StudyChartTests
         Assert.Equal(["estimates", "sizes", "found", "differences"], GetCharts(Examples.Plan).Select(chart => chart.Key));
         Assert.Equal(["estimates", "sizes", "differences"],
             GetCharts(Examples.Plan with { GainIsUncertain = false }).Select(chart => chart.Key));
+        Assert.Equal(["estimates", "sizes", "found", "differences", "precision"],
+            GetCharts(Examples.Plan with { Claim = StudyClaim.GainOrLoss }).Select(chart => chart.Key));
+    }
+
+    [Fact]
+    public void Precision_SaysHowManyPeopleANarrowIntervalNeeds()
+    {
+        var chart = GetCharts(Examples.Plan with { Claim = StudyClaim.GainOrLoss, Level = 0.05 })[^1];
+
+        Assert.Equal("With 64 per group, 52.0% of studies give a 95% interval that is at most 7 points wide. 71 per group is enough " +
+            "for 80%. The true gain does not matter.", chart.Subtitle);
+        Assert.Contains("Planned: 64; Target 80%; 52.0%; 71 per group", chart.Description, StringComparison.Ordinal);
+    }
+
+    // The ceiling is 84.1%, so its line is close to that of the target.
+    [Theory]
+    [InlineData(80, LabelPlace.BelowRight, LabelPlace.AboveRight)]
+    [InlineData(85, LabelPlace.AboveRight, LabelPlace.BelowRight)]
+    [InlineData(50, LabelPlace.AboveRight, LabelPlace.AboveRight)]
+    internal void CloseLines_HaveTheirLabelsOnDifferentSides(double target, LabelPlace ofTarget, LabelPlace ofCeiling)
+    {
+        var labels = GetCharts(Examples.Plan with { GainThatMatters = 2, TargetPercent = target })[1].Labels;
+
+        Assert.Equal(ofTarget, Assert.Single(labels, label => label.Text.StartsWith("Target", StringComparison.Ordinal)).Places[0]);
+        Assert.Equal(ofCeiling, Assert.Single(labels, label => label.Text.StartsWith("Highest", StringComparison.Ordinal)).Places[0]);
+    }
+
+    [Fact]
+    public void GainThatMatters_IsInTheCharts()
+    {
+        var charts = GetCharts(Examples.Plan with { GainThatMatters = 2 });
+
+        Assert.EndsWith("it takes 189. Only gains of at least 2 points count.", charts[1].Subtitle, StringComparison.Ordinal);
+        Assert.EndsWith("A gain below 2 points does not count, even if the study finds it.", charts[2].Subtitle, StringComparison.Ordinal);
+        Assert.Contains("15.9% below 2", charts[2].Description, StringComparison.Ordinal);
+        Assert.Equal(["Found", "Missed or too small"], charts[2].Legend.Select(entry => entry.Label));
     }
 
     [Fact]
@@ -94,6 +130,8 @@ public class StudyChartTests
                 Level = Pick([1e-6, 0.025, 0.05, 0.49]),
                 Size = Pick(sizes),
                 TargetPercent = Pick([50, 80, 99.9]),
+                GainThatMatters = Pick([0, 0, 0.3, 5, 100_000]),
+                NarrowWidth = Pick(amounts),
             };
             var smallest = inputs.Design == StudyDesign.Regression ? inputs.Regression.Adjusted.Length + 4 : 2;
             inputs = inputs with { Size = double.Max(inputs.Size, smallest) };

@@ -28,7 +28,9 @@ internal sealed class App : Component
                     .IsVisible(shown == 0).Grid(row: 2),
                 ErrorBoundary(Component<CausalGraphPage, CausalGraphPageProps>(new(shown == 1, page =>
                 {
-                    updateStudy(old => page.CreateStudy(old.GetPart(new ExpectedGain())) is { } handed ? old.Open(handed) : old);
+                    updateStudy(old => page.CreateStudy(old.GetPart(new ExpectedGain())) is { } handed
+                        ? old.Open(handed with { Goals = old.GetPart(handed.Goals) })
+                        : old);
                     show(0);
                 })), Failure).IsVisible(shown == 1).Grid(row: 2))
             .Backdrop(BackdropKind.Mica);

@@ -27,7 +27,8 @@ internal sealed class ResultsPanel : Component<ResultsPanelProps>
 
         if (!page.Tiles.IsEmpty)
         {
-            parts.Add(Parts.Columns(Props.Width >= 760 ? 4 : Props.Width >= 380 ? 2 : 1,
+            // Six tiles fill two rows of three.
+            parts.Add(Parts.Columns(Props.Width >= 760 ? (page.Tiles.Length > 4 ? 3 : 4) : Props.Width >= 380 ? 2 : 1,
                 [.. page.Tiles.Select(tile =>
                     Parts.Tile(tile.Label, tile.Value, tile.Caption, tile.Color is { } color ? palette[color] : null))]));
         }

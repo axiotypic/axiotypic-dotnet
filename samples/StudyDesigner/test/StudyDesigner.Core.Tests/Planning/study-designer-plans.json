@@ -17,6 +17,8 @@
     "inputs.gain": "Expected gain, in points.",
     "inputs.standardDeviation": "Of the scores in a group, or of the changes of pairs, in points.",
     "inputs.gainStandardDeviation": "Of the normal distribution of the plausible gains around the expected one, in points. null if the gain is fixed.",
+    "inputs.gainThatMatters": "Smallest true gain that counts as a success, in points. 0 counts every gain. null if the gain is fixed.",
+    "inputs.narrowWidth": "Largest width of a narrow confidence interval, in points. The level of the interval is 1 minus the significance level. null for gainOnly, because its interval has only one end.",
     "inputs.targetPercent": "Chance that is wanted, in percent. Divide it by 100.",
     "standardError": "Of the estimated gain for the planned standard deviation, in points.",
     "degreesOfFreedom": "Of the t test.",
@@ -26,10 +28,12 @@
     "exaggeration": "Mean size of a significant estimate, whatever its sign, as a multiple of the expected gain.",
     "smallestGain": "Smallest detectable gain: the one for which the power is the target, in points.",
     "powerWithLargerSpread": "Power if the standard deviation is 1.2 times the planned one.",
-    "probabilityOfSuccess": "Probability that there is a gain and that it is significant, over the plausible gains. null if the gain is fixed.",
-    "shareBelowZero": "Probability that a plausible gain is below zero. It is 0 if the gain is fixed.",
+    "probabilityOfSuccess": "Probability that the gain is at least gainThatMatters and that it is significant, over the plausible gains. null if the gain is fixed.",
+    "shareTooSmall": "Probability that a plausible gain is below gainThatMatters. It is 0 if the gain is fixed.",
+    "probabilityOfNarrowInterval": "Probability that the confidence interval is no wider than narrowWidth. The gain does not matter. null for gainOnly.",
     "sizeForPower": "Smallest size with the target power.",
     "sizeForSuccess": "Smallest size with the target probability of success. null if the gain is fixed.",
+    "sizeForNarrowInterval": "Smallest size with a narrow interval in the target share of studies. null for gainOnly.",
     "sizeFor*.status": "found, or the reason why there is no size. largestSizeTooSmall means that only a study above limits.largestSize reaches the target. outOfReach means that no study does, because the target is at or above the ceiling.",
     "sizeFor*.size": "People in each group, or pairs. null unless the status is found.",
     "sizeFor*.probability": "The probability at that size or, without one, at limits.largestSize.",
@@ -62,8 +66,11 @@
     "probabilityOfSuccess": {
       "absolute": 1e-09
     },
-    "shareBelowZero": {
+    "shareTooSmall": {
       "absolute": 1e-12
+    },
+    "probabilityOfNarrowInterval": {
+      "absolute": 1e-09
     },
     "sizeFor*.status": "exact",
     "sizeFor*.size": "exact",
@@ -88,6 +95,8 @@
         "gain": 5,
         "standardDeviation": 10,
         "gainStandardDeviation": 3,
+        "gainThatMatters": 0,
+        "narrowWidth": null,
         "targetPercent": 80
       },
       "expected": {
@@ -100,7 +109,8 @@
         "smallestGain": 4.990697882638881,
         "powerWithLargerSpread": 0.6476796279065044,
         "probabilityOfSuccess": 0.6668610062478857,
-        "shareBelowZero": 0.04779035227281471,
+        "shareTooSmall": 0.04779035227281471,
+        "probabilityOfNarrowInterval": null,
         "sizeForPower": {
           "status": "found",
           "size": 64,
@@ -114,7 +124,8 @@
           "probability": 0.8001539263921997,
           "probabilityOneSmaller": 0.7993678970839186,
           "ceiling": 0.9522096477271853
-        }
+        },
+        "sizeForNarrowInterval": null
       }
     },
     {
@@ -127,6 +138,8 @@
         "gain": 5,
         "standardDeviation": 10,
         "gainStandardDeviation": null,
+        "gainThatMatters": null,
+        "narrowWidth": null,
         "targetPercent": 80
       },
       "expected": {
@@ -139,7 +152,8 @@
         "smallestGain": 4.990697882638881,
         "powerWithLargerSpread": 0.6476796279065044,
         "probabilityOfSuccess": null,
-        "shareBelowZero": 0.0,
+        "shareTooSmall": 0.0,
+        "probabilityOfNarrowInterval": null,
         "sizeForPower": {
           "status": "found",
           "size": 64,
@@ -147,7 +161,8 @@
           "probabilityOneSmaller": 0.7951672941974024,
           "ceiling": 1.0
         },
-        "sizeForSuccess": null
+        "sizeForSuccess": null,
+        "sizeForNarrowInterval": null
       }
     },
     {
@@ -160,6 +175,8 @@
         "gain": 0.1,
         "standardDeviation": 10,
         "gainStandardDeviation": null,
+        "gainThatMatters": null,
+        "narrowWidth": null,
         "targetPercent": 80
       },
       "expected": {
@@ -172,7 +189,8 @@
         "smallestGain": 4.990697882638881,
         "powerWithLargerSpread": 0.02786242330845844,
         "probabilityOfSuccess": null,
-        "shareBelowZero": 0.0,
+        "shareTooSmall": 0.0,
+        "probabilityOfNarrowInterval": null,
         "sizeForPower": {
           "status": "found",
           "size": 156979,
@@ -180,7 +198,8 @@
           "probabilityOneSmaller": 0.7999986133260336,
           "ceiling": 1.0
         },
-        "sizeForSuccess": null
+        "sizeForSuccess": null,
+        "sizeForNarrowInterval": null
       }
     },
     {
@@ -193,6 +212,8 @@
         "gain": 5,
         "standardDeviation": 10,
         "gainStandardDeviation": 3,
+        "gainThatMatters": 0,
+        "narrowWidth": null,
         "targetPercent": 80
       },
       "expected": {
@@ -205,7 +226,8 @@
         "smallestGain": 5.608792061554579,
         "powerWithLargerSpread": 0.5801739365730368,
         "probabilityOfSuccess": 0.6334121711375327,
-        "shareBelowZero": 0.04779035227281471,
+        "shareTooSmall": 0.04779035227281471,
+        "probabilityOfNarrowInterval": null,
         "sizeForPower": {
           "status": "found",
           "size": 51,
@@ -219,7 +241,8 @@
           "probability": 0.8007954883696005,
           "probabilityOneSmaller": 0.799754646834604,
           "ceiling": 0.9522096477271853
-        }
+        },
+        "sizeForNarrowInterval": null
       }
     },
     {
@@ -232,6 +255,8 @@
         "gain": 5,
         "standardDeviation": 10,
         "gainStandardDeviation": 3,
+        "gainThatMatters": 0,
+        "narrowWidth": 7,
         "targetPercent": 80
       },
       "expected": {
@@ -244,7 +269,8 @@
         "smallestGain": 4.990691779658208,
         "powerWithLargerSpread": 0.6476881983315662,
         "probabilityOfSuccess": 0.6668610062478857,
-        "shareBelowZero": 0.04779035227281471,
+        "shareTooSmall": 0.04779035227281471,
+        "probabilityOfNarrowInterval": 0.5197217523605578,
         "sizeForPower": {
           "status": "found",
           "size": 64,
@@ -258,6 +284,13 @@
           "probability": 0.8001539263921997,
           "probabilityOneSmaller": 0.7993678970839186,
           "ceiling": 0.9522096477271853
+        },
+        "sizeForNarrowInterval": {
+          "status": "found",
+          "size": 71,
+          "probability": 0.8284703728801749,
+          "probabilityOneSmaller": 0.7933092862362547,
+          "ceiling": 1.0
         }
       }
     },
@@ -271,6 +304,8 @@
         "gain": 5,
         "standardDeviation": 10,
         "gainStandardDeviation": null,
+        "gainThatMatters": null,
+        "narrowWidth": 7,
         "targetPercent": 90
       },
       "expected": {
@@ -283,7 +318,8 @@
         "smallestGain": 7.339194681158963,
         "powerWithLargerSpread": 0.4524997264043325,
         "probabilityOfSuccess": null,
-        "shareBelowZero": 0.0,
+        "shareTooSmall": 0.0,
+        "probabilityOfNarrowInterval": 0.0032054490903848758,
         "sizeForPower": {
           "status": "found",
           "size": 86,
@@ -291,7 +327,14 @@
           "probabilityOneSmaller": 0.899894079417806,
           "ceiling": 1.0
         },
-        "sizeForSuccess": null
+        "sizeForSuccess": null,
+        "sizeForNarrowInterval": {
+          "status": "found",
+          "size": 74,
+          "probability": 0.9101982773060641,
+          "probabilityOneSmaller": 0.886891472483263,
+          "ceiling": 1.0
+        }
       }
     },
     {
@@ -304,6 +347,8 @@
         "gain": 5,
         "standardDeviation": 10,
         "gainStandardDeviation": 3,
+        "gainThatMatters": 0,
+        "narrowWidth": null,
         "targetPercent": 80
       },
       "expected": {
@@ -316,7 +361,8 @@
         "smallestGain": 4.542574872547402,
         "powerWithLargerSpread": 0.7290392011379401,
         "probabilityOfSuccess": 0.7030747521536734,
-        "shareBelowZero": 0.04779035227281471,
+        "shareTooSmall": 0.04779035227281471,
+        "probabilityOfNarrowInterval": null,
         "sizeForPower": {
           "status": "found",
           "size": 34,
@@ -330,7 +376,8 @@
           "probability": 0.8009943397864019,
           "probabilityOneSmaller": 0.7994328909102398,
           "ceiling": 0.9522096477271853
-        }
+        },
+        "sizeForNarrowInterval": null
       }
     },
     {
@@ -343,6 +390,8 @@
         "gain": 0.4,
         "standardDeviation": 0.9,
         "gainStandardDeviation": null,
+        "gainThatMatters": null,
+        "narrowWidth": 1,
         "targetPercent": 90
       },
       "expected": {
@@ -355,7 +404,8 @@
         "smallestGain": 0.7469758870408283,
         "powerWithLargerSpread": 0.1977330163089995,
         "probabilityOfSuccess": null,
-        "shareBelowZero": 0.0,
+        "shareTooSmall": 0.0,
+        "probabilityOfNarrowInterval": 0.5195403366045205,
         "sizeForPower": {
           "status": "found",
           "size": 79,
@@ -363,7 +413,14 @@
           "probabilityOneSmaller": 0.8969369896231282,
           "ceiling": 1.0
         },
-        "sizeForSuccess": null
+        "sizeForSuccess": null,
+        "sizeForNarrowInterval": {
+          "status": "found",
+          "size": 33,
+          "probability": 0.9148946326536318,
+          "probabilityOneSmaller": 0.8852135863866145,
+          "ceiling": 1.0
+        }
       }
     },
     {
@@ -376,6 +433,8 @@
         "gain": 5,
         "standardDeviation": 10,
         "gainStandardDeviation": 3,
+        "gainThatMatters": 0,
+        "narrowWidth": null,
         "targetPercent": 80
       },
       "expected": {
@@ -388,7 +447,8 @@
         "smallestGain": 4.542574872547402,
         "powerWithLargerSpread": 0.7290392011379401,
         "probabilityOfSuccess": 0.7030747521536734,
-        "shareBelowZero": 0.04779035227281471,
+        "shareTooSmall": 0.04779035227281471,
+        "probabilityOfNarrowInterval": null,
         "sizeForPower": {
           "status": "found",
           "size": 34,
@@ -402,7 +462,8 @@
           "probability": 0.8009943397864019,
           "probabilityOneSmaller": 0.7994328909102398,
           "ceiling": 0.9522096477271853
-        }
+        },
+        "sizeForNarrowInterval": null
       }
     },
     {
@@ -415,6 +476,8 @@
         "gain": 1.5,
         "standardDeviation": 2.5,
         "gainStandardDeviation": null,
+        "gainThatMatters": null,
+        "narrowWidth": null,
         "targetPercent": 75
       },
       "expected": {
@@ -427,7 +490,8 @@
         "smallestGain": 1.786725121579317,
         "powerWithLargerSpread": 0.4918844895835161,
         "probabilityOfSuccess": null,
-        "shareBelowZero": 0.0,
+        "shareTooSmall": 0.0,
+        "probabilityOfNarrowInterval": null,
         "sizeForPower": {
           "status": "found",
           "size": 17,
@@ -435,7 +499,8 @@
           "probabilityOneSmaller": 0.7404596344432685,
           "ceiling": 1.0
         },
-        "sizeForSuccess": null
+        "sizeForSuccess": null,
+        "sizeForNarrowInterval": null
       }
     },
     {
@@ -448,6 +513,8 @@
         "gain": 3,
         "standardDeviation": 8,
         "gainStandardDeviation": 1.5,
+        "gainThatMatters": 0,
+        "narrowWidth": 7,
         "targetPercent": 70
       },
       "expected": {
@@ -460,7 +527,8 @@
         "smallestGain": 3.754012630725915,
         "powerWithLargerSpread": 0.3803434841828395,
         "probabilityOfSuccess": 0.5069579043674752,
-        "shareBelowZero": 0.02275013194817921,
+        "shareTooSmall": 0.02275013194817921,
+        "probabilityOfNarrowInterval": 0.9129068143709878,
         "sizeForPower": {
           "status": "found",
           "size": 46,
@@ -474,6 +542,13 @@
           "probability": 0.7001733654072367,
           "probabilityOneSmaller": 0.696329680713092,
           "ceiling": 0.9772498680518208
+        },
+        "sizeForNarrowInterval": {
+          "status": "found",
+          "size": 26,
+          "probability": 0.7496907464022168,
+          "probabilityOneSmaller": 0.6937101671198288,
+          "ceiling": 1.0
         }
       }
     },
@@ -487,6 +562,8 @@
         "gain": 2,
         "standardDeviation": 10,
         "gainStandardDeviation": 3,
+        "gainThatMatters": 0,
+        "narrowWidth": 7,
         "targetPercent": 70
       },
       "expected": {
@@ -499,7 +576,8 @@
         "smallestGain": 8.061291499985714,
         "powerWithLargerSpread": 0.08075606185091339,
         "probabilityOfSuccess": 0.15955812607033637,
-        "shareBelowZero": 0.2524925375469229,
+        "shareTooSmall": 0.2524925375469229,
+        "probabilityOfNarrowInterval": 8.358950183729868e-06,
         "sizeForPower": {
           "status": "found",
           "size": 310,
@@ -513,6 +591,13 @@
           "probability": 0.7000055197729893,
           "probabilityOneSmaller": 0.6999997800017168,
           "ceiling": 0.7475074624530771
+        },
+        "sizeForNarrowInterval": {
+          "status": "found",
+          "size": 68,
+          "probability": 0.7120321185461467,
+          "probabilityOneSmaller": 0.6667350892240301,
+          "ceiling": 1.0
         }
       }
     },
@@ -526,6 +611,8 @@
         "gain": 80,
         "standardDeviation": 10,
         "gainStandardDeviation": 5,
+        "gainThatMatters": 0,
+        "narrowWidth": null,
         "targetPercent": 80
       },
       "expected": {
@@ -538,7 +625,8 @@
         "smallestGain": 39.78996615918525,
         "powerWithLargerSpread": 0.986800584595064,
         "probabilityOfSuccess": 0.9973491094657735,
-        "shareBelowZero": 6.388754400538087e-58,
+        "shareTooSmall": 6.388754400538087e-58,
+        "probabilityOfNarrowInterval": null,
         "sizeForPower": {
           "status": "found",
           "size": 2,
@@ -552,7 +640,8 @@
           "probability": 0.9973491094657735,
           "probabilityOneSmaller": null,
           "ceiling": 1.0
-        }
+        },
+        "sizeForNarrowInterval": null
       }
     },
     {
@@ -565,6 +654,8 @@
         "gain": 5,
         "standardDeviation": 10,
         "gainStandardDeviation": 3,
+        "gainThatMatters": 0,
+        "narrowWidth": null,
         "targetPercent": 98
       },
       "expected": {
@@ -577,7 +668,8 @@
         "smallestGain": 7.150134816687429,
         "powerWithLargerSpread": 0.6476796279065044,
         "probabilityOfSuccess": 0.6668610062478857,
-        "shareBelowZero": 0.04779035227281471,
+        "shareTooSmall": 0.04779035227281471,
+        "probabilityOfNarrowInterval": null,
         "sizeForPower": {
           "status": "found",
           "size": 130,
@@ -591,7 +683,8 @@
           "probability": 0.951277164476857,
           "probabilityOneSmaller": null,
           "ceiling": 0.9522096477271853
-        }
+        },
+        "sizeForNarrowInterval": null
       }
     },
     {
@@ -604,6 +697,8 @@
         "gain": 5,
         "standardDeviation": 10,
         "gainStandardDeviation": 3,
+        "gainThatMatters": 0,
+        "narrowWidth": null,
         "targetPercent": 95.2
       },
       "expected": {
@@ -616,7 +711,8 @@
         "smallestGain": 6.4567784019663055,
         "powerWithLargerSpread": 0.6476796279065044,
         "probabilityOfSuccess": 0.6668610062478857,
-        "shareBelowZero": 0.04779035227281471,
+        "shareTooSmall": 0.04779035227281471,
+        "probabilityOfNarrowInterval": null,
         "sizeForPower": {
           "status": "found",
           "size": 107,
@@ -630,7 +726,8 @@
           "probability": 0.951277164476857,
           "probabilityOneSmaller": null,
           "ceiling": 0.9522096477271853
-        }
+        },
+        "sizeForNarrowInterval": null
       }
     },
     {
@@ -643,6 +740,8 @@
         "gain": 0.01,
         "standardDeviation": 10,
         "gainStandardDeviation": 0.003,
+        "gainThatMatters": 0,
+        "narrowWidth": null,
         "targetPercent": 80
       },
       "expected": {
@@ -655,7 +754,8 @@
         "smallestGain": 0.1252913014830164,
         "powerWithLargerSpread": 0.038062526880269495,
         "probabilityOfSuccess": 0.04158513380897174,
-        "shareBelowZero": 0.00042906033319683746,
+        "shareTooSmall": 0.00042906033319683746,
+        "probabilityOfNarrowInterval": null,
         "sizeForPower": {
           "status": "largestSizeTooSmall",
           "size": null,
@@ -669,6 +769,332 @@
           "probability": 0.11016790970458479,
           "probabilityOneSmaller": null,
           "ceiling": 0.9995709396668032
+        },
+        "sizeForNarrowInterval": null
+      }
+    },
+    {
+      "name": "only gains of 2 or more matter",
+      "inputs": {
+        "design": "twoGroups",
+        "claim": "gainOnly",
+        "level": 0.025,
+        "size": 64,
+        "gain": 5,
+        "standardDeviation": 10,
+        "gainStandardDeviation": 3,
+        "gainThatMatters": 2,
+        "narrowWidth": null,
+        "targetPercent": 80
+      },
+      "expected": {
+        "standardError": 1.7677669529663689,
+        "degreesOfFreedom": 126,
+        "criticalEstimate": 3.4983588310909943,
+        "power": 0.8014586233679297,
+        "wrongSignRate": 0.0,
+        "exaggeration": 1.1220117483295782,
+        "smallestGain": 4.990697882638881,
+        "powerWithLargerSpread": 0.6476796279065044,
+        "probabilityOfSuccess": 0.6552858223607911,
+        "shareTooSmall": 0.15865525393145705,
+        "probabilityOfNarrowInterval": null,
+        "sizeForPower": {
+          "status": "found",
+          "size": 64,
+          "probability": 0.8014586233679297,
+          "probabilityOneSmaller": 0.7951672941974024,
+          "ceiling": 1.0
+        },
+        "sizeForSuccess": {
+          "status": "found",
+          "size": 189,
+          "probability": 0.8003754936632703,
+          "probabilityOneSmaller": 0.7999750759097105,
+          "ceiling": 0.8413447460685429
+        },
+        "sizeForNarrowInterval": null
+      }
+    },
+    {
+      "name": "only gains of 2 or more matter, target above the ceiling",
+      "inputs": {
+        "design": "twoGroups",
+        "claim": "gainOnly",
+        "level": 0.025,
+        "size": 64,
+        "gain": 5,
+        "standardDeviation": 10,
+        "gainStandardDeviation": 3,
+        "gainThatMatters": 2,
+        "narrowWidth": null,
+        "targetPercent": 85
+      },
+      "expected": {
+        "standardError": 1.7677669529663689,
+        "degreesOfFreedom": 126,
+        "criticalEstimate": 3.4983588310909943,
+        "power": 0.8014586233679297,
+        "wrongSignRate": 0.0,
+        "exaggeration": 1.1220117483295782,
+        "smallestGain": 5.337753767014783,
+        "powerWithLargerSpread": 0.6476796279065044,
+        "probabilityOfSuccess": 0.6552858223607911,
+        "shareTooSmall": 0.15865525393145705,
+        "probabilityOfNarrowInterval": null,
+        "sizeForPower": {
+          "status": "found",
+          "size": 73,
+          "probability": 0.8509674457152373,
+          "probabilityOneSmaller": 0.8460614235906536,
+          "ceiling": 1.0
+        },
+        "sizeForSuccess": {
+          "status": "outOfReach",
+          "size": null,
+          "probability": 0.8413447460685429,
+          "probabilityOneSmaller": null,
+          "ceiling": 0.8413447460685429
+        },
+        "sizeForNarrowInterval": null
+      }
+    },
+    {
+      "name": "pairs, gain or loss, only gains of 2 or more matter",
+      "inputs": {
+        "design": "paired",
+        "claim": "gainOrLoss",
+        "level": 0.05,
+        "size": 30,
+        "gain": 3,
+        "standardDeviation": 8,
+        "gainStandardDeviation": 1.5,
+        "gainThatMatters": 2,
+        "narrowWidth": 6,
+        "targetPercent": 70
+      },
+      "expected": {
+        "standardError": 1.4605934866804429,
+        "degreesOfFreedom": 29,
+        "criticalEstimate": 2.987249094064801,
+        "power": 0.5103210070356222,
+        "wrongSignRate": 7.69730373941771e-05,
+        "exaggeration": 1.367557605942389,
+        "smallestGain": 3.754012630725915,
+        "powerWithLargerSpread": 0.3803434841828395,
+        "probabilityOfSuccess": 0.4737012809272507,
+        "shareTooSmall": 0.2524925375469229,
+        "probabilityOfNarrowInterval": 0.5477983668008339,
+        "sizeForPower": {
+          "status": "found",
+          "size": 46,
+          "probability": 0.7015402580234045,
+          "probabilityOneSmaller": 0.691608268797591,
+          "ceiling": 1.0
+        },
+        "sizeForSuccess": {
+          "status": "found",
+          "size": 91,
+          "probability": 0.7002821702155885,
+          "probabilityOneSmaller": 0.6990421718033131,
+          "ceiling": 0.7475074624530771
+        },
+        "sizeForNarrowInterval": {
+          "status": "found",
+          "size": 33,
+          "probability": 0.7050614112746313,
+          "probabilityOneSmaller": 0.6546895674465203,
+          "ceiling": 1.0
+        }
+      }
+    },
+    {
+      "name": "most plausible gains do not matter",
+      "inputs": {
+        "design": "twoGroups",
+        "claim": "gainOnly",
+        "level": 0.05,
+        "size": 40,
+        "gain": 2,
+        "standardDeviation": 10,
+        "gainStandardDeviation": 1,
+        "gainThatMatters": 3.5,
+        "narrowWidth": null,
+        "targetPercent": 5.5
+      },
+      "expected": {
+        "standardError": 2.23606797749979,
+        "degreesOfFreedom": 78,
+        "criticalEstimate": 3.7222138621382137,
+        "power": 0.2241730737100604,
+        "wrongSignRate": 0.0,
+        "exaggeration": 2.4796816081578865,
+        "smallestGain": 0.1052450857138812,
+        "powerWithLargerSpread": 0.18248075947377718,
+        "probabilityOfSuccess": 0.03603011334363618,
+        "shareTooSmall": 0.9331927987311419,
+        "probabilityOfNarrowInterval": null,
+        "sizeForPower": {
+          "status": "found",
+          "size": 2,
+          "probability": 0.06692892582417713,
+          "probabilityOneSmaller": null,
+          "ceiling": 1.0
+        },
+        "sizeForSuccess": {
+          "status": "found",
+          "size": 88,
+          "probability": 0.05500168558358647,
+          "probabilityOneSmaller": 0.054752958347483394,
+          "ceiling": 0.06680720126885807
+        },
+        "sizeForNarrowInterval": null
+      }
+    },
+    {
+      "name": "narrow interval in a planned study of 71",
+      "inputs": {
+        "design": "twoGroups",
+        "claim": "gainOrLoss",
+        "level": 0.05,
+        "size": 71,
+        "gain": 5,
+        "standardDeviation": 10,
+        "gainStandardDeviation": 3,
+        "gainThatMatters": 0,
+        "narrowWidth": 7,
+        "targetPercent": 80
+      },
+      "expected": {
+        "standardError": 1.678362716593378,
+        "degreesOfFreedom": 140,
+        "criticalEstimate": 3.318213251774732,
+        "power": 0.8410143324259989,
+        "wrongSignRate": 5.175708799070106e-07,
+        "exaggeration": 1.0960392070367835,
+        "smallestGain": 4.734632875598354,
+        "powerWithLargerSpread": 0.6934197828352084,
+        "probabilityOfSuccess": 0.6875948831162393,
+        "shareTooSmall": 0.04779035227281471,
+        "probabilityOfNarrowInterval": 0.8284703728801749,
+        "sizeForPower": {
+          "status": "found",
+          "size": 64,
+          "probability": 0.8014595579222541,
+          "probabilityOneSmaller": 0.7951683381233379,
+          "ceiling": 1.0
+        },
+        "sizeForSuccess": {
+          "status": "found",
+          "size": 148,
+          "probability": 0.8001539263921997,
+          "probabilityOneSmaller": 0.7993678970839186,
+          "ceiling": 0.9522096477271853
+        },
+        "sizeForNarrowInterval": {
+          "status": "found",
+          "size": 71,
+          "probability": 0.8284703728801749,
+          "probabilityOneSmaller": 0.7933092862362547,
+          "ceiling": 1.0
+        }
+      }
+    },
+    {
+      "name": "narrow interval needs more than the largest size",
+      "inputs": {
+        "design": "twoGroups",
+        "claim": "gainOrLoss",
+        "level": 0.05,
+        "size": 64,
+        "gain": 5,
+        "standardDeviation": 10,
+        "gainStandardDeviation": 3,
+        "gainThatMatters": 0,
+        "narrowWidth": 0.05,
+        "targetPercent": 80
+      },
+      "expected": {
+        "standardError": 1.7677669529663689,
+        "degreesOfFreedom": 126,
+        "criticalEstimate": 3.4983588310909943,
+        "power": 0.8014595579222541,
+        "wrongSignRate": 1.1660654803129116e-06,
+        "exaggeration": 1.12201130409329,
+        "smallestGain": 4.990691779658208,
+        "powerWithLargerSpread": 0.6476881983315662,
+        "probabilityOfSuccess": 0.6668610062478857,
+        "shareTooSmall": 0.04779035227281471,
+        "probabilityOfNarrowInterval": 4.713839726694558e-245,
+        "sizeForPower": {
+          "status": "found",
+          "size": 64,
+          "probability": 0.8014595579222541,
+          "probabilityOneSmaller": 0.7951683381233379,
+          "ceiling": 1.0
+        },
+        "sizeForSuccess": {
+          "status": "found",
+          "size": 148,
+          "probability": 0.8001539263921997,
+          "probabilityOneSmaller": 0.7993678970839186,
+          "ceiling": 0.9522096477271853
+        },
+        "sizeForNarrowInterval": {
+          "status": "largestSizeTooSmall",
+          "size": null,
+          "probability": 0.0,
+          "probabilityOneSmaller": null,
+          "ceiling": 1.0
+        }
+      }
+    },
+    {
+      "name": "pairs, smallest study, wide interval",
+      "inputs": {
+        "design": "paired",
+        "claim": "gainOrLoss",
+        "level": 0.05,
+        "size": 2,
+        "gain": 3,
+        "standardDeviation": 8,
+        "gainStandardDeviation": 1.5,
+        "gainThatMatters": 0,
+        "narrowWidth": 80,
+        "targetPercent": 70
+      },
+      "expected": {
+        "standardError": 5.656854249492381,
+        "degreesOfFreedom": 1,
+        "criticalEstimate": 71.87714825675008,
+        "power": 0.05684077206745098,
+        "wrongSignRate": 0.2080460480661161,
+        "exaggeration": 2.658827026086422,
+        "smallestGain": 74.72623243085616,
+        "powerWithLargerSpread": 0.054784168550698814,
+        "probabilityOfSuccess": 0.045257874901816014,
+        "shareTooSmall": 0.02275013194817921,
+        "probabilityOfNarrowInterval": 0.4221343950343087,
+        "sizeForPower": {
+          "status": "found",
+          "size": 46,
+          "probability": 0.7015402580234045,
+          "probabilityOneSmaller": 0.691608268797591,
+          "ceiling": 1.0
+        },
+        "sizeForSuccess": {
+          "status": "found",
+          "size": 61,
+          "probability": 0.7001733654072367,
+          "probabilityOneSmaller": 0.696329680713092,
+          "ceiling": 0.9772498680518208
+        },
+        "sizeForNarrowInterval": {
+          "status": "found",
+          "size": 3,
+          "probability": 0.9825993294717204,
+          "probabilityOneSmaller": 0.4221343950343087,
+          "ceiling": 1.0
         }
       }
     }

@@ -43,6 +43,10 @@ internal sealed class StudyPlanCase
             GainIsUncertain = inputs.GainStandardDeviation is not null,
             GainStandardDeviation = inputs.GainStandardDeviation ?? double.NaN,
             TargetPercent = inputs.TargetPercent,
+
+            // A question that does not apply has no value, so the plan must not use the one that is here.
+            GainThatMatters = inputs.GainThatMatters ?? double.NaN,
+            NarrowWidth = inputs.NarrowWidth ?? double.NaN,
         };
         _expected = entry.GetProperty("expected");
     }
@@ -61,7 +65,7 @@ internal sealed class StudyPlanCase
 
     /// <summary>The expected reasons for a size or for none.</summary>
     public IEnumerable<PlannedSizeStatus> Statuses =>
-        from size in new[] { _expected.GetProperty("sizeForPower"), _expected.GetProperty("sizeForSuccess") }
+        from size in new[] { _expected.GetProperty("sizeForPower"), _expected.GetProperty("sizeForSuccess"), _expected.GetProperty("sizeForNarrowInterval") }
         where size.ValueKind != JsonValueKind.Null
         select ReadName<PlannedSizeStatus>(size.GetProperty("status").GetString()!);
 
@@ -139,5 +143,7 @@ internal sealed class StudyPlanCase
         double Gain,
         double StandardDeviation,
         double? GainStandardDeviation,
+        double? GainThatMatters,
+        double? NarrowWidth,
         double TargetPercent);
 }

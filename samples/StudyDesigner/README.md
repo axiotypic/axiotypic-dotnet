@@ -42,6 +42,19 @@ the time.
 For a gain of 5 points, give or take 3, a study with 64 people in each group has a power of 80.1% but a probability of
 success of 66.7%. It takes 148 people in each group for an 80% probability of success.
 
+Not every gain is worth having. Enter the **smallest gain that matters**, and only gains of that size or more count as a
+success. If it is 2 points, the same study needs 189 people in each group, and no size reaches more than 84.1%.
+
+A two-sided test answers two more questions:
+
+- **Is the estimate precise enough to use?** Say how wide an interval can be. At level 0.05, a study with 64 people in
+  each group has a 52.0% chance of a 95% interval that is at most 7 points wide. With 71 people it is 82.8%. The true
+  gain does not matter.
+- **Could a significant result point in the wrong direction?** This matters most in a small study of a small gain. If the
+  gain is 2 points and each group has 20 people, 5.3% of the significant results are losses.
+
+A one-sided test can claim only gains, and its interval has only one end, so the app leaves these two out.
+
 Choose _Posterior probability_ for a Bayesian analysis. No formula gives its chances, so the app makes up many studies,
 fits the model to each one and counts. The default of 200 studies for each size and each truth took 13 seconds on a
 computer with 32 logical processors. It gives a first idea. Enter more for a plan that matters.

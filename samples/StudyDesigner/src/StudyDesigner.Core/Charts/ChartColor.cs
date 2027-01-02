@@ -14,4 +14,7 @@ public enum ChartColor
 
     /// <summary>The gain is uncertain.</summary>
     Success,
+
+    /// <summary>How precise the estimate is. The gain does not matter.</summary>
+    Precision,
 }

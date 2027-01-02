@@ -48,6 +48,10 @@ internal static class StudyText
         _ => string.Join(", ", values.SkipLast(1).Select(Count)) + " and " + Count(values[^1]),
     };
 
+    /// <summary>The level of the interval that belongs to a two-sided test, such as "95%" for a level of 0.05.</summary>
+    // A number box can give a value that is a little off. Six digits hide that, and they show every level that the form accepts.
+    public static string IntervalLevel(double level) => Write(100 * (1 - level), 6) + "%";
+
     public static string Points(double value) => Entered(value) + (value == 1 ? " point" : " points");
 
     private static string Write(double value, int digits) =>

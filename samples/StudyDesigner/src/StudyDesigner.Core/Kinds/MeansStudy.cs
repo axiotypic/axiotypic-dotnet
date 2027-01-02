@@ -61,6 +61,8 @@ public sealed class MeansStudy : StudyKind<MeansInputs>
         var bayesian = fields.ForPart(static part => part.Bayesian, static (old, part) => old with { Bayesian = part });
         var target = TargetChance.GetField(
             inputs.Target, fields.ForPart(static part => part.Target, static (old, part) => old with { Target = part }));
+        var goals = inputs.Goals.GetFields(fields.ForPart(static part => part.Goals, static (old, part) => old with { Goals = part }),
+            inputs.UsesGainThatMatters, inputs.UsesNarrowWidth);
         var isTest = inputs.Analysis == AnalysisKind.PValue;
         return
         [
@@ -74,9 +76,9 @@ public sealed class MeansStudy : StudyKind<MeansInputs>
             [
                 fields.Choice(nameof(MeansInputs.Analysis), "Analysis", AnalysisNames.All, (int)inputs.Analysis,
                     static (old, analysis) => old with { Analysis = (AnalysisKind)analysis }) with { ShowsAllOptions = true },
-                .. isTest ? inputs.TTest.GetAnalysisFields(test) : inputs.Bayesian.GetAnalysisFields(bayesian),
+                .. isTest ? inputs.TTest.GetAnalysisFields(test) : [.. inputs.Bayesian.GetAnalysisFields(bayesian), .. goals],
             ]),
-            isTest ? inputs.TTest.GetSizeSection(test, Words, target) : inputs.Bayesian.GetSimulationSection(bayesian, Words, target),
+            isTest ? inputs.TTest.GetSizeSection(test, Words, target, goals) : inputs.Bayesian.GetSimulationSection(bayesian, Words, target),
         ];
     }
 
@@ -98,11 +100,14 @@ public sealed class MeansStudy : StudyKind<MeansInputs>
     protected override IEnumerable<Assumption> GetAssumptions(MeansInputs inputs)
     {
         ArgumentNullException.ThrowIfNull(inputs);
+        var goals = inputs.Goals.GetAssumptions(inputs.UsesGainThatMatters, inputs.UsesNarrowWidth);
         return
         [
             new("Design", Name),
             .. inputs.Expected.GetAssumptions($"Standard deviation of {Measure}"),
-            .. inputs.Analysis == AnalysisKind.PValue ? inputs.TTest.GetAssumptions(Words) : inputs.Bayesian.GetAssumptions(),
+            .. inputs.Analysis == AnalysisKind.PValue
+                ? [.. inputs.TTest.GetAssumptions(Words), .. goals]
+                : inputs.Bayesian.GetAssumptions(goals),
             inputs.Target.ToAssumption(),
         ];
     }

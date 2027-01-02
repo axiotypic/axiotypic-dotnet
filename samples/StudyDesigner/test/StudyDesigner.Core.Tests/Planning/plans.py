@@ -5,6 +5,9 @@ critical value c. Here e is the standard error for the planned standard deviatio
 the study finds, as a multiple of the planned one. The estimate has a normal distribution, and v u^2 has a chi-squared
 distribution with v degrees of freedom. The two are independent, so the chance of a significant estimate at d is the
 chance that u is below d / (e c).
+
+An interval is narrow if e u c, which is half of it, is at most half of the width. That is the same chance, with half of
+the width in place of d.
 """
 
 import argparse
@@ -49,6 +52,10 @@ FIELDS = {
     "inputs.standardDeviation": "Of the scores in a group, or of the changes of pairs, in points.",
     "inputs.gainStandardDeviation": "Of the normal distribution of the plausible gains around the expected one, in "
     "points. null if the gain is fixed.",
+    "inputs.gainThatMatters": "Smallest true gain that counts as a success, in points. 0 counts every gain. null if "
+    "the gain is fixed.",
+    "inputs.narrowWidth": "Largest width of a narrow confidence interval, in points. The level of the interval is 1 "
+    "minus the significance level. null for gainOnly, because its interval has only one end.",
     "inputs.targetPercent": "Chance that is wanted, in percent. Divide it by 100.",
     "standardError": "Of the estimated gain for the planned standard deviation, in points.",
     "degreesOfFreedom": "Of the t test.",
@@ -60,11 +67,14 @@ FIELDS = {
     "exaggeration": "Mean size of a significant estimate, whatever its sign, as a multiple of the expected gain.",
     "smallestGain": "Smallest detectable gain: the one for which the power is the target, in points.",
     "powerWithLargerSpread": "Power if the standard deviation is 1.2 times the planned one.",
-    "probabilityOfSuccess": "Probability that there is a gain and that it is significant, over the plausible gains. "
-    "null if the gain is fixed.",
-    "shareBelowZero": "Probability that a plausible gain is below zero. It is 0 if the gain is fixed.",
+    "probabilityOfSuccess": "Probability that the gain is at least gainThatMatters and that it is significant, over "
+    "the plausible gains. null if the gain is fixed.",
+    "shareTooSmall": "Probability that a plausible gain is below gainThatMatters. It is 0 if the gain is fixed.",
+    "probabilityOfNarrowInterval": "Probability that the confidence interval is no wider than narrowWidth. The gain "
+    "does not matter. null for gainOnly.",
     "sizeForPower": "Smallest size with the target power.",
     "sizeForSuccess": "Smallest size with the target probability of success. null if the gain is fixed.",
+    "sizeForNarrowInterval": "Smallest size with a narrow interval in the target share of studies. null for gainOnly.",
     "sizeFor*.status": "found, or the reason why there is no size. largestSizeTooSmall means that only a study above "
     "limits.largestSize reaches the target. outOfReach means that no study does, because the target is at or above the "
     "ceiling.",
@@ -87,7 +97,8 @@ COMPARISON = {
     "smallestGain": POINTS,
     "powerWithLargerSpread": PROBABILITY,
     "probabilityOfSuccess": PROBABILITY,
-    "shareBelowZero": {"absolute": 1e-12},
+    "shareTooSmall": {"absolute": 1e-12},
+    "probabilityOfNarrowInterval": PROBABILITY,
     "sizeFor*.status": "exact",
     "sizeFor*.size": "exact",
     "sizeFor*.probability": PROBABILITY,
@@ -97,7 +108,17 @@ COMPARISON = {
 
 
 def plan(
-    name, design="twoGroups", claim="gainOnly", level=0.025, size=64, gain=5, deviation=10, gain_deviation=3, target=80
+    name,
+    design="twoGroups",
+    claim="gainOnly",
+    level=0.025,
+    size=64,
+    gain=5,
+    deviation=10,
+    gain_deviation=3,
+    target=80,
+    matters=0,
+    width=7,
 ):
     return {
         "name": name,
@@ -109,6 +130,8 @@ def plan(
             "gain": gain,
             "standardDeviation": deviation,
             "gainStandardDeviation": gain_deviation,
+            "gainThatMatters": None if gain_deviation is None else matters,
+            "narrowWidth": width if claim == "gainOrLoss" else None,
             "targetPercent": target,
         },
     }
@@ -124,7 +147,7 @@ PLANS = [
         "two groups, gain or loss, fixed gain", claim="gainOrLoss", level=0.05, size=40, gain_deviation=None, target=90
     ),
     plan("one group, uncertain gain", design="oneGroup", size=40),
-    plan("one group, fixed gain, gain or loss", "oneGroup", "gainOrLoss", 0.01, 25, 0.4, 0.9, None, 90),
+    plan("one group, fixed gain, gain or loss", "oneGroup", "gainOrLoss", 0.01, 25, 0.4, 0.9, None, 90, width=1),
     plan("pairs, uncertain gain", design="paired", size=40),
     plan("pairs, fixed gain", "paired", "gainOnly", 0.05, 12, 1.5, 2.5, None, 75),
     plan("pairs, gain or loss", "paired", "gainOrLoss", 0.05, 30, 3, 8, 1.5, 70),
@@ -133,6 +156,13 @@ PLANS = [
     plan("target of success above its ceiling", target=98),
     plan("target of success needs more than the largest size", target=95.2),
     plan("both targets need more than the largest size", size=100_000, gain=0.01, gain_deviation=0.003),
+    plan("only gains of 2 or more matter", matters=2),
+    plan("only gains of 2 or more matter, target above the ceiling", target=85, matters=2),
+    plan("pairs, gain or loss, only gains of 2 or more matter", "paired", "gainOrLoss", 0.05, 30, 3, 8, 1.5, 70, 2, 6),
+    plan("most plausible gains do not matter", level=0.05, size=40, gain=2, gain_deviation=1, target=5.5, matters=3.5),
+    plan("narrow interval in a planned study of 71", claim="gainOrLoss", level=0.05, size=71),
+    plan("narrow interval needs more than the largest size", claim="gainOrLoss", level=0.05, width=0.05),
+    plan("pairs, smallest study, wide interval", "paired", "gainOrLoss", 0.05, 2, 3, 8, 1.5, 70, width=80),
 ]
 
 
@@ -187,12 +217,19 @@ class Test:
     def power(self, gain):
         return sum(self.sides(mpf(gain)))
 
-    def success(self, gain, gain_deviation):
-        """The chance of a significant gain that is there. The true gain given the estimate is normal too."""
+    def narrow(self, width):
+        """The chance that the confidence interval is no wider than this."""
+        return self.significant(mpf(width) / 2)
+
+    def success(self, gain, gain_deviation, matters):
+        """The chance of a significant gain that matters. The true gain given the estimate is normal too."""
         mean, prior, error = mpf(gain), mpf(gain_deviation) ** 2, self.error**2
         spread, deviation = mp.sqrt(prior + error), mp.sqrt(prior * error / (prior + error))
         return self.integral(
-            lambda d: mp.npdf(d, mean, spread) * mp.ncdf((mean * error + d * prior) / (prior + error) / deviation),
+            lambda d: (
+                mp.npdf(d, mean, spread)
+                * mp.ncdf(((mean * error + d * prior) / (prior + error) - mpf(matters)) / deviation)
+            ),
             mean,
             spread,
         )
@@ -216,14 +253,21 @@ def nearly_power(groups, size, deviation, level, two_sided, gain):
     return stats.nct.sf(critical, degrees, shift) + (stats.nct.sf(critical, degrees, -shift) if two_sided else 0)
 
 
-def nearly_success(groups, size, deviation, level, gain, gain_deviation):
+def nearly_narrow(groups, size, deviation, level, width):
+    """The chance of a narrow interval from SciPy's chi-squared distribution."""
+    degrees = groups * (size - 1)
+    critical = stats.t.isf(level / 2, degrees)
+    return stats.chi2.cdf(degrees * (width / (2 * critical * deviation)) ** 2 * size / groups, degrees)
+
+
+def nearly_success(groups, size, deviation, level, gain, gain_deviation, matters):
     """The average of that power over the plausible gains."""
     scale = deviation * np.sqrt(groups / size)
     last = gain + 9 * gain_deviation
-    points = [p for p in (scale, 2 * scale, 4 * scale, 8 * scale, 16 * scale, gain) if p < last]
+    points = [p for p in (scale, 2 * scale, 4 * scale, 8 * scale, 16 * scale, gain) if matters < p < last]
     return integrate.quad(
         lambda g: stats.norm.pdf(g, gain, gain_deviation) * nearly_power(groups, size, deviation, level, False, g),
-        0,
+        matters,
         last,
         points=points,
         epsabs=1e-12,
@@ -338,24 +382,38 @@ def calculate(name, inputs):
         "smallestGain": smallest,
         "powerWithLargerSpread": larger,
         "probabilityOfSuccess": None,
-        "shareBelowZero": mpf(0),
+        "shareTooSmall": mpf(0),
+        "probabilityOfNarrowInterval": None,
         "sizeForPower": find_size(f"{name}, size for power", target, mpf(1), lambda n: test(n).power(gain), nearly),
         "sizeForSuccess": None,
+        "sizeForNarrowInterval": None,
     }
+    if two_sided:
+        width = inputs["narrowWidth"]
+
+        def nearly_narrow_at(size):
+            return nearly_narrow(groups, size, deviation, level, width)
+
+        expected["probabilityOfNarrowInterval"] = planned.narrow(width)
+        agree(f"{name}, narrow interval", expected["probabilityOfNarrowInterval"], nearly_narrow_at(size))
+        expected["sizeForNarrowInterval"] = find_size(
+            f"{name}, size for a narrow interval", target, mpf(1), lambda n: test(n).narrow(width), nearly_narrow_at
+        )
     if gain_deviation is not None:
+        matters = inputs["gainThatMatters"]
         half = level / 2 if two_sided else level
 
         def success(size):
-            return test(size).success(gain, gain_deviation)
+            return test(size).success(gain, gain_deviation, matters)
 
         def nearly_success_at(size):
-            return nearly_success(groups, size, deviation, half, gain, gain_deviation)
+            return nearly_success(groups, size, deviation, half, gain, gain_deviation, matters)
 
-        below = mp.ncdf(-mpf(gain) / mpf(gain_deviation))
+        below = mp.ncdf((mpf(matters) - mpf(gain)) / mpf(gain_deviation))
         expected["probabilityOfSuccess"] = success(size)
         agree(f"{name}, success", expected["probabilityOfSuccess"], nearly_success_at(size))
-        agree(f"{name}, share below zero", below, special.ndtr(-gain / gain_deviation))
-        expected["shareBelowZero"] = below
+        agree(f"{name}, share too small", below, special.ndtr((matters - gain) / gain_deviation))
+        expected["shareTooSmall"] = below
         expected["sizeForSuccess"] = find_size(
             f"{name}, size for success", target, 1 - below, success, nearly_success_at
         )
