@@ -631,6 +631,22 @@ public sealed class MultinomialLogisticClassifierTests
         Assert.False(double.IsFinite(LossChange([5 * unit, 3 * unit, 0], [4 * unit, 0, 0], [2])));
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    public void AFiniteLossDecreaseCanReachTheLimitOfDouble(bool changeLeader, int label)
+    {
+        // The initial gap is exactly MaxValue. All scores finish at -offset, except that
+        // the first can finish below the others. The final loss is at most log(3).
+        var half = double.MaxValue / 2;
+        var offset = 3 * Math.ScaleB(1, 970);
+        var high = half - offset;
+        var low = -half - offset;
+        var move = changeLeader ? Math.BitDecrement(-half) : -half;
+        Assert.Equal(-double.MaxValue, LossChange([high, low, low], [move, half, half], [label]));
+    }
+
     [Fact]
     public void AChangeInTheLossKeepsItsDigits()
     {

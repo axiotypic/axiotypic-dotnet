@@ -178,6 +178,11 @@ internal static class Softmax
         var after = before;
         for (var i = row; i < starts.Length; i += rows)
         {
+            if (!double.IsFinite(starts[i] + moves[i]))
+            {
+                return double.NaN;
+            }
+
             if (DifferenceOfSums(starts[i], moves[i], starts[after], moves[after]) > 0)
             {
                 after = i;
@@ -200,12 +205,20 @@ internal static class Softmax
             }
         }
 
-        // The true class's starting score cancels. Subtract the old leader plus the true class's
-        // move from the new leader. Only the former can overflow when all moved scores are finite.
+        // The starting score of the true class cancels. If the leader stays the same, its score cancels too.
         var own = label * rows + row;
-        var linear = double.IsFinite(starts[before] + moves[own])
-            ? DifferenceOfSums(starts[after], moves[after], starts[before], moves[own])
-            : 2 * DifferenceOfSums(starts[after] / 2, moves[after] / 2, starts[before] / 2, moves[own] / 2);
+        var linear = after == before
+            ? moves[after] - moves[own]
+            : DifferenceOfSums(starts[after], moves[after], starts[before], moves[own]);
+        if (!double.IsFinite(linear))
+        {
+            // The old leader plus the move of the true class can overflow. So can the difference
+            // of the rounded sums, before we correct it. Round only once in either case.
+            var exact = ExactProductSum.Difference(starts[after], starts[before]);
+            exact.Add(ExactProductSum.Difference(moves[after], moves[own]));
+            linear = exact.GetSum();
+        }
+
         return linear + (GammaFunctions.LogOnePlus(newTail) - GammaFunctions.LogOnePlus(oldTail));
     }
 
