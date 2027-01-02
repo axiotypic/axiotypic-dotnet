@@ -13,8 +13,9 @@ namespace Axiotypic.Statistics.Regression;
 /// <para>An observation that opposes the direction by no more than the possible rounding error counts as none.</para>
 /// <para>
 /// See proposition 1 of <see href="https://doi.org/10.1080/07474938.2026.2673989">Correia, Guimarães and Zylkin (2026)</see>
-/// for the conditions. The solver tests only the directions of its own steps, so it can miss separation. The result is then
-/// <see cref="NotConverged"/>.
+/// for the conditions. The solvers in this package test only the directions of their own steps, so they can miss
+/// separation. The result is then <see cref="NotConverged"/>. The joint fits of several classes in
+/// Axiotypic.Statistics.Categorical also make an exact search before they give that result.
 /// </para>
 /// </remarks>
 /// <param name="Iterations">The number of reweighting iterations before the solver found the direction.</param>

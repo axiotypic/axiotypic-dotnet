@@ -17,7 +17,7 @@ namespace Axiotypic.Plot;
 /// <remarks>
 /// A figure never changes, and threads can share one. A new figure shares the data it keeps from the original. Two
 /// figures are equal when they have equal panels in the same cells or equal surfaces, and the same grid shape, sharing, title,
-/// description, theme, background and choice of legend. Comparing them can read every value.
+/// description, theme, background, and choice and placement of legends. Comparing them can read every value.
 /// </remarks>
 public sealed class Figure : IContentSource
 {
@@ -124,7 +124,7 @@ public sealed class Figure : IContentSource
     public Figure WithSharedY(AxisSharing sharing = AxisSharing.Grid) =>
         Enum.IsDefined(sharing) ? WithSharing(Shape.Sharing with { Y = sharing }) : throw new ArgumentOutOfRangeException(nameof(sharing));
 
-    /// <summary>Uses one legend below the grid, or restores per-panel legends when <paramref name="shared"/> is false.</summary>
+    /// <summary>Uses one legend for the grid, or restores per-panel legends when <paramref name="shared"/> is false.</summary>
     /// <remarks>
     /// Text layers never appear in a legend. Other titled layers identify a series by explicit key, or by title if they have no key
     /// of their own. Layers of the same series must have the same title and style. A choice of marker, dashes or pattern must agree
@@ -221,6 +221,26 @@ public sealed class Figure : IContentSource
     /// </remarks>
     /// <param name="show">Whether to draw the legends.</param>
     public Figure WithLegend(bool show = true) => WithStyle(Style with { HidesLegend = !show });
+
+    /// <summary>Returns the same figure with its legends below the plot areas, which is the default, or to the right of them.</summary>
+    /// <remarks>
+    /// <para>
+    /// Each panel has a legend of its own on that side of its plot area. After <see cref="WithSharedLegend"/>, the one legend is on
+    /// that side of the grid.
+    /// </para>
+    /// <para>
+    /// A legend below the plot has as many columns as fit. A legend on the right has as few as fit the height of the page. An entry
+    /// breaks at spaces, into up to three lines, if it does not fit or if the legend would otherwise take more than half of the page
+    /// from the plot.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The placement is unknown.</exception>
+    public Figure WithLegendPlacement(LegendPlacement placement)
+    {
+        return Enum.IsDefined(placement)
+            ? WithStyle(Style with { LegendPlacement = placement })
+            : throw new ArgumentOutOfRangeException(nameof(placement));
+    }
 
     private Figure WithStyle(FigureStyle style) => new(Panels, Shape, Title, Description, style, Surface);
 
@@ -416,7 +436,7 @@ public sealed class Figure : IContentSource
         ? FigureContent.Text(Title, prepared.Description ?? prepared.Summary)
         : FigureContent.Text(Title, problems);
 
-    /// <summary>Says whether another figure has the same cells, panels or surface, sharing, title, description, theme, background and choice of legend.</summary>
+    /// <summary>Says whether another figure has the same cells, panels or surface, sharing, title, description, theme, background, and choice and placement of legends.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)

@@ -30,7 +30,7 @@ public sealed class CausalGraph
     private CausalGraph(ImmutableArray<GraphVariable> variables, ImmutableArray<GraphArrow> arrows, int lines)
     {
         (Variables, Arrows) = (variables, arrows);
-        Lines = int.Max(lines, MostLines);
+        Lines = int.Max(lines, FewestLines);
     }
 
     /// <summary>The variables, in the order in which they were added.</summary>
@@ -245,7 +245,7 @@ public sealed class CausalGraph
     {
         if (Variables.Length < 2)
         {
-            return Lines == MostLines ? this : new(Variables, Arrows, 0);
+            return Lines == FewestLines ? this : new(Variables, Arrows, 0);
         }
 
         // Only the places matter here, so each variable gets the same short label. A real name can be too wide for a page, or have
@@ -296,6 +296,9 @@ public sealed class CausalGraph
     public Dag ToDag() => TryBuild(Arrows, out var graph, out _)
         ? graph!
         : throw new InvalidOperationException("Every edit checks the graph, so this one should be valid.");
+
+    /// <summary>The lines that this graph has space for without an earlier edit. A person gets some space to move the variables.</summary>
+    internal int FewestLines => int.Max(MostLines, 5 + int.Clamp(Variables.Length - 7, 0, 3));
 
     /// <summary>
     /// The most lines that <see cref="Arrange"/> can need. It has a row for each variable of the longest path, and a row of more than

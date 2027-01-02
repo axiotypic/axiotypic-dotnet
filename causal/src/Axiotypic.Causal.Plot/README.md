@@ -321,16 +321,44 @@ let saveEstimates () =
 saveEstimates ()
 ```
 
-The left panel shows the probability of passing under each intervention, averaged over the same students.
-For the regression these probabilities are 0.45 without tutoring and 0.60 with tutoring. The right panel shows
-the difference, tutoring minus no tutoring. The estimate of 0.15 means 15 percentage points. The horizontal
-line at zero marks no difference.
+The left panel shows the probability of passing under each intervention, averaged over the same students. Discs show the
+probabilities without tutoring and squares those with it. For the regression they are 0.45 and 0.60. The right panel
+shows the difference, tutoring minus no tutoring. The estimate of 0.15 means 15 percentage points. The horizontal line at
+zero marks no difference.
 
 The regression bar gives a confidence interval. The Bayesian bar gives a credible interval from the posterior
 draws of the difference. A point estimate without bounds has no bar. `effects.Rows` keeps the original control,
 treated and difference rows for each fit, including the unrounded values and bounds. The plot compares the target
 and intervention labels exactly, including case and order. Check that the fits use the same population, outcome
 and units, since the labels alone cannot establish that. An empty summary cannot be plotted.
+
+You can put a panel of the figure in a grid with a shared legend. To add your own points to one of its two series, use
+the same key, `control` or `treated`, the same title and the same marker. Without the marker, the figure fails with
+`InvalidData`. Earlier versions did not need it. This grid adds a probability of 0.52 for a subgroup with tutoring.
+
+```csharp
+using Axiotypic.Plot;
+
+var points = Mark.Points(Column.Copy(["Subgroup"]), Column.Copy([0.52]))
+    .WithKey("treated").WithTitle("tutoring = 1").WithMarker(MarkerShape.Square);
+var subgroup = Panel.Create(points).WithX(Axis.Category());
+var grid = Figure.Grid(1, 2, subgroup, effects.Figure.Panels[0]).WithSharedLegend();
+```
+
+```fsharp
+open System
+open Axiotypic.Plot
+
+let points =
+    Mark
+        .Points(Column.Copy [| "Subgroup" |], Column.Copy [| 0.52 |])
+        .WithKey("treated")
+        .WithTitle("tutoring = 1")
+        .WithMarker(MarkerShape.Square)
+
+let subgroup = Panel.Create(ReadOnlySpan [| points |]).WithX(Axis.Category())
+let grid = Figure.Grid(1, 2, ReadOnlySpan [| subgroup; effects.Figure.Panels[0] |]).WithSharedLegend()
+```
 
 Print the title and description of either picture or put its SVG in an HTML page. The diagram keeps its size and
 caption. The effect plot uses the default layout of its figure. Printing text draws no new picture.

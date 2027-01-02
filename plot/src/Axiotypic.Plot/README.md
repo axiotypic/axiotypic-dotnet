@@ -3,9 +3,10 @@
 This library composes statistical figures from [series and data frames][dataframes]. See the [paired
 gallery][gallery] for working examples of figures, statistics and SVG export in both languages.
 
-Use the bundled [default fonts](#draw-a-figure) or supply a text style. Load only trusted fonts. Labels use one line.
-Figure and axis titles can wrap to three lines. Plot declines right-to-left text, paragraph layout and color fonts.
-Plot writes SVG. Add [Axiotypic.Plot.Raster][plot.raster] for [pixels and PNG](#export-a-png).
+Use the bundled [default fonts](#draw-a-figure) or supply a text style. Load only trusted fonts. Titles, category names
+on a horizontal axis and legend entries can wrap to three lines. Other labels use one line. Plot declines right-to-left
+text, paragraph layout and color fonts. Plot writes SVG. Add [Axiotypic.Plot.Raster][plot.raster] for
+[pixels and PNG](#export-a-png).
 
 See the [plotting plan][plotting-plan] for the scope and the [API design][plotting-api] for the reasons behind the calls
 and for the calls that are still proposals.
@@ -62,8 +63,8 @@ let same = Panel.create [ points; line ] = (Plots.points x y |> Panel.add line) 
 ```
 
 Both languages use the same types. Figure equality compares the title, description, theme, background, choice of legend,
-grid, sharing settings, axes and layers in paint order. For each layer it includes the data, style, title, key and
-whether the caller chose the key. For Q–Q plots the comparison includes the distribution.
+legend placement, grid, sharing settings, axes and layers in paint order. For each layer it includes the data, style,
+title, key and whether the caller chose the key. For Q–Q plots the comparison includes the distribution.
 
 Layers paint in order, so the last one is on top. A factory rejects columns of different lengths with an
 `ArgumentException`.
@@ -231,13 +232,13 @@ several set it, they must agree. A fixed range on any panel applies to the group
 fixed ranges must agree exactly. Use the same scale kind and direction, including any reversal. For categories, use the
 same key type, keys, order and labels. Declare the levels in advance if the panels observe different subsets.
 
-`WithSharedLegend` puts one legend below the grid. Titled series match by explicit key, or by title when neither has an
-explicit key. The first occurrence sets the order, color and noncolor cues. A series can combine lines and points in one
-sample. The title, color override and opacity must agree. A line width, a marker, its size, dashes and a pattern must
-agree between the layers that can use them. A choice that repeats the default of the series agrees with it. A layer
-without a title has no entry and [takes no style](#style-a-layer). Text layers never appear in a legend, even with a
-title. Pass `false` to restore local legends. Add `WithLegend(false)` to match the series and
-[draw no legend](#fit-a-figure-into-an-app).
+`WithSharedLegend` puts one legend below the grid, or [to its right](#place-the-legend). Titled series match by explicit
+key, or by title when neither has an explicit key. The first occurrence sets the order, color and noncolor cues. A
+series can combine lines and points in one sample. The title, color override and opacity must agree. A line width, a
+marker, its size, dashes and a pattern must agree between the layers that can use them. A choice that repeats the
+default of the series agrees with it. A layer without a title has no entry and [takes no style](#style-a-layer). Text
+layers never appear in a legend, even with a title. Pass `false` to restore local legends. Add `WithLegend(false)` to
+match the series and [draw no legend](#fit-a-figure-into-an-app).
 
 An untitled layer used to move the series after it on to the next style, and no longer does. A shared legend that worked
 before can therefore fail with `InvalidData` if a series sets its dashes, marker or pattern in one panel only. Remove
@@ -319,8 +320,57 @@ let automatic = share |> Axis.withTickFormat TickFormat.Automatic
 - **Chosen ticks.** Their labels are rounded, with halves away from zero. Layout never drops one. If two ticks in view
   would read alike, such as 0.121 and 0.124 as whole percentages, it reports `InvalidData`.
 - **Other labels.** Preparation reports `InvalidData` for a format beside literal labels. It reports `AxisTypeMismatch`
-  for a format on a UTC or category axis.
+  for a number format on a UTC axis and for any format on a category axis.
 - **Shared axes.** One panel can set the format for the group. If several set it, they must agree.
+
+### Format dates and times
+
+A UTC axis chooses how much of each date to write. Three ticks on the first of a month read Jan 2024, Feb 2024 and
+Mar 2024. Choose a format to show the day as well. The table keeps the original instants and offsets.
+
+```csharp
+using System;
+using Axiotypic.Plot;
+
+var start = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
+DateTimeOffset[] dates = [start, start.AddMonths(1), start.AddMonths(2)];
+// 1 Jan 2024, 1 Feb 2024 and 1 Mar 2024
+var x = Axis.Utc().WithUtcTicks(dates).WithTickFormat(TickFormat.Date);
+var panel = Plots.Points(dates, [1, 2, 3]).WithX(x);
+```
+
+```fsharp
+open System
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let start = DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero)
+let dates = [| start; start.AddMonths 1; start.AddMonths 2 |]
+// 1 Jan 2024, 1 Feb 2024 and 1 Mar 2024
+let x = Axis.utc |> Axis.withUtcTicks dates |> Axis.withTickFormat TickFormat.Date
+let panel = Plots.points dates [| 1; 2; 3 |] |> Panel.withX x
+```
+
+| Format | Half past nine on the morning of February 1, 2024 |
+| --- | --- |
+| `TickFormat.Year` | 2024 |
+| `TickFormat.MonthAndYear` | Feb 2024 |
+| `TickFormat.Date` | 1 Feb 2024 |
+| `TickFormat.Time` | 09:30 |
+| `TickFormat.DateAndTime` | 1 Feb 2024 09:30 |
+
+- **Time zone and culture.** Every label is in UTC. The layout culture names the months and sets the separator in a time.
+  The order of the parts and the 24-hour clock stay the same. If the culture does not use the Gregorian calendar, the
+  labels are invariant.
+- **Seconds.** If a tick in view needs seconds or a fraction of one, every time on the axis shows them.
+- **Automatic ticks.** Each one is at the start of the year, month or day that its label names. Ticks with times alone span
+  less than a day, so no time appears twice. An axis from one midnight to the next has no such ticks, because both ends
+  would read 00:00. Layout then reports `InvalidData`. Use `TickFormat.DateAndTime`, or choose ticks such as 06:00, 12:00
+  and 18:00.
+- **Chosen ticks.** Their labels are cut short, not rounded, so the last evening of 2024 still reads 2024. Layout never
+  drops one. If two ticks in view would read alike, it reports `InvalidData`.
+- **Other axes.** Preparation reports `AxisTypeMismatch` for one of these formats on any other kind of axis. The rules for
+  literal labels and shared axes are the same as for numbers.
 
 ## Draw grid lines
 
@@ -588,6 +638,7 @@ Give ticks in increasing UTC order, even on a reversed axis. Two offsets for the
 Plot copies the arrays and shows only ticks within the final limits. Ticks never extend the limits.
 
 If any visible tick falls between midnights, Plot shows times. It includes dates if the axis spans several UTC days.
+To choose what the labels show, [give the axis a format](#format-dates-and-times).
 For your own text, use `WithUtcTicks(dates, labels)` or `Axis.withUtcTickLabels dates labels`. Give one distinct,
 nonblank label per instant. The last forecast above could read "1 Apr 2024".
 
@@ -742,16 +793,20 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 - **Long titles.** The layout breaks a figure or axis title that is too long for one line at its spaces, into two or three
   lines of similar length. It uses the fewest lines that fit, and never breaks inside a word or at a no-break space.
   Summaries and tables keep the title as you wrote it.
+- **Long category names.** On a horizontal axis, names that do not fit on one line break at spaces, into up to three
+  lines. If that is not enough, all the names of the axis turn by 90 degrees and read upward. Names that differ only in
+  their spaces turn and do not break, because a break would hide the difference. One-letter names can turn on a very low
+  page, where that leaves more height for the plot. Summaries and tables keep the names as you wrote them.
 - **Automatic ticks.** Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11.
   An axis of counts has [whole numbers only](#read-counts-from-the-axis), and can have fewer than 2.
   A logarithmic axis favors powers of ten. A square-root axis favors equally spaced roots.
   Numeric ticks use invariant labels if the culture has a blank minus sign or would give two ticks the same label.
   UTC labels use Gregorian dates and a 24-hour clock. For cultures with another calendar they use invariant formatting.
 - **Small pages.** If labels would touch, the layout tries fewer automatic ticks. It keeps every visible
-  [numeric tick](#choose-numeric-ticks) or [UTC tick](#plot-instants-on-a-utc-axis) you chose.
-  Layout reports `NotEnoughSpace` for each title and axis that does not fit, and quotes the title. A page that fits
-  still fits when enlarged, unless the figure [names positions with text](#name-positions-with-text). A category axis
-  never drops a label, so many categories need a larger page.
+  [numeric tick](#choose-numeric-ticks) or [UTC tick](#plot-instants-on-a-utc-axis) you chose. Layout reports
+  `NotEnoughSpace` for each title, legend entry and axis that does not fit, and quotes the text that is too long. A page
+  that fits still fits when enlarged, unless the figure [names positions with text](#name-positions-with-text). A
+  category axis never drops a label, so many categories need a larger page.
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area. On every kind of axis the part that stays is where it would be without the limit.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
@@ -765,6 +820,43 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   [draw the figure another way](https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing/README.md#draw-it-another-way).
   It receives the key of each panel and layer as a name. A point, bar or rectangle has its zero-based input row as its
   item number. For a counted category or histogram bin, the item number is the row in the layer's table.
+
+### Place the legend
+
+A panel with titled layers has a legend below its plot area. The entries go from left to right, then down, in as many
+columns as fit. Put the legend to the right of the plot area to keep the full height of the page for the data.
+
+```csharp
+using Axiotypic.Plot;
+
+int[] year = [1, 2, 3];
+var north = Mark.Line(year, [10, 12, 14]).WithTitle("Schools in the north");
+var south = Mark.Line(year, [11, 15, 14]).WithTitle("Schools in the south");
+var figure = Figure.Single(Panel.Create(north, south)).WithLegendPlacement(LegendPlacement.Right);
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let year = [| 1; 2; 3 |]
+let north = Mark.line year [| 10; 12; 14 |] |> Mark.withTitle "Schools in the north"
+let south = Mark.line year [| 11; 15; 14 |] |> Mark.withTitle "Schools in the south"
+
+let figure =
+    Panel.create [ north; south ]
+    |> Figure.single
+    |> Figure.withLegendPlacement LegendPlacement.Right
+```
+
+A legend on the right has one column, or more if the page is too low for all the entries. An entry that does not fit on
+one line breaks at spaces, into up to three lines. Entries also break if the legend would otherwise take more than half
+of the height of the page, or half of the width on the right. Layout does not shrink or cut an entry. The placement
+applies to every panel, and to a [shared legend](#compare-panels-on-common-axes). If there is a color bar too, it goes
+between the plot area and the legend.
+
+Before, every legend had one entry in each row. A figure with two or more entries can therefore look different now, with
+a higher plot area. `LegendPlacement.Right` gives one entry in each row if the page is high enough.
 
 ## Put a figure in a page
 
@@ -916,6 +1008,83 @@ let figure =
   longer stops the layout.
 - **Your legend.** Choose the color, dashes and marker of each layer, as here, so that your legend can show the same
   ones. The layout still reports `IndistinctSeries` for two series that look alike without color.
+
+## Select points and bins, pan and zoom
+
+A `ViewState` holds what one view of a prepared figure shows: the selected point or bin, and the visible range of each
+axis. It never changes. Each action returns another view, so an app keeps one variable for each view that it shows.
+
+This example zooms one of two views, and selects a bin in the other.
+
+```csharp
+using Axiotypic.Drawing;
+using Axiotypic.Plot;
+
+var bars = Mark.Histogram<double>([0, 1, 1, 2, 4], Bins.Edges<double>([0, 1, 4]), HistogramScale.Density);
+var prepared = Figure.Single(Panel.Create(bars)).Prepare();
+var left = ViewState.Create(prepared);
+var right = ViewState.Create(prepared);
+
+// A turn of the wheel over the left view.
+var layout = left.VisibleFigure.Layout(new SizeD(640, 480), Figure.DefaultTextStyle());
+left = left.Zoom(layout, layout.Panels[0].PlotArea.Center, 2);
+
+// A key in the right view.
+right = right.Apply(ViewAction.SelectLast);
+Console.WriteLine(right.Selection);
+```
+
+```fsharp
+open Axiotypic.Drawing
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let prepared =
+    Mark.histogram (Bins.edges [| 0.; 1.; 4. |]) HistogramScale.Density [| 0.; 1.; 1.; 2.; 4. |]
+    |> Panel.single
+    |> Figure.single
+    |> Figure.prepare
+
+let start = View.create prepared
+
+// A turn of the wheel over the left view.
+let layout = start.VisibleFigure.Layout(SizeD(640., 480.), Figure.DefaultTextStyle())
+let left = start |> View.zoom layout layout.Panels[0].PlotArea.Center 2.
+
+// A key in the right view.
+let right = start |> View.apply ViewAction.SelectLast
+View.selection right |> Option.iter (printfn "%O")
+```
+
+Both print:
+
+```text
+panel-1, layer-1, bin 1 (counted from 0): x from 1 (included) to 4 (included), count = 4, density = 4/15, rows 1, 2, 3, 4 (counted from 0).
+```
+
+- **Draw a view.** Lay out `VisibleFigure` after each change of the range or the page size, and pass that layout to the
+  next pointer action. Another range can need wider labels, or be too short for a fixed tick format such as
+  `TickFormat.Year`. Use `TryLayout`, and keep the old view if it returns false. For a highlight, draw over the picture
+  at `layout.GetBounds(item)`.
+- **Pointer.** `SelectAt`, `Pan` and `Zoom` take positions in units of the page. `SelectAt` chooses the nearest point
+  within 8 units, or else the bin under the position. If nothing is there, it clears the selection. `layout.FindItems`
+  lists everything at a position, so an app can offer the marks that lie under others.
+- **Keys.** `Apply` takes a [ViewAction][view-action], and the app decides which key means which. The actions cover
+  selection, panning, zooming and `Reset`. They act on the current panel, which `NextPanel` and `PreviousPanel` change.
+- **Selected item.** `Selection` is a `PlotItem` with the keys of the panel and the layer, and the exact values. A point
+  has a `Row` in your data, which counts any omitted rows before it. A bin has no `Row`, because no single row stands
+  for it. It has a `Bin` and every row that it counts, in `SourceRows`. `ToString` gives a sentence for a screen reader.
+- **What can be selected.** Points, including those of residual and Q–Q plots, and the bins of histograms. Only marks
+  that are drawn count. An empty bin, a point outside the limits and a layer with no opacity do not.
+- **Ranges.** A range only changes what is drawn. The tables, counts, fits and prepared summary stay the same. To leave
+  out data, make another figure. An axis of categories does not pan or zoom, and panels that share an axis move
+  together.
+- **Another figure.** `WithFigure` shows a figure with a changed layer. It keeps the selection only if the layer still
+  has the same key and kind, with the same values in the same rows. Otherwise it clears the selection, even if the
+  selected row itself did not change. An axis keeps its range only if its kind and its original limits are the same.
+
+`VisibleFigure.Summary` gives the visible limits, and `Figure.Summary` the original ones. See the [sample with two
+views][two-views] for a small host.
 
 ## Export a PNG
 
@@ -1709,8 +1878,8 @@ let readings =
 ```
 
 The [complete example](https://github.com/axiotypic/axiotypic-dotnet/tree/main/plot/samples/MarkersAndDashes) adds a
-rectangle with a pattern. In a heat map made of rectangle layers, leave out the titles or use `FillPattern.Plain`, so
-that no pattern hides a cell.
+rectangle with a pattern. To show numbers as colored cells, draw a [heat map](#draw-heat-maps) and not a layer of
+rectangles for each color.
 
 Plot multiplies the color's alpha by the opacity and rounds to the nearest byte, rounding ties up. Each stroke and
 fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and
@@ -1867,6 +2036,94 @@ the scale for the others. If several set it, they must agree on the middle value
 missing values that they set. Otherwise `TryPrepare` reports `InvalidData` and names both panels. Pass `false` to
 restore a bar for each panel.
 
+## Draw heat maps
+
+A heat map shows a table of numbers as colored cells. Here three schools test reading in three terms, and each cell has
+the change in the mean score. One school had no test in the spring.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Plot;
+
+// A row for each school and a column for each term.
+double[] change = [-1, -0.25, 0.5, 0, double.NaN, 0.75, 0.25, 0.5, 1];
+var heatMap = Mark.HeatMap(["Autumn", "Spring", "Summer"], ["Ash Road", "Bridge", "Castle"], new ReadOnlyTensorSpan<double>(change, [3, 3]))
+    .WithCellLabels().WithKey("change");
+var scale = ColorScale.Around(0.0).WithTitle("Change in score").WithMissingLabel("No test");
+var figure = Figure.Single(Panel.Create(heatMap).WithColorScale(scale));
+
+var table = figure.Prepare().GetTable("change");
+var numbers = table.Values<double>("value");
+var tested = table.Present("value"); // false only at index 4, for Bridge in the spring
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+// A row for each school and a column for each term.
+let change = [| -1.; -0.25; 0.5; 0.; nan; 0.75; 0.25; 0.5; 1. |]
+
+let heatMap () =
+    let matrix = ReadOnlyTensorSpan<float>(change, ReadOnlySpan [| 3n; 3n |])
+    Mark.heatMapOfMatrix [| "Autumn"; "Spring"; "Summer" |] [| "Ash Road"; "Bridge"; "Castle" |] &matrix
+
+let scale =
+    ColorScale.around 0.
+    |> ColorScale.withTitle "Change in score"
+    |> ColorScale.withMissingLabel "No test"
+
+let figure =
+    heatMap ()
+    |> Mark.withCellLabels TickFormat.Automatic
+    |> Mark.withKey "change"
+    |> Panel.single
+    |> Panel.withColorScale scale
+    |> Figure.single
+
+let table = figure.Prepare().GetTable("change")
+let numbers = table.Values<float>("value")
+let tested = table.Present("value") // false only at index 4, for Bridge in the spring
+```
+
+Give the numbers in one of these forms:
+
+| Data | C# | F# |
+| --- | --- | --- |
+| A matrix with a row for each y and a column for each x | `Mark.HeatMap(x, y, tensor)` | `Mark.heatMapOfMatrix x y &tensor` |
+| A row for each cell, as arrays | `Mark.HeatMap(x, y, values)` | `Mark.heatMap x y values` |
+| A row for each cell, as columns | `Mark.HeatMap(x, y, values)` | `Mark.heatMapColumns x y values` |
+
+`Plots` has the same calls and makes the panel. The [color scales](#color-points-by-a-number) and the [shared color
+bar](#share-a-color-bar-across-a-grid) are those of colored points, so a number has one color in all of them. The limits
+cover every cell.
+
+- **Labels.** Both axes show categories, even if the labels are numbers. They are in declared order or, without one, in
+  the order of their first appearance. Two equal labels of a matrix fail preparation.
+- **First row.** It is at the top, as in a printed table. `Axis.Category().Reverse()` puts it at the bottom. Panels that
+  share the axis take the same direction.
+- **Missing cells.** They have diagonal lines on the color of the page, and a key below the color bar names them. Zero
+  has a color like any other number. A pair that the rows leave out is a missing cell, and so is each pair of a declared
+  category that no row uses. A row without a label belongs to no cell, so it is left out. `OmittedRows` lists it.
+- **Two numbers for one cell.** Preparation reports `InvalidData` and names the second row. Plot does not choose a
+  number or take a mean.
+- **Numbers in the cells.** `WithCellLabels` writes them in black or white, whichever contrasts more with the cell. All
+  have the same number of decimal places, which is no more than show three digits of the largest number. If that takes
+  more than 28 places, the numbers have exponents, such as `1.25e-32`. Pass a `TickFormat` to choose the places or to
+  write percentages. Layout leaves out a number that does not fit its cell and reports one `NotEnoughSpace` warning for
+  the layer.
+- **Numbers over other layers.** The color of a translucent cell includes the heat maps behind it. If other marks or
+  numbers are behind it, a plain background hides them around the number. A later layer can cover the number.
+- **Exact values.** The table has a row for each cell and the columns `x`, `y` and `value`. It goes along the first row
+  of cells, then the second. `SourceRows` gives the caller's row for each cell. For a matrix, that is the same index.
+- **Size.** A heat map can have up to 1,048,576 cells. The axes show every label, so a large matrix needs a large page.
+- **Legend.** A heat map is no series. It has no legend entry, even with a title, and `WithColor` throws an
+  `InvalidOperationException`.
+- **Other layers.** To draw points over the cells, set both axes to `Axis.Category()` and add the points after the heat
+  map.
+
 ## Draw ranges and error bars
 
 Use `Mark.RangeY` to draw a vertical interval at each horizontal position. Set `caps` to true for error bars.
@@ -1952,7 +2209,38 @@ Positions take the same types as points. For columns, use the same `Mark.Text` i
 - **Style.** Labels have the text style of the figure and the color of the axes. `WithColor` and `WithOpacity` change
   that. With an opacity of 0 the labels are not drawn and cannot leave the page. The layer is no series. It takes no
   series color and has no legend entry, even with a title.
-- **Overlaps.** Labels stay where you put them, even if they overlap.
+- **Overlaps.** Labels stay where you put them, even if they overlap. The layout succeeds and warns with
+  `OverlappingLabels` in `layout.Diagnostics`. `Layer` and `Row` give the later label, and `Overlapped` has the layer and
+  row of the earlier one. If a label overlaps that of a tick, `Overlapped` has the channel `x` or `y` and the text of the
+  tick. Layout lists the first ten overlaps of each panel, and one more warning says that there are others. It compares
+  the boxes of the text, so letters can be slightly apart in a pair that it lists. It does not check titles, legends,
+  color bars or marks.
+
+This reads the warnings:
+
+```csharp
+var crowded = Panel.Create(Mark.Text([1, 1], [2, 2], ["Ashby", "Brook"]).WithKey("names"));
+foreach (var warning in Figure.Single(crowded).Layout().Diagnostics)
+{
+    if (warning.Overlapped is { } other)
+    {
+        // names 1 overlaps names 0
+        Console.WriteLine($"{warning.Layer} {warning.Row} overlaps {other.Layer ?? other.Channel} {other.Row?.ToString() ?? other.Label}");
+    }
+}
+```
+
+```fsharp
+let crowded = Mark.text [| 1; 1 |] [| 2; 2 |] [| "Ashby"; "Brook" |] |> Mark.withKey "names"
+
+for warning in (crowded |> Panel.single |> Figure.single).Layout().Diagnostics do
+    match warning.Overlapped with
+    | NonNull other when other.Row.HasValue ->
+        // names 1 overlaps names 0
+        printfn $"{warning.Layer} {warning.Row} overlaps {other.Layer} {other.Row}"
+    | NonNull other -> printfn $"{warning.Layer} {warning.Row} overlaps {other.Channel} {other.Label}"
+    | Null -> ()
+```
 
 ## Fill an area to a baseline
 
@@ -2364,6 +2652,8 @@ Plot draws with [Drawing][drawing] and measures labels with [Typography][typogra
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/plot/samples/BoxPlots
 [density]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#density-curves
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
+[view-action]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/ViewAction.cs
+[two-views]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/plot/samples/SelectAndZoom
 [plotting-plan]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-plan.md
 [plotting-api]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-api.md
 [content]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md

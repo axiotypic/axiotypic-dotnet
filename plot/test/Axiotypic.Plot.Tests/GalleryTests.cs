@@ -69,6 +69,38 @@ public class GalleryTests
     }
 
     [Fact]
+    public void HeatMap()
+    {
+        // A row for each school and a column for each term. NaN marks a term without a test.
+        double[] change = [-1, -0.25, 0.5, 0, double.NaN, 0.75, 0.25, 0.5, 1];
+        var heatMap = Mark.HeatMap(["Autumn", "Spring", "Summer"], ["Ash Road", "Bridge", "Castle"], new ReadOnlyTensorSpan<double>(change, [3, 3]))
+            .WithCellLabels().WithKey("change");
+        var panel = Panel.Create(heatMap)
+            .WithX(Axis.Category().WithTitle("Term")).WithY(Axis.Category().WithTitle("School"))
+            .WithColorScale(ColorScale.Around(0.0).WithTitle("Change in score").WithMissingLabel("No test"));
+        var figure = Figure.Single(panel).WithTitle("Change in reading score by school and term");
+
+        Compare("heat-map", figure, Gallery.heatMap());
+    }
+
+    [Fact]
+    public void Violins()
+    {
+        int[] north = [2, 3, 3, 4, 4, 4, 5, 5, 6, 7, 8, 14];
+        int[] south = [3, 4, 6, 7, 8, 9, 9, 10, 10, 11, 12, 13];
+        int[] west = [5, 6, 6];
+        string[] routes = [.. north.Select(_ => "North"), .. south.Select(_ => "South"), .. west.Select(_ => "West")];
+
+        // A wait cannot be negative.
+        var options = new ViolinOptions { Density = new() { Lower = 0 } };
+        var panel = Panel.Create(Mark.Violin(routes, [.. north, .. south, .. west], options).WithKey("waits"))
+            .WithY(Axis.Linear(new Range<int>(0, 20)).WithTitle("Wait (min)"));
+        var figure = Figure.Single(panel).WithTitle("Distribution of waiting times by route");
+
+        Compare("violins", figure, Gallery.violins());
+    }
+
+    [Fact]
     public void EqualUnits()
     {
         double[] east = [0, 3, 11];
@@ -108,7 +140,7 @@ public class GalleryTests
             new DateTimeOffset(2024, 3, 31, 20, 0, 0, TimeSpan.FromHours(-4)),
         };
         var layer = Mark.RangeY(dates, [1, 2, 3], [3, 4, 5], caps: false).WithKey("forecast");
-        var x = Axis.Utc().WithTitle("Date").WithUtcTicks(dates, ["1 Feb 2024", "1 Mar 2024", "1 Apr 2024"]);
+        var x = Axis.Utc().WithTitle("Date").WithUtcTicks(dates).WithTickFormat(TickFormat.Date);
         var panel = Panel.Create(layer).WithX(x);
         var figure = Figure.Single(panel);
 
@@ -477,6 +509,23 @@ public class GalleryTests
         var (layout, _) = Compare("marked", Figure.Single(Panel.Create(tolerance, planned, measured, readings)), Gallery.marked());
         Assert.Empty(layout.Diagnostics);
         Assert.Equal(3, layout.Labels.Count(label => label.Role == LabelRole.Legend));
+    }
+
+    [Fact]
+    public void LabeledPoints()
+    {
+        int[] number = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        decimal[] energy = [13.60m, 24.59m, 5.39m, 9.32m, 8.30m, 11.26m, 14.53m, 13.62m, 17.42m, 21.56m, 5.14m, 7.65m];
+        string[] symbols = ["H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg"];
+        var panel = Plots.Points(number, energy).Add(Mark.Text(number, energy, symbols).WithKey("symbols"))
+            .WithX(Axis.Linear().WithTitle("Atomic number"))
+            .WithY(Axis.Linear().WithTitle("First ionization energy (eV)"));
+        var figure = Figure.Single(panel).WithTitle("Energy to remove an electron");
+
+        var (layout, _) = Compare("labeled-points", figure, Gallery.labeledPoints());
+        Assert.Equal(symbols, layout.Labels.Where(label => label.Role == LabelRole.Text).Select(label => label.Text));
+        Assert.Empty(layout.Diagnostics);
+        Assert.Empty(figure.Layout(TestContext.Current.CancellationToken).Diagnostics);
     }
 
     [Fact]

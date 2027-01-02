@@ -63,7 +63,7 @@ internal sealed partial class FigureLayout
             foreach (var (row, label, position) in rows)
             {
                 var box = PlaceText(layer.Style, position, new(text.Measure(label), text.Ascent + text.Descent));
-                labels.Add(new(LabelRole.Text, label, new(box.X, box.Y + text.Ascent), box));
+                labels.Add(new(LabelRole.Text, label, new(box.X, box.Y + text.Ascent), box) { Row = row });
                 if (DescribeOverhang(box) is { } overhang)
                 {
                     valid = false;

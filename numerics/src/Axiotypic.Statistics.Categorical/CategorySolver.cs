@@ -64,7 +64,12 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
                 start[c] = Math.Log((double)below / above);
             }
         }
-        return new CategorySolver(model, token).Solve(start, df, saturated);
+        var result = new CategorySolver(model, token).Solve(start, df, saturated);
+        // The solver tests only the directions of its own steps. When some rows are not separated, each step keeps a
+        // small change in them that rules it out. Search for any other direction before giving up.
+        return result.Value is NotConverged stopped && SeparationSearch.Find(model, token) == true
+            ? new Separated(stopped.Iterations)
+            : result;
     }
 
     private FitResult<CategoryFit> Solve(double[] beta, int df, double saturated)
