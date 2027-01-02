@@ -105,7 +105,7 @@ public class PlotLayoutTests
     [Fact]
     public void ACategoryLabelMustFitEvenWhenItHasNoNeighbors()
     {
-        var prepared = Figure.Single(Plots.Bars(["A_single_category"], [1])).Prepare();
+        var prepared = Figure.Single(Plots.Bars(["A_single_category"], [1])).Prepare(Token);
 
         // The 102-unit label is one word. It needs a page of at least 118 units including the margins, and it is too long to turn.
         Assert.Null(FigureLayout.Create(prepared, new(117, 100), _text, out var faults, Token));
@@ -125,7 +125,7 @@ public class PlotLayoutTests
         var first = Mark.RuleY(0).WithTitle("Low").WithLineWidth(8);
         var second = Mark.RuleY(1).WithTitle("High").WithLineWidth(8);
         // Beside the plot, the samples are one above the other.
-        var prepared = Figure.Single(Panel.Create(first, second)).WithLegendPlacement(LegendPlacement.Right).Prepare();
+        var prepared = Figure.Single(Panel.Create(first, second)).WithLegendPlacement(LegendPlacement.Right).Prepare(Token);
         var layout = FigureLayout.Create(prepared, _page, new FixedTextMeasurer(1, 1, 1), out _, Token);
         Assert.NotNull(layout);
         var labels = layout.Labels.Where(label => label.Role == LabelRole.Legend).ToArray();
@@ -138,7 +138,7 @@ public class PlotLayoutTests
         // of three, and its outline is 1.5 units wide. The page has eight units of padding.
         var reach = (4 * Math.Sqrt(9 * Math.PI / 21)) + 1.5;
         var points = Panel.Create(Mark.Points(Column.Copy([0]), Column.Copy([1])).WithTitle("Point").WithMarker(MarkerShape.InvertedTriangle));
-        var markers = FigureLayout.Create(Figure.Single(points).Prepare(), _page, new FixedTextMeasurer(1, 1, 1), out _, Token);
+        var markers = FigureLayout.Create(Figure.Single(points).Prepare(Token), _page, new FixedTextMeasurer(1, 1, 1), out _, Token);
         Assert.NotNull(markers);
         var box = Assert.Single(markers.Labels, label => label.Role == LabelRole.Legend).Box;
         Assert.True(box.Y + (box.Height / 2) + reach <= _page.Height - 8 + Tolerance);
@@ -148,7 +148,7 @@ public class PlotLayoutTests
     public void TheVerticalTitleLeavesRoomForTheLegendSample()
     {
         var panel = Panel.Create(Mark.RuleY(1).WithTitle("Target")).WithY(Axis.Linear().WithTitle("A_long_title"));
-        var prepared = Figure.Single(panel).Prepare();
+        var prepared = Figure.Single(panel).Prepare(Token);
 
         // The vertical title is one word, so it needs 72 units. The two margins need 16 and the legend 14.
         Assert.Null(FigureLayout.Create(prepared, new(200, 101), _text, out var faults, Token));
@@ -261,7 +261,7 @@ public class PlotLayoutTests
         var fitted = 0;
         foreach (var figure in figures)
         {
-            var prepared = figure.Prepare();
+            var prepared = figure.Prepare(Token);
             foreach (var text in measurers)
             {
                 for (var width = 5; width <= 1200; width = (width * 3 / 2) + 1)
@@ -373,7 +373,7 @@ public class PlotLayoutTests
     public void ATallerPageIsNotRefusedForItsLongerLabels()
     {
         // A tall page has room for a step of 0.5 on the vertical axis. Those labels leave too little beside them.
-        var prepared = Figure.Single(Plots.Points([0, 10], [0, 5]).WithoutMargins()).Prepare();
+        var prepared = Figure.Single(Plots.Points([0, 10], [0, 5]).WithoutMargins()).Prepare(Token);
         var style = new TextStyle(DejaVuSans.Regular, 12);
 
         for (var height = 100; height < 2000; height += 20)
@@ -414,7 +414,7 @@ public class PlotLayoutTests
         var page = new SizeD(width, height);
 
         var layout = FigureLayout.Create(
-            Figure.Single(panel).Prepare(), page, new FixedTextMeasurer(advance, ascent, descent), out var faults, Token);
+            Figure.Single(panel).Prepare(Token), page, new FixedTextMeasurer(advance, ascent, descent), out var faults, Token);
 
         Assert.Empty(faults.Select(fault => fault.Message));
         CheckLabels(layout!, page);
@@ -429,7 +429,7 @@ public class PlotLayoutTests
     public void AFirstLabelInsideThePlotAreaNeedsNoRoomBesideIt()
     {
         // The ticks are at a quarter and at three quarters, so half of a label fits before the first one and after the last.
-        var prepared = Figure.Single(Plots.Points([100005, 100025], [0, 5]).WithoutMargins()).Prepare();
+        var prepared = Figure.Single(Plots.Points([100005, 100025], [0, 5]).WithoutMargins()).Prepare(Token);
 
         Assert.True(prepared.TryLayout(new(144, 360), new(DejaVuSans.Regular, 12), out var layout, out _));
         Assert.Equal(["100010", "100020"], Labels(layout, LabelRole.XTick));
@@ -441,7 +441,7 @@ public class PlotLayoutTests
     {
         // As for the horizontal axis, but upright. Lines are 50 high, and the labels are at a quarter and at three quarters.
         var text = new FixedTextMeasurer(6, 40, 10);
-        var prepared = Figure.Single(Plots.Points([0, 5], [5, 25]).WithoutMargins()).Prepare();
+        var prepared = Figure.Single(Plots.Points([0, 5], [5, 25]).WithoutMargins()).Prepare(Token);
 
         // The two labels need 100 units. Below them are a tick and a gap, a label and the margin, and above them only the margin.
         var layout = FigureLayout.Create(prepared, new(400, 100 + 8 + 9 + 50 + 8), text, out _, Token);
@@ -458,7 +458,7 @@ public class PlotLayoutTests
     [InlineData(333.3, 777.7)]
     public void TheLimitsAreExactlyAtTheEdges(double width, double height)
     {
-        var layout = Figure.Single(Plots.Points([0, 1], [0, 1]).WithoutMargins()).Prepare().Layout(
+        var layout = Figure.Single(Plots.Points([0, 1], [0, 1]).WithoutMargins()).Prepare(Token).Layout(
             new(width, height), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture, Token);
         var (area, x, y) = (layout.Panels[0].PlotArea, layout.Panels[0].X!, layout.Panels[0].Y!);
 
@@ -783,7 +783,7 @@ public class PlotLayoutTests
     [Fact]
     public void ExtremePagesAndTextGiveAnAnswer()
     {
-        var prepared = Fit().Prepare();
+        var prepared = Fit().Prepare(Token);
 
         // Drawing adds the width of a pen, so it cannot draw on the largest page of all.
         var largest = FigureLayout.Create(prepared, new(1e300, 1e300), _text, out _, Token);
@@ -892,7 +892,7 @@ public class PlotLayoutTests
             foreach (var scale in new[] { axis, axis.Reverse() })
             {
                 var panel = Panel.Create(points.WithOpacity(0)).WithX(scale);
-                var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), _page, _text, out var faults, Token);
+                var layout = FigureLayout.Create(Figure.Single(panel).Prepare(Token), _page, _text, out var faults, Token);
                 Assert.NotNull(layout);
                 var warning = Assert.Single(faults);
                 Assert.Equal((PlotDiagnosticCode.PrecisionLoss, "x"), (warning.Code, warning.Channel));
@@ -923,7 +923,7 @@ public class PlotLayoutTests
         Assert.All([Plots.Points(x, y), Plots.Line(x, y)], panel =>
         {
             var limited = panel.WithX(Axis.Linear(new Range<double>(left, right))).WithY(Axis.Linear(new Range<double>(low, high)));
-            var prepared = Figure.Single(limited).Prepare();
+            var prepared = Figure.Single(limited).Prepare(Token);
             var allocated = AllocationCounter.Allocated(() => FigureLayout.Create(prepared, _square, _text, out _)!);
 
             // A point is two doubles. Lists that grow can hold it a few times over. Exact arithmetic takes over 1,000 bytes a row.
@@ -1024,7 +1024,7 @@ public class PlotLayoutTests
     [Fact]
     public void ThePublicCallsAgree()
     {
-        var prepared = Fit().Prepare();
+        var prepared = Fit().Prepare(Token);
         var style = new TextStyle(DejaVuSans.Regular, 12);
 
         var layout = prepared.Layout(new(640, 480), style, CultureInfo.InvariantCulture, Token);
@@ -1048,7 +1048,7 @@ public class PlotLayoutTests
     [Fact]
     public void LargerTextGetsMoreRoom()
     {
-        var prepared = Fit().Prepare();
+        var prepared = Fit().Prepare(Token);
         var small = prepared.Layout(new(640, 480), new(DejaVuSans.Regular, 10), CultureInfo.InvariantCulture, Token).Panels[0].PlotArea;
         var large = prepared.Layout(new(640, 480), new(DejaVuSans.Regular, 20), CultureInfo.InvariantCulture, Token).Panels[0].PlotArea;
 

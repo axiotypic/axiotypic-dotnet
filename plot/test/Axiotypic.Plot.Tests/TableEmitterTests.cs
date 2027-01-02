@@ -82,7 +82,7 @@ public class TableEmitterTests
         var domain = new Range<double>(1, Math.BitIncrement(1.0));
 
         var text = TableEmitter.Write(
-            Figure.Single(Panel.Create(Mark.FittedLine(LinearRegression.Fit(_x, _y), domain))).Prepare());
+            Figure.Single(Panel.Create(Mark.FittedLine(LinearRegression.Fit(_x, _y), domain))).Prepare(TestContext.Current.CancellationToken));
 
         Assert.Contains("x (Double): 1, 1.0000000000000002\n", text, StringComparison.Ordinal);
         Assert.Contains("y (Double): 3, 3\n", text, StringComparison.Ordinal);

@@ -43,12 +43,14 @@ Axiotypic.Plot.Figure.Layout(System.Threading.CancellationToken cancellationToke
 Axiotypic.Plot.Figure.PanelKeys.get -> System.Collections.Immutable.ImmutableArray<string!>
 Axiotypic.Plot.Figure.Panels.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.Panel!>
 Axiotypic.Plot.Figure.Prepare() -> Axiotypic.Plot.PreparedFigure!
+Axiotypic.Plot.Figure.Prepare(System.Threading.CancellationToken cancellationToken) -> Axiotypic.Plot.PreparedFigure!
 Axiotypic.Plot.Figure.ReplaceLayer(string! key, Axiotypic.Plot.Layer! layer) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.ReplaceLayer(string! panelKey, string! key, Axiotypic.Plot.Layer! layer) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.Rows.get -> int
 Axiotypic.Plot.Figure.Surface.get -> Axiotypic.Plot.SurfacePanel?
 Axiotypic.Plot.Figure.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Plot.Figure.TryPrepare(out Axiotypic.Plot.PreparedFigure? prepared, out System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PlotDiagnostic!> diagnostics) -> bool
+Axiotypic.Plot.Figure.TryPrepare(System.Threading.CancellationToken cancellationToken, out Axiotypic.Plot.PreparedFigure? prepared, out System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PlotDiagnostic!> diagnostics) -> bool
 Axiotypic.Plot.Figure.WithBackground(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WithDescription(string! description) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WithLegend(bool show = true) -> Axiotypic.Plot.Figure!

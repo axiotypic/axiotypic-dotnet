@@ -17,15 +17,15 @@ internal sealed partial class PanelPreparation
             : layer);
     }
 
-    private static PreparedTable BarTable<T, THeight>(Column<T> categories, Column<THeight> heights, ImmutableArray<RowRun> runs)
+    private PreparedTable BarTable<T, THeight>(Column<T> categories, Column<THeight> heights, ImmutableArray<RowRun> runs)
         where T : notnull
         where THeight : notnull
     {
         var rows = new CompleteRows(runs, categories.Values.Length);
         return new([
-            rows.Keep("category", categories) with { IsCategory = true },
-            rows.Keep("height", heights),
-        ], rows);
+            rows.Keep("category", categories, cancellation) with { IsCategory = true },
+            rows.Keep("height", heights, cancellation),
+        ], rows, cancellation);
     }
 }
 

@@ -10,12 +10,14 @@ namespace Axiotypic.Plot.Tests;
 /// <summary>Checks the settings, the tables and the text of a surface.</summary>
 public class SurfacePanelTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private const double Missing = double.NaN;
 
     [Fact]
     public void TheTableListsEachXForTheFirstYFirst()
     {
-        var prepared = Figure.Single(Make([10, 20, 30], [1, 2], [0.1, 0.2, 0.3, 0.4, 0.5, 0.6])).Prepare();
+        var prepared = Figure.Single(Make([10, 20, 30], [1, 2], [0.1, 0.2, 0.3, 0.4, 0.5, 0.6])).Prepare(Token);
         var table = prepared.GetTable("surface");
 
         Assert.Equal(["x", "y", "z"], table.Columns.Select(column => column.Name));
@@ -31,7 +33,7 @@ public class SurfacePanelTests
     public void AMissingValueInsideTheGridIsInTheTableAndTheText()
     {
         var figure = Figure.Single(Make([0, 1, 2], [0, 1, 2], [1, 2, 3, 4, Missing, 6, 7, 8, 9]));
-        var prepared = figure.Prepare();
+        var prepared = figure.Prepare(Token);
         Assert.Equal([4], prepared.GetTable("surface").OmittedRows);
         Assert.Contains("Surface over 3 by 3 grid positions, 1 missing.", prepared.Summary, StringComparison.Ordinal);
 
@@ -43,11 +45,11 @@ public class SurfacePanelTests
     [Fact]
     public void ASurfaceIsEmptyOnlyWhenNoCellIsComplete()
     {
-        Assert.False(Figure.Single(Make([0, 1, 2], [0, 1], [1, 2, Missing, 4, 5, 6])).Prepare().IsEmpty);
+        Assert.False(Figure.Single(Make([0, 1, 2], [0, 1], [1, 2, Missing, 4, 5, 6])).Prepare(Token).IsEmpty);
 
         var empty = Figure.Single(Make([0, 1], [0, 1], [Missing, Missing, Missing, Missing]));
-        Assert.True(empty.Prepare().IsEmpty);
-        var layout = FixedTextLayout.Create(empty.Prepare());
+        Assert.True(empty.Prepare(Token).IsEmpty);
+        var layout = FixedTextLayout.Create(empty.Prepare(Token));
         Assert.DoesNotContain(layout.Labels, label => label.Role == LabelRole.ZTick);
         Assert.Contains(layout.Labels, label => label.Role == LabelRole.XTick);
     }
@@ -57,7 +59,7 @@ public class SurfacePanelTests
     [InlineData("floor")]
     public void AnotherKeyHasNoTable(string key)
     {
-        var prepared = Figure.Single(Plane()).Prepare();
+        var prepared = Figure.Single(Plane()).Prepare(Token);
         Assert.Throws<ArgumentException>(() => prepared.GetTable(key));
         Assert.Throws<ArgumentException>(() => prepared.GetTable("panel-1", key));
         Assert.False(prepared.TryGetTable(key, out _));
@@ -72,7 +74,7 @@ public class SurfacePanelTests
         Assert.Empty(figure.Panels);
         Assert.Empty(figure.PanelKeys);
         Assert.Equal((1, 1), (figure.Rows, figure.Columns));
-        Assert.Empty(FixedTextLayout.Create(figure.Prepare()).Panels);
+        Assert.Empty(FixedTextLayout.Create(figure.Prepare(Token)).Panels);
 
         Assert.Same(figure, figure.WithSharedX());
         Assert.Same(figure, figure.WithSharedY());
@@ -142,7 +144,7 @@ public class SurfacePanelTests
     public void ADateOrCategoryAxisIsReportedWithItsChannel()
     {
         var surface = Plane().WithX(Axis.Utc()).WithY(Axis.Category()).WithZ(Axis.Utc());
-        var error = Assert.Throws<PlotException>(() => Figure.Single(surface).Prepare());
+        var error = Assert.Throws<PlotException>(() => Figure.Single(surface).Prepare(Token));
         Assert.Equal(["x", "y", "z"], error.Diagnostics.Select(problem => problem.Channel));
         Assert.All(error.Diagnostics, problem =>
         {
@@ -165,17 +167,17 @@ public class SurfacePanelTests
             "y" => Plane().WithY,
             _ => Plane().WithZ,
         };
-        var problem = Assert.Single(Assert.Throws<PlotException>(() => Figure.Single(with(axis)).Prepare()).Diagnostics);
+        var problem = Assert.Single(Assert.Throws<PlotException>(() => Figure.Single(with(axis)).Prepare(Token)).Diagnostics);
         Assert.Equal((PlotDiagnosticCode.AxisTypeMismatch, channel), (problem.Code, problem.Channel));
         Assert.Equal($"The {channel} axis of the surface cannot use minor ticks. Remove them.", problem.Message);
-        Figure.Single(with(axis.WithMinorTicks<double>([]))).Prepare();
+        Figure.Single(with(axis.WithMinorTicks<double>([]))).Prepare(Token);
     }
 
     [Fact]
     public void AValueThatALogAxisCannotPlaceIsReportedEvenOutsideFixedLimits()
     {
         var surface = Make([0, 1], [0, 1], [1, 10, 0, 100]).WithZ(Axis.Log10(new Range<double>(1, 100)));
-        var problem = Assert.Single(Assert.Throws<PlotException>(() => Figure.Single(surface).Prepare()).Diagnostics);
+        var problem = Assert.Single(Assert.Throws<PlotException>(() => Figure.Single(surface).Prepare(Token)).Diagnostics);
         Assert.Equal((PlotDiagnosticCode.InvalidData, "z", 2), (problem.Code, problem.Channel, problem.Row));
     }
 
@@ -203,7 +205,7 @@ public class SurfacePanelTests
     [Fact]
     public void TheAutomaticLimitsHaveAMarginOnlyForTheValues()
     {
-        var surface = Figure.Single(Make([0, 2], [3, 5], [0, 50, 50, 100])).Prepare().Surface!;
+        var surface = Figure.Single(Make([0, 2], [3, 5], [0, 50, 50, 100])).Prepare(Token).Surface!;
         Assert.Equal("0 to 2", surface.X.Domain!.Describe());
         Assert.Equal("3 to 5", surface.Y.Domain!.Describe());
         Assert.Equal("-5 to 105", surface.Z.Domain!.Describe());
@@ -219,7 +221,7 @@ public class SurfacePanelTests
     public void TheTextGivesFourSignificantDigitsOrEnoughToTellTheEndsApart(double low, double high, string expected)
     {
         var middle = low + ((high - low) / 2);
-        var summary = Figure.Single(Make([0, 1], [0, 1], [low, high, middle, middle])).Prepare().Summary;
+        var summary = Figure.Single(Make([0, 1], [0, 1], [low, high, middle, middle])).Prepare(Token).Summary;
         Assert.EndsWith(expected, summary, StringComparison.Ordinal);
     }
 
@@ -229,7 +231,7 @@ public class SurfacePanelTests
         double[] x = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
         var values = new double[24];
         values.AsSpan(12).Fill(5);
-        var summary = Figure.Single(Make(x, [0, 1], values)).Prepare().Summary;
+        var summary = Figure.Single(Make(x, [0, 1], values)).Prepare(Token).Summary;
         Assert.Contains("Highest value 5.000 at x 0 and y 1; x 1 and y 1;", summary, StringComparison.Ordinal);
         Assert.EndsWith("x 9 and y 1; and 2 more positions.", summary, StringComparison.Ordinal);
     }
@@ -237,7 +239,7 @@ public class SurfacePanelTests
     [Fact]
     public void AFlatSurfaceHasOneValue()
     {
-        Assert.EndsWith(" Every value is 7.000.", Figure.Single(Make([0, 1], [0, 1], [7, 7, 7, 7])).Prepare().Summary, StringComparison.Ordinal);
+        Assert.EndsWith(" Every value is 7.000.", Figure.Single(Make([0, 1], [0, 1], [7, 7, 7, 7])).Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
     private static SurfacePanel Plane() => Make([0, 1], [0, 1], [0, 1, 1, 2]);

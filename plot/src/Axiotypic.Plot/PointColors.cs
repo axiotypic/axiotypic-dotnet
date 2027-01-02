@@ -24,13 +24,15 @@ internal sealed record PointColors(PreparedColumn Values)
     /// <summary>Applies the final scale, which the panels of a grid can share, and counts the numbers that it cannot place.</summary>
     /// <param name="scale">The scale.</param>
     /// <param name="runs">The rows with a position. They count even if the limits of an axis hide them.</param>
-    public PointColors Apply(PreparedColorScale? scale, ImmutableArray<RowRun> runs)
+    /// <param name="cancellation">Stops the count.</param>
+    public PointColors Apply(PreparedColorScale? scale, ImmutableArray<RowRun> runs, PreparationCancellation cancellation)
     {
         var (missing, below, above) = (0, 0, 0);
         foreach (var run in runs)
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
             {
+                cancellation.Check();
                 var side = 0;
                 if (scale?.LevelOf(Values, row, out side) is null)
                 {

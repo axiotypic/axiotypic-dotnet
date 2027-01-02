@@ -226,6 +226,9 @@ public abstract class ContentWriter : IDisposable
 - **The methods with `Format` in their name are the strict ones.** They take a `FormattableString`, which a `string` never
   converts to. So both languages refuse a string that was made first. This is why F# has `WriteHeadingFormat`, although
   `WriteHeading(1, page.Options.Format $"...")` writes the same. A caller who forgets `Format` there gets no error.
+- **A `FormattableString` in a variable is a value that keeps its parts.** `Write`, `Render`, `GetContent` and a place
+  inside `$"..."` take it as an `object`. They ask the formatters and the provider's custom formatter for the whole text
+  first, as for any value. Then they read its parts as `Format` does, because its own `ToString` would drop the styles.
 - **There is no analyzer for the rest.** A trial one looked for a style, or a number or date that depends on the culture,
   in a `$"..."` that C# makes into a `string` in a call to this package. In 46 projects and 100 samples of this repository
   it found none outside the tests of this behavior. What it did find was meant as plain text, or held only a whole number.

@@ -33,6 +33,7 @@ internal sealed partial class PanelPreparation
         var violins = new List<ViolinSummary>();
         for (var i = 0; i < groups.Length; i++)
         {
+            cancellation.Check();
             if (groups[i].IsEmpty)
             {
                 continue;
@@ -60,6 +61,7 @@ internal sealed partial class PanelPreparation
         var widths = new double[violins.Count];
         for (var i = 0; i < violins.Count; i++)
         {
+            cancellation.Check();
             var full = data.Options.Scale == ViolinScale.EqualArea ? highest : peaks[i];
             widths[i] = 2 * ViolinOutline.MaxHalfWidth * (peaks[i] / full);
             outlines.Add(violins[i].Curve is { } curve ? new(curve, full) : null);
@@ -90,10 +92,11 @@ internal sealed partial class PanelPreparation
         var y = ImmutableArray.CreateBuilder<ExactNumber>();
         foreach (var violin in violins)
         {
+            cancellation.Check();
             var start = y.Count;
             if (violin.Curve is null)
             {
-                y.AddRange(violin.Rows.Select(row => reader.ToExact(values[row])));
+                y.AddRange(violin.Rows.Select(Read));
             }
             else
             {
@@ -112,6 +115,12 @@ internal sealed partial class PanelPreparation
 
         PreparedLayer Failed() => new(layer.Key!, MarkKind.Violin, layer.Title, [], [], source, null);
 
+        ExactNumber Read(int row)
+        {
+            cancellation.Check();
+            return reader.ToExact(values[row]);
+        }
+
         // Compare exactly. A decimal just above a limit can round to the limit as a double.
         bool CheckLimits(ImmutableArray<int> rows)
         {
@@ -125,7 +134,7 @@ internal sealed partial class PanelPreparation
             var found = faults.Count;
             foreach (var row in rows)
             {
-                var value = reader.ToExact(values[row]);
+                var value = Read(row);
                 if ((lower is { } first && value.CompareTo(first) < 0) || (upper is { } last && value.CompareTo(last) > 0))
                 {
                     faults.Add(new(PlotDiagnosticCode.InvalidData,
@@ -138,8 +147,11 @@ internal sealed partial class PanelPreparation
 
         DensityCurve? Estimate(int[] order, string category)
         {
-            var sample = Array.ConvertAll(order, row => reader.ToExact(values[row]).ToDouble());
+            var sample = Array.ConvertAll(order, row => Read(row).ToDouble());
             DensityCurve? curve = null;
+
+            // The estimator takes no token, so this is the last check until it has the whole curve.
+            cancellation.Check();
             try
             {
                 curve = KernelDensity.Estimate<double>(sample, density);
