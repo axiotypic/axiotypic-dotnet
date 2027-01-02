@@ -736,6 +736,11 @@ internal sealed partial class FigureLayout
             var (content, source) = contours.TryGetValue(layer, out var lines) ? (lines.Labels, levels) : (texts[layer], measurer);
             foreach (var label in content)
             {
+                if (label.Connector is { } connector)
+                {
+                    DrawTextConnector(marks, connector, color);
+                }
+
                 source.Draw(marks, label, color);
             }
         }

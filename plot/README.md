@@ -94,7 +94,7 @@ order, the clips and the pixels, and that a request without layers gives the sam
 | `StepLine` | `step` | Stock levels that change at the end of each interval | [Text](test/Axiotypic.Plot.Tests/ExpectedText/step.txt) |
 | `StyledLines` | `styled` | A thin, translucent simulation and a heavier observed line | [Text](test/Axiotypic.Plot.Tests/ExpectedText/styled.txt) |
 | `MarkersAndDashes` | `marked` | A plan and its measurements, told apart without color | [Text](test/Axiotypic.Plot.Tests/ExpectedText/marked.txt) |
-| `LabeledPoints` | `labeledPoints` | Twelve chemical elements, each with its symbol above its point | [Text](test/Axiotypic.Plot.Tests/ExpectedText/labeled-points.txt) |
+| `LabeledPoints` | `labeledPoints` | Twelve chemical elements, each with its symbol above its point and an arrow to it | [Text](test/Axiotypic.Plot.Tests/ExpectedText/labeled-points.txt) |
 | `SharedLegend` | `shared` | A dark page with bars and points that share a legend | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared.txt) |
 
 Two more samples fit their models with the categorical and regression libraries. The

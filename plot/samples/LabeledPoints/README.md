@@ -5,8 +5,11 @@ from an atom of that element. Helium and neon stand above their neighbors, and l
 each point says which element it is, so a reader does not have to look up its number.
 
 `Mark.Text` in C# and `Mark.text` in F# take the same positions as the points and a label for each. The prepared table for
-`symbols` gives the labels with their positions. Labels stay where you put them. If two of them overlapped, the layout
-would still draw both, and one warning in its `Diagnostics` would name their rows. None do here.
+`symbols` gives the labels with their positions. `WithTextConnector(TextConnector.Arrow)` in C# and
+`Mark.withTextConnector TextConnector.Arrow` in F# draw from the nearest edge of each label to its point. The arrowheads
+keep their page size. If the label covered a point or left too little room for a head, the label would stay and a warning
+would name its row. Labels also stay where you put them. If two overlapped, the layout would still draw both, and one
+warning in its `Diagnostics` would name their rows. None do here.
 
 The energies are from the [NIST Atomic Spectra Database](https://physics.nist.gov/asd), rounded to two decimal places.
 

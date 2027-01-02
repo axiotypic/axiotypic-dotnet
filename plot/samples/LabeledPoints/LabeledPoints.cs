@@ -11,7 +11,8 @@ decimal[] energy = [13.60m, 24.59m, 5.39m, 9.32m, 8.30m, 11.26m, 14.53m, 13.62m,
 string[] symbols = ["H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg"];
 
 var panel = Plots.Points(number, energy)
-    .Add(Mark.Text(number, energy, symbols).WithKey("symbols"))
+    .Add(Mark.Text(number, energy, symbols).WithTextPlacement(TextPlacement.Above, 12)
+        .WithTextConnector(TextConnector.Arrow).WithKey("symbols"))
     .WithX(Axis.Linear().WithTitle("Atomic number"))
     .WithY(Axis.Linear().WithTitle("First ionization energy (eV)"));
 var figure = Figure.Single(panel).WithTitle("Energy to remove an electron");

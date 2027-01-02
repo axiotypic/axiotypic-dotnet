@@ -15,7 +15,12 @@ let symbols: (string | null) array = [| "H"; "He"; "Li"; "Be"; "B"; "C"; "N"; "O
 
 let figure =
     Plots.points number energy
-    |> Panel.add (Mark.text number energy symbols |> Mark.withKey "symbols")
+    |> Panel.add (
+        Mark.text number energy symbols
+        |> Mark.withTextPlacement TextPlacement.Above 12.
+        |> Mark.withTextConnector TextConnector.Arrow
+        |> Mark.withKey "symbols"
+    )
     |> Panel.withX (Axis.linear |> Axis.withTitle "Atomic number")
     |> Panel.withY (Axis.linear |> Axis.withTitle "First ionization energy (eV)")
     |> Figure.single

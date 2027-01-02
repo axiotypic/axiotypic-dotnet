@@ -447,7 +447,11 @@ one row to the table, with columns `x`, `y` and `baseline`. The summary reports 
 
 Use `Mark.Text(x, y, labels)` or `Mark.text x y labels` to [name positions](../plot/src/Axiotypic.Plot/README.md#name-positions-with-text).
 Choose the side and the distance with `WithTextPlacement(TextPlacement.Right, 8)` or `Mark.withTextPlacement`. This is a
-setting of the layer, like a marker, so both languages have the same default and other marks reject it. Text is no
+setting of the layer, like a marker, so both languages have the same default and other marks reject it. Add
+`WithTextConnector(TextConnector.Arrow)` or `Mark.withTextConnector TextConnector.Arrow` for an arrow from the nearest
+edge of the measured box to the point. `TextConnector.Line` draws the shaft without a head. A connector keeps the label's
+color and opacity, and its head has a fixed size in page units. If the box covers the point or leaves too little room for
+the head, the label remains and `OmittedConnector` identifies its row. Text is no
 series, so it has no legend entry. A problem with a label has the channel `label` and its source row. Two labels that
 overlap are both drawn, and the layout has an `OverlappingLabels` warning. One diagnostic has only one layer and row, so
 `Overlapped` holds those of the other label, or the axis and the text of a tick.

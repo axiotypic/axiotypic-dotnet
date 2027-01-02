@@ -271,6 +271,25 @@ public sealed class Layer
         return WithStyle(Style with { TextPlacement = placement, TextDistance = distance });
     }
 
+    /// <summary>Adds a straight connector from a text label to its position, with or without an arrowhead.</summary>
+    /// <param name="connector">The kind of connector, or <see cref="TextConnector.None"/> for no connector.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="connector"/> is unknown.</exception>
+    /// <exception cref="InvalidOperationException">The layer has no text.</exception>
+    public Layer WithTextConnector(TextConnector connector)
+    {
+        if (!Enum.IsDefined(connector))
+        {
+            throw new ArgumentOutOfRangeException(nameof(connector), connector, "Choose a known connector.");
+        }
+
+        if (!Data.IsText)
+        {
+            throw new InvalidOperationException("This layer has no text to connect.");
+        }
+
+        return WithStyle(Style with { TextConnector = connector == TextConnector.None ? null : connector });
+    }
+
     /// <summary>Writes the number in each cell of a heat map.</summary>
     /// <remarks>
     /// <para>
@@ -379,6 +398,9 @@ internal readonly record struct LayerStyle((byte R, byte G, byte B, byte A)? Col
 
     /// <summary>Gets the distance from a position to its label, or null for the default.</summary>
     public double? TextDistance { get; init; }
+
+    /// <summary>Gets the connector from a text label to its position, or null for none.</summary>
+    public TextConnector? TextConnector { get; init; }
 
     /// <summary>Gets how the cells of a heat map show their numbers, or null if they do not.</summary>
     public TickFormat? CellLabels { get; init; }

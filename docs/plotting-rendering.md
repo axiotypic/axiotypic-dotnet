@@ -265,8 +265,11 @@ of the marks, then apply the distance in page units, so that reversing an axis k
 position outside the limits. Measure the labels of a panel together and give them one line height, but keep it apart
 from that of the ticks. A tall letter then moves no axis. Reserve no space for labels, so that a larger page can refuse
 one that a smaller page draws. Report `NotEnoughSpace` for each one that crosses the edge of the page or of its cell,
-and go on past a label with unsupported text. Leave out a layer whose color is fully transparent. Paint in layer order,
-in the color of the axes by default. Then compare the box of each label with those of earlier labels and of the ticks.
+and go on past a label with unsupported text. A requested connector starts at the nearest point on the measured box and
+ends at the projected data position. Draw it before the text in the label's color and opacity. Keep arrowheads a fixed
+size in page units. If the box covers the position or leaves too little room for the head, keep the label and report
+`OmittedConnector` with its source row. Leave out a layer whose color is fully transparent. Paint in layer order, in the
+color of the axes by default. Then compare the box of each label with those of earlier labels and of the ticks.
 Visit labels by layer and row, and for each one the earlier labels in that order, then the ticks of x and of y. Warn about
 the first ten overlaps of a panel, and once more if there are others. Boxes that only touch do not overlap.
 

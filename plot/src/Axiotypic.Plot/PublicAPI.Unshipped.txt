@@ -1,4 +1,6 @@
 #nullable enable
+Axiotypic.Plot.Layer.WithTextConnector(Axiotypic.Plot.TextConnector connector) -> Axiotypic.Plot.Layer!
+Axiotypic.Plot.PlotDiagnosticCode.OmittedConnector = 8 -> Axiotypic.Plot.PlotDiagnosticCode
 Axiotypic.Plot.PreparedFigure.Tables.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PreparedTableEntry!>
 Axiotypic.Plot.PreparedTable.GetColumnType(string! name) -> System.Type!
 Axiotypic.Plot.PreparedTable.HasExactValues(string! name) -> bool
@@ -8,3 +10,7 @@ Axiotypic.Plot.PreparedTableEntry
 Axiotypic.Plot.PreparedTableEntry.Key.get -> string!
 Axiotypic.Plot.PreparedTableEntry.PanelKey.get -> string?
 Axiotypic.Plot.PreparedTableEntry.Table.get -> Axiotypic.Plot.PreparedTable!
+Axiotypic.Plot.TextConnector
+Axiotypic.Plot.TextConnector.Arrow = 2 -> Axiotypic.Plot.TextConnector
+Axiotypic.Plot.TextConnector.Line = 1 -> Axiotypic.Plot.TextConnector
+Axiotypic.Plot.TextConnector.None = 0 -> Axiotypic.Plot.TextConnector

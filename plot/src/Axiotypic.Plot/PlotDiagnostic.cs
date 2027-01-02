@@ -47,7 +47,7 @@ public sealed class PlotDiagnostic
     /// </remarks>
     public int? Row { get; }
 
-    /// <summary>Gets the original label when the problem is with unsupported text or an overlap.</summary>
+    /// <summary>Gets the original label when the problem is with unsupported text, an overlap or an omitted connector.</summary>
     public string? Label { get; internal init; }
 
     /// <summary>Gets the label that this one overlaps.</summary>
