@@ -97,7 +97,8 @@ Bold and oblique faces can follow as further resources in the DejaVu Sans packag
 | `TextRange` | A start and a length in UTF-16 units |
 | `PositionedGlyph` | Face-local glyph ID, origin relative to the baseline, offset and advance |
 | `GlyphOutline` | Ordered contours in unscaled font units with move, line, quadratic, cubic and close operations. No color or drawing types. |
-| `TextDiagnostic` | A code, a message, a UTF-16 range and, where they apply, a script and the faces tried. Callers test the code and never the message. |
+| `TextDiagnostic` | A code, a message, a UTF-16 range and, where they apply, a script, the faces tried, a failed feature, its reason and the selected face. Callers test the code and never the message. |
+| `UnsupportedFeatureReason` | `UnsupportedTag`, `UnsupportedValue` or `MissingFromFont`, saying why `TextDiagnostic` reported `UnsupportedFeature`. |
 | `TextBlock`, later | Lines, baselines, paragraph level, height, width constraints and a logical-to-visual position map |
 
 The [contract signatures](plotting-contracts/README.md) hold the types that Drawing and Plot use as C# that compiles.
@@ -178,8 +179,10 @@ let style =
 * **What the style refuses.** Two choices that contradict each other, such as `tnum` with `pnum`, throw an
   `ArgumentException`.
 * **What layout reports.** An unknown language, an unsupported feature or value, and a feature that is turned on but
-  absent from the font for the script and language. A known language without its own forms in the font uses the
-  ordinary forms.
+  absent from the font for the script and language. Each `UnsupportedFeature` diagnostic gives the request in
+  `Feature`, distinguishes `UnsupportedTag`, `UnsupportedValue` and `MissingFromFont` in `FeatureReason`, and sets
+  `Face` to the selected face only when `FeatureReason` is `MissingFromFont`. A known language without its own forms
+  in the font uses the ordinary forms.
 
 Four outcomes stay apart when a font runs its lookups. A lookup that does not match changes nothing. An operation that
 the library lacks gives `UnsupportedLookup`, damaged data gives `UnsupportedFont`, and too much work gives

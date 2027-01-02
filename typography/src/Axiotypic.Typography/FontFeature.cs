@@ -15,9 +15,11 @@ namespace Axiotypic.Typography;
 /// constructor makes from its tag and value. Use the constructor for the others.
 /// </para>
 /// <para>
-/// A feature that is on is a requirement. Layout reports <see cref="TextDiagnosticCode.UnsupportedFeature"/> if a face
-/// that it uses, including a fallback, lacks the feature for the script of the text and the language of the style. A
-/// font can have a feature for some languages and not for others. A feature that is off needs nothing from the font.
+/// A feature that is on is a requirement. Layout reports <see cref="TextDiagnosticCode.UnsupportedFeature"/> if the
+/// library does not support the tag or value, or if a face that it uses, including a fallback, lacks the feature for
+/// the script of the text and the language of the style. Inspect <see cref="TextDiagnostic.Feature"/>,
+/// <see cref="TextDiagnostic.FeatureReason"/> and <see cref="TextDiagnostic.Face"/> to distinguish these cases. A font
+/// can have a feature for some languages and not for others. A feature that is off needs nothing from the font.
 /// </para>
 /// </remarks>
 public sealed record FontFeature
