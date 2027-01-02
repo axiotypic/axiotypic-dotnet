@@ -519,12 +519,14 @@ consumer. For this example, `newVisits` contains the two rows above. Use the fit
 the original plan to cross-validation so each split still fits its own recipe.
 
 ```csharp
-var name = matrix.Schema.Columns[1].DisplayName;
+var name = encoder.Columns[1].DisplayName; // site[B]
+var reference = ((FittedTreatmentFeature)encoder.Features[1]).ReferenceLevel; // A
 var indicator = matrix[1, 1]; // 1
 ```
 
 ```fsharp
-let name = matrix.Schema.Columns[1].DisplayName
+let name = encoder.Columns[1].DisplayName // site[B]
+let reference = (encoder.Features[1] :?> FittedTreatmentFeature).ReferenceLevel // A
 let indicator = matrix[1, 1] // 1.
 ```
 

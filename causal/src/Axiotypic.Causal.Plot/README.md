@@ -340,6 +340,46 @@ For a [Gaussian outcome][scores], pass `result.Summary` from `FitGaussian` to `C
 two means and their difference in outcome units, such as exam points. The vertical range follows the means. Use the same
 units for all estimates in one plot. Combining mean rows and probability rows raises an argument error.
 
+### Change how a report shows an effect plot
+
+A [formatter][formatters] for `Figure` also applies to an effect plot. It can return any content, such as text or
+several blocks. This one puts a note above each figure:
+
+```csharp
+using Axiotypic.Content;
+using Axiotypic.Plot;
+
+var notes = ContentFormatters.Empty.With<Figure>((figure, inner) => RichContent.Create(
+    [new ParagraphBlock("From the tutoring study."), .. inner.GetContent(figure).Blocks]));
+var page = HtmlContentWriter.Render(effects, new ContentOptions { Formatters = notes });
+```
+
+```fsharp
+open Axiotypic.Content
+open Axiotypic.Plot
+
+let notes =
+    ContentFormatters.Empty.With<Figure>(fun figure inner ->
+        let note = ParagraphBlock "From the tutoring study."
+        RichContent.Create [| note :> Block; yield! inner.GetContent(figure).Blocks |])
+
+let page = HtmlContentWriter.Render(effects, ContentOptions(Formatters = notes))
+```
+
+To treat effect plots differently from other figures, add a formatter for `EffectPlot`. It comes before one for `Figure`,
+whatever the order you add them in. This one keeps the original content of the plot:
+
+```csharp
+var original = notes.With<EffectPlot>((chart, _) => chart.ToContent(ContentOptions.Default));
+```
+
+```fsharp
+let original = notes.With<EffectPlot>(fun chart _ -> chart.ToContent ContentOptions.Default)
+```
+
+`ContentOptions.Default` has no formatters, the invariant culture and a limit of 20 rows. For another culture or limit,
+pass your own options, without a formatter for `Figure`.
+
 [bayesian]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Bayesian/README.md
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [diagram-sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/Diagram/README.md
@@ -347,6 +387,7 @@ units for all estimates in one plot. Combining mean rows and probability rows ra
 [effects-sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/Effects/README.md
 [effects-script]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/test/Axiotypic.Causal.Plot.Tests/Effects.fsx
 [figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
+[formatters]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#describe-a-type-that-you-do-not-own
 [formula]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal/README.md#test-for-a-formula
 [graph]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal/README.md
 [modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Modeling/README.md

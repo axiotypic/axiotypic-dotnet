@@ -119,6 +119,14 @@ public sealed class PlotSampleTests
             "Dose (mg) (log10) from 0.794328 to 125.8925. Count (square root) from 0 to 9.");
 
     [Fact]
+    public Task MinorTicks() =>
+        CheckBothAsync(
+            "MinorTicks",
+            Gallery.minorTicks(),
+            "Response by dose",
+            "Dose (mg) (log10) from 1 to 100. Response (%) from 0 to 50. layer-1 (Points), 3 rows.");
+
+    [Fact]
     public Task RulesAndRectangles() =>
         CheckBothAsync("RulesAndRectangles", Gallery.intervals(), "Plot", "(Rectangles), 2 rows.");
 

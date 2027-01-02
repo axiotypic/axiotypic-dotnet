@@ -303,7 +303,8 @@ or a response that is not Bernoulli before it reads the token. `FitGlm` runs the
 [`CheckSampling`][sampling-check] accepts a token after its limits and passes it to the same ranking code as a
 [summary](#posterior-summaries). It checks before any work, before each chain and quantity, between the steps of the
 ranking and before it returns. The copy or the sort of one quantity can finish. The caller gets every finding or an
-exception. The [caller guide][check-calls] shows the call in C# and F#.
+exception. The [caller guide][check-calls] shows the call in C# and F#. The fit keeps the ranks only once every quantity
+has them, so a later check ranks nothing again and a canceled one leaves nothing behind.
 
 A [refit](#bayesian-refits) passes its token to the check of its fit. An attempt that stops there is `Canceled` and has
 no `Check`, and the report keeps the attempts that finished. `Influence` checks the full fit without the token, because

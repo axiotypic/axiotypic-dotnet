@@ -238,6 +238,7 @@ public class ContourLayerTests
         Assert.Equal(
             (PlotDiagnosticCode.PrecisionLoss, "layer-1", across ? "x" : "y", null),
             (diagnostic.Code, diagnostic.Layer, diagnostic.Channel, diagnostic.Row));
+        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, Assert.Single(FindProblems(Steep(-1, 0, 1, 2, 2e18), null)).Code);
 
         // The highest value is 0, which is the upper level. Its line is at 1, and the other one is 1e-18 before it.
         Assert.Single(FindProblems(Mark.Contours((x, y) => 1e18 * ((across ? x : y) - 1), new(0, 1), new(0, 1), 2, 2, [-1, 0]), null));
@@ -247,6 +248,7 @@ public class ContourLayerTests
         Assert.Empty(FindProblems(Steep(1, 2), new(0.5, 1)));
         Assert.Empty(FindProblems(Steep(1, 5e17), null));
         Assert.Empty(FindProblems(Steep(1), null));
+        Assert.Empty(FindProblems(Steep(-1, 0, 1, 2e18), null));
 
         Layer Steep(params double[] levels) =>
             Mark.Contours((x, y) => 1e18 * (across ? x : y), new(0, 1), new(0, 1), 2, 2, levels);
@@ -263,6 +265,70 @@ public class ContourLayerTests
                 Figure.Single(panel).Prepare(), new(640, 480), new FixedTextMeasurer(), out var found, TestContext.Current.CancellationToken);
             return WithoutLabels(found);
         }
+    }
+
+    [Fact]
+    public void AnIsolatedPeakCannotShareAPositionWithALine()
+    {
+        // The level -1 reaches the bottom edge just to the left of the peak at (1, 0).
+        // Level 0 touches only that corner, so there is no second line.
+        var values = new ReadOnlyTensorSpan<double>([-1e18, 0, -0.5, -0.5], [2, 2]);
+        var layer = Mark.Contours([0, 1], [0, 1], values, [-1, 0]);
+        var prepared = Figure.Single(Panel.Create(layer)).Prepare();
+
+        Assert.Equal([0.0], prepared.GetTable("layer-1").EmptyLevels);
+        _ = FigureLayout.Create(prepared, new(640, 480), new FixedTextMeasurer(), out var problems, TestContext.Current.CancellationToken);
+        Assert.Empty(WithoutLabels(problems));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALineCanLeaveTheCornerThroughTheNextCell(bool across)
+    {
+        // Level -1 reaches the edge just before 1. Level 0 touches the first cell only at 1,
+        // but continues through the second cell. Transpose the grid to check both axes.
+        double[] values = [-1e18, 0, 1, -0.5, -0.5, -0.5];
+        var layer = across
+            ? Mark.Contours([0, 1, 2], [0, 1], new ReadOnlyTensorSpan<double>(values, [2, 3]), [-1, 0])
+            : Mark.Contours([0, 1], [0, 1, 2], new ReadOnlyTensorSpan<double>(values, [3, 2], [1, 3]), [-1, 0]);
+        var prepared = Figure.Single(Panel.Create(layer)).Prepare();
+
+        Assert.Empty(prepared.GetTable("layer-1").EmptyLevels);
+        _ = FigureLayout.Create(prepared, new(640, 480), new FixedTextMeasurer(), out var problems, TestContext.Current.CancellationToken);
+        var warning = Assert.Single(WithoutLabels(problems));
+        Assert.Equal((PlotDiagnosticCode.PrecisionLoss, across ? "x" : "y"), (warning.Code, warning.Channel));
+    }
+
+    [Theory]
+    [InlineData(-0.5, true)]
+    [InlineData(1, false)]
+    public void ALineInADiagonalCellCountsOnlyAtTheSharedCorner(double above, bool shares)
+    {
+        // Only the lower left and upper right cells are complete. In the upper right cell,
+        // level 0 either leaves (1, 1) or cuts across the far corner without reaching (1, 1).
+        var values = Tensor([-0.5, -0.5, double.NaN, -1e18, 0, 1, double.NaN, above, -0.5]);
+        var layer = Mark.Contours(_three, _three, values, [-1, 0]);
+        var prepared = Figure.Single(Panel.Create(layer)).Prepare();
+
+        Assert.Empty(prepared.GetTable("layer-1").EmptyLevels);
+        _ = FigureLayout.Create(prepared, new(640, 480), new FixedTextMeasurer(), out var problems, TestContext.Current.CancellationToken);
+        Assert.Equal(shares, problems.Any(problem => problem.Code == PlotDiagnosticCode.PrecisionLoss && problem.Channel == "x"));
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2e18, true)]
+    public void ACornerInASaddleCountsOnlyWhenALineLeavesIt(double opposite, bool shares)
+    {
+        // The level 0 has a line at the opposite corner. It reaches (1, 0) only when the mean is at least 0.
+        var values = new ReadOnlyTensorSpan<double>([-1e18, 0, opposite, -0.5], [2, 2]);
+        var layer = Mark.Contours([0, 1], [0, 1], values, [-1, 0]);
+        var prepared = Figure.Single(Panel.Create(layer)).Prepare();
+
+        Assert.Empty(prepared.GetTable("layer-1").EmptyLevels);
+        _ = FigureLayout.Create(prepared, new(640, 480), new FixedTextMeasurer(), out var problems, TestContext.Current.CancellationToken);
+        Assert.Equal(shares, problems.Any(problem => problem.Code == PlotDiagnosticCode.PrecisionLoss && problem.Channel == "x"));
     }
 
     [Fact]

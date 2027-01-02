@@ -354,6 +354,24 @@ internal sealed partial class ScalePreparation(
             }
         }
 
+        if (MinorTicks is { } minor)
+        {
+            if (IsCategorical || _kind == ScaleKind.Utc)
+            {
+                Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use minor ticks.");
+            }
+            else
+            {
+                CheckValue(minor.Entries[0].Value);
+                if (Ticks is { } major && minor.FindShared(major) is { } position)
+                {
+                    Report(
+                        PlotDiagnosticCode.InvalidData,
+                        $"{Subject} has both a major and a minor tick at {position}. Keep only one of them.");
+                }
+            }
+        }
+
         if (_format is not null)
         {
             if (IsCategorical || _kind == ScaleKind.Utc)
@@ -540,9 +558,10 @@ internal sealed partial class ScalePreparation(
     {
         var columnTitle = _title is null && !_hasSeveralNames ? _columnName : null;
         var domain = _limits ?? FindTypedLimits();
-        if (_categories.Length > 0)
+        var categories = _labels?.Texts ?? [];
+        if (categories.Length > 0)
         {
-            domain = new(ExactNumber.FromDecimal(-0.5m), ExactNumber.FromDecimal(_categories.Length - 0.5m));
+            domain = new(ExactNumber.FromDecimal(-0.5m), ExactNumber.FromDecimal(categories.Length - 0.5m));
         }
 
         return new(_kind, _title ?? columnTitle, domain)
@@ -550,10 +569,12 @@ internal sealed partial class ScalePreparation(
             HasColumnTitle = columnTitle is not null,
             Reversed = _reversed,
             WholeNumbers = _hasCounts && !_hasOtherLayers,
-            Categories = _categories,
+            Categories = categories,
             RequestedTicks = domain is null ? null : _sharedTicks?.Positions ?? Ticks?.Project(domain, _kind),
             LiteralTickLabels = Ticks?.Literal == true,
+            MinorTicks = domain is null ? [] : _sharedMinorTicks?.Positions ?? MinorTicks?.Project(domain, _kind) ?? [],
             GridLines = axis?.GridLines == true,
+            MinorGridLines = axis?.MinorGridLines == true,
             TickFormat = _format,
         };
     }

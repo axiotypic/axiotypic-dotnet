@@ -146,6 +146,17 @@ public class ContourTests
     }
 
     [Fact]
+    public void OnlyLevelsAboveTheMinimumAndUpToTheMaximumCanHaveLines()
+    {
+        var grid = Grid([0, 1], [0, 1], [0, 1, 0, 1]);
+        var table = Table(grid, -1, 0, 0.5, 1, 2);
+        Assert.Equal([-1.0, 0, 2], table.EmptyLevels);
+        Assert.Equal([0.5, 0.5, 1, 1], table.Values<double>("level"));
+        Assert.Equal([0.5, 0.5, 1, 1], table.Values<double>("x"));
+        Assert.Equal([-1.0, 0, 2], Table(grid, -1, 0, 2).EmptyLevels);
+    }
+
+    [Fact]
     public void ASingleHighestValueAtTheLevelIsAPointAndNoLine()
     {
         Assert.Equal([4.0], Table(Plane(), 4).EmptyLevels);
@@ -541,6 +552,8 @@ public class ContourTests
         Assert.Throws<ArgumentException>("y", () => ContourGrid.Sample(Count, new(0, 1), new(0, double.PositiveInfinity), 2, 2));
         Assert.Throws<ArgumentOutOfRangeException>("xCount", () => ContourGrid.Sample(Count, new(0, 1), new(0, 1), 1, 2));
         Assert.Throws<ArgumentOutOfRangeException>("yCount", () => ContourGrid.Sample(Count, new(0, 1), new(0, 1), 2, 1));
+        // Check both counts before building the first grid, where three positions would round to two.
+        Assert.Throws<ArgumentOutOfRangeException>("yCount", () => ContourGrid.Sample(Count, new(1, Math.BitIncrement(1)), new(0, 1), 3, 0));
         Assert.Throws<ArgumentOutOfRangeException>("yCount", () => ContourGrid.Sample(Count, new(0, 1), new(0, 1), 40_000, 40_000));
         Assert.Throws<ArgumentOutOfRangeException>("yCount", () => ContourGrid.Sample(Count, new(0, 1), new(1, Math.BitIncrement(1)), 2, 3));
         Assert.Equal(0, calls);

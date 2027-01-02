@@ -15,6 +15,9 @@ module Column =
 
     let ofImmutableArray (values: ImmutableArray<'T>) : Column<'T> = Column.Share values
 
+    let ofCategorical (categories: 'T array) (values: 'T array) : Column<'T> =
+        Column.Categorical<'T>(values, categories)
+
     let ofMasked (present: bool array) (values: 'T array) : Column<'T> = Column.Copy(values, present)
 
     let inline private copyOptions read (values: 'Option array) : Column<'T> =

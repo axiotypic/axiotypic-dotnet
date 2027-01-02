@@ -452,6 +452,10 @@ deviation of normal data. R's `mad` scales by default, by 1.4826. This uses the 
 **Interquartile range.** The rule for the two quantiles is `Linear` unless you name another. R's `IQR` has the same
 default. A missing value makes this, the median absolute deviation and every dot NaN.
 
+Both measures of spread use differences from a value near the median for large integers and decimals. For example,
+the sample `[0, n - 3, n - 2, n - 1, n]` with `n = long.MaxValue` has a median absolute deviation of 1 and an
+interquartile range of 2. Converting the sample to `double` first makes the last four values equal.
+
 ## Density curves
 
 `KernelDensity.Estimate` turns a sample into a smooth curve that shows its shape. It replaces each value by a normal
@@ -2066,8 +2070,10 @@ direction. If the difference is zero too, both the statistic and p-value are NaN
 
 `Paired` and `TwoSample` keep the small differences between large integers and decimals, also if the two samples have
 different types. Their values can even be too large for a `double`, such as those of a `BigInteger`. The differences
-between them must fit in one. If only one sample has a number type of your own, convert it to the type of the other
-first, unless it is an integer type that converts to `BigInteger`.
+between them must not be too large for one. Differences between `Decimal64` or `Decimal128` values can be too small for
+one. Then the statistic and the p-value are still right, but the estimate and the standard error can round to zero. If
+only one sample has a number type of your own, convert it to the type of the other first, unless it is an integer type
+that converts to `BigInteger`.
 
 The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` tests whether every category is equally
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless

@@ -39,7 +39,9 @@ let ``UTC limits can mix instant types without resolving wall times`` () =
     Assert.Equal(Axis.Utc(start, finish).Reverse(), axis)
 
     let wall = DateTime.SpecifyKind(start.UtcDateTime, DateTimeKind.Unspecified)
-    Assert.Throws<ArgumentException>(fun () -> Axis.utcBetween wall finish |> ignore) |> ignore
+    Assert.Throws<ArgumentException>("start", (fun () -> Axis.utcBetween wall finish |> ignore)) |> ignore
+    Assert.Throws<ArgumentException>("finish", (fun () -> Axis.utcBetween start wall |> ignore)) |> ignore
+    Assert.Throws<ArgumentException>("finish", (fun () -> Axis.utcBetween finish start |> ignore)) |> ignore
 
 [<Fact>]
 let ``UTC ticks compare by instant and can return to automatic spacing`` () =
@@ -87,6 +89,19 @@ let ``A grid can share its color scale and restore separate ones`` () =
     Assert.Equal(grid.WithSharedColorScale(), shared)
     Assert.NotEqual(grid, shared)
     Assert.Equal(grid, shared |> Figure.withSharedColorScale false)
+
+[<Fact>]
+let ``Minor ticks and their lines can be set and cleared`` () =
+    let ticked = Axis.linear |> Axis.withMinorTicks [| 1; 2 |]
+    Assert.Equal(Axis.Linear().WithMinorTicks [| 1m; 2m |], ticked)
+    Assert.NotEqual(Axis.linear, ticked)
+    Assert.Equal(ticked, ticked |> Axis.withTicks [| 0; 3 |] |> Axis.withAutomaticTicks)
+    Assert.Equal(Axis.linear, ticked |> Axis.withMinorTicks ([||]: int array))
+
+    let lined = Axis.linear |> Axis.withMinorGridLines true
+    Assert.Equal(Axis.Linear().WithMinorGridLines(), lined)
+    Assert.NotEqual(Axis.linear |> Axis.withGridLines true, lined)
+    Assert.Equal(Axis.linear, lined |> Axis.withMinorGridLines false)
 
 [<Fact>]
 let ``Equal units can be set and cleared`` () =

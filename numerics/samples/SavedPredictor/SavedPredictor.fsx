@@ -50,6 +50,9 @@ try
     printfn $"Scale: {predictor.DefaultScale}"
     printfn $"Visits: {show (score predictor days)}"
     printfn $"Visits per hour: {show (predictor.Predict(days, PredictionScale.Rate))}"
+    let intervals = predictor.PredictIntervals(days, level = 0.9)
+    let limits = [ for i in 0 .. intervals.RowCount - 1 -> $"{intervals.Lower[i]:F2} to {intervals.Upper[i]:F2}" ]
+    printfn $"""{intervals.Kind} intervals: {String.Join(", ", limits)}"""
     printfn $"Training data in the file: {predictor.TrainingData}"
 finally
     folder.Delete(recursive = true)

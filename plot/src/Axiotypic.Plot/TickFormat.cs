@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using System.Numerics;
 using System.Text;
 
 namespace Axiotypic.Plot;
@@ -30,11 +29,13 @@ public sealed class TickFormat
 
     private readonly bool _percent;
     private readonly int _decimals;
+    private readonly ExactNumber _scale;
 
     private TickFormat(bool percent, int decimals)
     {
         _percent = percent;
         _decimals = decimals;
+        _scale = ExactNumber.PowerOfTen(decimals + (percent ? 2 : 0));
     }
 
     /// <summary>Gets the format of an axis that has no other. It writes as many digits as the ticks need.</summary>
@@ -95,23 +96,28 @@ public sealed class TickFormat
     }
 
     /// <summary>Says whether the format can write a number without rounding it.</summary>
-    internal bool IsExact(ExactNumber value) => Round(value).Exact;
+    internal bool IsExact(ExactNumber value) => (value * _scale).IsInteger;
 
     /// <summary>Writes the numbers of one axis. If the culture could mislead a reader, all of them are invariant.</summary>
     internal string[] Write(IReadOnlyList<ExactNumber> values, CultureInfo culture)
     {
-        var invariant = WriteAll(NumberFormatInfo.InvariantInfo);
         var numbers = culture.NumberFormat;
-
-        // Without its sign, a negative number or a percentage reads as another number.
-        if (string.IsNullOrWhiteSpace(numbers.NegativeSign) || (_percent && string.IsNullOrWhiteSpace(numbers.PercentSymbol)))
+        if (numbers == NumberFormatInfo.InvariantInfo || string.IsNullOrWhiteSpace(numbers.NegativeSign)
+            || (_percent && string.IsNullOrWhiteSpace(numbers.PercentSymbol)))
         {
-            return invariant;
+            return WriteAll(NumberFormatInfo.InvariantInfo);
         }
 
-        // The signs of a culture can make two values read alike. Rounding can too, and then the invariant text is no better.
+        // Only a collision needs a second pass. Keep local labels when rounding alone explains it.
         var localized = WriteAll(numbers);
-        return Count(localized) < Count(invariant) ? invariant : localized;
+        var distinct = Count(localized);
+        if (distinct == localized.Length)
+        {
+            return localized;
+        }
+
+        var invariant = WriteAll(NumberFormatInfo.InvariantInfo);
+        return distinct < Count(invariant) ? invariant : localized;
 
         string[] WriteAll(NumberFormatInfo format) => [.. values.Select(value => Write(value, format))];
 
@@ -120,7 +126,10 @@ public sealed class TickFormat
 
     private string Write(ExactNumber value, NumberFormatInfo format)
     {
-        var (number, _) = Round(value);
+        // Round the distance from zero in units of the last decimal place, with halves away from zero.
+        var scaled = value * _scale;
+        var distance = scaled.Sign < 0 ? ExactNumber.FromInteger(0) - scaled : scaled;
+        var number = (distance + ExactNumber.FromDecimal(0.5m)).Floor();
         var digits = number.ToString(CultureInfo.InvariantCulture).PadLeft(_decimals + 1, '0');
         if (_decimals > 0)
         {
@@ -147,15 +156,6 @@ public sealed class TickFormat
         }
 
         return result.ToString();
-    }
-
-    /// <summary>Finds the distance from zero in units of the last decimal place, with halves away from zero.</summary>
-    private (BigInteger Number, bool Exact) Round(ExactNumber value)
-    {
-        var scaled = value * ExactNumber.PowerOfTen(_decimals + (_percent ? 2 : 0));
-        var distance = scaled.Sign < 0 ? ExactNumber.FromInteger(0) - scaled : scaled;
-        var number = (distance + ExactNumber.FromDecimal(0.5m)).Floor();
-        return (number, ExactNumber.FromInteger(number) == distance);
     }
 
     private static int Check(int decimals)

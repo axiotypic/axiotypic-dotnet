@@ -6,7 +6,8 @@ using System.Numerics.Tensors;
 namespace Axiotypic.MachineLearning;
 
 /// <summary>Fits standardization and a classifier together on the same training rows.</summary>
-/// <remarks>It uses the labels and the threshold of the classifier.</remarks>
+/// <remarks>The fit throws <see cref="InvalidOperationException"/> if the classifier returns a model with a
+/// different label rule.</remarks>
 public sealed class ClassificationPipeline<TModel> : BinaryClassifier<FittedClassificationPipeline<TModel>>,
     IWeightCheck
     where TModel : IBinaryClassificationModel
@@ -53,6 +54,7 @@ public sealed class ClassificationPipeline<TModel> : BinaryClassifier<FittedClas
             ? _classifier.Fit(transformed, labels, options, cancellationToken)
             : ((IWeightedBinaryClassifier<TModel>)_classifier).FitWeighted(transformed, labels, weights.ToArray(), options,
                 cancellationToken);
+        BinaryTargets.CheckRule(LabelRule, model.LabelRule);
         return new FittedClassificationPipeline<TModel>(transform, model);
     }
 }

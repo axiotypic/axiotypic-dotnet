@@ -238,6 +238,18 @@ public class GalleryTests
     }
 
     [Fact]
+    public void MinorTicks()
+    {
+        var dose = Axis.Log10(new Range<int>(1, 100)).WithTitle("Dose (mg)")
+            .WithMinorTicks([2, 5, 20, 50]).WithGridLines().WithMinorGridLines();
+        var response = Axis.Linear(new Range<int>(0, 50)).WithTitle("Response (%)")
+            .WithMinorTicks([5, 15, 25, 35, 45]).WithGridLines();
+        var panel = Plots.Points([2, 20, 50], [12, 31, 46]).WithX(dose).WithY(response);
+
+        Compare("minor-ticks", Figure.Single(panel).WithTitle("Response by dose"), Gallery.minorTicks());
+    }
+
+    [Fact]
     public void FittedLine()
     {
         int[] x = [0, 1, 10];

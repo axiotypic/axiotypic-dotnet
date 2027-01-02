@@ -111,7 +111,7 @@ public sealed class FittedWordCounter
             counts.EndDocument();
         }
 
-        return counts.ToMatrix(FeatureCount);
+        return counts.Finish(FeatureCount);
     }
 
     internal static string Check(string? document, int position, string parameterName) => document

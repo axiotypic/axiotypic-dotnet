@@ -75,15 +75,21 @@ public sealed class SamplingCheckCancellationTests
     {
         // With one chain, each phase starts once before the second quantity.
         var fit = TwoQuantities().Sample(s_short with { Chains = 1 }, cancellationToken: Token);
+        // A fit that has been checked keeps its ranks and has no later step to stop, so another set with the same draws gives the
+        // expected result.
+        string[] names = one ? ["x"] : ["x", "y"];
+        var expected = DescribeByName(fit.Keep(names).CheckSampling(null, Token));
         fit = one ? fit.Keep("x") : fit;
         Assert.Equal(one ? 1 : 2, fit.Quantities.Count);
         var before = fit.Quantities.SelectMany(quantity => quantity.Draws()).ToArray();
-        var expected = Describe(fit.CheckSampling(null, Token));
 
         SummaryCancellationTests.CheckStops(cancellation => fit.CheckSamplingCore(null, cancellation),
             [Setup, Chains, Quantity, PrepareRanks, SortRanks, LowerTail, UpperTail, Scores, Bulk, Fold, Folded]);
 
-        AssertSame(expected, fit.CheckSampling(null, Token));
+        var actual = DescribeByName(fit.CheckSampling(null, Token));
+        Assert.NotEmpty(actual.Findings);
+        Assert.Equal(expected.Findings, actual.Findings);
+        Assert.Equal(expected.Unavailable, actual.Unavailable);
         Assert.Equal(before, fit.Quantities.SelectMany(quantity => quantity.Draws()));
     }
 
@@ -143,6 +149,45 @@ public sealed class SamplingCheckCancellationTests
     }
 
     [Fact]
+    public void ALaterCheckRanksNothingAndStillReadsTheToken()
+    {
+        var fit = TwoQuantities().Sample(s_short, cancellationToken: Token);
+        var expected = Describe(fit.CheckSampling(null, Token));
+
+        var phases = new List<SummaryPhase>();
+        AssertSame(expected, fit.CheckSamplingCore(null, new SummaryCancellation(Token, phases.Add)));
+        Assert.Equal([Setup, Chains, Chains], phases);
+
+        SummaryCancellationTests.CheckStops(cancellation => fit.CheckSamplingCore(null, cancellation), [Setup, Chains]);
+    }
+
+    // The second check starts and ends while the first one is ranking, so it must not wait for the first.
+    [Fact]
+    public async Task ACheckThatStopsDoesNotAffectAnotherOneOfTheSameFit()
+    {
+        var fit = TwoQuantities().Sample(s_short, cancellationToken: Token);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        SamplingCheck? other = null;
+        var cancellation = new SummaryCancellation(stop.Token, phase =>
+        {
+            if (phase == SortRanks)
+            {
+                var run = Task.Run(() => fit.CheckSampling(null, Token), Token);
+                Assert.True(run.Wait(TimeSpan.FromSeconds(30), Token), "The second check waited for the first.");
+                other = run.Result;
+                stop.Cancel();
+            }
+        });
+
+        var error = await Assert.ThrowsAsync<OperationCanceledException>(
+            () => Task.Run(() => fit.CheckSamplingCore(null, cancellation), Token));
+
+        Assert.Equal(stop.Token, error.CancellationToken);
+        Assert.NotNull(other);
+        AssertSame(Describe(other), fit.CheckSampling(null, Token));
+    }
+
+    [Fact]
     public void ARefitCanStopWhileItsCheckRanksTheDraws()
     {
         var training = TwoQuantities().Compile();
@@ -189,6 +234,14 @@ public sealed class SamplingCheckCancellationTests
     private static Result Describe(SamplingCheck check) => new(
         [.. check.Findings.Select(item => (item.Diagnostic, item.Quantity, item.Chain, item.Value, item.Limit))],
         [.. check.Unavailable.Select(item => (item.Diagnostic, item.Reason, item.IsIncomplete))]);
+
+    // For two sets with the same draws, whose quantities are different objects.
+    private static ((SamplingDiagnostic Diagnostic, string? Quantity, int? Chain, double Value, double Limit)[] Findings,
+        (SamplingDiagnostic Diagnostic, string Reason, bool IsIncomplete)[] Unavailable) DescribeByName(SamplingCheck check)
+    {
+        var (findings, unavailable) = Describe(check);
+        return ([.. findings.Select(item => (item.Diagnostic, item.Quantity?.Name, item.Chain, item.Value, item.Limit))], unavailable);
+    }
 
     private sealed record Result(
         (SamplingDiagnostic Diagnostic, ElementDraws? Quantity, int? Chain, double Value, double Limit)[] Findings,

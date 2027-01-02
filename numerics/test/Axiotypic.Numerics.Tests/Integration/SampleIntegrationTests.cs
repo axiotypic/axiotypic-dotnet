@@ -174,6 +174,34 @@ public sealed class SampleIntegrationTests
     }
 
     [Fact]
+    public void SimpsonDistinguishesIntervalsThatRoundToTheSameWidth()
+    {
+        var scale = Math.ScaleB(1, 60);
+        var t = 1 / scale;
+        // The parabola is scale * x + (x² - 1) / (1 - t²). The t² term is too small to affect rounding.
+        double[] y = [-scale, 0, scale];
+        Assert.Equal(-4.0 / 3, Integrate.Simpson(y, [-1, t, 1]));
+        Assert.Equal(-4.0 / 3, Integrate.CumulativeSimpson(y, [-1, t, 1])[^1]);
+        Assert.Equal(4.0 / 3, Integrate.Simpson([scale, 0, -scale], [1, t, -1]));
+    }
+
+    [Fact]
+    public void PartialSimpsonAreasKeepTheDisplacementOfTheMiddlePoint()
+    {
+        var scale = Math.ScaleB(1, 60);
+        var t = 1 / scale;
+        // Integrating the quadratic from -1 to t gives -(1 + t) * (10 + 4t) / (6 * (1 - t)).
+        var areas = Integrate.CumulativeSimpson([0, scale, 8 * scale], [-1, t, 1]);
+        Assert.Equal(-5.0 / 3, areas[1]);
+
+        // The first two intervals contribute 5 and the last contributes -7/3, up to terms of order t.
+        double[] y = [0, 0, 5 * scale, -8 * scale];
+        double[] x = [-3, -1, t, 1];
+        Assert.Equal(8.0 / 3, Integrate.Simpson(y, x), 1e-15);
+        Assert.Equal(8.0 / 3, Integrate.CumulativeSimpson(y, x)[^1], 1e-15);
+    }
+
+    [Fact]
     public void SimpsonNeedsNoExtraStorageForSymmetricZeroCrossings()
     {
         double[] wave = [1, 0, -1, 0, 1];

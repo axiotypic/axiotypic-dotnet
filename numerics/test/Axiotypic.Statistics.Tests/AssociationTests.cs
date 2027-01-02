@@ -485,15 +485,15 @@ public sealed class AssociationTests
     }
 
     [Fact]
-    public void DifferencesTooSmallForADouble_GiveNaNWhereDistanceMatters()
+    public void DifferencesTooSmallForADouble_StillCount()
     {
         int[] x = [0, 1, 2, 3];
         var y = Array.ConvertAll(x, i => Decimal128.ScaleB(1, -300) + Decimal128.ScaleB(i, -330));
 
         Assert.Equal(1.0, Stats.KendallCorrelation<int, Decimal128, double>(x, y));
-        Assert.Equal(double.NaN, Stats.DistanceCorrelation<int, Decimal128, double>(x, y));
-        Assert.Equal(double.NaN, Stats.BiasCorrectedSquaredDistanceCorrelation<int, Decimal128, double>(x, y));
-        Assert.Equal(double.NaN, Stats.CorrelationRatio<int, Decimal128, double>(x, y));
+        Assert.Equal(1.0, Stats.DistanceCorrelation<int, Decimal128, double>(x, y), Tolerance);
+        Assert.Equal(1.0, Stats.BiasCorrectedSquaredDistanceCorrelation<int, Decimal128, double>(x, y), Tolerance);
+        Assert.Equal(1.0, Stats.CorrelationRatio<int, Decimal128, double>(x, y), Tolerance);
     }
 
     [Fact]

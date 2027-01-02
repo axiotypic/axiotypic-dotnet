@@ -330,7 +330,7 @@ internal sealed partial class FigureLayout
             // Equal units can leave much of the width empty. The bar then follows the plot area, unless a text is in the way. A tick
             // label or the title of the horizontal axis can reach far past the plot area.
             var area = new RectD(margins.X.Start, margins.Y.Start, margins.X.Length, margins.Y.Length);
-            var left = area.Right + Math.Max(BarGap, _edge);
+            var left = area.Right + Math.Max(BarGap, _edge.X);
             if (left < strip && Place(left) is { Fits: true } near && !_bar.Touches(near, BelowPlotArea(area)))
             {
                 return near;

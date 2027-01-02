@@ -96,6 +96,11 @@ public static class ShapiroWilkTest
 
         double Gap(T a, T b)
         {
+            if (center.IsBelowResult)
+            {
+                return Math.Abs(center.GetSmallDistance(a, b));
+            }
+
             // A distant third value can leave two large neighbors indistinguishable in double precision.
             // Subtract them first when the signs agree. With opposite signs, scale first to avoid overflow.
             return !NumericsNumberHelper.ConvertsExactlyToDouble<T>() && T.IsNegative(a) == T.IsNegative(b)

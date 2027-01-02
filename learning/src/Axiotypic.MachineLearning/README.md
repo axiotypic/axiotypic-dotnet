@@ -294,10 +294,12 @@ The rows must also vary in that many independent directions. `Rank` reports how 
 direction. Neither does a column that is a multiple of another. A component with a small variance can still matter for
 the target, so compare [held-out predictions](#validate-a-plan) with and without the reduction.
 
-**Signs and ties.** An axis and its opposite are equally good. The fit makes the largest entry of each axis positive.
-If two components have equal variances, any pair of axes in their plane is equally good, and the order of the training
-rows can change the choice. If both fits keep every component with that variance, compare their reconstructions, not
-their axes. If `count` keeps only some of them, the reconstructions can differ too. So keep all of the tied components
+**Signs and ties.** An axis and its opposite are equally good. The fit finds the first entry whose magnitude is at least
+(1 − 10⁻⁸) times the largest magnitude. It chooses the sign that makes this entry positive.
+
+If two components have equal variances, any pair of axes at right angles in their plane is equally good. The order of
+the training rows can change the choice. If both fits keep every component with that variance, compare their
+reconstructions. If `count` keeps only some of them, the reconstructions can differ too. Keep all of the tied components
 or none. To check, fit one more component. If its variance equals the last one you keep, up to rounding, `count` splits
 a tie.
 

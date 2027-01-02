@@ -5,6 +5,7 @@
 #load "../../../eng/samples/Sample.fs"
 #load "BuildLibraries.fs"
 #load "../References.fsx"
+#load "../AttendanceStudy.fs"
 
 #r "Axiotypic.DataFrames.Import.dll"
 #r "Axiotypic.DataFrames.Csv.dll"
@@ -14,8 +15,6 @@ open System.IO
 open System.Text
 open System.Threading
 open Axiotypic.Content
-open Axiotypic.MachineLearning
-open Axiotypic.MachineLearning.Modeling
 open Axiotypic.DataFrames
 open Axiotypic.Statistics
 open Axiotypic.DataFrames.Import
@@ -27,15 +26,7 @@ let hours = Col.Named<float>("hours")
 let site = Col.Named<string>("site")
 
 // Learn the mean, scale, site levels and coefficients once.
-let training =
-    ReadOnlyDataFrame.Create(
-        ReadOnlySeries.Create([| 0.; 2.; 0.; 2.; nan |], "hours"),
-        ReadOnlySeries.Create([| " A "; " B "; "B"; "A"; "A" |], "site"),
-        ReadOnlySeries.Create([| 5.; 8.; 6.; 7.; 6. |], "score")
-    )
-
-let features = Features.Combine(hours.ImputeMean().Standardize(), site.Trim().Treatment(reference = "A"))
-let fitted = features.Then(Regressors.Ridge(penalty = 1.)).Fit(training, Col.Named<float>("score"))
+let fitted = AttendanceStudy.fitRidge ()
 
 // With two rows per batch, the last batch has no observed hours. It still uses the training mean.
 let predict (ct: CancellationToken) =

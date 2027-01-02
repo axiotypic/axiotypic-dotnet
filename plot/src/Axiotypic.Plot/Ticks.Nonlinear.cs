@@ -49,8 +49,20 @@ internal static partial class Ticks
             .Concat(ListSparse(domain, wholeNumbers: wholeNumbers))
             .Select(ticks => ImmutableArray.CreateRange(ticks, tick => tick with { Fraction = scale.Share(tick.Value) })));
 
-        ImmutableArray<ImmutableArray<Tick>> Exact(IEnumerable<ImmutableArray<Tick>> found) =>
-            [.. found.Where(ticks => ticks.All(tick => isExact(tick.Value))).OrderByDescending(ticks => ticks.Length)];
+        ImmutableArray<ImmutableArray<Tick>> Exact(IEnumerable<ImmutableArray<Tick>> found)
+        {
+            // Several interval counts can choose the same step. Only check and format each set once.
+            var sets = new List<ImmutableArray<Tick>>();
+            foreach (var ticks in found)
+            {
+                if (!sets.Any(previous => previous.AsSpan().SequenceEqual(ticks.AsSpan())))
+                {
+                    sets.Add(ticks);
+                }
+            }
+
+            return [.. sets.Where(ticks => ticks.All(tick => isExact(tick.Value))).OrderByDescending(ticks => ticks.Length)];
+        }
     }
 
     private static ImmutableArray<Tick> ChooseNonlinear(
