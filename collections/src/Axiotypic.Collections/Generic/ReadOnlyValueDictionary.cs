@@ -77,6 +77,25 @@ public class ReadOnlyValueDictionary<TKey, TValue>
     {
     }
 
+    /// <summary>
+    /// Gets the comparer that lookups use for keys.
+    /// </summary>
+    /// <remarks>Equality and hashing of the dictionary do not use it.</remarks>
+    public IEqualityComparer<TKey> Comparer => _inner.Comparer;
+
+    /// <summary>
+    /// Makes a shallow copy to edit. Changes to the copy leave this dictionary intact.
+    /// Keys and values of reference types are shared.
+    /// </summary>
+    /// <remarks>
+    /// The copy keeps the <see cref="Comparer"/>. To publish the result of the edits, call
+    /// <see cref="ValueDictionary{TKey, TValue}.CreateSnapshot"/>, which keeps it too.
+    /// </remarks>
+    public ValueDictionary<TKey, TValue> CreateMutableCopy()
+    {
+        return new(this, Comparer);
+    }
+
     /// <inheritdoc/>
     public TValue this[TKey key] => _inner[key];
 

@@ -1,1 +1,13 @@
 #nullable enable
+Axiotypic.Collections.Generic.ReadOnlySortedValueDictionary<TKey, TValue>.Comparer.get -> System.Collections.Generic.IComparer<TKey>!
+Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.Comparer.get -> System.Collections.Generic.IEqualityComparer<TKey>!
+Axiotypic.Collections.Generic.ReadOnlyValueDictionary<TKey, TValue>.CreateMutableCopy() -> Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>!
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.Comparer.get -> System.Collections.Generic.IEqualityComparer<T>!
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.CreateMutableCopy() -> Axiotypic.Collections.Generic.ValueSet<T>!
+Axiotypic.Collections.Generic.ReadOnlyValueSet<T>.ReadOnlyValueSet(System.Collections.Generic.IEnumerable<T>! set, System.Collections.Generic.IEqualityComparer<T>? comparer) -> void
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.Comparer.get -> System.Collections.Generic.IEqualityComparer<TKey>!
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.ValueDictionary(System.Collections.Generic.IDictionary<TKey, TValue>! source, System.Collections.Generic.IEqualityComparer<TKey>? comparer) -> void
+Axiotypic.Collections.Generic.ValueDictionary<TKey, TValue>.ValueDictionary(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<TKey, TValue>>! collection, System.Collections.Generic.IEqualityComparer<TKey>? comparer) -> void
+Axiotypic.Collections.Generic.ValueSet<T>.Comparer.get -> System.Collections.Generic.IEqualityComparer<T>!
+Axiotypic.Collections.Generic.ValueSet<T>.CreateSnapshot() -> Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!
+Axiotypic.Collections.Generic.ValueSet<T>.ValueSet(System.Collections.Generic.IEnumerable<T>! set, System.Collections.Generic.IEqualityComparer<T>? comparer) -> void

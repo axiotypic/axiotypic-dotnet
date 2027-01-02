@@ -79,6 +79,41 @@ public class ReadOnlyValueSet<T> : IReadOnlySet<T>, IEquatable<ReadOnlyValueSet<
         _set = new(BackingSet.Unwrap(set), (set as ReadOnlyValueSet<T>)?._set.Comparer);
     }
 
+    /// <summary>
+    /// Initializes a new <see cref="ReadOnlyValueSet{T}"/> containing the elements of <paramref name="set"/> that are distinct
+    /// under <paramref name="comparer"/>.
+    /// </summary>
+    /// <remarks>If the comparer treats several elements as equal, the new set keeps the first.</remarks>
+    /// <param name="set">The elements to copy.</param>
+    /// <param name="comparer">
+    /// Compares items. Null selects the default comparer, even if <paramref name="set"/> is another
+    /// <see cref="ReadOnlyValueSet{T}"/>.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="set"/> is null.</exception>
+    public ReadOnlyValueSet(IEnumerable<T> set, IEqualityComparer<T>? comparer)
+    {
+        ArgumentNullException.ThrowIfNull(set);
+
+        _set = new(BackingSet.Unwrap(set), comparer);
+    }
+
+    /// <summary>
+    /// Gets the comparer that lookups, equality and hashing use for items.
+    /// </summary>
+    public IEqualityComparer<T> Comparer => _set.Comparer;
+
+    /// <summary>
+    /// Makes a shallow copy to edit. Changes to the copy leave this set intact. Items of reference types are shared.
+    /// </summary>
+    /// <remarks>
+    /// The copy keeps the <see cref="Comparer"/>. To publish the result of the edits, call
+    /// <see cref="ValueSet{T}.CreateSnapshot"/>, which keeps it too.
+    /// </remarks>
+    public ValueSet<T> CreateMutableCopy()
+    {
+        return new(this, Comparer);
+    }
+
     /// <inheritdoc/>
     public int Count => _set.Count;
 

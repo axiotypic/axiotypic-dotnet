@@ -10,7 +10,7 @@ namespace Axiotypic.Collections.Generic;
 /// A dictionary where equality is based on the equality of its contents.
 /// </summary>
 /// <remarks>
-/// Keys and values use default equality; iteration order does not affect equality or hashing.
+/// Equality and hashing use default key and value equality, independently of the lookup comparer and iteration order.
 /// <c>==</c> compares contents, as <c>Equals</c> does.
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
@@ -36,23 +36,65 @@ public sealed class ValueDictionary<TKey, TValue>
     /// <summary>
     /// Initializes a new <see cref="ValueDictionary{TKey, TValue}"/> containing the entries of <paramref name="collection"/>.
     /// </summary>
-    /// <remarks>Lookups use the default comparer, whatever comparer the source has.</remarks>
+    /// <remarks>
+    /// Lookups use the default comparer, whatever comparer the source has. To keep the comparer of a
+    /// <see cref="ReadOnlyValueDictionary{TKey, TValue}"/>, call its <c>CreateMutableCopy</c> method.
+    /// </remarks>
     /// <exception cref="ArgumentException">Two entries have keys that the new dictionary treats as equal.</exception>
     public ValueDictionary(IEnumerable<KeyValuePair<TKey, TValue>> collection)
+        : this(collection, null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new <see cref="ValueDictionary{TKey, TValue}"/> containing the entries of <paramref name="collection"/>,
+    /// whose lookups use <paramref name="comparer"/>.
+    /// </summary>
+    /// <param name="collection">The entries to copy.</param>
+    /// <param name="comparer">
+    /// Compares keys in lookups. Null selects the default comparer, whatever comparer the source has.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="collection"/> is null.</exception>
+    /// <exception cref="ArgumentException">Two entries have keys that the new dictionary treats as equal.</exception>
+    public ValueDictionary(IEnumerable<KeyValuePair<TKey, TValue>> collection, IEqualityComparer<TKey>? comparer)
     {
         ArgumentNullException.ThrowIfNull(collection);
-        _inner = new(BackingDictionary.Find(collection) ?? collection);
+        _inner = new(BackingDictionary.Find(collection) ?? collection, comparer);
     }
 
     /// <summary>
     /// Initializes a new <see cref="ValueDictionary{TKey, TValue}"/> containing the entries of <paramref name="source"/>.
     /// </summary>
-    /// <remarks>Lookups use the default comparer, whatever comparer the source has.</remarks>
+    /// <remarks>
+    /// Lookups use the default comparer, whatever comparer the source has. To keep the comparer of a
+    /// <see cref="ReadOnlyValueDictionary{TKey, TValue}"/>, call its <c>CreateMutableCopy</c> method.
+    /// </remarks>
     /// <exception cref="ArgumentException">Two entries have keys that the new dictionary treats as equal.</exception>
     public ValueDictionary(IDictionary<TKey, TValue> source)
-        : this((source ?? throw new ArgumentNullException(nameof(source))).AsEnumerable())
+        : this(source, null)
     {
     }
+
+    /// <summary>
+    /// Initializes a new <see cref="ValueDictionary{TKey, TValue}"/> containing the entries of <paramref name="source"/>,
+    /// whose lookups use <paramref name="comparer"/>.
+    /// </summary>
+    /// <param name="source">The dictionary whose entries to copy.</param>
+    /// <param name="comparer">
+    /// Compares keys in lookups. Null selects the default comparer, whatever comparer the source has.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <exception cref="ArgumentException">Two entries have keys that the new dictionary treats as equal.</exception>
+    public ValueDictionary(IDictionary<TKey, TValue> source, IEqualityComparer<TKey>? comparer)
+        : this((source ?? throw new ArgumentNullException(nameof(source))).AsEnumerable(), comparer)
+    {
+    }
+
+    /// <summary>
+    /// Gets the comparer that lookups use for keys.
+    /// </summary>
+    /// <remarks>Equality and hashing of the dictionary do not use it.</remarks>
+    public IEqualityComparer<TKey> Comparer => _inner.Comparer;
 
     /// <inheritdoc/>
     public TValue this[TKey key]
@@ -199,8 +241,9 @@ public sealed class ValueDictionary<TKey, TValue>
     /// Makes a shallow copy of the current entries. Changes to the dictionary leave the snapshot intact.
     /// Keys and values of reference types are shared.
     /// </summary>
+    /// <remarks>The snapshot keeps the <see cref="Comparer"/>.</remarks>
     public ReadOnlyValueDictionary<TKey, TValue> CreateSnapshot()
     {
-        return new(this);
+        return new(this, Comparer);
     }
 }
