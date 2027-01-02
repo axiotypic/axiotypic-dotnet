@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
 <Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <!-- LogisticSamplingResult replaces LogisticResult, so that its name differs from the result of a logistic fit. -->
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Axiotypic.Causal.Bayesian.LogisticResult</Target>
+    <Left>lib/net11.0/Axiotypic.Causal.Bayesian.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Causal.Bayesian.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
   <!-- SampleLogistic no longer takes an additionalPredictor. Any non-null value stopped sampling, so it could not affect a fit. -->
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>

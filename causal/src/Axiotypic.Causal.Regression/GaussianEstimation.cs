@@ -8,7 +8,7 @@ namespace Axiotypic.Causal.Regression;
 
 /// <summary>
 /// Estimates mean differences for checked Gaussian outcome comparisons. For an outcome with two values, use
-/// <see cref="GlmEstimation.FitLogistic"/>.
+/// <see cref="LogisticFitEstimation.FitLogistic"/>.
 /// </summary>
 public static class GaussianEstimation
 {

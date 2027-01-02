@@ -22,7 +22,7 @@ let near (expected: float) (actual: Nullable<float>) tolerance =
 
 // The four groups have proportions 4/20, 32/80, 56/80 and 16/20. The fractions follow from those counts, and R agrees.
 let comparison = TutoringStudy.compareTutoring ()
-let tutoring = comparison.FitLogistic()
+let tutoring: LogisticFitResult = comparison.FitLogistic()
 tutoring.Fit.GetFitOrThrow() |> ignore
 near (9. / 20.) (Nullable tutoring.Summary[0].Value) 1e-12
 near (3. / 5.) (Nullable tutoring.Summary[1].Value) 1e-12
@@ -33,8 +33,7 @@ check (tutoring.Summary[2].Interval = EffectInterval.Confidence) "The difference
 near (0.15 - 1.959963984540054 * error) tutoring.Summary[2].Lower 1e-12
 near (0.15 + 1.959963984540054 * error) tutoring.Summary[2].Upper 1e-12
 
-// The original entry point gives the same estimate, and a canceled token stops the new one.
-check (comparison.FitGlm().StandardError = tutoring.StandardError) "Both entry points fit the same model."
+// A canceled token stops the fit.
 let canceled = CancellationToken(canceled = true)
 
 try

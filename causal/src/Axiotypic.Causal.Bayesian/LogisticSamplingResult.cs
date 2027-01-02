@@ -7,10 +7,13 @@ using Axiotypic.Statistics.Bayesian;
 
 namespace Axiotypic.Causal.Bayesian;
 
-/// <summary>The comparison, its check, the posterior draws and the estimates.</summary>
-public sealed class LogisticResult : IContentSource
+/// <summary>
+/// The result of <see cref="LogisticEstimation.SampleLogistic"/>: the comparison, its check, the posterior draws and the
+/// estimates.
+/// </summary>
+public sealed class LogisticSamplingResult : IContentSource
 {
-    internal LogisticResult(OutcomeComparison comparison, Posterior posterior, IReadOnlyList<EffectRow> summary)
+    internal LogisticSamplingResult(OutcomeComparison comparison, Posterior posterior, IReadOnlyList<EffectRow> summary)
     {
         Comparison = comparison;
         Posterior = posterior;
@@ -48,7 +51,7 @@ public sealed class LogisticResult : IContentSource
     ///
     /// internal static class Differences
     /// {
-    ///     public static (ElementSummary Central, CredibleInterval Shortest) Summarize(LogisticResult result)
+    ///     public static (ElementSummary Central, CredibleInterval Shortest) Summarize(LogisticSamplingResult result)
     ///     {
     ///         var difference = result.Posterior["difference"];
     ///         return (difference.Summary(level: 0.95), difference.ShortestInterval(level: 0.9));
@@ -58,7 +61,7 @@ public sealed class LogisticResult : IContentSource
     /// <code language="fsharp">
     /// open Axiotypic.Causal.Bayesian
     ///
-    /// let summarize (result: LogisticResult) =
+    /// let summarize (result: LogisticSamplingResult) =
     ///     let difference = result.Posterior["difference"]
     ///     difference.Summary(level = 0.95), difference.ShortestInterval(level = 0.9)
     /// </code>

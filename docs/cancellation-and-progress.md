@@ -298,7 +298,7 @@ and the same checks.
 
 A solve for the standard error already in progress can finish after a request. If a check observes cancellation, the
 method throws `OperationCanceledException` with the caller's token and returns no estimates. It rejects a null comparison
-or a response that is not Bernoulli before it reads the token. `FitGlm` runs the same calculation without a token.
+or a response that is not Bernoulli before it reads the token.
 
 ### Sampling checks
 

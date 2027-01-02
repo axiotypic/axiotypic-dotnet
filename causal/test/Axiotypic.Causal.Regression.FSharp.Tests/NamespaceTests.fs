@@ -12,8 +12,8 @@ open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Regression
 open Xunit
 
-// GlmResult is the Causal name. Glm, GlmSpec and ExtendedGlmResult are the Statistics names.
-let private fitEffect (comparison: OutcomeComparison) : GlmResult = comparison.FitGlm()
+// LogisticFitResult is the Causal name. Glm, GlmSpec and ExtendedGlmResult are the Statistics names.
+let private fitEffect (comparison: OutcomeComparison) : LogisticFitResult = comparison.FitLogistic()
 let private fitWeighted (spec: GlmSpec) : ExtendedGlmResult = Glm.Fit spec
 
 [<Fact>]

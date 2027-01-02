@@ -1,1 +1,20 @@
 #nullable enable
+*REMOVED*Axiotypic.Causal.Regression.GlmEstimation
+*REMOVED*Axiotypic.Causal.Regression.GlmResult
+*REMOVED*Axiotypic.Causal.Regression.GlmResult.Comparison.get -> Axiotypic.Causal.Modeling.OutcomeComparison!
+*REMOVED*Axiotypic.Causal.Regression.GlmResult.Fit.get -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Regression.BinomialFit!>
+*REMOVED*Axiotypic.Causal.Regression.GlmResult.StandardError.get -> double?
+*REMOVED*Axiotypic.Causal.Regression.GlmResult.Summary.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.EffectRow!>!
+*REMOVED*Axiotypic.Causal.Regression.GlmResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+*REMOVED*override Axiotypic.Causal.Regression.GlmResult.ToString() -> string!
+*REMOVED*static Axiotypic.Causal.Regression.GlmEstimation.FitGlm(this Axiotypic.Causal.Modeling.OutcomeComparison! comparison) -> Axiotypic.Causal.Regression.GlmResult!
+*REMOVED*static Axiotypic.Causal.Regression.GlmEstimation.FitLogistic(this Axiotypic.Causal.Modeling.OutcomeComparison! comparison, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Causal.Regression.GlmResult!
+Axiotypic.Causal.Regression.LogisticFitEstimation
+Axiotypic.Causal.Regression.LogisticFitResult
+Axiotypic.Causal.Regression.LogisticFitResult.Comparison.get -> Axiotypic.Causal.Modeling.OutcomeComparison!
+Axiotypic.Causal.Regression.LogisticFitResult.Fit.get -> Axiotypic.Statistics.Regression.FitResult<Axiotypic.Statistics.Regression.BinomialFit!>
+Axiotypic.Causal.Regression.LogisticFitResult.StandardError.get -> double?
+Axiotypic.Causal.Regression.LogisticFitResult.Summary.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.EffectRow!>!
+Axiotypic.Causal.Regression.LogisticFitResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.Causal.Regression.LogisticFitResult.ToString() -> string!
+static Axiotypic.Causal.Regression.LogisticFitEstimation.FitLogistic(this Axiotypic.Causal.Modeling.OutcomeComparison! comparison, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Causal.Regression.LogisticFitResult!

@@ -13,8 +13,8 @@ using Axiotypic.Statistics.Bayesian;
 
 // The Effects sample. Both estimators use the same comparison, and the figure keeps a row for each.
 var comparison = TutoringStudy.Compare();
-var fit = comparison.FitLogistic();
-var draws = comparison.SampleLogistic(new Normal(0, 2), new NutsOptions(8128));
+LogisticFitResult fit = comparison.FitLogistic();
+LogisticSamplingResult draws = comparison.SampleLogistic(new Normal(0, 2), new NutsOptions(8128));
 var sampling = draws.Posterior.CheckSampling();
 Check(sampling.Passed, sampling.ToString());
 var effects = CausalPlot.Effects(fit.Summary, draws.Summary);

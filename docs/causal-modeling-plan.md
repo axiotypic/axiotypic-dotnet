@@ -199,7 +199,7 @@ independent complete rows, a fixed target mix and Bernoulli logistic regression.
   a separate copy of the inputs, apply the training `DesignSchema.Transform` to both, and average paired differences
   on the probability scale with the target weights. Print the target on the result.
 
-- Implement `FitGlm` in the Regression adapter. Take the standard error from `Contrast.Linear` with the averaged
+- Implement `FitLogistic` in the Regression adapter. Take the standard error from `Contrast.Linear` with the averaged
   gradient, and center the interval on the difference. Return the fit and its diagnostics with the comparison. A failed
   fit leaves the check intact.
 

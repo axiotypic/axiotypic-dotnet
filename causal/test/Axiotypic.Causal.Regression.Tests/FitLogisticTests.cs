@@ -16,7 +16,7 @@ public sealed class FitLogisticTests
     [Theory]
     [InlineData(1d)]
     [InlineData(1e308)]
-    public void BothEntryPointsGiveTheSameEstimatesOverSeveralBlocksOfRows(double high)
+    public void TheEstimatesOverSeveralBlocksOfRowsMatchACalculationByHand(double high)
     {
         var comparison = Strata(high);
         var result = comparison.FitLogistic(Token);
@@ -32,44 +32,38 @@ public sealed class FitLogisticTests
         Assert.Equal(0.35 + 1.959963984540054 * standardError, result.Summary[2].Upper!.Value, 1e-9);
         Assert.Same(comparison, result.Comparison);
 
-        AssertSame(comparison.FitGlm(), result);
-        AssertSame(comparison.FitGlm(), comparison.FitLogistic(cancellationToken: CancellationToken.None));
+        AssertSame(result, comparison.FitLogistic(cancellationToken: CancellationToken.None));
     }
 
     [Fact]
-    public void BothEntryPointsGiveTheSameDiagnosticForAFailedFit()
+    public void AFailedFitKeepsItsDiagnosticAndHasNoEstimates()
     {
         // The treatment separates the outcomes in the first case. The covariate repeats the intercept in the second.
         var separated = Compare(Series.Create([0, 0, 1, 1], name: "y"), [0, 1, 0, 1], Formula.Bernoulli("y").On(Terms));
         var deficient = Compare(Series.Create([0, 1, 1, 0], name: "y"), [1, 1, 1, 1], Formula.Bernoulli("y").On(Terms));
-        Assert.IsType<Separated>(separated.FitLogistic(Token).Fit.Value);
-        Assert.IsType<RankDeficient>(deficient.FitLogistic(Token).Fit.Value);
 
-        foreach (var comparison in new[] { separated, deficient })
+        foreach (var (comparison, diagnostic) in new[] { (separated, typeof(Separated)), (deficient, typeof(RankDeficient)) })
         {
             var result = comparison.FitLogistic(Token);
+            Assert.IsType(diagnostic, result.Fit.Value);
             Assert.Empty(result.Summary);
             Assert.Null(result.StandardError);
             Assert.Same(comparison, result.Comparison);
-            Assert.Equal(comparison.FitGlm().Fit.Value, result.Fit.Value);
-            Assert.Equal(comparison.FitGlm().ToString(), result.ToString());
         }
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void BothEntryPointsRejectTheSameArgumentsBeforeTheyReadTheToken(bool canceled)
+    public void InvalidArgumentsAreRejectedBeforeTheTokenIsRead(bool canceled)
     {
         var token = canceled ? new CancellationToken(canceled: true) : Token;
         OutcomeComparison missing = null!;
-        Assert.Throws<ArgumentNullException>("comparison", () => missing.FitGlm());
         Assert.Throws<ArgumentNullException>("comparison", () => missing.FitLogistic(token));
 
         var gaussian = Compare(Series.Create([1d, 4, 2, 7], name: "y"), [0, 1, 0, 1], Formula.Gaussian("y").On(Terms));
-        var expected = Assert.Throws<ArgumentException>("comparison", () => gaussian.FitGlm());
-        var actual = Assert.Throws<ArgumentException>("comparison", () => gaussian.FitLogistic(token));
-        Assert.Equal(expected.Message, actual.Message);
+        var error = Assert.Throws<ArgumentException>("comparison", () => gaussian.FitLogistic(token));
+        Assert.StartsWith("Use a Bernoulli outcome for logistic regression.", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -84,7 +78,7 @@ public sealed class FitLogisticTests
 
             List<PredictionStep> visited = [];
             Assert.Throws<OperationCanceledException>(() =>
-                GlmEstimation.FitLogisticCore(comparison, new(canceled, (step, _) => visited.Add(step))));
+                LogisticFitEstimation.FitLogisticCore(comparison, new(canceled, (step, _) => visited.Add(step))));
             Assert.Empty(visited);
         }
     }
@@ -118,13 +112,13 @@ public sealed class FitLogisticTests
             }
 
             var error = Assert.Throws<OperationCanceledException>(() =>
-                GlmEstimation.FitLogisticCore(comparison, new(stop.Token, Observe)));
+                LogisticFitEstimation.FitLogisticCore(comparison, new(stop.Token, Observe)));
             Assert.Equal(stop.Token, error.CancellationToken);
             Assert.Equal(expected.Take(i + 1), visited);
         }
 
         List<(PredictionStep, int)> complete = [];
-        AssertSame(original, GlmEstimation.FitLogisticCore(comparison, new(Token, (step, row) => complete.Add((step, row)))));
+        AssertSame(original, LogisticFitEstimation.FitLogisticCore(comparison, new(Token, (step, row) => complete.Add((step, row)))));
         Assert.Equal(expected, complete);
     }
 
@@ -181,7 +175,7 @@ public sealed class FitLogisticTests
 
     private static TermSet Terms => Formula.Intercept + Formula.Continuous<int>("t") + Formula.Continuous<int>("s");
 
-    private static void AssertSame(GlmResult expected, GlmResult actual)
+    private static void AssertSame(LogisticFitResult expected, LogisticFitResult actual)
     {
         var fit = expected.Fit.GetFitOrThrow();
         var other = actual.Fit.GetFitOrThrow();

@@ -7,10 +7,13 @@ using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Causal.Regression;
 
-/// <summary>The checked comparison, the logistic fit or diagnostic and any estimated probabilities and difference.</summary>
-public sealed class GlmResult : IContentSource
+/// <summary>
+/// The result of <see cref="LogisticFitEstimation.FitLogistic"/>: the checked comparison, the logistic fit or diagnostic and
+/// any estimated probabilities and difference.
+/// </summary>
+public sealed class LogisticFitResult : IContentSource
 {
-    internal GlmResult(OutcomeComparison comparison, FitResult<BinomialFit> fit,
+    internal LogisticFitResult(OutcomeComparison comparison, FitResult<BinomialFit> fit,
         IReadOnlyList<EffectRow> summary, double? standardError)
     {
         Comparison = comparison;

@@ -13,7 +13,7 @@ using Axiotypic.Statistics.Bayesian;
 var comparison = TutoringStudy.Compare();
 var prior = new Normal(0, 2);
 var options = new NutsOptions(8128) { Chains = 4, Warmup = 500, Draws = 1000 };
-var result = comparison.SampleLogistic(prior, options);
+LogisticSamplingResult result = comparison.SampleLogistic(prior, options);
 Console.WriteLine($"Seed {options.Seed}");
 
 var posterior = result.Posterior;

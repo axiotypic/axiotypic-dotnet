@@ -182,7 +182,7 @@ public sealed class GaussianTests
         var gaussian = Compare(Formula.Gaussian<int>("y").On(terms));
         Assert.Null(binary.MeanDifferenceContrast);
         Assert.Throws<ArgumentException>(() => binary.FitGaussian());
-        Assert.Throws<ArgumentException>(() => gaussian.FitGlm());
+        Assert.Throws<ArgumentException>(() => gaussian.FitLogistic(TestContext.Current.CancellationToken));
     }
 
     private static string Text(RichText text) => string.Concat(text.Runs.Select(run => run.Text));

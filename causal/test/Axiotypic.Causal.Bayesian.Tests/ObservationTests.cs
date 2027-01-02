@@ -45,7 +45,7 @@ public sealed class ObservationTests
         var options = new NutsOptions(8128);
         var token = new CancellationToken(canceled: true);
 
-        Func<LogisticResult>[] calls = [
+        Func<LogisticSamplingResult>[] calls = [
             () => comparison.SampleLogistic(prior, options, token),
             () => comparison.SampleLogistic(prior, options, cancellationToken: token),
             () => comparison.SampleLogistic(cancellationToken: token, options: options, prior: prior),
@@ -276,7 +276,7 @@ public sealed class ObservationTests
             new NutsOptions(8128), cancellationToken: token));
     }
 
-    private static (LogisticResult Result, JointDraw Draw) SingleDraw(OutcomeComparison comparison, RealDistribution prior)
+    private static (LogisticSamplingResult Result, JointDraw Draw) SingleDraw(OutcomeComparison comparison, RealDistribution prior)
     {
         var options = new NutsOptions(8128) { Chains = 1, Warmup = 20, Draws = 1 };
         TestContext.Current.TestOutputHelper?.WriteLine($"Seed {options.Seed}.");

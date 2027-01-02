@@ -35,7 +35,7 @@ public sealed class EffectFitTests
     public void TheTwoFitsKeepTheirOwnRowsInTheFigureAndTheDiagram()
     {
         var comparison = TutoringStudy.Compare();
-        var fit = comparison.FitGlm();
+        var fit = comparison.FitLogistic(TestContext.Current.CancellationToken);
         var options = new NutsOptions(8128);
         TestContext.Current.TestOutputHelper?.WriteLine($"Seed {options.Seed}.");
         var draws = comparison.SampleLogistic(new Normal(0, 2), options, cancellationToken: TestContext.Current.CancellationToken);
