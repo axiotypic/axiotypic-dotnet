@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
-using System.Globalization;
 using System.Text.Json;
 
 namespace Axiotypic.Statistics.Bayesian.PyMCComparison;
@@ -80,12 +79,11 @@ internal static class StanCheck
         var firstStan = 0.0;
         for (var i = 0; i < points.Count; i++)
         {
-            var numbers = rows[i + 1].Split(',').Select(s => double.Parse(s, CultureInfo.InvariantCulture)).ToArray();
+            var numbers = StanCsv.ReadPoint(rows[i + 1], model, i + 1, positions[i].Length);
             var left = ours.Evaluate(points[i]);
-            if (numbers.Length != positions[i].Length + 1 || !numbers.All(double.IsFinite)
-                || !double.IsFinite(left.Value) || !left.Gradient.Values.All(g => g.All(double.IsFinite)))
+            if (!double.IsFinite(left.Value) || !left.Gradient.Values.All(g => g.All(double.IsFinite)))
             {
-                throw new InvalidDataException($"Incomplete or nonfinite result for {model} at point {i + 1}.");
+                throw new InvalidDataException($"Nonfinite Axiotypic result for {model} at point {i + 1}.");
             }
 
             var right = new Density(numbers[0], ours.Parameters.ToDictionary(p => p.Name,
