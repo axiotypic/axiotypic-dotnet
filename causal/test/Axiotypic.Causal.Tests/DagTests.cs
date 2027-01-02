@@ -33,7 +33,7 @@ public sealed class DagTests
         Assert.Equal([c], trail.Colliders);
         Assert.Equal([c, d], trail.OpeningRoute(c));
         Assert.Throws<ArgumentException>(() => trail.OpeningRoute(a));
-        Assert.Equal(trail.Variables, Assert.Single(graph.SimplePaths(a, b, 1, Token)));
+        Assert.Equal(trail.Variables, Assert.Single(graph.EnumerateSimplePaths(a, b, 1, Token)));
         Assert.False(graph.IsDSeparated(a, b, [c, d], out var direct));
         Assert.Equal([c], direct.OpeningRoute(c));
     }
@@ -152,10 +152,10 @@ public sealed class DagTests
         var d = builder.Observed("D");
         var graph = builder.Arrow(a, b).Arrow(c, b).Arrow(c, d).Arrow(b, d).Build();
 
-        Assert.Empty(graph.SimplePaths(a, d, 0, Token));
-        Assert.Equal([a, b, c, d], Assert.Single(graph.SimplePaths(a, d, 1, Token)));
-        Assert.Equal([[a, b, c, d], [a, b, d]], graph.SimplePaths(a, d, 3, Token));
-        Assert.Throws<ArgumentOutOfRangeException>(() => graph.SimplePaths(a, d, -1, Token));
+        Assert.Empty(graph.EnumerateSimplePaths(a, d, 0, Token));
+        Assert.Equal([a, b, c, d], Assert.Single(graph.EnumerateSimplePaths(a, d, 1, Token)));
+        Assert.Equal([[a, b, c, d], [a, b, d]], graph.EnumerateSimplePaths(a, d, 3, Token));
+        Assert.Throws<ArgumentOutOfRangeException>(() => graph.EnumerateSimplePaths(a, d, -1, Token));
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public sealed class DagTests
         var graph = builder.Arrow(a, dead).Arrow(a, b).Arrow(a, c).Arrow(c, b).Arrow(b, end).Build();
 
         // From A, B the route via C would have to revisit B. From A alone it can still reach the end.
-        Assert.Equal([[a, b, end], [a, c, b, end]], graph.SimplePaths(a, end, 3, Token));
+        Assert.Equal([[a, b, end], [a, c, b, end]], graph.EnumerateSimplePaths(a, end, 3, Token));
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public sealed class DagTests
         }
 
         var dag = builder.Arrow(first, second).Build();
-        Assert.Equal([first, second], Assert.Single(dag.SimplePaths(first, second, 1, Token)));
+        Assert.Equal([first, second], Assert.Single(dag.EnumerateSimplePaths(first, second, 1, Token)));
     }
 
     [Fact]
@@ -208,8 +208,8 @@ public sealed class DagTests
         Assert.Throws<ArgumentException>(() => dag.Descendants(other));
         Assert.Throws<ArgumentException>(() => dag.CanReach(a, other));
         Assert.Throws<ArgumentException>(() => dag.CanReach(a, a));
-        Assert.Throws<ArgumentException>(() => dag.SimplePaths(other, b, 1, Token));
-        Assert.Throws<ArgumentException>(() => dag.SimplePaths(b, b, 0, Token));
+        Assert.Throws<ArgumentException>(() => dag.EnumerateSimplePaths(other, b, 1, Token));
+        Assert.Throws<ArgumentException>(() => dag.EnumerateSimplePaths(b, b, 0, Token));
         Assert.Throws<ArgumentException>("first", () => dag.IsDSeparated(other, b, []));
         Assert.Throws<ArgumentException>("second", () => dag.IsDSeparated(a, other, []));
         Assert.Throws<ArgumentException>(() => dag.IsDSeparated(a, a, []));

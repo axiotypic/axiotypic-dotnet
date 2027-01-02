@@ -174,7 +174,7 @@ public sealed class AdjustmentReferenceTests
     private static void CheckSearch(GraphRecord graph, TotalEffectQuestion question, int[] minimal,
         bool? expectOptimal = null)
     {
-        var choices = question.MinimalAdjustmentSets(int.MaxValue, TestContext.Current.CancellationToken);
+        var choices = question.FindMinimalAdjustmentSets(int.MaxValue, TestContext.Current.CancellationToken);
         Assert.True(choices.IsComplete);
         Assert.Equal(minimal.Length > 0, choices.HasAdjustmentSet);
         Assert.Equal(choices.HasAdjustmentSet, question.HasAdjustmentSet());
@@ -186,7 +186,7 @@ public sealed class AdjustmentReferenceTests
             Assert.Contains(CheckFormula(one.Formula), minimal);
         }
 
-        var optimal = question.OptimalAdjustmentSet().Formula;
+        var optimal = question.FindOptimalAdjustmentSet().Formula;
         if (expectOptimal.HasValue)
         {
             Assert.Equal(expectOptimal.Value, optimal is not null);

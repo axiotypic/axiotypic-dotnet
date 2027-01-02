@@ -20,7 +20,8 @@ public sealed class MappingTests
         var outcome = builder.Observed("outcome");
         var graph = builder.Arrow(treatment, outcome).Arrow(age, treatment).Arrow(age, outcome)
             .Arrow(group, outcome).Arrow(literal, outcome).Build();
-        var map = VariableMap.Create().Map(treatment, "a").Map(age, "b").Map(group, "team").Map(outcome, "exam");
+        var map = VariableMap.Create().WithMapping(treatment, "a").WithMapping(age, "b")
+            .WithMapping(group, "team").WithMapping(outcome, "exam");
         var a = Series.Create([0, 1, 0, 1], name: "a");
         var b = Series.Create([8d, 10, 10, 12], name: "b");
         var team = Series.Create(["A", "B", "A", "C"], name: "team");
@@ -83,7 +84,7 @@ public sealed class MappingTests
             .Categorical<string>("s", [Level, "second"], [Level, "second"], Coding.Treatment(Level))
             .Interaction("t", "s").Build();
         var spec = new RegressionSpec(design, Response.Bernoulli(Series.Create([0, 1], name: "y")), Link.Logit);
-        var check = question.CheckOutcome(spec, VariableMap.Create().Map(group, "s")).WithUnverifiedInput("extra\rinput");
+        var check = question.CheckOutcome(spec, VariableMap.Create().WithMapping(group, "s")).WithUnverifiedInput("extra\rinput");
 
         var reference = Assert.Single(check.Diagnostics.First(d => d.Code == ModelCode.TreatmentInteraction).References);
         Assert.Equal(Level, reference.Value);
@@ -155,7 +156,7 @@ public sealed class MappingTests
             .Categorical<char>("arm", ['A', 'B', 'A', 'B'], ['A', 'B'], Coding.Treatment('B'))
             .Continuous<int>("age", [1, 2, 3, 4], Center.Mean).Build();
         var spec = new RegressionSpec(design, Response.Bernoulli(Series.Create([0, 1, 1, 0], name: "y")), Link.Logit);
-        var check = graph.TotalEffect(t, y).CheckOutcome(spec, VariableMap.Create().Map(t, "arm"));
+        var check = graph.TotalEffect(t, y).CheckOutcome(spec, VariableMap.Create().WithMapping(t, "arm"));
 
         Assert.True(check.Passed);
         var odds = Assert.Single(check.Diagnostics);
@@ -230,13 +231,13 @@ public sealed class MappingTests
         var spec = new RegressionSpec(new DesignMatrixBuilder().Continuous<int>("t", [0, 1]).Build(),
             Response.Gaussian(Series.Create([1d, 2], name: "y")), Link.Identity);
         var original = VariableMap.Create();
-        var map = original.Map(x, "X");
-        Assert.Throws<ArgumentException>("sourceName", () => map.Map(t, "X"));
-        Assert.Throws<ArgumentException>("variable", () => map.Map(x, "other"));
-        Assert.Throws<ArgumentException>("variable", () => map.Map(x, "X"));
-        Assert.Throws<ArgumentNullException>("variable", () => map.Map(null!, "other"));
-        Assert.Throws<ArgumentException>(() => question.CheckOutcome(spec, original.Map(x, "t")));
-        Assert.Throws<ArgumentException>(() => question.CheckOutcome(spec, original.Map(foreign, "x")));
+        var map = original.WithMapping(x, "X");
+        Assert.Throws<ArgumentException>("sourceName", () => map.WithMapping(t, "X"));
+        Assert.Throws<ArgumentException>("variable", () => map.WithMapping(x, "other"));
+        Assert.Throws<ArgumentException>("variable", () => map.WithMapping(x, "X"));
+        Assert.Throws<ArgumentNullException>("variable", () => map.WithMapping(null!, "other"));
+        Assert.Throws<ArgumentException>(() => question.CheckOutcome(spec, original.WithMapping(x, "t")));
+        Assert.Throws<ArgumentException>(() => question.CheckOutcome(spec, original.WithMapping(foreign, "x")));
         Assert.Throws<ArgumentException>(() => graph.CheckMechanism(foreign, spec));
         Assert.Throws<ArgumentOutOfRangeException>(() => graph.CheckMechanism(y, spec, mode: (MechanismMode)99));
         Assert.Throws<ArgumentException>(() => question.AdjustFor(t));

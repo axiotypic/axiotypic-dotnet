@@ -34,7 +34,7 @@ public sealed class BindingTests
             Assert.Null(unverified.Mapping[0].Variable);
             Assert.Contains(unverified.Diagnostics, d => d.Code == ModelCode.UnnamedResponse);
             Assert.Equal(ModelResult.Unverified, question.Graph.CheckMechanism(question.Outcome, spec).Result);
-            var map = VariableMap.Create().Map(question.Outcome, "successes");
+            var map = VariableMap.Create().WithMapping(question.Outcome, "successes");
             var verified = question.CheckOutcome(spec, map);
             Assert.True(verified.Passed);
             Assert.True(verified.Mapping[0].IsExplicit);
@@ -43,7 +43,7 @@ public sealed class BindingTests
 
         var gaussian = new RegressionSpec(Design(), Response.Gaussian([0d, 1]), Link.Identity);
         Assert.Equal(ModelCode.UnnamedResponse, Assert.Single(question.CheckOutcome(gaussian).Diagnostics).Code);
-        Assert.True(question.CheckOutcome(gaussian, VariableMap.Create().Map(question.Outcome, "response")).Passed);
+        Assert.True(question.CheckOutcome(gaussian, VariableMap.Create().WithMapping(question.Outcome, "response")).Passed);
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public sealed class BindingTests
         var hidden = builder.Latent("hidden");
         var graph = builder.Arrow(t, hidden).Build();
         var spec = new RegressionSpec(Design(), Response.Gaussian(Series.Create([0d, 1], name: "y")), Link.Identity);
-        var check = graph.CheckMechanism(hidden, spec, VariableMap.Create().Map(hidden, "y"), mode);
+        var check = graph.CheckMechanism(hidden, spec, VariableMap.Create().WithMapping(hidden, "y"), mode);
 
         Assert.Equal(ModelResult.Fail, check.Result);
         var mismatch = Assert.Single(check.Diagnostics);

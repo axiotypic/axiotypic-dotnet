@@ -125,16 +125,17 @@ Names match graph IDs exactly, including case. For a frame with different column
 optionally require a specific adjustment set.
 
 ```csharp
-var names = VariableMap.Create().Map(prior, "baseline_band").Map(passed, "exam_pass");
+var names = VariableMap.Create().WithMapping(prior, "baseline_band").WithMapping(passed, "exam_pass");
 var check = question.AdjustFor(prior).CheckOutcome(existingSpec, names);
 ```
 
 ```fsharp
-let names = VariableMap.Create().Map(prior, "baseline_band").Map(passed, "exam_pass")
+let names = VariableMap.Create().WithMapping(prior, "baseline_band").WithMapping(passed, "exam_pass")
 let check = question.AdjustFor([| prior |]).CheckOutcome(existingSpec, names)
 ```
 
-An alias replaces the default ID for that variable. Each name must identify only one variable. A response named
+Each call to `WithMapping` returns a new map and leaves the original unchanged, so keep the result. An alias replaces the
+default ID for that variable. Map each variable once, and use each name for only one variable. A response named
 `response` or `successes` needs an explicit map even when that is also its graph ID. The specification cannot
 tell whether the author chose the name.
 
@@ -412,9 +413,10 @@ of the change depends on the data, and a small sample can behave differently.
   `X -> Z -> W <- U -> Y` with `X -> Y`, where U is latent. A model of Y on X and Z gets the advice to remove Z and the
   advice to add W. A model of Y on X and W fails.
 - **No advice does not mean that no other set is better.** The rules look at one change at a time. In the same graph, a
-  model of Y on X gets no advice, but adding both Z and W can make it more precise. `question.OptimalAdjustmentSet()`
-  gives the best set, but only if the treatment can affect the outcome and the variables that the set needs are
-  observed. Otherwise its `Formula` is null, so check that first. `CheckOutcome` can still give advice in both cases.
+  model of Y on X gets no advice, but adding both Z and W can make it more precise.
+  `question.FindOptimalAdjustmentSet()` gives the best set, but only if the treatment can affect the outcome and the
+  variables that the set needs are observed. Otherwise its `Formula` is null, so check that first. `CheckOutcome` can
+  still give advice in both cases.
 - **Advice is limited to passing Gaussian models** with an intercept and one linear term per input. A factor with two
   levels can supply a single column. Without an intercept, or with an interaction or a factor of three or more levels,
   the same change can make the estimate less precise.

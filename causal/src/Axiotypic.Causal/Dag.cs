@@ -87,8 +87,9 @@ public sealed partial class Dag : IContentSource
     /// <exception cref="ArgumentNullException">An endpoint is null.</exception>
     /// <exception cref="ArgumentException">The endpoints coincide or one does not belong to this graph.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The limit is negative.</exception>
-    public IEnumerable<IReadOnlyList<DagVariable>> SimplePaths(DagVariable first, DagVariable second, int limit) =>
-        SimplePaths(first, second, limit, CancellationToken.None);
+    public IEnumerable<IReadOnlyList<DagVariable>> EnumerateSimplePaths(
+        DagVariable first, DagVariable second, int limit) =>
+        EnumerateSimplePaths(first, second, limit, CancellationToken.None);
 
     /// <summary>
     /// Enumerates at most <paramref name="limit"/> simple paths from the first variable to the second, including both
@@ -111,12 +112,13 @@ public sealed partial class Dag : IContentSource
     /// <exception cref="ArgumentException">The endpoints coincide or one does not belong to this graph.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The limit is negative.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled. The enumeration throws this, not the call.</exception>
-    public IEnumerable<IReadOnlyList<DagVariable>> SimplePaths(DagVariable first, DagVariable second, int limit,
-        CancellationToken cancellationToken) => SimplePaths(first, second, limit, null, cancellationToken);
+    public IEnumerable<IReadOnlyList<DagVariable>> EnumerateSimplePaths(
+        DagVariable first, DagVariable second, int limit, CancellationToken cancellationToken) =>
+        EnumerateSimplePaths(first, second, limit, null, cancellationToken);
 
     // Tests watch each step to cancel at a known point.
-    internal IEnumerable<IReadOnlyList<DagVariable>> SimplePaths(DagVariable first, DagVariable second, int limit,
-        Action<DagVariable>? expanding, CancellationToken cancellationToken)
+    internal IEnumerable<IReadOnlyList<DagVariable>> EnumerateSimplePaths(
+        DagVariable first, DagVariable second, int limit, Action<DagVariable>? expanding, CancellationToken cancellationToken)
     {
         CheckEndpoints(first, second);
         ArgumentOutOfRangeException.ThrowIfNegative(limit);

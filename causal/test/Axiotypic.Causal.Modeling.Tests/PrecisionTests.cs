@@ -260,7 +260,7 @@ public sealed class PrecisionTests
         var question = Lottery();
         var students = Students();
         students.Add(Series.Create([0, 0, 1, 1], name: "ticket"));
-        var names = VariableMap.Create().Map(question.Graph.Variables.Single(v => v.Id == "offered"), "ticket");
+        var names = VariableMap.Create().WithMapping(question.Graph.Variables.Single(v => v.Id == "offered"), "ticket");
         var recipe = Formula.Gaussian<int>("score").On(Formula.Intercept + Tutoring + Formula.Continuous<int>("ticket"));
         var binding = question.BindOutcome(recipe, students, names);
 
@@ -295,7 +295,7 @@ public sealed class PrecisionTests
         var graph = ReferenceGraphs.Find("controlsModel15").Graph;
         var question = Ask(graph, "X", "Y");
         Assert.Empty(question.CheckOutcome(Gaussian("Y", "X")).Diagnostics);
-        Assert.Null(question.OptimalAdjustmentSet().Formula);
+        Assert.Null(question.FindOptimalAdjustmentSet().Formula);
 
         // Both arrows from U have coefficient 3 and the others have 1. The noise in Z has variance 9 and the others have 1.
         // The variance of Y given X is 3 * 3 + 1 = 10, and the variance of X is 1. Given Z and W, the variance of U falls to
@@ -316,7 +316,7 @@ public sealed class PrecisionTests
         var check = question.CheckOutcome(Gaussian("Y", "T"));
         Assert.True(check.Passed);
         Assert.Equal([ModelCode.NoCausalPath, ModelCode.PrecisionGain], check.Diagnostics.Select(finding => finding.Code));
-        Assert.Null(question.OptimalAdjustmentSet().Formula);
+        Assert.Null(question.FindOptimalAdjustmentSet().Formula);
     }
 
     private static (int Costs, int Gains) CheckEveryValidSet(GraphRecord graph, string description,

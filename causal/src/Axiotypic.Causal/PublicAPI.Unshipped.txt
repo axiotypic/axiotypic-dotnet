@@ -1,1 +1,15 @@
 #nullable enable
+Axiotypic.Causal.Dag.EnumerateSimplePaths(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, int limit) -> System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!>!
+Axiotypic.Causal.Dag.EnumerateSimplePaths(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, int limit, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!>!
+Axiotypic.Causal.Dag.FindImpliedIndependencies(int maxResults) -> Axiotypic.Causal.IndependenceReport!
+Axiotypic.Causal.Dag.FindImpliedIndependencies(int maxResults, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Causal.IndependenceReport!
+Axiotypic.Causal.TotalEffectQuestion.FindMinimalAdjustmentSets(int maxResults) -> Axiotypic.Causal.AdjustmentSets!
+Axiotypic.Causal.TotalEffectQuestion.FindMinimalAdjustmentSets(int maxResults, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Causal.AdjustmentSets!
+Axiotypic.Causal.TotalEffectQuestion.FindOptimalAdjustmentSet() -> Axiotypic.Causal.AdjustmentCheck!
+*REMOVED*Axiotypic.Causal.Dag.ImpliedIndependencies(int maxResults) -> Axiotypic.Causal.IndependenceReport!
+*REMOVED*Axiotypic.Causal.Dag.ImpliedIndependencies(int maxResults, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Causal.IndependenceReport!
+*REMOVED*Axiotypic.Causal.Dag.SimplePaths(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, int limit) -> System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!>!
+*REMOVED*Axiotypic.Causal.Dag.SimplePaths(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, int limit, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!>!
+*REMOVED*Axiotypic.Causal.TotalEffectQuestion.MinimalAdjustmentSets(int maxResults) -> Axiotypic.Causal.AdjustmentSets!
+*REMOVED*Axiotypic.Causal.TotalEffectQuestion.MinimalAdjustmentSets(int maxResults, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Causal.AdjustmentSets!
+*REMOVED*Axiotypic.Causal.TotalEffectQuestion.OptimalAdjustmentSet() -> Axiotypic.Causal.AdjustmentCheck!

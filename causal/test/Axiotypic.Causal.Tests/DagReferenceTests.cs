@@ -54,7 +54,7 @@ public sealed class DagReferenceTests
         void Check(int first, int second)
         {
             var expected = oracle.Paths(first, second);
-            var paths = dag.SimplePaths(dag.Variables[first], dag.Variables[second], expected.Count + 1);
+            var paths = dag.EnumerateSimplePaths(dag.Variables[first], dag.Variables[second], expected.Count + 1);
             Assert.Equal(expected.Select(path => string.Join(",", path)).Order(StringComparer.Ordinal),
                 paths.Select(path => string.Join(",", path.Select(item => graph.IndexOf(item.Id))))
                     .Order(StringComparer.Ordinal));
@@ -110,7 +110,7 @@ public sealed class DagReferenceTests
             void Check(int start, int end)
             {
                 var expected = oracle.Paths(start, end);
-                var paths = dag.SimplePaths(dag.Variables[start], dag.Variables[end], expected.Count + 1);
+                var paths = dag.EnumerateSimplePaths(dag.Variables[start], dag.Variables[end], expected.Count + 1);
                 var count = 0;
                 foreach (var path in paths)
                 {

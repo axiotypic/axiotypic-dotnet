@@ -249,9 +249,9 @@ public sealed class OutcomeBindingTests
         var question = Question();
         var frame = Frame();
         var foreign = new DagBuilder().Observed("t");
-        var names = VariableMap.Create().Map(foreign, "t");
+        var names = VariableMap.Create().WithMapping(foreign, "t");
         Assert.Throws<ArgumentException>(() => question.BindOutcome(Recipe, frame, names));
-        var ambiguous = VariableMap.Create().Map(question.Outcome, "s");
+        var ambiguous = VariableMap.Create().WithMapping(question.Outcome, "s");
         Assert.Throws<ArgumentException>(() => question.BindOutcome(Recipe, frame, ambiguous));
 
         var binding = question.AdjustFor().BindOutcome(Recipe, frame);
@@ -280,7 +280,7 @@ public sealed class OutcomeBindingTests
         Assert.Same(Assert.Single(check.Diagnostics).Adjustment, actual.Adjustment);
         NoPlan(binding);
         NotEvaluated(binding);
-        var invalid = VariableMap.Create().Map(t, "y");
+        var invalid = VariableMap.Create().WithMapping(t, "y");
         Assert.Throws<ArgumentException>("map", () => question.BindOutcome(Recipe, frame, invalid));
         Assert.Throws<ArgumentException>("map", () => question.CheckOutcome(Recipe.Bind(frame), invalid));
     }
@@ -295,7 +295,7 @@ public sealed class OutcomeBindingTests
         var y = latentTreatment ? builder.Observed("y") : builder.Latent("y");
         var baseline = builder.Observed("baseline");
         var question = builder.Arrow(t, y).Arrow(baseline, y).Build().TotalEffect(t, y);
-        var map = VariableMap.Create().Map(baseline, "s");
+        var map = VariableMap.Create().WithMapping(baseline, "s");
         var frame = Frame();
         frame["s"] = Series.Create<NaInt<int>>([0, 0, NaInt<int>.Na, 1]);
         var terms = Formula.Intercept + Treatment + Formula.Continuous<NaInt<int>>("s");

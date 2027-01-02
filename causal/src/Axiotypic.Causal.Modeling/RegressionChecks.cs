@@ -165,7 +165,7 @@ public static class RegressionChecks
         {
             // A zero limit tests existence without enumerating any separators. The question's own
             // advisories were already included by the adjustment check or the missing-treatment case.
-            var availability = question.MinimalAdjustmentSets(0);
+            var availability = question.FindMinimalAdjustmentSets(0);
             if (!availability.HasAdjustmentSet)
             {
                 binding.Add(FromGraph(availability.Report.Diagnostics.Single(d => d.Code == AdjustmentCode.NoAdjustmentSet)));

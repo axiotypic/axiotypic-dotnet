@@ -250,20 +250,20 @@ public sealed class GraphContentTests
             - prior and passed given tutoring, practice
             - tutoring and practice given prior
 
-            """, graph.ImpliedIndependencies(2, Token).ToString(), ignoreLineEndingDifferences: true);
+            """, graph.FindImpliedIndependencies(2, Token).ToString(), ignoreLineEndingDifferences: true);
         Assert.Equal(
             """
             The graph implies an independence for at least 2 pairs of observed variables. The search stopped at its limit of 1.
 
             - prior and passed given tutoring, practice
 
-            """, graph.ImpliedIndependencies(1, Token).ToString(), ignoreLineEndingDifferences: true);
+            """, graph.FindImpliedIndependencies(1, Token).ToString(), ignoreLineEndingDifferences: true);
         Assert.Equal(
             "The graph implies an independence for at least 1 pair of observed variables. The search stopped at its limit of 0.\n",
-            graph.ImpliedIndependencies(0, Token).ToString());
-        Assert.EndsWith("\n- passed and weather are unconditionally independent\n", more.ImpliedIndependencies(10, Token).ToString(), StringComparison.Ordinal);
+            graph.FindImpliedIndependencies(0, Token).ToString());
+        Assert.EndsWith("\n- passed and weather are unconditionally independent\n", more.FindImpliedIndependencies(10, Token).ToString(), StringComparison.Ordinal);
         Assert.Contains("\n- `prior` and `passed` given `tutoring`, `practice`\n",
-            MarkdownContentWriter.Render(graph.ImpliedIndependencies(2, Token)), StringComparison.Ordinal);
+            MarkdownContentWriter.Render(graph.FindImpliedIndependencies(2, Token)), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -284,14 +284,14 @@ public sealed class GraphContentTests
 
             - X and Y are unconditionally independent
 
-            """, isolated.Build().ImpliedIndependencies(10, Token).ToString(), ignoreLineEndingDifferences: true);
+            """, isolated.Build().FindImpliedIndependencies(10, Token).ToString(), ignoreLineEndingDifferences: true);
         Assert.Equal(
             """
             The graph implies an independence for 1 pair of observed variables.
 
             - X and Y given no other variable
 
-            """, fork.Arrow(z, x).Arrow(z, y).Build().ImpliedIndependencies(10, Token).ToString(), ignoreLineEndingDifferences: true);
+            """, fork.Arrow(z, x).Arrow(z, y).Build().FindImpliedIndependencies(10, Token).ToString(), ignoreLineEndingDifferences: true);
     }
 
     [Fact]
@@ -303,7 +303,7 @@ public sealed class GraphContentTests
         var cause = builder.Latent("cause");
 
         Assert.Equal("The graph implies no independence between observed variables.\n",
-            builder.Arrow(cause, a).Arrow(cause, b).Build().ImpliedIndependencies(10, Token).ToString());
+            builder.Arrow(cause, a).Arrow(cause, b).Build().FindImpliedIndependencies(10, Token).ToString());
     }
 
     [Fact]
@@ -317,7 +317,7 @@ public sealed class GraphContentTests
         }
 
         var graph = builder.Build();
-        var report = graph.ImpliedIndependencies(int.MaxValue, Token);
+        var report = graph.FindImpliedIndependencies(int.MaxValue, Token);
         Assert.Equal(21, report.Statements.Count);
         Assert.EndsWith("\n\n1 more pair is not shown.\n", report.ToString(), StringComparison.Ordinal);
         var all = TextContentWriter.Render(report, ContentOptions.Default with { MaxRows = null });
@@ -334,7 +334,7 @@ public sealed class GraphContentTests
 
             3 more pairs are not shown.
 
-            """, TextContentWriter.Render(graph.ImpliedIndependencies(5, Token), ContentOptions.Default with { MaxRows = 2 }),
+            """, TextContentWriter.Render(graph.FindImpliedIndependencies(5, Token), ContentOptions.Default with { MaxRows = 2 }),
             ignoreLineEndingDifferences: true);
     }
 
@@ -344,7 +344,7 @@ public sealed class GraphContentTests
         var builder = new DagBuilder();
         builder.Observed("a\n\n# b `c`");
         builder.Observed("<b>");
-        var report = builder.Build().ImpliedIndependencies(1, Token);
+        var report = builder.Build().FindImpliedIndependencies(1, Token);
 
         Assert.EndsWith("- a\\n\\n# b `c` and <b> are unconditionally independent\n", report.ToString(), StringComparison.Ordinal);
         Assert.Equal(2, Markdig.Markdown.Parse(MarkdownContentWriter.Render(report)).Count);
@@ -354,7 +354,7 @@ public sealed class GraphContentTests
     public void EachTypeNeedsOptions()
     {
         var question = Tutoring().Question;
-        Assert.Throws<ArgumentNullException>("options", () => question.Graph.ImpliedIndependencies(1, Token).ToContent(null!));
+        Assert.Throws<ArgumentNullException>("options", () => question.Graph.FindImpliedIndependencies(1, Token).ToContent(null!));
         Assert.Throws<ArgumentNullException>("options", () => question.Graph.ToContent(null!));
         Assert.Throws<ArgumentNullException>("options", () => question.Report.ToContent(null!));
     }
@@ -365,7 +365,7 @@ public sealed class GraphContentTests
         var (question, variables) = Tutoring();
         var report = question.CheckAdjustment(variables["practice"], variables["reply"]).Report;
         var (graph, checks) = (TextContentWriter.Render(question.Graph), TextContentWriter.Render(report));
-        var implied = question.Graph.ImpliedIndependencies(10, Token);
+        var implied = question.Graph.FindImpliedIndependencies(10, Token);
         var statements = TextContentWriter.Render(implied);
         var previous = CultureInfo.CurrentCulture;
         try

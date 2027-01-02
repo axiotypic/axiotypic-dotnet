@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Causal.Modeling.VariableMap.WithMapping(Axiotypic.Causal.DagVariable! variable, string! sourceName) -> Axiotypic.Causal.Modeling.VariableMap!
+*REMOVED*Axiotypic.Causal.Modeling.VariableMap.Map(Axiotypic.Causal.DagVariable! variable, string! sourceName) -> Axiotypic.Causal.Modeling.VariableMap!

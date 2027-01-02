@@ -67,10 +67,10 @@ var dag = graph.Arrow(prior, tutoring)
     .Arrow(passed, reply)
     .Build();
 
-var parents = dag.Parents(passed);                           // prior, tutoring, practice
+var parents = dag.Parents(passed);                               // prior, tutoring, practice
 var question = dag.TotalEffect(tutoring, passed);
-var choices = question.MinimalAdjustmentSets(maxResults: 8); // One minimal set, {prior}
-var check = question.CheckAdjustment(prior);                 // Pass
+var choices = question.FindMinimalAdjustmentSets(maxResults: 8); // One minimal set, {prior}
+var check = question.CheckAdjustment(prior);                     // Pass
 ```
 
 An observed variable is one the researcher can measure. Only a check that uses it needs a column. To explore the
@@ -279,12 +279,12 @@ without enumerating the minimal sets.
 
 `FindAdjustmentSet()` returns one [minimal separator](https://proceedings.mlr.press/v115/van-der-zander20a.html)
 of T and Y in the proper back-door graph if one exists among the eligible variables.
-`MinimalAdjustmentSets` uses the same search, branching on which members to exclude from the next separator.
+`FindMinimalAdjustmentSets` uses the same search, branching on which members to exclude from the next separator.
 Declaration order breaks ties. A minimal set has no valid proper subset. Different minimal sets can have different
 sizes, costs and precision. Adding a variable to a valid set can open a path.
 
 Bound both work and output. Distinguish a valid empty set, no valid set, a list that a limit cut short and an
-unsupported query. `MinimalAdjustmentSets` reports separately whether any valid set exists and whether the list is
+unsupported query. `FindMinimalAdjustmentSets` reports separately whether any valid set exists and whether the list is
 complete. In `T <- A -> B -> Y` with `T -> Y`, both {A} and {B} are minimal. A limit of one returns one of them and
 reports that adjustment is possible and the list is incomplete. Where exactly one minimal set exists, the same limit
 returns a complete list. A graph with no adjustment set can still identify the effect by another rule. Never choose
@@ -379,8 +379,8 @@ contains a known minimal set. A valid extra predictor need not be a parent of th
 
 ```csharp
 var names = VariableMap.Create()
-    .Map(prior, "baseline_band")
-    .Map(passed, "exam_pass");
+    .WithMapping(prior, "baseline_band")
+    .WithMapping(passed, "exam_pass");
 var review = question.AdjustFor(prior).CheckOutcome(existingSpec, names);
 ```
 
@@ -426,7 +426,7 @@ be independent of prior attainment. Conditioning on tutoring blocks `prior -> tu
 `prior -> passed <- practice` as a collider. A direct arrow from prior attainment to practice would remove this
 implication. The four-cell example below lacks practice data, so this implication is untested.
 
-`dag.ImpliedIndependencies(maxResults)` lists observed pairs and a smallest observed separating set for each.
+`dag.FindImpliedIndependencies(maxResults)` lists observed pairs and a smallest observed separating set for each.
 The proposed `TestImplications` operation would test these statements against data. Start with partial correlations
 under a joint Gaussian model or tests on discrete tables with adequate counts. Report effect sizes, uncertainty,
 sample size, conditioning set, method, multiplicity policy and skipped tests.
@@ -448,7 +448,7 @@ it is unverified if any diagnostic is. Tests compare codes, variables and paths,
 | `Cycle` | `TryBuild` | `Fail` | Arrows lead from a variable back to itself. The diagnostic holds one such cycle. |
 | `TimeOrder` | `TryBuild` | `Fail` | An arrow points from a later measurement to an earlier one. |
 | `LatentEndpoint` | `TotalEffect` and reports on the question | `Fail` | A latent treatment or outcome makes the question unsupported. The diagnostic names the endpoint. |
-| `NoAdjustmentSet` | `FindAdjustmentSet`, `MinimalAdjustmentSets`, `CheckOutcome` | `Fail` | No set of observed variables passes the criterion. Another rule may still identify the effect. |
+| `NoAdjustmentSet` | `FindAdjustmentSet`, `FindMinimalAdjustmentSets`, `CheckOutcome` | `Fail` | No set of observed variables passes the criterion. Another rule may still identify the effect. |
 | `ResponseMismatch` | `CheckOutcome`, `CheckMechanism` | `Fail` | The response is not the outcome of the question, or not the variable of the mechanism. |
 | `TreatmentAbsent` | `CheckOutcome` | `Fail` | No input holds the treatment, so there is nothing to vary. |
 | `UnknownInput` | `CheckOutcome`, `CheckMechanism` | `Fail` | An input matches no variable, so the mapping cannot be checked. The graph says nothing about it. |
@@ -520,8 +520,8 @@ contradict itself.
 Each finding holds for one change. In `T -> Z -> W <- U -> Y` with `T -> Y` and latent U, a model with T and Z gets both
 advisories. Removing Z and adding W together opens the path through W, so tell the reader to check again after each
 change. No advisory does not mean that no set is better. In the same graph a model with T alone gets neither, but adding
-both Z and W can lower the variance. `OptimalAdjustmentSet` offers no set there, because U is a latent parent of Y. It
-also offers none if the treatment cannot affect the outcome, although the two advisories can still appear.
+both Z and W can lower the variance. `FindOptimalAdjustmentSet` offers no set there, because U is a latent parent of Y.
+It also offers none if the treatment cannot affect the outcome, although the two advisories can still appear.
 
 The [catalog of good and bad controls](https://doi.org/10.1177/00491241221099552) separates a gain in precision from the
 amplification of bias, and it supplies test graphs for the codes that concern an input. Later stages add codes with
@@ -677,7 +677,7 @@ its tests. A check of a `RegressionSpec` needs no fit.
 ### Tests that can expose a wrong answer
 
 For the graph `T -> Y`, hiding the arrow always separates the endpoints. Test both `CheckAdjustment` with an empty set
-and `MinimalAdjustmentSets` in each case. Only the first case should return an adjustment formula. Check that
+and `FindMinimalAdjustmentSets` in each case. Only the first case should return an adjustment formula. Check that
 `CheckOutcome` and `BindOutcome` report the same unsupported queries even if a column happens to match the latent
 variable's name. Identical endpoints and a handle from another graph must throw. A latent member of a supplied set must
 give `LatentInput`.

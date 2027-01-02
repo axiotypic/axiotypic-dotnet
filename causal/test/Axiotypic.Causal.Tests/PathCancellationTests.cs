@@ -18,10 +18,10 @@ public sealed class PathCancellationTests
     public void ATokenThatIsNeverCanceledChangesNothing(int limit)
     {
         var (graph, first, second, expected) = TwoPathsAndADeadEnd();
-        Func<DagVariable, DagVariable, int, IEnumerable<IReadOnlyList<DagVariable>>> original = graph.SimplePaths;
+        Func<DagVariable, DagVariable, int, IEnumerable<IReadOnlyList<DagVariable>>> original = graph.EnumerateSimplePaths;
         Assert.Equal(expected.Take(limit), original(first, second, limit));
-        Assert.Equal(expected.Take(limit), graph.SimplePaths(first, second, limit, Token));
-        Assert.Equal(expected.Take(limit), graph.SimplePaths(first, second, limit, CancellationToken.None));
+        Assert.Equal(expected.Take(limit), graph.EnumerateSimplePaths(first, second, limit, Token));
+        Assert.Equal(expected.Take(limit), graph.EnumerateSimplePaths(first, second, limit, CancellationToken.None));
     }
 
     [Fact]
@@ -31,12 +31,12 @@ public sealed class PathCancellationTests
         var foreign = new DagBuilder().Observed("A");
         var canceled = new CancellationToken(canceled: true);
 
-        Assert.Throws<ArgumentNullException>("first", () => graph.SimplePaths(null!, second, 1, canceled));
-        Assert.Throws<ArgumentNullException>("second", () => graph.SimplePaths(first, null!, 1, canceled));
-        Assert.Throws<ArgumentException>("first", () => graph.SimplePaths(foreign, second, 1, canceled));
-        Assert.Throws<ArgumentException>("second", () => graph.SimplePaths(first, foreign, 1, canceled));
-        Assert.Throws<ArgumentException>("second", () => graph.SimplePaths(first, first, 0, canceled));
-        Assert.Throws<ArgumentOutOfRangeException>("limit", () => graph.SimplePaths(first, second, -1, canceled));
+        Assert.Throws<ArgumentNullException>("first", () => graph.EnumerateSimplePaths(null!, second, 1, canceled));
+        Assert.Throws<ArgumentNullException>("second", () => graph.EnumerateSimplePaths(first, null!, 1, canceled));
+        Assert.Throws<ArgumentException>("first", () => graph.EnumerateSimplePaths(foreign, second, 1, canceled));
+        Assert.Throws<ArgumentException>("second", () => graph.EnumerateSimplePaths(first, foreign, 1, canceled));
+        Assert.Throws<ArgumentException>("second", () => graph.EnumerateSimplePaths(first, first, 0, canceled));
+        Assert.Throws<ArgumentOutOfRangeException>("limit", () => graph.EnumerateSimplePaths(first, second, -1, canceled));
     }
 
     [Theory]
@@ -47,9 +47,9 @@ public sealed class PathCancellationTests
         var (graph, first, second, _) = TwoPathsAndADeadEnd();
         using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var steps = 0;
-        var before = graph.SimplePaths(first, second, limit, _ => steps++, source.Token);
+        var before = graph.EnumerateSimplePaths(first, second, limit, _ => steps++, source.Token);
         source.Cancel();
-        var after = graph.SimplePaths(first, second, limit, _ => steps++, source.Token);
+        var after = graph.EnumerateSimplePaths(first, second, limit, _ => steps++, source.Token);
 
         foreach (var paths in new[] { before, after })
         {
@@ -67,7 +67,7 @@ public sealed class PathCancellationTests
     {
         var (graph, first, second, expected) = TwoPathsAndADeadEnd();
         using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
-        using var paths = graph.SimplePaths(first, second, limit, source.Token).GetEnumerator();
+        using var paths = graph.EnumerateSimplePaths(first, second, limit, source.Token).GetEnumerator();
         Assert.True(paths.MoveNext());
         var path = paths.Current;
         source.Cancel();
@@ -85,7 +85,7 @@ public sealed class PathCancellationTests
         // Record the step that finds each path. The search also works before the first, between the two and after the last.
         var total = 0;
         List<int> found = [];
-        foreach (var _ in graph.SimplePaths(first, second, int.MaxValue, _ => total++, Token))
+        foreach (var _ in graph.EnumerateSimplePaths(first, second, int.MaxValue, _ => total++, Token))
         {
             found.Add(total);
         }
@@ -100,7 +100,7 @@ public sealed class PathCancellationTests
             List<IReadOnlyList<DagVariable>> paths = [];
             var error = Assert.Throws<OperationCanceledException>(() =>
             {
-                foreach (var path in graph.SimplePaths(first, second, int.MaxValue, Expanding, source.Token))
+                foreach (var path in graph.EnumerateSimplePaths(first, second, int.MaxValue, Expanding, source.Token))
                 {
                     paths.Add(path);
                 }
@@ -119,7 +119,7 @@ public sealed class PathCancellationTests
             }
         }
 
-        Assert.Equal(expected, graph.SimplePaths(first, second, int.MaxValue, Token));
+        Assert.Equal(expected, graph.EnumerateSimplePaths(first, second, int.MaxValue, Token));
     }
 
     [Fact]
@@ -135,7 +135,7 @@ public sealed class PathCancellationTests
 
         var graph = builder.Build();
         var (first, second) = (graph.Variables[0], graph.Variables[1]);
-        Func<DagVariable, DagVariable, int, IEnumerable<IReadOnlyList<DagVariable>>> original = graph.SimplePaths;
+        Func<DagVariable, DagVariable, int, IEnumerable<IReadOnlyList<DagVariable>>> original = graph.EnumerateSimplePaths;
         Assert.Equal(0, AllocationCounter.Allocated(() => original(first, second, 0)));
 
         using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
@@ -146,14 +146,14 @@ public sealed class PathCancellationTests
 
         object Ends(int limit)
         {
-            using var paths = graph.SimplePaths(first, second, limit, source.Token).GetEnumerator();
+            using var paths = graph.EnumerateSimplePaths(first, second, limit, source.Token).GetEnumerator();
             Assert.False(paths.MoveNext());
             return paths;
         }
 
         object Throws(int limit)
         {
-            using var paths = graph.SimplePaths(first, second, limit, source.Token).GetEnumerator();
+            using var paths = graph.EnumerateSimplePaths(first, second, limit, source.Token).GetEnumerator();
             try
             {
                 paths.MoveNext();

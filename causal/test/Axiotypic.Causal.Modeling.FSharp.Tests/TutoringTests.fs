@@ -67,7 +67,7 @@ let ``Adjustment and parent coverage answer different questions for each tutorin
 
     let spec = Formula.Bernoulli("passed").On(Formula.Intercept + Formula.Cross(t, s)).Bind(students)
 
-    let mapped = VariableMap.Create().Map(prior, "prior")
+    let mapped = VariableMap.Create().WithMapping(variable = prior, sourceName = "prior")
     let result = question.AdjustFor([| prior |]).CheckOutcome(spec, mapped)
     Assert.True result.Passed
     Assert.Contains("The model passed the check.", sprintf "%O" result, StringComparison.Ordinal)
@@ -128,7 +128,7 @@ let ``A checked formula binds the same comparison as the declared set`` () =
     let tutoring = Formula.Continuous<int>("tutoring")
     let band = Formula.Continuous<int>("band")
     let recipe = Formula.Bernoulli("passed").On(Formula.Intercept + Formula.Cross(tutoring, band))
-    let names = VariableMap.Create().Map(s, "band")
+    let names = VariableMap.Create().WithMapping(s, "band")
 
     match question.FindAdjustmentSet().Formula with
     | null -> Assert.Fail "Prior attainment identifies the effect."

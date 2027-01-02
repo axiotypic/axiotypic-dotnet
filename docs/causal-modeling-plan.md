@@ -136,8 +136,8 @@ nodes overlap, and the summary names every variable and arrow. C# and F# give th
   takes any supplied set. It throws for a set that holds an endpoint and reports `LatentInput` for a latent member. It
   returns the rule, the set and one path for each code that needs one.
 
-- Decide whether any set exists with one query on the largest candidate set. Implement `MinimalAdjustmentSets` with the
-  search for separators, up to `maxResults`. Return two separate members with the list: whether any set exists, and
+- Decide whether any set exists with one query on the largest candidate set. Implement `FindMinimalAdjustmentSets` with
+  the search for separators, up to `maxResults`. Return two separate members with the list: whether any set exists, and
   whether the list is complete. Search for one set beyond the limit to tell a complete list from one that the limit cut
   short. Add the operation that finds one set. Keep the enumeration by size in the tests only.
 
@@ -164,7 +164,7 @@ nodes overlap, and the summary names every variable and arrow. C# and F# give th
 
 **Exit test.** C# and F# reproduce the [tutoring table](causal-modeling.md#check-an-existing-formula) with its codes.
 The three cases of `T -> Y` give the [expected results](causal-modeling.md#tests-that-can-expose-a-wrong-answer) from
-`CheckAdjustment`, `MinimalAdjustmentSets` and `CheckOutcome`. For every fixture graph and every pair of observed
+`CheckAdjustment`, `FindMinimalAdjustmentSets` and `CheckOutcome`. For every fixture graph and every pair of observed
 variables, the minimal sets equal those of DAGitty, and `CheckAdjustment` agrees with DAGitty on every set of observed
 variables. On the 1,024 graphs of five nodes it agrees with the path oracle for every pair and every subset. The test
 for existence agrees with the enumeration by size on the same graphs, and every minimal set and every optimal set that

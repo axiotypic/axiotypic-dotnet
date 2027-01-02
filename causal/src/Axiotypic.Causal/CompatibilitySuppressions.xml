@@ -16,4 +16,47 @@
     <Right>lib/net11.0/Axiotypic.Causal.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
+  <!-- Issue 2003: the names of searches say so. The methods now start with Find, and the lazy one with Enumerate. -->
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Causal.Dag.ImpliedIndependencies(System.Int32)</Target>
+    <Left>lib/net11.0/Axiotypic.Causal.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Causal.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Causal.Dag.ImpliedIndependencies(System.Int32,System.Threading.CancellationToken)</Target>
+    <Left>lib/net11.0/Axiotypic.Causal.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Causal.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Causal.Dag.SimplePaths(Axiotypic.Causal.DagVariable,Axiotypic.Causal.DagVariable,System.Int32)</Target>
+    <Left>lib/net11.0/Axiotypic.Causal.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Causal.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Causal.TotalEffectQuestion.MinimalAdjustmentSets(System.Int32)</Target>
+    <Left>lib/net11.0/Axiotypic.Causal.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Causal.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Causal.TotalEffectQuestion.MinimalAdjustmentSets(System.Int32,System.Threading.CancellationToken)</Target>
+    <Left>lib/net11.0/Axiotypic.Causal.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Causal.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Causal.TotalEffectQuestion.OptimalAdjustmentSet</Target>
+    <Left>lib/net11.0/Axiotypic.Causal.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Causal.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
 </Suppressions>

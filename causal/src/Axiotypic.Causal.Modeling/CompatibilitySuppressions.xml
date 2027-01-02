@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <!-- Issue 2003: WithMapping replaces Map, to show that the call returns a new map and leaves the original unchanged. -->
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Causal.Modeling.VariableMap.Map(Axiotypic.Causal.DagVariable,System.String)</Target>
+    <Left>lib/net11.0/Axiotypic.Causal.Modeling.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Causal.Modeling.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

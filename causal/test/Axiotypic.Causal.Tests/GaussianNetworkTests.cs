@@ -96,7 +96,7 @@ public sealed class GaussianNetworkTests
     public void TwoOpenPathsCancelExactly()
     {
         var network = Network.Cancellation;
-        var paths = network.Graph.SimplePaths(network["X"], network["Y"], 10, Token).ToArray();
+        var paths = network.Graph.EnumerateSimplePaths(network["X"], network["Y"], 10, Token).ToArray();
 
         Assert.Equal(2, paths.Length);
         Assert.All(paths, path => Assert.Equal(network["X"], path[0]));
