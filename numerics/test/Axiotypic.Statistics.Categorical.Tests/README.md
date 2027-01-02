@@ -185,6 +185,31 @@ that omits the OA pair has deviance 457.1836, above the ceiling of 319.1603. Com
 fitting independence between O and A in each RS stratum. The three minimal pairs of edges are OA with RA,
 OA with RO and OA with SO. Reversing the axis order must preserve the set.
 
+For C22, [SelectionPathTests](SelectionPathTests.cs) repeats the same eight W, M, D counts at both levels of T.
+Within each copy the WM margin is (44, 24, 24, 44). All main effects give 17 per cell. The pair model gives
+(36, 8, 12, 12, 12, 12, 8, 36). It has the observed pair margins and the same WM odds ratio of 2 at each D.
+Without WM, multiply the W and M totals within each D and divide by 68. Twice the sum of the counts times the
+log ratio of the two fitted counts gives each change in deviance.
+
+In the saturated model the observed WM odds ratios are 380/100 and 204/196. For the signed WM and WMD coefficients
+take the sum and difference of their logs and divide by eight. Each unweighted sum of squares is 16 times the
+squared coefficient. The variance is the sum of reciprocal counts over all 16 cells divided by 256. Divide the
+squared coefficient by that variance for the Wald test. Allow 10⁻⁸ for sums of squares and 10⁻¹⁰ for the variance and Pearson
+loss in the separate nine-level example.
+
+For C23, allow only RS, RO, SO and OA above the main effects. Each pair in a tree contributes its own marginal
+gain. For RS, the four counts are 432 times 1 ± 1/12, which gives a gain of 12.01392761. Once RO and SO are
+present, RS adds nothing. Removing RO while RS remains therefore costs the RO gain less the RS gain. The same
+holds for SO. Forward and alternating searches add OA, RO and SO at .10. Backward removes RS at .05. Counting
+the start, forced terms and repeat visits gives 11, 29 and 16 visits respectively, with 11, 12 and 8 distinct fits.
+
+[SelectionPathTests](SelectionPathTests.cs) also checks both ends of the probability scale. In a 129 × 2 table
+the columns match, so removing the column effect costs zero. Removing the row effect changes four fitted counts
+by one each. The deviance is 4 × (10,001 log(1.0001) + 9,999 log(0.9999)), about 0.0004 on 128 degrees of
+freedom. Allow 10⁻¹⁰ for the deviance. Both removal probabilities round to one. At the other end, the counts
+(802, 25, 25) give two degrees of freedom, so the probability is exp(−deviance/2). The next smaller `double`
+must exclude the term on entry and allow its removal.
+
 The matrix examples match the row and column totals of (4, 8, 6, 12), first with a repeated indicator and then
 with signed columns. The C30 split nests three levels in four positions with one impossible pair. The C31 example
 separates a sampling zero, a structural zero and a forced zero. In C32 the two opposite corners disappear together.

@@ -81,6 +81,25 @@ public sealed class StudyScoreTests
         double Number(string name) => details.TryGetNumber(name, out var value) ? value : throw new InvalidOperationException(name);
     }
 
+    [Theory]
+    [InlineData(null, 9)]
+    [InlineData("group", 3)]
+    public void ARecordDoesNotCountUnitsWithoutTrials(string? column, int units)
+    {
+        // The new row of group A is a unit of its own, or part of a group that has trials in other rows.
+        Cell[] cells = [.. Original, new("empty", "A", 9, 0, 0)];
+        var bound = Bind(PlanWith(hasInteraction: true, heldOut: column is null ? HeldOutUnit.Row : HeldOutUnit.Group(column)), cells);
+        var result = Run(bound);
+        var score = result.Score!;
+        Assert.Equal((column is null ? 10 : 3, units), (score.Pointwise.Count, score.UnitCount));
+        var values = score.Pointwise.Take(units).Select(unit => unit.Elpd).ToArray();
+        var mean = values.Average();
+        var expected = Math.Sqrt(units * values.Sum(value => (value - mean) * (value - mean)) / (units - 1));
+        var details = Save(bound, result).Outcomes[0].Details;
+        Assert.True(details.TryGetNumber("elpdStandardError", out var error) && details.TryGetNumber("heldOutUnits", out var count) && count == units);
+        Assert.Equal(expected, error, 1e-12);
+    }
+
     [Fact]
     public void PlannedScoresOfDifferentUnitsAreNotCompared()
     {

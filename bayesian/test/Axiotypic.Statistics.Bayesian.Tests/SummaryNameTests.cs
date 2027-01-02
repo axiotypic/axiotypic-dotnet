@@ -232,8 +232,9 @@ public sealed class SummaryNameTests
         Assert.Equal(copy.GetHashCode(), summary.GetHashCode());
         Assert.NotEqual(copy with { Name = "rate[Leeds]" }, summary);
 
-        // The name comes first, and no value is left out.
+        // The record keeps the original labels and prints each statistic once.
         var values = typeof(ElementSummary).GetProperties()
+            .Where(property => property.Name is not (nameof(ElementSummary.ClassicSplitRHat) or nameof(ElementSummary.MeanEffectiveSampleSize)))
             .Select(property => $"{property.Name} = {property.GetValue(summary)}").ToHashSet();
         var text = summary.ToString();
         Assert.StartsWith("ElementSummary { Name = rate[York], Mean = ", text, StringComparison.Ordinal);

@@ -84,8 +84,10 @@ public closed partial class ParameterDraws : DrawSet
 
     /// <summary>Checks retained transitions and the rank diagnostics of every quantity. Null selects the default limits.</summary>
     /// <remarks>
+    /// Of warm-up it checks only the number of steps. With fewer than 20 the sampler cannot learn a scale for each parameter, so
+    /// the check does not pass unless <see cref="NutsOptions.AdaptMass"/> is false.
     /// Missing records appear in <see cref="SamplingCheck.Unavailable"/>. For weighted or importance-selected draws,
-    /// all checks are unavailable. Check the original fit before updating or resampling it, and before
+    /// every other check is unavailable. Check the original fit before updating or resampling it, and before
     /// <see cref="Posterior.Keep"/> drops a parameter. Without the draws of every parameter, the rank diagnostics are
     /// incomplete, and the check cannot pass.
     /// <para>
@@ -118,8 +120,8 @@ public closed partial class ParameterDraws : DrawSet
     /// <remarks>
     /// Choose a quantity from this fit or from its named calculations and expected responses. This call
     /// refuses a quantity that does not match, but it does not check sampling. The first read of
-    /// <see cref="SamplingTrace.Check"/> does that, for every quantity in the fit and the selected prediction. It leaves
-    /// out <see cref="SamplerDiagnostics.Warmup"/>.
+    /// <see cref="SamplingTrace.Check"/> does that, for every quantity in the fit and the selected prediction. It does
+    /// not read <see cref="SamplerDiagnostics.Warmup"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The quantity is null.</exception>
     /// <exception cref="ArgumentException">The quantity comes from another fit, has different indices or is a simulation.</exception>

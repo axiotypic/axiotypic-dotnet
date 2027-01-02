@@ -299,6 +299,10 @@ before you allocate the buffer. Both methods leave padding untouched. A bitmap o
 reading any row spans before disposing it. Both writers leave streams open. Discard partial output after an error or
 cancellation.
 
+An image with too many pixels throws `ArgumentOutOfRangeException`. A picture that needs too much geometry or work, or that
+cannot be drawn, throws `RasterizationException`. Its `Reason`
+[says what to change](../drawing/src/Axiotypic.Drawing.Raster/README.md#handle-a-picture-that-cannot-be-rendered).
+
 ### Geometry and pixels
 
 1. **Prepare paths.** The renderer composes transforms in double precision. It subdivides curves until the estimated

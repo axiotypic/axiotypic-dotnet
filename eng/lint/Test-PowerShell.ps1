@@ -21,7 +21,20 @@ $env:PSModulePath = Join-Path $PSHOME 'Modules'
 try {
   if (-not (Test-Path $manifest)) {
     $null = New-Item -ItemType Directory -Path $modules -Force
-    Save-PSResource -Name PSScriptAnalyzer -Version "[$version]" -Repository PSGallery -Path $modules -TrustRepository
+    # The PowerShell Gallery sometimes fails for a moment. Try again after each of these waits, then let the error end
+    # the script.
+    $waits = [System.Collections.Generic.Queue[int]]@(5, 15, 45)
+    while ($true) {
+      try {
+        Save-PSResource -Name PSScriptAnalyzer -Version "[$version]" -Repository PSGallery -Path $modules -TrustRepository
+        break
+      } catch {
+        if (-not $waits.Count) { throw }
+        $seconds = $waits.Dequeue()
+        Write-Warning "Cannot download PSScriptAnalyzer. Trying again in $seconds seconds. $_"
+        Start-Sleep -Seconds $seconds
+      }
+    }
   }
   Import-Module $manifest
   $findings = @($files | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Settings $settings })

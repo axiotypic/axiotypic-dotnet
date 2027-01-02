@@ -278,12 +278,46 @@ An empty separator divides by the grand total. For the chain, every possible AC 
 possible BC pair at the same C. Each such pair needs a positive total. At a given C, changing B must change the
 log offset by the same amount for every A, to within 10⁻¹⁰. A large effect of A does not relax that limit.
 
+### Repeat a stepwise search
+
+Forward and alternating searches start at the required terms. A backward search starts at the largest model.
+Pass `start` to choose another hierarchy between those bounds. The trace retains the family, direction, controls
+and starting specification, even if the first fit fails. These calls repeat the search above.
+
+```csharp
+if (path.StepwiseDirection is { } direction)
+{
+    var repeat = Selection.Stepwise(path.Candidates, direction, path.Options, path.StartSpec);
+    Console.WriteLine(repeat.StoppingReason);
+}
+```
+
+```fsharp
+if path.StepwiseDirection.HasValue then
+    let repeat = Selection.Stepwise(path.Candidates, path.StepwiseDirection.Value, path.Options, path.StartSpec)
+    printfn "%s" repeat.StoppingReason
+```
+
+With significance tests, a term can enter at or below `Entry` and leave only above `Removal`. The smallest
+entry probability or the largest removal probability wins. The search compares distinct probabilities directly.
+If both round to one, it compares the probabilities below the test statistics. If either tail is too small to
+distinguish two values, the search compares their logarithms. A zero statistic still ranks above a positive
+statistic for removal. With AIC or Cₚ, the largest decrease wins. Exact ties favor the first term by interaction
+order and then by axis position in the table.
+
+Each move's `Parent` indexes the last accepted move, or is −1 for a proposal at the start. A pass that runs out
+of visits or cache space accepts no move. The trace keeps the last model reached by a full pass. Check
+`Complete` before using it. An edge or branching search leaves `StepwiseDirection` empty.
+
+### Tests and search limits
+
 - `Selection.Marginal` tests an interaction in its margin. `Partial` adjusts for the other terms in a specified model.
   `TestOrder` tests the optional terms of an order together. All three accept `LogLinearOptions` for both fits.
   By default they check for forced zeros with `BoundaryPolicy.Extend`. If the support search hits a limit,
   the exception names the limit and the amount requested. `TestLast` takes an explicit linear hypothesis.
 - `Selection.Stepwise` can add terms, remove terms or alternate. Choose cutoffs or compare AIC or Cₚ. For Cₚ
-  the upper model must have positive residual degrees of freedom and a positive dispersion estimate.
+  the upper model must have positive residual degrees of freedom and a positive dispersion estimate. The trace
+  records that estimate in `Dispersion`.
 - `Selection.Aitkin` branches over adequate reductions. Give an absolute deviance ceiling for each optional order.
   `AitkinCutoff` computes one from consecutive all-order fits and a probability, with an optional family correction.
 - `GraphBackward.Wermuth` preserves decomposability. `GraphBackward.EdwardsKreiner` also considers deletions

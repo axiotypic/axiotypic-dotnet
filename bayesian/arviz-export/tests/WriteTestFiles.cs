@@ -98,6 +98,7 @@ var draws = new Dictionary<string, ParameterDraws>
     ["counts"] = Counts().Sample(new NutsOptions(3) { Chains = 2, Warmup = 200, Draws = 30 }),
     ["limited"] = selected.WithLogLikelihoods(likelihoods["limited"]),
     ["categories"] = categories.Sample(new NutsOptions(1690) { Chains = 2, Warmup = 100, Draws = 30 }),
+    ["standardized"] = Standardized().Sample(new NutsOptions(2351) { Chains = 2, Warmup = 100, Draws = 30 }),
     ["table"] = tables.Sample(new NutsOptions(1596) { Chains = 2, Warmup = 100, Draws = 30 }),
 };
 
@@ -162,6 +163,19 @@ static Model Mixed()
     model.Parameter("rate", new Beta(2, 3), new Dimension("site", ["Leeds", "Köln"]));
     model.Observe("y", new RegressionSpec(design, Response.Gaussian([0.5, 1.5, 1.0]), Link.Identity), beta, scale);
     model.Deterministic("double", 2 * beta.Values);
+    return model;
+}
+
+// The sampler moves beta.z, so beta is a calculation. The file still has its design.
+static Model Standardized()
+{
+    var design = new DesignMatrixBuilder().Intercept().Continuous<double>("dose", [0, 1, 2, 3])
+        .Continuous("age", [0.5, -1, 1, 0]).Build();
+    var model = new Model();
+    var spread = model.Parameter("spread", new HalfNormal(1));
+    var beta = model.Coefficients("beta", design.Schema, new Normal(0, Functions.Concat(5, spread, spread)),
+        ParameterCoordinates.Standardized);
+    model.Observe("y", new RegressionSpec(design, Response.Gaussian([0.2, 1.1, 2.3, 2.8]), Link.Identity), beta, 1);
     return model;
 }
 

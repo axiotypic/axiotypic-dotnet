@@ -57,9 +57,13 @@ public static partial class Metrics
         => Rank(labels, scores).AveragePrecision;
 
     /// <summary>
-    /// Returns the weighted average precision. Precision and recall are then shares of the total weight and not of the
-    /// number of rows.
+    /// Returns the weighted average precision: the weighted mean of the precision at the score of each positive row, using
+    /// the weight of that row.
     /// </summary>
+    /// <remarks>
+    /// Precision divides the positive weight selected by all the weight selected. Recall divides it by the weight of all
+    /// the positive rows.
+    /// </remarks>
     /// <param name="labels">1 for each positive row and 0 for each negative one.</param>
     /// <param name="scores">Finite scores. Rows that are more likely to be positive have higher ones.</param>
     /// <param name="weights">One finite weight of 0 or more for each row, with at least one above 0.</param>
