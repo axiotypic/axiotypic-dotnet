@@ -1,1 +1,7 @@
 #nullable enable
+Axiotypic.Drawing.Text.TextAlignment
+Axiotypic.Drawing.Text.TextAlignment.Center = 1 -> Axiotypic.Drawing.Text.TextAlignment
+Axiotypic.Drawing.Text.TextAlignment.Left = 0 -> Axiotypic.Drawing.Text.TextAlignment
+Axiotypic.Drawing.Text.TextAlignment.Right = 2 -> Axiotypic.Drawing.Text.TextAlignment
+static Axiotypic.Drawing.Text.TextDrawing.DrawText(this Axiotypic.Drawing.PictureBuilder! picture, Axiotypic.Typography.TextLine! line, Axiotypic.Drawing.PointD anchor, Axiotypic.Drawing.Rgba32 color, Axiotypic.Drawing.Text.TextAlignment alignment = Axiotypic.Drawing.Text.TextAlignment.Left, double rotationDegrees = 0) -> void
+static Axiotypic.Drawing.Text.TextDrawing.GetCenteredInkBaseline(this Axiotypic.Typography.TextLine! line, Axiotypic.Drawing.PointD center) -> Axiotypic.Drawing.PointD?

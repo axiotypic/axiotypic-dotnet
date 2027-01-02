@@ -13,11 +13,13 @@ namespace Axiotypic.Drawing.Text;
 /// </remarks>
 public static class TextDrawing
 {
-    /// <summary>Draws a line of text.</summary>
+    /// <summary>Draws a line of text starting at a point on its baseline.</summary>
     /// <remarks>
     /// <para>
-    /// A transparent line or a line with no ink records nothing. To turn or scale a label, draw it into a picture of
-    /// its own and place that with <see cref="PictureBuilder.DrawPicture(Picture, Affine2D)"/>.
+    /// A transparent line or a line with no ink records nothing. Use
+    /// <see cref="DrawText(PictureBuilder, TextLine, PointD, Rgba32, TextAlignment, double)"/> to align or turn a
+    /// label directly. To scale a label, draw it into a picture of its own and place that with
+    /// <see cref="PictureBuilder.DrawPicture(Picture, Affine2D)"/>.
     /// </para>
     /// <para>
     /// <see cref="SvgWriter"/> includes the original text in the label's title and the file's description, even when
@@ -41,8 +43,65 @@ public static class TextDrawing
     /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
     public static void DrawText(this PictureBuilder picture, TextLine line, PointD baseline, Rgba32 color)
     {
+        DrawText(picture, line, baseline, color, TextAlignment.Left, rotationDegrees: 0);
+    }
+
+    /// <summary>Draws a line of text aligned and optionally turned about a point on its baseline.</summary>
+    /// <remarks>
+    /// <para>
+    /// Horizontal alignment uses <see cref="TextLine.Advance"/>, including trailing spaces. The line is aligned to
+    /// <paramref name="anchor"/> first and then turned about <paramref name="anchor"/> in the same direction as
+    /// <see cref="Affine2D.CreateRotationDegrees(double)"/>: a positive angle turns clockwise on the page, so
+    /// <c>-90</c> makes a label read upward. To center the visible ink instead of the advance, find the baseline with
+    /// <see cref="GetCenteredInkBaseline"/>.
+    /// </para>
+    /// <para>
+    /// A transparent line or a line with no ink records nothing. <see cref="SvgWriter"/> includes the original text in
+    /// the label's title and the file's description, even when a clip hides the label in a visible picture. It replaces
+    /// characters that XML forbids with U+FFFD.
+    /// </para>
+    /// <para>
+    /// An SVG file defines each visible glyph once per <see cref="FontFace"/> object and glyph ID, across all sizes,
+    /// alignments, turns and calls. Spaces and hidden glyphs remain in the original text.
+    /// </para>
+    /// </remarks>
+    /// <param name="picture">The builder to draw into.</param>
+    /// <param name="line">The line, from <see cref="TextLayout"/>.</param>
+    /// <param name="anchor">The point on the baseline to align to and turn about.</param>
+    /// <param name="color">The color of the glyphs.</param>
+    /// <param name="alignment">Which point along <see cref="TextLine.Advance"/> goes at <paramref name="anchor"/>.</param>
+    /// <param name="rotationDegrees">
+    /// The clockwise turn about <paramref name="anchor"/>, in degrees. Whole quarter turns are exact.
+    /// </param>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="picture"/> or <paramref name="line"/> is <see langword="null"/>.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="alignment"/> is not a known alignment, or <paramref name="rotationDegrees"/> is not finite.
+    /// </exception>
+    /// <exception cref="ArgumentException">
+    /// The scale from font units to page units is too small or too large for <see cref="Affine2D.TryInvert"/>.
+    /// </exception>
+    /// <exception cref="OverflowException">The picture would be too wide or tall to have finite bounds.</exception>
+    public static void DrawText(
+        this PictureBuilder picture,
+        TextLine line,
+        PointD anchor,
+        Rgba32 color,
+        TextAlignment alignment = TextAlignment.Left,
+        double rotationDegrees = 0)
+    {
         ArgumentNullException.ThrowIfNull(picture);
         ArgumentNullException.ThrowIfNull(line);
+
+        var shift = alignment switch
+        {
+            TextAlignment.Left => 0,
+            TextAlignment.Center => line.Advance / 2,
+            TextAlignment.Right => line.Advance,
+            _ => throw new ArgumentOutOfRangeException(nameof(alignment), alignment, "Use a known alignment."),
+        };
+        var rotation = Affine2D.CreateRotationDegrees(Finite.Argument(rotationDegrees));
 
         if (color.A == 0 || line.InkBounds is null)
         {
@@ -105,7 +164,21 @@ public static class TextDrawing
             label.DrawPicture(glyphs.Build(), Affine2D.CreateScale(runs.Key));
         }
 
-        picture.DrawOutlinedText(label.Build(), baseline, line.Text);
+        if (rotation.IsIdentity)
+        {
+            var baseline = shift == 0 ? anchor : new PointD(Finite.Result(anchor.X - shift), anchor.Y);
+            picture.DrawOutlinedText(label.Build(), baseline, line.Text);
+            return;
+        }
+
+        var place = shift == 0
+            ? rotation.Then(Affine2D.CreateTranslation(anchor.X, anchor.Y))
+            : Affine2D.CreateTranslation(-shift, 0)
+                .Then(rotation)
+                .Then(Affine2D.CreateTranslation(anchor.X, anchor.Y));
+        var placed = new PictureBuilder(default);
+        placed.DrawOutlinedText(label.Build(), default, line.Text);
+        picture.DrawPicture(placed.Build(), place);
 
         static double ScaleOf(GlyphRun run)
         {
@@ -119,10 +192,50 @@ public static class TextDrawing
         }
     }
 
+    /// <summary>
+    /// Finds the baseline start that puts the center of a line's visible ink at <paramref name="center"/>, or
+    /// <see langword="null"/> if the line has no ink.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// This uses <see cref="TextLine.InkBounds"/>, so bearings, italic overhangs, accents and descenders are included
+    /// and leading or trailing spaces are ignored. Pass the result to
+    /// <see cref="DrawText(PictureBuilder, TextLine, PointD, Rgba32)"/> or
+    /// <see cref="ToRectD(TextBounds, PointD)"/>.
+    /// </para>
+    /// <para>
+    /// An empty line, a line of spaces or a line with only hidden glyphs has no ink bounds, so this returns
+    /// <see langword="null"/>.
+    /// </para>
+    /// </remarks>
+    /// <param name="line">The line, from <see cref="TextLayout"/>.</param>
+    /// <param name="center">Where the middle of the visible ink should sit.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="line"/> is <see langword="null"/>.</exception>
+    /// <exception cref="OverflowException">The baseline start is too large for a coordinate.</exception>
+    public static PointD? GetCenteredInkBaseline(this TextLine line, PointD center)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+
+        if (line.InkBounds is not { } bounds)
+        {
+            return null;
+        }
+
+        return new(
+            Finite.Result(center.X - Midpoint(bounds.Left, bounds.Right)),
+            Finite.Result(center.Y - Midpoint(bounds.Top, bounds.Bottom)));
+
+        static double Midpoint(double first, double second)
+        {
+            var halfSpan = (second - first) / 2;
+            return double.IsFinite(halfSpan) ? first + halfSpan : (first / 2) + (second / 2);
+        }
+    }
+
     /// <summary>Moves the ink bounds of a line to its baseline in the picture.</summary>
     /// <remarks>The edges round outward so the rectangle covers the ink even far from the origin.</remarks>
     /// <param name="bounds">The edges, such as <see cref="TextLine.InkBounds"/>.</param>
-    /// <param name="baseline">Where the baseline starts, as in <see cref="DrawText"/>.</param>
+    /// <param name="baseline">Where the baseline starts, as in <see cref="DrawText(PictureBuilder, TextLine, PointD, Rgba32)"/>.</param>
     /// <exception cref="ArgumentOutOfRangeException">An edge of <paramref name="bounds"/> is not finite.</exception>
     /// <exception cref="OverflowException">The result is too large for a coordinate.</exception>
     public static RectD ToRectD(this TextBounds bounds, PointD baseline)
