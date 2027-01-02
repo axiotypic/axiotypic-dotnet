@@ -70,6 +70,8 @@ override Axiotypic.Plot.TickFormat.GetHashCode() -> int
 override Axiotypic.Plot.ViolinOptions.Equals(object? obj) -> bool
 override Axiotypic.Plot.ViolinOptions.GetHashCode() -> int
 override Axiotypic.Plot.ViolinOptions.ToString() -> string!
+static Axiotypic.Plot.Column.Categorical<T>(System.ReadOnlySpan<T?> values, System.ReadOnlySpan<T> categories) -> Axiotypic.Plot.Column<T>!
+static Axiotypic.Plot.Column.Categorical<T>(T?[]! values, T[]! categories) -> Axiotypic.Plot.Column<T>!
 static Axiotypic.Plot.Column.FromNullable<T>(System.ReadOnlySpan<T?> values) -> Axiotypic.Plot.Column<T!>!
 static Axiotypic.Plot.Column.FromNullable<T>(T?[]! values) -> Axiotypic.Plot.Column<T!>!
 static Axiotypic.Plot.Figure.Single(Axiotypic.Plot.SurfacePanel! panel) -> Axiotypic.Plot.Figure!

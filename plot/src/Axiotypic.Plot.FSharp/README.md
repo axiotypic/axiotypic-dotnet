@@ -105,6 +105,9 @@ README has [an example in both languages][draw-a-figure].
 `Column.ofArray` copies an array into a column, and `Column.ofImmutableArray` shares one. See the [column
 example][hold-the-data-in-columns].
 
+`Column.ofCategorical order values` gives a category axis its [order][category-order], including categories that no value
+has.
+
 `Column.ofOptions`, `Column.ofValueOptions` and `Column.ofMasked` make columns with missing values. The Plot README
 has [an example][leave-out-missing-values].
 
@@ -157,6 +160,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [surface]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-surface
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
 [counts]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#count-observations-and-draw-intervals
+[category-order]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#set-the-order-of-categories
 [grouped]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#group-bars-by-category
 [stacked]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#stack-bars-by-category
 [step]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-step-line
