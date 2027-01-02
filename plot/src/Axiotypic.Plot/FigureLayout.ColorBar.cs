@@ -207,14 +207,56 @@ internal sealed partial class FigureLayout
             }
         }
 
+        /// <summary>Says whether the bar, its key or one of their texts is too close to one of these boxes to read both.</summary>
+        public bool Touches(Placement placement, IEnumerable<RectD> others)
+        {
+            var boxes = PlaceLabels(placement).Select(label => label.Box).ToList();
+            if (placement.Axis is { } axis)
+            {
+                var start = axis.Start - (_bar.HasAbove ? TipLength : 0);
+                var end = axis.Start + axis.Length + (_bar.HasBelow ? TipLength : 0);
+                boxes.Add(new(placement.Left, start, BarWidth + TickLength, end - start));
+            }
+
+            if (_bar.Missing is not null)
+            {
+                boxes.Add(new(placement.Left, placement.KeyTop, _sampleWidth, _keyHeight));
+            }
+
+            return others.Any(other => boxes.Any(box =>
+                box.X < other.Right + Gap && other.X < box.Right + Gap && box.Y < other.Bottom && other.Y < box.Bottom));
+        }
+
         /// <summary>Paints the bar and its labels, and returns the labels.</summary>
         public ImmutableArray<PlacedLabel> Draw(PictureBuilder builder, Placement placement, FigureStyle style)
+        {
+            if (placement.Axis is { } axis)
+            {
+                PanelPainter.PaintColorBar(
+                    builder, _bar, new(placement.Left, axis.Start, BarWidth, axis.Length), TipLength, axis.Ticks, TickLength, style);
+            }
+
+            if (_bar.Missing is { } missing)
+            {
+                PanelPainter.PaintMissing(
+                    builder, missing, new(placement.Left + (_sampleWidth / 2), placement.KeyTop + (_keyHeight / 2)), style.Theme);
+            }
+
+            var labels = PlaceLabels(placement);
+            foreach (var label in labels)
+            {
+                _text.Draw(builder, label, PanelPainter.Ink(style.Theme));
+            }
+
+            return labels;
+        }
+
+        private ImmutableArray<PlacedLabel> PlaceLabels(Placement placement)
         {
             var labels = ImmutableArray.CreateBuilder<PlacedLabel>();
             if (placement.Axis is { } axis)
             {
                 var box = new RectD(placement.Left, axis.Start, BarWidth, axis.Length);
-                PanelPainter.PaintColorBar(builder, _bar, box, TipLength, axis.Ticks, TickLength, style);
                 var left = box.Right + TickLength + Gap;
                 foreach (var tick in axis.Ticks)
                 {
@@ -232,16 +274,11 @@ internal sealed partial class FigureLayout
                 }
             }
 
-            if (_bar.Missing is { } missing)
+            if (_bar.Missing is not null)
             {
-                var middle = placement.KeyTop + (_keyHeight / 2);
-                PanelPainter.PaintMissing(builder, missing, new(placement.Left + (_sampleWidth / 2), middle), style.Theme);
-                Add(LabelRole.ColorMissing, _bar.MissingLabel, placement.Left + _sampleWidth + Gap, middle - (_lineHeight / 2));
-            }
-
-            foreach (var label in labels)
-            {
-                _text.Draw(builder, label, PanelPainter.Ink(style.Theme));
+                Add(
+                    LabelRole.ColorMissing, _bar.MissingLabel, placement.Left + _sampleWidth + Gap,
+                    placement.KeyTop + ((_keyHeight - _lineHeight) / 2));
             }
 
             return labels.DrainToImmutable();
@@ -271,14 +308,30 @@ internal sealed partial class FigureLayout
             return null;
         }
 
-        // Equal units can leave much of the width empty. The bar then follows the plot area, unless a text might be in the way.
-        var left = _size.Width - Padding + BarGap;
-        if (margins.X.IsShortened && !_panel.Layers.Any(layer => layer.Kind == MarkKind.Text))
+        var strip = _size.Width - Padding + BarGap;
+        if (margins.Fits && margins.X.IsShortened && !_panel.Layers.Any(layer => layer.Kind == MarkKind.Text))
         {
-            left = Math.Min(left, margins.X.Start + margins.X.Length + Math.Max(BarGap, _edge));
+            // Equal units can leave much of the width empty. The bar then follows the plot area, unless a text is in the way. A tick
+            // label or the title of the horizontal axis can reach far past the plot area.
+            var area = new RectD(margins.X.Start, margins.Y.Start, margins.X.Length, margins.Y.Length);
+            var left = area.Right + Math.Max(BarGap, _edge);
+            if (left < strip && Place(left) is { Fits: true } near && !_bar.Touches(near, BelowPlotArea(area)))
+            {
+                return near;
+            }
         }
 
-        var (first, length) = YTitleColumn;
-        return _bar.Place(left, first, first + length, margins.Y.Start, margins.Y.Start + margins.Y.Length);
+        return Place(strip);
+
+        ColorBarLayout.Placement Place(double left)
+        {
+            var (first, length) = YTitleColumn;
+            return _bar.Place(left, first, first + length, margins.Y.Start, margins.Y.Start + margins.Y.Length);
+        }
+
+        IEnumerable<RectD> BelowPlotArea(RectD area) =>
+            PlaceLabels(margins, area, Scale(_panel.X, area.X, area.Right), Scale(_panel.Y, area.Bottom, area.Y))
+                .Where(label => label.Role is LabelRole.XTick or LabelRole.XTitle)
+                .Select(label => label.Box);
     }
 }

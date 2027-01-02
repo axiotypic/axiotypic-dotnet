@@ -103,6 +103,7 @@ internal sealed record LegendEntry(
                 || (PanelPainter.Dashes(Lined) == PanelPainter.Dashes(other.Lined) && Lined.Style.LineWidth == other.Lined.Style.LineWidth))
             && (Pointed is null || other.Pointed is null
                 || (PanelPainter.Shape(Pointed) == PanelPainter.Shape(other.Pointed)
+                    && (Pointed.Colors is null) == (other.Pointed.Colors is null)
                     && PanelPainter.MarkerSize(Pointed) == PanelPainter.MarkerSize(other.Pointed)));
     }
 }

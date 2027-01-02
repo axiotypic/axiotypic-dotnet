@@ -72,7 +72,7 @@ internal sealed partial class FigureLayout
             valid &= DrawLegend(figure, size, top, text.ForPanel(), page, labels, problems, out bottom);
         }
 
-        var bar = figure.SharedColorBar is { } shared
+        var bar = figure.SharedColorBar is { IsEmpty: false } shared
             ? new ColorBarLayout(shared, "the grid", text.ForPanel(), Math.Max(0, bottom - top - (2 * Padding)))
             : null;
         var inner = bar is null ? size.Width : size.Width - bar.Width - BarGap;

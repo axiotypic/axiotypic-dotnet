@@ -407,7 +407,9 @@ of the width. Measure the labels of every set of ticks that the bar could have a
 strip then does not depend on the height of the plot area, which depends on the width. Put the bar beside the plot area.
 If that is too low for its labels, use the full height of the strip. End the title above the key for missing values.
 Panels that share a horizontal axis reserve the widest strip among them. A title of the figure and a legend keep the
-full width.
+full width. When [equal units](plotting-api.md#equal-units) shorten the horizontal axis, move the bar next to the plot
+area. Leave it in its strip if it would touch a tick label or the title of that axis, because either can be wider than
+the plot area. Take no strip when there is neither a bar nor a key.
 
 Draw each color from its start to the top of the bar and cover it with the next. Colors that only touch would let the
 page show between them in some viewers.

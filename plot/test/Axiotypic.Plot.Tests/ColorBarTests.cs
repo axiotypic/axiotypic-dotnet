@@ -20,6 +20,7 @@ public class ColorBarTests
 
     private static readonly FixedTextMeasurer _text = new();
     private static readonly SizeD _page = new(600, 400);
+    private static readonly Rgba32 _firstSeries = new(0, 114, 178, 255);
 
     [Theory]
     [InlineData(false)]
@@ -127,6 +128,58 @@ public class ColorBarTests
     }
 
     [Fact]
+    public void FixedLimitsKeepTheBarWhenEveryNumberIsMissing()
+    {
+        double?[] values = [null, null];
+        var panel = Panel.Create(Points([0, 1], [0, 1]).WithColorValues(Column.FromNullable(values)))
+            .WithColorScale(ColorScale.LowToHigh(new Range<int>(0, 10)));
+        var layout = Layout(Figure.Single(panel));
+        using var page = Render(layout);
+
+        Assert.Equal((0, 10), Ends(layout));
+        Assert.Equal(["Missing"], Texts(layout, LabelRole.ColorMissing));
+        Assert.Equal(Colors.White, page.At(Place(layout.Panels[0], 0, 0)));
+    }
+
+    [Fact]
+    public void APointWithoutAPositionTakesNoRoomForABar()
+    {
+        // Nothing has a color, so there is neither a bar nor a key.
+        var line = Mark.Line(Column.Copy([0, 1]), Column.Copy([0, 1]));
+        var points = Points([double.NaN], [1]);
+        var plain = Panel.Create(line, points);
+        var colored = Panel.Create(line, points.WithColorValues([2]));
+
+        CheckSame(Figure.Single(plain), Figure.Single(colored), new(46, 300));
+        CheckSame(Figure.Grid(1, 2, plain, plain), Figure.Grid(1, 2, colored, colored), new(120, 300));
+        CheckSame(Figure.Grid(1, 2, plain, plain), Figure.Grid(1, 2, colored, colored).WithSharedColorScale(), new(120, 300));
+
+        static void CheckSame(Figure expected, Figure actual, SizeD size) =>
+            Assert.Equal(SvgFile.Write(Layout(expected, size).Picture), SvgFile.Write(Layout(actual, size).Picture));
+    }
+
+    [Theory]
+    [InlineData("Final measurement (at 2 hours)", null, true)]
+    [InlineData("1", "Final measurement (at 2 hours)", true)]
+    [InlineData("1", null, false)]
+    public void ABarFollowsANarrowPlotAreaUnlessATextIsInTheWay(string tick, string? title, bool isInTheWay)
+    {
+        var x = Axis.Linear(new Range<int>(0, 1)).WithTicks([1], [tick]);
+        var panel = Panel.Create(Points([0, 1], [0, 2]).WithColorValues([0, 10]))
+            .WithX(title is null ? x : x.WithTitle(title))
+            .WithY(Axis.Linear(new Range<int>(0, 2)))
+            .WithEqualUnits()
+            .WithColorScale(ColorScale.LowToHigh().WithTitle("Moisture in soil"));
+        var size = new SizeD(600, 112);
+        var layout = Layout(Figure.Single(panel), size);
+
+        CheckBoxes(layout, size);
+        var bar = Assert.Single(Bars(layout));
+        var gap = bar.X - layout.Panels[0].PlotArea.Right;
+        Assert.True(isInTheWay ? gap > 100 : gap < 20, $"The bar is {gap} from the plot area.");
+    }
+
+    [Fact]
     public void TheBarEndsInAPointOnlyWhereANumberIsOutside()
     {
         // The point is 10 units long. Three units beyond the limit it is still wide enough to hit in the middle.
@@ -172,11 +225,35 @@ public class ColorBarTests
             var row = Enumerable.Range(8 * PixelsPerUnit, (int)((label.Box.X - 8) * PixelsPerUnit))
                 .Select(x => page.At(new((x + 0.5) / PixelsPerUnit, y))).ToArray();
 
-            // The first color of a series.
-            Assert.Contains(new Rgba32(0, 114, 178, 255), row);
+            Assert.Contains(_firstSeries, row);
 
             // The marker has the color of the axes.
             Assert.Contains(Colors.Black, row);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PlainAndColoredPointsWithOneTitleHaveASampleEach(bool coloredFirst)
+    {
+        var plain = Points([0, 1], [0, 1]).WithTitle("Dose");
+        var colored = plain.WithColorValues([0, 10]);
+        var line = Mark.Line(Column.Copy([0, 1]), Column.Copy([0, 1])).WithTitle("Dose");
+
+        Rgba32[] expected = coloredFirst ? [Colors.Black, _firstSeries] : [_firstSeries, Colors.Black];
+        Assert.Equal(expected, Samples(coloredFirst ? Panel.Create(colored, plain) : Panel.Create(plain, colored)));
+
+        // A line still joins one of them.
+        Assert.Equal(2, Samples(coloredFirst ? Panel.Create(colored, plain, line) : Panel.Create(plain, colored, line)).Length);
+
+        static Rgba32[] Samples(Panel panel)
+        {
+            var layout = Layout(Figure.Single(panel));
+            using var page = Render(layout);
+
+            // The marker is in the middle of a sample of 24 units.
+            return [.. layout.Labels.Where(label => label.Role == LabelRole.Legend).Select(label => page.At(new(8 + 12, label.Box.Y + 5)))];
         }
     }
 
@@ -198,6 +275,9 @@ public class ColorBarTests
     {
         var panel = Panel.Create(Points([0, 1], [0, 1]).WithTitle("A"));
         Assert.Equal(Svg(Figure.Single(panel)), Svg(Figure.Single(panel.WithColorScale(ColorScale.Around(0, new Range<int>(-5, 5))))));
+
+        // Nobody sees these limits, so it does not matter that they leave out the middle.
+        Assert.Equal(Svg(Figure.Single(panel)), Svg(Figure.Single(panel.WithColorScale(ColorScale.Around(0, new Range<int>(1, 2))))));
 
         var grid = Figure.Grid(1, 2, panel, panel);
         Assert.Equal(Svg(grid), Svg(grid.WithSharedColorScale()));
@@ -222,6 +302,8 @@ public class ColorBarTests
             Figure.Single(full).WithTitle("A title of several words"),
             Figure.Single(plain),
             Figure.Single(square.WithEqualUnits()),
+            Figure.Single(square.WithX(Axis.Linear().WithTitle("Distance from the bank").WithTicks([0, 3], ["the start", "the far end of it"]))
+                .WithEqualUnits()),
             Figure.Grid(2, 2, full, line, null, plain).WithTitle("Four"),
             Figure.Grid(2, 2, full, line, null, plain).WithSharedX().WithSharedY(),
             Figure.Grid(2, 2, full, line, null, full).WithTitle("Four").WithSharedColorScale().WithSharedLegend(),
@@ -383,7 +465,7 @@ public class ColorBarTests
 
     private static void CheckBoxes(PlotLayout layout, SizeD page)
     {
-        var boxes = layout.Labels.Select(label => label.Box).Concat(layout.Panels.Select(panel => panel.PlotArea)).ToArray();
+        var boxes = layout.Labels.Select(label => label.Box).Concat(Bars(layout)).Concat(layout.Panels.Select(panel => panel.PlotArea)).ToArray();
         for (var i = 0; i < boxes.Length; i++)
         {
             var box = boxes[i];
@@ -423,6 +505,31 @@ public class ColorBarTests
     {
         var ticks = layout.Labels.Where(label => label.Role == LabelRole.ColorTick).Select(Number).ToArray();
         return (ticks[0], ticks[^1]);
+    }
+
+    /// <summary>Finds each bar from its tick labels, without the points at its ends. From one bar to the next, the labels go down again.</summary>
+    private static List<RectD> Bars(PlotLayout layout)
+    {
+        var bars = new List<RectD>();
+        PlacedLabel? previous = null;
+        foreach (var label in layout.Labels.Where(label => label.Role == LabelRole.ColorTick))
+        {
+            // From left to right there are a bar of 12 units, a tick of 5 and a gap of 4.
+            var box = label.Box;
+            var (left, y) = (box.X - 4 - 5 - 12, box.Y + (box.Height / 2));
+            if (previous is { } last && box.Y < last.Box.Y && box.X == last.Box.X)
+            {
+                bars[^1] = new(left, y, 12, bars[^1].Bottom - y);
+            }
+            else
+            {
+                bars.Add(new(left, y, 12, 0));
+            }
+
+            previous = label;
+        }
+
+        return bars;
     }
 
     private static double Number(PlacedLabel label) => double.Parse(label.Text, CultureInfo.InvariantCulture);

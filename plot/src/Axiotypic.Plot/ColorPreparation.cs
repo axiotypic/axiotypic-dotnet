@@ -139,7 +139,7 @@ internal sealed class ColorPreparation(
 
     /// <summary>Returns what the color bar shows, before any layer adds to it.</summary>
     public PreparedColorBar FinishBar() =>
-        new(_scale.Finish(), Finish(), _middle?.Describe(), _missingLabel ?? ColorScale.DefaultMissingLabel);
+        new(_scale.Finish(), Finish(), _middle, _missingLabel ?? ColorScale.DefaultMissingLabel);
 }
 
 /// <summary>The value with the neutral color.</summary>
@@ -165,24 +165,21 @@ internal readonly record struct ColorMiddle(ExactNumber Value, bool FromDouble)
     /// <summary>Writes the value for a reader.</summary>
     public string Describe() => FromDouble ? Value.ToDouble().ToString("R", CultureInfo.InvariantCulture) : Value.ToString();
 
-    /// <summary>Writes limits that leave out the value, and the value.</summary>
+    /// <summary>Writes limits and the value for a reader who compares them.</summary>
     /// <remarks>
-    /// The shortest text of a double stands for a slightly different number. If the value would then seem to lie inside the limits,
-    /// this writes every digit of all three.
+    /// The shortest text of a double stands for a slightly different number. If the value would then seem to be on the other side of a
+    /// limit, or on a limit when it is not, this writes every digit of all three.
     /// </remarks>
     public (string Limits, string Middle) Describe(PreparedDomain limits)
     {
-        var shown = Shown(Value, FromDouble);
-        if (shown.CompareTo(Shown(limits.Start, limits.StartFromDouble)) >= 0
-            && shown.CompareTo(Shown(limits.End, limits.EndFromDouble)) <= 0)
-        {
-            return ($"{limits.Start} to {limits.End}", Value.ToString());
-        }
+        var value = Value;
+        var shown = PreparedDomain.Shorten(value, FromDouble);
+        return KeepsOrder(limits.Start, limits.StartFromDouble) && KeepsOrder(limits.End, limits.EndFromDouble)
+            ? (limits.Describe(), Describe())
+            : ($"{limits.Start} to {limits.End}", value.ToString());
 
-        return (limits.Describe(), Describe());
-
-        static ExactNumber Shown(ExactNumber number, bool fromDouble) =>
-            fromDouble ? ExactNumber.FromShortestText(number.ToDouble()) : number;
+        bool KeepsOrder(ExactNumber limit, bool fromDouble) =>
+            Math.Sign(shown.CompareTo(PreparedDomain.Shorten(limit, fromDouble))) == Math.Sign(value.CompareTo(limit));
     }
 }
 

@@ -18,17 +18,18 @@ internal static class Preparation
         var shape = figure.Shape;
         var shared = shape.Sharing.Legend ? new SeriesIndex(true, found) : null;
         var inputs = new PanelPreparation[figure.Panels.Length];
+        var sharesColors = shape.Sharing.Colors && figure.Panels.Any(PanelPreparation.HasColors);
         for (var i = 0; i < inputs.Length; i++)
         {
             inputs[i] = new(figure.PanelKeys[i], figure.Panels[i], found);
-            inputs[i].Prepare(shared ?? new SeriesIndex(false, found));
+            inputs[i].Prepare(shared ?? new SeriesIndex(false, found), sharesColors);
         }
 
         if (found.Count == 0)
         {
             Share(shape.Sharing.X, input => input.X);
             Share(shape.Sharing.Y, input => input.Y);
-            if (shape.Sharing.Colors && inputs.Any(input => input.HasColorValues))
+            if (sharesColors)
             {
                 ColorPreparation.Share([.. inputs.Where(input => input.UsesColors).Select(input => input.Colors)]);
             }
@@ -87,17 +88,26 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
     public ColorPreparation Colors => _colors;
 
     /// <summary>Gets whether a layer takes the colors of its points from numbers.</summary>
-    public bool HasColorValues => panel.Layers.Any(layer => layer.ColorValues is not null);
+    public bool HasColorValues => HasColors(panel);
 
     /// <summary>Gets whether the panel has a say in a color scale that it shares. A panel without numbers can set its limits.</summary>
     public bool UsesColors => panel.ColorScale is not null || HasColorValues;
 
-    public void Prepare(SeriesIndex series)
+    public static bool HasColors(Panel panel) => panel.Layers.Any(layer => layer.ColorValues is not null);
+
+    /// <summary>Checks the axes and the color scale, and reads the layers.</summary>
+    /// <param name="series">Numbers the series.</param>
+    /// <param name="sharesColors">Whether the panels share a color scale that at least one of them uses.</param>
+    public void Prepare(SeriesIndex series, bool sharesColors)
     {
         // The limits of an axis come before the layers, so that the faults follow the order of the figure.
         _x.CheckLimits();
         _y.CheckLimits();
-        _colors.CheckLimits();
+        if (HasColorValues || sharesColors)
+        {
+            _colors.CheckLimits();
+        }
+
         _layers = ImmutableArray.CreateRange(panel.Layers, layer =>
             layer.Data.Prepare(layer, this) with { Series = series.Index(key, layer, out var look), Look = look, Style = layer.Style });
         for (var i = 0; i < _layers.Length; i++)

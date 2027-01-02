@@ -1607,8 +1607,9 @@ has the strongest color. Give the middle value the type of the numbers, because 
 - **Outside the limits.** In this example 44 has the color of 40, and the bar ends in a point at the top. The summary
   counts such numbers.
 - **Missing numbers.** The point is an empty outline and never takes the color of a number. A key below the bar names
-  it. If every number is missing, there is a key and no bar.
+  it. If every number is missing and the scale has no range, there is a key and no bar. A range still gives a bar.
 - **Errors.** `TryPrepare` reports `InvalidData` for an infinite number and for limits that leave out the middle value.
+  Plot checks the limits only when a layer uses the scale.
 - **Title.** A scale without a title uses the name of the column, if it has one.
 - **One or the other.** `WithColor` sets one color for a layer, so preparation reports `InvalidData` for a layer with
   both.
@@ -1616,6 +1617,8 @@ has the strongest color. Give the middle value the type of the numbers, because 
   find a number. `Values` has a placeholder for a missing one, here 0, so check `Present` as well. `ExactValues` has
   `NaN` there.
 - **Opacity.** A point with an opacity below 1 mixes with what is behind it and no longer matches the bar.
+- **Legend.** The marker of the layer has the color of the axes. Plain points under the same title get a sample of
+  their own, and a line can share one.
 
 `WithLegend(false)` hides the legends and keeps the color bar. If the page has too little room for the bar, its title or
 its labels, layout reports `NotEnoughSpace` with the channel `color`.

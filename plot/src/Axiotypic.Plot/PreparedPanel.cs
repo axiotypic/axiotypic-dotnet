@@ -106,12 +106,16 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End)
 
         static string Write(ExactNumber limit, double rounded, bool fromDouble)
         {
-            // A calculated limit can be outside the range of a double. Infinity or zero would then be wrong.
-            return fromDouble && double.IsFinite(rounded) && (rounded != 0 || limit.IsZero)
-                ? rounded.ToString("R", CultureInfo.InvariantCulture)
-                : limit.ToString();
+            return fromDouble && CanShorten(limit, rounded) ? rounded.ToString("R", CultureInfo.InvariantCulture) : limit.ToString();
         }
     }
+
+    /// <summary>Returns the number that the text for a reader stands for. It differs from the exact one only for a double.</summary>
+    public static ExactNumber Shorten(ExactNumber number, bool fromDouble) =>
+        fromDouble && number.ToDouble() is var rounded && CanShorten(number, rounded) ? ExactNumber.FromShortestText(rounded) : number;
+
+    // A calculated limit can be outside the range of a double. Infinity or zero would then be wrong.
+    private static bool CanShorten(ExactNumber number, double rounded) => double.IsFinite(rounded) && (rounded != 0 || number.IsZero);
 }
 
 /// <summary>A layer with its values, and where they come from.</summary>

@@ -126,6 +126,45 @@ public class ColorScaleTests
     }
 
     [Fact]
+    public void LimitsAreCheckedOnlyWhereTheScaleIsUsed()
+    {
+        var unused = Panel.Create(Points([0, 1], [0, 1])).WithColorScale(ColorScale.Around(0, new Range<int>(1, 2)));
+        var colored = Panel.Create(Points([0, 1], [0, 1]).WithColorValues([0, 1]));
+
+        Assert.Empty(Problems(Figure.Single(unused)));
+        Assert.Empty(Problems(Figure.Grid(1, 2, unused, colored)));
+        Assert.Empty(Problems(Figure.Grid(1, 2, unused, unused).WithSharedColorScale()));
+
+        // The other panel takes these limits.
+        var fault = Assert.Single(Problems(Figure.Grid(1, 2, unused, colored).WithSharedColorScale()));
+        Assert.Equal((PlotDiagnosticCode.InvalidData, "panel-1", "color"), (fault.Code, fault.Panel, fault.Channel));
+    }
+
+    [Fact]
+    public void TheSummaryNeverPutsTheMiddleAtTheWrongLimit()
+    {
+        // The double is a little above the decimal.
+        const string above = "0.1000000000000000055511151231257827021181583404541015625";
+        Check(Column.Copy([0.1m, 0.1m]), ColorScale.Around(0.1), $"from 0.1 to {above}, with the middle color at {above}.");
+        Check(Column.Copy([0.1, 0.1]), ColorScale.Around(0.1m), $"from 0.1 to {above}, with the middle color at 0.1.");
+
+        // Here the middle is just inside the limits.
+        Check(Column.Copy([0.1m, 1m]), ColorScale.Around(0.1), $"from 0.1 to 1, with the middle color at {above}.");
+        Check(Column.Copy([0.1, 1]), ColorScale.Around(0.1), "from 0.1 to 1, with the middle color at 0.1.");
+
+        // The limits around a constant reach beyond the largest double.
+        Assert.Contains(
+            "with the middle color at 1.7976931348623157E+308",
+            Prepare(Panel.Create(Points([0, 1], [0, 1]).WithColorValues([double.MaxValue, double.MaxValue]))
+                .WithColorScale(ColorScale.Around(double.MaxValue))).Summary,
+            StringComparison.Ordinal);
+
+        static void Check<T>(Column<T> values, ColorScale scale, string expected)
+            where T : notnull =>
+            Assert.Contains($"Colors show values {expected}", Prepare(Panel.Create(Points([0, 1], [0, 1]).WithColorValues(values)).WithColorScale(scale)).Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TextAndInfiniteNumbersAreReportedForTheColorChannel()
     {
         var points = Points([0, 1], [0, 1]).WithKey("a");

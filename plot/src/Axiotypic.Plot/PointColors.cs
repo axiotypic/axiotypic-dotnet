@@ -52,10 +52,19 @@ internal sealed record PointColors(PreparedColumn Values)
 /// <summary>What a color bar shows. A panel has one if a layer has color values, and the panels of a grid can share it.</summary>
 /// <param name="Ticks">The limits and the title, as for an axis. Without limits there is no bar, only a key for missing values.</param>
 /// <param name="Scale">The colors, or null without limits.</param>
-/// <param name="MiddleText">The middle value for a reader, or null for a scale from low to high.</param>
+/// <param name="Middle">The middle value, or null for a scale from low to high.</param>
 /// <param name="MissingLabel">The text for the key of missing values.</param>
-internal sealed record PreparedColorBar(PreparedScale Ticks, PreparedColorScale? Scale, string? MiddleText, string MissingLabel)
+internal sealed record PreparedColorBar(PreparedScale Ticks, PreparedColorScale? Scale, ColorMiddle? Middle, string MissingLabel)
 {
+    /// <summary>Gets the middle value for a reader, or null for a scale from low to high.</summary>
+    public string? MiddleText => Scale is { } scale ? Middle?.Describe(scale.Limits).Middle : Middle?.Describe();
+
+    /// <summary>Gets the limits for a reader, such as "1.2 to 3", or null if there are none.</summary>
+    public string? LimitsText => Scale is { } scale ? Middle?.Describe(scale.Limits).Limits ?? scale.Limits.Describe() : null;
+
+    /// <summary>Gets whether there is nothing to draw, because no point with color values has a position.</summary>
+    public bool IsEmpty => Scale is null && Missing is null;
+
     /// <summary>Gets the first layer with a point that has no number, whose marker is the sample in the key. It is null if there is none.</summary>
     public PreparedLayer? Missing { get; private init; }
 

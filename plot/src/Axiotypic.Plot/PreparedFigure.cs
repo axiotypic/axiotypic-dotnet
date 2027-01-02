@@ -242,14 +242,14 @@ public sealed class PreparedFigure
 
     private static string DescribeBar(PreparedColorBar bar)
     {
-        if (bar.Scale is not { } scale)
+        if (bar.LimitsText is not { } limits)
         {
             return "Colors have no limits.";
         }
 
         var title = string.IsNullOrWhiteSpace(bar.Ticks.Title) ? "values" : bar.Ticks.Title;
         var order = bar.MiddleText is { } middle ? $"with the middle color at {middle}" : "in order from low to high";
-        return $"Colors show {title} from {scale.Limits.Describe()}, {order}.";
+        return $"Colors show {title} from {limits}, {order}.";
     }
 
     private static string DescribeColored(string name, int count, PointColors colors)

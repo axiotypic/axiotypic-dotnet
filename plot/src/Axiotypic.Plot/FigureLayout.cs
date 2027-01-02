@@ -90,7 +90,7 @@ internal sealed partial class FigureLayout
         // The strip of each title shortens the room for the next.
         _titleLines = TitleLines.Break(title, TitleRow.Length, text);
         _titleStrip = Strip(_titleLines);
-        if (panel.ColorBar is { } bar && !sharedColors)
+        if (panel.ColorBar is { IsEmpty: false } bar && !sharedColors)
         {
             _bar = new(bar, $"panel '{panel.Key}'", text, YTitleColumn.Length);
         }
@@ -762,16 +762,16 @@ internal sealed partial class FigureLayout
                 source.Draw(marks, label, color);
             }
         }
+    }
 
-        static PlotScale? Scale(PreparedScale scale, double start, double end)
+    private static PlotScale? Scale(PreparedScale scale, double start, double end)
+    {
+        if (scale.Reversed)
         {
-            if (scale.Reversed)
-            {
-                (start, end) = (end, start);
-            }
-
-            return scale.Domain is { } domain ? new(domain, start, end, scale.Kind) : null;
+            (start, end) = (end, start);
         }
+
+        return scale.Domain is { } domain ? new(domain, start, end, scale.Kind) : null;
     }
 
     // Two series look alike without color when they have the same kinds of marks with the same pattern, dashes and marker. Widths and
