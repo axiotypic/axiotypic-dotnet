@@ -3,13 +3,16 @@
 
 module Axiotypic.Typography.FSharp.Tests.GlyphValueTests
 
+open System
+open System.Collections.Immutable
+open System.Text.Json
 open Axiotypic.Typography
 open Axiotypic.Typography.Fonts
 open Xunit
 
 // A glyph that the caller moved. The library's own glyphs only come from layout.
 [<Struct>]
-type private PlacedGlyph = { Id: int; X: float; Y: float }
+type private PlacedGlyph = { Face: FontFace; Id: int; X: float; Y: float }
 
 let private run =
     let line = TextLayout.SingleLine("A\u200BV", TextStyle(DejaVuSans.Regular, size = 2048.))
@@ -26,14 +29,44 @@ let ``A hidden glyph can be kept and compared`` () =
 
 [<Fact>]
 let ``Visible glyphs can be moved in a type of the caller`` () =
+    // DejaVu Sans lacks the script capital N, so the line has glyphs from two faces.
+    let style = TextStyle(DejaVuSans.Regular, size = 2048., FallbackFaces = ImmutableArray.Create NotoSansMath.Regular)
+
+    let line = TextLayout.SingleLine("A\u200BV\U0001D4A9", style)
+
     let moved =
         [
-            for glyph in run.Glyphs do
-                if not glyph.IsHidden then
-                    { Id = glyph.GlyphId; X = glyph.OriginX + glyph.OffsetX + 10.; Y = glyph.OriginY + glyph.OffsetY }
+            for run in line.Runs do
+                for glyph in run.Glyphs do
+                    if not glyph.IsHidden then
+                        {
+                            Face = run.Face
+                            Id = glyph.GlyphId
+                            X = glyph.OriginX + glyph.OffsetX + 10.
+                            Y = glyph.OriginY + glyph.OffsetY
+                        }
         ]
 
-    Assert.Equal<PlacedGlyph list>([ { Id = 36; X = 10.; Y = 0. }; { Id = 57; X = 1280.; Y = 0. } ], moved)
+    Assert.Equal<PlacedGlyph list>(
+        [
+            { Face = DejaVuSans.Regular; Id = 36; X = 10.; Y = 0. }
+            { Face = DejaVuSans.Regular; Id = 57; X = 1280.; Y = 0. }
+            { Face = NotoSansMath.Regular; Id = 1347; X = 2681.; Y = 0. }
+        ],
+        moved
+    )
+
+[<Fact>]
+let ``Reading a glyph or a segment from JSON fails`` () =
+    // Deserialize can return null, and F# warns when that is asked of a struct. An array avoids the warning.
+    let glyphs = JsonSerializer.Serialize [| run.Glyphs[2] |]
+    let segments = JsonSerializer.Serialize [| DejaVuSans.Regular.GetOutline(50).Segments[1] |]
+
+    Assert.Throws<NotSupportedException>(fun () -> JsonSerializer.Deserialize<PositionedGlyph[]> glyphs |> ignore)
+    |> ignore
+
+    Assert.Throws<NotSupportedException>(fun () -> JsonSerializer.Deserialize<OutlineSegment[]> segments |> ignore)
+    |> ignore
 
 [<Fact>]
 let ``A curve can be read by name`` () =

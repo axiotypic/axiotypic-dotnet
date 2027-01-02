@@ -225,23 +225,25 @@ you. Update all Axiotypic packages to the same version and rebuild your code.
 | `segment is (OutlineSegmentKind.Line, var x, var y, _, _, _, _)` | `segment is { Kind: OutlineSegmentKind.Line, X: var x, Y: var y }` |
 | `glyph with { OriginX = x }` or `new PositionedGlyph(...)` | Keep the numbers that you need in a type of your own, as below |
 | `new OutlineSegment(...)` | Call the methods of your path type directly, or use a type of your own |
-| `JsonSerializer.Deserialize<PositionedGlyph>(json)` | Read the JSON into a type of your own. This call still compiles, but now **every property is zero or false**. The same applies to `OutlineSegment`. |
+| `JsonSerializer.Deserialize<PositionedGlyph>(json)` | Read the JSON into a type of your own. This call still compiles, but now throws a `NotSupportedException`. The same applies to `OutlineSegment`. Writing JSON has not changed. |
 
-This moves the glyphs of a line 10 units to the right. It leaves out the hidden ones, which have nothing to draw.
+This moves the glyphs of a line 10 units to the right. It leaves out the hidden ones, which have nothing to draw. It
+keeps the face with each glyph, because a glyph ID belongs to one face and a fallback gives a line several.
 
 ```csharp
 var moved = line.Runs
-    .SelectMany(run => run.Glyphs)
-    .Where(glyph => !glyph.IsHidden)
-    .Select(glyph => new PlacedGlyph(glyph.GlyphId, glyph.OriginX + glyph.OffsetX + 10, glyph.OriginY + glyph.OffsetY))
+    .SelectMany(run => run.Glyphs
+        .Where(glyph => !glyph.IsHidden)
+        .Select(glyph => new PlacedGlyph(
+            run.Face, glyph.GlyphId, glyph.OriginX + glyph.OffsetX + 10, glyph.OriginY + glyph.OffsetY)))
     .ToArray();
 
-record struct PlacedGlyph(int Id, double X, double Y);
+record struct PlacedGlyph(FontFace Face, int Id, double X, double Y);
 ```
 
 ```fsharp
 [<Struct>]
-type PlacedGlyph = { Id: int; X: float; Y: float }
+type PlacedGlyph = { Face: FontFace; Id: int; X: float; Y: float }
 
 let moved =
     [
@@ -249,6 +251,7 @@ let moved =
             for glyph in run.Glyphs do
                 if not glyph.IsHidden then
                     {
+                        Face = run.Face
                         Id = glyph.GlyphId
                         X = glyph.OriginX + glyph.OffsetX + 10.
                         Y = glyph.OriginY + glyph.OffsetY

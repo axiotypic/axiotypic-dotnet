@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Reflection;
+using System.Text.Json;
 using Axiotypic.Typography.Fonts;
 
 namespace Axiotypic.Typography.Tests;
@@ -92,6 +93,37 @@ public class GlyphValueTests
         Assert.All(
             segments.Where(segment => segment.Kind != OutlineSegmentKind.Quadratic),
             segment => Assert.Equal((0, 0), (segment.Control1X, segment.Control1Y)));
+    }
+
+    [Fact]
+    public void AGlyphCanBeWrittenAsJsonButNotRead()
+    {
+        // Version 0.28.0 wrote this text and could read it.
+        const string json =
+            """{"GlyphId":57,"OriginX":1270,"OriginY":0,"OffsetX":1,"OffsetY":2,"Advance":1401,"IsHidden":false}""";
+
+        AssertOnlyWrites(json, new PositionedGlyph(57, 1270, 0, 1, 2, 1401, isHidden: false));
+    }
+
+    [Fact]
+    public void ASegmentCanBeWrittenAsJsonButNotRead()
+    {
+        // Version 0.28.0 wrote this text and could read it.
+        const string json =
+            """{"Kind":2,"X":457.5,"Y":1192,"Control1X":587,"Control1Y":1356,"Control2X":0,"Control2Y":0}""";
+
+        AssertOnlyWrites(json, new OutlineSegment(OutlineSegmentKind.Quadratic, 457.5, 1192, 587, 1356, 0, 0));
+    }
+
+    private static void AssertOnlyWrites<T>(string json, T value)
+        where T : struct
+    {
+        Assert.Equal(json, JsonSerializer.Serialize(value));
+
+        var error = Assert.Throws<NotSupportedException>(() => JsonSerializer.Deserialize<T>(json));
+        Assert.Contains(typeof(T).Name, error.Message, StringComparison.Ordinal);
+        Assert.Throws<NotSupportedException>(() => JsonSerializer.Deserialize<T[]>($"[{json}]"));
+        Assert.Throws<NotSupportedException>(() => JsonSerializer.Deserialize<T?>(json));
     }
 
     // Makes the value with no property changed, and then with each one changed in turn.
