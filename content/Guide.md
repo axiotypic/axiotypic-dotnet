@@ -298,7 +298,8 @@ HtmlContentWriter.Save(
 
 **An error never leaves half a report.** `Save` writes to a new file, and puts it in the place of `report.html` only after
 your function returns. If something fails before then, `report.html` stays as it was and the error reaches your program.
-`MarkdownContentWriter.Save` and `TextContentWriter.Save` do the same for their formats.
+`MarkdownContentWriter.Save` and `TextContentWriter.Save` do the same for their formats. If your function has to wait for
+data, read [Wait for data while you save](#wait-for-data-while-you-save) first. Do not pass an `async` lambda to `Save`.
 
 - **`HtmlPage` makes a complete page.** Its content security policy blocks scripts and external images. Links can still
   lead to other pages. Set `Language` on the `HtmlPage` if the content is not in English.
@@ -414,6 +415,149 @@ MarkdownContentWriter.Save(
 
 The old document then links to its own images until the new document replaces it. The directories of earlier runs stay
 until you delete them, and so does the directory of a run that fails.
+
+## Wait for data while you save
+
+**Do not give `Save` an `async` lambda.** C# accepts one without a warning, but the lambda returns at its first `await`
+that has to wait. `Save` then takes the document to be complete, so half a report replaces the old one. What the lambda
+writes later fails, and the error can end the program. F# does not accept `task { ... }` or `async { ... }` there. If
+you start one and ignore it, the result is the same. `SaveWithImages`, `ImageSource.Svg` and `ImageSource.Png` have the
+same limit.
+
+If you can get all of the data first, await it and then call `Save`:
+
+```csharp
+static async Task SaveWhenReadyAsync(Task<DataFrame> loading)
+{
+    var trial = await loading;
+    HtmlContentWriter.Save("report.html", new HtmlPage("Dose study"), page => page.Write(trial));
+}
+```
+
+```fsharp
+open System.Threading.Tasks
+
+let saveWhenReady (loading: Task<DataFrame>) =
+    task {
+        let! trial = loading
+        HtmlContentWriter.Save("report.html", HtmlPage "Dose study", (fun page -> page.Write trial))
+    }
+```
+
+To wait in the middle of a document, use `SaveAsync`. It awaits your function before it ends the document. This program
+loads the results of one site at a time, and saves them in three formats. Each save runs the function again, so the
+results are loaded for each format:
+
+```csharp
+static async Task SaveSitesAsync(
+    Func<string, CancellationToken, Task<DataFrame>> load, CancellationToken cancellationToken)
+{
+    await TextContentWriter.SaveAsync("sites.txt", WriteAsync, cancellationToken: cancellationToken);
+    await MarkdownContentWriter.SaveAsync("sites.md", WriteAsync, cancellationToken: cancellationToken);
+    await HtmlContentWriter.SaveAsync(
+        "sites.html", new HtmlPage("Sites"), WriteAsync, cancellationToken: cancellationToken);
+
+    async Task WriteAsync(ContentWriter page, CancellationToken token)
+    {
+        foreach (var site in new[] { "North", "South" })
+        {
+            page.WriteHeading(1, site);
+            page.Write(await load(site, token));
+        }
+    }
+}
+```
+
+```fsharp
+open System.Threading
+open System.Threading.Tasks
+
+let saveSites (load: string -> CancellationToken -> Task<DataFrame>) (cancellationToken: CancellationToken) =
+    let write (page: ContentWriter) (token: CancellationToken) =
+        task {
+            for site in [ "North"; "South" ] do
+                page.WriteHeading(1, site)
+                let! results = load site token
+                page.Write results
+        }
+
+    task {
+        do!
+            TextContentWriter.SaveAsync(
+                "sites.txt",
+                (fun page token -> write page token),
+                cancellationToken = cancellationToken
+            )
+
+        do!
+            MarkdownContentWriter.SaveAsync(
+                "sites.md",
+                (fun page token -> write page token),
+                cancellationToken = cancellationToken
+            )
+
+        do!
+            HtmlContentWriter.SaveAsync(
+                "sites.html",
+                HtmlPage "Sites",
+                (fun page token -> write page token),
+                cancellationToken = cancellationToken
+            )
+    }
+```
+
+- **The old file stays until your function has finished.** If it fails, you get its exception when you await
+  `SaveAsync`, and the old file and its images stay as they were.
+- **Await `SaveAsync`.** Without that, your program can end before the file is complete, and nobody sees an error.
+- **Check your calls to `Save`.** C# still accepts an `async` lambda there, although `SaveAsync` exists.
+- **Pass the token on.** Your function gets the token that you gave to `SaveAsync`. A cancellation discards the new
+  document, but only after your function has finished. So a function that ignores the token delays it.
+- **Only an `await` in your function frees the thread.** Each method of the writer still does all of its work before it
+  returns, such as to make an image or to write to the file. In a program with a window, a large table can still stop the
+  window for that time. `SaveAsync` also keeps a thread busy while it ends the document and moves each file to its place.
+- **Make one call to a writer at a time.** You can load two values at once, but write them one after the other.
+
+An image comes from a function that has to write all of it before it returns. So await the bytes first, then give the
+image a function that copies them. This program uses `SaveWithImagesAsync`, which also returns the path of each image,
+as [`SaveWithImages`](#delete-the-images-of-an-earlier-report) does. If you do not need the paths, give the same
+arguments to `MarkdownContentWriter.SaveAsync`:
+
+```csharp
+using System.Collections.Immutable;
+
+static Task<ImmutableArray<string>> SavePhotoAsync(
+    Func<CancellationToken, Task<byte[]>> download, CancellationToken cancellationToken) =>
+    MarkdownContentWriter.SaveWithImagesAsync(
+        "docs/photo.md",
+        async (page, token) =>
+        {
+            var bytes = await download(token);
+            var png = ImageSource.Png(image => image.Write(bytes));
+            page.Write(new ImageBlock("The North site.", png) { Title = "North" });
+        },
+        new ImageFolder("docs/photos", "photos"),
+        cancellationToken: cancellationToken);
+```
+
+```fsharp
+open System.Threading
+open System.Threading.Tasks
+
+let savePhoto (download: CancellationToken -> Task<byte array>) (cancellationToken: CancellationToken) =
+    MarkdownContentWriter.SaveWithImagesAsync(
+        "docs/photo.md",
+        (fun page token ->
+            task {
+                let! bytes = download token
+                let png = ImageSource.Png(fun image -> image.Write bytes)
+                page.Write(ImageBlock("The North site.", png, Title = "North"))
+            }),
+        ImageFolder("docs/photos", "photos"),
+        cancellationToken = cancellationToken
+    )
+```
+
+The new images wait for your function too. They take their places after it has finished, and the document follows them.
 
 ## Write a document for Quarto
 

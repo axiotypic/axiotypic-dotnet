@@ -70,6 +70,12 @@ public sealed class MarkdownContentWriter : ContentWriter
     private PendingFiles? Files { get; init; }
 
     /// <summary>
+    /// The full path of the directory of <see cref="Images"/>, or <see langword="null"/> to find it at the first image. The program
+    /// can change its current directory while a function waits, and the images must stay beside the document.
+    /// </summary>
+    private string? ImageDirectory { get; init; }
+
+    /// <summary>
     /// Saves a Markdown document to a file. The file, and each image, takes the place of any old one only after
     /// <paramref name="write"/> returns. If something fails before then, the old files stay as they were. If a file cannot take its
     /// place, the old document and its images come back.
@@ -93,6 +99,11 @@ public sealed class MarkdownContentWriter : ContentWriter
     /// <para>
     /// Finish one save before you start another with the same directory of images, in this program or in any other. If two overlap
     /// and one fails, it can bring back old images over those of the other. A new directory for each run avoids that too.
+    /// </para>
+    /// <para>
+    /// <b>No async lambda.</b> The document is complete when <paramref name="write"/> returns. C# accepts an <c>async</c> lambda here,
+    /// but it returns at its first <c>await</c> that has to wait. The file then has only what came before, and an error after it can
+    /// end the program. Get the data before you call this method, or use <see cref="SaveAsync"/>.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The path is empty.</exception>
@@ -120,6 +131,73 @@ public sealed class MarkdownContentWriter : ContentWriter
         Save(path, write, images, options, CalloutForm.Quotation);
 
     /// <summary>
+    /// Saves a Markdown document to a file with a function that can wait for its data. The file, and each image, takes the place of
+    /// any old one only after the task from <paramref name="write"/> has completed. If something fails before then, the old files stay
+    /// as they were. If a file cannot take its place, the old document and its images come back.
+    /// </summary>
+    /// <param name="path">The file, in a directory that exists.</param>
+    /// <param name="write">Writes the document. The writer is of no use after the task completes.</param>
+    /// <param name="images">Where the images go, or <see langword="null"/> to write descriptions in their place.</param>
+    /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
+    /// <param name="callouts">The form of each note and warning.</param>
+    /// <param name="cancellationToken">
+    /// Goes to <paramref name="write"/>. If it is canceled before the files take their places, the old files stay.
+    /// </param>
+    /// <returns>A task that completes when the new files are in their places.</returns>
+    /// <remarks>
+    /// <para>
+    /// This method awaits the task before it ends the document, so C# and F# can both wait for data in the middle of one. After an
+    /// error, the task has the exception that <paramref name="write"/> threw.
+    /// </para>
+    /// <para>
+    /// Only an <c>await</c> in your function frees the thread. Each call to the writer does all of its work before it returns, and
+    /// this method blocks a thread while it ends the document and moves each file to its place. Let one call to the writer end before
+    /// you make the next.
+    /// </para>
+    /// <para>
+    /// A cancellation does not interrupt <paramref name="write"/>. The function gets the token and passes it to what it awaits. If
+    /// it ignores the token, this method still waits for it, and then discards the document. Once the first file starts to take its
+    /// place, a cancellation has no effect.
+    /// </para>
+    /// <para>
+    /// The files have the same form as those of <see cref="Save(string, Action{MarkdownContentWriter}, ImageFolder?, ContentOptions?, CalloutForm)"/>,
+    /// and take their places in the same order. Its remarks on two saves with one directory of images apply here too. So await one
+    /// save before you start the next.
+    /// </para>
+    /// <para>
+    /// A relative path, also that of the images, starts from the current directory at the call. The program can change its current
+    /// directory while <paramref name="write"/> waits.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The path is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The form of a callout is not one of those of <see cref="CalloutForm"/>.</exception>
+    /// <exception cref="IOException">The directory does not exist, or a file cannot be written.</exception>
+    /// <exception cref="UnauthorizedAccessException">The path is that of a directory, or a file cannot be replaced.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled. The old files stay as they were.</exception>
+    public static Task SaveAsync(
+        string path,
+        Func<MarkdownContentWriter, CancellationToken, Task> write,
+        ImageFolder? images = null,
+        ContentOptions? options = null,
+        CalloutForm callouts = CalloutForm.Quotation,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)callouts, (uint)CalloutForm.Quarto, nameof(callouts));
+        var directory = images is null ? null : Path.GetFullPath(images.Directory);
+        return SavedDocument.SaveAsync(
+            path,
+            write,
+            (output, files) => new MarkdownContentWriter(output, options)
+            {
+                Images = images,
+                ImageDirectory = directory,
+                Callouts = callouts,
+                Files = files,
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
     /// Saves a Markdown document as <see cref="Save(string, Action{MarkdownContentWriter}, ImageFolder?, ContentOptions?, CalloutForm)"/>
     /// does, and says which image files it uses. You can then delete the images that only an earlier document used.
     /// </summary>
@@ -134,7 +212,14 @@ public sealed class MarkdownContentWriter : ContentWriter
     /// document has no images, and the directory then need not exist.
     /// </returns>
     /// <remarks>
+    /// <para>
     /// This never deletes a file. The paths do not include a file that only a <see cref="RawBlock"/> links to.
+    /// </para>
+    /// <para>
+    /// <b>No async lambda.</b> The document is complete when <paramref name="write"/> returns. C# accepts an <c>async</c> lambda here,
+    /// but it returns at its first <c>await</c> that has to wait. The file then has only what came before, and an error after it can
+    /// end the program. Get the data before you call this method, or use <see cref="SaveWithImagesAsync"/>.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The path is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The form of a callout is not one of those of <see cref="CalloutForm"/>.</exception>
@@ -154,7 +239,64 @@ public sealed class MarkdownContentWriter : ContentWriter
             path,
             write,
             (output, files) => document = new MarkdownContentWriter(output, options) { Images = images, Callouts = callouts, Files = files });
-        return [.. (document?._files?.Names ?? []).Select(name => Path.Combine(images.Directory, name))];
+        return PathsOf(document, images);
+    }
+
+    /// <summary>
+    /// Saves a Markdown document as <see cref="SaveAsync"/> does, and says which image files it uses. You can then delete the images
+    /// that only an earlier document used.
+    /// </summary>
+    /// <param name="path">The file, in a directory that exists.</param>
+    /// <param name="write">Writes the document. The writer is of no use after the task completes.</param>
+    /// <param name="images">Where the images go.</param>
+    /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
+    /// <param name="callouts">The form of each note and warning.</param>
+    /// <param name="cancellationToken">
+    /// Goes to <paramref name="write"/>. If it is canceled before the files take their places, the old files stay.
+    /// </param>
+    /// <returns>
+    /// A task that completes when the new files are in their places. Its result is the path of each image file, as from
+    /// <see cref="SaveWithImages"/>. If the directory in <paramref name="images"/> is relative, so are the paths, and they start from
+    /// the current directory at the call.
+    /// </returns>
+    /// <remarks>
+    /// This never deletes a file. The paths do not include a file that only a <see cref="RawBlock"/> links to. The remarks on
+    /// <see cref="SaveAsync"/> say what blocks a thread and what a cancellation does.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The path is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The form of a callout is not one of those of <see cref="CalloutForm"/>.</exception>
+    /// <exception cref="IOException">The directory does not exist, or a file cannot be written.</exception>
+    /// <exception cref="UnauthorizedAccessException">The path is that of a directory, or a file cannot be replaced.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled. The old files stay as they were.</exception>
+    public static Task<ImmutableArray<string>> SaveWithImagesAsync(
+        string path,
+        Func<MarkdownContentWriter, CancellationToken, Task> write,
+        ImageFolder images,
+        ContentOptions? options = null,
+        CalloutForm callouts = CalloutForm.Quotation,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(images);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)callouts, (uint)CalloutForm.Quarto, nameof(callouts));
+        var directory = Path.GetFullPath(images.Directory);
+        MarkdownContentWriter? document = null;
+        return PathsAsync(SavedDocument.SaveAsync(
+            path,
+            write,
+            (output, files) => document = new MarkdownContentWriter(output, options)
+            {
+                Images = images,
+                ImageDirectory = directory,
+                Callouts = callouts,
+                Files = files,
+            },
+            cancellationToken));
+
+        async Task<ImmutableArray<string>> PathsAsync(Task saved)
+        {
+            await saved.ConfigureAwait(false);
+            return PathsOf(document, images);
+        }
     }
 
     /// <summary>Writes one value as Markdown. An image shows its title and description.</summary>
@@ -182,6 +324,10 @@ public sealed class MarkdownContentWriter : ContentWriter
 
         return output.ToString();
     }
+
+    /// <summary>The path of each image that a document uses, in its order.</summary>
+    private static ImmutableArray<string> PathsOf(MarkdownContentWriter? document, ImageFolder images) =>
+        [.. (document?._files?.Names ?? []).Select(name => Path.Combine(images.Directory, name))];
 
     /// <inheritdoc/>
     protected override void WriteCore(Block block)
@@ -406,7 +552,7 @@ public sealed class MarkdownContentWriter : ContentWriter
         var address = Images is { } folder
             ? LinkAddress.OfFile(
                 folder.LinkPath,
-                (_files ??= new(folder.Directory, pending: Files)).Save(image.Title, image.Source.MediaType is "image/png" ? ".png" : ".svg", image.Source.ToBytes()))
+                (_files ??= new(ImageDirectory ?? folder.Directory, pending: Files)).Save(image.Title, image.Source.MediaType is "image/png" ? ".png" : ".svg", image.Source.ToBytes()))
             : null;
         if (image.Title is { Length: > 0 } title)
         {
