@@ -21,12 +21,12 @@ internal static class Scenario
         // Separate streams keep the outcome noise the same even when we skip the mediator.
         var mediatorNoise = new Philox(seed, 0);
         var outcomeNoise = new Philox(seed, 1);
-        var weights = fit.Weights();
+        var weights = fit.ToWeightArray();
         var rows = new ResponseDraw[weights.Length];
         for (var i = 0; i < rows.Length; i++)
         {
             // Weights are in chain-major order. Read all five coefficients from that same row.
-            var p = fit.GetDraw(i / fit.Draws, i % fit.Draws);
+            var p = fit.GetDraw(i / fit.DrawsPerChain, i % fit.DrawsPerChain);
             var m = fixedM ?? (p["a"] + (p["b"] * input) + (SigmaM * NormalDistribution.Standard.Sample(mediatorNoise)));
             var d = p["c"] + (p["d"] * input) + (p["e"] * m) + (SigmaD * NormalDistribution.Standard.Sample(outcomeNoise));
             rows[i] = new ResponseDraw(p, weights[i], m, d);

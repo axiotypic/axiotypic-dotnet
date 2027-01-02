@@ -297,9 +297,9 @@ contain NaN with weight zero. Weighted summaries and event predicates skip zero-
 every draw throws `InvalidOperationException`. A NaN, positive infinity or overflow when adding finite log weights
 on a live draw throws `ArithmeticException`.
 
-`RawLogWeights()` exposes the accumulated unsmoothed log ratios as a read-only tensor. Subsequent updates add their
-contribution to these values even when a normalized weight underflowed to zero. `Weights()` and `CopyWeightsTo` export
-normalized weights for estimation across all chains. By default
+`RawLogWeights()` borrows the accumulated unsmoothed log ratios as a read-only tensor. Subsequent updates add their
+contribution to these values even when a normalized weight underflowed to zero. `ToWeightArray()` and `CopyWeightsTo` copy
+the normalized weights for estimation across all chains. By default
 [Pareto smoothing](https://jmlr.org/papers/v25/19-556.html) stabilizes the largest ratios when the tail can be fitted.
 As in [leave-one-out scoring](Model-comparison.md#compare-predictive-accuracy), the fit rounds the tail length down.
 With fewer than 25 distinct sources, the tail cannot supply the five ratios needed for smoothing. Use `smooth: false`

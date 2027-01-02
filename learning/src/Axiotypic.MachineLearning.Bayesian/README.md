@@ -383,7 +383,7 @@ var named = PosteriorShap.Exact(spec, posterior, coefficientBlockName: "beta", r
 var block = posterior["beta"];
 var draws = Tensor.CreateFromShape<double>([posterior.Chains, posterior.Draws, block.Length]);
 block.CopyDrawsTo(draws.AsTensorSpan());
-var drawWeights = Tensor.Create(posterior.Weights(), [posterior.Chains, posterior.Draws]);
+var drawWeights = Tensor.Create(posterior.ToWeightArray(), [posterior.Chains, posterior.Draws]);
 var supplied = PosteriorShap.ExactFromCoefficients(spec, coefficients: draws, reference, two,
     PredictionScale.ExpectedSuccesses, weights: drawWeights, trials: trials);
 
@@ -410,7 +410,7 @@ let block = posterior["beta"]
 let shape = [| nativeint posterior.Chains; nativeint posterior.Draws; nativeint block.Length |]
 let draws = Tensor.CreateFromShape<float>(ReadOnlySpan shape)
 block.CopyDrawsTo(draws.AsTensorSpan())
-let drawWeights = Tensor.Create(posterior.Weights(), ReadOnlySpan shape[..1])
+let drawWeights = Tensor.Create(posterior.ToWeightArray(), ReadOnlySpan shape[..1])
 let supplied =
     PosteriorShap.ExactFromCoefficients(spec, coefficients = draws, reference = reference, rows = two,
         scale = PredictionScale.ExpectedSuccesses, weights = drawWeights, trials = trials)

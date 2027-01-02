@@ -151,7 +151,7 @@ the same way.
 | `LogDensity`, `LeapfrogSteps` | The same |
 | `StepSize` | None for each draw. [Record the tuning][tuning] to keep the step size of each chain. |
 | `Keep("a", "b")` | The same. A repeated name is an error. |
-| `Weights()` | The same |
+| `Weights()` | `ToWeightArray()` |
 | `IsWeighted`, `ParetoK`, `Moves` | See [uneven weights](#uneven-weights) |
 | `ChainDiagnostics.SplitRHat`, `EffectiveSampleSize` | `ChainDiagnostics.ClassicSplitRHat`, `MeanEffectiveSampleSize` |
 

@@ -26,6 +26,8 @@ internal enum RowOrder
 /// With four chains of 1,000 draws, <see cref="DrawsPerChain"/> is 1,000 and
 /// <see cref="TotalDraws"/> is 4,000. Use <see cref="GetDraw"/> to keep related quantities
 /// together, or look up one variable by name to summarize it across draws.
+/// <see cref="ToWeightArray"/> copies the weights to a new array, and <see cref="CopyWeightsTo"/> copies them to a
+/// tensor that the caller supplies.
 /// </remarks>
 public closed class DrawSet
 {
@@ -303,8 +305,18 @@ public closed class DrawSet
         return table;
     }
 
+    /// <inheritdoc cref="ToWeightArray"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public double[] Weights() => ToWeightArray();
+
     /// <summary>Copies the normalized weights into a new array, one chain after another.</summary>
-    public double[] Weights()
+    /// <remarks>
+    /// The weight of draw <c>d</c> in chain <c>c</c> is at position <c>c * DrawsPerChain + d</c>, as in
+    /// <see cref="VariableDraws.ToArray(int)"/>. The weights add up to one over all chains, within rounding error. Without
+    /// importance weights they are equal.
+    /// </remarks>
+    /// <exception cref="OverflowException">The total number of draws exceeds <see cref="int.MaxValue"/>.</exception>
+    public double[] ToWeightArray()
     {
         if (Importance is not null)
         {
@@ -316,7 +328,8 @@ public closed class DrawSet
         return weights;
     }
 
-    /// <summary>Writes normalized weights to a [chain, draw] tensor.</summary>
+    /// <summary>Copies the normalized weights to a [chain, draw] tensor, including strided destinations.</summary>
+    /// <exception cref="ArgumentException">The destination has another shape, or its cells overlap.</exception>
     public void CopyWeightsTo(TensorSpan<double> destination)
     {
         VariableDraws.ValidateDestination(destination, [Chains, DrawsPerChain]);

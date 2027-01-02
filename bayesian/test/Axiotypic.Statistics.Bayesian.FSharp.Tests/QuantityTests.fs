@@ -41,6 +41,7 @@ let ``Seq chooses quantities`` () =
     Assert.Equal((5, 5L, 3), (draws.DrawsPerChain, draws.TotalDraws, draws["theta"].ElementCount))
     Assert.Equal<double>(draws["mu"].Draws(), draws["mu"].ToArray())
     Assert.Equal<double>(draws["theta"].ToArray(element = 1), one.ToArray())
+    Assert.Equal<double>(Array.create 5 0.2, draws.ToWeightArray())
     Assert.Equal<double>(draws["theta"].ToChainArrays(element = 1)[0], one.ToChainArrays()[0])
     Assert.Throws<InvalidOperationException>(fun () -> draws["theta"].ToArray() |> ignore) |> ignore
     let row = draws["theta"].Summary(element = 1)

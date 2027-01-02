@@ -37,15 +37,15 @@ public sealed class ElementDraws
     /// The draws of a scalar are next to each other in memory, so <c>TryGetSpan</c> on the result gives them as one span.
     /// Those of a vector element are not, because each draw stores the whole vector. To get them in one piece, copy them
     /// with <c>FlattenTo</c> or <see cref="ToArray"/>. After an update, the draws can have unequal weights, which
-    /// <see cref="DrawSet.Weights"/> of <see cref="Source"/> gives. A draw with no weight can be NaN.
+    /// <see cref="DrawSet.ToWeightArray"/> of <see cref="Source"/> gives. A draw with no weight can be NaN.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">There is no such chain.</exception>
     public ReadOnlyTensorSpan<double> ChainValues(int chain) => Variable.ChainValues(chain, Element);
 
     /// <summary>Copies the draws of every chain to a new array, one chain after another.</summary>
     /// <remarks>
-    /// The array has the same order as <see cref="DrawSet.Weights"/> of <see cref="Source"/>. In a weighted sum, leave out
-    /// each draw with no weight, because it can be NaN. <see cref="Mean"/> does this for you.
+    /// The array has the same order as <see cref="DrawSet.ToWeightArray"/> of <see cref="Source"/>. In a weighted sum,
+    /// leave out each draw with no weight, because it can be NaN. <see cref="Mean"/> does this for you.
     /// </remarks>
     public double[] ToArray() => Variable.ToArray(Element);
 

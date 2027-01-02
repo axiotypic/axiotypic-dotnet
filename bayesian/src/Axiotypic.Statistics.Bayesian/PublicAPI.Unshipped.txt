@@ -309,6 +309,7 @@ Axiotypic.Statistics.Bayesian.CompiledModel.FitMaximumLikelihood(Axiotypic.Stati
 Axiotypic.Statistics.Bayesian.CompiledModel.FitMaximumLikelihood(Axiotypic.Statistics.Bayesian.BestFitOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.BestFitResult
 Axiotypic.Statistics.Bayesian.DrawSet.DrawsPerChain.get -> int
 Axiotypic.Statistics.Bayesian.DrawSet.TotalDraws.get -> long
+Axiotypic.Statistics.Bayesian.DrawSet.ToWeightArray() -> double[]!
 Axiotypic.Statistics.Bayesian.ElementDraws.ToArray() -> double[]!
 Axiotypic.Statistics.Bayesian.ElementDraws.ToChainArrays() -> System.Collections.Generic.IReadOnlyList<double[]!>!
 Axiotypic.Statistics.Bayesian.ElementSummary.ClassicSplitRHat.get -> double

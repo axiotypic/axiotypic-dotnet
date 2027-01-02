@@ -18,6 +18,7 @@ Editors that honor `EditorBrowsable` hide the old count, copy and diagnostic nam
 | `beta.Draws(element: 1)` | `beta.ToArray(element: 1)` | Second element, one chain after another |
 | `beta.ByChain(1)` | `beta.ToChainArrays(1)` | Second element, keeping chains separate |
 | `quantity.Draws()` | `quantity.ToArray()` | A copy of an already selected `ElementDraws` |
+| `fit.Weights()` | `fit.ToWeightArray()` | A copy of the normalized weights, one chain after another |
 | `p.Summary()` | `p.Summary()` | One row for a scalar |
 | `beta.Summary()` | `beta.Summary(element: 0)` | One row for the first element |
 | `beta.Summaries()` | `beta.Summaries()` | One row per element |
@@ -158,7 +159,9 @@ let coefficient = draw["beta", 1]
 
 Element positions start at zero, and a scalar has only element 0. A negative position, or one past the last element,
 throws `ArgumentOutOfRangeException`. A name that the draws do not have throws `KeyNotFoundException`. To test a position
-before you use it, compare it with `posterior["beta"].Length`.
+before you use it, compare it with `posterior["beta"].ElementCount`.
+
+### Know the axes and who owns the values
 
 | Operation | Axes | Ownership |
 | --- | --- | --- |
@@ -172,10 +175,59 @@ before you use it, compare it with `posterior["beta"].Length`.
 | `q.ToChainArrays()` | One array per chain | Independent copies |
 | `q.ToArray()` | All draws in chain order | Independent copy |
 | `posterior.CopyWeightsTo(destination)` | chain, draw | Caller buffer |
+| `posterior.ToWeightArray()` | All draws in chain order | Independent copy |
+| `updated.RawLogWeights()` | chain, draw | Borrowed read-only view |
 
 Here `v` is a variable, such as `posterior["beta"]`, and `q` is one element of it, such as
-`posterior.GetQuantity("beta", 1)`. The view of a variable has the element axis even for a scalar. The NUTS posterior
-has uniform weights summing to one. `Weights()` exports an independent flat array in the same order as `ToArray()`.
+`posterior.GetQuantity("beta", 1)`. The view of a variable has the element axis even for a scalar. `updated` is the
+result of an [update](Updates.md) or of `Reweight`. An imported posterior has `RawLogWeights()` too.
+
+In this table, the name says who owns the values. `To...` returns new arrays, which you can change without changing the
+draws. `Copy...To` fills a tensor that you supply. The others borrow. To keep a copy of a borrowed view, call `FlattenTo`
+or `CopyTo` on it.
+
+`ToWeightArray()` gives the normalized weights, which add up to one over all chains. Those of a NUTS posterior are equal.
+`RawLogWeights()` gives their logarithms before smoothing and normalizing. A later update adds to these.
+
+### Find a draw in a flat array
+
+`ToArray` and `ToWeightArray` put all draws of the first chain first, then all draws of the second. This is
+chain-major order. Draw `d` of chain `c` is at position `c * DrawsPerChain + d`. For example, take two chains of three
+draws. Draw 1 of chain 1 is at position 1 × 3 + 1 = 4, counting from zero.
+
+`CopyDrawsTo(destination)` can fill a flat array with every element. Without gaps between the cells, element `e` of that
+draw is at position `(c * DrawsPerChain + d) * ElementCount + e`. The last axis changes fastest.
+
+```csharp
+var beta = posterior["beta"];
+double[] one = beta.ToArray(element: 1);
+double value = one[2 * beta.DrawsPerChain + 100]; // Chain 2, draw 100.
+
+var all = new double[beta.TotalDraws * beta.ElementCount];
+beta.CopyDrawsTo(new TensorSpan<double>(all, [beta.Chains, beta.DrawsPerChain, beta.ElementCount]));
+double same = all[(2 * beta.DrawsPerChain + 100) * beta.ElementCount + 1];
+```
+
+```fsharp
+let beta = posterior["beta"]
+let one = beta.ToArray(element = 1)
+let value = one[2 * beta.DrawsPerChain + 100] // Chain 2, draw 100.
+
+let all = Array.zeroCreate<float> (int beta.TotalDraws * beta.ElementCount)
+let shape = [| nativeint beta.Chains; nativeint beta.DrawsPerChain; nativeint beta.ElementCount |]
+beta.CopyDrawsTo(TensorSpan<float>(all, ReadOnlySpan shape))
+let same = all[(2 * beta.DrawsPerChain + 100) * beta.ElementCount + 1]
+```
+
+To give these arrays their axes elsewhere, here with four chains of 1,000 draws and three elements:
+
+| Array | NumPy | R |
+| --- | --- | --- |
+| `one` | `one.reshape(4, 1000)` | `matrix(one, nrow = 4, byrow = TRUE)` |
+| `all` | `all.reshape(4, 1000, 3)` | `aperm(array(all, dim = c(3, 1000, 4)), c(3, 2, 1))` |
+
+NumPy changes the last axis fastest by default, as this library does. R changes the first axis fastest, so the plain
+`matrix(one, nrow = 4)` would mix the chains. Positions start at 1 in R.
 
 ## Select one element
 
@@ -546,8 +598,9 @@ the runtime reclaim the draws.
 
 `ChainValues(chain)` borrows the draws of one chain and never copies them. `ToArray()` copies those of every chain.
 `Mean()` [uses the weights](#get-a-mean-standard-deviation-or-median). To estimate something else after an update,
-multiply your value for each draw by its weight from `Source.Weights()`, which has the same order as `ToArray()`, and add
-the products. Leave out any draw with a weight of zero. Its value can be NaN, and that would make the whole sum NaN.
+multiply your value for each draw by its weight from `Source.ToWeightArray()`, which has the same order as `ToArray()`,
+and add the products. Leave out any draw with a weight of zero. Its value can be NaN, and that would make the whole sum
+NaN.
 
 [causal]: ../causal/src/Axiotypic.Causal.Bayesian/README.md#read-the-draws
 [posterior]: src/Axiotypic.Statistics.Bayesian/Posterior.cs

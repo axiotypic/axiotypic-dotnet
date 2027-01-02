@@ -240,6 +240,7 @@ public sealed partial class VariableDraws
     internal ReadOnlySpan<double> Row(int chain, int draw) => _values[chain].AsSpan(draw * Length, Length);
 
     /// <summary>Copies every element to [chain, draw, element], including strided destinations.</summary>
+    /// <exception cref="ArgumentException">The destination has another shape, or its cells overlap.</exception>
     public void CopyDrawsTo(TensorSpan<double> destination)
     {
         ValidateDestination(destination, [Chains, DrawsPerChain, Length]);
@@ -274,7 +275,9 @@ public sealed partial class VariableDraws
         }
     }
 
-    /// <summary>Copies one element to [chain, draw] for diagnostics.</summary>
+    /// <summary>Copies one element to [chain, draw] for diagnostics, including strided destinations.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such element.</exception>
+    /// <exception cref="ArgumentException">The destination has another shape, or its cells overlap.</exception>
     public void CopyDrawsTo(int element, TensorSpan<double> destination)
     {
         CheckElement(element);
@@ -369,6 +372,7 @@ public sealed partial class VariableDraws
 
     /// <summary>Copies one element into a new array in chain order, with all draws of each chain together.</summary>
     /// <remarks>
+    /// Draw <c>d</c> of chain <c>c</c> is at position <c>c * DrawsPerChain + d</c>.
     /// The array contains values only. After reweighting, averaging it directly ignores the weights.
     /// Use <see cref="Mean(int)"/> for the weighted mean.
     /// </remarks>
