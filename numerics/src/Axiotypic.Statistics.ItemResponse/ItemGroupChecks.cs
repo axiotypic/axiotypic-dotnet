@@ -91,7 +91,8 @@ public sealed class ItemGroupChecks : IReadOnlyList<ItemGroupCheck>, IContentSou
     /// <returns>
     /// A frame with the columns <c>item</c>, <c>firstAnswers</c>, <c>secondAnswers</c>, <c>difficultyDifference</c>,
     /// <c>difficultyDifferenceError</c>, <c>discriminationDifference</c>, <c>discriminationDifferenceError</c>,
-    /// <c>chanceDifference</c> and <c>pValue</c>.
+    /// <c>chanceDifference</c>, <c>pValue</c> and <c>blankReason</c>. The last one holds the name of the
+    /// <see cref="ItemGroupBlankReason"/>, and is empty if the item has none.
     /// </returns>
     public ReadOnlyDataFrame ToDataFrame() => ReadOnlyDataFrame.Create(
     [
@@ -105,12 +106,14 @@ public sealed class ItemGroupChecks : IReadOnlyList<ItemGroupCheck>, IContentSou
             name: "discriminationDifferenceError"),
         ReadOnlySeries.Create(_checks.Select(check => check.ChanceDifference).ToArray(), name: "chanceDifference"),
         ReadOnlySeries.Create(_checks.Select(check => check.PValue).ToArray(), name: "pValue"),
+        ReadOnlySeries.Create(_checks.Select(check => check.BlankReason?.ToString() ?? "").ToArray(), name: "blankReason"),
     ]);
 
     /// <summary>Shows a table of the items, with the smallest p-values first.</summary>
     /// <remarks>
     /// <see cref="ContentOptions.MaxRows"/> limits the items shown, and leaves out the largest p-values. The table of a Rasch fit
-    /// has no column for the discrimination.
+    /// has no column for the discrimination. A note under the table says why a number is blank, and names up to five items for each
+    /// reason. <see cref="ItemGroupCheck.BlankReason"/> has the reason for every item.
     /// </remarks>
     public RichContent ToContent(ContentOptions options)
     {
@@ -124,9 +127,12 @@ public sealed class ItemGroupChecks : IReadOnlyList<ItemGroupCheck>, IContentSou
             $"Each difference is {SecondGroup} minus {FirstGroup}, for people of equal ability.",
             ShownRows.DescribeChance(options, TestedCount, "items"),
         ];
-        if (_checks.Any(check => double.IsNaN(check.PValue) || double.IsNaN(check.DifficultyDifference)))
+        var blanks = _checks.Where(check => check.BlankReason is not null).GroupBy(check => check.BlankReason).OrderBy(blank => blank.Key)
+            .ToArray();
+        notes.AddRange(blanks.Select(Explain));
+        if (blanks.Length > 0)
         {
-            notes.Add("A blank means that the answers cannot tell.");
+            notes.Add("A blank does not show that an item is faulty.");
         }
 
         notes.AddRange(_unresolvedLinks.Select(link => options.Text($"The check could not use the link {link.ToString()}.")));
@@ -151,6 +157,18 @@ public sealed class ItemGroupChecks : IReadOnlyList<ItemGroupCheck>, IContentSou
             Notes = [.. notes],
             Omitted = shown < rows.Length ? new OmittedRows(shown, rows.Length - shown) : null,
         });
+
+        RichText Explain(IGrouping<ItemGroupBlankReason?, ItemGroupCheck> blank)
+        {
+            const int MostNames = 5;
+            ItemGroupCheck[] checks = [.. blank];
+            var number = blank.Key == ItemGroupBlankReason.NoDifficulty ? "difference in difficulty" : "p-value";
+            var names = string.Join(", ", checks.Take(MostNames).Select(check => check.Name));
+            var more = checks.Length - MostNames;
+            return more > 0
+                ? options.Text($"The {number} is blank for {names} and {more} more, because {checks[0].ReasonText}.")
+                : options.Text($"The {number} is blank for {names}, because {checks[0].ReasonText}.");
+        }
 
         static double? Show(double value) => double.IsNaN(value) ? null : value;
     }

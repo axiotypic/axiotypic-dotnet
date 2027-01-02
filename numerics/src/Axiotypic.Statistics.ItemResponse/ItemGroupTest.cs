@@ -64,7 +64,7 @@ internal sealed class ItemGroupTest
     }
 
     /// <summary>Compares the fit with a fit in which one item is split, for each item.</summary>
-    private Evidence?[] SplitEach(int[] tested)
+    private Evidence[] SplitEach(int[] tested)
     {
         var count = _data.ItemCount;
         var values = _answers.Values;
@@ -73,34 +73,47 @@ internal sealed class ItemGroupTest
         {
             if (!HasEnough(item) || !HasEnough(count + item))
             {
-                return null;
+                return Evidence.Blank(ItemGroupBlankReason.TooFewAnswers);
             }
 
             int[][] places = [[.. Enumerable.Range(0, count)], [.. Enumerable.Range(0, count)]];
             places[1][item] = count;
             var start = new ItemValues([.. values.Slopes, values.Slopes[item]], [.. values.Intercepts, values.Intercepts[item]]);
-            return Fit(places, start, _answers.Curves, workers: 1) is (var split, HasResult: true) && IsSettled(split)
-                ? Compare(split, item, count, _fit.LogLikelihood)
-                : null;
+
+            // This has one item more than the first fit, so it has enough items. Only a missing link can stop it from starting.
+            return Fit(places, start, _answers.Curves, workers: 1) is not var (split, hasResult)
+                ? Evidence.Blank(ItemGroupBlankReason.OnlyLink)
+                : hasResult && IsSettled(split)
+                    ? Compare(split, item, count, _fit.LogLikelihood)
+                    : Evidence.Blank(ItemGroupBlankReason.NoSeparateFit);
         });
     }
 
     /// <summary>
     /// Compares a fit in which every item but the links is split with a fit in which one of them is joined, for each of them.
     /// </summary>
-    private Evidence?[] JoinEach(int[] tested, bool[] isLink)
+    private Evidence[] JoinEach(int[] tested, bool[] isLink)
     {
-        if (SplitAllButLinks(isLink) is not var (split, places))
-        {
-            return new Evidence?[tested.Length];
-        }
-
+        var fit = SplitAllButLinks(isLink);
         return RunEach(tested, item =>
         {
+            // Other links do not help an item with too few answers, so this reason comes before a failure of the links.
+            if (!HasEnough(item) || !HasEnough(isLink.Length + item))
+            {
+                return Evidence.Blank(ItemGroupBlankReason.TooFewAnswers);
+            }
+
+            if (fit is not var (split, places))
+            {
+                return Evidence.Blank(ItemGroupBlankReason.NoLinkFit);
+            }
+
             var (first, second) = (places[0][item], places[1][item]);
-            return first >= 0 && second >= 0 && Join(split, places, first, second) is { } joined
-                ? Compare(split, first, second, joined)
-                : null;
+            return first < 0 || second < 0
+                ? Evidence.Blank(ItemGroupBlankReason.NoSeparateFit)
+                : Join(split, places, first, second) is { } joined
+                    ? Compare(split, first, second, joined)
+                    : Evidence.Blank(ItemGroupBlankReason.NoSharedFit);
         });
     }
 
@@ -186,9 +199,9 @@ internal sealed class ItemGroupTest
     private static int[][] Replace(int[][] places, int from, int to) =>
         [.. places.Select(row => row.Select(place => place == from ? to : place > from ? place - 1 : place).ToArray())];
 
-    private Evidence?[] RunEach(int[] tested, Func<int, Evidence?> test)
+    private Evidence[] RunEach(int[] tested, Func<int, Evidence> test)
     {
-        var evidence = new Evidence?[tested.Length];
+        var evidence = new Evidence[tested.Length];
         ReplicateLoop.Run(tested.Length, _workers, () => evidence, (place, results) => results[place] = test(tested[place]),
             finish: null, progress: null, _cancellationToken);
         return evidence;
@@ -268,12 +281,12 @@ internal sealed class ItemGroupTest
             slopes[second] - slopes[first],
             discriminationError,
             sum / people,
-            new ChiSquaredDistribution(_fit.Model == ItemModel.Rasch ? 1 : 2).UpperProbability(statistic));
+            new ChiSquaredDistribution(_fit.Model == ItemModel.Rasch ? 1 : 2).UpperProbability(statistic),
+            hasDifficulties ? null : ItemGroupBlankReason.NoDifficulty);
     }
 
-    private ItemGroupCheck Describe(int item, Evidence? evidence) => new(_answers.Names[item], _fit.Groups[0].Name,
-        _fit.Groups[1].Name, _parts.GetAnswerCount(item), _parts.GetAnswerCount(_data.ItemCount + item),
-        evidence ?? new Evidence(double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN));
+    private ItemGroupCheck Describe(int item, Evidence evidence) => new(_answers.Names[item], _fit.Groups[0].Name,
+        _fit.Groups[1].Name, _parts.GetAnswerCount(item), _parts.GetAnswerCount(_data.ItemCount + item), evidence);
 
     /// <summary>What the two fits say about an item. Each difference is the second group minus the first.</summary>
     /// <remarks>
@@ -281,5 +294,9 @@ internal sealed class ItemGroupTest
     /// of the type argument of <see cref="ReplicateLoop.Run{TWorker}"/>.
     /// </remarks>
     internal readonly record struct Evidence(double Difficulty, double DifficultyError, double Discrimination, double DiscriminationError,
-        double Chance, double PValue);
+        double Chance, double PValue, ItemGroupBlankReason? BlankReason)
+    {
+        internal static Evidence Blank(ItemGroupBlankReason reason) =>
+            new(double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, reason);
+    }
 }
