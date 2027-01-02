@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using StudyDesigner.Core.Kinds;
+
 namespace StudyDesigner.Core.Simulation;
 
 /// <summary>Simulates every size of a page, one after the other.</summary>
@@ -15,12 +17,12 @@ public static class SimulationRun
     /// <param name="cancellationToken">Stops the simulation. The sizes that have finished stay.</param>
     /// <returns>The state at the end.</returns>
     public static async Task<SimulationState> RunAsync(
-        StudyInputs inputs, Action<SimulationState> report, int workers, CancellationToken cancellationToken = default)
+        MeansInputs inputs, Action<SimulationState> report, int workers, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(inputs);
         ArgumentNullException.ThrowIfNull(report);
         var state = new SimulationState(inputs);
-        foreach (var size in inputs.GetSizes())
+        foreach (var size in inputs.Bayesian.GetSizes())
         {
             var progress = new SimulationProgress();
             state = state with { Running = size };

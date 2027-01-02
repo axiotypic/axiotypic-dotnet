@@ -9,8 +9,8 @@ namespace StudyDesigner.Core;
 /// <summary>What a study with a t test can be expected to find.</summary>
 public sealed record StudyPlan
 {
-    /// <summary>The inputs that these results belong to.</summary>
-    public required StudyInputs Inputs { get; init; }
+    /// <summary>The study that these results belong to.</summary>
+    public required TTestStudy Study { get; init; }
 
     /// <summary>The planned study, if the gain is exactly the one that is expected.</summary>
     public required PlannedTTestResult Planned { get; init; }
