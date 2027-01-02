@@ -376,8 +376,17 @@ Points can overlap. Keep the table with the plot so readers can look up each key
 The [batch examples][batches] use the same table for two views.
 
 For an exact refit, fit the model again without the unit being scored. The legend flags a replacement score or an
-unresolved warning on either model. A pair can have both. If a refit failed, the original score keeps its warning.
-Read the refit report to see whether anyone attempted a refit. Check `IsExactRefit` to identify replacement scores.
+unresolved warning on either model. A pair can have both. Each status has the same marker in every figure:
+
+| Marker | Legend | Meaning |
+| --- | --- | --- |
+| Disc | Original score, or no legend when every score is original | Neither model has a refit or a warning |
+| Square | Exact refit | At least one score comes from an exact refit, and neither has a warning |
+| Triangle | Unresolved warning | At least one score has a warning, and neither comes from an exact refit |
+| Diamond | Refit and warning | The pair has both |
+
+If a refit failed, the original score keeps its warning. Read the refit report to see whether anyone attempted a refit.
+Check `IsExactRefit` to identify replacement scores.
 
 [bayesian]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md

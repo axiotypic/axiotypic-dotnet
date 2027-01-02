@@ -297,11 +297,15 @@ public sealed class ShapPlotTests
         Assert.Equal(first < 0 || second < 0 ? [null] : [], strokes["#b8441c"]);
         Assert.Equal(["1 4"], strokes["#758595"]);
 
-        // Each level has a disc, which is the only marker made of curves.
-        var marker = root.Elements(ns + "g").Elements(ns + "use").Select(use => use.Attribute(XName.Get("href", "http://www.w3.org/1999/xlink"))!.Value)
-            .Distinct();
-        var outline = root.Descendants().Single(element => $"#{element.Attribute("id")?.Value}" == Assert.Single(marker));
-        Assert.Contains("C", outline.Attribute("d")!.Value, StringComparison.Ordinal);
+        CheckDiscs(root);
+    }
+
+    [Fact]
+    public void ADistributionDrawsDotsAndASolidZeroLine()
+    {
+        var root = XElement.Parse(Svg(ShapPlot.FromDense(Sum(3, -2), ["a", "b"], "Controls").Distribution()));
+        Assert.DoesNotContain(root.Descendants(), element => element.Attribute("stroke-dasharray") is not null);
+        CheckDiscs(root);
     }
 
     [Fact]
@@ -471,6 +475,16 @@ public sealed class ShapPlotTests
             // SVG rounds positions to a thousandth of a logical unit.
             Assert.Equal(scale.ToPosition(expected[i]), (double)points[i].Attribute("x")!, 0.001);
         }
+    }
+
+    /// <summary>Checks that the only marker is a disc, which is the only one made of curves.</summary>
+    private static void CheckDiscs(XElement root)
+    {
+        var ns = root.Name.Namespace;
+        var marker = root.Elements(ns + "g").Elements(ns + "use").Select(use => use.Attribute(XName.Get("href", "http://www.w3.org/1999/xlink"))!.Value)
+            .Distinct();
+        var outline = root.Descendants().Single(element => $"#{element.Attribute("id")?.Value}" == Assert.Single(marker));
+        Assert.Contains("C", outline.Attribute("d")!.Value, StringComparison.Ordinal);
     }
 
     private static string Svg(ShapChart chart)

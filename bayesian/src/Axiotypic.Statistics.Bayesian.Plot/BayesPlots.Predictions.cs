@@ -136,10 +136,11 @@ public static partial class BayesPlots
             description += $"{(curves.Count > 0 ? " Another " : "")}{Count(constant, "simulated data set")} had equal values and no curve.";
         }
 
+        // Dashes on many thin curves that overlap would be hard to read, so the one thick curve has them.
         var panel = Panel.Create(
-            curves.Line("simulated").WithColor(Teal).WithOpacity(0.3).WithLineWidth(1.2).WithTitle("Simulated"),
+            curves.Line("simulated").WithColor(Teal).WithOpacity(0.3).WithLineWidth(1.2).WithDashes(LineDashes.Solid).WithTitle("Simulated"),
             Mark.Line(Column.Copy(observed.Points.Span), Column.Copy(observed.Heights.Span))
-                .WithKey("observed").WithColor(Accent).WithLineWidth(3).WithTitle("Observed"))
+                .WithKey("observed").WithColor(Accent).WithLineWidth(3).WithDashes(LineDashes.Dashed).WithTitle("Observed"))
             .WithX(Axis.Linear().WithTitle(check.Name))
             .WithY(Axis.Linear().WithTitle("Density"));
         return Figure.Single(panel)
@@ -420,10 +421,10 @@ public static partial class BayesPlots
 
         var unit = Column.Copy<double>([0, 1]);
         var panel = Panel.Create(
-            Mark.Line(unit, unit).WithKey("uniform").WithColor(Ink).WithTitle("Uniform"),
-            steps.Line("pit").WithColor(Teal).WithLineWidth(2).WithTitle("PIT"),
+            Mark.Line(unit, unit).WithKey("uniform").WithColor(Ink).WithDashes(LineDashes.Solid).WithTitle("Uniform"),
+            steps.Line("pit").WithColor(Teal).WithLineWidth(2).WithDashes(LineDashes.Dashed).WithTitle("PIT"),
             Mark.Points(Column.Copy(marked), Column.Copy(marked.Select(distribution.CumulativeProbability).ToArray()))
-                .WithKey("leading").WithColor(Accent).WithTitle("Leading observations"));
+                .WithKey("leading").WithColor(Accent).WithMarker(MarkerShape.Triangle).WithTitle("Leading observations"));
         var warnings = report.IsLeaveOneOut
             ? $" The check flagged {Count(report.ParetoWarnings.Count, "Pareto k warning")}."
             : "";

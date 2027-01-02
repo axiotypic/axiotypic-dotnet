@@ -308,10 +308,10 @@ let saveEstimates () =
 saveEstimates ()
 ```
 
-The left panel shows the probability of passing under each intervention, averaged over the same students.
-For the regression these probabilities are 0.45 without tutoring and 0.60 with tutoring. The right panel shows
-the difference, tutoring minus no tutoring. The estimate of 0.15 means 15 percentage points. The horizontal
-line at zero marks no difference.
+The left panel shows the probability of passing under each intervention, averaged over the same students. Discs show the
+probabilities without tutoring and squares those with it. For the regression they are 0.45 and 0.60. The right panel
+shows the difference, tutoring minus no tutoring. The estimate of 0.15 means 15 percentage points. The horizontal line at
+zero marks no difference.
 
 The regression bar gives a confidence interval. The Bayesian bar gives a credible interval from the posterior
 draws of the difference. A point estimate without bounds has no bar. `effects.Rows` keeps the original control,

@@ -63,9 +63,9 @@ public sealed class EffectPlotTests
         Assert.Equal(expected, plot.Rows);
         var prepared = plot.Figure.Prepare();
         var methods = Column.Copy(["Frequentist", "Bayesian"]);
-        Assert.Equal(Mark.Points(methods, Column.Copy([0.45, 0.47])).WithKey("control").WithTitle(Control),
+        Assert.Equal(Mark.Points(methods, Column.Copy([0.45, 0.47])).WithKey("control").WithTitle(Control).WithMarker(MarkerShape.Disc),
             plot.Figure.Panels[0].Layers[0]);
-        Assert.Equal(Mark.Points(methods, Column.Copy([0.60, 0.59])).WithKey("treated").WithTitle(Treated),
+        Assert.Equal(Mark.Points(methods, Column.Copy([0.60, 0.59])).WithKey("treated").WithTitle(Treated).WithMarker(MarkerShape.Square),
             plot.Figure.Panels[0].Layers[1]);
         var kinds = new Series<string>(["Confidence interval", "Credible interval"])
             .WithCategories(CategorySet.CreateOrdered("Confidence interval", "Credible interval"));
@@ -85,6 +85,7 @@ public sealed class EffectPlotTests
         layout.WriteSvg(stream);
         var svg = XDocument.Parse(Encoding.UTF8.GetString(stream.ToArray()));
         Assert.Equal(Target, svg.Root!.Element(svg.Root.Name.Namespace + "title")!.Value);
+        Assert.DoesNotContain(svg.Descendants(), element => element.Attribute("stroke-dasharray") is not null);
         var description = svg.Root.Element(svg.Root.Name.Namespace + "desc")!.Value;
         Assert.StartsWith(plot.Summary, description, StringComparison.Ordinal);
         // The SVG writer appends each distinct label drawn on the page to the description.

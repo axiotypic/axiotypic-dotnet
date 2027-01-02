@@ -92,8 +92,8 @@ public sealed class EffectPlot : IContentSource
             ? MeanAxis([.. controls, .. treatments]).WithTitle("Mean (outcome units)")
             : Axis.Linear(new Range<double>(0, 1)).WithTitle("Probability (0 to 1)");
         var points = Panel.Create(
-                Mark.Points(positions, Column.Copy(controls)).WithKey("control").WithTitle(controlLabel),
-                Mark.Points(positions, Column.Copy(treatments)).WithKey("treated").WithTitle(treatedLabel))
+                Mark.Points(positions, Column.Copy(controls)).WithKey("control").WithTitle(controlLabel).WithMarker(MarkerShape.Disc),
+                Mark.Points(positions, Column.Copy(treatments)).WithKey("treated").WithTitle(treatedLabel).WithMarker(MarkerShape.Square))
             .WithX(Axis.Category().WithTitle("Estimation method"))
             .WithY(axis);
         Figure = Figure.Grid(1, 2, points, Differences(changes, intervals, direction))

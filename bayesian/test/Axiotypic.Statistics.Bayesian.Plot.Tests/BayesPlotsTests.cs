@@ -364,6 +364,22 @@ public sealed class BayesPlotsTests
             .Select(item => rows.Single(row => row.Unit == item.Position).Value).ToArray();
     }
 
+    [Fact]
+    public void AFigureKeepsItsStylesAfterAnotherSeriesInASharedLegend()
+    {
+        var (model, fit) = Fit();
+        var check = model.CheckPredictions(fit, "y", 19, cancellationToken: Token);
+        var band = RankBand.Create(fit.Chains, fit.Draws, new Philox(97), pointCount: 10, iterations: 500, cancellationToken: Token);
+        var other = Panel.Create(Mark.Line(Column.Copy([0d, 1]), Column.Copy([0d, 1])).WithKey("other").WithTitle("Other"));
+        foreach (var figure in new[] { BayesPlots.Rank(fit.Quantities, band, 5), BayesPlots.Densities(check), BayesPlots.Pit(check, 23) })
+        {
+            var styles = FigureText.Styles(figure);
+            Assert.Contains(styles, style => style.Contains(" dashes ", StringComparison.Ordinal) && !style.EndsWith("none", StringComparison.Ordinal));
+            var shared = Figure.Grid(1, 2, other, Assert.Single(figure.Panels)).WithSharedLegend();
+            Assert.Subset(FigureText.Styles(shared), styles);
+        }
+    }
+
     private static void CheckPit(Figure figure, double[] values, double[] marked)
     {
         var cdf = EmpiricalDistribution.Create<double>(values);
@@ -382,6 +398,7 @@ public sealed class BayesPlotsTests
             segments.Add(([previous, 1], [1, 1]));
         }
 
+        Check(figure, "uniform", Lines([([0, 1], [0, 1])]));
         Check(figure, "pit", Lines(segments));
         Check(figure, "leading", Mark.Points(Column.Copy(marked),
             Column.Copy(marked.Select(cdf.CumulativeProbability).ToArray())));
@@ -394,9 +411,16 @@ public sealed class BayesPlotsTests
         return Mark.Line(Join(lines.Select(line => line.X)), Join(lines.Select(line => line.Y)));
     }
 
-    // Layer equality includes the columns and their missing rows. Normalize presentation before comparing.
+    // Layer equality includes the columns, their missing rows and the style. Normalize the title and the color before comparing.
     private static void Check(Figure figure, string key, Layer expected)
     {
+        expected = key switch
+        {
+            "chains" or "simulated" or "uniform" => expected.WithDashes(LineDashes.Solid),
+            "limits" or "observed" or "pit" => expected.WithDashes(LineDashes.Dashed),
+            "leading" => expected.WithMarker(MarkerShape.Triangle),
+            _ => expected,
+        };
         var layer = Assert.Single(Assert.Single(figure.Panels).Layers, item => item.Key == key);
         Assert.Equal(Plain(expected.WithKey(key)), Plain(layer));
 

@@ -359,6 +359,10 @@ defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer). Make a sample wid
 marker, with at least one period of its dashes. Leave a clear strip in a fill for a line of the same color, and keep the
 plot area far enough from each edge of the page or cell to draw a point on a limit whole.
 
+A library that builds a figure for its callers sets the marker, dashes or pattern of each titled layer itself. Otherwise
+the style of a layer would change when the data have no rows for another one, or when a caller puts the panel in a grid
+with a shared legend.
+
 **Page color.** Paint the page once. An opaque page can go under each cell of a grid again, but a second coat of a
 translucent color would show. Paint nothing for a transparent page, so that every writer leaves it clear. An outline in
 the background color must hide what is behind the marker. On a page that is not opaque, mix its color with the background
