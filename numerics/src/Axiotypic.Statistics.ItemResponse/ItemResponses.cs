@@ -188,6 +188,30 @@ public sealed class ItemResponses
             TrueAbilities is null ? null : [.. kept.Select(person => TrueAbilities[person])]);
     }
 
+    /// <summary>Keeps some answers of each person, in a given order. Every person and every item stays.</summary>
+    /// <param name="kept">For each person, the places among their own answers.</param>
+    internal ItemResponses KeepAnswers(int[][] kept)
+    {
+        var starts = new int[_starts.Length];
+        for (var person = 0; person < kept.Length; person++)
+        {
+            starts[person + 1] = starts[person] + kept[person].Length;
+        }
+
+        var items = new int[starts[^1]];
+        var answers = new bool[items.Length];
+        for (var person = 0; person < kept.Length; person++)
+        {
+            for (var i = 0; i < kept[person].Length; i++)
+            {
+                items[starts[person] + i] = _items[_starts[person] + kept[person][i]];
+                answers[starts[person] + i] = _answers[_starts[person] + kept[person][i]];
+            }
+        }
+
+        return new ItemResponses([.. People], [.. Items], starts, items, answers, TrueAbilities is null ? null : [.. TrueAbilities]);
+    }
+
     /// <summary>Gets the items that a person answered, as places in <see cref="Items"/>, and the answers.</summary>
     internal (ReadOnlyMemory<int> Items, ReadOnlyMemory<bool> Answers) GetAnswers(int person)
     {

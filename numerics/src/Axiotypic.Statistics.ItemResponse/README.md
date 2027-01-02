@@ -671,6 +671,173 @@ let loaded = load "words.bank"
 The [rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-an-item-bank)
 list the fields.
 
+## Ask fewer items
+
+An item that is far too easy or far too hard for a person says little about them. An **adaptive test** looks at the
+answers so far and asks the item that says the most at the current score. It can reach the same error with fewer items
+than a fixed test. First read [when not to use one](#know-when-not-to-use-an-adaptive-test).
+
+`AdaptiveTest` holds the answers and the score of one person. It has no clock, screen or storage, so your program asks
+the question:
+
+```csharp
+var range = Enumerable.Range(0, 200);
+var vocabulary = ItemBank.FromDifficulty(
+    range.Select(i => $"word {i}"), range.Select(i => 1.5 + 0.1 * (i % 10)), range.Select(i => -2.5 + 0.025 * i));
+
+// Stop when the error reaches 0.25, but ask at least 10 words and at most 40.
+var rules = new AdaptiveTestOptions { MinimumItems = 10, MaximumItems = 40, StandardError = 0.25 };
+var test = new AdaptiveTest(vocabulary, rules);
+while (test.Next is { } next)
+{
+    test.Record(next, Says(next));
+}
+
+Console.WriteLine($"{test.Score}, after {test.Answers.Count} words");  // 0.52 with an error of 0.25, after 14 words
+
+// Stands in for the person, who knows the easier words.
+static bool Says(string word) => int.Parse(word.AsSpan(5)) < 120;
+```
+
+```fsharp
+let vocabulary =
+    ItemBank.FromDifficulty(
+        [ for i in 0..199 -> $"word {i}" ],
+        [ for i in 0..199 -> 1.5 + 0.1 * float (i % 10) ],
+        [ for i in 0..199 -> -2.5 + 0.025 * float i ]
+    )
+
+let rules = AdaptiveTestOptions(MinimumItems = 10, MaximumItems = 40, StandardError = 0.25)
+
+let rec run (test: AdaptiveTest) says =
+    match test.Next with
+    | null -> test
+    | next ->
+        test.Record(next, says next)
+        run test says
+
+let finished = run (AdaptiveTest(vocabulary, rules)) (fun word -> int (word.Substring 5) < 120)
+printfn $"{finished.Score}, after {finished.Answers.Count} words"
+```
+
+- **The next item is the one with the most [information](#see-where-a-test-measures-well) at the current score.** If two
+  items give the same, the test takes the first of them in the bank. So the same answers always lead to the same items.
+- **The score starts from the prior of the bank.** It is the score that `Score` gives for the same answers. The error
+  also depends on the prior, so [another prior](#use-the-spread-of-one-group) can make a test stop sooner or later.
+- **Without a limit, a test asks every item.** Set `MaximumItems`, `StandardError` or both.
+- **`StartAbility` chooses a first item for someone you know something about,** such as their age. It does not change
+  how the score is worked out.
+- **`ExcludedItems` are never asked.** Use it for the items of the last visit.
+- **`Record` takes any item that has no answer yet.** So a test can start with items that you choose.
+
+### Continue a test later
+
+Save `AnsweredItems` and `Answers` in your own way, and pass them to `Resume`. With the same bank, rules and order, the
+test gives the same next item and the same score.
+
+```csharp
+var started = new AdaptiveTest(vocabulary, rules);
+started.Record("word 99", answer: true);
+string[] savedItems = [.. started.AnsweredItems];
+int[] savedAnswers = [.. started.Answers];
+
+var continued = AdaptiveTest.Resume(vocabulary, savedItems, savedAnswers, rules);
+Console.WriteLine(continued.Next == started.Next);  // True
+```
+
+```fsharp
+let continued = AdaptiveTest.Resume(vocabulary, finished.AnsweredItems, finished.Answers, rules)
+```
+
+### Try the rules on answers that you have
+
+`Replay` gives each person in a table of answers a short test. It offers a person only the items that they answered, and
+never counts a missing answer as a no.
+
+```csharp
+var pupils = vocabulary.Simulate(people: 2_000, seed: 7);
+var replay = AdaptiveTest.Replay(vocabulary, pupils, rules);
+Console.WriteLine(replay);
+```
+
+```fsharp
+let pupils = vocabulary.Simulate(people = 2_000, seed = 7UL)
+let replay = AdaptiveTest.Replay(vocabulary, pupils, rules)
+printfn "%O" replay
+```
+
+```text
+Result                             Value
+---------------------------------  -----
+People                              2000
+Mean number of items                14.9
+Items never used                      75
+Correlation with the full score    0.976
+Correlation with the true ability   0.97
+
+The short score and the full score share answers, so their correlation looks better than it should.
+```
+
+- **`Correlation` looks better than it should.** It compares the short score with the score from all of the person's
+  answers. The same answers are in both.
+- **`TrueCorrelation` compares the short score with the true ability.** Only answers from `Simulate` have one. It is
+  null for all others.
+- **`UnusedItems` names the items that nobody got.** An item that nobody answered, or that you excluded, does not count.
+- **`Scores`, `FullScores` and `UsedAnswers` hold the details.** Use them to compare the scores of each person.
+
+**A replay does not show that the short test works.** The people gave these answers in a full test. In a short one they
+get other items before each question, and they can be less tired.
+[Kachergis and others (2022)](https://doi.org/10.1044/2022_JSLHR-21-00372) found a correlation of .99 between an
+adaptive test and the full form in a simulation. When 204 families answered both forms, it was .92. So run a trial in
+which the same people answer both forms.
+
+### Know when not to use an adaptive test
+
+- **You need the answer to certain items.** A study that teaches some words needs those words asked. An adaptive test
+  may leave them out. Ask them all, or record them first and let the test add others.
+- **You want to compare people item by item.** Each person gets other items, so only the scores can be compared.
+- **The content must be balanced.** The test looks only at information. It can ask ten verbs and no noun. This library
+  has no rule for that yet.
+- **The items must stay secret.** Everyone starts with the same item, and a few items do most of the work. In a
+  simulation with 680 items and 25 for each of 2,000 people, 504 items were never asked. Nothing here limits how often
+  an item is used.
+- **Few people stand behind the item values.** The next section shows what that does to the error.
+
+### Know how far to trust the error of an adaptive test
+
+We simulated tests of 20 items from a bank of 200. If the item values are exact and people come from the population of
+the bank, 95% intervals held the true ability of 95.0% of 20,000 people. For tests that stopped at an error of 0.3, it
+was 95.1%.
+
+**The rate is not 95% at each ability.** The score pulls people toward the average, so the intervals miss more often for
+people far from it. Each rate comes from 20,000 people of that ability:
+
+| True ability | Intervals that held it |
+| --- | --- |
+| −2 | 92.6% |
+| −1 | 94.9% |
+| 0 | 96.1% |
+| 1 | 95.5% |
+| 2 | 92.9% |
+
+**The rate is too low if few people stand behind the item values.** The error treats the values as exact. An adaptive
+test prefers items with a large discrimination, and some of those are large only by chance. We fitted the 200 items with
+the two-parameter model to simulated people, and then tested 1,000 new people with each fit:
+
+| People behind the items | Fits | Intervals that held the true ability |
+| --- | --- | --- |
+| 200 | 60 | 88.8% |
+| 500 | 40 | 92.8% |
+| 2,000 | 20 | 94.5% |
+
+Chance alone moves these three rates by about 0.4, 0.2 and 0.2 points, which is one standard error. The
+[plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/item-response-plan.md#scores-and-adaptive-tests) has
+another trial with other items. It gave 85.8%, 92.7% and 95.3%. Real answers also break the model in ways that no
+simulation here covers, so expect lower rates.
+
+**Chosen items say more than random ones.** We fitted 680 items to 1,461 simulated people and tested 2,000 new ones.
+After 25 chosen items, the scores had a correlation of .977 with the true ability. After 25 random items it was .928.
+
 ## Know what the error of a score leaves out
 
 - **The error treats the item values as exact.** Values that came from a few hundred people are uncertain, and the true
@@ -763,6 +930,10 @@ gives the details.
 
 `CheckPeople` took about 33 seconds for 7,633 people with 680 answers each on one thread, and about 9 seconds on four.
 For 20,000 people with 15 answers each it took about 14 seconds on one thread, because it counts every pattern.
+
+One step of an adaptive test, which takes an answer and chooses the next of 680 items, took about 30 millionths of a
+second on one thread of a 4-core cloud machine. This is an average over the first 50 items. A replay of 2,000 people
+with 680 answers each and 50 items took about 3.5 seconds.
 
 On one thread of a 4-core cloud machine, the default method scored 7,633 people on 680 items each in under 3 seconds. It
 scored 20,000 people on 15 items in about 0.2 seconds. Very steep items and a very wide prior take longer.
