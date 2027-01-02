@@ -134,6 +134,15 @@ public sealed class ItemBankTests
     }
 
     [Fact]
+    public void ASteepItemCanGiveInformationWhenItsOddsRoundToZero()
+    {
+        // In units of the smallest positive double, 100² exp(1074 log(2) − 746) is about 2101.51.
+        var item = ItemBank.FromDifficulty(["steep"], [100], [0]).Items[0];
+        Assert.Equal(2102 * double.Epsilon, item.Information(7.46));
+        Assert.Equal(item.Information(7.46), item.Information(-7.46));
+    }
+
+    [Fact]
     public void AnotherPriorLeavesTheFirstBankAlone()
     {
         var prior = AbilityPrior.Normal(1, 0.5);

@@ -32,10 +32,20 @@ internal static partial class TestSelection
         ["*.md", "*.qmd", "site/references.bib", "cspell.config.yaml"];
 
     /// <summary>
-    /// The files among the prose that a build or a test reads, as Git pathspecs. The compiler reads the AnalyzerReleases
-    /// files, and tests compare the page with the types and properties in the library.
+    /// The Markdown files that the compiler or tests read, as Git pathspecs. Keep these in sync with ci.yml,
+    /// which checks for a prose-only change before installing the SDK.
     /// </summary>
-    public static IReadOnlyList<string> ProseThatBuildsRead { get; } = ["*AnalyzerReleases.*.md", "docs/data-frame-json.md"];
+    public static IReadOnlyList<string> ProseThatBuildsRead { get; } =
+    [
+        "*AnalyzerReleases.*.md",
+        "docs/data-frame-json.md",
+        "*/src/*/README.md",
+        "content/Guide.md",
+        "content/test/Axiotypic.Content.Tests/Pages/*.md",
+        "plot/eng/Color-scales.md",
+        "site/examples/_route.md",
+        "site/examples/_trip-times.md",
+    ];
 
     /// <summary>
     /// Code and data of a family's libraries and tests, without its project files. The sample tests build the programs with
@@ -88,6 +98,13 @@ internal static partial class TestSelection
         var changed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var path in paths)
         {
+            if (path.EndsWith("/README.md", StringComparison.Ordinal) && path.Contains("/src/", StringComparison.Ordinal))
+            {
+                // Engineering checks package links. A library's callers need the README only if they link it as data.
+                changed.UnionWith(projects.Values.Where(project => project.LinksTo(path)).Select(project => project.Path));
+                continue;
+            }
+
             var readers = projects.Values.Where(project => project.Reads(path)).Select(project => project.Path).ToList();
             // Every project builds with the settings in eng/, and this code is there too.
             if (path.StartsWith("eng/", StringComparison.Ordinal) || (readers.Count == 0 && !OtherCheck.IsMatch(path)))
@@ -180,9 +197,11 @@ internal static partial class TestSelection
         /// <summary>Whether a build of this project, apart from its references, can read a file.</summary>
         public bool Reads(string path)
         {
-            return path.StartsWith(ParentOf(Path), StringComparison.Ordinal)
-                || Links.Any(link => link.EndsWith('/', StringComparison.Ordinal) ? path.StartsWith(link, StringComparison.Ordinal) : path == link);
+            return path.StartsWith(ParentOf(Path), StringComparison.Ordinal) || LinksTo(path);
         }
+
+        public bool LinksTo(string path) =>
+            Links.Any(link => link.EndsWith('/', StringComparison.Ordinal) ? path.StartsWith(link, StringComparison.Ordinal) : path == link);
 
         /// <summary>
         /// Reads the paths from the project file. MSBuild could list them too, but it takes many seconds to evaluate the solution.

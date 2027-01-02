@@ -116,6 +116,7 @@ public sealed class LinkPriorTests
     }
 
     [Theory]
+    [InlineData(double.MinValue)]
     [InlineData(-1e300)]
     [InlineData(-1e6)]
     [InlineData(-700.0001)]
@@ -125,6 +126,7 @@ public sealed class LinkPriorTests
     [InlineData(0)]
     [InlineData(2.5)]
     [InlineData(800)]
+    [InlineData(double.MaxValue)]
     public void EachPredictorReturnsItsLogOdds(double logOdds)
     {
         var x = NormalKernels.QuantileAtLogOdds(logOdds);

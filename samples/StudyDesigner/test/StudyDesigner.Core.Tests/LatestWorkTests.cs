@@ -59,6 +59,39 @@ public class LatestWorkTests
     }
 
     [Fact]
+    public async Task TheNewestWaitingRequestRunsAfterAFailure()
+    {
+        var started = new TaskCompletionSource();
+        using var mayFail = new SemaphoreSlim(0);
+        var done = new TaskCompletionSource<int>();
+        var error = new InvalidOperationException("The first request failed.");
+        Exception? reported = null;
+        using var work = new LatestWork<int, int>(
+            (request, token) =>
+            {
+                if (request == 1)
+                {
+                    started.SetResult();
+                    mayFail.Wait(token);
+                    throw error;
+                }
+
+                return request;
+            },
+            done.SetResult,
+            exception => reported = exception);
+
+        var token = TestContext.Current.CancellationToken;
+        work.Request(1);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(30), token);
+        work.Request(2);
+        work.Request(3);
+        mayFail.Release();
+        Assert.Equal(3, await done.Task.WaitAsync(TimeSpan.FromSeconds(30), token));
+        Assert.Same(error, reported);
+    }
+
+    [Fact]
     public async Task DisposedWork_HasNoResult()
     {
         using var started = new SemaphoreSlim(0);

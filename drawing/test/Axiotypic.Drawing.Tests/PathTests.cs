@@ -313,6 +313,47 @@ public class PathTests
     }
 
     [Fact]
+    public void GenericCodeAndReflectionCanCreateABuilder()
+    {
+        var expected = Build(new PathBuilder(FillRule.NonZero));
+
+        AssertSame(new PathBuilder());
+        AssertSame(Make<PathBuilder>());
+        AssertSame(Assert.IsType<PathBuilder>(typeof(PathBuilder).GetConstructor(Type.EmptyTypes)?.Invoke(null)));
+
+        void AssertSame(PathBuilder builder)
+        {
+            var path = Build(builder);
+            Assert.Equal(FillRule.NonZero, path.FillRule);
+            Assert.Equal(expected.Commands.ToArray(), path.Commands.ToArray());
+            Assert.Equal(expected.Points.ToArray(), path.Points.ToArray());
+        }
+
+        static T Make<T>()
+            where T : new()
+        {
+            return new();
+        }
+
+        static Path2D Build(PathBuilder builder)
+        {
+            builder.AddCircle(new(1, 2), 3);
+            return builder.Build();
+        }
+    }
+
+    [Fact]
+    public void TheFillRuleStaysOptionalForCallersCompiledAgainstIt()
+    {
+        var parameter = Assert.Single(typeof(PathBuilder).GetConstructor([typeof(FillRule)])!.GetParameters());
+
+        Assert.Equal("fillRule", parameter.Name);
+        Assert.True(parameter.IsOptional);
+        Assert.Equal((int)FillRule.NonZero, Convert.ToInt32(parameter.RawDefaultValue, null));
+        Assert.Equal(FillRule.EvenOdd, new PathBuilder(fillRule: FillRule.EvenOdd).Build().FillRule);
+    }
+
+    [Fact]
     public void QuadraticBoundsReachTheTurn()
     {
         var bounds = Quadratic(new(0, 0), new(50, 100), new(100, 0)).Bounds;
@@ -452,6 +493,110 @@ public class PathTests
     }
 
     [Theory]
+    [InlineData(2, -1, 5, 1)]
+    [InlineData(0, -99, 165, -27)]
+    [InlineData(0, -99_999_999, 99_999_999, -33_333_333)]
+    [InlineData(0, -0.21, 0, -0.105)]
+    public void AClipKeepsAQuadraticWhoseTurnIsExact(double start, double control, double end, double minimum)
+    {
+        // The heights are exact even when the turn position or the square of the slope rounds.
+        var curve = Quadratic(new(0, start), new(1, control), new(2, end));
+        var reversed = Quadratic(new(2, end), new(1, control), new(0, start));
+        var clip = new RectD(0, minimum, 2, Math.BitIncrement(minimum) - minimum);
+        var child = new PictureBuilder(new(2, 1));
+        child.FillPath(curve, Colors.Red);
+        var page = new PictureBuilder(new(2, 1));
+        page.DrawPicture(child.Build(), Affine2D.Identity, clip);
+
+        Assert.Equal(minimum, curve.Bounds!.Value.Y);
+        Assert.Equal(curve.Bounds, reversed.Bounds);
+        Assert.NotNull(page.Build().InkBounds);
+    }
+
+    [Fact]
+    public void AQuadraticRoundsTheDivisionOutwardForBothTurns()
+    {
+        // The turns at t = 1/3 have coordinates -1/3 and 1/3. Division rounds both toward zero.
+        var curve = Quadratic(default, new(-1, 1), new(1, -1));
+        var outside = Math.BitIncrement(1.0 / 3);
+        var bounds = curve.Bounds!.Value;
+        Assert.Equal(-outside, bounds.X);
+        Assert.True(bounds.Bottom >= outside);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-900)]
+    [InlineData(900)]
+    public void AQuadraticTurnJustBeyondTheClipRoundsOutwardOnBothAxes(int exponent)
+    {
+        // In units of 2^exponent, Y = 1e16 (4t - 1)² - 16t². At t = 1/4 it is -1 and still decreasing.
+        // The minimum is -1 - 1/(1e16 - 1), less than one step below -1. X runs in reverse.
+        var unit = Math.ScaleB(1, exponent);
+        var near = 1e16 * unit;
+        var control = -3e16 * unit;
+        var far = (9e16 - 16) * unit;
+        var curve = Quadratic(new(far, near), new(control, control), new(near, far));
+        var bounds = curve.Bounds!.Value;
+
+        Assert.Equal(Math.BitDecrement(-unit), bounds.X);
+        Assert.Equal(Math.BitDecrement(-unit), bounds.Y);
+    }
+
+    [Theory]
+    [InlineData(8, -8)]
+    [InlineData(10_000_000, -10_000_000.015)]
+    [InlineData(74_506_000, -74_506_000.83267161)]
+    public void CubicBoundsIncludeTheTurnNearTheQuarterPointInBothDirections(double change, double expected)
+    {
+        // Y = 1e16 (4t - 1)² (1 + 2t) - 64k t³ reaches -k at t = 1/4. X runs in reverse.
+        // The minimum is at t = 1/(4 √(1 - 2k/1e16)). Expanding its height 1e16 (1 - 4t)
+        // gives -k - 1.5k²/1e16 - 2.5k³/1e32 to within 2e-16 for all three changes.
+        var far = 27e16 - (64 * change);
+        var curve = Cubic(new(far, 1e16), new(-3e16, -1e16), new(-1e16, -3e16), new(1e16, far));
+        var bounds = curve.Bounds!.Value;
+
+        Assert.InRange(bounds.X, expected - (change * 2e-15), expected);
+        Assert.InRange(bounds.Y, expected - (change * 2e-15), expected);
+    }
+
+    [Fact]
+    public void CubicBoundsIncludeATurnNearAnEndMuchSmallerThanTheControls()
+    {
+        // Y = (8t - 7)² (3000 + 3e13 (1 - t)) - 1536 t³ is exactly -1029 at t = 7/8, where it is still decreasing.
+        // X runs in reverse.
+        const double Start = 1_470_000_000_147_000;
+        const double Control1 = -139_999_999_965_000;
+        const double Control2 = 9_999_999_987_000;
+        const double End = 1464;
+        var curve = Cubic(new(End, Start), new(Control2, Control1), new(Control1, Control2), new(Start, End));
+        var bounds = curve.Bounds!.Value;
+
+        // The slope there is -3528 and the curvature is 2 × 64 × 3.75e12, so the turn is less than 1e-7 lower.
+        Assert.InRange(bounds.X, -1029 - 1e-7, -1029);
+        Assert.InRange(bounds.Y, -1029 - 1e-7, -1029);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void AnExactlyRepresentableCubicTurnStaysOnTheClipEdge(int sign)
+    {
+        // Y = 1 + s (4t - 1)² (1 + 2t) touches 1 at t = 1/4. Reflect it to test a maximum too.
+        var scale = sign * (1L << 32);
+        var curve = Cubic(
+            new(0, scale + sign), new(1, -scale + sign), new(2, (-3 * scale) + sign), new(3, (27 * scale) + sign));
+        var child = new PictureBuilder(new(3, 1));
+        child.FillPath(curve, Colors.Blue);
+        var page = new PictureBuilder(new(3, 1));
+        page.DrawPicture(child.Build(), Affine2D.Identity, new(0, -1, 3, 2));
+
+        var bounds = curve.Bounds!.Value;
+        Assert.Equal(sign, sign > 0 ? bounds.Y : bounds.Bottom);
+        Assert.Null(page.Build().InkBounds);
+    }
+
+    [Theory]
     [InlineData(54)]
     [InlineData(1000)]
     [InlineData(-1000)]
@@ -542,6 +687,32 @@ public class PathTests
 
         Assert.Equal(-double.Epsilon, curve.Bounds!.Value.Y);
         Assert.Equal(curve.Bounds, reversed.Bounds);
+    }
+
+    [Theory]
+    [InlineData(PathCommand.Quadratic, -6)]
+    [InlineData(PathCommand.Cubic, -2)]
+    public void AClipKeepsASubnormalTurnFromZero(PathCommand command, int minimum)
+    {
+        // With u² = double.Epsilon, the quadratic reaches -4u² / (0.75 + 4u), about -5⅓ steps.
+        // The cubic with h = 0.625 turns at u / (2h + 3u), at about -3u² / (4h) or -1.2 steps.
+        var u = Math.ScaleB(1, -537);
+        var curve = command == PathCommand.Quadratic
+            ? Quadratic(default, new(1, -2 * u), new(2, 0.75))
+            : Cubic(default, new(1, -u), new(2, 0.625), new(3, 0.625));
+        var reversed = command == PathCommand.Quadratic
+            ? Quadratic(new(2, 0.75), new(1, -2 * u), default)
+            : Cubic(new(3, 0.625), new(2, 0.625), new(1, -u), default);
+
+        var clip = new RectD(0, minimum * double.Epsilon, 3, double.Epsilon);
+        var child = new PictureBuilder(new(3, 1));
+        child.FillPath(curve, Colors.Red);
+        var page = new PictureBuilder(new(3, 1));
+        page.DrawPicture(child.Build(), Affine2D.Identity, clip);
+
+        Assert.Equal(clip.Y, curve.Bounds!.Value.Y);
+        Assert.Equal(curve.Bounds, reversed.Bounds);
+        Assert.NotNull(page.Build().InkBounds);
     }
 
     [Fact]

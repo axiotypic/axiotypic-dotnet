@@ -150,6 +150,7 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     /// amount.
     /// </summary>
     /// <exception cref="FormatException">The value could not be parsed.</exception>
+    /// <inheritdoc cref="TryParse(string?, IFormatProvider?, out Volume)" path="/remarks"/>
     public static Volume Parse(string? value, IFormatProvider? formatProvider)
     {
         return TryParse(value, formatProvider, out var volume)
@@ -162,6 +163,7 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     /// into a <see cref="Volume"/> in that unit, using the current culture.
     /// </summary>
     /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
+    /// <inheritdoc cref="TryParse(string?, IFormatProvider?, out Volume)" path="/remarks"/>
     public static bool TryParse([NotNullWhen(true)] string? value, out Volume volume)
     {
         return TryParse(value, null, out volume);
@@ -172,6 +174,11 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     /// into a <see cref="Volume"/> in that unit, using <paramref name="formatProvider"/> for the amount.
     /// </summary>
     /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// Digits can be grouped only where the culture groups them. In en-US, "1,250.5 L" is read, and "2,5 L" is refused
+    /// because it probably has a decimal comma. "2,500 L" is read as 2500, even if the writer meant 2.5, so give the
+    /// culture of the person who wrote the text.
+    /// </remarks>
     public static bool TryParse([NotNullWhen(true)] string? value, IFormatProvider? formatProvider, out Volume volume)
     {
         return TryParse(value, QuantityText.DisplayStyle, formatProvider, out volume);

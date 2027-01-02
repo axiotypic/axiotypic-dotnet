@@ -380,6 +380,82 @@ public sealed class UnknownScaleTests
         }
     }
 
+    // One reading of 2 at x = 1 of a line through the origin, with as much noise as slope variance. The slope has mean 1
+    // and relative variance 1/2. For ν degrees of freedom the squared scale is s² = (ν - 1 + 2²/2) / ν, and a relative
+    // covariance c becomes ν s² c / (ν - 2). At ν = 4 that is 2.5 c. At ν = 2 it does not exist, and s² = 1.5.
+    [Theory]
+    [InlineData(false, 0, 1.25)]
+    [InlineData(true, 2.5, 3.75)]
+    public void AZeroCovarianceDiffersFromAnUnavailableOne(bool noisy, double atZero, double atOne)
+    {
+        JointStudentTPrediction Joint(double degrees, params double[] x) => noisy
+            ? FitLine(degrees).PredictJointObservations(Rows(1, x), Token)
+            : FitLine(degrees).PredictJointLatent(Rows(1, x), Token);
+        StudentTMarginals Marginals(double degrees, params double[] x) => noisy
+            ? FitLine(degrees).PredictObservations(Rows(1, x), Token)
+            : FitLine(degrees).PredictLatent(Rows(1, x), Token);
+
+        // The line is 0 at the origin, so neither kind of prediction there varies with the one at 1.
+        var available = Joint(3, 0, 1);
+        Assert.Equal(4, available.DegreesOfFreedom);
+        Assert.True(available.HasCovariance);
+        Assert.Equal([2, 2], available.Covariance.Lengths.ToArray());
+        Assert.Equal(0, available.Covariance[0, 1]);
+        Assert.Equal(0, available.Covariance[1, 0]);
+        Assert.Equal(atZero, available.Covariance[0, 0], 1e-14);
+        Assert.Equal(atOne, available.Covariance[1, 1], 1e-14);
+        var variances = Marginals(3, 0, 1).Variance;
+        Assert.Equal(variances[0], available.Covariance[0, 0], 1e-14);
+        Assert.Equal(variances[1], available.Covariance[1, 1], 1e-14);
+
+        var unavailable = Joint(1, 0, 1);
+        Assert.Equal(2, unavailable.DegreesOfFreedom);
+        Assert.False(unavailable.HasCovariance);
+        Assert.Throws<InvalidOperationException>(() => unavailable.Covariance.FlattenedLength);
+        var marginals = Marginals(1, 0, 1);
+        Assert.Equal(noisy ? double.PositiveInfinity : 0, marginals.Variance[0]);
+        Assert.Equal(double.PositiveInfinity, marginals.Variance[1]);
+
+        // The upper quartile of a Student t distribution with two degrees of freedom is sqrt(2/3).
+        var quartile = 1 + Math.Sqrt(1.5 * (noisy ? 1.5 : 0.5) * 2 / 3);
+        Assert.Equal(quartile, marginals.Quantile(1, 0.75), 1e-10);
+
+        // The standard error of the share is 0.0043. Without the draw's own variance scale it would be about 0.79.
+        var draws = unavailable.Sample(10_000, new Philox(1));
+        var below = 0;
+        for (var i = 0; i < draws.Count; i++)
+        {
+            var draw = draws.Draw(i);
+            Assert.True(noisy || draw[0] == 0);
+            below += draw[1] <= quartile ? 1 : 0;
+        }
+
+        Assert.Equal(0.75, below / (double)draws.Count, 0.02);
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(3, true)]
+    public void KnownValuesHaveACovarianceOnlyAboveTwoDegreesOfFreedom(double degrees, bool expected)
+    {
+        var queries = Rows(1, 0, 0);
+        var joint = FitLine(degrees).PredictJointLatent(queries, Token);
+        Assert.Equal([0, 0], FitLine(degrees).PredictLatent(queries, Token).Variance.ToArray());
+        Assert.Equal(expected, joint.HasCovariance);
+        if (expected)
+        {
+            var values = new double[4];
+            joint.Covariance.FlattenTo(values);
+            Assert.Equal([0, 0, 0, 0], values);
+        }
+
+        Assert.Equal([0, 0], joint.Sample(1, new Philox(1)).Draw(0).ToArray());
+    }
+
+    private static UnknownScaleGaussianProcessModel FitLine(double degrees) =>
+        GaussianProcessRegressors.UnknownScale([Kernels.Linear(1)], [1], 1, new VarianceScalePrior(degrees, 1))
+            .Fit(Rows(1, 1), [2], cancellationToken: Token);
+
     [Theory]
     [InlineData(0.5)]
     [InlineData(1)]
@@ -431,16 +507,29 @@ public sealed class UnknownScaleTests
         Assert.Equal(80.0 / 81, observed.Variance[0], 1e-14);
     }
 
-    [Fact]
-    public void TheVarianceOfAdjacentPointPredictionsSurvivesRoundingTheirMean()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void TheVarianceOfAdjacentPointPredictionsSurvivesRoundingTheirMean(double degrees)
     {
         // The predictions 2^52 and 2^52 + 1 are adjacent doubles. Each is half a unit
         // from the true mean, even though the reported mean rounds to the smaller value.
         var model = GaussianProcessRegressors.UnknownScale([Kernels.Constant(1), Kernels.Linear(1)], [1, 1], 0,
-            new VarianceScalePrior(1, 1)).Fit(Rows(1, 1), [Math.ScaleB(1, 52)], cancellationToken: Token);
-        var latent = model.PredictLatent(Rows(1, Math.BitIncrement(1)), Token);
+            new VarianceScalePrior(degrees, 1)).Fit(Rows(1, 1), [Math.ScaleB(1, 52)], cancellationToken: Token);
+        var queries = Rows(1, Math.BitIncrement(1), 1 + Math.ScaleB(3, -52));
+        var latent = model.PredictLatent(queries, Token);
 
+        // At the second query the predictions differ by three units. The same kernel
+        // makes the higher prediction at both queries, giving covariance 0.5 × 1.5.
         Assert.Equal(0.25, latent.Variance[0]);
+        Assert.Equal(2.25, latent.Variance[1]);
+        if (model.DegreesOfFreedom > 2)
+        {
+            var joint = model.PredictJointLatent(queries, Token);
+            Assert.Equal(0.25, joint.Covariance[0, 0]);
+            Assert.Equal(0.75, joint.Covariance[0, 1]);
+            Assert.Equal(2.25, joint.Covariance[1, 1]);
+        }
     }
 
     [Fact]

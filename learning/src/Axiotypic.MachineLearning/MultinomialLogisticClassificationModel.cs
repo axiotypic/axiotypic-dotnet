@@ -42,16 +42,8 @@ public sealed class MultinomialLogisticClassificationModel : MulticlassClassific
         _interceptRemainders = new double[classes.Count];
         for (var k = 0; k < _intercepts.Length; k++)
         {
-            var sum = CenteredScore(k);
-            _exactIntercepts[k] = sum;
-            _intercepts[k] = sum.GetSum();
-
-            // An exact sum takes finite numbers only.
-            if (double.IsFinite(_intercepts[k]))
-            {
-                sum.AddProduct(_intercepts[k], -1);
-                _interceptRemainders[k] = sum.GetSum();
-            }
+            (_intercepts[k], _interceptRemainders[k], _exactIntercepts[k]) =
+                CenteredSums.Intercept(centers, SlopesOf(k), centerScores[k]);
         }
 
         Penalty = penalty;
@@ -196,11 +188,7 @@ public sealed class MultinomialLogisticClassificationModel : MulticlassClassific
             for (var k = 0; k < scores.Length; k++)
             {
                 scores[k] = _exactIntercepts[k];
-                var slopes = SlopesOf(k);
-                for (var j = 0; j < slopes.Length; j++)
-                {
-                    scores[k].AddProduct(values[j], slopes[j]);
-                }
+                scores[k].Add(ExactDotProduct.Compute(values, SlopesOf(k)));
             }
 
             WriteDifferences(scores, probabilities);
@@ -209,30 +197,13 @@ public sealed class MultinomialLogisticClassificationModel : MulticlassClassific
         Softmax.ToProbabilities(probabilities);
     }
 
-    // Subtracting the centers would fill in the zeros, so this starts from the intercepts. If a column varies little around
-    // a large value, its product nearly cancels the intercept. The sum therefore also adds up what each step loses to
-    // rounding, as in algorithm Dot2 of Ogita, Rump and Oishi (https://doi.org/10.1137/030601818).
     private void Predict(ReadOnlySpan<int> columns, ReadOnlySpan<double> values, Span<double> probabilities)
     {
-        values = values[..columns.Length];
         var size = 0.0;
         for (var k = 0; k < probabilities.Length; k++)
         {
-            var slopes = SlopesOf(k);
-            var (sum, lost, magnitude) = (_intercepts[k], _interceptRemainders[k], Math.Abs(_intercepts[k]));
-            for (var i = 0; i < columns.Length; i++)
-            {
-                var slope = slopes[columns[i]];
-                var product = values[i] * slope;
-                lost += Math.FusedMultiplyAdd(values[i], slope, -product);
-                var next = sum + product;
-                var back = next - sum;
-                lost += sum - (next - back) + (product - back);
-                sum = next;
-                magnitude += Math.Abs(product);
-            }
-
-            probabilities[k] = sum + lost;
+            probabilities[k] = CenteredSums.ComputeSparse(columns, values, SlopesOf(k), _intercepts[k],
+                _interceptRemainders[k], out var magnitude);
             size = Math.Max(size, magnitude);
         }
 
@@ -241,12 +212,7 @@ public sealed class MultinomialLogisticClassificationModel : MulticlassClassific
             var scores = new ExactProductSum[probabilities.Length];
             for (var k = 0; k < scores.Length; k++)
             {
-                scores[k] = _exactIntercepts[k];
-                var slopes = SlopesOf(k);
-                for (var i = 0; i < columns.Length; i++)
-                {
-                    scores[k].AddProduct(values[i], slopes[columns[i]]);
-                }
+                scores[k] = CenteredSums.ComputeSparseExactly(columns, values, SlopesOf(k), _exactIntercepts[k]);
             }
 
             WriteDifferences(scores, probabilities);
@@ -291,20 +257,6 @@ public sealed class MultinomialLogisticClassificationModel : MulticlassClassific
         right.Multiply(-1);
         left.Add(right);
         return left;
-    }
-
-    // The score of a class for a row of zeros.
-    private ExactProductSum CenteredScore(int position)
-    {
-        var slopes = SlopesOf(position);
-        var sum = new ExactProductSum();
-        sum.AddProduct(_centerScores[position], 1);
-        for (var j = 0; j < slopes.Length; j++)
-        {
-            sum.AddProduct(-_centers[j], slopes[j]);
-        }
-
-        return sum;
     }
 
     private ReadOnlySpan<double> SlopesOf(int position) => _slopes.AsSpan(position * FeatureCount, FeatureCount);

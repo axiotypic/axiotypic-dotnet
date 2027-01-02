@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.ComponentModel;
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
@@ -20,7 +21,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// mean is 2 / √400 = 0.1. Consecutive draws that move together tend to reduce ESS.
 /// </para>
 /// Follows <see href="https://doi.org/10.1214/20-BA1221">Vehtari et al. (2021)</see>. Locators are for the
-/// <see href="https://arxiv.org/abs/1903.08008v5">arXiv version</see>. SplitRHat and EffectiveSampleSize use the
+/// <see href="https://arxiv.org/abs/1903.08008v5">arXiv version</see>. ClassicSplitRHat and MeanEffectiveSampleSize use the
 /// original scale. <see href="https://doi.org/10.1214/ss/1177011136">Gelman and Rubin (1992)</see> introduced R-hat, and
 /// <see href="https://doi.org/10.1201/b16018">Gelman et al. (2013)</see>, section 11.4, split the chains.
 /// <para>
@@ -47,11 +48,19 @@ public static partial class ChainDiagnostics
     /// For sensitivity to differences in spread as well as location, see
     /// <see cref="RankNormalizedRHat(ReadOnlyTensorSpan{double})"/>.
     /// </remarks>
-    public static double SplitRHat(ReadOnlyTensorSpan<double> chains) => Calculate(chains, false).RHat;
+    public static double ClassicSplitRHat(ReadOnlyTensorSpan<double> chains) => Calculate(chains, false).RHat;
 
     /// <summary>Estimates the effective number of draws for the mean of one quantity.</summary>
     /// <remarks>See <see href="https://doi.org/10.1214/20-BA1221">Vehtari et al. (2021)</see>, section 3.2.</remarks>
-    public static double EffectiveSampleSize(ReadOnlyTensorSpan<double> chains) => Evaluate(chains).EffectiveSampleSize;
+    public static double MeanEffectiveSampleSize(ReadOnlyTensorSpan<double> chains) => Evaluate(chains).EffectiveSampleSize;
+
+    /// <inheritdoc cref="ClassicSplitRHat(ReadOnlyTensorSpan{double})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static double SplitRHat(ReadOnlyTensorSpan<double> chains) => ClassicSplitRHat(chains);
+
+    /// <inheritdoc cref="MeanEffectiveSampleSize(ReadOnlyTensorSpan{double})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static double EffectiveSampleSize(ReadOnlyTensorSpan<double> chains) => MeanEffectiveSampleSize(chains);
 
     // Between-chain differences alone cannot establish precision when no split chain varies.
     internal static double PrecisionSize(ReadOnlyTensorSpan<double> chains)
@@ -60,18 +69,26 @@ public static partial class ChainDiagnostics
         return double.IsFinite(rHat) ? size : double.NaN;
     }
 
-    /// <summary>Computes both diagnostics, dropping the central draw of odd-length chains after checking finiteness.</summary>
+    /// <summary>Computes classic split R-hat and ESS for the mean, dropping the middle draw of odd-length chains after checking finiteness.</summary>
     public static (double RHat, double EffectiveSampleSize) Evaluate(ReadOnlyTensorSpan<double> chains)
         => Calculate(chains, true);
 
     internal static (double RHat, double EffectiveSampleSize) Evaluate(ReadOnlyTensorSpan<double> chains, RankWorkspace? workspace)
         => Calculate(chains, true, centered: workspace?.Centered);
 
-    /// <summary>Computes raw split R-hat for equally long chains.</summary>
-    public static double SplitRHat(IReadOnlyList<double[]> chains) => SplitRHat(Pack(chains));
+    /// <summary>Computes classic split R-hat on the original scale for equally long chains.</summary>
+    public static double ClassicSplitRHat(IReadOnlyList<double[]> chains) => ClassicSplitRHat(Pack(chains));
 
-    /// <summary>Computes the effective sample size for equally long chains.</summary>
-    public static double EffectiveSampleSize(IReadOnlyList<double[]> chains) => EffectiveSampleSize(Pack(chains));
+    /// <summary>Computes the effective sample size for the mean for equally long chains.</summary>
+    public static double MeanEffectiveSampleSize(IReadOnlyList<double[]> chains) => MeanEffectiveSampleSize(Pack(chains));
+
+    /// <inheritdoc cref="ClassicSplitRHat(IReadOnlyList{double[]})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static double SplitRHat(IReadOnlyList<double[]> chains) => ClassicSplitRHat(chains);
+
+    /// <inheritdoc cref="MeanEffectiveSampleSize(IReadOnlyList{double[]})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static double EffectiveSampleSize(IReadOnlyList<double[]> chains) => MeanEffectiveSampleSize(chains);
 
     // The compiler fills in the name, so an error names the public method's own argument: its chains or its weights.
     private static ReadOnlyTensorSpan<double> Pack(IReadOnlyList<double[]> chains,
@@ -107,14 +124,17 @@ public static partial class ChainDiagnostics
         return new ReadOnlyTensorSpan<double>(flat, [chains.Count, draws]);
     }
 
-    private static (int Chains, int Draws) Shape(ReadOnlyTensorSpan<double> chains)
+    private static (int Chains, int Draws, int Total) Shape(ReadOnlyTensorSpan<double> chains)
     {
         if (chains.Rank != 2 || chains.Lengths[0] == 0)
         {
             throw new ArgumentException("Supply a [chain, draw] matrix with at least one chain.", nameof(chains));
         }
 
-        return (checked((int)chains.Lengths[0]), checked((int)chains.Lengths[1]));
+        // A view can repeat a short chain. Check the total before returning early or scanning the weights.
+        var count = checked((int)chains.Lengths[0]);
+        var draws = checked((int)chains.Lengths[1]);
+        return (count, draws, checked(count * draws));
     }
 
     private enum Truncation { Classic, Posterior, ArviZ }
@@ -123,14 +143,14 @@ public static partial class ChainDiagnostics
     private static (double RHat, double EffectiveSampleSize) Calculate(ReadOnlyTensorSpan<double> chains, bool includeSize,
         Truncation truncation = Truncation.Classic, double[]? centered = null)
     {
-        var (count, draws) = Shape(chains);
+        var (count, draws, total) = Shape(chains);
         var n = draws / 2;
         if (n < 2)
         {
             return (double.NaN, double.NaN);
         }
 
-        var values = Flatten(chains, checked(count * draws));
+        var values = Flatten(chains, total);
         if (!Numerics.VectorKernels.AllFinite(values))
         {
             return (double.NaN, double.NaN);
@@ -170,7 +190,11 @@ public static partial class ChainDiagnostics
 
         var w = sumSquares / halves / (n - 1);
         var variance = sumSquares / data.Length + Stats.Variance<double>(means);
-        var rHat = Math.Sqrt(variance / w);
+        // Even after scaling, one half can vary very little while another stays far away. The squares can
+        // underflow or their ratio can overflow. In that case divide the standard deviations instead.
+        var rHat = sumSquares < DenseMatrix.SmallProductSum && variance > 0
+            ? Math.Sqrt(variance * halves * (n - 1)) / DenseMatrix.Norm(data)
+            : Math.Sqrt(variance / w);
         return (rHat, includeSize && variance > 0 ? Size(data, n, w, variance, truncation) : double.NaN);
     }
 
@@ -290,19 +314,29 @@ public static partial class ChainDiagnostics
 
     /// <summary>Estimates effective sample size for a weighted mean using one weight per draw.</summary>
     /// <remarks>Use nonnegative weights. A common scaling factor cancels. Keep each weight with its draw.</remarks>
-    public static double EffectiveSampleSize(IReadOnlyList<double[]> chains, IReadOnlyList<double[]> weights)
-        => EffectiveSampleSize(Pack(chains), Pack(weights));
+    public static double MeanEffectiveSampleSize(IReadOnlyList<double[]> chains, IReadOnlyList<double[]> weights)
+        => MeanEffectiveSampleSize(Pack(chains), Pack(weights));
 
     /// <summary>Estimates ESS for the weighted mean of one quantity. Both tensors have axes [chain, draw].</summary>
     /// <remarks>Uses the ratio-estimator variance in <see href="https://artowen.su.domains/mc/">Owen (2013)</see>, equation
     /// 9.9, with the serial correlation of the linearized weighted residuals.</remarks>
-    public static double EffectiveSampleSize(ReadOnlyTensorSpan<double> chains, ReadOnlyTensorSpan<double> weights)
+    public static double MeanEffectiveSampleSize(ReadOnlyTensorSpan<double> chains, ReadOnlyTensorSpan<double> weights)
         => WeightedSize(chains, weights, null);
+
+    /// <inheritdoc cref="MeanEffectiveSampleSize(IReadOnlyList{double[]}, IReadOnlyList{double[]})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static double EffectiveSampleSize(IReadOnlyList<double[]> chains, IReadOnlyList<double[]> weights)
+        => MeanEffectiveSampleSize(chains, weights);
+
+    /// <inheritdoc cref="MeanEffectiveSampleSize(ReadOnlyTensorSpan{double}, ReadOnlyTensorSpan{double})"/>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static double EffectiveSampleSize(ReadOnlyTensorSpan<double> chains, ReadOnlyTensorSpan<double> weights)
+        => MeanEffectiveSampleSize(chains, weights);
 
     internal static double WeightedSize(ReadOnlyTensorSpan<double> chains, ReadOnlyTensorSpan<double> weights,
         double[]? workspace)
     {
-        var (count, draws) = Shape(chains);
+        var (count, draws, total) = Shape(chains);
         if (!chains.Lengths.SequenceEqual(weights.Lengths))
         {
             throw new ArgumentException("Supply one weight per draw.", nameof(weights));
@@ -344,14 +378,14 @@ public static partial class ChainDiagnostics
         // hide all variation if the middle draw of an odd chain is extreme.
         if (draws >= 4 && minimum == maximum)
         {
-            return EffectiveSampleSize(chains);
+            return MeanEffectiveSampleSize(chains);
         }
 
         // Precompute the power of two unless the multiplier itself would overflow.
         var shift = magnitude == 0 ? 0 : -Math.ILogB(magnitude);
         var scale = Math.ScaleB(1, shift);
         anchor = Math.ScaleB(anchor, shift);
-        var centered = workspace ?? new double[checked(count * draws)];
+        var centered = workspace ?? new double[total];
         var mass = 0.0;
         var sum = 0.0;
         for (var c = 0; c < count; c++)
@@ -395,7 +429,7 @@ public static partial class ChainDiagnostics
         // A heavy draw close to the mean barely affects the ratio. The Kish size 1 / Σp² is at most
         // 1 / max(p)², which is mass² here, so use that as a limit.
         var independent = Math.Min(mass * mass, variance / PinnedPrimitives.Dot(centered, centered));
-        var size = EffectiveSampleSize(new ReadOnlyTensorSpan<double>(centered, [count, draws]));
+        var size = MeanEffectiveSampleSize(new ReadOnlyTensorSpan<double>(centered, [count, draws]));
         return independent * (size / centered.Length);
     }
 }

@@ -51,8 +51,9 @@ public static partial class Validation
         var run = FitOptions.Resolve(options);
         var (rows, _) = DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets, plan.AcceptsMissingFeatures);
         RowWeights.Check(weights, rows);
-        return Run(rows, targets, split, WeightedScore(metric, weights, weightUse), run,
-            FoldFitOf(plan, features, cancellationToken, fitWeights: fitWeights), keepModels: false, cancellationToken,
+        return Run(rows, targets, split, WeightedScoring(metric, weights, weightUse), run,
+            FoldFitOf(plan, features, cancellationToken, fitWeights: fitWeights), rule: null, keepModels: false,
+            cancellationToken,
             assignments => CheckFoldWeights(fitWeights, assignments, split.Folds));
     }
 
@@ -99,9 +100,9 @@ public static partial class Validation
         RowWeights.Check(weights, targets.Length);
         var rule = plan.LabelRule;
         var encoded = BinaryTargets.EncodeTraining(rule, targets);
-        return Run(encoded.Length, encoded, split, WeightedScore(metric, weights, weightUse), run,
+        return Run(encoded.Length, encoded, split, WeightedScoring(metric, weights, weightUse), run,
             FoldFitOf(plan, rule, features, targets, cancellationToken, fitWeights),
-            keepModels: false, cancellationToken,
+            rule, keepModels: false, cancellationToken,
             assignments => CheckFoldLabels(rule, encoded, assignments, split, fitWeights));
     }
 #pragma warning restore RS0026
@@ -226,10 +227,14 @@ public static partial class Validation
         return model;
     }
 
-    private static RowMetric WeightedScore(WeightedRegressionMetric? metric, double[] weights, WeightUse weightUse)
+    private static Scoring WeightedScoring(WeightedRegressionMetric? metric, double[] weights, WeightUse weightUse)
     {
-        metric ??= Metrics.RootMeanSquaredError;
-        return (actual, predicted, selected) =>
+        if (metric is null)
+        {
+            return new(s_defaultScores.WithWeights(weights, weightUse), classifier: false);
+        }
+
+        return new((actual, predicted, selected) =>
         {
             if (weightUse == WeightUse.FitOnly)
             {
@@ -240,6 +245,6 @@ public static partial class Validation
 
             var scoreWeights = RowWeights.Select(weights, selected);
             return scoreWeights.AsSpan().ContainsAnyExcept(0) ? metric(actual, predicted, scoreWeights) : double.NaN;
-        };
+        });
     }
 }

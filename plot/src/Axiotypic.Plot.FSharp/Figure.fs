@@ -13,6 +13,8 @@ open Axiotypic.Typography
 module Figure =
     let single (panel: Panel) : Figure = Figure.Single panel
 
+    let ofSurface (panel: SurfacePanel) : Figure = Figure.Single panel
+
     let grid (rows: int) (columns: int) (cells: Panel option seq) : Figure =
         ArgumentNullException.ThrowIfNull(cells, nameof cells)
         ArgumentOutOfRangeException.ThrowIfLessThan(rows, 1, nameof rows)
@@ -27,6 +29,8 @@ module Figure =
     let withSharedY (sharing: AxisSharing) (figure: Figure) : Figure = figure.WithSharedY sharing
 
     let withSharedLegend (shared: bool) (figure: Figure) : Figure = figure.WithSharedLegend shared
+
+    let withSharedColorScale (shared: bool) (figure: Figure) : Figure = figure.WithSharedColorScale shared
 
     let withTitle (title: string) (figure: Figure) : Figure = figure.WithTitle title
 

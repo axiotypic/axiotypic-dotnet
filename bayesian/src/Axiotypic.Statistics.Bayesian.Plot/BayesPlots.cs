@@ -284,9 +284,9 @@ public static partial class BayesPlots
     /// <para>
     /// Lines extend one paired standard error in each direction. For n held-out units, take the sample standard
     /// deviation of the n score differences and multiply it by the square root of n. This calculation treats the units
-    /// as independent. A single unit gives no error estimate, so only the point appears. Use the lines to judge the
-    /// size of the gap relative to its uncertainty. They give no probability that a model is best. Check score
-    /// warnings before interpreting the order.
+    /// as independent. Only the point appears if there is a single unit, which gives no error estimate, or if an end of
+    /// the line is outside the range of a double. Use the lines to judge the size of the gap relative to its
+    /// uncertainty. They give no probability that a model is best. Check score warnings before interpreting the order.
     /// </para>
     /// <para>
     /// A model always ranks first, even when the scores are close. <see cref="ModelRanking.HasClearBest"/> uses
@@ -318,6 +318,7 @@ public static partial class BayesPlots
         var x = new List<double>();
         var y = new List<string>();
         var index = 0;
+        var lines = 0;
         foreach (var (lower, upper) in intervals)
         {
             var label = names[index++];
@@ -331,15 +332,26 @@ public static partial class BayesPlots
 
                 x.AddRange([lower, upper]);
                 y.AddRange([label, label]);
+                lines++;
             }
         }
 
+        // A name without a line is absent from the line layer, so that layer then declares every name in order. The two
+        // layers must have the same categories to share an axis.
+        var labels = y.ToArray();
+        var rows = lines == names.Length ? Column.Copy(labels) : Categories(labels, CategorySet.Create<string>(names));
+
         var points = Mark.Points(Column.Copy(estimates), Column.Copy(names)).WithKey("estimates").WithColor(Ink);
         var panel = x.Count == 0 ? Panel.Create(points) : Panel.Create(
-            Mark.Line(Column.Copy(x.ToArray()), Column.Copy(y.ToArray())).WithKey("intervals").WithColor(Teal).WithLineWidth(2.5),
+            Mark.Line(Column.Copy(x.ToArray()), rows).WithKey("intervals").WithColor(Teal).WithLineWidth(2.5),
             points);
         return Figure.Single(panel.WithX(Axis.Linear().WithTitle(title)).WithY(Axis.Category().Reverse()));
     }
+
+    // Declares the categories of a column that can lack some of them. Do not pass an ordered set, because that would make the
+    // scale ordinal, and the figure could then share no axis with a plain column of the same names.
+    private static Column<string> Categories(string[] values, CategorySet<string> categories) =>
+        Column.FromSeries(new Series<string>(values).WithCategories(categories));
 
     private static Figure UnitSquare(Panel panel, string x, string y)
     {

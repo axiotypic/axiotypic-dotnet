@@ -4,6 +4,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Axiotypic.Cosmos.ChangeFeed.Tests;
 
@@ -32,6 +33,9 @@ public sealed class QuarantinedChangeFeedItemTests
     [InlineData("""{"_lsn":7,"_lsn":8}""", "{}")]
     [InlineData("""{"id":"order-1","note":{"_lsn":7}}""", """{"id":"order-1","note":{"_lsn":7}}""")]
     [InlineData("""{"id":"\ud800","\ud800":1,"_lsn":7}""", """{"id":"\ud800","\ud800":1}""")]
+    [InlineData("""{"id":"order-1","_l\u0073n":7}""", """{"id":"order-1"}""")]
+    [InlineData("""{"\u005f\u006c\u0073\u006E":7,"id":"order-1"}""", """{"id":"order-1"}""")]
+    [InlineData("""{"id":"order-1","_lsn\u0000":7}""", """{"id":"order-1","_lsn\u0000":7}""")]
     [InlineData("{}", "{}")]
     [InlineData("[7]", "[7]")]
     [InlineData("null", "null")]
@@ -113,6 +117,71 @@ public sealed class QuarantinedChangeFeedItemTests
 
         Assert.StartsWith(expected, id, StringComparison.Ordinal);
         Assert.Equal(id, JsonSerializer.Deserialize<string>(JsonSerializer.Serialize(id)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ARecordWithoutItsDocumentKeepsEverythingElse(bool hasHash)
+    {
+        var record = Record("""{ "id": "order-1" }""", hasHash);
+
+        var expected = JsonSerializer.SerializeToNode(record)!;
+        _ = expected.AsObject().Remove("document");
+        expected["document_truncated"] = true;
+        expected["document_sha256"] = Convert.ToHexStringLower(SHA256.HashData("""{ "id": "order-1" }"""u8));
+
+        var result = record.WithoutDocument();
+
+        Assert.True(JsonNode.DeepEquals(expected, JsonSerializer.SerializeToNode(result)));
+        Assert.Same(result, result.WithoutDocument());
+        Assert.NotNull(record.Document);
+        Assert.False(record.DocumentTruncated);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("{}", true)]
+    public void ADocumentThatIsMissingOrHasAnotherHashCannotBeLeftOut(string? json, bool hasHash)
+    {
+        // The hash is that of the document without the space.
+        var record = Record(json is null ? null : "{ }", hasHash, hashed: json);
+
+        _ = Assert.Throws<InvalidOperationException>(record.WithoutDocument);
+    }
+
+    private static QuarantinedChangeFeedItem Record(string? json, bool hasHash, string? hashed = null)
+    {
+        var at = new DateTimeOffset(2026, 8, 1, 12, 0, 0, TimeSpan.Zero);
+
+        return new QuarantinedChangeFeedItem
+        {
+            Id = "record-1",
+            Partition = "customer-1",
+            Processor = "orders-search",
+            ProcessorVersion = "2026.1",
+            Source = Provenance("order-1", "a"),
+            Reason = "The order has no total.",
+            FirstFailure = at,
+            LastFailure = at.AddSeconds(1),
+            Quarantined = at.AddSeconds(2),
+            Attempts =
+            [
+                new ChangeFeedProcessingAttempt
+                {
+                    Attempt = 1,
+                    At = at,
+                    Kind = ChangeFeedItemFailureKind.Permanent,
+                    ErrorType = "Error",
+                    Error = "The order has no total.",
+                },
+            ],
+            Document = json is null ? null : JsonElement.Parse(json),
+            DocumentHash = hasHash
+                ? QuarantinedChangeFeedItem.ComputeDocumentHash(JsonElement.Parse((hashed ?? json)!))
+                : null,
+            TimeToLive = 60,
+        };
     }
 
     private static ChangeFeedItemProvenance Provenance(string id, string? etag)

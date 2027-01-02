@@ -44,6 +44,7 @@ age          0.182864   0.0348584  0.310256
 group       0.0697819  0.00295774  0.183196
 
 Exact SHAP on the Probability scale for 1 query row and 9 reference rows.
+The posterior mean of the base value is 0.468677.
 The mean and central 95% credible interval use the posterior weights of the draws.
 Each limit is the first draw where the cumulative weight reaches the percentile (InvertedCdf).
 Some numbers are rounded to 6 significant digits or to a whole number.

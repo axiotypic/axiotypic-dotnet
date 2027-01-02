@@ -39,7 +39,9 @@ let ``UTC limits can mix instant types without resolving wall times`` () =
     Assert.Equal(Axis.Utc(start, finish).Reverse(), axis)
 
     let wall = DateTime.SpecifyKind(start.UtcDateTime, DateTimeKind.Unspecified)
-    Assert.Throws<ArgumentException>(fun () -> Axis.utcBetween wall finish |> ignore) |> ignore
+    Assert.Throws<ArgumentException>("start", (fun () -> Axis.utcBetween wall finish |> ignore)) |> ignore
+    Assert.Throws<ArgumentException>("finish", (fun () -> Axis.utcBetween start wall |> ignore)) |> ignore
+    Assert.Throws<ArgumentException>("finish", (fun () -> Axis.utcBetween finish start |> ignore)) |> ignore
 
 [<Fact>]
 let ``UTC ticks compare by instant and can return to automatic spacing`` () =
@@ -55,6 +57,51 @@ let ``Grid lines can be shown and hidden`` () =
     Assert.Equal(Axis.Linear().WithGridLines(), lined)
     Assert.NotEqual(Axis.linear, lined)
     Assert.Equal(Axis.linear, lined |> Axis.withGridLines false)
+
+[<Fact>]
+let ``Color scales equal those from C#`` () =
+    Assert.Equal(ColorScale.LowToHigh(), ColorScale.lowToHigh)
+    Assert.Equal(ColorScale.LowToHigh domain, ColorScale.lowToHighBetween domain)
+    Assert.Equal(ColorScale.Around 5, ColorScale.around 5)
+    Assert.Equal(ColorScale.Around(5, domain), ColorScale.aroundBetween 5 domain)
+    Assert.Equal(
+        ColorScale.LowToHigh().WithTitle("Water").WithMissingLabel "No reading",
+        ColorScale.lowToHigh |> ColorScale.withTitle "Water" |> ColorScale.withMissingLabel "No reading"
+    )
+
+[<Fact>]
+let ``Color values come from an array or a column`` () =
+    let colored = points |> Mark.withColorValues y
+    Assert.Equal(points.WithColorValues y, colored)
+    Assert.Equal(colored, points |> Mark.withColorValuesColumn (Column.ofArray y))
+    Assert.NotEqual(points, colored)
+    Assert.Throws<ArgumentException>(fun () -> points |> Mark.withColorValues [| 1 |] |> ignore) |> ignore
+    Assert.Throws<InvalidOperationException>(fun () -> line |> Mark.withColorValues y |> ignore) |> ignore
+
+[<Fact>]
+let ``A grid can share its color scale and restore separate ones`` () =
+    let scale = ColorScale.around 0
+    let colored = points |> Mark.withColorValues y |> Panel.single
+    let panel = colored |> Panel.withColorScale scale
+    Assert.Equal(colored.WithColorScale scale, panel)
+    let grid = Figure.grid 1 2 [ Some panel; Some panel ]
+    let shared = grid |> Figure.withSharedColorScale true
+    Assert.Equal(grid.WithSharedColorScale(), shared)
+    Assert.NotEqual(grid, shared)
+    Assert.Equal(grid, shared |> Figure.withSharedColorScale false)
+
+[<Fact>]
+let ``Minor ticks and their lines can be set and cleared`` () =
+    let ticked = Axis.linear |> Axis.withMinorTicks [| 1; 2 |]
+    Assert.Equal(Axis.Linear().WithMinorTicks [| 1m; 2m |], ticked)
+    Assert.NotEqual(Axis.linear, ticked)
+    Assert.Equal(ticked, ticked |> Axis.withTicks [| 0; 3 |] |> Axis.withAutomaticTicks)
+    Assert.Equal(Axis.linear, ticked |> Axis.withMinorTicks ([||]: int array))
+
+    let lined = Axis.linear |> Axis.withMinorGridLines true
+    Assert.Equal(Axis.Linear().WithMinorGridLines(), lined)
+    Assert.NotEqual(Axis.linear |> Axis.withGridLines true, lined)
+    Assert.Equal(Axis.linear, lined |> Axis.withMinorGridLines false)
 
 [<Fact>]
 let ``Equal units can be set and cleared`` () =
@@ -111,6 +158,9 @@ let ``Every short call equals its explicit composition`` () =
     Assert.Equal(line, Plots.line x y)
     Assert.Equal(line, Plots.lineColumns columnX columnY)
     Assert.Equal(line, Plots.lineSeries seriesX seriesY)
+    Assert.Equal(line, Seq.zip x y |> Plots.lineBy fst snd)
+    Assert.Equal(points, Seq.zip x y |> Mark.pointsBy fst snd |> Panel.single)
+    Assert.Equal(line, Seq.zip x y |> Mark.lineBy fst snd |> Panel.single)
     Assert.NotEqual(line, points)
 
     // F# also finds each C# method from the types of the arguments.
@@ -120,6 +170,18 @@ let ``Every short call equals its explicit composition`` () =
     Assert.Equal(line, Plots.Line(x, y))
     Assert.Equal(line, Plots.Line(columnX, columnY))
     Assert.Equal(line, Plots.Line(seriesX, seriesY))
+    Assert.Equal(points, Plots.Points(Seq.zip x y, fst, snd))
+    Assert.Equal(line, Plots.Line(Seq.zip x y, (fun (x, _) -> x), (fun (_, y) -> y)))
+    Assert.Equal(points, Mark.Points(columnX, columnY) |> Panel.single)
+    Assert.Equal(line, (columnX, columnY) |> Mark.Line |> Panel.single)
+
+    // With several overloads, F# needs the types of the arguments before it can store a method as a function.
+    let makePoints (x: Column<float>, y: Column<float>) = Mark.Points(x, y)
+    let makeLine: Column<float> * Column<float> -> Layer = Mark.Line
+    Assert.Equal(points, makePoints (columnX, columnY) |> Panel.single)
+    Assert.Equal(line, makeLine (columnX, columnY) |> Panel.single)
+    Assert.Equal(points, Mark.Points(Array.zip x y, fst, snd) |> Panel.single)
+    Assert.Equal(line, Mark.Line(List.zip (List.ofArray x) (List.ofArray y), fst, snd) |> Panel.single)
 
 [<Fact>]
 let ``The same arrays make a panel and a layer`` () =
@@ -294,10 +356,41 @@ let ``Different lengths are rejected`` () =
     check (fun () -> Plots.lineColumns (Column.ofArray x) (Column.ofArray [| 1 |]))
 
 [<Fact>]
-let ``A missing selector is rejected even when there are no rows`` () =
+let ``A missing sequence or selector is rejected even when there are no rows`` () =
     let missing = Unchecked.defaultof<int -> int>
-    Assert.Throws<ArgumentNullException>("x", (fun () -> Plots.pointsBy missing id Seq.empty |> ignore)) |> ignore
-    Assert.Throws<ArgumentNullException>("y", (fun () -> Plots.pointsBy id missing Seq.empty |> ignore)) |> ignore
+
+    let check (create: (int -> int) -> (int -> int) -> int seq -> 'T) =
+        Assert.Throws<ArgumentNullException>("x", (fun () -> create missing id Seq.empty |> ignore)) |> ignore
+        Assert.Throws<ArgumentNullException>("y", (fun () -> create id missing Seq.empty |> ignore)) |> ignore
+        Assert.Throws<ArgumentNullException>("rows", (fun () -> create id id Unchecked.defaultof<int seq> |> ignore))
+        |> ignore
+
+    check Plots.pointsBy
+    check Plots.lineBy
+    check Mark.pointsBy
+    check Mark.lineBy
+
+[<Fact>]
+let ``An exception from a selector stops the read and reaches the caller`` () =
+    let check (create: (int -> int) -> (int -> int) -> int seq -> 'T) =
+        let reads = ref 0
+
+        let rows =
+            seq {
+                for row in 1..3 do
+                    reads.Value <- reads.Value + 1
+                    row
+            }
+
+        let error = InvalidOperationException "The second record is wrong."
+        let select row = if row = 2 then raise error else row
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(fun () -> create id select rows |> ignore))
+        Assert.Equal(2, reads.Value)
+
+    check Plots.pointsBy
+    check Plots.lineBy
+    check Mark.pointsBy
+    check Mark.lineBy
 
 [<Fact>]
 let ``Contours of a tensor and of a function are the layers that C# makes`` () =
@@ -327,6 +420,31 @@ let ``Contours reject a missing function and missing levels`` () =
     check "levels" (fun () -> Mark.functionContoursAt noLevels unit unit 2 2 (+))
     check "f" (fun () -> Mark.functionContoursAt [| 1. |] unit unit 2 2 noFunction)
     check "f" (fun () -> Mark.functionContours unit unit 2 2 noFunction)
+
+[<Fact>]
+let ``Surfaces of a tensor and of a function are the ones that C# makes`` () =
+    let x, y = [| 0.; 1.; 2. |], [| 0.; 1. |]
+    let f x y = x + 10. * y
+    let values = ReadOnlyTensorSpan<float>([| 0.; 1.; 2.; 10.; 11.; 12. |], ReadOnlySpan [| 2n; 3n |])
+    let expected = Plots.Surface(x, y, &values)
+
+    Assert.Equal(expected, Plots.surface x y &values)
+    Assert.Equal(expected, Plots.surfaceFunction (Range<float>(0., 2.)) (Range<float>(0., 1.)) 3 2 f)
+    Assert.Equal(Figure.Single expected, Figure.ofSurface expected)
+
+    let axis = Axis.linear |> Axis.withTitle "Title"
+    let color = Axiotypic.Drawing.Rgba32.FromRgb(1uy, 2uy, 3uy)
+    Assert.Equal(expected.WithX axis, expected |> SurfacePanel.withX axis)
+    Assert.Equal(expected.WithY axis, expected |> SurfacePanel.withY axis)
+    Assert.Equal(expected.WithZ axis, expected |> SurfacePanel.withZ axis)
+    Assert.Equal(expected.WithView(10., 20.), expected |> SurfacePanel.withView 10. 20.)
+    Assert.Equal(expected.WithColor color, expected |> SurfacePanel.withColor color)
+
+    let noFunction = Unchecked.defaultof<float -> float -> float>
+    let unit = Range<float>(0., 1.)
+
+    Assert.Throws<ArgumentNullException>("f", (fun () -> Plots.surfaceFunction unit unit 2 2 noFunction |> ignore))
+    |> ignore
 
 [<Fact>]
 let ``A missing argument is rejected`` () =

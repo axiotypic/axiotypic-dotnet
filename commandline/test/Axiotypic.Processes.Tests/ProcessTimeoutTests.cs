@@ -124,7 +124,7 @@ public sealed class ProcessTimeoutTests
     /// <c>ready</c>. That step makes a file. Output that is missing although the file is there was lost by the runner, so it
     /// is no reason to run again.
     /// </summary>
-    private static async Task<ProcessTimeoutException> RunUntilTimeoutAsync(Func<string, TimeSpan, Task> run)
+    internal static async Task<ProcessTimeoutException> RunUntilTimeoutAsync(Func<string, TimeSpan, Task> run)
     {
         using var directory = new TestDirectory();
         for (var timeout = s_firstTimeout; ; timeout *= 2)

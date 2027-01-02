@@ -121,7 +121,7 @@ public sealed class CompareChainsTests
         var fit = Sample(model, [0], [1], [2], [3]);
         var comparison = Compare(model, fit);
 
-        Assert.True(fit.CheckSampling().Passed);
+        Assert.True(fit.CheckSampling(null, TestContext.Current.CancellationToken).Passed);
         Assert.Equal(ChainDisagreement.None, comparison.Disagreement);
         Assert.Null(comparison.SeparatedQuantity);
         Assert.Empty(comparison.LogProbabilities);
@@ -295,6 +295,23 @@ public sealed class CompareChainsTests
         Assert.Equal(ChainDisagreement.Unknown, comparison.Disagreement);
         Assert.Contains("at least twice as many draws", comparison.Advice, StringComparison.Ordinal);
         Assert.DoesNotContain("probability of a region", comparison.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AConstantCoordinateGivesNoRegionProbabilityEvenWhenItsMeanRoundsAway()
+    {
+        // The sampler moves between draws of mu, but a step of order one cannot change the other coordinate.
+        // Adding 500 copies of 1e30 and dividing by 500 gives a different number in double precision.
+        var model = TwoPeaks(0);
+        model.Parameter("fixed", new Normal(1e30, 1));
+        var fit = Sample(model, [4, 1e30], [4, 1e30], [-4, 1e30], [-4, 1e30]);
+        Assert.Single(fit["fixed"].Draws().Distinct());
+
+        var comparison = Compare(model, fit);
+        Assert.NotNull(comparison.SeparatedQuantity);
+        Assert.Empty(comparison.LogProbabilities);
+        Assert.Equal(ChainDisagreement.Unknown, comparison.Disagreement);
+        Assert.DoesNotContain("too few draws", comparison.Advice, StringComparison.Ordinal);
     }
 
     [Fact]

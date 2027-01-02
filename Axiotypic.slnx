@@ -7,6 +7,7 @@
     <Project Path="bayesian/test/Axiotypic.Statistics.Bayesian.Tests/Axiotypic.Statistics.Bayesian.Tests.csproj" />
     <Project Path="bayesian/test/Axiotypic.Statistics.Bayesian.FSharp.Tests/Axiotypic.Statistics.Bayesian.FSharp.Tests.fsproj" />
     <Project Path="bayesian/test/Axiotypic.Statistics.Bayesian.Plot.Tests/Axiotypic.Statistics.Bayesian.Plot.Tests.csproj" />
+    <Project Path="bayesian/test/Axiotypic.Statistics.Bayesian.Stan.Tests/Axiotypic.Statistics.Bayesian.Stan.Tests.csproj" />
     <Project Path="bayesian/benchmarks/Axiotypic.Statistics.Bayesian.Benchmarks/Axiotypic.Statistics.Bayesian.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/Causal/">
@@ -108,6 +109,7 @@
     <Project Path="learning/test/Axiotypic.MachineLearning.FSharp.Tests/Axiotypic.MachineLearning.FSharp.Tests.fsproj" />
     <Project Path="learning/test/Axiotypic.MachineLearning.Explainability.FSharp.Tests/Axiotypic.MachineLearning.Explainability.FSharp.Tests.fsproj" />
     <Project Path="learning/test/Axiotypic.MachineLearning.Explainability.Plot.FSharp.Tests/Axiotypic.MachineLearning.Explainability.Plot.FSharp.Tests.fsproj" />
+    <Project Path="learning/test/Axiotypic.MachineLearning.Onnx.FSharp.Tests/Axiotypic.MachineLearning.Onnx.FSharp.Tests.fsproj" />
     <Project Path="learning/test/Axiotypic.MachineLearning.Modeling.FSharp.Tests/Axiotypic.MachineLearning.Modeling.FSharp.Tests.fsproj" />
     <Project Path="learning/test/Axiotypic.MachineLearning.Bayesian.FSharp.Tests/Axiotypic.MachineLearning.Bayesian.FSharp.Tests.fsproj" />
     <Project Path="learning/benchmarks/Axiotypic.MachineLearning.Benchmarks/Axiotypic.MachineLearning.Benchmarks.csproj" />

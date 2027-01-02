@@ -27,6 +27,28 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
     /// <summary>Gets the entry limits for a truncated sample, before intersection with the distribution's support.</summary>
     internal Interval[]? Selection { get; init; }
 
+    // Marks each observation or group without trials in a file, which does not hold the trials themselves.
+    internal bool[]? SavedWithoutTrials { get; init; }
+
+    /// <summary>Marks each unit whose rows have no trials at all, or gives null if there are none.</summary>
+    internal bool[]? FindUnitsWithoutTrials(int units)
+    {
+        var rows = Trials is null ? SavedWithoutTrials : Array.ConvertAll(Trials, x => x == 0);
+        if (rows is null || !rows.Contains(true))
+        {
+            return null;
+        }
+
+        var result = new bool[units];
+        Array.Fill(result, true);
+        for (var i = 0; i < rows.Length; i++)
+        {
+            result[Groups?[i] ?? i] &= rows[i];
+        }
+
+        return result.Contains(true) ? result : null;
+    }
+
     /// <summary>Describes a response of a model, so that every score of it holds the same information.</summary>
     internal static ScoringTarget For(ObservedFactor observed, int[]? groups = null) =>
         new(observed.Name, observed.Kind, observed.Data, observed.Trials, groups, observed.UpperCounts,
@@ -120,16 +142,20 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
 /// a difficult observation can give both models a low score. For two or more
 /// independent units, the estimated standard error of the total is the sample standard
 /// deviation of the paired differences times the square root of the number of units.
+/// A unit whose rows have no trials at all predicts nothing, so the standard error leaves it out.
 /// </remarks>
 public sealed class ModelComparison : IContentSource
 {
     private readonly IReadOnlyList<PairedScore>? _pairs;
+    private readonly int _unitCount;
 
     private ModelComparison(double[] differences, PredictiveScore reference, PredictiveScore candidate)
     {
+        // Keep the count and not the score, which holds the data of every row.
+        _unitCount = reference.UnitCount;
         PointwiseDifferences = Array.AsReadOnly(differences);
         ElpdDifference = PredictiveScore.Total(differences);
-        StandardError = PredictiveScore.Error(differences);
+        StandardError = PredictiveScore.Error(reference.KeepUnitsWithTrials(differences));
         HasWarnings = reference.WarningCount != 0 || candidate.WarningCount != 0;
         HasExactRefits = reference.ExactRefitCount != 0 || candidate.ExactRefitCount != 0;
         Criterion = reference.Criterion;
@@ -146,9 +172,10 @@ public sealed class ModelComparison : IContentSource
     /// Use <see cref="StandardError"/> to judge the size of that difference relative to its uncertainty.
     /// </remarks>
     public double ElpdDifference { get; }
-    /// <summary>Gets the standard error of the paired difference, or NaN for one unit.</summary>
+    /// <summary>Gets the standard error of the paired difference, or NaN for fewer than two units with trials.</summary>
+    /// <remarks>It is based on the <see cref="PredictiveScore.UnitCount"/> of the scores, which is the same for both.</remarks>
     public double StandardError { get; }
-    /// <summary>Gets candidate minus reference contributions in unit order.</summary>
+    /// <summary>Gets candidate minus reference contributions in unit order, including units without trials.</summary>
     public IReadOnlyList<double> PointwiseDifferences { get; }
     /// <summary>Whether either score has a diagnostic warning.</summary>
     public bool HasWarnings { get; }
@@ -172,7 +199,7 @@ public sealed class ModelComparison : IContentSource
                 ContentNumbers.Score(ElpdDifference, options), ContentNumbers.Score(StandardError, options)]])
         {
             Title = "ELPD difference (candidate minus reference). A positive difference favors the candidate.",
-            Notes = double.IsNaN(StandardError) ? ["A single unit gives no paired standard error."] : [],
+            Notes = PredictiveScore.DescribeUnits(_unitCount, PointwiseDifferences.Count, "paired standard error", options),
         };
         return HasWarnings
             ? RichContent.Create(table, new CalloutBlock(CalloutKind.Warning,
@@ -236,8 +263,8 @@ public sealed class ModelComparison : IContentSource
     /// <para>
     /// A score from <see cref="BayesianLogitResult.LogLikelihood"/> also has the study that its plan was bound to. Compare it only
     /// with another such score. Both must have the same study and version, and the same columns of row keys, successes and trials.
-    /// Both sets of draws must have passed the check in their plan. A value from <see cref="PredictiveScore.WithExactRefits"/>
-    /// has no study, so a score with one is refused.
+    /// Both sets of draws must have passed the check in their plan. A study score with values supplied by
+    /// <see cref="PredictiveScore.WithExactRefits"/> is refused because their rows cannot be verified.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">The scores differ in something that must be the same, or one of them is not reliable

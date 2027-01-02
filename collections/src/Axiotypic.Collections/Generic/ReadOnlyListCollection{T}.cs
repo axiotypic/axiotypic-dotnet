@@ -42,7 +42,7 @@ public class ReadOnlyListCollection<T>
     public ReadOnlyListCollection(IEnumerable<T> items)
     {
         ArgumentNullException.ThrowIfNull(items);
-        _items = [.. items];
+        _items = ListCopy.Create(items);
     }
 
     /// <summary>

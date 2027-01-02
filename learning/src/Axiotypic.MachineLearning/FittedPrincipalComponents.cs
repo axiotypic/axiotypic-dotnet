@@ -65,8 +65,8 @@ public sealed class FittedPrincipalComponents
 
     /// <summary>Gets the direction of one component, with one entry per training column in the original order.</summary>
     /// <remarks>
-    /// <para>The squares of the entries add up to 1. A column that was constant in training has the entry 0. The largest
-    /// entry is positive. If several are largest, up to rounding, the first of them is positive.</para>
+    /// <para>The squares of the entries add up to 1. A column that was constant in training has the entry 0. The first
+    /// entry whose magnitude is at least (1 − 10⁻⁸) times the largest magnitude is positive.</para>
     /// <para>If two components have equal variances, any two directions at right angles in their plane are equally good,
     /// and the fit returns one such pair. The order of the training rows can change the choice. Reconstructions do not
     /// depend on it if the fit keeps every component with that variance. If the fit keeps only some of them,

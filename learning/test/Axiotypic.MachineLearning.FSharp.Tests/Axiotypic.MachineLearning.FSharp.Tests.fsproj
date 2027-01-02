@@ -10,6 +10,7 @@
     <Compile Include="LearningTests.fs" />
     <Compile Include="KMeansTests.fs" />
     <Compile Include="KMeansPipelineTests.fs" />
+    <Compile Include="MLNetTests.fs" />
     <Compile Include="GuideExampleTests.fs" />
     <Compile Include="MulticlassClassifierTests.fs" />
     <Compile Include="MultinomialLogisticTests.fs" />
@@ -25,9 +26,11 @@
     <Compile Include="TextMulticlassTests.fs" />
     <Compile Include="TextPipelineTests.fs" />
     <Compile Include="TextThresholdTests.fs" />
+    <Compile Include="ValidationRequestTests.fs" />
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../../src/Axiotypic.MachineLearning/Axiotypic.MachineLearning.csproj" />
     <ProjectReference Include="../../src/Axiotypic.MachineLearning.GaussianProcesses/Axiotypic.MachineLearning.GaussianProcesses.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.MachineLearning.MLNet/Axiotypic.MachineLearning.MLNet.csproj" />
     <ProjectReference Include="../../src/Axiotypic.MachineLearning.Trees/Axiotypic.MachineLearning.Trees.csproj" />
     <!-- A test here starts the C# tests in another process, so build them but do not reference them. -->
     <ProjectReference Include="../Axiotypic.MachineLearning.Tests/Axiotypic.MachineLearning.Tests.csproj" ReferenceOutputAssembly="false" />

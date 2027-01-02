@@ -21,7 +21,10 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </remarks>
 public sealed class ChainComparison : IContentSource
 {
-    /// <summary>The largest R-hat for which the chains count as agreeing here. <see cref="ParameterDraws.CheckSampling"/> is stricter.</summary>
+    /// <summary>
+    /// The largest R-hat for which the chains count as agreeing here.
+    /// <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/> is stricter.
+    /// </summary>
     public const double MaxRHat = 1.1;
 
     /// <summary>The R-hat below which the chains agree about the rows, or about their expected values.</summary>
@@ -105,9 +108,8 @@ public sealed class ChainComparison : IContentSource
     /// <remarks>
     /// The most probable region has the value 0. A value of -2.3 means about a tenth of its probability. The estimate treats
     /// each region as a normal distribution: it adds half the log determinant of the covariance of the draws to their mean log
-    /// density. It is rough if a region has another shape. It needs at least twice as many draws
-    /// in each chain as the model has parameters. Chains in the same region have similar values, not equal ones, so do not add
-    /// the values of several chains.
+    /// density. It is rough if a region has another shape. Each chain used in the estimate needs at least two draws per
+    /// unconstrained coordinate and variation in every direction. Do not add the values of chains in the same region.
     /// </remarks>
     public IReadOnlyList<double> LogProbabilities { get; }
 
@@ -152,8 +154,8 @@ public sealed class ChainComparison : IContentSource
         _ when !_moved => "The chains never moved. Check the starting points, the step size and the warnings from CheckSampling.",
         _ when double.IsNaN(RHat) => "Run at least two chains, and preferably four, with at least four draws each.",
         _ when SeparatedQuantity is not null && LogProbabilities.Count == 0 =>
-            "The chains stayed apart, but they have too few draws to estimate how probable each region is. Keep at least twice as " +
-            "many draws in each chain as the model has parameters.",
+            "The chains stayed apart, but the probability of each region could not be estimated. Keep at least twice as many draws " +
+            "in each chain as there are unconstrained coordinates. Check that the draws vary in every direction.",
         _ => "Check the warnings from CheckSampling first. Chains that move slowly are a common cause. A longer run, or another " +
             "form of the model, can help.",
     };

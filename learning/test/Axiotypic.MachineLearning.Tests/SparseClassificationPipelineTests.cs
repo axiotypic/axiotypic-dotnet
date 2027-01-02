@@ -86,6 +86,14 @@ public sealed class SparseClassificationPipelineTests
     }
 
     [Fact]
+    public void AModelWithReversedLabelsIsRefused()
+    {
+        var classifier = new Recorder(new LabelRule()) { ModelRule = new(0, 1) };
+        var plan = SparsePipeline.Start(Transforms.ScaleSparse()).Then(classifier);
+        Assert.Throws<InvalidOperationException>(() => plan.Fit(Column([1, 2]), [0, 1], cancellationToken: Token));
+    }
+
+    [Fact]
     public void InvalidInputsAreRefused()
     {
         var pipeline = SparsePipeline.Start(Transforms.ScaleSparse());
@@ -150,13 +158,15 @@ public sealed class SparseClassificationPipelineTests
 
         public Model? Fitted { get; private set; }
 
+        public LabelRule? ModelRule { get; init; }
+
         public LabelRule LabelRule => rule;
 
         public Model Fit(SparseMatrix<double> features, ReadOnlySpan<double> targets, FitOptions? options = null,
             CancellationToken cancellationToken = default)
         {
             (Features, Targets, Options, Token) = (features, targets.ToArray(), options, cancellationToken);
-            Fitted = new Model(rule);
+            Fitted = new Model(ModelRule ?? rule);
             afterFit?.Invoke();
             return Fitted;
         }

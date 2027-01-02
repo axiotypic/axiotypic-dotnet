@@ -10,7 +10,9 @@ using Axiotypic.Drawing;
 namespace Axiotypic.Plot;
 
 /// <summary>The marks that share one legend sample.</summary>
-/// <param name="Layer">The first layer, which supplies the title and the color.</param>
+/// <param name="Layer">
+/// The layer that supplies the title and the color. It is the first one with a single color, or else the first one.
+/// </param>
 /// <param name="Fills">Whether any layer has a fill.</param>
 /// <param name="Patterned">The first layer whose fill can have a pattern, or null.</param>
 /// <param name="Lined">The first layer with a stroke, or null.</param>
@@ -82,6 +84,8 @@ internal sealed record LegendEntry(
             var entry = entries[candidates[place]];
             entries[candidates[place]] = entry with
             {
+                // A line or fill keeps its own color beside points that take theirs from numbers.
+                Layer = entry.Layer.Colors is not null && layer.Colors is null ? layer : entry.Layer,
                 Fills = entry.Fills || own.Fills,
                 Patterned = entry.Patterned ?? own.Patterned,
                 Lined = entry.Lined ?? own.Lined,
@@ -99,6 +103,7 @@ internal sealed record LegendEntry(
                 || (PanelPainter.Dashes(Lined) == PanelPainter.Dashes(other.Lined) && Lined.Style.LineWidth == other.Lined.Style.LineWidth))
             && (Pointed is null || other.Pointed is null
                 || (PanelPainter.Shape(Pointed) == PanelPainter.Shape(other.Pointed)
+                    && (Pointed.Colors is null) == (other.Pointed.Colors is null)
                     && PanelPainter.MarkerSize(Pointed) == PanelPainter.MarkerSize(other.Pointed)));
     }
 }
@@ -111,6 +116,9 @@ internal static partial class PanelPainter
 
     private const double AxisWidth = 1;
     private const double SampleHeight = 10;
+
+    // A minor tick is then 3 units long. That fits in the gap beside the title of an axis whose major ticks are hidden.
+    private const double MinorTickShare = 0.6;
 
     // A sixth of the ink is visible on both backgrounds and stays fainter than any mark at its default opacity.
     private const byte GridAlpha = 42;
@@ -135,8 +143,8 @@ internal static partial class PanelPainter
         RectD area,
         PlotScale? x,
         PlotScale? y,
-        ImmutableArray<Tick> xTicks,
-        ImmutableArray<Tick> yTicks,
+        AxisMarks xMarks,
+        AxisMarks yMarks,
         double tickLength,
         FigureStyle style,
         Rgba32 page,
@@ -147,8 +155,8 @@ internal static partial class PanelPainter
         var theme = style.Theme;
         var builder = new PictureBuilder(size);
         builder.FillRectangle(new(0, 0, size.Width, size.Height), page);
-        PaintGrid(builder, size, area, x, y, panel.X.GridLines ? xTicks : [], panel.Y.GridLines ? yTicks : [], theme);
-        builder.DrawPath(MakeAxes(area, x, y, xTicks, yTicks, tickLength), new(Ink(theme), AxisWidth));
+        PaintGrid(builder, size, area, xMarks.GridLines(panel.X), yMarks.GridLines(panel.Y), theme);
+        builder.DrawPath(MakeAxes(area, xMarks, yMarks, tickLength), AxisPen(theme));
 
         foreach (var layer in panel.Layers)
         {
@@ -242,24 +250,28 @@ internal static partial class PanelPainter
     /// <summary>Gets the color of text and axes.</summary>
     internal static Rgba32 Ink(PlotTheme theme) => theme == PlotTheme.Light ? Colors.Black : Colors.White;
 
-    /// <summary>Gets the pen for the faint line at each tick.</summary>
+    /// <summary>Gets the pen for the axes and their ticks.</summary>
+    internal static Pen AxisPen(PlotTheme theme) => new(Ink(theme), AxisWidth);
+
+    /// <summary>Gets the pen for the faint line at each tick, major or minor.</summary>
     internal static Pen GridPen(PlotTheme theme) => new(Ink(theme) with { A = GridAlpha }, AxisWidth);
 
     /// <summary>Gets the color of a layer with its opacity. A layer with an alpha of zero is not drawn.</summary>
     internal static Rgba32 Color(PreparedLayer layer, PlotTheme theme)
     {
-        // A layer without a series belongs to the frame of the plot, so it looks like an axis.
-        var color = layer.Series is { } series ? _colors[series % _colors.Length] : Ink(theme);
-        if (layer.Style.Color is { } custom)
-        {
-            color = new(custom.R, custom.G, custom.B, custom.A);
-        }
-        else if (theme == PlotTheme.Dark && layer.Series is not null)
-        {
-            color = new(Lighten(color.R), Lighten(color.G), Lighten(color.B), 255);
-        }
-
+        // A layer without a series belongs to the frame of the plot, so it looks like an axis. Points that take their colors from
+        // numbers have no color that stands for all of them.
+        var color = layer.Style.Color is { } custom ? new(custom.R, custom.G, custom.B, custom.A)
+            : layer.Colors is null && layer.Series is { } series ? SeriesColor(series, theme)
+            : Ink(theme);
         return color with { A = (byte)Math.Round(color.A * layer.Style.Opacity, MidpointRounding.AwayFromZero) };
+    }
+
+    /// <summary>Gets the color that the theme gives to a series, which is opaque.</summary>
+    internal static Rgba32 SeriesColor(int series, PlotTheme theme)
+    {
+        var color = _colors[series % _colors.Length];
+        return theme == PlotTheme.Dark ? new(Lighten(color.R), Lighten(color.G), Lighten(color.B), 255) : color;
 
         static byte Lighten(byte component) => (byte)(100 + (component * 155 / 255));
     }
@@ -310,7 +322,7 @@ internal static partial class PanelPainter
 
         if (entry.Pointed is { } pointed)
         {
-            PaintOutlined(builder, pointed, [new(left + (width / 2), y)], color, style);
+            PaintOutlined(builder, pointed, [new(left + (width / 2), y)], Color(pointed, style.Theme), style);
         }
 
         void Fill(double top, double height)
@@ -363,28 +375,25 @@ internal static partial class PanelPainter
 
     public static Marker Symbol(PreparedLayer layer) => Marker.Create(Shape(layer), MarkerSize(layer));
 
-    /// <summary>Draws a vertical line at each of <paramref name="xTicks"/> and a horizontal one at each of <paramref name="yTicks"/>.</summary>
+    /// <summary>Draws a vertical line at each position in <paramref name="columns"/> and a horizontal one at each in <paramref name="rows"/>.</summary>
     private static void PaintGrid(
-        PictureBuilder builder, SizeD size, RectD area, PlotScale? x, PlotScale? y, ImmutableArray<Tick> xTicks,
-        ImmutableArray<Tick> yTicks, PlotTheme theme)
+        PictureBuilder builder, SizeD size, RectD area, ImmutableArray<double> columns, ImmutableArray<double> rows, PlotTheme theme)
     {
-        if (xTicks.IsEmpty && yTicks.IsEmpty)
+        if (columns.IsEmpty && rows.IsEmpty)
         {
             return;
         }
 
         // One path keeps the lines equally faint where they cross.
         var path = new PathBuilder();
-        foreach (var tick in xTicks)
+        foreach (var position in columns)
         {
-            var position = x!.PositionAt(tick.Fraction);
             path.MoveTo(new(position, area.Y));
             path.LineTo(new(position, area.Bottom));
         }
 
-        foreach (var tick in yTicks)
+        foreach (var position in rows)
         {
-            var position = y!.PositionAt(tick.Fraction);
             path.MoveTo(new(area.X, position));
             path.LineTo(new(area.Right, position));
         }
@@ -395,28 +404,35 @@ internal static partial class PanelPainter
         builder.DrawPicture(lines.Build(), Affine2D.Identity, area);
     }
 
-    private static Path2D MakeAxes(
-        RectD area, PlotScale? x, PlotScale? y, ImmutableArray<Tick> xTicks, ImmutableArray<Tick> yTicks, double tickLength)
+    private static Path2D MakeAxes(RectD area, AxisMarks x, AxisMarks y, double tickLength)
     {
         var path = new PathBuilder();
         path.MoveTo(new(area.X, area.Y));
         path.LineTo(new(area.X, area.Bottom));
         path.LineTo(new(area.Right, area.Bottom));
-        foreach (var tick in xTicks)
-        {
-            var position = x!.PositionAt(tick.Fraction);
-            path.MoveTo(new(position, area.Bottom));
-            path.LineTo(new(position, area.Bottom + tickLength));
-        }
-
-        foreach (var tick in yTicks)
-        {
-            var position = y!.PositionAt(tick.Fraction);
-            path.MoveTo(new(area.X, position));
-            path.LineTo(new(area.X - tickLength, position));
-        }
-
+        AddColumns(x.Major, tickLength);
+        AddColumns(x.Minor, MinorTickShare * tickLength);
+        AddRows(y.Major, tickLength);
+        AddRows(y.Minor, MinorTickShare * tickLength);
         return path.Build();
+
+        void AddColumns(ImmutableArray<double> positions, double length)
+        {
+            foreach (var position in positions)
+            {
+                path.MoveTo(new(position, area.Bottom));
+                path.LineTo(new(position, area.Bottom + length));
+            }
+        }
+
+        void AddRows(ImmutableArray<double> positions, double length)
+        {
+            foreach (var position in positions)
+            {
+                path.MoveTo(new(area.X, position));
+                path.LineTo(new(area.X - length, position));
+            }
+        }
     }
 
     private static void Paint(
@@ -546,7 +562,11 @@ internal static partial class PanelPainter
         try
         {
             var count = FindPoints(layer, x, y, points, items, cancellationToken);
-            if (string.IsNullOrWhiteSpace(layer.Title))
+            if (layer.Colors is not null)
+            {
+                PaintColoredPoints(builder, layer, points.AsSpan(0, count), items.AsSpan(0, count), color, style);
+            }
+            else if (string.IsNullOrWhiteSpace(layer.Title))
             {
                 builder.DrawNumberedSymbols(Symbol(layer).Shape, points.AsSpan(0, count), items.AsSpan(0, count), color);
             }

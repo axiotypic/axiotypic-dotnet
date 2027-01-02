@@ -43,6 +43,30 @@ let ``class order and the risk set order need not agree`` () =
     Assert.Equal(2, CumulativeLogit.Separate(spec, token).Length)
 
 [<Fact>]
+let ``log odds with a continuous predictor match the observed odds and a missing cell gives no fit`` () =
+    let token = TestContext.Current.CancellationToken
+    let classes = TableAxis.Create("choice", [| "yes"; "no"; "undecided" |])
+    let design = DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan [| 0.0; 1.0 |]).Build()
+
+    let fit (first: int array) =
+        let counts = Response.Multinomial(ReadOnlySpan [| first; [| 5; 4; 6 |] |])
+        let spec = CategoricalResponseSpec.Create(classes, counts, design)
+        MultinomialLogit.Fit(spec, referenceClass = 2, cancellationToken = token)
+
+    // Two profiles and two coefficients per class reproduce the observed proportions.
+    let odds = (fit [| 2; 3; 5 |]).GetFitOrThrow().LogOdds(design, 0, 1)
+    let covariance i j = odds.Covariance[ReadOnlySpan [| nativeint i; nativeint j |]]
+    Array.iter2 near [| log (2.0 / 3.0); log (5.0 / 4.0) |] (odds.Values.ToArray())
+    near (1.0 / 2.0 + 1.0 / 3.0) (covariance 0 0)
+    near 0.0 (covariance 0 1)
+    near (1.0 / 5.0 + 1.0 / 4.0) (covariance 1 1)
+
+    match (fit [| 2; 0; 5 |]).Value with
+    | :? Separated
+    | :? NotConverged -> ()
+    | other -> failwith $"Expected no fit but found {other}"
+
+[<Fact>]
 let ``allocation uses external priors and an absent class gives no fit`` () =
     let token = TestContext.Current.CancellationToken
     let spec = example [| 2; 3; 5 |]
@@ -55,3 +79,26 @@ let ``allocation uses external priors and an absent class gives no fit`` () =
     match MultinomialLogit.Fit(example [| 2; 0; 5 |], cancellationToken = token).Value with
     | :? Separated -> ()
     | _ -> failwith "Expected a separation failure"
+
+[<Fact>]
+let ``C30 paired wins give the same odds in the table and the binary model`` () =
+    let token = TestContext.Current.CancellationToken
+    let items = TableAxis.Create("winner", [| "A"; "B"; "C" |])
+    let pairs = [| PairedComparison(2, 0, 4, 1); PairedComparison(1, 2, 2, 4); PairedComparison(0, 1, 1, 2) |]
+    let fit = PairedComparison.BradleyTerry(items, ReadOnlySpan pairs, Coding.Sum(), token).GetFitOrThrow()
+    near (-log 2.0) fit.Coefficients[0]
+    near 0.0 fit.Coefficients[1]
+    near 0.8 fit.FittedValues[0]
+    let spec = SplitCategories.PairWinner(items, ReadOnlySpan pairs)
+
+    match LogLinear.Fit(spec, LogLinearOptions(), token) with
+    | :? TableFitResult.Regular as result ->
+        near fit.LogLikelihood result.Fit.LogLikelihood
+        near 0.8 (result.Fit.ConditionalProbabilities(items, "C")[0])
+    | _ -> failwith "Expected a regular fit"
+
+    let unbeaten = [| PairedComparison(0, 1, 1, 0); PairedComparison(1, 2, 1, 1) |]
+
+    match PairedComparison.BradleyTerry(items, ReadOnlySpan unbeaten, cancellationToken = token).Value with
+    | :? Separated as failure -> Assert.Equal(0, failure.Iterations)
+    | _ -> failwith "Expected separation before fitting"

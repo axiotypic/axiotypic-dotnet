@@ -182,6 +182,88 @@ public class RasterizerTests
     }
 
     [Fact]
+    public void TheDashCycleIncludesShortGapsAfterALongOne()
+    {
+        // Each short gap is half the distance from 1 to the next double. Together they complete the cycle.
+        var gap = Math.ScaleB(1, -53);
+        var pen = new Pen(Colors.Black, 2)
+        {
+            Dashes = [0, 1, 0, gap, 0, gap],
+            DashPhase = Math.BitIncrement(1),
+            Cap = LineCap.Square,
+        };
+        var page = new PictureBuilder(new(2, 2));
+        page.DrawLine(new(1, 1), new(1, 1), pen);
+        using var image = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        Assert.Equal(255, image.GetRowSpan(0)[3]);
+    }
+
+    [Theory]
+    [InlineData(1, 255)]
+    [InlineData(-1, 255)]
+    [InlineData(1.0000000000000002, 0)]
+    [InlineData(-1.0000000000000002, 0)]
+    public void APhaseAtADotKeepsItFromEitherDirection(double phase, int alpha)
+    {
+        // The first three gaps add up to exactly 1, as do the last three. Subtracting either of the two
+        // short gaps from 1 rounds back to 1. The dot at either end of the middle gap has only its caps.
+        var shortGap = Math.ScaleB(1, -54);
+        var longGap = Math.BitDecrement(1);
+        var pen = new Pen(Colors.Black, 2)
+        {
+            Dashes = [0, shortGap, 0, shortGap, 0, longGap, 0, 1, 0, longGap, 0, shortGap, 0, shortGap],
+            DashPhase = phase,
+            Cap = LineCap.Square,
+        };
+        var page = new PictureBuilder(new(2, 2));
+        page.DrawLine(new(1, 1), new(1, 1), pen);
+        using var image = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        Assert.Equal(alpha, image.GetRowSpan(0)[3]);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void ARoundedBoundaryDoesNotStartTheNextDash(double phase)
+    {
+        // After the first gap the distance rounds up to 1. Only the following dash reaches it.
+        var step = Math.ScaleB(1, -54);
+        var pen = new Pen(Colors.Black, 2)
+        {
+            Dashes = [Math.BitDecrement(1), step, step, 1],
+            DashPhase = phase,
+            Cap = LineCap.Square,
+        };
+        var page = new PictureBuilder(new(2, 2));
+        page.DrawLine(new(1, 1), new(1.5, 1), pen);
+        using var image = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        Assert.Equal(0, image.GetRowSpan(0)[3]);
+    }
+
+    [Theory]
+    [InlineData(1, 1, 255)]
+    [InlineData(1, 3, 0)]
+    [InlineData(-1, 1, 0)]
+    [InlineData(-1, 3, 255)]
+    public void ADotCanFallOnEitherSideOfARoundedBoundary(double phase, int steps, int alpha)
+    {
+        // From either end the second boundary is 1 ± 2^-54. Both distances round to 1.
+        // The pattern starts with a dash and ends with a gap after the second pass.
+        var longer = Math.BitDecrement(1);
+        var shorter = Math.ScaleB(steps, -54);
+        var pen = new Pen(Colors.Black, 2)
+        {
+            Dashes = [longer, shorter, 1, shorter, longer],
+            DashPhase = phase,
+            Cap = LineCap.Square,
+        };
+        var page = new PictureBuilder(new(2, 2));
+        page.DrawLine(new(1, 1), new(1, 1), pen);
+        using var image = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        Assert.Equal(alpha, image.GetRowSpan(0)[3]);
+    }
+
+    [Fact]
     public void ANegativePhaseKeepsTheLastUnitOfALongGap()
     {
         // Both patterns end with a gap too long to subtract one from its length in double precision.
@@ -370,11 +452,11 @@ public class RasterizerTests
         curve.QuadraticTo(new(1e12, 1e12), new(0, 1));
         var page = new PictureBuilder(new(4, 4));
         page.FillPath(curve.Build(), Colors.Black);
-        Assert.Throws<InvalidOperationException>(() => Rasterizer.Render(page.Build(), cancellationToken: Token));
+        Assert.Throws<RasterizationException>(() => Rasterizer.Render(page.Build(), cancellationToken: Token));
 
         var line = new PictureBuilder(new(4, 4));
         line.DrawLine(new(0, 1), new(4, 1), new(Colors.Black, 1) { Dashes = [1, double.Epsilon] });
-        Assert.Throws<InvalidOperationException>(() => Rasterizer.Render(line.Build(), cancellationToken: Token));
+        Assert.Throws<RasterizationException>(() => Rasterizer.Render(line.Build(), cancellationToken: Token));
     }
 
     [Fact]
@@ -401,7 +483,7 @@ public class RasterizerTests
             page.DrawPicture(child, Affine2D.Identity);
         }
 
-        Assert.Throws<InvalidOperationException>(() => Rasterizer.Render(page.Build(), cancellationToken: Token));
+        Assert.Throws<RasterizationException>(() => Rasterizer.Render(page.Build(), cancellationToken: Token));
     }
 
     internal static void AssertMatches(PixelImage expected, RasterBitmap bitmap, double tolerance)

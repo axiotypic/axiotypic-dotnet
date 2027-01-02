@@ -23,6 +23,9 @@ public class CrossValidationResult : IContentSource
 {
     internal ThresholdCurve? Thresholds { get; init; }
 
+    // Plans and folds share these two labels. They can differ in the threshold, so only the labels are public.
+    internal LabelRule? Labels { get; init; }
+
     internal CrossValidationResult(ulong seed, int[] assignments, double[] predictions, double[] foldScores,
         double pooledScore, MetricScores[]? metrics = null, FoldTiming[]? timings = null)
     {
@@ -41,11 +44,26 @@ public class CrossValidationResult : IContentSource
         ? TrainingMean.Compute(values).Mean
         : Stats.Mean<double>(values);
 
-    /// <summary>Gets the named measures, primary first, or an empty list for a single-metric delegate call.</summary>
+    /// <summary>Gets the named measures, primary first, or an empty list if the caller passed a metric without a
+    /// name.</summary>
+    /// <remarks>A call that leaves out the measure lists <see cref="ValidationScore.RootMeanSquaredError"/>. A delegate
+    /// has no name, so the list is empty even for a built-in function such as <c>Metrics.MeanAbsoluteError</c>. To name
+    /// a metric, wrap it in a <see cref="ValidationScore"/>. The list is also empty in the outer result of
+    /// <c>EvaluateThreshold</c>, although the objective of a <see cref="ThresholdSearch"/> has a name. The report then
+    /// shows the objective as <c>Score</c>.</remarks>
     public IReadOnlyList<MetricScores> Metrics { get; }
 
     /// <summary>Gets timings in fold order, or an empty list if not requested.</summary>
     public IReadOnlyList<FoldTiming> Timings { get; }
+
+    /// <summary>Gets the label that the probabilities are about, or null unless the plan is a classifier for two
+    /// labels.</summary>
+    /// <remarks>Scores count this label as 1 and the other as 0. Each outer fold of a nested search can choose its own
+    /// threshold, which is in <see cref="FoldSelection.LabelRule"/>.</remarks>
+    public double? PositiveLabel => Labels?.PositiveLabel;
+
+    /// <summary>Gets the other label, or null unless the plan is a classifier for two labels.</summary>
+    public double? NegativeLabel => Labels?.NegativeLabel;
 
     /// <summary>Gets the run seed, including when generated automatically.</summary>
     public ulong Seed { get; }
@@ -59,7 +77,7 @@ public class CrossValidationResult : IContentSource
     /// <summary>
     /// Gets one held-out prediction per observation, in source order, or NaN for a row that was only trained on.
     /// </summary>
-    /// <remarks>For a classifier, each one is the probability of the positive label.</remarks>
+    /// <remarks>For a classifier, each one is the probability of <see cref="PositiveLabel"/>.</remarks>
     public IReadOnlyList<double> Predictions { get; }
 
     // The same values without a copy. With several classes, they are the rows of a matrix with one column per class.
@@ -103,7 +121,7 @@ public class CrossValidationResult : IContentSource
         [
             new("Fold", row => row switch { MeanRow => "Mean", PooledRow => "Pooled", _ => row }),
         ];
-        List<RichText> notes = [];
+        List<RichText> notes = Labels is null ? [] : [Labels.DescribeLabels()];
         if (selections is not null)
         {
             columns.Add(new("Plan", row => row < 0 ? null : selections[row].BestIndex));

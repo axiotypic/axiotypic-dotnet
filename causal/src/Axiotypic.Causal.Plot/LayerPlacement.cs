@@ -83,6 +83,7 @@ internal static class LayerPlacement
         // The distance of each center from the first one when the items are as close as they may be.
         private readonly double[] _offsets;
         private readonly double[] _rest;
+        private readonly Stack<(double Sum, double Weight, int Count)> _blocks;
         private readonly double _low;
         private readonly double _high;
 
@@ -91,6 +92,7 @@ internal static class LayerPlacement
             _items = items;
             _offsets = new double[items.Count];
             _rest = new double[items.Count];
+            _blocks = new(items.Count);
             if (items.Count == 0)
             {
                 return;
@@ -124,35 +126,40 @@ internal static class LayerPlacement
         // the gaps. Merge neighboring items into a block while they would overlap.
         internal void MoveTowardNeighbors()
         {
-            var blocks = new Stack<(double Sum, double Weight, int Count)>();
             for (int i = 0; i < _items.Count; i++)
             {
                 var item = _items[i];
                 double weight = ToRest;
                 double sum = weight * _rest[i];
-                foreach (var other in item.Above.Concat(item.Below))
-                {
-                    double pull = item.Variable is null && other.Variable is null ? ThroughLayers
-                        : item.Variable is null || other.Variable is null ? ToVariable : 1;
-                    weight += pull;
-                    sum += pull * other.X;
-                }
+                AddNeighbors(item.Above);
+                AddNeighbors(item.Below);
 
                 (double Sum, double Weight, int Count) block = (sum - weight * _offsets[i], weight, 1);
-                while (blocks.TryPeek(out var before) && before.Sum / before.Weight >= block.Sum / block.Weight)
+                while (_blocks.TryPeek(out var before) && before.Sum / before.Weight >= block.Sum / block.Weight)
                 {
-                    blocks.Pop();
+                    _blocks.Pop();
                     block = (before.Sum + block.Sum, before.Weight + block.Weight, before.Count + block.Count);
                 }
 
-                blocks.Push(block);
+                _blocks.Push(block);
+
+                void AddNeighbors(List<LayerItem> neighbors)
+                {
+                    foreach (var other in neighbors)
+                    {
+                        double pull = item.Variable is null && other.Variable is null ? ThroughLayers
+                            : item.Variable is null || other.Variable is null ? ToVariable : 1;
+                        weight += pull;
+                        sum += pull * other.X;
+                    }
+                }
             }
 
             int end = _items.Count;
-            foreach (var (sum, weight, count) in blocks)
+            while (_blocks.TryPop(out var block))
             {
-                double start = Math.Clamp(sum / weight, _low, _high);
-                for (int i = 0; i < count; i++)
+                double start = Math.Clamp(block.Sum / block.Weight, _low, _high);
+                for (int i = 0; i < block.Count; i++)
                 {
                     end--;
                     _items[end].X = start + _offsets[end];

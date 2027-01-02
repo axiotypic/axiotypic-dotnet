@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Modeling;
 
@@ -148,6 +149,31 @@ public sealed class LostDigitsTests
 
         var near = Fit(Line(0, 3), [0, 1, 0]);
         Assert.Equal(0.0564, near.TTest(Contrast.Linear(near.Schema, [0, 1]).EqualTo([6.5])).PValue, 1e-4);
+    }
+
+    [Fact]
+    public void APredictorRefusesTheIntervalsThatItsFitRefuses()
+    {
+        // The columns of the first fit are nearly the same. The second has a mean so large that its rounding is a fifth of the
+        // residual standard deviation.
+        ReadOnlyDataFrame frame = [ReadOnlySeries.Create([1d], name: "constant"), ReadOnlySeries.Create([9e14], name: "t")];
+        Check("columns of the design nearly depend on each other", FitAnyway(Line(9e14, 3), [0, 1, 0]), frame);
+        Check("terms that are so much larger than the residuals", Fit(Mean(3), [1e15, 1e15 + 1, 1e15 + 2]), frame);
+
+        static void Check(string expected, GaussianFit fit, ReadOnlyDataFrame frame)
+        {
+            var rows = fit.Schema.Inputs.Count == 0 ? fit.Schema.Transform(1) : fit.Schema.Transform(frame);
+            var message = Assert.Throws<InvalidOperationException>(() => fit.GetConfidenceIntervals(rows)).Message;
+            Assert.Contains(expected, message, StringComparison.Ordinal);
+            using var stream = new MemoryStream();
+            fit.ToPredictor().Save(stream);
+            stream.Position = 0;
+            foreach (var predictor in new[] { fit.ToPredictor(), RegressionPredictor.Load(stream) })
+            {
+                Assert.Single(predictor.Predict(frame));
+                Assert.Equal(message, Assert.Throws<InvalidOperationException>(() => predictor.PredictIntervals(frame, 0.95)).Message);
+            }
+        }
     }
 
     [Fact]

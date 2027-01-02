@@ -130,10 +130,11 @@ intercept and a slope, and eight for an intercept and two slopes. More columns h
 then chooses the better sign for each column in turn. It uses only this combination, and those where one column after
 the first has the opposite sign. This adds two searches for each column.
 
-The order of the rows does not change these points. But it changes the rounding of sums. In a few difficult models, a
-search is so sensitive to this that it ends at another maximum or at none. We fitted 1,500 difficult models with four or
-five correlated columns in four orders each. The log likelihood changed in one of them, and 52 gave a fit in only some
-of the orders. Neither happened in 400 ordinary models.
+The order of the rows does not change these points. But it changes the rounding of sums, and so does the order of the
+groups. In a few difficult models, a search is so sensitive to this that it ends at another maximum or at none. We
+fitted 1,500 difficult models with four or five correlated columns in four orders of the rows each. The log likelihood
+changed in 5 of them, and 11 gave a fit in only some of the orders. Neither happened in 400 ordinary models. With
+`UseSeveralStarts`, 10 of the 11 gave the same result in every order.
 
 The searches from correlated points take long with many rows. There, the residual variance is often slightly larger than
 the variance within the groups by chance. So the solver skips these searches if it is not more than 5% larger. It never
@@ -155,7 +156,9 @@ the log likelihood there is at most 10 below the first result. With ordinary dat
 evaluation of the likelihood for each column.
 
 A new result replaces the first only if its log likelihood is more than 0.01 higher. `maxIterations` limits each
-attempt, and `Iterations` counts the steps of the attempt that gave the result.
+attempt, and `Iterations` counts the steps of the attempt that gave the result. The default limit is 1,000. In version
+0.27.0 and earlier, it is 300. If a fit returns `NotConverged` with as many `Iterations` as the limit, set a higher one.
+If that does not help, the likelihood may have no maximum, as described below.
 
 With [`UseSeveralStarts`](mixed-models-of-counts.qmd#search-from-several-starting-points), the solver always does all of
 this for a Gaussian model. If two or more columns vary, it also evaluates the likelihood at other points and searches
@@ -186,7 +189,10 @@ standard deviations of 0.03 for all columns. It also adds two for each varying c
 
 A likelihood can also have no maximum. If the coefficients and the group deviations can match every response, it can
 grow without limit as the residual variance goes to zero. Maximum likelihood is more prone to this than REML. The
-searches usually find it, and the fit then returns `NotConverged`. With `UseSeveralStarts`, they find it more often.
+searches usually find it, and the fit then returns `NotConverged`. With `UseSeveralStarts`, they find it more often. In
+a close case, rounding can decide if the usual searches find it. So one order of the rows can give `NotConverged`, and
+another can give a fit at a lower maximum. `NotConverged` is then the right answer. Use fewer varying columns or more
+rows.
 
 ## Derivatives and rounding
 

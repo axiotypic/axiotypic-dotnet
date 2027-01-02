@@ -24,14 +24,16 @@ internal static class ReportTables
     {
         Head("Machines", ["", .. results.Select(r => r.Name)], 1 + results.Length, output);
         var different = new List<string>();
-        foreach (var field in results[0].Machine.EnumerateObject().Where(f => f.Name != "kind"))
+        // The first file might predate an optional engine. Keep each field in the order it first appears.
+        var fields = results.SelectMany(r => r.Machine.EnumerateObject()).DistinctBy(f => f.Name);
+        foreach (var field in fields.Where(f => f.Name != "kind"))
         {
             var values = results.Select(r => r.Machine.TryGetProperty(field.Name, out var v) ? v.ToString() : "").ToArray();
             output.WriteLine($"| {field.Name} | {string.Join(" | ", values)} |");
             // The other fields describe the machine, which is what the files are meant to compare.
             if (field.Name is "dotNet" or "python" or "packages" or "blas" or "library" or "inputs" or "settings"
-                or "harness" or "repeats"
-                // A file without Python says nothing about its versions.
+                or "harness" or "repeats" or "cmdStan" or "compiler"
+                // A file without an engine says nothing about its version or build.
                 && values.Where(v => v.Length > 0).Distinct().Count() > 1)
             {
                 different.Add(field.Name);

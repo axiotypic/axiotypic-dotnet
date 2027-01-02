@@ -64,10 +64,15 @@ model.ObserveGaussianProcess("y", x, y, model.Parameter("length", new HalfNormal
 var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
 ```
 
-If you call `Keep` before you save, keep every parameter, every group effect such as `school.slope.effect` or the
-effects from `ZeroSumEffects` and `ZeroSumTable`, every latent curve and the coefficients of every approximate curve,
-such as `trend.coefficients`. Draws in memory need only the parameters. After a reload the model also needs the others,
-to check that it matches the file.
+If you call `Keep` before you save, keep every parameter and these calculations:
+
+- every group effect, such as `school.slope.effect` or the effects from `ZeroSumEffects` and `ZeroSumTable`
+- the coefficients that you declared with [`ParameterCoordinates.Standardized`](Priors.md#estimate-the-scale-of-several-slopes),
+  such as `beta`, because the file has their design there and not with the sampled values `beta.z`
+- every latent curve, and the coefficients of every approximate curve, such as `trend.coefficients`
+
+Draws in memory need only the parameters. After a reload the model also needs the calculations, to check that it matches
+the file.
 
 `PredictExpectedResponse`, `Simulate`, `PredictExpectedResponseWithNewGroups` and `PredictGaussianProcess` compare
 the model with the file. A mismatch in any of the following causes an `ArgumentException`.
@@ -243,6 +248,32 @@ let chances, inDraws = predict () // About 0.83 and 0.58, then the chance in sch
 uncertain it is. If the draws have weights, `Predict` uses them and `draws.Weights()` lists them. The mean is not a new
 observation: the spread of its draws leaves out the chance in each student's result.
 
+`PredictIntervals` gives the mean and two limits for each row, without keeping the draws of every row. You choose the
+level:
+
+```csharp
+var intervals = predictor.PredictIntervals(students, level: 0.9);
+for (var i = 0; i < intervals.RowCount; i++)
+{
+    Console.WriteLine($"{intervals.Means[i]:F2}, from {intervals.Lower[i]:F2} to {intervals.Upper[i]:F2}");
+}
+```
+
+```fsharp
+let printIntervals (predictor: RegressionPredictor) (students: IReadOnlyDataFrame) =
+    let intervals = predictor.PredictIntervals(students, level = 0.9)
+
+    for i in 0 .. intervals.RowCount - 1 do
+        printfn $"{intervals.Means[i]:F2}, from {intervals.Lower[i]:F2} to {intervals.Upper[i]:F2}"
+```
+
+These are credible intervals. Given the data, the model and its priors, the chance in each school lies between the limits
+with a probability of 90%. The limits are quantiles of the draws, with the rule of `Quantile` on the draws of a parameter.
+Without weights, a limit can lie between two draws. With weights, it is one of the draws, even if all weights are equal.
+A predictor from a fit by maximum likelihood gives confidence intervals instead. [The two kinds
+differ](../site/guides/modeling/predict-from-a-saved-regression.qmd#show-how-uncertain-a-mean-is), and
+`intervals.Kind` says which one you have.
+
 The weights have a sum of 1. This function uses them to find the probability that the mean of a row is above a limit:
 
 ```csharp
@@ -388,6 +419,10 @@ likelihoods out too, so call it before `WithLogLikelihoods`. Updates also leave 
 For a [censored response](Likelihoods.md#fit-censored-and-truncated-values), the saved score keeps
 `LikelihoodKind.Censored`. Each exact measurement contributes a log density. Each wider range contributes a log
 probability. Compare fits only when they used the same reports and entry limits in the same row order.
+
+The file also marks each unit [without trials](Model-comparison.md#compare-predictive-accuracy), so the standard error
+still leaves it out. A file from an earlier preview of version 5, or from an older version, has no marks. Its scores
+count every unit.
 
 **The file does not hold the responses, but it can reveal them.** A reader who knows the model can often work out each
 response from its log likelihoods and the parameters. `TrainingData` is therefore `Derived`. If you call `ByGroup` first,

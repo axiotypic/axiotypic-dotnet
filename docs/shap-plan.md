@@ -164,6 +164,40 @@ under the stated model and priors. They exclude future observation noise. The sa
 so there was no error from sampling orders. Use fixed draws with independently calculated answers to test the
 implementation. A run of the sampler cannot serve as its own reference.
 
+### How callers name the draws and the measurements
+
+`PosteriorShap` has two methods that differ only in where the coefficients come from. `Exact` finds a block in the fitted
+model by `coefficientBlockName`. `ExactFromCoefficients` takes the values in a `coefficients` tensor. The two names
+differ because a string and a tensor answer different questions.
+
+Weights and measurements stay in separate arguments. A weight belongs to a draw and covers every query. An offset, an
+exposure or a trial count belongs to a query and covers every draw.
+
+We compared named arguments for the scale and its measurements with one object that holds them. Here
+`PredictionRequest` is a made-up type.
+
+```csharp
+PosteriorShap.Exact(spec, posterior, "beta", reference, rows, PredictionScale.ExpectedSuccesses, trials: [10, 20]);
+PosteriorShap.Exact(spec, posterior, "beta", reference, rows, PredictionRequest.ExpectedSuccesses([10, 20]));
+```
+
+```fsharp
+PosteriorShap.Exact(spec, posterior, "beta", reference, rows, PredictionScale.ExpectedSuccesses, trials = [| 10; 20 |])
+PosteriorShap.Exact(spec, posterior, "beta", reference, rows, PredictionRequest.ExpectedSuccesses [| 10; 20 |])
+```
+
+| Question | Named arguments | One object |
+| --- | --- | --- |
+| Can a caller ask for expected successes without trial counts? | Yes. The call fails and names `trials`. | No |
+| Can a caller leave out an offset or exposure that the model needs? | Yes. The call fails and names the argument. | Yes. The object does not know the model. |
+| Can an array have the wrong length? | Yes. The call fails and names the argument. | Yes. The object does not know the number of queries. |
+| What does a scale with no measurements need? | The scale | The scale wrapped in an object, or a second overload |
+| Does it match `FormulaShap.Exact`, which is already released? | Yes | No, unless that method changes too |
+
+Keep the named arguments. An object rules out one kind of mistake, but the checks against the model and the queries
+remain. It would also make the two SHAP methods for formulas differ. Reconsider this if another measurement is needed,
+and then change both methods together.
+
 Start with fixed effects. For a hierarchical fit, first decide whether the comparison holds a fitted group fixed,
 averages over groups or predicts a new group. Each choice changes the prediction to explain.
 
@@ -186,7 +220,8 @@ scale. Commit the inputs, generator and expected values. The .NET build and test
 
 - **Trees.** [`TreeShap.Exact`](../learning/src/Axiotypic.MachineLearning.Trees/README.md#explain-a-prediction-with-treeshap)
   walks the saved splits and leaves with the same explicit reference and prediction scale. Training frequencies would
-  answer a different question. The [comparison on single and boosted trees](../learning/benchmarks/TreeShap.md) shows
+  answer a different question. `TreeShap.ExactBinary` explains the log odds of a boosted classifier. Both take splits on
+  categories. The [comparison on single and boosted trees](../learning/benchmarks/TreeShap.md) shows
   when [TreeSHAP][tree] costs less than enumeration. The general library stays independent of Trees.
 - **Figures.** A [separate adapter](../learning/src/Axiotypic.MachineLearning.Explainability.Plot/README.md) uses Plot.
   A waterfall shows how the starting value reaches one prediction. For a set of rows, a distribution shows the spread of

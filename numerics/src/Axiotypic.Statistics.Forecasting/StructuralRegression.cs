@@ -28,6 +28,8 @@ internal readonly record struct StructuralEvidence(double LogDeterminant, double
 /// <para>
 /// This gives the likelihood and the forecasts of <see cref="StructuralForecaster"/> at a small part of the cost, and that
 /// filter is the check of this class. The regression uses contrasts between readings, which removes the starting level.
+/// For n known readings in h periods, the covariance of n − 1 contrasts must fit in one array. Storage grows
+/// with h + n², even when the readings have long gaps.
 /// </para>
 /// <para>
 /// Neighboring readings give good contrasts if the level or the slope changes, because a contrast then holds only recent
@@ -67,6 +69,12 @@ internal sealed class StructuralRegression
         _season = season;
         _length = history.Length;
         _rows = [.. Enumerable.Range(0, history.Length).Where(row => !double.IsNaN(history[row]))];
+        var contrasts = _rows.Length - 1;
+        if ((long)contrasts * contrasts > Array.MaxLength)
+        {
+            throw new OverflowException($"The covariance for {contrasts} contrasts is too large for an array.");
+        }
+
         _values = Array.ConvertAll(_rows, row => history[row]);
         DegreesOfFreedom = _values.Length - 1 - StartCount;
         _neighbors = new Contrasts(this, neighbors: true);
@@ -397,24 +405,25 @@ internal sealed class StructuralRegression
 
         private void AddFirst(double[] matrix, StructuralVariances variances, Fading fading)
         {
-            // Along one lag, each later pair of rows adds one product to the sum of the pair before it.
-            var length = _owner._length;
-            var shared = new double[length * length];
-            for (var lag = 0; lag < length; lag++)
+            // Write F(k) for the sum of the first k powers of the damping q. At lag d the slope
+            // contributes products F(k) F(k + d). Since F(k + d) = F(d) + q^d F(k), two running
+            // sums suffice for every lag, even across gaps. All terms are nonnegative.
+            var sum = 0.0;
+            var squares = 0.0;
+            var row = 0;
+            for (var j = 0; j < _count; j++)
             {
-                var sum = 0.0;
-                for (var row = 1; row + lag < length; row++)
+                for (; row < _to[j]; row++)
                 {
-                    sum += fading.Sum[row - 1] * fading.Sum[row - 1 + lag];
-                    shared[(row + lag) * length + row] = sum;
+                    sum += fading.Sum[row];
+                    squares += fading.Sum[row] * fading.Sum[row];
                 }
-            }
 
-            for (var i = 0; i < _count; i++)
-            {
-                for (var j = 0; j <= i; j++)
+                for (var i = j; i < _count; i++)
                 {
-                    matrix[i * _count + j] += variances.Slope * shared[_to[i] * length + _to[j]]
+                    var lag = _to[i] - _to[j];
+                    var shared = fading.Sum[lag] * sum + fading.Share[lag] * squares;
+                    matrix[i * _count + j] += variances.Slope * shared
                         + variances.Level * _to[j] + (i == j ? 2 : 1) * variances.Measurement;
                 }
             }

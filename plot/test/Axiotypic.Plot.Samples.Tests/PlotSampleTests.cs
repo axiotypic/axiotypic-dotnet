@@ -3,6 +3,7 @@
 
 using System.Xml.Linq;
 using Gallery = Axiotypic.Plot.FSharp.Tests.Gallery;
+using ModelGallery = Axiotypic.Plot.FSharp.Tests.ModelGallery;
 
 namespace Axiotypic.Plot.Samples;
 
@@ -23,6 +24,14 @@ public sealed class PlotSampleTests
             "Contours",
             Gallery.contours(),
             "Error of a line by slope and intercept",
+            "Lowest value 0.7071 at Slope 0.5 and Intercept 0.");
+
+    [Fact]
+    public Task Surface() =>
+        CheckBothAsync(
+            "Surface",
+            Gallery.surface(),
+            "Error by slope and intercept",
             "Lowest value 0.7071 at Slope 0.5 and Intercept 0.");
 
     [Fact]
@@ -82,6 +91,22 @@ public sealed class PlotSampleTests
         CheckBothAsync("QqPlot", Gallery.quantiles(), "Normal quantile comparison", "(Q–Q plot, midpoint probabilities), 4 observations, 0 omitted.");
 
     [Fact]
+    public Task ResidualQuantiles() =>
+        CheckBothAsync(
+            "ResidualQuantiles",
+            ModelGallery.residualQuantiles(),
+            "Residuals of defects by machine and day",
+            "cells (Q–Q plot, midpoint probabilities), 20 observations, 0 omitted.");
+
+    [Fact]
+    public Task DoseCurves() =>
+        CheckBothAsync(
+            "DoseCurves",
+            ModelGallery.doseCurves(),
+            "Two curves for the same responses",
+            "Probit (sampled function), 121 samples, 0 nonfinite.");
+
+    [Fact]
     public Task Ecdf() =>
         CheckBothAsync("Ecdf", Gallery.ecdf(), "Observed values", "Readings (empirical cumulative distribution), 6 observations, 3 jumps.");
 
@@ -92,6 +117,14 @@ public sealed class PlotSampleTests
             Gallery.nonlinear(),
             "Plot",
             "Dose (mg) (log10) from 0.794328 to 125.8925. Count (square root) from 0 to 9.");
+
+    [Fact]
+    public Task MinorTicks() =>
+        CheckBothAsync(
+            "MinorTicks",
+            Gallery.minorTicks(),
+            "Response by dose",
+            "Dose (mg) (log10) from 1 to 100. Response (%) from 0 to 50. layer-1 (Points), 3 rows.");
 
     [Fact]
     public Task RulesAndRectangles() =>
@@ -136,6 +169,22 @@ public sealed class PlotSampleTests
             Gallery.sharedGrid(),
             "Plot",
             "X shared across the grid. Y shared by row. Shared legend.");
+
+    [Fact]
+    public Task ColoredPoints() =>
+        CheckBothAsync(
+            "ColoredPoints",
+            Gallery.coloredPoints(),
+            "Soil moisture by position",
+            "samples (points colored by value), 6 rows, 1 without a color value, 1 above the color limits.");
+
+    [Fact]
+    public Task SharedColors() =>
+        CheckBothAsync(
+            "SharedColors",
+            Gallery.sharedColors(),
+            "Plot",
+            "Colors show Residual (mm) from -10 to 10, with the middle color at 0.");
 
     [Fact]
     public Task DecimalSecondsAndLargeIntegers() =>

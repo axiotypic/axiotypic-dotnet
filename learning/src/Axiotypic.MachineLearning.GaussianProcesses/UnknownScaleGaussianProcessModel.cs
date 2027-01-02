@@ -3,7 +3,6 @@
 
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
-using Axiotypic.Numerics;
 
 namespace Axiotypic.MachineLearning.GaussianProcesses;
 
@@ -129,9 +128,10 @@ public sealed class UnknownScaleGaussianProcessModel : RegressionModel
             _models[i].PredictInto(features, means[i]);
         }
 
+        var moments = new KernelMoments(_candidates, means, DegreesOfFreedom);
         for (var q = 0; q < destination.Length; q++)
         {
-            destination[q] = Average(_candidates, means, q);
+            destination[q] = moments.Average(q).Value;
         }
     }
 
@@ -174,6 +174,7 @@ public sealed class UnknownScaleGaussianProcessModel : RegressionModel
             result.Covariance.FlattenTo(covariance);
             if (noisy)
             {
+                var queries = features.AsReadOnlyTensorSpan();
                 for (var q = 0; q < means[i].Length; q++)
                 {
                     if (q % CancellationInterval == 0)
@@ -181,7 +182,8 @@ public sealed class UnknownScaleGaussianProcessModel : RegressionModel
                         cancellationToken.ThrowIfCancellationRequested();
                     }
 
-                    covariance[q * (means[i].Length + 1)] += RelativeNoiseVariance;
+                    ref var variance = ref covariance[q * (means[i].Length + 1)];
+                    variance = _models[i].AddNoise(queries, q, variance, RelativeNoiseVariance, cancellationToken);
                     completed?.Invoke(JointPredictionStep.Noise, q + 1);
                 }
             }
@@ -193,46 +195,6 @@ public sealed class UnknownScaleGaussianProcessModel : RegressionModel
         cancellationToken.ThrowIfCancellationRequested();
         return new JointStudentTPrediction(DegreesOfFreedom, _candidates, means, covariances, clamped, completed,
             cancellationToken);
-    }
-
-    // The mean over the kernels, rounded once. It does not depend on the order of the kernels.
-    internal static double Average(KernelCandidate[] candidates, double[][] values, int index)
-    {
-        if (candidates.Length == 1)
-        {
-            return values[0][index];
-        }
-
-        var sum = new ExactProductSum();
-        for (var i = 0; i < candidates.Length; i++)
-        {
-            sum.AddProduct(candidates[i].PosteriorMass, values[i][index]);
-        }
-
-        return sum.GetSum();
-    }
-
-    // The covariance of two queries over the kernels and the variance scale: the mean of the covariances given each
-    // kernel, plus the covariance of its means. For ν degrees of freedom a unit covariance c becomes ν s² c / (ν - 2).
-    internal static double Covariance(double degreesOfFreedom, KernelCandidate[] candidates, double[][] means,
-        double[][] covariances, int entry, (int Index, double Mean) first, (int Index, double Mean) second)
-    {
-        var sum = new ExactProductSum();
-        for (var i = 0; i < candidates.Length; i++)
-        {
-            var within = new ExactProductSum();
-            within.AddProduct(candidates[i].VarianceScale, covariances[i][entry]);
-            within.Multiply(degreesOfFreedom / (degreesOfFreedom - 2));
-            var between = ExactProductSum.Difference(means[i][first.Index], first.Mean);
-            between.Multiply(ExactProductSum.Difference(means[i][second.Index], second.Mean));
-            within.Add(between);
-            within.Multiply(candidates[i].PosteriorMass);
-            sum.Add(within);
-        }
-
-        var result = sum.GetSum();
-        return double.IsFinite(result) ? result
-            : throw new OverflowException("A predictive covariance exceeded the range of double precision.");
     }
 }
 

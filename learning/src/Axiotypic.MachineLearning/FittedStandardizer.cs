@@ -120,17 +120,23 @@ public sealed class FittedStandardizer
 
     private double TransformValue(double x, int row, int column, string? name = null)
     {
-        if (_inputScaling is not null)
+        var scaled = _inputScaling is null ? x : x * _inputScaling.Multipliers[column];
+        var remainder = _meanRemainders?[column] ?? 0;
+        var delta = (scaled - _means[column]) - remainder;
+        double result;
+        if (double.IsFinite(delta))
         {
-            x *= _inputScaling.Multipliers[column];
+            result = delta / _scales[column];
+        }
+        else
+        {
+            // Halving leaves room to subtract a center of the opposite sign. If doubling the input to
+            // preserve a half unit already overflowed, halve once more before applying the multiplier.
+            var factor = double.IsFinite(scaled) ? 2.0 : 4.0;
+            var reduced = double.IsFinite(scaled) ? scaled / factor : (x / factor) * _inputScaling!.Multipliers[column];
+            result = factor * ((reduced - (_means[column] / factor) - (remainder / factor)) / _scales[column]);
         }
 
-        var remainder = _meanRemainders?[column] ?? 0;
-        var delta = (x - _means[column]) - remainder;
-        // Subtracting finite numbers of opposite signs can overflow before scaling.
-        var result = double.IsFinite(delta)
-            ? delta / _scales[column]
-            : 2 * (((x * 0.5) - (_means[column] * 0.5) - (remainder * 0.5)) / _scales[column]);
         if (!double.IsFinite(result))
         {
             if (name is not null)

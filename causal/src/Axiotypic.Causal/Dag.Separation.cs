@@ -111,7 +111,7 @@ public sealed partial class Dag
         return trail;
     }
 
-    private bool IsDSeparated(DagVariable? first, DagVariable second, DagVariable?[] towardGiven, bool explain,
+    private bool IsDSeparated(DagVariable? first, DagVariable second, DagVariable?[]? towardGiven, bool explain,
         bool allowColliders, bool[]? members, out OpenTrail? trail)
     {
         trail = null;
@@ -151,13 +151,13 @@ public sealed partial class Dag
 
             variables.Reverse();
             colliders.Reverse();
-            return new([.. variables], [.. colliders], towardGiven);
+            return new([.. variables], [.. colliders], towardGiven ?? []);
         }
     }
 
     // Follows open trails until one arrives at the target, or everywhere if there is no target. Each arrival direction
     // permits different moves. See the traversal table in docs/causal-modeling.md#paths-and-adjustment.
-    private Arrival? Search(DagVariable? first, DagVariable? target, DagVariable?[] towardGiven, bool allowColliders,
+    private Arrival? Search(DagVariable? first, DagVariable? target, DagVariable?[]? towardGiven, bool allowColliders,
         bool[] seen, Arrival[]? predecessors, bool[]? members)
     {
         Queue<Arrival> pending = new();
@@ -184,9 +184,9 @@ public sealed partial class Dag
                 return current;
             }
 
-            var marked = towardGiven[index] is not null;
-            var conditioned = towardGiven[index]?.Index == index;
-            if (current.FromParent ? marked && allowColliders : !conditioned)
+            var next = towardGiven?[index];
+            var conditioned = next?.Index == index;
+            if (current.FromParent ? next is not null && allowColliders : !conditioned)
             {
                 Visit(_parents[index], false, current);
             }
@@ -230,10 +230,10 @@ public sealed partial class Dag
         }
     }
 
-    private DagVariable?[] MarkAncestors(DagVariable first, DagVariable second, IEnumerable<DagVariable> given)
+    private DagVariable?[]? MarkAncestors(DagVariable first, DagVariable second, IEnumerable<DagVariable> given)
     {
-        // Each conditioned node points to itself. Each other marked node points one step closer to the set.
-        var towardGiven = new DagVariable?[Variables.Count];
+        // With no conditioning, no collider opens. Wait for the first member before allocating routes.
+        DagVariable?[]? towardGiven = null;
         Queue<DagVariable> pending = new();
         foreach (var variable in given)
         {
@@ -243,6 +243,7 @@ public sealed partial class Dag
                 throw new ArgumentException("The conditioning set must exclude both endpoints.", nameof(given));
             }
 
+            towardGiven ??= new DagVariable?[Variables.Count];
             if (towardGiven[index] is null)
             {
                 towardGiven[index] = variable;
@@ -250,6 +251,12 @@ public sealed partial class Dag
             }
         }
 
+        if (towardGiven is null)
+        {
+            return null;
+        }
+
+        // Each conditioned node points to itself. Each other marked node points one step closer to the set.
         while (pending.TryDequeue(out var child))
         {
             var parents = _parents[child.Index];

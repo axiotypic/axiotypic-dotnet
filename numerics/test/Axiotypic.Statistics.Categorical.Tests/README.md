@@ -146,7 +146,36 @@ and Wald statistics, and 10⁻⁹ in chi-squared cutoffs. The rounded C25 refere
 | C21 | Multiply P(M) P(D) P(W given M) P(T given M,D) directly from counts by bit position. Compare the joint deviance with the sum on 1 + 2 + 4 df. |
 | C22, C23 | In [SelectionTests](SelectionTests.cs), the AB diagonal has 18 in each cell and the other cells have 2. The main effects give 10 throughout. The signed AB contrast has variance 4/18 + 4/2. Only AB is needed. |
 | C24 | Put 80 in opposite corners and 5 elsewhere. A single pair fits 42.5 at the corners and their two neighbors in the omitted direction. A cutoff between this deviance and independence leaves three minimal models. For the edge search each pair except SA has a factor of four on agreement. Removing SA makes RO the only chord. |
-| C25 | In [InfluenceTests](InfluenceTests.cs), the constructed 72 cells have the highlighted count 24, margins 80 and 281, stratum total 1548 and total 2385. The first leverage is 80/1548 + 281/1548 − 80 × 281/1548². For a second table, deleting 101 leaves three 100s, so the predicted count is 100. Allow 0.01 for the first-order count approximation and 0.0001 for coefficients. |
+| C25 | In [InfluenceTests](InfluenceTests.cs), the constructed 72 cells have the highlighted count 24, margins 80 and 281, stratum total 1548 and total 2385. The first leverage is 80/1548 + 281/1548 − 80 × 281/1548². The 72 leverages sum to 27. |
+
+For C25, treat each level of O as a table with four RS rows and six A columns. Let r and c be the row and column
+totals for a cell with count k in a stratum of size n. Independence gives a mean m = rc/n and leverage
+h = (r + c − m)/n. Fixing the grand total reduces the fitted count variance from mh by m²/2385. Check leverage
+and Cook distance to 10⁻¹⁰ and residuals and variance to 10⁻⁹. For Cook distance, sum the squared one-step changes
+divided by their respective fitted counts and divide by 27.
+
+Group the other rows together and the other columns together. The indicator fits the four totals k, r − k,
+c − k and n − r − c + k. Compare its likelihood ratio statistic with the deviance for independence in this
+two by two table. Deletion predicts (r − k)(c − k)/(n − r − c + k) from the other three totals. Allow 10⁻⁸ for
+the statistic and refitted counts. On a separate table, deleting 101 leaves three 100s. The predicted count is 100.
+Allow 0.01 for the first-order count approximation and 0.0001 for coefficients.
+
+Two smaller checks isolate rounding errors. Give each pair in (10, 10, 9, 11) its own mean. Deleting 11 lowers
+the second mean by one, whatever the score units. Allow 10⁻⁹ for the changes and 10⁻¹⁰ on the log scale. For two
+counts one either side of ten million, the indicator statistic is 2 × 10⁻⁷ to within 10⁻²⁰ by the log series.
+Allow 10⁻¹² for rounding the fitted means even when a second profile adds over 800 million to both deviances.
+
+For C20 and C21 allow absolute errors of 10⁻¹⁰ in each fitted count and probability, 10⁻¹² in the total probability
+and fixed group shares, and 10⁻⁸ in each deviance. Compare degrees of freedom exactly.
+
+- For C20 with `[RSO][OA]`, the first O level permits only the second A level. At the other O level multiply the
+  four RS totals (10, 20, 30, 40) by 35/100 and 65/100. In a separate two-way table equal row offsets cancel
+  from the cross product. Adding log(4) at one corner multiplies its odds ratio by four.
+- For C21, let n(X) denote a count summed over every axis outside X. The three expected counts are
+  n(M)n(D)/121, n(WM)n(MD)/n(M) and n(WMD)n(TMD)/n(MD). In each table sum twice the observed count times
+  the log of its ratio to the expected count. The results are 0.23854129615945, 2.44469565466284 and
+  9.61078668121735. Fitting T before W moves the last two contributions to W. Their six degrees of freedom
+  stay together. Both orders give 12.29402363204 on seven degrees of freedom.
 
 For C23 and C24, a second synthetic table has 72 cells. Given O, the counts factor into R, S and A weights.
 The relative deviations from uniformity at either extreme of O are 1/2, 1/4 and 2/3. At the middle they vanish.
@@ -156,18 +185,43 @@ that omits the OA pair has deviance 457.1836, above the ceiling of 319.1603. Com
 fitting independence between O and A in each RS stratum. The three minimal pairs of edges are OA with RA,
 OA with RO and OA with SO. Reversing the axis order must preserve the set.
 
+For C22, [SelectionPathTests](SelectionPathTests.cs) repeats the same eight W, M, D counts at both levels of T.
+Within each copy the WM margin is (44, 24, 24, 44). All main effects give 17 per cell. The pair model gives
+(36, 8, 12, 12, 12, 12, 8, 36). It has the observed pair margins and the same WM odds ratio of 2 at each D.
+Without WM, multiply the W and M totals within each D and divide by 68. Twice the sum of the counts times the
+log ratio of the two fitted counts gives each change in deviance.
+
+In the saturated model the observed WM odds ratios are 380/100 and 204/196. For the signed WM and WMD coefficients
+take the sum and difference of their logs and divide by eight. Each unweighted sum of squares is 16 times the
+squared coefficient. The variance is the sum of reciprocal counts over all 16 cells divided by 256. Divide the
+squared coefficient by that variance for the Wald test. Allow 10⁻⁸ for sums of squares and 10⁻¹⁰ for the variance and Pearson
+loss in the separate nine-level example.
+
+For C23, allow only RS, RO, SO and OA above the main effects. Each pair in a tree contributes its own marginal
+gain. For RS, the four counts are 432 times 1 ± 1/12, which gives a gain of 12.01392761. Once RO and SO are
+present, RS adds nothing. Removing RO while RS remains therefore costs the RO gain less the RS gain. The same
+holds for SO. Forward and alternating searches add OA, RO and SO at .10. Backward removes RS at .05. Counting
+the start, forced terms and repeat visits gives 11, 29 and 16 visits respectively, with 11, 12 and 8 distinct fits.
+
+[SelectionPathTests](SelectionPathTests.cs) also checks both ends of the probability scale. In a 129 × 2 table
+the columns match, so removing the column effect costs zero. Removing the row effect changes four fitted counts
+by one each. The deviance is 4 × (10,001 log(1.0001) + 9,999 log(0.9999)), about 0.0004 on 128 degrees of
+freedom. Allow 10⁻¹⁰ for the deviance. Both removal probabilities round to one. At the other end, the counts
+(802, 25, 25) give two degrees of freedom, so the probability is exp(−deviance/2). The next smaller `double`
+must exclude the term on entry and allow its removal.
+
 The matrix examples match the row and column totals of (4, 8, 6, 12), first with a repeated indicator and then
 with signed columns. The C30 split nests three levels in four positions with one impossible pair. The C31 example
 separates a sampling zero, a structural zero and a forced zero. In C32 the two opposite corners disappear together.
 
 The [optional graph consumer](Examples/RecursiveGraph.cs) uses a separate Causal project reference. Run
 `dotnet run --file numerics/test/Axiotypic.Statistics.Categorical.Tests/Examples/RecursiveGraph.cs --` from the
-repository root. It takes a declared graph and one response per stage. The C21 test uses a joint initial block
-instead. Neither calculation infers a causal direction.
+repository root. It checks that a cycle prevents the graph from being built. The valid graph puts the roots M
+and D together, then adds W and T in order. The arrows specify the models. The fit cannot infer their directions.
 
 The original C20 table, C21 mouse data, C22 design and C23–C25 opinion table still need cleared inputs and
-independent review. The synthetic checks establish no agreement on a complete published search path, set of models
-or mouse deviance.
+independent review. For C20 compare every fitted count in Table 5.1. For C21 compare the three contributions
+in Examples 5.4.1 to 5.4.5 and the published mouse deviance of 45.82682405 separately from the synthetic result.
 
 ## Regular fits
 
@@ -586,6 +640,21 @@ exactly.
 | Large counts | Each count is 500,000,000 plus or minus a difference from 1 to 200,000,000. The deviance is 4n times the sum of c²ʲ / (j(2j − 1)), where c is the relative difference. All its terms are positive, so it loses no digits. |
 | Any fit | The two parts add up for a model whose group totals no fit reproduces, for each axis in turn. |
 
+## Paired comparisons
+
+[PairedComparisonTests](PairedComparisonTests.cs) uses a synthetic C30 table. Check counts, positions, support,
+rank and design entries exactly. For fitted values, odds, scores, deviance and log likelihood allow 10⁻¹⁰ plus
+10⁻⁸ times the absolute reference. The F# example uses an absolute tolerance of 10⁻⁹.
+
+Number seven items from 1 to 7. For each pair i and j, start with 2i and 2j wins. Transfer two wins from 2 to 1,
+from 3 to 2 and from 1 to 3. Each pair total and each item's total wins stay the same. The original counts therefore
+still solve the likelihood equations. The odds are i/j and the scores relative to item 1 are ln i. The 21 pairs
+have 42 possible cells. Fixing the 21 totals and fitting six scores leaves 15 degrees of freedom.
+
+For x wins in n contests, take the log of the binomial probability at p = i/(i + j), including the number of ways
+to choose x of n. The sum is −34.801597315610685. Twice the sum of observed counts times the log of observed over
+original counts, skipping zeros, gives a deviance of 8.99736231390093.
+
 ## Exact conditional tests
 
 [TableReference](TableReference.cs) finds the tables with some fixed sums in another way. It shares out the observations
@@ -617,6 +686,11 @@ and degrees of freedom exactly. For probabilities, logits, covariance, likelihoo
 - C15 uses the 15 models and 24 profiles from the margin checks above. Compare every fitted count, then
   change reference and compare the covariance of all Yes versus No contrasts. For C31 include separated
   classes and zero trials. C37 checks the two-class reduction against grouped logistic regression.
+- The sparse C31 fit has 12 profiles, nine of them with one trial, and a different continuous predictor in each free
+  class. A separate program maximizes the multinomial likelihood by Newton's method with 60 digits, starting at zero.
+  It stops when the step is below 10⁻⁵⁰. The reference includes the covariance and two rows outside the training data.
+- Counts (5, 2, 0) at x = 0 and (3, 4, 6) at x = 1 have no finite maximum, because the last class never occurs at
+  x = 0. Changing the zero to one gives a finite fit that equals the observed proportions.
 - For C37, counts (2, 3) and (3, 2) give independent logits with variance 1/2 + 1/3 each. At unit spacing
   their difference is the slope, so its variance stays 5/3 when both predictors increase by a million.
 - Without an intercept, two successes at x = −1 and 1 give zero score and information 1/2 at slope zero.
@@ -650,6 +724,28 @@ and degrees of freedom exactly. For probabilities, logits, covariance, likelihoo
 - For C18 allocation, identical counts in two classes give identical profile distributions. Excluding the other
   class and setting prior weights of 1 and 3 gives probabilities 1/4 and 3/4 even at extreme predictor values.
 
+## Figures of residuals and dose curves
+
+[ModelFigureTests](../../../plot/test/Axiotypic.Plot.Tests/ModelFigureTests.cs) in Plot check the numbers behind a
+quantile plot of residuals (C25) and two dose curves (C19) before drawing them. Compare cell indices, grid positions
+and titles exactly. Allow 10⁻⁹ for residuals. The probability below each normal quantile must match its midpoint to
+10⁻¹⁴. For the curves allow 10⁻¹⁰ plus 10⁻⁸ times the reference.
+
+- **C25, residuals.** Use the constructed 72 cells above. Independence in a stratum of size n gives the adjusted
+  residual (k − m)/√(m(1 − r/n)(1 − c/n)) for a count k with margins r and c and mean m = rc/n. Order the cells by this
+  value, and equal values by cell index. The distinct values are at least 2 × 10⁻⁴ apart. Of the 72 cells, 24 equal
+  their means and take ranks 21 to 44.
+- **C25, rounding.** The fit separates tied residuals by up to about 10⁻¹⁴. Round them to nine decimals to restore the
+  order by cell index. No residual here is within 10⁻¹¹ of a boundary of that rounding. Without it each set of tied
+  cells keeps the same ranks in another order.
+- **C25, quantiles.** Put each quantile z into the series φ(z)(z + z³/3 + z⁵/(3 × 5) + …), which is the normal probability
+  between zero and z. Four quantiles are also compared with the inverse error function at 40 digits in mpmath.
+- **C19, both links.** Of 20 subjects at each of the doses 0.5, 1, 2, 4 and 8, the numbers that responded are 1, 4, 9, 15
+  and 19. mpmath solved the two score equations of each link at 40 digits. The coefficients of the log dose line are
+  −1.51838024 and 1.98023068 for logit, and −0.87898913 and 1.15464989 for probit. Compare all 121 positions of each curve.
+- **C19, published line.** Use the logit intercept and slope of the worked check on 97 positions from 0.125 to 0.5. The
+  published median dose lies in the one step where the curve passes a half.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -677,14 +773,17 @@ two independent readings by key and have another reviewer check the measurements
 - C18 needs the original predictors and class labels from Tables 4.11 to 4.13 and the binary sample
   of Exercise 4.8.13. The 21 synthetic profiles have different predictors.
 - C19 needs the 12 doses and response counts of Table 4.21, for the fit and its deviance. The Regression tests take the
-  estimates and variances from the worked check, and use invented counts for a fit.
+  estimates and variances from the worked check, and use invented counts for a fit. The worked check has no probit
+  estimates, so the published curves of both links also wait for these counts.
 - C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
 - C22 needs the original 2⁴ table of Table 6.2 and its reported estimates.
 - C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.
-- C25 needs all 72 cells of Example 6.7.1 and their leverages. The constructed table reproduces one cell.
+- C25 needs the 72 original counts of Example 6.7.1 to compare leverages, indicator tests and deletions. Check why
+  the book reports 0.222 and 1.77 for the highlighted cell. The stated margins give 0.22382302 and 1.77818093. The
+  order of the original residuals in a quantile plot needs the same counts.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
-- C30 needs the religion table of Example 8.2.1 and the paired comparisons of Table 8.6. The test has the same degrees of
-  freedom, with other counts. The model for the paired comparisons is separate work.
+- C30 still needs the religion table of Example 8.2.1 and the paired comparisons of Table 8.6 for exercises 8.4.2 to
+  8.4.4. The synthetic tables check the degrees of freedom and model equivalence with different counts.
 - C31 needs the melanoma counts of Tables 8.3 to 8.5, the table for `[GRI][GRS][GIS][RIS]` and the 53 cases of Exercise
   11.8.1. The synthetic tables have the same numbers of cells and ranks, with other counts.
 - C32 needs the original table of Example 8.3.3, if it gives counts. The test chooses its own six positive counts.

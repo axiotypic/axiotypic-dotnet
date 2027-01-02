@@ -354,6 +354,16 @@ public sealed class TextMulticlassTests
     }
 
     [Fact]
+    public void ACancellationThatTheClassifierIgnoresStopsThePipeline()
+    {
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var classifier = new EvenClassifier(s_classes) { OnFit = source.Cancel };
+        var plan = TextPipeline.Start(Transforms.CountWords()).Then(classifier);
+        Assert.Throws<OperationCanceledException>(() => plan.Fit(s_messages, s_topics, cancellationToken: source.Token));
+        Assert.Equal(1, classifier.Fits);
+    }
+
+    [Fact]
     public void AModelWithClassesInAnotherOrderIsRefused()
     {
         var plan = TextPipeline.Start(Transforms.CountWords())

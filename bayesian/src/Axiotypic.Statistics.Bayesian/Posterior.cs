@@ -80,14 +80,14 @@ public sealed partial class Posterior : ParameterDraws
     public NutsOptions Options => Sampler!.Options;
     /// <summary>Gets the requested private record. Ordinary and reloaded posteriors have none.</summary>
     public SamplingRecord? Record => Sampler!.Record;
-    /// <summary>Gets the diagnostics of retained transitions in one chain.</summary>
+    /// <inheritdoc cref="SamplerDiagnostics.Statistics"/>
     public ReadOnlySpan<NutsDrawDiagnostics> Statistics(int chain) => Sampler!.Statistics(chain);
     /// <inheritdoc cref="SamplerDiagnostics.Warmup"/>
     public WarmupRecord? Warmup(int chain) => Sampler!.Warmup(chain);
     /// <summary>Gets the number of divergent retained transitions, excluding warm-up.</summary>
     /// <remarks>
     /// A divergence signals trouble following the path through parameter space. It can mean that draws miss
-    /// an important region, even when different chains agree. Inspect <see cref="ParameterDraws.CheckSampling"/>
+    /// an important region, even when different chains agree. Inspect <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/>
     /// before relying on estimates.
     /// </remarks>
     public int Divergences => Sampler!.Divergences;
@@ -98,8 +98,8 @@ public sealed partial class Posterior : ParameterDraws
 
     /// <summary>Selects variables in the supplied order without changing the joint draw indices.</summary>
     /// <remarks>
-    /// Call <see cref="ParameterDraws.CheckSampling"/> first. It cannot pass after this drops a parameter, because one that
-    /// did not converge can make the draws of the others wrong. You can drop a calculation from
+    /// Call <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/> first. It cannot pass after this drops a
+    /// parameter, because one that did not converge can make the draws of the others wrong. You can drop a calculation from
     /// <see cref="Model.Deterministic(string, Expr, Dimension?)"/> without this effect.
     /// </remarks>
     public Posterior Keep(params string[] names)

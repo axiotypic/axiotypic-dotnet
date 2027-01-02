@@ -83,6 +83,20 @@ public sealed class ObservationVarianceBoundaryTests
         Assert.Throws<OverflowException>(() => model.PredictObservations(Row(a, b), Token));
     }
 
+    [Fact]
+    public void JointMeasurementsCheckTheNoiseBeforeAveragingOverTheVarianceScale()
+    {
+        // With zero response and three prior degrees of freedom, scale 1/4 gives
+        // an updated mean variance multiplier of 3/8. First the unit covariance must fit.
+        var model = GaussianProcessRegressors.UnknownScale([Kernels.Linear(1)], [1], double.MaxValue,
+            new VarianceScalePrior(3, 0.25)).Fit(Row(0, 0), [0], cancellationToken: Token);
+        var a = Math.BitDecrement(Small);
+        var b = Math.ScaleB(1, 459);
+        var finite = Row(a, Math.BitDecrement(b));
+        Assert.Equal(0.375 * double.MaxValue, model.PredictJointObservations(finite, Token).Covariance[0, 0]);
+        Assert.Throws<OverflowException>(() => model.PredictJointObservations(Row(a, b), Token));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

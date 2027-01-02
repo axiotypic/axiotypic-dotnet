@@ -34,7 +34,7 @@ public sealed partial class ModelRanking : IContentSource
     /// predictive density of a mix of the models. See
     /// <see href="https://doi.org/10.1214/17-BA1091">Yao et al. (2018)</see>, section 2.1. No other weights raise its mean
     /// over the units by more than 1e-9. When several sets of weights are equally good, as with
-    /// two copies of one model, only the totals have a meaning.
+    /// two copies of one model, only the totals have a meaning. The weights are equal if no unit has trials.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// There are no scores, a name is blank or repeated, or two scores have different criteria or different data. The
@@ -83,8 +83,13 @@ public sealed partial class ModelRanking : IContentSource
 
         // This sort keeps the order of ties.
         models = [.. models.OrderByDescending(model => model.Value.Elpd)];
-        var weights = StackingWeights.Solve(
-            Array.ConvertAll(models, model => model.Value.Pointwise.Select(unit => unit.Elpd).ToArray()));
+        // Every mix predicts a unit without trials equally well. Leave it out, so that it does not weaken the limit on the mean.
+        // If there are no other units, nothing tells the models apart, and a solver would only see rounding or supplied values.
+        var weights = first.Value.UnitCount == 0
+            ? Array.ConvertAll(models, _ => 1.0 / models.Length)
+            : StackingWeights.Solve(Array.ConvertAll(models, model =>
+                model.Value.KeepUnitsWithTrials([.. model.Value.Pointwise.Select(unit => unit.Elpd)])));
+
         return new ModelRanking([.. models.Select((model, i) => new RankedModel(model.Key, model.Value,
             ModelComparison.Compare(models[0].Value, model.Value), weights[i]))]);
     }
@@ -101,7 +106,8 @@ public sealed partial class ModelRanking : IContentSource
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var units = Models[0].Score.Pointwise.Count;
+        var best = Models[0].Score;
+        var units = best.UnitCount;
         RichText[][] rows = [.. Models.Select(model => (RichText[])
             [
                 model.Name,
@@ -113,12 +119,13 @@ public sealed partial class ModelRanking : IContentSource
             ])];
         string[] columns = ["ELPD", "Difference", "Paired SE", "Weight", "Warnings"];
         var criterion = Criterion == PredictiveCriterion.Waic ? "WAIC" : "PSIS-LOO";
+        var omitted = PredictiveScore.DescribeOmittedUnits(best.Pointwise.Count - units, options);
         var table = new TableBlock(
             [new TableHeading("Model"), .. columns.Select(name => new TableHeading(name, CellAlignment.End))],
             rows)
         {
             Title = options.Text($"Models ranked by {criterion} on {units} {(units == 1 ? "unit" : "units")}, best first."),
-            Notes = ContentNumbers.NeedNote(rows) ? [ContentNumbers.UnavailableNote] : [],
+            Notes = ContentNumbers.NeedNote(rows) ? [ContentNumbers.UnavailableNote, .. omitted] : omitted,
         };
         return RichContent.Create([
             table,
@@ -152,7 +159,7 @@ public sealed partial class ModelRanking : IContentSource
         }
 
         var largest = model.Score.Pointwise.Where(unit => unit.HasWarning).Max(unit => unit.ParetoK!.Value);
-        return start + "a Pareto k above the limit. " + (double.IsInfinity(largest)
+        return start + "a Pareto k at or above the limit. " + (double.IsInfinity(largest)
             ? "For at least one, it could not be estimated."
             : options.Text($"The largest is {largest:F2}."));
     }
@@ -160,10 +167,13 @@ public sealed partial class ModelRanking : IContentSource
     private IEnumerable<string> Doubts(int units)
     {
         var close = string.Join(", ", Models.Skip(1).Where(model => !model.IsClearlyWorse).Select(model => $"'{model.Name}'"));
-        yield return units == 1
-            ? "A single unit gives no standard error, so the order can be due to chance."
-            : $"Not clearly worse than '{Models[0].Name}': {close}. " +
-                "Each difference is at most 4 or at most twice its standard error, so it can be due to chance.";
+        yield return units switch
+        {
+            0 => "No unit has trials, so the scores say nothing about the models.",
+            1 => "A single unit gives no standard error, so the order can be due to chance.",
+            _ => $"Not clearly worse than '{Models[0].Name}': {close}. " +
+                "Each difference is at most 4 or at most twice its standard error, so it can be due to chance.",
+        };
         if (Models.Count > 2)
         {
             yield return "The best of several models tends to look better than it is, because luck helps to decide which one comes first.";

@@ -16,25 +16,31 @@ namespace Axiotypic.Plot;
 /// <summary>One or more panels with an optional page title, ready to prepare and draw.</summary>
 /// <remarks>
 /// A figure never changes, and threads can share one. A new figure shares the data it keeps from the original. Two
-/// figures are equal when they have equal panels in the same cells, grid shape, sharing, title, description, theme,
-/// background and choice of legend. Comparing them can read every value.
+/// figures are equal when they have equal panels in the same cells or equal surfaces, and the same grid shape, sharing, title,
+/// description, theme, background and choice of legend. Comparing them can read every value.
 /// </remarks>
 public sealed class Figure : IContentSource
 {
-    private Figure(ImmutableArray<Panel> panels, GridShape shape, string? title = null, string? description = null, FigureStyle style = default)
+    private Figure(ImmutableArray<Panel> panels, GridShape shape, string? title = null, string? description = null, FigureStyle style = default,
+        SurfacePanel? surface = null)
     {
         Panels = panels;
         Shape = shape;
         Title = title;
         Description = description;
         Style = style;
+        Surface = surface;
     }
 
     /// <summary>Gets the occupied panels from left to right, then top to bottom, skipping blank cells.</summary>
+    /// <remarks>It is empty for a figure that holds a <see cref="Surface"/>.</remarks>
     public ImmutableArray<Panel> Panels { get; }
 
     /// <summary>Gets the keys in panel order. Cell numbers start at one and include blanks, so the second cell is <c>panel-2</c>.</summary>
     public ImmutableArray<string> PanelKeys => Shape.Keys;
+
+    /// <summary>Gets the surface that the figure draws, or null for a figure with panels.</summary>
+    public SurfacePanel? Surface { get; }
 
     /// <summary>Gets the number of rows, including empty ones.</summary>
     public int Rows => Shape.Rows;
@@ -56,6 +62,18 @@ public sealed class Figure : IContentSource
     {
         ArgumentNullException.ThrowIfNull(panel);
         return new([panel], GridShape.Single);
+    }
+
+    /// <summary>Makes a figure that draws one surface.</summary>
+    /// <remarks>
+    /// A surface cannot share a figure with panels. It has no layers and no legend, and no axes to share with another panel. Its
+    /// table has the key <c>surface</c>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="panel"/> is null.</exception>
+    public static Figure Single(SurfacePanel panel)
+    {
+        ArgumentNullException.ThrowIfNull(panel);
+        return new([], GridShape.Empty, surface: panel);
     }
 
     /// <summary>Arranges panels in equal cells with eight logical units between adjacent cells.</summary>
@@ -107,13 +125,33 @@ public sealed class Figure : IContentSource
         Enum.IsDefined(sharing) ? WithSharing(Shape.Sharing with { Y = sharing }) : throw new ArgumentOutOfRangeException(nameof(sharing));
 
     /// <summary>Uses one legend below the grid, or restores per-panel legends when <paramref name="shared"/> is false.</summary>
-    /// <remarks>A titled layer identifies a series by its explicit key, or by title if it has no explicit key.
-    /// Layers of the same series must have the same title and style. A choice of marker, dashes or pattern must agree only between
-    /// layers that can use it.</remarks>
+    /// <remarks>
+    /// Text layers never appear in a legend. Other titled layers identify a series by explicit key, or by title if they have no key
+    /// of their own. Layers of the same series must have the same title and style. A choice of marker, dashes or pattern must agree
+    /// only between layers that can use it.
+    /// </remarks>
     public Figure WithSharedLegend(bool shared = true) => WithSharing(Shape.Sharing with { Legend = shared });
 
+    /// <summary>
+    /// Uses one color scale and one color bar for the whole grid, or restores one for each panel when <paramref name="shared"/> is
+    /// false.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The scale covers the numbers of all panels, so the same number has the same color in each of them. The bar is on the right of the
+    /// grid. Panels without color values can set the scale too.
+    /// </para>
+    /// <para>
+    /// Panels that set a <see cref="ColorScale"/> must agree on its middle value, and on any fixed limits, title or label for missing
+    /// values that they set. A scale from low to high does not agree with one around a middle value. A panel that sets no scale
+    /// uses that of the others.
+    /// </para>
+    /// </remarks>
+    /// <param name="shared">Whether the panels share the scale.</param>
+    public Figure WithSharedColorScale(bool shared = true) => WithSharing(Shape.Sharing with { Colors = shared });
+
     private Figure WithSharing(GridSharing sharing) =>
-        Shape == GridShape.Single || Shape.Sharing == sharing
+        Shape == GridShape.Single || Surface is not null || Shape.Sharing == sharing
             ? this
             : new(Panels, new(Rows, Columns, Shape.Cells, sharing), Title, Description, Style);
 
@@ -122,7 +160,7 @@ public sealed class Figure : IContentSource
     public Figure WithTitle(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
-        return new(Panels, Shape, title, Description, Style);
+        return new(Panels, Shape, title, Description, Style, Surface);
     }
 
     /// <summary>Returns a figure with a description for a screen reader. By default it uses the summary of the data.</summary>
@@ -139,7 +177,7 @@ public sealed class Figure : IContentSource
             throw new ArgumentException("Use only characters that XML can represent.", nameof(description), error);
         }
 
-        return new(Panels, Shape, Title, description, Style);
+        return new(Panels, Shape, Title, description, Style, Surface);
     }
 
     /// <summary>Returns the same figure in the light or dark theme.</summary>
@@ -173,7 +211,8 @@ public sealed class Figure : IContentSource
     /// <remarks>
     /// <para>
     /// A figure has legends by default. Without them the plot areas take their room. The titles stay in the summary and the
-    /// tables, and the same layers form a series as before. Use this when the app draws a legend of its own.
+    /// tables, and the same layers form a series as before. Use this when the app draws a legend of its own. A color bar stays,
+    /// because it is the scale of its colors and not a legend.
     /// </para>
     /// <para>
     /// After <see cref="WithSharedLegend"/>, the layers of a series still have one style in every panel. The layout still reports
@@ -183,7 +222,7 @@ public sealed class Figure : IContentSource
     /// <param name="show">Whether to draw the legends.</param>
     public Figure WithLegend(bool show = true) => WithStyle(Style with { HidesLegend = !show });
 
-    private Figure WithStyle(FigureStyle style) => new(Panels, Shape, Title, Description, style);
+    private Figure WithStyle(FigureStyle style) => new(Panels, Shape, Title, Description, style, Surface);
 
     /// <summary>Replaces the one layer in the figure with the given key. If several panels have the key, supply the panel key too.</summary>
     /// <remarks>It keeps the title, the axes and the other layers. See <see cref="Panel.ReplaceLayer"/>.</remarks>
@@ -222,15 +261,15 @@ public sealed class Figure : IContentSource
     /// <summary>Checks the figure and works out its limits and tables. It chooses no size and draws nothing.</summary>
     /// <remarks>
     /// <para>
-    /// An axis infers limits from the smallest and largest values drawn. A single value on a linear axis gets one step
-    /// on each side. The step is 1 for zero and for integer types, and a tenth of the magnitude for other types.
-    /// A logarithmic axis adds a decade on each side. A square-root axis runs from zero to four times the value,
-    /// or to one for zero. A UTC axis adds one second on each side within the supported dates.
-    /// With no values a continuous axis has no inferred limits.
+    /// A continuous axis infers its limits from the range of the data and the margin (see <see cref="Axis.WithMargin"/>).
+    /// With no values it has no inferred limits. With one distinct value, the limits depend on the scale. A linear axis adds
+    /// one step on each side, 1 for zero and for integer types, and a tenth of the magnitude for other types. A logarithmic
+    /// axis adds a decade on each side. A square-root axis runs from zero to four times the value, or to one for zero.
+    /// A UTC axis adds one second on each side within the supported dates.
     /// </para>
     /// <para>
     /// A point, line, bar or rectangle skips a row with a missing coordinate. Such a row does not count for the limits and
-    /// breaks a line. Counts, histograms, empirical distributions, box plots and Q–Q plots reject missing values
+    /// breaks a line. Counts, histograms, empirical distributions, box plots, violin plots and Q–Q plots reject missing values
     /// unless you request <see cref="MissingValues.Omit"/>.
     /// Numeric axes compare values exactly, even when the layers have different number types.
     /// </para>
@@ -377,13 +416,14 @@ public sealed class Figure : IContentSource
         ? FigureContent.Text(Title, prepared.Description ?? prepared.Summary)
         : FigureContent.Text(Title, problems);
 
-    /// <summary>Says whether another figure has the same cells, panels, sharing, title, description, theme, background and choice of legend.</summary>
+    /// <summary>Says whether another figure has the same cells, panels or surface, sharing, title, description, theme, background and choice of legend.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
             || (obj is Figure other && Title == other.Title && Description == other.Description
                 && Style == other.Style && Rows == other.Rows && Columns == other.Columns
                 && Shape.Sharing == other.Shape.Sharing
+                && Equals(Surface, other.Surface)
                 && Shape.Cells.AsSpan().SequenceEqual(other.Shape.Cells.AsSpan())
                 && Panels.AsSpan().SequenceEqual(other.Panels.AsSpan()));
     }
@@ -398,6 +438,7 @@ public sealed class Figure : IContentSource
         hash.Add(Rows);
         hash.Add(Columns);
         hash.Add(Shape.Sharing);
+        hash.Add(Surface);
         for (var i = 0; i < Panels.Length; i++)
         {
             hash.Add(Shape.Cells[i]);

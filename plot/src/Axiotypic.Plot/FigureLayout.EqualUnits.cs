@@ -51,8 +51,8 @@ internal sealed partial class FigureLayout
 
         (FigureLayout Layout, Margins Margins)[] Choose(AxisRequest[]? requests)
         {
-            LengthenUnits([0], [this], [null], requests, vertical: true);
-            LengthenUnits([0], [this], [null], requests, vertical: false);
+            LengthenUnits([0], [this], null, requests, vertical: true);
+            LengthenUnits([0], [this], null, requests, vertical: false);
             return [(this, ChooseMargins(request: requests?[0]))];
         }
     }
@@ -63,7 +63,7 @@ internal sealed partial class FigureLayout
     /// take room from the horizontal ones. Without ticks that fit, it leaves the usual choice, which then reports the fault.
     /// </remarks>
     private static void LengthenUnits(
-        ReadOnlySpan<int> group, FigureLayout[] layouts, SharedSpace?[] spaces, AxisRequest[]? requests, bool vertical)
+        ReadOnlySpan<int> group, FigureLayout[] layouts, SharedSpace[]? spaces, AxisRequest[]? requests, bool vertical)
     {
         if (requests is null || !requests[group[0]].Lengthen)
         {
@@ -80,7 +80,7 @@ internal sealed partial class FigureLayout
             foreach (var i in group)
             {
                 tied |= requests[i].HasTie;
-                unit = Math.Min(unit, layouts[i].FindUnit(spaces[i], requests[i], ticks, vertical));
+                unit = Math.Min(unit, layouts[i].FindUnit(spaces?[i], requests[i], ticks, vertical));
             }
 
             if (unit > longest)
@@ -116,27 +116,27 @@ internal sealed partial class FigureLayout
     /// <summary>Lists the automatic ticks to try on a short axis, from many to few, or none if the ticks cannot change.</summary>
     private ImmutableArray<Tick>[] ListSteps(PreparedScale scale)
     {
-        return scale is { Domain: { } domain, RequestedTicks: null, Categories.IsEmpty: true } ? [.. Sparse(domain, scale).Reverse()] : [];
+        return scale is { Domain: { } domain, RequestedTicks: null, Categories.IsEmpty: true } ? [.. _ticks.ListSparse(domain, scale).Reverse()] : [];
     }
 
     private static (FigureLayout Layout, Margins Margins)[] AlignUnits(
         PreparedFigure figure, SizeD size, TextMeasurer text, CancellationToken cancellationToken)
     {
-        return EqualizeUnits(figure.Panels, figure.Shape, requests => Align(figure, size, text, cancellationToken, requests));
+        var edges = SharedEdges(figure);
+        return EqualizeUnits(figure.Panels, figure.Shape, requests => Align(figure, size, text, edges, requests, cancellationToken));
     }
 
     private static (FigureLayout Layout, Margins Margins)[] EqualizeUnits(
         ImmutableArray<PreparedPanel> panels, GridShape shape, Func<AxisRequest[]?, (FigureLayout Layout, Margins Margins)[]> choose)
     {
         var chosen = choose(null);
-        var ties = new UnitTies(panels, shape);
-
         // If the labels do not fit on the longest axes, equal units are not the cause.
-        if (ties.IsEmpty || !chosen.All(item => item.Margins.Fits))
+        if (!panels.Any(NeedsEqualUnits) || !chosen.All(item => item.Margins.Fits))
         {
             return chosen;
         }
 
+        var ties = new UnitTies(panels, shape);
         var usual = Search(chosen, lengthen: false);
         if (usual.All(item => item.Margins.Fits))
         {
@@ -212,6 +212,9 @@ internal sealed partial class FigureLayout
         return margins with { XTitleRise = rise, YTitleShift = x.IsShortened ? Math.Max(0, shift) : 0 };
     }
 
+    private static bool NeedsEqualUnits(PreparedPanel panel) =>
+        panel is { EqualUnits: true, X.Domain: not null, Y.Domain: not null };
+
     /// <summary>Finds which axes need the same length for a unit.</summary>
     private sealed class UnitTies
     {
@@ -229,21 +232,19 @@ internal sealed partial class FigureLayout
             var axes = Enumerable.Range(0, 2 * _count).ToArray();
             Share(shape.Groups(shape.Sharing.X), 0);
             Share(shape.Groups(shape.Sharing.Y), _count);
-            IsEmpty = true;
-            var tied = new HashSet<int>();
+            var tied = new bool[axes.Length];
             for (var i = 0; i < _count; i++)
             {
-                if (panels[i] is { EqualUnits: true, X.Domain: not null, Y.Domain: not null })
+                if (NeedsEqualUnits(panels[i]))
                 {
-                    IsEmpty = false;
-                    Merge(axes[_count + i], axes[i]);
-                    tied.Add(i);
+                    var root = Root(i);
+                    axes[Root(_count + i)] = root;
+                    tied[root] = true;
                 }
             }
 
             // An axis without a tie keeps all of its space.
-            var ends = tied.Select(i => axes[i]).ToHashSet();
-            _axes = [.. axes.Select(axis => ends.Contains(axis) ? axis : -1)];
+            _axes = [.. Enumerable.Range(0, axes.Length).Select(Root).Select(axis => tied[axis] ? axis : -1)];
             var domains = panels.Select(panel => panel.X.Domain).Concat(panels.Select(panel => panel.Y.Domain))
                 .Select(domain => domain is null ? ExactNumber.FromInteger(0) : domain.End - domain.Start).ToArray();
             _widths = new double[2 * _count];
@@ -268,16 +269,19 @@ internal sealed partial class FigureLayout
                 }
             }
 
-            void Merge(int from, int to)
+            // Link whole groups by their roots. Shorten the path on each visit so that a chain of
+            // panels with equal units does not need a scan of all the axes for each panel.
+            int Root(int axis)
             {
-                for (var i = 0; i < axes.Length; i++)
+                while (axes[axis] != axis)
                 {
-                    axes[i] = axes[i] == from ? to : axes[i];
+                    axes[axis] = axes[axes[axis]];
+                    axis = axes[axis];
                 }
+
+                return axis;
             }
         }
-
-        public bool IsEmpty { get; }
 
         /// <summary>Finds the length of a unit for each axis. It is infinite for an axis without a tie.</summary>
         public double[] FindUnits(ReadOnlySpan<(FigureLayout Layout, Margins Margins)> longest)

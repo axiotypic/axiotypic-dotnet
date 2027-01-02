@@ -207,13 +207,16 @@ numeric interface. A date and a decimal, a category and a count, and an integer 
 | Nullable samples | `Column.FromNullable(readings)` | `Column.ofValueOptions readings` |
 | Text with nulls | `Column.FromNullable(groups)` | `Column.FromNullable groups` |
 | Values with a flag for each | `Column.Copy(values, present)` | `Column.ofMasked present values` |
+| Keys with an explicit order | `Column.Categorical(stageNames, stageOrder)` | `Column.ofCategorical stageOrder stageNames` |
 | Existing numeric points | `Plots.Points(points)` | `Plots.ofPoints points` |
 | Application records | `Plots.Points(rows, r => r.Time, r => r.Value)` | `rows \|> Plots.pointsBy (fun r -> r.Time) (fun r -> r.Value)` |
+| Layer from records | `Mark.Line(rows, r => r.Time, r => r.Value)` | `rows \|> Mark.lineBy (fun r -> r.Time) (fun r -> r.Value)` |
 
 Plot pairs ordinary columns by position. The caller must supply the same rows in the same order. A factory rejects
-unequal lengths, but columns carry no row keys that would reveal a different order. For records, `Plots.Points` and
-`Plots.pointsBy` read both coordinates from each record in one pass. A missing coordinate excludes that pair and
-leaves the other pairs at their original row numbers.
+unequal lengths, but columns carry no row keys that would reveal a different order. For records, `Points` and `Line` on
+`Plots` and `Mark`, and `pointsBy` and `lineBy` in F#, read both coordinates from each record in one pass. They do not
+sort or combine records. A missing coordinate excludes that pair and leaves the other pairs at their original row
+numbers.
 
 For `IReadOnlyDataFrame`, create a source that resolves typed handles by name or position, checks `IReadOnlySeries<T>`
 once and snapshots each selected column on first use. Require the caller to keep the frame stable until all selected
@@ -266,6 +269,7 @@ let figure =
 
 `Counts` includes every declared category. The table's `SourceRows[2]` holds rows 0 and 2 for code 70, while
 `SourceRows[1]` is empty for code 10. Value labels such as Started, Practicing and Complete change only the display.
+For an array with no name or labels, `Column.Categorical(codes, [40, 10, 70])` declares the same order in one call.
 `Bars(categories, heights)` takes one height per category. Aggregate repeated categories before calling it.
 
 ### Grouped bars
@@ -330,7 +334,8 @@ one row per complete observation. The summary names the end of the interval wher
 
 To [overlay a distribution](../plot/samples/FunctionCurve/) on a density histogram, add
 `Mark.Function(model.Density, domain, sampleCount)` in C# or `Mark.functionCurve domain sampleCount model.Density`
-in F#. Use `Plots.Function` or `Plots.functionCurve` to make a panel with the curve alone.
+in F#. Use `Plots.Function` or `Plots.functionCurve` to make a panel with the curve alone. To compare two curves, give
+both the same domain and count, as in the [dose example](../plot/samples/DoseCurves/).
 
 The count includes both endpoints. The layer samples once, in ascending order, before returning. Its table has
 one row per grid position. Read `x` and `y` as doubles. Nonfinite results are NaN in the table and gaps on the page.
@@ -396,7 +401,8 @@ Read the fitted values, residuals and input row indices from the point table, ke
 
 Use `Plots.QqPlot(values, distribution)` in C# or `Plots.qqPlot distribution values` in F# to compare a sample
 with a continuous distribution from Statistics. The [normal quantile example](../plot/samples/QqPlot/) keeps
-one point for each score, even when two scores agree. The `Mark` functions let you add those points to a panel.
+one point for each score, even when two scores agree. The `Mark` functions let you add those points to a panel. The
+[residual example](../plot/samples/ResidualQuantiles/) uses the source rows to name the cells of a fitted table.
 
 Read `probability` with `ExactValues` for the midpoint probability, `theoretical` with `Values<double>` for the
 horizontal coordinate and `observed` with `Values<T>` for the original value. Each entry in `SourceRows` gives
@@ -480,6 +486,24 @@ columns, exact tables and description unchanged. Reject a varying line color wit
 defined. Give matching instruments the same color and dash across sites, even when a site lacks a series. Preserve row
 order within a group. A stable sort by time is an explicit transformation.
 
+## Colors from numbers
+
+Use `Layer.WithColorValues(values)` or `Mark.withColorValues values` to give each point the color of a number. The panel
+holds the scale, with `Panel.WithColorScale` or `Panel.withColorScale`, because one color bar explains every layer in
+it. `Figure.WithSharedColorScale()` or `Figure.withSharedColorScale true` uses one scale and one bar for a grid. See the
+[example](../plot/src/Axiotypic.Plot/README.md#color-points-by-a-number) in both languages.
+
+The name keeps amounts apart from groups. `WithColorValues` takes numbers and has a color bar. The proposed
+[`ColorBy`](#grouping-and-small-multiples) takes categories and has a legend. A number that names a group, such as a
+route, belongs in `ColorBy`.
+
+A `ColorScale` has no colors of its own. It says which numbers it covers and whether they have a middle value. The theme
+chooses the [colors](../plot/eng/Color-scales.md), as it does for a series. Other layers that turn numbers into colors,
+such as cells of a matrix, can use the same scale and bar.
+
+Report a fixed color on a layer with color values during preparation and not in the call. The two calls can then come in
+either order with the same result. Sharing by row or by column is left out until a figure needs it.
+
 ## Numeric ticks
 
 Use `Axis.WithTicks(values)` or `Axis.withTicks values` to label positions in data units. For literal labels use
@@ -504,10 +528,23 @@ the text during layout, because it depends on the culture and the visible ticks.
 
 ## Grid lines
 
-Use `Axis.WithGridLines()` or `Axis.withGridLines true` to continue each tick of an axis across the plot area.
+Use `Axis.WithGridLines()` or `Axis.withGridLines true` to continue each major tick of an axis across the plot area.
 Pass `false` to hide the lines, which is the default. The [example](../plot/src/Axiotypic.Plot/README.md#draw-grid-lines)
 shows both languages. The setting belongs to one panel. Panels that share a scale can choose different lines, so a
 difference is no conflict.
+
+## Minor ticks
+
+Use `Axis.WithMinorTicks(values)` or `Axis.withMinorTicks values` to add shorter marks without labels at positions in data
+units. An empty list removes them, and an axis has none by default. `Axis.WithMinorGridLines()` and
+`Axis.withMinorGridLines true` continue them across the plot area. That setting is separate from the one for major ticks,
+so an author can show either kind of line or both. The [example](../plot/src/Axiotypic.Plot/README.md#add-minor-ticks)
+shows both languages.
+
+Check the positions as for [numeric ticks](#numeric-ticks). During preparation, reject a position that the axis, or
+another panel of a shared group, also requests as a major tick. Compare all requested positions, including those outside
+the limits. Accept a minor tick that meets an automatic major tick, because the caller does not choose those. In F#,
+`MeasuredPlot.withXMinorTicks` and `MeasuredPlot.withYMinorTicks` check the units.
 
 ## Equal units
 
@@ -550,10 +587,10 @@ fitted line on either transformed axis gives `AxisTypeMismatch`. Sample the func
 
 ## Surfaces
 
-**The approved design for [#1817](https://github.com/axiotypic/axiotypic-dotnet/issues/1817).** A surface shows the
-shape of a value over two inputs in one picture. It hides part of itself, so it explains better than it measures. The
-guide sends readers who need values to the lines of equal value in
-[#1816](https://github.com/axiotypic/axiotypic-dotnet/issues/1816).
+A [surface](../plot/samples/Surface/) shows the shape of a value over two inputs in one picture. It hides part of
+itself, so it explains better than it measures. The [guide](../plot/src/Axiotypic.Plot/README.md#draw-a-surface) sends
+readers who need values to the [lines of equal value](#lines-of-equal-value). `WithFloorLines` is approved for
+[#1817](https://github.com/axiotypic/axiotypic-dotnet/issues/1817) but not yet written.
 
 Fit a line to the points (−1, −1), (0, 1) and (1, 0). These examples draw the root mean squared error for each slope and
 intercept, with lines of equal error on the floor.
@@ -591,9 +628,9 @@ let errors = bowl.Prepare().GetTable("surface")
 ```
 
 For values that already exist, call `Plots.Surface(x, y, values)` or `Plots.surface x y &values`. The tensor has a row
-for each y and a column for each x. #1816 settles the types of these arguments, the order of the samples and the rules
-for missing values. If it changes them, the surface takes the same change. A surface needs at least two positions along
-each axis, because a single row has no cells. Fewer throw an argument error.
+for each y and a column for each x. The types of these arguments, the order of the samples and the rules for missing
+values are those of the lines of equal value. A surface needs at least two positions along each axis, because a single
+row has no cells. Fewer throw an argument error.
 
 ### Where a surface lives
 
@@ -608,12 +645,10 @@ values. Title, description, theme, tables, SVG and PNG work as for any figure. A
 and an overload of `Grid` that takes it. That change first has to settle what a shared axis or legend means beside a
 surface.
 
-**What the overloads break.** In C#, `Figure.Single(null!)` no longer compiles, because both overloads accept a bare
-null. Cast it to `Panel`. One test needs this change. Code that stores the method without a type also stops compiling,
-in both languages. Give the type, as in `Func<Panel, Figure> make = Figure.Single;` or
-`let make: Panel -> Figure = Figure.Single`. The [stub](plotting-contracts/README.md) is an extension, so the check of
-the examples does not show these errors. The later overload of `Grid` has a similar effect on a call with no cells, such
-as `Figure.Grid(1, 1)`. That call always throws today.
+**What the overloads break.** In C#, `Figure.Single(null!)` does not compile, because both overloads accept a bare null.
+Cast it to `Panel`. Code that stores the method without a type also stops compiling, in both languages. Give the type,
+as in `Func<Panel, Figure> make = Figure.Single;` or `let make: Panel -> Figure = Figure.Single`. The later overload of
+`Grid` has a similar effect on a call with no cells, such as `Figure.Grid(1, 1)`. That call always throws today.
 
 **What the lists hold.** `Figure.Surface` returns the surface, or null for a figure with 2D panels. `Figure.Panels`,
 `Figure.PanelKeys` and `PlotLayout.Panels` are empty for a surface. A `PanelLayout` turns a page position back into an x
@@ -640,13 +675,14 @@ gives its position.
 
 * **Axes.** Use linear, logarithmic or square-root axes, in either direction. Report `AxisTypeMismatch` for the others.
   The grid sets the x and y limits with no margin. The z axis includes every value and adds the usual 5%.
+* **Minor ticks.** Report `AxisTypeMismatch`, because a surface does not draw them.
 * **Grid lines.** Always draw them at each tick, on the floor and the two far walls. `Axis.WithGridLines` has no effect
   on a surface. An axis does not record whether the caller asked for no lines or never set them.
 * **Fixed limits.** Preparation first rejects a value that the axis cannot place, such as 0 on a log axis, with
   `InvalidData`. This applies even outside fixed limits, as in 2D. Then cut the surface where it leaves the box, as a
   line is cut in 2D. If fixed z limits leave out a value that the axis can place, the layout succeeds with one
   `OutsideLimits` warning. It names the position farthest outside, taking the first in row order from a tie, and counts
-  the others. `OutsideLimits` is a new code.
+  the others.
 * **Floor lines.** `WithFloorLines()` chooses the levels and `WithFloorLines(levels)` takes them. Both draw the lines of
   #1816 under the surface. They have no labels, because the surface could cover one. The table `floor` is the table of
   #1816 for the same grid and levels. It has a row for each point, with its level, line number, x and y.
@@ -654,9 +690,11 @@ gives its position.
   come first. `OmittedRows` lists the missing positions. The row of a diagnostic is a row of this table.
 * **Summary.** State the ranges, the size of the grid, the missing positions and both angles. Give the lowest and
   highest values to four significant digits, including final zeros, with their positions. The example gives 0.7071 and
-  2.630. #1817 writes the second as 2.6300, with one digit more. List up to ten equal values, then count the rest.
-* **Color.** `WithColor` sets the fill. The lines on the surface take a darker shade of it. Throw `ArgumentException`
-  for a color that is not opaque, because hidden cells would show through it.
+  2.630. List up to ten equal values, then count the rest.
+* **Color.** `WithColor` sets the fill. The default is the light blue of the first series on the dark theme, in both
+  themes, because the lines are hard to see on the darker blue of the light theme. The lines on the surface take a
+  darker shade of it. Throw `ArgumentException` for a color that is not opaque, because hidden cells would show through
+  it.
 
 The [rendering page](plotting-rendering.md#a-surface-in-a-box) gives the projection, the paint order and the label
 rules.

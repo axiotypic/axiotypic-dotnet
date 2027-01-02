@@ -60,7 +60,7 @@ public static class GeneralizedLinearMixedModel
     /// <param name="spec">The response, the population design and the varying blocks.</param>
     /// <param name="method">The criterion to optimize.</param>
     /// <param name="maxIterations">The most iterations to use in one attempt, over all its searches. A Gaussian fit can make
-    /// several attempts.</param>
+    /// several attempts. The default is 1,000.</param>
     /// <param name="tolerance">The largest projected gradient at convergence.</param>
     /// <param name="factorization">How to store and factor the penalized system.</param>
     /// <param name="quadratureOrder">The number of nodes for each group, from 1 through 256. Only
@@ -91,10 +91,12 @@ public static class GeneralizedLinearMixedModel
     /// var test = fit.GetCoefficientTest(0);       // About 3 degrees of freedom for four schools
     /// </code>
     /// </example>
+#pragma warning disable RS0026 // The other overload with optional settings needs a token, so a call is never ambiguous.
     public static FitResult<MixedModelFit> Fit(RegressionSpec spec, MixedModelMethod method = MixedModelMethod.Automatic,
-        int maxIterations = 300, double tolerance = 1e-6,
+        int maxIterations = MixedFitOptions.DefaultIterations, double tolerance = 1e-6,
         MixedModelFactorization factorization = MixedModelFactorization.Automatic, int quadratureOrder = 25) =>
         FitCore(spec, method, maxIterations, tolerance, factorization, quadratureOrder, null, default);
+#pragma warning restore RS0026
 
     /// <inheritdoc cref="Fit(RegressionSpec,MixedModelMethod,int,double,MixedModelFactorization,int)"/>
     /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
@@ -102,8 +104,8 @@ public static class GeneralizedLinearMixedModel
     [OverloadResolutionPriority(-1)]
 #pragma warning disable RS0026 // A call must supply the token to select this set of optional settings.
     public static FitResult<MixedModelFit> Fit(RegressionSpec spec, CancellationToken cancellationToken,
-        MixedModelMethod method = MixedModelMethod.Automatic, int maxIterations = 300, double tolerance = 1e-6,
-        MixedModelFactorization factorization = MixedModelFactorization.Automatic, int quadratureOrder = 25) =>
+        MixedModelMethod method = MixedModelMethod.Automatic, int maxIterations = MixedFitOptions.DefaultIterations,
+        double tolerance = 1e-6, MixedModelFactorization factorization = MixedModelFactorization.Automatic, int quadratureOrder = 25) =>
         FitCore(spec, method, maxIterations, tolerance, factorization, quadratureOrder, null, new(cancellationToken));
 #pragma warning restore RS0026
 

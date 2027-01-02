@@ -52,6 +52,10 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
             static (spc, pair) => spc.ReportDiagnostic(pair.Left.Diagnostic!.Value.ToDiagnostic(pair.Right)));
 
         context.RegisterSourceOutput(
+            analyses.Where(static result => result.JsonDiagnostic is not null).Combine(context.CompilationProvider),
+            static (spc, pair) => spc.ReportDiagnostic(pair.Left.JsonDiagnostic!.Value.ToDiagnostic(pair.Right)));
+
+        context.RegisterSourceOutput(
             analyses.Where(static result => result.EqualityWarning is not null).Combine(context.CompilationProvider),
             static (spc, pair) => spc.ReportDiagnostic(pair.Left.EqualityWarning!.Value.ToDiagnostic(pair.Right)));
 
@@ -80,12 +84,14 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
     }
 
     /// <summary>
-    /// Describes a marked type. <c>EqualityWarning</c> can accompany <c>Diagnostic</c>. The last item is the warning to
-    /// report if the project declares a <c>JsonSerializerContext</c>.
+    /// Describes a marked type. <c>JsonDiagnostic</c> and <c>EqualityWarning</c> can accompany <c>Diagnostic</c>, so that a
+    /// warning never hides an error. The last item is the warning to report if the project declares a
+    /// <c>JsonSerializerContext</c>.
     /// </summary>
     private static (
         ValueTypeSpec? Spec,
         EquatableDiagnostic? Diagnostic,
+        EquatableDiagnostic? JsonDiagnostic,
         EquatableDiagnostic? EqualityWarning,
         EquatableDiagnostic? JsonContextWarning) Analyze(
         GeneratorAttributeSyntaxContext context,
@@ -111,7 +117,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
                 if (foundMarker)
                 {
                     return (null, EquatableDiagnostic.Create(
-                        Diagnostics.MultipleMarkers, syntax.Identifier.GetLocation(), compilation, type.Name), null, null);
+                        Diagnostics.MultipleMarkers, syntax.Identifier.GetLocation(), compilation, type.Name), null, null, null);
                 }
 
                 if (attribute.ApplicationSyntaxReference?.SyntaxTree != marker.ApplicationSyntaxReference?.SyntaxTree
@@ -132,7 +138,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         if (problem is not null)
         {
             return (null, EquatableDiagnostic.Create(
-                Diagnostics.UnsupportedValueType, syntax.Identifier.GetLocation(), compilation, type.Name, problem), null, null);
+                Diagnostics.UnsupportedValueType, syntax.Identifier.GetLocation(), compilation, type.Name, problem), null, null, null);
         }
 
         var interfaceName = valueTypeKind switch
@@ -149,13 +155,14 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         if (valueInterface is null)
         {
             return (null, EquatableDiagnostic.Create(
-                Diagnostics.MissingValueInterface, syntax.Identifier.GetLocation(), compilation, type.Name, interfaceName), null, null);
+                Diagnostics.MissingValueInterface, syntax.Identifier.GetLocation(), compilation, type.Name, interfaceName), null, null, null);
         }
 
         var utf8 = FindSelfInterface(type, compilation.GetTypeByMetadataName("Axiotypic.IUtf8SpanSerializable`1"));
         var spec = GetValueTypeSpec(
             syntax, type, compilation, marker, valueTypeKind, valueInterface.TypeArguments[1], utf8 is not null,
-            out var diagnostic, out var equalityWarning, ct);
+            out var jsonDiagnostic, out var equalityWarning, ct);
+        var diagnostic = CheckDefaultText(spec, valueInterface.TypeArguments[1], syntax.Identifier.GetLocation(), compilation);
         if (spec is AddableValueTypeSpec && IsUnsigned(valueInterface.TypeArguments[1])
             && FindSelfInterface(type, compilation.GetTypeByMetadataName("Axiotypic.Values.INegatableValue`1")) is not null)
         {
@@ -170,7 +177,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         EquatableDiagnostic? jsonContextWarning = spec.JsonConverterTypeName is null ? null : EquatableDiagnostic.Create(
             Diagnostics.JsonSourceGenerationCannotSeeConverter, syntax.Identifier.GetLocation(), compilation, type.Name);
 
-        return (spec, diagnostic, equalityWarning, jsonContextWarning);
+        return (spec, diagnostic, jsonDiagnostic, equalityWarning, jsonContextWarning);
     }
 
     internal static INamedTypeSymbol? FindSelfInterface(ITypeSymbol type, INamedTypeSymbol? definition)
@@ -402,6 +409,7 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         spec.SourceHintName = GetSourceHintName(namedTypeSymbol, parent);
         spec.ContainedValueTypeName = containedTypeFullName;
         spec.ContainedTypeIsValueType = containedTypeSymbol.IsValueType;
+        spec.UseIsoDateText = containedTypeFullName == GlobalTypes.DateOnly;
         spec.Namespace = ns;
         spec.Accessibility = namedTypeSymbol.DeclaredAccessibility;
         spec.ParentClass = parent;
@@ -452,6 +460,109 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
             spec, jsonForm, namedTypeSymbol, containedTypeSymbol, supportsUtf8, parent, syntax.Identifier.GetLocation(), compilation);
 
         return spec;
+    }
+
+    /// <summary>
+    /// Reports a type whose generated text would lose part of the value, or depend on the culture.
+    /// </summary>
+    private static EquatableDiagnostic? CheckDefaultText(
+        ValueTypeSpec spec, ITypeSymbol containedType, Location location, Compilation compilation)
+    {
+        var reason = spec.ContainedValueTypeName switch
+        {
+            "global::System.DateTime" => "the default text of 'DateTime' loses fractions of a second and the Kind",
+            "global::System.DateTimeOffset" => "the default text of 'DateTimeOffset' loses fractions of a second",
+            "global::System.TimeOnly" => "the default text of 'TimeOnly' loses seconds and fractions of a second",
+            _ when containedType is ITypeParameterSymbol parameter => GetTypeParameterReason(parameter, compilation),
+            _ => null,
+        };
+
+        if (reason is null)
+        {
+            return null;
+        }
+
+        // The other generated members for text call these, or call members that the type declares itself.
+        var missing = new List<string>();
+        AddIf(spec.EmitTryFormatMethod, "TryFormat(Span<char>, out int, ReadOnlySpan<char>, IFormatProvider)");
+        AddIf(spec.EmitTryParseSpanMethod, $"TryParse(ReadOnlySpan<char>, IFormatProvider, out {spec.ValueTypeName})");
+        AddIf(spec.EmitTryFormatUtf8Method, "TryFormat(Span<byte>, out int, ReadOnlySpan<char>, IFormatProvider)");
+        AddIf(spec.EmitTryParseUtf8Method, $"TryParse(ReadOnlySpan<byte>, IFormatProvider, out {spec.ValueTypeName})");
+
+        return missing.Count == 0 ? null : EquatableDiagnostic.Create(
+            Diagnostics.DefaultTextLosesData, location, compilation, spec.ValueTypeName,
+            $"declare {string.Join(" and ", missing)}, because {reason}");
+
+        void AddIf(bool generated, string member)
+        {
+            if (generated)
+            {
+                missing.Add(member);
+            }
+        }
+    }
+
+    // A containing type can supply the underlying type. The generator sees only the type parameter, so it cannot choose
+    // text that suits each type argument.
+    private static string? GetTypeParameterReason(ITypeParameterSymbol parameter, Compilation compilation)
+    {
+        var allowed = new List<string>();
+        foreach (var name in new[] { "DateOnly", "DateTime", "DateTimeOffset", "TimeOnly" })
+        {
+            if (compilation.GetTypeByMetadataName("System." + name) is { } candidate && Allows(parameter, candidate, compilation))
+            {
+                allowed.Add($"'{name}'");
+            }
+        }
+
+        return allowed.Count == 0 ? null
+            : $"'{parameter.Name}' can be {string.Join(" or ", allowed)}, whose default text loses data or depends on the culture";
+    }
+
+    /// <summary>
+    /// Determines whether a struct can be the type argument. A constraint that this method cannot check counts as met.
+    /// </summary>
+    private static bool Allows(ITypeParameterSymbol parameter, INamedTypeSymbol candidate, Compilation compilation)
+    {
+        return !parameter.HasReferenceTypeConstraint && parameter.ConstraintTypes.All(constraint =>
+            Substitute(constraint) is not { } required || compilation.HasImplicitConversion(candidate, required));
+
+        // Returns null if the constraint depends on another type parameter.
+        ITypeSymbol? Substitute(ITypeSymbol type)
+        {
+            if (SymbolEqualityComparer.Default.Equals(type, parameter))
+            {
+                return candidate;
+            }
+
+            if (type is not INamedTypeSymbol named)
+            {
+                return null;
+            }
+
+            if (!named.IsGenericType)
+            {
+                return named;
+            }
+
+            if (named.ContainingType is { IsGenericType: true })
+            {
+                return null;
+            }
+
+            var arguments = new ITypeSymbol[named.TypeArguments.Length];
+            for (var i = 0; i < arguments.Length; i++)
+            {
+                if (Substitute(named.TypeArguments[i]) is not { } argument)
+                {
+                    return null;
+                }
+
+                arguments[i] = argument;
+            }
+
+            return named.OriginalDefinition.Construct(arguments);
+        }
     }
 
     /// <summary>

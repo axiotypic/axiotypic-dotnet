@@ -452,6 +452,10 @@ deviation of normal data. R's `mad` scales by default, by 1.4826. This uses the 
 **Interquartile range.** The rule for the two quantiles is `Linear` unless you name another. R's `IQR` has the same
 default. A missing value makes this, the median absolute deviation and every dot NaN.
 
+Both measures of spread use differences from a value near the median for large integers and decimals. For example,
+the sample `[0, n - 3, n - 2, n - 1, n]` with `n = long.MaxValue` has a median absolute deviation of 1 and an
+interquartile range of 2. Converting the sample to `double` first makes the last four values equal.
+
 ## Density curves
 
 `KernelDensity.Estimate` turns a sample into a smooth curve that shows its shape. It replaces each value by a normal
@@ -2029,6 +2033,7 @@ rules for `Dispersion` and the lower limit, it gives the results of R's `glm` wi
 | `TTest.Paired(x, y)` | `ttest_rel` | Is the mean difference between pairs zero? |
 | [`KolmogorovSmirnovTest.TwoSample(x, y)`](#compare-two-whole-distributions) | `ks_2samp` | Do two independent samples come from the same distribution? |
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
+| [`WelchTest.IndependentSamples(samples)`](#compare-the-means-of-several-samples) | `f_oneway` with `equal_var=False` | Do two or more populations have the same mean? |
 | [`MannWhitneyTest.TwoSample(x, y)`](#compare-two-samples-by-rank) | `mannwhitneyu` | Do two samples come from the same distribution? |
 | [`TukeyTest.PairwiseMeans(groups)`](#compare-every-pair-of-groups) | `tukey_hsd` | Which of several groups have different means? |
 | [`KruskalWallisTest.IndependentSamples(samples)`](#compare-several-samples-by-rank) | `kruskal` | Do two or more samples come from the same distribution? |
@@ -2065,8 +2070,10 @@ direction. If the difference is zero too, both the statistic and p-value are NaN
 
 `Paired` and `TwoSample` keep the small differences between large integers and decimals, also if the two samples have
 different types. Their values can even be too large for a `double`, such as those of a `BigInteger`. The differences
-between them must fit in one. If only one sample has a number type of your own, convert it to the type of the other
-first, unless it is an integer type that converts to `BigInteger`.
+between them must not be too large for one. Differences between `Decimal64` or `Decimal128` values can be too small for
+one. Then the statistic and the p-value are still right, but the estimate and the standard error can round to zero. If
+only one sample has a number type of your own, convert it to the type of the other first, unless it is an integer type
+that converts to `BigInteger`.
 
 The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` tests whether every category is equally
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless
@@ -2075,6 +2082,144 @@ approximations, so check `SmallestExpectedCount`. A common rule is that it shoul
 
 If summing counts could round a margin, `Independence` uses whole units. For `long` and `ulong` it stores only row and
 column totals. Other types may need extra storage proportional to the number of cells.
+
+### Compare the means of several samples
+
+`WelchTest.IndependentSamples` tests whether two or more populations have the same mean. It does for several samples what
+`TTest.TwoSample` does by default for two, and lets each population have its own variance. This is [Welch's method of
+1951](https://doi.org/10.1093/biomet/38.3-4.330).
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] first = [6, 8, 4, 5, 3, 4];
+double[] second = [8, 12, 9, 11, 6, 8];
+double[] third = [13, 9, 11, 8, 7, 12];
+
+var means = WelchTest.IndependentSamples([first, second, third]);
+var f = means.Statistic;                             // 9.94
+var numerator = means.NumeratorDegreesOfFreedom;     // 2
+var denominator = means.DenominatorDegreesOfFreedom; // 9.85
+var p = means.PValue;                                // 0.0043
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let first = [| 6.; 8.; 4.; 5.; 3.; 4. |]
+let second = [| 8.; 12.; 9.; 11.; 6.; 8. |]
+let third = [| 13.; 9.; 11.; 8.; 7.; 12. |]
+
+let means = WelchTest.IndependentSamples [| first; second; third |]
+let f = means.Statistic                             // 9.94
+let denominator = means.DenominatorDegreesOfFreedom // 9.85
+let p = means.PValue                                // 0.0043
+
+// A list of series needs its type.
+let columns: IReadOnlySeries<float> list = [ Series.Create first; Series.Create second; Series.Create third ]
+let same = WelchTest.IndependentSamples columns
+```
+
+F is large if the sample means are far apart for their standard errors. If the population means were equal and the
+assumptions held, the chance of an F at least this large would be about 0.4%. The test does not say which means differ.
+If the variances are equal, [`TukeyTest.PairwiseMeans`](#compare-every-pair-of-groups) compares each pair.
+
+- **Why not assume equal variances.** The usual F test, which a Gaussian regression gives, assumes that they are equal.
+  Take samples of 10, 20 and 40 values from normal distributions with equal means, and let the standard deviations be 3,
+  2 and 1. In 400,000 simulated data sets, the usual test gave a p-value of 0.05 or less in 20%, and Welch's test in
+  5.2%. With the standard deviations the other way round, the usual test did so in only 1.3%, so it would miss more real
+  differences.
+- **Assumptions.** The observations are independent, and each sample comes from a normal population. Do not use the test
+  for repeated measurements of the same subjects.
+- **Many small samples.** The p-value is an approximation. Do not rely on it for many small samples, because it is then
+  often small although the population means are equal. With three values in each sample and equal standard deviations, it
+  was 0.05 or less in 3.8% of the simulated data sets for three samples, 14% for 10 and 61% for 50. For 50 samples, this
+  fell to 8.6% with 10 values in each and 5.8% with 20.
+- **Two samples.** This is then the same test as Welch's two-sided t-test, which `TTest.TwoSample` runs by default. F is
+  the square of t, and the p-values are equal. The two methods can differ for decimals or integers outside the range of
+  a `double`, or close to its ends, where `WelchTest` keeps more digits. `WelchTest` also refuses a sample whose values
+  are all equal.
+- **No spread.** The test weights each sample by its size divided by its variance. If all the values of a sample are
+  equal, its variance is zero and it has no finite weight. The test then throws `NumericsArgumentException`, and the
+  message gives the index of the sample. Before you leave such a sample out, ask why its values are equal. They may be
+  rounded, or at the end of a scale.
+- **Input.** Pass a list of arrays or of series, which can differ in length. Each needs at least two values. A missing or
+  infinite value throws `NumericsArgumentException`.
+- **Extreme values.** The values of a `BigInteger` or a decimal type can be outside the range of a `double`, and so can
+  their standard deviations. If F itself is too large for a `double`, it is infinite, but the p-value is still right.
+
+#### Compare the spreads
+
+Levene's test asks whether several populations have the same spread. It needs no method of its own. Replace each value by
+its distance from the median of its sample, and compare the means of the distances with the usual F test. With medians it
+is also called the Brown-Forsythe test. This example uses the package `Axiotypic.Statistics.Regression`:
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Regression;
+using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
+
+double[][] samples = [[1, 2, 3, 4, 5], [2, 4, 6, 8, 10]];
+
+// One row for each value, with the distance and the index of the sample.
+var rows = samples.SelectMany((sample, i) =>
+{
+    var median = Stats.Median<double>(sample);
+    return sample.Select(value => (Distance: Math.Abs(value - median), Sample: i));
+}).ToArray();
+var distance = Series.Create(Array.ConvertAll(rows, row => row.Distance), name: "distance");
+var group = Series.Create(Array.ConvertAll(rows, row => row.Sample), name: "sample");
+var groups = Categorical(group, levels: [.. Enumerable.Range(0, samples.Length)]);
+
+var fit = GeneralizedLinearModel.FitGaussian(Gaussian(distance).On(Intercept + groups)).GetFitOrThrow();
+var levene = fit.OverallTest!.Value;
+var spreadF = levene.Statistic; // 2.057, or 72/35
+var spreadP = levene.PValue;    // 0.189
+```
+
+```fsharp
+open System
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Regression
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
+
+let samples = [| [| 1.; 2.; 3.; 4.; 5. |]; [| 2.; 4.; 6.; 8.; 10. |] |]
+
+// One row for each value, with the distance and the index of the sample.
+let distances =
+    samples
+    |> Array.collect (fun sample ->
+        let median = Stats.Median<float>(ReadOnlySpan sample)
+        sample |> Array.map (fun value -> abs (value - median)))
+
+let indexes = samples |> Array.mapi (fun i sample -> Array.replicate sample.Length i) |> Array.concat
+let distance = Series.Create(distances, name = "distance")
+let group = Series.Create(indexes, name = "sample")
+let groups = Categorical(group, levels = [| 0 .. samples.Length - 1 |])
+
+let fit = GeneralizedLinearModel.FitGaussian(Gaussian(distance).On(Intercept + groups)).GetFitOrThrow()
+let levene = fit.OverallTest.Value
+let spreadF = levene.Statistic // 2.057, or 72/35
+let spreadP = levene.PValue    // 0.189
+```
+
+The second sample is twice the first, so its spread is twice as large. Ten values are too few to show that. For the three
+samples at the start of this section, F is 30/59 and the p-value is 0.611. A large p-value does not show that the spreads
+are equal.
+
+At least one sample needs three or more values. Two values are equally far from their median, so their distances have no
+spread. If the distances do not differ within any sample, there is nothing to test. `OverallTest` is then null, or rounding
+makes the distances differ slightly and gives a huge F that means nothing.
+
+**Do not use Levene's test to choose between the usual F test and Welch's.** According to its abstract on PubMed,
+[Zimmerman (2004)](https://doi.org/10.1348/000711004849222) simulated that procedure for two samples. It failed to protect
+the significance level and usually made the situation worse. The abstract recommends the test for separate variances every
+time the sample sizes differ. Choose Welch's test before you see the data.
 
 ### Compare every pair of groups
 

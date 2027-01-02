@@ -38,6 +38,8 @@ public sealed class JointStudentTPrediction
             covariance => new Lazy<double[]>(() => Factor(covariance, _means[0].Length)));
         cancellationToken.ThrowIfCancellationRequested();
         _mean = new double[means[0].Length];
+        var moments = new KernelMoments(candidates, means, degreesOfFreedom);
+        var averages = new KernelMoments.Mean[_mean.Length];
         for (var q = 0; q < _mean.Length; q++)
         {
             if (q % UnknownScaleGaussianProcessModel.CancellationInterval == 0)
@@ -45,11 +47,12 @@ public sealed class JointStudentTPrediction
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            _mean[q] = UnknownScaleGaussianProcessModel.Average(candidates, means, q);
+            averages[q] = moments.Average(q);
+            _mean[q] = averages[q].Value;
             completed?.Invoke(JointPredictionStep.Mean, q + 1);
         }
 
-        _covariance = degreesOfFreedom > 2 ? MixtureCovariance(completed, cancellationToken) : [];
+        _covariance = HasCovariance ? MixtureCovariance(moments, averages, completed, cancellationToken) : [];
         cancellationToken.ThrowIfCancellationRequested();
     }
 
@@ -59,15 +62,25 @@ public sealed class JointStudentTPrediction
     /// <summary>Mean at each query row, averaged over the kernels.</summary>
     public ReadOnlySpan<double> Mean => _mean;
 
+    /// <summary>True above two degrees of freedom, where <see cref="Covariance"/> is available.</summary>
+    /// <remarks>Reading this property copies nothing and never throws. False does not mean that the
+    /// covariance is zero. A zero in an available <see cref="Covariance"/> is a calculated value, for
+    /// example for a function value that is known exactly. When this property is false, describe one
+    /// query with <see cref="StudentTMarginals.Quantile"/> or <see cref="StudentTMarginals.GetInterval"/>,
+    /// and several together with <see cref="Sample"/>. Use quantiles or shares of the draws. Their sample
+    /// covariance need not settle as you draw more.</remarks>
+    public bool HasCovariance => DegreesOfFreedom > 2;
+
     /// <summary>Symmetric covariance indexed by pairs of query rows.</summary>
     /// <remarks>For q queries, this q × q matrix has each query's variance on the diagonal.
     /// Entry [i, j] measures how values at queries i and j vary together. The variance of
     /// their difference is <c>C[i, i] + C[j, j] − 2 × C[i, j]</c>. These entries include
     /// uncertainty within kernels and variation between their predictions.</remarks>
-    /// <exception cref="InvalidOperationException">The degrees of freedom are at most two.
+    /// <exception cref="InvalidOperationException"><see cref="HasCovariance"/> is false, because the
+    /// degrees of freedom are at most two.
     /// This property is unavailable even if some values are known exactly. You can still
     /// draw samples and request quantiles from <see cref="StudentTMarginals"/>.</exception>
-    public ReadOnlyTensorSpan<double> Covariance => DegreesOfFreedom > 2
+    public ReadOnlyTensorSpan<double> Covariance => HasCovariance
         ? new(_covariance, [_mean.Length, _mean.Length])
         : throw new InvalidOperationException(
             "A Student t distribution has a covariance only above two degrees of freedom.");
@@ -174,7 +187,8 @@ public sealed class JointStudentTPrediction
         return last;
     }
 
-    private double[] MixtureCovariance(Action<JointPredictionStep, int>? completed, CancellationToken cancellationToken)
+    private double[] MixtureCovariance(in KernelMoments moments, KernelMoments.Mean[] averages,
+        Action<JointPredictionStep, int>? completed, CancellationToken cancellationToken)
     {
         var n = _mean.Length;
         cancellationToken.ThrowIfCancellationRequested();
@@ -190,8 +204,7 @@ public sealed class JointStudentTPrediction
                     cancellationToken.ThrowIfCancellationRequested();
                 }
 
-                result[i * n + j] = result[j * n + i] = UnknownScaleGaussianProcessModel.Covariance(DegreesOfFreedom,
-                    _candidates, _means, _covariances, i * n + j, (i, _mean[i]), (j, _mean[j]));
+                result[i * n + j] = result[j * n + i] = moments.Covariance(_covariances, i * n + j, averages[i], averages[j]);
                 pairs++;
                 completed?.Invoke(JointPredictionStep.Pair, pairs);
             }

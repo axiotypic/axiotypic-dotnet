@@ -14,8 +14,9 @@ The guides to [graphs and adjustment](../causal/src/Axiotypic.Causal/README.md),
 [Bayesian regression](../causal/src/Axiotypic.Causal.Bayesian/README.md) and
 [diagrams](../causal/src/Axiotypic.Causal.Plot/README.md) have runnable examples, and so does the
 [worked calculation](#check-the-calculation-with-existing-libraries). The graph library also checks front-door sets,
-lists implied independencies and exchanges graphs with DAGitty. The adapters support Gaussian outcomes and give
-advice on precision. The [implementation plan](causal-modeling-plan.md) includes proposals for further work.
+lists implied independencies and exchanges graphs with DAGitty. Both fitters support logistic regression.
+The Regression adapter also fits Gaussian outcomes, and the model check can advise on precision for least squares.
+The [implementation plan](causal-modeling-plan.md) includes proposals for further work.
 
 ## One graph, two checks
 
@@ -128,7 +129,7 @@ var estimate = comparison.FitLogistic();
 var draws = comparison.SampleLogistic(prior: new Normal(0, 2), options: new NutsOptions(8128));
 
 var diagram = CausalPlot.Diagram(dag).Highlight(binding.Report);
-if (estimate.Summary.Count > 0 && draws.Summary.Count > 0)
+if (estimate.Summary.Count > 0 && draws.Posterior.CheckSampling().Passed)
 {
     var effects = CausalPlot.Effects(estimate.Summary, draws.Summary);
     Console.Write(effects);
@@ -466,7 +467,7 @@ it is unverified if any diagnostic is. Tests compare codes, variables and paths,
 | `PostTreatmentInput` | `BindOutcome` | `Fail` | An adjustment variable is a descendant of the treatment. The first release estimates with baseline variables only. The graph report keeps its result, and the binding gives no plan. |
 | `UnnamedResponse` | `CheckOutcome`, `CheckMechanism` | `Unverified` | The response carries a default name, `response` or `successes`. The specification does not record whether the author chose it, so its identity is ambiguous. Map it to a variable. |
 | `UnsupportedTerm` | `CheckOutcome`, `CheckMechanism`, `BindOutcome` | `Unverified` | The check cannot interpret a dependency or encoding, such as an offset, a varying term or grouped counts. Binding also requires a supported outcome, discrete baseline inputs and distinguishable treatment levels. |
-| `UnverifiedInput` | The Bayesian adapter | `Unverified` | A predictor comes from code that the check cannot read, and it has no declared sources. |
+| `UnverifiedInput` | `WithUnverifiedInput` on a report | `Unverified` | A predictor comes from code that the check cannot read, and it has no declared sources. |
 | `NoCausalPath` | `TotalEffect` and reports on the question | Advisory | No causal path leads from the treatment to the outcome, so the graph implies a total effect of zero. Adjustment checks stay available, and no optimal set is offered. |
 | `TreatmentDescendant` | `CheckAdjustment`, `CheckOutcome` | Advisory | A treatment descendant is outside the forbidden set and opens no path in this check. Review whether the set needs it. `BindOutcome` declines it with `PostTreatmentInput`. |
 | `TreatmentInteraction` | `CheckOutcome` | Advisory | The treatment main effect depends on the coding and reference of another input. Include the interaction when predicting at other values. |

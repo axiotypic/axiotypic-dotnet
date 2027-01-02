@@ -40,6 +40,35 @@ public class GalleryTests
     }
 
     [Fact]
+    public void ColoredPoints()
+    {
+        int[] east = [0, 1, 2, 3, 4, 5];
+        int[] north = [2, 4, 1, 3, 5, 2];
+        int?[] moisture = [12, 18, 25, null, 31, 44];
+        var points = Mark.Points(Column.Copy(east), Column.Copy(north))
+            .WithColorValues(Column.FromNullable(moisture)).WithMarkerSize(12).WithKey("samples");
+        var panel = Panel.Create(points)
+            .WithX(Axis.Linear().WithTitle("East (m)")).WithY(Axis.Linear().WithTitle("North (m)"))
+            .WithColorScale(ColorScale.LowToHigh(new Range<int>(10, 40)).WithTitle("Moisture (%)").WithMissingLabel("Not measured"));
+        var figure = Figure.Single(panel).WithTitle("Soil moisture by position");
+
+        Compare("colored-points", figure, Gallery.coloredPoints());
+    }
+
+    [Fact]
+    public void SharedColors()
+    {
+        static Panel Residuals(int[] x, int[] y, int[] errors) =>
+            Panel.Create(Mark.Points(x, y).WithColorValues(errors).WithMarkerSize(12).WithKey("residuals"));
+        var first = Residuals([1, 2, 3], [1, 3, 2], [-10, 0, 10])
+            .WithColorScale(ColorScale.Around(0).WithTitle("Residual (mm)"));
+        var second = Residuals([1, 3], [2, 1], [0, 10]);
+        var figure = Figure.Grid(1, 2, first, second).WithSharedColorScale();
+
+        Compare("shared-colors", figure, Gallery.sharedColors());
+    }
+
+    [Fact]
     public void EqualUnits()
     {
         double[] east = [0, 3, 11];
@@ -177,6 +206,18 @@ public class GalleryTests
     }
 
     [Fact]
+    public void MinorTicks()
+    {
+        var dose = Axis.Log10(new Range<int>(1, 100)).WithTitle("Dose (mg)")
+            .WithMinorTicks([2, 5, 20, 50]).WithGridLines().WithMinorGridLines();
+        var response = Axis.Linear(new Range<int>(0, 50)).WithTitle("Response (%)")
+            .WithMinorTicks([5, 15, 25, 35, 45]).WithGridLines();
+        var panel = Plots.Points([2, 20, 50], [12, 31, 46]).WithX(dose).WithY(response);
+
+        Compare("minor-ticks", Figure.Single(panel).WithTitle("Response by dose"), Gallery.minorTicks());
+    }
+
+    [Fact]
     public void FittedLine()
     {
         int[] x = [0, 1, 10];
@@ -239,6 +280,26 @@ public class GalleryTests
         Assert.Contains(
             "Error (lines of equal value), levels 1, 1.5, 2, 2.5, 1353 grid positions, 0 missing. "
                 + "Lowest value 0.7071 at Slope 0.5 and Intercept 0.",
+            figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Surface()
+    {
+        static double Error(double slope, double intercept) =>
+            Math.Sqrt(0.5 + (2 * Math.Pow(slope - 0.5, 2) / 3) + (intercept * intercept));
+
+        var surface = Plots.Surface(Error, new(-2, 3), new(-1.5, 1.5), 51, 31)
+            .WithX(Axis.Linear().WithTitle("Slope"))
+            .WithY(Axis.Linear().WithTitle("Intercept"))
+            .WithZ(Axis.Linear(new Range<double>(0, 3)).WithTitle("Error"))
+            .WithView(turn: 30, elevation: 30);
+        var figure = Figure.Single(surface).WithTitle("Error by slope and intercept");
+
+        var (layout, _) = Compare("surface", figure, Gallery.surface());
+        Assert.Empty(layout.Diagnostics);
+        Assert.Contains(
+            "Lowest value 0.7071 at Slope 0.5 and Intercept 0. Highest value 2.630 at Slope -2 and Intercept -1.5; ",
             figure.Prepare().Summary, StringComparison.Ordinal);
     }
 

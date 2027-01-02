@@ -44,7 +44,6 @@ internal sealed class PartImages
         // A picture that was reached by a short way first can also be at the end of a longer one.
         CheckDepth(_heights[root]);
         Select(names);
-        MeasureReach();
     }
 
     /// <summary>Gets how many places are kept for all pictures together.</summary>
@@ -70,6 +69,8 @@ internal sealed class PartImages
     /// <summary>Finds where each picture with names shows.</summary>
     internal void FindPlaces()
     {
+        _cancellationToken.ThrowIfCancellationRequested();
+
         // Every picture comes after all the pictures inside it. Going backward finds where a picture shows before looking
         // at those.
         if (Visible(new(0, 0, _root.Size.Width, _root.Size.Height), null, _root) is { } window)
@@ -83,12 +84,21 @@ internal sealed class PartImages
         }
     }
 
+    private void CheckCancellation()
+    {
+        if ((++_steps & 1023) == 0)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
+
     private static void CheckDepth(int depth)
     {
-        // The rasterizer has the same limit. Without one, deep nesting could use up the stack.
-        if (depth > 256)
+        // Finding the parts also goes down level by level, so it needs the same limit as the rasterizer.
+        if (depth > RenderPlan.MaximumDepth)
         {
-            throw new InvalidOperationException("A named part is inside more than 256 nested pictures.");
+            throw new RasterizationException(
+                RasterizationFailureReason.NestingTooDeep, RenderPlan.MaximumDepth, "A named part is inside more than 256 nested pictures.");
         }
     }
 
@@ -113,11 +123,19 @@ internal sealed class PartImages
     }
 
     /// <summary>Lists the nested pictures that can hold a selected part. The others stay as they are.</summary>
-    private static IEnumerable<PictureCommand.Nested> Children(Picture picture)
+    private IEnumerable<PictureCommand.Nested> Children(Picture picture)
     {
-        return picture.HasNames
-            ? picture.Commands.OfType<PictureCommand.Nested>().Where(nested => nested.Picture.HasNames)
-            : [];
+        if (picture.HasNames)
+        {
+            foreach (var command in picture.Commands)
+            {
+                CheckCancellation();
+                if (command is PictureCommand.Nested { Picture.HasNames: true } nested)
+                {
+                    yield return nested;
+                }
+            }
+        }
     }
 
     private void Select(IReadOnlySet<string> parts)
@@ -125,8 +143,11 @@ internal sealed class PartImages
         var missing = new HashSet<string>(parts, StringComparer.Ordinal);
         foreach (var picture in _order)
         {
+            bool[]? steps = null;
+            RectD? reach = null;
             foreach (var part in picture.Parts)
             {
+                CheckCancellation();
                 if (!parts.Contains(part.Name))
                 {
                     continue;
@@ -135,15 +156,27 @@ internal sealed class PartImages
                 missing.Remove(part.Name);
                 if (part.Count > 0)
                 {
-                    if (!_selected.TryGetValue(picture, out var steps))
+                    // An enclosing part comes first. If the first step is already selected, the whole part is.
+                    steps ??= new bool[picture.Commands.Length];
+                    if (!steps[part.Start])
                     {
-                        steps = new bool[picture.Commands.Length];
-                        _selected.Add(picture, steps);
+                        steps.AsSpan(part.Start, part.Count).Fill(true);
+                        reach = Ink.Union(reach, part.Ink);
                     }
-
-                    steps.AsSpan(part.Start, part.Count).Fill(true);
                 }
             }
+
+            if (steps is not null)
+            {
+                _selected.Add(picture, steps);
+            }
+
+            MeasureReach(picture, reach);
+        }
+
+        if (missing.Count == 0)
+        {
+            return;
         }
 
         RemoveHidden(missing);
@@ -160,6 +193,7 @@ internal sealed class PartImages
         var open = new Stack<Picture>(_order.SelectMany(picture => picture.Hidden));
         while (names.Count > 0 && open.TryPop(out var picture))
         {
+            CheckCancellation();
             if (seen.Add(picture))
             {
                 names.ExceptWith(picture.Parts.Select(part => part.Name));
@@ -171,37 +205,21 @@ internal sealed class PartImages
         }
     }
 
-    /// <summary>Finds a rectangle around the selected marks in each picture and the pictures inside it.</summary>
-    private void MeasureReach()
+    /// <summary>Extends the bounds of the selected parts to include those in nested pictures, already measured.</summary>
+    private void MeasureReach(Picture picture, RectD? reach)
     {
-        foreach (var picture in _order)
+        foreach (var nested in Children(picture))
         {
-            RectD? reach = null;
-            var selected = _selected.GetValueOrDefault(picture);
-            if (selected is not null)
+            if (_reach.TryGetValue(nested.Picture, out var inside)
+                && (nested.Clip is { } clip ? RectD.Intersect(inside, clip) : inside) is { } shown)
             {
-                foreach (var part in picture.Parts)
-                {
-                    if (part.Count > 0 && !selected.AsSpan(part.Start, part.Count).Contains(false))
-                    {
-                        reach = Ink.Union(reach, part.Ink);
-                    }
-                }
+                reach = Ink.Union(reach, Ink.Transform(shown, nested.Transform));
             }
+        }
 
-            foreach (var nested in Children(picture))
-            {
-                if (_reach.TryGetValue(nested.Picture, out var inside)
-                    && (nested.Clip is { } clip ? RectD.Intersect(inside, clip) : inside) is { } shown)
-                {
-                    reach = Ink.Union(reach, Ink.Transform(shown, nested.Transform));
-                }
-            }
-
-            if (reach is { } area)
-            {
-                _reach.Add(picture, area);
-            }
+        if (reach is { } area)
+        {
+            _reach.Add(picture, area);
         }
     }
 
@@ -225,10 +243,7 @@ internal sealed class PartImages
             _ = nested.Transform.TryInvert(out var inverse);
             foreach (var place in places.All)
             {
-                if ((_steps++ & 1023) == 0)
-                {
-                    _cancellationToken.ThrowIfCancellationRequested();
-                }
+                CheckCancellation();
 
                 // A copy that shows no selected mark needs no pixels, however large it is.
                 if (Visible(Ink.Transform(place.Window, inverse), nested.Clip, nested.Picture) is { } window)
@@ -270,9 +285,11 @@ internal sealed class PartImages
         var places = _places.GetValueOrDefault(picture)?.All ?? [];
         var selected = _selected.GetValueOrDefault(picture);
         var commands = new List<PictureCommand>(picture.Commands.Length);
+        var nextPart = 0;
         var isChanged = false;
         for (var i = 0; i < picture.Commands.Length; i++)
         {
+            CheckCancellation();
             if (selected?[i] == true)
             {
                 var end = i + 1;
@@ -281,7 +298,8 @@ internal sealed class PartImages
                     end++;
                 }
 
-                if (Draw(picture, places, i, end, _scale) is { } image)
+                if (places.Count != 0 && RunInk(i, end) is { } ink
+                    && Draw(picture, places, i, end, ink, _scale) is { } image)
                 {
                     commands.Add(image);
                 }
@@ -302,26 +320,29 @@ internal sealed class PartImages
         }
 
         return isChanged ? new(picture.Size, picture.InkBounds, [.. commands], [], [], false) : picture;
+
+        // Parts come in order of their first step. Once we pass that step, the part cannot fit in any later run.
+        RectD? RunInk(int start, int end)
+        {
+            RectD? marks = null;
+            while (nextPart < picture.Parts.Length && picture.Parts[nextPart].Start < end)
+            {
+                CheckCancellation();
+                var part = picture.Parts[nextPart++];
+                if (part.Start >= start && part.Start + part.Count <= end)
+                {
+                    marks = Ink.Union(marks, part.Ink);
+                }
+            }
+
+            return marks;
+        }
     }
 
     /// <summary>Draws a run of steps as an image, or returns nothing if none of it shows.</summary>
-    private PictureCommand.Image? Draw(Picture picture, IReadOnlyCollection<Place> places, int start, int end, double scale)
+    private PictureCommand.Image? Draw(
+        Picture picture, IReadOnlyCollection<Place> places, int start, int end, RectD ink, double scale)
     {
-        RectD? marks = null;
-        foreach (var part in picture.Parts)
-        {
-            // The selected parts inside the run cover all of it.
-            if (part.Start >= start && part.Start + part.Count <= end)
-            {
-                marks = Ink.Union(marks, part.Ink);
-            }
-        }
-
-        if (marks is not { } ink)
-        {
-            return null;
-        }
-
         // Copies of a picture share the image, which has to hold what any copy shows at the size of the largest. Only the
         // copies that show some of this run count.
         RectD? shown = null;

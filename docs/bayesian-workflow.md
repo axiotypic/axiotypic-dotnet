@@ -204,6 +204,8 @@ Compare the error in the estimated effect with the prediction error for the same
 
 Simulated data can also help you choose the size of a study before you collect any. The [StudyPlanning
 sample](../bayesian/samples/StudyPlanning/README.md) counts how often a Bayesian analysis would reach a goal.
+Its [power check](../bayesian/samples/PowerCheck/README.md) uses a case with an exact answer. Read the saved studies
+in C# or F# to see why a successful retry can still leave the original rate unresolved.
 
 To [inspect a single fit](../bayesian/samples/Simulations/README.md#replay-one-fit-or-try-a-new-stream), copy the
 experiment size and fit seed from its row. Replay uses the original streams. A retry keeps the same data and

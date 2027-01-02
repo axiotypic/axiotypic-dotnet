@@ -130,7 +130,7 @@ duration. It gets the training mean, which becomes zero after centering. A two-h
 | B, 2 hours | 1.11803398875 | 1 |
 
 Both calls produce the same values. `Transform` returns a dense matrix that owns its data. `TransformInto`
-expects one row per visit and `encoder.Schema.ColumnCount` columns. Here the four elements of `buffer`
+expects one row per visit and `encoder.Columns.Count` columns. Here the four elements of `buffer`
 hold the first row followed by the second. The method checks the shape before preparing values and uses
 temporary storage for prepared columns. The matrix has no intercept column.
 
@@ -173,9 +173,15 @@ var duration = (FittedNumericFeature)encoder.Features[0];
 double fill = duration.FillValue; // 1 hour
 double scale = duration.Standardizer!.Scales[0]; // about 0.894 hours
 
-var siteColumn = encoder.Schema.Columns[1];
+var columnNames = encoder.Columns.Select(column => column.DisplayName).ToArray(); // hours, site[B]
+var siteColumn = encoder.Columns[1];
 var location = (FittedTreatmentFeature)encoder.Features[siteColumn.TermId];
 var keys = location.Levels.Keys; // A, B
+var reference = location.ReferenceLevel; // A
+
+// Pass the raw visits. The encoder fills, scales and trims them.
+var encodedVisits = encoder.Transform(visits);
+var siteB = encodedVisits[1, siteColumn.Index]; // 1, because the second visit is at site B
 ```
 
 ```fsharp
@@ -183,15 +189,35 @@ let duration = encoder.Features[0] :?> FittedNumericFeature
 let fill = duration.FillValue // 1 hour
 let scale = (nonNull duration.Standardizer).Scales[0] // about 0.894 hours
 
-let siteColumn = encoder.Schema.Columns[1]
+let columnNames = [| for column in encoder.Columns -> column.DisplayName |] // hours, site[B]
+let siteColumn = encoder.Columns[1]
 let location = encoder.Features[siteColumn.TermId] :?> FittedTreatmentFeature
 let keys = location.Levels.Keys // A, B
+let reference = location.ReferenceLevel // A
+
+// Pass the raw visits. The encoder fills, scales and trims them.
+let encodedVisits = encoder.Transform visits
+let siteB = encodedVisits[1, siteColumn.Index] // 1., because the second visit is at site B
 ```
 
-Each numeric branch has its own single-column standardizer, so its scale is at index 0. A branch that only
-fills gaps has no standardizer. The site keys include the reference, even though it has no indicator. The
-corresponding `CategoricalInput<string>` in `encoder.Schema.Inputs` gives the reference index.
-Use the encoder on raw rows. The schema alone skips filling, scaling, trimming and handling unseen keys.
+Only a branch fitted with `Standardize` exposes a `Standardizer`. It covers one column, so its scale is at index 0.
+Use `duration.Center` and `duration.Scale` with any scaling rule. Without scaling they are 0 and 1.
+
+- **Columns.** `encoder.Columns` lists the encoded columns in the order of a fitted model's slopes. Ridge and binary
+  logistic regression have one slope for each column, at `fitted.Model.Slopes[column.Index]`. Multinomial logistic
+  regression has one row of slopes for each class, so the slope for class `k` is `fitted.Model.Slopes[k, column.Index]`.
+  Intercepts are separate.
+- **Reference level.** `ReferenceLevel` is the site that the indicators are compared with. The site keys include it, even
+  though it has no indicator. In ridge regression, the slope of `site[B]` is the prediction at site B minus the prediction
+  at site A for the same hours.
+- **Unknown level.** `UnknownLevel` is the fallback for keys outside the fitted levels, or null if there is none. It is
+  never the reference, and it has an indicator of its own. A site that you declare in `levels` keeps its own indicator
+  even if no training row has it. With levels A and B, reference A and fallback `Other`, training on site A alone still
+  encodes B as `[1, 0]`. Only an undeclared site such as C becomes `[0, 1]`.
+- **Raw rows.** Pass them to `encoder.Transform`. `encoder.Schema.Transform` expects values that are already prepared. It
+  skips filling, scaling, trimming and handling unseen keys, and can give wrong numbers without an error. For example,
+  train `Standardize` on 0 and 2, whose mean and population standard deviation are both 1. The encoder turns a new 3
+  into `(3 − 1) / 1`, which is 2. The schema returns 3.
 
 ### Prepare a column with a few extreme values
 
@@ -227,6 +253,8 @@ let byRange = Features.Combine(hours.ImputeMedian().ScaleByRange()).Fit(skewed).
 ```
 
 Choose one way to fill gaps and at most one way to scale. Every scaling rule computes `(filled value − Center) / Scale`.
+The encoder can retain more precision than the reported `Center` and `Scale`, for example when the median lies between
+two adjacent doubles. Use `Transform` to apply the fitted rule.
 
 | Rule | `Center` | `Scale` | These five visits |
 | --- | --- | --- | --- |
@@ -708,7 +736,7 @@ that staying longer or changing sites would cause a score to rise.
 The plan supports unweighted regression on dense columns.
 
 - `plan.Fit` learns the encoder and fits the coefficients. The frame must include the finite double response.
-  Inspect `fitted.Encoder.Schema.Columns` in the order of `fitted.Model.Slopes`. Ridge fits its own intercept. The
+  Inspect `fitted.Encoder.Columns` in the order of `fitted.Model.Slopes`. Ridge fits its own intercept. The
   default penalty applies to the slopes alone.
 - `fitted.Predict(visits)` returns one prediction per row. Only the predictors are required. An empty frame
   with the right columns gives an empty result. Each prediction is independent of the other rows in the batch.
@@ -799,6 +827,40 @@ One visit illustrates the calculation but gives little evidence about performanc
   of the folds, giving a small fold as much weight as a large one. Even equally sized folds can give
   different summaries. Consider two folds with one test row each and errors of 0 and 4. The mean fold
   score is `(0 + 4) / 2 = 2`. Pooling first gives `sqrt((0² + 4²) / 2) ≈ 2.83`.
+
+For this plan, `CrossValidate` and `CrossValidateWithModels` take a function, so the report calls the score `Score`. To
+name one or more measures, use `CrossValidateRepeated` with one repetition. It holds out the same rows here, because the
+split fixes them. For a split that shuffles, also pass the seed of the first run: `new FitOptions { Seed = report.Seed }`.
+
+```csharp
+var measures = new ValidationScores(ValidationScore.RootMeanSquaredError, ValidationScore.MeanAbsoluteError)
+{
+    KeepModels = true
+};
+var once = FrameValidation.CrossValidateRepeated(
+    plan, scored, Col.Named<double>("score"), Splits.Repeat(split, 1), measures);
+var run = once.Repetitions[0];
+var absoluteError = run.Metrics[1].PooledScore.Value; // 0.25
+var sameIntercept = run.FoldModels[0].Model.Intercept; // 6.25
+```
+
+```fsharp
+let measures =
+    ValidationScores(ValidationScore.RootMeanSquaredError, ValidationScore.MeanAbsoluteError, KeepModels = true)
+
+let once =
+    FrameValidation.CrossValidateRepeated(
+        plan,
+        scored,
+        Col.Named<float>("score"),
+        Splits.Repeat(split, 1),
+        measures
+    )
+
+let run = once.Repetitions[0]
+let absoluteError = run.Metrics[1].PooledScore.Value // 0.25
+let sameIntercept = run.FoldModels[0].Model.Intercept // 6.25
+```
 
 The target and optional `splitKey` must have distinct names and cannot be predictors. A split key only reserves
 a column. Use `Splits.GroupKFold` with participant labels to keep visits together. All target values must be finite,
@@ -1074,6 +1136,21 @@ Here `46.67 + 18.28 + 5.05 = 70`. Each contribution is a change in probability. 
 Use `result.GetValues(i)` to inspect the signs for query row `i` in `result.InputNames` order. Printing
 `result` instead ranks the inputs by their mean absolute contribution across all the queries. Opposite
 signs count toward the ranking without canceling each other.
+
+To read a number from the ranking before it is rounded, call `GetMeanAbsoluteContribution` with the position of the
+input in `InputNames`. `Scale` says what it measures. Here it is a probability, so multiply by 100 for percentage
+points. With one query, the value is the size of that query's contribution.
+
+```csharp
+var ageSize = result.GetMeanAbsoluteContribution(result.InputNames.IndexOf("age"));
+Console.WriteLine($"age {ageSize:F4} on the {result.Scale} scale"); // 0.1828, or 18.28 percentage points
+```
+
+```fsharp
+let agePosition = result.InputNames.ToArray() |> Array.findIndex ((=) "age")
+let ageSize = result.GetMeanAbsoluteContribution agePosition
+printfn "age %.4f on the %O scale" ageSize result.Scale // 0.1828, or 18.28 percentage points
+```
 
 The comparison can combine inputs rarely seen together in real data. If you use only the three rows in group B as the
 reference, the starting probability is 50%. The group never changes in that comparison, so its contribution is zero. The

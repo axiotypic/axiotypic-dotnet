@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>Finds the dose at which a fitted curve reaches a target, and how uncertain that dose is.</summary>
@@ -47,7 +49,12 @@ public static class InverseResponse
     public static InverseEstimate Estimate(LinearEstimatePair estimates, double targetOnLinkScale, DoseTransform transform)
     {
         var distance = CheckTarget(estimates, targetOnLinkScale, transform);
-        var solution = distance == 0 && estimates.Slope != 0 ? 0 : -distance / estimates.Slope;
+        // Keep the exponent separately. The solution can round to zero, or its product with the slope error
+        // can overflow, even when the final standard error is in range.
+        var d = new Scaled(distance, 0).Normalize();
+        var b = new Scaled(estimates.Slope, 0).Normalize();
+        var ratio = new Scaled(d.Value / b.Value, d.Exponent - b.Exponent);
+        var solution = distance == 0 && estimates.Slope != 0 ? 0 : -ratio.Restore();
         if (!double.IsFinite(solution))
         {
             return new(double.NaN, double.NaN, double.NaN, double.NaN, null);
@@ -56,8 +63,10 @@ public static class InverseResponse
         // The variance of the line at the solution, as a sum of two squares.
         var (first, second) = (Math.Sqrt(estimates.InterceptVariance), Math.Sqrt(estimates.SlopeVariance));
         var rho = estimates.Correlation;
-        var length = double.Hypot(solution * second + rho * first, Math.Sqrt((1 - rho) * (1 + rho)) * first);
-        var error = length / Math.Abs(estimates.Slope);
+        var norm = new ScaledNorm();
+        norm.Add(new Scaled(rho * first, 0).Subtract(new Scaled(ratio.Value * second, ratio.Exponent)));
+        norm.Add(new Scaled(Math.Sqrt((1 - rho) * (1 + rho)) * first, 0));
+        var error = Math.Abs(norm.Length.Ratio(b));
         bool? isExtrapolated = estimates.Observed is { } seen ? solution < seen.Lower || solution > seen.Upper : null;
         if (!transform.HasDose(solution))
         {

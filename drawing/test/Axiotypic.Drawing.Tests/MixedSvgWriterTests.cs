@@ -135,6 +135,30 @@ public class MixedSvgWriterTests
     }
 
     [Fact]
+    public void ASelectedPartCanEncloseSeveralRunsAndTouchTheNextOne()
+    {
+        var group = new PictureBuilder(s_page);
+        group.DrawPart(Rectangle(new(6, 6, 4, 4)), "first");
+        group.FillRectangle(new(14, 6, 4, 4), Colors.Red);
+        group.DrawPart(Rectangle(new(22, 6, 4, 4)), "second");
+        var page = new PictureBuilder(s_page);
+        page.DrawPart(group.Build(), "group");
+        page.DrawPart(Rectangle(new(30, 6, 4, 4)), "second");
+        page.FillRectangle(new(38, 6, 4, 4), Colors.Red);
+        page.DrawPart(Rectangle(new(46, 6, 4, 4)), "first");
+        var picture = page.Build();
+
+        // The middle red square stays a vector unless the whole group is selected.
+        var inside = Mixed(picture, s_both, 1);
+        Assert.Equal(2, inside.Elements(s_svg + "path").Count());
+        Assert.Equal([(4, 8), (20, 16), (44, 8)], Images(inside, 1).Select(i => (i.Left, i.Width)));
+
+        var all = Mixed(picture, ["group", "first", "second"], 1);
+        Assert.Single(all.Elements(s_svg + "path"));
+        Assert.Equal([(4, 32), (44, 8)], Images(all, 1).Select(i => (i.Left, i.Width)));
+    }
+
+    [Fact]
     public void AnImageHoldsOnlyTheMarksThatShow()
     {
         var marks = new PictureBuilder(s_page);
@@ -226,7 +250,7 @@ public class MixedSvgWriterTests
         Assert.Equal("scale", large.ParamName);
         Assert.Equal("scale", Assert.Throws<ArgumentOutOfRangeException>(() => Write([], double.NaN)).ParamName);
         Assert.Equal("scale", Assert.Throws<ArgumentOutOfRangeException>(() => Write([], 0)).ParamName);
-        Assert.Throws<InvalidOperationException>(() => Write(["first", "many"], 1));
+        Assert.Throws<RasterizationException>(() => Write(["first", "many"], 1));
         Assert.Throws<OperationCanceledException>(() =>
             MixedSvgWriter.Write(picture, file, ["first"], 1, cancellationToken: new(true)));
         Assert.Equal(0, file.Length);
@@ -445,6 +469,33 @@ public class MixedSvgWriterTests
         var images = new PartImages(page.Build(), new HashSet<string> { "square" }, 1, new(true));
 
         Assert.Throws<OperationCanceledException>(() => images.FindPlaces());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CancellationWhileReadingNamesStopsBeforeWriting(bool hasName)
+    {
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        using var stream = new MemoryStream();
+        var page = new PictureBuilder(s_page);
+        page.DrawPart(new PictureBuilder(s_page).Build(), "empty");
+
+        var error = Assert.Throws<OperationCanceledException>(() =>
+            MixedSvgWriter.Write(page.Build(), stream, Names(), 1, cancellationToken: source.Token));
+
+        Assert.Equal(source.Token, error.CancellationToken);
+        Assert.Equal(0, stream.Length);
+
+        IEnumerable<string> Names()
+        {
+            source.Cancel();
+            if (hasName)
+            {
+                yield return "empty";
+                Assert.Fail("The writer asked for another name after cancellation.");
+            }
+        }
     }
 
     [Theory]
@@ -678,9 +729,9 @@ public class MixedSvgWriterTests
         page.DrawPicture(isLongFirst ? shared : Wrap(shared, 100), Affine2D.Identity);
         var picture = page.Build();
 
-        Assert.Throws<InvalidOperationException>(() => Mixed(picture, ["square"], 1));
+        Assert.Throws<RasterizationException>(() => Mixed(picture, ["square"], 1));
         Assert.Single(Mixed(Wrap(Square(), 256), ["square"], 1).Descendants(s_svg + "image"));
-        Assert.Throws<InvalidOperationException>(() => Mixed(Wrap(Square(), 257), ["square"], 1));
+        Assert.Throws<RasterizationException>(() => Mixed(Wrap(Square(), 257), ["square"], 1));
     }
 
     [Fact]
@@ -691,8 +742,8 @@ public class MixedSvgWriterTests
 
         using var bitmap = Rasterizer.Render(deepest, cancellationToken: Token);
         Assert.Equal([(108, 108)], Sizes(Mixed(deepest, ["deep"], 1)));
-        Assert.Throws<InvalidOperationException>(() => Rasterizer.Render(tooDeep, cancellationToken: Token));
-        Assert.Throws<InvalidOperationException>(() => Mixed(tooDeep, ["deep"], 1));
+        Assert.Throws<RasterizationException>(() => Rasterizer.Render(tooDeep, cancellationToken: Token));
+        Assert.Throws<RasterizationException>(() => Mixed(tooDeep, ["deep"], 1));
 
         static Picture Part(int levels)
         {

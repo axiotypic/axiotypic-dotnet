@@ -345,7 +345,9 @@ class _Posterior:
         kinds = ("probability", "density", "censored") if self._content["version"] >= 5 else ("probability", "density")
         for index, item in enumerate(_items(self._content, "logLikelihoods")):
             where = f"logLikelihoods[{index}]"
-            _fields(item, where, {"name", "distribution", "kind", "length", "values"}, {"groups"})
+            # ArviZ counts every unit in a standard error, so the tree leaves out the marks of units without trials.
+            added = {"withoutTrials"} if self._content["version"] >= 5 else set()
+            _fields(item, where, {"name", "distribution", "kind", "length", "values"}, {"groups"} | added)
             name = _text(item["name"], where)
             if name in seen:
                 raise SavedDrawsError("RepeatedKey", "Two log likelihoods have the same name.")
@@ -516,12 +518,16 @@ class _Posterior:
         if dimension and dimension.curve:
             raise SavedDrawsError("InvalidValue", f"The dimension of {where} holds the coefficients of a curve.")
         if "schema" in item:
-            labels = _at(self._schemas, item["schema"], where)["labels"]
-            if len(labels.values) != item["length"]:
-                raise SavedDrawsError("DimensionMismatch", f"{where} and its schema have different lengths.")
-            dimension = _labeled(dimension.name if dimension else "coefficient", labels)
+            dimension = self._columns(item, dimension, where)
         return {"name": _text(item["name"], where), "dimension": dimension, "length": item["length"],
                 "column": None, "ranges": ranges, "calculated": False}  # fmt: skip
+
+    def _columns(self, item, dimension, where):
+        """Returns the dimension of coefficients, with the columns of their design as its labels."""
+        labels = _at(self._schemas, item["schema"], where)["labels"]
+        if len(labels.values) != item["length"]:
+            raise SavedDrawsError("DimensionMismatch", f"{where} and its schema have different lengths.")
+        return _labeled(dimension.name if dimension else "coefficient", labels)
 
     def _ranges(self, item, where):
         """Returns the range of each element, or one range for all of them."""
@@ -563,9 +569,17 @@ class _Posterior:
             variable = {"name": _text(item["name"], where), "dimension": self._dimension_of(item, where),
                         "length": item["length"], "column": None, "ranges": [IDENTITY],
                         "calculated": True}  # fmt: skip
-            if ("schema" in item) != ("column" in item):
+            # From version 5, a calculation without groups can have one value for each column of a design.
+            table = self._content["dimensions"][item["dimension"]] if "dimension" in item else {}
+            if self._content["version"] >= 5 and "schema" in item and "column" not in item and "schema" not in table:
+                if {"rowSchema", "columnSchema"} & table.keys():
+                    raise SavedDrawsError("InvalidValue", f"{where} has a design and the groups of a table.")
+                variable["dimension"] = self._columns(item, variable["dimension"], where)
+            elif ("schema" in item) != ("column" in item):
                 raise SavedDrawsError("MissingField", f"{where} needs both a schema and a column, or neither.")
-            if "schema" in item:
+            elif "schema" in item:
+                if "schema" not in table:
+                    raise SavedDrawsError("InvalidValue", f"{where} has a column, but its dimension has no groups.")
                 columns = _at(self._schemas, item["schema"], where)["labels"].values
                 variable["column"] = _at(columns, item["column"], where)
         shape = (self._chains, self._draws, variable["length"])
@@ -702,6 +716,8 @@ class _Posterior:
         _require((acceptance >= 0) & (acceptance <= 1), "sampler.meanAcceptance", "numbers from 0 to 1")
         _require((depth >= 0) & (depth <= sampler["maxDepth"]), "sampler.depth", "numbers from 0 to maxDepth")
         _require(steps >= 1, "sampler.leapfrogSteps", "numbers of 1 or more")
+        at_limit = np.array([word == "maximumDepth" for word in words])[codes]
+        _check_steps(depth, steps, sampler["maxDepth"], diverging, at_limit)
         _require(increase >= 0, "sampler.maximumEnergyIncrease", "numbers of 0 or more")
         _require(
             diverging == (increase > sampler["maxEnergyIncrease"]),
@@ -788,6 +804,20 @@ def _check_settings(sampler):
             limit = 1 if name == "targetAcceptance" else math.inf
             if not 0 < _number(sampler[name], f"sampler.{name}") < limit:
                 raise SavedDrawsError("InvalidValue", f"sampler.{name} is not in its range.")
+    if "initialStepSize" in sampler and sampler["initialStepSize"] * 0.5 == 0:
+        raise SavedDrawsError("InvalidValue", "Half of sampler.initialStepSize must be positive.")
+
+
+def _check_steps(depth, steps, max_depth, diverging, at_limit):
+    """Checks the same completed and partial doublings as NutsTrajectory.IsValidWork in .NET."""
+    completed = (1 << depth) - 1
+    extra = steps - completed
+    partial = (depth < max_depth) & (extra > 0) & (extra <= completed + 1)
+    # A turn inside an unfinished doubling joins two complete subtrees, so it follows an even number of steps.
+    turn = (depth > 0) & ((extra == 0) | (partial & (extra % 2 == 0)))
+    limit = (depth == max_depth) & (extra == 0)
+    valid = np.where(diverging, partial, np.where(at_limit, limit, turn))
+    _require(valid, "sampler.leapfrogSteps", "step counts consistent with the depths and reasons for stopping")
 
 
 def _require(valid, where, expected):

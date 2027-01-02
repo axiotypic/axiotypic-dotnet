@@ -57,6 +57,30 @@ public sealed class ContentOptionsTests
     }
 
     [Fact]
+    public void AnOwnerDescribesItsValueOnlyIfNoFormatterDoes()
+    {
+        var (owned, other) = (new Uri("https://example.org/a"), new Uri("https://example.org/b"));
+        Assert.Equal("owner", Describe(ContentFormatters.Empty));
+        Assert.Equal("owner", Describe(ContentFormatters.Empty.With<double>((_, _) => Text("number"))));
+        Assert.Equal("formatter", Describe(ContentFormatters.Empty.With<Uri>((_, _) => Text("formatter"))));
+        Assert.Equal("formatter", Describe(ContentFormatters.Empty.With<object>((_, _) => Text("formatter"))));
+
+        // A formatter that asks for the usual content gets the owner's, but only for the owner's value.
+        Assert.Equal("owner", Describe(ContentFormatters.Empty.With<Uri>((value, inner) => inner.GetContent(value))));
+        Assert.Equal("https://example.org/b", Describe(ContentFormatters.Empty.With<Uri>((_, inner) => inner.GetContent(other))));
+
+        string Describe(ContentFormatters formatters) =>
+            new ContentOptions { Formatters = formatters }.GetContent(owned, inner =>
+            {
+                // The owner can ask for the value's own content without an endless loop.
+                Assert.Equal("https://example.org/a\n", TextContentWriter.Render(inner.GetContent(owned)));
+                return Text("owner");
+            }).ToString().TrimEnd('\n');
+
+        static RichContent Text(string text) => RichContent.Create(new ParagraphBlock(text));
+    }
+
+    [Fact]
     public void AFormatterMustGiveContent() =>
         Assert.Throws<InvalidOperationException>(() =>
             new ContentOptions { Formatters = ContentFormatters.Empty.With<int>((_, _) => null!) }.GetContent(1));

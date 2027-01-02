@@ -182,12 +182,57 @@ public sealed class ShapResult : IContentSource
     /// count without changing <see cref="EvaluationCount"/>.</remarks>
     public long BatchCount { get; }
 
+    /// <summary>Averages the size of one input's contribution over the explained rows, ignoring its sign.</summary>
+    /// <param name="input">Zero-based input index in <see cref="Values"/>.</param>
+    /// <returns>The mean absolute contribution, on the scale given by <see cref="Output"/>.</returns>
+    /// <remarks>
+    /// Contributions of −2 and +2 have a mean of zero and a mean absolute value of 2. Every query row has equal
+    /// weight. <see cref="ToContent"/> ranks the inputs by this value and rounds it only for display. On the
+    /// probability scale, 0.04 means an average change of four percentage points in either direction.
+    /// If <see cref="Method"/> is <see cref="ShapMethod.Permutation"/>, sampling error tends to make the value too
+    /// large. Each call reads every query row.
+    /// </remarks>
+    /// <example>
+    /// The fitted model is <c>y = x</c> and the reference mean is 2. The rows at 0 and 4 get contributions of −2 and +2.
+    /// <code language="csharp">
+    /// using System;
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning;
+    /// using Axiotypic.MachineLearning.Explainability;
+    ///
+    /// var x = Tensor.Create&lt;double&gt;([0, 4], [2, 1]);
+    /// var model = Regressors.OrdinaryLeastSquares().Fit(x, [0, 4]);
+    /// var result = Shap.Linear(model, x, x);
+    /// Console.WriteLine($"{result.GetMeanAbsoluteContribution(0):F1} on the {result.Output} scale"); // 2.0
+    /// </code>
+    /// <code language="fsharp">
+    /// open System
+    /// open System.Numerics.Tensors
+    /// open Axiotypic.MachineLearning
+    /// open Axiotypic.MachineLearning.Explainability
+    ///
+    /// let x = Tensor.Create([| 0.; 4. |], ReadOnlySpan [| 2n; 1n |])
+    /// let model = Regressors.OrdinaryLeastSquares().Fit(x, [| 0.; 4. |])
+    /// let result = Shap.Linear(model, x, x)
+    /// printfn "%.1f on the %O scale" (result.GetMeanAbsoluteContribution 0) result.Output // 2.0
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentOutOfRangeException">The index is outside the inputs.</exception>
+    public double GetMeanAbsoluteContribution(int input)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(input);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(input, InputCount);
+        return ShapReport.MeanAbsolute(_values, input, InputCount);
+    }
+
     /// <summary>Ranks inputs by their mean absolute contribution across the explained rows, largest first.</summary>
     /// <param name="options">Number formatting and display limits for the table.</param>
-    /// <returns>A table of input indices and mean absolute values, with the method, row count and base value.</returns>
+    /// <returns>A table of input indices and mean absolute values. The notes give the method, output scale, number of
+    /// query and reference rows, base value and any positive label.</returns>
     /// <remarks>
     /// An input that adds 2 to one prediction and subtracts 4 from another has a mean absolute contribution
     /// of 3 across those two rows. Use <see cref="GetValues"/> to see the sign for a particular query.
+    /// Use <see cref="GetMeanAbsoluteContribution"/> to read the values before rounding.
     /// Input numbers are zero-based. Ties keep input order. <see cref="ContentOptions.MaxRows"/> limits how
     /// many inputs appear. Each mean includes every query row. Taking absolute values can make the ranking
     /// sensitive to sampling error, especially for contributions near zero.
@@ -196,29 +241,26 @@ public sealed class ShapResult : IContentSource
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var rows = _predictions.Length;
-        var totals = new CompensatedTotal[InputCount];
-        for (var row = 0; row < rows; row++)
-        {
-            var values = GetValues(row);
-            for (var input = 0; input < values.Length; input++)
-            {
-                totals[input].Add(Math.Abs(values[input]));
-            }
-        }
-
         var shown = Math.Min(InputCount, options.MaxRows ?? InputCount);
-        var ranked = totals.Select((total, input) => (Input: input, Mean: total.DivideBy(rows)))
+        var ranked = Enumerable.Range(0, InputCount)
+            .Select(input => (Input: input, Mean: GetMeanAbsoluteContribution(input)))
             .OrderByDescending(item => item.Mean)
             .Take(shown);
         var table = TableBlock.Create(options, ranked,
             new("Input", item => item.Input),
             new("Mean absolute SHAP", item => item.Mean));
 
-        // A table cell limits its digits and records whether it lost any. A sentence would show every digit.
-        var baseValue = TableBlock.Create(options, [BaseValue], new ContentColumn<double>("Base value", value => value));
+        var (baseValue, baseDigits) = ShapReport.Number(options, BaseValue);
         List<RichText> notes =
-            [options.Text($"{Method} SHAP for {rows} {(rows == 1 ? "row" : "rows")}. The base value is {baseValue.Rows[0][0]}.")];
+        [
+            ShapReport.Description(options, Method, Output, _predictions.Length, ReferenceCount),
+            options.Text($"The base value is {baseValue}."),
+        ];
+        if (PositiveLabel is { } label)
+        {
+            notes.Add(options.Text($"The positive label is {label}."));
+        }
+
         if (Method is ShapMethod.Permutation)
         {
             // For an error e with mean zero, the mean of |v + e| is at least |v|, by Jensen's inequality.
@@ -228,7 +270,7 @@ public sealed class ShapResult : IContentSource
         return RichContent.Create(new TableBlock(table)
         {
             Notes = [.. notes],
-            RoundedDigits = table.RoundedDigits ?? baseValue.RoundedDigits,
+            RoundedDigits = table.RoundedDigits ?? baseDigits,
             Omitted = shown < InputCount ? new OmittedRows(shown, InputCount - shown) : null,
         });
     }

@@ -56,6 +56,7 @@ let ``The guide shows what each F# example writes`` () =
                 addToAType
                 combineAFormatterAndACulture
                 addAFormat
+                describeAgain
             ] do
             assertShown "text" (written example)
 
@@ -74,7 +75,9 @@ let ``The guide shows what each F# example writes`` () =
             assertShown fence (written model)
 
         assertShown "markdown" (written writeACallout)
+        assertShown "markdown" (written keepStyles)
         assertShown "html" (written writeMarkup)
+        assertShown "html" (written (fun console -> console.Out.Write(display trial)))
 
         let path = Path.GetFullPath "figures/response-by-dose.html"
         assertShown "text" ((written showAFigure).Replace(path, "/home/ann/figures/response-by-dose.html"))

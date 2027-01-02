@@ -25,10 +25,7 @@ let options = NutsOptions(8128UL, Chains = 4, Warmup = 500, Draws = 1000)
 let result = comparison.SampleLogistic(prior, options)
 Console.WriteLine("Seed " + options.Seed.ToString())
 
-let posterior =
-    match result.Posterior with
-    | null -> failwith (messages result.Report)
-    | fit -> fit
+let posterior = result.Posterior
 
 check result.Report.Passed (messages result.Report)
 let sampling = posterior.CheckSampling()
@@ -64,9 +61,9 @@ check (change.Interval = EffectInterval.Credible) "The difference has a credible
 check (change.Target = comparison.Plan.Target) change.Target
 Console.WriteLine("Credible interval for " + change.Target)
 
-// A predictor that the check cannot see leaves the model unverified, so nothing is sampled.
-let unverified = comparison.SampleLogistic(prior, options, additionalPredictor = Expr.FromDouble 0.)
-check (unverified.Report.Result = ModelResult.Unverified) (messages unverified.Report)
-check ((Seq.last unverified.Report.Diagnostics).Code = ModelCode.UnverifiedInput) (messages unverified.Report)
-check (isNull unverified.Posterior && Seq.isEmpty unverified.Summary) "An unverified model has no draws."
-Console.WriteLine "Refused an unverified predictor"
+// A predictor that the check cannot see gives a separate report. The comparison and its fit keep the original check.
+let unverified = comparison.Plan.Report.WithUnverifiedInput "extra"
+check (unverified.Result = ModelResult.Unverified) (messages unverified)
+check ((Seq.last unverified.Diagnostics).Code = ModelCode.UnverifiedInput) (messages unverified)
+check (obj.ReferenceEquals(result.Report, comparison.Plan.Report)) "The fit must keep the original check."
+Console.WriteLine "Reported an unverified predictor"

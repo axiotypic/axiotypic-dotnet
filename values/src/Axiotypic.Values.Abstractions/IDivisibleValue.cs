@@ -26,7 +26,6 @@ public interface IDivisibleValue<TSelf, T>
       IDecrementOperators<T>,
       IComparable<T>,
       IComparisonOperators<T, T, bool>,
-      IEqualityOperators<T, T, bool>,
       IEquatable<T>,
       IIncrementOperators<T>,
       ISpanFormattable,

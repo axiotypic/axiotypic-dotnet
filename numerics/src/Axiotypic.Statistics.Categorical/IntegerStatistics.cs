@@ -101,15 +101,13 @@ public sealed class IntegerStatistics
         if (axes.Length == 0)
             throw new ArgumentException("Expected at least one axis.", nameof(axes));
 
-        // Margin checks each axis against the table.
-        var totals = table.Margin(axes).Length;
-        var positions = Array.ConvertAll(axes, axis => table.Axes.Index().First(pair => pair.Item.Name == axis.Name).Index);
+        var (positions, totals) = table.MarginShape(axes, nameof(axes));
+        var layout = table.Layout;
         var cells = table.Counts.Length;
         var coefficients = new long[checked(totals * cells)];
         for (var cell = 0; cell < cells; cell++)
         {
-            var levels = table.GetCoordinates(cell);
-            var total = positions.Aggregate(0, (index, axis) => (index * table.Axes[axis].LevelCount) + levels[axis]);
+            var total = layout.IndexOn(cell, positions);
             coefficients[(total * cells) + cell] = 1;
         }
 
