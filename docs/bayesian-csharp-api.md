@@ -68,6 +68,55 @@ var rate = priorModel.Parameter("rate", new Beta(shape, 8));
 The distribution checks the arguments. For example, `new Beta(shape, double.NaN)` throws
 `ArgumentOutOfRangeException` naming `beta`. A null expression or a default input gives `ArgumentNullException`.
 
+## Pass a number as an expression
+
+Other methods, such as `Functions.Clip` and `ObserveGaussianProcess`, take an `Expr`. A finite number converts to one, so
+you can write the number itself.
+
+| You write | What happens to NaN or an infinity |
+| --- | --- |
+| `Functions.Clip(x, 0, upper)`, `Expr total = start;` | The conversion throws `ArgumentOutOfRangeException` naming `value`. |
+| `Expr.Constant(upper)`, `Expr.FromDouble(upper)` | The same exception, at a call that you can see. |
+| `x + offset`, `offset + x` and the other operators | The operator throws `ArgumentOutOfRangeException` naming `left` or `right`. |
+| `new Normal(mean, 1)`, where `mean` is a number | The constructor throws `ArgumentOutOfRangeException` naming `mean`. |
+
+None of these adds anything to a model. In the first row, the conversion runs before `Clip`, so the error cannot say that
+`upper` was wrong. A finite literal needs no check. C# refuses to compile a literal that is too large, such as `1e999`,
+but F# reads it as infinity. Check a number that you calculate under its own name:
+
+```csharp
+static Expr Limit(Expr x, double[] limits)
+{
+    var upper = limits.Max();
+    if (!double.IsFinite(upper))
+    {
+        throw new ArgumentException("The largest limit must be finite.", nameof(limits));
+    }
+
+    return Functions.Clip(x, 0, upper);
+}
+```
+
+### Why the conversion stays
+
+The [.NET guidelines](https://learn.microsoft.com/dotnet/standard/design-guidelines/operator-overloads#conversion-operators)
+say not to throw from an implicit conversion, because callers may not know that it takes place. This one is a deliberate
+exception. We considered four other designs.
+
+- **Remove it.** Arithmetic would still work, because each operator also takes a `double` on either side. Every number
+  passed to an `Expr` argument would need an explicit call, as in `Functions.Clip(x, Expr.Constant(0), Expr.Constant(1))`.
+  A trial found at least 578 such places in this repository. Of those, 539 pass a finite literal, which cannot fail. The
+  explicit call throws the same exception and also names `value`.
+- **Accept any number and check it later.** One check where the graph is built could keep NaN out of a model, but it could
+  not name the argument either. For that, every method that takes an `Expr` would need its own check.
+- **Add overloads that take a `double`.** With `Max(Expr, double)` and `Max(double, Expr)`, C# reports `Max(0, 1)` as
+  ambiguous. F# can no longer infer the types in `fun a b -> Functions.Max(a, b)`.
+- **Change the arguments to `DistributionInput`.** F# does not convert a calculation to one, so
+  `Functions.Max(x + 1., 2. * x)` would not compile. In C#, `parts.Aggregate(Functions.Max)` would not compile.
+
+A new method should name its own argument in the error. If it takes a number or an expression, prefer a
+`DistributionInput`, which the method checks under its own name. If it takes only a number, use `double`.
+
 ## Look up elements and use arrays
 
 An expression has three indexers, and each operator takes a `double[]` on either side. The short forms build the same

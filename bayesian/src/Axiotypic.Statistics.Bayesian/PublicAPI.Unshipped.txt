@@ -1,4 +1,6 @@
 #nullable enable
+Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess.Average() -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess.StraightLine(double at = 0) -> (Axiotypic.Statistics.Bayesian.Expr! Level, Axiotypic.Statistics.Bayesian.Expr! Slope)
 Axiotypic.Statistics.Bayesian.Model.ObserveWithOptions(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Bayesian.RegressionObservationOptions! options) -> void
 Axiotypic.Statistics.Bayesian.Model.OutcomeWithOptions(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions! options) -> void
 Axiotypic.Statistics.Bayesian.ModelScope.ObserveWithOptions(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Bayesian.RegressionObservationOptions! options) -> void
