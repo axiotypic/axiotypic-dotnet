@@ -54,7 +54,8 @@ jobs:
              git diff --quiet HEAD^1 HEAD -- '*AnalyzerReleases.*.md' 'docs/data-frame-json.md' \
                '*/src/*/README.md' 'content/Guide.md' \
                'content/test/Axiotypic.Content.Tests/Pages/*.md' 'plot/eng/Color-scales.md' \
-               'site/examples/_route.md' 'site/examples/_trip-times.md'; then
+               'site/examples/_route.md' 'site/examples/_trip-times.md' \
+               'values/Units-and-missing-values.md'; then
             echo 'prose-only=true' >> "$GITHUB_OUTPUT"
           fi
 

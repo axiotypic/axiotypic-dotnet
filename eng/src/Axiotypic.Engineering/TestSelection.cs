@@ -45,6 +45,7 @@ internal static partial class TestSelection
         "plot/eng/Color-scales.md",
         "site/examples/_route.md",
         "site/examples/_trip-times.md",
+        "values/Units-and-missing-values.md",
     ];
 
     /// <summary>

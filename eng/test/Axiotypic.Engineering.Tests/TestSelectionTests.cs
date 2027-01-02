@@ -178,6 +178,7 @@ public sealed class TestSelectionTests : IDisposable
     [InlineData("core/src/Axiotypic.Core/README.md", EngineeringTests)]
     [InlineData("content/test/Axiotypic.Content.Tests/Pages/EveryBlock.md", "Axiotypic.Content.Tests")]
     [InlineData("plot/eng/Color-scales.md", "Axiotypic.Plot.Tests")]
+    [InlineData("values/Units-and-missing-values.md", "Axiotypic.Values.Tests")]
     [InlineData("site/examples/_trip-times.md", "Axiotypic.Content.Samples.Tests")]
     [InlineData("site/examples/_route.md", "Axiotypic.Content.Samples.Tests")]
     public void SelectsTheTestsOfAPageThatTheyRead(string page, string project)

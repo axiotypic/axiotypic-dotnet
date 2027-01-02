@@ -17,8 +17,8 @@ internal static class GuidePage
         public bool Has(string text) => Lines.Any(line => line.Contains(text, StringComparison.Ordinal));
     }
 
-    /// <summary>All the blocks of the guide, in order.</summary>
-    public static IReadOnlyList<Block> Blocks { get; } = Read("Guide.md");
+    /// <summary>All the blocks of <c>Guide.md</c>, in order. The tests of Values link this file and have no such page.</summary>
+    public static IReadOnlyList<Block> Blocks => field ??= Read("Guide.md");
 
     /// <summary>Whether a source file holds an example word for word. Its imports can be anywhere in the file.</summary>
     /// <param name="source">The lines of the file, which can have more indentation than the example.</param>

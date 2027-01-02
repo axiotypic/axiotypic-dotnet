@@ -2,21 +2,53 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
+using Axiotypic.Values;
+using Axiotypic.Values.Units;
 
-namespace Axiotypic.Values.Units;
+namespace Axiotypic.Guides;
 
-// The examples in values/Units-and-missing-values.md. Change both together.
+/// <summary>
+/// Checks <c>values/Units-and-missing-values.md</c>. The compiler checks each C# and F# example, because it is also in
+/// <c>UnitsGuideExamples.cs</c> or <c>UnitsGuideExamples.fs</c>. The F# tests check the output of the F# examples.
+/// </summary>
 public class UnitsGuideTests
 {
-    [Fact]
-    public void Averaging_amounts_mixes_units_and_averaging_liters_does_not()
-    {
-        Volume[] volumes = [Volume.FromLiters(1), Volume.FromMilliliters(1000)];
+    private const string Page = "Units-and-missing-values.md";
 
-        Assert.True(volumes[0] == volumes[1]);
-        Assert.Equal(500.5, volumes.Average(v => v.Amount));
-        Assert.Equal(1, volumes.Average(v => v.GetValueIn(UnitOfVolume.Liter)));
+    [Theory]
+    [InlineData("csharp", "UnitsGuideExamples.cs")]
+    [InlineData("fsharp", "UnitsGuideExamples.fs")]
+    public void Every_example_is_in_the_source_that_the_compiler_checks(string language, string file)
+    {
+        var source = GuidePage.ReadLines(file);
+        var examples = GuidePage.Read(Page).Where(block => block.Fence == language).ToArray();
+
+        Assert.NotEmpty(examples);
+        Assert.All(examples, example => Assert.True(
+            GuidePage.Holds(source, example.Lines), $"The example at line {example.Line} of {Page} is not in {file}:\n{example.Text}"));
     }
+
+    [Fact]
+    public void Each_example_is_in_both_languages()
+    {
+        var fences = GuidePage.Read(Page).Select(block => block.Fence);
+
+        Assert.All(fences.Chunk(2), pair => Assert.Equal(["csharp", "fsharp"], pair));
+    }
+
+    [Fact]
+    public void Each_example_writes_what_its_comments_say()
+    {
+        Assert.Equal(["True", "500.5", "1"], Written(examples => examples.AverageVolumes()));
+        Assert.Equal(
+            ["2 of 3 observed", "1", "", "0.6666666666666666"], Written(examples => examples.ReadMissingVolumes()));
+        Assert.Equal(["0.5"], Written(examples => examples.LeaveOutUnsetVolumes()));
+        Assert.Equal(["False", "False", "True"], Written(examples => examples.CompareLengths()));
+        Assert.Equal(["0.25", "Inexact", "0.33", "WrongKind"], Written(examples => examples.ConvertDecimals()));
+        Assert.Equal(["2", "1", "True"], Written(examples => examples.ReadDates()));
+    }
+
+    // The tests below check what the text of the guide says and its examples do not show.
 
     [Fact]
     public void Lengths_and_masses_store_one_unit_and_volumes_keep_theirs()
@@ -27,70 +59,38 @@ public class UnitsGuideTests
     }
 
     [Fact]
-    public void A_missing_row_lowers_the_count_and_a_zero_lowers_the_mean()
+    public void A_zero_is_observed_and_lowers_the_mean()
     {
-        var missing = ReadLiters("1 L", "1000 mL", "");
-        Assert.Equal(2, missing.Count(v => v is not null));
-        Assert.Equal(1, missing.Average());
-        Assert.Null(MeanIfComplete(missing));
-        Assert.Equal(2.0 / 3, missing.Average(v => v ?? 0), 1e-12);
+        string[] cells = ["1 L", "1000 mL", "0 L"];
+        double?[] liters = [.. cells.Select(
+            cell => Volume.Parse(cell, CultureInfo.InvariantCulture).GetValueIn(UnitOfVolume.Liter))];
 
-        var zero = ReadLiters("1 L", "1000 mL", "0 L");
-        Assert.Equal(3, zero.Count(v => v is not null));
-        Assert.Equal(2.0 / 3, MeanIfComplete(zero)!.Value, 1e-12);
-
-        Assert.Null(ReadLiters("", " ").Average());
-        _ = Assert.Throws<FormatException>(() => ReadLiters("1 L", "NA"));
-
-        static double? MeanIfComplete(double?[] liters) => liters.Contains(null) ? null : liters.Average();
+        Assert.Equal(3, liters.Count(v => v is not null));
+        Assert.Equal(2.0 / 3, liters.Average()!.Value, 1e-12);
+        Assert.Null(new double?[] { null, null }.Average());
+        _ = Assert.Throws<FormatException>(() => Volume.Parse("NA", CultureInfo.InvariantCulture));
     }
 
     [Fact]
-    public void A_volume_that_was_never_set_cannot_enter_a_mean_by_mistake()
+    public void An_unset_volume_stops_a_mean_and_an_unset_length_counts_as_zero()
     {
-        Volume[] loaded = [Volume.FromLiters(1), default, Volume.FromLiters(0)];
-        _ = Assert.Throws<InvalidOperationException>(() => loaded.Average(v => v.GetValueIn(UnitOfVolume.Liter)));
-        Assert.Equal(0, loaded[1].Amount);
-        Assert.NotEqual(loaded[2], loaded[1]);
+        Volume[] volumes = [Volume.FromLiters(1), default];
+        _ = Assert.Throws<InvalidOperationException>(() => volumes.Average(v => v.GetValueIn(UnitOfVolume.Liter)));
+        Assert.Equal(0, volumes[1].Amount);
+        Assert.NotEqual(Volume.FromLiters(0), volumes[1]);
         Assert.Null(JsonSerializer.Deserialize<Volume>("\"\"").Units);
 
-        Volume?[] volumes = [.. loaded.Select(v => v.Units is null ? (Volume?)null : v)];
-        Assert.Equal(0.5, volumes.Average(v => v?.GetValueIn(UnitOfVolume.Liter)));
-
-        // A length has no such state, so its default counts as zero.
         Length[] lengths = [Length.FromMeters(1), default];
         Assert.Equal(0.5, lengths.Average(v => v.GetValueIn(UnitOfLength.Meter)));
     }
 
     [Fact]
-    public void Decimal_quantities_are_equal_only_in_the_same_unit()
+    public void A_refused_conversion_throws()
     {
-        Assert.False(Length.FromMeters(1.001) == Length.FromMillimeters(1001));
-
-        var meters = new DecimalQuantity(1.001m, KnownUnits.Meter);
-        var millimeters = new DecimalQuantity(1001m, KnownUnits.Millimeter);
-
-        Assert.False(meters == millimeters);
-        Assert.True(UnitConverter.ConvertExact(meters, KnownUnits.Millimeter) == millimeters);
-    }
-
-    [Fact]
-    public void A_conversion_is_exact_or_rounded_on_request_or_refused()
-    {
-        var dose = new DecimalQuantity(250m, KnownUnits.Gram);
-        Assert.Equal(0.25m, UnitConverter.ConvertExact(dose, KnownUnits.Kilogram).Amount);
-
         var visit = new DecimalQuantity(20m, KnownUnits.Minute);
-        Assert.False(UnitConverter.TryConvertExact(visit, KnownUnits.Hour, out _, out var repeating));
-        Assert.Equal(ConversionError.Inexact, repeating);
+
         _ = Assert.Throws<ArithmeticException>(() => UnitConverter.ConvertExact(visit, KnownUnits.Hour));
-
-        var hours = UnitConverter.ConvertRounded(visit, KnownUnits.Hour, 2, MidpointRounding.ToEven);
-        Assert.Equal(0.33m, hours.Amount);
-
-        Assert.False(UnitConverter.TryConvertExact(dose, KnownUnits.Meter, out _, out var mismatch));
-        Assert.Equal(ConversionError.WrongKind, mismatch);
-        _ = Assert.Throws<ArgumentException>("target", () => UnitConverter.ConvertExact(dose, KnownUnits.Meter));
+        _ = Assert.Throws<ArgumentException>("target", () => UnitConverter.ConvertExact(visit, KnownUnits.Meter));
     }
 
     [Fact]
@@ -106,20 +106,15 @@ public class UnitsGuideTests
     }
 
     [Fact]
-    public void A_year_alone_has_no_full_date()
+    public void A_year_and_month_is_not_a_year_date()
     {
-        string[] cells = ["2024-05-17", "2024", ""];
-        YearDate[] dates = [.. cells.Select(cell => YearDate.Parse(cell, CultureInfo.InvariantCulture))];
-
-        Assert.Equal(2, dates.Count(date => !date.IsEmpty));
-        Assert.Equal(new DateOnly(2024, 5, 17), Assert.Single(dates, date => date.FullDate is not null).FullDate);
-        Assert.Equal(new DateOnly(2024, 1, 1), dates[1].ToDateOnly());
         Assert.False(YearDate.TryParse("2024-05", CultureInfo.InvariantCulture, out _));
     }
 
-    private static double?[] ReadLiters(params string[] cells) =>
-        [.. cells.Select(cell => Read(cell)?.GetValueIn(UnitOfVolume.Liter))];
-
-    private static Volume? Read(string cell) =>
-        string.IsNullOrWhiteSpace(cell) ? null : Volume.Parse(cell, CultureInfo.InvariantCulture);
+    private static string[] Written(Action<UnitsGuideExamples> example)
+    {
+        using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+        example(new UnitsGuideExamples(output));
+        return output.ToString().Split('\n')[..^1];
+    }
 }

@@ -98,7 +98,8 @@ open System
 open System.Globalization
 open Axiotypic.Values.Units
 
-let read cell = if String.IsNullOrWhiteSpace cell then None else Some(Volume.Parse(cell, CultureInfo.InvariantCulture))
+let read cell =
+    if String.IsNullOrWhiteSpace cell then None else Some(Volume.Parse(cell, CultureInfo.InvariantCulture))
 
 let liters = [ "1 L"; "1000 mL"; "" ] |> List.map (read >> Option.map _.GetValueIn(UnitOfVolume.Liter))
 
@@ -277,7 +278,8 @@ open System
 open System.Globalization
 open Axiotypic.Values
 
-let dates = [ "2024-05-17"; "2024"; "" ] |> List.map (fun cell -> YearDate.Parse(cell, CultureInfo.InvariantCulture))
+let dates =
+    [ "2024-05-17"; "2024"; "" ] |> List.map (fun cell -> YearDate.Parse(cell, CultureInfo.InvariantCulture))
 
 printfn "%d" (dates |> List.filter (fun date -> not date.IsEmpty) |> List.length) // 2 rows with a year
 printfn "%d" (dates |> List.filter _.FullDate.HasValue |> List.length) // 1 row with a day
