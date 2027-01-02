@@ -78,11 +78,11 @@ public sealed class ReportDiagramTests
         var finding = Assert.Single(check.Report.Diagnostics);
         var view = _diagram.Highlight(check).Layout(Page, Style);
         AssertPath(view, finding, "tutoring -> practice -> passed");
-        var adjustment = _diagram.AdjustmentView(_question).Highlight(check).Layout(Page, Style);
+        var adjustment = _diagram.CreateAdjustmentView(_question).Highlight(check).Layout(Page, Style);
         Assert.Same(_practice, Assert.Single(adjustment.HiddenArrows, a => a.IsHighlighted).To);
         Assert.Same(_practice, Assert.Single(adjustment.Arrows, a => a.IsHighlighted).From);
         Assert.Contains("tutoring -> practice -> passed", adjustment.Summary, StringComparison.Ordinal);
-        Assert.Equal(DiagramTests.Svg(adjustment), DiagramTests.Svg(_diagram.Highlight(check).AdjustmentView().Layout(Page, Style)));
+        Assert.Equal(DiagramTests.Svg(adjustment), DiagramTests.Svg(_diagram.Highlight(check).CreateAdjustmentView().Layout(Page, Style)));
     }
 
     [Theory]
@@ -94,7 +94,7 @@ public sealed class ReportDiagramTests
         var original = plain.Layout(Page, Style);
         var report = plain.Highlight(_question.CheckAdjustment(_prior));
         var highlighted = report.Layout(Page, Style);
-        var adjustment = report.AdjustmentView().Layout(Page, Style);
+        var adjustment = report.CreateAdjustmentView().Layout(Page, Style);
         var intervention = report.Intervene(_tutoring, value: 1).Layout(Page, Style);
 
         Assert.Null(original.Caption);
@@ -142,7 +142,7 @@ public sealed class ReportDiagramTests
         var graph = builder.Arrow(cause, treatment).Arrow(outcome, treatment).Arrow(treatment, side).Build();
         var diagram = CausalPlot.Diagram(graph);
         var question = graph.TotalEffect(treatment, outcome);
-        var check = diagram.AdjustmentView(question).Layout(Page, Style);
+        var check = diagram.CreateAdjustmentView(question).Layout(Page, Style);
         Assert.Empty(check.HiddenArrows);
         Assert.Equal(3, check.Arrows.Length);
         var report = diagram.Highlight(question.CheckAdjustment()).Layout(Page, Style);
@@ -150,12 +150,12 @@ public sealed class ReportDiagramTests
         var intervention = diagram.Intervene(treatment, value: 0).Layout(Page, Style);
         Assert.Equal([cause, outcome], intervention.HiddenArrows.Select(a => a.From));
         Assert.Same(side, Assert.Single(intervention.Arrows).To);
-        Assert.Throws<ArgumentException>("question", () => _diagram.AdjustmentView(question));
+        Assert.Throws<ArgumentException>("question", () => _diagram.CreateAdjustmentView(question));
         Assert.Throws<ArgumentException>("report", () => _diagram.Highlight(question.CheckAdjustment()));
         Assert.Throws<ArgumentException>("treatment", () => _diagram.Intervene(treatment, 1));
         Assert.Throws<ArgumentNullException>("treatment", () => _diagram.Intervene(null!, 1));
         Assert.Throws<ArgumentOutOfRangeException>("value", () => diagram.Intervene(treatment, double.NaN));
-        Assert.Throws<InvalidOperationException>(() => diagram.AdjustmentView());
+        Assert.Throws<InvalidOperationException>(() => diagram.CreateAdjustmentView());
     }
 
     [Fact]
@@ -198,7 +198,7 @@ public sealed class ReportDiagramTests
 
         Assert.NotNull(trail);
         Assert.Equal(causal ? [_tutoring, _practice] : [_tutoring, _prior, _passed], trail.Variables);
-        DagDiagram View(DagDiagram diagram) => intervene ? diagram.Intervene(_tutoring, 1) : diagram.AdjustmentView(_question);
+        DagDiagram View(DagDiagram diagram) => intervene ? diagram.Intervene(_tutoring, 1) : diagram.CreateAdjustmentView(_question);
         var plain = View(_diagram).Layout(Page, Style);
         bool isHidden = intervene != causal;
 
@@ -298,13 +298,13 @@ public sealed class ReportDiagramTests
         var highlighted = _diagram.Highlight(_question.CheckAdjustment(_prior));
         var other = _graph.TotalEffect(_practice, _passed);
         AssertDropped(highlighted.Intervene(_practice, 1), null);
-        AssertDropped(highlighted.AdjustmentView(other), _passed);
-        AssertDropped(highlighted.AdjustmentView(_graph.TotalEffect(_tutoring, _reply)), _reply);
+        AssertDropped(highlighted.CreateAdjustmentView(other), _passed);
+        AssertDropped(highlighted.CreateAdjustmentView(_graph.TotalEffect(_tutoring, _reply)), _reply);
 
         // The outcome label belongs to the earlier view, so another treatment drops it too.
-        AssertDropped(_diagram.AdjustmentView(_question).Intervene(_practice, 1), null);
+        AssertDropped(_diagram.CreateAdjustmentView(_question).Intervene(_practice, 1), null);
         // The same treatment keeps it.
-        var same = _diagram.AdjustmentView(_question).Intervene(_tutoring, 1).Layout(Page, Style);
+        var same = _diagram.CreateAdjustmentView(_question).Intervene(_tutoring, 1).Layout(Page, Style);
         Assert.Same(_passed, Assert.Single(same.Nodes, n => n.IsOutcome).Variable);
 
         static void AssertDropped(DagDiagram diagram, DagVariable? outcome)
@@ -323,12 +323,12 @@ public sealed class ReportDiagramTests
         var reply = _graph.TotalEffect(_tutoring, _reply).CheckAdjustment(_prior);
 
         // A highlight does not make the diagram forget that it shows an adjustment view.
-        Assert.Throws<ArgumentException>("report", () => _diagram.AdjustmentView(_question).Highlight(check).Highlight(reply));
+        Assert.Throws<ArgumentException>("report", () => _diagram.CreateAdjustmentView(_question).Highlight(check).Highlight(reply));
         // An intervention in place of the adjustment view accepts another outcome.
-        var view = _diagram.AdjustmentView(_question).Intervene(_tutoring, 1).Highlight(reply).Layout(Page, Style);
+        var view = _diagram.CreateAdjustmentView(_question).Intervene(_tutoring, 1).Highlight(reply).Layout(Page, Style);
         Assert.Equal([(_prior, _tutoring)], view.HiddenArrows.Select(a => (a.From, a.To)));
         // An adjustment view in place of the intervention does not.
-        Assert.Throws<ArgumentException>("report", () => _diagram.Intervene(_tutoring, 1).AdjustmentView(_question).Highlight(reply));
+        Assert.Throws<ArgumentException>("report", () => _diagram.Intervene(_tutoring, 1).CreateAdjustmentView(_question).Highlight(reply));
     }
 
     [Fact]
@@ -337,7 +337,7 @@ public sealed class ReportDiagramTests
         var other = _graph.TotalEffect(_practice, _passed).CheckAdjustment(_tutoring);
         var reply = _graph.TotalEffect(_tutoring, _reply).CheckAdjustment(_prior);
         var intervention = _diagram.Intervene(_tutoring, 1);
-        var adjustment = _diagram.AdjustmentView(_question);
+        var adjustment = _diagram.CreateAdjustmentView(_question);
         Assert.Throws<ArgumentException>("report", () => intervention.Highlight(other));
         Assert.Throws<ArgumentException>("report", () => adjustment.Highlight(other));
         Assert.Throws<ArgumentException>("report", () => adjustment.Highlight(reply));

@@ -12,7 +12,7 @@ var quantityMissing = DiagnosticCode.FromString("SHOP100002");
 
 List<Notification> notifications = [];
 notifications.AddWarning(voucherExpired, "The voucher has expired.");
-notifications.Add(Notification.Error(quantityMissing, "Enter a quantity.") with { Field = "quantity" });
+notifications.Add(Notification.CreateError(quantityMissing, "Enter a quantity.") with { Field = "quantity" });
 
 if (notifications.AnyErrors())
 {
@@ -102,4 +102,22 @@ to describe them.
 ## Debug and trace notifications
 
 Unless the calling code defines `DEBUG`, the compiler omits calls to `AddDebug` and `AddTrace` and skips their arguments.
-The factories `Notification.Debug` and `Notification.Trace` always run when called.
+The factories `Notification.CreateDebug` and `Notification.CreateTrace` always run when called.
+
+## Update calls from version 0.28.0
+
+After version 0.28.0, the six methods that make a notification start with `Create`. They only make an object, and nothing
+is reported until you add it to a result. The old names, such as `Notification.Error`, could read as if they reported an
+error. The arguments, results and exceptions are the same.
+
+| Up to 0.28.0, in C# and F# | Now |
+| --- | --- |
+| `Notification.Trace(code, message)` | `Notification.CreateTrace(code, message)` |
+| `Notification.Debug(code, message)` | `Notification.CreateDebug(code, message)` |
+| `Notification.Information(code, message)` | `Notification.CreateInformation(code, message)` |
+| `Notification.Warning(code, message)` | `Notification.CreateWarning(code, message)` |
+| `Notification.Error(code, message)` | `Notification.CreateError(code, message)` |
+| `Notification.Critical(code, message)` | `Notification.CreateCritical(code, message)` |
+
+Update every Axiotypic package that you use to the same version, rename each call and rebuild your code. Code compiled
+with an old name fails with the new package. The methods that add to a collection, such as `AddError`, keep their names.

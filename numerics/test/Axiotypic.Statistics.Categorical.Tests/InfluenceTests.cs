@@ -110,7 +110,7 @@ public sealed class InfluenceTests
         var rank = fit.Basis.ColumnRank;
         var alias = Assert.Single(rank.AliasedColumns);
         var unidentified = Contrast.ForColumn(rank.Schema.Columns[alias.Index]);
-        var identified = fit.Basis.Contrast([0, 1], [1, -1]);
+        var identified = fit.Basis.CreateContrast([0, 1], [1, -1]);
         Assert.Equal(0, change.ContrastChanges(identified)[0], 1e-10);
         Assert.Throws<ArgumentException>("contrast", () => change.ContrastChanges(Contrast.Stack(identified, unidentified)));
     }
@@ -254,7 +254,7 @@ public sealed class InfluenceTests
         }
 
         Assert.Equal(fit.Deviance, indicator.OutlierTest!.Value.Statistic, 1e-9);
-        var row = fit.Basis.Contrast([0], [1]);
+        var row = fit.Basis.CreateContrast([0], [1]);
         Assert.Equal(Math.Log(100 / fit.FittedCounts[0]), exact.ContrastChanges(row)[0], 1e-9);
         for (var i = 0; i < fit.Rank; i++)
         {

@@ -39,7 +39,7 @@ public sealed class TableWlsFit : CategoricalWlsFit
     /// <summary>Gets the experiment, with its axes, support, offsets and fixed totals.</summary>
     public LogLinearSpec Spec => Basis.Design.Spec;
 
-    /// <summary>Gets the recipes, the independent design and its aliases. <see cref="TableBasis.Contrast"/> states a question
+    /// <summary>Gets the recipes, the independent design and its aliases. <see cref="TableBasis.CreateContrast"/> states a question
     /// about cells for <see cref="CategoricalWlsFit.Estimate"/>.</summary>
     public TableBasis Basis { get; }
 

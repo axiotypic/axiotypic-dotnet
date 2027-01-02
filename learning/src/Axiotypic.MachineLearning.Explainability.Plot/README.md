@@ -125,8 +125,8 @@ ReadOnlyDataFrame rows =
 ];
 var result = FormulaShap.Exact(fit, reference, rows, PredictionScale.Probability);
 var plots = ShapPlot.FromFormula(result, "Training rows");
-var waterfall = plots.Waterfall(0);
-var distribution = plots.Distribution();
+var waterfall = plots.CreateWaterfall(0);
+var distribution = plots.CreateDistribution();
 
 static void Save(string path, ShapChart chart)
 {
@@ -161,8 +161,8 @@ rows.Add(Series.Create([| "B"; "A" |], name = "group"))
 rows.Add(Series.Create([| 12.; 8. |], name = "age"))
 let result = FormulaShap.Exact(fit, reference, rows, PredictionScale.Probability)
 let plots = ShapPlot.FromFormula(result, "Training rows")
-let waterfall = plots.Waterfall(0)
-let distribution = plots.Distribution()
+let waterfall = plots.CreateWaterfall(0)
+let distribution = plots.CreateDistribution()
 
 let save path (chart: ShapChart) =
     use stream = File.Create(path)
@@ -323,7 +323,7 @@ let retitled =
 - For other outputs, the drawing shows the same numbers as the result, and `units` only labels the axis. For example,
   adding `ln(2)` to the log odds doubles the odds. The corresponding probability change depends on the starting odds.
 - For a formula with only an intercept, the waterfall has a starting value and a prediction with no steps.
-  `Distribution()` throws `InvalidOperationException` because there are no inputs to rank.
+  `CreateDistribution()` throws `InvalidOperationException` because there are no inputs to rank.
 
 ### Change from probabilities to expected counts
 
@@ -333,8 +333,8 @@ Keep the fitted model and the two queries. Suppose the first query represents 25
 ```csharp
 var counts = FormulaShap.Exact(fit, reference, rows, PredictionScale.ExpectedSuccesses, trials: [25, 10]);
 var expected = ShapPlot.FromFormula(counts, "Training rows");
-var first = expected.Waterfall(0);
-var second = expected.Waterfall(1);
+var first = expected.CreateWaterfall(0);
+var second = expected.CreateWaterfall(1);
 Console.WriteLine($"{first.BaseValue:F2} to {first.Prediction:F2} expected successes");
 Console.WriteLine($"{second.BaseValue:F2} to {second.Prediction:F2} expected successes");
 ```
@@ -342,8 +342,8 @@ Console.WriteLine($"{second.BaseValue:F2} to {second.Prediction:F2} expected suc
 ```fsharp
 let counts = FormulaShap.Exact(fit, reference, rows, PredictionScale.ExpectedSuccesses, trials = [| 25; 10 |])
 let expected = ShapPlot.FromFormula(counts, "Training rows")
-let first = expected.Waterfall(0)
-let second = expected.Waterfall(1)
+let first = expected.CreateWaterfall(0)
+let second = expected.CreateWaterfall(1)
 printfn "%.2f to %.2f expected successes" first.BaseValue first.Prediction
 printfn "%.2f to %.2f expected successes" second.BaseValue second.Prediction
 ```
@@ -382,11 +382,11 @@ var queries = Tensor.Create<double>([2, 2, 1, 0], [2, 2]);
 var model = Regressors.OrdinaryLeastSquares().Fit(training, [5, 1, 11, 7]);
 var result = Shap.Linear(model, training, queries);
 var plots = ShapPlot.FromDense(result, ["x", "y"], "Training rows", units: "kg");
-var chart = plots.Waterfall(0, maxInputs: 1);
+var chart = plots.CreateWaterfall(0, maxInputs: 1);
 var net = chart.Steps[0].Change; // +1 kg
 var first = chart.Steps[0].Members[0].Value; // +3 kg
 var second = chart.Steps[0].Members[1].Value; // -2 kg
-var leading = plots.Distribution().Inputs[0]; // y, original input 1
+var leading = plots.CreateDistribution().Inputs[0]; // y, original input 1
 ```
 
 ```fsharp
@@ -401,14 +401,14 @@ let queries = Tensor.Create([| 2.; 2.; 1.; 0. |], ReadOnlySpan [| 2n; 2n |])
 let model = Regressors.OrdinaryLeastSquares().Fit(training, [| 5.; 1.; 11.; 7. |])
 let result = Shap.Linear(model, training, queries)
 let plots = ShapPlot.FromDense(result, [| "x"; "y" |], "Training rows", units = "kg")
-let chart = plots.Waterfall(0, maxInputs = Nullable 1)
+let chart = plots.CreateWaterfall(0, maxInputs = Nullable 1)
 let net = chart.Steps[0].Change // +1 kg
 let first = chart.Steps[0].Members[0].Value // +3 kg
 let second = chart.Steps[0].Members[1].Value // -2 kg
-let leading = plots.Distribution().Inputs[0] // y, original input 1
+let leading = plots.CreateDistribution().Inputs[0] // y, original input 1
 ```
 
-By default, `Waterfall` shows every input. If there are more inputs than the positive limit `maxInputs`, the last
+By default, `CreateWaterfall` shows every input. If there are more inputs than the positive limit `maxInputs`, the last
 step sums the remaining signed changes. With a limit of five, the first four appear separately. The combined
 step can be zero even when its members are large. The limit leaves the explanation and distribution plot unchanged.
 
@@ -426,16 +426,27 @@ first query. The grouped result has only one input and no separate contributions
 ```csharp
 var grouped = Shap.Linear(model, training, queries, groups: [[0, 1]]);
 var joint = ShapPlot.FromDense(grouped, ["x and y"], "Training rows", units: "kg");
-var members = joint.Waterfall(0).Steps[0].Members.Length; // 1, compared with 2 in chart
+var members = joint.CreateWaterfall(0).Steps[0].Members.Length; // 1, compared with 2 in chart
 ```
 
 ```fsharp
 let grouped = Shap.Linear(model, training, queries, groups = [| [| 0; 1 |] |])
 let joint = ShapPlot.FromDense(grouped, [| "x and y" |], "Training rows", units = "kg")
-let members = joint.Waterfall(0).Steps[0].Members.Length // 1, compared with 2 in chart
+let members = joint.CreateWaterfall(0).Steps[0].Members.Length // 1, compared with 2 in chart
 ```
 
 Grouping can also change the numbers when inputs interact. For example, consider the product of three inputs.
 Moving from `(0, 0, 0)` to `(1, 1, 1)` changes the product only when the last input enters. Each input comes last
 in one third of the orders and contributes 1/3. Combining two steps shows 2/3. Group those inputs before the
 calculation and there are only two possible orders. The group comes last once, so its contribution is 1/2.
+
+## Update calls from version 0.28.0
+
+After version 0.28.0, the methods that make a chart start with `Create`. The arguments, defaults, results and exceptions
+are the same. Update every Axiotypic package that you use to the same version, rename each call and rebuild your code.
+Code compiled with an old name fails with the new package.
+
+| In 0.28.0, in C# and F# | Now |
+| --- | --- |
+| `plots.Waterfall(0)` | `plots.CreateWaterfall(0)` |
+| `plots.Distribution()` | `plots.CreateDistribution()` |

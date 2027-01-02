@@ -29,5 +29,5 @@ let save name (chart: ShapChart) =
     printfn "%s" name
 
 // Explain the first prediction on its own, then compare the two rows on the same scale.
-save "waterfall.svg" (plots.Waterfall 0)
-save "distribution.svg" (plots.Distribution())
+save "waterfall.svg" (plots.CreateWaterfall 0)
+save "distribution.svg" (plots.CreateDistribution())

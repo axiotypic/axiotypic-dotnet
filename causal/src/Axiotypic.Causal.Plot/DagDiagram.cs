@@ -207,7 +207,7 @@ public sealed class DagDiagram
     /// question.
     /// </remarks>
     /// <exception cref="ArgumentException">The question belongs to a different graph snapshot.</exception>
-    public DagDiagram AdjustmentView(TotalEffectQuestion question)
+    public DagDiagram CreateAdjustmentView(TotalEffectQuestion question)
     {
         ArgumentNullException.ThrowIfNull(question);
         if (question.Graph != _layout.Graph)
@@ -215,12 +215,12 @@ public sealed class DagDiagram
             throw new ArgumentException("The question belongs to another graph.", nameof(question));
         }
 
-        return new DagDiagram(_layout, _labels, _view.For(question.Treatment, question.Outcome)).AdjustmentView();
+        return new DagDiagram(_layout, _labels, _view.For(question.Treatment, question.Outcome)).CreateAdjustmentView();
     }
 
     /// <summary>Shows the adjustment view for the highlighted total effect, keeping its decision and path.</summary>
     /// <exception cref="InvalidOperationException">The diagram has no treatment and outcome.</exception>
-    public DagDiagram AdjustmentView()
+    public DagDiagram CreateAdjustmentView()
     {
         if (_view.Treatment is not { } treatment || _view.Outcome is not { } outcome)
         {

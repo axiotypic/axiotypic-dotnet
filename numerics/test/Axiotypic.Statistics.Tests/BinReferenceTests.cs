@@ -67,20 +67,20 @@ public sealed class BinReferenceTests
             var side = expected.GetProperty("right").GetBoolean() ? ClosedSide.Right : ClosedSide.Left;
             if (count == 1)
             {
-                Assert.Throws<ArgumentException>("series", () => series.QuantileBins(groups, side, allowFewer: true));
+                Assert.Throws<ArgumentException>("series", () => series.CreateQuantileBins(groups, side, allowFewer: true));
                 continue;
             }
 
-            var bins = series.QuantileBins(groups, side, allowFewer: true);
+            var bins = series.CreateQuantileBins(groups, side, allowFewer: true);
             Assert.Equal(count, bins.Count);
             Assert.Equal(Codes(expected.GetProperty("codes")), Codes(values, bins));
             if (count < groups)
             {
-                Assert.Throws<ArgumentException>("groups", () => series.QuantileBins(groups, side));
+                Assert.Throws<ArgumentException>("groups", () => series.CreateQuantileBins(groups, side));
             }
             else
             {
-                Assert.Equal(bins.Edges, series.QuantileBins(groups, side).Edges);
+                Assert.Equal(bins.Edges, series.CreateQuantileBins(groups, side).Edges);
             }
         }
     }

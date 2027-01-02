@@ -1,1 +1,5 @@
 #nullable enable
+*REMOVED*Axiotypic.MachineLearning.Explainability.Plot.ShapPlot.Distribution() -> Axiotypic.MachineLearning.Explainability.Plot.ShapDistribution!
+*REMOVED*Axiotypic.MachineLearning.Explainability.Plot.ShapPlot.Waterfall(int row, int? maxInputs = null) -> Axiotypic.MachineLearning.Explainability.Plot.ShapWaterfall!
+Axiotypic.MachineLearning.Explainability.Plot.ShapPlot.CreateDistribution() -> Axiotypic.MachineLearning.Explainability.Plot.ShapDistribution!
+Axiotypic.MachineLearning.Explainability.Plot.ShapPlot.CreateWaterfall(int row, int? maxInputs = null) -> Axiotypic.MachineLearning.Explainability.Plot.ShapWaterfall!

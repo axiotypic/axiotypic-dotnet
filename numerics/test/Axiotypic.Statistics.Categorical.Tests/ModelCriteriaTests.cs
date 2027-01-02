@@ -166,7 +166,7 @@ public sealed class ModelCriteriaTests
         var table = CountTable.Create([a, b], [48, 27, 31, 54]);
         var full = TableComparisonTests.Fit(table, SamplingPlan.FixedTotal, [Generator.Of(a, b)]);
         var smallest = TableComparisonTests.Fit(table, SamplingPlan.FixedTotal, []);
-        var contrast = full.Basis.Contrast([0, 1, 2, 3], [1, -1, -1, 1]);
+        var contrast = full.Basis.CreateContrast([0, 1, 2, 3], [1, -1, -1, 1]);
         var restricted = Restrict(contrast.EqualTo());
         var independent = TableComparisonTests.Fit(table, SamplingPlan.FixedTotal, [Generator.Of(a), Generator.Of(b)]);
         var (one, other) = (ModelCriteria.From(restricted, smallest, restricted, DispersionEstimator.Pearson),

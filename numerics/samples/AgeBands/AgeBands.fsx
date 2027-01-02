@@ -48,6 +48,6 @@ do
     // Two people scored 40, so no cut can put them in different groups. Four groups become three.
     let score = Col.Named<float>("score")
     let scoreGroup = Col.Named<NaValue<string>>("score_group")
-    let groups = survey.Column(score).QuantileBins(4, allowFewer = true)
+    let groups = survey.Column(score).CreateQuantileBins(4, allowFewer = true)
     page.WriteLineFormat $"The scores give {groups.Count} groups."
     page.Write(survey.SelectColumns(score).WithColumn(score.Bin(scoreGroup, groups)))

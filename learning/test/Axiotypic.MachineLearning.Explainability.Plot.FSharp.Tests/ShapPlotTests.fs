@@ -37,8 +37,8 @@ let PlotsHaveTheSameLabelsAndValuesAsInCSharp () =
     let result = FormulaShap.Exact(fit, reference, query, PredictionScale.Probability)
 
     let plots = ShapPlot.FromFormula(result, "Training rows")
-    let waterfall = plots.Waterfall(0)
-    let distribution = plots.Distribution()
+    let waterfall = plots.CreateWaterfall(0)
+    let distribution = plots.CreateDistribution()
     Assert.Equal("age", waterfall.Steps[0].Name)
     Assert.Equal("group", waterfall.Steps[1].Name)
     Assert.Equal(0.4666666666666667, waterfall.BaseValue, 2e-12)
@@ -110,12 +110,12 @@ let AProbabilityChartKeepsProbabilitiesAndDrawsPercentages (sign: float, change:
     let query = row (sign * log (0.55 / 0.45))
     let result = Shap.ExactBinary(LogOdds(), row 0., query, ShapOutput.Probability)
     let plots = ShapPlot.FromDense(result, [| "dose" |], "Untreated rows")
-    let waterfall = plots.Waterfall 0
+    let waterfall = plots.CreateWaterfall 0
     Assert.Equal(0.5, waterfall.BaseValue, 1e-15)
     Assert.Equal(sign * 0.05, waterfall.Steps[0].Change, 1e-15)
     Assert.Equal(sign * 0.05, waterfall.Steps[0].Members[0].Value, 1e-15)
     Assert.Equal(0.5 + sign * 0.05, waterfall.Prediction, 1e-15)
-    Assert.Equal(sign * 0.05, plots.Distribution().Inputs[0].Values[0], 1e-15)
+    Assert.Equal(sign * 0.05, plots.CreateDistribution().Inputs[0].Values[0], 1e-15)
 
     let text = waterfall.ToString()
     Assert.Contains("Reference mean   50.00%", text)

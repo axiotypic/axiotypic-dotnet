@@ -320,28 +320,28 @@ public sealed class PrecisionTests
             LogLinearSpec.Create(table, GeneratorSet.Maximal(terms), plan), options, TestContext.Current.CancellationToken).GetFitOrThrow();
 
         var fit = Of(CountTable.Create([a], [1L << 60, 3]), SamplingPlan.FixedTotal, Generator.Of(a));
-        Assert.Equal(1, fit.Estimate(fit.Basis.Contrast([0], [1])).Covariance[0, 0] / variance, 1e-12);
+        Assert.Equal(1, fit.Estimate(fit.Basis.CreateContrast([0], [1])).Covariance[0, 0] / variance, 1e-12);
 
         // With three levels the numbers are not powers of two. The variance of log n is 1/n - 1/(n + 10).
         var level3 = TableAxis.Create<int>("level", [0, 1, 2]);
         var three = Of(CountTable.Create([level3], [1234567890123456789, 7, 3]), SamplingPlan.FixedTotal, Generator.Of(level3));
-        Assert.Equal(1, three.Estimate(three.Basis.Contrast([0], [1])).Covariance[0, 0] / 6.5610001180980016e-36, 1e-12);
+        Assert.Equal(1, three.Estimate(three.Basis.CreateContrast([0], [1])).Covariance[0, 0] / 6.5610001180980016e-36, 1e-12);
 
         // Two such totals. A function of one of them has no covariance with the other.
         var two = Of(CountTable.Create([a, b], [1L << 60, 3, 3, 1L << 60]), SamplingPlan.FixedBy(a), Generator.Of(a, b));
-        var estimates = two.Estimate(two.Basis.Contrast([0, 3], [1, 0, 0, 1]));
+        var estimates = two.Estimate(two.Basis.CreateContrast([0, 3], [1, 0, 0, 1]));
         Assert.Equal(1, estimates.Covariance[0, 0] / variance, 1e-12);
         Assert.Equal(1, estimates.Covariance[1, 1] / variance, 1e-12);
         Assert.InRange(Math.Abs(estimates.Covariance[0, 1] / variance), 0, 1e-12);
 
         // To first order, two equal counts with a fixed total have a constant sum of logs. Only the third log varies.
         var mixed = Of(CountTable.Create([a, b], [1, 1, 1L << 60, 3]), SamplingPlan.FixedBy(a), Generator.Of(a, b));
-        Assert.Equal(1, mixed.Estimate(mixed.Basis.Contrast([0, 1, 2], [1, 1, 1])).Covariance[0, 0] / variance, 1e-12);
+        Assert.Equal(1, mixed.Estimate(mixed.Basis.CreateContrast([0, 1, 2], [1, 1, 1])).Covariance[0, 0] / variance, 1e-12);
 
         // Without an effect of b, the totals decide every fitted count.
         var level = Of(CountTable.Create([a, b], [1L << 60, 3, 5, 7]), SamplingPlan.FixedBy(a), Generator.Of(a));
         foreach (var cell in new[] { 0, 1, 2, 3 })
-            Assert.Equal(0, level.Estimate(level.Basis.Contrast([cell], [1]))[0].StandardError);
+            Assert.Equal(0, level.Estimate(level.Basis.CreateContrast([cell], [1]))[0].StandardError);
     }
 
     // The mean score of each of four groups. It is 0.5 plus the constant, with a variance of 1/4 over the total of the group.

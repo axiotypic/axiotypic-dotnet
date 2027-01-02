@@ -142,7 +142,7 @@ public static class LogLinear
         foreach (var cell in nominal.Design.Spec.Sample.ActiveCells)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var mean = nominal.Contrast([cell], [1]);
+            var mean = nominal.CreateContrast([cell], [1]);
             var isDetermined = face.ColumnRank.IsEstimable(face.Rebind(nominal, mean, 0));
             if (nominal.ColumnRank.IsEstimable(mean) && isDetermined == (support.Cells[cell] == CellSupport.Supported))
                 continue;
@@ -199,7 +199,7 @@ public static class LogLinear
     /// <summary>Fits the model again so that its coefficients satisfy a linear hypothesis.</summary>
     /// <param name="fit">A fit without a restriction. Its table, sampling plan and controls also apply to the new fit.</param>
     /// <param name="hypothesis">Equations for the coefficients, on the schema of <see cref="TableBasis.ColumnRank"/> of the fit.
-    /// <see cref="TableBasis.Contrast"/> can state them in terms of cells.</param>
+    /// <see cref="TableBasis.CreateContrast"/> can state them in terms of cells.</param>
     /// <param name="cancellationToken">A token that can stop the fit.</param>
     /// <returns>A new fit, or the reason why there is none. The first fit does not change.</returns>
     /// <remarks>

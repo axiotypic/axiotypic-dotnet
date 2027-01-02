@@ -43,7 +43,7 @@ public sealed class StructuredScoreTests
         Near(gamma, Coefficient(common, 7));
         Near(-gamma, Coefficient(reverse, 7));
         SameFit(common, reverse);
-        var adjacent = common.Basis.Contrast([0, 1, 4, 5], [1, -1, -1, 1]);
+        var adjacent = common.Basis.CreateContrast([0, 1, 4, 5], [1, -1, -1, 1]);
         Near(gamma, SamplingInference.From(common, Token).Estimate(adjacent)[0].Estimate);
         var means = common.FittedCounts;
         Near(Math.Exp(gamma), means[0] * means[5] / (means[1] * means[4]));
@@ -123,7 +123,7 @@ public sealed class StructuredScoreTests
         // Compare Yes/No at the same age for the two male groups.
         static TableFit TieMaleEffects(TableFit fit)
         {
-            var equal = fit.Basis.Contrast([0, 6, 24, 30], [1, -1, -1, 1]).EqualTo();
+            var equal = fit.Basis.CreateContrast([0, 6, 24, 30], [1, -1, -1, 1]).EqualTo();
             return Regular(LogLinear.FitRestricted(fit, equal, Token));
         }
     }
@@ -234,7 +234,7 @@ public sealed class StructuredScoreTests
         // The curved slopes force the first and last columns to have identical row profiles.
         Assert.Equal(6, product.Rank);
         SameFit(product, Fit(spec, ScoreTerms.LinearByLinear(row, scores, column, scores)));
-        Assert.Equal(1, product.Basis.Contrast([0, 1, 3, 4], [1, -1, -1, 1]).RowSpan(0)[5]);
+        Assert.Equal(1, product.Basis.CreateContrast([0, 1, 3, 4], [1, -1, -1, 1]).RowSpan(0)[5]);
         Assert.Throws<ArgumentException>("reduced",
             () => TableComparison.Nested(product, curved, NestedStatistic.LikelihoodRatio));
         Nested(product, linear, 1);
@@ -264,7 +264,7 @@ public sealed class StructuredScoreTests
         Near(Coefficient(centered, 0) - origin * (sum ? origin : origin - 2) * gamma, Coefficient(moved, 0));
         Near(Coefficient(centered, 1) + (sum ? origin : -origin) * gamma, Coefficient(moved, 1));
         Assert.Equal(origin * origin, moved.Basis.GetColumn(5)[4]);
-        var mean = moved.Basis.Contrast([4], [1]);
+        var mean = moved.Basis.CreateContrast([4], [1]);
         Near(Math.Log(centered.FittedCounts[4]), SamplingInference.From(moved, Token).Estimate(mean)[0].Estimate);
     }
 
@@ -283,13 +283,13 @@ public sealed class StructuredScoreTests
         var basis = fit.Basis;
         Assert.Equal(4, fit.Rank);
         Assert.False(basis.ColumnRank.IsEstimable(Contrast.ForColumn(basis.ColumnRank.Schema.Columns[0])));
-        var cells = Contrast.Stack(basis.Contrast([0], [1]), basis.Contrast([3], [1]));
+        var cells = Contrast.Stack(basis.CreateContrast([0], [1]), basis.CreateContrast([3], [1]));
         Assert.True(basis.ColumnRank.IsEstimable(cells));
         var inference = SamplingInference.From(fit, Token);
         var estimates = inference.Estimate(cells);
         Near(Math.Log(25), estimates[0].Estimate);
         Near(Math.Log(40), estimates[1].Estimate);
-        var adjacent = basis.Contrast([0, 1, 2, 3], [1, -1, -1, 1]);
+        var adjacent = basis.CreateContrast([0, 1, 2, 3], [1, -1, -1, 1]);
         Near(Math.Log(10), inference.Estimate(adjacent)[0].Estimate);
         SameFit(Regular(LogLinear.Fit(spec)), Regular(LogLinear.FitRestricted(fit, adjacent.EqualTo(), Token)));
     }
@@ -327,7 +327,7 @@ public sealed class StructuredScoreTests
     public void FixingALargeProductAtZeroKeepsTheInterceptAndMainEffects()
     {
         var fit = LargeProducts();
-        var adjacent = fit.Basis.Contrast([4, 5, 7, 8], [1, -1, -1, 1]);
+        var adjacent = fit.Basis.CreateContrast([4, 5, 7, 8], [1, -1, -1, 1]);
         var restricted = Regular(LogLinear.FitRestricted(fit, adjacent.EqualTo(), Token));
         SameFit(Regular(LogLinear.Fit(fit.Spec)), restricted);
         Near(180, restricted.FittedCounts.ToArray().Sum());
@@ -337,7 +337,7 @@ public sealed class StructuredScoreTests
     public void AdjacentScoreDifferencesSurviveCancellationOfLargeProducts()
     {
         var fit = LargeProducts();
-        var adjacent = fit.Basis.Contrast([4, 5, 7, 8], [1, -1, -1, 1]);
+        var adjacent = fit.Basis.CreateContrast([4, 5, 7, 8], [1, -1, -1, 1]);
         // The adjacent log odds ratio is the coefficient times the two unit steps.
         Assert.Equal([0d, 0, 0, 0, 0, 1], adjacent.RowSpan(0).ToArray());
         var inference = SamplingInference.From(fit, Token);
@@ -358,8 +358,8 @@ public sealed class StructuredScoreTests
     public void RepeatedCellsCancelAcrossEveryContrastColumn(double outside, double inside)
     {
         var fit = LargeProducts();
-        var single = fit.Basis.Contrast([4], [inside]);
-        var repeated = fit.Basis.Contrast([8, 4, 8], [outside, inside, -outside]);
+        var single = fit.Basis.CreateContrast([4], [inside]);
+        var repeated = fit.Basis.CreateContrast([8, 4, 8], [outside, inside, -outside]);
         Assert.Equal(4e12 * inside, repeated.RowSpan(0)[5]);
         Assert.Equal(single.RowSpan(0).ToArray(), repeated.RowSpan(0).ToArray());
         var inference = SamplingInference.From(fit, Token);

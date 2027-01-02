@@ -192,7 +192,7 @@ public sealed class SelectionPathTests
 
         void Last(double[] signs, double sumOfSquares, double wald)
         {
-            var contrast = fit.Basis.Contrast(cells, [.. signs.Concat(signs).Select(sign => sign / 16)]);
+            var contrast = fit.Basis.CreateContrast(cells, [.. signs.Concat(signs).Select(sign => sign / 16)]);
             var estimate = SamplingInference.From(fit, Token).Estimate(contrast)[0];
             Assert.Equal(sumOfSquares, 16 * estimate.Estimate * estimate.Estimate, 1e-8);
             Assert.Equal(variance, estimate.StandardError * estimate.StandardError, 1e-10);

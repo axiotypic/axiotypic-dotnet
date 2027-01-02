@@ -151,7 +151,7 @@ public sealed class BoundaryFailureTests
         // A tolerance that finds the ranks changes nothing.
         var fit = Extended(LogLinear.Fit(Model(table, Pairs, SamplingPlan.FixedTotal), WithTolerance(0.05), Token));
         Assert.Equal((7, 6), (fit.NominalBasis.ColumnRank.Rank, fit.FaceBasis.ColumnRank.Rank));
-        Assert.Equal(BoundaryEstimateStatus.Divergent, fit.Estimate(fit.NominalBasis.Contrast([0], [1]))[0].Status);
+        Assert.Equal(BoundaryEstimateStatus.Divergent, fit.Estimate(fit.NominalBasis.CreateContrast([0], [1]))[0].Status);
 
         static LogLinearOptions WithTolerance(double tolerance) =>
             new() { Boundary = BoundaryPolicy.Extend, Counts = new CountFitOptions { RankTolerance = tolerance } };

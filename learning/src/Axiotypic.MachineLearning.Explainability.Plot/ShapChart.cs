@@ -67,7 +67,7 @@ public abstract class ShapChart : IContentSource
     /// var model = Classifiers.Logistic(penalty: 1).Fit(training, [0, 0, 1, 1]);
     /// var result = Shap.ExactBinary(model, training, query, ShapOutput.Probability);
     /// var plots = ShapPlot.FromDense(result, ["Practice sessions"], "Training rows");
-    /// var chart = plots.Waterfall(0);
+    /// var chart = plots.CreateWaterfall(0);
     /// var layout = chart.Layout();
     /// using var file = File.Create("practice.svg");
     /// layout.WriteSvg(file);
@@ -100,7 +100,7 @@ public abstract class ShapChart : IContentSource
     /// <c>HtmlContentWriter.Render(chart)</c> includes the image. Plain text uses the title and description.
     /// The <see cref="ImageBlock.Data"/> of a waterfall has tables of its bars. The points of a distribution have no table.
     /// <see cref="ContentOptions.MaxRows"/> limits each table separately and leaves every mark in
-    /// the chart. To show fewer steps, set <c>maxInputs</c> when calling <see cref="ShapPlot.Waterfall"/>.
+    /// the chart. To show fewer steps, set <c>maxInputs</c> when calling <see cref="ShapPlot.CreateWaterfall"/>.
     /// The tables use the units of the drawn axis, as <see cref="Figure"/> does. The HTML writer does not show them unless you
     /// write them yourself.
     /// </para>

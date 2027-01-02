@@ -699,7 +699,7 @@ as you wrote it, so 0.1 equals an edge of 0.1. A whole edge is exact for every t
 numbers, and `0.1 + 0.2` is slightly above an edge of 0.3.
 
 To choose the edges so that the groups are about equal in size, use
-[`QuantileBins`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#groups-of-about-equal-size)
+[`CreateQuantileBins`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#groups-of-about-equal-size)
 of Statistics. The [example of age bands](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/AgeBands)
 does both in C# and F#.
 

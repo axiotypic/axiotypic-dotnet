@@ -14,7 +14,7 @@ public sealed partial class OutcomeTests
     [Fact]
     public void A_single_value_query_preserves_the_case_id_value_and_warning_snapshot()
     {
-        var warning = Notification.Warning("TEST123001", "A warning.");
+        var warning = Notification.CreateWarning("TEST123001", "A warning.");
         var input = new List<Notification> { warning };
         var id = Guid.NewGuid();
         var found = new Found<int>(0) { ResultId = id, Notifications = input };
@@ -57,10 +57,10 @@ public sealed partial class OutcomeTests
     [Fact]
     public void Copies_enforce_the_notification_invariants()
     {
-        var error = Notification.Error("TEST123002", "Invalid.") with { Field = "name" };
+        var error = Notification.CreateError("TEST123002", "Invalid.") with { Field = "name" };
         var ok = new Found<string>("private payload");
         Assert.Throws<ArgumentException>(() => ok with { Notifications = [error] });
-        Assert.Throws<ArgumentException>(() => ok with { Notifications = [Notification.Critical("TEST123002", "Failed.")] });
+        Assert.Throws<ArgumentException>(() => ok with { Notifications = [Notification.CreateCritical("TEST123002", "Failed.")] });
         Assert.Throws<ArgumentException>(() => ok with { Notifications = [null!] });
         Assert.Throws<ArgumentException>(() => new NotFoundOutcome { Notifications = [null!] });
         Assert.Throws<ArgumentNullException>(() => ok with { Notifications = null! });
@@ -74,7 +74,7 @@ public sealed partial class OutcomeTests
     [Fact]
     public void An_immutable_snapshot_can_be_shared_but_must_still_suit_the_case()
     {
-        var failure = new NotFoundOutcome { Notifications = [Notification.Warning("TEST123001", "A warning.")] };
+        var failure = new NotFoundOutcome { Notifications = [Notification.CreateWarning("TEST123001", "A warning.")] };
         var found = new Found<int>(1) { Notifications = failure.Notifications };
         var copy = found with { };
 
@@ -82,7 +82,7 @@ public sealed partial class OutcomeTests
         Assert.Same(found.Notifications, copy.Notifications);
         Assert.Equal(found, copy);
 
-        var errors = new NotFoundOutcome { Notifications = [Notification.Error("TEST123002", "An error.")] };
+        var errors = new NotFoundOutcome { Notifications = [Notification.CreateError("TEST123002", "An error.")] };
         Assert.Throws<ArgumentException>("value", () => found with { Notifications = errors.Notifications });
     }
 
@@ -90,7 +90,7 @@ public sealed partial class OutcomeTests
     public void Notifications_keep_their_order()
     {
         Notification[] notifications =
-            [Notification.Warning("TEST123002", "First."), Notification.Warning("TEST123001", "Second.")];
+            [Notification.CreateWarning("TEST123002", "First."), Notification.CreateWarning("TEST123001", "Second.")];
 
         Assert.Equal(notifications, new Found<int>(0) { Notifications = notifications }.Notifications);
     }
@@ -111,7 +111,7 @@ public sealed partial class OutcomeTests
         Found<int> Create(int value, params string[] codes) => new(value)
         {
             ResultId = id,
-            Notifications = [.. codes.Select(code => Notification.Warning(code, "A warning."))],
+            Notifications = [.. codes.Select(code => Notification.CreateWarning(code, "A warning."))],
         };
         var found = Create(1, "TEST123001", "TEST123002");
 

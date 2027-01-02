@@ -41,7 +41,7 @@ public sealed class ScoreTermsTests
                 Near(16 * Math.Pow(2, (i - 1) * (j - 1)), common.FittedCounts[(4 * i) + j]);
         }
 
-        var odds = common.Basis.Contrast([0, 1, 4, 5], [1, -1, -1, 1]);
+        var odds = common.Basis.CreateContrast([0, 1, 4, 5], [1, -1, -1, 1]);
         Near(Math.Log(2), SamplingInference.From(common, Token).Estimate(odds)[0].Estimate);
         var noAssociation = Regular(LogLinear.FitRestricted(common, odds.EqualTo(), Token));
         SameFit(independence, noAssociation);
@@ -121,7 +121,7 @@ public sealed class ScoreTermsTests
             Near(probabilities[i], probabilities[6 + i]);
 
         static TableFit Tie(TableFit fit) => Regular(LogLinear.FitRestricted(fit,
-            fit.Basis.Contrast([0, 1, 12, 13], [1, -1, -1, 1]).EqualTo(), Token));
+            fit.Basis.CreateContrast([0, 1, 12, 13], [1, -1, -1, 1]).EqualTo(), Token));
 
         static void Check(TableFit fit, int df, double deviance)
         {
@@ -155,7 +155,7 @@ public sealed class ScoreTermsTests
         }
 
         Nested(common, separate, 1, 8 * ((30 * Math.Log(1.5)) + (10 * Math.Log(0.5))));
-        var equal = separate.Basis.Contrast([0, 1, 4, 5, 2, 3, 6, 7], [1, -1, -1, 1, -1, 1, 1, -1]);
+        var equal = separate.Basis.CreateContrast([0, 1, 4, 5, 2, 3, 6, 7], [1, -1, -1, 1, -1, 1, 1, -1]);
         SameFit(common, Regular(LogLinear.FitRestricted(separate, equal.EqualTo(), Token)));
     }
 
@@ -176,7 +176,7 @@ public sealed class ScoreTermsTests
         var repeated = Regular(LogLinear.FitScored(spec, [scores, scores], cancellationToken: Token));
         SameFit(fit, repeated);
         Assert.Equal(-1, repeated.Basis.CandidateToBasis[^1]);
-        var odds = repeated.Basis.Contrast([0, 1, 4, 5], [1, -1, -1, 1]);
+        var odds = repeated.Basis.CreateContrast([0, 1, 4, 5], [1, -1, -1, 1]);
         Near(Math.Log(2), SamplingInference.From(repeated, Token).Estimate(odds)[0].Estimate);
     }
 
@@ -263,7 +263,7 @@ public sealed class ScoreTermsTests
         var terms = GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column));
         var spec = LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(row));
         var fit = Fit(spec, ScoreTerms.LinearByLinear(row, [0, 1e-6], column, [0, 1e-6]));
-        var both = fit.Basis.Contrast([0, 1, 2, 3], [-1, 1, 0, 0, 0, 0, -1, 1]).EqualTo();
+        var both = fit.Basis.CreateContrast([0, 1, 2, 3], [-1, 1, 0, 0, 0, 0, -1, 1]).EqualTo();
 
         var restricted = Regular(LogLinear.FitRestricted(fit, both, Token));
         foreach (var mean in restricted.FittedCounts)
@@ -284,7 +284,7 @@ public sealed class ScoreTermsTests
         // The common Poisson mean is the arithmetic mean, regardless of the units of x.
         Near(15, restricted.FittedCounts[0]);
         Near(15, restricted.FittedCounts[1]);
-        var second = fit.Basis.Contrast([1], [1]);
+        var second = fit.Basis.CreateContrast([1], [1]);
         Near(Math.Log(15), SamplingInference.From(restricted, Token).Estimate(second)[0].Estimate);
     }
 
@@ -318,8 +318,8 @@ public sealed class ScoreTermsTests
         var table = CountTable.Create([x], [10, 20, 20]);
         var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson);
         var fit = Fit(spec, ScoreTerms.Polynomial(x, [0, 1, 1 + (1 / scale)], 1));
-        var close = fit.Basis.Contrast([1, 2], [-scale, scale]);
-        var unit = fit.Basis.Contrast([0, 1], [-1, 1]);
+        var close = fit.Basis.CreateContrast([1, 2], [-scale, scale]);
+        var unit = fit.Basis.CreateContrast([0, 1], [-1, 1]);
 
         Assert.Equal(1, close.RowSpan(0)[1]);
         var inference = SamplingInference.From(fit, Token);

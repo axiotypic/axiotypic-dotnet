@@ -42,7 +42,7 @@ var open = question.CheckAdjustment();
 var adjusted = original.Highlight(question.CheckAdjustment(prior));
 Save("unadjusted.svg", "Tutoring without adjustment", original.Highlight(open).Layout(size, style));
 page.Write(open.Report);
-Save("adjustment.svg", "Adjust for prior attainment", adjusted.AdjustmentView().Layout(size, style));
+Save("adjustment.svg", "Adjust for prior attainment", adjusted.CreateAdjustmentView().Layout(size, style));
 Save("intervention.svg", "Give everyone tutoring", adjusted.Intervene(tutoring, value: 1).Layout(size, style));
 
 // Longer labels need more room. Break them over several lines, draw the graph across the page and let it choose its size.

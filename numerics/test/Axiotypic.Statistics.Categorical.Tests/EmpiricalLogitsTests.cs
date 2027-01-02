@@ -48,7 +48,7 @@ public sealed class EmpiricalLogitsTests
         var logs = CategoricalWls.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(a, b))).GetFitOrThrow();
         var logits = EmpiricalLogits.Fit(Severity([9, 29, 19, 37])).GetFitOrThrow();
         LogLinearTests.Near(logits.SumOfSquares, logs.SumOfSquares);
-        var effect = logs.Estimate(logs.Basis.Contrast([0, 1, 4, 5], [1, -1, -1, 1]))[0];
+        var effect = logs.Estimate(logs.Basis.CreateContrast([0, 1, 4, 5], [1, -1, -1, 1]))[0];
         CheckCoefficients(logits, [-1.3712852411930614, effect.Estimate, 1.0871098732027272],
             [0.28539443226061817, effect.StandardError, 0.28984965683901203]);
     }

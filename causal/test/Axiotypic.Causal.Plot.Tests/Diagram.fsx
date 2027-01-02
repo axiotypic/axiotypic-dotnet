@@ -52,7 +52,7 @@ let question = dag.TotalEffect(tutoring, passed)
 let original = CausalPlot.Diagram dag
 let adjusted = original.Highlight(question.CheckAdjustment [| prior |])
 render (original.Highlight(question.CheckAdjustment [||]))
-render (adjusted.AdjustmentView())
+render (adjusted.CreateAdjustmentView())
 render (adjusted.Intervene(tutoring, value = 1.))
 // A typed value converts by itself or through a factory.
 render (adjusted.InterveneAt(tutoring, "yes"))

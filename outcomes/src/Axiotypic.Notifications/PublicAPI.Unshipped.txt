@@ -1,1 +1,25 @@
 #nullable enable
+*REMOVED*static Axiotypic.Notifications.Notification.Critical(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+*REMOVED*static Axiotypic.Notifications.Notification.Critical(string! code, string! message) -> Axiotypic.Notifications.Notification!
+*REMOVED*static Axiotypic.Notifications.Notification.Debug(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+*REMOVED*static Axiotypic.Notifications.Notification.Debug(string! code, string! message) -> Axiotypic.Notifications.Notification!
+*REMOVED*static Axiotypic.Notifications.Notification.Error(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+*REMOVED*static Axiotypic.Notifications.Notification.Error(string! code, string! message) -> Axiotypic.Notifications.Notification!
+*REMOVED*static Axiotypic.Notifications.Notification.Information(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+*REMOVED*static Axiotypic.Notifications.Notification.Information(string! code, string! message) -> Axiotypic.Notifications.Notification!
+*REMOVED*static Axiotypic.Notifications.Notification.Trace(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+*REMOVED*static Axiotypic.Notifications.Notification.Trace(string! code, string! message) -> Axiotypic.Notifications.Notification!
+*REMOVED*static Axiotypic.Notifications.Notification.Warning(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+*REMOVED*static Axiotypic.Notifications.Notification.Warning(string! code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.CreateCritical(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.CreateCritical(string! code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.CreateDebug(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.CreateDebug(string! code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.CreateError(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.CreateError(string! code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.CreateInformation(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.CreateInformation(string! code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.CreateTrace(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.CreateTrace(string! code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.CreateWarning(Axiotypic.Notifications.DiagnosticCode code, string! message) -> Axiotypic.Notifications.Notification!
+static Axiotypic.Notifications.Notification.CreateWarning(string! code, string! message) -> Axiotypic.Notifications.Notification!

@@ -50,7 +50,7 @@ public sealed class TableBasisTests
     {
         var basis = new TableBasis(StructuralTable().Compile(), DesignRank.DefaultTolerance, default);
         const double Small = 4e12 * double.Epsilon;
-        var contrast = basis.Contrast([0, 1], [double.MaxValue, -double.MaxValue / 2, 0, double.Epsilon,
+        var contrast = basis.CreateContrast([0, 1], [double.MaxValue, -double.MaxValue / 2, 0, double.Epsilon,
             Small, double.Epsilon - Small]);
 
         // Both cells have intercept one. Their weights can have a finite sum even if their magnitudes do not.

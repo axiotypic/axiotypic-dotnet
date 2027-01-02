@@ -257,8 +257,8 @@ that is three quarters of the way from 10 to 20, giving 17.5.
 
 `Quantiles` takes several probabilities or uses equally spaced probabilities. Ties can give repeated cut points, so
 the resulting groups can differ in size. To put each row in its group, use
-[`QuantileBins`](#groups-of-about-equal-size). `QuantileMethod` names the nine methods of Hyndman and Fan as NumPy does.
-NumPy and R also default to linear interpolation at the same positions.
+[`CreateQuantileBins`](#groups-of-about-equal-size). `QuantileMethod` names the nine methods of Hyndman and Fan as NumPy
+does. NumPy and R also default to linear interpolation at the same positions.
 
 Positions outside the sample take its smallest or largest value. They are not extrapolated. A singleton
 repeats its value at each cut point. A missing value makes every quantile NaN. Name the result type for an
@@ -334,7 +334,7 @@ elements, it sorts a temporary copy and writes it back only if the call succeeds
 
 ### Groups of about equal size
 
-`QuantileBins` takes a number of groups and returns the
+`CreateQuantileBins` takes a number of groups and returns the
 [bins](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#put-numbers-in-bins)
 that split a column into them. The edges are the quantiles of the values that are present.
 
@@ -346,7 +346,7 @@ using Axiotypic.Statistics;
 var score = Col.Named<double>("score");
 ReadOnlyDataFrame training = [ReadOnlySeries.Create([31.0, 40, 44, 52, 47, 60], "score")];
 
-var thirds = training.Column(score).QuantileBins(3).WithNames("low", "middle", "high");
+var thirds = training.Column(score).CreateQuantileBins(3).WithNames("low", "middle", "high");
 var grouped = training.WithColumn(score.Bin(Col.Named<NaValue<string>>("group"), thirds));
 // thirds.Edges = 42.666666666666664, 48.666666666666664
 // group = low, low, middle, high, middle, high
@@ -360,7 +360,7 @@ open Axiotypic.Statistics
 let score = Col.Named<float>("score")
 let training = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| 31.; 40.; 44.; 52.; 47.; 60. |], "score"))
 
-let thirds = training.Column(score).QuantileBins(3).WithNames("low", "middle", "high")
+let thirds = training.Column(score).CreateQuantileBins(3).WithNames("low", "middle", "high")
 let grouped = training.WithColumn(score.Bin(Col.Named<NaValue<string>>("group"), thirds))
 ```
 
@@ -368,14 +368,22 @@ Use `thirds` on new scores to put them in the training groups. The ends are open
 above 60 is high.
 
 Equal values always share a group. If many are equal, quantiles repeat and there are fewer groups than you asked for.
-`QuantileBins` then throws `ArgumentException`. Pass `allowFewer: true` to accept them and read how many there are from
-`Count`. By default a value equal to an edge goes in the group below it. `ClosedSide.Left` puts it in the group above.
+`CreateQuantileBins` then throws `ArgumentException`. Pass `allowFewer: true` to accept them and read how many there are
+from `Count`. By default a value equal to an edge goes in the group below it. `ClosedSide.Left` puts it in the group above.
 
 A method such as `InvertedCdf` picks one of the values as the edge. Closed on the left, the lowest group can then be
 empty, even if all values differ.
 
 An edge is a `double`. If a quantile rounds across a value, the edge moves to the nearest `double` that keeps the value
 in its group. Two large whole numbers can be too close for any `double` to separate them, and that is an error.
+
+After version 0.28.0, `QuantileBins` is `CreateQuantileBins`, because each call makes new bins. The arguments, defaults,
+results and exceptions are the same. Update every Axiotypic package that you use to the same version, rename each call and
+rebuild your code. Code compiled with the old name fails with the new package.
+
+| In 0.28.0, in C# and F# | Now |
+| --- | --- |
+| `training.Column(score).QuantileBins(3)` | `training.Column(score).CreateQuantileBins(3)` |
 
 ## Skewness, kurtosis and Describe
 

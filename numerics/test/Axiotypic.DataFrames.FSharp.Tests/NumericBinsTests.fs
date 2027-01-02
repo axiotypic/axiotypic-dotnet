@@ -39,7 +39,8 @@ let ``bins take names and a quantile method from F#`` () =
     let minutes = Col.Named<float>("minutes")
     let speed = Col.Named<NaValue<string>>("speed")
     let calls = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| 1.; 2.; 3.; 4.; nan |], "minutes"))
-    let bins = calls |> Frame.column minutes |> fun times -> times.QuantileBins(2, method = QuantileMethod.InvertedCdf)
+    let bins =
+        calls |> Frame.column minutes |> fun times -> times.CreateQuantileBins(2, method = QuantileMethod.InvertedCdf)
     Assert.Equal<float>([ 2. ], bins.Edges)
 
     let result = calls |> Frame.withColumn (minutes.Bin(speed, bins.WithNames("short", "long")))

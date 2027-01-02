@@ -15,8 +15,8 @@ var plots = ShapPlot.FromFormula(result, "Training rows");
 
 // Explain the first prediction on its own, then compare the two rows on the same scale.
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/learning");
-Save("waterfall.svg", plots.Waterfall(0));
-Save("distribution.svg", plots.Distribution());
+Save("waterfall.svg", plots.CreateWaterfall(0));
+Save("distribution.svg", plots.CreateDistribution());
 
 void Save(string name, ShapChart chart)
 {

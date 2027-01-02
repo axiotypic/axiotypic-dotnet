@@ -44,7 +44,7 @@ public sealed class ExtendedTableFit
     public SupportResult.Found Support { get; }
 
     /// <summary>Gets the design of every active cell, including the forced zeros.</summary>
-    /// <remarks>Use <see cref="TableBasis.Contrast"/> of this basis to ask <see cref="Estimate"/> about any active cell.</remarks>
+    /// <remarks>Use <see cref="TableBasis.CreateContrast"/> of this basis to ask <see cref="Estimate"/> about any active cell.</remarks>
     public TableBasis NominalBasis { get; }
 
     /// <summary>Gets the design of the cells with positive fitted counts, with its own rank and aliases.</summary>

@@ -19,7 +19,7 @@ public sealed class QuantileBinsTests
         var training = DataFrame.Create(Series.Create(ages, "age"));
 
         // Linear quantiles of the twelve sorted ages: 26 + 0.75 × 3, 33 + 0.5 × 4 and 45 + 0.25 × 9.
-        var bins = training.Column(age).QuantileBins(4);
+        var bins = training.Column(age).CreateQuantileBins(4);
         Assert.Equal([28.25, 35, 47.25], bins.Edges);
         Assert.Equal<NaValue<string>>(["28.25 and below", "over 28.25 to 35", "over 35 to 47.25", "over 47.25"], bins.Categories.ToArray());
 
@@ -36,11 +36,11 @@ public sealed class QuantileBinsTests
     {
         var visits = Series.Create([0, 0, 0, 0, 0, 0, 1, 2], "visits");
 
-        var error = Assert.Throws<ArgumentException>("groups", () => visits.QuantileBins(4));
+        var error = Assert.Throws<ArgumentException>("groups", () => visits.CreateQuantileBins(4));
         Assert.Contains("The cuts leave 2 groups with values, not 4", error.Message, StringComparison.Ordinal);
 
         // The quartiles are 0, 0 and 0.25. No value lies above 0 and at most 0.25, so 0 cannot separate two groups.
-        var bins = visits.QuantileBins(4, allowFewer: true);
+        var bins = visits.CreateQuantileBins(4, allowFewer: true);
         Assert.Equal(2, bins.Count);
         Assert.Equal([0.25], bins.Edges);
     }
@@ -49,8 +49,8 @@ public sealed class QuantileBinsTests
     public void ADifferentMethodGivesItsOwnEdges()
     {
         var x = Series.Create([10.0, 20, 30, 40], "x");
-        Assert.Equal([25.0], x.QuantileBins(2).Edges);
-        Assert.Equal([20.0], x.QuantileBins(2, method: QuantileMethod.InvertedCdf).Edges);
+        Assert.Equal([25.0], x.CreateQuantileBins(2).Edges);
+        Assert.Equal([20.0], x.CreateQuantileBins(2, method: QuantileMethod.InvertedCdf).Edges);
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public sealed class QuantileBinsTests
         Assert.Equal([1, 2], Counts(ClosedSide.Left));
 
         int[] Counts(ClosedSide side) => ((ReadOnlySeries<NaValue<string>>)frame.WithColumn(
-            x.Bin(s_group, frame.Column(x).QuantileBins(2, side))).Column(s_group)).CategoryCounts();
+            x.Bin(s_group, frame.Column(x).CreateQuantileBins(2, side))).Column(s_group)).CategoryCounts();
     }
 
     [Fact]
@@ -71,11 +71,11 @@ public sealed class QuantileBinsTests
         var fee = Col.Named<NaValue<decimal>>("fee");
         NaValue<decimal>[] fees = [0.1m, default, 0.2m, 0.3m, 0.4m];
         var frame = DataFrame.Create(Series.Create(fees, name: "fee"));
-        var bins = frame.Column(fee).QuantileBins(2, method: QuantileMethod.InvertedCdf);
+        var bins = frame.Column(fee).CreateQuantileBins(2, method: QuantileMethod.InvertedCdf);
         Assert.Equal([0.2], bins.Edges);
         Assert.Equal<NaValue<string>>(["0.2 and below", default, "0.2 and below", "over 0.2", "over 0.2"],
             frame.WithColumn(fee.Bin(s_group, bins)).Column(s_group).ToArray());
-        Assert.Equal([0.2], Series.Create([0.1m, 0.2m, 0.3m, 0.4m]).QuantileBins(2, method: QuantileMethod.InvertedCdf).Edges);
+        Assert.Equal([0.2], Series.Create([0.1m, 0.2m, 0.3m, 0.4m]).CreateQuantileBins(2, method: QuantileMethod.InvertedCdf).Edges);
     }
 
     // Groups depend only on the order of the values. Numbers that a double can barely tell apart, or cannot, must split in the
@@ -109,7 +109,7 @@ public sealed class QuantileBinsTests
                         NumericBins bins;
                         try
                         {
-                            bins = frame.Column(x).QuantileBins(groups, side, method, allowFewer: true);
+                            bins = frame.Column(x).CreateQuantileBins(groups, side, method, allowFewer: true);
                         }
                         catch (ArgumentException error) when (error.Message.StartsWith("The cuts leave every value", StringComparison.Ordinal))
                         {
@@ -132,7 +132,7 @@ public sealed class QuantileBinsTests
         long[] values = [0, 9007199254740993, 9007199254741000, 9007199254741001];
         var x = Col.Named<long>("x");
         var frame = DataFrame.Create(Series.Create(values, "x"));
-        var bins = frame.Column(x).QuantileBins(2, method: QuantileMethod.InvertedCdf);
+        var bins = frame.Column(x).CreateQuantileBins(2, method: QuantileMethod.InvertedCdf);
         Assert.Equal([9007199254740994], bins.Edges);
         Assert.Equal([2, 2], ((ReadOnlySeries<NaValue<string>>)frame.WithColumn(x.Bin(s_group, bins)).Column(s_group)).CategoryCounts());
     }
@@ -142,21 +142,21 @@ public sealed class QuantileBinsTests
     {
         // The doubles nearest to these two are 2^53 and 2^53 + 2.
         var x = Series.Create([9007199254740993, 9007199254740994], "x");
-        var error = Assert.Throws<ArgumentException>("series", () => x.QuantileBins(2, allowFewer: true));
+        var error = Assert.Throws<ArgumentException>("series", () => x.CreateQuantileBins(2, allowFewer: true));
         Assert.Contains("between 9007199254740993 and 9007199254740994. An edge is a double, and none separates", error.Message, StringComparison.Ordinal);
 
         // Closed on the left, an edge equal to the second value separates them.
-        Assert.Equal([9007199254740994], x.QuantileBins(2, ClosedSide.Left).Edges);
-        Assert.Throws<ArgumentException>("series", () => Series.Create([0.1234567890123456789012345678m, 0.1234567890123456789012345679m]).QuantileBins(2));
+        Assert.Equal([9007199254740994], x.CreateQuantileBins(2, ClosedSide.Left).Edges);
+        Assert.Throws<ArgumentException>("series", () => Series.Create([0.1234567890123456789012345678m, 0.1234567890123456789012345679m]).CreateQuantileBins(2));
     }
 
     [Fact]
     public void DistinctValuesCanLeaveAGroupEmptyWithoutTies()
     {
-        var two = Assert.Throws<ArgumentException>("series", () => Series.Create([1, 2], "x").QuantileBins(2, ClosedSide.Left, QuantileMethod.InvertedCdf));
+        var two = Assert.Throws<ArgumentException>("series", () => Series.Create([1, 2], "x").CreateQuantileBins(2, ClosedSide.Left, QuantileMethod.InvertedCdf));
         Assert.Contains("The cuts leave every value in one group.", two.Message, StringComparison.Ordinal);
         var four = Assert.Throws<ArgumentException>("groups",
-            () => Series.Create([1, 2, 3, 4], "x").QuantileBins(4, ClosedSide.Left, QuantileMethod.InvertedCdf));
+            () => Series.Create([1, 2, 3, 4], "x").CreateQuantileBins(4, ClosedSide.Left, QuantileMethod.InvertedCdf));
         Assert.Contains("The cuts leave 3 groups with values, not 4.", four.Message, StringComparison.Ordinal);
     }
 
@@ -164,18 +164,18 @@ public sealed class QuantileBinsTests
     public void InvalidRequestsNameTheirParameter()
     {
         var x = Series.Create([1.0, 2, 3], "x");
-        Assert.Throws<ArgumentNullException>("series", () => ((Series<double>)null!).QuantileBins(2));
-        Assert.Throws<ArgumentNullException>("series", () => ((Series<NaValue<decimal>>)null!).QuantileBins(2));
-        Assert.Throws<ArgumentOutOfRangeException>("groups", () => x.QuantileBins(1));
-        Assert.Throws<ArgumentOutOfRangeException>("closed", () => x.QuantileBins(2, (ClosedSide)2));
-        Assert.Throws<ArgumentOutOfRangeException>("method", () => x.QuantileBins(2, method: (QuantileMethod)99));
-        Assert.Throws<ArgumentException>("groups", () => x.QuantileBins(4));
-        Assert.Throws<ArgumentException>("series", () => Series.Create([1.0, 1, 1], "x").QuantileBins(2, allowFewer: true));
+        Assert.Throws<ArgumentNullException>("series", () => ((Series<double>)null!).CreateQuantileBins(2));
+        Assert.Throws<ArgumentNullException>("series", () => ((Series<NaValue<decimal>>)null!).CreateQuantileBins(2));
+        Assert.Throws<ArgumentOutOfRangeException>("groups", () => x.CreateQuantileBins(1));
+        Assert.Throws<ArgumentOutOfRangeException>("closed", () => x.CreateQuantileBins(2, (ClosedSide)2));
+        Assert.Throws<ArgumentOutOfRangeException>("method", () => x.CreateQuantileBins(2, method: (QuantileMethod)99));
+        Assert.Throws<ArgumentException>("groups", () => x.CreateQuantileBins(4));
+        Assert.Throws<ArgumentException>("series", () => Series.Create([1.0, 1, 1], "x").CreateQuantileBins(2, allowFewer: true));
         Assert.Throws<ArgumentException>("series",
-            () => Series.Create([1.0, double.PositiveInfinity, double.PositiveInfinity], "x").QuantileBins(2));
-        Assert.Throws<EmptySequenceException>(() => Series.Create([double.NaN], "x").QuantileBins(2));
+            () => Series.Create([1.0, double.PositiveInfinity, double.PositiveInfinity], "x").CreateQuantileBins(2));
+        Assert.Throws<EmptySequenceException>(() => Series.Create([double.NaN], "x").CreateQuantileBins(2));
 
         // A character is a number to .NET, but text in a frame.
-        Assert.Throws<ArgumentException>("series", () => Series.Create(['a', 'b', 'c'], "x").QuantileBins(2));
+        Assert.Throws<ArgumentException>("series", () => Series.Create(['a', 'b', 'c'], "x").CreateQuantileBins(2));
     }
 }
