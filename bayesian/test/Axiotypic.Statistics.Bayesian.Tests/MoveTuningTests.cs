@@ -475,6 +475,48 @@ public sealed class MoveTuningTests
             group.ResampleAndMove(weighted, 1, cancellationToken: new CancellationToken(true)));
     }
 
+    // With new states, every transition would allocate at least two: where it starts and where a step ends.
+    [Fact]
+    public void MoreSweepsAllocateLessThanOneStateForEachTransition()
+    {
+        var (group, weighted) = WideExample();
+        var transitions = 20 * weighted.Draws;
+        var extra = Bytes(21) - Bytes(1);
+        Assert.True(extra < transitions * StateBytes, $"{transitions} more transitions allocated {extra} more bytes.");
+
+        long Bytes(int moves) => AllocationCounter.Allocated(
+            () => group.ResampleAndMove(weighted, moves, 0.1, maxDepth: 3, cancellationToken: Token));
+    }
+
+    // At this depth each of the eight runs keeps at most four states for each of the three masses, so 96 in all. New
+    // states for the 800 transitions would be at least 1600. The limit leaves room for the rest of the call.
+    [Fact]
+    public void TuningAllocatesLessThanOneStateForEachTransition()
+    {
+        var (group, weighted) = WideExample();
+        Assert.Equal(800, Tuning(Move()).Transitions);
+        Assert.InRange(AllocationCounter.Allocated(Move), 1, 800 * StateBytes);
+
+        ResampledPosterior Move() => group.ResampleAndMove(weighted, 1, maxDepth: 1, cancellationToken: Token);
+    }
+
+    private const int WideCoordinates = 16;
+
+    // A state holds a position, a momentum and a gradient, each twice.
+    private const long StateBytes = 6 * sizeof(double) * WideCoordinates;
+
+    private static (UpdateModel Group, UpdatedPosterior Weighted) WideExample()
+    {
+        var group = Prior(58, 10).BeginUpdate();
+        var center = group.Retain("c");
+        for (var i = 0; i < WideCoordinates; i++)
+        {
+            group.Parameter($"e{i}", new Normal(center, 1));
+        }
+
+        return (group, group.Update(cancellationToken: Token));
+    }
+
     private static PriorDraws Prior(ulong seed, int draws = Draws)
     {
         var model = new Model();
