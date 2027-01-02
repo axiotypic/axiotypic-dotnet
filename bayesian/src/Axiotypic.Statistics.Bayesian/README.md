@@ -561,9 +561,8 @@ count that it has not seen. The scores estimate this from one fit per model.
 
 ```csharp
 using Axiotypic.Statistics.Bayesian;
-using Axiotypic.Statistics.Modeling;
 
-var counts = Response.Poisson([3, 0, 10, 0, 5, 1, 2, 6, 0, 4, 1, 12, 2, 0, 7, 3, 1, 8, 0, 5]);
+int[] counts = [3, 0, 10, 0, 5, 1, 2, 6, 0, 4, 1, 12, 2, 0, 7, 3, 1, 8, 0, 5];
 var ranking = ModelRanking.Create(new Dictionary<string, PredictiveScore>
 {
     ["Poisson"] = Score((_, mean) => new Poisson(mean)),
@@ -575,23 +574,20 @@ Console.WriteLine(ranking);
 PredictiveScore Score(Func<Model, Expr, CountDistribution> law)
 {
     var candidate = new Model();
-    candidate.Observe("events", law(candidate, candidate.Parameter("mean", new Gamma(shape: 2, rate: 1))), counts);
+    candidate.ObserveCounts("events", law(candidate, candidate.Parameter("mean", new Gamma(shape: 2, rate: 1))), counts);
     return candidate.LogLikelihood(candidate.Sample(new NutsOptions(1)), "events").Loo();
 }
 ```
 
 ```fsharp
-open System
 open Axiotypic.Statistics.Bayesian
-open Axiotypic.Statistics.Modeling
 
-let values = [| 3; 0; 10; 0; 5; 1; 2; 6; 0; 4; 1; 12; 2; 0; 7; 3; 1; 8; 0; 5 |]
-let counts = Response.Poisson(ReadOnlySpan values)
+let counts = [| 3; 0; 10; 0; 5; 1; 2; 6; 0; 4; 1; 12; 2; 0; 7; 3; 1; 8; 0; 5 |]
 
 let score (law: Model -> Expr -> CountDistribution) =
     let candidate = Model()
     let mean = candidate.Parameter("mean", Gamma(shape = 2., rate = 1.))
-    candidate.Observe("events", law candidate mean, counts)
+    candidate.ObserveCounts("events", law candidate mean, counts)
     let fit = candidate.Sample(NutsOptions 1UL)
     candidate.LogLikelihood(fit, "events").Loo()
 

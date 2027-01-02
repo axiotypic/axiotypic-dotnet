@@ -259,14 +259,14 @@ var detector = new Model();
 var background = detector.Parameter("background", new HalfNormal(5));
 var gain = detector.Parameter("gain", new HalfNormal(5));
 var expectedEvents = background + gain * [0, 1, 2, 4];
-detector.Observe("events", new Poisson(expectedEvents), Response.Poisson([2, 5, 7, 14]));
+detector.ObserveCounts("events", new Poisson(expectedEvents), [2, 5, 7, 14]);
 detector.Outcome("next", new Poisson(background + gain * 3), count: 1);
 
 var start = detector.Parameter("start", new Normal(0, 1));
 var decline = detector.Parameter("decline", new HalfNormal(1));
 double[] machines = [Math.Log(2), Math.Log(4), Math.Log(4)];
 var logFaults = start - decline * [0, 1, 2] + machines;
-detector.Observe("faults", new Poisson(Functions.Exp(logFaults)), Response.Poisson([4, 5, 2]));
+detector.ObserveCounts("faults", new Poisson(Functions.Exp(logFaults)), [4, 5, 2]);
 ```
 
 ```fsharp
@@ -275,15 +275,13 @@ let detector =
         let! background = parameter "background" (HalfNormal 5.)
         let! gain = parameter "gain" (HalfNormal 5.)
         let expectedEvents = background + gain * [| 0.; 1.; 2.; 4. |]
-        let events = Response.Poisson(ReadOnlySpan<int>([| 2; 5; 7; 14 |]))
-        do! observeCounts "events" (Poisson expectedEvents) events
+        do! observeExactCounts "events" (Poisson expectedEvents) [| 2; 5; 7; 14 |]
 
         let! start = parameter "start" (Normal(0., 1.))
         let! decline = parameter "decline" (HalfNormal 1.)
         let machines = [| log 2.; log 4.; log 4. |]
         let logFaults = start - decline * [| 0.; 1.; 2. |] + machines
-        let faults = Response.Poisson(ReadOnlySpan<int>([| 4; 5; 2 |]))
-        do! observeCounts "faults" (Poisson(Functions.Exp logFaults)) faults
+        do! observeExactCounts "faults" (Poisson(Functions.Exp logFaults)) [| 4; 5; 2 |]
     }
     |> build
 ```
@@ -305,7 +303,7 @@ let detector =
   prior on positive values, as the background and the gain have here. An update, `PredictExpectedResponse` and
   `Simulate` throw `ArithmeticException`. A negative constant throws `ArgumentOutOfRangeException` before the name
   is reserved.
-- The rate or its logarithm has one value for all rows or one per row. A missing count is an error.
+- The rate or its logarithm has one value for all rows or one per row. A negative or missing count is an error.
 - The variance of a count is its rate. Real counts often vary more, so compare
   [simulated counts](Predictions.md#predict-means-and-simulate-outcomes) with yours.
 - `PredictExpectedResponse` returns the rate. `Simulate` throws `OverflowException` for a rate above 2,147,483,647.
@@ -313,10 +311,25 @@ let detector =
   the Poisson regression with the same logarithm.
 
 `Poisson`, `NegativeBinomial` and [`CustomCountDistribution`](Custom-models.md#define-a-distribution-of-counts) derive
-from `CountDistribution` and take a `PoissonResponse` for exact counts. The first two also accept [counts
-reported as ranges](#fit-counts-reported-as-ranges). `Binomial` and `BetaBinomial` derive from `SuccessDistribution` and
-take a `BinomialResponse`, which holds the number of trials of each row. A distribution with the other kind of data does
-not compile.
+from `CountDistribution`. Choose how to pass the counts by what you have:
+
+| Counts | C# | F# |
+| --- | --- | --- |
+| Exact, as `int` values | `ObserveCounts(name, distribution, counts)` | `observeExactCounts` |
+| Exact, in a `PoissonResponse` | `Observe(name, distribution, response)` | `observeCounts` |
+| [Reported as ranges](#fit-counts-reported-as-ranges) | `Observe(name, distribution, ranges)` | `observeCountRanges` |
+| Successes in a known number of trials | `Observe(name, distribution, Response.Binomial(successes, trials))` | `observeSuccesses` |
+
+- The first two rows give the same model. The distribution alone chooses the likelihood. A `PoissonResponse` holds exact
+  counts and does not make the model Poisson. In a [regression specification](#compile-poisson-regression), which has no
+  separate distribution, it does.
+- A `CustomCountDistribution` accepts `CountRange` rows only when each row has equal lower and upper limits.
+- In F#, `observeExactCounts` accepts a named array or an array literal such as `[| 3; 0 |]`. When calling the C#
+  method `ObserveCounts` directly, pass a named array or wrap the literal in `ReadOnlySpan [| 3; 0 |]`.
+- **Use trials when you know them.** For 6 correct answers to 9 questions, no count can exceed 9. A Poisson or negative
+  binomial model ignores that limit and can simulate 12. `Binomial` and `BetaBinomial` derive from `SuccessDistribution`
+  and take a `BinomialResponse`, which holds the number of trials of each row. A distribution with the other kind of data
+  does not compile.
 
 ## Fit counts that vary more than a binomial
 
@@ -358,25 +371,25 @@ give a variance of 7.5. Larger precisions bring the variance closer to 3. PyMC c
 it `size`. See [the table of names](Priors.md#choose-a-rate-or-a-scale).
 
 ```csharp
-var counts = Response.Poisson([3, 0, 10, 0, 5, 1, 2, 6]);
+int[] counts = [3, 0, 10, 0, 5, 1, 2, 6];
 var visits = new Model();
 var mean = visits.Parameter("mean", new Gamma(shape: 2, rate: 1));
 var precision = visits.Parameter("precision", new Exponential(rate: 0.5));
-visits.Observe("events", new NegativeBinomial(mean: mean, precision: precision), counts);
+visits.ObserveCounts("events", new NegativeBinomial(mean: mean, precision: precision), counts);
 ```
 
 ```fsharp
-let counts = Response.Poisson(ReadOnlySpan<int>([| 3; 0; 10; 0; 5; 1; 2; 6 |]))
+let counts = [| 3; 0; 10; 0; 5; 1; 2; 6 |]
 let visits =
     bayes {
         let! mean = parameter "mean" (Gamma(shape = 2., rate = 1.))
         let! precision = parameter "precision" (Exponential(rate = 0.5))
-        do! observeCounts "events" (NegativeBinomial(mean = mean, precision = precision)) counts
+        do! observeExactCounts "events" (NegativeBinomial(mean = mean, precision = precision)) counts
     }
     |> build
 ```
 
-`Response.Poisson` holds the counts. Use the same rows with `Poisson(mean)` in a second model to
+Use the same counts with `Poisson(mean)` in a second model to
 [compare their leave-one-out scores](Model-comparison.md#compare-predictive-accuracy). A mean of zero allows only zero
 events. If you have the log mean, pass `Functions.Exp` of it. The likelihood keeps the logarithm even if the mean rounds
 to zero. As with `Poisson`, the likelihood and predictions use the log odds in `1 - Functions.Logistic(x)`, even

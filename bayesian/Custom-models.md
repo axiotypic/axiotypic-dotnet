@@ -93,8 +93,8 @@ For fixed bounds, allow observed endpoints only if your log density is finite th
 Use `CustomCountDistribution` for counts without a known limit if neither `Poisson` nor `NegativeBinomial` fits. Suppose
 a workshop records how many orders it finishes each day. On some days nobody works, so the count is zero. On other days
 the count has a Poisson distribution. A zero can come from either kind of day, so its probability is the sum of two.
-This is a **zero-inflated Poisson** distribution. Methods that take a `CountDistribution`, such as `Observe` and `Outcome`,
-accept it.
+This is a **zero-inflated Poisson** distribution. Methods that take a `CountDistribution`, such as `ObserveCounts` and
+`Outcome`, accept it.
 
 The C# example also needs `using Axiotypic.Numerics.RandomNumbers;`, `using Axiotypic.Statistics.Distributions;` and
 `using static Axiotypic.Statistics.Bayesian.Functions;`. In F#, open the same namespaces and write
@@ -114,7 +114,7 @@ static CustomCountDistribution ZeroInflatedPoisson(Expr idle, Expr rate) =>
 var workshop = new Model();
 var idle = workshop.Parameter("idle", new Beta(2, 6));
 var rate = workshop.Parameter("rate", new Exponential(1));
-workshop.Observe("finished", ZeroInflatedPoisson(idle, rate), Response.Poisson([0, 0, 1, 0, 2, 0, 3, 0, 1, 0]));
+workshop.ObserveCounts("finished", ZeroInflatedPoisson(idle, rate), [0, 0, 1, 0, 2, 0, 3, 0, 1, 0]);
 ```
 
 ```fsharp
@@ -135,7 +135,7 @@ let workshop =
     bayes {
         let! idle = parameter "idle" (Beta(2., 6.))
         let! rate = parameter "rate" (Exponential 1.)
-        do! observeCounts "finished" (zeroInflatedPoisson idle rate) (Response.Poisson [| 0; 0; 1; 0; 2; 0; 3; 0; 1; 0 |])
+        do! observeExactCounts "finished" (zeroInflatedPoisson idle rate) [| 0; 0; 1; 0; 2; 0; 3; 0; 1; 0 |]
     }
     |> build
 ```
@@ -147,7 +147,7 @@ a zero is 1/4 + 3/4 × exp(−2), or about 0.35. A Poisson distribution with the
 probability per count. The counts are data, so the formula can treat a zero separately. It can also call
 `LogProbabilities` on another distribution, as here. The type of `counts` is `PoissonResponse`, which holds any counts
 without a known limit. It does not mean that they have a Poisson distribution. The library calls the formula once for
-each call to `Observe` or `LogProbabilities`, not once per draw.
+each call to `ObserveCounts`, `Observe` or `LogProbabilities`, not once per draw.
 
 **Read the parameters from `p`.** The draw function sees only the inputs. If the formula used a parameter that
 the draw function does not see, you would fit one model and simulate another. The library therefore refuses a formula or

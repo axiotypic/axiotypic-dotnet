@@ -175,7 +175,7 @@ module ModelDistributions =
     /// <remarks>
     /// The rate is the mean count for the whole row and also its variance. Multiply a rate per unit of time
     /// by the duration. At two events per hour over three hours, use <c>poisson 6.</c>. A zero rate gives
-    /// only zero counts. Use <c>observeCounts</c> for exact counts or <c>observeCountRanges</c> for intervals.
+    /// only zero counts. Use <c>observeExactCounts</c> for exact counts or <c>observeCountRanges</c> for intervals.
     /// </remarks>
     val inline poisson:
         rate: ^Rate -> Poisson

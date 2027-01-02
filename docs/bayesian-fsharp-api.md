@@ -383,6 +383,7 @@ observeMultivariateNormal : string -> MultivariateNormal -> float[,] -> Step<uni
 observeNumeric            : string -> RealDistribution -> 'T array -> Step<unit>
 observeSuccesses          : string -> SuccessDistribution -> BinomialResponse -> Step<unit>
 observeCounts             : string -> CountDistribution -> PoissonResponse -> Step<unit>
+observeExactCounts        : string -> CountDistribution -> int array -> Step<unit>
 observeCountRanges        : string -> CountDistribution -> CountRange array -> Step<unit>
 dirichletMultinomial      : Expr array -> DirichletMultinomial
 observeCategories         : string -> DirichletMultinomial -> MultinomialResponse -> Step<unit>
@@ -448,7 +449,8 @@ observeWith               : string -> RegressionSpec -> CoefficientExpr -> Obser
 - `observeSuccesses` takes any `SuccessDistribution`: a `Binomial` whose probability is [any
   expression](../bayesian/Likelihoods.md#fit-counts-with-any-probability), or a `BetaBinomial` for
   [counts that vary more](../bayesian/Likelihoods.md#fit-counts-that-vary-more-than-a-binomial).
-- `observeCounts` takes a `Poisson`, a `NegativeBinomial` or [your own
+- `observeExactCounts` takes an array of counts, and `observeCounts` takes the same counts in a `PoissonResponse`. Both
+  take a `Poisson`, a `NegativeBinomial` or [your own
   distribution](../bayesian/Custom-models.md#define-a-distribution-of-counts) for counts with no known upper limit. The
   first two also work with `observeCountRanges` for [exact counts and inclusive
   ranges](../bayesian/Likelihoods.md#fit-counts-reported-as-ranges).

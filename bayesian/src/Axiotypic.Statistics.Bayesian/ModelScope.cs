@@ -198,6 +198,11 @@ public sealed partial class ModelScope
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts) =>
         _model.Observe(Qualify(name), distribution, counts);
 
+    /// <summary>Copies exact counts with no known upper limit and adds them in this scope.</summary>
+    /// <inheritdoc cref="Model.ObserveCounts" path="/param|/remarks|/exception"/>
+    public void ObserveCounts(string name, CountDistribution distribution, ReadOnlySpan<int> counts) =>
+        _model.ObserveCounts(Qualify(name), distribution, counts);
+
     /// <inheritdoc cref="Model.Observe(string, CountDistribution, ReadOnlySpan{CountRange})"/>
     [OverloadResolutionPriority(-1)]
     public void Observe(string name, CountDistribution distribution, ReadOnlySpan<CountRange> counts) =>

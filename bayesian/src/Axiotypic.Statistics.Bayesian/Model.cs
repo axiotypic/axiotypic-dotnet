@@ -341,6 +341,57 @@ public sealed partial class Model
         AddCounts(name, distribution, counts, null, nameof(distribution));
     }
 
+    /// <summary>
+    /// Copies exact counts with no known upper limit and adds their independent log likelihoods, with every constant.
+    /// </summary>
+    /// <param name="name">The name of the observations.</param>
+    /// <param name="distribution">
+    /// The likelihood, such as <see cref="Poisson"/>, <see cref="NegativeBinomial"/> or a
+    /// <see cref="CustomCountDistribution"/>. Its inputs have one value for all rows or one per row.
+    /// </param>
+    /// <param name="counts">One count per row, each zero or more. Later changes to the array do not reach the model.</param>
+    /// <remarks>
+    /// This gives the same model as <see cref="Observe(string, CountDistribution, PoissonResponse)"/> with
+    /// <c>Response.Poisson(counts)</c>. Only <paramref name="distribution"/> chooses the likelihood. Use the other method if
+    /// you already have a <see cref="PoissonResponse"/>, for example from a data frame.
+    /// <para>
+    /// If each row counts successes in a known number of trials, such as 6 correct answers to 9 questions, a count cannot
+    /// exceed its trials. Pass <c>Response.Binomial(successes, trials)</c> and a <see cref="SuccessDistribution"/> to
+    /// <see cref="Observe(string, SuccessDistribution, BinomialResponse)"/> instead. For counts reported as ranges, use
+    /// <see cref="Observe(string, CountDistribution, ReadOnlySpan{CountRange})"/>.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// These counts vary more than a Poisson distribution allows, so the model uses a negative binomial.
+    /// <code language="csharp">
+    /// using Axiotypic.Statistics.Bayesian;
+    /// var model = new Model();
+    /// var mean = model.Parameter("mean", new Gamma(shape: 2, rate: 1));
+    /// var precision = model.Parameter("precision", new Exponential(rate: 0.5));
+    /// model.ObserveCounts("events", new NegativeBinomial(mean, precision), [3, 0, 10, 0, 5, 1, 2, 6]);
+    /// </code>
+    /// <code language="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// let counts = [| 3; 0; 10; 0; 5; 1; 2; 6 |]
+    /// let model = Model()
+    /// let mean = model.Parameter("mean", Gamma(shape = 2., rate = 1.))
+    /// let precision = model.Parameter("precision", Exponential(rate = 0.5))
+    /// model.ObserveCounts("events", NegativeBinomial(mean, precision), counts)
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException">The distribution is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">There are no counts.</exception>
+    /// <exception cref="ArgumentException">
+    /// A count is negative, the name is invalid or in use, or the distribution does not fit the rows or model. A
+    /// <see cref="CustomCountDistribution"/> does not fit if its formula gives another number of terms, uses a parameter
+    /// that no input depends on, or gives a log probability above zero without a parameter.
+    /// </exception>
+    public void ObserveCounts(string name, CountDistribution distribution, ReadOnlySpan<int> counts)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        Observe(name, distribution, Response.Poisson(counts));
+    }
+
     /// <summary>Copies exact counts and inclusive ranges and adds one log probability per row.</summary>
     /// <remarks>
     /// For <see cref="Poisson"/> and <see cref="NegativeBinomial"/>, the probability is the sum over all counts

@@ -15,7 +15,6 @@ namespace Axiotypic.Statistics.Bayesian;
 /// using Axiotypic.Numerics.RandomNumbers;
 /// using Axiotypic.Statistics.Bayesian;
 /// using Axiotypic.Statistics.Distributions;
-/// using Axiotypic.Statistics.Modeling;
 /// using static Axiotypic.Statistics.Bayesian.Functions;
 /// var model = new Model();
 /// var idle = model.Parameter("idle", new Beta(2, 6));
@@ -30,14 +29,12 @@ namespace Axiotypic.Statistics.Bayesian;
 ///     },
 ///     draw: (p, rng) =&gt; rng.NextDouble() &lt; p[0] ? 0 : new PoissonDistribution(p[1]).Sample(rng),
 ///     mean: (1 - idle) * rate);
-/// model.Observe("finished", finished, Response.Poisson([0, 0, 1, 0, 2, 0, 3, 0, 1, 0]));
+/// model.ObserveCounts("finished", finished, [0, 0, 1, 0, 2, 0, 3, 0, 1, 0]);
 /// </code>
 /// <code language="fsharp">
-/// open System
 /// open Axiotypic.Numerics.RandomNumbers
 /// open Axiotypic.Statistics.Bayesian
 /// open Axiotypic.Statistics.Distributions
-/// open Axiotypic.Statistics.Modeling
 /// open type Axiotypic.Statistics.Bayesian.Functions
 ///
 /// let model = Model()
@@ -53,8 +50,8 @@ namespace Axiotypic.Statistics.Bayesian;
 ///             LogAddExp(noWork, work)),
 ///         draw = (fun p rng -&gt; if rng.NextDouble() &lt; p[0] then 0 else PoissonDistribution(p[1]).Sample rng),
 ///         mean = (1. - idle) * rate)
-/// let counts = Response.Poisson(ReadOnlySpan [| 0; 0; 1; 0; 2; 0; 3; 0; 1; 0 |])
-/// model.Observe("finished", finished, counts)
+/// let counts = [| 0; 0; 1; 0; 2; 0; 3; 0; 1; 0 |]
+/// model.ObserveCounts("finished", finished, counts)
 /// </code>
 /// </example>
 /// <remarks>
@@ -92,8 +89,9 @@ public sealed class CustomCountDistribution : CountDistribution
     /// <param name="logProbabilities">
     /// Receives the observed counts, with none missing, and the inputs in order. Return one log probability per count,
     /// including all constants. <see cref="PoissonResponse"/> is the type for all counts without an upper limit. It does
-    /// not imply a Poisson distribution. Each call to <see cref="Model.Observe(string, CountDistribution, PoissonResponse)"/>
-    /// or <see cref="CountDistribution.LogProbabilities(PoissonResponse)"/> calls the formula once. A refit calls it once
+    /// not imply a Poisson distribution. Each call to <see cref="Model.ObserveCounts"/>,
+    /// <see cref="Model.Observe(string, CountDistribution, PoissonResponse)"/> or
+    /// <see cref="CountDistribution.LogProbabilities(PoissonResponse)"/> calls the formula once. A refit calls it once
     /// for its training rows and once for its held-out rows, and refits on several workers may call it concurrently. The
     /// caller is responsible for normalization and valid input domains. Any calculation that reads a log probability above
     /// zero by more than 1e-6, which allows for rounding, throws <see cref="ArithmeticException"/>.

@@ -11,8 +11,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// A distribution of independent counts that have no known upper limit, such as <see cref="Poisson"/>.
 /// </summary>
 /// <remarks>
-/// It describes data and predictions. Pass it to
-/// <see cref="Model.Observe(string, CountDistribution, PoissonResponse)"/> with exact counts,
+/// It describes data and predictions. Pass it to <see cref="Model.ObserveCounts"/> with exact counts,
+/// <see cref="Model.Observe(string, CountDistribution, PoissonResponse)"/> with exact counts from a response,
 /// <see cref="Model.Observe(string, CountDistribution, ReadOnlySpan{CountRange})"/> with counts reported as ranges, or
 /// <see cref="Model.Outcome(string, CountDistribution, int)"/> with the number of rows. It cannot be the prior of a
 /// parameter, because the sampler needs a density that changes smoothly. For counts of successes in a known number of
