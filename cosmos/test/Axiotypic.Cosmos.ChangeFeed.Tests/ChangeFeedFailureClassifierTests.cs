@@ -16,17 +16,17 @@ public sealed class ChangeFeedFailureClassifierTests
     {
         Assert.Equal(
             ChangeFeedItemFailureKind.Permanent,
-            _classifier.Classify(ChangeFeedItemException.Permanent("Unknown type.")));
+            _classifier.Classify(ChangeFeedItemException.CreatePermanent("Unknown type.")));
         Assert.Equal(
             ChangeFeedItemFailureKind.Transient,
-            _classifier.Classify(ChangeFeedItemException.Transient("Busy.", new JsonException())));
+            _classifier.Classify(ChangeFeedItemException.CreateTransient("Busy.", new JsonException())));
     }
 
     [Fact]
     public void FindsAClassificationInAnInnerException()
     {
         var exception = new InvalidOperationException(
-            "Processing failed.", ChangeFeedItemException.Permanent("Unknown type."));
+            "Processing failed.", ChangeFeedItemException.CreatePermanent("Unknown type."));
 
         Assert.Equal(ChangeFeedItemFailureKind.Permanent, _classifier.Classify(exception));
     }
@@ -34,7 +34,7 @@ public sealed class ChangeFeedFailureClassifierTests
     [Fact]
     public void TreatsAMixedAggregateAsTransientInEitherOrder()
     {
-        var permanent = ChangeFeedItemException.Permanent("Invalid order.");
+        var permanent = ChangeFeedItemException.CreatePermanent("Invalid order.");
         var timeout = new TimeoutException();
 
         Assert.Equal(
@@ -46,7 +46,7 @@ public sealed class ChangeFeedFailureClassifierTests
     [Fact]
     public void TreatsAnAggregateOfTransientFailuresAsTransient()
     {
-        var aggregate = new AggregateException(ChangeFeedItemException.Transient("Busy."), new TimeoutException());
+        var aggregate = new AggregateException(ChangeFeedItemException.CreateTransient("Busy."), new TimeoutException());
 
         Assert.Equal(ChangeFeedItemFailureKind.Transient, _classifier.Classify(aggregate));
     }
@@ -56,7 +56,7 @@ public sealed class ChangeFeedFailureClassifierTests
     {
         var refused = new CosmosException(
             "Refused.", HttpStatusCode.BadRequest, subStatusCode: 0, activityId: "", requestCharge: 0);
-        var nested = new AggregateException(ChangeFeedItemException.Permanent("Invalid order."), refused);
+        var nested = new AggregateException(ChangeFeedItemException.CreatePermanent("Invalid order."), refused);
         var wrapped = new InvalidOperationException("Processing failed.", nested);
         var aggregate = new AggregateException(wrapped, nested);
 
@@ -67,7 +67,7 @@ public sealed class ChangeFeedFailureClassifierTests
     public void TreatsAnEmptyAggregateAsTransientEvenAlongsideAPermanentCause()
     {
         var empty = new AggregateException();
-        var aggregate = new AggregateException(ChangeFeedItemException.Permanent("Invalid order."), empty);
+        var aggregate = new AggregateException(ChangeFeedItemException.CreatePermanent("Invalid order."), empty);
 
         Assert.Equal(ChangeFeedItemFailureKind.Transient, _classifier.Classify(empty));
         Assert.Equal(ChangeFeedItemFailureKind.Transient, _classifier.Classify(aggregate));
@@ -76,7 +76,7 @@ public sealed class ChangeFeedFailureClassifierTests
     [Fact]
     public void RetriesAnUnknownCauseInAWrappedNestedAggregate()
     {
-        var permanent = ChangeFeedItemException.Permanent("Invalid order.");
+        var permanent = ChangeFeedItemException.CreatePermanent("Invalid order.");
         var nested = new AggregateException(permanent, new InvalidOperationException());
         var wrapped = new InvalidOperationException("Processing failed.", new AggregateException(permanent, nested));
 
@@ -86,9 +86,9 @@ public sealed class ChangeFeedFailureClassifierTests
     [Fact]
     public void HonorsAnExplicitClassificationEvenWhenTheAggregateDisagrees()
     {
-        var permanent = ChangeFeedItemException.Permanent(
+        var permanent = ChangeFeedItemException.CreatePermanent(
             "Invalid order.", new AggregateException(new TimeoutException()));
-        var transient = ChangeFeedItemException.Transient("Busy.", new AggregateException(permanent));
+        var transient = ChangeFeedItemException.CreateTransient("Busy.", new AggregateException(permanent));
 
         Assert.Equal(ChangeFeedItemFailureKind.Permanent, _classifier.Classify(permanent));
         Assert.Equal(ChangeFeedItemFailureKind.Transient, _classifier.Classify(transient));

@@ -61,7 +61,7 @@ public sealed class ChangeFeedItem
     /// <para>
     /// Any other exception is thrown as it is, for the <see cref="IChangeFeedFailureClassifier"/> to classify. It can
     /// be temporary, or a mistake in the type that would quarantine every item. To refuse a value in a constructor or
-    /// converter, throw a <see cref="JsonException"/> or <see cref="ChangeFeedItemException.Permanent"/>.
+    /// converter, throw a <see cref="JsonException"/> or <see cref="ChangeFeedItemException.CreatePermanent"/>.
     /// </para>
     /// <para>
     /// The serializer looks for a type discriminator only at the start of a document, unless
@@ -156,7 +156,7 @@ public sealed class ChangeFeedItem
 
     private static ChangeFeedItemException CreateUnreadable<T>(Exception? exception)
     {
-        return ChangeFeedItemException.Permanent(
+        return ChangeFeedItemException.CreatePermanent(
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"The document cannot be read as {typeof(T).Name}: {exception?.Message ?? "it is null."}"),

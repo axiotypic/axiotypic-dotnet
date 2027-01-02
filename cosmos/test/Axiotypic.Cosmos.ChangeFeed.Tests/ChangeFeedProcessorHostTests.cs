@@ -165,7 +165,7 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
             .AddKeyedSingleton<IChangeFeedQuarantineStore>(TestHost.ProcessorName, store));
 
         host.Services.GetRequiredService<ItemRecorder>().Handle =
-            (_, _) => throw ChangeFeedItemException.Permanent("Unknown type.");
+            (_, _) => throw ChangeFeedItemException.CreatePermanent("Unknown type.");
 
         _ = await RunUntilAsync(host, _ => logs.Entries.Any(ReportsAnError));
 
@@ -186,7 +186,7 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
         });
 
         host.Services.GetRequiredService<ItemRecorder>().Handle = (item, _) => item.Provenance.Id is "poison"
-            ? throw ChangeFeedItemException.Permanent("Unknown type.")
+            ? throw ChangeFeedItemException.CreatePermanent("Unknown type.")
             : Task.CompletedTask;
 
         var recorder = await RunUntilAsync(host, r => r.Items.Count == 2);
@@ -215,7 +215,7 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
 
         using var host = TestHost.Create(_client);
         host.Services.GetRequiredService<ItemRecorder>().Handle =
-            (item, _) => throw ChangeFeedItemException.Permanent("Too deep.");
+            (item, _) => throw ChangeFeedItemException.CreatePermanent("Too deep.");
 
         _ = await RunUntilAsync(host, _ => _gateway.Read("quarantine").Count == 1);
 
@@ -329,7 +329,7 @@ public sealed class ChangeFeedProcessorHostTests : IDisposable
             _client, options => options.IsolateProcessorNamePerMachine = true, environment: environment);
 
         host.Services.GetRequiredService<ItemRecorder>().Handle =
-            (_, _) => throw ChangeFeedItemException.Permanent("Unknown type.");
+            (_, _) => throw ChangeFeedItemException.CreatePermanent("Unknown type.");
 
         _ = await RunUntilAsync(host, _ => _gateway.Read("quarantine").Count == 1);
 

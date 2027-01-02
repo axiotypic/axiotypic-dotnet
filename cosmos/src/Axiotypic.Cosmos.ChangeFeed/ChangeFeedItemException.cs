@@ -68,7 +68,7 @@ public sealed class ChangeFeedItemException : Exception
     /// <param name="reason">Why the item can never be processed. The quarantine record keeps it.</param>
     /// <param name="innerException">The inner exception, if any.</param>
     /// <returns>The exception to throw.</returns>
-    public static ChangeFeedItemException Permanent(string reason, Exception? innerException = null)
+    public static ChangeFeedItemException CreatePermanent(string reason, Exception? innerException = null)
     {
         return new ChangeFeedItemException(ChangeFeedItemFailureKind.Permanent, reason, innerException);
     }
@@ -80,7 +80,7 @@ public sealed class ChangeFeedItemException : Exception
     /// <param name="reason">Why the attempt failed.</param>
     /// <param name="innerException">The inner exception, if any.</param>
     /// <returns>The exception to throw.</returns>
-    public static ChangeFeedItemException Transient(string reason, Exception? innerException = null)
+    public static ChangeFeedItemException CreateTransient(string reason, Exception? innerException = null)
     {
         return new ChangeFeedItemException(ChangeFeedItemFailureKind.Transient, reason, innerException);
     }

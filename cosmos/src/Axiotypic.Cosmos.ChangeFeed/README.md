@@ -101,7 +101,45 @@ the .NET default, which `HostOptions.BackgroundServiceExceptionBehavior` changes
 | A document without a usable `id` | It is stored in the quarantine container without an attempt to process it. |
 | The quarantine record cannot be stored | The feed delivers the whole batch again. |
 
-Throw `ChangeFeedItemException.Permanent` or `ChangeFeedItemException.Transient` to say which kind a failure is.
+To say which kind a failure is, throw `ChangeFeedItemException.CreatePermanent` or
+`ChangeFeedItemException.CreateTransient`. Each takes the reason and, if there is one, the exception that caused the
+failure:
+
+```csharp
+if (!item.Document.TryGetProperty("total", out var total))
+{
+    throw ChangeFeedItemException.CreatePermanent("The order has no total.");
+}
+
+try
+{
+    await sendTotal(total.GetDecimal(), cancellationToken);
+}
+catch (HttpRequestException exception)
+{
+    throw ChangeFeedItemException.CreateTransient("The billing service is unavailable.", exception);
+}
+```
+
+```fsharp
+task {
+    match item.Document.TryGetProperty "total" with
+    | false, _ -> raise (ChangeFeedItemException.CreatePermanent "The order has no total.")
+    | true, total ->
+        try
+            do! sendTotal (total.GetDecimal()) cancellationToken
+        with :? HttpRequestException as ex ->
+            raise (ChangeFeedItemException.CreateTransient("The billing service is unavailable.", ex))
+}
+```
+
+Up to version 0.28.0, these methods had other names. Change the name in each call, keep the arguments and rebuild:
+
+| Up to 0.28.0 | Now |
+| --- | --- |
+| `ChangeFeedItemException.Permanent(reason, innerException)` | `ChangeFeedItemException.CreatePermanent(reason, innerException)` |
+| `ChangeFeedItemException.Transient(reason, innerException)` | `ChangeFeedItemException.CreateTransient(reason, innerException)` |
+
 `ChangeFeedItem.Deserialize` throws a permanent failure for a document that does not fit the type: one that causes
 a `JsonException`, or that has no type discriminator where the type needs one. Anything else that a constructor or
 converter throws is left as it is, because it can be temporary or a mistake in the type.
@@ -403,7 +441,7 @@ public sealed class OrderProcessor : IChangeFeedItemProcessor
     {
         if (!item.Document.TryGetProperty("total", out var total))
         {
-            throw ChangeFeedItemException.Permanent("The order has no total.");
+            throw ChangeFeedItemException.CreatePermanent("The order has no total.");
         }
 
         // A negative total stands in for a service that cannot be reached.
