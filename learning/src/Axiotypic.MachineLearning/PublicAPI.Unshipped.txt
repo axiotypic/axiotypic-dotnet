@@ -12,6 +12,10 @@ Axiotypic.MachineLearning.ClassLabels.Labels.get -> System.Collections.Generic.I
 Axiotypic.MachineLearning.ClassShareClassificationModel
 Axiotypic.MachineLearning.ClassShareClassificationModel.Shares.get -> System.Collections.Generic.IReadOnlyList<double>!
 Axiotypic.MachineLearning.ClassShareClassifier
+Axiotypic.MachineLearning.CrossValidationResult.NegativeLabel.get -> double?
+Axiotypic.MachineLearning.CrossValidationResult.PositiveLabel.get -> double?
+Axiotypic.MachineLearning.CurveResult<TSetting, TModel>.NegativeLabel.get -> double?
+Axiotypic.MachineLearning.CurveResult<TSetting, TModel>.PositiveLabel.get -> double?
 Axiotypic.MachineLearning.ElasticNetRegressionModel
 Axiotypic.MachineLearning.ElasticNetRegressionModel.ErrorBound.get -> double
 Axiotypic.MachineLearning.ElasticNetRegressionModel.Intercept.get -> double
@@ -87,7 +91,15 @@ Axiotypic.MachineLearning.IWeightedMulticlassClassifier<TModel>
 Axiotypic.MachineLearning.IWeightedMulticlassClassifier<TModel>.AcceptsWeights.get -> bool
 Axiotypic.MachineLearning.IWeightedMulticlassClassifier<TModel>.FitWeighted(System.Numerics.Tensors.Tensor<double>! features, string![]! targets, double[]! weights, Axiotypic.MachineLearning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
 Axiotypic.MachineLearning.Clusterers
+Axiotypic.MachineLearning.FittedClassificationPipeline<TModel>.TryGetSavedTrainingData(out Axiotypic.Numerics.Serialization.SavedTrainingData value) -> bool
+Axiotypic.MachineLearning.FittedMulticlassClassificationPipeline<TModel>.TryGetSavedTrainingData(out Axiotypic.Numerics.Serialization.SavedTrainingData value) -> bool
+Axiotypic.MachineLearning.FittedPipeline<TModel>.TryGetSavedTrainingData(out Axiotypic.Numerics.Serialization.SavedTrainingData value) -> bool
+Axiotypic.MachineLearning.FittedSparseClassificationPipeline<TModel>.TryGetSavedTrainingData(out Axiotypic.Numerics.Serialization.SavedTrainingData value) -> bool
+Axiotypic.MachineLearning.FittedSparsePipeline<TModel>.TryGetSavedTrainingData(out Axiotypic.Numerics.Serialization.SavedTrainingData value) -> bool
+Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.TryGetSavedTrainingData(out Axiotypic.Numerics.Serialization.SavedTrainingData value) -> bool
 Axiotypic.MachineLearning.FittedTextClassificationPipeline<TModel>.Weighter.get -> Axiotypic.MachineLearning.FittedWordWeighter?
+Axiotypic.MachineLearning.FittedTextMulticlassClassificationPipeline<TModel>.TryGetSavedTrainingData(out Axiotypic.Numerics.Serialization.SavedTrainingData value) -> bool
+Axiotypic.MachineLearning.FittedTextPipeline<TModel>.TryGetSavedTrainingData(out Axiotypic.Numerics.Serialization.SavedTrainingData value) -> bool
 Axiotypic.MachineLearning.FittedTextPipeline<TModel>.Weighter.get -> Axiotypic.MachineLearning.FittedWordWeighter?
 Axiotypic.MachineLearning.FittedWordWeighter
 Axiotypic.MachineLearning.FittedWordWeighter.FeatureCount.get -> int
@@ -181,12 +193,16 @@ Axiotypic.MachineLearning.OneVersusRestClassificationModel<TModel>
 Axiotypic.MachineLearning.OneVersusRestClassificationModel<TModel>.Models.get -> System.Collections.Generic.IReadOnlyList<TModel>!
 Axiotypic.MachineLearning.OneVersusRestClassificationModel<TModel>.PredictLogOdds(System.Numerics.Tensors.Tensor<double>! features) -> System.Numerics.Tensors.Tensor<double>!
 Axiotypic.MachineLearning.OneVersusRestClassifier<TModel>
+Axiotypic.MachineLearning.PlanSelection<TModel>.NegativeLabel.get -> double?
+Axiotypic.MachineLearning.PlanSelection<TModel>.PositiveLabel.get -> double?
 Axiotypic.MachineLearning.PrincipalComponents
 Axiotypic.MachineLearning.PrincipalComponents.ComponentCount.get -> int
 Axiotypic.MachineLearning.PrincipalComponents.Fit(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.FittedPrincipalComponents!
 Axiotypic.MachineLearning.PrincipalComponents.FitSpan(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.MachineLearning.FittedPrincipalComponents!
 Axiotypic.MachineLearning.ProjectionPipeline
 Axiotypic.MachineLearning.ProjectionPipeline.Then(Axiotypic.MachineLearning.KMeansClusterer! clusterer) -> Axiotypic.MachineLearning.KMeansPipeline!
+Axiotypic.MachineLearning.RepeatedValidationResult<TModel>.NegativeLabel.get -> double?
+Axiotypic.MachineLearning.RepeatedValidationResult<TModel>.PositiveLabel.get -> double?
 Axiotypic.MachineLearning.ScoreInput.ClassProbabilities = 3 -> Axiotypic.MachineLearning.ScoreInput
 Axiotypic.MachineLearning.TextMulticlassClassificationPipeline<TModel>
 Axiotypic.MachineLearning.TextMulticlassClassificationPipeline<TModel>.Classes.get -> Axiotypic.MachineLearning.ClassLabels!
@@ -214,12 +230,22 @@ static Axiotypic.MachineLearning.Clusterers.KMeans(int clusters, int starts = 10
 static Axiotypic.MachineLearning.Clusterers.KMeansFrom(System.Numerics.Tensors.Tensor<double>! initialCenters, double tolerance = 1E-05, int maxIterations = 1000) -> Axiotypic.MachineLearning.KMeansClusterer!
 static Axiotypic.MachineLearning.FittedKMeansPipeline.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.FittedKMeansPipeline!
 static Axiotypic.MachineLearning.KMeansModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.MachineLearning.KMeansModel!
+static Axiotypic.MachineLearning.Metrics.AreaUnderRocCurveFromLabels(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> scores, Axiotypic.MachineLearning.LabelRule! rule) -> double
+static Axiotypic.MachineLearning.Metrics.AreaUnderRocCurveFromLabels(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> scores, Axiotypic.MachineLearning.LabelRule! rule, System.ReadOnlySpan<double> weights) -> double
+static Axiotypic.MachineLearning.Metrics.AveragePrecisionFromLabels(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> scores, Axiotypic.MachineLearning.LabelRule! rule) -> double
+static Axiotypic.MachineLearning.Metrics.AveragePrecisionFromLabels(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> scores, Axiotypic.MachineLearning.LabelRule! rule, System.ReadOnlySpan<double> weights) -> double
+static Axiotypic.MachineLearning.Metrics.BrierScoreFromLabels(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> probabilities, Axiotypic.MachineLearning.LabelRule! rule) -> double
+static Axiotypic.MachineLearning.Metrics.BrierScoreFromLabels(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> probabilities, Axiotypic.MachineLearning.LabelRule! rule, System.ReadOnlySpan<double> weights) -> double
+static Axiotypic.MachineLearning.Metrics.LogLossFromLabels(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> probabilities, Axiotypic.MachineLearning.LabelRule! rule) -> double
+static Axiotypic.MachineLearning.Metrics.LogLossFromLabels(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> probabilities, Axiotypic.MachineLearning.LabelRule! rule, System.ReadOnlySpan<double> weights) -> double
 static Axiotypic.MachineLearning.Metrics.MulticlassDecisionsFromLabels(System.ReadOnlySpan<string!> labels, System.ReadOnlySpan<string!> predictedLabels, Axiotypic.MachineLearning.ClassLabels! classes) -> Axiotypic.MachineLearning.MulticlassConfusionMatrix!
 static Axiotypic.MachineLearning.Metrics.MulticlassDecisionsFromLabels(System.ReadOnlySpan<string!> labels, System.ReadOnlySpan<string!> predictedLabels, Axiotypic.MachineLearning.ClassLabels! classes, System.ReadOnlySpan<double> weights) -> Axiotypic.MachineLearning.MulticlassConfusionMatrix!
 static Axiotypic.MachineLearning.Metrics.MulticlassDecisionsFromProbabilities(System.ReadOnlySpan<string!> labels, System.Numerics.Tensors.Tensor<double>! probabilities, Axiotypic.MachineLearning.ClassLabels! classes) -> Axiotypic.MachineLearning.MulticlassConfusionMatrix!
 static Axiotypic.MachineLearning.Metrics.MulticlassDecisionsFromProbabilities(System.ReadOnlySpan<string!> labels, System.Numerics.Tensors.Tensor<double>! probabilities, Axiotypic.MachineLearning.ClassLabels! classes, System.ReadOnlySpan<double> weights) -> Axiotypic.MachineLearning.MulticlassConfusionMatrix!
 static Axiotypic.MachineLearning.Metrics.MulticlassLogLoss(System.ReadOnlySpan<string!> labels, System.Numerics.Tensors.Tensor<double>! probabilities, Axiotypic.MachineLearning.ClassLabels! classes) -> double
 static Axiotypic.MachineLearning.Metrics.MulticlassLogLoss(System.ReadOnlySpan<string!> labels, System.Numerics.Tensors.Tensor<double>! probabilities, Axiotypic.MachineLearning.ClassLabels! classes, System.ReadOnlySpan<double> weights) -> double
+static Axiotypic.MachineLearning.Metrics.RankFromLabels(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> scores, Axiotypic.MachineLearning.LabelRule! rule) -> Axiotypic.MachineLearning.ScoreRanking!
+static Axiotypic.MachineLearning.Metrics.RankFromLabels(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> scores, Axiotypic.MachineLearning.LabelRule! rule, System.ReadOnlySpan<double> weights) -> Axiotypic.MachineLearning.ScoreRanking!
 static Axiotypic.MachineLearning.MulticlassClassificationModelExtensions.PredictLabels<T>(this Axiotypic.MachineLearning.IMulticlassClassificationModel! model, System.Numerics.Tensors.Tensor<T>! features) -> string![]!
 static Axiotypic.MachineLearning.MulticlassClassificationModelExtensions.PredictProbabilities<T>(this Axiotypic.MachineLearning.IMulticlassClassificationModel! model, System.Numerics.Tensors.Tensor<T>! features) -> System.Numerics.Tensors.Tensor<double>!
 static Axiotypic.MachineLearning.MulticlassClassificationModelExtensions.PredictProbabilitiesInto<T>(this Axiotypic.MachineLearning.IMulticlassClassificationModel! model, in System.Numerics.Tensors.ReadOnlyTensorSpan<T> features, System.Span<double> destination) -> void

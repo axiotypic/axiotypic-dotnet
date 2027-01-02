@@ -295,7 +295,7 @@ printfn "%g %g %g" gap.Observed gap.AtLeastObserved gap.AtMostObserved
 by its length. `means.Names` follows first appearance. `means["A"]` gives the check for A alone. Each contrast pairs
 the two group statistics from the same chain and draw. A statistic must be finite, including for a singleton group.
 
-`gap.Replicated.ByChain()` gives the replicated differences. Its summaries and probabilities use the weights in
+`gap.Replicated.ToChainArrays()` gives the replicated differences. Its summaries and probabilities use the weights in
 `check.Simulations.Weights()`. The check skips zero-weight draws before reading a value. `AtLeastObserved` and
 `AtMostObserved` each include ties. Use `AboveObserved` and `BelowObserved` to exclude them. With discrete outcomes,
 subtracting one inclusive tail from one gives the opposite **strict** tail.

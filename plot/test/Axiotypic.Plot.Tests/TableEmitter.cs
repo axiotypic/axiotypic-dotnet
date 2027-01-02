@@ -27,6 +27,9 @@ internal static class TableEmitter
     // A figure has hundreds of points on its contours. ContourTests checks their exact coordinates.
     private const string ContourFormat = "G6";
 
+    // A figure has thousands of values on a surface. SurfacePanelTests checks that the table keeps them exactly.
+    private const string SurfaceFormat = "G6";
+
     private static readonly MethodInfo _describe =
         new Func<PreparedColumn<int>, string?, string>(Describe).Method.GetGenericMethodDefinition();
 
@@ -34,7 +37,7 @@ internal static class TableEmitter
     {
         var text = new StringBuilder();
         Line(text, 0, $"figure{Quote(" ", figure.Title)}");
-        if (figure.Shape != GridShape.Single)
+        if (figure.Surface is null && figure.Shape != GridShape.Single)
         {
             Line(text, 1, $"grid {figure.Shape.Rows} by {figure.Shape.Columns}");
             var sharing = figure.Shape.Sharing;
@@ -42,6 +45,11 @@ internal static class TableEmitter
             {
                 Line(text, 1, $"sharing x={sharing.X}, y={sharing.Y}, legend={(sharing.Legend ? "shared" : "independent")}{(sharing.Colors ? ", colors=shared" : "")}");
             }
+        }
+
+        if (figure.Surface is { } surface)
+        {
+            Write(text, surface);
         }
 
         foreach (var panel in figure.Panels)
@@ -66,6 +74,26 @@ internal static class TableEmitter
         }
 
         return text.ToString();
+    }
+
+    private static void Write(StringBuilder text, PreparedSurface surface)
+    {
+        Line(text, 0, $"surface");
+        Line(text, 1, $"x: {Describe(surface.X)}");
+        Line(text, 1, $"y: {Describe(surface.Y)}");
+        Line(text, 1, $"z: {Describe(surface.Z)}");
+        Line(text, 1, $"turn {surface.Turn}, elevation {surface.Elevation}, color {surface.Color?.ToString() ?? "default"}");
+
+        // One line for each y keeps the file readable. SurfacePanelTests checks the order of the rows.
+        var table = surface.Table;
+        var columns = table.Columns.Cast<PreparedColumn<double>>().ToDictionary(column => column.Name, column => column.Values);
+        Line(text, 1, $"table of {columns["z"].Values.Length} rows, missing positions [{string.Join(", ", table.OmittedRows)}]");
+        foreach (var row in Enumerable.Range(0, columns["z"].Values.Length).GroupBy(i => columns["y"].Values[i]))
+        {
+            Line(text, 2, $"y {row.Key}, x {columns["x"].Values[row.First()]} to {columns["x"].Values[row.Last()]}: {string.Join(", ", row.Select(Value))}");
+        }
+
+        string Value(int i) => columns["z"].IsValid(i) ? columns["z"].Values[i].ToString(SurfaceFormat, CultureInfo.InvariantCulture) : "missing";
     }
 
     private static void Write(StringBuilder text, PreparedLayer layer)

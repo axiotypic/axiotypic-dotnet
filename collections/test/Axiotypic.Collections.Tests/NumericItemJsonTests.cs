@@ -26,8 +26,8 @@ public sealed class NumericItemJsonTests
 
         static void RoundTrip<T>(string json, T value, JsonSerializerOptions options) where T : struct
         {
-            Check<ReadOnlyValueCollection<T>>($"[{json}]", [value], options);
-            Check<ReadOnlyValueCollection<T?>>($"[{json},null]", [value, null], options);
+            Check<ReadOnlyValueList<T>>($"[{json}]", [value], options);
+            Check<ReadOnlyValueList<T?>>($"[{json},null]", [value, null], options);
             Check($$"""{"{{json}}":{{json}}}""", new ReadOnlyValueDictionary<T, T>(new Dictionary<T, T> { [value] = value }), options);
         }
     }
@@ -39,18 +39,18 @@ public sealed class NumericItemJsonTests
     {
         var text = CreateOptions(describe);
         text.NumberHandling = JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString;
-        Check<ReadOnlyValueCollection<Decimal64>>("""["1.5"]""", [(Decimal64)1.5m], text);
-        Check<ReadOnlyValueCollection<Decimal64?>>("""["1.5",null]""", [(Decimal64)1.5m, null], text);
+        Check<ReadOnlyValueList<Decimal64>>("""["1.5"]""", [(Decimal64)1.5m], text);
+        Check<ReadOnlyValueList<Decimal64?>>("""["1.5",null]""", [(Decimal64)1.5m, null], text);
 
         var named = CreateOptions(describe);
         named.NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals;
-        Check<ReadOnlyValueCollection<BFloat16>>("""["NaN","-Infinity"]""", [BFloat16.NaN, BFloat16.NegativeInfinity], named);
-        Check<ReadOnlyValueCollection<Decimal64?>>("""["NaN",null]""", [Decimal64.NaN, null], named);
+        Check<ReadOnlyValueList<BFloat16>>("""["NaN","-Infinity"]""", [BFloat16.NaN, BFloat16.NegativeInfinity], named);
+        Check<ReadOnlyValueList<Decimal64?>>("""["NaN",null]""", [Decimal64.NaN, null], named);
 
         var custom = CreateOptions(describe);
         custom.Converters.Add(new PercentConverter());
-        Check<ReadOnlyValueCollection<Decimal64>>("""["50%"]""", [(Decimal64)50m], custom);
-        Check<ReadOnlyValueCollection<Decimal64?>>("""["50%",null]""", [(Decimal64)50m, null], custom);
+        Check<ReadOnlyValueList<Decimal64>>("""["50%"]""", [(Decimal64)50m], custom);
+        Check<ReadOnlyValueList<Decimal64?>>("""["50%",null]""", [(Decimal64)50m, null], custom);
     }
 
     private static void Check<TCollection>(string json, TCollection expected, JsonSerializerOptions options)
@@ -80,16 +80,16 @@ public sealed class NumericItemJsonTests
 }
 
 // The context must not list a number type or its nullable form. That is what these tests check.
-[JsonSerializable(typeof(ReadOnlyValueCollection<BFloat16>))]
-[JsonSerializable(typeof(ReadOnlyValueCollection<BFloat16?>))]
+[JsonSerializable(typeof(ReadOnlyValueList<BFloat16>))]
+[JsonSerializable(typeof(ReadOnlyValueList<BFloat16?>))]
 [JsonSerializable(typeof(ReadOnlyValueDictionary<BFloat16, BFloat16>))]
-[JsonSerializable(typeof(ReadOnlyValueCollection<Decimal32>))]
-[JsonSerializable(typeof(ReadOnlyValueCollection<Decimal32?>))]
+[JsonSerializable(typeof(ReadOnlyValueList<Decimal32>))]
+[JsonSerializable(typeof(ReadOnlyValueList<Decimal32?>))]
 [JsonSerializable(typeof(ReadOnlyValueDictionary<Decimal32, Decimal32>))]
-[JsonSerializable(typeof(ReadOnlyValueCollection<Decimal64>))]
-[JsonSerializable(typeof(ReadOnlyValueCollection<Decimal64?>))]
+[JsonSerializable(typeof(ReadOnlyValueList<Decimal64>))]
+[JsonSerializable(typeof(ReadOnlyValueList<Decimal64?>))]
 [JsonSerializable(typeof(ReadOnlyValueDictionary<Decimal64, Decimal64>))]
-[JsonSerializable(typeof(ReadOnlyValueCollection<Decimal128>))]
-[JsonSerializable(typeof(ReadOnlyValueCollection<Decimal128?>))]
+[JsonSerializable(typeof(ReadOnlyValueList<Decimal128>))]
+[JsonSerializable(typeof(ReadOnlyValueList<Decimal128?>))]
 [JsonSerializable(typeof(ReadOnlyValueDictionary<Decimal128, Decimal128>))]
 internal sealed partial class NumericItemJsonContext : JsonSerializerContext;

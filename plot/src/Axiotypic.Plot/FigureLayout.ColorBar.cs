@@ -53,9 +53,7 @@ internal sealed partial class FigureLayout
             var labelWidth = 0.0;
             if (bar.Scale is not null)
             {
-                var domain = bar.Ticks.Domain!;
-                _choices = [.. Plot.Ticks.ListExact(domain, MaxIntervals, ScaleKind.Linear, false, static _ => true)
-                    .Select(ticks => Localize(ticks, text))];
+                _choices = new TickWriter(text).ListAll(bar.Ticks);
                 labelWidth = _choices.Max(WidthOf);
             }
 
@@ -157,7 +155,7 @@ internal sealed partial class FigureLayout
         private AxisFit Choose(double first, double start, double end, double last)
         {
             var wanted = (end - start) / (LinesPerInterval * _lineHeight);
-            var intervals = wanted >= MinIntervals ? (int)Math.Min(wanted, MaxIntervals) : MinIntervals;
+            var intervals = wanted >= MinIntervals ? (int)Math.Min(wanted, TickWriter.MaxIntervals) : MinIntervals;
             var fits = _choices.Where(ticks => ticks.Length <= intervals + 1).Select(Arrange).ToArray();
             return fits.FirstOrDefault(fit => fit.Fits) ?? _choices.Select(Arrange).MinBy(fit => fit.Room - fit.Length)!;
 
@@ -270,7 +268,7 @@ internal sealed partial class FigureLayout
                     var length = _text.Measure(line);
                     var start = Math.Max(placement.First, Math.Min(box.Y + ((box.Height - length) / 2), placement.TitleEnd - length));
                     var edge = left + WidthOf(axis.Ticks) + Gap + (i * _lineHeight);
-                    labels.Add(new(LabelRole.ColorTitle, line, new(edge + _text.Ascent, start + length), new(edge, start, _lineHeight, length)));
+                    labels.Add(new(LabelRole.ColorTitle, line, new(edge + _text.Ascent, start + length), new(edge, start, _lineHeight, length)) { IsTurned = true });
                 }
             }
 

@@ -23,6 +23,8 @@ namespace Axiotypic.Plot;
 /// A sampled function has one row per grid position. A nonfinite result is stored as NaN.
 /// A contour layer has one row per point of a line, with its level, the number of its line, x and y. Lines are numbered from one
 /// across all levels, which follow each other in increasing order. A line that returns to its start repeats its first point.
+/// A surface has one row per grid position, with x, y and the value as z. All x positions for the first y come first. A missing
+/// value is stored as NaN.
 /// A box plot has one row per observed category. Its outliers column
 /// holds an immutable array of the original values for each box, in the order of <see cref="OutlierRows"/>.
 /// A violin plot has one row per observed category. The shape column says density or points. The width is the greatest
@@ -79,7 +81,7 @@ public sealed class PreparedTable
 
     /// <summary>Gets indices of omitted observations or grid positions without a finite value.</summary>
     /// <remarks>
-    /// A contour layer counts its positions along the first y, then the second and so on. With n positions in x, the index i is
+    /// A contour layer and a surface count their positions along the first y, then the second and so on. With n positions in x, the index i is
     /// at column i % n and row i / n of the grid.
     /// </remarks>
     public ImmutableArray<int> OmittedRows { get; internal init; } = [];
@@ -115,7 +117,7 @@ public sealed class PreparedTable
         throw new ArgumentException($"Column '{MessageText.Describe(name)}' does not contain {typeof(T).Name} values.", nameof(name));
     }
 
-    /// <summary>Gets exact values as invariant decimals or fractions, with NaN for a missing color value or a gap in a sampled function.</summary>
+    /// <summary>Gets exact values as invariant decimals or fractions, with NaN for a missing color value or a gap in a sampled function or a surface.</summary>
     /// <exception cref="ArgumentNullException">The name is null.</exception>
     /// <exception cref="ArgumentException">The name is unknown or the column is not numeric.</exception>
     public ImmutableArray<string> ExactValues(string name)
@@ -130,7 +132,7 @@ public sealed class PreparedTable
     }
 
     /// <summary>Says for each row whether a column has a value. The value of a row without one is a placeholder.</summary>
-    /// <remarks>A point can lack a color value, and a sampled function can have no finite value at a position.</remarks>
+    /// <remarks>A point can lack a color value. A sampled function or a surface can have no finite value at a position.</remarks>
     /// <exception cref="ArgumentNullException">The name is null.</exception>
     /// <exception cref="ArgumentException">The table has no such column.</exception>
     public ImmutableArray<bool> Present(string name)

@@ -58,15 +58,11 @@ public static partial class Selection
         }
 
         var search = new ModelSearch(candidates, options, cancellationToken);
-        search.Charge();
-        search.Start = search.Fit(candidates.Full, out var reason);
-        if (search.Start is null)
-        {
-            search.Stop = reason;
+        var start = search.Begin(candidates.Full);
+        if (start is null)
             return search.Finish([]);
-        }
 
-        if (thresholds.Length > 0 && search.Start.Deviance > thresholds[0])
+        if (thresholds.Length > 0 && start.Deviance > thresholds[0])
         {
             search.Stop = "The starting model exceeds the highest-order deviance ceiling.";
             return search.Finish([]);
@@ -74,7 +70,7 @@ public static partial class Selection
 
         // Every path to a subset removes the same number of terms. Process each subset only once,
         // but charge and record every attempt, including paths that reach a known subset.
-        var frontier = new List<(BigInteger Mask, TableFit Fit, int Parent)> { (candidates.Full, search.Start, -1) };
+        var frontier = new List<(BigInteger Mask, TableFit Fit, int Parent)> { (candidates.Full, start, -1) };
         for (var order = 0; order < orders.Length; order++)
         {
             var queue = new Queue<(BigInteger Mask, TableFit Fit, int Parent)>(frontier);
@@ -102,7 +98,7 @@ public static partial class Selection
                     }
 
                     var next = mask ^ bit;
-                    var fit = search.Fit(next, out reason);
+                    var fit = search.Fit(next, out var reason);
                     if (search.Stop is not null)
                     {
                         search.Moves.Add(move with { Reason = reason });

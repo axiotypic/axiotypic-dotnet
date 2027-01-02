@@ -52,6 +52,10 @@ public readonly record struct PointD
     }
 
     /// <summary>Moves this point the opposite way.</summary>
+    /// <remarks>
+    /// In C#, the compiler cannot choose an overload for <c>Subtract(new(1, 2))</c>. Name the type or the argument, as in
+    /// <c>Subtract(displacement: new(1, 2))</c>.
+    /// </remarks>
     /// <exception cref="OverflowException">The result is too large for a coordinate.</exception>
     public PointD Subtract(VectorD displacement)
     {
@@ -59,6 +63,10 @@ public readonly record struct PointD
     }
 
     /// <summary>Gets the displacement from <paramref name="start"/> to this point.</summary>
+    /// <remarks>
+    /// In C#, the compiler cannot choose an overload for <c>Subtract(new(1, 2))</c>. Name the type or the argument, as in
+    /// <c>Subtract(start: new(1, 2))</c>.
+    /// </remarks>
     /// <exception cref="OverflowException">The result is too large for a coordinate.</exception>
     public VectorD Subtract(PointD start)
     {

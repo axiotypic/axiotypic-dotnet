@@ -13,6 +13,10 @@ internal static class SurfacePainter
     // Wider than a line, so that it closes the gap on both sides of one.
     public const double SealWidth = 1;
 
+    /// <summary>Gets the color of a surface for which the caller chose none.</summary>
+    /// <remarks>The lines carry the shape. They are hard to see on the first series color of the light theme, which is darker.</remarks>
+    public static Rgba32 DefaultColor => PanelPainter.SeriesColor(0, PlotTheme.Dark);
+
     /// <summary>Draws the edges and the grid lines of the floor and of the two far walls.</summary>
     /// <param name="builder">Receives the lines.</param>
     /// <param name="projection">Where the box is on the page.</param>
@@ -53,6 +57,26 @@ internal static class SurfacePainter
             path.LineTo(projection.ToPage(corner));
             path.LineTo(projection.ToPage(far));
         }
+    }
+
+    /// <summary>Draws each axis along its edge, with its ticks.</summary>
+    public static void PaintAxes(PictureBuilder builder, SurfaceProjection projection, ReadOnlySpan<SurfaceAxis> axes, PlotTheme theme)
+    {
+        var path = new PathBuilder();
+        foreach (var axis in axes)
+        {
+            var (from, to) = axis.Ends;
+            path.MoveTo(projection.ToPage(from));
+            path.LineTo(projection.ToPage(to));
+            foreach (var tick in axis.Ticks)
+            {
+                var point = projection.ToPage(axis.At(tick.Fraction));
+                path.MoveTo(point);
+                path.LineTo(point + (FigureLayout.TickLength * axis.Outward));
+            }
+        }
+
+        builder.DrawPath(path.Build(), PanelPainter.AxisPen(theme));
     }
 
     /// <summary>Draws the cells from far to near, so that nearer ones cover those behind them.</summary>
