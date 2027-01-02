@@ -638,6 +638,12 @@ internal sealed partial class FigureLayout
             return null;
         }
 
+        var numbers = _text.ForPanel();
+        if (PlaceCellLabels(numbers, x, y, style, diagnostics, cancellationToken) is not { } cells)
+        {
+            return null;
+        }
+
         // The picture uses local coordinates. An offset can make distinct positions round together on the page.
         var placed = new RectD(bounds.X + area.X, bounds.Y + area.Y, area.Width, area.Height);
         var pageX = bounds.X == 0 ? x : Scale(_panel.X, placed.X, placed.Right);
@@ -669,11 +675,23 @@ internal sealed partial class FigureLayout
         picture.DrawPart(builder.Build(), _panel.Key);
         return new(
             picture.Build(), new(_panel.Key, bounds, placed, pageX, pageY),
-            [.. labels, .. barLabels, .. texts.Values.SelectMany(layer => layer), .. contours.Values.SelectMany(layer => layer.Labels)],
+            [.. labels, .. barLabels, .. texts.Values.SelectMany(layer => layer), .. contours.Values.SelectMany(layer => layer.Labels),
+                .. cells.Values.SelectMany(layer => layer).Select(cell => cell.Label)],
             diagnostics.DrainToImmutable());
 
         void DrawTexts(PictureBuilder marks, string layer, Rgba32 color)
         {
+            if (cells.TryGetValue(layer, out var values))
+            {
+                foreach (var (label, ink) in values)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    numbers.Draw(marks, label, ink);
+                }
+
+                return;
+            }
+
             var (content, source) = contours.TryGetValue(layer, out var lines) ? (lines.Labels, levels) : (texts[layer], measurer);
             foreach (var label in content)
             {
@@ -740,8 +758,8 @@ internal sealed partial class FigureLayout
             }
 
             // A range, band, stacked bar or rectangle can put two coordinates per row on the same axis.
-            var length = panel.Layers.Sum(layer => layer.Source is ContourSource contours
-                ? contours.Positions.Sum(column => column.Length)
+            var length = panel.Layers.Sum(layer => FindGrid(layer) is { } grid
+                ? grid.Sum(column => column.Length)
                 : layer.Runs.Sum(run => run.Length) * (layer.Kind is MarkKind.Rectangles or MarkKind.Band || layer.IsRange || layer.IsStacked ? 2 : 1));
             // Even a single bar has two y values. Its zero baseline is implicit in the mark.
             var baseline = name == "y" && panel.Layers.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Ecdf && !layer.Runs.IsEmpty)
@@ -759,9 +777,8 @@ internal sealed partial class FigureLayout
                 var count = 0;
                 foreach (var layer in panel.Layers)
                 {
-                    // The points of a contour are calculated, so two of them can differ by only a rounding error. Check its grid.
-                    var contours = layer.Source as ContourSource;
-                    var channels = contours?.Positions ?? layer.Channels;
+                    var grid = FindGrid(layer);
+                    var channels = grid ?? layer.Channels;
                     for (var i = 0; i < channels.Length; i++)
                     {
                         var column = channels[i];
@@ -771,7 +788,7 @@ internal sealed partial class FigureLayout
                             continue;
                         }
 
-                        foreach (var run in contours is null ? layer.Runs : [new(0, column.Length)])
+                        foreach (var run in grid is null ? layer.Runs : [new(0, column.Length)])
                         {
                             for (var row = run.Start; row < run.Start + run.Length; row++)
                             {
@@ -813,7 +830,7 @@ internal sealed partial class FigureLayout
                         // rounds to it. Two distinct baselines can also coincide, with no observation involved.
                         var location = current.IsAreaBaseline ? previous : current;
                         problems.Add(new(PlotDiagnosticCode.PrecisionLoss, "Distinct values share a position on the page.",
-                            panel.Key, location.Layer.Key, name, location.IsAreaBaseline ? null : location.Layer.FindSourceRow(location.Row)));
+                            panel.Key, location.Layer.Key, name, location.IsAreaBaseline || FindGrid(location.Layer) is not null ? null : location.Layer.FindSourceRow(location.Row)));
                         return;
                     }
                 }
@@ -838,6 +855,15 @@ internal sealed partial class FigureLayout
             }
         }
     }
+
+    /// <summary>Gets the positions of a grid along x and y, which are not rows of the layer, or null for any other layer.</summary>
+    /// <remarks>The points of a contour are calculated, so two of them can differ by only a rounding error. Its grid has the given ones.</remarks>
+    private static ImmutableArray<PreparedColumn>? FindGrid(PreparedLayer layer) => layer.Source switch
+    {
+        ContourSource contours => contours.Positions,
+        HeatMapSource => layer.Channels,
+        _ => null,
+    };
 
     /// <summary>Says whether the visible part of a violin has different values at its two ends but only one position.</summary>
     /// <remarks>The rows of a violin are its quartiles, which can be equal while the shape is not flat.</remarks>

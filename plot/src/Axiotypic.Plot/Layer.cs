@@ -67,11 +67,17 @@ public sealed class Layer
     /// An sRGB color with straight alpha. By default the theme chooses a series color, or the color of the axes for text and for a
     /// rule without a title.
     /// </param>
+    /// <exception cref="InvalidOperationException">The layer is a heat map, whose cells take their colors from their numbers.</exception>
     /// <remarks>
     /// Preparation reports <see cref="PlotDiagnosticCode.InvalidData"/> for a layer that also has color values, whichever call came
     /// first.
     /// </remarks>
-    public Layer WithColor(Rgba32 color) => WithStyle(Style with { Color = (color.R, color.G, color.B, color.A) });
+    public Layer WithColor(Rgba32 color)
+    {
+        return Data.IsHeatMap
+            ? throw new InvalidOperationException("The cells of a heat map take their colors from their numbers.")
+            : WithStyle(Style with { Color = (color.R, color.G, color.B, color.A) });
+    }
 
     /// <summary>Copies an array and gives each point the color of its number.</summary>
     /// <remarks><inheritdoc cref="WithColorValues{T}(Column{T})" path="/remarks"/></remarks>
@@ -265,6 +271,29 @@ public sealed class Layer
         return WithStyle(Style with { TextPlacement = placement, TextDistance = distance });
     }
 
+    /// <summary>Writes the number in each cell of a heat map.</summary>
+    /// <remarks>
+    /// <para>
+    /// Each number is black or white, whichever contrasts more with its cell, and it is opaque. The layout culture supplies the signs
+    /// and the decimal separator. The table of the layer keeps the original numbers.
+    /// </para>
+    /// <para>
+    /// A cell without a number gets no label. Neither does a cell that is too small for its label, and the layout then reports
+    /// <see cref="PlotDiagnosticCode.NotEnoughSpace"/> once for the layer.
+    /// </para>
+    /// </remarks>
+    /// <param name="format">
+    /// How to write the numbers. Null or <see cref="TickFormat.Automatic"/> gives all of them the same number of decimal places. That is as
+    /// many as they need, but no more than show three digits of the number furthest from zero.
+    /// </param>
+    /// <exception cref="InvalidOperationException">The layer is not a heat map.</exception>
+    public Layer WithCellLabels(TickFormat? format = null)
+    {
+        return Data.IsHeatMap
+            ? WithStyle(Style with { CellLabels = format ?? TickFormat.Automatic })
+            : throw new InvalidOperationException("Only a heat map has cells to label.");
+    }
+
     /// <summary>Returns a layer with this key and the same data.</summary>
     /// <param name="key">
     /// The name to find the layer by. Each layer in a panel needs its own. Keys that differ only in case are different.
@@ -339,6 +368,9 @@ internal readonly record struct LayerStyle((byte R, byte G, byte B, byte A)? Col
 
     /// <summary>Gets the distance from a position to its label, or null for the default.</summary>
     public double? TextDistance { get; init; }
+
+    /// <summary>Gets how the cells of a heat map show their numbers, or null if they do not.</summary>
+    public TickFormat? CellLabels { get; init; }
 
     /// <summary>Returns the choices that must agree in every layer of a legend entry, whatever its mark can use.</summary>
     /// <remarks>This is not a property, because the text of a record includes each of its properties and would never end.</remarks>

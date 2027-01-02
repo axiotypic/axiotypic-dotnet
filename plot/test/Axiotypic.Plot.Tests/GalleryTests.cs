@@ -69,6 +69,38 @@ public class GalleryTests
     }
 
     [Fact]
+    public void HeatMap()
+    {
+        // A row for each school and a column for each term. NaN marks a term without a test.
+        double[] change = [-1, -0.25, 0.5, 0, double.NaN, 0.75, 0.25, 0.5, 1];
+        var heatMap = Mark.HeatMap(["Autumn", "Spring", "Summer"], ["Ash Road", "Bridge", "Castle"], new ReadOnlyTensorSpan<double>(change, [3, 3]))
+            .WithCellLabels().WithKey("change");
+        var panel = Panel.Create(heatMap)
+            .WithX(Axis.Category().WithTitle("Term")).WithY(Axis.Category().WithTitle("School"))
+            .WithColorScale(ColorScale.Around(0.0).WithTitle("Change in score").WithMissingLabel("No test"));
+        var figure = Figure.Single(panel).WithTitle("Change in reading score by school and term");
+
+        Compare("heat-map", figure, Gallery.heatMap());
+    }
+
+    [Fact]
+    public void Violins()
+    {
+        int[] north = [2, 3, 3, 4, 4, 4, 5, 5, 6, 7, 8, 14];
+        int[] south = [3, 4, 6, 7, 8, 9, 9, 10, 10, 11, 12, 13];
+        int[] west = [5, 6, 6];
+        string[] routes = [.. north.Select(_ => "North"), .. south.Select(_ => "South"), .. west.Select(_ => "West")];
+
+        // A wait cannot be negative.
+        var options = new ViolinOptions { Density = new() { Lower = 0 } };
+        var panel = Panel.Create(Mark.Violin(routes, [.. north, .. south, .. west], options).WithKey("waits"))
+            .WithY(Axis.Linear(new Range<int>(0, 20)).WithTitle("Wait (min)"));
+        var figure = Figure.Single(panel).WithTitle("Distribution of waiting times by route");
+
+        Compare("violins", figure, Gallery.violins());
+    }
+
+    [Fact]
     public void EqualUnits()
     {
         double[] east = [0, 3, 11];

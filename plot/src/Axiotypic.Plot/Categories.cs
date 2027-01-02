@@ -118,6 +118,13 @@ internal sealed partial class ScalePreparation
                 {
                     Report(PlotDiagnosticCode.InvalidData, "Give one height per category.", layer, row);
                 }
+                else if (use == CategoryUse.Labels && !seen.Add(index))
+                {
+                    Report(
+                        PlotDiagnosticCode.InvalidData,
+                        $"Give each {(name == "x" ? "column" : "row")} of a matrix its own label. '{MessageText.Describe(levels.Label(value))}' comes twice.",
+                        layer, row);
+                }
 
                 indices[row] = index;
             }
@@ -203,4 +210,7 @@ internal enum CategoryUse
     Positions,
     Bars,
     Counts,
+
+    /// <summary>Each value names a whole row or column of a matrix.</summary>
+    Labels,
 }

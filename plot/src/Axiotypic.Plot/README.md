@@ -1566,8 +1566,8 @@ let readings =
 ```
 
 The [complete example](https://github.com/axiotypic/axiotypic-dotnet/tree/main/plot/samples/MarkersAndDashes) adds a
-rectangle with a pattern. In a heat map made of rectangle layers, leave out the titles or use `FillPattern.Plain`, so
-that no pattern hides a cell.
+rectangle with a pattern. To show numbers as colored cells, draw a [heat map](#draw-heat-maps) and not a layer of
+rectangles for each color.
 
 Plot multiplies the color's alpha by the opacity and rounds to the nearest byte, rounding ties up. Each stroke and
 fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and
@@ -1723,6 +1723,91 @@ The grid has one bar on its right, for all of its panels. The limits cover the n
 the scale for the others. If several set it, they must agree on the middle value, and on each range, title or label for
 missing values that they set. Otherwise `TryPrepare` reports `InvalidData` and names both panels. Pass `false` to
 restore a bar for each panel.
+
+## Draw heat maps
+
+A heat map shows a table of numbers as colored cells. Here three schools test reading in three terms, and each cell has
+the change in the mean score. One school had no test in the spring.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Plot;
+
+// A row for each school and a column for each term.
+double[] change = [-1, -0.25, 0.5, 0, double.NaN, 0.75, 0.25, 0.5, 1];
+var heatMap = Mark.HeatMap(["Autumn", "Spring", "Summer"], ["Ash Road", "Bridge", "Castle"], new ReadOnlyTensorSpan<double>(change, [3, 3]))
+    .WithCellLabels().WithKey("change");
+var scale = ColorScale.Around(0.0).WithTitle("Change in score").WithMissingLabel("No test");
+var figure = Figure.Single(Panel.Create(heatMap).WithColorScale(scale));
+
+var table = figure.Prepare().GetTable("change");
+var numbers = table.Values<double>("value");
+var tested = table.Present("value"); // false only at index 4, for Bridge in the spring
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+// A row for each school and a column for each term.
+let change = [| -1.; -0.25; 0.5; 0.; nan; 0.75; 0.25; 0.5; 1. |]
+
+let heatMap () =
+    let matrix = ReadOnlyTensorSpan<float>(change, ReadOnlySpan [| 3n; 3n |])
+    Mark.heatMapOfMatrix [| "Autumn"; "Spring"; "Summer" |] [| "Ash Road"; "Bridge"; "Castle" |] &matrix
+
+let scale =
+    ColorScale.around 0.
+    |> ColorScale.withTitle "Change in score"
+    |> ColorScale.withMissingLabel "No test"
+
+let figure =
+    heatMap ()
+    |> Mark.withCellLabels TickFormat.Automatic
+    |> Mark.withKey "change"
+    |> Panel.single
+    |> Panel.withColorScale scale
+    |> Figure.single
+
+let table = figure.Prepare().GetTable("change")
+let numbers = table.Values<float>("value")
+let tested = table.Present("value") // false only at index 4, for Bridge in the spring
+```
+
+Give the numbers in one of these forms:
+
+| Data | C# | F# |
+| --- | --- | --- |
+| A matrix with a row for each y and a column for each x | `Mark.HeatMap(x, y, tensor)` | `Mark.heatMapOfMatrix x y &tensor` |
+| A row for each cell, as arrays | `Mark.HeatMap(x, y, values)` | `Mark.heatMap x y values` |
+| A row for each cell, as columns | `Mark.HeatMap(x, y, values)` | `Mark.heatMapColumns x y values` |
+
+`Plots` has the same calls and makes the panel. The [color scales](#color-points-by-a-number) and the [shared color
+bar](#share-a-color-bar-across-a-grid) are those of colored points, so a number has one color in all of them. The limits
+cover every cell.
+
+- **Labels.** Both axes show categories, even if the labels are numbers. They are in declared order or, without one, in
+  the order of their first appearance. Two equal labels of a matrix fail preparation.
+- **First row.** It is at the top, as in a printed table. `Axis.Category().Reverse()` puts it at the bottom. Panels that
+  share the axis take the same direction.
+- **Missing cells.** They have diagonal lines on the color of the page, and a key below the color bar names them. Zero
+  has a color like any other number. A pair that the rows leave out is a missing cell, and so is each pair of a declared
+  category that no row uses. A row without a label belongs to no cell, so it is left out. `OmittedRows` lists it.
+- **Two numbers for one cell.** Preparation reports `InvalidData` and names the second row. Plot does not choose a
+  number or take a mean.
+- **Numbers in the cells.** `WithCellLabels` writes them in black or white, whichever contrasts more with the cell. All
+  have the same number of decimal places, which is no more than show three digits of the largest number. Pass a
+  `TickFormat` to choose the places or to write percentages. Layout leaves out a number that does not fit its cell and
+  reports one `NotEnoughSpace` warning for the layer.
+- **Exact values.** The table has a row for each cell and the columns `x`, `y` and `value`. It goes along the first row
+  of cells, then the second. `SourceRows` gives the caller's row for each cell. For a matrix, that is the same index.
+- **Size.** A heat map can have up to 1,048,576 cells. The axes show every label, so a large matrix needs a large page.
+- **Legend.** A heat map is no series. It has no legend entry, even with a title, and `WithColor` throws an
+  `InvalidOperationException`.
+- **Other layers.** To draw points over the cells, set both axes to `Axis.Category()` and add the points after the heat
+  map.
 
 ## Draw ranges and error bars
 

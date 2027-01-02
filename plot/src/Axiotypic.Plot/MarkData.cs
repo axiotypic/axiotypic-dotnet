@@ -30,6 +30,9 @@ internal abstract record MarkData
     public virtual int? ColorRows => null;
 
     /// <summary>Checks the data for a panel, and works out what to draw.</summary>
+    /// <summary>Gets whether the mark is a grid of cells that take their colors from the data. It is then no series.</summary>
+    public virtual bool IsHeatMap => false;
+
     public abstract PreparedLayer Prepare(Layer layer, PanelPreparation panel);
 }
 
@@ -49,6 +52,7 @@ internal enum MarkKind
     BoxPlot,
     Violin,
     Text,
+    HeatMap,
 }
 
 /// <summary>Two columns of equal length. The same row of each gives one position.</summary>

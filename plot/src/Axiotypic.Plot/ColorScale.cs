@@ -5,12 +5,12 @@ using System.Numerics;
 
 namespace Axiotypic.Plot;
 
-/// <summary>Says how a panel turns numbers into the colors of its points. A scale never changes, and threads can share one.</summary>
+/// <summary>Says how a panel turns numbers into the colors of its points and cells. A scale never changes, and threads can share one.</summary>
 /// <remarks>
 /// <para>
 /// Give a layer its numbers with <see cref="Layer.WithColorValues{T}(Column{T})"/>, and the panel a scale with
-/// <see cref="Panel.WithColorScale"/>. A panel without a scale of its own uses <see cref="LowToHigh()"/>. Each such panel has a
-/// color bar on its right. The theme of the figure chooses the colors.
+/// <see cref="Panel.WithColorScale"/>. A heat map brings its own numbers. A panel without a scale of its own uses
+/// <see cref="LowToHigh()"/>. Each such panel has a color bar on its right. The theme of the figure chooses the colors.
 /// </para>
 /// <para>
 /// Without fixed limits, the scale runs from the smallest to the largest number of the points that have a position. The limits of
@@ -19,7 +19,7 @@ namespace Axiotypic.Plot;
 /// </para>
 /// <para>
 /// A number outside fixed limits gets the color of the nearer limit, and the bar then ends in a point on that side. A point whose
-/// number is missing has no fill, and the bar has a key for it.
+/// number is missing has no fill, and such a cell of a heat map has diagonal lines. The bar then has a key for it.
 /// </para>
 /// <para>Two scales are equal when they have the same middle, typed limits, title and label for missing values.</para>
 /// </remarks>

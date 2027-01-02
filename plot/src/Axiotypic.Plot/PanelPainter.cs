@@ -56,7 +56,7 @@ internal sealed record LegendEntry(
         var places = new Dictionary<(int? Series, LayerStyle Style), List<int>>();
         foreach (var layer in layers)
         {
-            if (string.IsNullOrWhiteSpace(layer.Title) || layer.Kind == MarkKind.Text)
+            if (string.IsNullOrWhiteSpace(layer.Title) || layer.Kind is MarkKind.Text or MarkKind.HeatMap)
             {
                 continue;
             }
@@ -200,6 +200,14 @@ internal static partial class PanelPainter
                 builder.DrawLine(from, to, Stroke(layer, color));
             }
         }
+        else if (layer.Kind == MarkKind.HeatMap)
+        {
+            if (x is not null && y is not null)
+            {
+                PaintCells(builder, layer, area, x, y, color, style, cancellationToken);
+                drawTexts(builder, layer.Key, color);
+            }
+        }
         else if (x is not null && y is not null)
         {
             Paint(builder, layer, area, x, y, color, style, cancellationToken);
@@ -235,9 +243,11 @@ internal static partial class PanelPainter
     /// It is opaque, because an edge takes the opacity of its layer instead. Nothing here knows what is behind a page that is not
     /// opaque, so the page color of the theme stands in for it.
     /// </remarks>
-    private static Rgba32 Edge(FigureStyle style)
+    private static Rgba32 Edge(FigureStyle style) => Blend(Page(style), Background(style.Theme));
+
+    /// <summary>Mixes a color with the opaque one under it.</summary>
+    private static Rgba32 Blend(Rgba32 over, Rgba32 under)
     {
-        var (over, under) = (Page(style), Background(style.Theme));
         return new(Mix(over.R, under.R), Mix(over.G, under.G), Mix(over.B, under.B), byte.MaxValue);
 
         byte Mix(byte top, byte bottom) =>

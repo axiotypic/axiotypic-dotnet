@@ -414,6 +414,13 @@ the plot area. Take no strip when there is neither a bar nor a key.
 Draw each color from its start to the top of the bar and cover it with the next. Colors that only touch would let the
 page show between them in some viewers.
 
+**Heat map.** Give each row and each column of cells an equal part of the axis. Paint from left to right and from top to
+bottom, and let each opaque cell reach one unit under the next, for the same reason as in the color bar. Do not do so
+for a translucent layer, because the overlap would show. Neighbors of one color share a path. Draw a missing cell in the
+color of the page with diagonal lines, and use the same lines for its key. Choose black or white for the number in a
+cell by its contrast with the color that the reader sees, after the opacity. Measure the numbers before drawing, leave
+out those wider or higher than their cell and report them once for the layer.
+
 **Equal units.** Choose the margins as usual, then shorten one axis so that [one unit](plotting-api.md#equal-units) has
 the same length on both. Put the shorter axis in the middle of its space, and move its title with it. Choose the ticks
 again for the new length. Their labels can change the room for the other axis, so repeat until the lengths settle, and

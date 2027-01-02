@@ -13,14 +13,14 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
     private readonly HashSet<(int Color, int Look)> _taken = [];
     private int _next;
 
-    /// <summary>Returns the number of the layer's series, or null for text or a rule without a title, which are not series.</summary>
+    /// <summary>Returns the number of the layer's series, or null for text, a heat map or a rule without a title, which are not series.</summary>
     /// <param name="panel">The key of the panel.</param>
     /// <param name="layer">The layer.</param>
-    /// <param name="look">The number of the default marker, dashes and fill pattern. It is 0, the plainest, for text and for a layer without a title.</param>
+    /// <param name="look">The number of the default marker, dashes and fill pattern. It is 0, the plainest, for text, a heat map and a layer without a title.</param>
     public int? Index(string panel, Layer layer, out int look)
     {
         look = 0;
-        if (layer.Data.IsText)
+        if (layer.Data.IsText || layer.Data.IsHeatMap)
         {
             return null;
         }
@@ -118,6 +118,7 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
 internal sealed partial class ScalePreparation
 {
     private bool _reversed = axis?.Reversed ?? false;
+    private bool _startsAtTop;
     private SharedTicks? _sharedTicks;
 
     private TickRequest? Ticks => _sharedTicks?.Request ?? axis?.Ticks;
@@ -129,6 +130,16 @@ internal sealed partial class ScalePreparation
         faults.Count == 0 && Ticks is { } request
             ? new(request, limits is null ? null : request.Project(limits, _kind))
             : null;
+
+    /// <summary>Puts the first category at the top, as in a printed table. An axis that the caller reversed then starts at the bottom.</summary>
+    public void StartAtTop()
+    {
+        if (!_startsAtTop)
+        {
+            _startsAtTop = true;
+            _reversed = !_reversed;
+        }
+    }
 
     // Only panels share axes.
     private string PanelKey => panel!;
@@ -146,6 +157,15 @@ internal sealed partial class ScalePreparation
         if (first is null || group.Length == 1)
         {
             return;
+        }
+
+        // The rows of a heat map set the direction for the panels beside it.
+        if (group.Any(scale => scale._startsAtTop))
+        {
+            foreach (var scale in group)
+            {
+                scale.StartAtTop();
+            }
         }
 
         var fixedScale = group.FirstOrDefault(scale => scale._limits is not null);

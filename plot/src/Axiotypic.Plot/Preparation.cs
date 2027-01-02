@@ -94,13 +94,13 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
 
     public ColorPreparation Colors => _colors;
 
-    /// <summary>Gets whether a layer takes the colors of its points from numbers.</summary>
+    /// <summary>Gets whether a layer takes the colors of its points or cells from numbers.</summary>
     public bool HasColorValues => HasColors(panel);
 
     /// <summary>Gets whether the panel has a say in a color scale that it shares. A panel without numbers can set its limits.</summary>
     public bool UsesColors => panel.ColorScale is not null || HasColorValues;
 
-    public static bool HasColors(Panel panel) => panel.Layers.Any(layer => layer.ColorValues is not null);
+    public static bool HasColors(Panel panel) => panel.Layers.Any(layer => layer.ColorValues is not null || layer.Data.IsHeatMap);
 
     /// <summary>Checks the axes and the color scale, and reads the layers.</summary>
     /// <param name="series">Numbers the series.</param>

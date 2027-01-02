@@ -7,11 +7,14 @@ using System.Text;
 
 namespace Axiotypic.Plot;
 
-/// <summary>Says how an axis writes the numbers beside its ticks. A format never changes, and threads can share one.</summary>
+/// <summary>
+/// Says how an axis writes the numbers beside its ticks, or a heat map those in its cells. A format never changes, and threads can
+/// share one.
+/// </summary>
 /// <remarks>
 /// <para>
-/// Give one to <see cref="Axis.WithTickFormat"/>. The layout culture supplies the signs, the decimal separator and the place of
-/// the percent sign. Tables, summaries and positions keep the original numbers.
+/// Give one to <see cref="Axis.WithTickFormat"/> or <see cref="Layer.WithCellLabels"/>. The layout culture supplies the signs, the
+/// decimal separator and the place of the percent sign. Tables, summaries and positions keep the original numbers.
 /// </para>
 /// <para>Two formats are equal when they are of the same kind and have the same number of decimal places.</para>
 /// </remarks>
@@ -22,6 +25,8 @@ public sealed class TickFormat
 
     private static readonly string[] _negativePercent =
         ["-n %", "-n%", "-%n", "%-n", "%n-", "n-%", "n%-", "-% n", "n %-", "% n-", "% -n", "n- %"];
+
+    private const int MostDecimals = 28;
 
     private readonly bool _percent;
     private readonly int _decimals;
@@ -56,6 +61,38 @@ public sealed class TickFormat
 
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(_percent, _decimals);
+
+    /// <summary>Returns this format or, if it is the automatic one, a fixed one for numbers that stand side by side.</summary>
+    /// <remarks>
+    /// It has as many decimal places as the numbers need, but no more than show three digits of the number furthest from zero.
+    /// Calculated numbers would otherwise be too long to read.
+    /// </remarks>
+    internal TickFormat ForCells(IReadOnlyList<ExactNumber> values)
+    {
+        if (_decimals >= 0)
+        {
+            return this;
+        }
+
+        var largest = ExactNumber.FromInteger(0);
+        foreach (var value in values)
+        {
+            var distance = value.Sign < 0 ? ExactNumber.FromInteger(0) - value : value;
+            largest = distance.CompareTo(largest) > 0 ? distance : largest;
+        }
+
+        var most = largest.IsZero ? 0 : Math.Clamp(2 - largest.FloorLog10(), 0, MostDecimals);
+        for (var decimals = 0; decimals < most; decimals++)
+        {
+            var format = Fixed(decimals);
+            if (values.All(format.IsExact))
+            {
+                return format;
+            }
+        }
+
+        return Fixed(most);
+    }
 
     /// <summary>Says whether the format can write a number without rounding it.</summary>
     internal bool IsExact(ExactNumber value) => Round(value).Exact;
@@ -124,7 +161,7 @@ public sealed class TickFormat
     private static int Check(int decimals)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(decimals);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(decimals, 28);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(decimals, MostDecimals);
         return decimals;
     }
 }

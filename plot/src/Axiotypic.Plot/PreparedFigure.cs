@@ -264,17 +264,25 @@ public sealed partial class PreparedFigure
 
     private static string DescribeColored(string name, int count, PointColors colors)
     {
-        var text = $"{name} (points colored by value), {Count(count, "row")}";
-        Add(colors.Missing, "without a color value");
-        Add(colors.Below, "below the color limits");
-        Add(colors.Above, "above the color limits");
-        return text + ".";
-
-        void Add(int rows, string place)
-        {
-            text += rows > 0 ? string.Create(CultureInfo.InvariantCulture, $", {rows} {place}") : "";
-        }
+        return $"{name} (points colored by value), {Count(count, "row")}{CountAny(colors.Missing, "without a color value")}{CountOutside(colors)}.";
     }
+
+    private static string DescribeHeatMap(string name, HeatMapSource source, PointColors? colors, PreparedTable table)
+    {
+        var text = $"{name} (heat map), {Count(source.Rows, "row")} and {Count(source.Columns, "column")} of cells";
+        if (colors is not null)
+        {
+            text += CountAny(colors.Missing, "without a value") + CountOutside(colors);
+        }
+
+        return $"{text}{CountAny(table.OmittedRows.Length, "omitted")}.";
+    }
+
+    private static string CountOutside(PointColors colors) =>
+        CountAny(colors.Below, "below the color limits") + CountAny(colors.Above, "above the color limits");
+
+    private static string CountAny(int count, string what) =>
+        count > 0 ? string.Create(CultureInfo.InvariantCulture, $", {count} {what}") : "";
 
     private static string DescribePanel(PreparedPanel panel)
     {
@@ -383,6 +391,11 @@ public sealed partial class PreparedFigure
                     _ => layer.Caps ? "vertical error bars" : "vertical ranges",
                 };
                 return $"{name} ({kind}), {Count(count, "interval")}.";
+            }
+
+            if (layer.Source is HeatMapSource cells)
+            {
+                return DescribeHeatMap(name, cells, layer.Colors, layer.Table!);
             }
 
             if (layer.Colors is { } colors)
