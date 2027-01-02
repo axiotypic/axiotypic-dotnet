@@ -15,8 +15,9 @@ public sealed class BankItem
     /// <summary>What turns a discrimination for a normal curve into one for a logistic curve.</summary>
     internal const double NormalMetric = 1.702;
 
-    internal BankItem(string name, double discrimination, double difficulty)
+    internal BankItem(string name, double discrimination, double difficulty, int place)
     {
+        Place = place;
         Name = name;
         Discrimination = discrimination;
         Difficulty = difficulty;
@@ -24,6 +25,9 @@ public sealed class BankItem
 
     /// <summary>Gets the name of the item.</summary>
     public string Name { get; }
+
+    /// <summary>Gets the place of the item in its bank.</summary>
+    internal int Place { get; }
 
     /// <summary>
     /// Gets the discrimination. A larger value separates people whose ability is near the difficulty more sharply.
@@ -80,6 +84,13 @@ public sealed class BankItem
         // With negative log odds, e^−z could be too large for a double although the chance itself is not too small.
         var z = Discrimination * (ability - Difficulty);
         return z < 0 ? Math.Exp(z) / (1 + Math.Exp(z)) : 1 / (1 + Math.Exp(-z));
+    }
+
+    /// <summary>Gets the logarithm of the information, which is finite even if the information is too small for a double.</summary>
+    internal double GetLogInformation(double ability)
+    {
+        var distance = Math.Abs(Discrimination * (ability - Difficulty));
+        return 2 * Math.Log(Discrimination) - distance - 2 * double.LogP1(Math.Exp(-distance));
     }
 
     internal double InformationUnchecked(double ability)
