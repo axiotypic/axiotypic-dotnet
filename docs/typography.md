@@ -334,6 +334,11 @@ turn part of a line from right to left, even if it belongs to no script. Another
 character such as a tab, which never has a glyph. Private-use characters have no known script. A mark
 that only other scripts use, such as a Hebrew point, makes the letter before it unsupported too.
 
+**The setting and its type share a name.** `UnsupportedText` names the text, and the value says what to do with it, as
+in `UnsupportedText.Replace`. `EmptyPeriods` and `MissingValues` in other families follow the same pattern. The longer
+`UnsupportedTextHandling` would offer the same choices but break every caller that sets the option. Configuration that
+binds by property name would ignore the old key without an error, and the style would go back to `Reject`.
+
 Font lookups see joiners before layout hides their ink and advance. Renderers skip slots marked `IsHidden`.
 For a requested variation, layout first looks for a face supporting the sequence. If only the base is available,
 the line uses that glyph and reports `UnsupportedPresentation`.

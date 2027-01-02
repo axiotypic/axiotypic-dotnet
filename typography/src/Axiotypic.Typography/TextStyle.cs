@@ -96,7 +96,9 @@ public sealed partial class TextStyle
     /// <summary>The em size, in the units of the page.</summary>
     public double Size { get; }
 
-    /// <summary>What to do with text that the library cannot set or the font lacks.</summary>
+    /// <summary>
+    /// What to do with text that the library cannot set or the font lacks. <see cref="UnsupportedText.Reject"/> unless set.
+    /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not a known choice.</exception>
     public UnsupportedText UnsupportedText
     {
