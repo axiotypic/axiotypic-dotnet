@@ -56,8 +56,6 @@ internal static class PathBounds
     /// <summary>The range of one coordinate.</summary>
     private struct Extent(double value)
     {
-        private static readonly double s_slopeScale = Math.ScaleB(1, -500);
-
         internal double Minimum { get; private set; } = value;
 
         internal double Maximum { get; private set; } = value;
@@ -88,6 +86,7 @@ internal static class PathBounds
             var t = part / (before + after);
             if (t > 0 && !IsInside(Mix(Mix(near, control, t), Mix(control, far, t), t), near, control, far))
             {
+                var nearest = double.NaN;
                 if (CanWiden(t, near, control, far)
                     && TryHeight(
                         t,
@@ -95,9 +94,13 @@ internal static class PathBounds
                         WideNumber.Difference(control, near) * 2,
                         WideNumber.Difference(near, control) + WideNumber.Difference(far, control),
                         default,
-                        out _) is { } height)
+                        out nearest) is { } height)
                 {
                     Include(height);
+                }
+                else if (IsQuadraticTurn(nearest, near, control, far))
+                {
+                    Include(nearest);
                 }
                 else
                 {
@@ -143,50 +146,65 @@ internal static class PathBounds
 
         private static Extent WithCubicTurns(Extent bounds, double start, double control1, double control2, double end)
         {
-            var scale = ScaleFor(start, control1, control2, end);
+            if (!bounds.TryIncludeCubicTurns(start, control1, control2, end))
+            {
+                bounds.IncludeCubicTurnsExactly(start, control1, control2, end);
+            }
 
+            return bounds;
+        }
+
+        /// <summary>Includes the turns of a cubic, unless rounding could hide one or leave it in doubt.</summary>
+        private bool TryIncludeCubicTurns(double start, double control1, double control2, double end)
+        {
             // When the ends match and the controls match, the slope is proportional to 1 - 2t.
             if (start == end && control1 == control2)
             {
-                var middle = control1 < start ? Turn.Minimum : Turn.Maximum;
-                bounds.IncludeCubicAt(0.5, middle, start, control1, control2, end);
-                return bounds;
+                return TryIncludeCubicAt(0.5, start, control1, control2, end);
             }
 
-            // The slope is d0(1-t)² + 2 d1 t(1-t) + d2 t², up to a constant. Scaling a large slope down to 1
-            // can erase a small one. At 2^500 the discriminant still fits, even if its two products add.
-            var d0 = (control1 * scale) - (start * scale);
-            var d1 = (control2 * scale) - (control1 * scale);
-            var d2 = (end * scale) - (control2 * scale);
+            // The slope is d0(1-t)² + 2 d1 t(1-t) + d2 t², up to a constant.
+            var scale = ScaleFor(start, control1, control2, end);
+            var (y0, y1, y2, y3) = (start * scale, control1 * scale, control2 * scale, end * scale);
+            var (d0, d1, d2) = (y1 - y0, y2 - y1, y3 - y2);
             var largest = Math.Max(Math.Abs(d0), Math.Max(Math.Abs(d1), Math.Abs(d2)));
-            var divisor = largest > 1 ? largest * s_slopeScale : largest;
-            (d0, d1, d2) = (d0 / divisor, d1 / divisor, d2 / divisor);
 
+            // Scaling can take digits from a very small coordinate. A difference that is tiny beside the largest one
+            // can vanish when they are divided or multiplied below. Either could hide a turn.
+            if (y0 / scale != start || y1 / scale != control1 || y2 / scale != control2 || y3 / scale != end
+                || !IsClear(d0, largest) || !IsClear(d1, largest) || !IsClear(d2, largest))
+            {
+                return false;
+            }
+
+            (d0, d1, d2) = (d0 / largest, d1 / largest, d2 / largest);
             var (square, product) = (d1 * d1, d0 * d2);
             var discriminant = square - product;
             if (discriminant < 0)
             {
-                // Each difference can be off by 2^-53 of it, and each product by three times that.
+                // Each difference can be off by 2 × 2^-53 of it, and each product by 5 × 2^-53.
                 if (discriminant < -1e-15 * (square + Math.Abs(product)))
                 {
-                    return bounds;
+                    return true;
                 }
 
                 // Rounding may have hidden two turns that are very close together.
                 discriminant = 0;
             }
 
-            // At a flat end the discriminant is just d1 squared, which can round to zero even when d1 matters.
-            var root = d0 == 0 || d2 == 0 ? Math.Abs(d1) : Math.Sqrt(discriminant);
-
             // Measure from both ends to keep the digits of a turn near either one. Reversing the curve reverses
-            // and negates the differences, leaving their scale and the discriminant unchanged.
-            bounds.IncludeCubicTurns(d0, d1, d2, root, start, control1, control2, end);
-            bounds.IncludeCubicTurns(-d2, -d1, -d0, root, end, control2, control1, start);
-            return bounds;
+            // and negates the differences, leaving the discriminant unchanged.
+            var root = Math.Sqrt(discriminant);
+            return TryIncludeCubicTurns(d0, d1, d2, root, start, control1, control2, end)
+                && TryIncludeCubicTurns(-d2, -d1, -d0, root, end, control2, control1, start);
+
+            static bool IsClear(double difference, double largest)
+            {
+                return difference == 0 || Math.Abs(difference) > 1e-140 * largest;
+            }
         }
 
-        private void IncludeCubicTurns(
+        private bool TryIncludeCubicTurns(
             double d0, double d1, double d2, double root, double start, double control1, double control2, double end)
         {
             // Solve a t² + 2 b t + d0 = 0. Adding numbers of the same sign in q avoids losing digits, and the second
@@ -194,46 +212,42 @@ internal static class PathBounds
             var a = d0 - (2 * d1) + d2;
             var b = d1 - d0;
             var q = -(b + Math.CopySign(root, b));
-
-            // The curvature a t + b is q + b at the first root, which has the opposite sign to b.
-            var (first, second) = root == 0 ? (Turn.Either, Turn.Either)
-                : double.IsNegative(b) ? (Turn.Minimum, Turn.Maximum)
-                : (Turn.Maximum, Turn.Minimum);
-            IncludeCubicAt(q / a, first, start, control1, control2, end);
-            IncludeCubicAt(d0 / q, second, start, control1, control2, end);
+            return TryIncludeCubicAt(q / a, start, control1, control2, end)
+                && TryIncludeCubicAt(d0 / q, start, control1, control2, end);
         }
 
-        private void IncludeCubicAt(
-            double t, Turn turn, double start, double control1, double control2, double end)
+        private bool TryIncludeCubicAt(double t, double start, double control1, double control2, double end)
         {
             // Infinity and NaN fail this. The two directions overlap, so rounding cannot lose a turn in the middle.
             if (t is not (> 0 and < 0.51))
             {
-                return;
+                return true;
             }
 
             var between = Mix(control1, control2, t);
             var estimate = Mix(Mix(Mix(start, control1, t), between, t), Mix(between, Mix(control2, end, t), t), t);
             if (IsInside(estimate, start, control1, control2, end))
             {
-                return;
+                return true;
             }
 
-            if (CanWiden(t, start, control1, control2, end))
+            if (!CanWiden(t, start, control1, control2, end))
             {
-                // Write the height as start + 3c t + 3b t² + a t³.
-                var c = WideNumber.Difference(control1, start);
-                var middle = WideNumber.Difference(control2, control1);
-                var b = middle + WideNumber.Difference(start, control1);
-                var a = WideNumber.Difference(end, start) + (middle * -3);
-                if (TryHeight(t, start, c * 3, b * 3, a, out turn) is { } height)
-                {
-                    Include(height);
-                    return;
-                }
+                return false;
             }
 
-            IncludeCubicTurnExactly(start, control1, control2, end, turn);
+            // Write the height as start + 3c t + 3b t² + a t³.
+            var c = WideNumber.Difference(control1, start);
+            var middle = WideNumber.Difference(control2, control1);
+            var b = middle + WideNumber.Difference(start, control1);
+            var a = WideNumber.Difference(end, start) + (middle * -3);
+            if (TryHeight(t, start, c * 3, b * 3, a, out _) is not { } height)
+            {
+                return false;
+            }
+
+            Include(height);
+            return true;
         }
 
         /// <summary>Says whether a turn is inside the range so far, given its height in ordinary arithmetic.</summary>
@@ -262,14 +276,17 @@ internal static class PathBounds
         }
 
         /// <summary>Finds the height of the turn near t, rounded outward, or no value if that is in doubt.</summary>
-        /// <remarks>The height at t is <c>p0 + p1 t + p2 t² + p3 t³</c>.</remarks>
+        /// <remarks>
+        /// The height at t is <c>p0 + p1 t + p2 t² + p3 t³</c>. The double nearest to it is <paramref name="nearest"/>.
+        /// </remarks>
         private static double? TryHeight(
-            double t, double p0, WideNumber p1, WideNumber p2, WideNumber p3, out Turn turn)
+            double t, double p0, WideNumber p1, WideNumber p2, WideNumber p3, out double nearest)
         {
             // Horner's method gives the height, the slope and half the curvature together.
             var height2 = (p3 * t) + p2;
             var height1 = (height2 * t) + p1;
             var height = (height1 * t) + p0;
+            nearest = height.High;
             var slope2 = (p3 * t) + height2;
             var slope = (slope2 * t) + height1;
             var halfCurvature = (p3 * t) + slope2;
@@ -282,12 +299,10 @@ internal static class PathBounds
             var bend = Math.Abs(halfCurvature.High) - Math.Abs(halfCurvature.Low) - halfCurvature.Error;
             if (!(bend > 0) || 6 * p3.Limit * (steepest / bend) > bend)
             {
-                turn = Turn.Either;
                 return null;
             }
 
             // Turn a maximum over, so that the height to find is always a minimum that rounds down.
-            turn = halfCurvature.High > 0 ? Turn.Minimum : Turn.Maximum;
             var sign = halfCurvature.High > 0 ? 1 : -1;
             var (high, low) = (sign * height.High, sign * height.Low);
             var error = height.Error * (1 + 1e-9);
@@ -309,8 +324,25 @@ internal static class PathBounds
             return low < -error && low - fall > (next - high) * (1 - 1e-9) ? sign * next : null;
         }
 
-        private void IncludeCubicTurnExactly(
-            double start, double control1, double control2, double end, Turn turn)
+        /// <summary>Says whether a quadratic turns at exactly this height, or false if a step is not exact.</summary>
+        private static bool IsQuadraticTurn(double height, double near, double control, double far)
+        {
+            // The turn is (near × far - control²) / (near + far - 2 × control) high. Measure every coordinate from the
+            // height instead, and the turn is at zero when the first product equals the square.
+            var (n, c, f) = (near - height, control - height, far - height);
+            var (product, square) = (n * f, c * c);
+
+            // The bounds keep the digits that rounding takes from each product clear of underflow and overflow.
+            return product == square
+                && square is > 1e-250 and < double.PositiveInfinity
+                && Outward.LostInSum(near, -height, n) == 0
+                && Outward.LostInSum(control, -height, c) == 0
+                && Outward.LostInSum(far, -height, f) == 0
+                && Math.FusedMultiplyAdd(n, f, -product) == Math.FusedMultiplyAdd(c, c, -square);
+        }
+
+        /// <summary>Includes the turns of a cubic between its ends, from whole numbers alone.</summary>
+        private void IncludeCubicTurnsExactly(double start, double control1, double control2, double end)
         {
             // Use the largest power of two that keeps every height whole. In units of double.Epsilon,
             // ordinary heights would have more than a thousand bits.
@@ -324,11 +356,18 @@ internal static class PathBounds
             var b = (y2 >> unit) - d - (2 * c);
             var a = (y3 >> unit) - d - (3 * (b + c));
 
-            // At a turn, a × t + b = ±√r. Its sign is the sign of the curvature.
+            // The slope is a t² + 2 b t + c, up to a constant. If it is zero at an end, take its sign just inside.
+            var first = !c.IsZero ? c.Sign : !b.IsZero ? b.Sign : a.Sign;
+            var atEnd = a + (2 * b) + c;
+            var rise = a + b;
+            var last = !atEnd.IsZero ? atEnd.Sign : !rise.IsZero ? -rise.Sign : a.Sign;
+
+            // With the same sign at both ends, there are two turns between them or none. For two, the slope must reach
+            // the other sign at its own turn, t = -b / a, and that must be between the ends.
             var r = (b * b) - (a * c);
-            if (r.Sign <= 0)
+            if (first == last
+                && (r.Sign <= 0 || a.Sign != first || b.Sign != -a.Sign || BigInteger.Abs(b) >= BigInteger.Abs(a)))
             {
-                // The slope never changes sign, so the ends set the range. Rounding made this look like a turn.
                 return;
             }
 
@@ -339,30 +378,40 @@ internal static class PathBounds
                 return;
             }
 
-            // Substituting into the height gives (center ∓ √(4r³)) / a², with the minus sign for a minimum.
+            // At a turn, a t + b = ±√r, and its sign is the sign of the curvature. Substituting into the height gives
+            // (center ∓ √(4r³)) / a², with the minus sign for a minimum.
             var center = (a * ((a * d) - (b * c))) + (2 * b * r);
-            var divisor = a * a;
-
-            // Rounding the square root up moves either turn outward. center² - 4r³ is a whole multiple of a²,
-            // so a turn that is not zero is at least 1 / (2|center| + |a|) units high. These extra bits keep
-            // the error below the last bit of such a height, or below double.Epsilon.
-            var extra = (int)Math.Clamp(
-                Math.Max(center.GetBitLength(), a.GetBitLength()) - divisor.GetBitLength() + 56, 0, unit);
-            var radius = CeilingSquareRoot((4 * r * r * r) << (2 * extra));
-            center <<= extra;
-            divisor <<= extra;
-            if (turn != Turn.Maximum)
+            var square = 4 * r * r * r;
+            if (first < 0 || first == last)
             {
-                Include(TurnHeight((center - radius) << unit, divisor));
+                Include(LowerTurnHeight(center, square, a * a, unit));
             }
 
-            if (turn != Turn.Minimum)
+            if (first > 0 || first == last)
             {
-                Include(-TurnHeight((-center - radius) << unit, divisor));
+                Include(-LowerTurnHeight(-center, square, a * a, unit));
             }
         }
 
-        private static BigInteger CeilingSquareRoot(BigInteger value)
+        /// <summary>Finds <c>(center - √square) / divisor × 2^unit</c>, rounded down.</summary>
+        private static double LowerTurnHeight(BigInteger center, BigInteger square, BigInteger divisor, int unit)
+        {
+            // The square root is between two whole numbers. Add bits until both give the same double. This always ends,
+            // because a square root that is not whole is irrational, so the height is not a double.
+            for (var extra = 64; ; extra *= 2)
+            {
+                var scaled = square << (2 * extra);
+                var root = FloorSquareRoot(scaled);
+                var height = TurnHeight(((center << extra) - root) << unit, divisor << extra);
+                if (root * root == scaled
+                    || height == TurnHeight(((center << extra) - root - 1) << unit, divisor << extra))
+                {
+                    return height;
+                }
+            }
+        }
+
+        private static BigInteger FloorSquareRoot(BigInteger value)
         {
             // Integer Newton iteration from above stops at the floor of the square root.
             var root = BigInteger.One << (int)((value.GetBitLength() + 1) / 2);
@@ -371,7 +420,7 @@ internal static class PathBounds
                 var next = (root + (value / root)) >> 1;
                 if (next >= root)
                 {
-                    return root * root == value ? root : root + 1;
+                    return root;
                 }
 
                 root = next;
@@ -428,14 +477,5 @@ internal static class PathBounds
         {
             return ((1 - t) * first) + (t * second);
         }
-    }
-
-    /// <summary>The kind of turn that a position belongs to.</summary>
-    private enum Turn
-    {
-        /// <summary>Rounding hides which of two very close turns this is.</summary>
-        Either,
-        Minimum,
-        Maximum,
     }
 }

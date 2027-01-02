@@ -792,6 +792,75 @@ public class PathTests
         Assert.Equal(-Step, curve.Bounds!.Value.Y);
     }
 
+    [Fact]
+    public void AClipKeepsACubicWhoseFirstSlopeIsTinyBesideItsLast()
+    {
+        // With u = 2^-537, the height at t = u is 2 steps + u³(-0.5 - 7.5u + 7u²), which is below the start.
+        const double Step = double.Epsilon;
+        var control2 = new PointD(2, Math.ScaleB(-1.5, -537));
+        Path2D[] curves =
+        [
+            Cubic(new(0, 2 * Step), new(1, 3 * Step), control2, new(3, 1)),
+            Cubic(new(3, 1), control2, new(1, 3 * Step), new(0, 2 * Step)),
+        ];
+        foreach (var curve in curves)
+        {
+            var child = new PictureBuilder(new(16, 16));
+            child.FillPath(curve, Colors.Blue);
+            var page = new PictureBuilder(new(16, 16));
+            page.DrawPicture(child.Build(), Affine2D.Identity, new(0, Step, 4, Step));
+
+            Assert.Equal(Step, curve.Bounds!.Value.Y);
+            Assert.NotNull(page.Build().InkBounds);
+        }
+    }
+
+    [Fact]
+    public void CubicBoundsRoundOnceWhenHeightsDifferByHundredsOfPowersOfTwo()
+    {
+        // The first curve dips below zero by less than the smallest double. The second dips by slightly less than
+        // 3 × 2^-260 / (4 × 3 × 2^540), which is 2^-802.
+        AssertLowerEdge(-double.Epsilon, 0, Math.ScaleB(0.5625, -574), Math.ScaleB(-0.9375, 213), Math.ScaleB(1, 1000));
+        AssertLowerEdge(
+            -Math.ScaleB(1, -802), 0, -Math.ScaleB(1, -130), Math.ScaleB(3, 540), Math.ScaleB(1, 962));
+    }
+
+    [Fact]
+    public void CubicBoundsOfHugeHeightsAreTheNearestDoubles()
+    {
+        // The exact minimum is u(10812 - √(4 × 308³)) / 82². Call the edge n × 2^935. It is not above the minimum when
+        // (10812 × 2^65 - 82² n)² is at least 4 × 308³ × 2^130, and the next double is.
+        const long Edge = 6824937197401495;
+        var u = Math.ScaleB(1, 1000);
+
+        Assert.True(IsBelow(Edge));
+        Assert.False(IsBelow(Edge + 1));
+        AssertLowerEdge(Math.ScaleB(Edge, 935), 3 * u, u, -13 * u, 43 * u);
+
+        static bool IsBelow(long edge)
+        {
+            var distance = (new BigInteger(10812) << 65) - (82 * 82 * new BigInteger(edge));
+            return distance.Sign > 0 && distance * distance >= (4 * BigInteger.Pow(308, 3)) << 130;
+        }
+    }
+
+    [Fact]
+    public void AQuadraticThatTurnsAtADoubleAllocatesNothing()
+    {
+        // The turn is at 1/3, which a double cannot hold, but its height is exactly 3.
+        PathCommand[] commands = [PathCommand.Move, PathCommand.Quadratic];
+        PointD[] points = [new(0, 4), new(1, 1), new(2, 7)];
+        var expected = PathBounds.Measure(commands, points);
+
+        var before = AllocationCounter.Start();
+        var actual = PathBounds.Measure(commands, points);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.Equal(new RectD(0, 3, 2, 4), expected);
+        Assert.Equal(expected, actual);
+    }
+
     [Theory]
     [InlineData(PathCommand.Quadratic, -13 / 9.0)]
     [InlineData(PathCommand.Cubic, -40 / 27.0)]
@@ -1103,6 +1172,14 @@ public class PathTests
             builder.AddEllipse(center, inner, inner);
             return builder.Build();
         }
+    }
+
+    private static void AssertLowerEdge(double expected, double start, double control1, double control2, double end)
+    {
+        Assert.Equal(
+            expected, Cubic(new(0, start), new(1, control1), new(2, control2), new(3, end)).Bounds!.Value.Y);
+        Assert.Equal(
+            expected, Cubic(new(3, end), new(2, control2), new(1, control1), new(0, start)).Bounds!.Value.Y);
     }
 
     private static Path2D Quadratic(PointD start, PointD control, PointD end)
