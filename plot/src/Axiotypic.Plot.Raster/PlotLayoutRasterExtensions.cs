@@ -60,8 +60,8 @@ public static class PlotLayoutRasterExtensions
     /// <param name="stream">Where to write the SVG, in UTF-8.</param>
     /// <param name="bitmapLayers">
     /// The layers to turn into images. The key of a layer, such as <c>observations</c>, chooses it in every panel that has one.
-    /// To choose it in a single panel, put the key of the panel and a slash in front, such as <c>panel-2/observations</c>. If
-    /// a layer has that whole text as its own key, the text means that layer.
+    /// To choose it in a single panel, put the key of the panel and a slash in front, such as <c>panel-2/observations</c>.
+    /// This works for every layer. If another layer has that whole text as its own key, name its panel too.
     /// </param>
     /// <param name="scale">
     /// Pixels per logical unit. A logical inch is 96 units, so 3.125 gives 300 pixels per inch at the size of the page.
@@ -70,14 +70,16 @@ public static class PlotLayoutRasterExtensions
     /// The text that starts each identifier in the file, as for <see cref="PlotLayout.WriteSvg(Stream, string)"/>. An empty
     /// prefix counts as none.
     /// </param>
-    /// <param name="cancellationToken">Stops the rendering of the images. Writing them is not interrupted.</param>
+    /// <param name="cancellationToken">
+    /// Stops reading the list of layers and rendering the images. Writing the file is not interrupted.
+    /// </param>
     /// <exception cref="ArgumentNullException">The layout, stream, list of layers or prefix is null.</exception>
     /// <exception cref="ArgumentException">
     /// The layout has no layer with one of the names, the stream is not writable, or the prefix has a character that it cannot
     /// have.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The scale is not positive and finite or an image is too large.</exception>
-    /// <exception cref="InvalidOperationException">A chosen layer exceeds a limit of the rasterizer.</exception>
+    /// <exception cref="RasterizationException">A chosen layer needs too much geometry or work.</exception>
     /// <exception cref="OverflowException">A calculation on the geometry overflows.</exception>
     /// <exception cref="IOException">The stream failed to accept the data.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
@@ -94,7 +96,7 @@ public static class PlotLayoutRasterExtensions
         ArgumentNullException.ThrowIfNull(bitmapLayers);
         ArgumentNullException.ThrowIfNull(idPrefix);
         SvgText.CheckIdPrefix(idPrefix, nameof(idPrefix));
-        var parts = layout.FindParts(bitmapLayers, nameof(bitmapLayers));
+        var parts = layout.FindParts(bitmapLayers, nameof(bitmapLayers), cancellationToken);
         MixedSvgWriter.Write(layout.Picture, stream, parts, scale, layout.DescribeSvg(idPrefix), cancellationToken);
     }
 }

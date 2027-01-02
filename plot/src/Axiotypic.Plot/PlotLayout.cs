@@ -121,31 +121,41 @@ public sealed class PlotLayout : IContentSource
         IdPrefix = idPrefix,
     };
 
-    /// <summary>Finds the parts of the drawing that hold some layers.</summary>
+    /// <summary>Finds the parts of the drawing that hold some layers, each part once.</summary>
     /// <param name="names">
-    /// The keys. A key means its layer in every panel that has one. A name that is no key can be the name of a part instead.
+    /// The names of parts and the keys of layers. A key means its layer in every panel that has one. Each part has a name of its
+    /// own, so the name of a part comes before a key with the same text. Otherwise that key would hide the part.
     /// </param>
     /// <param name="parameterName">The caller's name for the list.</param>
+    /// <param name="cancellationToken">Stops reading the list.</param>
     /// <exception cref="ArgumentException">The layout has no layer with one of the names.</exception>
-    internal List<string> FindParts(IEnumerable<string> names, string parameterName)
+    internal HashSet<string> FindParts(IEnumerable<string> names, string parameterName, CancellationToken cancellationToken)
     {
-        var parts = new List<string>();
+        cancellationToken.ThrowIfCancellationRequested();
+        var wanted = new HashSet<string>(StringComparer.Ordinal);
         foreach (var name in names)
         {
-            var count = parts.Count;
-            parts.AddRange(_layers.Where(layer => layer.Key == name).Select(layer => layer.Part));
-            if (parts.Count == count)
-            {
-                parts.AddRange(_layers.Where(layer => layer.Part == name).Select(layer => layer.Part));
-            }
+            cancellationToken.ThrowIfCancellationRequested();
+            _ = wanted.Add(name);
+        }
 
-            if (parts.Count == count)
+        var parts = _layers.Select(layer => layer.Part).Where(wanted.Contains).ToHashSet(StringComparer.Ordinal);
+        wanted.ExceptWith(parts);
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (key, part) in _layers)
+        {
+            if (wanted.Contains(key))
             {
-                throw new ArgumentException($"The figure has no layer with the key '{MessageText.Describe(name)}'.", parameterName);
+                _ = keys.Add(key);
+                _ = parts.Add(part);
             }
         }
 
-        return parts;
+        wanted.ExceptWith(keys);
+        return wanted.Count == 0
+            ? parts
+            : throw new ArgumentException(
+                $"The figure has no layer with the key '{MessageText.Describe(wanted.First())}'.", parameterName);
     }
 }
 

@@ -147,13 +147,37 @@ public class BitmapLayerTests
     }
 
     [Fact]
-    public void AKeyThatLooksLikeAPartChoosesItsOwnLayer()
+    public void EachLayerCanBeChosenAloneEvenIfAKeyLooksLikeAPart()
     {
-        var first = Panel.Create(Mark.Points([1, 2], [1, 2]).WithKey("panel-2/points"));
+        // The first layer of the first panel has a key that is also the name of the layer in the second panel.
+        var first = Panel.Create(
+            Mark.Points([1, 2], [1, 2]).WithKey("panel-2/points"), Mark.RuleY(1.5), Mark.Points([1, 2], [2, 1]).WithKey("points"));
         var second = Panel.Create(Mark.Points([1, 2], [1, 2]).WithKey("points"));
         var layout = Figure.Grid(1, 2, first, second).Layout(Token);
 
-        Assert.Equal([1, 0], Clipped(Mixed(layout, ["panel-2/points"], 1)).Select(panel => panel.Marks.Count(IsImage)));
+        Assert.Equal([1, 1], ImagesPerPanel("points"));
+        Assert.Equal([0, 1], ImagesPerPanel("panel-2/points"));
+        Assert.Equal([1, 0], ImagesPerPanel("panel-1/points"));
+        Assert.Equal([1, 0], ImagesPerPanel("panel-1/panel-2/points"));
+        Assert.Equal([2, 1], ImagesPerPanel("points", "panel-1/panel-2/points"));
+
+        // The layer has its key to itself when the figure has no such part.
+        Assert.Single(Mixed(Figure.Single(first).Layout(Token), ["panel-2/points"], 1).Descendants(_svg + "image"));
+
+        int[] ImagesPerPanel(params string[] names) =>
+            [.. Clipped(Mixed(layout, names, 1)).Select(panel => panel.Marks.Count(IsImage))];
+    }
+
+    [Fact]
+    public void RepeatedNamesFindEachPartOnce()
+    {
+        var panel = Panel.Create(Mark.Points([1, 2], [1, 2]).WithKey("points"));
+        var figure = Figure.Grid(2, 3, [.. Enumerable.Repeat(panel, 6)]);
+        var keys = figure.Panels.SelectMany(item => item.Layers).Select(layer => layer.Key!);
+
+        var parts = figure.Layout(Token).FindParts([.. keys, "panel-4/points", "panel-4/points"], "names", Token);
+
+        Assert.Equal(figure.PanelKeys.Select(key => $"{key}/points").Order(), parts.Order());
     }
 
     [Fact]
@@ -210,7 +234,9 @@ public class BitmapLayerTests
 
         // The renderer allows a million marks in one image.
         var many = Figure.Single(Plots.Points(new double[1_000_001], new double[1_000_001])).Layout(Token);
-        Assert.Throws<InvalidOperationException>(() => many.WriteSvg(file, ["layer-1"], 1, cancellationToken: Token));
+        var error = Assert.Throws<RasterizationException>(() => many.WriteSvg(file, ["layer-1"], 1, cancellationToken: Token));
+        Assert.Equal(RasterizationFailureReason.TooManyMarks, error.Reason);
+        Assert.Equal(1_000_000, error.Limit);
         Assert.Equal(0, file.Length);
     }
 
@@ -254,6 +280,36 @@ public class BitmapLayerTests
         _ = Assert.Throws<OperationCanceledException>(() => figure.WriteSvg(file, _clouds, 1, cancellationToken: new(true)));
         _ = Assert.Throws<OperationCanceledException>(() => layout.WriteSvg(file, _clouds, 1, cancellationToken: new(true)));
         Assert.Equal(0, file.Length);
+    }
+
+    [Fact]
+    public void CancellationStopsReadingTheNamesOfTheLayers()
+    {
+        var layout = OnePanel().Layout(Token);
+        using var file = new MemoryStream();
+        using var source = new CancellationTokenSource();
+        var read = 0;
+
+        _ = Assert.Throws<OperationCanceledException>(() => layout.WriteSvg(file, Names(), 1, cancellationToken: new(true)));
+        Assert.Equal(0, read);
+
+        _ = Assert.Throws<OperationCanceledException>(() => layout.WriteSvg(file, Names(), 1, cancellationToken: source.Token));
+        Assert.Equal(3, read);
+        Assert.Equal(0, file.Length);
+
+        // The list ends, so that a writer that ignores the token fails the test rather than hang it.
+        IEnumerable<string> Names()
+        {
+            while (read < 1_000)
+            {
+                if (++read == 3)
+                {
+                    source.Cancel();
+                }
+
+                yield return "morning";
+            }
+        }
     }
 
     [Fact]
