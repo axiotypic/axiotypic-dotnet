@@ -78,7 +78,7 @@ public class LigatureTests
     {
         // The missing question mark splits shaping into two calls on the same buffer.
         var style = new TextStyle(Face([JoinLetters(6, 1, 2, 3)]), 1000) { UnsupportedText = UnsupportedText.Replace };
-        var line = TextLayout.SingleLine("A\u0301BC?X\u0301X\u0301X\u0301", style, TestContext.Current.CancellationToken);
+        var line = TextLayout.CreateLine("A\u0301BC?X\u0301X\u0301X\u0301", style, TestContext.Current.CancellationToken);
 
         Assert.Single(line.Diagnostics);
         var marks = line.Runs.SelectMany(run => run.Glyphs).Where(glyph => glyph.GlyphId == 4);
@@ -109,7 +109,7 @@ public class LigatureTests
     private static GlyphRun Shape(string text, params Lookup[] substitutions) => Shape(text, Face(substitutions));
 
     private static GlyphRun Shape(string text, FontFace face)
-        => Assert.Single(TextLayout.SingleLine(text, new(face, 1000), TestContext.Current.CancellationToken).Runs);
+        => Assert.Single(TextLayout.CreateLine(text, new(face, 1000), TestContext.Current.CancellationToken).Runs);
 
     private static FontFace Face(Lookup[] substitutions, int componentCount = 3, int firstAnchor = 8)
     {

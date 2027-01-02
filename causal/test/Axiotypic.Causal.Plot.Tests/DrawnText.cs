@@ -23,7 +23,7 @@ internal sealed partial record DrawnText(string Text, double Size, RectD Ink)
         double[] start = Numbers((string)group.Attribute("transform")!);
         double size = Numbers((string)group.Element(s_svg + "g")!.Attribute("transform")!)[0] * UnitsPerEm;
         string text = group.Element(s_svg + "title")!.Value;
-        var ink = TextLayout.SingleLine(text, new TextStyle(DejaVuSans.Regular, size)).InkBounds.GetValueOrDefault();
+        var ink = TextLayout.CreateLine(text, new TextStyle(DejaVuSans.Regular, size)).InkBounds.GetValueOrDefault();
         return new DrawnText(text, size, new(start[0] + ink.Left, start[1] + ink.Top, ink.Right - ink.Left, ink.Bottom - ink.Top));
     })];
 

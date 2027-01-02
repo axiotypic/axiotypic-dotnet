@@ -61,7 +61,7 @@ public sealed class LayeredLayoutTests
         var small = diagram.Layout(Page, Style);
         var large = diagram.Layout(new SizeD(1000, 600), new TextStyle(DejaVuSans.Regular, 32));
 
-        var measured = TextLayout.SingleLine(Label, Style, TestContext.Current.CancellationToken);
+        var measured = TextLayout.CreateLine(Label, Style, TestContext.Current.CancellationToken);
         Assert.True(small.Nodes[0].Bounds.Width >= measured.Advance);
         Assert.True(small.Nodes[0].Bounds.Right < small.Nodes[1].Bounds.X);
         Assert.Equal(2 * small.Nodes[0].Bounds.Width, large.Nodes[0].Bounds.Width, 10);

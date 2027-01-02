@@ -22,8 +22,8 @@ using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
 var style = new TextStyle(DejaVuSans.Regular, size: 16);
-var name = TextLayout.SingleLine("Température", style);
-var value = TextLayout.SingleLine("−12.5 °C", style);
+var name = TextLayout.CreateLine("Température", style);
+var value = TextLayout.CreateLine("−12.5 °C", style);
 
 var page = new PictureBuilder(new SizeD(300, 44));
 page.DrawText(name, new PointD(12, 26), Colors.Black);
@@ -40,8 +40,8 @@ open Axiotypic.Typography
 open Axiotypic.Typography.Fonts
 
 let style = TextStyle(DejaVuSans.Regular, size = 16.)
-let name = TextLayout.SingleLine("Température", style)
-let value = TextLayout.SingleLine("−12.5 °C", style)
+let name = TextLayout.CreateLine("Température", style)
+let value = TextLayout.CreateLine("−12.5 °C", style)
 
 let page = PictureBuilder(SizeD(300., 44.))
 page.DrawText(name, PointD(12., 26.), Colors.Black)

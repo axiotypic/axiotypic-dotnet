@@ -16,8 +16,8 @@ using Axiotypic.Typography;
 
 static Picture Label(TextStyle style, string name, string value)
 {
-    var left = TextLayout.SingleLine(name, style);
-    var right = TextLayout.SingleLine(value, style);
+    var left = TextLayout.CreateLine(name, style);
+    var right = TextLayout.CreateLine(value, style);
     double valueX = 288 - right.Advance;
     if (12 + left.Advance + 8 > valueX)
         throw new ArgumentException("Label needs more space.", nameof(name));
@@ -37,8 +37,8 @@ open Axiotypic.Drawing.Text
 open Axiotypic.Typography
 
 let label (style: TextStyle) (name: string) (value: string) =
-    let left = TextLayout.SingleLine(name, style)
-    let right = TextLayout.SingleLine(value, style)
+    let left = TextLayout.CreateLine(name, style)
+    let right = TextLayout.CreateLine(value, style)
     let valueX = 288. - right.Advance
     if 12. + left.Advance + 8. > valueX then
         invalidArg "name" "Label needs more space."

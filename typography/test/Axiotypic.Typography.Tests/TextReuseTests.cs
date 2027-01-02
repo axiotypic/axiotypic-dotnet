@@ -38,19 +38,19 @@ public class TextReuseTests
             {
                 for (var i = 0; i < styles.Length; i++)
                 {
-                    AssertSame(TextLayout.SingleLine(text, styles[i](TestFont.LoadNew(Font)), TestContext.Current.CancellationToken), TextLayout.SingleLine(text, reused[i], TestContext.Current.CancellationToken));
+                    AssertSame(TextLayout.CreateLine(text, styles[i](TestFont.LoadNew(Font)), TestContext.Current.CancellationToken), TextLayout.CreateLine(text, reused[i], TestContext.Current.CancellationToken));
                 }
             }
         }
 
         // Otherwise a mistake could give every style the same line.
-        Assert.NotEqual(TextLayout.SingleLine("AV", reused[0], TestContext.Current.CancellationToken).Advance, TextLayout.SingleLine("AV", reused[1], TestContext.Current.CancellationToken).Advance);
+        Assert.NotEqual(TextLayout.CreateLine("AV", reused[0], TestContext.Current.CancellationToken).Advance, TextLayout.CreateLine("AV", reused[1], TestContext.Current.CancellationToken).Advance);
         Assert.NotEqual(
-            TextLayout.SingleLine("ffi", reused[0], TestContext.Current.CancellationToken).Runs[0].Glyphs.Length,
-            TextLayout.SingleLine("ffi", reused[2], TestContext.Current.CancellationToken).Runs[0].Glyphs.Length);
+            TextLayout.CreateLine("ffi", reused[0], TestContext.Current.CancellationToken).Runs[0].Glyphs.Length,
+            TextLayout.CreateLine("ffi", reused[2], TestContext.Current.CancellationToken).Runs[0].Glyphs.Length);
         Assert.NotEqual(
-            TextLayout.SingleLine("\u0431", reused[0], TestContext.Current.CancellationToken).Runs[0].Glyphs[0].GlyphId,
-            TextLayout.SingleLine("\u0431", reused[3], TestContext.Current.CancellationToken).Runs[0].Glyphs[0].GlyphId);
+            TextLayout.CreateLine("\u0431", reused[0], TestContext.Current.CancellationToken).Runs[0].Glyphs[0].GlyphId,
+            TextLayout.CreateLine("\u0431", reused[3], TestContext.Current.CancellationToken).Runs[0].Glyphs[0].GlyphId);
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public class TextReuseTests
 
         for (var i = 0; i < 3; i++)
         {
-            var error = Assert.Throws<TypographyException>(() => TextLayout.SingleLine("A", style, TestContext.Current.CancellationToken));
+            var error = Assert.Throws<TypographyException>(() => TextLayout.CreateLine("A", style, TestContext.Current.CancellationToken));
             Assert.Equal(TextDiagnosticCode.UnsupportedFont, Assert.Single(error.Diagnostics).Code);
         }
     }
@@ -75,7 +75,7 @@ public class TextReuseTests
 
         foreach (var text in new[] { "A", "AB", "A" })
         {
-            var error = Assert.Throws<TypographyException>(() => TextLayout.SingleLine(text, style, TestContext.Current.CancellationToken));
+            var error = Assert.Throws<TypographyException>(() => TextLayout.CreateLine(text, style, TestContext.Current.CancellationToken));
             var diagnostic = Assert.Single(error.Diagnostics);
             Assert.Equal(TextDiagnosticCode.UnsupportedFeature, diagnostic.Code);
             Assert.Equal((0, text.Length), (diagnostic.Start, diagnostic.Length));
@@ -85,12 +85,12 @@ public class TextReuseTests
     [Fact]
     public void ManyThreadsCanSetTextsInANewStyleAtOnce()
     {
-        var expected = s_texts.Select(text => TextLayout.SingleLine(text, new(TestFont.Load(Font), 1000), TestContext.Current.CancellationToken)).ToArray();
+        var expected = s_texts.Select(text => TextLayout.CreateLine(text, new(TestFont.Load(Font), 1000), TestContext.Current.CancellationToken)).ToArray();
         for (var round = 0; round < 10; round++)
         {
             var style = new TextStyle(TestFont.LoadNew(Font), 1000);
             Parallel.For(0, 20 * s_texts.Length, i =>
-                AssertSame(expected[i % s_texts.Length], TextLayout.SingleLine(s_texts[i % s_texts.Length], style, TestContext.Current.CancellationToken)));
+                AssertSame(expected[i % s_texts.Length], TextLayout.CreateLine(s_texts[i % s_texts.Length], style, TestContext.Current.CancellationToken)));
         }
     }
 
@@ -143,11 +143,11 @@ public class TextReuseTests
         Assert.Equal(style.Features, fallback.Features);
         Assert.Equal(style.Language, fallback.Language);
 
-        var expected = TextLayout.SingleLine("ffi", fallback, TestContext.Current.CancellationToken);
+        var expected = TextLayout.CreateLine("ffi", fallback, TestContext.Current.CancellationToken);
         Assert.Equal(3, Assert.Single(expected.Runs).Glyphs.Length);
         Parallel.For(0, 32, _ =>
         {
-            var line = TextLayout.SingleLine("ffiAffi", style, TestContext.Current.CancellationToken);
+            var line = TextLayout.CreateLine("ffiAffi", style, TestContext.Current.CancellationToken);
             Assert.Equal([face, style.Face, face], line.Runs.Select(run => run.Face));
             Assert.Equal(2 * expected.Advance + 500, line.Advance);
             Assert.Same(fallback, style.ForFace(face));
@@ -161,9 +161,9 @@ public class TextReuseTests
     {
         // A power of two scales a double exactly, so these comparisons need no tolerance.
         var style = MathStyle(12);
-        var original = TextLayout.SingleLine(MathText, style, TestContext.Current.CancellationToken);
+        var original = TextLayout.CreateLine(MathText, style, TestContext.Current.CancellationToken);
 
-        var resized = TextLayout.SingleLine(MathText, style.WithSize(12 * factor), TestContext.Current.CancellationToken);
+        var resized = TextLayout.CreateLine(MathText, style.WithSize(12 * factor), TestContext.Current.CancellationToken);
 
         Assert.Single(original.Runs, run => run.Face == NotoSansMath.Regular);
         Assert.Contains(original.Runs, run => run.Face == DejaVuSans.Regular);
@@ -177,14 +177,14 @@ public class TextReuseTests
             (original.Advance * factor, original.Ascent * factor, original.Descent * factor),
             (resized.Advance, resized.Ascent, resized.Descent));
 
-        AssertSame(original, TextLayout.SingleLine(MathText, style, TestContext.Current.CancellationToken));
+        AssertSame(original, TextLayout.CreateLine(MathText, style, TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public void ManyThreadsCanResizeAStyleAndUseIt()
     {
         double[] sizes = [12, 10.2, 24, 7];
-        var expected = sizes.Select(size => TextLayout.SingleLine(MathText, MathStyle(size), TestContext.Current.CancellationToken)).ToArray();
+        var expected = sizes.Select(size => TextLayout.CreateLine(MathText, MathStyle(size), TestContext.Current.CancellationToken)).ToArray();
         for (var round = 0; round < 10; round++)
         {
             // The original has the first size. Some threads use it while others resize it.
@@ -194,7 +194,7 @@ public class TextReuseTests
             {
                 var size = i % sizes.Length;
                 var resized = size == 1 ? shared : style.WithSize(sizes[size]);
-                AssertSame(expected[size], TextLayout.SingleLine(MathText, resized, TestContext.Current.CancellationToken));
+                AssertSame(expected[size], TextLayout.CreateLine(MathText, resized, TestContext.Current.CancellationToken));
             });
         }
     }

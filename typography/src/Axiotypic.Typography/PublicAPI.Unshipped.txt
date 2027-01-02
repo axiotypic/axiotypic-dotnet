@@ -1,1 +1,9 @@
 #nullable enable
+*REMOVED*static Axiotypic.Typography.TextLayout.SingleLine(string! text, Axiotypic.Typography.TextStyle! style) -> Axiotypic.Typography.TextLine!
+*REMOVED*static Axiotypic.Typography.TextLayout.SingleLine(string! text, Axiotypic.Typography.TextStyle! style, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Typography.TextLine!
+*REMOVED*static Axiotypic.Typography.TextLayout.TrySingleLine(string! text, Axiotypic.Typography.TextStyle! style, out Axiotypic.Typography.TextLine? line, out System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.TextDiagnostic!> diagnostics) -> bool
+*REMOVED*static Axiotypic.Typography.TextLayout.TrySingleLine(string! text, Axiotypic.Typography.TextStyle! style, System.Threading.CancellationToken cancellationToken, out Axiotypic.Typography.TextLine? line, out System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.TextDiagnostic!> diagnostics) -> bool
+static Axiotypic.Typography.TextLayout.CreateLine(string! text, Axiotypic.Typography.TextStyle! style) -> Axiotypic.Typography.TextLine!
+static Axiotypic.Typography.TextLayout.CreateLine(string! text, Axiotypic.Typography.TextStyle! style, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Typography.TextLine!
+static Axiotypic.Typography.TextLayout.TryCreateLine(string! text, Axiotypic.Typography.TextStyle! style, out Axiotypic.Typography.TextLine? line, out System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.TextDiagnostic!> diagnostics) -> bool
+static Axiotypic.Typography.TextLayout.TryCreateLine(string! text, Axiotypic.Typography.TextStyle! style, System.Threading.CancellationToken cancellationToken, out Axiotypic.Typography.TextLine? line, out System.Collections.Immutable.ImmutableArray<Axiotypic.Typography.TextDiagnostic!> diagnostics) -> bool

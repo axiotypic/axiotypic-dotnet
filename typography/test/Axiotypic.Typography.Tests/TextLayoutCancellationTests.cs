@@ -25,12 +25,12 @@ public class TextLayoutCancellationTests
         var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = unsupported };
         using var source = new CancellationTokenSource();
 
-        Assert.Equal(isSet, TextLayout.TrySingleLine(text, style, out var expected, out var reasons));
+        Assert.Equal(isSet, TextLayout.TryCreateLine(text, style, out var expected, out var reasons));
         Assert.Equal(problems, reasons.Length);
 
         foreach (var token in new[] { CancellationToken.None, source.Token })
         {
-            if (TextLayout.TrySingleLine(text, style, token, out var line, out var diagnostics))
+            if (TextLayout.TryCreateLine(text, style, token, out var line, out var diagnostics))
             {
                 // The compiler knows here that there is a line.
                 Assert.Equal(line.Diagnostics, diagnostics);
@@ -58,8 +58,8 @@ public class TextLayoutCancellationTests
         var style = new TextStyle(DejaVuSans.Regular, 12);
         var token = new CancellationToken(canceled: true);
 
-        AssertCanceled(() => TextLayout.TrySingleLine(text, style, token, out _, out _), token);
-        AssertCanceled(() => TextLayout.SingleLine(text, style, token), token);
+        AssertCanceled(() => TextLayout.TryCreateLine(text, style, token, out _, out _), token);
+        AssertCanceled(() => TextLayout.CreateLine(text, style, token), token);
     }
 
     // An out argument is the variable of the caller, which can hold the last line that was set.
@@ -69,7 +69,7 @@ public class TextLayoutCancellationTests
     public void AStopLeavesTheResultsOfAnEarlierCall(bool isCanceledFirst)
     {
         using var source = new CancellationTokenSource();
-        Assert.True(TextLayout.TrySingleLine("A\uE000", new(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace },
+        Assert.True(TextLayout.TryCreateLine("A\uE000", new(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace },
             out var line, out var diagnostics));
         var (earlier, reasons) = (line, diagnostics);
         Assert.Single(reasons);
@@ -81,7 +81,7 @@ public class TextLayoutCancellationTests
             source.Cancel();
         }
 
-        AssertCanceled(() => TextLayout.TrySingleLine(Text, style, source.Token, out line, out diagnostics), source.Token);
+        AssertCanceled(() => TextLayout.TryCreateLine(Text, style, source.Token, out line, out diagnostics), source.Token);
 
         Assert.Same(earlier, line);
         Assert.Equal(reasons, diagnostics);
@@ -93,8 +93,8 @@ public class TextLayoutCancellationTests
         var token = new CancellationToken(canceled: true);
         var style = new TextStyle(DejaVuSans.Regular, 12);
 
-        Assert.Throws<ArgumentNullException>("text", () => TextLayout.TrySingleLine(null!, style, token, out _, out _));
-        Assert.Throws<ArgumentNullException>("style", () => TextLayout.TrySingleLine("A", null!, token, out _, out _));
+        Assert.Throws<ArgumentNullException>("text", () => TextLayout.TryCreateLine(null!, style, token, out _, out _));
+        Assert.Throws<ArgumentNullException>("style", () => TextLayout.TryCreateLine("A", null!, token, out _, out _));
     }
 
     [Theory]
@@ -119,15 +119,15 @@ public class TextLayoutCancellationTests
         using var source = new CancellationTokenSource();
         var latin = TestFont.LoadNew("NotoSans-Regular.ttf");
         const string Mixed = "A\u2200B";
-        Assert.False(TextLayout.TrySingleLine(Mixed, new(latin, 12), out _, out _));
+        Assert.False(TextLayout.TryCreateLine(Mixed, new(latin, 12), out _, out _));
 
         var style = new TextStyle(latin, 12) { FallbackFaces = [ObservedFont.Load(source.Cancel)] };
         AssertCanceled(() => Set(tries, style, source.Token, Mixed), source.Token);
 
         var fresh = new TextStyle(latin, 12) { FallbackFaces = [DejaVuSans.Regular] };
-        var line = TextLayout.SingleLine(Mixed, style, TestContext.Current.CancellationToken);
+        var line = TextLayout.CreateLine(Mixed, style, TestContext.Current.CancellationToken);
         Assert.Equal(3, line.Runs.Length);
-        AssertSame(TextLayout.SingleLine(Mixed, fresh, TestContext.Current.CancellationToken), line);
+        AssertSame(TextLayout.CreateLine(Mixed, fresh, TestContext.Current.CancellationToken), line);
     }
 
     // Each of these tests is about one check, and fails if that one is removed. The others would stop the work later, or not
@@ -138,7 +138,7 @@ public class TextLayoutCancellationTests
         using var source = new CancellationTokenSource();
         var style = new TextStyle(ObservedFont.Load(source.Cancel), 12);
 
-        AssertCanceled(() => TextLayout.TrySingleLine("AV", style, source.Token, out _, out _), source.Token);
+        AssertCanceled(() => TextLayout.TryCreateLine("AV", style, source.Token, out _, out _), source.Token);
     }
 
     [Fact]
@@ -147,7 +147,7 @@ public class TextLayoutCancellationTests
         using var source = new CancellationTokenSource();
         var style = new TextStyle(ObservedFont.Load(source.Cancel), 12) { UnsupportedText = UnsupportedText.Replace };
 
-        AssertCanceled(() => TextLayout.TrySingleLine("\u0633\u0644", style, source.Token, out _, out _), source.Token);
+        AssertCanceled(() => TextLayout.TryCreateLine("\u0633\u0644", style, source.Token, out _, out _), source.Token);
     }
 
     [Fact]
@@ -161,7 +161,7 @@ public class TextLayoutCancellationTests
         };
 
         // The selector makes layout look for the character in the next font.
-        AssertCanceled(() => TextLayout.TrySingleLine("A\uFE0F", style, source.Token, out _, out _), source.Token);
+        AssertCanceled(() => TextLayout.TryCreateLine("A\uFE0F", style, source.Token, out _, out _), source.Token);
         Assert.False(readsFallback);
     }
 
@@ -175,7 +175,7 @@ public class TextLayoutCancellationTests
         PlansOf(style) = new(new ObservedComparer(source.Cancel));
 
         // The library lacks the script of the second run, and would report that without another check.
-        AssertCanceled(() => TextLayout.TrySingleLine("A\u0633", style, source.Token, out _, out _), source.Token);
+        AssertCanceled(() => TextLayout.TryCreateLine("A\u0633", style, source.Token, out _, out _), source.Token);
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_plans")]
@@ -185,11 +185,11 @@ public class TextLayoutCancellationTests
     {
         if (tries)
         {
-            _ = TextLayout.TrySingleLine(text, style, token, out _, out _);
+            _ = TextLayout.TryCreateLine(text, style, token, out _, out _);
         }
         else
         {
-            _ = TextLayout.SingleLine(text, style, token);
+            _ = TextLayout.CreateLine(text, style, token);
         }
     }
 
@@ -200,9 +200,9 @@ public class TextLayoutCancellationTests
 
     private static void AssertUsable(TextStyle style)
     {
-        var expected = TextLayout.SingleLine(
+        var expected = TextLayout.CreateLine(
             Text, new TextStyle(DejaVuSans.Regular, style.Size), TestContext.Current.CancellationToken);
-        Assert.True(TextLayout.TrySingleLine(
+        Assert.True(TextLayout.TryCreateLine(
             Text, style, TestContext.Current.CancellationToken, out var line, out ImmutableArray<TextDiagnostic> _));
         AssertSame(expected, line);
     }

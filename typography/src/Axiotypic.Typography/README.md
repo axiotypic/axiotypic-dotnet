@@ -5,15 +5,16 @@ installed font. Load only trusted fonts. See the [qualification table](#scope) f
 
 ## Lay out a line
 
-Choose a font and a size once, and use the style for any number of lines. This prints the width of a label and the place
-of each glyph.
+Choose a font and a size once, and use the style for any number of lines. `TextLayout.CreateLine` sets the whole text on
+one line. It does not wrap, and a text with a line break fails. This prints the width of a label and the place of each
+glyph.
 
 ```csharp
 using Axiotypic.Typography;
 
 using var stream = File.OpenRead("NotoSans-Regular.ttf");
 var style = new TextStyle(FontFace.Load(stream), size: 16);
-var line = TextLayout.SingleLine("AV office", style);
+var line = TextLayout.CreateLine("AV office", style);
 
 Console.WriteLine($"{line.Advance:F3} wide"); // 64.864 wide
 foreach (var run in line.Runs)
@@ -33,7 +34,7 @@ let style =
     use stream = File.OpenRead "NotoSans-Regular.ttf"
     TextStyle(FontFace.Load stream, size = 16.)
 
-let line = TextLayout.SingleLine("AV office", style)
+let line = TextLayout.CreateLine("AV office", style)
 
 printfn $"%.3f{line.Advance} wide" // 64.864 wide
 
@@ -57,17 +58,17 @@ smaller caption in the style of the label above. The original style does not cha
 
 ```csharp
 var caption = style.WithSize(style.Size * 0.85);
-var captionLine = TextLayout.SingleLine("AV office", caption);
+var captionLine = TextLayout.CreateLine("AV office", caption);
 ```
 
 ```fsharp
 let caption = style.WithSize(style.Size * 0.85)
-let captionLine = TextLayout.SingleLine("AV office", caption)
+let captionLine = TextLayout.CreateLine("AV office", caption)
 ```
 
 ### Text that it cannot set
 
-`SingleLine` throws a `TypographyException`, and `TrySingleLine` returns `false`. Both give a list of diagnostics, each
+`CreateLine` throws a `TypographyException`, and `TryCreateLine` returns `false`. Both give a list of diagnostics, each
 with a code and a range of the text. The library never leaves out a character that it cannot set.
 
 A font rule can remove a glyph, for example to join two letters. A neighboring glyph can then take in the removed text.
@@ -94,8 +95,22 @@ Set `TextStyle.FallbackFaces` to an ordered list of additional faces. Layout tri
 example, a second face can supply the minus sign in `−12.5 °C`. A supported base and selector pair in a format 14
 character map wins over a face with just the base. Layout checks the original pair before normalizing the base. It
 chooses a face before shaping. If a subsequent font rule produces a missing glyph, layout reports it without trying more
-faces. A renderer must skip slots with `IsHidden` set. Pass a cancellation token to `TextLayout.SingleLine` or
-`TextLayout.TrySingleLine` to cancel before layout or between clusters. Both then throw an `OperationCanceledException`.
+faces. A renderer must skip slots with `IsHidden` set. Pass a cancellation token to `TextLayout.CreateLine` or
+`TextLayout.TryCreateLine` to cancel before layout or between clusters. Both then throw an `OperationCanceledException`.
+
+### Update calls from version 0.28.0
+
+Up to version 0.28.0, the methods that lay out a line had other names. Update all Axiotypic packages to the same version,
+even if your code never calls these methods. Some of the other packages call the old names in version 0.28.0, so they fail
+with a newer version of this one. Then rename each call in C# and F#, and rebuild your code. The arguments and results are
+the same.
+
+| Up to 0.28.0 | Now |
+| --- | --- |
+| `TextLayout.SingleLine(text, style)` | `TextLayout.CreateLine(text, style)` |
+| `TextLayout.TrySingleLine(text, style, …)` | `TextLayout.TryCreateLine(text, style, …)` |
+
+The overloads that take a cancellation token have the same new names.
 
 ### Language and font features
 

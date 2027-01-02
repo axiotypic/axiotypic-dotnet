@@ -172,7 +172,7 @@ public class FontFeatureTests
         AssertUnsupported("12\u2192", 2, 1, new(s_noto, 1000) { FallbackFaces = [s_dejaVu], Features = [new("tnum")] });
 
         // Turning a feature off needs nothing from either face.
-        var line = TextLayout.SingleLine(
+        var line = TextLayout.CreateLine(
             "12\u2192",
             new(s_noto, 1000) { FallbackFaces = [s_dejaVu], Features = [new("tnum", 0), FontFeature.StandardLigatures(false)] },
             TestContext.Current.CancellationToken);
@@ -181,13 +181,13 @@ public class FontFeatureTests
 
     private static (int Glyph, double Advance)[] Set(string text, TextStyle style)
     {
-        var line = TextLayout.SingleLine(text, style, TestContext.Current.CancellationToken);
+        var line = TextLayout.CreateLine(text, style, TestContext.Current.CancellationToken);
         return [.. line.Runs.SelectMany(run => run.Glyphs).Select(glyph => (glyph.GlyphId, glyph.Advance))];
     }
 
     private static void AssertUnsupported(string text, int start, int length, TextStyle style)
     {
-        Assert.False(TextLayout.TrySingleLine(text, style, out _, out var diagnostics));
+        Assert.False(TextLayout.TryCreateLine(text, style, out _, out var diagnostics));
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal(
             (TextDiagnosticCode.UnsupportedFeature, start, length), (diagnostic.Code, diagnostic.Start, diagnostic.Length));

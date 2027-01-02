@@ -92,7 +92,7 @@ internal static class DiagramDrawing
     /// <summary>Gives the page width and the space above or below the graph that a caption needs at its normal size.</summary>
     internal static SizeD MeasureCaption(string caption, TextStyle style)
     {
-        var box = DiagramLabel.Measure(TextLayout.SingleLine(caption, style));
+        var box = DiagramLabel.Measure(TextLayout.CreateLine(caption, style));
         return new(CaptionScale * box.Width + style.Size, CaptionScale * box.Height + 0.3 * style.Size);
     }
 
@@ -119,8 +119,8 @@ internal static class DiagramDrawing
 
     private static TextLine? Fit(string text, TextStyle style, double scale, double width, double height)
     {
-        var box = DiagramLabel.Measure(TextLayout.SingleLine(text, style));
+        var box = DiagramLabel.Measure(TextLayout.CreateLine(text, style));
         scale = Math.Min(scale, Math.Min(width / box.Width, height / box.Height));
-        return scale < LeastScale ? null : TextLayout.SingleLine(text, style.WithSize(style.Size * scale));
+        return scale < LeastScale ? null : TextLayout.CreateLine(text, style.WithSize(style.Size * scale));
     }
 }

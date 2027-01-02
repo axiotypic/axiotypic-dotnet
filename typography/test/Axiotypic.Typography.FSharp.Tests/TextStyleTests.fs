@@ -75,8 +75,8 @@ let ``A style takes named features`` () =
     Assert.Equal<FontFeature>([ FontFeature "tnum"; FontFeature("liga", 0) ], style.Features)
 
     // FontFeatureTests.cs has the same advances, and names their source.
-    Assert.Equal(4. * 572., TextLayout.SingleLine("0105", style).Advance)
-    Assert.Equal(605. + 344. + 344. + 258. + 480. + 564., TextLayout.SingleLine("office", style).Advance)
+    Assert.Equal(4. * 572., TextLayout.CreateLine("0105", style).Advance)
+    Assert.Equal(605. + 344. + 344. + 258. + 480. + 564., TextLayout.CreateLine("office", style).Advance)
 
 [<Fact>]
 let ``Named features that contradict each other are refused`` () =

@@ -26,8 +26,8 @@ let private glyphs (line: TextLine) =
 [<Fact>]
 let ``AV office has the glyphs, ranges and advances that C# gets`` () =
     // TextLayoutTests.cs has the same values, and names their source.
-    let inNoto = TextLayout.SingleLine("AV office", TextStyle(noto, size = 1000.))
-    let inDejaVu = TextLayout.SingleLine("AV office", TextStyle(DejaVuSans.Regular, size = 2048.))
+    let inNoto = TextLayout.CreateLine("AV office", TextStyle(noto, size = 1000.))
+    let inDejaVu = TextLayout.CreateLine("AV office", TextStyle(DejaVuSans.Regular, size = 2048.))
 
     Assert.Equal<(int * (int * int) * float) list>(
         [
@@ -61,7 +61,7 @@ let ``AV office has the glyphs, ranges and advances that C# gets`` () =
 
 [<Fact>]
 let ``A line of spaces has an advance and no ink`` () =
-    let line = TextLayout.SingleLine("  ", TextStyle(noto, size = 1000.))
+    let line = TextLayout.CreateLine("  ", TextStyle(noto, size = 1000.))
 
     Assert.Equal(520., line.Advance)
     Assert.Equal(None, Option.ofNullable line.InkBounds)
@@ -69,7 +69,7 @@ let ``A line of spaces has an advance and no ink`` () =
 [<Fact>]
 let ``The result of a try can be read by pattern`` () =
     let describe (text: string) unsupported =
-        match TextLayout.TrySingleLine(text, TextStyle(noto, size = 1000., UnsupportedText = unsupported)) with
+        match TextLayout.TryCreateLine(text, TextStyle(noto, size = 1000., UnsupportedText = unsupported)) with
         | true, NonNull line, diagnostics -> $"{line.Advance} with {diagnostics.Length} replaced"
         | _, _, diagnostics ->
             String.concat
@@ -93,7 +93,7 @@ let ``A try with a token gives the same pattern`` () =
     let style = TextStyle(noto, size = 1000.)
 
     let describe text =
-        match TextLayout.TrySingleLine(text, style, source.Token) with
+        match TextLayout.TryCreateLine(text, style, source.Token) with
         | true, NonNull line, diagnostics -> $"{line.Advance} with {diagnostics.Length} replaced"
         | _, _, diagnostics -> $"{(Assert.Single diagnostics).Code}"
 
@@ -107,7 +107,7 @@ let ``A try with a token gives the same pattern`` () =
     Assert.Equal(source.Token, error.CancellationToken)
 
     // The style is still usable, and the call without a token means what it did.
-    match TextLayout.TrySingleLine("AV office", style) with
+    match TextLayout.TryCreateLine("AV office", style) with
     | true, NonNull line, _ -> Assert.Equal(4054., line.Advance)
     | _ -> failwith "The line was not set."
 
@@ -115,7 +115,7 @@ let ``A try with a token gives the same pattern`` () =
 let ``A line that cannot be set throws with its diagnostics`` () =
     let error =
         Assert.Throws<TypographyException>(fun () ->
-            TextLayout.SingleLine("\u0633\u0644", TextStyle(noto, size = 12.)) |> ignore)
+            TextLayout.CreateLine("\u0633\u0644", TextStyle(noto, size = 12.)) |> ignore)
 
     let diagnostic = Assert.Single error.Diagnostics
     Assert.Equal(TextDiagnosticCode.UnsupportedScript, diagnostic.Code)

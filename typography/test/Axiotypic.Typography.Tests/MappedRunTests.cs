@@ -126,7 +126,7 @@ public class MappedRunTests
         Assert.Equal(
             [new(0xC5, 0, new(0, 1)), new(0xFE0E, 0, new(1, 1))],
             Map("\u212B\uFE0E", face.ShapingFont).Characters);
-        var line = TextLayout.SingleLine("\u212B\uFE0F", new(face, 1000), TestContext.Current.CancellationToken);
+        var line = TextLayout.CreateLine("\u212B\uFE0F", new(face, 1000), TestContext.Current.CancellationToken);
         var run = Assert.Single(line.Runs);
         Assert.Empty(line.Diagnostics);
         Assert.Equal(2, Assert.Single(run.Glyphs).GlyphId);
