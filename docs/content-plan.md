@@ -351,7 +351,8 @@ asks.
   frame marks its table as one that can lose columns. The writer never drops columns from a table without that mark. A
   column of `...` stands where the others were, and a note gives their number. A frame of 10,000 columns gave up to 2.8
   MB of text, so every writer also shows at most 100 columns of a table with that mark. `MaxColumns` changes the limit,
-  and `null` removes it.
+  and `null` removes it. A writer that gets the frame itself does not read or format the other columns. Content that
+  another writer can use again holds every column.
 - **Digits.** Show at most six significant digits of a floating-point column, but never round away a digit before the
   decimal point. So 1234567.8 appears as `1234568`, not `1.23457E+06`. From 1E+15 up, use an exponent. Add a note if
   rounding changed any value that is shown. `MaxDigits` changes the limit, and `null` removes it. A number in a sentence

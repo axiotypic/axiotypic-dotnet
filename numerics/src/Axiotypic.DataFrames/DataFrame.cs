@@ -17,7 +17,7 @@ namespace Axiotypic.DataFrames;
 /// </summary>
 [JsonConverter(typeof(DataFrameJsonConverter))]
 [CollectionBuilder(typeof(DataFrame), nameof(Create))]
-public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame, IContentSource
+public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame, IContentSource, IPreviewSource
 {
     private readonly ListCollection<Series> _columns;
 
@@ -372,6 +372,8 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame, IContentSourc
     /// <returns>The table, or a sentence if the frame has no columns. A narrow terminal can leave out columns from the middle.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     public RichContent ToContent(ContentOptions options) => DataContent.Describe(this, RowCount, options);
+
+    RichContent IPreviewSource.ToPreview(ContentOptions options) => DataContent.Preview(this, RowCount, options);
 
     /// <summary>
     /// Returns the content of the frame as text, in the invariant culture. It shows at most 20 rows and

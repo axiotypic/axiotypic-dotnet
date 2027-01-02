@@ -85,14 +85,15 @@ internal static class TableText
     private static (TextTable Table, int[] Widths, int[] Least) DropColumns(
         TextTable table, int[] widths, int[] least, int available, Func<int, int, bool, StyledText> describe)
     {
-        if (widths.Length is 1 || (widths.Length <= table.MostColumns && least.Sum(width => (long)width + Gap) - Gap <= available))
+        var total = widths.Length + table.MissingColumns;
+        if (total is 1 || (total <= table.MostColumns && least.Sum(width => (long)width + Gap) - Gap <= available))
         {
             return (table, widths, least);
         }
 
         // Keep as many as fit beside the mark, and take them from the two ends in turn.
         var (first, last) = (1, 0);
-        var most = Math.Min(widths.Length - 1, table.MostColumns);
+        var most = Math.Min(total - 1, table.MostColumns);
         for (long used = least[0] + Gap + TableLimit.Mark.Length; first + last < most;)
         {
             var isLast = first > last;
@@ -111,7 +112,7 @@ internal static class TableText
                 Headings = Keep<StyledText>(table.Headings, TableLimit.Mark),
                 AlignsEnd = Keep(table.AlignsEnd, false),
                 Rows = [.. table.Rows.Select(row => Keep<StyledText>(row, TableLimit.Mark))],
-                Notes = [.. Notes(table, first, last), describe(widths.Length - first - last, widths.Length, first + last < table.MostColumns)],
+                Notes = [.. Notes(table, first, last), describe(total - first - last, total, first + last < table.MostColumns)],
                 RoundedNote = null,
             },
             Keep(widths, TableLimit.Mark.Length),

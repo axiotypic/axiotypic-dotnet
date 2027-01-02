@@ -16,7 +16,7 @@ namespace Axiotypic.DataFrames;
 /// </summary>
 [JsonConverter(typeof(ReadOnlyDataFrameJsonConverter))]
 [CollectionBuilder(typeof(ReadOnlyDataFrame), nameof(Create))]
-public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnlyDataFrame, IContentSource
+public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnlyDataFrame, IContentSource, IPreviewSource
 {
     /// <summary>The shared empty data frame.</summary>
     public static readonly ReadOnlyDataFrame Empty = new();
@@ -147,6 +147,8 @@ public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnly
     /// <returns>The table, or a sentence if the frame has no columns. A narrow terminal can leave out columns from the middle.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     public RichContent ToContent(ContentOptions options) => DataContent.Describe(this, RowCount, options);
+
+    RichContent IPreviewSource.ToPreview(ContentOptions options) => DataContent.Preview(this, RowCount, options);
 
     /// <summary>
     /// Returns the content of the frame as text, in the invariant culture. It shows at most 20 rows and

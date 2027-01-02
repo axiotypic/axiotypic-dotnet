@@ -87,6 +87,12 @@ public abstract class ContentWriter : IDisposable
     /// <param name="paragraph">The <see cref="OpenParagraph"/> when the writer got the lines.</param>
     internal virtual bool Rejected(KeptParagraph paragraph) => paragraph.IsRejected;
 
+    /// <summary>
+    /// Whether this writer follows <see cref="ContentOptions.MaxColumns"/> and keeps no table for another writer. A value can then
+    /// leave out the columns that the writer would not show. A writer from outside this library might do neither.
+    /// </summary>
+    private protected virtual bool WritesPreviews => false;
+
     /// <summary>Gets the text.</summary>
     protected TextWriter Output { get; }
 
@@ -506,7 +512,7 @@ public abstract class ContentWriter : IDisposable
             return true;
         }
 
-        if (!Options.TryDescribe(value, out var content))
+        if (!Options.TryDescribe(value, out var content, WritesPreviews))
         {
             content = Options.GetText(value);
             if (content.Blocks is [ParagraphBlock paragraph])

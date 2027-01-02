@@ -189,6 +189,174 @@ public sealed class DataContentTests
         Assert.Contains("  c500  ", TextContentWriter.Render(frame, new() { MaxColumns = null }), StringComparison.Ordinal);
     }
 
+    /// <summary>The content holds every column, so it gives the text that the writer must also give for the frame itself.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void AWriterShowsTheSameForAFrameAsForItsWholeContent(int count)
+    {
+        // The third, fourth and last columns lose digits. So whether the table needs a note depends on the limit and the width.
+        var frame = new DataFrame("wide");
+        for (var column = 0; column < count; column++)
+        {
+            var isRounded = column is 2 or 3 or 7;
+            frame.Add(Series.Create(
+                Enumerable.Range(0, 30).Select(row => isRounded ? row / 7d : row * Math.Pow(10, column % 3)).ToArray(), $"c{column}"));
+        }
+
+        foreach (int? most in new int?[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, null })
+        {
+            var options = new ContentOptions { MaxColumns = most, MaxRows = 3 };
+            foreach (var source in new IContentSource[] { frame, frame.AsReadOnly() })
+            {
+                var content = source.ToContent(options);
+                Assert.Equal(count, Assert.IsType<TableBlock>(Assert.Single(content.Blocks)).Columns.Length);
+                foreach (var (name, render) in Formats())
+                {
+                    var text = render(source, options);
+                    Assert.Equal($"{name} {most}\n{render(content, options)}", $"{name} {most}\n{text}");
+                    // A narrow terminal breaks the notes into lines.
+                    if (name is "text")
+                    {
+                        Assert.Contains($"\n30 rows and {count} column", text, StringComparison.Ordinal);
+                        Assert.Equal(most < count, text.Contains($"\n{count - most} of {count} columns ", StringComparison.Ordinal));
+                    }
+                }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(1, new[] { 0 })]
+    [InlineData(2, new[] { 0, 9 })]
+    [InlineData(5, new[] { 0, 1, 2, 8, 9 })]
+    [InlineData(6, new[] { 0, 1, 2, 7, 8, 9 })]
+    [InlineData(null, new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 })]
+    public void AWriterReadsAndFormatsOnlyTheColumnsThatItCanShow(int? most, int[] expected)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        var formatted = 0;
+        var options = new ContentOptions
+        {
+            MaxColumns = most,
+            MaxRows = 3,
+            Formatters = ContentFormatters.Empty.With<int>((value, inner) =>
+            {
+                formatted++;
+                return inner.GetContent(value);
+            }),
+        };
+        foreach (var (name, render) in Formats())
+        {
+            CountingSeries[] columns = [.. Enumerable.Range(0, 10).Select(_ => new CountingSeries(50))];
+            var frame = DataFrame.Create([.. columns]);
+            formatted = 0;
+
+            _ = render(frame, options);
+
+            Assert.Equal(
+                (name, string.Join(' ', Enumerable.Range(0, 10).Select(column => expected.Contains(column) ? 3 : 0)), 3 * expected.Length),
+                (name, string.Join(' ', columns.Select(column => column.Reads)), formatted));
+        }
+    }
+
+    [Fact]
+    public void AValueInAColumnThatDoesNotShowCannotStopTheWriter()
+    {
+        var frame = DataFrame.Create(Series.Create([1], "a"), Series.Create([2.5], "b"), Series.Create([3], "c"));
+        var options = new ContentOptions
+        {
+            MaxColumns = 2,
+            Formatters = ContentFormatters.Empty.With<double>((_, _) => throw new InvalidOperationException("bad")),
+        };
+
+        Assert.All(Formats(), format => Assert.Contains("...", format.Render(frame, options), StringComparison.Ordinal));
+        Assert.All(
+            Formats(),
+            format => Assert.Throws<InvalidOperationException>(() => format.Render(frame, options with { MaxColumns = 3 })));
+
+        // The content is for any writer, so it needs every value.
+        Assert.Throws<InvalidOperationException>(() => frame.ToContent(options));
+    }
+
+    [Fact]
+    public void ContentThatCanBeUsedAgainHasEveryColumn()
+    {
+        var frame = DataFrame.Create([.. Enumerable.Range(0, 9).Select(number => (Series)Series.Create([number], $"c{number}"))], name: null);
+        var few = new ContentOptions { MaxColumns = 2 };
+        var all = new ContentOptions { MaxColumns = null };
+        var whole = TextContentWriter.Render(frame, all);
+        Assert.Contains("  c4  ", whole, StringComparison.Ordinal);
+
+        Assert.Equal(whole, TextContentWriter.Render(frame.ToContent(few), all));
+        Assert.Equal(whole, TextContentWriter.Render(few.GetContent(frame), all));
+
+        // The live writer of a report shows two columns, and the document shows them all.
+        using var live = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+        using var page = new TextContentWriter(live, few);
+        var report = new ContentReport("Report", page);
+        report.AddSection("Data").Write(frame);
+        Assert.Contains("7 of 9 columns are not shown.", live.ToString(), StringComparison.Ordinal);
+        Assert.EndsWith(whole, TextContentWriter.Render(report, all), StringComparison.Ordinal);
+
+        // A formatter can look for a column by its name.
+        var seen = 0;
+        _ = TextContentWriter.Render(frame, few with
+        {
+            Formatters = ContentFormatters.Empty.With<DataFrame>((value, inner) =>
+            {
+                var content = inner.GetContent(value);
+                seen = ((TableBlock)content.Blocks[0]).Columns.Length;
+                return content;
+            }),
+        });
+        Assert.Equal(9, seen);
+    }
+
+    [Fact]
+    public void AFormatterThatCountsItsCallsCountsEveryColumnOnlyInTheContent()
+    {
+        var frame = DataFrame.Create(Series.Create([0], "a"), Series.Create([0], "b"), Series.Create([0], "c"));
+
+        // The whole content numbers the columns from 1 to 3, and the writer then leaves out the second.
+        Assert.StartsWith("a  ...  c\n-  ---  -\n1  ...  2\n", TextContentWriter.Render(frame, Counting()), StringComparison.Ordinal);
+        var options = Counting();
+        Assert.StartsWith(
+            "a  ...  c\n-  ---  -\n1  ...  3\n", TextContentWriter.Render(frame.ToContent(options), options), StringComparison.Ordinal);
+
+        static ContentOptions Counting()
+        {
+            var calls = 0;
+            return new()
+            {
+                MaxColumns = 2,
+                Formatters = ContentFormatters.Empty.With<int>(
+                    (_, _) => RichContent.Create(new ParagraphBlock((++calls).ToString(CultureInfo.InvariantCulture)))),
+            };
+        }
+    }
+
+    [Fact]
+    public void TenThousandColumnsCostWhatAThousandDo()
+    {
+        var small = Columns(1_000);
+        var large = Columns(10_000);
+        _ = small.ToString();
+
+        double expected = AllocationCounter.Allocated(small.ToString);
+        double actual = AllocationCounter.Allocated(large.ToString);
+
+        Assert.InRange(actual / expected, 0.99, 1.01);
+
+        static DataFrame Columns(int count)
+        {
+            Series[] columns = [.. Enumerable.Range(0, count).Select(column => Series.Create([column % 10 / 7d, 2], $"c{column % 10}"))];
+            return DataFrame.Create(columns);
+        }
+    }
+
     [Fact]
     public void EmptyDataSaysWhatItIs()
     {
@@ -286,6 +454,28 @@ public sealed class DataContentTests
             new DataFrame(), Mixed(), Mixed().AsReadOnly(), Series.Create([1]), ReadOnlySeries.Create([1]), new[] { 1d }.Describe(),
         ];
         Assert.All(sources, source => Assert.Throws<ArgumentNullException>("options", () => source.ToContent(null!)));
+    }
+
+    /// <summary>Each format, and a terminal of each width from one that has room for a column to one that has room for them all.</summary>
+    private static IEnumerable<(string Name, Func<object, ContentOptions, string> Render)> Formats()
+    {
+        yield return ("text", TextContentWriter.Render);
+        yield return ("Markdown", (value, options) => MarkdownContentWriter.Render(value, options));
+        yield return ("HTML", HtmlContentWriter.Render);
+        foreach (var width in new[] { 5, 20, 30, 40, 50, 200 })
+        {
+            yield return ($"terminal {width}", (value, options) =>
+            {
+                using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+                using (var page = new ConsoleContentWriter(output, options) { Terminal = new() { Width = width } })
+                {
+                    page.Write(value);
+                }
+
+                return output.ToString();
+            }
+            );
+        }
     }
 
     private static DataFrame Mixed() => new("trial")

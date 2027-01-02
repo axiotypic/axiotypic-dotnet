@@ -330,7 +330,7 @@ Some numbers are rounded to 6 significant digits or to a whole number.
 - **Rows.** At most 20 show, from the start and the end, and the table says how many are left out. It reads only the rows
   that it shows, so a long frame costs no more to print than a short one.
 - **Columns.** At most 100 show, from the start and the end, and a note says how many are left out. Set `MaxColumns` to
-  change the limit, or to `null` to show them all.
+  change the limit, or to `null` to show them all. `ToString` and the writers read only the columns under the limit.
 - **Numbers.** Only floating-point numbers are rounded. A `decimal` keeps all its digits.
 - **Words.** `NA` is a missing value, `NaN` is a number that is not one and `NULL` is a null string. A string that holds
   one of these words looks the same.

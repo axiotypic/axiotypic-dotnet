@@ -462,6 +462,33 @@ public sealed class ContentWriterTests
         return output.ToString();
     }
 
+    [Theory]
+    [InlineData("text")]
+    [InlineData("console")]
+    [InlineData("markdown")]
+    [InlineData("html")]
+    [InlineData("page")]
+    public void OnlyAWriterThatKeepsNothingAsksForAPreview(string format)
+    {
+        var source = new PreviewSource();
+        using var output = new Output();
+        using var page = Start(format, output);
+
+        page.Write(source);
+        page.WriteLine(source);
+        Assert.Equal((2, 0), (source.Previews, source.Contents));
+
+        // Somebody can look at any column of these, or write it again with a larger limit.
+        _ = page.Options.GetContent(source);
+        page.Write(new Source(options => options.GetContent(source)));
+        new ContentReport("Report", page).AddSection("Section").Write(source);
+        _ = Record(writer => writer.Write(source));
+        using var formatted = new TextContentWriter(
+            output, new() { Formatters = ContentFormatters.Empty.With<PreviewSource>((value, inner) => inner.GetContent(value)) });
+        formatted.Write(source);
+        Assert.Equal((2, 5), (source.Previews, source.Contents));
+    }
+
     private static ContentWriter Start(string format, TextWriter output) => format switch
     {
         "text" => new TextContentWriter(output),
@@ -499,6 +526,26 @@ public sealed class ContentWriterTests
     private sealed class Source(Func<ContentOptions, RichContent> content) : IContentSource
     {
         public RichContent ToContent(ContentOptions options) => content(options);
+    }
+
+    /// <summary>A value that counts how often a writer asks for its whole content and for a preview.</summary>
+    private sealed class PreviewSource : IPreviewSource
+    {
+        public int Contents { get; private set; }
+
+        public int Previews { get; private set; }
+
+        public RichContent ToContent(ContentOptions options)
+        {
+            Contents++;
+            return RichContent.Create(new ParagraphBlock("whole"));
+        }
+
+        public RichContent ToPreview(ContentOptions options)
+        {
+            Previews++;
+            return RichContent.Create(new ParagraphBlock("preview"));
+        }
     }
 
     private sealed class Output : StringWriter

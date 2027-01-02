@@ -217,7 +217,13 @@ public sealed record ContentOptions
     }
 
     /// <summary>Finds the content of a value that is more than text: from a formatter, or because the value is content.</summary>
-    internal bool TryDescribe(object value, out RichContent content)
+    /// <param name="value">The value.</param>
+    /// <param name="content">The content, or none if the value is only text.</param>
+    /// <param name="isPreview">
+    /// Whether the content is for a single writer with these options, so that it can lack the columns that the writer leaves
+    /// out. A formatter still gets the whole content, because it can look at any column.
+    /// </param>
+    internal bool TryDescribe(object value, out RichContent content, bool isPreview = false)
     {
         if (Formatters.TryFormat(value, this, out var formatted))
         {
@@ -229,6 +235,7 @@ public sealed record ContentOptions
         {
             RichContent own => own,
             Block block => RichContent.Create(block),
+            IPreviewSource source when isPreview => source.ToPreview(this),
             IContentSource source => source.ToContent(this)
                 ?? throw new InvalidOperationException($"{value.GetType()} gave no content."),
             _ => RichContent.Empty,

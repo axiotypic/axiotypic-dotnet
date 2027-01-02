@@ -114,6 +114,8 @@ public sealed class ConsoleContentWriter : ContentWriter
 
     private bool SavesFigures => Files is SavedFiles.Always || (Files is SavedFiles.AtTerminal && Terminal.IsTerminal);
 
+    private protected override bool WritesPreviews => true;
+
     /// <inheritdoc/>
     protected override void WriteCore(Block block) => Layout.WriteBlock(block);
 
