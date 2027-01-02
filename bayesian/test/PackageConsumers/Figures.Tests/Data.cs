@@ -31,7 +31,9 @@ internal static class Data
     private static Layer Plain(Layer layer)
     {
         var plain = layer.WithTitle("Data").WithColor(new Rgba32(0, 0, 0, 255)).WithOpacity(1);
-        // Points have no line width.
-        return layer.Key is "estimates" or "leading" or "divergences" ? plain : plain.WithLineWidth(2);
+        // Points have a marker. Lines have a width and dashes.
+        return layer.Key is "estimates" or "leading" or "divergences"
+            ? plain.WithMarker(MarkerShape.Disc)
+            : plain.WithLineWidth(2).WithDashes(LineDashes.Solid);
     }
 }
