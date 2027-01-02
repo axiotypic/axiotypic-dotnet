@@ -43,9 +43,10 @@ public static partial class Stats
     /// </para>
     /// <para>
     /// The sums are exact and only the result is rounded. But a number that a <see cref="double"/> cannot hold exactly,
-    /// such as a <see cref="decimal"/> of 0.1, can round when it is read. Differences within a sequence that are too
-    /// small for a <see cref="double"/>, as a <see cref="Decimal128"/> can have, count as none. The method keeps values
-    /// in buffers rented from <see cref="ArrayPool{T}.Shared"/>.
+    /// such as a <see cref="decimal"/> of 0.1, can round when it is read. Differences can be too small for a
+    /// <see cref="double"/>, as those of a <see cref="Decimal128"/> can. They keep their digits if all the differences
+    /// within the sequence are small. Beside much larger ones they can lose digits or count as none. The method keeps
+    /// values in buffers rented from <see cref="ArrayPool{T}.Shared"/>.
     /// </para>
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two
@@ -81,8 +82,8 @@ public static partial class Stats
         var valuesX = bufferX.Values;
         var valuesY = bufferY.Values;
 
-        if (!ExactOffsets.TryRead(x, originX, valuesX)
-            || !ExactOffsets.TryRead(y, originY, valuesY)
+        if (!ExactOffsets.TryRead(x, originX, valuesX, out var powerX)
+            || !ExactOffsets.TryRead(y, originY, valuesY, out var powerY)
             || !TryGetGap(originX, originY, out var gap, out var perOne))
         {
             return double.NaN;
@@ -94,7 +95,28 @@ public static partial class Stats
         // For n pairs, these are n² times the covariance and the variances, and n times the distance between the means.
         var covariance = GetSpread(valuesX, valuesY, sumX, sumY);
         var spread = GetSpread(valuesX, valuesX, sumX, sumX);
-        spread.Add(GetSpread(valuesY, valuesY, sumY, sumY));
+        var spreadY = GetSpread(valuesY, valuesY, sumY, sumY);
+
+        // Tiny distances were multiplied by a power of ten. Give both sequences and the gap the larger of the two
+        // powers. The result does not depend on it.
+        var power = Math.Max(powerX, powerY);
+        gap *= ExactUnits.PowerOfTen(power);
+
+        if (powerX != powerY)
+        {
+            var scaleX = ExactProductSum.FromFixedPoint(ExactUnits.PowerOfTen(power - powerX), 0);
+            var scaleY = ExactProductSum.FromFixedPoint(ExactUnits.PowerOfTen(power - powerY), 0);
+            sumX.Multiply(scaleX);
+            sumY.Multiply(scaleY);
+            covariance.Multiply(scaleX);
+            covariance.Multiply(scaleY);
+            spread.Multiply(scaleX);
+            spread.Multiply(scaleX);
+            spreadY.Multiply(scaleY);
+            spreadY.Multiply(scaleY);
+        }
+
+        spread.Add(spreadY);
 
         // The gap between the origins is a whole number of units, so measure everything in those.
         var units = ExactProductSum.FromFixedPoint(perOne, 0);

@@ -43,6 +43,11 @@ public static partial class ColumnStatistics
     /// mean can then differ in their last digits, and the result can be a very large negative number in place of
     /// negative infinity.
     /// </para>
+    /// <para>
+    /// The differences between the scores of one rater can be too small for a <see cref="double"/>, as those of a
+    /// <see cref="Decimal128"/> can. They keep their digits if the differences within every rater's scores are small.
+    /// Beside a rater with much larger ones they can lose digits or count as none.
+    /// </para>
     /// </remarks>
     /// <param name="ratings">The table, with one subject in each row and one rater in each column. It needs at least
     /// two of each.</param>
@@ -131,28 +136,73 @@ public static partial class ColumnStatistics
             or IntraclassCorrelationForm.ConsistencyAverage);
         var origin = compareRaters ? ExactOffsets.GetOrigin(ratings) : T.Zero;
         using var buffer = new PooledBuffer<double>(ratings.Length);
+        var values = buffer.Values;
+        var (withinPower, betweenPower) = (0, 0);
+        var isFinite = TryReadRaters(
+            ratings, columns, origin, compareRaters, 0, 0, values, out var sums, out var hasSmallDistances);
+
+        if (NumericsNumberHelper.HasValuesBelowDouble<T>() && isFinite && hasSmallDistances)
+        {
+            // These distances may have lost digits or become zero. Find the powers of ten that prevent it.
+            (withinPower, betweenPower) = GetDecimalExponents(ratings, columns, origin, compareRaters);
+
+            if (withinPower != 0 || betweenPower != 0)
+            {
+                _ = TryReadRaters(
+                    ratings, columns, origin, compareRaters, withinPower, betweenPower, values, out sums, out _);
+            }
+        }
+
+        // The sum of squares between the raters, times the number of values.
+        var betweenColumns = Subtract(Multiply(sums.RaterSquares, columns), Multiply(sums.RaterTotal, sums.RaterTotal));
+
+        return new IntraclassCorrelationResult
+        {
+            Value = isFinite
+                ? GetIntraclassCorrelation(
+                    values, rows, columns, betweenColumns, sums.ColumnSquares, withinPower, betweenPower, form)
+                : double.NaN,
+            Form = form,
+        };
+    }
+
+    /// <summary>
+    /// Reads the scores of each rater as distances from an origin for that rater, and adds them up. Each is multiplied
+    /// by ten to the power of <paramref name="withinPower"/>. If <paramref name="compareRaters"/> is true, adds them up
+    /// from <paramref name="origin"/> too, multiplied by ten to the power of <paramref name="betweenPower"/>.
+    /// <paramref name="hasSmallDistances"/> says whether the distances from either kind of origin are all so small that
+    /// they may need scaling.
+    /// </summary>
+    /// <returns><see langword="false"/> if a distance is not finite.</returns>
+    private static bool TryReadRaters<T>(
+        ReadOnlySpan<T> ratings,
+        int columns,
+        T origin,
+        bool compareRaters,
+        int withinPower,
+        int betweenPower,
+        Span<double> values,
+        out (ExactProductSum ColumnSquares, ExactProductSum RaterSquares, ExactProductSum RaterTotal) sums,
+        out bool hasSmallDistances)
+        where T : struct, INumber<T>
+    {
+        var rows = ratings.Length / columns;
         using var columnBuffer = new PooledBuffer<T>(rows);
         using var scoreBuffer = new PooledBuffer<double>(rows);
-        var values = buffer.Values;
         var column = columnBuffer.Values;
         var scores = scoreBuffer.Values;
-        var isFinite = true;
-        var raterSquares = new ExactProductSum();
-        var raterTotal = new ExactProductSum();
-        var columnSquares = new ExactProductSum();
+        var (largestWithin, largestBetween) = (0.0, 0.0);
+        sums = default;
+        hasSmallDistances = false;
 
         for (var j = 0; j < columns; j++)
         {
-            for (var i = 0; i < rows; i++)
-            {
-                column[i] = ratings[(i * columns) + j];
-            }
-
+            CopyColumn(ratings, columns, j, column);
             var columnOrigin = ExactOffsets.GetOrigin<T>(column);
-            if (!ExactOffsets.TryRead(column, columnOrigin, scores))
+
+            if (!TryReadScores(column, columnOrigin, withinPower, scores, ref largestWithin))
             {
-                isFinite = false;
-                break;
+                return false;
             }
 
             for (var i = 0; i < rows; i++)
@@ -162,39 +212,94 @@ public static partial class ColumnStatistics
 
             var sum = ExactDotProduct.Sum(scores, CancellationToken.None);
             var square = Multiply(sum, sum);
-            columnSquares.Add(square);
+            sums.ColumnSquares.Add(square);
             if (!compareRaters)
             {
                 continue;
             }
 
             // For doubles and small integers both origins are zero, so the same sum serves both purposes.
-            if (origin != columnOrigin)
+            if (origin != columnOrigin || withinPower != betweenPower)
             {
-                if (!ExactOffsets.TryRead(column, origin, scores))
+                if (!TryReadScores(column, origin, betweenPower, scores, ref largestBetween))
                 {
-                    isFinite = false;
-                    break;
+                    return false;
                 }
 
                 sum = ExactDotProduct.Sum(scores, CancellationToken.None);
                 square = Multiply(sum, sum);
             }
+            else
+            {
+                largestBetween = Math.Max(largestBetween, largestWithin);
+            }
 
-            raterTotal.Add(sum);
-            raterSquares.Add(square);
+            sums.RaterTotal.Add(sum);
+            sums.RaterSquares.Add(square);
         }
 
-        // The sum of squares between the raters, times the number of values.
-        var betweenColumns = Subtract(Multiply(raterSquares, columns), Multiply(raterTotal, raterTotal));
+        hasSmallDistances = largestWithin < DoubleConstants.SmallestPreciseScale
+            || (compareRaters && largestBetween < DoubleConstants.SmallestPreciseScale);
+        return true;
+    }
 
-        return new IntraclassCorrelationResult
+    /// <summary>
+    /// Reads scores as distances from an origin, multiplied by a power of ten if it is not zero. Raises
+    /// <paramref name="largest"/> to the largest distance, for a type that may need scaling.
+    /// </summary>
+    private static bool TryReadScores<T>(
+        ReadOnlySpan<T> scores, T origin, int decimalExponent, Span<double> distances, ref double largest)
+        where T : struct, INumber<T>
+    {
+        if (decimalExponent != 0)
         {
-            Value = isFinite
-                ? GetIntraclassCorrelation(values, rows, columns, betweenColumns, columnSquares, form)
-                : double.NaN,
-            Form = form,
-        };
+            ExactOffsets.ReadScaled(scores, origin, decimalExponent, distances);
+            return true;
+        }
+
+        if (!ExactOffsets.TryRead(scores, origin, distances))
+        {
+            return false;
+        }
+
+        if (NumericsNumberHelper.HasValuesBelowDouble<T>())
+        {
+            largest = Math.Max(largest, Math.Abs(TensorPrimitives.MaxMagnitude<double>(distances)));
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Gets the powers of ten to multiply tiny distances by: one for those of each rater's scores from an origin for
+    /// that rater, and one for those of all scores from a common origin. Either is zero if those need no scaling.
+    /// </summary>
+    private static (int Within, int Between) GetDecimalExponents<T>(
+        ReadOnlySpan<T> ratings, int columns, T origin, bool compareRaters)
+        where T : struct, INumber<T>
+    {
+        using var columnBuffer = new PooledBuffer<T>(ratings.Length / columns);
+        var column = columnBuffer.Values;
+        var largest = Decimal128.Zero;
+
+        for (var j = 0; j < columns; j++)
+        {
+            CopyColumn(ratings, columns, j, column);
+            largest = Decimal128.Max(
+                largest, ExactOffsets.GetLargestDistance(column, ExactOffsets.GetOrigin<T>(column)));
+        }
+
+        return (
+            ExactOffsets.GetDecimalExponent(largest),
+            compareRaters ? ExactOffsets.GetDecimalExponent(ExactOffsets.GetLargestDistance(ratings, origin)) : 0);
+    }
+
+    private static void CopyColumn<T>(ReadOnlySpan<T> ratings, int columns, int index, Span<T> column)
+    {
+        for (var i = 0; i < column.Length; i++)
+        {
+            column[i] = ratings[(i * columns) + index];
+        }
     }
 
     private static double GetIntraclassCorrelation(
@@ -203,6 +308,8 @@ public static partial class ColumnStatistics
         int columns,
         ExactProductSum betweenColumns,
         ExactProductSum columnSquares,
+        int withinPower,
+        int betweenPower,
         IntraclassCorrelationForm form)
     {
         // Three ways to split the same total: every value alone, a sum for each row, and a sum for each column.
@@ -224,6 +331,19 @@ public static partial class ColumnStatistics
         var residual = Subtract(
             Subtract(Multiply(Multiply(squares, rows), columns), scaledRowSquares),
             Subtract(Multiply(columnSquares, columns), totalSquare));
+
+        // Each of these is a sum of squares, so it has its power of ten twice. Give all three the larger power. The
+        // result does not depend on it.
+        if (withinPower != betweenPower)
+        {
+            var power = Math.Max(withinPower, betweenPower);
+            var scale = ExactProductSum.FromFixedPoint(ExactUnits.PowerOfTen(2 * (power - withinPower)), 0);
+            betweenRows.Multiply(scale);
+            residual.Multiply(scale);
+            betweenColumns.Multiply(
+                ExactProductSum.FromFixedPoint(ExactUnits.PowerOfTen(2 * (power - betweenPower)), 0));
+        }
+
         var withinRows = residual;
         withinRows.Add(betweenColumns);
 
