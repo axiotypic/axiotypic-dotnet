@@ -200,8 +200,8 @@ let encodedVisits = encoder.Transform visits
 let siteB = encodedVisits[1, siteColumn.Index] // 1., because the second visit is at site B
 ```
 
-Each numeric branch has its own single-column standardizer, so its scale is at index 0. A branch that only
-fills gaps has no standardizer.
+Only a branch fitted with `Standardize` exposes a `Standardizer`. It covers one column, so its scale is at index 0.
+Use `duration.Center` and `duration.Scale` with any scaling rule. Without scaling they are 0 and 1.
 
 - **Columns.** `encoder.Columns` lists the encoded columns in the order of a fitted model's slopes. Ridge and binary
   logistic regression have one slope for each column, at `fitted.Model.Slopes[column.Index]`. Multinomial logistic
@@ -253,6 +253,8 @@ let byRange = Features.Combine(hours.ImputeMedian().ScaleByRange()).Fit(skewed).
 ```
 
 Choose one way to fill gaps and at most one way to scale. Every scaling rule computes `(filled value − Center) / Scale`.
+The encoder can retain more precision than the reported `Center` and `Scale`, for example when the median lies between
+two adjacent doubles. Use `Transform` to apply the fitted rule.
 
 | Rule | `Center` | `Scale` | These five visits |
 | --- | --- | --- | --- |

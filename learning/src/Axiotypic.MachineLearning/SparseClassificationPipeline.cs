@@ -36,6 +36,7 @@ public sealed class SparseClassificationPipeline<TModel> : ISparseBinaryClassifi
     /// of rows, a feature is not finite, a target is not one of the two labels, or all the targets have the same
     /// label.</exception>
     /// <exception cref="OverflowException">A column varies, but its scale is below the smallest normal double.</exception>
+    /// <exception cref="InvalidOperationException">The classifier returned a model with a different label rule.</exception>
     public FittedSparseClassificationPipeline<TModel> Fit(SparseMatrix<double> features, ReadOnlySpan<double> targets,
         FitOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -52,6 +53,7 @@ public sealed class SparseClassificationPipeline<TModel> : ISparseBinaryClassifi
         cancellationToken.ThrowIfCancellationRequested();
         var model = _classifier.Fit(scaled, targets, run, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
+        BinaryTargets.CheckRule(LabelRule, model.LabelRule);
         return new FittedSparseClassificationPipeline<TModel>(scaler, model);
     }
 }
