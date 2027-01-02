@@ -323,9 +323,9 @@ from `CountDistribution`. Choose how to pass the counts by what you have:
 - The first two rows give the same model. The distribution alone chooses the likelihood. A `PoissonResponse` holds exact
   counts and does not make the model Poisson. In a [regression specification](#compile-poisson-regression), which has no
   separate distribution, it does.
-- A custom distribution does not accept ranges.
-- In F#, give `ObserveCounts` a named array, or write `ReadOnlySpan [| 3; 0 |]` inside the call. The compiler does not
-  convert an array written there to a span. `observeExactCounts` takes either.
+- A `CustomCountDistribution` accepts `CountRange` rows only when each row has equal lower and upper limits.
+- In F#, `observeExactCounts` accepts a named array or an array literal such as `[| 3; 0 |]`. When calling the C#
+  method `ObserveCounts` directly, pass a named array or wrap the literal in `ReadOnlySpan [| 3; 0 |]`.
 - **Use trials when you know them.** For 6 correct answers to 9 questions, no count can exceed 9. A Poisson or negative
   binomial model ignores that limit and can simulate 12. `Binomial` and `BetaBinomial` derive from `SuccessDistribution`
   and take a `BinomialResponse`, which holds the number of trials of each row. A distribution with the other kind of data
