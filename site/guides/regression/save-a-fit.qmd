@@ -81,8 +81,9 @@ for the groups that it was fitted to, and an unknown group is an error.
 - **`TrialsColumn`.** In the same way, a binomial fit from a file does not know the column with the number of trials.
   Give it if you want expected successes. Probabilities do not need it.
 - **`IncludeCovariance`.** Predictions do not need the covariance, and its size grows with the square of the number of
-  columns. Set this to `false` to leave it out. Intervals need it. A mixed fit never writes it, because it leaves out
-  the uncertainty of the group effects.
+  columns. Set this to `false` to leave it out. [Intervals for new
+  rows](../modeling/predict-from-a-saved-regression.qmd#show-how-uncertain-a-mean-is) need it. A mixed fit never writes
+  it, because it leaves out the uncertainty of the group effects.
 - **`ResponseName` and `Label`.** The response of a fit from a file has no name until you give one. A label can hold a
   name, a time and the SHA-256 hash of the full file.
 

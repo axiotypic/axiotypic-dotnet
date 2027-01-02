@@ -50,6 +50,11 @@ An independent future observation adds the residual variance, giving 5. Fixed of
 Interval calculations apply the prediction row to the covariance factor in scaled QR coordinates. This preserves
 precision when predictors have large origins.
 
+[Logistic](fit-logistic-regression.qmd) and [Poisson](fit-poisson-regression.qmd) fits also have
+`GetConfidenceIntervals`. They use the normal distribution on the scale of the linear predictor. They have no prediction
+intervals. A program without this package can get the same confidence intervals from a [saved
+predictor](../modeling/predict-from-a-saved-regression.qmd#show-how-uncertain-a-mean-is).
+
 ## Test coefficients and terms
 
 The classical Gaussian tests and intervals assume independent normal errors with the same variance. For unequal

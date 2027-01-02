@@ -95,7 +95,7 @@ let private predictSchools (model: Model) (draws: ParameterDraws) =
             bits (batch.PredictExpectedResponse draws)
         ]
 
-/// The average for each row, then its value in every draw.
+/// The average for each row, then its value in every draw, then the limits of an 80% interval.
 let private means (predictor: RegressionPredictor) =
     let rows =
         ReadOnlyDataFrame.Create(
@@ -105,7 +105,17 @@ let private means (predictor: RegressionPredictor) =
 
     let draws = predictor.PredictDraws rows
 
-    Array.concat [ predictor.Predict rows; draws.Row(0).ToArray(); draws.Row(1).ToArray(); draws.Row(2).ToArray() ]
+    let intervals = predictor.PredictIntervals(rows, level = 0.8)
+
+    Array.concat
+        [
+            predictor.Predict rows
+            draws.Row(0).ToArray()
+            draws.Row(1).ToArray()
+            draws.Row(2).ToArray()
+            intervals.Lower.ToArray()
+            intervals.Upper.ToArray()
+        ]
     |> Array.collect (fun value -> BitConverter.GetBytes value)
 
 /// The curve from the model, from the coefficients alone, and in an update.

@@ -8,7 +8,7 @@ to check the C# and F# output for logistic and Poisson regression.
 
 | Script | Writes | Contents |
 | --- | --- | --- |
-| `linear_models.R` | `linear_models.json` | A logistic and a Poisson regression from R's `glm`, with Wald, likelihood ratio and score tests, and the F statistics of a [Freedman-Lane permutation test](https://doi.org/10.1080/07350015.1983.10509354) from `lm`. |
+| `linear_models.R` | `linear_models.json` | A logistic and a Poisson regression from R's `glm`, with Wald, likelihood ratio and score tests, intervals for the means of new rows from [`predict.glm`](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/predict.glm.html), and the F statistics of a [Freedman-Lane permutation test](https://doi.org/10.1080/07350015.1983.10509354) from `lm`. |
 | `mixed_models.R` | `mixed_models.json` | Gaussian, binomial and Poisson mixed models from [lme4](https://lme4.github.io/lme4/), including the errors of group effects, adaptive quadrature with likelihoods from R's `integrate` and [standard errors from second derivatives](#standard-errors-of-counts), and [small-sample tests](#small-sample-tests-of-mixed-models) from [lmerTest](https://doi.org/10.18637/jss.v082.i13) and [pbkrtest](https://hojsgaard.github.io/pbkrtest/). |
 | `mixed_models.jl` | `mixed_models_julia.json` | The same [small-sample tests](#small-sample-tests-of-mixed-models) from [MixedModelsSmallSample.jl](https://github.com/ArnoStrouwen/MixedModelsSmallSample.jl). |
 | `robust_errors.R` | `robust_errors.json` | Standard errors for unequal variance and for groups, from [sandwich](https://zeileis.codeberg.page/sandwich/), with t, F, normal and chi-squared tests, for a Gaussian fit, one with an offset and no intercept, a logistic and a Poisson fit. |

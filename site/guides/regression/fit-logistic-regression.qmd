@@ -55,6 +55,31 @@ uses all three ages to fit each group's trend in log odds, so the fitted value c
 probability difference is about 0.297, or 29.7 percentage points. With equal offsets, exponentiating the contrast gives
 an odds ratio of about 3.45.
 
+To see how uncertain the probability of a new row is, call `GetConfidenceIntervals`. It takes the encoded rows, any
+offset and a level. Here `newRows` is a frame with the columns of the predictors:
+
+::: {.panel-tabset}
+
+### C#
+
+```csharp
+var intervals = fit.GetConfidenceIntervals(fit.Schema.Transform(newRows), level: 0.95);
+Console.WriteLine($"{intervals[0].Mean:F3}, from {intervals[0].Lower:F3} to {intervals[0].Upper:F3}");
+```
+
+### F#
+
+```fsharp
+let intervals = fit.GetConfidenceIntervals(fit.Schema.Transform newRows, level = 0.95)
+printfn $"{intervals[0].Mean:F3}, from {intervals[0].Lower:F3} to {intervals[0].Upper:F3}"
+```
+
+:::
+
+The limits are first calculated for the log odds and then turned into probabilities, so they stay between 0 and 1. The
+probability is usually not in the middle of them. They describe the probability, and not how much the successes in one
+set of trials vary around it.
+
 Next, [check the model](check-a-logistic-regression.qmd).
 
 ## How the solver works
