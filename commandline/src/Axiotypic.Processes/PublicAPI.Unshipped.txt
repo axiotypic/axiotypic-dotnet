@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Processes.ProcessCommand.OnLineAsync.get -> System.Func<System.Diagnostics.ProcessOutputLine, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>?
+Axiotypic.Processes.ProcessCommand.OnLineAsync.init -> void

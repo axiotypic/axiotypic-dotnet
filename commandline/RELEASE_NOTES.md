@@ -46,6 +46,27 @@ a timeout or a cancellation.
 Your own implementations of `IProcessRunner` still compile and run. They throw a `NotSupportedException` from the new
 method until you add it. `RunAsync` and `RunForBytesAsync` still keep all of the output.
 
+### Lines that an asynchronous function deals with
+
+`ProcessCommand.OnLineAsync` gets each line of a run that keeps its output, and the run waits for each call. Set it in
+place of an `OnLine` that is an `async` lambda. `OnLine` is synchronous, so the run never waited for such a lambda or saw
+its exceptions.
+
+| Old | New |
+| --- | --- |
+| `OnLine = async line => await SaveAsync(line)` | `OnLineAsync = async (line, token) => await SaveAsync(line, token)` |
+
+In F#, write `OnLineAsync = (fun line token -> ValueTask(saveAsync line token))`, where `saveAsync` returns a `Task`. A
+synchronous `OnLine` works as before. A command cannot have both. The
+[guide](src/Axiotypic.Processes/README.md#deal-with-each-line-and-keep-it) explains what happens after a timeout or a
+cancellation.
+
+If you have your own implementation of `IProcessRunner`, it ignores `OnLineAsync` until you change it.
+
+This is not in 0.28.0. The same later version fixes `RunForEachLineAsync` for a delegate that combines several functions.
+The run now calls each in order and waits for it. In 0.28.0 it waits only for the last one and misses the exceptions of
+the others.
+
 ### A named choice for a command that cannot ask
 
 `Confirmation.AskAsync` has an overload that takes a `NonInteractiveConfirmation`: `RequireExplicitYes`, `Decline` or

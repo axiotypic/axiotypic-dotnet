@@ -63,6 +63,20 @@ var counted = await runner.RunForEachLineAsync(
     });
 Require(counted.ExitCode is 0 && streamed.SequenceEqual(["one", "two"]), "each line without a copy in the result");
 
+var saved = new List<string>();
+var awaited = await runner.RunAsync(new ProcessCommand("git", ["stripspace"])
+{
+    Input = "one\ntwo\n",
+    OnLineAsync = async (line, token) =>
+    {
+        await Task.Delay(1, token);
+        saved.Add(line.Content);
+    },
+});
+awaited.EnsureSuccess();
+awaited.EnsureCompleteOutput();
+Require(awaited.StandardOutput is "one\ntwo" && saved.SequenceEqual(["one", "two"]), "each line, and a copy in the result");
+
 const string missing = "axiotypic-no-such-program";
 Require(runner.Find(missing) is null && runner.Find("git") is { }, "git and no other program");
 try

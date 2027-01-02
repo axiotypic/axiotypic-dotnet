@@ -103,7 +103,8 @@ public sealed class ProcessCommand
 
     /// <summary>
     /// Removes secrets from a line. It gets each line first, and only what it returns is kept or passed on, to
-    /// <see cref="OnLine"/> or to the function of <see cref="IProcessRunner.RunForEachLineAsync"/>.
+    /// <see cref="OnLine"/>, to <see cref="OnLineAsync"/> or to the function of
+    /// <see cref="IProcessRunner.RunForEachLineAsync"/>.
     /// </summary>
     /// <remarks>
     /// <para>A secret that has a line break reaches it in pieces. Remove each line of such a secret.</para>
@@ -114,11 +115,20 @@ public sealed class ProcessCommand
     /// </remarks>
     public Func<string, string>? Redact { get; init; }
 
-    /// <summary>Gets each line as it arrives. Calls within a run take turns. Calls from different runs can overlap.</summary>
+    /// <summary>
+    /// Gets each line as it arrives. It is synchronous, so do not set it to an <see langword="async"/> lambda. Use
+    /// <see cref="OnLineAsync"/> for that. Calls within a run take turns. Calls from different runs can overlap.
+    /// </summary>
     /// <remarks>
     /// <para>
-    /// Only <see cref="IProcessRunner.RunAsync"/> uses this, and it also keeps every line. To deal with each line
-    /// asynchronously, or without keeping it, use <see cref="IProcessRunner.RunForEachLineAsync"/>.
+    /// An <see langword="async"/> lambda here compiles, but it returns as soon as it has to wait. The run does not wait for the
+    /// rest, so calls can overlap and go on after the run. The run cannot catch an exception from the rest either, and such an
+    /// exception can end your own program.
+    /// </para>
+    /// <para>
+    /// Only <see cref="IProcessRunner.RunAsync"/> uses this, and it also keeps every line. To deal with each line without
+    /// keeping it, use <see cref="IProcessRunner.RunForEachLineAsync"/>. A command cannot have both this and
+    /// <see cref="OnLineAsync"/>.
     /// </para>
     /// <para>
     /// If it throws during the run, the runner stops the program and rethrows the exception. If the stop is incomplete,
@@ -131,6 +141,47 @@ public sealed class ProcessCommand
     /// </para>
     /// </remarks>
     public Action<ProcessOutputLine>? OnLine { get; init; }
+
+    /// <summary>
+    /// Gets each line as it arrives, and a token that says when to give up. The run waits for each call to finish before it
+    /// makes the next, whichever stream the line is from. Calls from different runs can overlap.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Only <see cref="IProcessRunner.RunAsync"/> uses this, and it also keeps every line. It keeps a line, without what
+    /// <see cref="Redact"/> removes, before it passes the line on. To deal with each line without keeping it, use
+    /// <see cref="IProcessRunner.RunForEachLineAsync"/>. A command cannot have both this and <see cref="OnLine"/>.
+    /// </para>
+    /// <para>
+    /// If the function is slow, the run stops reading, and the program has to wait once the operating system holds no more of
+    /// its output. That time counts toward <see cref="Timeout"/>. If the delegate combines several functions, the run calls each
+    /// in order and waits for it before it calls the next.
+    /// </para>
+    /// <para>
+    /// A function that returns has dealt with its line. If it gives up on a line, let the
+    /// <see cref="OperationCanceledException"/> reach the run. Otherwise the run cannot tell that the last line was missed.
+    /// </para>
+    /// <para>
+    /// After a timeout or a cancellation, the function still gets lines until <see cref="GracePeriod"/> is over, or until
+    /// <see cref="StopTimeout"/> after the program was stopped if that is sooner. The token that it got is then canceled, and
+    /// it gets no more. The run still keeps what is left of the output. If the function then throws an
+    /// <see cref="OperationCanceledException"/>, or throws one with the token of the run before that, it has given up, and the
+    /// run ends as it would without the function. If it missed a line, or did not finish one,
+    /// <see cref="ProcessResult.IsOutputIncomplete"/> is <see langword="true"/>. If the other stream cannot be read, the token is
+    /// canceled at once. A run that ends by itself does not cancel it.
+    /// </para>
+    /// <para>
+    /// If the function throws anything else during the run, before or after it has waited, the runner stops the program and
+    /// rethrows the exception. This includes an <see cref="OperationCanceledException"/> with a token that combines the token of
+    /// the run with another, because the run cannot tell why that one was canceled. If the stop is incomplete, the runner
+    /// throws a <see cref="ProcessStopException"/> with that exception inside it.
+    /// </para>
+    /// <para>
+    /// A function that is still busy <see cref="StopTimeout"/> after its token was canceled can outlive the run. It gets no
+    /// other line, and the runner cannot report an exception that it throws after that.
+    /// </para>
+    /// </remarks>
+    public Func<ProcessOutputLine, CancellationToken, ValueTask>? OnLineAsync { get; init; }
 
     /// <summary>
     /// How long to wait after startup, including the wait for other programs that hold the output open. The default is
@@ -200,18 +251,26 @@ public sealed class ProcessCommand
 
     internal void RequireNoLineFunctions()
     {
-        if (Redact is { } || OnLine is { })
+        if (Redact is { } || OnLine is { } || OnLineAsync is { })
         {
             // Ignoring Redact would let a secret through.
-            throw new ArgumentException($"{nameof(Redact)} and {nameof(OnLine)} work on lines. Only {nameof(IProcessRunner.RunAsync)} and {nameof(IProcessRunner.RunForEachLineAsync)} read lines.", "command");
+            throw new ArgumentException($"{nameof(Redact)}, {nameof(OnLine)} and {nameof(OnLineAsync)} work on lines. Only {nameof(IProcessRunner.RunAsync)} and {nameof(IProcessRunner.RunForEachLineAsync)} read lines.", "command");
         }
     }
 
     internal void RequireNoOnLine()
     {
-        if (OnLine is { })
+        if (OnLine is { } || OnLineAsync is { })
         {
-            throw new ArgumentException($"{nameof(IProcessRunner.RunForEachLineAsync)} passes each line to its own function, so the command cannot have an {nameof(OnLine)}.", "command");
+            throw new ArgumentException($"{nameof(IProcessRunner.RunForEachLineAsync)} passes each line to its own function, so the command cannot have an {nameof(OnLine)} or an {nameof(OnLineAsync)}.", "command");
+        }
+    }
+
+    internal void RequireOneLineFunction()
+    {
+        if (OnLine is { } && OnLineAsync is { })
+        {
+            throw new ArgumentException($"The command has both an {nameof(OnLine)} and an {nameof(OnLineAsync)}. Set only one of them.", "command");
         }
     }
 

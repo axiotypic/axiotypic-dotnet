@@ -20,8 +20,8 @@ public interface IProcessRunner
     /// <param name="command">What to run, and how.</param>
     /// <param name="cancellationToken">Requests a stop of the program and its descendants. See <see cref="ProcessResult.IsStopIncomplete"/>.</param>
     /// <returns>The exit code and the lines. A nonzero exit code is a result, not an exception. The result holds every line,
-    /// even if <see cref="ProcessCommand.OnLine"/> has dealt with it. If the output may not fit in memory, use
-    /// <see cref="RunForEachLineAsync"/>.</returns>
+    /// even if <see cref="ProcessCommand.OnLine"/> or <see cref="ProcessCommand.OnLineAsync"/> has dealt with it. If the output
+    /// may not fit in memory, use <see cref="RunForEachLineAsync"/>.</returns>
     /// <remarks>
     /// If the program had already ended with the exit code 0 when a timeout or a cancellation stopped the run, the run returns
     /// a result that may lack some of the output. <see cref="ProcessResult.EnsureSuccess"/> checks only the exit code. Call
@@ -37,13 +37,16 @@ public interface IProcessRunner
     /// <exception cref="ProcessStopException">Reading the output failed, or a function in the command threw, and something
     /// could not be stopped. If everything was stopped, the run throws the first exception itself.</exception>
     /// <exception cref="OperationCanceledException">The run was canceled before the program had started.</exception>
+    /// <exception cref="ArgumentException"><paramref name="command"/> has both an <see cref="ProcessCommand.OnLine"/> and an
+    /// <see cref="ProcessCommand.OnLineAsync"/>.</exception>
     Task<ProcessTextResult> RunAsync(ProcessCommand command, CancellationToken cancellationToken = default);
 
     /// <summary>Runs a program and passes each line that it writes to a function, without keeping any.</summary>
     /// <remarks>
     /// <para>
     /// The run waits for each call to finish before it makes the next, whichever stream the line is from. Lines from one
-    /// stream keep their order. Two lines from different streams can swap places. Calls can come on any thread.
+    /// stream keep their order. Two lines from different streams can swap places. Calls can come on any thread. If the delegate
+    /// combines several functions, the run calls each in order and waits for it before it calls the next.
     /// </para>
     /// <para>
     /// If the function is slow, the run stops reading, and the program has to wait once the operating system holds no more of
@@ -60,6 +63,10 @@ public interface IProcessRunner
     /// cancellation. If the other stream cannot be read, the token is canceled at once. A run that ends by itself does not cancel it.
     /// </para>
     /// <para>
+    /// A function that returns has dealt with its line. If it gives up on a line, let the
+    /// <see cref="OperationCanceledException"/> reach the run. Otherwise the run cannot tell that the last line was missed.
+    /// </para>
+    /// <para>
     /// If the function throws anything else, the run stops the program and what it started, and then throws that exception.
     /// This includes an <see cref="OperationCanceledException"/> with a token that combines <paramref name="cancellationToken"/>
     /// with another, because the run cannot tell why that one was canceled.
@@ -74,7 +81,7 @@ public interface IProcessRunner
     /// </para>
     /// </remarks>
     /// <param name="command">What to run, and how. <see cref="ProcessCommand.Redact"/> gets each line first. The command cannot
-    /// have an <see cref="ProcessCommand.OnLine"/>.</param>
+    /// have an <see cref="ProcessCommand.OnLine"/> or an <see cref="ProcessCommand.OnLineAsync"/>.</param>
     /// <param name="onLine">Gets each line, and a token that says when to give up. See the remarks.</param>
     /// <param name="cancellationToken">Requests a stop of the program and its descendants. See <see cref="ProcessResult.IsStopIncomplete"/>.</param>
     /// <returns>The exit code, once <paramref name="onLine"/> has dealt with every line. A nonzero exit code is a result, not an
@@ -89,25 +96,27 @@ public interface IProcessRunner
     /// <exception cref="ProcessStopException">Reading the output failed, or a function threw, and something could not be
     /// stopped. If everything was stopped, the run throws the first exception itself.</exception>
     /// <exception cref="OperationCanceledException">The run was canceled before the program had started.</exception>
-    /// <exception cref="ArgumentException"><paramref name="command"/> has an <see cref="ProcessCommand.OnLine"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="command"/> has an <see cref="ProcessCommand.OnLine"/> or an
+    /// <see cref="ProcessCommand.OnLineAsync"/>.</exception>
     /// <exception cref="NotSupportedException">This implementation does not have the method.</exception>
     Task<ProcessResult> RunForEachLineAsync(
         ProcessCommand command, Func<ProcessOutputLine, CancellationToken, ValueTask> onLine, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException($"{GetType().Name} does not implement {nameof(RunForEachLineAsync)}.");
 
     /// <summary>Runs a program and reads what it writes as bytes.</summary>
-    /// <param name="command">What to run, and how. It cannot have an <see cref="ProcessCommand.OnLine"/> or a
-    /// <see cref="ProcessCommand.Redact"/>, which work on lines.</param>
+    /// <param name="command">What to run, and how. It cannot have an <see cref="ProcessCommand.OnLine"/>, an
+    /// <see cref="ProcessCommand.OnLineAsync"/> or a <see cref="ProcessCommand.Redact"/>, which work on lines.</param>
     /// <param name="cancellationToken">Requests a stop of the program and its descendants. See <see cref="ProcessResult.IsStopIncomplete"/>.</param>
     /// <returns>The exit code and the bytes. A nonzero exit code is a result, not an exception.</returns>
     /// <inheritdoc cref="RunAsync" path="/remarks"/>
-    /// <inheritdoc cref="RunAsync" path="/exception"/>
+    /// <inheritdoc cref="RunAsync" path="/exception[not(@cref='T:System.ArgumentException')]"/>
     /// <exception cref="ArgumentException"><paramref name="command"/> has a function that works on lines.</exception>
     Task<ProcessBytesResult> RunForBytesAsync(ProcessCommand command, CancellationToken cancellationToken = default);
 
     /// <summary>Runs a program that writes straight to the terminal, or to wherever this program's own output goes.</summary>
-    /// <param name="command">What to run, and how. It cannot have an <see cref="ProcessCommand.OnLine"/> or a
-    /// <see cref="ProcessCommand.Redact"/>, because nothing reads the output.</param>
+    /// <param name="command">What to run, and how. It cannot have an <see cref="ProcessCommand.OnLine"/>, an
+    /// <see cref="ProcessCommand.OnLineAsync"/> or a <see cref="ProcessCommand.Redact"/>, because nothing reads the
+    /// output.</param>
     /// <param name="cancellationToken">Requests a stop of the program and its descendants. On Linux and macOS, it cannot reach a program
     /// whose parent has ended.</param>
     /// <returns>The exit code. The result has no output, so <see cref="ProcessResult.EnsureCompleteOutput"/> never throws for

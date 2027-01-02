@@ -52,10 +52,10 @@ public class ProcessResult
     public bool IsStopIncomplete { get; init; }
 
     /// <summary>
-    /// Whether the result may lack some of the output. After a timeout or a cancellation, this happens when
-    /// <see cref="ProcessCommand.OnLine"/> or <see cref="ProcessCommand.Redact"/> is still busy after
-    /// <see cref="ProcessCommand.StopTimeout"/>, or something that is still running holds the output open. It is also
-    /// <see langword="true"/> in a <see cref="ProcessStopException"/>.
+    /// Whether the result may lack some of the output, or <see cref="ProcessCommand.OnLineAsync"/> may have missed some. After
+    /// a timeout or a cancellation, this happens when a function of the command is still busy after
+    /// <see cref="ProcessCommand.StopTimeout"/>, when <see cref="ProcessCommand.OnLineAsync"/> gave up, or when something that
+    /// is still running holds the output open. It is also <see langword="true"/> in a <see cref="ProcessStopException"/>.
     /// </summary>
     /// <remarks>
     /// The exit code can still be 0, because the program had ended by itself before the run was stopped. This is then also
@@ -66,7 +66,8 @@ public class ProcessResult
     public bool IsOutputIncomplete { get; init; }
 
     /// <summary>
-    /// Whether the result has all of the output that the run captured. It is the opposite of <see cref="IsOutputIncomplete"/>.
+    /// Whether the result has all of the output that the run captured, and any <see cref="ProcessCommand.OnLineAsync"/> dealt
+    /// with each line of it. It is the opposite of <see cref="IsOutputIncomplete"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -101,7 +102,10 @@ public class ProcessResult
         }
     }
 
-    /// <summary>Throws if the result may lack some of the output. It checks nothing else.</summary>
+    /// <summary>
+    /// Throws if the result may lack some of the output, or <see cref="ProcessCommand.OnLineAsync"/> may have missed some. It
+    /// checks nothing else.
+    /// </summary>
     /// <remarks>
     /// Call <see cref="EnsureSuccess"/> first, because a program that failed may not have written all of its answer. This never
     /// throws for a result of <see cref="ProcessRunner.RunInTerminalAsync"/>, which captures nothing, or for one that

@@ -31,7 +31,10 @@ public sealed class ProcessRunner : IProcessRunner
     public Task<ProcessTextResult> RunAsync(ProcessCommand command, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
-        return RunAsync(command, new LineCapture(command), cancellationToken);
+        command.RequireOneLineFunction();
+        return command.OnLineAsync is { } onLineAsync
+            ? RunAsync(command, new AwaitedLineCapture(command, onLineAsync, cancellationToken), cancellationToken)
+            : RunAsync(command, new LineCapture(command), cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -69,7 +72,7 @@ public sealed class ProcessRunner : IProcessRunner
         var input = command.Encoding.GetBytes(command.Input ?? "");
         // The caller can cancel during the search or while the input is encoded.
         cancellationToken.ThrowIfCancellationRequested();
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, capture.StopToken);
         using var finished = new CancellationTokenSource();
         using var program = RunningProgram.Start(path, command, capture.IsCaptured);
         limit.CancelAfter(command.Timeout);
@@ -84,7 +87,8 @@ public sealed class ProcessRunner : IProcessRunner
             await program.WaitForEndAsync(limit.Token).ConfigureAwait(false);
         }
 
-        var isEnded = isRead && program.Process.HasExited;
+        // A function that used the token of the run can have given up just before the program ended.
+        var isEnded = isRead && program.Process.HasExited && !capture.HasMissedLine;
         // The caller can also cancel while the program is being stopped for running too long.
         var isCanceled = cancellationToken.IsCancellationRequested;
         // The program can end between the limit and the lines above. What it started must be stopped all the same.
@@ -108,7 +112,7 @@ public sealed class ProcessRunner : IProcessRunner
         var exitCode = program.Process.HasExited ? program.Process.ExitCode : -1;
         // What a successful program left behind could have written more. For any other exit code, an exception says that the
         // run was stopped.
-        var isOutputIncomplete = !reading.IsCompletedSuccessfully || (exitCode is 0 && !isRead && hadLeftOther);
+        var isOutputIncomplete = !reading.IsCompletedSuccessfully || capture.HasMissedLine || (exitCode is 0 && !isRead && hadLeftOther);
         // Without a stop, everything has been read, and what the caller started with the token of its function can go on.
         if (mustStop)
         {
