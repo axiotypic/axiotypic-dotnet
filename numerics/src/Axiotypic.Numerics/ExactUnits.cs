@@ -33,21 +33,6 @@ internal static class ExactUnits
     }
 
     /// <summary>
-    /// Gets how far <paramref name="x"/> less <paramref name="y"/> is from an exact difference that
-    /// <see cref="GetGap"/> gave, rounded once.
-    /// </summary>
-    /// <returns>A value and the power of two to multiply it by.</returns>
-    public static (double Value, int Exponent) GetDistance<TX, TY>(TX x, TY y, (BigInteger Gap, BigInteger PerOne) origin)
-        where TX : struct, INumberBase<TX>
-        where TY : struct, INumberBase<TY>
-    {
-        var (gap, perOne) = GetGap(x, y);
-        return perOne == origin.PerOne
-            ? DivideScaled(gap - origin.Gap, perOne)
-            : DivideScaled((gap * origin.PerOne) - (origin.Gap * perOne), perOne * origin.PerOne);
-    }
-
-    /// <summary>
     /// Gets the <see cref="double"/> nearest to <paramref name="x"/> less <paramref name="y"/>, multiplied by
     /// <paramref name="scale"/>, which must be a power of two. It rounds once, so pairs with the same difference give
     /// the same answer. Both values must be finite, and <see cref="ExactUnits{T}.IsExact"/> true for both types.
@@ -112,6 +97,34 @@ internal static class ExactUnits
         return ((unitX.Count(x) * unitY.PerOne) - (unitY.Count(y) * unitX.PerOne), unitX.PerOne * unitY.PerOne);
     }
 
+    /// <summary>Adds two numbers that each have their own unit, as <see cref="GetGap"/> gives them.</summary>
+    public static (BigInteger Gap, BigInteger PerOne) Add(
+        (BigInteger Gap, BigInteger PerOne) x, (BigInteger Gap, BigInteger PerOne) y)
+    {
+        if (x.PerOne == y.PerOne)
+        {
+            return (x.Gap + y.Gap, x.PerOne);
+        }
+
+        // Use the largest unit that serves both. Otherwise it would get smaller with each number in a long sum.
+        var shared = BigInteger.GreatestCommonDivisor(x.PerOne, y.PerOne);
+        var scaleX = y.PerOne / shared;
+        return ((x.Gap * scaleX) + (y.Gap * (x.PerOne / shared)), x.PerOne * scaleX);
+    }
+
+    /// <summary>Subtracts two numbers that each have their own unit.</summary>
+    public static (BigInteger Gap, BigInteger PerOne) Subtract(
+        (BigInteger Gap, BigInteger PerOne) x, (BigInteger Gap, BigInteger PerOne) y)
+    {
+        return Add(x, (-y.Gap, y.PerOne));
+    }
+
+    /// <summary>Compares two numbers that each have their own unit.</summary>
+    public static int Compare((BigInteger Gap, BigInteger PerOne) x, (BigInteger Gap, BigInteger PerOne) y)
+    {
+        return x.PerOne == y.PerOne ? x.Gap.CompareTo(y.Gap) : (x.Gap * y.PerOne).CompareTo(y.Gap * x.PerOne);
+    }
+
     /// <summary>
     /// Gets the <see cref="double"/> nearest to a number of units times <paramref name="scale"/>, a power of two.
     /// </summary>
@@ -123,9 +136,13 @@ internal static class ExactUnits
         return scaled.GetSum(ExactProductSum.FromFixedPoint(perOne, 0));
     }
 
-    // Form a quotient with 60 to 62 significant bits, then let the conversion from long round it to
-    // double. An even shift lets us take a square root without halving an odd exponent.
-    private static (double Value, int Exponent) DivideScaled(BigInteger numerator, BigInteger denominator)
+    /// <summary>Divides by a positive whole number and rounds once.</summary>
+    /// <returns>A value and the power of two to multiply it by.</returns>
+    /// <remarks>
+    /// This forms a quotient with 60 to 62 significant bits, then lets the conversion from long round it to double. An even
+    /// shift lets the caller take a square root without halving an odd exponent.
+    /// </remarks>
+    public static (double Value, int Exponent) DivideScaled(BigInteger numerator, BigInteger denominator)
     {
         if (numerator.IsZero)
         {

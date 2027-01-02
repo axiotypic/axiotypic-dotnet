@@ -2076,9 +2076,9 @@ only one sample has a number type of your own, convert it to the type of the oth
 that converts to `BigInteger`.
 
 Paired differences between long integers or decimals can vary only after the digits of a `double`. `Paired` keeps that
-spread, unless one difference would fit every pair if each value were off by half a unit in the last digit that its type
-can hold. The spread could then be only rounding, as in `1m / 3m - 0m` and `4m / 3m - 1m`, so the pairs count as having
-none. If all the values of one sample are the same, every spread counts, as in `OneSample`.
+spread, unless one difference fits every pair when each value stands for any number that its type rounds to it. The
+spread could then be only rounding, as in `1m / 3m - 0m` and `4m / 3m - 1m`, so the pairs count as having none. If all
+the values of one sample are the same, every spread counts, as in `OneSample`.
 
 The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` tests whether every category is equally
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless
