@@ -1296,6 +1296,36 @@ A records 2, a gap, 4 and 8. At the last of these visits the window holds the ga
 - **Missing participants.** As with the [running total](#total-the-readings-so-far), people who have no identifier can
   share a group and therefore a window. Call `visits.DropMissing(participant)` before grouping to leave them out.
 
+### Sum and average recent readings
+
+`RollingSum` and `RollingMean` use the same windows. Say how many recorded values a window needs. With fewer, the result
+is missing. These examples continue with the visits and groups above, and need two recorded values in three visits.
+
+```csharp
+var sums = groups.RollingSum(hours, window: 3, minimumPresent: 2);   // NaN, NaN, NaN, NaN, 22, 6, 12, 22, NaN
+var means = groups.RollingMean(hours, window: 3, minimumPresent: 2); // NaN, NaN, NaN, NaN, 11, 3, 6, 11, NaN
+var summary = visits.WithColumn(sums).WithColumn(means); // adds hours_rolling_sum and hours_rolling_mean
+```
+
+```fsharp
+let sums = groups.RollingSum(hours, 3, 2) // nan, nan, nan, nan, 22, 6, 12, 22, nan
+let means = groups.RollingMean(hours, 3, 2) // nan, nan, nan, nan, 11, 3, 6, 11, nan
+let summary = visits |> Frame.withSeries sums |> Frame.withSeries means // adds hours_rolling_sum and hours_rolling_mean
+```
+
+A's first reading of 2 has left the window by the time A records 8, so that sum is 4 + 8 and the mean is 6.
+
+- **The minimum.** It is from one to the window. The mean divides by the number of recorded values, not by the window. To
+  require a value at every visit, pass the window as the minimum. The first rows of each group are then missing too.
+- **Result types.** They are those of the [grouped sum and mean](#summarize-a-column-by-group), with the same checks.
+  Integers give a `NaInt<long>` sum and a `double` mean, and decimals give `NaValue<decimal>` for both. Categorical
+  columns are rejected.
+- **Overflow.** An integer or decimal result that does not fit throws `OverflowException`. A window with too few values
+  is not calculated, so it cannot throw. A floating-point sum becomes infinite instead.
+- **Large values.** Each window is calculated afresh, so a very large or infinite value has no effect after it leaves.
+  The time therefore grows with the window, up to the size of the group. To total every visit so far, use
+  [`RunningTotal`](#total-the-readings-so-far).
+
 ### Total the readings so far
 
 `RunningTotal` adds up each participant's readings from their first visit to the current one. Here the visits of three

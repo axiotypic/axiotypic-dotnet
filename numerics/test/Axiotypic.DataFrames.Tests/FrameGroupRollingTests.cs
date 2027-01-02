@@ -166,4 +166,215 @@ public sealed class FrameGroupRollingTests
         Assert.Throws<ArgumentException>("column", () => One(1.0).RollingCountPresent(Col.Named<double>("unknown"), 1));
         Assert.Throws<ArgumentNullException>("column", () => One(1.0).RollingCountPresent((ColumnRef<double>)null!, 1));
     }
+
+    [Fact]
+    public void AWindowWithTooFewPresentValuesIsMissingAndAnEarlyReadingLeavesIt()
+    {
+        var groups = Group(["A", "B", "A", "C", "B", "A", "A", "B", "C"], [2, 10, Gap, Gap, 12, 4, 8, Gap, Gap]);
+        var sums = groups.RollingSum(s_score, 3, 2);
+        var means = groups.RollingMean(s_score, 3, 2);
+        Assert.Equal([Gap, Gap, Gap, Gap, 22, 6, 12, 22, Gap], sums.ToArray());
+        Assert.Equal([Gap, Gap, Gap, Gap, 11, 3, 6, 11, Gap], means.ToArray());
+        Assert.Equal("score_rolling_sum", sums.Name);
+        Assert.Equal("score_rolling_mean", means.Name);
+        Assert.Equal([2, 10, 2, Gap, 22, 6, 12, 22, Gap], groups.RollingSum(s_score, 3, 1).ToArray());
+        Assert.Equal([2, 10, 2, Gap, 11, 3, 6, 11, Gap], groups.RollingMean(s_score, 3, 1).ToArray());
+        Assert.All(groups.RollingSum(s_score, 3, 3), sum => Assert.True(double.IsNaN(sum)));
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(3, 2)]
+    [InlineData(7, 7)]
+    [InlineData(40, 5)]
+    [InlineData(1000, 1)]
+    public void SumsAndMeansMatchAScanOfEachWindow(int window, int minimumPresent)
+    {
+        const int Rows = 500;
+        // Quarters are exact in binary, so sums are too. A mean is at most 2,500, and two units in its last place are 1e-12.
+        const double MeanTolerance = 1e-12;
+        var random = new Pcg64Dxsm(1657);
+        var sites = new string[Rows];
+        var visits = new int[Rows];
+        var counts = new NaInt<int>[Rows];
+        var fees = new NaValue<decimal>[Rows];
+        var scores = new double[Rows];
+        for (int i = 0; i < Rows; i++)
+        {
+            sites[i] = random.NextInt32(4) is var site and > 0 ? $"S{site}" : null!;
+            visits[i] = random.NextInt32(3);
+            bool gap = random.NextInt32(6) == 0;
+            int quarters = random.NextInt32(4) == 0 ? 0 : random.NextInt32(-9999, 10000);
+            counts[i] = gap ? NaInt<int>.Na : quarters;
+            fees[i] = gap ? NaValue<decimal>.Na : quarters / 4m;
+            scores[i] = gap ? Gap : quarters / 4.0;
+        }
+
+        var groups = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(sites, "site"), ReadOnlySeries.Create(visits, "visit"),
+            ReadOnlySeries.Create(counts, "count"), ReadOnlySeries.Create(fees, "fee"), ReadOnlySeries.Create(scores, "score"))
+            .GroupByColumns(s_site, Col.Named<int>("visit"));
+        var count = Col.Named<NaInt<int>>("count");
+        var fee = Col.Named<NaValue<decimal>>("fee");
+        var (countSums, countMeans) = (groups.RollingSum(count, window, minimumPresent), groups.RollingMean(count, window, minimumPresent));
+        var (feeSums, feeMeans) = (groups.RollingSum(fee, window, minimumPresent), groups.RollingMean(fee, window, minimumPresent));
+        var (sums, means) = (groups.RollingSum(s_score, window, minimumPresent), groups.RollingMean(s_score, window, minimumPresent));
+        int missing = 0;
+        for (int row = 0; row < Rows; row++)
+        {
+            int covered = 0;
+            int present = 0;
+            long total = 0;
+            for (int earlier = row; earlier >= 0 && covered < window; earlier--)
+            {
+                if (sites[earlier] == sites[row] && visits[earlier] == visits[row])
+                {
+                    covered++;
+                    if (fees[earlier].HasValue)
+                    {
+                        present++;
+                        total += (long)(fees[earlier].Value * 4);
+                    }
+                }
+            }
+
+            if (present < minimumPresent)
+            {
+                missing++;
+                Assert.Equal((NaInt<long>.Na, NaValue<decimal>.Na, NaValue<decimal>.Na), (countSums[row], feeSums[row], feeMeans[row]));
+                Assert.Equal((Gap, Gap, Gap), (countMeans[row], sums[row], means[row]));
+                continue;
+            }
+
+            Assert.Equal(total, (long)countSums[row]);
+            Assert.Equal(total / 4m, feeSums[row].Value);
+            Assert.Equal(total / 4.0, sums[row]);
+            Assert.Equal(total / 4m / present, feeMeans[row].Value, 20);
+            Assert.Equal((double)total / present, countMeans[row], 4 * MeanTolerance);
+            Assert.Equal(total / 4.0 / present, means[row], MeanTolerance);
+        }
+
+        Assert.InRange(missing, 1, Rows - 50);
+    }
+
+    [Fact]
+    public void AWindowOfAWholeGroupGivesTheGroupedSumAndMean()
+    {
+        // Sevenths are not exact, so this also compares the rounding.
+        var scores = Enumerable.Range(0, 60).Select(i => i % 7 == 3 ? Gap : (i - 31) / 7.0).ToArray();
+        var groups = Group([.. Enumerable.Range(0, 60).Select(i => i % 2 == 0 ? "A" : "B")], scores);
+        var summary = groups.Summarize(s_score.Sum(Missing.Omit), s_score.Mean(Missing.Omit));
+        Assert.Equal(summary.Column<double>("score_sum").ToArray(), groups.RollingSum(s_score, 30, 1).ToArray()[^2..]);
+        Assert.Equal(summary.Column<double>("score_mean").ToArray(), groups.RollingMean(s_score, 30, 1).ToArray()[^2..]);
+    }
+
+    [Fact]
+    public void AValueThatLeavesTheWindowHasNoFurtherEffect()
+    {
+        // Subtracting 1e16 from a running sum would leave 2 on the third row, because 1e16 + 1 rounds to 1e16.
+        var large = One(1e16, 1, 2, 3);
+        Assert.Equal([1e16, 1e16, 3, 5], large.RollingSum(s_score, 2, 1).ToArray());
+        Assert.Equal([1e16, 5e15, 1.5, 2.5], large.RollingMean(s_score, 2, 1).ToArray());
+
+        var infinite = One(double.PositiveInfinity, 1, 2);
+        Assert.Equal([double.PositiveInfinity, double.PositiveInfinity, 3], infinite.RollingSum(s_score, 2, 1).ToArray());
+        Assert.Equal([double.PositiveInfinity, double.PositiveInfinity, 1.5], infinite.RollingMean(s_score, 2, 1).ToArray());
+
+        var extreme = One(double.MaxValue, double.MaxValue, 1);
+        Assert.Equal([double.MaxValue, double.PositiveInfinity, double.MaxValue], extreme.RollingSum(s_score, 2, 1).ToArray());
+        Assert.Equal([double.MaxValue, double.MaxValue, double.MaxValue / 2], extreme.RollingMean(s_score, 2, 1).ToArray());
+    }
+
+    [Fact]
+    public void OnlyAWindowWithEnoughValuesCanOverflow()
+    {
+        var wide = Col.Named<long>("score");
+        var values = One(long.MaxValue - 1, 1, 2);
+        Assert.Equal<NaInt<long>>([long.MaxValue - 1, 1, 2], values.RollingSum(wide, 1, 1).ToArray());
+        Assert.Throws<OverflowException>(() => values.RollingSum(wide, 2, 1));
+        Assert.Throws<OverflowException>(() => One(long.MinValue, -1).RollingSum(wide, 2, 1));
+        Assert.Throws<OverflowException>(() => One(long.MaxValue).RollingSum(wide, 1, 1));
+        Assert.Equal<NaInt<long>>([NaInt<long>.Na], One(ulong.MaxValue).RollingSum(Col.Named<ulong>("score"), 2, 2).ToArray());
+        Assert.Throws<OverflowException>(() => One(ulong.MaxValue).RollingSum(Col.Named<ulong>("score"), 2, 1));
+
+        var fee = Col.Named<decimal>("score");
+        Assert.Throws<OverflowException>(() => One(decimal.MaxValue, 1m).RollingSum(fee, 2, 1));
+        Assert.Equal<NaValue<decimal>>([decimal.MaxValue, 1m], One(decimal.MaxValue, 1m).RollingSum(fee, 1, 1).ToArray());
+    }
+
+    [Fact]
+    public void EachNumberTypeUsesTheResultTypeOfTheGroupSummaries()
+    {
+        Assert.Equal<NaInt<long>>([200L, 400], One<byte>(200, 200).RollingSum(Col.Named<byte>("score"), 2, 1).ToArray());
+        Assert.Equal([200.0, 200], One<byte>(200, 200).RollingMean(Col.Named<byte>("score"), 2, 1).ToArray());
+        Assert.Equal([Gap, Gap, 1.5], One<NaInt<int>>(NaInt<int>.Na, 1, 2).RollingMean(Col.Named<NaInt<int>>("score"), 2, 2).ToArray());
+        Assert.Equal([float.MaxValue, 2.0 * float.MaxValue],
+            One(float.MaxValue, float.MaxValue).RollingSum(Col.Named<float>("score"), 2, 1).ToArray());
+        Assert.Equal([60000.0, 60000], One((Half)60000, (Half)60000).RollingMean(Col.Named<Half>("score"), 2, 1).ToArray());
+        Assert.Equal([60000.0, 120000], One((Half)60000, (Half)60000).RollingSum(Col.Named<Half>("score"), 2, 1).ToArray());
+        var wrapped = One<NaFloat<double>>(1.5, NaFloat<double>.Na, 2.5);
+        Assert.Equal([1.5, 1.5, 4], wrapped.RollingSum(Col.Named<NaFloat<double>>("score"), 3, 1).ToArray());
+        Assert.Equal([1.5, 1.5, 2], wrapped.RollingMean(Col.Named<NaFloat<double>>("score"), 3, 1).ToArray());
+        Assert.Equal<NaValue<decimal>>([0.1m, 0.3m], One(0.1m, 0.2m).RollingSum(Col.Named<decimal>("score"), 2, 1).ToArray());
+        Assert.Equal<NaValue<decimal>>([0.1m, 0.15m], One(0.1m, 0.2m).RollingMean(Col.Named<decimal>("score"), 2, 1).ToArray());
+        Assert.Equal<NaValue<decimal>>([12.5m, 12.5m, default],
+            One<NaValue<decimal>>(12.5m, default, default).RollingMean(Col.Named<NaValue<decimal>>("score"), 2, 1).ToArray());
+    }
+
+    [Fact]
+    public void SumsAndMeansRejectCategoriesTextAndInvalidArguments()
+    {
+        var codes = Series.Create([1.0, 2], "score", CategorySet.CreateOrdered(1.0, 2));
+        var categorical = DataFrame.Create(Series.Create(["A", "A"], "site"), codes).GroupByColumns(s_site);
+        Assert.Throws<InvalidOperationException>(() => categorical.RollingSum(s_score, 2, 1));
+        Assert.Throws<InvalidOperationException>(() => categorical.RollingMean(s_score, 2, 1));
+        Assert.Throws<ArgumentException>("column", () => One('a').RollingSum(Col.Named<char>("score"), 2, 1));
+        Assert.Throws<ArgumentException>("column", () => One(1).RollingSum(s_score, 2, 1));
+        Assert.Throws<ArgumentException>("column", () => One(1).RollingMean(s_score, 2, 1));
+        Assert.Throws<ArgumentNullException>("column", () => One(1.0).RollingSum((ColumnRef<double>)null!, 2, 1));
+        Assert.Throws<ArgumentNullException>("column", () => One(1.0).RollingMean((ColumnRef<double>)null!, 2, 1));
+
+        var empty = One<double>();
+        foreach (var (window, minimum, name) in new[] { (0, 1, "window"), (-1, 1, "window"), (3, 0, "minimumPresent"), (3, -1, "minimumPresent"), (3, 4, "minimumPresent") })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(name, () => empty.RollingSum(s_score, window, minimum));
+            Assert.Throws<ArgumentOutOfRangeException>(name, () => empty.RollingMean(s_score, window, minimum));
+        }
+
+        Assert.Empty(empty.RollingSum(s_score, 3, 3));
+        Assert.Empty(empty.RollingMean(s_score, int.MaxValue, int.MaxValue));
+    }
+
+    [Fact]
+    public void ChangingOnlyTheDatesLeavesSumsAndMeansUnchanged()
+    {
+        var day = new DateOnly(2026, 1, 5);
+        var close = Visits([day, day.AddDays(1), day.AddDays(2), day.AddDays(3)]);
+        var irregular = Visits([day, day, day.AddDays(400), day.AddDays(401)]);
+        Assert.Equal([1, 1, 3, 7], close.RollingSum(s_score, 2, 1).ToArray());
+        Assert.Equal(close.RollingSum(s_score, 2, 1).ToArray(), irregular.RollingSum(s_score, 2, 1).ToArray());
+        Assert.Equal(close.RollingMean(s_score, 2, 1).ToArray(), irregular.RollingMean(s_score, 2, 1).ToArray());
+
+        static FrameGroups Visits(DateOnly[] dates) =>
+            ReadOnlyDataFrame.Create(ReadOnlySeries.Create(["A", "A", "A", "A"], "site"), ReadOnlySeries.Create(dates, "date"),
+                ReadOnlySeries.Create([1, Gap, 3, 4], "score"))
+            .SortRows(Col.Named<DateOnly>("date").Ascending(MissingPlacement.Last))
+            .GroupByColumns(s_site);
+    }
+
+    [Fact]
+    public void SumsAndMeansDropLabelsAndDoNotFollowLaterEdits()
+    {
+        var scores = Series.Create([1, Gap, 4, 8], "score");
+        scores.ValueLabels.Add(1, "low");
+        var groups = DataFrame.Create(Series.Create(["A", "B", "A", "B"], "site"), scores).GroupByColumns(s_site);
+        var sums = groups.RollingSum(s_score, 2, 1);
+        var means = groups.RollingMean(s_score, 2, 1);
+        Assert.Equal([1, Gap, 4, 8], scores.ToArray());
+        Assert.Equal([0, 2], groups.Members(0).Indices);
+        scores[0] = 100;
+        Assert.Equal([1, Gap, 5, 8], sums.ToArray());
+        Assert.Equal([1, Gap, 2.5, 8], means.ToArray());
+        Assert.False(sums.HasValueLabels || means.HasValueLabels);
+    }
 }

@@ -39,4 +39,10 @@ if (!recorded.RollingCountPresent(stage, 2).SequenceEqual([1, 0, 1, 1]))
     throw new InvalidOperationException("Unexpected count of recent stages by site.");
 }
 
+if (!groups.RollingSum(score, 2, 2).SequenceEqual([double.NaN, double.NaN, 14, 12, 13])
+    || !groups.RollingMean(score, 2, 2).SequenceEqual([double.NaN, double.NaN, 7, 6, 6.5]))
+{
+    throw new InvalidOperationException("Unexpected sum or mean of recent scores by site.");
+}
+
 Console.WriteLine("Score totals for A and B are 18 and 14.");

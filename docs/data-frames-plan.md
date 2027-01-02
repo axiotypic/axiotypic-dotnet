@@ -223,6 +223,10 @@ For rolling counts, use groups `[A, B, A, C, B, A, A, B, C]` and values `[2, 10,
 of 3, expect `[1, 1, 1, 0, 2, 2, 2, 2, 0]`. Compare random data with a scan that walks back from each row. Changing only
 the dates must leave the counts unchanged.
 
+For rolling sums and means, use the same input and window with a minimum of 2. Expect sums of
+`[NA, NA, NA, NA, 22, 6, 12, 22, NA]` and means of `[NA, NA, NA, NA, 11, 3, 6, 11, NA]`. A window of the whole group must
+give the grouped sum and mean bit for bit. A large value that leaves the window must leave no rounding error behind.
+
 For running totals, use groups `[A, B, A, C, B, A, A, B, C]` and values `[2, NA, NA, NA, 10, NA, 5, NA, NA]`. With
 `Missing.Omit`, expect `[2, NA, NA, NA, 10, NA, 7, NA, NA]`. By default, only the first row has a total. Compare random
 data with a loop over each group's members. A total that overflows before a gap must throw, although by default the
