@@ -526,6 +526,9 @@ create another one: `Volume.From(bottle.GetValueIn(UnitOfVolume.Milliliter), Uni
 The older `ConvertValueTo`, `Volume.Liter`, `Volume.Milliliter`, `Volume.CubicCentimeter` and `Volume.CubicMeter` still
 work and give the same results as `GetValueIn` and the matching factories.
 
+Before you average or compare quantities, read
+[how to normalize units and keep missing values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/values/Units-and-missing-values.md).
+
 ### Custom units
 
 You can define a `UnitOfMass` or a `UnitOfVolume`, but not a `UnitOfLength`. Give its size in grams or microliters, then
