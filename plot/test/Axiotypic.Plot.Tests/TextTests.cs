@@ -76,7 +76,7 @@ public class TextTests
         double[] x = [1, double.NaN, 1000, 1000, 1000, 3];
         double[] y = [1, 1000, double.NaN, 1000, 1000, 2];
         var figure = Figure.Single(Panel.Create(Mark.Text(x, y, ["a", "b", "c", null, "  ", "f"]).WithKey("names").WithTitle("Towns")));
-        var prepared = figure.Prepare();
+        var prepared = figure.Prepare(Token);
         var table = prepared.GetTable("names");
 
         Assert.Equal([1, 2, 3, 4], table.OmittedRows);
@@ -90,7 +90,7 @@ public class TextTests
 
         // A flag in the column can say that a label is missing.
         var flagged = Mark.Text(Column.Copy([1, 2]), Column.Copy([1, 2]), Column.Copy(["a", "b"], [false, true]));
-        Assert.Equal([0], Figure.Single(Panel.Create(flagged)).Prepare().GetTable("layer-1").OmittedRows);
+        Assert.Equal([0], Figure.Single(Panel.Create(flagged)).Prepare(Token).GetTable("layer-1").OmittedRows);
     }
 
     [Fact]
@@ -98,11 +98,11 @@ public class TextTests
     {
         var points = Plots.Points([1, 2], [3, 5]);
         var named = points.Add(Mark.Text([1, 2], [3, 5], [new string('n', 40), "b"]));
-        Assert.Equal(Figure.Single(points).Prepare().Panels[0].X.Domain, Figure.Single(named).Prepare().Panels[0].X.Domain);
+        Assert.Equal(Figure.Single(points).Prepare(Token).Panels[0].X.Domain, Figure.Single(named).Prepare(Token).Panels[0].X.Domain);
 
         // A position of its own counts like that of a point.
-        var far = Figure.Single(points.Add(Mark.Text([7], [3], ["far"]))).Prepare().Panels[0].X.Domain;
-        Assert.Equal(Figure.Single(Plots.Points([1, 7], [3, 5])).Prepare().Panels[0].X.Domain, far);
+        var far = Figure.Single(points.Add(Mark.Text([7], [3], ["far"]))).Prepare(Token).Panels[0].X.Domain;
+        Assert.Equal(Figure.Single(Plots.Points([1, 7], [3, 5])).Prepare(Token).Panels[0].X.Domain, far);
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class TextTests
             .WithX(Axis.Linear(new Range<int>(0, 10))).WithY(Axis.Linear(new Range<int>(0, 10)));
 
         Assert.Equal(["start", "in", "end"], Texts(Layout(panel)).Select(label => label.Text));
-        Assert.Equal(5, Figure.Single(panel).Prepare().GetTable("layer-1").Values<string>("label").Length);
+        Assert.Equal(5, Figure.Single(panel).Prepare(Token).GetTable("layer-1").Values<string>("label").Length);
     }
 
     [Theory]
@@ -124,7 +124,7 @@ public class TextTests
     {
         var panel = Panel.Create(Mark.Text([5, x], [5, y], ["in", "a long label"]).WithTextPlacement(placement, 60).WithKey("names"))
             .WithX(Axis.Linear(new Range<int>(0, 10))).WithY(Axis.Linear(new Range<int>(0, 10)));
-        Assert.Null(FigureLayout.Create(Figure.Single(panel).Prepare(), _page, _text, out var faults, Token));
+        Assert.Null(FigureLayout.Create(Figure.Single(panel).Prepare(Token), _page, _text, out var faults, Token));
 
         var fault = Assert.Single(faults);
         Assert.Equal(
@@ -140,7 +140,7 @@ public class TextTests
         var axis = Axis.Linear(new Range<int>(0, 10));
         var first = Mark.Text([5, 5, 5, 5], [2, 4, 6, 8], ["漢", new string('w', 200), "ok", new string('n', 200)]).WithKey("first");
         var second = Mark.Text([10], [5], ["Brook"]).WithTextPlacement(TextPlacement.Right, 20).WithKey("second");
-        var prepared = Figure.Single(Panel.Create(first, second).WithX(axis).WithY(axis)).Prepare();
+        var prepared = Figure.Single(Panel.Create(first, second).WithX(axis).WithY(axis)).Prepare(Token);
 
         Assert.False(prepared.TryLayout(_page, _style, out _, out var problems));
         Assert.Equal(
@@ -162,7 +162,7 @@ public class TextTests
         var hidden = new[] { layer.WithOpacity(0), layer.WithOpacity(0.001), layer.WithColor(new(1, 2, 3, 0)) };
         Assert.All(hidden, text =>
         {
-            var figure = Figure.Single(plain.Add(text)).Prepare();
+            var figure = Figure.Single(plain.Add(text)).Prepare(Token);
             Assert.True(figure.TryLayout(_page, _style, out var layout, out var problems));
             Assert.Empty(problems);
             Assert.Empty(Texts(layout));
@@ -171,11 +171,11 @@ public class TextTests
             Assert.Equal(2, figure.GetTable("names").Values<string>("label").Length);
             Assert.Contains("names (text), 2 labels", figure.Summary, StringComparison.Ordinal);
         });
-        Assert.False(Figure.Single(plain.Add(layer.WithOpacity(0.01))).Prepare().TryLayout(_page, _style, out _, out _));
+        Assert.False(Figure.Single(plain.Add(layer.WithOpacity(0.01))).Prepare(Token).TryLayout(_page, _style, out _, out _));
 
         // The position of a hidden label counts for the limits, like that of a hidden point.
         var far = Panel.Create(Mark.Text([1, 7], [1, 2], ["a", "b"]).WithOpacity(0));
-        Assert.StartsWith("X from 0.7 to 7.3.", Figure.Single(far).Prepare().Summary.Replace("7/10", "0.7", StringComparison.Ordinal)
+        Assert.StartsWith("X from 0.7 to 7.3.", Figure.Single(far).Prepare(Token).Summary.Replace("7/10", "0.7", StringComparison.Ordinal)
             .Replace("73/10", "7.3", StringComparison.Ordinal), StringComparison.Ordinal);
     }
 
@@ -202,7 +202,7 @@ public class TextTests
     public void PositionsThatRoundTogetherAreReportedWithTheirRow()
     {
         var layer = Mark.Text([0L, 1L << 60, 5, (1L << 60) + 1], [1, 2, 3, 4], ["a", "b", null, "d"]).WithKey("names");
-        var layout = FigureLayout.Create(Figure.Single(Panel.Create(layer)).Prepare(), _page, _text, out var problems, Token);
+        var layout = FigureLayout.Create(Figure.Single(Panel.Create(layer)).Prepare(Token), _page, _text, out var problems, Token);
         Assert.NotNull(layout);
         var problem = Assert.Single(problems);
         Assert.Equal((PlotDiagnosticCode.PrecisionLoss, "names", "x"), (problem.Code, problem.Layer, problem.Channel));
@@ -220,7 +220,7 @@ public class TextTests
         Assert.Equal(640, Assert.Single(Texts(layout)).Box.Right, 1e-9);
 
         var farther = panel.ReplaceLayer("layer-1", panel.Layers[0].WithTextPlacement(TextPlacement.Right, 2.001));
-        Assert.Null(FigureLayout.Create(Figure.Single(farther).Prepare(), _page, _text, out _, Token));
+        Assert.Null(FigureLayout.Create(Figure.Single(farther).Prepare(Token), _page, _text, out _, Token));
     }
 
     [Theory]
@@ -236,7 +236,7 @@ public class TextTests
         var figure = placement == TextPlacement.Right ? Figure.Grid(1, 2, named, plain) : Figure.Grid(1, 2, plain, named);
         foreach (var grid in new[] { figure, figure.WithSharedX().WithSharedY() })
         {
-            Assert.Null(FigureLayout.Create(grid.Prepare(), _page, _text, out var faults, Token));
+            Assert.Null(FigureLayout.Create(grid.Prepare(Token), _page, _text, out var faults, Token));
             var fault = Assert.Single(faults);
             Assert.Equal((panelKey, 0), (fault.Panel, fault.Row));
             Assert.Contains($"past the {edge} edge of the panel of 316 by 480", fault.Message, StringComparison.Ordinal);
@@ -247,7 +247,7 @@ public class TextTests
     public void LabelsInAGridHavePagePositions()
     {
         var panel = Panel.Create(Mark.Text([1, 2, 3], [1, 2, 3], [null, "mid", null])).WithX(Axis.Linear().Reverse());
-        var layout = FigureLayout.Create(Figure.Grid(2, 2, panel, panel, null, panel).Prepare(), _page, _text, out _, Token)!;
+        var layout = FigureLayout.Create(Figure.Grid(2, 2, panel, panel, null, panel).Prepare(Token), _page, _text, out _, Token)!;
         Assert.Equal(3, Texts(layout).Count());
         Assert.All(layout.Panels.Zip(Texts(layout)), item =>
         {
@@ -259,12 +259,12 @@ public class TextTests
     [Fact]
     public void UnsupportedTextFollowsTheStyleAndNamesTheRow()
     {
-        var figure = Figure.Single(Panel.Create(Mark.Text([1, 2, 3], [1, 2, 1], ["ok", "漢", null]).WithKey("names"))).Prepare();
+        var figure = Figure.Single(Panel.Create(Mark.Text([1, 2, 3], [1, 2, 1], ["ok", "漢", null]).WithKey("names"))).Prepare(Token);
         Assert.False(figure.TryLayout(_page, _style, out _, out var problems));
         Check(Assert.Single(problems));
 
         var replace = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
-        var second = Figure.Single(Panel.Create(Mark.Text([1, 2, 3], [1, 2, 1], ["ok", "\uE000", null]).WithKey("names"))).Prepare();
+        var second = Figure.Single(Panel.Create(Mark.Text([1, 2, 3], [1, 2, 1], ["ok", "\uE000", null]).WithKey("names"))).Prepare(Token);
         Assert.True(second.TryLayout(_page, replace, out var layout, out problems));
         Check(Assert.Single(problems));
         Assert.Equal(["ok", "\uE000"], Texts(layout).Select(label => label.Text));
@@ -283,8 +283,8 @@ public class TextTests
     {
         var points = Plots.Points([1, 2, 3], [2, 2, 3]).WithX(Axis.Linear().WithTitle("x"));
         var named = points.Add(Mark.Text([1, 2], [2, 2], ["low", "Ẫ̂̂"]));
-        var before = Figure.Single(points).Prepare().Layout(_page, _style, CultureInfo.InvariantCulture, Token);
-        var after = Figure.Single(named).Prepare().Layout(_page, _style, CultureInfo.InvariantCulture, Token);
+        var before = Figure.Single(points).Prepare(Token).Layout(_page, _style, CultureInfo.InvariantCulture, Token);
+        var after = Figure.Single(named).Prepare(Token).Layout(_page, _style, CultureInfo.InvariantCulture, Token);
 
         Assert.Equal(before.Panels[0].PlotArea, after.Panels[0].PlotArea);
         Assert.Equal(before.Labels, after.Labels.Where(label => label.Role != LabelRole.Text));
@@ -303,12 +303,12 @@ public class TextTests
         var named = Panel.Create(names, points, line);
 
         // The colors, styles and legends of the other layers stay the same, although the text comes first and shares a title.
-        var prepared = Figure.Single(named).Prepare().Panels[0].Layers;
+        var prepared = Figure.Single(named).Prepare(Token).Panels[0].Layers;
         Assert.Equal([null, 0, 1], prepared.Select(layer => layer.Series));
         Assert.Equal([0, 0, 1], prepared.Select(layer => layer.Look));
         Assert.Equal(Legend(Layout(plain)), Legend(Layout(named)));
         var shared = Figure.Grid(1, 2, named, plain).WithSharedLegend();
-        var layout = FigureLayout.Create(shared.Prepare(), _page, _text, out var problems, Token)!;
+        var layout = FigureLayout.Create(shared.Prepare(Token), _page, _text, out var problems, Token)!;
         Assert.Empty(problems);
         Assert.Equal(["Sites", "Path"], Legend(layout).Select(label => label.Text));
 
@@ -358,7 +358,7 @@ public class TextTests
         DateTimeOffset[] dates = [new(2024, 1, 1, 0, 0, 0, TimeSpan.Zero), new(2024, 1, 2, 3, 0, 0, TimeSpan.FromHours(3))];
         var utc = Panel.Create(Mark.Text(dates, [1.5m, 2.5m], ["first", "second"])).WithX(Axis.Utc());
         Assert.Equal(2, Texts(Layout(utc)).Count());
-        Assert.Equal(dates, Figure.Single(utc).Prepare().GetTable("layer-1").Values<DateTimeOffset>("x"));
+        Assert.Equal(dates, Figure.Single(utc).Prepare(Token).GetTable("layer-1").Values<DateTimeOffset>("x"));
 
         // A declared order puts B in the middle, although only B has a label.
         string[] towns = ["A", "B", "C"];
@@ -370,13 +370,13 @@ public class TextTests
         var area = layout.Panels[0].PlotArea;
         var box = Assert.Single(Texts(layout)).Box;
         Assert.Equal(area.X + (area.Width / 2), box.X + (box.Width / 2), 1e-9);
-        var table = Figure.Single(panel).Prepare().GetTable("names");
+        var table = Figure.Single(panel).Prepare(Token).GetTable("names");
         Assert.Equal((1, "B"), (Assert.Single(Assert.Single(table.SourceRows)), Assert.Single(table.Values<string>("x"))));
 
         // A page then shows a category by its name, even if the key is a number.
         Assert.Equal([true, false, false], table.Columns.Select(column => column.IsCategory));
         var upright = Panel.Create(Mark.Text([1, 2, 3], towns, ["a", "b", "c"])).WithY(Axis.Category());
-        Assert.Equal([false, true, false], Figure.Single(upright).Prepare().GetTable("layer-1").Columns.Select(column => column.IsCategory));
+        Assert.Equal([false, true, false], Figure.Single(upright).Prepare(Token).GetTable("layer-1").Columns.Select(column => column.IsCategory));
 
         // Without declared levels, the text has only one of the three categories.
         var loose = Plots.Points(towns, [1, 2, 3]).Add(Mark.Text(towns, [1, 2, 3], labels)).WithX(Axis.Category());
@@ -396,9 +396,9 @@ public class TextTests
     public void AnEmptyLayerHasATableAndNoLabels()
     {
         var figure = Figure.Single(Panel.Create(Mark.Text<int, int>([], [], []).WithTitle("Towns")));
-        Assert.Equal("No usable rows. X has no limits. Y has no limits. Towns (text), 0 labels, 0 omitted.", figure.Prepare().Summary);
+        Assert.Equal("No usable rows. X has no limits. Y has no limits. Towns (text), 0 labels, 0 omitted.", figure.Prepare(Token).Summary);
         Assert.Empty(Texts(Layout(figure.Panels[0])));
-        Assert.Empty(figure.Prepare().GetTable("layer-1").Values<string>("label"));
+        Assert.Empty(figure.Prepare(Token).GetTable("layer-1").Values<string>("label"));
     }
 
     [Fact]
@@ -454,7 +454,7 @@ public class TextTests
 
         // The layer has a copy.
         labels[0] = "changed";
-        Assert.Equal(["a"], Figure.Single(Panel.Create(layer)).Prepare().GetTable("layer-1").Values<string>("label"));
+        Assert.Equal(["a"], Figure.Single(Panel.Create(layer)).Prepare(Token).GetTable("layer-1").Values<string>("label"));
     }
 
     [Fact]
@@ -472,8 +472,8 @@ public class TextTests
 
         Assert.Equal(csharp, fsharp);
         Assert.Equal(Mark.Text(x, y, labels), columns);
-        Assert.Equal(TableEmitter.Write(csharp.Prepare()), TableEmitter.Write(fsharp.Prepare()));
-        Assert.Equal(csharp.Prepare().Summary, fsharp.Prepare().Summary);
+        Assert.Equal(TableEmitter.Write(csharp.Prepare(Token)), TableEmitter.Write(fsharp.Prepare(Token)));
+        Assert.Equal(csharp.Prepare(Token).Summary, fsharp.Prepare(Token).Summary);
         Assert.Equal(Svg(csharp.Panels[0]), Svg(fsharp.Panels[0]));
     }
 

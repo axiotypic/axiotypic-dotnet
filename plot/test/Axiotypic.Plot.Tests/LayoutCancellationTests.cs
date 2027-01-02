@@ -20,7 +20,7 @@ public class LayoutCancellationTests
     [Fact]
     public void CancellationIsDistinctFromAPageThatCannotFit()
     {
-        var prepared = Figure.Single(Plots.Line([0, 1], [1, 2])).Prepare();
+        var prepared = Figure.Single(Plots.Line([0, 1], [1, 2])).Prepare(TestContext.Current.CancellationToken);
         var tiny = new SizeD(10, 10);
         Assert.False(prepared.TryLayout(tiny, _style, _culture, TestContext.Current.CancellationToken, out var layout, out var faults));
         Assert.Null(layout);
@@ -105,7 +105,7 @@ public class LayoutCancellationTests
         {
             FallbackFaces = [ObservedFont.Load(() => readsFallback = true)],
         };
-        var prepared = Figure.Single(Plots.Line([0, 1], [1, 2])).WithTitle("A\uFE0F").Prepare();
+        var prepared = Figure.Single(Plots.Line([0, 1], [1, 2])).WithTitle("A\uFE0F").Prepare(TestContext.Current.CancellationToken);
 
         var error = Assert.Throws<OperationCanceledException>(
             () => prepared.TryLayout(_size, style, _culture, source.Token, out _, out _));
@@ -136,7 +136,7 @@ public class LayoutCancellationTests
     public void ObservationPreservesTheGridLabelsWarningsAndPixels()
     {
         var points = Plots.Points([0, 10, double.Epsilon], [2, 0, 1]);
-        var prepared = Figure.Grid(1, 2, points, Plots.Line([0, 10], [1, 3])).WithSharedX().Prepare();
+        var prepared = Figure.Grid(1, 2, points, Plots.Line([0, 10], [1, 3])).WithSharedX().Prepare(TestContext.Current.CancellationToken);
         var expected = prepared.Layout(_size, _style, _culture, CancellationToken.None);
         using var source = new CancellationTokenSource();
         Assert.True(prepared.TryLayout(_size, _style, _culture, source.Token, out var actual, out var diagnostics));
@@ -190,13 +190,13 @@ public class LayoutCancellationTests
 
         Assert.Same(latest, Assert.Single(displayed));
         // Only after the earlier task has ended can its entire buffer be reused.
-        var picture = Figure.Single(replacement).Prepare().Layout(_size, _style, _culture, second.Token).Picture;
+        var picture = Figure.Single(replacement).Prepare(TestContext.Current.CancellationToken).Layout(_size, _style, _culture, second.Token).Picture;
         Rasterizer.RenderInto(picture, old, Stride, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(latest, old);
 
         async Task DrawAsync(int request, Panel panel, byte[] pixels, CancellationToken token)
         {
-            var layout = Figure.Single(panel).Prepare().Layout(_size, _style, _culture, token);
+            var layout = Figure.Single(panel).Prepare(token).Layout(_size, _style, _culture, token);
             if (request == 1 && !pixelsReady)
             {
                 await resume.Task.ConfigureAwait(true);

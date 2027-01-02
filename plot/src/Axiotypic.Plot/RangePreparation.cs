@@ -29,10 +29,10 @@ internal sealed partial class PanelPreparation
         // The painter uses the original row numbers and category indices. The table keeps the caller's category keys.
         var rows = new CompleteRows(runs, data.Positions.Values.Length);
         var table = new PreparedTable([
-            rows.Keep("position", data.Positions) with { IsCategory = positions.IsCategorical },
-            rows.Keep("lower", data.Lower),
-            rows.Keep("upper", data.Upper),
-        ], rows)
+            rows.Keep("position", data.Positions, cancellation) with { IsCategory = positions.IsCategorical },
+            rows.Keep("lower", data.Lower, cancellation),
+            rows.Keep("upper", data.Upper, cancellation),
+        ], rows, cancellation)
         {
             Interval = data.Interval,
         };

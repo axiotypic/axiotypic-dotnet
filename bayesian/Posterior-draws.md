@@ -18,7 +18,6 @@ Editors that honor `EditorBrowsable` hide the old count, copy and diagnostic nam
 | `beta.Draws(element: 1)` | `beta.ToArray(element: 1)` | Second element, one chain after another |
 | `beta.ByChain(1)` | `beta.ToChainArrays(1)` | Second element, keeping chains separate |
 | `quantity.Draws()` | `quantity.ToArray()` | A copy of an already selected `ElementDraws` |
-| `fit.Weights()` | `fit.ToWeightArray()` | A copy of the normalized weights, one chain after another |
 | `p.Summary()` | `p.Summary()` | One row for a scalar |
 | `beta.Summary()` | `beta.Summary(element: 0)` | One row for the first element |
 | `beta.Summaries()` | `beta.Summaries()` | One row per element |
@@ -28,6 +27,8 @@ Editors that honor `EditorBrowsable` hide the old count, copy and diagnostic nam
 | `row.EffectiveSampleSize` | `row.MeanEffectiveSampleSize` | ESS for the mean |
 | `ChainDiagnostics.SplitRHat(chains)` | `ChainDiagnostics.ClassicSplitRHat(chains)` | Classic split R-hat |
 | `ChainDiagnostics.EffectiveSampleSize(chains)` | `ChainDiagnostics.MeanEffectiveSampleSize(chains)` | ESS for the mean |
+
+After 0.28.0, use `fit.ToWeightArray()` instead of `fit.Weights()`. It returns the same copy, and the old name still works.
 
 When you recompile, [select an element](#select-one-element) for a vector. Without a position, `ToArray()`,
 `ToChainArrays()`, `Draws()`, `ByChain()` and `Summary()` throw `InvalidOperationException` on a vector.

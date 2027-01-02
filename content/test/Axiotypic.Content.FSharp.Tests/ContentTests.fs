@@ -522,6 +522,51 @@ let ``Each call with Format in its name keeps styles, links, digits and escaping
         Assert.Equal(shown, MarkdownContentWriter.Render(text, options))
         Assert.Equal($"<p>{html}</p>\n", HtmlContentWriter.Render(text, options)))
 
+[<Theory>]
+[<InlineData("de-DE", "en-US", ".")>]
+[<InlineData("en-US", "de-DE", ",")>]
+let ``A FormattableString that is a value keeps styles, links and the culture of the options``
+    (machine: string)
+    (writer: string)
+    (separator: string)
+    =
+    inCulture machine (fun () ->
+        let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo writer)
+        let total = RichText.Strong "Total"
+        let link = RichText.Link("protocol", Uri "https://example.com/a")
+        let text: FormattableString = $"{total} in the {link}: {1234.5678:F2}"
+        let lines: FormattableString = $"{total} in\nthe {link}: {1234.5678:F2}"
+        let shown = $"**Total** in the [protocol](https://example.com/a): 1234{separator}57\n"
+
+        let shownLines =
+            "<p><strong>Total</strong> in<br>\nthe <a href=\"https://example.com/a\">protocol</a>: "
+            + $"1234{separator}57</p>\n"
+
+        for write in
+            [
+                (fun (page: MarkdownContentWriter) -> page.Write text)
+                (fun page -> page.WriteLine text)
+                (fun page -> page.WriteFormat $"{text}")
+                (fun page -> page.Write(options.GetContent text))
+            ] do
+            Assert.Equal(shown, markdown options write)
+
+        Assert.Equal(shown, MarkdownContentWriter.Render(text, options))
+        Assert.Equal(shownLines, HtmlContentWriter.Render(lines, options))
+        Assert.Equal(shownLines, HtmlContentWriter.Render(options.GetContent lines, options)))
+
+[<Fact>]
+let ``A formatter for a FormattableString comes before its own text`` () =
+    let formatters =
+        ContentFormatters.Empty.With<FormattableString>(fun _ _ -> RichContent.Create(ParagraphBlock "replacement"))
+
+    let options = ContentOptions(Formatters = formatters)
+    let strong = RichText.Strong "dose"
+    let text: FormattableString = $"The {strong}"
+    Assert.Equal("replacement\n", MarkdownContentWriter.Render(text, options))
+    Assert.Equal("replacement\n", markdown options (fun page -> page.Write text))
+    Assert.Equal("The **dose**\n", markdown options (fun page -> page.WriteFormat text))
+
 [<Fact>]
 let ``Calls without Format in their name still compile, and F# makes their text first`` () =
     inGerman (fun () ->

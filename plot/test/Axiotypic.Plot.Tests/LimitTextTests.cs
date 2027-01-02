@@ -12,6 +12,8 @@ namespace Axiotypic.Plot.Tests;
 /// <summary>Checks how the summary writes the limits of an axis. The labels on the axes are separate.</summary>
 public partial class LimitTextTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private const long LargeInteger = 1152921504606846976;
 
     [Fact]
@@ -84,7 +86,7 @@ public partial class LimitTextTests
                 1, 2, Plots.Points([1, LargeInteger], [0, 1]).WithoutMargins(), Plots.Points([-1.2, 1], [0, 1]).WithoutMargins())
             .WithSharedX(AxisSharing.Grid);
         Assert.Equal(["X from -1.2 to 1152921504606846976.", "X from -1.2 to 1152921504606846976."],
-            LimitPattern().Matches(grid.Prepare().Summary).Where(match => match.Value[0] == 'X').Select(match => match.Value));
+            LimitPattern().Matches(grid.Prepare(Token).Summary).Where(match => match.Value[0] == 'X').Select(match => match.Value));
     }
 
     [Fact]
@@ -158,7 +160,7 @@ public partial class LimitTextTests
         {
             var (x, y) = (NextPair(), NextPair());
             // One pair comes from the data, and the caller sets the other.
-            var summary = Figure.Single(Plots.Points(x, [0, 1]).WithY(Axis.Linear(new Range<double>(y[0], y[1]))).WithoutMargins()).Prepare().Summary;
+            var summary = Figure.Single(Plots.Points(x, [0, 1]).WithY(Axis.Linear(new Range<double>(y[0], y[1]))).WithoutMargins()).Prepare(Token).Summary;
             var actual = LimitTexts(summary).Select(text => double.Parse(text, CultureInfo.InvariantCulture)).ToArray();
             Assert.True(actual.AsSpan().SequenceEqual([.. x, .. y]), $"Seed {seed}, figure {i / 4}: {summary}");
         }
@@ -200,7 +202,7 @@ public partial class LimitTextTests
         // The SVG writer appends the labels, one to a line.
         var description = root.Element(root.Name.Namespace + "desc")!.Value.Split('\n')[0];
         Assert.Equal("X from 1.08 to 1.3199999999999998. Y from 0.09000000000000001 to 0.11. layer-1 (Points), 1 row.", description);
-        Assert.Equal(figure.Prepare().Summary, description);
+        Assert.Equal(figure.Prepare(Token).Summary, description);
     }
 
     private static Panel OnAxis(Axis axis) => Plots.Points([1, 2], [0, 1]).WithX(axis);

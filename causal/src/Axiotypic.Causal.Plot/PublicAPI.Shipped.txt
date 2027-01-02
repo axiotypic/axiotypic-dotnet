@@ -9,6 +9,7 @@ Axiotypic.Causal.Plot.DagDiagram.Highlight(Axiotypic.Causal.Modeling.ModelCheck!
 Axiotypic.Causal.Plot.DagDiagram.Highlight(Axiotypic.Causal.Modeling.ModelCheck! report, Axiotypic.Causal.Modeling.ModelDiagnostic! diagnostic) -> Axiotypic.Causal.Plot.DagDiagram!
 Axiotypic.Causal.Plot.DagDiagram.Highlight(Axiotypic.Causal.OpenTrail! trail) -> Axiotypic.Causal.Plot.DagDiagram!
 Axiotypic.Causal.Plot.DagDiagram.Intervene(Axiotypic.Causal.DagVariable! treatment, double value) -> Axiotypic.Causal.Plot.DagDiagram!
+Axiotypic.Causal.Plot.DagDiagram.InterveneAt(Axiotypic.Causal.DagVariable! treatment, Axiotypic.DataFrames.SeriesValue value) -> Axiotypic.Causal.Plot.DagDiagram!
 Axiotypic.Causal.Plot.DagDiagram.Layout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! textStyle) -> Axiotypic.Causal.Plot.DiagramLayout!
 Axiotypic.Causal.Plot.DagDiagram.Layout(Axiotypic.Typography.TextStyle! textStyle) -> Axiotypic.Causal.Plot.DiagramLayout!
 Axiotypic.Causal.Plot.DagDiagram.WithLabel(Axiotypic.Causal.DagVariable! variable, string! label) -> Axiotypic.Causal.Plot.DagDiagram!

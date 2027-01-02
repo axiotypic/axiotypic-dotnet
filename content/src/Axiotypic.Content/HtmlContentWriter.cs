@@ -92,7 +92,12 @@ public sealed class HtmlContentWriter : ContentWriter
     /// have the culture of the machine in C# or the invariant culture in F#. To keep them, give the same options to both calls:
     /// <c>Render(options.Text($"..."), options)</c> in C#, or <c>Render(options.Format $"...", options)</c> in F#. See
     /// <see cref="ContentOptions.Text(OptionsTextHandler)"/> and <see cref="ContentOptions.Format"/>.
+    /// A variable of the type <see cref="FormattableString"/> still has its values, so it needs no such call.
     /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The value is a <see cref="FormattableString"/>, and the content of a value in it does not fit on one line of a paragraph.
+    /// </exception>
+    /// <exception cref="FormatException">The value is a <see cref="FormattableString"/> with an invalid format.</exception>
     public static string Render(object? value, ContentOptions? options = null)
     {
         using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };

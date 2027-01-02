@@ -47,11 +47,11 @@ public sealed class PreparedTable
         Columns = columns;
     }
 
-    internal PreparedTable(ImmutableArray<PreparedColumn> columns, CompleteRows rows)
+    internal PreparedTable(ImmutableArray<PreparedColumn> columns, CompleteRows rows, PreparationCancellation cancellation)
         : this(columns)
     {
         _observations = new(rows.Sources);
-        OmittedRows = rows.Omitted();
+        OmittedRows = rows.Omitted(cancellation);
     }
 
     /// <param name="columns">The columns.</param>
