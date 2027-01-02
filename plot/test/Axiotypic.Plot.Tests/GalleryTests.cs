@@ -40,6 +40,35 @@ public class GalleryTests
     }
 
     [Fact]
+    public void ColoredPoints()
+    {
+        int[] east = [0, 1, 2, 3, 4, 5];
+        int[] north = [2, 4, 1, 3, 5, 2];
+        int?[] moisture = [12, 18, 25, null, 31, 44];
+        var points = Mark.Points(Column.Copy(east), Column.Copy(north))
+            .WithColorValues(Column.FromNullable(moisture)).WithMarkerSize(12).WithKey("samples");
+        var panel = Panel.Create(points)
+            .WithX(Axis.Linear().WithTitle("East (m)")).WithY(Axis.Linear().WithTitle("North (m)"))
+            .WithColorScale(ColorScale.LowToHigh(new Range<int>(10, 40)).WithTitle("Moisture (%)").WithMissingLabel("Not measured"));
+        var figure = Figure.Single(panel).WithTitle("Soil moisture by position");
+
+        Compare("colored-points", figure, Gallery.coloredPoints());
+    }
+
+    [Fact]
+    public void SharedColors()
+    {
+        static Panel Residuals(int[] x, int[] y, int[] errors) =>
+            Panel.Create(Mark.Points(x, y).WithColorValues(errors).WithMarkerSize(12).WithKey("residuals"));
+        var first = Residuals([1, 2, 3], [1, 3, 2], [-10, 0, 10])
+            .WithColorScale(ColorScale.Around(0).WithTitle("Residual (mm)"));
+        var second = Residuals([1, 3], [2, 1], [0, 10]);
+        var figure = Figure.Grid(1, 2, first, second).WithSharedColorScale();
+
+        Compare("shared-colors", figure, Gallery.sharedColors());
+    }
+
+    [Fact]
     public void EqualUnits()
     {
         double[] east = [0, 3, 11];
@@ -79,7 +108,7 @@ public class GalleryTests
             new DateTimeOffset(2024, 3, 31, 20, 0, 0, TimeSpan.FromHours(-4)),
         };
         var layer = Mark.RangeY(dates, [1, 2, 3], [3, 4, 5], caps: false).WithKey("forecast");
-        var x = Axis.Utc().WithTitle("Date").WithUtcTicks(dates, ["1 Feb 2024", "1 Mar 2024", "1 Apr 2024"]);
+        var x = Axis.Utc().WithTitle("Date").WithUtcTicks(dates).WithTickFormat(TickFormat.Date);
         var panel = Panel.Create(layer).WithX(x);
         var figure = Figure.Single(panel);
 
@@ -448,6 +477,23 @@ public class GalleryTests
         var (layout, _) = Compare("marked", Figure.Single(Panel.Create(tolerance, planned, measured, readings)), Gallery.marked());
         Assert.Empty(layout.Diagnostics);
         Assert.Equal(3, layout.Labels.Count(label => label.Role == LabelRole.Legend));
+    }
+
+    [Fact]
+    public void LabeledPoints()
+    {
+        int[] number = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        decimal[] energy = [13.60m, 24.59m, 5.39m, 9.32m, 8.30m, 11.26m, 14.53m, 13.62m, 17.42m, 21.56m, 5.14m, 7.65m];
+        string[] symbols = ["H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg"];
+        var panel = Plots.Points(number, energy).Add(Mark.Text(number, energy, symbols).WithKey("symbols"))
+            .WithX(Axis.Linear().WithTitle("Atomic number"))
+            .WithY(Axis.Linear().WithTitle("First ionization energy (eV)"));
+        var figure = Figure.Single(panel).WithTitle("Energy to remove an electron");
+
+        var (layout, _) = Compare("labeled-points", figure, Gallery.labeledPoints());
+        Assert.Equal(symbols, layout.Labels.Where(label => label.Role == LabelRole.Text).Select(label => label.Text));
+        Assert.Empty(layout.Diagnostics);
+        Assert.Empty(figure.Layout(TestContext.Current.CancellationToken).Diagnostics);
     }
 
     [Fact]

@@ -17,9 +17,9 @@ public static class MixedSvgWriter
     /// <see cref="PictureBuilder.DrawPart"/>. Without any names, the file is the same as from <see cref="SvgWriter"/>.
     /// </para>
     /// <para>
-    /// Each image covers the visible marks of its part and a small margin. Clips around it still apply. Parts with nothing
-    /// between them share an image. The limits of <see cref="Rasterizer"/> apply to each image. All images are ready
-    /// before writing starts, so exceeding a limit writes nothing.
+    /// Each image covers the visible marks and a small margin. Clips around it still apply. Adjacent selected parts
+    /// in the same picture share an image. The limits of <see cref="Rasterizer"/> apply to each image.
+    /// All images are ready before writing starts, so exceeding a limit writes nothing.
     /// </para>
     /// <para>
     /// The description of the file still holds the text of labels that become pixels.
@@ -36,13 +36,18 @@ public static class MixedSvgWriter
     /// </remarks>
     /// <param name="picture">The recorded picture.</param>
     /// <param name="stream">Where to write the file, in UTF-8. The stream stays open.</param>
-    /// <param name="parts">The names of the parts to turn into images.</param>
+    /// <param name="parts">
+    /// The names of the parts to turn into images. If reading them throws, the exception reaches the caller and
+    /// nothing is written.
+    /// </param>
     /// <param name="scale">
     /// Pixels per logical unit of the page. A logical inch is 96 units, so 3.125 gives 300 pixels per inch. A part that
     /// is drawn enlarged gets more pixels to match, separately across and down.
     /// </param>
     /// <param name="options">The title, the description and the prefix of the identifiers.</param>
-    /// <param name="cancellationToken">Stops the rendering of the images. Writing them is not interrupted.</param>
+    /// <param name="cancellationToken">
+    /// Stops reading names and preparing images. Writing the file is not interrupted.
+    /// </param>
     /// <exception cref="ArgumentNullException">The picture, stream or list of parts is null.</exception>
     /// <exception cref="ArgumentException">
     /// The picture has no part with one of the names, or the stream is not writable, for example because it is read-only
@@ -79,8 +84,17 @@ public static class MixedSvgWriter
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var names = new HashSet<string>(parts, StringComparer.Ordinal);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in parts)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _ = names.Add(name);
+        }
+
+        // The iterator can cancel even as it finishes, including when there are no names.
+        cancellationToken.ThrowIfCancellationRequested();
         var mixed = names.Count == 0 ? picture : new PartImages(picture, names, scale, cancellationToken).Replace();
+        cancellationToken.ThrowIfCancellationRequested();
         SvgWriter.Write(mixed, picture, stream, options ?? new SvgOptions());
     }
 }

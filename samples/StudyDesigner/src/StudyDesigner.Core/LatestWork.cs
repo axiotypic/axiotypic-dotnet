@@ -4,8 +4,8 @@
 namespace StudyDesigner.Core;
 
 /// <summary>
-/// Does slow work away from the UI thread, one piece at a time. While one piece runs, only the newest request waits. A person who
-/// drags a slider then sees results as fast as the computer makes them, and the last result is always for the last value.
+/// Runs one request at a time away from the UI thread. Only the newest request waits.
+/// The worker takes it after reporting the current result or error.
 /// </summary>
 /// <typeparam name="TRequest">What the work needs.</typeparam>
 /// <typeparam name="TResult">What the work gives.</typeparam>
@@ -23,7 +23,7 @@ public sealed class LatestWork<TRequest, TResult> : IDisposable
     /// <summary>Creates the worker. It is idle until the first request.</summary>
     /// <param name="work">The work.</param>
     /// <param name="succeeded">Receives each result, on a worker thread.</param>
-    /// <param name="failed">Receives an exception from the work, on a worker thread.</param>
+    /// <param name="failed">Receives an exception on a worker thread before the next request runs.</param>
     public LatestWork(Func<TRequest, CancellationToken, TResult> work, Action<TResult> succeeded, Action<Exception> failed)
     {
         ArgumentNullException.ThrowIfNull(work);
@@ -39,26 +39,42 @@ public sealed class LatestWork<TRequest, TResult> : IDisposable
     {
         lock (_lock)
         {
-            _next = (request, true);
-            if (_isRunning || _stopped.IsCancellationRequested)
+            if (_stopped.IsCancellationRequested)
             {
                 return;
             }
 
-            _isRunning = true;
+            _next = (request, true);
+            StartIfNeeded();
         }
+    }
 
-        _ = Task.Run(Run).ContinueWith(
-            task =>
+    // The caller holds the lock, so only one worker can take the waiting request.
+    private void StartIfNeeded()
+    {
+        if (!_isRunning && _next.IsWaiting && !_stopped.IsCancellationRequested)
+        {
+            _isRunning = true;
+            _ = Task.Run(Run).ContinueWith(ReportFailure, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+        }
+    }
+
+    private void ReportFailure(Task task)
+    {
+        try
+        {
+            _failed(task.Exception!.InnerException!);
+        }
+        finally
+        {
+            // A request can arrive while the work runs or while its error is being reported.
+            lock (_lock)
             {
-                lock (_lock)
-                {
-                    _isRunning = false;
-                }
-
-                _failed(task.Exception!.InnerException!);
-            },
-            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                _isRunning = false;
+                StartIfNeeded();
+            }
+        }
     }
 
     /// <summary>Stops the work. No result arrives after it, except one that is already on its way.</summary>
@@ -98,7 +114,7 @@ public sealed class LatestWork<TRequest, TResult> : IDisposable
     {
         lock (_lock)
         {
-            (request, _isRunning) = _next;
+            (request, _isRunning) = _stopped.IsCancellationRequested ? default : _next;
             _next = default;
             return _isRunning;
         }

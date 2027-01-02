@@ -109,6 +109,10 @@ module Mark =
 
     let withColor (color: Rgba32) (layer: Layer) : Layer = layer.WithColor color
 
+    let withColorValues (values: 'T array) (layer: Layer) : Layer = layer.WithColorValues values
+
+    let withColorValuesColumn (values: Column<'T>) (layer: Layer) : Layer = layer.WithColorValues values
+
     let withOpacity (opacity: float) (layer: Layer) : Layer = layer.WithOpacity opacity
 
     let withLineWidth (width: float) (layer: Layer) : Layer = layer.WithLineWidth width

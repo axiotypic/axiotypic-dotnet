@@ -72,7 +72,7 @@ public static partial class ChainDiagnostics
         RankWorkspace? workspace = null, SummaryCancellation cancellation = default)
     {
         cancellation.Start(SummaryPhase.PrepareRanks);
-        var (count, draws) = Shape(chains);
+        var (count, draws, _) = Shape(chains);
         workspace ??= new RankWorkspace(count, draws);
         workspace.IsSorted = false;
         if (draws < 4)

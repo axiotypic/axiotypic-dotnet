@@ -1377,6 +1377,49 @@ let report = visits |> Frame.withSeries known // adds hours_running_total
   Grouping by participant and site keeps such rows apart if their sites differ. Call `visits.DropMissing(participant)`
   before grouping to leave them out.
 
+### Fill gaps from a neighboring visit
+
+`FillForward` copies a participant's last recorded value into the gaps after it. `FillBackward` copies the next one into
+the gaps before it. These examples continue with the visits and groups above.
+
+```csharp
+var before = groups.FillForward(hours, limit: 1);  // 2, NaN, 2, NaN, 10, NaN, 5, 10, NaN
+var after = groups.FillBackward(hours, limit: 1);  // 2, 10, NaN, NaN, 10, 5, 5, NaN, NaN
+
+// The groups still read the original hours. To total the filled values, add them and group again.
+var filled = visits.WithColumn(before);
+var total = filled.GroupByColumns(participant)
+    .RunningTotal(Col.Named<double>("hours_filled_forward"), Missing.Omit); // 2, NaN, 4, NaN, 10, NaN, 9, 20, NaN
+```
+
+```fsharp
+let before = groups.FillForward(hours, 1) // 2, nan, 2, nan, 10, nan, 5, 10, nan
+let after = groups.FillBackward(hours, 1) // 2, 10, nan, nan, 10, 5, 5, nan, nan
+
+// The groups still read the original hours. To total the filled values, add them and group again.
+let filled = visits |> Frame.withSeries before
+let total =
+    (filled |> Frame.groupByColumns [ participant ])
+        .RunningTotal(Col.Named<float>("hours_filled_forward"), Missing.Omit)
+// 2, nan, 4, nan, 10, nan, 9, 20, nan
+```
+
+- **The limit.** It is the number of rows to fill from each recorded value. A longer gap is filled up to the limit and
+  then stays missing. A filled value does not start the limit again. Zero fills nothing, and `int.MaxValue` sets no limit.
+  The limit counts rows and does not look at dates.
+- **The name.** The result is a new column, `hours_filled_forward` or `hours_filled_backward`, so the original still shows
+  which values were recorded. To replace the original instead, use `before.WithName("hours")`.
+- **Later observations.** `FillBackward` uses a value that nobody knew at the time of the visit. Do not use it to prepare
+  the inputs of a prediction.
+- **Types.** Filling works for every column type and keeps it, with the categories, unused levels, comparison rules and
+  labels. A column of a type that cannot hold a missing value has no gaps. If a custom category set hides its comparer,
+  filling throws `ArgumentException`. [Supply the comparer](#custom-category-equality) when you create the set.
+- **Missing participants.** As with a [running total](#total-the-readings-so-far), people who have no identifier can share
+  a group, and then one person's reading can fill another's gap. Call `visits.DropMissing(participant)` before grouping
+  to leave those rows out.
+
+A participant with no recorded value keeps all their gaps.
+
 ## Resampling
 
 `Resampler.Resample` groups observations into calendar periods, with weeks starting on Sunday. Supply one date or

@@ -1,8 +1,8 @@
 # A plan for forecasting and financial planning
 
 **Accepted on 23 December 2026.** Add what someone needs to forecast income, spending or demand, put a tested range on a
-yearly total, and turn the result into a budget. The [workplan](workplan.md#why-this-order) says where it comes in the
-order of work.
+yearly total, and turn the result into a budget. The
+[tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32) gives the order of work.
 
 The [forecasting stream](https://github.com/axiotypic/axiotypic-dotnet/issues/232) holds the tasks and shows what is built.
 

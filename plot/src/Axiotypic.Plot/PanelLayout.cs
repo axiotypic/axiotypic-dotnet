@@ -20,7 +20,7 @@ public sealed class PanelLayout
     /// <summary>Gets the key of the panel. The first cell is <c>panel-1</c>, even when blank cells follow.</summary>
     public string Key { get; }
 
-    /// <summary>Gets the cell on the page, including margins, axis labels and the legend. The grid clips the panel here.</summary>
+    /// <summary>Gets the cell on the page, including margins, axis labels, the legend and the color bar. The grid clips the panel here.</summary>
     public RectD Bounds { get; }
 
     /// <summary>Gets the rectangle that the two axes span. Titles and tick labels are outside it.</summary>

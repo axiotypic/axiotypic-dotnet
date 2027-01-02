@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 open System
+open Axiotypic
 open Axiotypic.DataFrames
 open Axiotypic.DataFrames.FSharp
 open Axiotypic.Statistics
@@ -44,4 +45,19 @@ if
     || Seq.toArray (groups.RollingMean(score, 2, 1)) <> [| 5.; 8.; 7.; 6.; 6.5 |]
 then
     failwith "Unexpected sum or mean of recent scores by site"
+let stage = Col.Named<NaValue<string>>("stage")
+let na = NaValue<string>.Na
+let low = NaValue<string>.op_Implicit "low"
+let high = NaValue<string>.op_Implicit "high"
+let gaps =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "A"; "B"; "A"; "B" |], "site"),
+        ReadOnlySeries.Create([| low; na; na; high |], "stage")
+    )
+    |> Frame.groupByColumns [ site ]
+if
+    Seq.toArray (gaps.FillForward(stage, 1)) <> [| low; na; low; high |]
+    || Seq.toArray (gaps.FillBackward(stage, 1)) <> [| low; high; na; high |]
+then
+    failwith "Unexpected filled stages by site"
 Console.WriteLine("Score medians for A and B are 6 and 7.")

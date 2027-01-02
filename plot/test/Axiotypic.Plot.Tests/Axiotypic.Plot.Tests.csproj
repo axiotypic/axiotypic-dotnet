@@ -17,6 +17,7 @@
     <ProjectReference Include="../../src/Axiotypic.Plot.Raster/Axiotypic.Plot.Raster.csproj" />
     <ProjectReference Include="../../../drawing/src/Axiotypic.Drawing.Raster/Axiotypic.Drawing.Raster.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics.Categorical/Axiotypic.Statistics.Categorical.csproj" />
     <!-- The paired gallery runs both languages in the same process. -->
     <ProjectReference Include="../Axiotypic.Plot.FSharp.Tests/Axiotypic.Plot.FSharp.Tests.fsproj" />
     <ProjectReference Include="../../src/Axiotypic.Plot.FSharp/Axiotypic.Plot.FSharp.fsproj" />

@@ -334,7 +334,8 @@ one row per complete observation. The summary names the end of the interval wher
 
 To [overlay a distribution](../plot/samples/FunctionCurve/) on a density histogram, add
 `Mark.Function(model.Density, domain, sampleCount)` in C# or `Mark.functionCurve domain sampleCount model.Density`
-in F#. Use `Plots.Function` or `Plots.functionCurve` to make a panel with the curve alone.
+in F#. Use `Plots.Function` or `Plots.functionCurve` to make a panel with the curve alone. To compare two curves, give
+both the same domain and count, as in the [dose example](../plot/samples/DoseCurves/).
 
 The count includes both endpoints. The layer samples once, in ascending order, before returning. Its table has
 one row per grid position. Read `x` and `y` as doubles. Nonfinite results are NaN in the table and gaps on the page.
@@ -400,7 +401,8 @@ Read the fitted values, residuals and input row indices from the point table, ke
 
 Use `Plots.QqPlot(values, distribution)` in C# or `Plots.qqPlot distribution values` in F# to compare a sample
 with a continuous distribution from Statistics. The [normal quantile example](../plot/samples/QqPlot/) keeps
-one point for each score, even when two scores agree. The `Mark` functions let you add those points to a panel.
+one point for each score, even when two scores agree. The `Mark` functions let you add those points to a panel. The
+[residual example](../plot/samples/ResidualQuantiles/) uses the source rows to name the cells of a fitted table.
 
 Read `probability` with `ExactValues` for the midpoint probability, `theoretical` with `Values<double>` for the
 horizontal coordinate and `observed` with `Values<T>` for the original value. Each entry in `SourceRows` gives
@@ -425,7 +427,9 @@ one row to the table, with columns `x`, `y` and `baseline`. The summary reports 
 Use `Mark.Text(x, y, labels)` or `Mark.text x y labels` to [name positions](../plot/src/Axiotypic.Plot/README.md#name-positions-with-text).
 Choose the side and the distance with `WithTextPlacement(TextPlacement.Right, 8)` or `Mark.withTextPlacement`. This is a
 setting of the layer, like a marker, so both languages have the same default and other marks reject it. Text is no
-series, so it has no legend entry. A problem with a label has the channel `label` and its source row.
+series, so it has no legend entry. A problem with a label has the channel `label` and its source row. Two labels that
+overlap are both drawn, and the layout has an `OverlappingLabels` warning. One diagnostic has only one layer and row, so
+`Overlapped` holds those of the other label, or the axis and the text of a tick.
 
 ### Bands
 
@@ -484,6 +488,24 @@ columns, exact tables and description unchanged. Reject a varying line color wit
 defined. Give matching instruments the same color and dash across sites, even when a site lacks a series. Preserve row
 order within a group. A stable sort by time is an explicit transformation.
 
+## Colors from numbers
+
+Use `Layer.WithColorValues(values)` or `Mark.withColorValues values` to give each point the color of a number. The panel
+holds the scale, with `Panel.WithColorScale` or `Panel.withColorScale`, because one color bar explains every layer in
+it. `Figure.WithSharedColorScale()` or `Figure.withSharedColorScale true` uses one scale and one bar for a grid. See the
+[example](../plot/src/Axiotypic.Plot/README.md#color-points-by-a-number) in both languages.
+
+The name keeps amounts apart from groups. `WithColorValues` takes numbers and has a color bar. The proposed
+[`ColorBy`](#grouping-and-small-multiples) takes categories and has a legend. A number that names a group, such as a
+route, belongs in `ColorBy`.
+
+A `ColorScale` has no colors of its own. It says which numbers it covers and whether they have a middle value. The theme
+chooses the [colors](../plot/eng/Color-scales.md), as it does for a series. Other layers that turn numbers into colors,
+such as cells of a matrix, can use the same scale and bar.
+
+Report a fixed color on a layer with color values during preparation and not in the call. The two calls can then come in
+either order with the same result. Sharing by row or by column is left out until a figure needs it.
+
 ## Numeric ticks
 
 Use `Axis.WithTicks(values)` or `Axis.withTicks values` to label positions in data units. For literal labels use
@@ -501,6 +523,11 @@ Keep the position type's precision through projection. In F#, `MeasuredPlot.with
 Use `Axis.WithTickFormat(TickFormat.Percent(0))` or `Axis.withTickFormat (TickFormat.Percent 0)` for percentages, and
 `TickFormat.Fixed` for a fixed number of decimal places. `TickFormat.Automatic` restores the default. The
 [example](../plot/src/Axiotypic.Plot/README.md#format-tick-labels) shows both languages.
+
+On a UTC axis use `TickFormat.Year`, `MonthAndYear`, `Date`, `Time` or `DateAndTime`. There is an
+[example](../plot/src/Axiotypic.Plot/README.md#format-dates-and-times) for these too. They are values without settings.
+The precision of a time follows the visible ticks, as it does without a format. Take no .NET format string, because
+Plot could not tell which parts of a date it leaves out.
 
 A format is a value of its own, so that panels can compare formats and other guides can take one later. It never
 changes data, limits or summaries. Check the scale kind, literal labels and shared formats during preparation. Check
@@ -547,10 +574,10 @@ Use `DateTimeOffset`, UTC `DateTime` or `DateTime64` on either axis. Keep the in
 in tables. Compare instants in UTC when ordering bands and range bounds. `ToPosition` accepts each instant type
 and `FromPositionUtc` returns a `DateTimeOffset` with offset zero.
 
-Use `Axis.WithUtcTicks(dates)` or `Axis.withUtcTicks dates` to place calendar labels at chosen instants.
-For literal labels use `Axis.WithUtcTicks(dates, labels)` or `Axis.withUtcTickLabels dates labels`.
-The [forecast example](../plot/samples/UtcAxis/) shows both languages. Check strict order in UTC and reject
-two offsets for the same instant. On shared axes compare all requested instants in UTC and their labels
+Use `Axis.WithUtcTicks(dates)` or `Axis.withUtcTicks dates` to place calendar labels at chosen instants. The
+[forecast example](../plot/samples/UtcAxis/) shows both languages and a [date format](#tick-formats). For literal
+labels use `Axis.WithUtcTicks(dates, labels)` or `Axis.withUtcTickLabels dates labels`. Check strict order in UTC
+and reject two offsets for the same instant. On shared axes compare all requested instants in UTC and their labels
 before clipping to the final limits. As with [numeric ticks](#numeric-ticks), an empty array hides ticks.
 Clear a request with `Axis.WithAutomaticTicks()` or `Axis.withAutomaticTicks`.
 

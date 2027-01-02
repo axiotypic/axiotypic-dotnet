@@ -223,10 +223,13 @@ let across =
 - Captions differ between views, so the chosen pages can differ too. To compare views, pass one size to all of them.
 - If a page that you give is too small, the error gives a size that works when the layout can find one. If the
   page cannot grow to fit the caption, move distant pins closer together.
-- A line break in a label starts a new line. `WithMaximumLabelWidth` wraps lines wider than the given width in page
-  units. It splits those lines at spaces and leaves one space between words on the same line. A longer word keeps
-  its full width. The outline is a little wider than the text.
-- The summary shows a label as you wrote it, with `\u000A` for a line feed. It does not show the breaks at spaces.
+- Each line break in a label starts a new line. A carriage return followed by a line feed counts as one break.
+  Two consecutive breaks leave an empty line.
+- `WithMaximumLabelWidth` wraps lines wider than the given width in page units. It splits those lines at spaces and
+  leaves one space between words on the same line. A longer word keeps its full width. The outline is a little wider
+  than the text.
+- `DiagramNode.Label` keeps the original label. The summary escapes its line breaks, such as `\u000A` for a line feed.
+  Neither includes the breaks added by wrapping.
 
 ## Place the nodes
 
@@ -250,8 +253,8 @@ let across =
   `WithLayout`. The layout copies the positions and matches IDs exactly, including case. Keep the same direction,
   because these positions rarely suit the layers of the other one. An arrow can bend in other places when you reuse the
   centers.
-- The same graph, labels, direction, pins, page and text style give the same diagram every time. A new version of the
-  library can place free nodes differently. Save the positions if the nodes must stay where they are.
+- The same graph, labels, direction, pins, page and text style give the same centers and routes every time. A new
+  version of the library can place free nodes differently. Save the positions if the nodes must stay where they are.
 - `view.Nodes` gives the outlines in variable declaration order. Each entry in `view.Arrows` gives the route from the
   lower edge of the cause to the upper edge of the effect, or from the right edge to the left edge in a diagram from
   left to right. Display `view.Summary` alongside the picture.
@@ -308,16 +311,44 @@ let saveEstimates () =
 saveEstimates ()
 ```
 
-The left panel shows the probability of passing under each intervention, averaged over the same students.
-For the regression these probabilities are 0.45 without tutoring and 0.60 with tutoring. The right panel shows
-the difference, tutoring minus no tutoring. The estimate of 0.15 means 15 percentage points. The horizontal
-line at zero marks no difference.
+The left panel shows the probability of passing under each intervention, averaged over the same students. Discs show the
+probabilities without tutoring and squares those with it. For the regression they are 0.45 and 0.60. The right panel
+shows the difference, tutoring minus no tutoring. The estimate of 0.15 means 15 percentage points. The horizontal line at
+zero marks no difference.
 
 The regression bar gives a confidence interval. The Bayesian bar gives a credible interval from the posterior
 draws of the difference. A point estimate without bounds has no bar. `effects.Rows` keeps the original control,
 treated and difference rows for each fit, including the unrounded values and bounds. The plot compares the target
 and intervention labels exactly, including case and order. Check that the fits use the same population, outcome
 and units, since the labels alone cannot establish that. An empty summary cannot be plotted.
+
+You can put a panel of the figure in a grid with a shared legend. To add your own points to one of its two series, use
+the same key, `control` or `treated`, the same title and the same marker. Without the marker, the figure fails with
+`InvalidData`. Earlier versions did not need it. This grid adds a probability of 0.52 for a subgroup with tutoring.
+
+```csharp
+using Axiotypic.Plot;
+
+var points = Mark.Points(Column.Copy(["Subgroup"]), Column.Copy([0.52]))
+    .WithKey("treated").WithTitle("tutoring = 1").WithMarker(MarkerShape.Square);
+var subgroup = Panel.Create(points).WithX(Axis.Category());
+var grid = Figure.Grid(1, 2, subgroup, effects.Figure.Panels[0]).WithSharedLegend();
+```
+
+```fsharp
+open System
+open Axiotypic.Plot
+
+let points =
+    Mark
+        .Points(Column.Copy [| "Subgroup" |], Column.Copy [| 0.52 |])
+        .WithKey("treated")
+        .WithTitle("tutoring = 1")
+        .WithMarker(MarkerShape.Square)
+
+let subgroup = Panel.Create(ReadOnlySpan [| points |]).WithX(Axis.Category())
+let grid = Figure.Grid(1, 2, ReadOnlySpan [| subgroup; effects.Figure.Panels[0] |]).WithSharedLegend()
+```
 
 Print the title and description of either picture or put its SVG in an HTML page. The diagram keeps its size and
 caption. The effect plot uses the default layout of its figure. Printing text draws no new picture.

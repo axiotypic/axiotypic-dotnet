@@ -371,6 +371,7 @@ to get the same selections in an F# pipeline.
 | `RollingCountPresent` | Count the present values in each row and a number of rows before it in the group, in input order. A gap takes up a row. At the start of a group, count the rows available. Accept any column type. |
 | `RollingSum`, `RollingMean` | Sum or average the present values in the same windows. Below a minimum number of present values, give a missing result. Use the result types and checks of the grouped sum and mean. Calculate each window afresh. |
 | `RunningTotal` | Total each group up to and including each row, in input order. Use the result types and checks of the grouped sum. After a gap, stay missing or resume at the next present value, as the caller chooses. |
+| `FillForward`, `FillBackward` | Copy the nearest earlier or later present value of the group into at most the given number of gaps. Return a new column with the source type, categories and labels. Filling backward uses later observations. |
 | `ReconcileKeys` | Select rows with and without matches on both sides. Count all matching pairs without constructing them. Read only key values. |
 | `Join`, `JoinWithPositions` | Choose an inner, left, full or right join, typed key pairs, the relationship and a row limit. Missing keys never match. Right joins follow right order, then left order within a match. Other joins follow left order, then right order. Full joins add unmatched right rows last. |
 | `JoinAsOf` | Match each left row to the latest right row at or before its time, within the same group and an age limit. Keep every left row once. The last right row in input order wins a tie. Reject times that go back within a group. |
@@ -399,6 +400,11 @@ right position of -1. Only an absent record gives a negative position.
 Use `JoinKind.Right` to keep every fee record in fee file order. Each fee appears once per matching visit,
 in visit order, or once with a left position of -1 if no visit matches. The relationship still refers to the
 original inputs. For example, `ManyToOne` requires the fee file to have unique present keys.
+
+To match each visit to the latest reading at or before it, use `JoinAsOf` or
+[`Frame.joinAsOf`](../numerics/src/Axiotypic.DataFrames.FSharp/README.md#join-each-visit-to-the-latest-earlier-reading).
+A reading from after the visit never matches. Set `maxAge` to ignore old readings. A right position of -1 means that no
+reading matched. If the position is 0 or more but the measurement is missing, the latest reading has no measurement.
 
 `FilterRows` accepts a Boolean mask or a predicate. Reject a mask of the wrong length. For a three-valued predicate,
 reject an unknown result unless the caller chooses to keep or discard it. `IsPresent` always yields true or false.

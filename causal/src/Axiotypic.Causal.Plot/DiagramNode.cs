@@ -22,7 +22,7 @@ public sealed class DiagramNode
     /// <summary>Gets the original declaration.</summary>
     public DagVariable Variable { get; }
 
-    /// <summary>Gets the text shown inside the outline.</summary>
+    /// <summary>Gets the original label with its line breaks, before wrapping.</summary>
     public string Label { get; }
 
     /// <summary>Gets whether this variable carries the treatment label.</summary>

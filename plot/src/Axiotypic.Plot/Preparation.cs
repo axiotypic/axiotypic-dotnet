@@ -25,16 +25,21 @@ internal static class Preparation
         var shape = figure.Shape;
         var shared = shape.Sharing.Legend ? new SeriesIndex(true, found) : null;
         var inputs = new PanelPreparation[figure.Panels.Length];
+        var sharesColors = shape.Sharing.Colors && figure.Panels.Any(PanelPreparation.HasColors);
         for (var i = 0; i < inputs.Length; i++)
         {
             inputs[i] = new(figure.PanelKeys[i], figure.Panels[i], found);
-            inputs[i].Prepare(shared ?? new SeriesIndex(false, found));
+            inputs[i].Prepare(shared ?? new SeriesIndex(false, found), sharesColors);
         }
 
         if (found.Count == 0)
         {
             Share(shape.Sharing.X, input => input.X);
             Share(shape.Sharing.Y, input => input.Y);
+            if (sharesColors)
+            {
+                ColorPreparation.Share([.. inputs.Where(input => input.UsesColors).Select(input => input.Colors)]);
+            }
         }
 
         foreach (var input in inputs)
@@ -64,7 +69,13 @@ internal static class Preparation
             panels.Add(input.Finish());
         }
 
-        return new(figure.Title, panels.MoveToImmutable(), shape, figure.Description, figure.Style);
+        var prepared = panels.MoveToImmutable();
+        return new(figure.Title, prepared, shape, figure.Description, figure.Style)
+        {
+            SharedColorBar = shape.Sharing.Colors
+                ? prepared.FirstOrDefault(panel => panel.ColorBar is not null)?.ColorBar!.Add(prepared.SelectMany(panel => panel.Layers))
+                : null,
+        };
     }
 }
 
@@ -73,6 +84,7 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
 {
     private readonly ScalePreparation _x = new("x", panel.X, key, faults);
     private readonly ScalePreparation _y = new("y", panel.Y, key, faults);
+    private readonly ColorPreparation _colors = new(key, panel.ColorScale, faults);
 
     private ImmutableArray<PreparedLayer> _layers;
 
@@ -80,11 +92,29 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
 
     public ScalePreparation Y => _y;
 
-    public void Prepare(SeriesIndex series)
+    public ColorPreparation Colors => _colors;
+
+    /// <summary>Gets whether a layer takes the colors of its points from numbers.</summary>
+    public bool HasColorValues => HasColors(panel);
+
+    /// <summary>Gets whether the panel has a say in a color scale that it shares. A panel without numbers can set its limits.</summary>
+    public bool UsesColors => panel.ColorScale is not null || HasColorValues;
+
+    public static bool HasColors(Panel panel) => panel.Layers.Any(layer => layer.ColorValues is not null);
+
+    /// <summary>Checks the axes and the color scale, and reads the layers.</summary>
+    /// <param name="series">Numbers the series.</param>
+    /// <param name="sharesColors">Whether the panels share a color scale that at least one of them uses.</param>
+    public void Prepare(SeriesIndex series, bool sharesColors)
     {
         // The limits of an axis come before the layers, so that the faults follow the order of the figure.
         _x.CheckLimits();
         _y.CheckLimits();
+        if (HasColorValues || sharesColors)
+        {
+            _colors.CheckLimits();
+        }
+
         _layers = ImmutableArray.CreateRange(panel.Layers, layer =>
             layer.Data.Prepare(layer, this) with { Series = series.Index(key, layer, out var look), Look = look, Style = layer.Style });
         for (var i = 0; i < _layers.Length; i++)
@@ -116,7 +146,18 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         }
     }
 
-    public PreparedPanel Finish() => new(key, _x.Finish(), _y.Finish(), _layers) { EqualUnits = panel.EqualUnits };
+    public PreparedPanel Finish()
+    {
+        var result = new PreparedPanel(key, _x.Finish(), _y.Finish(), _layers) { EqualUnits = panel.EqualUnits };
+        if (!HasColorValues)
+        {
+            return result;
+        }
+
+        var bar = _colors.FinishBar();
+        var layers = ImmutableArray.CreateRange(_layers, layer => layer with { Colors = layer.Colors?.Apply(bar.Scale, layer.Runs) });
+        return result with { Layers = layers, ColorBar = bar.Add(layers) };
+    }
 
     public PreparedLayer PreparePair<TX, TY>(Layer layer, PairData<TX, TY> data)
         where TX : notnull
@@ -134,7 +175,45 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
             [horizontal, vertical],
             runs,
             new RowSource(),
-            bars && panel.BarLayout != BarLayout.Overlay ? BarTable(data.X, data.Y, runs) : null);
+            bars && panel.BarLayout != BarLayout.Overlay ? BarTable(data.X, data.Y, runs)
+                : layer.ColorValues is { } values ? ColorTable(data.X, data.Y, values, runs)
+                : null)
+        {
+            Colors = BindColors(layer, runs),
+        };
+    }
+
+    private PointColors? BindColors(Layer layer, ImmutableArray<RowRun> runs)
+    {
+        if (layer.ColorValues is not { } values)
+        {
+            return null;
+        }
+
+        if (layer.Style.Color is not null)
+        {
+            faults.Add(new(
+                PlotDiagnosticCode.InvalidData,
+                $"Layer '{MessageText.Describe(layer.Key!)}' has a fixed color and color values. Use only one of "
+                    + $"{nameof(Layer)}.{nameof(Layer.WithColor)} and {nameof(Layer)}.{nameof(Layer.WithColorValues)}.",
+                key,
+                layer.Key,
+                ColorPreparation.Channel));
+        }
+
+        return new(_colors.Bind(layer.Key!, values, runs));
+    }
+
+    private PreparedTable ColorTable<TX, TY>(Column<TX> x, Column<TY> y, RowValues colors, ImmutableArray<RowRun> runs)
+        where TX : notnull
+        where TY : notnull
+    {
+        var rows = new CompleteRows(runs, x.Values.Length);
+        return new([
+            rows.Keep("x", x) with { IsCategory = _x.IsCategorical },
+            rows.Keep("y", y) with { IsCategory = _y.IsCategorical },
+            colors.Keep(ColorPreparation.Channel, rows),
+        ], rows);
     }
 
     public PreparedLayer PrepareFittedLine<T>(Layer layer, FittedLineData data, Column<T> x)
@@ -295,9 +374,10 @@ internal sealed partial class ScalePreparation(
 
         if (_format is not null)
         {
-            if (IsCategorical || _kind == ScaleKind.Utc)
+            if (IsCategorical || _format.IsUtc != (_kind == ScaleKind.Utc))
             {
-                Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use a number format for its ticks.");
+                var content = _format.IsUtc ? "date or time" : "number";
+                Report(PlotDiagnosticCode.AxisTypeMismatch, $"A {AxisKind} axis cannot use a {content} format for its ticks.");
             }
             else if (Ticks?.Literal == true)
             {

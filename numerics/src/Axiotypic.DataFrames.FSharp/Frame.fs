@@ -116,6 +116,18 @@ module Frame =
     let joinOnWithPositions kind relationship maxRows keys (right: IReadOnlyDataFrame) (left: IReadOnlyDataFrame) =
         left.JoinWithPositions(right, pairs keys, kind, relationship, maxRows)
 
+    let joinAsOf
+        exactTimes
+        (maxAge: TimeSpan)
+        maxRows
+        (leftTime: ColumnRef)
+        (rightTime: ColumnRef)
+        keys
+        (right: IReadOnlyDataFrame)
+        (left: IReadOnlyDataFrame)
+        =
+        left.JoinAsOf(right, struct (leftTime, rightTime), pairs keys, exactTimes, maxAge, maxRows)
+
     let pivotLonger namesTo valuesTo (columns: ColumnRef<'T> list) (frame: IReadOnlyDataFrame) =
         frame.PivotLonger(namesTo, valuesTo, List.toArray columns)
 

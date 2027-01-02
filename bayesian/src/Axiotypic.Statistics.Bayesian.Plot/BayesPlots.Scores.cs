@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
 using Axiotypic.Plot;
 
@@ -40,9 +41,10 @@ public static partial class BayesPlots
     /// the predictor is summarized, recompute the rows.
     /// </para>
     /// <para>
-    /// A warning or exact refit on either model affects the point's legend entry. Both can apply to one point. A failed
-    /// refit leaves the original warning. Check the refit report to distinguish failure from a refit that was never
-    /// attempted. Equal coordinates overlap. Keep the paired table to identify units and inspect both scores.
+    /// A warning or exact refit on either model affects the point's legend entry, color and marker. Both can apply to one
+    /// point. An original score is a disc, an exact refit a square, an unresolved warning a triangle, and a point with both a
+    /// diamond. A failed refit leaves the original warning. Check the refit report to distinguish failure from a refit that
+    /// was never attempted. Equal coordinates overlap. Keep the paired table to identify units and inspect both scores.
     /// </para>
     /// </remarks>
     /// <example>
@@ -186,7 +188,7 @@ public static partial class BayesPlots
 
         // One status can lack a category that another has, so each series declares the categories of all the rows, in order of
         // first appearance. A series that holds every row already has them.
-        var categories = rows.Select(row => row.Predictor).Distinct(StringComparer.Ordinal).ToArray();
+        var categories = CategorySet.Create<string>([.. rows.Select(row => row.Predictor).Distinct(StringComparer.Ordinal)]);
         return Differences(rows, values => values.Length == rows.Count
             ? Column.Copy(values)
             : Categories(values, categories),
@@ -230,16 +232,17 @@ public static partial class BayesPlots
             Refit: row.Pair.Reference.IsExactRefit || row.Pair.Candidate.IsExactRefit));
         foreach (var group in groups.OrderBy(g => g.Key))
         {
-            var (key, label, color) = group.Key switch
+            // A status keeps its marker when a figure lacks another status, so that readers can compare figures.
+            var (key, label, color, marker) = group.Key switch
             {
-                (false, false) => ("original", "Original score", Ink),
-                (false, true) => ("refit", "Exact refit", Teal),
-                (true, false) => ("warning", "Unresolved warning", Accent),
-                (true, true) => ("mixed", "Refit and warning", new Rgba32(122, 64, 145, 255)),
+                (false, false) => ("original", "Original score", Ink, MarkerShape.Disc),
+                (false, true) => ("refit", "Exact refit", Teal, MarkerShape.Square),
+                (true, false) => ("warning", "Unresolved warning", Accent, MarkerShape.Triangle),
+                (true, true) => ("mixed", "Refit and warning", new Rgba32(122, 64, 145, 255), MarkerShape.Diamond),
             };
             var points = Mark.Points(column(group.Select(row => row.Predictor).ToArray()),
                 Column.Copy(group.Select(row => row.Pair.ElpdDifference).ToArray()))
-                .WithKey(key).WithColor(color).WithOpacity(0.65);
+                .WithKey(key).WithColor(color).WithOpacity(0.65).WithMarker(marker);
             panel = panel.Add(group.Key == (false, false) && group.Count() == rows.Count ? points : points.WithTitle(label));
         }
 

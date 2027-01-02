@@ -243,6 +243,8 @@ An untitled layer used to move the series after it on to the next style, and no 
 before can therefore fail with `InvalidData` if a series sets its dashes, marker or pattern in one panel only. Remove
 that setting, or repeat it in every panel that draws the series.
 
+To compare colors as well, [share the color scale](#share-a-color-bar-across-a-grid).
+
 `TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
 Conflicting directions, margins, fixed ranges, tick requests, series titles or styles give `InvalidData`.
 
@@ -317,8 +319,57 @@ let automatic = share |> Axis.withTickFormat TickFormat.Automatic
 - **Chosen ticks.** Their labels are rounded, with halves away from zero. Layout never drops one. If two ticks in view
   would read alike, such as 0.121 and 0.124 as whole percentages, it reports `InvalidData`.
 - **Other labels.** Preparation reports `InvalidData` for a format beside literal labels. It reports `AxisTypeMismatch`
-  for a format on a UTC or category axis.
+  for a number format on a UTC axis and for any format on a category axis.
 - **Shared axes.** One panel can set the format for the group. If several set it, they must agree.
+
+### Format dates and times
+
+A UTC axis chooses how much of each date to write. Three ticks on the first of a month read Jan 2024, Feb 2024 and
+Mar 2024. Choose a format to show the day as well. The table keeps the original instants and offsets.
+
+```csharp
+using System;
+using Axiotypic.Plot;
+
+var start = new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
+DateTimeOffset[] dates = [start, start.AddMonths(1), start.AddMonths(2)];
+// 1 Jan 2024, 1 Feb 2024 and 1 Mar 2024
+var x = Axis.Utc().WithUtcTicks(dates).WithTickFormat(TickFormat.Date);
+var panel = Plots.Points(dates, [1, 2, 3]).WithX(x);
+```
+
+```fsharp
+open System
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let start = DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero)
+let dates = [| start; start.AddMonths 1; start.AddMonths 2 |]
+// 1 Jan 2024, 1 Feb 2024 and 1 Mar 2024
+let x = Axis.utc |> Axis.withUtcTicks dates |> Axis.withTickFormat TickFormat.Date
+let panel = Plots.points dates [| 1; 2; 3 |] |> Panel.withX x
+```
+
+| Format | Half past nine on the morning of February 1, 2024 |
+| --- | --- |
+| `TickFormat.Year` | 2024 |
+| `TickFormat.MonthAndYear` | Feb 2024 |
+| `TickFormat.Date` | 1 Feb 2024 |
+| `TickFormat.Time` | 09:30 |
+| `TickFormat.DateAndTime` | 1 Feb 2024 09:30 |
+
+- **Time zone and culture.** Every label is in UTC. The layout culture names the months and sets the separator in a time.
+  The order of the parts and the 24-hour clock stay the same. If the culture does not use the Gregorian calendar, the
+  labels are invariant.
+- **Seconds.** If a tick in view needs seconds or a fraction of one, every time on the axis shows them.
+- **Automatic ticks.** Each one is at the start of the year, month or day that its label names. Ticks with times alone span
+  less than a day, so no time appears twice. An axis from one midnight to the next has no such ticks, because both ends
+  would read 00:00. Layout then reports `InvalidData`. Use `TickFormat.DateAndTime`, or choose ticks such as 06:00, 12:00
+  and 18:00.
+- **Chosen ticks.** Their labels are cut short, not rounded, so the last evening of 2024 still reads 2024. Layout never
+  drops one. If two ticks in view would read alike, it reports `InvalidData`.
+- **Other axes.** Preparation reports `AxisTypeMismatch` for one of these formats on any other kind of axis. The rules for
+  literal labels and shared axes are the same as for numbers.
 
 ## Draw grid lines
 
@@ -586,6 +637,7 @@ Give ticks in increasing UTC order, even on a reversed axis. Two offsets for the
 Plot copies the arrays and shows only ticks within the final limits. Ticks never extend the limits.
 
 If any visible tick falls between midnights, Plot shows times. It includes dates if the axis spans several UTC days.
+To choose what the labels show, [give the axis a format](#format-dates-and-times).
 For your own text, use `WithUtcTicks(dates, labels)` or `Axis.withUtcTickLabels dates labels`. Give one distinct,
 nonblank label per instant. The last forecast above could read "1 Apr 2024".
 
@@ -1653,7 +1705,7 @@ let figure = Panel.create [ simulated; observed ] |> Figure.single
 
 | Setting | Applies to | Values and default |
 | --- | --- | --- |
-| `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. Text and untitled rules use the axis color by default. An explicit color stays the same in both themes. |
+| `WithColor` | All marks, except points with [color values](#color-points-by-a-number) | `Rgba32` with straight alpha, 0 to 255 per channel. Text and untitled rules use the axis color by default. An explicit color stays the same in both themes. |
 | `WithOpacity` | All marks | A finite factor from 0 to 1 inclusive, default 1. At 0 the layer still contributes to the axes, legend and tables. |
 | `WithLineWidth` | Lines, step lines, fitted lines, sampled functions, contours, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
 | `WithDashes` | The same marks as `WithLineWidth` | A `LineDashes`: `Solid`, `Dashed`, `Dotted`, `LongDashed`, `DashDot` or `DashDotDot`. The caps of a range and the crossbars of a box plot stay solid. |
@@ -1751,6 +1803,120 @@ calculated from binary floating-point values to the nearest `double`, unless tha
 value. If shortening the limits would make them equal or reverse their order, the summary gives both exactly. A linear
 limit from integers or decimals alone is exact, such as `4/15`. A margin depends on both ends of the data range.
 
+## Color points by a number
+
+Show a third measurement with the color of each point. Here the six soil samples have a position and a moisture reading,
+and one reading is missing. A color bar on the right shows which color stands for which number.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Plot;
+
+int?[] moisture = [12, 18, 25, null, 31, 44];
+var points = Mark.Points([0, 1, 2, 3, 4, 5], [2, 4, 1, 3, 5, 2])
+    .WithColorValues(Column.FromNullable(moisture)).WithMarkerSize(12).WithKey("samples");
+var scale = ColorScale.LowToHigh(new Range<int>(10, 40)).WithTitle("Moisture (%)").WithMissingLabel("Not measured");
+var figure = Figure.Single(Panel.Create(points).WithColorScale(scale));
+
+var table = figure.Prepare().GetTable("samples");
+var readings = table.Values<int>("color"); // 12, 18, 25, 0, 31, 44
+var measured = table.Present("color"); // true, true, true, false, true, true
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Plot.FSharp
+
+let moisture = Column.ofOptions [| Some 12; Some 18; Some 25; None; Some 31; Some 44 |]
+
+let scale =
+    ColorScale.lowToHighBetween (Range<int>(10, 40))
+    |> ColorScale.withTitle "Moisture (%)"
+    |> ColorScale.withMissingLabel "Not measured"
+
+let figure =
+    Mark.points [| 0; 1; 2; 3; 4; 5 |] [| 2; 4; 1; 3; 5; 2 |]
+    |> Mark.withColorValuesColumn moisture
+    |> Mark.withMarkerSize 12.
+    |> Mark.withKey "samples"
+    |> Panel.single
+    |> Panel.withColorScale scale
+    |> Figure.single
+
+let table = figure.Prepare().GetTable("samples")
+let readings = table.Values<int>("color") // 12, 18, 25, 0, 31, 44
+let measured = table.Present("color") // true, true, true, false, true, true
+```
+
+Give one number for each row, in the order of the positions. Plot copies an array. Only layers from `Mark.Points` and
+`Plots.Points` take color values, and other layers throw an `InvalidOperationException`.
+
+Choose the scale for the question:
+
+| Scale | Colors | Use it for |
+| --- | --- | --- |
+| `ColorScale.LowToHigh()` | One order of lightness, which stands out more from the page as the numbers rise. This is the default. | Amounts, such as moisture |
+| `ColorScale.Around(0)` | Blue below the middle value, orange to brown above it and gray at it. | Differences with a sign, such as residuals |
+
+Both forms take a range as well, such as `ColorScale.Around(0, new Range<int>(-5, 10))`. Around a middle value, both
+sides change color at the same rate. With limits of −5 and 10, the color of −5 is as strong as that of 5, and only 10
+has the strongest color. Give the middle value the type of the numbers, because Plot compares them exactly.
+
+- **Limits.** Without a range they are the smallest and the largest number of the points that have a position. They
+  have no margin. They do not depend on the limits of the axes, and the colors never change those.
+- **Equal numbers.** They all get the color halfway along the scale. The bar then shows limits on both sides of the
+  number. Around a middle value, the limits reach from that value to the number.
+- **Outside the limits.** In this example 44 has the color of 40, and the bar ends in a point at the top. The summary
+  counts such numbers.
+- **Missing numbers.** The point is an empty outline and never takes the color of a number. A key below the bar names
+  it. If every number is missing and the scale has no range, there is a key and no bar. A range still gives a bar.
+- **Errors.** `TryPrepare` reports `InvalidData` for an infinite number and for limits that leave out the middle value.
+  Plot checks the limits only when a layer uses the scale.
+- **Title.** A scale without a title uses the name of the column, if it has one.
+- **One or the other.** `WithColor` sets one color for a layer, so preparation reports `InvalidData` for a layer with
+  both.
+- **Exact values.** The table of the layer has the columns `x`, `y` and `color`. A reader does not need the colors to
+  find a number. `Values` has a placeholder for a missing one, here 0, so check `Present` as well. `ExactValues` has
+  `NaN` there.
+- **Opacity.** A point with an opacity below 1 mixes with what is behind it and no longer matches the bar.
+- **Legend.** The marker of the layer has the color of the axes. Plain points under the same title get a sample of
+  their own, and a line can share one.
+
+`WithLegend(false)` hides the legends and keeps the color bar. If the page has too little room for the bar, its title or
+its labels, layout reports `NotEnoughSpace` with the channel `color`.
+
+### Share a color bar across a grid
+
+By default each panel finds its own limits, so the same color can stand for different numbers in two panels. Share the
+scale to compare them. Here the two zeros have one color, and so have the two tens.
+
+```csharp
+using Axiotypic.Plot;
+
+var first = Panel.Create(Mark.Points([1, 2, 3], [1, 3, 2]).WithColorValues([-10, 0, 10]))
+    .WithColorScale(ColorScale.Around(0).WithTitle("Residual (mm)"));
+var second = Panel.Create(Mark.Points([1, 3], [2, 1]).WithColorValues([0, 10]));
+var figure = Figure.Grid(1, 2, first, second).WithSharedColorScale();
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let colored x y values = Mark.points x y |> Mark.withColorValues values |> Panel.single
+
+let first =
+    colored [| 1; 2; 3 |] [| 1; 3; 2 |] [| -10; 0; 10 |]
+    |> Panel.withColorScale (ColorScale.around 0 |> ColorScale.withTitle "Residual (mm)")
+
+let second = colored [| 1; 3 |] [| 2; 1 |] [| 0; 10 |]
+let figure = Figure.grid 1 2 [ Some first; Some second ] |> Figure.withSharedColorScale true
+```
+
+The grid has one bar on its right, for all of its panels. The limits cover the numbers of every panel. One panel can set
+the scale for the others. If several set it, they must agree on the middle value, and on each range, title or label for
+missing values that they set. Otherwise `TryPrepare` reports `InvalidData` and names both panels. Pass `false` to
+restore a bar for each panel.
+
 ## Draw ranges and error bars
 
 Use `Mark.RangeY` to draw a vertical interval at each horizontal position. Set `caps` to true for error bars.
@@ -1836,7 +2002,38 @@ Positions take the same types as points. For columns, use the same `Mark.Text` i
 - **Style.** Labels have the text style of the figure and the color of the axes. `WithColor` and `WithOpacity` change
   that. With an opacity of 0 the labels are not drawn and cannot leave the page. The layer is no series. It takes no
   series color and has no legend entry, even with a title.
-- **Overlaps.** Labels stay where you put them, even if they overlap.
+- **Overlaps.** Labels stay where you put them, even if they overlap. The layout succeeds and warns with
+  `OverlappingLabels` in `layout.Diagnostics`. `Layer` and `Row` give the later label, and `Overlapped` has the layer and
+  row of the earlier one. If a label overlaps that of a tick, `Overlapped` has the channel `x` or `y` and the text of the
+  tick. Layout lists the first ten overlaps of each panel, and one more warning says that there are others. It compares
+  the boxes of the text, so letters can be slightly apart in a pair that it lists. It does not check titles, legends,
+  color bars or marks.
+
+This reads the warnings:
+
+```csharp
+var crowded = Panel.Create(Mark.Text([1, 1], [2, 2], ["Ashby", "Brook"]).WithKey("names"));
+foreach (var warning in Figure.Single(crowded).Layout().Diagnostics)
+{
+    if (warning.Overlapped is { } other)
+    {
+        // names 1 overlaps names 0
+        Console.WriteLine($"{warning.Layer} {warning.Row} overlaps {other.Layer ?? other.Channel} {other.Row?.ToString() ?? other.Label}");
+    }
+}
+```
+
+```fsharp
+let crowded = Mark.text [| 1; 1 |] [| 2; 2 |] [| "Ashby"; "Brook" |] |> Mark.withKey "names"
+
+for warning in (crowded |> Panel.single |> Figure.single).Layout().Diagnostics do
+    match warning.Overlapped with
+    | NonNull other when other.Row.HasValue ->
+        // names 1 overlaps names 0
+        printfn $"{warning.Layer} {warning.Row} overlaps {other.Layer} {other.Row}"
+    | NonNull other -> printfn $"{warning.Layer} {warning.Row} overlaps {other.Channel} {other.Label}"
+    | Null -> ()
+```
 
 ## Fill an area to a baseline
 

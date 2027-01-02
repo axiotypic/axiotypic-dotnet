@@ -25,16 +25,30 @@ public sealed class SamplerDiagnostics
     internal SamplingRecord? Record { get; init; }
 
     /// <summary>Gets the diagnostics of retained transitions in one chain.</summary>
-    public ReadOnlySpan<NutsDrawDiagnostics> Statistics(int chain) => _chains[chain].Span;
+    /// <param name="chain">The zero-based chain.</param>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such chain.</exception>
+    public ReadOnlySpan<NutsDrawDiagnostics> Statistics(int chain)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(chain);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(chain, _chains.Length);
+        return _chains[chain].Span;
+    }
 
     /// <summary>Gets what one chain learned in warm-up: its step size and scales, and totals over its discarded transitions.</summary>
+    /// <param name="chain">The zero-based chain.</param>
     /// <returns>The results, or null if the draws come from a file that lacks them. Null does not mean that warm-up went well.</returns>
     /// <remarks>
     /// Package versions up to 0.27.0 wrote files without these results. <see cref="WarmupRecord.InverseMass"/> has the
     /// square of the scale of each coordinate, in the order of <see cref="ModelParameter.Offset"/>. After an update it
     /// covers only the parameters of the original fit.
     /// </remarks>
-    public WarmupRecord? Warmup(int chain) => _warmup[chain];
+    /// <exception cref="ArgumentOutOfRangeException">There is no such chain.</exception>
+    public WarmupRecord? Warmup(int chain)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(chain);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(chain, _chains.Length);
+        return _warmup[chain];
+    }
 
     /// <summary>Gets the number of divergent retained transitions, excluding warm-up.</summary>
     public int Divergences => Count(NutsTermination.Divergence);
@@ -49,6 +63,8 @@ public sealed class SamplerDiagnostics
     /// rule of thumb that a value below 0.3 points to poor sampling. The result is NaN for a chain with one draw, or
     /// with the same energy at every draw. See Betancourt (2016), https://arxiv.org/abs/1604.00695.
     /// </remarks>
+    /// <param name="chain">The zero-based chain.</param>
+    /// <exception cref="ArgumentOutOfRangeException">There is no such chain.</exception>
     public double Ebfmi(int chain)
     {
         var records = Statistics(chain);

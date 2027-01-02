@@ -66,10 +66,8 @@ public sealed class DiagnosticPathTests
         var adjustment = Assert.Single(question.Report.Diagnostics);
         Assert.Empty(adjustment.Path);
         Assert.Empty(adjustment.Arrows);
-        Assert.Empty(adjustment.Arrows);
         var frontDoor = Assert.Single(question.CheckFrontDoor().Report.Diagnostics);
         Assert.Empty(frontDoor.Path);
-        Assert.Empty(frontDoor.Arrows);
         Assert.Empty(frontDoor.Arrows);
     }
 
