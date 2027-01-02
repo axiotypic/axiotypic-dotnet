@@ -41,10 +41,10 @@ let simulate (fit: ParameterDraws) input (seed: int) fixedM =
     // Separate streams keep the outcome noise the same even when we skip the mediator.
     let mediatorNoise = Philox(seed, Nullable 0u)
     let outcomeNoise = Philox(seed, Nullable 1u)
-    fit.Weights()
+    fit.ToWeightArray()
     |> Array.mapi (fun i weight ->
         // Weights are in chain-major order. Read all five coefficients from that same row.
-        let p = fit.GetDraw(i / fit.Draws, i % fit.Draws)
+        let p = fit.GetDraw(i / fit.DrawsPerChain, i % fit.DrawsPerChain)
         let m =
             match fixedM with
             | Some value -> value

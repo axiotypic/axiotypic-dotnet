@@ -62,6 +62,10 @@ public sealed class ImportedPosterior : ParameterDraws
     public WeightCheck? WeightCheck => Importance?.Check;
 
     /// <summary>Borrows the unsmoothed log weights in [chain, draw] order, or an empty tensor if every draw counts equally.</summary>
+    /// <remarks>
+    /// The view does not copy. To keep a copy, call <c>FlattenTo</c> or <c>CopyTo</c> on it.
+    /// <see cref="DrawSet.ToWeightArray"/> copies the normalized weights, which estimates use.
+    /// </remarks>
     public ReadOnlyTensorSpan<double> RawLogWeights() =>
         Importance is null ? default : new(Importance.Raw, [Chains, Draws]);
 

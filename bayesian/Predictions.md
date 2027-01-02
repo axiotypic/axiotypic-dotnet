@@ -305,7 +305,7 @@ by its length. `means.Names` follows first appearance. `means["A"]` gives the ch
 the two group statistics from the same chain and draw. A statistic must be finite, including for a singleton group.
 
 `gap.Replicated.ToChainArrays()` gives the replicated differences. Its summaries and probabilities use the weights in
-`check.Simulations.Weights()`. The check skips zero-weight draws before reading a value. `AtLeastObserved` and
+`check.Simulations.ToWeightArray()`. The check skips zero-weight draws before reading a value. `AtLeastObserved` and
 `AtMostObserved` each include ties. Use `AboveObserved` and `BelowObserved` to exclude them. With discrete outcomes,
 subtracting one inclusive tail from one gives the opposite **strict** tail.
 
@@ -447,7 +447,7 @@ for week in [ 6.; 12.; 18. ] do
 - **Which times to compare.** Stop at `check.Observed.LastTime`. Nobody was followed for longer, but the simulated curves
   go on until the last simulated event.
 - **Simulated data.** Everyone has the event, because `Simulate` draws the underlying time. Draws with zero weight have
-  no simulation. After `Reweight`, ask `HasSimulation` first and take the weights from `check.Simulations.Weights()`.
+  no simulation. After `Reweight`, ask `HasSimulation` first and take the weights from `check.Simulations.ToWeightArray()`.
   The example treats every draw alike.
 - **Groups that were followed for different lengths of time.** Suppose one arm of a trial has longer times and was also
   followed for longer. One curve for both arms can then miss the simulated curves although the model is right. Give each

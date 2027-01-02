@@ -66,6 +66,10 @@ public sealed partial class UpdatedPosterior : ParameterDraws
     /// <summary>Gets diagnostics for the latest update.</summary>
     public UpdateDiagnostics UpdateDiagnostics { get; }
     /// <summary>Borrows accumulated unsmoothed log ratios in [chain, draw] order for sequential updating.</summary>
+    /// <remarks>
+    /// The view does not copy. To keep a copy, call <c>FlattenTo</c> or <c>CopyTo</c> on it.
+    /// <see cref="DrawSet.ToWeightArray"/> copies the normalized weights, which estimates use.
+    /// </remarks>
     public ReadOnlyTensorSpan<double> RawLogWeights() => new(Importance!.Raw, [Chains, Draws]);
 
     /// <summary>Keeps selected variables with unchanged weights and joint draw indices.</summary>
