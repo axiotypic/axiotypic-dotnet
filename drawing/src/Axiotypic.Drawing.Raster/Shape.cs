@@ -23,13 +23,18 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit) 
     internal bool ConstantAcrossRow { get; private set; } = true;
 
     /// <summary>Finds the edges of a fill or a stroke, or the parts of a stroke whose path has at least the minimum points.</summary>
-    internal static Shape Create(Path2D path, Affine2D transform, Pen? pen, WorkLimit limit, int minimumPoints = int.MaxValue)
+    /// <remarks>
+    /// A stroke leaves out edges that no sample can see. Set <paramref name="whole"/> to keep them. The result is the same
+    /// either way.
+    /// </remarks>
+    internal static Shape Create(
+        Path2D path, Affine2D transform, Pen? pen, WorkLimit limit, int minimumPoints = int.MaxValue, bool whole = false)
     {
         var shape = new Shape(transform, pen is null ? path.FillRule : FillRule.NonZero, limit)
         {
             Parts = pen is null ? null : StrokeParts.TryCreate(path, transform, pen, minimumPoints, limit),
         };
-        var stroke = pen is null ? null : new Stroke(shape, pen, transform, limit);
+        var stroke = pen is null ? null : new Stroke(shape, pen, transform, limit, whole);
         var points = path.Points;
         var start = default(PointD);
         var last = start;

@@ -207,10 +207,11 @@ If there are no residual degrees of freedom, `result.Fit.GetFitOrThrow().HasResi
 point estimates have no standard error or interval. A failed fit, such as a rank-deficient design, gives an
 empty summary. Inspect `result.Fit.Value` for the diagnostic and `result.Comparison.Plan.Report` for the graph check.
 
-## Upgrade from 0.27.0 or earlier
+## Upgrade from 0.28.0 or earlier
 
-`FitGlm` fitted only a logistic regression, so its names now say so. The estimates, intervals, standard errors and
-diagnostics did not change.
+`FitGlm` fitted only a logistic regression. Version 0.28.0 added `FitLogistic` for the same calculation. `FitGlm` is now
+gone, and the result and the class that holds the method have names that say what they are for. The estimates,
+intervals, standard errors and diagnostics did not change.
 
 | Old name | New name |
 | --- | --- |
@@ -218,15 +219,24 @@ diagnostics did not change.
 | `GlmResult` | `LogisticFitResult` |
 | `GlmEstimation` | `LogisticFitEstimation` |
 
-Update every Axiotypic package to the same version, rename as above, then recompile every project that calls `FitGlm`. This
-includes a project that stores the result with `var` or `let`. A program compiled against 0.27.0 fails
-when it reaches the call, because the method that it was compiled for is gone. If you also use `Axiotypic.Causal.Bayesian`,
-make [its changes][bayesian-upgrade] at the same time.
+Update every Axiotypic package to the same version, rename as above, then recompile every project that calls `FitGlm` or
+`FitLogistic`. This includes a project that stores the result with `var` or `let`. A program compiled against 0.28.0 or
+earlier fails when it reaches the call, because the method that it was compiled for is gone. If you also use
+`Axiotypic.Causal.Bayesian`, make [its changes][bayesian-upgrade] at the same time.
 
-`FitLogistic` has an optional cancellation token. C# does not leave it out when you pass the method itself, so use a
-lambda there. F# leaves it out, so there you only change the names.
+If you already call `FitLogistic`, most code only needs the recompile:
 
-| Use | Old code | New code |
+| Use of `FitLogistic` in 0.28.0 | Change |
+| --- | --- |
+| `var fit = comparison.FitLogistic();` in C#, or `let fit = comparison.FitLogistic()` in F# | Recompile it. |
+| `GlmEstimation.FitLogistic(comparison, token)` | `LogisticFitEstimation.FitLogistic(comparison, token)` |
+| `Func<CancellationToken, GlmResult> fit = comparison.FitLogistic;` in C# | `Func<CancellationToken, LogisticFitResult> fit = comparison.FitLogistic;` |
+| `let fit: unit -> GlmResult = comparison.FitLogistic` in F# | `let fit: unit -> LogisticFitResult = comparison.FitLogistic` |
+
+To replace `FitGlm`, use the next table. `FitLogistic` has an optional cancellation token. C# does not leave it out when
+you pass the method itself, so use a lambda there. F# leaves it out, so there you only change the names.
+
+| Use of `FitGlm` | Old code | New code |
 | --- | --- | --- |
 | C#, inferred type | `var fit = comparison.FitGlm();` | `var fit = comparison.FitLogistic();` |
 | C#, explicit type | `GlmResult fit = comparison.FitGlm();` | `LogisticFitResult fit = comparison.FitLogistic();` |
@@ -239,7 +249,7 @@ lambda there. F# leaves it out, so there you only change the names.
 | F#, method as a function | `List.map GlmEstimation.FitGlm comparisons` | `List.map LogisticFitEstimation.FitLogistic comparisons` |
 
 [bayesian]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Bayesian/README.md
-[bayesian-upgrade]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Bayesian/README.md#upgrade-from-0270-or-earlier
+[bayesian-upgrade]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Bayesian/README.md#upgrade-from-0280-or-earlier
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Modeling/README.md
 [reference]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/test/Axiotypic.Causal.Regression.Tests/ReferenceValues/README.md

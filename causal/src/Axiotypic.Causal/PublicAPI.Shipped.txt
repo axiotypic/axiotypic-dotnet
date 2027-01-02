@@ -1,6 +1,7 @@
 #nullable enable
 Axiotypic.Causal.AdjustmentCheck
 Axiotypic.Causal.AdjustmentCheck.Formula.get -> Axiotypic.Causal.AdjustmentFormula?
+Axiotypic.Causal.AdjustmentCheck.HasFormula.get -> bool
 Axiotypic.Causal.AdjustmentCheck.Question.get -> Axiotypic.Causal.TotalEffectQuestion!
 Axiotypic.Causal.AdjustmentCheck.Report.get -> Axiotypic.Causal.AdjustmentReport!
 Axiotypic.Causal.AdjustmentCheck.Rule.get -> string!
@@ -17,7 +18,7 @@ Axiotypic.Causal.AdjustmentCode.OpenedCollider = 4 -> Axiotypic.Causal.Adjustmen
 Axiotypic.Causal.AdjustmentCode.OutcomeDescendant = 6 -> Axiotypic.Causal.AdjustmentCode
 Axiotypic.Causal.AdjustmentCode.TreatmentDescendant = 9 -> Axiotypic.Causal.AdjustmentCode
 Axiotypic.Causal.AdjustmentDiagnostic
-Axiotypic.Causal.AdjustmentDiagnostic.Arrows.get -> System.Collections.Generic.IReadOnlyList<(Axiotypic.Causal.DagVariable! From, Axiotypic.Causal.DagVariable! To)>!
+Axiotypic.Causal.AdjustmentDiagnostic.Arrows.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagArrow!>!
 Axiotypic.Causal.AdjustmentDiagnostic.Code.get -> Axiotypic.Causal.AdjustmentCode
 Axiotypic.Causal.AdjustmentDiagnostic.IsAdvisory.get -> bool
 Axiotypic.Causal.AdjustmentDiagnostic.Message.get -> string!
@@ -38,19 +39,31 @@ Axiotypic.Causal.AdjustmentSets.Report.get -> Axiotypic.Causal.AdjustmentReport!
 Axiotypic.Causal.AdjustmentSets.Sets.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.AdjustmentFormula!>!
 Axiotypic.Causal.Dag
 Axiotypic.Causal.Dag.Ancestors(Axiotypic.Causal.DagVariable! variable) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
+Axiotypic.Causal.Dag.Arrows.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagArrow!>!
 Axiotypic.Causal.Dag.CanReach(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second) -> bool
 Axiotypic.Causal.Dag.Children(Axiotypic.Causal.DagVariable! variable) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
 Axiotypic.Causal.Dag.Descendants(Axiotypic.Causal.DagVariable! variable) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
+Axiotypic.Causal.Dag.GetVariable(string! id) -> Axiotypic.Causal.DagVariable!
 Axiotypic.Causal.Dag.ImpliedIndependencies(int maxResults) -> Axiotypic.Causal.IndependenceReport!
 Axiotypic.Causal.Dag.ImpliedIndependencies(int maxResults, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Causal.IndependenceReport!
+Axiotypic.Causal.Dag.IsDSeparated(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second) -> bool
 Axiotypic.Causal.Dag.IsDSeparated(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, System.Collections.Generic.IEnumerable<Axiotypic.Causal.DagVariable!>! given) -> bool
 Axiotypic.Causal.Dag.IsDSeparated(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, System.Collections.Generic.IEnumerable<Axiotypic.Causal.DagVariable!>! given, out Axiotypic.Causal.OpenTrail? trail) -> bool
 Axiotypic.Causal.Dag.Parents(Axiotypic.Causal.DagVariable! variable) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
 Axiotypic.Causal.Dag.SimplePaths(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, int limit) -> System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!>!
+Axiotypic.Causal.Dag.SimplePaths(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, int limit, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!>!
 Axiotypic.Causal.Dag.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Causal.Dag.TopologicalOrder.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
 Axiotypic.Causal.Dag.TotalEffect(Axiotypic.Causal.DagVariable! treatment, Axiotypic.Causal.DagVariable! outcome) -> Axiotypic.Causal.TotalEffectQuestion!
+Axiotypic.Causal.Dag.TryFindOpenTrail(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, System.Collections.Generic.IEnumerable<Axiotypic.Causal.DagVariable!>! given, out Axiotypic.Causal.OpenTrail? trail) -> bool
+Axiotypic.Causal.Dag.TryGetVariable(string! id, out Axiotypic.Causal.DagVariable? variable) -> bool
 Axiotypic.Causal.Dag.Variables.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
+Axiotypic.Causal.DagArrow
+Axiotypic.Causal.DagArrow.<Clone>$() -> Axiotypic.Causal.DagArrow!
+Axiotypic.Causal.DagArrow.Deconstruct(out Axiotypic.Causal.DagVariable! from, out Axiotypic.Causal.DagVariable! to) -> void
+Axiotypic.Causal.DagArrow.Equals(Axiotypic.Causal.DagArrow? other) -> bool
+Axiotypic.Causal.DagArrow.From.get -> Axiotypic.Causal.DagVariable!
+Axiotypic.Causal.DagArrow.To.get -> Axiotypic.Causal.DagVariable!
 Axiotypic.Causal.DagBuilder
 Axiotypic.Causal.DagBuilder.Arrow(Axiotypic.Causal.DagVariable! from, Axiotypic.Causal.DagVariable! to) -> Axiotypic.Causal.DagBuilder!
 Axiotypic.Causal.DagBuilder.Build() -> Axiotypic.Causal.Dag!
@@ -80,6 +93,10 @@ Axiotypic.Causal.Dagitty.Outcomes.get -> System.Collections.Generic.IReadOnlyLis
 Axiotypic.Causal.Dagitty.Positions.get -> System.Collections.Generic.IReadOnlyDictionary<Axiotypic.Causal.DagVariable!, (double X, double Y)>!
 Axiotypic.Causal.Dagitty.Treatments.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
 Axiotypic.Causal.Dagitty.Write() -> string!
+Axiotypic.Causal.DagittyFault
+Axiotypic.Causal.DagittyFault.Column.get -> int
+Axiotypic.Causal.DagittyFault.Line.get -> int
+Axiotypic.Causal.DagittyFault.Reason.get -> string!
 Axiotypic.Causal.DagittyFormatException
 Axiotypic.Causal.DagittyFormatException.Column.get -> int
 Axiotypic.Causal.DagittyFormatException.Line.get -> int
@@ -114,6 +131,7 @@ Axiotypic.Causal.EffectRow.Upper.get -> double?
 Axiotypic.Causal.EffectRow.Value.get -> double
 Axiotypic.Causal.FrontDoorCheck
 Axiotypic.Causal.FrontDoorCheck.Formula.get -> Axiotypic.Causal.FrontDoorFormula?
+Axiotypic.Causal.FrontDoorCheck.HasFormula.get -> bool
 Axiotypic.Causal.FrontDoorCheck.Question.get -> Axiotypic.Causal.TotalEffectQuestion!
 Axiotypic.Causal.FrontDoorCheck.Report.get -> Axiotypic.Causal.FrontDoorReport!
 Axiotypic.Causal.FrontDoorCheck.Rule.get -> string!
@@ -127,7 +145,7 @@ Axiotypic.Causal.FrontDoorCode.OutcomeBackDoor = 5 -> Axiotypic.Causal.FrontDoor
 Axiotypic.Causal.FrontDoorCode.TreatmentBackDoor = 4 -> Axiotypic.Causal.FrontDoorCode
 Axiotypic.Causal.FrontDoorCode.UninterceptedCausalPath = 3 -> Axiotypic.Causal.FrontDoorCode
 Axiotypic.Causal.FrontDoorDiagnostic
-Axiotypic.Causal.FrontDoorDiagnostic.Arrows.get -> System.Collections.Generic.IReadOnlyList<(Axiotypic.Causal.DagVariable! From, Axiotypic.Causal.DagVariable! To)>!
+Axiotypic.Causal.FrontDoorDiagnostic.Arrows.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagArrow!>!
 Axiotypic.Causal.FrontDoorDiagnostic.Code.get -> Axiotypic.Causal.FrontDoorCode
 Axiotypic.Causal.FrontDoorDiagnostic.Message.get -> string!
 Axiotypic.Causal.FrontDoorDiagnostic.Path.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
@@ -160,6 +178,7 @@ Axiotypic.Causal.TotalEffectQuestion.FindAdjustmentSet() -> Axiotypic.Causal.Adj
 Axiotypic.Causal.TotalEffectQuestion.FindFrontDoorSet() -> Axiotypic.Causal.FrontDoorCheck!
 Axiotypic.Causal.TotalEffectQuestion.Graph.get -> Axiotypic.Causal.Dag!
 Axiotypic.Causal.TotalEffectQuestion.HasAdjustmentSet() -> bool
+Axiotypic.Causal.TotalEffectQuestion.HasCausalPath.get -> bool
 Axiotypic.Causal.TotalEffectQuestion.IsSupported.get -> bool
 Axiotypic.Causal.TotalEffectQuestion.MinimalAdjustmentSets(int maxResults) -> Axiotypic.Causal.AdjustmentSets!
 Axiotypic.Causal.TotalEffectQuestion.MinimalAdjustmentSets(int maxResults, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Causal.AdjustmentSets!
@@ -169,8 +188,16 @@ Axiotypic.Causal.TotalEffectQuestion.Report.get -> Axiotypic.Causal.AdjustmentRe
 Axiotypic.Causal.TotalEffectQuestion.Treatment.get -> Axiotypic.Causal.DagVariable!
 override Axiotypic.Causal.AdjustmentReport.ToString() -> string!
 override Axiotypic.Causal.Dag.ToString() -> string!
+override Axiotypic.Causal.DagArrow.Equals(object? obj) -> bool
+override Axiotypic.Causal.DagArrow.GetHashCode() -> int
+override Axiotypic.Causal.DagArrow.ToString() -> string!
 override Axiotypic.Causal.DagVariable.ToString() -> string!
 override Axiotypic.Causal.FrontDoorReport.ToString() -> string!
 override Axiotypic.Causal.IndependenceReport.ToString() -> string!
+static Axiotypic.Causal.DagArrow.operator !=(Axiotypic.Causal.DagArrow? left, Axiotypic.Causal.DagArrow? right) -> bool
+static Axiotypic.Causal.DagArrow.operator ==(Axiotypic.Causal.DagArrow? left, Axiotypic.Causal.DagArrow? right) -> bool
+static Axiotypic.Causal.Dagitty.Parse(string! text) -> Axiotypic.Causal.Dagitty!
 static Axiotypic.Causal.Dagitty.Read(string! text) -> Axiotypic.Causal.Dagitty!
+static Axiotypic.Causal.Dagitty.TryParse(string? text, out Axiotypic.Causal.Dagitty? document) -> bool
+static Axiotypic.Causal.Dagitty.TryParseWithFault(string? text, out Axiotypic.Causal.Dagitty? document, out Axiotypic.Causal.DagittyFault? fault) -> bool
 static Axiotypic.Causal.Dagitty.Write(Axiotypic.Causal.Dag! graph, bool omitTimes = false) -> string!

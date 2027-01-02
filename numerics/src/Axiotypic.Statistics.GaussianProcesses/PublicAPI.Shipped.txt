@@ -4,10 +4,14 @@ Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel.Exponential = 3 -> 
 Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel.Matern32 = 1 -> Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel
 Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel.Matern52 = 2 -> Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel
 Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel.SquaredExponential = 0 -> Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel
+Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy
+Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy.Standard = 0 -> Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy
+Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy.Strict = 1 -> Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy
 Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis
 Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis.Center.get -> double
 Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis.Count.get -> int
 Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis.Evaluate(System.ReadOnlySpan<double> inputs, System.Numerics.Tensors.TensorSpan<double> destination) -> void
+Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis.GetLengthScaleRange(double smallestInput, double largestInput, Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy accuracy = Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy.Standard) -> (double Shortest, double Longest)
 Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis.HalfWidth.get -> double
 Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis.HilbertSpaceBasis(double center, double halfWidth, int count) -> void
 Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis.Weights(double lengthScale, double variance, System.Span<double> weights) -> void
@@ -30,12 +34,15 @@ Axiotypic.Statistics.GaussianProcesses.StationaryCovariance.Kernel.get -> Axioty
 Axiotypic.Statistics.GaussianProcesses.StationaryCovariance.LengthScale.get -> double
 Axiotypic.Statistics.GaussianProcesses.StationaryCovariance.StationaryCovariance(double lengthScale, double variance, Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel kernel = Axiotypic.Statistics.GaussianProcesses.GaussianProcessKernel.SquaredExponential) -> void
 Axiotypic.Statistics.GaussianProcesses.StationaryCovariance.Variance.get -> double
+static Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis.ForLengthScales(double smallestInput, double largestInput, double shortestLengthScale, double longestLengthScale, Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy accuracy = Axiotypic.Statistics.GaussianProcesses.HilbertSpaceAccuracy.Standard, int maximumCount = 1000) -> Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis!
 static Axiotypic.Statistics.GaussianProcesses.HilbertSpaceBasis.SpectralDensity(double angularFrequency, double lengthScale, double variance) -> double
 static Axiotypic.Statistics.GaussianProcesses.Kernel.operator *(Axiotypic.Statistics.GaussianProcesses.Kernel! left, Axiotypic.Statistics.GaussianProcesses.Kernel! right) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
 static Axiotypic.Statistics.GaussianProcesses.Kernel.operator +(Axiotypic.Statistics.GaussianProcesses.Kernel! left, Axiotypic.Statistics.GaussianProcesses.Kernel! right) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
 static Axiotypic.Statistics.GaussianProcesses.Kernels.Constant(double variance) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
 static Axiotypic.Statistics.GaussianProcesses.Kernels.Exponential(double variance, double lengthScale) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
 static Axiotypic.Statistics.GaussianProcesses.Kernels.Linear(double variance) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
+static Axiotypic.Statistics.GaussianProcesses.Kernels.Matern32(double variance, double lengthScale) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
+static Axiotypic.Statistics.GaussianProcesses.Kernels.Matern52(double variance, double lengthScale) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
 static Axiotypic.Statistics.GaussianProcesses.Kernels.Product(Axiotypic.Statistics.GaussianProcesses.Kernel! left, Axiotypic.Statistics.GaussianProcesses.Kernel! right) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
 static Axiotypic.Statistics.GaussianProcesses.Kernels.SquaredExponential(double variance, double lengthScale) -> Axiotypic.Statistics.GaussianProcesses.Kernel!
 static Axiotypic.Statistics.GaussianProcesses.Kernels.Sum(Axiotypic.Statistics.GaussianProcesses.Kernel! left, Axiotypic.Statistics.GaussianProcesses.Kernel! right) -> Axiotypic.Statistics.GaussianProcesses.Kernel!

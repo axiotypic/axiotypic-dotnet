@@ -8,6 +8,7 @@
 *REMOVED*Axiotypic.Causal.Regression.GlmResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 *REMOVED*override Axiotypic.Causal.Regression.GlmResult.ToString() -> string!
 *REMOVED*static Axiotypic.Causal.Regression.GlmEstimation.FitGlm(this Axiotypic.Causal.Modeling.OutcomeComparison! comparison) -> Axiotypic.Causal.Regression.GlmResult!
+*REMOVED*static Axiotypic.Causal.Regression.GlmEstimation.FitLogistic(this Axiotypic.Causal.Modeling.OutcomeComparison! comparison, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Causal.Regression.GlmResult!
 Axiotypic.Causal.Regression.LogisticFitEstimation
 Axiotypic.Causal.Regression.LogisticFitResult
 Axiotypic.Causal.Regression.LogisticFitResult.Comparison.get -> Axiotypic.Causal.Modeling.OutcomeComparison!
