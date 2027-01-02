@@ -4,7 +4,7 @@
     "Repositories": [
       {
         "Name": "CRAN",
-        "URL": "https://packagemanager.posit.co/cran/2026-12-26"
+        "URL": "https://packagemanager.posit.co/cran/2027-01-02"
       }
     ]
   },
@@ -37,9 +37,9 @@
     },
     "MASS": {
       "Package": "MASS",
-      "Version": "7.3-66",
+      "Version": "7.3-67",
       "Source": "Repository",
-      "Repository": "https://packagemanager.posit.co/cran/__linux__/noble/2026-12-26",
+      "Repository": "https://packagemanager.posit.co/cran/__linux__/noble/2027-01-02",
       "Requirements": [
         "R",
         "grDevices",
@@ -48,7 +48,7 @@
         "stats",
         "utils"
       ],
-      "Hash": "a6cdced28037240e3fe97e1c3024e0b6"
+      "Hash": "f32fb77f3f30a19a99fbbd607c0b5250"
     },
     "Matrix": {
       "Package": "Matrix",
