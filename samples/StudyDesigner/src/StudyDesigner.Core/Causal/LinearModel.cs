@@ -70,8 +70,8 @@ internal sealed class LinearModel
 
         foreach (var arrow in changed.Arrows)
         {
-            // Six decimals are enough for the size of a study, and people can read them in a program or a file.
-            var effect = double.Round(arrow.Effect * model.GetSpread(arrow.From) / model.GetSpread(arrow.To), 6);
+            // Rounding here would leave a small effect where paths cancel, and the page would plan a study for it.
+            var effect = arrow.Effect * model.GetSpread(arrow.From) / model.GetSpread(arrow.To);
             if (double.Abs(effect) > CausalGraph.LargestEffect)
             {
                 return null;
