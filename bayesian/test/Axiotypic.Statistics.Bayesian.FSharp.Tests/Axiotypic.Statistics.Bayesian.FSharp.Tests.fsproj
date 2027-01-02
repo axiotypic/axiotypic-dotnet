@@ -21,6 +21,7 @@
     <Compile Include="ModelDistributionTests.fs" />
     <Compile Include="ProbabilityPriorTests.fs" />
     <Compile Include="ModelProgramTests.fs" />
+    <Compile Include="RegressionOptionsTests.fs" />
     <Compile Include="CurveTests.fs" />
     <Compile Include="CurveGuideTests.fs" />
     <Compile Include="GlobeTests.fs" />

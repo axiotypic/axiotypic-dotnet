@@ -222,6 +222,12 @@ public sealed partial class ModelScope
         Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
         _model.Observe(Qualify(name), spec, coefficients, standardDeviation, additionalPredictor, varying);
 
+    /// <summary>Adds the likelihood of a regression in this scope, with its optional inputs in one object.</summary>
+    /// <inheritdoc cref="Model.ObserveWithOptions" path="/param|/remarks|/exception"/>
+    public void ObserveWithOptions(string name, RegressionSpec spec, CoefficientExpr coefficients,
+        RegressionObservationOptions options) =>
+        _model.ObserveWithOptions(Qualify(name), spec, coefficients, options);
+
     /// <summary>Declares continuous prediction rows in this scope without adding evidence.</summary>
     public void Outcome(string name, RealDistribution distribution, int count) =>
         _model.Outcome(Qualify(name), distribution, count);
@@ -265,6 +271,12 @@ public sealed partial class ModelScope
         Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
         _model.Outcome(Qualify(name), spec, rows, coefficients, offset, trials, standardDeviation,
             additionalPredictor, varying);
+
+    /// <summary>Declares regression predictions for new rows in this scope, with their optional inputs in one object.</summary>
+    /// <inheritdoc cref="Model.OutcomeWithOptions" path="/param|/remarks|/exception"/>
+    public void OutcomeWithOptions(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
+        RegressionOutcomeOptions options) =>
+        _model.OutcomeWithOptions(Qualify(name), spec, rows, coefficients, options);
 
     /// <summary>Declares a scoped prediction that can simulate deviations for previously unseen groups.</summary>
     public void OutcomeWithNewGroups(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,

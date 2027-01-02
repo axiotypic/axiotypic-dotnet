@@ -327,3 +327,43 @@ static Axiotypic.Statistics.Bayesian.ChainDiagnostics.MeanEffectiveSampleSize(Sy
 static Axiotypic.Statistics.Bayesian.ChainDiagnostics.MeanEffectiveSampleSize(System.Collections.Generic.IReadOnlyList<double[]!>! chains, System.Collections.Generic.IReadOnlyList<double[]!>! weights) -> double
 static Axiotypic.Statistics.Bayesian.ChainDiagnostics.MeanEffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan<double> chains) -> double
 static Axiotypic.Statistics.Bayesian.ChainDiagnostics.MeanEffectiveSampleSize(System.Numerics.Tensors.ReadOnlyTensorSpan<double> chains, System.Numerics.Tensors.ReadOnlyTensorSpan<double> weights) -> double
+Axiotypic.Statistics.Bayesian.Model.ObserveWithOptions(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Bayesian.RegressionObservationOptions! options) -> void
+Axiotypic.Statistics.Bayesian.Model.OutcomeWithOptions(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions! options) -> void
+Axiotypic.Statistics.Bayesian.ModelScope.ObserveWithOptions(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Bayesian.RegressionObservationOptions! options) -> void
+Axiotypic.Statistics.Bayesian.ModelScope.OutcomeWithOptions(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions! options) -> void
+Axiotypic.Statistics.Bayesian.RegressionObservationOptions
+Axiotypic.Statistics.Bayesian.RegressionObservationOptions.<Clone>$() -> Axiotypic.Statistics.Bayesian.RegressionObservationOptions!
+Axiotypic.Statistics.Bayesian.RegressionObservationOptions.AdditionalPredictor.get -> Axiotypic.Statistics.Bayesian.Expr?
+Axiotypic.Statistics.Bayesian.RegressionObservationOptions.AdditionalPredictor.init -> void
+Axiotypic.Statistics.Bayesian.RegressionObservationOptions.Equals(Axiotypic.Statistics.Bayesian.RegressionObservationOptions? other) -> bool
+Axiotypic.Statistics.Bayesian.RegressionObservationOptions.RegressionObservationOptions() -> void
+Axiotypic.Statistics.Bayesian.RegressionObservationOptions.StandardDeviation.get -> Axiotypic.Statistics.Bayesian.Expr?
+Axiotypic.Statistics.Bayesian.RegressionObservationOptions.StandardDeviation.init -> void
+Axiotypic.Statistics.Bayesian.RegressionObservationOptions.Varying.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.GroupEffect!>!
+Axiotypic.Statistics.Bayesian.RegressionObservationOptions.Varying.init -> void
+Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions
+Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.<Clone>$() -> Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions!
+Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.AdditionalPredictor.get -> Axiotypic.Statistics.Bayesian.Expr?
+Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.AdditionalPredictor.init -> void
+Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.Equals(Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions? other) -> bool
+Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.Offset.get -> Axiotypic.Statistics.Modeling.Offset?
+Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.Offset.init -> void
+Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.RegressionOutcomeOptions() -> void
+Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.StandardDeviation.get -> Axiotypic.Statistics.Bayesian.Expr?
+Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.StandardDeviation.init -> void
+Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.Trials.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.Trials.init -> void
+Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.Varying.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.GroupEffect!>!
+Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.Varying.init -> void
+Axiotypic.Statistics.Bayesian.UpdateModel.ObserveWithOptions(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Bayesian.RegressionObservationOptions! options) -> void
+Axiotypic.Statistics.Bayesian.UpdateModel.OutcomeWithOptions(string! name, Axiotypic.Statistics.Modeling.RegressionSpec! spec, Axiotypic.Statistics.Modeling.DesignMatrix! rows, Axiotypic.Statistics.Bayesian.CoefficientExpr! coefficients, Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions! options) -> void
+override Axiotypic.Statistics.Bayesian.RegressionObservationOptions.Equals(object? obj) -> bool
+override Axiotypic.Statistics.Bayesian.RegressionObservationOptions.GetHashCode() -> int
+override Axiotypic.Statistics.Bayesian.RegressionObservationOptions.ToString() -> string!
+override Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.Equals(object? obj) -> bool
+override Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.GetHashCode() -> int
+override Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.ToString() -> string!
+static Axiotypic.Statistics.Bayesian.RegressionObservationOptions.operator !=(Axiotypic.Statistics.Bayesian.RegressionObservationOptions? left, Axiotypic.Statistics.Bayesian.RegressionObservationOptions? right) -> bool
+static Axiotypic.Statistics.Bayesian.RegressionObservationOptions.operator ==(Axiotypic.Statistics.Bayesian.RegressionObservationOptions? left, Axiotypic.Statistics.Bayesian.RegressionObservationOptions? right) -> bool
+static Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.operator !=(Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions? left, Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions? right) -> bool
+static Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions.operator ==(Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions? left, Axiotypic.Statistics.Bayesian.RegressionOutcomeOptions? right) -> bool

@@ -61,7 +61,8 @@ The new outcome appears alongside the training responses. Earlier compiled snaps
 Supply fresh offsets or log exposures if training used them, and the standard deviation for Gaussian regression. As in
 `Observe`, `varying` takes group effects and `additionalPredictor` takes deviations of your own. `PredictMean` takes both
 too, for the mean or probability of the same rows. For any other mean, use `Outcome(name, new Normal(mean, sd), count)`.
-`Outcome` takes any other continuous distribution in the same way.
+`Outcome` takes any other continuous distribution in the same way. To use the same inputs for several predictions, see
+[Choose the inputs of a regression](Likelihoods.md#choose-the-inputs-of-a-regression).
 
 With a Beta(12, 12) posterior on a rate, the expected number in 20 trials has variance 4.
 The simulated count has variance 8.8 because it also includes the conditional variance, averaging 4.8.

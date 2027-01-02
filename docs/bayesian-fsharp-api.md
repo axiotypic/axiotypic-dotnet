@@ -514,6 +514,11 @@ rows write `let options = { OutcomeOptions.Default with Trials = [| 5; 10 |] }`.
 `StandardDeviation = Some sd`. Supply `Offset`, `AdditionalPredictor` and `Varying` as needed for the new rows. The step
 copies the trials and group effects arrays when you create it.
 
+Both records match an options class in the core. `observeWith` and `outcome` copy the fields to a
+`RegressionObservationOptions` or `RegressionOutcomeOptions` and call `ObserveWithOptions` or `OutcomeWithOptions` on the
+scope. An error therefore names the field, such as `options.Trials`. The guide shows [which inputs each response
+needs](../bayesian/Likelihoods.md#choose-the-inputs-of-a-regression).
+
 ### Curves
 
 `gaussianProcess` declares an exact latent curve. `observeGaussianProcess` integrates out a curve with zero mean and

@@ -288,11 +288,11 @@ public sealed partial class Model
         Offset? offset = null, ReadOnlySpan<int> trials = default, Expr? standardDeviation = null,
         Expr? additionalPredictor = null, IReadOnlyList<GroupEffect>? varying = null) =>
         RegressionOutcome(name, spec, rows, coefficients, offset, trials, standardDeviation, additionalPredictor,
-            [.. varying ?? []]);
+            [.. varying ?? []], RegressionNames.Arguments);
 
     internal void RegressionOutcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,
         Offset? offset, ReadOnlySpan<int> trials, Expr? standardDeviation, Expr? additionalPredictor,
-        ReadOnlySpan<GroupEffect> varying = default, bool useDrawStream = false)
+        ReadOnlySpan<GroupEffect> varying, RegressionNames names, bool useDrawStream = false)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(rows);
@@ -302,27 +302,28 @@ public sealed partial class Model
             throw new ArgumentException("Use coefficients from this model.", nameof(coefficients));
         }
 
-        var mean = spec.Mean(rows, coefficients, offset, additionalPredictor, varying);
+        var mean = spec.Mean(rows, coefficients, offset, additionalPredictor, varying, names);
         if (spec.Response is BinomialResponse)
         {
             if (trials.Length != rows.RowCount || trials.ContainsAnyExceptInRange(0, int.MaxValue))
             {
-                throw new ArgumentException("Supply one trial count, of zero or more, per prediction row.", nameof(trials));
+                throw new ArgumentException("Supply one trial count, of zero or more, per prediction row.", names.Trials);
             }
         }
         else if (!trials.IsEmpty)
         {
-            throw new ArgumentException("Only binomial outcomes use trial counts.", nameof(trials));
+            throw new ArgumentException("Only binomial outcomes use trial counts.", names.Trials);
         }
 
         if (spec.Response is GaussianResponse)
         {
-            CheckScale(standardDeviation);
-            ContinuousOutcome(name, RegressionResponse(mean, standardDeviation, rows.RowCount), rows.RowCount, useDrawStream);
+            CheckScale(standardDeviation, names.StandardDeviation);
+            ContinuousOutcome(name, RegressionResponse(mean, standardDeviation, rows.RowCount, names.StandardDeviation),
+                rows.RowCount, useDrawStream);
         }
         else if (standardDeviation is not null)
         {
-            throw new ArgumentException("Only Gaussian outcomes use a standard deviation.", nameof(standardDeviation));
+            throw new ArgumentException("Only Gaussian outcomes use a standard deviation.", names.StandardDeviation);
         }
         else if (spec.Response is BinomialResponse)
         {

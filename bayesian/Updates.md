@@ -122,7 +122,8 @@ when the effect alone determines the outcome. Use `population.Simulate` for the 
 For regression, supply the training specification, new rows, matching coefficients and any required offset, trial counts
 or Gaussian scale. Pass `additionalPredictor: effect` to `group.Observe` and `group.Outcome` for a common group effect,
 or supply one deviation per row. Group effects enter before the inverse link. Binomial predictions give expected success
-counts for the new trial counts. Poisson predictions include the new exposure.
+counts for the new trial counts. Poisson predictions include the new exposure. An update has no `varying` argument, for
+the reason in [Choose the inputs of a regression](Likelihoods.md#choose-the-inputs-of-a-regression).
 
 ## Resample and move
 
