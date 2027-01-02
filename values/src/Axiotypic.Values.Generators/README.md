@@ -20,6 +20,7 @@ on the marker attribute and the interfaces present:
   types, unary negation throws `OverflowException` unless the value is zero).
 - `*`, `/`, `%` operators (Divisible kind).
 - `ISpanFormattable` / `IFormattable` members: `ToString()`, `ToString(string?, IFormatProvider?)`, `TryFormat(...)`.
+  They write the text of the underlying type, except for a [date](#dates-and-times).
 - `IParsable<TSelf>` and `ISpanParsable<TSelf>` members: `Parse` / `TryParse` (string and `ReadOnlySpan<char>` overloads).
   A value that wraps a `CharSequence` keeps the string that it parses, and copies the characters of a span. The generated
   `Parse` for strings calls the string `TryParse`. If you declare only a span `TryParse`, strings go through it too.
@@ -228,6 +229,99 @@ for zero. Later versions return zero for zero and throw `OverflowException` for 
 declares the wrapper to get this behavior, and update any handler or test that expects `NotImplementedException`. An
 unsigned wrapper still cannot declare `INegatableValue`, because only zero has a negation that it can represent.
 
+### Dates and times
+
+A wrapper normally uses the text of its underlying type. For a `Guid`, `TimeSpan`, `Rune` or `IPNetwork`, that text holds
+the whole value. For the date and time types it does not, or it depends on the culture:
+
+| Underlying type | Text of the underlying type in the invariant culture | The wrapper |
+| --- | --- | --- |
+| `DateOnly` | `12/31/2026` | Writes `2026-12-31` |
+| `TimeOnly` | `13:45`, without seconds | Must supply its own text, or `AXVG0010` is reported |
+| `DateTime` | `12/31/2026 13:45:59`, without fractions of a second or the `Kind` | Must supply its own text, or `AXVG0010` is reported |
+| `DateTimeOffset` | `12/31/2026 13:45:59 +02:00`, without fractions of a second | Must supply its own text, or `AXVG0010` is reported |
+
+#### A date
+
+If you give no format, a wrapper around `DateOnly` writes `yyyy-MM-dd` in the Gregorian calendar, whatever the culture.
+This is also its text in JSON and in a `string` column.
+
+```csharp
+[ComparableValue(Json = ValueJson.String, MaxSerializedCharLength = 10)]
+public readonly partial struct ShipDate : IComparableValue<ShipDate, DateOnly>
+{
+    public static bool IsValidValue(DateOnly value) => value.Year >= 2000;
+}
+```
+
+```csharp
+var thai = CultureInfo.GetCultureInfo("th-TH");
+var date = ShipDate.FromValue(new DateOnly(2026, 12, 31));
+string text = date.ToString();                   // "2026-12-31"
+string local = date.ToString("dd/MM/yyyy", thai); // "31/12/2569"
+```
+
+```fsharp
+let thai = CultureInfo.GetCultureInfo "th-TH"
+let date = ShipDate.FromValue(DateOnly(2026, 12, 31))
+let text = date.ToString() // "2026-12-31"
+let local = date.ToString("dd/MM/yyyy", thai) // "31/12/2569"
+```
+
+`Parse` and `TryParse` read only `yyyy-MM-dd`, and ignore the provider. `01/02/2026` is January 2 in one culture and
+February 1 in another, and in the Thai culture `DateOnly.Parse` reads `2026-12-31` as a day in 1483. To read other text,
+call `DateOnly.ParseExact` with its format, then `ShipDate.FromValue`.
+
+To accept more text everywhere, [declare your own `TryParse`](#customization-hooks). In it, call `DateOnly.TryParseExact`
+and not `ValueParser.TryParseUnderlying`, which reads the date in the calendar of the provider.
+
+#### A time, or a date with a time
+
+Declare `TryFormat` for `Span<char>` and `TryParse` for `ReadOnlySpan<char>`. The `O` format keeps the whole value:
+
+```csharp
+[ComparableValue(Json = ValueJson.String, MaxSerializedCharLength = 33)]
+public readonly partial struct RecordedAt : IComparableValue<RecordedAt, DateTime>
+{
+    public static bool IsValidValue(DateTime value)
+        => value.Kind != DateTimeKind.Local || !TimeZoneInfo.Local.IsInvalidTime(value);
+
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+        => _value.TryFormat(destination, out charsWritten, format.IsEmpty ? "O" : format, provider);
+
+    public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out RecordedAt result)
+    {
+        if (DateTime.TryParseExact(s, "O", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var value))
+        {
+            return TryFromValue(value, out result);
+        }
+
+        result = default;
+        return false;
+    }
+}
+```
+
+`RoundtripKind` keeps the `Kind`. Without it, a UTC time becomes a local time. For `DateTimeOffset` and `TimeOnly`, use
+`DateTimeStyles.None`. The longest `O` text has 33 characters for `DateTime` and `DateTimeOffset`, and 16 for `TimeOnly`.
+
+A local `DateTime` is written with its offset from UTC. A computer in another time zone reads the same instant, but as
+its own local time. To keep the offset, wrap a `DateTimeOffset`.
+
+When summer time starts, the clock skips some local times. In London, 01:30 on March 29, 2026 does not exist, and its
+`O` text is read back as 02:30. `IsValidValue` above rejects such a time.
+
+`DateTime` equality ignores the `Kind`, and `DateTimeOffset` equality ignores the offset. The wrappers do the same, so
+EF Core does not save a change to only the `Kind` or the offset unless you
+[add a comparer](https://github.com/axiotypic/axiotypic-dotnet/blob/main/values/src/Axiotypic.Values.EntityFrameworkCore/README.md#dates-with-times).
+
+A wrapper nested in a generic type can take its underlying type from a type parameter. If the constraints allow
+`DateOnly` or one of the types above, `AXVG0010` is reported, because the generator cannot know which type you will use.
+Name the underlying type, add a constraint that these types do not meet, such as `INumber<T>`, or declare the members.
+
+If the wrapper also implements `IUtf8SpanSerializable<TSelf>`, declare the UTF-8 `TryFormat` too. The generator cannot
+check that your text keeps the whole value.
+
 ### JSON converters
 
 Set `Json` to attach a `[JsonConverter]` that names one of the existing converters in
@@ -299,6 +393,7 @@ such a value as empty text or zero. Before you rebuild a converter with a later 
 | `AXVG0007` | Error    | The struct is generic or a record, the outermost type is file-local, or the struct or a containing type lacks `partial`. |
 | `AXVG0008` | Error    | An unsigned wrapper with a generated unary minus declares `INegatableValue<TSelf>`. |
 | `AXVG0009` | Warning  | A value type declares `Equals(TSelf)`, implements `IEquatable<TSelf>.Equals` explicitly or overrides `Equals(object)`, but does not override `GetHashCode()`. See [Custom equality](#custom-equality). |
+| `AXVG0010` | Error    | A value type wraps `DateTime`, `DateTimeOffset`, `TimeOnly` or a type parameter that allows one of these or `DateOnly`, and the generator would write or read its text. The message names the members to declare. See [Dates and times](#dates-and-times). |
 
 ### Customization hooks
 
@@ -310,7 +405,8 @@ such a value as empty text or zero. Before you rebuild a converter with a later 
   struct to opt out of generating that member. The generator matches by signature, not just name, and an alias, a
   qualified name or a nullable annotation makes no difference. An `Equals(object)` override is kept too.
 - To add a rule such as trimming to your own `TryParse`, call `ValueParser.TryParseUnderlying<TSelf, T>` with the changed
-  text. Do not call `ValueParser.TryParse<TSelf>`, which calls your method again.
+  text. Do not call `ValueParser.TryParse<TSelf>`, which calls your method again. For a wrapper around `DateOnly`, call
+  `DateOnly.TryParseExact` instead. See [Dates and times](#dates-and-times).
 - Implement `IEquatable<TSelf>.Equals` or `IComparable<TSelf>.CompareTo` explicitly and the generator emits a public
   member that calls it, so the operators use your implementation. If you change equality, override `GetHashCode()`
   too. See [Custom equality](#custom-equality).

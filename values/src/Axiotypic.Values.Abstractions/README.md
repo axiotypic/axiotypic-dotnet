@@ -88,9 +88,11 @@ method, require one only if the method needs everything that it lists.
 | `IAddableValue<TSelf, T>` | `[AddableValue]` | `+`, `-`, `++`, `--`, and unary `+` and `-` |
 | `IDivisibleValue<TSelf, T>` | `[DivisibleValue]` | `*`, `/` and `%`, and a `Zero` property that you write yourself |
 
-Each one includes those above it. All four require `T` to implement `ISpanFormattable`, `ISpanParsable<T>` and
-`IEqualityOperators<T, T, bool>`. `Guid`, `TimeSpan` and the date and time types do not implement the last one, so you
-have to write a wrapper around them by hand with `IValue<TSelf, T>`.
+Each one includes those above it. All four require `T` to implement `IEquatable<T>`, `ISpanFormattable` and
+`ISpanParsable<T>`, and `IComparableValue<TSelf, T>` also requires `IComparable<T>`. `Guid`, `DateOnly`, `TimeSpan`, `Rune`
+and `IPNetwork` need nothing more. A wrapper around `DateTime`, `DateTimeOffset` or `TimeOnly` has to
+[write and read its own text](https://github.com/axiotypic/axiotypic-dotnet/blob/main/values/src/Axiotypic.Values.Generators/README.md#dates-and-times),
+because the default text of these types loses part of the value.
 
 `Sum`, `SumPrimitives` and `AveragePrimitives` in `Axiotypic.Values` do not need `IAddableValue<TSelf, T>`. The wrapper
 must implement `IValue<TSelf, T>` and `IAdditionOperators<TSelf, TSelf, TSelf>`, and `T` must be a struct that implements
