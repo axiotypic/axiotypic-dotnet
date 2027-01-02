@@ -29,6 +29,19 @@ dotnet run --project samples/StudyDesigner/src/StudyDesigner.WinUI -c Release
 On both pages, _Copy report_ copies the results for a document, and _Show code_ gives a short C# program that calculates
 the same numbers with the libraries.
 
+### Run the code that the app shows
+
+The program takes the latest packages from the [Axiotypic feed](../../docs/versioning.md#use-the-feed). The app itself uses
+the libraries of your checkout, which can be newer than any package. The program may then not compile, for example because
+a method has a new name. To run it with the libraries of your checkout, replace each `#:package` line with a `#:project`
+line that gives the path of the library:
+
+| In place of                                 | Write                                                                                                  |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `#:package Axiotypic.Causal@*`              | `#:project <checkout>/causal/src/Axiotypic.Causal/Axiotypic.Causal.csproj`                             |
+| `#:package Axiotypic.Statistics@*`          | `#:project <checkout>/numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj`                   |
+| `#:package Axiotypic.Statistics.Bayesian@*` | `#:project <checkout>/bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj` |
+
 ## Power and assurance
 
 Enter the gain that you expect. The app starts with a standard deviation of 10 points and 64 people in each group. It

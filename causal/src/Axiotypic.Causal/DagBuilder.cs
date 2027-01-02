@@ -43,11 +43,12 @@ public sealed class DagBuilder
     /// <param name="from">The cause, a variable of this builder.</param>
     /// <param name="to">The direct effect, a variable of this builder.</param>
     /// <remarks>
-    /// This method accepts an arrow that is not valid, and the next build reports it. The fault is
+    /// This method accepts an arrow that is not valid. The next build checks the arrows. The fault is
     /// <see cref="DagFaultCode.ForeignHandle"/> for a variable of another builder or a discarded one,
     /// <see cref="DagFaultCode.SelfLoop"/> for an arrow from a variable to itself,
     /// <see cref="DagFaultCode.DuplicateArrow"/> for a repeated arrow, <see cref="DagFaultCode.TimeOrder"/> for an arrow to an
-    /// earlier measurement, and <see cref="DagFaultCode.Cycle"/> for arrows that lead from a variable back to itself.
+    /// earlier measurement, and <see cref="DagFaultCode.Cycle"/> for arrows that lead from a variable back to itself. A build
+    /// reports at most one cycle, even if there are several.
     /// </remarks>
     /// <exception cref="ArgumentNullException">An endpoint is null. The call adds nothing.</exception>
     public void AddArrow(DagVariable from, DagVariable to)

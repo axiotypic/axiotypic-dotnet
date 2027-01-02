@@ -20,7 +20,8 @@ internal sealed class CodeDialog : Component<CodeDialogProps>
         return (ContentDialog("The same numbers in C#",
             VStack(12,
                 TextBlock("Save this as a file such as Study.cs, and run it with \"dotnet run --file Study.cs\". The Axiotypic packages are "
-                    + "on their own feed. The README of the repository says how to add it.").TextWrapping(),
+                    + "on their own feed. The README of the repository says how to add it. If you run the app from "
+                    + "source, the code may need libraries that are newer than the packages. The README of Study Designer says how to use yours.").TextWrapping(),
                 TextBox(code).IsReadOnly().AcceptsReturn().AutomationName("Code").FontFamily("Consolas").Height(420)), "Copy") with
         {
             IsOpen = Props.Code is not null,

@@ -557,7 +557,8 @@ to logs or terminals. An optional integer `time` orders measurements. An arrow c
 have a time. Equal times are allowed.
 
 `AddObservedVariable`, `AddLatentVariable` and `AddArrow` accept a declaration that is not valid, such as a second variable
-with the same ID. The build then reports every independent fault together.
+with the same ID. The build then reports every independent fault together, but at most one cycle. If there are several,
+correct the one that it reports and build again to find the next.
 
 `TryBuild(out var dag, out var faults)` returns false and a null graph on failure. Inspect each fault's `Code` and
 `Variables` to find the rejected declaration. A cycle repeats its start at the end. The builder checks time order even
