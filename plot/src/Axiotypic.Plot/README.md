@@ -382,7 +382,7 @@ let none = dose |> Axis.withMinorTicks ([||] : int array)
 - **Conflicts.** If you place both a major and a minor tick at one value, preparation reports `InvalidData`.
 - **Automatic major ticks.** They can move when the page or the data change. Where one meets a minor tick, Plot draws only
   the major tick. Minor grid lines leave out that position too. A difference that is too small to see counts as the same
-  place, so a minor tick at `3 * 0.1` does not double the major tick at 0.3.
+  place, so a minor tick at `3 * 0.1` or `0.3f` does not double the major tick at 0.3.
 - **Everything else stays.** Minor ticks change no limits, labels, margins, tables or major ticks. `WithAutomaticTicks`
   keeps them. Only those within the final limits appear.
 - **Grid lines.** `WithMinorGridLines` draws lines like those of [`WithGridLines`](#draw-grid-lines). Each method controls

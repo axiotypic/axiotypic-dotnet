@@ -104,6 +104,21 @@ public class MinorTickTests
     }
 
     [Fact]
+    public void AFloatMinorTickDoesNotDoubleAnAutomaticMajorTick()
+    {
+        // The float nearest to 0.6 is farther from it than a double's rounding error, but three decimals cannot tell them apart.
+        var unit = Axis.Linear(new Range<int>(0, 1));
+        foreach (var axis in new[] { unit, unit.Reverse() })
+        {
+            var majors = AxisSvg.Marks(Draw(axis)).X;
+            var ticked = axis.WithMinorTicks([0.6f]);
+            Assert.Equal(majors, AxisSvg.Marks(Draw(ticked)).X);
+            Assert.Equal(majors.Length, AxisSvg.Lines(Draw(ticked.WithGridLines().WithMinorGridLines())).Length);
+            Assert.Empty(AxisSvg.Lines(Draw(ticked.WithMinorGridLines())));
+        }
+    }
+
+    [Fact]
     public void MinorTicksThatShareAPositionDrawOneMark()
     {
         // The first axis is far too long to show two neighboring integers apart. The second is short enough.
@@ -234,6 +249,20 @@ public class MinorTickTests
         // Each panel chooses its own lines.
         Assert.Equal([false, true], panels.Select(panel => panel.X.MinorGridLines));
         Assert.True(Figure.Grid(1, 2, left.WithX(minor), right.WithX(Axis.Linear().WithMinorTicks([1m, 9m, 30m]))).WithSharedX().TryPrepare(out _, out _));
+    }
+
+    [Fact]
+    public void EqualNumbersOfDifferentTypesAreOneRequest()
+    {
+        // The two types write this number differently, but a minor tick shows no text.
+        var (single, wide) = (Axis.Linear().WithMinorTicks([0.3f]), Axis.Linear().WithMinorTicks([(double)0.3f]));
+        Assert.Equal(single, wide);
+        Assert.Equal(single.GetHashCode(), wide.GetHashCode());
+        var line = Plots.Line([0, 1], [0, 1]);
+        Assert.Single(Figure.Grid(1, 2, line.WithX(single), line.WithX(wide)).WithSharedX().Prepare().Panels[1].X.MinorTicks);
+
+        // A major tick does show it.
+        Assert.NotEqual(Axis.Linear().WithTicks([0.3f]), Axis.Linear().WithTicks([(double)0.3f]));
     }
 
     [Fact]

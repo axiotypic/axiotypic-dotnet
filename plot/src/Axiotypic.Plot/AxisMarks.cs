@@ -10,8 +10,9 @@ namespace Axiotypic.Plot;
 /// <param name="Minor">The positions of the minor ticks that no major tick covers.</param>
 internal readonly record struct AxisMarks(ImmutableArray<double> Major, ImmutableArray<double> Minor)
 {
-    // Calculated values such as 3 * 0.1 miss a major tick at 0.3 by a rounding error. Nobody can see this distance on a page.
-    private const double SamePlace = 1e-6;
+    // A value such as 3 * 0.1 or 0.3f misses a major tick at 0.3 by a rounding error. An SVG file has three decimals, so positions
+    // less than 0.001 apart can be equal there. Ten times that is still only a hundredth of the width of a line.
+    private const double SamePlace = 0.01;
 
     /// <summary>Places the ticks after layout has settled the axis.</summary>
     /// <param name="prepared">The scale with its minor ticks.</param>

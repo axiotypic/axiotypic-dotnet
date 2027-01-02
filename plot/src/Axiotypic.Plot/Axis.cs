@@ -257,7 +257,7 @@ public sealed class Axis
     public Axis WithMinorTicks<T>(T[] values)
         where T : INumber<T>
     {
-        var request = TickRequest.Create(values, null, utc: false);
+        var request = TickRequest.Create(values, null, utc: false) with { IsMinor = true };
         return new(this) { MinorTicks = request.Entries.IsEmpty ? null : request };
     }
 
