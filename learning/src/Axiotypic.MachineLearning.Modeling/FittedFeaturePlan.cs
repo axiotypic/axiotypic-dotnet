@@ -77,9 +77,11 @@ public sealed class FittedFeaturePlan
     /// <summary>Gets the columns that <see cref="Transform"/> returns, in the order of a fitted model's slopes.</summary>
     /// <remarks>
     /// Each <see cref="DesignColumn.DisplayName"/> names the predictor, and the level for an indicator.
-    /// <see cref="DesignColumn.Index"/> is the position in a row of the matrix and in the slopes of a model
-    /// fitted to it. There is no intercept column, so a model keeps its intercept separately. The list is
-    /// read-only and holds the same columns as <see cref="Schema"/>.
+    /// <see cref="DesignColumn.Index"/> is the position in a row of the matrix. Ridge and binary logistic
+    /// regression have one slope for each column, at <c>Slopes[column.Index]</c>. Multinomial logistic regression
+    /// has one row of slopes for each class, so the slope for class <c>k</c> is <c>Slopes[k, column.Index]</c>.
+    /// There is no intercept column, so a model keeps its intercepts separately. The list is read-only and holds
+    /// the same columns as <see cref="Schema"/>.
     /// </remarks>
     public IReadOnlyList<DesignColumn> Columns => Schema.Columns;
 

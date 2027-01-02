@@ -205,7 +205,9 @@ public sealed class FeaturePlanTests
         var plan = Features.Combine(Site.Trim().Treatment("A", ["A", "B"], unknownLevel: "other"));
         var encoder = plan.Fit(Sites("A"));
         Assert.Equal(2, encoder.Schema.ColumnCount);
-        Assert.Equal(1, encoder.Transform(Sites(" C "))[0, 1]);
+        var matrix = encoder.Transform(Sites("B", " C "));
+        Assert.Equal([1d, 0], matrix.RowSpan(0).ToArray());
+        Assert.Equal([0d, 1], matrix.RowSpan(1).ToArray());
         Assert.Throws<ArgumentException>("data", () => encoder.Transform(Sites("A", null!)));
         Assert.Throws<ArgumentException>("train", () => plan.Fit(Sites("A", null!)));
         Assert.Throws<ArgumentException>("train", () => plan.Fit(Sites("A", "other")));

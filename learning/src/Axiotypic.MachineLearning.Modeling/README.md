@@ -203,13 +203,17 @@ let siteB = encodedVisits[1, siteColumn.Index] // 1., because the second visit i
 Each numeric branch has its own single-column standardizer, so its scale is at index 0. A branch that only
 fills gaps has no standardizer.
 
-- **Columns.** `encoder.Columns` lists the encoded columns in the order of a fitted model's slopes. The slope for a
-  column is at `column.Index`. The intercept is separate.
+- **Columns.** `encoder.Columns` lists the encoded columns in the order of a fitted model's slopes. Ridge and binary
+  logistic regression have one slope for each column, at `fitted.Model.Slopes[column.Index]`. Multinomial logistic
+  regression has one row of slopes for each class, so the slope for class `k` is `fitted.Model.Slopes[k, column.Index]`.
+  Intercepts are separate.
 - **Reference level.** `ReferenceLevel` is the site that the indicators are compared with. The site keys include it, even
   though it has no indicator. In ridge regression, the slope of `site[B]` is the prediction at site B minus the prediction
   at site A for the same hours.
-- **Unknown level.** `UnknownLevel` is the key reserved for sites that training did not see, or null if there is none. It
-  is never the reference, and it has an indicator of its own.
+- **Unknown level.** `UnknownLevel` is the fallback for keys outside the fitted levels, or null if there is none. It is
+  never the reference, and it has an indicator of its own. A site that you declare in `levels` keeps its own indicator
+  even if no training row has it. With levels A and B, reference A and fallback `Other`, training on site A alone still
+  encodes B as `[1, 0]`. Only an undeclared site such as C becomes `[0, 1]`.
 - **Raw rows.** Pass them to `encoder.Transform`. `encoder.Schema.Transform` expects values that are already prepared. It
   skips filling, scaling, trimming and handling unseen keys, and can give wrong numbers without an error. For example,
   train `Standardize` on 0 and 2, whose mean and population standard deviation are both 1. The encoder turns a new 3

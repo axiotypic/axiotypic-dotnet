@@ -27,11 +27,12 @@ public sealed class FittedTreatmentFeature : FittedFeature
     /// </remarks>
     public string ReferenceLevel { get; }
 
-    /// <summary>Gets the final key for unseen text, or null if an unseen value causes an error.</summary>
-    /// <remarks>This is not the reference, which is <see cref="ReferenceLevel"/>.
+    /// <summary>Gets the fallback key for text outside the fitted levels, or null if such text causes an error.</summary>
+    /// <remarks>It is the last of <see cref="Levels"/> and never the reference, which is <see cref="ReferenceLevel"/>.
+    /// A declared level keeps its own indicator even if no training row has it, so it does not use this key.
     /// New rows must use compatible key comparisons. A null string always causes an error.
     /// A reserved indicator is zero throughout training. Ridge therefore fits a zero slope for it.
-    /// With other inputs fixed, a new level gets the same prediction as the reference level.</remarks>
+    /// With other inputs fixed, text that uses this key gets the same prediction as the reference level.</remarks>
     public string? UnknownLevel { get; }
 
     internal override double[] Prepare(FrameColumnIndex data, int[]? sourceRows, ReadOnlySpan<double> destination)
