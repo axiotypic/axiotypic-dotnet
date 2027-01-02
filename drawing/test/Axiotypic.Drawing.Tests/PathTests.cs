@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using Axiotypic.Testing;
 
 namespace Axiotypic.Drawing.Tests;
@@ -493,6 +494,38 @@ public class PathTests
     }
 
     [Theory]
+    [InlineData(2, -1, 5, 1)]
+    [InlineData(0, -99, 165, -27)]
+    [InlineData(0, -99_999_999, 99_999_999, -33_333_333)]
+    [InlineData(0, -0.21, 0, -0.105)]
+    public void AClipKeepsAQuadraticWhoseTurnIsExact(double start, double control, double end, double minimum)
+    {
+        // The heights are exact even when the turn position or the square of the slope rounds.
+        var curve = Quadratic(new(0, start), new(1, control), new(2, end));
+        var reversed = Quadratic(new(2, end), new(1, control), new(0, start));
+        var clip = new RectD(0, minimum, 2, Math.BitIncrement(minimum) - minimum);
+        var child = new PictureBuilder(new(2, 1));
+        child.FillPath(curve, Colors.Red);
+        var page = new PictureBuilder(new(2, 1));
+        page.DrawPicture(child.Build(), Affine2D.Identity, clip);
+
+        Assert.Equal(minimum, curve.Bounds!.Value.Y);
+        Assert.Equal(curve.Bounds, reversed.Bounds);
+        Assert.NotNull(page.Build().InkBounds);
+    }
+
+    [Fact]
+    public void AQuadraticRoundsTheDivisionOutwardForBothTurns()
+    {
+        // The turns at t = 1/3 have coordinates -1/3 and 1/3. Division rounds both toward zero.
+        var curve = Quadratic(default, new(-1, 1), new(1, -1));
+        var outside = Math.BitIncrement(1.0 / 3);
+        var bounds = curve.Bounds!.Value;
+        Assert.Equal(-outside, bounds.X);
+        Assert.True(bounds.Bottom >= outside);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(-900)]
     [InlineData(900)]
@@ -657,6 +690,32 @@ public class PathTests
         Assert.Equal(curve.Bounds, reversed.Bounds);
     }
 
+    [Theory]
+    [InlineData(PathCommand.Quadratic, -6)]
+    [InlineData(PathCommand.Cubic, -2)]
+    public void AClipKeepsASubnormalTurnFromZero(PathCommand command, int minimum)
+    {
+        // With u² = double.Epsilon, the quadratic reaches -4u² / (0.75 + 4u), about -5⅓ steps.
+        // The cubic with h = 0.625 turns at u / (2h + 3u), at about -3u² / (4h) or -1.2 steps.
+        var u = Math.ScaleB(1, -537);
+        var curve = command == PathCommand.Quadratic
+            ? Quadratic(default, new(1, -2 * u), new(2, 0.75))
+            : Cubic(default, new(1, -u), new(2, 0.625), new(3, 0.625));
+        var reversed = command == PathCommand.Quadratic
+            ? Quadratic(new(2, 0.75), new(1, -2 * u), default)
+            : Cubic(new(3, 0.625), new(2, 0.625), new(1, -u), default);
+
+        var clip = new RectD(0, minimum * double.Epsilon, 3, double.Epsilon);
+        var child = new PictureBuilder(new(3, 1));
+        child.FillPath(curve, Colors.Red);
+        var page = new PictureBuilder(new(3, 1));
+        page.DrawPicture(child.Build(), Affine2D.Identity, clip);
+
+        Assert.Equal(clip.Y, curve.Bounds!.Value.Y);
+        Assert.Equal(curve.Bounds, reversed.Bounds);
+        Assert.NotNull(page.Build().InkBounds);
+    }
+
     [Fact]
     public void AOneStepChangeCanMoveACubicTurnToEitherSideOfZero()
     {
@@ -778,6 +837,187 @@ public class PathTests
         builder.LineTo(new(double.MaxValue, 0));
 
         _ = Assert.Throws<OverflowException>(builder.Build);
+    }
+
+    [Fact]
+    public void ATurnOfTheSmallestDoublesIsNotLostToRounding()
+    {
+        // In units of the smallest double, the height is 6t(1 - t)² - 12t²(1 - t) + 5t³. At t = 0.6 it is -0.072,
+        // and it stays above -1. Rounding each step to a whole unit gives zero, which is already an end.
+        const double Step = double.Epsilon;
+        var curve = Cubic(default, new(1, 2 * Step), new(2, -4 * Step), new(3, 5 * Step));
+
+        Assert.Equal(-Step, curve.Bounds!.Value.Y);
+    }
+
+    [Fact]
+    public void AClipKeepsACubicWhoseFirstSlopeIsTinyBesideItsLast()
+    {
+        // With u = 2^-537, the height at t = u is 2 steps + u³(-0.5 - 7.5u + 7u²), which is below the start.
+        const double Step = double.Epsilon;
+        var control2 = new PointD(2, Math.ScaleB(-1.5, -537));
+        Path2D[] curves =
+        [
+            Cubic(new(0, 2 * Step), new(1, 3 * Step), control2, new(3, 1)),
+            Cubic(new(3, 1), control2, new(1, 3 * Step), new(0, 2 * Step)),
+        ];
+        foreach (var curve in curves)
+        {
+            var child = new PictureBuilder(new(16, 16));
+            child.FillPath(curve, Colors.Blue);
+            var page = new PictureBuilder(new(16, 16));
+            page.DrawPicture(child.Build(), Affine2D.Identity, new(0, Step, 4, Step));
+
+            Assert.Equal(Step, curve.Bounds!.Value.Y);
+            Assert.NotNull(page.Build().InkBounds);
+        }
+    }
+
+    [Fact]
+    public void CubicBoundsRoundOnceWhenHeightsDifferByHundredsOfPowersOfTwo()
+    {
+        // The first curve dips below zero by less than the smallest double. The second dips by slightly less than
+        // 3 × 2^-260 / (4 × 3 × 2^540), which is 2^-802.
+        AssertLowerEdge(-double.Epsilon, 0, Math.ScaleB(0.5625, -574), Math.ScaleB(-0.9375, 213), Math.ScaleB(1, 1000));
+        AssertLowerEdge(
+            -Math.ScaleB(1, -802), 0, -Math.ScaleB(1, -130), Math.ScaleB(3, 540), Math.ScaleB(1, 962));
+    }
+
+    [Fact]
+    public void CubicBoundsOfHugeHeightsAreTheNearestDoubles()
+    {
+        // The exact minimum is u(10812 - √(4 × 308³)) / 82². Call the edge n × 2^935. It is not above the minimum when
+        // (10812 × 2^65 - 82² n)² is at least 4 × 308³ × 2^130, and the next double is.
+        const long Edge = 6824937197401495;
+        var u = Math.ScaleB(1, 1000);
+
+        Assert.True(IsBelow(Edge));
+        Assert.False(IsBelow(Edge + 1));
+        AssertLowerEdge(Math.ScaleB(Edge, 935), 3 * u, u, -13 * u, 43 * u);
+
+        static bool IsBelow(long edge)
+        {
+            var distance = (new BigInteger(10812) << 65) - (82 * 82 * new BigInteger(edge));
+            return distance.Sign > 0 && distance * distance >= (4 * BigInteger.Pow(308, 3)) << 130;
+        }
+    }
+
+    [Fact]
+    public void AQuadraticThatTurnsAtADoubleAllocatesNothing()
+    {
+        // The turn is at 1/3, which a double cannot hold, but its height is exactly 3.
+        PathCommand[] commands = [PathCommand.Move, PathCommand.Quadratic];
+        PointD[] points = [new(0, 4), new(1, 1), new(2, 7)];
+        var expected = PathBounds.Measure(commands, points);
+
+        var before = AllocationCounter.Start();
+        var actual = PathBounds.Measure(commands, points);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.Equal(new RectD(0, 3, 2, 4), expected);
+        Assert.Equal(expected, actual);
+    }
+
+    [Theory]
+    [InlineData(PathCommand.Quadratic, -13 / 9.0)]
+    [InlineData(PathCommand.Cubic, -40 / 27.0)]
+    public void AClipKeepsACurveWhoseTurnRoundsInward(PathCommand command, double turn)
+    {
+        // Without the unit, the quadratic has heights 4, -3 and -1 and turns at t = 7/9. The cubic has heights
+        // 5, 0, -8 and 8 and turns at t = 5/9. The double nearest to each turn is above it. In this unit that is
+        // 1.8 for the quadratic and 5.9 for the cubic, and each curve is still inside the clip at both of its sides.
+        var unit = Math.ScaleB(1, 56);
+        var curve = command == PathCommand.Quadratic
+            ? Quadratic(new(-7e9, 4 * unit), new(-2.5e9, -3 * unit), new(2e9, -unit))
+            : Cubic(new(-5e9, 5 * unit), new(-2e9, 0), new(1e9, -8 * unit), new(4e9, 8 * unit));
+        var edge = turn * unit;
+        var child = new PictureBuilder(new(16, 16));
+        child.FillPath(curve, Colors.Blue);
+        var page = new PictureBuilder(new(16, 16));
+        page.DrawPicture(
+            child.Build(), Affine2D.CreateTranslation(8, 16 - edge), new(-8, Math.BitDecrement(edge), 16, 16));
+
+        Assert.Equal(Math.BitDecrement(edge), curve.Bounds!.Value.Y);
+        Assert.NotNull(page.Build().InkBounds);
+    }
+
+    [Theory]
+    [InlineData(PathCommand.Quadratic, -100)]
+    [InlineData(PathCommand.Quadratic, 1)]
+    [InlineData(PathCommand.Cubic, -100)]
+    [InlineData(PathCommand.Cubic, 1)]
+    public void BoundsAreTheNearestDoublesThatHoldTheWholeCurve(PathCommand command, int lowest)
+    {
+        // Whole numbers give the exact height at any multiple of 2^-40. The multiple nearest to a turn is less than
+        // 2^-41 from it, which changes the height by less than 2^-70.
+        const int Bits = 40;
+        var margin = BigInteger.One << ((3 * Bits) - 70);
+        var numbers = new GeneratedNumbers(20270102);
+        var turns = 0;
+        for (var i = 0; i < 5000; i++)
+        {
+            var (y0, y1, y2, y3) = (Height(), Height(), Height(), Height());
+            var isCubic = command == PathCommand.Cubic;
+            var curve = isCubic
+                ? Cubic(new(-y0, y0), new(-y1, y1), new(-y2, y2), new(-y3, y3))
+                : Quadratic(new(-y0, y0), new(-y1, y1), new(-y3, y3));
+            var reversed = isCubic
+                ? Cubic(new(-y3, y3), new(-y2, y2), new(-y1, y1), new(-y0, y0))
+                : Quadratic(new(-y3, y3), new(-y1, y1), new(-y0, y0));
+
+            // Write the slope as a multiple of a t² + 2 b t + c.
+            var (a, b, c) = isCubic
+                ? (y3 - (3 * y2) + (3 * y1) - y0, y2 - (2 * y1) + y0, y1 - y0)
+                : (0, y3 - (2 * y1) + y0, 2 * (y1 - y0));
+            var root = Math.Sqrt(((double)b * b) - ((double)a * c));
+            double[] positions = a == 0 ? [-c / (2.0 * b)] : [(-b + root) / a, (-b - root) / a];
+            var (low, high) = (Exact(Math.Min(y0, y3)), Exact(Math.Max(y0, y3)));
+            foreach (var position in positions)
+            {
+                if (position is > 0 and < 1)
+                {
+                    var height = HeightAt((long)Math.Round(Math.ScaleB(position, Bits)));
+                    turns += height < low || height > high ? 1 : 0;
+                    low = BigInteger.Min(low, height);
+                    high = BigInteger.Max(high, height);
+                }
+            }
+
+            // X is -Y, so its lower edge measures the other turn without the rounding of a width.
+            var bounds = curve.Bounds!.Value;
+            Assert.Equal(bounds, reversed.Bounds);
+            CheckLowerEdge(bounds.Y, low);
+            CheckLowerEdge(bounds.X, -high);
+            Assert.True(bounds.Bottom >= -bounds.X);
+            Assert.True(bounds.Right >= -bounds.Y);
+
+            BigInteger HeightAt(long t)
+            {
+                BigInteger u = (1L << Bits) - t;
+                return isCubic
+                    ? (y0 * u * u * u) + (3 * y1 * u * u * t) + (3 * y2 * u * t * t) + ((BigInteger)y3 * t * t * t)
+                    : ((y0 * u * u) + (2 * y1 * u * t) + ((BigInteger)y3 * t * t)) << Bits;
+            }
+        }
+
+        Assert.InRange(turns, 1000, int.MaxValue);
+
+        int Height()
+        {
+            return (int)Math.Floor(numbers.Next(lowest, 101));
+        }
+
+        static BigInteger Exact(double value)
+        {
+            return new(Math.Floor(Math.ScaleB(value, 3 * Bits)));
+        }
+
+        void CheckLowerEdge(double edge, BigInteger lowestPoint)
+        {
+            Assert.True(Exact(edge) <= lowestPoint, $"{edge:R} stops short of the curve.");
+            Assert.True(Exact(Math.BitIncrement(edge)) >= lowestPoint - margin, $"{edge:R} is not the nearest double.");
+        }
     }
 
     [Fact]
@@ -990,6 +1230,14 @@ public class PathTests
             builder.AddEllipse(center, inner, inner);
             return builder.Build();
         }
+    }
+
+    private static void AssertLowerEdge(double expected, double start, double control1, double control2, double end)
+    {
+        Assert.Equal(
+            expected, Cubic(new(0, start), new(1, control1), new(2, control2), new(3, end)).Bounds!.Value.Y);
+        Assert.Equal(
+            expected, Cubic(new(3, end), new(2, control2), new(1, control1), new(0, start)).Bounds!.Value.Y);
     }
 
     private static Path2D Quadratic(PointD start, PointD control, PointD end)

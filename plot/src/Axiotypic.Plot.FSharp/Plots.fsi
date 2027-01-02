@@ -126,6 +126,24 @@ module Plots =
         missing: MissingValues -> categories: Column<'Key> -> values: Column<'T> -> Panel
             when 'Key: not null and 'T: not null
 
+    /// Copies the arrays and draws a colored cell for each pair of a column label and a row label. The color scale of the panel turns
+    /// the numbers into colors, and a color bar shows what they mean. The first row is at the top, and Axis.reverse puts it at the
+    /// bottom. A cell without a number has diagonal lines. Raises ArgumentException for different lengths.
+    val heatMap:
+        x: 'X array -> y: 'Y array -> values: 'T array -> Panel when 'X: not null and 'Y: not null and 'T: not null
+
+    /// Draws a colored cell for each pair of a column label and a row label. A pair that no row has is a cell without a number. A
+    /// row with a missing label is left out. Raises ArgumentException for different lengths.
+    val heatMapColumns:
+        x: Column<'X> -> y: Column<'Y> -> values: Column<'T> -> Panel
+            when 'X: not null and 'Y: not null and 'T: not null
+
+    /// Copies a matrix and draws a colored cell for each of its numbers. The tensor has a row for each y label and a column for
+    /// each x label. Raises ArgumentException for another shape or a missing label.
+    val heatMapOfMatrix:
+        x: 'X array -> y: 'Y array -> values: inref<ReadOnlyTensorSpan<'T>> -> Panel
+            when 'X: not null and 'Y: not null and 'T: not null
+
     /// Copies a numeric sample for a vertical violin plot with equal areas and the default density.
     /// Fewer than ten values, or equal values only, are drawn as points.
     val violin: values: 'T array -> Panel when 'T: not null

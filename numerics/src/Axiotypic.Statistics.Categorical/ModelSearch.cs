@@ -7,7 +7,7 @@ using Axiotypic.Statistics.Modeling.Tables;
 namespace Axiotypic.Statistics.Categorical;
 
 // One cache per experiment and set of solver controls. Only regular models enter comparisons.
-internal sealed class ModelSearch(CandidateSet candidates, SelectionOptions options, CancellationToken token)
+internal sealed class ModelSearch(CandidateSet candidates, SelectionOptions options, SearchMethod method, CancellationToken token)
 {
     private readonly Dictionary<BigInteger, TableFit> _cache = [];
     private long _bytes;
@@ -17,6 +17,8 @@ internal sealed class ModelSearch(CandidateSet candidates, SelectionOptions opti
 
     internal CandidateSet Candidates => candidates;
     internal SelectionOptions Options => options;
+    internal SearchMethod Method => method;
+    internal IReadOnlyDictionary<int, double>? Cutoffs { get; init; }
     internal SearchDirection? StepwiseDirection { get; init; }
     internal LogLinearSpec StartSpec { get; private set; } = candidates.Largest;
     internal TableFit? Start { get; private set; }

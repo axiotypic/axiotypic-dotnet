@@ -253,26 +253,35 @@ public sealed class ProcessLinesTests
     {
         using var cancellation = new CancellationTokenSource();
         var id = "";
-        var command = new ProcessCommand(TestProgram.FullPath, ["id", "out:second", "wait"])
+        async Task<ProcessResult> RunOnceAsync(string ready, TimeSpan timeout)
         {
-            GracePeriod = TimeSpan.FromMilliseconds(200),
-            StopTimeout = s_never,
-            Timeout = isTimeout ? TimeSpan.FromSeconds(3) : Timeout.InfiniteTimeSpan,
-        };
-
-        var result = await StoppedAsync(isTimeout, () => s_runner.RunForEachLineAsync(
-            command,
-            async (line, token) =>
+            id = "";
+            var command = new ProcessCommand(TestProgram.FullPath, ["id", "out:second", ready, "wait"])
             {
-                id += line.Content;
-                if (!isTimeout)
-                {
-                    await cancellation.CancelAsync();
-                }
+                GracePeriod = TimeSpan.FromMilliseconds(200),
+                StopTimeout = s_never,
+                Timeout = timeout,
+            };
 
-                await Task.Delay(Timeout.Infinite, token);
-            },
-            cancellation.Token));
+            return await s_runner.RunForEachLineAsync(
+                command,
+                async (line, token) =>
+                {
+                    id += line.Content;
+                    if (!isTimeout)
+                    {
+                        await cancellation.CancelAsync();
+                    }
+
+                    await Task.Delay(Timeout.Infinite, token);
+                },
+                cancellation.Token).InTime();
+        }
+
+        // A timeout can come before a slow program has written anything. Nothing would then be missing from its output.
+        var result = isTimeout
+            ? (await ProcessTimeoutTests.RunUntilTimeoutAsync(RunOnceAsync)).Result
+            : (await Assert.ThrowsAsync<ProcessCanceledException>(() => RunOnceAsync("sleep:0", Timeout.InfiniteTimeSpan))).Result;
 
         Assert.True(result.IsOutputIncomplete);
         Assert.False(result.IsStopIncomplete);

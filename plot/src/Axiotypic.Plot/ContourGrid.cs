@@ -125,9 +125,18 @@ internal sealed record ContourGrid
     }
 
     /// <summary>Returns the indices of the missing values.</summary>
-    public ImmutableArray<int> FindMissing()
+    public ImmutableArray<int> FindMissing(PreparationCancellation cancellation = default)
     {
-        return Values.HasMissing ? [.. Enumerable.Range(0, Values.Values.Length).Where(i => !Values.IsValid(i))] : [];
+        if (!Values.HasMissing)
+        {
+            return [];
+        }
+
+        return [.. Enumerable.Range(0, Values.Values.Length).Where(i =>
+        {
+            cancellation.Check();
+            return !Values.IsValid(i);
+        })];
     }
 
     // The tracer numbers the sides of the cells, and there are almost two for each position.

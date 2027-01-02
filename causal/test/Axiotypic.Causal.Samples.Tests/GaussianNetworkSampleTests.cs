@@ -8,12 +8,11 @@ namespace Axiotypic.Causal.Samples;
 [Trait("Tier", "Functional")]
 public sealed class GaussianNetworkSampleTests
 {
-    [Theory]
-    [InlineData("GaussianNetwork.cs")]
-    [InlineData("GaussianNetwork.fsx")]
-    public async Task TheProgramSeparatesObservingFromSetting(string sample)
+    [Fact]
+    public async Task BothProgramsSeparateObservingFromSetting()
     {
-        var lines = await SampleProgram.OutputAsync(sample);
+        var lines = await SampleProgram.OutputAsync("GaussianNetwork.cs");
+        Assert.Equal(lines, await SampleProgram.OutputAsync("GaussianNetwork.fsx"));
         Assert.Equal([
             "Does knowing M change what X tells us about Y?",
             "==============================================",
@@ -41,10 +40,19 @@ public sealed class GaussianNetworkSampleTests
             "",
         ], lines[..24]);
 
-        // The other tests of this sample check the draws. Here the two languages must agree with each other.
-        Assert.Equal(await SampleProgram.OutputAsync("GaussianNetwork.cs"), lines);
-        Assert.Equal(30, lines.Length);
-        Assert.All(lines[26..], line => Assert.All(line.Split(' ', StringSplitOptions.RemoveEmptyEntries)[2..],
-            error => Assert.InRange(double.Parse(error, CultureInfo.InvariantCulture), 0, 0.02)));
+        Assert.Collection(lines[26..],
+            line => CheckDraws(line, "Chain", "82501"),
+            line => CheckDraws(line, "Fork", "82502"),
+            line => CheckDraws(line, "Collider", "82503"),
+            line => CheckDraws(line, "Cancellation", "82504"));
+
+        static void CheckDraws(string line, string network, string seed)
+        {
+            var cells = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(4, cells.Length);
+            Assert.Equal(network, cells[0]);
+            Assert.Equal(seed, cells[1]);
+            Assert.All(cells[2..], error => Assert.InRange(double.Parse(error, CultureInfo.InvariantCulture), 0, 0.02));
+        }
     }
 }

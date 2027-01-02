@@ -282,6 +282,120 @@ let ``pairings count a score and show the statistic`` () =
 
     Assert.True(Double.IsNaN undefined.PValue)
 
+let private meanDifference (a: ReadOnlySpan<decimal>) (b: ReadOnlySpan<decimal>) =
+    Stats.Mean<decimal, float> a - Stats.Mean<decimal, float> b
+
+let private sumDifference (a: ReadOnlySpan<decimal>) (b: ReadOnlySpan<decimal>) =
+    let mutable difference = 0M
+
+    for value in a do
+        difference <- difference + value
+
+    for value in b do
+        difference <- difference - value
+
+    difference
+
+[<Fact>]
+let ``groups and pairs count a decimal score and show the statistic`` () =
+    // ScoredSamplesTests counts these groups and pairs by hand.
+    let before = [| 10.1M; 10.4M; 10.2M |]
+    let after = [| 10.3M; 10.1M; 10.3M |]
+    let upper = AlternativeHypothesis.Greater
+    let token = TestContext.Current.CancellationToken
+
+    // These compile only while F# can tell the two forms apart without the type of the generator.
+    let group rng =
+        PermutationTest.TwoSampleBy(
+            ReadOnlySpan before,
+            ReadOnlySpan after,
+            meanDifference,
+            sumDifference,
+            20,
+            rng,
+            upper
+        )
+
+    let pair rng =
+        PermutationTest.PairedBy(ReadOnlySpan before, ReadOnlySpan after, meanDifference, sumDifference, 8, rng, upper)
+
+    let groups = group (Philox 42)
+    let pairs = pair (Philox 42)
+    Assert.Equal(12. / 20., groups.PValue)
+    Assert.Equal(5. / 8., pairs.PValue)
+    Assert.Equal(0., groups.Statistic)
+    Assert.Equal(0., pairs.Statistic)
+
+    let seededGroups =
+        PermutationTest.TwoSampleBy(
+            ReadOnlySpan before,
+            ReadOnlySpan after,
+            meanDifference,
+            sumDifference,
+            iterations = 20,
+            seed = 42UL,
+            maxDegreeOfParallelism = 2,
+            alternative = upper
+        )
+
+    let seededPairs =
+        PermutationTest.PairedBy(
+            ReadOnlySpan before,
+            ReadOnlySpan after,
+            meanDifference,
+            sumDifference,
+            iterations = 8,
+            seed = 42UL,
+            maxDegreeOfParallelism = 2,
+            alternative = upper
+        )
+
+    Assert.Equal(groups, seededGroups)
+    Assert.Equal(pairs, seededPairs)
+
+    let a = Series.Create before
+    let b = Series.Create after
+    Assert.Equal(groups, PermutationTest.TwoSampleBy(a, b, meanDifference, sumDifference, 20, Philox 42, upper))
+    Assert.Equal(pairs, PermutationTest.PairedBy(a, b, meanDifference, sumDifference, 8, Philox 42, upper))
+
+    let u = ReadOnlyTensorSpan<decimal>(before)
+    let v = ReadOnlyTensorSpan<decimal>(after)
+    let progress = ResamplingProgress()
+
+    Assert.Equal(
+        groups,
+        PermutationTest.TwoSampleBy(
+            u,
+            v,
+            meanDifference,
+            sumDifference,
+            20,
+            42UL,
+            1,
+            upper,
+            progress = progress,
+            cancellationToken = token
+        )
+    )
+
+    Assert.Equal(20, progress.Read().CompletedReplicates)
+
+    Assert.Equal(
+        pairs,
+        PermutationTest.PairedBy(
+            u,
+            v,
+            meanDifference,
+            sumDifference,
+            8,
+            42UL,
+            1,
+            upper,
+            progress = ResamplingProgress(),
+            cancellationToken = token
+        )
+    )
+
 let private first (_: ReadOnlySpan<int64>) (b: ReadOnlySpan<int64>) = float b[0]
 
 [<Fact>]

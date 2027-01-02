@@ -43,12 +43,19 @@ public sealed class PlotDiagnostic
     /// <remarks>
     /// For a step of an empirical distribution it is the first row with that value. A Q–Q plot reports the row before sorting.
     /// A calculated value such as a count, quartile or fitted endpoint has no source row. Neither does a rule, a contour or a sampled
-    /// function. For a value of a surface it is the row of the surface's table.
+    /// function. For a value of a surface or of a matrix it is the row of its table.
     /// </remarks>
     public int? Row { get; }
 
-    /// <summary>Gets the original label when the problem is with text.</summary>
+    /// <summary>Gets the original label when the problem is with unsupported text or an overlap.</summary>
     public string? Label { get; internal init; }
+
+    /// <summary>Gets the label that this one overlaps.</summary>
+    /// <remarks>
+    /// It is null for any other problem. It is also null for the last warning of a panel with many overlaps, which says that the
+    /// others are not listed.
+    /// </remarks>
+    public OverlappedLabel? Overlapped { get; internal init; }
 
     /// <summary>Gets the reason and range reported by Typography for this label.</summary>
     public TextDiagnostic? Text { get; internal init; }

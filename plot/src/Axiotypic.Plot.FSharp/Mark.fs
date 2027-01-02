@@ -109,6 +109,10 @@ module Mark =
 
     let withColor (color: Rgba32) (layer: Layer) : Layer = layer.WithColor color
 
+    let withColorValues (values: 'T array) (layer: Layer) : Layer = layer.WithColorValues values
+
+    let withColorValuesColumn (values: Column<'T>) (layer: Layer) : Layer = layer.WithColorValues values
+
     let withOpacity (opacity: float) (layer: Layer) : Layer = layer.WithOpacity opacity
 
     let withLineWidth (width: float) (layer: Layer) : Layer = layer.WithLineWidth width
@@ -123,6 +127,8 @@ module Mark =
 
     let withTextPlacement (placement: TextPlacement) (distance: float) (layer: Layer) : Layer =
         layer.WithTextPlacement(placement, distance)
+
+    let withCellLabels (format: TickFormat) (layer: Layer) : Layer = layer.WithCellLabels format
 
     let withKey (key: string) (layer: Layer) : Layer = layer.WithKey key
 
@@ -146,6 +152,13 @@ module Mark =
 
     let boxPlotByColumns (missing: MissingValues) (categories: Column<'Key>) (values: Column<'T>) : Layer =
         Mark.BoxPlot(categories, values, missing)
+
+    let heatMap (x: 'X array) (y: 'Y array) (values: 'T array) : Layer = Mark.HeatMap<'X, 'Y, 'T>(x, y, values)
+
+    let heatMapColumns (x: Column<'X>) (y: Column<'Y>) (values: Column<'T>) : Layer = Mark.HeatMap(x, y, values)
+
+    let heatMapOfMatrix (x: 'X array) (y: 'Y array) (values: inref<ReadOnlyTensorSpan<'T>>) : Layer =
+        Mark.HeatMap(x, y, &values)
 
     let violin (values: 'T array) : Layer = Mark.Violin values
 

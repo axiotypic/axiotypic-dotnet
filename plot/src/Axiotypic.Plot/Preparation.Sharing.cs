@@ -13,14 +13,14 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
     private readonly HashSet<(int Color, int Look)> _taken = [];
     private int _next;
 
-    /// <summary>Returns the number of the layer's series, or null for text or a rule without a title, which are not series.</summary>
+    /// <summary>Returns the number of the layer's series, or null for text, a heat map or a rule without a title, which are not series.</summary>
     /// <param name="panel">The key of the panel.</param>
     /// <param name="layer">The layer.</param>
-    /// <param name="look">The number of the default marker, dashes and fill pattern. It is 0, the plainest, for text and for a layer without a title.</param>
+    /// <param name="look">The number of the default marker, dashes and fill pattern. It is 0, the plainest, for text, a heat map and a layer without a title.</param>
     public int? Index(string panel, Layer layer, out int look)
     {
         look = 0;
-        if (layer.Data.IsText)
+        if (layer.Data.IsText || layer.Data.IsHeatMap)
         {
             return null;
         }
@@ -79,6 +79,7 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
     {
         private (string Panel, Layer Layer)? _first;
         private (string Panel, Layer Layer)? _marked;
+        private (string Panel, Layer Layer)? _colored;
         private (string Panel, Layer Layer)? _dashed;
         private (string Panel, Layer Layer)? _patterned;
 
@@ -96,6 +97,7 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
             var data = layer.Data;
             return Check(ref _first, true, layer => (layer.Title, layer.Style.TakeCommon()))
                 ?? Check(ref _marked, data.SupportsMarker, layer => (PanelPainter.Shape(layer.Style, look), PanelPainter.MarkerSize(layer.Style)))
+                ?? Check(ref _colored, data.SupportsMarker, layer => layer.ColorValues is not null)
                 ?? Check(ref _dashed, data.SupportsStroke, layer => (PanelPainter.Dashes(layer.Style, look), layer.Style.LineWidth))
                 ?? Check(ref _patterned, data.SupportsPattern, layer => PanelPainter.Pattern(layer.Style, look));
 
@@ -116,6 +118,7 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
 internal sealed partial class ScalePreparation
 {
     private bool _reversed = axis?.Reversed ?? false;
+    private bool _startsAtTop;
     private SharedTicks? _sharedTicks;
     private SharedTicks? _sharedMinorTicks;
 
@@ -128,11 +131,23 @@ internal sealed partial class ScalePreparation
     // A conflict can pair a tick request with another kind of scale, such as logarithmic ticks with a zero limit.
     private SharedTicks? ProjectSharedTicks(TickRequest? shared, PreparedDomain? limits) =>
         faults.Count == 0 && shared is { } request
-            ? new(request, limits is null ? null : request.Project(limits, _kind))
+            ? new(request, limits is null ? null : request.Project(limits, _kind, cancellation))
             : null;
+
+    /// <summary>Puts the first category at the top, as in a printed table. An axis that the caller reversed then starts at the bottom.</summary>
+    public void StartAtTop()
+    {
+        if (!_startsAtTop)
+        {
+            _startsAtTop = true;
+            _reversed = !_reversed;
+        }
+    }
 
     // Only panels share axes.
     private string PanelKey => panel!;
+
+    private PreparationCancellation Cancellation => cancellation;
 
     /// <summary>Gets the limits that the caller fixed. After <see cref="Share"/> it is the range of the whole group.</summary>
     public PreparedDomain? FixedLimits => _limits;
@@ -149,6 +164,15 @@ internal sealed partial class ScalePreparation
             return;
         }
 
+        // The rows of a heat map set the direction for the panels beside it.
+        if (group.Any(scale => scale._startsAtTop))
+        {
+            foreach (var scale in group)
+            {
+                scale.StartAtTop();
+            }
+        }
+
         const string SameScale = "the same scale kind, category keys, order and labels";
         var labels = first._labels;
         var fixedScale = group.FirstOrDefault(scale => scale._limits is not null);
@@ -161,6 +185,7 @@ internal sealed partial class ScalePreparation
             : null;
         foreach (var scale in group)
         {
+            scale.Cancellation.Check();
             if (!scale.Specified)
             {
                 continue;
@@ -174,10 +199,11 @@ internal sealed partial class ScalePreparation
 
             if (labels is not null && scale._labels is not null)
             {
-                if (labels.Merge(scale._labels) is not { } merged)
+                if (labels.Merge(scale._labels, scale.Cancellation) is not { } merged)
                 {
                     // The conflict can be with a later panel than the first. Two sets of labels agree with a third only if all pairs agree.
-                    var other = group.First(other => other._labels is not null && first.Matches(other) && other._labels.Merge(scale._labels) is null);
+                    var other = group.First(other =>
+                        other._labels is not null && first.Matches(other) && other._labels.Merge(scale._labels, scale.Cancellation) is null);
                     scale.Conflict(other, PlotDiagnosticCode.AxisTypeMismatch, SameScale);
                     continue;
                 }
@@ -205,7 +231,8 @@ internal sealed partial class ScalePreparation
             {
                 scale.Conflict(minorScale, PlotDiagnosticCode.InvalidData, "the same minor tick positions");
             }
-            else if (scale == minorScale && scale.Ticks is null && tickScale?.Ticks is { } major && scale.MinorTicks!.FindShared(major) is not null)
+            else if (scale == minorScale && scale.Ticks is null && tickScale?.Ticks is { } major
+                && scale.MinorTicks!.FindShared(major, scale.Cancellation) is not null)
             {
                 // A panel that sets both kinds has already compared its own.
                 scale.Conflict(tickScale, PlotDiagnosticCode.InvalidData, "different positions for major and minor ticks");
@@ -239,6 +266,7 @@ internal sealed partial class ScalePreparation
         var limits = fixedLimits ?? first.FindTypedLimits();
         var sharedTicks = tickScale?.ProjectSharedTicks(tickScale.Ticks, limits);
         var sharedMinorTicks = minorScale?.ProjectSharedTicks(minorScale.MinorTicks, limits);
+        var hasSingles = group.Any(scale => scale._hasSingles);
         var hasCounts = group.Any(scale => scale._hasCounts);
         var hasOtherLayers = group.Any(scale => scale._hasOtherLayers);
         foreach (var scale in group)
@@ -250,6 +278,7 @@ internal sealed partial class ScalePreparation
             scale._sharedTicks = sharedTicks;
             scale._sharedMinorTicks = sharedMinorTicks;
             scale._format = formatScale?._format;
+            scale._hasSingles = hasSingles;
             scale._hasCounts = hasCounts;
             scale._hasOtherLayers = hasOtherLayers;
         }

@@ -1,6 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
+using Axiotypic.Testing;
+
 namespace Axiotypic.Causal;
 
 public sealed class DagTests
@@ -64,6 +67,36 @@ public sealed class DagTests
                 Assert.Equal(b, trail.Variables[^1]);
                 Assert.All(trail.Colliders, collider => Assert.Equal(m, trail.OpeningRoute(collider)[^1]));
             }
+        }
+    }
+
+    [Fact]
+    public void AnEmptyConditioningSetNeedsNoRoutesToConditionedVariables()
+    {
+        const int count = 4_096;
+        var builder = new DagBuilder();
+        var first = builder.Observed("0");
+        var last = first;
+        for (var i = 1; i < count; i++)
+        {
+            var next = builder.Observed(i.ToString(CultureInfo.InvariantCulture));
+            builder.Arrow(last, next);
+            last = next;
+        }
+
+        var graph = builder.Build();
+        Assert.False(graph.IsDSeparated(first, last));
+        var before = AllocationCounter.Start();
+        var separated = graph.IsDSeparated(first, last, Empty());
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.False(separated);
+        // The two arrival flags per variable and a short queue fit in less than one reference per variable.
+        Assert.InRange(allocated, 0, (count * IntPtr.Size) - 1);
+
+        static IEnumerable<DagVariable> Empty()
+        {
+            yield break;
         }
     }
 

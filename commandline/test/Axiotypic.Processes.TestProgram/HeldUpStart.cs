@@ -20,7 +20,7 @@ internal sealed partial class HeldUpStart : IDisposable
     private readonly string _pipe = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
     private readonly Thread _starter;
 
-    /// <summary>Starts it. The thread is blocked once this returns.</summary>
+    /// <summary>Starts it. Once this returns, the new process is there and the thread that starts it is blocked.</summary>
     public HeldUpStart()
     {
         // Before it runs, the new process opens a named pipe that nothing writes to, and waits there. The thread that starts it
@@ -29,15 +29,23 @@ internal sealed partial class HeldUpStart : IDisposable
         var actions = new byte[ActionsLength];
         Check(InitializeActions(actions));
         Check(AddOpen(actions, 0, _pipe, 0, 0));
-        _starter = new Thread(() => Start(out _, "true", actions, 0, ["true", null], 0)) { IsBackground = true };
+        string? starter = null;
+        _starter = new Thread(() =>
+        {
+            Volatile.Write(ref starter, File.ResolveLinkTarget("/proc/thread-self", returnFinalTarget: false)!.FullName);
+            _ = Start(out _, "true", actions, 0, ["true", null], 0);
+        })
+        { IsBackground = true };
         _starter.Start();
+
+        // A thread that is blocked is not enough. On a machine with little free memory, this one can wait for a disk before it gets
+        // to the start. A request to stop would then come before the start, and not hold it up. So look for the new process first.
         var watch = Stopwatch.StartNew();
-        // Another thread can be blocked for a moment too, by a disk for example. So look for the new process first.
-        while (!(IsNewProcessWaiting() && IsAnyThreadBlocked()))
+        while (!HasChild() || !IsBlocked(Volatile.Read(ref starter)!))
         {
             if (watch.Elapsed > s_limit)
             {
-                throw new TimeoutException("The thread that starts the program is not blocked.");
+                throw new TimeoutException("The start of the program is not held up.");
             }
 
             Thread.Sleep(1);
@@ -61,12 +69,12 @@ internal sealed partial class HeldUpStart : IDisposable
         File.Delete(_pipe);
     }
 
-    private static bool IsAnyThreadBlocked() =>
-        Directory.GetDirectories("/proc/self/task").Any(thread => File.ReadAllText($"{thread}/stat").Contains(") D ", StringComparison.Ordinal));
+    /// <summary>Whether this program has started a process that is still there. It starts no other before this one.</summary>
+    private static bool HasChild() => LinuxProcess.Ids().Any(id => LinuxProcess.Find(id)?.Parent == Environment.ProcessId);
 
-    // Until it runs its program, it sleeps only to wait for the pipe.
-    private static bool IsNewProcessWaiting() =>
-        LinuxProcess.Ids().Select(LinuxProcess.Find).Any(process => process is { IsCopy: true, State: 'S' } && process.Value.Parent == Environment.ProcessId);
+    /// <summary>Whether a thread waits in the kernel, where no signal but one that ends it gets through.</summary>
+    /// <param name="thread">Its directory in /proc.</param>
+    private static bool IsBlocked(string thread) => File.ReadAllText($"{thread}/stat").Contains(") D ", StringComparison.Ordinal);
 
     private static void Check(int error)
     {

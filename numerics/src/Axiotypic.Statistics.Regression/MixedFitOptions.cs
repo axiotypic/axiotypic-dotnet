@@ -12,13 +12,18 @@ namespace Axiotypic.Statistics.Regression;
 /// </remarks>
 public sealed record MixedFitOptions
 {
+    internal const int DefaultIterations = 1000;
+
     /// <summary>Gets the requested likelihood criterion.</summary>
     [JsonRequired]
     public MixedModelMethod Method { get; init; }
-    /// <summary>Gets the outer iteration budget for one attempt, including its restarts.</summary>
-    /// <remarks>A Gaussian fit can make several attempts, and so can any fit with <see cref="UseSeveralStarts"/>.</remarks>
+    /// <summary>Gets the outer iteration budget for one attempt, including its restarts. The default is 1,000.</summary>
+    /// <remarks>
+    /// A Gaussian fit can make several attempts, and so can any fit with <see cref="UseSeveralStarts"/>. If a fit returns
+    /// <see cref="NotConverged"/> after this many iterations, try a higher limit.
+    /// </remarks>
     [JsonRequired]
-    public int MaxIterations { get; init; } = 300;
+    public int MaxIterations { get; init; } = DefaultIterations;
     /// <summary>Gets the positive finite search tolerance. It defaults to 1e-6 and is capped at 0.2.</summary>
     [JsonRequired]
     public double Tolerance { get; init; } = 1e-6;

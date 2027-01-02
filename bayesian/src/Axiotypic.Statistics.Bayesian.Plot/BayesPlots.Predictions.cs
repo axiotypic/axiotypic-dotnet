@@ -136,10 +136,11 @@ public static partial class BayesPlots
             description += $"{(curves.Count > 0 ? " Another " : "")}{Count(constant, "simulated data set")} had equal values and no curve.";
         }
 
+        // Dashes on many thin curves that overlap would be hard to read, so the one thick curve has them.
         var panel = Panel.Create(
-            curves.Line("simulated").WithColor(Teal).WithOpacity(0.3).WithLineWidth(1.2).WithTitle("Simulated"),
+            curves.Line("simulated").WithColor(Teal).WithOpacity(0.3).WithLineWidth(1.2).WithDashes(LineDashes.Solid).WithTitle("Simulated"),
             Mark.Line(Column.Copy(observed.Points.Span), Column.Copy(observed.Heights.Span))
-                .WithKey("observed").WithColor(Accent).WithLineWidth(3).WithTitle("Observed"))
+                .WithKey("observed").WithColor(Accent).WithLineWidth(3).WithDashes(LineDashes.Dashed).WithTitle("Observed"))
             .WithX(Axis.Linear().WithTitle(check.Name))
             .WithY(Axis.Linear().WithTitle("Density"));
         return Figure.Single(panel)
@@ -166,7 +167,8 @@ public static partial class BayesPlots
     /// <para>
     /// For a continuous response the PIT is the share of predictions at or below the observation. A value of 0.9 means
     /// that 90% of the predicted values were no higher. For counts, take the share strictly below plus a random
-    /// fraction of the ties. Both calculations use the simulation weights.
+    /// fraction of the ties. Both calculations use the simulation weights. The figure leaves out counts from rows
+    /// without trials, which can only be 0.
     /// </para>
     /// <para>
     /// At a horizontal position of 0.2 the diagonal has height 0.2. A curve above it there means more than 20% of the
@@ -182,13 +184,17 @@ public static partial class BayesPlots
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="check"/> is null.</exception>
-    /// <exception cref="InvalidOperationException">A measurement is missing or no simulations were kept.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A measurement is missing, no simulations were kept or no observation has trials.
+    /// </exception>
     public static Figure Pit(PredictiveCheck check, ulong seed)
     {
         ArgumentNullException.ThrowIfNull(check);
-        var values = check.Pit(seed).ToArray();
+        var values = check.Pit(seed);
         var report = check.CheckCalibration(seed);
-        return PitFigure(values, report, report.LeadingObservations.Select(item => values[item.Position]).ToArray());
+        var omitted = report.OmittedPositions.ToHashSet();
+        return PitFigure(values.Where((_, i) => !omitted.Contains(i)).ToArray(), report,
+            report.LeadingObservations.Select(item => values[item.Position]).ToArray());
     }
 
     /// <summary>Plots leave-one-out probability integral transform (PIT) values for continuous responses.</summary>
@@ -269,7 +275,7 @@ public static partial class BayesPlots
     /// </code>
     /// </example>
     /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
-    /// <exception cref="ArgumentException">There are no values or a unit identifier occurs more than once.</exception>
+    /// <exception cref="ArgumentException">There are no values with trials or a unit identifier occurs more than once.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The draw count is not positive or a PIT value is outside [0, 1].
     /// </exception>
@@ -302,7 +308,8 @@ public static partial class BayesPlots
     /// <para>
     /// A count can tie many predictions. If 30% fall below it and 20% tie, a uniform draw of 0.4 puts the PIT at 0.30 +
     /// 0.4 × 0.20 = 0.38. Using the same random number for the correction keeps the placement within that tie
-    /// consistent. For an observed range of counts, all predictions in that range count as ties.
+    /// consistent. For an observed range of counts, all predictions in that range count as ties. The figure leaves out the
+    /// rows marked with <see cref="LooPitValue.HasNoTrials"/>.
     /// </para>
     /// <para>
     /// For a PIT value p, a draw count n and a uniform draw u, the test uses (n p + u) / (n + 1). The plot shows p. If
@@ -370,7 +377,7 @@ public static partial class BayesPlots
     /// </example>
     /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// There are no values, a unit occurs more than once or the number of uniforms differs from the number of values.
+    /// There are no values with trials, a unit occurs more than once or the number of uniforms differs from the number of values.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The draw count is not positive or a PIT value or uniform lies outside [0, 1].
@@ -394,7 +401,7 @@ public static partial class BayesPlots
             }
         }
 
-        return PitFigure(values.Select(row => row.Value).ToArray(), report,
+        return PitFigure(values.Where(row => !row.HasNoTrials).Select(row => row.Value).ToArray(), report,
             report.LeadingObservations.Select(item => byUnit[item.Position]).ToArray());
     }
 
@@ -420,18 +427,21 @@ public static partial class BayesPlots
 
         var unit = Column.Copy<double>([0, 1]);
         var panel = Panel.Create(
-            Mark.Line(unit, unit).WithKey("uniform").WithColor(Ink).WithTitle("Uniform"),
-            steps.Line("pit").WithColor(Teal).WithLineWidth(2).WithTitle("PIT"),
+            Mark.Line(unit, unit).WithKey("uniform").WithColor(Ink).WithDashes(LineDashes.Solid).WithTitle("Uniform"),
+            steps.Line("pit").WithColor(Teal).WithLineWidth(2).WithDashes(LineDashes.Dashed).WithTitle("PIT"),
             Mark.Points(Column.Copy(marked), Column.Copy(marked.Select(distribution.CumulativeProbability).ToArray()))
-                .WithKey("leading").WithColor(Accent).WithTitle("Leading observations"));
+                .WithKey("leading").WithColor(Accent).WithMarker(MarkerShape.Triangle).WithTitle("Leading observations"));
         var warnings = report.IsLeaveOneOut
             ? $" The check flagged {Count(report.ParetoWarnings.Count, "Pareto k warning")}."
+            : "";
+        var omitted = report.OmittedPositions.Count is var count and > 0
+            ? $" The figure leaves out {Count(count, "observation")} without trials."
             : "";
         return UnitSquare(panel, "PIT value", "Cumulative fraction")
             .WithTitle(report.IsLeaveOneOut ? "Leave-one-out PIT values" : "Predictive PIT values")
             .WithDescription(
                 $"The steps show the cumulative fraction of {Count(values.Length, "PIT value")} against the uniform diagonal. " +
                 "Points mark the original values of the observations that contribute most to the calibration test, " +
-                $"{marked.Length} in all.{warnings}");
+                $"{marked.Length} in all.{omitted}{warnings}");
     }
 }

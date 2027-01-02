@@ -14,8 +14,9 @@ The guides to [graphs and adjustment](../causal/src/Axiotypic.Causal/README.md),
 [Bayesian regression](../causal/src/Axiotypic.Causal.Bayesian/README.md) and
 [diagrams](../causal/src/Axiotypic.Causal.Plot/README.md) have runnable examples, and so does the
 [worked calculation](#check-the-calculation-with-existing-libraries). The graph library also checks front-door sets,
-lists implied independencies and exchanges graphs with DAGitty. The adapters support Gaussian outcomes and give
-advice on precision. The [implementation plan](causal-modeling-plan.md) includes proposals for further work.
+lists implied independencies and exchanges graphs with DAGitty. Both fitters support logistic regression.
+The Regression adapter also fits Gaussian outcomes, and the model check can advise on precision for least squares.
+The [implementation plan](causal-modeling-plan.md) includes proposals for further work.
 
 ## One graph, two checks
 
@@ -128,7 +129,7 @@ var estimate = comparison.FitLogistic();
 var draws = comparison.SampleLogistic(prior: new Normal(0, 2), options: new NutsOptions(8128));
 
 var diagram = CausalPlot.Diagram(dag).Highlight(binding.Report);
-if (estimate.Summary.Count > 0)
+if (estimate.Summary.Count > 0 && draws.Posterior.CheckSampling().Passed)
 {
     var effects = CausalPlot.Effects(estimate.Summary, draws.Summary);
     Console.Write(effects);

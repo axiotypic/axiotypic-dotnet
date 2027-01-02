@@ -19,7 +19,7 @@ namespace Axiotypic.Statistics;
 /// U counts the pairs, one value from each sample, in which the first sample has the larger value. The null hypothesis is
 /// that both samples come from the same distribution. Every way to assign the group labels to the observed values is then
 /// equally likely, and U is near half the number of pairs. The observations must be independent, both between the samples
-/// and within each. For paired observations, use a test of the differences.
+/// and within each. For paired observations, use <see cref="WilcoxonSignedRankTest"/>.
 /// </para>
 /// <para>
 /// A small p-value is evidence that the distributions differ. It measures a shift in location only if you can assume that
@@ -174,12 +174,7 @@ public static partial class MannWhitneyTest
     private static RankTestMethod ChooseMethod(
         int xLength, int yLength, AlternativeHypothesis alternative, RankTestMethod method)
     {
-        StudentTInference.Validate(alternative);
-        if (method is < RankTestMethod.Automatic or > RankTestMethod.NormalWithoutContinuityCorrection)
-        {
-            throw new ArgumentOutOfRangeException(nameof(method), method, "The method is unknown.");
-        }
-
+        RankInference.Validate(alternative, method);
         if (xLength == 0 || yLength == 0)
         {
             EmptySequenceException.Throw();
@@ -236,22 +231,7 @@ public static partial class MannWhitneyTest
         var pairs = first * second;
         var distance = doubledU - pairs;
         var doubledDeviation = Math.Sqrt((double)pairs * (double)untied / (3.0 * n * (n - 1.0)));
-        var correction = continuityCorrection ? 1.0 : 0.0;
-        return alternative switch
-        {
-            AlternativeHypothesis.Greater => Tail(distance, 1.0),
-            AlternativeHypothesis.Less => Tail(-distance, 1.0),
-            _ => Math.Min(1.0, Tail(Math.Abs(distance), 2.0)),
-        };
-
-        // Doubling a tail after it has rounded to zero would lose a p-value that a double can hold.
-        double Tail(long above, double weight)
-        {
-            var z = (above - correction) / doubledDeviation;
-            return z >= 0.0
-                ? NormalFunctions.Tail(z, weight: weight)
-                : weight * (1.0 - NormalFunctions.Tail(-z));
-        }
+        return RankInference.GetNormalPValue(distance, doubledDeviation, continuityCorrection ? 1.0 : 0.0, alternative);
     }
 
     private static UInt128 Cube(long count)

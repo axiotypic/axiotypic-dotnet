@@ -4,6 +4,7 @@
     <RootNamespace>Axiotypic.Statistics.ItemResponse</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Compile Include="../../../eng/test/PinnedCalls.cs" Link="PinnedCalls.cs" />
     <Compile Include="../Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <Compile Include="../Axiotypic.Statistics.Regression.Tests/SavedFitFile.cs" Link="SavedFitFile.cs" />

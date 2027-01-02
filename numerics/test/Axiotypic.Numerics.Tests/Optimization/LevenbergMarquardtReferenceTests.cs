@@ -37,9 +37,10 @@ public sealed class LevenbergMarquardtReferenceTests
         var function = Function(name, example);
         var scratch = new double[start.Length * residuals.Length];
         var options = new LevenbergMarquardtOptions { FunctionTolerance = 1e-14, GradientTolerance = 1e-12 };
+        var token = TestContext.Current.CancellationToken;
         var fit = analytic
-            ? LevenbergMarquardt.Minimize(function, start, residuals.Length, options)
-            : LevenbergMarquardt.Minimize((x, r) => function(x, r, scratch), start, residuals.Length, options);
+            ? LevenbergMarquardt.Minimize(function, start, residuals.Length, options, token)
+            : LevenbergMarquardt.Minimize((x, r) => function(x, r, scratch), start, residuals.Length, options, token);
 
         Assert.True(fit.Converged, $"{fit.Status} after {fit.Evaluations} calls, cost {fit.Cost:R}");
         Assert.Equal(example.GetProperty("cost").GetDouble(), fit.Cost, 1e-11);

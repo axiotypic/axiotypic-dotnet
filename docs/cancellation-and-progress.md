@@ -222,8 +222,10 @@ Uninterrupted calls kept the same ordered statistics and probability bounds for 
 - The enumeration of [simple paths][paths] in a causal graph is lazy. The call checks its other arguments, and the
   enumeration checks the token. It does so at each request for a path, even at a limit of zero, and at each step of the
   search between two paths. The caller keeps the paths it already has.
-- [Figure layout][prepare] checks before preparation and while placing and drawing marks. Preparation runs to
-  completion. In a [trial with 100,000 points][plot-trial], one worker took about 1 ms to prepare the figure. A stop
+- [Figure preparation][prepare] checks for each row that it scans and in each comparison of a sort. The density estimate
+  of one category of a violin plot runs to completion. A cancellation comes before the problems of the figure, so prepare
+  with `CancellationToken.None` to get them all. See the [measured delays][preparation-trial].
+- [Figure layout][prepare] checks while placing and drawing marks. In a [trial with 100,000 points][plot-trial], a stop
   1 ms into layout took a median of 21.5 ms to take effect with a check only at the end and 1.1 ms with checks inside
   layout. [Raster rendering][render] also checks the token.
 - Give each plot request its own output. At display time, check that the result belongs to the current request.
@@ -398,6 +400,7 @@ Publish the final status after all workers stop. A rejected start or worker fail
 | [`ValidationProgress` on `ValidationScores.Progress`][validation] | Scored folds, the current candidate and inner folds for each search, and the winner's refit | A fit, prediction or scoring function |
 | [`BoostingProgress` in `FitWithProgress` for regression][trees] | The starting prediction, completed trees and the best round so far with early stopping | [Preparing columns](#boosted-tree-preparation), sampling, a column scan, a leaf calculation or a custom score |
 | [`ShapProgress` on `ShapLimits.Progress`][shap] | Prediction batches that passed the checks and pairs of orders evaluated in both directions | A prediction already in progress |
+| [The same monitor in `PosteriorShap`][posterior-shap] | Batches of rows scored with a group of posterior draws | One draw's predictions for a batch of rows |
 | [`ResamplingProgress` on seeded calls][replicates] | Completed replicates or permutations and whether interval calculation has started | The caller's statistic or the final interval calculation |
 | [`StudySimulationProgress` on `StudySimulation.Run`][studies] | Completed and failed studies over all sizes | The caller's analysis. A canceled run returns a partial report instead of throwing |
 
@@ -498,6 +501,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [prepare]: ../plot/src/Axiotypic.Plot/Figure.cs
 [render]: ../drawing/src/Axiotypic.Drawing.Raster/Rasterizer.cs
 [plot-trial]: ../plot/benchmarks/Cancellation.md#interrupted-work
+[preparation-trial]: ../plot/benchmarks/Cancellation.md#preparation
 [summary]: ../bayesian/src/Axiotypic.Statistics.Bayesian/DrawSet.cs
 [variables]: ../bayesian/src/Axiotypic.Statistics.Bayesian/VariableDraws.cs
 [summary-calls]: ../bayesian/Posterior-draws.md#cancel-a-summary-table
@@ -530,6 +534,7 @@ callers cannot reliably map units to slots. The trial covered four units with at
 [boosting-snapshot]: ../learning/src/Axiotypic.MachineLearning.Trees/BoostingSnapshot.cs
 [stop-classifier]: ../learning/src/Axiotypic.MachineLearning.Trees/README.md#stop-a-classifier-early
 [shap]: ../learning/src/Axiotypic.MachineLearning.Explainability/README.md#track-progress-and-cancel-a-call
+[posterior-shap]: ../learning/src/Axiotypic.MachineLearning.Bayesian/README.md#cost-progress-and-cancellation
 [replicates]: ../numerics/Statistical-resampling.md#track-progress-and-cancel
 [studies]: ../numerics/src/Axiotypic.Statistics/README.md#simulated-studies
 [refits]: ../bayesian/src/Axiotypic.Statistics.Bayesian/PredictiveScore.Refits.cs

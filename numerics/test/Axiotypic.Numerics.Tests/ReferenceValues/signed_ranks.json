@@ -1,0 +1,677 @@
+{
+ "versions": {
+  "scipy": "1.18.1"
+ },
+ "exact": [
+  {
+   "name": "three gains",
+   "differences": [
+    1,
+    2,
+    3
+   ],
+   "positive": 6.0,
+   "negative": 0.0,
+   "withCorrection": {
+    "less": 0.9693155854302989,
+    "greater": 0.09072460386071017,
+    "twoSided": 0.18144920772142034
+   },
+   "withoutCorrection": {
+    "less": 0.9455952849797271,
+    "greater": 0.05440471502027285,
+    "twoSided": 0.1088094300405457
+   },
+   "exact": {
+    "less": 1.0,
+    "greater": 0.125,
+    "twoSided": 0.25
+   }
+  },
+  {
+   "name": "a zero and a tie",
+   "differences": [
+    0,
+    1,
+    -1,
+    2
+   ],
+   "positive": 4.5,
+   "negative": 1.5,
+   "withCorrection": {
+    "less": 0.8618485413312582,
+    "greater": 0.29310684053657,
+    "twoSided": 0.58621368107314
+   },
+   "withoutCorrection": {
+    "less": 0.7928919108787374,
+    "greater": 0.20710808912126255,
+    "twoSided": 0.4142161782425251
+   },
+   "exact": {
+    "less": 0.875,
+    "greater": 0.375,
+    "twoSided": 0.75
+   }
+  },
+  {
+   "name": "one difference",
+   "differences": [
+    -2.5
+   ],
+   "positive": 0.0,
+   "negative": 1.0,
+   "withCorrection": {
+    "less": 0.5,
+    "greater": 0.9772498680518208,
+    "twoSided": 1.0
+   },
+   "withoutCorrection": {
+    "less": 0.15865525393145705,
+    "greater": 0.8413447460685429,
+    "twoSided": 0.3173105078629141
+   },
+   "exact": {
+    "less": 0.5,
+    "greater": 1.0,
+    "twoSided": 1.0
+   }
+  },
+  {
+   "name": "all zero",
+   "differences": [
+    0,
+    0,
+    0
+   ],
+   "positive": 0.0,
+   "negative": 0.0,
+   "withCorrection": {
+    "less": 1.0,
+    "greater": 1.0,
+    "twoSided": 1.0
+   },
+   "withoutCorrection": {
+    "less": 1.0,
+    "greater": 1.0,
+    "twoSided": 1.0
+   },
+   "exact": {
+    "less": 1.0,
+    "greater": 1.0,
+    "twoSided": 1.0
+   }
+  },
+  {
+   "name": "all equal",
+   "differences": [
+    3,
+    3,
+    3,
+    3,
+    3
+   ],
+   "positive": 15.0,
+   "negative": 0.0,
+   "withCorrection": {
+    "less": 0.9914636694531058,
+    "greater": 0.01844421285352493,
+    "twoSided": 0.03688842570704986
+   },
+   "withoutCorrection": {
+    "less": 0.9873263406612659,
+    "greater": 0.012673659338734131,
+    "twoSided": 0.025347318677468263
+   },
+   "exact": {
+    "less": 1.0,
+    "greater": 0.03125,
+    "twoSided": 0.0625
+   }
+  },
+  {
+   "name": "equal sizes of both signs",
+   "differences": [
+    2,
+    -2,
+    2,
+    2,
+    -2,
+    2
+   ],
+   "positive": 14.0,
+   "negative": 7.0,
+   "withCorrection": {
+    "less": 0.8246258844740102,
+    "greater": 0.24200917735239094,
+    "twoSided": 0.4840183547047819
+   },
+   "withoutCorrection": {
+    "less": 0.7928919108787374,
+    "greater": 0.20710808912126255,
+    "twoSided": 0.4142161782425251
+   },
+   "exact": {
+    "less": 0.890625,
+    "greater": 0.34375,
+    "twoSided": 0.6875
+   }
+  },
+  {
+   "name": "an outlier that only counts as largest",
+   "differences": [
+    0.5,
+    -1.25,
+    2.75,
+    1000000.0,
+    -0.25,
+    1.5
+   ],
+   "positive": 17.0,
+   "negative": 4.0,
+   "withCorrection": {
+    "less": 0.9288933790318038,
+    "greater": 0.10420640184207429,
+    "twoSided": 0.20841280368414858
+   },
+   "withoutCorrection": {
+    "less": 0.9135225410057897,
+    "greater": 0.08647745899421032,
+    "twoSided": 0.17295491798842064
+   },
+   "exact": {
+    "less": 0.921875,
+    "greater": 0.109375,
+    "twoSided": 0.21875
+   }
+  },
+  {
+   "name": "equal rank sums",
+   "differences": [
+    1,
+    -2,
+    -3,
+    4
+   ],
+   "positive": 5.0,
+   "negative": 5.0,
+   "withCorrection": {
+    "less": 0.5724339297076471,
+    "greater": 0.5724339297076471,
+    "twoSided": 1.0
+   },
+   "withoutCorrection": {
+    "less": 0.5,
+    "greater": 0.5,
+    "twoSided": 1.0
+   },
+   "exact": {
+    "less": 0.5625,
+    "greater": 0.5625,
+    "twoSided": 1.0
+   }
+  },
+  {
+   "name": "ties in several sizes",
+   "differences": [
+    1,
+    1,
+    -1,
+    2,
+    -2,
+    3,
+    3,
+    3,
+    -3,
+    5,
+    0,
+    8,
+    8
+   ],
+   "positive": 64.0,
+   "negative": 14.0,
+   "withCorrection": {
+    "less": 0.9779326601407906,
+    "greater": 0.0265642036028077,
+    "twoSided": 0.0531284072056154
+   },
+   "withoutCorrection": {
+    "less": 0.9757717284519142,
+    "greater": 0.024228271548085774,
+    "twoSided": 0.04845654309617155
+   },
+   "exact": {
+    "less": 0.979736328125,
+    "greater": 0.02685546875,
+    "twoSided": 0.0537109375
+   }
+  },
+  {
+   "name": "no ties",
+   "differences": [
+    1.1,
+    -2.7,
+    3.9,
+    4.2,
+    -0.8,
+    7.3,
+    9.9,
+    12.4,
+    6.5,
+    -5.5,
+    8.25,
+    10.5
+   ],
+   "positive": 68.0,
+   "negative": 10.0,
+   "withCorrection": {
+    "less": 0.9896708113793805,
+    "greater": 0.012684929911026845,
+    "twoSided": 0.02536985982205369
+   },
+   "withoutCorrection": {
+    "less": 0.9885454503228217,
+    "greater": 0.011454549677178303,
+    "twoSided": 0.022909099354356605
+   },
+   "exact": {
+    "less": 0.991943359375,
+    "greater": 0.010498046875,
+    "twoSided": 0.02099609375
+   }
+  },
+  {
+   "name": "pairs",
+   "x": [
+    125,
+    130,
+    118,
+    140,
+    136,
+    128,
+    122,
+    133
+   ],
+   "y": [
+    118,
+    127,
+    120,
+    131,
+    136,
+    123,
+    118,
+    122
+   ],
+   "positive": 27.0,
+   "negative": 1.0,
+   "withCorrection": {
+    "less": 0.9887528643887752,
+    "greater": 0.017305278757853683,
+    "twoSided": 0.034610557515707366
+   },
+   "withoutCorrection": {
+    "less": 0.9860040922571671,
+    "greater": 0.013995907742832873,
+    "twoSided": 0.027991815485665747
+   },
+   "exact": {
+    "less": 0.9921875,
+    "greater": 0.015625,
+    "twoSided": 0.03125
+   }
+  },
+  {
+   "name": "median of zero",
+   "differences": [
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    0,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5
+   ],
+   "positive": 222.0,
+   "negative": 78.0,
+   "withCorrection": {
+    "less": 0.9836057031409803,
+    "greater": 0.017636132686442877,
+    "twoSided": 0.035272265372885754
+   },
+   "withoutCorrection": {
+    "less": 0.9829944734921551,
+    "greater": 0.017005526507844915,
+    "twoSided": 0.03401105301568983
+   },
+   "exact": {
+    "less": 0.9830583333969116,
+    "greater": 0.016941726207733154,
+    "twoSided": 0.03388345241546631
+   }
+  },
+  {
+   "name": "53 differences without ties",
+   "differences": {
+    "count": 53,
+    "multiplier": 17,
+    "modulus": 59,
+    "offset": -19.25
+   },
+   "positive": 1103.0,
+   "negative": 328.0,
+   "withCorrection": {
+    "less": 0.9997035838483205,
+    "greater": 0.0003062477432190787,
+    "twoSided": 0.0006124954864381575
+   },
+   "withoutCorrection": {
+    "less": 0.9996987053736415,
+    "greater": 0.00030129462635855836,
+    "twoSided": 0.0006025892527171167
+   },
+   "exact": {
+    "less": 0.9997940275774558,
+    "greater": 0.0002137820213746755,
+    "twoSided": 0.000427564042749351
+   }
+  },
+  {
+   "name": "53 differences with ties",
+   "differences": {
+    "count": 53,
+    "multiplier": 3,
+    "modulus": 11,
+    "offset": -3.5
+   },
+   "positive": 1033.5,
+   "negative": 397.5,
+   "withCorrection": {
+    "less": 0.9976641110092543,
+    "greater": 0.002401532345824399,
+    "twoSided": 0.004803064691648798
+   },
+   "withoutCorrection": {
+    "less": 0.9976314951660651,
+    "greater": 0.0023685048339349554,
+    "twoSided": 0.004737009667869911
+   },
+   "exact": {
+    "less": 0.9979477327947803,
+    "greater": 0.00208550157240861,
+    "twoSided": 0.00417100314481722
+   }
+  },
+  {
+   "name": "54 differences with ties",
+   "differences": {
+    "count": 54,
+    "multiplier": 3,
+    "modulus": 11,
+    "offset": -3.5
+   },
+   "positive": 1075.0,
+   "negative": 410.0,
+   "withCorrection": {
+    "less": 0.9979905972556237,
+    "greater": 0.002065095850295606,
+    "twoSided": 0.004130191700591212
+   },
+   "withoutCorrection": {
+    "less": 0.9979629234423226,
+    "greater": 0.0020370765576774026,
+    "twoSided": 0.004074153115354805
+   },
+   "exact": {
+    "less": 0.9982407828459596,
+    "greater": 0.0017859879008069734,
+    "twoSided": 0.003571975801613947
+   }
+  },
+  {
+   "name": "200 pairs with ties",
+   "x": {
+    "count": 200,
+    "multiplier": 37,
+    "modulus": 83,
+    "offset": 5
+   },
+   "y": {
+    "count": 200,
+    "multiplier": 53,
+    "modulus": 79,
+    "offset": 0
+   },
+   "positive": 12451.5,
+   "negative": 7249.5,
+   "withCorrection": {
+    "less": 0.9993646121964276,
+    "greater": 0.0006381406398220607,
+    "twoSided": 0.0012762812796441214
+   },
+   "withoutCorrection": {
+    "less": 0.9993632371516126,
+    "greater": 0.0006367628483874086,
+    "twoSided": 0.0012735256967748173
+   },
+   "exact": {
+    "less": 0.999403860929982,
+    "greater": 0.0005974643972140484,
+    "twoSided": 0.0011949287944280967
+   }
+  },
+  {
+   "name": "500 differences without ties",
+   "differences": {
+    "count": 500,
+    "multiplier": 211,
+    "modulus": 1009,
+    "offset": -460.25
+   },
+   "positive": 72458.0,
+   "negative": 52792.0,
+   "withCorrection": {
+    "less": 0.998825859783153,
+    "greater": 0.0011753476375691231,
+    "twoSided": 0.0023506952751382463
+   },
+   "withoutCorrection": {
+    "less": 0.9988252562148363,
+    "greater": 0.0011747437851636876,
+    "twoSided": 0.002349487570327375
+   },
+   "exact": {
+    "less": 0.9988481491296292,
+    "greater": 0.0011530462342127794,
+    "twoSided": 0.002306092468425559
+   }
+  },
+  {
+   "name": "500 differences with ties",
+   "differences": {
+    "count": 500,
+    "multiplier": 7,
+    "modulus": 40,
+    "offset": -17.5
+   },
+   "positive": 74249.5,
+   "negative": 51000.5,
+   "withCorrection": {
+    "less": 0.9998393653344445,
+    "greater": 0.00016082583303460193,
+    "twoSided": 0.00032165166606920386
+   },
+   "withoutCorrection": {
+    "less": 0.9998392697773072,
+    "greater": 0.00016073022269281356,
+    "twoSided": 0.0003214604453856271
+   },
+   "exact": {
+    "less": 0.9998459040625715,
+    "greater": 0.00015418896835192939,
+    "twoSided": 0.00030837793670385877
+   }
+  },
+  {
+   "name": "500 gains",
+   "differences": {
+    "count": 500,
+    "multiplier": 1,
+    "modulus": 1000,
+    "offset": 1
+   },
+   "positive": 125250.0,
+   "negative": 0.0,
+   "withCorrection": {
+    "less": 1.0,
+    "greater": 6.342625301154892e-84,
+    "twoSided": 1.2685250602309783e-83
+   },
+   "withoutCorrection": {
+    "less": 1.0,
+    "greater": 6.3235947434608095e-84,
+    "twoSided": 1.2647189486921619e-83
+   },
+   "exact": {
+    "less": 1.0,
+    "greater": 3.054936363499605e-151,
+    "twoSided": 6.10987272699921e-151
+   }
+  },
+  {
+   "name": "500 differences and 50 zeros",
+   "differences": {
+    "count": 550,
+    "multiplier": 1,
+    "modulus": 11,
+    "offset": -4
+   },
+   "positive": 85150.0,
+   "negative": 40100.0,
+   "withCorrection": {
+    "less": 0.9999999999987067,
+    "greater": 1.2961537997822856e-12,
+    "twoSided": 2.592307599564571e-12
+   },
+   "withoutCorrection": {
+    "less": 0.9999999999987053,
+    "greater": 1.2947177624074988e-12,
+    "twoSided": 2.5894355248149977e-12
+   },
+   "exact": {
+    "less": 0.999999999999372,
+    "greater": 6.280559702818921e-13,
+    "twoSided": 1.2561119405637842e-12
+   }
+  }
+ ],
+ "large": [
+  {
+   "name": "just beyond the limit",
+   "differences": {
+    "count": 501,
+    "multiplier": 211,
+    "modulus": 1009,
+    "offset": -460.25
+   },
+   "positive": 72780.0,
+   "negative": 52971.0,
+   "withCorrection": {
+    "less": 0.9988754282447717,
+    "greater": 0.0011257289327515508,
+    "twoSided": 0.0022514578655031016
+   },
+   "withoutCorrection": {
+    "less": 0.998874849792315,
+    "greater": 0.001125150207685046,
+    "twoSided": 0.002250300415370092
+   }
+  },
+  {
+   "name": "60000 differences with ties",
+   "differences": {
+    "count": 60000,
+    "multiplier": 7919,
+    "modulus": 1009,
+    "offset": -500
+   },
+   "positive": 912409077.0,
+   "negative": 884082634.0,
+   "withCorrection": {
+    "less": 0.9995858990650925,
+    "greater": 0.0004141012871709862,
+    "twoSided": 0.0008282025743419724
+   },
+   "withoutCorrection": {
+    "less": 0.9995858988889608,
+    "greater": 0.0004141011110391938,
+    "twoSided": 0.0008282022220783876
+   }
+  },
+  {
+   "name": "20000 pairs",
+   "x": {
+    "count": 20000,
+    "multiplier": 12347,
+    "modulus": 100003,
+    "offset": 900
+   },
+   "y": {
+    "count": 20000,
+    "multiplier": 45677,
+    "modulus": 100019,
+    "offset": 0
+   },
+   "positive": 102411617.0,
+   "negative": 97598383.0,
+   "withCorrection": {
+    "less": 0.9983976143700581,
+    "greater": 0.001602391976949891,
+    "twoSided": 0.003204783953899782
+   },
+   "withoutCorrection": {
+    "less": 0.998397611196557,
+    "greater": 0.0016023888034430002,
+    "twoSided": 0.0032047776068860005
+   }
+  },
+  {
+   "name": "a very small tail",
+   "differences": {
+    "count": 5000,
+    "multiplier": 389,
+    "modulus": 1009,
+    "offset": -350
+   },
+   "positive": 9466440.0,
+   "negative": 3011070.0,
+   "withCorrection": {
+    "less": 1.0,
+    "greater": 2.179398604578894e-220,
+    "twoSided": 4.358797209157788e-220
+   },
+   "withoutCorrection": {
+    "less": 1.0,
+    "greater": 2.1790597286681284e-220,
+    "twoSided": 4.358119457336257e-220
+   }
+  }
+ ]
+}

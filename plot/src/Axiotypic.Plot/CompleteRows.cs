@@ -11,14 +11,16 @@ internal readonly struct CompleteRows(ImmutableArray<RowRun> runs, int length)
 {
     private int Count { get; } = runs.Sum(run => run.Length);
 
-    public PreparedColumn<T> Keep<T>(string name, Column<T> column)
+    public PreparedColumn<T> Keep<T>(string name, Column<T> column, PreparationCancellation cancellation)
         where T : notnull
     {
+        cancellation.Check();
+
         // A missing value can be stored as an ordinary number such as zero, which only its flag tells apart.
-        return new(name, Count == length ? column : column.WithValues(Keep(column.Values), Present(column)));
+        return new(name, Count == length ? column : column.WithValues(Keep(column.Values, cancellation), Present(column, cancellation)));
     }
 
-    public ImmutableArray<T> Keep<T>(ImmutableArray<T> values)
+    public ImmutableArray<T> Keep<T>(ImmutableArray<T> values, PreparationCancellation cancellation)
     {
         if (Count == length)
         {
@@ -28,6 +30,7 @@ internal readonly struct CompleteRows(ImmutableArray<RowRun> runs, int length)
         var kept = ImmutableArray.CreateBuilder<T>(Count);
         foreach (var run in runs)
         {
+            cancellation.Check();
             kept.AddRange(values.AsSpan(run.Start, run.Length));
         }
 
@@ -35,7 +38,7 @@ internal readonly struct CompleteRows(ImmutableArray<RowRun> runs, int length)
     }
 
     // Returns no flags when every kept row has a value.
-    private bool[] Present<T>(Column<T> column)
+    private bool[] Present<T>(Column<T> column, PreparationCancellation cancellation)
         where T : notnull
     {
         bool[] present = [];
@@ -44,6 +47,7 @@ internal readonly struct CompleteRows(ImmutableArray<RowRun> runs, int length)
         {
             for (var row = run.Start; row < run.Start + run.Length; row++, next++)
             {
+                cancellation.Check();
                 if (!column.IsValid(row))
                 {
                     if (present.Length == 0)
@@ -60,7 +64,7 @@ internal readonly struct CompleteRows(ImmutableArray<RowRun> runs, int length)
         return present;
     }
 
-    public ImmutableArray<int> Omitted()
+    public ImmutableArray<int> Omitted(PreparationCancellation cancellation)
     {
         if (Count == length)
         {
@@ -71,8 +75,10 @@ internal readonly struct CompleteRows(ImmutableArray<RowRun> runs, int length)
         var next = 0;
         foreach (var run in runs)
         {
+            cancellation.Check();
             while (next < run.Start)
             {
+                cancellation.Check();
                 rows.Add(next++);
             }
 
@@ -81,12 +87,14 @@ internal readonly struct CompleteRows(ImmutableArray<RowRun> runs, int length)
 
         while (next < length)
         {
+            cancellation.Check();
             rows.Add(next++);
         }
 
         return rows.MoveToImmutable();
     }
 
+    /// <summary>Lists the source row of each kept row. A reader can ask for this long after preparation, so nothing cancels it.</summary>
     public ImmutableArray<ImmutableArray<int>> Sources()
     {
         var rows = ImmutableArray.CreateBuilder<ImmutableArray<int>>(Count);

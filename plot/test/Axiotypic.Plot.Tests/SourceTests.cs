@@ -9,6 +9,8 @@ namespace Axiotypic.Plot.Tests;
 
 public class SourceTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void AProjectedFrameKeepsRepeatedRowsPairedInThePlot()
     {
@@ -18,7 +20,7 @@ public class SourceTests
         var source = Source.FromFrame(frame);
         var figure = Figure.Single(Plots.Points(source.Column<double>("amount"), source.Column<double>("response")));
 
-        var table = TableEmitter.Write(figure.Prepare());
+        var table = TableEmitter.Write(figure.Prepare(Token));
         Assert.Contains("x (Double, named \"amount\"): 10, 0, 10", table, StringComparison.Ordinal);
         Assert.Contains("y (Double, named \"response\"): 22, 10, 22", table, StringComparison.Ordinal);
     }
@@ -44,7 +46,7 @@ public class SourceTests
                 y (Double, named "response"): 10, -7, 22
 
             """;
-        Assert.Equal(Expected.ReplaceLineEndings("\n"), TableEmitter.Write(figure.Prepare()));
+        Assert.Equal(Expected.ReplaceLineEndings("\n"), TableEmitter.Write(figure.Prepare(Token)));
     }
 
     [Fact]
@@ -53,12 +55,12 @@ public class SourceTests
         var frame = MakeFrame();
         var source = Source.FromFrame(frame);
         var figure = Figure.Single(Plots.Points(source.Column<double>("dose"), source.Column<double>("response")));
-        var before = TableEmitter.Write(figure.Prepare());
+        var before = TableEmitter.Write(figure.Prepare(Token));
 
         ((Series<double>)frame["dose"]!).AsSpan().Fill(99);
         ((Series<double>)frame["response"]!).AsSpan().Fill(99);
 
-        Assert.Equal(before, TableEmitter.Write(figure.Prepare()));
+        Assert.Equal(before, TableEmitter.Write(figure.Prepare(Token)));
         Assert.Contains("0, 1, 10", before, StringComparison.Ordinal);
 
         // Another layer made later still agrees with the first.
@@ -116,7 +118,7 @@ public class SourceTests
 
         Assert.Equal([0, 1, 10], dose.Values);
         Assert.Equal(("dose", "response"), (dose.Name, response.Name));
-        var panel = Assert.Single(Figure.Single(Plots.Points(dose, response)).Prepare().Panels);
+        var panel = Assert.Single(Figure.Single(Plots.Points(dose, response)).Prepare(Token).Panels);
         Assert.Equal(("dose", "response"), (panel.X.Title, panel.Y.Title));
     }
 

@@ -71,7 +71,7 @@ public class LabelTests
     public void ADeclinedScriptStopsLayout()
     {
         var panel = Plots.Points([1, 2], [0, 1]).WithX(Axis.Linear().WithTitle("Dose 漢"));
-        var prepared = Figure.Single(panel).Prepare();
+        var prepared = Figure.Single(panel).Prepare(Token);
 
         Assert.False(prepared.TryLayout(new SizeD(640, 480), new TextStyle(DejaVuSans.Regular, 12), out var layout, out var problems));
         Assert.Null(layout);
@@ -90,7 +90,7 @@ public class LabelTests
         var axis = Axis.Linear().WithTitle("a漢");
         var figure = Figure.Single(Plots.Line([0, 1], [1, 2]).WithX(axis).WithY(axis));
         var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
-        Assert.True(figure.Prepare().TryLayout(new(640, 480), style, out var layout, out var diagnostics));
+        Assert.True(figure.Prepare(Token).TryLayout(new(640, 480), style, out var layout, out var diagnostics));
         Assert.Equal(diagnostics, layout.Diagnostics);
         Assert.Equal(["x", "y"], diagnostics.Select(problem => problem.Channel));
         Assert.All(diagnostics, problem =>
@@ -122,7 +122,7 @@ public class LabelTests
             .WithX(Axis.Linear().WithTitle("Dose (mg)"))
             .WithY(Axis.Linear().WithTitle("Response"));
         var figure = Figure.Single(panel);
-        var labels = figure.Prepare().Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture, Token).Labels;
+        var labels = figure.Prepare(Token).Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture, Token).Labels;
         Assert.Contains(labels, label => label.Role == LabelRole.YTitle);
         Assert.Contains(labels, label => label.Role == LabelRole.XTick && label.Text == "-1.5");
         Assert.Contains(labels, label => label.Role == LabelRole.YTick && label.Text.Contains('-', StringComparison.Ordinal));
@@ -141,11 +141,11 @@ public class LabelTests
         var style = new TextStyle(DejaVuSans.Regular, 12);
         var size = new SizeD(640, 480);
 
-        var decimals = Figure.Single(Plots.Points([0, 1], [0, 1])).Prepare();
+        var decimals = Figure.Single(Plots.Points([0, 1], [0, 1])).Prepare(Token);
         Assert.False(decimals.TryLayout(size, style, culture, out _, out var problems));
         Assert.All(problems, problem => Assert.Equal(TextDiagnosticCode.UnsupportedScript, problem.Text!.Code));
 
-        var integers = Figure.Single(Plots.Points([0, 100], [0, 100])).Prepare();
+        var integers = Figure.Single(Plots.Points([0, 100], [0, 100])).Prepare(Token);
         Assert.True(integers.TryLayout(size, style, culture, out _, out _));
     }
 
@@ -155,9 +155,9 @@ public class LabelTests
         var layer = Mark.RuleX(1).WithKey("reference");
         var panel = Panel.Create(layer);
         var blank = Panel.Create(layer.WithTitle("  "));
-        var summary = Figure.Single(panel).Prepare().Summary;
+        var summary = Figure.Single(panel).Prepare(Token).Summary;
         Assert.Contains("reference", summary, StringComparison.Ordinal);
-        Assert.Equal(summary, Figure.Single(blank).Prepare().Summary);
+        Assert.Equal(summary, Figure.Single(blank).Prepare(Token).Summary);
     }
 
     [Fact]
@@ -191,7 +191,7 @@ public class LabelTests
         var rule = Mark.RuleY(1).WithTitle("Value 漢");
         var panel = Panel.Create(rule, rule, rule.WithLineWidth(4));
         var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
-        var layout = Figure.Single(panel).Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture, Token);
+        var layout = Figure.Single(panel).Prepare(Token).Layout(new(640, 480), style, CultureInfo.InvariantCulture, Token);
         Assert.Equal(2, layout.Labels.Count(label => label.Role == LabelRole.Legend));
         Assert.Equal(["legend", "legend"], layout.Diagnostics.Select(problem => problem.Channel));
     }
@@ -204,7 +204,7 @@ public class LabelTests
         culture.NumberFormat.NumberDecimalSeparator = "𝒩";
         var style = Figure.DefaultTextStyle();
         var panel = Plots.Points([0, 10], [0, 10]).WithoutMargins();
-        var layout = Figure.Single(panel).Prepare().Layout(new(265, 220), style, culture, Token);
+        var layout = Figure.Single(panel).Prepare(Token).Layout(new(265, 220), style, culture, Token);
 
         var label = Assert.Single(layout.Labels, item => item.Role == LabelRole.XTick && item.Text == "2𝒩5");
         var line = TextLayout.SingleLine(label.Text, style, Token);
@@ -219,7 +219,7 @@ public class LabelTests
         var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
         culture.NumberFormat.NumberDecimalSeparator = ",";
         var size = new SizeD(640.5, 480);
-        var layout = figure.Prepare().Layout(size, style, culture, Token);
+        var layout = figure.Prepare(Token).Layout(size, style, culture, Token);
         Assert.Contains(layout.Labels, label => label.Text == "0,2");
         using var output = new MemoryStream();
         figure.Layout(size, style, culture).WriteSvg(output);

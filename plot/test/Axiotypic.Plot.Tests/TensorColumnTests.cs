@@ -8,6 +8,8 @@ namespace Axiotypic.Plot.Tests;
 
 public class TensorColumnTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void StridedAndContiguousTensorsGiveTheSameTable()
     {
@@ -22,8 +24,8 @@ public class TensorColumnTests
             Column.FromTensor(new ReadOnlyTensorSpan<double>([10, -7, 22]))));
         var arrays = Figure.Single(Plots.Points([0.0, 1, 10], [10.0, -7, 22]));
 
-        Assert.Equal(TableEmitter.Write(arrays.Prepare()), TableEmitter.Write(strided.Prepare()));
-        Assert.Equal(TableEmitter.Write(arrays.Prepare()), TableEmitter.Write(contiguous.Prepare()));
+        Assert.Equal(TableEmitter.Write(arrays.Prepare(Token)), TableEmitter.Write(strided.Prepare(Token)));
+        Assert.Equal(TableEmitter.Write(arrays.Prepare(Token)), TableEmitter.Write(contiguous.Prepare(Token)));
         Assert.Equal(arrays, strided);
     }
 

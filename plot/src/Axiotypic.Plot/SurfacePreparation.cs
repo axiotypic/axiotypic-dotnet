@@ -11,7 +11,7 @@ namespace Axiotypic.Plot;
 internal static class SurfacePreparation
 {
     /// <summary>Returns the prepared surface, or null after reporting the problems of all three axes.</summary>
-    public static PreparedSurface? Prepare(SurfacePanel panel, ImmutableArray<PlotDiagnostic>.Builder faults)
+    public static PreparedSurface? Prepare(SurfacePanel panel, ImmutableArray<PlotDiagnostic>.Builder faults, PreparationCancellation cancellation)
     {
         var count = faults.Count;
         var grid = panel.Grid;
@@ -25,11 +25,12 @@ internal static class SurfacePreparation
             ? null
             : new(
                 grid, x.Finish(), y.Finish(), z.Finish(), panel.Turn, panel.Elevation,
-                panel.Color is { } color ? (color.R, color.G, color.B) : null);
+                panel.Color is { } color ? (color.R, color.G, color.B) : null,
+                !HasCell(grid, cancellation));
 
         ScalePreparation Read(string name, Axis? axis, Column<double> values, ExactNumber margin, bool areRows)
         {
-            var scale = new ScalePreparation(name, axis, null, faults) { DefaultMargin = margin };
+            var scale = new ScalePreparation(name, axis, null, faults, cancellation) { DefaultMargin = margin };
             if (scale.RequireSurfaceAxis())
             {
                 scale.CheckLimits();
@@ -38,6 +39,22 @@ internal static class SurfacePreparation
 
             return scale;
         }
+    }
+
+    private static bool HasCell(ContourGrid grid, PreparationCancellation cancellation)
+    {
+        var columns = grid.X.Values.Length;
+        for (var i = columns; i < grid.Values.Values.Length; i++)
+        {
+            cancellation.Check();
+            if (i % columns > 0 && grid.Values.IsValid(i) && grid.Values.IsValid(i - 1)
+                && grid.Values.IsValid(i - columns) && grid.Values.IsValid(i - columns - 1))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
 
@@ -72,6 +89,7 @@ internal sealed partial class ScalePreparation
         double? smallest = null, largest = null;
         for (var i = 0; i < values.Values.Length; i++)
         {
+            cancellation.Check();
             if (!values.IsValid(i))
             {
                 continue;
@@ -104,17 +122,15 @@ internal sealed partial class ScalePreparation
 /// <param name="Turn">How far the box turns, in degrees.</param>
 /// <param name="Elevation">The height of the eye, in degrees.</param>
 /// <param name="Color">The caller's color, or null for the default.</param>
+/// <param name="IsEmpty">Whether no cell has a value at each of its corners.</param>
 internal sealed record PreparedSurface(
     ContourGrid Grid, PreparedScale X, PreparedScale Y, PreparedScale Z, double Turn, double Elevation,
-    (byte R, byte G, byte B)? Color)
+    (byte R, byte G, byte B)? Color, bool IsEmpty)
 {
     private readonly Lazy<PreparedTable> _table = new(() => CreateTable(Grid));
 
     /// <summary>Gets the table, which has a row for each position. It can be far larger than the grid, so only a reader of it needs it.</summary>
     public PreparedTable Table => _table.Value;
-
-    /// <summary>Gets whether no cell has a value at each of its corners.</summary>
-    public bool IsEmpty { get; } = !HasCell(Grid);
 
     /// <summary>Names a grid position for a reader, with the titles of the axes, such as "Slope 0.5 and Intercept 0".</summary>
     public string Describe(int index)
@@ -125,21 +141,6 @@ internal sealed record PreparedSurface(
             $"{Label(X, "x")} {Grid.X.Values[column]:R} and {Label(Y, "y")} {Grid.Y.Values[row]:R}");
 
         static string Label(PreparedScale scale, string channel) => string.IsNullOrWhiteSpace(scale.Title) ? channel : scale.Title;
-    }
-
-    private static bool HasCell(ContourGrid grid)
-    {
-        var columns = grid.X.Values.Length;
-        for (var i = columns; i < grid.Values.Values.Length; i++)
-        {
-            if (i % columns > 0 && grid.Values.IsValid(i) && grid.Values.IsValid(i - 1)
-                && grid.Values.IsValid(i - columns) && grid.Values.IsValid(i - columns - 1))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static PreparedTable CreateTable(ContourGrid grid)

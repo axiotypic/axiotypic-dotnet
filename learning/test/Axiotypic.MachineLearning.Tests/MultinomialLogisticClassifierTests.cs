@@ -592,6 +592,85 @@ public sealed class MultinomialLogisticClassifierTests
     }
 
     [Fact]
+    public void ALargeMoveRetainsTheChangeInASmallLoss()
+    {
+        // The true class has score zero. The loss rounds to the sum of the other exponentials,
+        // which fall by a factor of exp(120) on this step.
+        var loss = Math.Exp(-40) + Math.Exp(-45);
+        Assert.Equal(-loss, LossChange([-40, 0, -45], [-120, 0, -120], [1]), loss * 1e-14);
+        Assert.Equal(loss, LossChange([-160, 0, -165], [120, 0, 120], [1]), loss * 1e-14);
+    }
+
+    [Fact]
+    public void TiedLeadersPreserveTheChangeInASmallProbability()
+    {
+        // The two leaders contribute 2. Changing the third term from exp(-40) to exp(-160)
+        // changes the log of the sum by -exp(-40) / 2 to double precision.
+        var change = Math.Exp(-40) / 2;
+        Assert.Equal(-change, LossChange([0, 0, -40], [0, 0, -120], [0]), change * 1e-14);
+        Assert.Equal(change, LossChange([0, 0, -160], [0, 0, 120], [0]), change * 1e-14);
+    }
+
+    [Fact]
+    public void AnUnrelatedLargeMovePreservesSmallChangesAmongTiedLeaders()
+    {
+        // The third class contributes less than 1e-69. The second has probability 1/2,
+        // so either small move changes the loss of the first by half the move.
+        Assert.Equal(-5e-19, LossChange([0, 0, -160], [0, -1e-18, -120], [0]), 1e-32);
+        Assert.Equal(5e-19, LossChange([0, 0, -160], [0, 1e-18, -120], [0]), 1e-32);
+
+        // Swapping the first two scores leaves only the change in the third.
+        var change = Math.Exp(-40) / (2 + Math.Exp(-0.25));
+        Assert.Equal(-change, LossChange([0, -0.25, -40, 0], [-0.25, 0.25, -120, 0], [3]), change * 1e-14);
+    }
+
+    [Fact]
+    public void ALargeMoveSurvivesRoundingOfALargeStartingLoss()
+    {
+        // The loss is the leading score less the score of the true class, to double precision.
+        Assert.Equal(120, LossChange([0, Math.ScaleB(1, 60), 0], [8, 128, 0], [0]));
+    }
+
+    [Fact]
+    public void ACommonOffsetCannotHideAChangeOfLeadingClass()
+    {
+        // Initially the three classes have equal probability. The move makes the true class
+        // nearly certain, even though adding it to the common offset rounds it away.
+        var offset = Math.ScaleB(1, 60);
+        Assert.Equal(-Math.Log(3), LossChange([offset, offset, offset], [0, 120, 0], [1]), 1e-14);
+
+        // With a distant true class, the two leading scores start tied. Their contribution
+        // changes from offset + log(2) to offset + 120.
+        Assert.Equal(120 - Math.Log(2), LossChange([offset, offset, 0], [0, 120, 0], [2]), 1e-13);
+    }
+
+    [Fact]
+    public void ALargeMoveCanChangeTheLeaderNearTheLimitOfDouble()
+    {
+        // The old leading score plus the move of the true class overflows, but each new score fits.
+        // In units of 2^1021 the initial scores are (5, 3, 0) and the final ones are (5, 7, 6).
+        var unit = Math.ScaleB(1, 1021);
+        Assert.Equal(-4 * unit, LossChange([5 * unit, 3 * unit, 0], [0, 4 * unit, 6 * unit], [2]));
+        Assert.False(double.IsFinite(LossChange([5 * unit, 3 * unit, 0], [4 * unit, 0, 0], [2])));
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 1)]
+    [InlineData(true, 2)]
+    public void AFiniteLossDecreaseCanReachTheLimitOfDouble(bool changeLeader, int label)
+    {
+        // The initial gap is exactly MaxValue. All scores finish at -offset, except that
+        // the first can finish below the others. The final loss is at most log(3).
+        var half = double.MaxValue / 2;
+        var offset = 3 * Math.ScaleB(1, 970);
+        var high = half - offset;
+        var low = -half - offset;
+        var move = changeLeader ? Math.BitDecrement(-half) : -half;
+        Assert.Equal(-double.MaxValue, LossChange([high, low, low], [move, half, half], [label]));
+    }
+
+    [Fact]
     public void AChangeInTheLossKeepsItsDigits()
     {
         foreach (var entry in LossChanges.EnumerateArray())

@@ -52,6 +52,7 @@ internal sealed partial class PanelPreparation
         {
             for (var i = run.Start; i < run.Start + run.Length; i++)
             {
+                cancellation.Check();
                 if ((uint)indices[i] < (uint)groups.Length)
                 {
                     groups[indices[i]].Add(i);
@@ -68,7 +69,7 @@ internal sealed partial class PanelPreparation
             new PreparedColumn<int>("count", counts),
         ])
         {
-            SourceRows = ImmutableArray.CreateRange(groups, rows => rows.DrainToImmutable()),
+            SourceRows = Drain(groups),
             OmittedRows = omitted,
         };
 
@@ -97,6 +98,7 @@ internal sealed partial class PanelPreparation
         {
             for (var i = 0; i < data.Values.Values.Length; i++)
             {
+                cancellation.Check();
                 if (!data.Values.IsValid(i))
                 {
                     continue;
@@ -139,6 +141,7 @@ internal sealed partial class PanelPreparation
             _y.IncludeZero(layer.Key!, isBaseline: true);
             for (var i = 0; i < groups.Length; i++)
             {
+                cancellation.Check();
                 var count = ExactNumber.FromInteger(groups[i].Count);
                 var height = count / (ExactNumber.FromInteger(included) * (edges[i + 1] - edges[i]));
                 density.Add(height);
@@ -158,7 +161,7 @@ internal sealed partial class PanelPreparation
         var upper = data.Bins.Upper;
         var table = new PreparedTable(included == 0 ? [] : [lower, upper, counts, densities])
         {
-            SourceRows = included == 0 ? [] : ImmutableArray.CreateRange(groups, rows => rows.DrainToImmutable()),
+            SourceRows = included == 0 ? [] : Drain(groups),
             OmittedRows = omitted,
             UnderflowRows = below.DrainToImmutable(),
             OverflowRows = above.DrainToImmutable(),
@@ -176,6 +179,7 @@ internal sealed partial class PanelPreparation
         var rows = ImmutableArray.CreateBuilder<int>();
         for (var i = 0; i < values.Values.Length; i++)
         {
+            cancellation.Check();
             if (!values.IsValid(i))
             {
                 if (policy == MissingValues.Reject)
@@ -191,8 +195,22 @@ internal sealed partial class PanelPreparation
         return rows.DrainToImmutable();
     }
 
-    private static ImmutableArray<ImmutableArray<int>.Builder> Groups(int count)
+    // There can be as many groups as rows.
+    private ImmutableArray<ImmutableArray<int>.Builder> Groups(int count)
     {
-        return [.. Enumerable.Range(0, count).Select(_ => ImmutableArray.CreateBuilder<int>())];
+        return [.. Enumerable.Range(0, count).Select(_ =>
+        {
+            cancellation.Check();
+            return ImmutableArray.CreateBuilder<int>();
+        })];
+    }
+
+    private ImmutableArray<ImmutableArray<int>> Drain(ImmutableArray<ImmutableArray<int>.Builder> groups)
+    {
+        return ImmutableArray.CreateRange(groups, rows =>
+        {
+            cancellation.Check();
+            return rows.DrainToImmutable();
+        });
     }
 }

@@ -23,7 +23,9 @@ internal static class UtcInstant
         TryTicks(value) ?? throw new ArgumentException("Use a DateTimeOffset, UTC DateTime or DateTime64.", parameter);
 
     public static string Describe(ExactNumber value) =>
-        new DateTime((long)value.RoundToInteger(), DateTimeKind.Utc).ToString("O", CultureInfo.InvariantCulture);
+        ToDateTime(value).ToString("O", CultureInfo.InvariantCulture);
+
+    public static DateTime ToDateTime(ExactNumber value) => new((long)value.RoundToInteger(), DateTimeKind.Utc);
 }
 
 internal sealed partial class ScalePreparation
@@ -44,6 +46,7 @@ internal sealed partial class ScalePreparation
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
             {
+                cancellation.Check();
                 if (UtcInstant.TryTicks(column.Values[row]) is not { } ticks)
                 {
                     Report(PlotDiagnosticCode.InvalidData,

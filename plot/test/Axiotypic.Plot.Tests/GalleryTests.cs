@@ -15,6 +15,8 @@ namespace Axiotypic.Plot.Tests;
 
 public class GalleryTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void IndependentPanels()
     {
@@ -37,6 +39,67 @@ public class GalleryTests
             .WithSharedX().WithSharedY(AxisSharing.Row).WithSharedLegend();
 
         Compare("shared-grid", figure, Gallery.sharedGrid());
+    }
+
+    [Fact]
+    public void ColoredPoints()
+    {
+        int[] east = [0, 1, 2, 3, 4, 5];
+        int[] north = [2, 4, 1, 3, 5, 2];
+        int?[] moisture = [12, 18, 25, null, 31, 44];
+        var points = Mark.Points(Column.Copy(east), Column.Copy(north))
+            .WithColorValues(Column.FromNullable(moisture)).WithMarkerSize(12).WithKey("samples");
+        var panel = Panel.Create(points)
+            .WithX(Axis.Linear().WithTitle("East (m)")).WithY(Axis.Linear().WithTitle("North (m)"))
+            .WithColorScale(ColorScale.LowToHigh(new Range<int>(10, 40)).WithTitle("Moisture (%)").WithMissingLabel("Not measured"));
+        var figure = Figure.Single(panel).WithTitle("Soil moisture by position");
+
+        Compare("colored-points", figure, Gallery.coloredPoints());
+    }
+
+    [Fact]
+    public void SharedColors()
+    {
+        static Panel Residuals(int[] x, int[] y, int[] errors) =>
+            Panel.Create(Mark.Points(x, y).WithColorValues(errors).WithMarkerSize(12).WithKey("residuals"));
+        var first = Residuals([1, 2, 3], [1, 3, 2], [-10, 0, 10])
+            .WithColorScale(ColorScale.Around(0).WithTitle("Residual (mm)"));
+        var second = Residuals([1, 3], [2, 1], [0, 10]);
+        var figure = Figure.Grid(1, 2, first, second).WithSharedColorScale();
+
+        Compare("shared-colors", figure, Gallery.sharedColors());
+    }
+
+    [Fact]
+    public void HeatMap()
+    {
+        // A row for each school and a column for each term. NaN marks a term without a test.
+        double[] change = [-1, -0.25, 0.5, 0, double.NaN, 0.75, 0.25, 0.5, 1];
+        var heatMap = Mark.HeatMap(["Autumn", "Spring", "Summer"], ["Ash Road", "Bridge", "Castle"], new ReadOnlyTensorSpan<double>(change, [3, 3]))
+            .WithCellLabels().WithKey("change");
+        var panel = Panel.Create(heatMap)
+            .WithX(Axis.Category().WithTitle("Term")).WithY(Axis.Category().WithTitle("School"))
+            .WithColorScale(ColorScale.Around(0.0).WithTitle("Change in score").WithMissingLabel("No test"));
+        var figure = Figure.Single(panel).WithTitle("Change in reading score by school and term");
+
+        Compare("heat-map", figure, Gallery.heatMap());
+    }
+
+    [Fact]
+    public void Violins()
+    {
+        int[] north = [2, 3, 3, 4, 4, 4, 5, 5, 6, 7, 8, 14];
+        int[] south = [3, 4, 6, 7, 8, 9, 9, 10, 10, 11, 12, 13];
+        int[] west = [5, 6, 6];
+        string[] routes = [.. north.Select(_ => "North"), .. south.Select(_ => "South"), .. west.Select(_ => "West")];
+
+        // A wait cannot be negative.
+        var options = new ViolinOptions { Density = new() { Lower = 0 } };
+        var panel = Panel.Create(Mark.Violin(routes, [.. north, .. south, .. west], options).WithKey("waits"))
+            .WithY(Axis.Linear(new Range<int>(0, 20)).WithTitle("Wait (min)"));
+        var figure = Figure.Single(panel).WithTitle("Distribution of waiting times by route");
+
+        Compare("violins", figure, Gallery.violins());
     }
 
     [Fact]
@@ -79,14 +142,14 @@ public class GalleryTests
             new DateTimeOffset(2024, 3, 31, 20, 0, 0, TimeSpan.FromHours(-4)),
         };
         var layer = Mark.RangeY(dates, [1, 2, 3], [3, 4, 5], caps: false).WithKey("forecast");
-        var x = Axis.Utc().WithTitle("Date").WithUtcTicks(dates, ["1 Feb 2024", "1 Mar 2024", "1 Apr 2024"]);
+        var x = Axis.Utc().WithTitle("Date").WithUtcTicks(dates).WithTickFormat(TickFormat.Date);
         var panel = Panel.Create(layer).WithX(x);
         var figure = Figure.Single(panel);
 
         var (layout, _) = Compare("utc", figure, Gallery.utc());
         Assert.Equal(["1 Feb 2024", "1 Mar 2024", "1 Apr 2024"],
             layout.Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text));
-        Assert.Contains("Date (UTC) from 2024-01-29T00:00:00.0000000Z to 2024-04-04T00:00:00.0000000Z.", figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains("Date (UTC) from 2024-01-29T00:00:00.0000000Z to 2024-04-04T00:00:00.0000000Z.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -99,7 +162,7 @@ public class GalleryTests
         var figure = Figure.Single(panel).WithTitle("Orders by shift");
 
         Compare("groupedBars", figure, Gallery.groupedBars());
-        Assert.Contains("Morning (grouped bars, series 1 of 2), 3 bars, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains("Morning (grouped bars, series 1 of 2), 3 bars, 0 omitted.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -112,7 +175,7 @@ public class GalleryTests
         var figure = Figure.Single(panel).WithTitle("Change in stock");
 
         Compare("stackedBars", figure, Gallery.stackedBars());
-        Assert.Contains("North (stacked bars), 3 segments, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains("North (stacked bars), 3 segments, 0 omitted.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -122,7 +185,7 @@ public class GalleryTests
         var figure = Figure.Single(panel).WithTitle("Units in stock");
 
         Compare("step", figure, Gallery.step());
-        Assert.Contains("layer-1 (step line, changes at interval end), 4 observations, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains("layer-1 (step line, changes at interval end), 4 observations, 0 omitted.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -133,7 +196,7 @@ public class GalleryTests
         var figure = Figure.Single(panel).WithTitle("Residuals against fitted values");
 
         Compare("residuals", figure, Gallery.residuals());
-        Assert.Contains("residuals (observed minus fitted), 3 observations, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains("residuals (observed minus fitted), 3 observations, 0 omitted.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -146,7 +209,7 @@ public class GalleryTests
         var figure = Figure.Single(panel).WithTitle("Normal quantile comparison");
 
         Compare("quantiles", figure, Gallery.quantiles());
-        Assert.Contains("(Q–Q plot, midpoint probabilities), 4 observations, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains("(Q–Q plot, midpoint probabilities), 4 observations, 0 omitted.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -160,7 +223,7 @@ public class GalleryTests
 
         Compare("ecdf", figure, Gallery.ecdf());
         Assert.Contains("Readings (empirical cumulative distribution), 6 observations, 3 jumps.",
-            figure.Prepare().Summary, StringComparison.Ordinal);
+            figure.Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -173,7 +236,7 @@ public class GalleryTests
         var figure = Figure.Single(panel);
 
         Compare("nonlinear", figure, Gallery.nonlinear());
-        Assert.Contains("Dose (mg) (log10) from 0.794328 to 125.8925. Count (square root) from 0 to 9.", figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains("Dose (mg) (log10) from 0.794328 to 125.8925. Count (square root) from 0 to 9.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -229,7 +292,7 @@ public class GalleryTests
         var figure = Figure.Single(panel).WithTitle("Observed and model densities");
 
         Compare("density", figure, Gallery.density());
-        Assert.Contains("Model (sampled function), 9 samples, 0 nonfinite.", figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains("Model (sampled function), 9 samples, 0 nonfinite.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -251,7 +314,7 @@ public class GalleryTests
         Assert.Contains(
             "Error (lines of equal value), levels 1, 1.5, 2, 2.5, 1353 grid positions, 0 missing. "
                 + "Lowest value 0.7071 at Slope 0.5 and Intercept 0.",
-            figure.Prepare().Summary, StringComparison.Ordinal);
+            figure.Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -271,7 +334,7 @@ public class GalleryTests
         Assert.Empty(layout.Diagnostics);
         Assert.Contains(
             "Lowest value 0.7071 at Slope 0.5 and Intercept 0. Highest value 2.630 at Slope -2 and Intercept -1.5; ",
-            figure.Prepare().Summary, StringComparison.Ordinal);
+            figure.Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -321,7 +384,7 @@ public class GalleryTests
         var figure = Figure.Single(panel).WithTitle("Values around the target");
 
         Compare("area", figure, Gallery.area());
-        Assert.Contains("layer-1 (area to baseline 10), 4 observations, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains("layer-1 (area to baseline 10), 4 observations, 0 omitted.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -334,7 +397,7 @@ public class GalleryTests
         var figure = Figure.Single(Panel.Create(band, line)).WithTitle("Mean response with pointwise confidence limits");
 
         Compare("uncertainty", figure, Gallery.uncertainty());
-        Assert.Contains("limits (pointwise confidence band for the mean, level 0.95), 4 intervals, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains("limits (pointwise confidence band for the mean, level 0.95), 4 intervals, 0 omitted.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -451,6 +514,23 @@ public class GalleryTests
     }
 
     [Fact]
+    public void LabeledPoints()
+    {
+        int[] number = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        decimal[] energy = [13.60m, 24.59m, 5.39m, 9.32m, 8.30m, 11.26m, 14.53m, 13.62m, 17.42m, 21.56m, 5.14m, 7.65m];
+        string[] symbols = ["H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg"];
+        var panel = Plots.Points(number, energy).Add(Mark.Text(number, energy, symbols).WithKey("symbols"))
+            .WithX(Axis.Linear().WithTitle("Atomic number"))
+            .WithY(Axis.Linear().WithTitle("First ionization energy (eV)"));
+        var figure = Figure.Single(panel).WithTitle("Energy to remove an electron");
+
+        var (layout, _) = Compare("labeled-points", figure, Gallery.labeledPoints());
+        Assert.Equal(symbols, layout.Labels.Where(label => label.Role == LabelRole.Text).Select(label => label.Text));
+        Assert.Empty(layout.Diagnostics);
+        Assert.Empty(figure.Layout(TestContext.Current.CancellationToken).Diagnostics);
+    }
+
+    [Fact]
     public void SharedLegend()
     {
         string[] regions = ["West", "East"];
@@ -490,7 +570,7 @@ public class GalleryTests
         var figure = Figure.Single(Plots.Line([1, 2, 3], [3.0, double.NaN, 5]));
         var size = new SizeD(20, 20);
         var style = new TextStyle(DejaVuSans.Regular, 12);
-        Assert.False(figure.Prepare().TryLayout(size, style, out var layout, out var diagnostics));
+        Assert.False(figure.Prepare(Token).TryLayout(size, style, out var layout, out var diagnostics));
         Assert.Null(layout);
         var result = Gallery.smallPage(size, style);
         Assert.True(result.IsError);
@@ -516,8 +596,8 @@ public class GalleryTests
         Assert.Equal(left.Diagnostics.Select(Describe), right.Diagnostics.Select(Describe));
 
         var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
-        var a = first.Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
-        var b = second.Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
+        var a = first.Prepare(Token).Layout(new(640, 480), style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
+        var b = second.Prepare(Token).Layout(new(640, 480), style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
         Assert.Equal(a.Diagnostics.Select(Describe), b.Diagnostics.Select(Describe));
         Assert.Equal(SvgFile.Write(a.Picture), SvgFile.Write(b.Picture));
 

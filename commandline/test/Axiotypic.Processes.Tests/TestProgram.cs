@@ -13,7 +13,7 @@ internal static class TestProgram
     public const string Name = "Axiotypic.Processes.TestProgram";
 
     // Far longer than a run needs, so that only a run that hangs reaches it.
-    public static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan s_limit = TimeSpan.FromSeconds(30);
 
     public static string FullPath { get; } = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? $"{Name}.exe" : Name);
 
@@ -78,7 +78,7 @@ internal static class TestProgram
     }
 
     /// <summary>Fails if a run does not end, instead of waiting for it.</summary>
-    public static Task<T> InTime<T>(this Task<T> run) => run.WaitAsync(Limit, TestContext.Current.CancellationToken);
+    public static Task<T> InTime<T>(this Task<T> run) => run.WaitAsync(s_limit, TestContext.Current.CancellationToken);
 }
 
 /// <summary>A directory that is deleted with everything in it.</summary>

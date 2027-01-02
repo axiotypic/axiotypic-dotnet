@@ -24,6 +24,9 @@ internal static class TableEmitter
     // Only the normal quantiles in the gallery depend on approximations in the inverse CDF.
     private const string QuantileFormat = "G12";
 
+    // A bandwidth comes from a power and a standard deviation, and a width from an exponential function.
+    private const string ViolinFormat = "G12";
+
     // A figure has hundreds of points on its contours. ContourTests checks their exact coordinates.
     private const string ContourFormat = "G6";
 
@@ -43,7 +46,7 @@ internal static class TableEmitter
             var sharing = figure.Shape.Sharing;
             if (sharing != default)
             {
-                Line(text, 1, $"sharing x={sharing.X}, y={sharing.Y}, legend={(sharing.Legend ? "shared" : "independent")}");
+                Line(text, 1, $"sharing x={sharing.X}, y={sharing.Y}, legend={(sharing.Legend ? "shared" : "independent")}{(sharing.Colors ? ", colors=shared" : "")}");
             }
         }
 
@@ -60,6 +63,11 @@ internal static class TableEmitter
             if (panel.EqualUnits)
             {
                 Line(text, 1, $"equal units");
+            }
+
+            if (panel.ColorBar is { } bar)
+            {
+                Line(text, 1, $"colors: {Describe(bar.Ticks)}{(bar.MiddleText is { } middle ? $", middle {middle}" : "")}");
             }
 
             foreach (var layer in panel.Layers)
@@ -105,6 +113,7 @@ internal static class TableEmitter
             MarkKind.BoxPlot => "box plot",
             MarkKind.Violin => "violin plot",
             MarkKind.Text => "text",
+            MarkKind.HeatMap => "heat map",
             MarkKind.RuleX => "vertical rule",
             MarkKind.RuleY => "horizontal rule",
             MarkKind.Rectangles => "rectangles",
@@ -143,6 +152,12 @@ internal static class TableEmitter
             Line(text, 2, $"{Describe(channel, format)}");
         }
 
+        if (layer.Colors is { } colors)
+        {
+            var levels = layer.Runs.SelectMany(run => Enumerable.Range(run.Start, run.Length)).Select(colors.LevelOf);
+            Line(text, 2, $"color levels {string.Join(", ", levels.Select(level => level?.ToString(CultureInfo.InvariantCulture) ?? "missing"))}");
+        }
+
         if (layer.Table is { } table)
         {
             Line(text, 2, $"table");
@@ -158,14 +173,15 @@ internal static class TableEmitter
                     FitSource => FitFormat,
                     QuantileSource when column.Name == "theoretical" => QuantileFormat,
                     ContourSource when column.Name is "x" or "y" => ContourFormat,
+                    ViolinSource when column.Name is "bandwidth" or "width" => ViolinFormat,
                     _ => null,
                 };
                 Line(text, 3, $"{Describe(column, format)}");
             }
 
-            if (layer.Source is QuantileSource or ResidualSource or TextSource || (layer.Kind == MarkKind.Bars && layer.Source is RowSource))
+            if (layer.Source is QuantileSource or ResidualSource or TextSource || layer.Colors is not null || (layer.Kind == MarkKind.Bars && layer.Source is RowSource))
             {
-                Line(text, 3, $"source rows [{string.Join(", ", table.SourceRows.Select(rows => rows.Single()))}]");
+                Line(text, 3, $"source rows [{string.Join(", ", table.SourceRows.Select(rows => rows.IsEmpty ? "none" : rows.Single().ToString(CultureInfo.InvariantCulture)))}]");
             }
 
             if (layer.Source is ContourSource)
@@ -233,6 +249,7 @@ internal static class TableEmitter
             FunctionSource => "sampled function",
             ContourSource { Grid: var grid, Levels: var levels } =>
                 $"a grid of {grid.Y.Values.Length} rows and {grid.X.Values.Length} columns, levels [{string.Join(", ", levels.Select(Round))}]",
+            HeatMapSource cells => $"{cells.Rows} rows and {cells.Columns} columns of cells",
             ViolinSource violins => $"{violins.Outlines.Length} violins, {violins.Options.Scale}",
             FitSource { Fit: var fit } =>
                 $"a fit with intercept {Round(fit.Intercept)} and slope {Round(fit.Slope)}, input rows unknown",
