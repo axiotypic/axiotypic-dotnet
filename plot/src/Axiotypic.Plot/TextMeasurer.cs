@@ -92,13 +92,7 @@ internal sealed class LabelMeasurer(TextStyle style, CultureInfo culture, Cancel
         return result.ToString();
     }
 
-    public override double Measure(string text)
-    {
-        var measurement = Get(text);
-        return measurement.Line is { } line
-            ? Math.Max(line.Advance, line.InkBounds?.Right ?? 0) + measurement.Offset
-            : 0;
-    }
+    public override double Measure(string text) => Get(text).Bounds.Width;
 
     public override double MeasureDrawable(string text) => Get(text).Line is null ? double.PositiveInfinity : Measure(text);
 
@@ -142,16 +136,21 @@ internal sealed class LabelMeasurer(TextStyle style, CultureInfo culture, Cancel
         {
             if (TextLayout.TrySingleLine(text, style, cancellationToken, out var line, out var problems))
             {
-                _ascent = Math.Max(_ascent, Math.Max(line.Ascent, -line.InkBounds?.Top ?? 0));
-                _descent = Math.Max(_descent, Math.Max(line.Descent, line.InkBounds?.Bottom ?? 0));
+                _ascent = Math.Max(_ascent, -line.LayoutBounds.Top);
+                _descent = Math.Max(_descent, line.LayoutBounds.Bottom);
             }
 
-            measurement = new(line, problems, Math.Max(0, -line?.InkBounds?.Left ?? 0));
+            measurement = new(line, problems, line?.LayoutBounds ?? default);
             _lines.Add(text, measurement);
         }
 
         return measurement;
     }
 
-    private sealed record Measurement(TextLine? Line, ImmutableArray<TextDiagnostic> Problems, double Offset);
+    // A text that cannot be drawn has empty bounds.
+    private sealed record Measurement(TextLine? Line, ImmutableArray<TextDiagnostic> Problems, TextBounds Bounds)
+    {
+        // Subtract from zero, because negating a left edge of zero would give a negative zero.
+        public double Offset => 0 - Bounds.Left;
+    }
 }

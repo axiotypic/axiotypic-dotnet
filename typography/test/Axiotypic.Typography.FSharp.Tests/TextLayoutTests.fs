@@ -67,6 +67,31 @@ let ``A line of spaces has an advance and no ink`` () =
     Assert.Equal(None, Option.ofNullable line.InkBounds)
 
 [<Fact>]
+let ``The layout bounds give the space that a line needs`` () =
+    // TextLayoutTests.cs has the same values.
+    let measure text =
+        let line = TextLayout.SingleLine(text, TextStyle(noto, size = 1000.))
+
+        line.Advance, line.InkBounds |> Option.ofNullable |> Option.map _.Width, line.LayoutBounds.Width
+
+    Assert.Equal((1217., Some 1315., 1315.), measure "jgf")
+    Assert.Equal((1997., Some 1315., 2052.), measure "jgf   ")
+    Assert.Equal((780., None, 780.), measure "   ")
+
+    let empty = TextLayout.SingleLine("", TextStyle(noto, size = 1000.))
+    Assert.Equal(TextBounds(0., -1069., 0., 293.), empty.LayoutBounds)
+    Assert.Equal(1362., empty.LayoutBounds.Height)
+
+[<Fact>]
+let ``A mark is drawn away from the pen`` () =
+    let line = TextLayout.SingleLine("l\u0302", TextStyle(noto, size = 1000.))
+
+    let places =
+        [ for glyph in (Assert.Single line.Runs).Glyphs -> (glyph.OriginX, glyph.OriginY), (glyph.DrawX, glyph.DrawY) ]
+
+    Assert.Equal<((float * float) * (float * float)) list>([ (0., 0.), (0., 0.); (258., 0.), (127., -224.) ], places)
+
+[<Fact>]
 let ``The result of a try can be read by pattern`` () =
     let describe (text: string) unsupported =
         match TextLayout.TrySingleLine(text, TextStyle(noto, size = 1000., UnsupportedText = unsupported)) with

@@ -38,9 +38,12 @@ let width = lines |> Array.map (fun line -> line.Advance) |> Array.max
 let offsets = lines |> Array.map (fun line -> width - line.Advance)
 ```
 
-Right alignment above matches pen positions. To align visible edges, use each line's ink bounds.
-To align decimal separators, use a source-position query once cluster mapping supports it. Avoid
-measuring the prefix independently because kerning and ligatures can change at that boundary.
+Right alignment above matches pen positions. To align visible edges, use each line's ink bounds. To reserve space that
+holds both, use its layout bounds. The [package README](../typography/src/Axiotypic.Typography/README.md#choose-a-measure)
+compares them.
+
+To align decimal separators, use a source-position query once cluster mapping supports it. Avoid measuring the prefix
+independently because kerning and ligatures can change at that boundary.
 
 ## A default face
 
@@ -91,11 +94,11 @@ Bold and oblique faces can follow as further resources in the DejaVu Sans packag
 | `FontSet` | Explicit ordered faces and fallback rules. A single face is sufficient. No process-wide mutable catalog. |
 | `TextStyle` | Face or set, positive finite em size, direction, [language and features](#languages-and-features), and whether unsupported text is rejected or replaced |
 | `FontFeature` | An OpenType feature tag and its value, 1 for on or 0 for off. The common ones have names. |
-| `TextLine` | Original text, ink bounds, advance, ascent, descent, visual runs and diagnostics |
-| `TextBounds` | Left, top, right and bottom, measured from the start of the baseline with y pointing down. Typography has its own type because `RectD` belongs to Drawing. |
+| `TextLine` | Original text, ink bounds, layout bounds, advance, ascent, descent, visual runs and diagnostics |
+| `TextBounds` | Left, top, right and bottom, measured from the start of the baseline with y pointing down, and the width and height between them. Typography has its own type because `RectD` belongs to Drawing. |
 | `GlyphRun` | One face and em size, the glyphs from left to right, and the `TextRange` of the original text that each one shows. Each script has a run of its own. |
 | `TextRange` | A start and a length in UTF-16 units |
-| `PositionedGlyph` | Face-local glyph ID, origin relative to the baseline, offset and advance |
+| `PositionedGlyph` | Face-local glyph ID, origin relative to the baseline, offset and advance, and the drawing position, which is the origin plus the offset |
 | `GlyphOutline` | Ordered contours in unscaled font units with move, line, quadratic, cubic and close operations. No color or drawing types. |
 | `TextDiagnostic` | A code, a message, a UTF-16 range and, where they apply, a script and the faces tried. Callers test the code and never the message. |
 | `TextBlock`, later | Lines, baselines, paragraph level, height, width constraints and a logical-to-visual position map |
@@ -217,6 +220,10 @@ separately, and ink as the union of positioned outline bounds. Report logical ad
 An empty line has zero advance and no ink, with the selected face's line metrics. A space has advance but may have no
 outline. `TextLine.InkBounds` is a `TextBounds?`, with no value when the line has no ink. A zero rectangle at the origin
 would stretch any bounds that it is combined with.
+
+`TextLine.LayoutBounds` always has a value. It is the union of the ink with the rectangle that spans the origin, the
+advance, the ascent and the descent, so an empty line keeps its line metrics. In the formula above, `px + dx` is
+`PositionedGlyph.DrawX` and `py + dy` is `DrawY`.
 
 The [standalone reference](drawing-typography-reference.fsx) uses a synthetic face at 1000 units
 per em, size 20, baseline (40, 60) and advance 650. Its ink ranges from −50 to 550 in x and

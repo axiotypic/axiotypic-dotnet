@@ -1,1 +1,6 @@
 #nullable enable
+Axiotypic.Typography.PositionedGlyph.DrawX.get -> double
+Axiotypic.Typography.PositionedGlyph.DrawY.get -> double
+Axiotypic.Typography.TextBounds.Height.get -> double
+Axiotypic.Typography.TextBounds.Width.get -> double
+Axiotypic.Typography.TextLine.LayoutBounds.get -> Axiotypic.Typography.TextBounds

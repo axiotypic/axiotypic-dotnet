@@ -76,6 +76,91 @@ public class TextLayoutTests
         Assert.Equal(new TextBounds(-55, -765, 1260, 240), line.InkBounds);
     }
 
+    // The F# tests have the same expected values.
+    [Theory]
+    [InlineData("jgf", 1217, 1315, 1315, new[] { -55, -1069, 1260, 293 })]
+    [InlineData("jgf   ", 1997, 1315, 2052, new[] { -55, -1069, 1997, 293 })]
+    [InlineData("   ", 780, null, 780, new[] { 0, -1069, 780, 293 })]
+    [InlineData("", 0, null, 0, new[] { 0, -1069, 0, 293 })]
+    public void TheLayoutBoundsHoldThePenTheHeightsAndTheInk(string text, double advance, int? inkWidth, double width, int[] edges)
+    {
+        ArgumentNullException.ThrowIfNull(edges);
+        var line = TextLayout.SingleLine(text, s_style, TestContext.Current.CancellationToken);
+
+        Assert.Equal((advance, (double?)inkWidth), (line.Advance, line.InkBounds?.Width));
+        Assert.Equal(new TextBounds(edges[0], edges[1], edges[2], edges[3]), line.LayoutBounds);
+        Assert.Equal((width, 1069 + 293), (line.LayoutBounds.Width, line.LayoutBounds.Height));
+    }
+
+    [Fact]
+    public void AMarkAboveTheAscentRaisesTheLayoutBounds()
+    {
+        // The ink is the one that AnAccentStoredApartIsPlacedLikeHarfBuzz checks. The ascent of the font is 1901.
+        var line = TextLayout.SingleLine("W\u0301o", new(s_dejaVu, 2048), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1901, line.Ascent);
+        Assert.Equal(new TextBounds(0, -1906, 2025 + 1253, 483), line.LayoutBounds);
+    }
+
+    [Theory]
+    [InlineData(500, 550)]
+    [InlineData(650, 650)]
+    public void InkOutsideEveryMetricStretchesTheLayoutBounds(int advance, int right)
+    {
+        // The ink of the glyph goes from -50 to 550 across and from 200 below the baseline to 700 above it. The font asks
+        // for only 150 below and 600 above.
+        var file = new TrueTypeFile(
+            [], TrueTypeFile.Simple([(-50, -200, true), (550, -200, true), (550, 700, true), (-50, 700, true)]));
+        file.Tables["hhea"] = TrueTypeFile.Words([1, 0, 600, -150, 90, .. new int[12], 2]);
+        file.Tables["hmtx"] = TrueTypeFile.Words(500, 0, advance, -50);
+        var line = TextLayout.SingleLine("A", new(file.Load(), 1000), TestContext.Current.CancellationToken);
+
+        Assert.Equal((advance, 600, 150), (line.Advance, line.Ascent, line.Descent));
+        Assert.Equal(new TextBounds(-50, -700, right, 200), line.LayoutBounds);
+    }
+
+    [Fact]
+    public void OnlyAFallbackFaceInUseChangesTheLayoutBounds()
+    {
+        // The first face has only A, and asks for 800 above the baseline and 200 below it.
+        var style = new TextStyle(Create(500, 500).Load(), 1000) { FallbackFaces = [s_noto] };
+
+        Assert.Equal(new TextBounds(0, -800, 0, 200), BoundsOf(""));
+        Assert.Equal(new TextBounds(0, -800, 500, 200), BoundsOf("A"));
+        Assert.Equal(new TextBounds(0, -1069, 500 + 564, 293), BoundsOf("A\u00E9"));
+
+        TextBounds BoundsOf(string text) => TextLayout.SingleLine(text, style, TestContext.Current.CancellationToken).LayoutBounds;
+    }
+
+    [Fact]
+    public void TheLayoutBoundsReachBackToAPenBeforeTheStart()
+    {
+        // A is 400 wide with ink from 0 to 500, and B is 300 wide with none. The rule takes 1000 from the advance of A.
+        var file = new TrueTypeFile([], TrueTypeFile.Simple([(0, 0, true), (500, 0, true), (500, 500, true), (0, 500, true)]), []);
+        file.Tables["hmtx"] = TrueTypeFile.Words(500, 0, 400, 0, 300, 0);
+        file.Tables["cmap"] = TrueTypeFile.CharacterMap((3, 1, TrueTypeFile.Segments(('A', 'B', 1))));
+        file.Tables["GPOS"] = TableOf([new("latn", null, null, 0)], [new("kern", 0)], AddToPair(1, 2, -1000));
+        var line = TextLayout.SingleLine("AB", new(file.Load(), 1000), TestContext.Current.CancellationToken);
+
+        Assert.Equal(-300, line.Advance);
+        Assert.Equal(new TextBounds(0, -500, 500, 0), line.InkBounds);
+        Assert.Equal(new TextBounds(-300, -800, 500, 200), line.LayoutBounds);
+    }
+
+    [Fact]
+    public void TheLayoutBoundsOfAnExtremeLineHaveFiniteEdges()
+    {
+        // The largest double is 1.798e308. The edges reach 1.260 times the size, but the width is 1.315 times the size.
+        const double Size = 1.4e308;
+        var bounds = TextLayout.SingleLine("jgf", new(s_noto, Size), TestContext.Current.CancellationToken).LayoutBounds;
+
+        Assert.Equal(-0.055, bounds.Left / Size, 12);
+        Assert.Equal(-1.069, bounds.Top / Size, 12);
+        Assert.Equal(1.260, bounds.Right / Size, 12);
+        Assert.Equal(0.293, bounds.Bottom / Size, 12);
+        Assert.Equal((double.PositiveInfinity, double.PositiveInfinity), (bounds.Width, bounds.Height));
+    }
+
     [Fact]
     public void AMarkIsPlacedByItsOffset()
     {
@@ -84,6 +169,7 @@ public class TextLayoutTests
         // Both glyphs show the letter and its mark. The mark has no width, and it sets the left, top and right edges.
         AssertGlyphs(line, [(79, 258), (2665, 0)], [new(0, 2), new(0, 2)]);
         Assert.Equal(new PositionedGlyph(2665, 258, 0, -131, -224, 0), line.Runs[0].Glyphs[1]);
+        Assert.Equal([(0, 0), (127, -224)], line.Runs[0].Glyphs.Select(glyph => (glyph.DrawX, glyph.DrawY)));
         Assert.Equal(new TextBounds(-40, -990, 298, 0), line.InkBounds);
     }
 

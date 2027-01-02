@@ -69,7 +69,7 @@ internal static class DiagramDrawing
                 // Use the existing vertical padding. Changing a node's size would move the rest of the graph.
                 var role = Fit(node.IsTreatment ? "Treatment" : "Outcome", style, 0.64, box.Width - 0.4 * em, 0.7 * em)
                     ?? throw new InvalidOperationException("The outline has too little room for the treatment or outcome label in this font.");
-                double space = DiagramLabel.Measure(role).Height + 0.04 * em;
+                double space = role.LayoutBounds.Height + 0.04 * em;
                 Center(page, role, node.Center.X, node.Center.Y - (height + 0.04 * em) / 2, accent.Color);
                 top += space / 2;
             }
@@ -92,7 +92,7 @@ internal static class DiagramDrawing
     /// <summary>Gives the page width and the space above or below the graph that a caption needs at its normal size.</summary>
     internal static SizeD MeasureCaption(string caption, TextStyle style)
     {
-        var box = DiagramLabel.Measure(TextLayout.SingleLine(caption, style));
+        var box = TextLayout.SingleLine(caption, style).LayoutBounds;
         return new(CaptionScale * box.Width + style.Size, CaptionScale * box.Height + 0.3 * style.Size);
     }
 
@@ -113,13 +113,13 @@ internal static class DiagramDrawing
 
     private static void Center(PictureBuilder page, TextLine line, double x, double y, Rgba32 ink)
     {
-        var text = DiagramLabel.Measure(line);
-        page.DrawText(line, new PointD(x - text.X - text.Width / 2, y - text.Y - text.Height / 2), ink);
+        var text = line.LayoutBounds;
+        page.DrawText(line, new PointD(x - text.Left - text.Width / 2, y - text.Top - text.Height / 2), ink);
     }
 
     private static TextLine? Fit(string text, TextStyle style, double scale, double width, double height)
     {
-        var box = DiagramLabel.Measure(TextLayout.SingleLine(text, style));
+        var box = TextLayout.SingleLine(text, style).LayoutBounds;
         scale = Math.Min(scale, Math.Min(width / box.Width, height / box.Height));
         return scale < LeastScale ? null : TextLayout.SingleLine(text, style.WithSize(style.Size * scale));
     }
