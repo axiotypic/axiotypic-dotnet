@@ -44,6 +44,17 @@ public class ItemNumberTests
     }
 
     [Fact]
+    public void AColoredPointKeepsTheNumberOfItsRow()
+    {
+        // Row 1 has no position. Row 2 has no color value, so it is drawn in another way.
+        var points = Mark.Points(Column.Copy([0, double.NaN, 2, 3, 4]), Column.Copy([0, 1, 2, 3, 4]));
+        var colored = points.WithColorValues(Column.FromNullable((double?[])[1, 2, null, 4, 4]));
+
+        Assert.Equal([("symbol", 0), ("symbol", 2), ("symbol", 3), ("symbol", 4)], Read(colored));
+        Assert.Equal([("symbol", 0), ("symbol", 2), ("symbol", 3), ("symbol", 4)], Read(colored.WithTitle("Visits")));
+    }
+
+    [Fact]
     public void APointOfAQqPlotHasTheNumberOfItsObservationAndNotItsRank()
     {
         Assert.Equal([("symbol", 1), ("symbol", 2), ("symbol", 0)], Read(Mark.QqPlot([3.0, 1.0, 2.0], NormalDistribution.Standard)));

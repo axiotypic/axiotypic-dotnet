@@ -13,6 +13,8 @@
     <Compile Include="Mark.fs" />
     <Compile Include="Axis.fsi" />
     <Compile Include="Axis.fs" />
+    <Compile Include="ColorScale.fsi" />
+    <Compile Include="ColorScale.fs" />
     <Compile Include="Panel.fsi" />
     <Compile Include="Panel.fs" />
     <Compile Include="SurfacePanel.fsi" />

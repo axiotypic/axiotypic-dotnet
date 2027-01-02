@@ -12,6 +12,7 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 | Distributions | [Empirical cumulative distribution](samples/Ecdf/), [Box plots](samples/BoxPlots/), [Q–Q plot](samples/QqPlot/), [Function curve](samples/FunctionCurve/) |
 | Fitted models | [Residual quantiles](samples/ResidualQuantiles/), [Dose curves](samples/DoseCurves/) |
 | Two inputs | [Lines of equal value](samples/Contours/), [surface](samples/Surface/) |
+| Colors | [Colored points](samples/ColoredPoints/), [Shared color bar](samples/SharedColors/) |
 | Axes | [UTC dates](samples/UtcAxis/), [Nonlinear axes](samples/NonlinearAxes/), [Minor ticks](samples/MinorTicks/), [Measured limits](samples/MeasuredLimits/), [Equal units](samples/EqualUnits/), [Decimal seconds and large integers](samples/DecimalSecondsAndLargeIntegers/) |
 | Intervals | [Rules and rectangles](samples/RulesAndRectangles/), [Estimates and ranges](samples/EstimatesAndRanges/), [Band with a missing bound](samples/BandWithAMissingBound/), [Uncertainty band](samples/UncertaintyBand/), [Filled area](samples/FilledArea/) |
 | Missing values | [Mask and option](samples/MaskAndOption/), [Complete pairs from records](samples/RecordSelectorsKeepOnlyCompletePairs/), [No complete rows](samples/NoCompleteRows/) |
@@ -72,6 +73,8 @@ They check the SVG page size, title and description and compare the file byte fo
 | `FilledArea` | `area` | A curve that crosses the baseline twice | [Text](test/Axiotypic.Plot.Tests/ExpectedText/area.txt) |
 | `IndependentPanels` | `grid` | Different units, a blank cell and repeated layer keys | [Text](test/Axiotypic.Plot.Tests/ExpectedText/grid.txt) |
 | `SharedPanels` | `sharedGrid` | Common axes and one legend for two sensors | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared-grid.txt) |
+| `ColoredPoints` | `coloredPoints` | Points colored by a number, with one missing and one above the limits | [Text](test/Axiotypic.Plot.Tests/ExpectedText/colored-points.txt) |
+| `SharedColors` | `sharedColors` | One color bar for two panels, where equal numbers have equal colors | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared-colors.txt) |
 | `DecimalSecondsAndLargeIntegers` | `precise`, `readPositions` | Map page positions back to neighbors at 2⁵³ on a reversed axis and to a decimal midpoint | [Text](test/Axiotypic.Plot.Tests/ExpectedText/precise.txt) |
 | `MaskAndOption` | `gap` | A missing row leaves two points with no line between them | [Text](test/Axiotypic.Plot.Tests/ExpectedText/gap.txt) |
 | `RecordSelectorsKeepOnlyCompletePairs` | `records` | Missing coordinates in different rows leave only rows 0 and 3 | [Text](test/Axiotypic.Plot.Tests/ExpectedText/records.txt) |
@@ -109,6 +112,10 @@ line of sight. [Panel tests](test/Axiotypic.Plot.Tests/SurfacePanelTests.cs) che
 choice of grid lines. [Equal unit tests](test/Axiotypic.Plot.Tests/EqualUnitsTests.cs) compare the length of one unit on
 both axes, in single panels and on shared axes. [Separator tests](test/Axiotypic.Plot.Tests/HistogramSeparatorTests.cs)
 read the pixels at the edges of the bins.
+
+[Color scale tests](test/Axiotypic.Plot.Tests/ColorScaleTests.cs) check the numbers, the limits and what panels must
+agree on. [Color bar tests](test/Axiotypic.Plot.Tests/ColorBarTests.cs) read the colors of points and of the bar from
+the pixels.
 
 [Label tests](test/Axiotypic.Plot.Tests/LabelTests.cs) check the SVG bytes against a fixed digest, exercise a declined
 script and check the source range of each replacement. [Interval tests](test/Axiotypic.Plot.Tests/IntervalTests.cs)

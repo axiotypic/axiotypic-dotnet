@@ -486,6 +486,24 @@ columns, exact tables and description unchanged. Reject a varying line color wit
 defined. Give matching instruments the same color and dash across sites, even when a site lacks a series. Preserve row
 order within a group. A stable sort by time is an explicit transformation.
 
+## Colors from numbers
+
+Use `Layer.WithColorValues(values)` or `Mark.withColorValues values` to give each point the color of a number. The panel
+holds the scale, with `Panel.WithColorScale` or `Panel.withColorScale`, because one color bar explains every layer in
+it. `Figure.WithSharedColorScale()` or `Figure.withSharedColorScale true` uses one scale and one bar for a grid. See the
+[example](../plot/src/Axiotypic.Plot/README.md#color-points-by-a-number) in both languages.
+
+The name keeps amounts apart from groups. `WithColorValues` takes numbers and has a color bar. The proposed
+[`ColorBy`](#grouping-and-small-multiples) takes categories and has a legend. A number that names a group, such as a
+route, belongs in `ColorBy`.
+
+A `ColorScale` has no colors of its own. It says which numbers it covers and whether they have a middle value. The theme
+chooses the [colors](../plot/eng/Color-scales.md), as it does for a series. Other layers that turn numbers into colors,
+such as cells of a matrix, can use the same scale and bar.
+
+Report a fixed color on a layer with color values during preparation and not in the call. The two calls can then come in
+either order with the same result. Sharing by row or by column is left out until a figure needs it.
+
 ## Numeric ticks
 
 Use `Axis.WithTicks(values)` or `Axis.withTicks values` to label positions in data units. For literal labels use

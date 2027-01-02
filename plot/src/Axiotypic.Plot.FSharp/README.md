@@ -73,6 +73,10 @@ ECDFs, ranges, box plots and rules also take `Mark.withLineWidth` and `Mark.with
 and box plots take `Mark.withMarker` and `Mark.withMarkerSize`. Bars, counts, histograms and rectangles take
 `Mark.withFillPattern`. See [how to style a layer][layer-style] for ranges, defaults and a complete example.
 
+Use `Mark.withColorValues numbers` or `Mark.withColorValuesColumn` to [color points by a number][color-values]. Choose
+the scale with `Panel.withColorScale`, such as `ColorScale.lowToHigh` or `ColorScale.around 0.` for differences with a
+sign. Use `Figure.withSharedColorScale true` to give a number the same color in every panel of a grid.
+
 `Figure.grid 2 2 [ Some first; Some second; None; Some last ]` arranges existing panels in row order.
 The blank leaves the last panel in cell four. Use `Figure.replaceLayerIn "panel-4" "limits" layer` when
 several panels use that layer key. Use `Figure.withSharedX AxisSharing.Column` to align horizontal axes down
@@ -169,6 +173,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [residuals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-residuals-against-fitted-values
 [app]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#fit-a-figure-into-an-app
 [grid-lines]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-grid-lines
+[color-values]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#color-points-by-a-number
 [minor-ticks]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#add-minor-ticks
 [equal-units]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-distances-in-any-direction
 [format]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#format-tick-labels
