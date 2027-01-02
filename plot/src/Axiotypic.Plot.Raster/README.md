@@ -37,8 +37,9 @@ save () |> ignore
 For one output, call `figure.WritePng(output)` or `figure.ToBitmap()` directly. To choose the page size and font,
 call `figure.Layout(size, style)` first. Changing the scale changes the pixel count and keeps the page layout.
 
-The caller owns the stream and the bitmap. Dispose the bitmap when you finish reading its rows. Both methods
-accept a cancellation token. Discard a partial PNG if writing fails or you cancel the operation.
+The caller owns the stream and the bitmap. Dispose the bitmap when you finish reading its rows. Both methods accept a
+cancellation token, which also stops the preparation. Discard a partial PNG if writing fails or you cancel the
+operation.
 
 ## Draw dense layers as images in an SVG file
 

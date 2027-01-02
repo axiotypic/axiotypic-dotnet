@@ -135,15 +135,16 @@ internal readonly record struct AxisReach(double First, double Last, double Shor
         var (last, lastShown, lastFromDouble) = Round(end, range.End == 1, whole.EndFromDouble, isStart: false);
         var domain = new PreparedDomain(firstShown, lastShown) { StartFromDouble = firstFromDouble, EndFromDouble = lastFromDouble };
         domain = first == firstShown && last == lastShown ? domain : domain with { Start = first, End = last, Shown = domain };
-        // An axis without a number says nothing, so choose ticks when every chosen one is out of sight.
-        var ticks = scale.TickRequest?.Project(domain, scale.Kind);
+        // An axis without a number says nothing, so choose ticks when every chosen one is out of sight. A view changes a figure
+        // that is already prepared, so there is no token.
+        var ticks = scale.TickRequest?.Project(domain, scale.Kind, default);
         var isOutOfSight = ticks is { IsEmpty: true } && !scale.TickRequest!.Entries.IsEmpty;
         return scale with
         {
             Domain = domain,
             RequestedTicks = isOutOfSight ? null : ticks,
             LiteralTickLabels = scale.LiteralTickLabels && !isOutOfSight,
-            MinorTicks = scale.MinorTickRequest?.Project(domain, scale.Kind) ?? [],
+            MinorTicks = scale.MinorTickRequest?.Project(domain, scale.Kind, default) ?? [],
         };
 
         ExactNumber At(double share)

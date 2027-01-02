@@ -16,6 +16,8 @@ namespace Axiotypic.Causal.Plot;
 
 public sealed class EffectPlotTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private const string Control = "tutoring = 0";
     private const string Treated = "tutoring = 1";
     private const string Target = "All 200 training rows, equally weighted";
@@ -79,7 +81,7 @@ public sealed class EffectPlotTests
         Array.Clear(second);
 
         Assert.Equal(expected, plot.Rows);
-        var prepared = plot.Figure.Prepare();
+        var prepared = plot.Figure.Prepare(Token);
         var methods = Column.Copy(["Frequentist", "Bayesian"]);
         Assert.Equal(Mark.Points(methods, Column.Copy([0.45, 0.47])).WithKey("control").WithTitle(Control).WithMarker(MarkerShape.Disc),
             plot.Figure.Panels[0].Layers[0]);
@@ -166,7 +168,7 @@ public sealed class EffectPlotTests
     {
         var rows = Estimate(0.55, 0.15, -0.40);
         var plot = CausalPlot.Effects(rows);
-        var prepared = plot.Figure.Prepare();
+        var prepared = plot.Figure.Prepare(Token);
         Assert.False(prepared.TryGetTable("intervals", out _));
         Assert.DoesNotContain("interval", plot.Summary, StringComparison.OrdinalIgnoreCase);
         var panel = prepared.Layout(Size, Style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken).Panels[1];
@@ -190,7 +192,7 @@ public sealed class EffectPlotTests
     {
         // The means span 50. The differences span 60, because the limits include zero.
         var plot = CausalPlot.Effects(Means(-20, 30, EffectInterval.Confidence, 40, 60));
-        var summary = plot.Figure.Prepare().Summary;
+        var summary = plot.Figure.Prepare(Token).Summary;
         Assert.Contains("Mean (outcome units) from -22.5 to 32.5.", summary, StringComparison.Ordinal);
         Assert.Contains("Mean difference from -3 to 63.", summary, StringComparison.Ordinal);
         AxisClearance.Check(Svg(plot), (1, 0));
@@ -204,7 +206,7 @@ public sealed class EffectPlotTests
     public void EqualMeansShowAtLeastOneUnitAtEachSide(double mean, string limits)
     {
         var plot = CausalPlot.Effects(Means(mean, mean));
-        var summary = plot.Figure.Prepare().Summary;
+        var summary = plot.Figure.Prepare(Token).Summary;
         Assert.Contains("Mean (outcome units) " + limits, summary, StringComparison.Ordinal);
         Assert.Contains("Mean difference from -1 to 1.", summary, StringComparison.Ordinal);
         AxisClearance.Check(Svg(plot), (1, 0));
@@ -241,7 +243,7 @@ public sealed class EffectPlotTests
     public void TwoZeroDifferencesHaveSeparatePositionsAndAVisibleReference()
     {
         var plot = CausalPlot.Effects(Estimate(0.4, 0.4, 0), Estimate(0.6, 0.6, 0));
-        var prepared = plot.Figure.Prepare();
+        var prepared = plot.Figure.Prepare(Token);
         Assert.Contains("Estimate 1, Estimate 2", prepared.Summary, StringComparison.Ordinal);
         Assert.Contains("Point estimate 1, Point estimate 2", prepared.Summary, StringComparison.Ordinal);
         var layout = prepared.Layout(Size, Style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
@@ -256,7 +258,7 @@ public sealed class EffectPlotTests
         var point = Estimate(0.4, 0.6, 0.2);
         var confidence = Estimate(0.45, 0.6, 0.15, EffectInterval.Confidence, 0.01, 0.29);
         var plot = CausalPlot.Effects(point, confidence);
-        var prepared = plot.Figure.Prepare();
+        var prepared = plot.Figure.Prepare(Token);
         Assert.Contains("Estimate, Frequentist", prepared.Summary, StringComparison.Ordinal);
         Assert.Contains("Point estimate, Confidence interval", prepared.Summary, StringComparison.Ordinal);
         Assert.Equal(["Confidence interval"], prepared.GetTable("intervals").Values<string>("position"));

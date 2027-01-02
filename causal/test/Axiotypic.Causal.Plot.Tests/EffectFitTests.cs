@@ -42,7 +42,7 @@ public sealed class EffectFitTests
         var plot = CausalPlot.Effects(fit.Summary, draws.Summary);
 
         Assert.Equal(fit.Summary.Concat(draws.Summary), plot.Rows);
-        var intervals = plot.Figure.Prepare().GetTable("intervals");
+        var intervals = plot.Figure.Prepare(TestContext.Current.CancellationToken).GetTable("intervals");
         Assert.Equal([fit.Summary[2].Lower!.Value, draws.Summary[2].Lower!.Value], intervals.Values<double>("lower"));
         Assert.Equal([fit.Summary[2].Upper!.Value, draws.Summary[2].Upper!.Value], intervals.Values<double>("upper"));
 

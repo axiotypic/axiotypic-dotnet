@@ -82,7 +82,7 @@ public class BitmapLayerTests
         // A transparent page shows errors in the alpha of an image too, which a white page can hide.
         // The smaller page leaves enough room for every label and halves the work.
         var layout = (isGrid ? SharedGrid() : OnePanel()).WithBackground(Colors.Transparent)
-            .Prepare().Layout(new(isGrid ? 480 : 320, 240), new(DejaVuSans.Regular, 9), CultureInfo.InvariantCulture, Token);
+            .Prepare(Token).Layout(new(isGrid ? 480 : 320, 240), new(DejaVuSans.Regular, 9), CultureInfo.InvariantCulture, Token);
         using var reference = Rasterizer.Render(layout.Picture, scale, cancellationToken: Token);
         var images = Images(Mixed(layout, _clouds, scale), scale);
         var vectors = VectorRuns.Read(layout.Picture, name => _clouds.Any(key => name.EndsWith("/" + key, StringComparison.Ordinal)))
@@ -125,7 +125,7 @@ public class BitmapLayerTests
 
             Assert.Equal(Vector(layout).Element(_svg + "desc")!.Value, mixed.Element(_svg + "desc")!.Value);
             Assert.InRange(
-                mixed.Descendants(_svg + "image").Count(), figure.Prepare().IsEmpty ? 0 : 1, figure.Panels.Length);
+                mixed.Descendants(_svg + "image").Count(), figure.Prepare(Token).IsEmpty ? 0 : 1, figure.Panels.Length);
         }
     }
 

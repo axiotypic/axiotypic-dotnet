@@ -107,6 +107,38 @@ let ``Layout and TryLayout use the same cancellation token`` () =
     Assert.Equal(source.Token, error.CancellationToken)
 
 [<Fact>]
+let ``Preparation with a token gives the same figure and raises with that token`` () =
+    let figure = Plots.points [| 0; 1; 10 |] [| 10.; -7.; 22. |] |> Figure.single
+    use source = new Threading.CancellationTokenSource()
+    let expected = figure |> Figure.prepare
+    let size = SizeD(320., 240.)
+    let draw (prepared: PreparedFigure) = prepared.Layout(size, style) |> write
+    Assert.Equal<byte[]>(draw expected, figure |> Figure.prepareWith source.Token |> draw)
+
+    match figure |> Figure.tryPrepareWith source.Token with
+    | Ok result -> Assert.Equal<byte[]>(draw expected, draw result)
+    | Error diagnostics -> Assert.Fail diagnostics[0].Message
+
+    let invalid = Plots.points [| 0 |] [| infinity |] |> Figure.single
+
+    match invalid |> Figure.tryPrepare, invalid |> Figure.tryPrepareWith source.Token with
+    | Error problems, Error others ->
+        Assert.Equal<string seq>(problems |> Seq.map _.Message, others |> Seq.map _.Message)
+    | _ -> Assert.Fail "An infinite value is a problem."
+
+    source.Cancel()
+
+    let throwing =
+        Assert.Throws<OperationCanceledException>(fun () -> invalid |> Figure.prepareWith source.Token |> ignore)
+
+    Assert.Equal(source.Token, throwing.CancellationToken)
+
+    let trying =
+        Assert.Throws<OperationCanceledException>(fun () -> invalid |> Figure.tryPrepareWith source.Token |> ignore)
+
+    Assert.Equal(source.Token, trying.CancellationToken)
+
+[<Fact>]
 let ``A figure from F# gives the same bytes as the same figure through the C# types`` () =
     let figure =
         Figure

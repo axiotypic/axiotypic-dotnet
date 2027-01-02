@@ -593,6 +593,49 @@ slope. Read them with `table.Values<double>("intercept")` and `table.Values<doub
 or a layer without a table, `GetTable` throws `ArgumentException`. Use `TryGetTable` to get false and a null table
 instead. Both methods reject a null key.
 
+### Cancel a long preparation
+
+A statistic of a large sample, such as an empirical distribution of a million values, can take a while to prepare.
+Pass a token to stop it. The default `Figure.Layout(token)`, `WritePng` and `ToBitmap` use their tokens for the
+preparation too.
+
+```csharp
+using System.Globalization;
+using Axiotypic.Plot;
+
+using var source = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+var figure = Figure.Single(Plots.Ecdf([3.0, 1.0, 2.0]));
+
+if (figure.TryPrepare(source.Token, out var prepared, out var diagnostics))
+{
+    var layout = prepared.Layout(new(640, 480), Figure.DefaultTextStyle(), CultureInfo.InvariantCulture, source.Token);
+}
+```
+
+```fsharp
+open System
+open System.Threading
+open Axiotypic.Plot.FSharp
+
+let describe figure =
+    use source = new CancellationTokenSource(TimeSpan.FromSeconds 30.)
+
+    match figure |> Figure.tryPrepareWith source.Token with
+    | Ok prepared -> printfn $"{prepared.Summary}"
+    | Error diagnostics -> printfn $"{diagnostics.Length} problems"
+
+Plots.ecdf [| 3.; 1.; 2. |] |> Figure.single |> describe
+```
+
+- **Result.** A cancellation throws `OperationCanceledException` with your token, from `TryPrepare` too. You get no
+  part of the result, and you can prepare the same figure again.
+- **Problems.** A cancellation comes before the problems of the figure, even those already found. To get every
+  problem, prepare with `CancellationToken.None`.
+- **Delay.** Preparation checks the token for each row that it scans, for each tick that you set and in each comparison
+  of a sort. It does not check the token inside the density estimate of one category of a violin plot, one call to a
+  quantile function or one pass that copies, builds or compares a column. With a large category, the density estimate
+  is the longest of these.
+
 ## Plot instants on a UTC axis
 
 These forecasts start on February 1, March 1 and April 1 in UTC. The first gap represents 29 days and the next
@@ -720,7 +763,7 @@ For a panel, use `Figure.Single(panel).WriteSvg(stream)`.
 
 `figure.Layout()` prepares and draws the default page once. Reuse the layout to write several formats with the same
 ticks and margins. To draw at several page sizes, call `figure.Prepare()` once and lay out the result at each size.
-`Layout` and `TryLayout` also have overloads that take a cancellation token.
+`Prepare`, `Layout` and their `Try` forms also have overloads that take a [cancellation token](#cancel-a-long-preparation).
 The example uses `TryLayout` to inspect problems and locate a point on the page.
 
 ```csharp
