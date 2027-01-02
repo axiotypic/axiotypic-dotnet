@@ -150,8 +150,9 @@ if not check.Passed then
 
 The check looks for steps where the sampler failed, chains that disagree and too few effective draws. `Passed` is true
 only when every check ran and found no problem. That does not prove that the sampler reached every region. All the
-chains can miss the same one. A fit with one chain never passes, because nothing shows whether another start would agree.
-The [guide][convergence] lists the limits and says what to do about each warning.
+chains can miss the same one. A fit with one chain never passes, because nothing shows whether another start would
+agree. Nor does a fit with fewer than 20 warm-up steps, unless `AdaptMass` is false. The sampler cannot then learn a scale
+for each parameter. The [guide][convergence] lists the limits and says what to do about each warning.
 
 - R-hat compares variation across and within chains. Values near 1 suggest agreement.
 - Neighboring draws can be similar. Effective sample size (ESS) estimates how many independent draws would give

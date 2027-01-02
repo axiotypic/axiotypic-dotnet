@@ -63,11 +63,12 @@ to 2.49. The difference is simulation error.
 outcome is still `Succeeded` and has the estimates. Its detail `samplingCheck` is then `failed`, and `samplingProblems`
 says what was wrong. Look at `Check`, or at that detail in a saved record, before you use an estimate. The plan holds
 the limits of the check, which `NutsRecipe.Checks` sets, so that nobody can choose them after seeing the draws. With
-`Chains = 1` the draws [cannot pass](Convergence.md#explore-with-one-chain), whatever the limits are.
+`Chains = 1` the draws [cannot pass](Convergence.md#explore-with-one-chain), whatever the limits are. The same is true of
+`Warmup` [below 20](Convergence.md#give-warm-up-enough-steps), unless `AdaptMass` is false.
 
-**An older record can say `passed` for one chain.** Up to version 0.27, the check passed such draws. Loading a record does
-not check them again. So look at the setting `chains` of the method in the plan of the record too. If it is 1, run the
-study again with at least two chains before you report the estimate.
+**An older record can say `passed` for one chain or a short warm-up.** Up to version 0.27, the check could pass such draws.
+Loading a record does not check them again. So look at the settings of the method in the plan of the record too. Run the
+study again before you report the estimate if `chains` is 1, or if `warmup` is below 20 and `adaptMass` is true.
 
 **One prior serves every coefficient, and this includes the intercept.** That is rarely what you know. The intercept is
 the log odds at the center of each number and the reference of each category. A slope is a change for each unit of its
@@ -170,7 +171,7 @@ If `Change` is null, an item of `Issues` with `IsBlocking` says why. The two est
 | `SuspectedReuse` | The two studies have the same counts. One can be a copy of the other. |
 | `PlanChanged` | The two plans differ in something that can change this estimate or its meaning, such as the prior. Any other setting of the method counts too, such as [its score](#record-a-score-and-what-it-left-out). |
 | `EstimateUnavailable` | The method gave no estimate for one of the studies. Its draws are then ignored. |
-| `EstimateNotComparable` | The draws of a study did not pass their check or have only one chain, its recorded estimate is not the one that they give, or the numbers are too large. |
+| `EstimateNotComparable` | The draws of a study did not pass their check, have only one chain or had too few warm-up steps to learn the scales, its recorded estimate is not the one that they give, or the numbers are too large. |
 | `StreamOverlap` | The two samplers have some of the same random numbers. Run the replication again with another seed. |
 | `StreamIdentityUnknown` | A plan does not name the random numbers of its method. |
 | `DrawsUnavailable` | You passed null for the draws of a study, or draws that are not those of its record. |
