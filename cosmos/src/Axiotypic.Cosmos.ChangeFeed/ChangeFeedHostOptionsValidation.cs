@@ -117,6 +117,14 @@ internal sealed class ChangeFeedHostOptionsValidation : IValidateOptions<ChangeF
             failures.AddRange(batchFailures);
         }
 
+        if (options.HasConflictingClientKeys)
+        {
+            // Which one was set last depends on the order that configuration sets properties in. The wrong client could
+            // read another account. The message leaves out the keys, in case one is a credential set by mistake.
+            failures.Add(
+                $"{nameof(options.CosmosClientServiceKey)} and its obsolete name CosmosClientKey are set to different keys. Set only {nameof(options.CosmosClientServiceKey)}.");
+        }
+
         if (options.MaxItemsPerBatch is < 1)
         {
             failures.Add($"{nameof(options.MaxItemsPerBatch)} must be at least 1 when set.");

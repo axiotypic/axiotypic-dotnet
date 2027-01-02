@@ -20,7 +20,18 @@ public sealed class ChangeFeedProcessingAttempt
     /// Gets when the attempt failed.
     /// </summary>
     [JsonPropertyName("at")]
-    public required DateTimeOffset At { get; init; }
+    public required DateTimeOffset FailedAt { get; init; }
+
+    /// <summary>
+    /// Gets the value of <see cref="FailedAt"/>, under its name up to version 0.28.0.
+    /// </summary>
+    [JsonIgnore]
+    [Obsolete("At has been renamed to FailedAt. Use FailedAt instead.")]
+    public DateTimeOffset At
+    {
+        get => FailedAt;
+        init => FailedAt = value;
+    }
 
     /// <summary>
     /// Gets how the failure was classified.

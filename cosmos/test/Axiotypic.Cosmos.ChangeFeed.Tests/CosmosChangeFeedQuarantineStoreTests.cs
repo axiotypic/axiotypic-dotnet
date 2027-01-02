@@ -747,7 +747,7 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
                 new ChangeFeedProcessingAttempt
                 {
                     Attempt = 1,
-                    At = at,
+                    FailedAt = at,
                     Kind = ChangeFeedItemFailureKind.Permanent,
                     ErrorType = typeof(NotSupportedException).FullName!,
                     Error = reason,

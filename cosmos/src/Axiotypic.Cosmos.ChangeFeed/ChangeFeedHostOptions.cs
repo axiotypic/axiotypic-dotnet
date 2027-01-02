@@ -16,6 +16,12 @@ namespace Axiotypic.Cosmos.ChangeFeed;
 /// </remarks>
 public sealed class ChangeFeedHostOptions
 {
+    private object? _clientServiceKey;
+
+    // The last key set under each name, to tell whether the two disagree.
+    private object? _keyFromCurrentName;
+    private object? _keyFromObsoleteName;
+
     /// <summary>
     /// The default for <see cref="MaxAttempts"/>.
     /// </summary>
@@ -86,7 +92,29 @@ public sealed class ChangeFeedHostOptions
     /// Gets or sets the service key of the <see cref="CosmosClient"/> to use, or <see langword="null"/>
     /// (the default) for the client registered without a key.
     /// </summary>
-    public object? CosmosClientKey { get; set; }
+    /// <remarks>
+    /// It is the key that you gave to a method such as <c>AddKeyedSingleton</c>. It is not the key of a Cosmos DB
+    /// account, so do not put a credential here. A key from configuration is a <see cref="string"/>, and it finds only a
+    /// client whose key is an equal string.
+    /// </remarks>
+    public object? CosmosClientServiceKey
+    {
+        get => _clientServiceKey;
+        set => SetClientServiceKey(value, ref _keyFromCurrentName);
+    }
+
+    /// <summary>
+    /// Gets or sets the value of <see cref="CosmosClientServiceKey"/>, under its name up to version 0.28.0.
+    /// </summary>
+    /// <remarks>
+    /// An enabled processor does not start if this and <see cref="CosmosClientServiceKey"/> are set to different keys.
+    /// </remarks>
+    [Obsolete("CosmosClientKey has been renamed to CosmosClientServiceKey. Use CosmosClientServiceKey instead, in code and in configuration.")]
+    public object? CosmosClientKey
+    {
+        get => _clientServiceKey;
+        set => SetClientServiceKey(value, ref _keyFromObsoleteName);
+    }
 
     /// <summary>
     /// Gets or sets the database that holds the source, lease and quarantine containers.
@@ -167,6 +195,10 @@ public sealed class ChangeFeedHostOptions
     /// Gets or sets the batch size to ask for, or <see langword="null"/> (the default) for the Cosmos
     /// SDK's default. A batch can contain more items than this.
     /// </summary>
+    /// <remarks>
+    /// The value goes to <see cref="ChangeFeedProcessorBuilder.WithMaxItems"/>, which treats it as a hint. Items that one
+    /// transaction changed always arrive in the same batch, even if that makes it larger.
+    /// </remarks>
     public int? MaxItemsPerBatch { get; set; }
 
     /// <summary>
@@ -223,10 +255,35 @@ public sealed class ChangeFeedHostOptions
     public bool IsolateProcessorNamePerMachine { get; set; }
 
     /// <summary>
+    /// Gets whether the current and the obsolete name of the client's service key were set to different keys.
+    /// </summary>
+    internal bool HasConflictingClientKeys =>
+        _keyFromCurrentName is not null
+        && _keyFromObsoleteName is not null
+        && !_keyFromCurrentName.Equals(_keyFromObsoleteName);
+
+    /// <summary>
     /// Copies the settings, so that a host does not see a later change to an object that it shares.
     /// </summary>
     internal ChangeFeedHostOptions Copy()
     {
         return (ChangeFeedHostOptions)MemberwiseClone();
+    }
+
+    private void SetClientServiceKey(object? value, ref object? keyFromName)
+    {
+        // For a property without a setting, the configuration binder can set the value that it has just read. That value
+        // can come from the other name, so it does not count as set under this one.
+        if (Equals(value, _clientServiceKey))
+        {
+            return;
+        }
+
+        if (value is null)
+        {
+            _keyFromCurrentName = _keyFromObsoleteName = null;
+        }
+
+        _clientServiceKey = keyFromName = value;
     }
 }

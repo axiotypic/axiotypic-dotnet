@@ -40,7 +40,7 @@ internal sealed class QuarantineRecordFactory
         return new ChangeFeedProcessingAttempt
         {
             Attempt = attempt,
-            At = _timeProvider.GetUtcNow(),
+            FailedAt = _timeProvider.GetUtcNow(),
             Kind = kind,
             ErrorType = exception.GetType().FullName ?? exception.GetType().Name,
             Error = string.IsNullOrEmpty(exception.Message) ? "(no message)" : exception.Message.Truncate(MaxTextLength),
@@ -115,8 +115,8 @@ internal sealed class QuarantineRecordFactory
             ProcessorVersion = _options.ProcessorVersion,
             Source = source,
             Reason = reason,
-            FirstFailure = attempts.Count > 0 ? attempts[0].At : now,
-            LastFailure = attempts.Count > 0 ? attempts[^1].At : now,
+            FirstFailure = attempts.Count > 0 ? attempts[0].FailedAt : now,
+            LastFailure = attempts.Count > 0 ? attempts[^1].FailedAt : now,
             Quarantined = now,
             Attempts = attempts,
             Document = keepDocument ? document : null,

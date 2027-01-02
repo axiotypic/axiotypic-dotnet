@@ -33,6 +33,10 @@ public sealed record ChangeFeedItemProvenance
     /// Gets the source document's partition key value, or <see cref="UnknownPartition"/> when the
     /// configured partition key path is missing, empty or not a string.
     /// </summary>
+    /// <remarks>
+    /// It is a value such as <c>customer-1</c>, not the path and not one of the container's physical partitions.
+    /// <see cref="QuarantinedChangeFeedItem.Partition"/> has the same value in the records that the processor creates.
+    /// </remarks>
     [JsonPropertyName("partition")]
     public required string Partition { get; init; }
 

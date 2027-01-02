@@ -1,1 +1,5 @@
 #nullable enable
+Axiotypic.Cosmos.ChangeFeed.ChangeFeedHostOptions.CosmosClientServiceKey.get -> object?
+Axiotypic.Cosmos.ChangeFeed.ChangeFeedHostOptions.CosmosClientServiceKey.set -> void
+Axiotypic.Cosmos.ChangeFeed.ChangeFeedProcessingAttempt.FailedAt.get -> System.DateTimeOffset
+Axiotypic.Cosmos.ChangeFeed.ChangeFeedProcessingAttempt.FailedAt.init -> void
