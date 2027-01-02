@@ -334,9 +334,9 @@ public class ListCollection<T> : IList<T>, IReadOnlyList<T>, IList
         {
             T[] => collection,
             List<T> list when list.GetType() == typeof(List<T>) => list,
-            ListCollection<T> list when list.GetType() == typeof(ListCollection<T>) || list is ValueCollection<T> => list._items,
+            ListCollection<T> list when list.GetType() == typeof(ListCollection<T>) || list is ValueList<T> => list._items,
             ReadOnlyListCollection<T> list when list.GetType() == typeof(ReadOnlyListCollection<T>) => list._items,
-            ReadOnlyValueCollection<T> list when list.GetType() == typeof(ReadOnlyValueCollection<T>) => list._items,
+            ReadOnlyValueList<T> list when list.GetType() == typeof(ReadOnlyValueList<T>) => list._items,
             ICollection<T> when index == Count => collection,
             _ => null,
         };

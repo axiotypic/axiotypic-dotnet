@@ -12,40 +12,40 @@ namespace Axiotypic.Collections.Generic;
 /// These and <c>GetHashCode</c> throw <see cref="InsufficientExecutionStackException"/> if collections are nested too
 /// deeply for the stack.
 /// </remarks>
-public sealed class ValueCollection<T>
+public sealed class ValueList<T>
     : ListCollection<T>,
-      IEquatable<ValueCollection<T>>
+      IEquatable<ValueList<T>>
 {
     /// <summary>
-    /// Initializes a new, empty <see cref="ValueCollection{T}"/>.
+    /// Initializes a new, empty <see cref="ValueList{T}"/>.
     /// </summary>
-    public ValueCollection()
+    public ValueList()
     {
     }
 
     /// <summary>
-    /// Initializes a new <see cref="ValueCollection{T}"/> containing the elements of <paramref name="list"/>.
+    /// Initializes a new <see cref="ValueList{T}"/> containing the elements of <paramref name="list"/>.
     /// </summary>
-    public ValueCollection(IEnumerable<T> list) : base(list ?? throw new ArgumentNullException(nameof(list)))
+    public ValueList(IEnumerable<T> list) : base(list ?? throw new ArgumentNullException(nameof(list)))
     {
     }
 
     /// <inheritdoc/>
-    public bool Equals(ValueCollection<T>? other)
+    public bool Equals(ValueList<T>? other)
     {
-        return ReferenceEquals(this, other) || (other is not null && ReadOnlyValueCollection.ContentEquals(AsSpan(), other.AsSpan()));
+        return ReferenceEquals(this, other) || (other is not null && ReadOnlyValueList.ContentEquals(AsSpan(), other.AsSpan()));
     }
 
     /// <inheritdoc/>
     public override bool Equals(object? obj)
     {
-        return Equals(obj as ValueCollection<T>);
+        return Equals(obj as ValueList<T>);
     }
 
     /// <summary>
     /// Indicates whether the two collections contain the same sequence of elements.
     /// </summary>
-    public static bool operator ==(ValueCollection<T>? left, ValueCollection<T>? right)
+    public static bool operator ==(ValueList<T>? left, ValueList<T>? right)
     {
         return left?.Equals(right) ?? right is null;
     }
@@ -53,7 +53,7 @@ public sealed class ValueCollection<T>
     /// <summary>
     /// Indicates whether the two collections do not contain the same sequence of elements.
     /// </summary>
-    public static bool operator !=(ValueCollection<T>? left, ValueCollection<T>? right)
+    public static bool operator !=(ValueList<T>? left, ValueList<T>? right)
     {
         return !(left == right);
     }
@@ -61,6 +61,6 @@ public sealed class ValueCollection<T>
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        return ReadOnlyValueCollection.ContentHashCode(AsSpan());
+        return ReadOnlyValueList.ContentHashCode(AsSpan());
     }
 }
