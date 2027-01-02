@@ -19,7 +19,8 @@ public sealed partial class FrameGroups
     /// Missing values match within a key column. Rows can fill each other only when all grouping columns match.
     /// </para>
     /// </remarks>
-    /// <exception cref="ArgumentException">The column does not match or its categories are invalid.</exception>
+    /// <exception cref="ArgumentException">The column does not match, its categories are invalid, or its category set
+    /// hides its comparer. Supply the comparer when creating the set.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="limit"/> is negative.</exception>
     public ReadOnlySeries<T> FillForward<T>(ColumnRef<T> column, int limit) where T : IEquatable<T> =>
         FillRows(column, limit, backward: false);
@@ -51,6 +52,8 @@ public sealed partial class FrameGroups
         ArgumentNullException.ThrowIfNull(column);
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
         var source = Source.Typed(column, nameof(column));
+        // A copy of a set that hides its comparer would use default equality instead of the promised rules.
+        _ = FrameKeys.Rules(FrameSeries<T>.Categories(source, nameof(column)), nameof(column));
         var values = FrameSeries<T>.Values(source, nameof(column));
         var result = values.ToArray();
         for (int group = 0; group < Count; group++)

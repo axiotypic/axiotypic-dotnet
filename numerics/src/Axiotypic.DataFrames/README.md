@@ -1333,7 +1333,8 @@ let total =
 - **Later observations.** `FillBackward` uses a value that nobody knew at the time of the visit. Do not use it to prepare
   the inputs of a prediction.
 - **Types.** Filling works for every column type and keeps it, with the categories, unused levels, comparison rules and
-  labels. A column of a type that cannot hold a missing value has no gaps.
+  labels. A column of a type that cannot hold a missing value has no gaps. If a custom category set hides its comparer,
+  filling throws `ArgumentException`. [Supply the comparer](#custom-category-equality) when you create the set.
 - **Missing participants.** As with a [running total](#total-the-readings-so-far), people who have no identifier can share
   a group, and then one person's reading can fill another's gap. Call `visits.DropMissing(participant)` before grouping
   to leave those rows out.

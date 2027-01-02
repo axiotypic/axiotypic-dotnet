@@ -169,6 +169,34 @@ public sealed class FrameGroupFillTests
         Assert.Contains("yEs", filled.Categories);
     }
 
+    [Theory]
+    [InlineData("low")]
+    [InlineData("LOW")]
+    public void ASetThatHidesItsComparerIsRejectedUntilTheCallerSuppliesIt(string value)
+    {
+        var stage = Col.Named<string>("stage");
+        var levels = new HashSet<string>(["low"], StringComparer.OrdinalIgnoreCase);
+        var view = new System.Collections.ObjectModel.ReadOnlySet<string>(levels);
+        var hidden = Stages(ReadOnlyCategorySet.Create(view));
+        foreach (int limit in new[] { 0, 1 })
+        {
+            var error = Assert.Throws<ArgumentException>("column", () => hidden.FillForward(stage, limit));
+            Assert.Contains("Supply a comparer", error.Message, StringComparison.Ordinal);
+            Assert.Throws<ArgumentException>("column", () => hidden.FillBackward(stage, limit));
+        }
+
+        var supplied = Stages(ReadOnlyCategorySet.Create(view, levels.Comparer));
+        foreach (var filled in new[] { supplied.FillForward(stage, 0), supplied.FillBackward(stage, 0) })
+        {
+            Assert.Equal([value], filled.ToArray());
+            Assert.Contains("LOW", filled.Categories);
+        }
+
+        FrameGroups Stages(ReadOnlyCategorySet<string> categories) =>
+            ReadOnlyDataFrame.Create(ReadOnlySeries.Create(["A"], "site"), ReadOnlySeries.Create([value], "stage", categories))
+                .GroupByColumns(s_site);
+    }
+
     [Fact]
     public void EveryKindOfColumnCanBeFilledAndOneWithoutGapsIsCopied()
     {
