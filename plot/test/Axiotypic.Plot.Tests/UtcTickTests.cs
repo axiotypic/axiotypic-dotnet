@@ -9,8 +9,6 @@ namespace Axiotypic.Plot.Tests;
 
 public class UtcTickTests
 {
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     private static readonly DateTimeOffset _january = new(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset _february = _january.AddMonths(1);
     private static readonly DateTimeOffset _march = _january.AddMonths(2);
@@ -26,8 +24,8 @@ public class UtcTickTests
         var panel = Panel.Create(layer);
         var axis = Axis.Utc(_january, _march);
         var chosen = axis.WithUtcTicks([_january, local, _march]);
-        var original = Figure.Single(panel.WithX(axis)).Prepare(Token);
-        var prepared = Figure.Single(panel.WithX(chosen)).Prepare(Token);
+        var original = Figure.Single(panel.WithX(axis)).Prepare();
+        var prepared = Figure.Single(panel.WithX(chosen)).Prepare();
         Assert.Equal(original.Summary, prepared.Summary);
         Assert.True(local.EqualsExact(prepared.GetTable("forecast").Values<DateTimeOffset>("position")[1]));
 
@@ -207,7 +205,7 @@ public class UtcTickTests
         var x = Axis.Utc().WithUtcTicks([_january, _february], ["start", new string('W', 100)]);
         var panel = Plots.Points([_january, _february], [0, 1]);
         var grid = Figure.Grid(1, 2, panel.WithX(x), panel.WithX(Axis.Utc())).WithSharedX();
-        Assert.False(grid.Prepare(Token).TryLayout(_page, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture,
+        Assert.False(grid.Prepare().TryLayout(_page, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture,
             TestContext.Current.CancellationToken, out _, out var faults));
         Assert.Contains(faults, fault => fault.Code == PlotDiagnosticCode.NotEnoughSpace && fault.Panel == "panel-1" && fault.Channel == "x");
     }
@@ -217,7 +215,7 @@ public class UtcTickTests
     {
         var end = DateTimeOffset.MaxValue;
         var x = Axis.Utc(DateTimeOffset.MinValue, end).WithUtcTicks([end.AddTicks(-1), end]);
-        var prepared = Figure.Single(Panel.Create().WithX(x)).Prepare(Token);
+        var prepared = Figure.Single(Panel.Create().WithX(x)).Prepare();
         Assert.False(prepared.TryLayout(_page, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture,
             TestContext.Current.CancellationToken, out _, out var faults));
         var fault = Assert.Single(faults);

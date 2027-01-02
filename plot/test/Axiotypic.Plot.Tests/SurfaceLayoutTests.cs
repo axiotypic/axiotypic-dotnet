@@ -15,8 +15,6 @@ namespace Axiotypic.Plot.Tests;
 /// <remarks>The tests work out the outline of the box from the projection in the design, and not with the code of the library.</remarks>
 public class SurfaceLayoutTests
 {
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     // Page positions have rounding errors far below this. The design asks for four units between labels.
     private const double Tolerance = 1e-6;
 
@@ -97,7 +95,7 @@ public class SurfaceLayoutTests
     public void ATinyPageHasNoRoom(double width, double height, string? title)
     {
         var figure = Figure.Single(Plots.Surface(Error, new(-2, 3), new(-1.5, 1.5), 2, 2)).WithTitle(title ?? "");
-        var prepared = figure.Prepare(Token);
+        var prepared = figure.Prepare();
         Assert.False(prepared.TryLayout(
             new(width, height), _style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken, out var layout, out var problems));
         Assert.Null(layout);
@@ -111,7 +109,7 @@ public class SurfaceLayoutTests
         foreach (var advance in new[] { 1e300, double.PositiveInfinity, double.NaN })
         {
             var layout = FigureLayout.Create(
-                Figure.Single(Plots.Surface(Error, new(-2, 3), new(-1.5, 1.5), 2, 2)).Prepare(Token), new(640, 480), new FixedTextMeasurer(advance),
+                Figure.Single(Plots.Surface(Error, new(-2, 3), new(-1.5, 1.5), 2, 2)).Prepare(), new(640, 480), new FixedTextMeasurer(advance),
                 out var problems, TestContext.Current.CancellationToken);
             Assert.Null(layout);
             Assert.NotEmpty(problems);
@@ -121,7 +119,7 @@ public class SurfaceLayoutTests
     [Fact]
     public void ACanceledLayoutStops()
     {
-        var prepared = Figure.Single(Bowl("Error")).Prepare(Token);
+        var prepared = Figure.Single(Bowl("Error")).Prepare();
         Assert.Throws<OperationCanceledException>(
             () => prepared.Layout(new(640, 480), _style, CultureInfo.InvariantCulture, new CancellationToken(true)));
     }
@@ -129,7 +127,7 @@ public class SurfaceLayoutTests
     [Fact]
     public void TheTitleIsAboveTheBoxAndItsLabels()
     {
-        var layout = Figure.Single(Bowl("Error")).WithTitle("Error by slope and intercept").Prepare(Token)
+        var layout = Figure.Single(Bowl("Error")).WithTitle("Error by slope and intercept").Prepare()
             .Layout(new(640, 480), _style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
         var title = Assert.Single(layout.Labels, label => label.Role == LabelRole.FigureTitle);
         Assert.Equal(320, title.Box.X + (title.Box.Width / 2), Tolerance);

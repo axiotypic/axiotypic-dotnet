@@ -4,7 +4,6 @@
 namespace Axiotypic.Plot.FSharp
 
 open System.Collections.Immutable
-open System.Threading
 open Axiotypic.Drawing
 open Axiotypic.Plot
 open Axiotypic.Typography
@@ -52,15 +51,6 @@ module Figure =
 
     /// Checks the figure as prepare does. The error holds every problem found.
     val tryPrepare: figure: Figure -> Result<PreparedFigure, ImmutableArray<PlotDiagnostic>>
-
-    /// Checks the figure as prepare does, with cancellation. Raises OperationCanceledException with the given token.
-    /// Cancellation comes before the problems of the figure. For the full list, use CancellationToken.None.
-    val prepareWith: cancellationToken: CancellationToken -> figure: Figure -> PreparedFigure
-
-    /// Checks the figure as prepareWith does. The error holds every problem found. Cancellation raises
-    /// OperationCanceledException and never gives an Error.
-    val tryPrepareWith:
-        cancellationToken: CancellationToken -> figure: Figure -> Result<PreparedFigure, ImmutableArray<PlotDiagnostic>>
 
     /// Draws the figure with invariant tick labels. Errors describe unsupported text and space constraints.
     /// On success, PlotLayout.Diagnostics lists any warnings.

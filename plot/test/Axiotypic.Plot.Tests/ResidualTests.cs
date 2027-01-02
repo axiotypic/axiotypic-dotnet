@@ -9,15 +9,13 @@ namespace Axiotypic.Plot.Tests;
 
 public class ResidualTests
 {
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     [Fact]
     public void PreparingCompletePairsDoesNotAllocateAnArrayForEverySourceRow()
     {
         const int count = 10_000;
         var values = new double[count];
         var figure = Figure.Single(Panel.Create(Mark.Residuals(values, values)));
-        var prepared = figure.Prepare(Token);
+        var prepared = figure.Prepare();
 
         // Two complete columns need only one run. Even one reference per pair would exceed this budget.
         var allocated = AllocationCounter.Allocated(figure.Prepare);
@@ -34,7 +32,7 @@ public class ResidualTests
     public void ATableKeepsTheSameRowsAsTheDrawingAcrossLeadingInternalAndTrailingGaps()
     {
         var values = new[] { double.NaN, 1, 2, double.NaN, double.NaN, 5, double.NaN };
-        var table = Figure.Single(Plots.Residuals(values, values)).Prepare(Token).GetTable("residuals");
+        var table = Figure.Single(Plots.Residuals(values, values)).Prepare().GetTable("residuals");
 
         Assert.Equal([1, 2, 5], table.SourceRows.Select(row => Assert.Single(row)));
         Assert.Equal([0, 3, 4, 6], table.OmittedRows);
@@ -49,7 +47,7 @@ public class ResidualTests
         var design = new ReadOnlyTensorSpan<int>([1, 0, 1, 1, 1, 10], [3, 2]);
         var fit = LeastSquares.Solve(design, new[] { 10, -7, 22 });
         var panel = Plots.Residuals(fit);
-        var table = Figure.Single(panel).Prepare(Token).GetTable("residuals");
+        var table = Figure.Single(panel).Prepare().GetTable("residuals");
         Assert.Equal(["fitted", "residual"], table.Names);
         Assert.Equal(fit.FittedValues.ToArray(), table.Values<double>("fitted"));
         Assert.Equal(fit.Residuals.ToArray(), table.Values<double>("residual"));
@@ -67,7 +65,7 @@ public class ResidualTests
     public void SummaryNamesNumericReferencesWithoutRoundingLargeIntegers()
     {
         var panel = Panel.Create(Mark.RuleX(9007199254740993L), Mark.RuleY(0.1));
-        var summary = Figure.Single(panel).Prepare(Token).Summary;
+        var summary = Figure.Single(panel).Prepare().Summary;
         Assert.Contains("vertical rule at x = 9007199254740993", summary, StringComparison.Ordinal);
         Assert.Contains("horizontal rule at y = 0.1", summary, StringComparison.Ordinal);
     }
@@ -80,7 +78,7 @@ public class ResidualTests
         var layer = Mark.Residuals(fitted, residuals);
         fitted[0] = 11;
         residuals[4] = 12;
-        var prepared = Figure.Single(Panel.Create(layer)).Prepare(Token);
+        var prepared = Figure.Single(Panel.Create(layer)).Prepare();
         var table = prepared.GetTable("layer-1");
         Assert.Equal([5.0, 2, 5], table.Values<double>("fitted"));
         Assert.Equal([-1.0, 0, double.Epsilon], table.Values<double>("residual"));
@@ -104,7 +102,7 @@ public class ResidualTests
         var panel = Plots.Residuals([2, 5, 3], [-1, 2, 1])
             .WithX(Axis.Linear(new Range<int>(1, 4)).Reverse())
             .WithY(Axis.Linear(new Range<int>(-2, 2)).Reverse());
-        var prepared = Figure.Single(panel).Prepare(Token);
+        var prepared = Figure.Single(panel).Prepare();
         Assert.Contains("zero (horizontal rule at y = 0).", prepared.Summary, StringComparison.Ordinal);
         Assert.Equal(3, prepared.GetTable("residuals").SourceRows.Length);
         var layout = Layout(prepared);
@@ -121,7 +119,7 @@ public class ResidualTests
     public void ExactFitKeepsThePointsOnTopOfTheReference()
     {
         var panel = Plots.Residuals([2, 2], [0, 0]);
-        var layout = Layout(Figure.Single(panel).Prepare(Token));
+        var layout = Layout(Figure.Single(panel).Prepare());
         var drawing = SvgFile.Read(layout.Picture);
         var zero = Assert.Single(drawing.Lines)[0].Y;
         Assert.Equal(2, drawing.Points.Length);
@@ -133,7 +131,7 @@ public class ResidualTests
     {
         foreach (var panel in new[] { Plots.Residuals([], []), Plots.Residuals([double.NaN, 2], [1, double.NaN]) })
         {
-            var prepared = Figure.Single(panel).Prepare(Token);
+            var prepared = Figure.Single(panel).Prepare();
             Assert.True(prepared.IsEmpty);
             Assert.Null(prepared.Panels[0].X.Domain);
             Assert.Null(prepared.Panels[0].Y.Domain);

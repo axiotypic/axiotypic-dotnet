@@ -14,7 +14,7 @@ public class NamespaceTests
         int[] x = [0, 1, 2];
         double[] y = [1, 3, 5];
         var line = Mark.FittedLine(LinearRegression.Fit(x, y), new Range<int>(0, 2)).WithKey("fit");
-        var prepared = Figure.Single(Plots.Points(x, y).Add(line)).Prepare(TestContext.Current.CancellationToken);
+        var prepared = Figure.Single(Plots.Points(x, y).Add(line)).Prepare();
         Assert.True(prepared.TryGetTable("fit", out var table));
         Assert.Same(prepared.GetTable("fit"), table);
         Assert.Equal(2, Assert.Single(table.Values<double>("slope")));

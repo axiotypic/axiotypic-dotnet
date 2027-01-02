@@ -26,11 +26,7 @@ internal sealed partial class PanelPreparation
 
         var baseline = Column.Share(ImmutableArray.CreateRange(Enumerable.Repeat(data.Baseline, data.X.Values.Length)));
         var rows = new CompleteRows(runs, data.X.Values.Length);
-        var table = new PreparedTable([
-            rows.Keep("x", data.X, cancellation),
-            rows.Keep("y", data.Y, cancellation),
-            rows.Keep("baseline", baseline, cancellation),
-        ], rows, cancellation);
+        var table = new PreparedTable([rows.Keep("x", data.X), rows.Keep("y", data.Y), rows.Keep("baseline", baseline)], rows);
 
         // Trace the actual curve and return along the constant boundary. Taking the smaller and larger
         // value at each x would turn a crossing into a strip of positive width.

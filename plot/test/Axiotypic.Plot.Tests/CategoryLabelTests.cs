@@ -11,8 +11,6 @@ namespace Axiotypic.Plot.Tests;
 
 public class CategoryLabelTests
 {
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     [Fact]
     public void EqualFiguresWithEqualNumbersPrepareAlike()
     {
@@ -97,7 +95,7 @@ public class CategoryLabelTests
         {
             foreach (var figure in new[] { Overlay(declared, inferred), Overlay(inferred, declared), Share(declared, inferred), Share(inferred, declared) })
             {
-                Assert.All(figure.Prepare(Token).Panels, panel => Assert.Equal(["1.00", "2.50"], panel.X.Categories));
+                Assert.All(figure.Prepare().Panels, panel => Assert.Equal(["1.00", "2.50"], panel.X.Categories));
             }
         }
     }
@@ -118,7 +116,7 @@ public class CategoryLabelTests
 
         // With both, there are two categories, and the inferred zeros are only one.
         var both = Declare([-0.0, 0.0], [0.0, -0.0], exact);
-        Assert.Equal(["0", "-0"], Overlay(both, both).Prepare(Token).Panels[0].X.Categories);
+        Assert.Equal(["0", "-0"], Overlay(both, both).Prepare().Panels[0].X.Categories);
         CheckConflict(both, Column.Copy([0.0, -0.0]));
     }
 
@@ -193,7 +191,7 @@ public class CategoryLabelTests
         var inferred = Column.FromSeries(new Series<decimal>([1m, 2m]).WithValueLabels([new(2m, "1.00")]));
         var declared = Column.FromSeries(
             new Series<decimal>([1m, 2m]).WithCategories(CategorySet.Create([1.00m, 2m])).WithValueLabels([new(2m, "1.00")]));
-        Assert.Equal(["1", "1.00"], Overlay(inferred, inferred).Prepare(Token).Panels[0].X.Categories);
+        Assert.Equal(["1", "1.00"], Overlay(inferred, inferred).Prepare().Panels[0].X.Categories);
         foreach (var figure in new[]
         {
             Overlay(inferred, declared), Overlay(declared, inferred), Overlay(declared, declared),

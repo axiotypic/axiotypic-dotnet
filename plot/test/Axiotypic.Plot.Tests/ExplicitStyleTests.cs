@@ -11,8 +11,6 @@ namespace Axiotypic.Plot.Tests;
 /// <summary>Checks the marker, dashes and fill pattern that a caller chooses in place of those of the series.</summary>
 public class ExplicitStyleTests
 {
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     private static readonly Column<int> _x = Column.Copy([0, 4]);
     private static readonly Column<int> _y = Column.Copy([1, 3]);
     private static readonly Layer _points = Mark.Points(_x, _y);
@@ -184,7 +182,7 @@ public class ExplicitStyleTests
         var points = _points.WithTitle("Measured").WithMarker(MarkerShape.Diamond).WithMarkerSize(10);
         foreach (var panel in new[] { Panel.Create(line, points), Panel.Create(points, line) })
         {
-            var entry = Assert.Single(LegendEntry.Group(Figure.Single(panel).Prepare(Token).Panels[0].Layers));
+            var entry = Assert.Single(LegendEntry.Group(Figure.Single(panel).Prepare().Panels[0].Layers));
             Assert.Equal(LineDashes.LongDashed, PanelPainter.Dashes(entry.Lined!));
             Assert.Equal(MarkerShape.Diamond, PanelPainter.Shape(entry.Pointed!));
             Assert.Equal(10, PanelPainter.MarkerSize(entry.Pointed!));
@@ -218,7 +216,7 @@ public class ExplicitStyleTests
         var other = _line.WithTitle("Other").WithDashes(LineDashes.Solid);
         var figure = Figure.Grid(1, 3, Panel.Create([other, .. series]), Panel.Create(series[2]), Panel.Create(series[1], series[0]))
             .WithSharedLegend();
-        var layout = FixedTextLayout.Create(figure.Prepare(Token));
+        var layout = FixedTextLayout.Create(figure.Prepare());
         Assert.Empty(layout.Diagnostics);
         Assert.Equal(["Other", "Measured"], layout.Labels.Where(label => label.Role == LabelRole.Legend).Select(label => label.Text));
 
@@ -251,12 +249,12 @@ public class ExplicitStyleTests
         {
             foreach (var panel in new[] { Panel.Create(line, other), Panel.Create(other, line) })
             {
-                var entry = Assert.Single(LegendEntry.Group(Figure.Single(panel).Prepare(Token).Panels[0].Layers));
+                var entry = Assert.Single(LegendEntry.Group(Figure.Single(panel).Prepare().Panels[0].Layers));
                 Assert.Equal(5, entry.Lined!.Style.LineWidth);
             }
 
             // The sample has the width of the line, wherever the line is.
-            var layout = FixedTextLayout.Create(Figure.Grid(1, 2, Panel.Create(other), Panel.Create(line)).WithSharedLegend().Prepare(Token));
+            var layout = FixedTextLayout.Create(Figure.Grid(1, 2, Panel.Create(other), Panel.Create(line)).WithSharedLegend().Prepare());
             Assert.Single(layout.Labels, label => label.Role == LabelRole.Legend);
             var strokes = XDocument.Parse(SvgFile.Write(layout.Picture)).Descendants().Where(e => e.Attribute("stroke-width")?.Value == "5");
             Assert.Equal(2, strokes.Count());
@@ -264,7 +262,7 @@ public class ExplicitStyleTests
 
         // Two lines of different widths still need a sample each. A shared legend, with one for each series, refuses them.
         var thin = _line.WithTitle("Measured").WithLineWidth(1);
-        Assert.Equal(2, LegendEntry.Group(Figure.Single(Panel.Create(line, others[0], thin)).Prepare(Token).Panels[0].Layers).Length);
+        Assert.Equal(2, LegendEntry.Group(Figure.Single(Panel.Create(line, others[0], thin)).Prepare().Panels[0].Layers).Length);
         Assert.False(Figure.Grid(1, 3, Panel.Create(others[0]), Panel.Create(line), Panel.Create(thin)).WithSharedLegend().TryPrepare(out _, out var faults));
         Assert.Contains("'panel-2' and 'panel-3'", Assert.Single(faults).Message, StringComparison.Ordinal);
     }
@@ -439,7 +437,7 @@ public class ExplicitStyleTests
     {
         var points = _points.WithMarkerSize(16);
         var entries = LegendEntry.Group(
-            Figure.Single(Panel.Create(points.WithTitle("A"), points.WithTitle("B").WithMarker(MarkerShape.Triangle))).Prepare(Token).Panels[0].Layers);
+            Figure.Single(Panel.Create(points.WithTitle("A"), points.WithTitle("B").WithMarker(MarkerShape.Triangle))).Prepare().Panels[0].Layers);
         Assert.All(entries, entry =>
         {
             var reach = Marker.Create(PanelPainter.Shape(entry.Pointed!), 16).Reach;
@@ -448,7 +446,7 @@ public class ExplicitStyleTests
 
         // A small marker leaves the height to a line that is wider.
         var small = Panel.Create(Make("box plot").WithTitle("A").WithMarkerSize(0.5).WithLineWidth(8));
-        Assert.Equal(8, Assert.Single(LegendEntry.Group(Figure.Single(small).Prepare(Token).Panels[0].Layers)).MinimumHeight);
+        Assert.Equal(8, Assert.Single(LegendEntry.Group(Figure.Single(small).Prepare().Panels[0].Layers)).MinimumHeight);
     }
 
     private static Layer Make(string name)

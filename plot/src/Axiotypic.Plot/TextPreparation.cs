@@ -17,10 +17,10 @@ internal sealed partial class PanelPreparation
         var y = _y.Bind(layer.Key!, data.Y, runs);
         var rows = new CompleteRows(runs, length);
         var table = new PreparedTable([
-            rows.Keep("x", data.X, cancellation) with { IsCategory = _x.IsCategorical },
-            rows.Keep("y", data.Y, cancellation) with { IsCategory = _y.IsCategorical },
-            rows.Keep(TextSource.Channel, data.Labels, cancellation),
-        ], rows, cancellation);
+            rows.Keep("x", data.X) with { IsCategory = _x.IsCategorical },
+            rows.Keep("y", data.Y) with { IsCategory = _y.IsCategorical },
+            rows.Keep(TextSource.Channel, data.Labels),
+        ], rows);
         return new(layer.Key!, MarkKind.Text, layer.Title, [x, y], runs, new TextSource(data.Labels), table);
     }
 }

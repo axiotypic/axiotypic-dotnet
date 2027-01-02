@@ -120,7 +120,7 @@ public class GridLineTests
     {
         var plain = Shared(axis => axis);
         var lined = Shared(axis => axis.WithGridLines());
-        var (before, after) = (plain.Prepare(Token), lined.Prepare(Token));
+        var (before, after) = (plain.Prepare(), lined.Prepare());
         Assert.Equal(before.Summary, after.Summary);
         Assert.Equal(TableEmitter.Write(before), TableEmitter.Write(after));
 

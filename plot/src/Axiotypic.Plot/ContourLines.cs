@@ -34,8 +34,7 @@ internal sealed record ContourLines(
     /// <summary>Finds the lines of each level.</summary>
     /// <param name="grid">The values. A cell with a missing corner has no line.</param>
     /// <param name="levels">The levels from <see cref="ContourLevels"/>.</param>
-    /// <param name="cancellation">Stops the search.</param>
-    public static ContourLines Trace(ContourGrid grid, ImmutableArray<double> levels, PreparationCancellation cancellation = default)
+    public static ContourLines Trace(ContourGrid grid, ImmutableArray<double> levels)
     {
         var candidates = CrossingLevels(grid, levels.AsSpan());
         if (candidates.IsEmpty)
@@ -43,7 +42,7 @@ internal sealed record ContourLines(
             return new([], [], [], levels);
         }
 
-        var tracer = new Tracer(grid, cancellation);
+        var tracer = new Tracer(grid);
         var empty = ImmutableArray.CreateBuilder<double>();
         foreach (var level in levels)
         {
@@ -75,14 +74,12 @@ internal sealed record ContourLines(
 
     /// <summary>Makes a table with a row for each point. Lines are numbered from one, across all levels.</summary>
     /// <param name="grid">The grid that gave the lines. Its missing positions become the omitted rows of the table.</param>
-    /// <param name="cancellation">Stops the work.</param>
-    public PreparedTable CreateTable(ContourGrid grid, PreparationCancellation cancellation = default)
+    public PreparedTable CreateTable(ContourGrid grid)
     {
         var levels = ImmutableArray.CreateBuilder<double>(X.Length);
         var numbers = ImmutableArray.CreateBuilder<int>(X.Length);
         for (var i = 0; i < Lines.Length; i++)
         {
-            cancellation.Check();
             levels.AddRange(Enumerable.Repeat(Lines[i].Level, Lines[i].Points.Length));
             numbers.AddRange(Enumerable.Repeat(i + 1, Lines[i].Points.Length));
         }
@@ -94,7 +91,7 @@ internal sealed record ContourLines(
             new PreparedColumn<double>("y", Column.Share(Y)),
         ])
         {
-            OmittedRows = grid.FindMissing(cancellation),
+            OmittedRows = grid.FindMissing(),
             EmptyLevels = EmptyLevels,
         };
     }
@@ -278,7 +275,7 @@ internal sealed record ContourLines(
     /// goes up. Inside a cell, a line enters at a side and leaves at another. Because the higher values are always on the left, the
     /// cells on the two sides of a crossing agree on its direction. A side therefore has one next side at most.
     /// </remarks>
-    private sealed class Tracer(ContourGrid grid, PreparationCancellation cancellation)
+    private sealed class Tracer(ContourGrid grid)
     {
         private const int None = -1;
 
@@ -315,8 +312,6 @@ internal sealed record ContourLines(
             Array.Clear(_hasPrevious);
             for (var corner = 0; corner < _values.Length - _columns; corner++)
             {
-                cancellation.Check();
-
                 // The last position of a row starts no cell.
                 if (corner % _columns != _columns - 1)
                 {
@@ -328,7 +323,6 @@ internal sealed record ContourLines(
             var before = _lines.Count;
             for (var side = 0; side < _next.Length; side++)
             {
-                cancellation.Check();
                 if (_next[side] != None && !_hasPrevious[side])
                 {
                     Follow(level, side);
@@ -337,7 +331,6 @@ internal sealed record ContourLines(
 
             for (var side = 0; side < _next.Length; side++)
             {
-                cancellation.Check();
                 if (_next[side] != None)
                 {
                     Follow(level, side);
@@ -403,8 +396,6 @@ internal sealed record ContourLines(
             int? previous = null;
             while (side != None)
             {
-                cancellation.Check();
-
                 // A line through a grid position with the value of the level crosses several sides at that one point.
                 var point = FindPoint(level, side);
                 if (point != previous)

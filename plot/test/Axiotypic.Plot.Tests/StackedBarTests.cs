@@ -9,8 +9,6 @@ namespace Axiotypic.Plot.Tests;
 
 public class StackedBarTests
 {
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     [Fact]
     public void AStackBuildsItsSourceRowsOnlyOnRequest()
     {
@@ -32,7 +30,7 @@ public class StackedBarTests
         var first = Mark.Bars(keys, Column.Copy([0.1, double.NaN]));
         var second = Mark.Bars(keys, Column.Copy([1m, -1.000000000000000000000000001m]));
         var bars = Panel.Create(first, second).WithBarLayout(BarLayout.Stacked).WithY(Axis.Linear().WithMargin(0));
-        var figure = Figure.Single(bars).Prepare(Token);
+        var figure = Figure.Single(bars).Prepare();
 
         Assert.Contains("Y from -1.000000000000000000000000001 to 1.1.", figure.Summary, StringComparison.Ordinal);
         Assert.Equal("1.1000000000000000055511151231257827021181583404541015625", figure.GetTable("layer-2").ExactValues("end")[0]);
@@ -47,7 +45,7 @@ public class StackedBarTests
             Mark.RuleY(1),
             Mark.Bars(categories, [1, -5, -4]),
             Mark.Bars(categories, [-2, 3, 0])).WithBarLayout(BarLayout.Stacked);
-        var prepared = Figure.Grid(1, 2, stack, Plots.Bars(["D"], [1])).WithSharedY().Prepare(Token);
+        var prepared = Figure.Grid(1, 2, stack, Plots.Bars(["D"], [1])).WithSharedY().Prepare();
         var second = prepared.GetTable("panel-1", "layer-3");
         Assert.Equal([1, -5, -4], second.Values<int>("height"));
         Assert.Equal(["4", "-3", "0"], second.ExactValues("start"));
@@ -71,7 +69,7 @@ public class StackedBarTests
         var counts = Mark.Counts(Keys(70, 40, 70), MissingValues.Omit);
         var empty = Mark.Counts(Keys(), MissingValues.Omit);
         var panel = Panel.Create(first, second, counts, empty).WithBarLayout(BarLayout.Stacked);
-        var prepared = Figure.Single(panel).Prepare(Token);
+        var prepared = Figure.Single(panel).Prepare();
         var bars = prepared.GetTable("layer-2");
         Assert.Equal([70, 10], bars.Values<int>("category"));
         Assert.Equal([4, 5], bars.Values<int>("height"));
@@ -95,7 +93,7 @@ public class StackedBarTests
     public void SegmentsMeetAfterClippingAndReversal()
     {
         var panel = Stack(2, 3).WithY(Axis.Linear(new Range<int>(1, 4)).Reverse());
-        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare(Token));
+        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
         BarGeometry.Check(layout, "#0000ff", 0.1, 0, 0.9, 1.0 / 3);
         BarGeometry.Check(layout, "#ff0000", 0.1, 1.0 / 3, 0.9, 1);
     }
@@ -104,7 +102,7 @@ public class StackedBarTests
     public void AdditionPrecedesTheDisplayTransform()
     {
         var panel = Stack(1, 3).WithY(Axis.SquareRoot().WithMargin(0));
-        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare(Token));
+        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
         BarGeometry.Check(layout, "#0000ff", 0.1, 0.5, 0.9, 1);
         BarGeometry.Check(layout, "#ff0000", 0.1, 0, 0.9, 0.5);
         Assert.False(Figure.Single(panel.WithY(Axis.Log10())).TryPrepare(out _, out _));
@@ -116,11 +114,11 @@ public class StackedBarTests
     {
         var large = Mark.Bars(["A"], [long.MaxValue]);
         var panel = Panel.Create(large, large).WithBarLayout(BarLayout.Stacked);
-        var prepared = Figure.Single(panel).Prepare(Token);
+        var prepared = Figure.Single(panel).Prepare();
         Assert.Equal(["18446744073709551614"], prepared.GetTable("layer-2").ExactValues("end"));
         FixedTextLayout.Create(prepared);
 
-        var small = Figure.Single(panel.ReplaceLayer("layer-2", Mark.Bars(["A"], [1]))).Prepare(Token);
+        var small = Figure.Single(panel.ReplaceLayer("layer-2", Mark.Bars(["A"], [1]))).Prepare();
         Assert.Equal(["9223372036854775808"], small.GetTable("layer-2").ExactValues("end"));
         FigureLayout.Create(small, new(1200, 800), new FixedTextMeasurer(), out var diagnostics, TestContext.Current.CancellationToken);
         var warning = Assert.Single(diagnostics);

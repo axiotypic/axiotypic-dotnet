@@ -13,7 +13,7 @@ internal sealed partial class PanelPreparation
         var x = _x.BindContinuous(layer.Key!, data.X, runs);
         var y = _y.BindContinuous(layer.Key!, data.Y, runs);
         var rows = new CompleteRows(runs, data.X.Values.Length);
-        var table = new PreparedTable([rows.Keep("x", data.X, cancellation), rows.Keep("y", data.Y, cancellation)], rows, cancellation);
+        var table = new PreparedTable([rows.Keep("x", data.X), rows.Keep("y", data.Y)], rows);
 
         return new(layer.Key!, MarkKind.Line, layer.Title, [x, y], runs, new StepSource(data.Position), table);
     }

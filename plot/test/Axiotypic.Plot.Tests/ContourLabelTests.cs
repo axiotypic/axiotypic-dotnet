@@ -379,7 +379,7 @@ public class ContourLabelTests
     {
         // The axes have no negative number, so only the level needs the sign.
         var figure = Figure.Single(Panel.Create(Mark.Contours((_, y) => -y, new(0, 1), new(0, 1), 2, 2, [-0.5]).WithKey("lines"))
-            .WithX(Axis.Linear().WithMargin(0)).WithY(Axis.Linear().WithMargin(0))).Prepare(Token);
+            .WithX(Axis.Linear().WithMargin(0)).WithY(Axis.Linear().WithMargin(0))).Prepare();
         var style = new TextStyle(DejaVuSans.Regular, 12);
         var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
         culture.NumberFormat.NumberDecimalSeparator = ",";
@@ -404,7 +404,7 @@ public class ContourLabelTests
     {
         var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
         culture.NumberFormat.NegativeSign = sign;
-        var figure = Figure.Single(Panel.Create(Mark.Contours((_, y) => y, new(-2, 12), new(-2, 12), 2, 2, [low, high]))).Prepare(Token);
+        var figure = Figure.Single(Panel.Create(Mark.Contours((_, y) => y, new(-2, 12), new(-2, 12), 2, 2, [low, high]))).Prepare();
         var layout = figure.Layout(new(640, 960), new TextStyle(DejaVuSans.Regular, 12), culture, Token);
         Assert.Equal(["-1", high.ToString(CultureInfo.InvariantCulture)], Levels(layout).Select(label => label.Text));
     }
@@ -416,7 +416,7 @@ public class ContourLabelTests
         var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
         culture.NumberFormat.NegativeSign = "漢";
         var figure = Figure.Single(Panel.Create(Mark.Contours((_, y) => -y, new(0, 1), new(0, 1), 2, 2, [-0.501, -0.5]))
-            .WithX(Axis.Linear().WithMargin(0)).WithY(Axis.Linear().WithMargin(0))).Prepare(Token);
+            .WithX(Axis.Linear().WithMargin(0)).WithY(Axis.Linear().WithMargin(0))).Prepare();
         Assert.True(figure.TryLayout(_page, new TextStyle(DejaVuSans.Regular, 12), culture, Token, out var layout, out var problems));
         Assert.Empty(Levels(layout));
         Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, Assert.Single(problems).Code);
@@ -435,7 +435,7 @@ public class ContourLabelTests
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(Token);
         limit.CancelAfter(TimeSpan.FromMinutes(1));
         var layout = FigureLayout.Create(
-            Figure.Single(Panel.Create(ring, across, across)).Prepare(Token), new(side, side), new FixedTextMeasurer(), out var problems, limit.Token);
+            Figure.Single(Panel.Create(ring, across, across)).Prepare(), new(side, side), new FixedTextMeasurer(), out var problems, limit.Token);
         Assert.Equal(labels, Levels(layout!).Count());
         Assert.Equal(labels == 1 ? 2 : 3, problems.Count(problem => problem.Code == PlotDiagnosticCode.NotEnoughSpace));
     }
@@ -444,7 +444,7 @@ public class ContourLabelTests
     public void EachPanelOfAGridLabelsItsLines()
     {
         var panel = Panel.Create(Mark.Contours((_, y) => y, new(0, 1), new(0, 1), 2, 2, [0.5]));
-        var layout = FigureLayout.Create(Figure.Grid(2, 2, panel, panel, null, panel).Prepare(Token), _page, new FixedTextMeasurer(), out var problems, Token)!;
+        var layout = FigureLayout.Create(Figure.Grid(2, 2, panel, panel, null, panel).Prepare(), _page, new FixedTextMeasurer(), out var problems, Token)!;
         Assert.Empty(problems);
         Assert.All(layout.Panels.Zip(Levels(layout), (place, label) => (place, label)), item => FixedTextLayout.CheckPoint(
             new(item.place.X!.ToPosition(0.5), item.place.Y!.ToPosition(0.5)), Center(item.label)));

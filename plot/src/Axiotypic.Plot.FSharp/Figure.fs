@@ -5,7 +5,6 @@ namespace Axiotypic.Plot.FSharp
 
 open System
 open System.Collections.Immutable
-open System.Threading
 open Axiotypic.Drawing
 open Axiotypic.Plot
 open Axiotypic.Typography
@@ -44,17 +43,6 @@ module Figure =
 
     let tryPrepare (figure: Figure) : Result<PreparedFigure, ImmutableArray<PlotDiagnostic>> =
         match figure.TryPrepare() with
-        | true, NonNull prepared, _ -> Ok prepared
-        | _, _, diagnostics -> Error diagnostics
-
-    let prepareWith (cancellationToken: CancellationToken) (figure: Figure) : PreparedFigure =
-        figure.Prepare cancellationToken
-
-    let tryPrepareWith
-        (cancellationToken: CancellationToken)
-        (figure: Figure)
-        : Result<PreparedFigure, ImmutableArray<PlotDiagnostic>> =
-        match figure.TryPrepare cancellationToken with
         | true, NonNull prepared, _ -> Ok prepared
         | _, _, diagnostics -> Error diagnostics
 

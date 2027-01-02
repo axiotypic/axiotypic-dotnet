@@ -8,8 +8,6 @@ namespace Axiotypic.Plot.Tests;
 
 public class StepTests
 {
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     [Theory]
     [InlineData(StepPosition.Start, false)]
     [InlineData(StepPosition.Start, true)]
@@ -21,7 +19,7 @@ public class StepTests
         var x = Axis.Linear(new Range<int>(-1, 6));
         var y = Axis.Linear(new Range<int>(0, 4));
         var panel = Panel.Create(layer).WithX(reverse ? x.Reverse() : x).WithY(reverse ? y.Reverse() : y);
-        var prepared = Figure.Single(panel).Prepare(Token);
+        var prepared = Figure.Single(panel).Prepare();
         var table = prepared.GetTable("layer-1");
         Assert.Equal([0, 2, 5], table.Values<int>("x"));
         Assert.Equal([1, 3, 2], table.Values<int>("y"));
@@ -47,7 +45,7 @@ public class StepTests
         var y = Column.FromNullable<int>([1, 1, null, 3, 99, 2]);
         var layer = Mark.Step(x, y, StepPosition.Start);
         Assert.Equal(layer, FSharp.Mark.stepColumns(StepPosition.Start, x, y));
-        var prepared = Figure.Single(Panel.Create(layer)).Prepare(Token);
+        var prepared = Figure.Single(Panel.Create(layer)).Prepare();
         var table = prepared.GetTable("layer-1");
         Assert.Equal([2, 4], table.OmittedRows);
         Assert.Equal([0, 1, 3, 5], table.SourceRows.Select(rows => Assert.Single(rows)));
@@ -66,7 +64,7 @@ public class StepTests
     {
         var panel = Plots.Step([0, 1, 2], [double.NaN, 1, 1], StepPosition.End)
             .WithX(Axis.Linear(new Range<double>(-1e30, 1e30)));
-        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(Token), new(1200, 800), new FixedTextMeasurer(),
+        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(1200, 800), new FixedTextMeasurer(),
             out var diagnostics, TestContext.Current.CancellationToken);
         Assert.NotNull(layout);
         var warning = Assert.Single(diagnostics);
@@ -83,7 +81,7 @@ public class StepTests
     public void PrecisionLossOnAJumpUsesTheOriginalRowAfterAGap(StepPosition position)
     {
         var panel = Plots.Step([0, 1, 2, 3], [1, double.NaN, 0, double.Epsilon], position);
-        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(Token), new(1200, 800), new FixedTextMeasurer(),
+        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(1200, 800), new FixedTextMeasurer(),
             out var diagnostics, TestContext.Current.CancellationToken);
         Assert.NotNull(layout);
         var warning = Assert.Single(diagnostics);
@@ -98,18 +96,18 @@ public class StepTests
         var x = Axis.Linear(new Range<int>(1, 3)).Reverse();
         var y = Axis.Linear(new Range<int>(1, 3)).Reverse();
         var horizontal = Plots.Step([-double.MaxValue, double.MaxValue], [2, 4], StepPosition.End);
-        CheckPath(Layout(Figure.Single(horizontal.WithX(x).WithY(y)).Prepare(Token)), (1, 2), (3, 2));
+        CheckPath(Layout(Figure.Single(horizontal.WithX(x).WithY(y)).Prepare()), (1, 2), (3, 2));
         var vertical = Plots.Step([2, 4], [-double.MaxValue, double.MaxValue], StepPosition.Start);
-        CheckPath(Layout(Figure.Single(vertical.WithX(x).WithY(y)).Prepare(Token)), (2, 1), (2, 3));
+        CheckPath(Layout(Figure.Single(vertical.WithX(x).WithY(y)).Prepare()), (2, 1), (2, 3));
         var outside = Plots.Step([0, 4], [0, 4], StepPosition.End);
-        Assert.Empty(SvgFile.Read(Layout(Figure.Single(outside.WithX(x).WithY(y)).Prepare(Token)).Picture).Lines);
+        Assert.Empty(SvgFile.Read(Layout(Figure.Single(outside.WithX(x).WithY(y)).Prepare()).Picture).Lines);
     }
 
     [Fact]
     public void AnExcursionAboveThePanelLeavesNoStrokeAlongTheLimit()
     {
         var panel = Plots.Step([0, 1, 2, 3], [1, 4, 1, 2], StepPosition.End).WithY(Axis.Linear(new Range<int>(0, 3)));
-        var layout = Layout(Figure.Single(panel).Prepare(Token));
+        var layout = Layout(Figure.Single(panel).Prepare());
         var lines = SvgFile.Read(layout.Picture).Lines;
         Assert.Equal(2, lines.Length);
         Assert.Equal(3, lines[0].Length);
@@ -125,14 +123,14 @@ public class StepTests
         long[] positions = [first, first + 1, first + 2];
         var panel = Plots.Step(positions, [1, 3, 2], StepPosition.End);
         positions[1] = first;
-        var prepared = Figure.Single(panel).Prepare(Token);
+        var prepared = Figure.Single(panel).Prepare();
         Assert.Equal([first, first + 1, first + 2], prepared.GetTable("layer-1").Values<long>("x"));
         var line = Assert.Single(SvgFile.Read(Layout(prepared).Picture).Lines);
         Assert.True(line[0].X < line[1].X && line[1].X < line[^1].X);
 
         var start = DateTimeOffset.UnixEpoch;
         var utc = Plots.Step([start, start.AddDays(1)], [0, 1], StepPosition.Start).WithX(Axis.Utc());
-        Assert.Equal(3, Assert.Single(SvgFile.Read(Layout(Figure.Single(utc).Prepare(Token)).Picture).Lines).Length);
+        Assert.Equal(3, Assert.Single(SvgFile.Read(Layout(Figure.Single(utc).Prepare()).Picture).Lines).Length);
         var repeat = Plots.Step([start, start.ToOffset(TimeSpan.FromHours(1))], [0, 1], StepPosition.End);
         Assert.False(Figure.Single(repeat.WithX(Axis.Utc())).TryPrepare(out _, out var diagnostics));
         Assert.Equal(1, Assert.Single(diagnostics).Row);
@@ -141,7 +139,7 @@ public class StepTests
     [Fact]
     public void EmptyInputsAndInvalidStepsAreDistinct()
     {
-        Assert.True(Figure.Single(Plots.Step(Array.Empty<int>(), Array.Empty<int>(), StepPosition.Start)).Prepare(Token).IsEmpty);
+        Assert.True(Figure.Single(Plots.Step(Array.Empty<int>(), Array.Empty<int>(), StepPosition.Start)).Prepare().IsEmpty);
         Assert.Throws<ArgumentOutOfRangeException>("position", () => Mark.Step([0], [1], (StepPosition)99));
         Assert.Throws<ArgumentException>("y", () => Mark.Step([0, 1], [1], StepPosition.End));
         var decreasing = Plots.Step([2, 3, 1], [1, double.NaN, 2], StepPosition.End);

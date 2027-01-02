@@ -79,30 +79,15 @@ internal sealed record TickRequest(ImmutableArray<(ExactNumber Value, string? La
     }
 
     /// <summary>Finds a number that both requests place, and returns this request's text for it, or null if there is none.</summary>
-    public string? FindShared(TickRequest other, PreparationCancellation cancellation)
+    public string? FindShared(TickRequest other)
     {
         if (IsUtc != other.IsUtc)
         {
             return null;
         }
 
-        var positions = new HashSet<ExactNumber>(other.Entries.Length);
-        foreach (var (value, _) in other.Entries)
-        {
-            cancellation.Check();
-            positions.Add(value);
-        }
-
-        foreach (var (value, label) in Entries)
-        {
-            cancellation.Check();
-            if (positions.Contains(value))
-            {
-                return label;
-            }
-        }
-
-        return null;
+        var positions = other.Entries.Select(entry => entry.Value).ToHashSet();
+        return Entries.FirstOrDefault(entry => positions.Contains(entry.Value)).Label;
     }
 
     public bool Equals(TickRequest? other)
@@ -129,14 +114,13 @@ internal sealed record TickRequest(ImmutableArray<(ExactNumber Value, string? La
     }
 
     /// <summary>Project only after sharing, padding and margins have settled the limits.</summary>
-    public ImmutableArray<TickPosition> Project(PreparedDomain domain, ScaleKind kind, PreparationCancellation cancellation)
+    public ImmutableArray<TickPosition> Project(PreparedDomain domain, ScaleKind kind)
     {
         var ticks = ImmutableArray.CreateBuilder<TickPosition>();
         var width = domain.End - domain.Start;
         var nonlinear = kind is ScaleKind.Log10 or ScaleKind.SquareRoot ? new NonlinearScale(domain, kind) : null;
         foreach (var (value, label) in Entries)
         {
-            cancellation.Check();
             if (value.CompareTo(domain.Start) >= 0 && value.CompareTo(domain.End) <= 0)
             {
                 var fraction = nonlinear?.Share(value) ?? value.ToShare(domain.Start, width);

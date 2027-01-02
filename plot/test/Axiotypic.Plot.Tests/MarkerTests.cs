@@ -160,7 +160,7 @@ public class MarkerTests
 
         // Two margins of eight and a title strip of fourteen leave two units along the independent axis.
         var size = shareX ? new SizeD(200, 32) : new SizeD(32, 200);
-        var layout = FigureLayout.Create(grid.Prepare(TestContext.Current.CancellationToken), size, new FixedTextMeasurer(), out var faults, TestContext.Current.CancellationToken);
+        var layout = FigureLayout.Create(grid.Prepare(), size, new FixedTextMeasurer(), out var faults, TestContext.Current.CancellationToken);
         Assert.Empty(faults);
         Assert.NotNull(layout);
         var (first, second) = (layout.Panels[0].PlotArea, layout.Panels[1].PlotArea);

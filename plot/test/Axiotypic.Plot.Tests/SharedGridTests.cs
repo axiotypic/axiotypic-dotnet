@@ -10,8 +10,6 @@ namespace Axiotypic.Plot.Tests;
 
 public class SharedGridTests
 {
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     private static readonly SizeD _size = new(960, 680);
     private static readonly TextStyle _style = new(DejaVuSans.Regular, 12);
 
@@ -22,8 +20,8 @@ public class SharedGridTests
         var counts = Panel.Create(Mark.Counts(Column.Copy(["A"])));
         var integers = counts.WithY(Axis.Linear(new Range<long>(0, end)));
         var doubles = counts.WithY(Axis.Linear(new Range<double>(0, end)));
-        var first = Figure.Grid(1, 2, integers, doubles).WithSharedY().Prepare(Token);
-        var second = Figure.Grid(1, 2, doubles, integers).WithSharedY().Prepare(Token);
+        var first = Figure.Grid(1, 2, integers, doubles).WithSharedY().Prepare();
+        var second = Figure.Grid(1, 2, doubles, integers).WithSharedY().Prepare();
 
         Assert.Equal(first.Summary, second.Summary);
         Assert.Contains("Y from 0 to 1.152921504606847E+18.", first.Summary, StringComparison.Ordinal);
@@ -65,7 +63,7 @@ public class SharedGridTests
     {
         var left = Plots.Points(["A", "B"], ["x", "y"]).WithX(Axis.Category()).WithY(Axis.Category().WithTitle("Group"));
         var right = Plots.Points(["A", "B"], ["First item", "Last item"]).WithX(Axis.Category()).WithY(Axis.Category());
-        var grid = Figure.Grid(1, 2, left, right).WithSharedX().Prepare(Token);
+        var grid = Figure.Grid(1, 2, left, right).WithSharedX().Prepare();
 
         // The ten-character label is wider than the other panel's title and short ticks together.
         var layout = FigureLayout.Create(grid, new(232, 160), new FixedTextMeasurer(), out var faults, TestContext.Current.CancellationToken);
@@ -80,7 +78,7 @@ public class SharedGridTests
         var limits = Axis.Linear(new Range<int>(0, 1));
         var left = Panel.Create().WithX(Axis.Linear().WithTitle("Day")).WithY(limits);
         var right = Plots.Points([0, 1], [0, 1]);
-        var grid = Figure.Grid(1, 2, left, right).WithSharedY().Prepare(Token);
+        var grid = Figure.Grid(1, 2, left, right).WithSharedY().Prepare();
 
         var layout = FigureLayout.Create(grid, new(328, 52), new FixedTextMeasurer(), out var faults, TestContext.Current.CancellationToken);
         Assert.Empty(faults);
@@ -97,7 +95,7 @@ public class SharedGridTests
         var third = Plots.Points([8], [6]).WithoutMargins();
         var grid = Figure.Grid(2, 3, first, null, second, null, null, third);
         var shared = grid.WithSharedX(AxisSharing.Row).WithSharedY(AxisSharing.Column);
-        var panels = shared.Prepare(Token).Panels;
+        var panels = shared.Prepare().Panels;
         Assert.Equal(new PreparedDomain(ExactNumber.FromInteger(1), ExactNumber.FromInteger(2)), panels[0].X.Domain);
         Assert.Equal(panels[0].X.Domain, panels[1].X.Domain);
         Assert.NotEqual(panels[1].X.Domain, panels[2].X.Domain);
@@ -130,7 +128,7 @@ public class SharedGridTests
             Assert.Equal(panel.PlotArea.Bottom, panel.Y.ToPosition(6));
         }
 
-        Assert.Contains("Y shared across the grid.", grid.Prepare(Token).Summary, StringComparison.Ordinal);
+        Assert.Contains("Y shared across the grid.", grid.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -156,7 +154,7 @@ public class SharedGridTests
     {
         var ab = Plots.Points(["A", "B"], [1, 2]).WithX(Axis.Category());
         var ba = Plots.Points(["B", "A"], [1, 2]).WithX(Axis.Category());
-        var shared = Figure.Grid(1, 3, Panel.Create(), ab, ab).WithSharedX().Prepare(Token);
+        var shared = Figure.Grid(1, 3, Panel.Create(), ab, ab).WithSharedX().Prepare();
         Assert.All(shared.Panels, panel => Assert.Equal(["A", "B"], panel.X.Categories));
         CheckConflict(ab, ba, PlotDiagnosticCode.AxisTypeMismatch);
         CheckConflict(ab, Plots.Points([1, 2], [1, 2]), PlotDiagnosticCode.AxisTypeMismatch);
@@ -171,7 +169,7 @@ public class SharedGridTests
         var points = Mark.Points(x, y).WithTitle("Observed").WithKey("data");
         var model = Mark.Line(x, y).WithTitle("Model");
         var grid = Figure.Grid(1, 2, Panel.Create(line, model), Panel.Create(model, points)).WithSharedLegend();
-        var prepared = grid.Prepare(Token);
+        var prepared = grid.Prepare();
         var layers = prepared.Panels.SelectMany(panel => panel.Layers).ToArray();
         Assert.Equal([0, 1, 1, 0], layers.Select(layer => layer.Series));
         var first = LegendEntry.Group([.. layers])[0];
@@ -215,7 +213,7 @@ public class SharedGridTests
         Assert.Equal("panel-7", warning.Panel);
 
         var wide = Figure.Grid(1, 2, null, Panel.Create(line.WithTitle(new string('W', 200)))).WithSharedLegend();
-        Assert.False(wide.Prepare(Token).TryLayout(_size, _style, out _, out var faults));
+        Assert.False(wide.Prepare().TryLayout(_size, _style, out _, out var faults));
         var fault = Assert.Single(faults);
         Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, fault.Code);
         Assert.Equal("legend", fault.Channel);

@@ -123,7 +123,7 @@ public class TitleTests
         // The font has the Serbian forms only for Cyrillic, so it cannot set the year on a line of its own with this feature.
         var style = new TextStyle(DejaVuSans.Regular, 12) { Language = "sr", Features = [new("locl")] };
         var figure = (grid ? Figure.Grid(2, 1, Panel.Create(), Panel.Create()) : Figure.Single(Panel.Create())).WithTitle("Од маја 2026");
-        var prepared = figure.Prepare(Token);
+        var prepared = figure.Prepare();
         var layout = prepared.Layout(new(80, 200), style, CultureInfo.InvariantCulture, Token);
         Assert.Equal(["Од", "маја 2026"], Texts(layout, LabelRole.FigureTitle));
 
@@ -138,7 +138,7 @@ public class TitleTests
     public void SpacesAfterATitleTakeNoRoom()
     {
         var figure = Figure.Single(Panel.Create().WithX(Axis.Linear().WithTitle("Year".PadRight(80))));
-        var layout = figure.Prepare(Token).Layout(new(65, 200), _style, CultureInfo.InvariantCulture, Token);
+        var layout = figure.Prepare().Layout(new(65, 200), _style, CultureInfo.InvariantCulture, Token);
         Assert.Equal(["Year"], Texts(layout, LabelRole.XTitle));
     }
 
@@ -196,7 +196,7 @@ public class TitleTests
         Assert.Equal(110, LongTitle.Length);
         var panel = Plots.Line([0, 1, 2], [3, 5, 4]);
         var figure = Figure.Single(panel.WithX(Axis.Linear().WithTitle(LongTitle)).WithY(Axis.Linear().WithTitle(LongTitle))).WithTitle(LongTitle);
-        var prepared = figure.Prepare(Token);
+        var prepared = figure.Prepare();
         var layout = prepared.Layout(new(640, 480), _style, CultureInfo.InvariantCulture, Token);
 
         Assert.All([LabelRole.FigureTitle, LabelRole.XTitle, LabelRole.YTitle], role =>
@@ -215,7 +215,7 @@ public class TitleTests
     {
         // The words are 60, 30 and 24 units long. The page leaves 59 for the title of the figure.
         var figure = Figure.Single(Plots.Line([0, 10], [0, 5])).WithTitle("Attendance daily rate");
-        Assert.NotNull(FigureLayout.Create(figure.Prepare(Token), new(76, 200), _text, out _, Token));
+        Assert.NotNull(FigureLayout.Create(figure.Prepare(), new(76, 200), _text, out _, Token));
         const string message =
             "The title of the figure, 'Attendance daily rate', needs 60 units of width on 3 lines, but the page of 75 by 200 leaves 59. " +
             "Use a larger page or smaller text.";
@@ -224,7 +224,7 @@ public class TitleTests
         // A grid gives the same message.
         var blank = Panel.Create();
         var grid = Figure.Grid(2, 1, blank, blank).WithTitle("Attendance daily rate");
-        Assert.NotNull(FigureLayout.Create(grid.Prepare(Token), new(76, 200), _text, out _, Token));
+        Assert.NotNull(FigureLayout.Create(grid.Prepare(), new(76, 200), _text, out _, Token));
         Assert.Equal(message, Assert.Single(Fail(grid, new(75, 200))).Message);
 
         // A name for a column still says how to replace it.
@@ -241,7 +241,7 @@ public class TitleTests
         var panel = Panel.Create(Mark.Line(Column.Copy([0, 10]), Column.Copy([0, 5])).WithTitle("Pupils"));
         var prepared = Figure.Single(
                 panel.WithX(Axis.Linear().WithTitle("Weeks since the first session of all")).WithY(Axis.Linear().WithTitle("Points scored in the test")))
-            .WithTitle("Points by week for each of the pupils in the program").Prepare(Token);
+            .WithTitle("Points by week for each of the pupils in the program").Prepare();
         var before = new bool[80];
         var lines = new HashSet<(int Figure, int X, int Y)>();
         for (var width = 40; width <= 400; width += 5)
@@ -278,11 +278,11 @@ public class TitleTests
         var figure = Figure.Grid(2, 2, brief, full, full, brief).WithTitle(LongTitle);
         var page = new SizeD(640, 480);
 
-        var separate = figure.Prepare(Token).Layout(page, _style, CultureInfo.InvariantCulture, Token);
+        var separate = figure.Prepare().Layout(page, _style, CultureInfo.InvariantCulture, Token);
         Assert.NotEqual(separate.Panels[0].PlotArea.Width, separate.Panels[1].PlotArea.Width);
         CheckLabels(separate, page);
 
-        var layout = figure.WithSharedX().WithSharedY().Prepare(Token).Layout(page, _style, CultureInfo.InvariantCulture, Token);
+        var layout = figure.WithSharedX().WithSharedY().Prepare().Layout(page, _style, CultureInfo.InvariantCulture, Token);
         CheckLabels(layout, page);
         Assert.Equal(2, Texts(layout, LabelRole.FigureTitle).Count());
         Assert.Equal(6, Texts(layout, LabelRole.XTitle).Count());
@@ -328,7 +328,7 @@ public class TitleTests
         var fsharp = FSharp.Figure.withTitle(LongTitle, FSharp.Figure.single(panel));
 
         Assert.Equal(csharp, fsharp);
-        var (first, second) = (csharp.Prepare(Token), fsharp.Prepare(Token));
+        var (first, second) = (csharp.Prepare(), fsharp.Prepare());
         Assert.Equal(first.Summary, second.Summary);
         Assert.Equal(
             Write(first.Layout(new(640, 480), _style, CultureInfo.InvariantCulture, Token)),

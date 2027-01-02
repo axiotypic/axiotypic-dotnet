@@ -9,8 +9,7 @@ namespace Axiotypic.Plot.Raster;
 /// <remarks>
 /// A figure uses the default 640 by 480 page. Call <see cref="Figure.Layout()"/> once to reuse a layout,
 /// or pass a size and style to choose a different page. The scale gives pixels per logical unit.
-/// Cancellation is checked during preparation, layout and rendering. It comes before the problems of the figure. For the full
-/// list, call <see cref="Figure.Prepare(CancellationToken)"/> with <see cref="CancellationToken.None"/> first.
+/// Cancellation is checked before preparation, during layout and during rendering.
 /// </remarks>
 public static class FigureRasterExtensions
 {

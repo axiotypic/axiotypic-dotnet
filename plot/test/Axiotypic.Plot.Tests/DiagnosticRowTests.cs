@@ -104,7 +104,7 @@ public class DiagnosticRowTests
         Assert.Contains("violin", warning.Message, StringComparison.Ordinal);
 
         // A curve that the axis leaves out has nothing to lose.
-        FixedTextLayout.Create(Figure.Single(Plots.Violin(sample).WithY(Axis.Linear(new Range<double>(Huge, 2 * Huge)))).Prepare(TestContext.Current.CancellationToken));
+        FixedTextLayout.Create(Figure.Single(Plots.Violin(sample).WithY(Axis.Linear(new Range<double>(Huge, 2 * Huge)))).Prepare());
     }
 
     [Fact]

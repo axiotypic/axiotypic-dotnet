@@ -46,7 +46,6 @@ internal sealed partial class ScalePreparation
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
             {
-                cancellation.Check();
                 if (UtcInstant.TryTicks(column.Values[row]) is not { } ticks)
                 {
                     Report(PlotDiagnosticCode.InvalidData,

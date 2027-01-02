@@ -12,8 +12,6 @@ namespace Axiotypic.Plot.Tests;
 
 public class LayerStyleTests
 {
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     [Fact]
     public void SvgAndRasterPaintRedThenBlueOverWhite()
     {
@@ -86,7 +84,7 @@ public class LayerStyleTests
             Mark.RuleX(1).WithOpacity(0),
             Mark.Rectangles([0], [2], [0], [2]).WithOpacity(0),
             Mark.Points(Column.Copy([1]), Column.Copy([1])).WithTitle("Center").WithOpacity(0)));
-        Assert.False(figure.Prepare(Token).IsEmpty);
+        Assert.False(figure.Prepare().IsEmpty);
         var svg = Read(Layout(figure));
         Assert.Single(svg.Descendants(), e => e.Attribute("stroke") is not null); // Only the axes.
         Assert.DoesNotContain(svg.Descendants(), e => e.Name.LocalName == "clipPath");
@@ -109,8 +107,8 @@ public class LayerStyleTests
         Assert.Equal(fit.WithKey("fit").WithColor(Colors.Blue).WithOpacity(0.5).WithLineWidth(1.5), Assert.Single(changed.Layers));
         Assert.Equal(before, SvgFile.Write(Layout(original).Picture));
         Assert.NotEqual(before, SvgFile.Write(Layout(copy).Picture));
-        Assert.Equal(TableEmitter.Write(original.Prepare(Token)), TableEmitter.Write(copy.Prepare(Token)));
-        Assert.Equal(original.Prepare(Token).Summary, copy.Prepare(Token).Summary);
+        Assert.Equal(TableEmitter.Write(original.Prepare()), TableEmitter.Write(copy.Prepare()));
+        Assert.Equal(original.Prepare().Summary, copy.Prepare().Summary);
     }
 
     [Fact]

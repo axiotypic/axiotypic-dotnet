@@ -17,14 +17,11 @@ internal sealed record CategoryLabels(ImmutableArray<CategoryLabel> Items)
 
     /// <summary>Adds the labels of another layer with equal keys, or returns null when the two cannot share an axis.</summary>
     /// <remarks>The result keeps what every layer requires, so the order of the layers makes no difference.</remarks>
-    /// <param name="other">The other labels.</param>
-    /// <param name="cancellation">Stops the work.</param>
-    public CategoryLabels? Merge(CategoryLabels other, PreparationCancellation cancellation)
+    public CategoryLabels? Merge(CategoryLabels other)
     {
         var merged = ImmutableArray.CreateBuilder<CategoryLabel>(Items.Length);
         for (var i = 0; i < Items.Length; i++)
         {
-            cancellation.Check();
             if (Items[i].Merge(other.Items[i]) is not { } item)
             {
                 return null;

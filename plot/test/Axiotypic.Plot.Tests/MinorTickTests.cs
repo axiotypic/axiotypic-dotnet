@@ -60,7 +60,7 @@ public class MinorTickTests
         foreach (var axis in new[] { Ten, Ten.Reverse() })
         {
             var chosen = axis.WithTicks([0, 5, 10]).WithMinorTicks([1, 2]).WithGridLines(major).WithMinorGridLines(minor);
-            var layout = FixedTextLayout.Create(Figure.Single(Plots.Points([1, 2], [1, 2]).WithX(chosen).WithY(chosen)).Prepare(Token));
+            var layout = FixedTextLayout.Create(Figure.Single(Plots.Points([1, 2], [1, 2]).WithX(chosen).WithY(chosen)).Prepare());
             var area = layout.Panels[0].PlotArea;
             int[] values = [.. major ? [0, 5, 10] : Array.Empty<int>(), .. minor ? [1, 2] : Array.Empty<int>()];
             var shares = values.Select(value => axis.Reversed ? 1 - (value / 10.0) : value / 10.0).Order().ToArray();
@@ -196,9 +196,9 @@ public class MinorTickTests
             _ => x,
         };
         var panel = Plots.Points([1.0, 2, 3], [1.0, 3, 2]).WithEqualUnits(majors == "equal units");
-        var plain = Figure.Single(panel.WithX(x).WithY(x)).Prepare(Token);
+        var plain = Figure.Single(panel.WithX(x).WithY(x)).Prepare();
         var minor = x.WithMinorTicks([-50, 1.3, 1.7, 2.9, 80]).WithMinorGridLines();
-        var ticked = Figure.Single(panel.WithX(minor).WithY(minor)).Prepare(Token);
+        var ticked = Figure.Single(panel.WithX(minor).WithY(minor)).Prepare();
         Assert.Equal(plain.Summary, ticked.Summary);
         Assert.Equal(TableEmitter.Write(plain), TableEmitter.Write(ticked));
         foreach (var size in new SizeD[] { new(1200, 800), new(200, 160) })
@@ -231,7 +231,7 @@ public class MinorTickTests
     public void NoLimitsGiveNoMinorTicks()
     {
         var empty = Plots.Points(Array.Empty<int>(), Array.Empty<int>()).WithX(Axis.Linear().WithMinorTicks([1, 2]).WithMinorGridLines());
-        var layout = FixedTextLayout.Create(Figure.Single(empty).Prepare(Token));
+        var layout = FixedTextLayout.Create(Figure.Single(empty).Prepare());
         Assert.Null(layout.Panels[0].X);
         Assert.Empty(AxisSvg.Marks(layout).X);
         Assert.Empty(AxisSvg.Lines(layout));
@@ -242,7 +242,7 @@ public class MinorTickTests
     {
         var (left, right) = (Plots.Line([0, 4], [0, 1]), Plots.Line([2, 10], [0, 1]));
         var minor = Axis.Linear().WithMargin(0).WithMinorTicks([1, 9, 30]);
-        var panels = Figure.Grid(1, 2, left, right.WithX(minor.WithMinorGridLines())).WithSharedX().Prepare(Token).Panels;
+        var panels = Figure.Grid(1, 2, left, right.WithX(minor.WithMinorGridLines())).WithSharedX().Prepare().Panels;
         Assert.Equal([0.1, 0.9], panels[0].X.MinorTicks.Select(tick => tick.Fraction));
         Assert.True(panels[0].X.MinorTicks.AsSpan().Overlaps(panels[1].X.MinorTicks.AsSpan()));
 
@@ -259,7 +259,7 @@ public class MinorTickTests
         Assert.Equal(single, wide);
         Assert.Equal(single.GetHashCode(), wide.GetHashCode());
         var line = Plots.Line([0, 1], [0, 1]);
-        Assert.Single(Figure.Grid(1, 2, line.WithX(single), line.WithX(wide)).WithSharedX().Prepare(Token).Panels[1].X.MinorTicks);
+        Assert.Single(Figure.Grid(1, 2, line.WithX(single), line.WithX(wide)).WithSharedX().Prepare().Panels[1].X.MinorTicks);
 
         // A major tick does show it.
         Assert.NotEqual(Axis.Linear().WithTicks([0.3f]), Axis.Linear().WithTicks([(double)0.3f]));

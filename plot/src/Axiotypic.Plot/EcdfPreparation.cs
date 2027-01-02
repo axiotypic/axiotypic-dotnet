@@ -12,7 +12,6 @@ internal sealed partial class PanelPreparation
         where T : notnull
     {
         var before = faults.Count;
-        ImmutableArray<RowRun> runs = [];
         omitted = Missing(layer, sample, missing, channel);
         if (NumberReader.Find<T>() is null)
         {
@@ -20,36 +19,13 @@ internal sealed partial class PanelPreparation
         }
         else
         {
-            runs = FindRuns(sample.Values.Length, sample.IsValid);
-            axis.Add(layer.Key!, sample, runs);
+            axis.Add(layer.Key!, sample, FindRuns(sample.Values.Length, sample.IsValid));
         }
 
-        if (faults.Count != before)
-        {
-            return [];
-        }
-
-        var rows = new int[sample.Values.Length - omitted.Length];
-        var next = 0;
-        foreach (var run in runs)
-        {
-            for (var row = run.Start; row < run.Start + run.Length; row++)
-            {
-                cancellation.Check();
-                rows[next++] = row;
-            }
-        }
-
-        // Compare in the source type, which distinguishes adjacent large integers, and keep ties in row order.
-        var values = sample.Values;
-        var check = cancellation;
-        PreparationCancellation.Sort(rows, (a, b) =>
-        {
-            check.Check();
-            var order = Comparer<T>.Default.Compare(values[a], values[b]);
-            return order != 0 ? order : a.CompareTo(b);
-        });
-        return rows;
+        // A stable sort in the source type keeps ties in row order and distinguishes adjacent large integers.
+        return faults.Count == before
+            ? Enumerable.Range(0, sample.Values.Length).Where(sample.IsValid).OrderBy(row => sample.Values[row]).ToArray()
+            : [];
     }
 
     public PreparedLayer Ecdf<T>(Layer layer, EcdfData<T> data)
@@ -66,12 +42,10 @@ internal sealed partial class PanelPreparation
         var start = 0;
         while (start < rows.Length)
         {
-            cancellation.Check();
             var value = sample.Values[rows[start]];
             var end = start + 1;
             while (end < rows.Length && Comparer<T>.Default.Compare(value, sample.Values[rows[end]]) == 0)
             {
-                cancellation.Check();
                 end++;
             }
 

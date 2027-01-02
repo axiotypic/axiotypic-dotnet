@@ -26,10 +26,10 @@ public class GridTests
 
         Assert.Equal(single, grid);
         Assert.Equal(single.GetHashCode(), grid.GetHashCode());
-        Assert.Equal(single.Prepare(Token).Summary, grid.Prepare(Token).Summary);
-        Assert.Equal(TableEmitter.Write(single.Prepare(Token)), TableEmitter.Write(grid.Prepare(Token)));
+        Assert.Equal(single.Prepare().Summary, grid.Prepare().Summary);
+        Assert.Equal(TableEmitter.Write(single.Prepare()), TableEmitter.Write(grid.Prepare()));
         Assert.Equal(Write(single), Write(grid));
-        var placed = Assert.Single(grid.Prepare(Token).Layout(_page, _style, CultureInfo.InvariantCulture, Token).Panels);
+        var placed = Assert.Single(grid.Prepare().Layout(_page, _style, CultureInfo.InvariantCulture, Token).Panels);
         Assert.Equal(new RectD(0, 0, _page.Width, _page.Height), placed.Bounds);
     }
 
@@ -58,7 +58,7 @@ public class GridTests
     public void ARepeatedKeyRequiresThePanelForReadingOrReplacingALayer()
     {
         var grid = Measurements();
-        var prepared = grid.Prepare(Token);
+        var prepared = grid.Prepare();
         Assert.Throws<ArgumentException>(() => prepared.GetTable("limits"));
         Assert.False(prepared.TryGetTable("limits", out var ambiguous));
         Assert.Null(ambiguous);
@@ -76,8 +76,8 @@ public class GridTests
         var changed = grid.ReplaceLayer("panel-2", "limits", replacement);
         Assert.Same(grid.Panels[0], changed.Panels[0]);
         Assert.Same(grid.Panels[2], changed.Panels[2]);
-        Assert.Equal([2, 3], changed.Prepare(Token).GetTable("panel-2", "limits").Values<int>("lower"));
-        Assert.Equal([30, 40], grid.Prepare(Token).GetTable("panel-2", "limits").Values<int>("lower"));
+        Assert.Equal([2, 3], changed.Prepare().GetTable("panel-2", "limits").Values<int>("lower"));
+        Assert.Equal([30, 40], grid.Prepare().GetTable("panel-2", "limits").Values<int>("lower"));
         Assert.Equal(grid.ReplaceLayer("panel-4", "time", replacement), grid.ReplaceLayer("time", replacement));
     }
 
@@ -85,7 +85,7 @@ public class GridTests
     public void AMessageGivesTheSizeOfThePanelAndListsEachKeyOnce()
     {
         var panel = Panel.Create(Mark.Histogram([1, 2], Bins.Edges([0, 2, 4]), HistogramScale.Count));
-        var prepared = Figure.Grid(1, 2, panel, panel).Prepare(Token);
+        var prepared = Figure.Grid(1, 2, panel, panel).Prepare();
 
         // The gap between the cells is 8, so each has 50 of the 108 units.
         Assert.Null(FigureLayout.Create(prepared, new(108, 300), new FixedTextMeasurer(), out var faults, TestContext.Current.CancellationToken));
@@ -104,7 +104,7 @@ public class GridTests
         var red = Panel.Create(line.WithColor(Colors.Red)).WithX(axis).WithY(axis);
         var blue = Panel.Create(line.WithColor(Colors.Blue)).WithX(axis).WithY(axis);
         var grid = Figure.Grid(2, 2, red, blue, null, red);
-        var layout = grid.Prepare(Token).Layout(_page, _style, CultureInfo.InvariantCulture, Token);
+        var layout = grid.Prepare().Layout(_page, _style, CultureInfo.InvariantCulture, Token);
         using var pixels = Rasterizer.Render(layout.Picture, cancellationToken: TestContext.Current.CancellationToken);
         var a = layout.Panels[0];
         var b = layout.Panels[1];
@@ -124,7 +124,7 @@ public class GridTests
     public void LabelsAndInverseScalesUsePageCoordinatesInEveryCell()
     {
         var figure = Measurements();
-        var layout = figure.Prepare(Token).Layout(_page, _style, CultureInfo.InvariantCulture, Token);
+        var layout = figure.Prepare().Layout(_page, _style, CultureInfo.InvariantCulture, Token);
         Assert.Equal(figure.PanelKeys, layout.Panels.Select(panel => panel.Key));
         var first = layout.Panels[0].Bounds;
         var second = layout.Panels[1].Bounds;
@@ -166,7 +166,7 @@ public class GridTests
         // These positions are distinct near the left edge, but round together farther from the page origin.
         const double next = 5e-17;
         var points = Plots.Points([0.0, next, 1.0], [1, 2, 3]);
-        var layout = Figure.Grid(1, 2, points, points).Prepare(Token).Layout(_page, _style, CultureInfo.InvariantCulture, Token);
+        var layout = Figure.Grid(1, 2, points, points).Prepare().Layout(_page, _style, CultureInfo.InvariantCulture, Token);
         var left = layout.Panels[0].X!;
         var right = layout.Panels[1].X!;
         Assert.NotEqual(left.ToPosition(0.0), left.ToPosition(next));
@@ -181,7 +181,7 @@ public class GridTests
     public void TheDescriptionAndClipsFollowTheOccupiedCells()
     {
         var grid = Measurements();
-        var summary = grid.Prepare(Token).Summary;
+        var summary = grid.Prepare().Summary;
         Assert.Equal("Grid of 2 by 2. " +
             "panel-1 (row 1, column 1). X from 0.95 to 2.05. Height (cm) from 9.25 to 25.75. limits (vertical ranges), 2 intervals. " +
             "panel-2 (row 1, column 2). X from 0.95 to 2.05. Mass (g) from 29.25 to 45.75. limits (vertical ranges), 2 intervals. " +
@@ -221,7 +221,7 @@ public class GridTests
         var band = Mark.Band([1, 2], [0, 1], [3, 4]).WithKey("limits").WithTitle("Interval");
         var outer = Mark.Band([1, 2], [-1, 0], [4, 5]).WithKey("outer").WithTitle("Outer");
         var grid = Figure.Grid(1, 2, Panel.Create(band), Panel.Create(outer, band));
-        var prepared = grid.Prepare(Token);
+        var prepared = grid.Prepare();
         var layout = prepared.Layout(_page, _style, CultureInfo.InvariantCulture, Token);
         var warning = Assert.Single(layout.Diagnostics);
         Assert.Equal(PlotDiagnosticCode.IndistinctSeries, warning.Code);

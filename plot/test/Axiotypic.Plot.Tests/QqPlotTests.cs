@@ -7,14 +7,12 @@ namespace Axiotypic.Plot.Tests;
 
 public class QqPlotTests
 {
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     [Fact]
     public void TiesKeepSeparateMidpointsAndOriginalRows()
     {
         var values = Column.FromNullable<int>([4, null, 2, 2, 1]);
         var distribution = new TriangularDistribution(0, 2, 4);
-        var prepared = Figure.Single(Plots.QqPlot(values, distribution, MissingValues.Omit)).Prepare(Token);
+        var prepared = Figure.Single(Plots.QqPlot(values, distribution, MissingValues.Omit)).Prepare();
         var table = prepared.GetTable("layer-1");
         Assert.Equal(["probability", "theoretical", "observed"], table.Names);
         Assert.Equal(["0.125", "0.375", "0.625", "0.875"], table.ExactValues("probability"));
@@ -37,7 +35,7 @@ public class QqPlotTests
     {
         var distribution = new ExponentialDistribution(1);
         var panel = Plots.QqPlot([1, 2, 3], distribution);
-        var table = Figure.Single(panel).Prepare(Token).GetTable("layer-1");
+        var table = Figure.Single(panel).Prepare().GetTable("layer-1");
         Assert.Equal(["1/6", "0.5", "5/6"], table.ExactValues("probability"));
         var quantiles = table.Values<double>("theoretical");
         Assert.Equal(distribution.Quantile(1.0 / 6), quantiles[0]);
@@ -53,7 +51,7 @@ public class QqPlotTests
         var panel = Plots.QqPlot(values, NormalDistribution.Standard);
         Assert.Equal(first + 1, values[0]);
         values[1] = 0;
-        var prepared = Figure.Single(panel).Prepare(Token);
+        var prepared = Figure.Single(panel).Prepare();
         var table = prepared.GetTable("layer-1");
         Assert.Equal([first, first + 1], table.Values<long>("observed"));
         Assert.Equal([1], table.SourceRows[0]);
@@ -69,7 +67,7 @@ public class QqPlotTests
         var omitted = Plots.QqPlot(Column.Copy([double.NaN]), normal, MissingValues.Omit);
         foreach (var panel in new[] { empty, omitted })
         {
-            var prepared = Figure.Single(panel).Prepare(Token);
+            var prepared = Figure.Single(panel).Prepare();
             Assert.True(prepared.IsEmpty);
             Assert.Null(prepared.Panels[0].X.Domain);
             Assert.Null(prepared.Panels[0].Y.Domain);
@@ -83,10 +81,10 @@ public class QqPlotTests
     public void SingletonUsesTheMedianAndAConstantSampleStillHasDistinctRanks()
     {
         var normal = new NormalDistribution(3, 2);
-        var singleton = Figure.Single(Plots.QqPlot([9], normal)).Prepare(Token);
+        var singleton = Figure.Single(Plots.QqPlot([9], normal)).Prepare();
         Assert.Equal([3.0], singleton.GetTable("layer-1").Values<double>("theoretical"));
         Assert.Single(SvgFile.Read(FixedTextLayout.Create(singleton).Picture).Points);
-        var repeated = Figure.Single(Plots.QqPlot([9, 9, 9], normal)).Prepare(Token);
+        var repeated = Figure.Single(Plots.QqPlot([9, 9, 9], normal)).Prepare();
         var points = SvgFile.Read(FixedTextLayout.Create(repeated).Picture).Points;
         Assert.Equal(3, points.Length);
         Assert.All(points, point => Assert.Equal(points[0].Y, point.Y));
@@ -99,7 +97,7 @@ public class QqPlotTests
         var panel = Plots.QqPlot([8, 2, 6, 4], new TriangularDistribution(0, 2, 4))
             .WithX(Axis.Linear(new Range<double>(1.5, 2.5)).Reverse())
             .WithY(Axis.Linear(new Range<int>(0, 10)).Reverse());
-        var prepared = Figure.Single(panel).Prepare(Token);
+        var prepared = Figure.Single(panel).Prepare();
         Assert.Equal(4, prepared.GetTable("layer-1").SourceRows.Length);
         var layout = FixedTextLayout.Create(prepared);
         var axes = layout.Panels[0];
@@ -115,7 +113,7 @@ public class QqPlotTests
     {
         var panel = Plots.QqPlot([2, 1], NormalDistribution.Standard)
             .WithY(Axis.Linear(new Range<double>(0, 1e30)));
-        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(Token), new(1200, 800), new FixedTextMeasurer(),
+        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(1200, 800), new FixedTextMeasurer(),
             out var diagnostics, TestContext.Current.CancellationToken);
         Assert.NotNull(layout);
         var warning = Assert.Single(diagnostics);

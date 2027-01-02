@@ -22,6 +22,6 @@ public class CompleteRowsTests
     private static PreparedColumn<int> Keep(ImmutableArray<RowRun> runs)
     {
         var values = Column.Copy(_placeholders, [true, true, false, true]);
-        return new CompleteRows(runs, _placeholders.Length).Keep("color", values, default);
+        return new CompleteRows(runs, _placeholders.Length).Keep("color", values);
     }
 }

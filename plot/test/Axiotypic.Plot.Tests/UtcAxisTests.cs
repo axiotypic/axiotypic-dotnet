@@ -9,8 +9,6 @@ namespace Axiotypic.Plot.Tests;
 
 public class UtcAxisTests
 {
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     private static readonly TextStyle _style = new(DejaVuSans.Regular, 12);
     private static readonly DateTimeOffset _february = new(2024, 2, 1, 0, 0, 0, TimeSpan.Zero);
 
@@ -19,7 +17,7 @@ public class UtcAxisTests
     {
         var date = new DateTimeOffset(2025, 1, 1, 1, 0, 0, TimeSpan.FromHours(2));
         var panel = Panel.Create(Mark.RuleY(date)).WithY(Axis.Utc());
-        Assert.Contains("horizontal rule at y = 2024-12-31T23:00:00.0000000Z", Figure.Single(panel).Prepare(Token).Summary,
+        Assert.Contains("horizontal rule at y = 2024-12-31T23:00:00.0000000Z", Figure.Single(panel).Prepare().Summary,
             StringComparison.Ordinal);
     }
 
@@ -87,7 +85,7 @@ public class UtcAxisTests
         var values = Column.Copy([1, 2, 3]);
         var range = Mark.RangeY(dates, values, values, caps: false).WithKey("range");
         var panel = Panel.Create(Mark.Line(dates, values), range).WithX(Axis.Utc());
-        var prepared = Figure.Single(panel).Prepare(Token);
+        var prepared = Figure.Single(panel).Prepare();
         Assert.Equal([new RowRun(0, 1), new RowRun(2, 1)], prepared.Panels[0].Layers[0].Runs);
         var table = prepared.GetTable("range");
         Assert.Equal([1], table.OmittedRows);
@@ -119,8 +117,8 @@ public class UtcAxisTests
         var changed = Forecast(shifted);
         Assert.Equal(original, Forecast(_february));
         Assert.NotEqual(original, changed);
-        Assert.Equal(original.Prepare(Token).Summary, changed.Prepare(Token).Summary);
-        Assert.True(shifted.EqualsExact(changed.Prepare(Token).GetTable("layer-1").Values<DateTimeOffset>("position")[0]));
+        Assert.Equal(original.Prepare().Summary, changed.Prepare().Summary);
+        Assert.True(shifted.EqualsExact(changed.Prepare().GetTable("layer-1").Values<DateTimeOffset>("position")[0]));
 
         static Figure Forecast(DateTimeOffset value) =>
             Figure.Single(Panel.Create(Mark.RangeY([value], [1], [3], caps: false)).WithX(Axis.Utc()));

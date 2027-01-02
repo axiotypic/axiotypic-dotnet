@@ -130,13 +130,11 @@ internal sealed partial class ScalePreparation
     // A conflict can pair a tick request with another kind of scale, such as logarithmic ticks with a zero limit.
     private SharedTicks? ProjectSharedTicks(TickRequest? shared, PreparedDomain? limits) =>
         faults.Count == 0 && shared is { } request
-            ? new(request, limits is null ? null : request.Project(limits, _kind, cancellation))
+            ? new(request, limits is null ? null : request.Project(limits, _kind))
             : null;
 
     // Only panels share axes.
     private string PanelKey => panel!;
-
-    private PreparationCancellation Cancellation => cancellation;
 
     /// <summary>Gets the limits that the caller fixed. After <see cref="Share"/> it is the range of the whole group.</summary>
     public PreparedDomain? FixedLimits => _limits;
@@ -165,7 +163,6 @@ internal sealed partial class ScalePreparation
             : null;
         foreach (var scale in group)
         {
-            scale.Cancellation.Check();
             if (!scale.Specified)
             {
                 continue;
@@ -179,11 +176,10 @@ internal sealed partial class ScalePreparation
 
             if (labels is not null && scale._labels is not null)
             {
-                if (labels.Merge(scale._labels, scale.Cancellation) is not { } merged)
+                if (labels.Merge(scale._labels) is not { } merged)
                 {
                     // The conflict can be with a later panel than the first. Two sets of labels agree with a third only if all pairs agree.
-                    var other = group.First(other =>
-                        other._labels is not null && first.Matches(other) && other._labels.Merge(scale._labels, scale.Cancellation) is null);
+                    var other = group.First(other => other._labels is not null && first.Matches(other) && other._labels.Merge(scale._labels) is null);
                     scale.Conflict(other, PlotDiagnosticCode.AxisTypeMismatch, SameScale);
                     continue;
                 }
@@ -211,8 +207,7 @@ internal sealed partial class ScalePreparation
             {
                 scale.Conflict(minorScale, PlotDiagnosticCode.InvalidData, "the same minor tick positions");
             }
-            else if (scale == minorScale && scale.Ticks is null && tickScale?.Ticks is { } major
-                && scale.MinorTicks!.FindShared(major, scale.Cancellation) is not null)
+            else if (scale == minorScale && scale.Ticks is null && tickScale?.Ticks is { } major && scale.MinorTicks!.FindShared(major) is not null)
             {
                 // A panel that sets both kinds has already compared its own.
                 scale.Conflict(tickScale, PlotDiagnosticCode.InvalidData, "different positions for major and minor ticks");

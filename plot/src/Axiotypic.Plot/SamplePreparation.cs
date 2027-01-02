@@ -13,7 +13,7 @@ internal sealed partial class PanelPreparation
     /// <param name="Reader">Reads the observations.</param>
     /// <param name="Omitted">The rows without a category or a value.</param>
     private sealed record Samples<TKey, T>(
-        ImmutableArray<ImmutableArray<int>> Groups, ImmutableArray<TKey> Keys, NumberReader<T> Reader, ImmutableArray<int> Omitted)
+        ImmutableArray<int>[] Groups, ImmutableArray<TKey> Keys, NumberReader<T> Reader, ImmutableArray<int> Omitted)
         where TKey : notnull
         where T : notnull;
 
@@ -49,12 +49,11 @@ internal sealed partial class PanelPreparation
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
             {
-                cancellation.Check();
                 groups[indices[row]].Add(row);
             }
         }
 
-        return new(Drain(groups), keys, reader, omitted.DrainToImmutable());
+        return new([.. groups.Select(group => group.DrainToImmutable())], keys, reader, omitted.DrainToImmutable());
 
         bool Complete(int row)
         {
@@ -85,15 +84,10 @@ internal sealed partial class PanelPreparation
     }
 
     /// <summary>Sorts the rows of a sample by value, in the original numeric type.</summary>
-    private int[] SortRows<T>(ImmutableArray<int> rows, ImmutableArray<T> values)
+    private static int[] SortRows<T>(ImmutableArray<int> rows, ImmutableArray<T> values)
     {
         var order = rows.ToArray();
-        var check = cancellation;
-        PreparationCancellation.Sort(order, (a, b) =>
-        {
-            check.Check();
-            return Comparer<T>.Default.Compare(values[a], values[b]);
-        });
+        Array.Sort(order, (a, b) => Comparer<T>.Default.Compare(values[a], values[b]));
         return order;
     }
 

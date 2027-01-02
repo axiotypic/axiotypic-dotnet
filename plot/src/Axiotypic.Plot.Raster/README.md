@@ -36,9 +36,8 @@ save () |> ignore
 For one output, call `figure.WritePng(output)` or `figure.ToBitmap()` directly. To choose the page size and font,
 call `figure.Layout(size, style)` first. Changing the scale changes the pixel count and keeps the page layout.
 
-The caller owns the stream and the bitmap. Dispose the bitmap when you finish reading its rows. Both methods accept a
-cancellation token, which also stops the preparation. Discard a partial PNG if writing fails or you cancel the
-operation.
+The caller owns the stream and the bitmap. Dispose the bitmap when you finish reading its rows. Both methods
+accept a cancellation token. Discard a partial PNG if writing fails or you cancel the operation.
 
 A bitmap can have at most 65,536 pixels per side and 64 million pixels overall. A larger one throws
 `ArgumentOutOfRangeException`. The [renderer][raster] also limits each stroke contour to 500,000 vertices and the whole

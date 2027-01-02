@@ -15,8 +15,6 @@ namespace Axiotypic.Plot.Tests;
 
 public class GalleryTests
 {
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     [Fact]
     public void IndependentPanels()
     {
@@ -117,7 +115,7 @@ public class GalleryTests
         var (layout, _) = Compare("utc", figure, Gallery.utc());
         Assert.Equal(["1 Feb 2024", "1 Mar 2024", "1 Apr 2024"],
             layout.Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text));
-        Assert.Contains("Date (UTC) from 2024-01-29T00:00:00.0000000Z to 2024-04-04T00:00:00.0000000Z.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
+        Assert.Contains("Date (UTC) from 2024-01-29T00:00:00.0000000Z to 2024-04-04T00:00:00.0000000Z.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -130,7 +128,7 @@ public class GalleryTests
         var figure = Figure.Single(panel).WithTitle("Orders by shift");
 
         Compare("groupedBars", figure, Gallery.groupedBars());
-        Assert.Contains("Morning (grouped bars, series 1 of 2), 3 bars, 0 omitted.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
+        Assert.Contains("Morning (grouped bars, series 1 of 2), 3 bars, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -143,7 +141,7 @@ public class GalleryTests
         var figure = Figure.Single(panel).WithTitle("Change in stock");
 
         Compare("stackedBars", figure, Gallery.stackedBars());
-        Assert.Contains("North (stacked bars), 3 segments, 0 omitted.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
+        Assert.Contains("North (stacked bars), 3 segments, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -153,7 +151,7 @@ public class GalleryTests
         var figure = Figure.Single(panel).WithTitle("Units in stock");
 
         Compare("step", figure, Gallery.step());
-        Assert.Contains("layer-1 (step line, changes at interval end), 4 observations, 0 omitted.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
+        Assert.Contains("layer-1 (step line, changes at interval end), 4 observations, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -164,7 +162,7 @@ public class GalleryTests
         var figure = Figure.Single(panel).WithTitle("Residuals against fitted values");
 
         Compare("residuals", figure, Gallery.residuals());
-        Assert.Contains("residuals (observed minus fitted), 3 observations, 0 omitted.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
+        Assert.Contains("residuals (observed minus fitted), 3 observations, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -177,7 +175,7 @@ public class GalleryTests
         var figure = Figure.Single(panel).WithTitle("Normal quantile comparison");
 
         Compare("quantiles", figure, Gallery.quantiles());
-        Assert.Contains("(Q–Q plot, midpoint probabilities), 4 observations, 0 omitted.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
+        Assert.Contains("(Q–Q plot, midpoint probabilities), 4 observations, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -191,7 +189,7 @@ public class GalleryTests
 
         Compare("ecdf", figure, Gallery.ecdf());
         Assert.Contains("Readings (empirical cumulative distribution), 6 observations, 3 jumps.",
-            figure.Prepare(Token).Summary, StringComparison.Ordinal);
+            figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -204,7 +202,7 @@ public class GalleryTests
         var figure = Figure.Single(panel);
 
         Compare("nonlinear", figure, Gallery.nonlinear());
-        Assert.Contains("Dose (mg) (log10) from 0.794328 to 125.8925. Count (square root) from 0 to 9.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
+        Assert.Contains("Dose (mg) (log10) from 0.794328 to 125.8925. Count (square root) from 0 to 9.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -260,7 +258,7 @@ public class GalleryTests
         var figure = Figure.Single(panel).WithTitle("Observed and model densities");
 
         Compare("density", figure, Gallery.density());
-        Assert.Contains("Model (sampled function), 9 samples, 0 nonfinite.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
+        Assert.Contains("Model (sampled function), 9 samples, 0 nonfinite.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -282,7 +280,7 @@ public class GalleryTests
         Assert.Contains(
             "Error (lines of equal value), levels 1, 1.5, 2, 2.5, 1353 grid positions, 0 missing. "
                 + "Lowest value 0.7071 at Slope 0.5 and Intercept 0.",
-            figure.Prepare(Token).Summary, StringComparison.Ordinal);
+            figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -302,7 +300,7 @@ public class GalleryTests
         Assert.Empty(layout.Diagnostics);
         Assert.Contains(
             "Lowest value 0.7071 at Slope 0.5 and Intercept 0. Highest value 2.630 at Slope -2 and Intercept -1.5; ",
-            figure.Prepare(Token).Summary, StringComparison.Ordinal);
+            figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -352,7 +350,7 @@ public class GalleryTests
         var figure = Figure.Single(panel).WithTitle("Values around the target");
 
         Compare("area", figure, Gallery.area());
-        Assert.Contains("layer-1 (area to baseline 10), 4 observations, 0 omitted.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
+        Assert.Contains("layer-1 (area to baseline 10), 4 observations, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -365,7 +363,7 @@ public class GalleryTests
         var figure = Figure.Single(Panel.Create(band, line)).WithTitle("Mean response with pointwise confidence limits");
 
         Compare("uncertainty", figure, Gallery.uncertainty());
-        Assert.Contains("limits (pointwise confidence band for the mean, level 0.95), 4 intervals, 0 omitted.", figure.Prepare(Token).Summary, StringComparison.Ordinal);
+        Assert.Contains("limits (pointwise confidence band for the mean, level 0.95), 4 intervals, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -538,7 +536,7 @@ public class GalleryTests
         var figure = Figure.Single(Plots.Line([1, 2, 3], [3.0, double.NaN, 5]));
         var size = new SizeD(20, 20);
         var style = new TextStyle(DejaVuSans.Regular, 12);
-        Assert.False(figure.Prepare(Token).TryLayout(size, style, out var layout, out var diagnostics));
+        Assert.False(figure.Prepare().TryLayout(size, style, out var layout, out var diagnostics));
         Assert.Null(layout);
         var result = Gallery.smallPage(size, style);
         Assert.True(result.IsError);
@@ -564,8 +562,8 @@ public class GalleryTests
         Assert.Equal(left.Diagnostics.Select(Describe), right.Diagnostics.Select(Describe));
 
         var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
-        var a = first.Prepare(Token).Layout(new(640, 480), style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
-        var b = second.Prepare(Token).Layout(new(640, 480), style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
+        var a = first.Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
+        var b = second.Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
         Assert.Equal(a.Diagnostics.Select(Describe), b.Diagnostics.Select(Describe));
         Assert.Equal(SvgFile.Write(a.Picture), SvgFile.Write(b.Picture));
 

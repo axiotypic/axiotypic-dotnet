@@ -22,7 +22,7 @@ public class RenderingTests
             figure = figure.WithDescription(description);
         }
 
-        var prepared = figure.Prepare(TestContext.Current.CancellationToken);
+        var prepared = figure.Prepare();
         var layout = prepared.Layout(
             new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
         using var direct = new MemoryStream();

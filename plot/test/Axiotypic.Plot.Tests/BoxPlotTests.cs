@@ -10,15 +10,13 @@ namespace Axiotypic.Plot.Tests;
 
 public class BoxPlotTests
 {
-    private static CancellationToken Token => TestContext.Current.CancellationToken;
-
     [Fact]
     public void EvenAndOddSamplesUseLinearInterpolationInDeclaredCategoryOrder()
     {
         var levels = CategorySet.CreateOrdered(40, 10, 70);
         var routes = Column.FromSeries(Series.Create([70, 40, 70, 70, 40, 70, 40], "route", levels));
         var values = Column.Copy<int>([7, 2, 3, 9, 6, 5, 1]);
-        var prepared = Figure.Single(Plots.BoxPlot(routes, values)).Prepare(Token);
+        var prepared = Figure.Single(Plots.BoxPlot(routes, values)).Prepare();
         var table = prepared.GetTable("layer-1");
         Assert.Equal([40, 70], table.Values<int>("category"));
         Assert.Equal([3, 4], table.Values<int>("count"));
@@ -42,7 +40,7 @@ public class BoxPlotTests
             var sample = Enumerable.Range(0, n).Select(i => (double)((i * i) % 17)).ToArray();
             var expected = new double[3];
             Stats.Quantiles<double>(sample, expected, QuantileMethod.Linear);
-            var table = Figure.Single(Plots.BoxPlot(sample)).Prepare(Token).GetTable("layer-1");
+            var table = Figure.Single(Plots.BoxPlot(sample)).Prepare().GetTable("layer-1");
             Assert.Equal(expected[0], Assert.Single(table.Values<double>("lowerQuartile")));
             Assert.Equal(expected[1], Assert.Single(table.Values<double>("median")));
             Assert.Equal(expected[2], Assert.Single(table.Values<double>("upperQuartile")));
@@ -56,7 +54,7 @@ public class BoxPlotTests
         decimal[] sample = [above, -3, 0, 1, 1, 2, 2, 5, -4];
         var layer = Mark.BoxPlot(sample).WithKey("wait");
         sample[0] = 5;
-        var table = Figure.Single(Panel.Create(layer)).Prepare(Token).GetTable("wait");
+        var table = Figure.Single(Panel.Create(layer)).Prepare().GetTable("wait");
         Assert.Equal(["0"], table.ExactValues("lowerQuartile"));
         Assert.Equal(["2"], table.ExactValues("upperQuartile"));
         Assert.Equal(["-3"], table.ExactValues("lowerWhisker"));
@@ -69,7 +67,7 @@ public class BoxPlotTests
     public void InterpolatingBetweenLargeNeighborsKeepsAllTheDigits()
     {
         const long n = 1L << 53;
-        var prepared = Figure.Single(Plots.BoxPlot([n + 1, n])).Prepare(Token);
+        var prepared = Figure.Single(Plots.BoxPlot([n + 1, n])).Prepare();
         var table = prepared.GetTable("layer-1");
         Assert.Equal(["9007199254740992.25"], table.ExactValues("lowerQuartile"));
         Assert.Equal(["9007199254740992.5"], table.ExactValues("median"));
@@ -80,7 +78,7 @@ public class BoxPlotTests
     [Fact]
     public void RepeatedOutliersKeepTheirRowsEvenWhenTheBoxHasNoHeight()
     {
-        var prepared = Figure.Single(Plots.BoxPlot([90, 10, 10, -20, 10, 10, 90, 10, 10, 10, 10, 10, 10])).Prepare(Token);
+        var prepared = Figure.Single(Plots.BoxPlot([90, 10, 10, -20, 10, 10, 90, 10, 10, 10, 10, 10, 10])).Prepare();
         var table = prepared.GetTable("layer-1");
         Assert.Equal([0, 3, 6], Assert.Single(table.OutlierRows));
         Assert.Equal([90, -20, 90], Assert.Single(table.Values<ImmutableArray<int>>("outliers")));
@@ -98,7 +96,7 @@ public class BoxPlotTests
     [InlineData(5)]
     public void AConstantSampleDrawsItsMedian(int count)
     {
-        var prepared = Figure.Single(Plots.BoxPlot(Enumerable.Repeat(42, count).ToArray())).Prepare(Token);
+        var prepared = Figure.Single(Plots.BoxPlot(Enumerable.Repeat(42, count).ToArray())).Prepare();
         Assert.False(prepared.IsEmpty);
         var table = prepared.GetTable("layer-1");
         Assert.Equal(["42"], table.ExactValues("median"));
@@ -119,7 +117,7 @@ public class BoxPlotTests
         int[] values = upper ? [0, 1, 2, 12] : [0, 10, 11, 12];
         var axis = Axis.Linear(new Range<int>(0, 12));
         var panel = Plots.BoxPlot(values).WithY(upper ? axis.Reverse() : axis);
-        var prepared = Figure.Single(panel).Prepare(Token);
+        var prepared = Figure.Single(panel).Prepare();
         var table = prepared.GetTable("layer-1");
         var inside = upper ? 2 : 10;
         Assert.Equal(inside, Assert.Single(table.Values<double>(upper ? "upperWhisker" : "lowerWhisker")));
@@ -148,7 +146,7 @@ public class BoxPlotTests
         Assert.False(Figure.Single(Plots.BoxPlot(keys, values)).TryPrepare(out _, out var problems));
         Assert.Equal([1, 2, 4], problems.Select(fault => fault.Row));
         Assert.Equal(["x", "y", "x"], problems.Select(fault => fault.Channel));
-        var prepared = Figure.Single(Plots.BoxPlot(keys, values, MissingValues.Omit)).Prepare(Token);
+        var prepared = Figure.Single(Plots.BoxPlot(keys, values, MissingValues.Omit)).Prepare();
         var table = prepared.GetTable("layer-1");
         Assert.Equal([1, 2, 4], table.OmittedRows);
         Assert.Equal([0, 3], Assert.Single(table.SourceRows));
@@ -161,7 +159,7 @@ public class BoxPlotTests
     public void NoObservationsGiveAnEmptyTableAndNoInventedLimits()
     {
         var panel = Plots.BoxPlot(Column.Copy<double>([double.NaN]), MissingValues.Omit);
-        var prepared = Figure.Single(panel).Prepare(Token);
+        var prepared = Figure.Single(panel).Prepare();
         Assert.True(prepared.IsEmpty);
         Assert.Contains("No usable rows.", prepared.Summary, StringComparison.Ordinal);
         Assert.Contains("Y has no limits.", prepared.Summary, StringComparison.Ordinal);
@@ -170,7 +168,7 @@ public class BoxPlotTests
         Assert.Empty(table.ExactValues("median"));
         Assert.Empty(table.OutlierRows);
         Assert.Empty(table.SourceRows);
-        Assert.True(Figure.Single(Plots.BoxPlot(Array.Empty<int>())).Prepare(Token).IsEmpty);
+        Assert.True(Figure.Single(Plots.BoxPlot(Array.Empty<int>())).Prepare().IsEmpty);
     }
 
     [Fact]
@@ -188,7 +186,7 @@ public class BoxPlotTests
     {
         var first = Mark.BoxPlot([1, 2, 3]).WithTitle("First");
         var second = Mark.BoxPlot([1, 2, 3, 4, 15]).WithTitle("Second").WithLineWidth(4);
-        var prepared = Figure.Single(Panel.Create(first, second)).Prepare(Token);
+        var prepared = Figure.Single(Panel.Create(first, second)).Prepare();
         var entries = LegendEntry.Group(prepared.Panels[0].Layers);
         Assert.All(entries, entry => Assert.NotNull(entry.Lined));
         Assert.Null(entries[0].Pointed);
@@ -218,7 +216,7 @@ public class BoxPlotTests
     public void ReversalPlacesTheMedianWhiskersAndOutlierAtTheirDataValues()
     {
         var panel = Plots.BoxPlot([1, 3, 5, 7, 9, 11, 13, 15, 30]).WithY(Axis.Linear(new Range<int>(0, 30)).Reverse());
-        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare(Token));
+        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
         var area = layout.Panels[0].PlotArea;
         var drawing = SvgFile.Read(layout.Picture);
         var lines = drawing.Lines;
@@ -241,7 +239,7 @@ public class BoxPlotTests
     public void ClippingLeavesOpenEdgesAndDoesNotMoveCapsOrOutliersToTheLimits()
     {
         var panel = Plots.BoxPlot([1, 3, 5, 7, 9, 11, 13, 15, 30]).WithY(Axis.Linear(new Range<int>(3, 11)));
-        var prepared = Figure.Single(panel).Prepare(Token);
+        var prepared = Figure.Single(panel).Prepare();
         Assert.Equal([8], Assert.Single(prepared.GetTable("layer-1").OutlierRows));
         var layout = FixedTextLayout.Create(prepared);
         var area = layout.Panels[0].PlotArea;

@@ -41,7 +41,7 @@ public class EqualUnitsTests
         var panel = Plots.Points([left, right], [low, high]).WithX(reverseX ? x.Reverse() : x).WithY(reverseY ? y.Reverse() : y);
         foreach (var page in new SizeD[] { new(640, 480), new(480, 640) })
         {
-            var layout = Figure.Single(panel.WithEqualUnits()).Prepare(Token)
+            var layout = Figure.Single(panel.WithEqualUnits()).Prepare()
                 .Layout(page, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token);
             var placed = Assert.Single(layout.Panels);
             CheckUnits(placed);
@@ -77,8 +77,8 @@ public class EqualUnitsTests
     public void AutomaticLimitsStayTheSameAndTheSummarySaysTheSetting()
     {
         var panel = Plots.Points([0, 10], [0, 2]);
-        var plain = Figure.Single(panel).Prepare(Token);
-        var equal = Figure.Single(panel.WithEqualUnits()).Prepare(Token);
+        var plain = Figure.Single(panel).Prepare();
+        var equal = Figure.Single(panel.WithEqualUnits()).Prepare();
 
         Assert.Equal("X from -0.5 to 10.5. Y from -0.1 to 2.1. layer-1 (Points), 2 rows.", ToDecimals(plain.Summary));
         Assert.Equal(
@@ -111,7 +111,7 @@ public class EqualUnitsTests
                 x = x.WithTicks([left + (width / 20), left + width], ["the start of the river", "z"]);
             }
 
-            var figure = Figure.Single(Plots.Line([left, left + width], [low, low + height]).WithX(x).WithY(y).WithEqualUnits()).Prepare(Token);
+            var figure = Figure.Single(Plots.Line([left, left + width], [low, low + height]).WithX(x).WithY(y).WithEqualUnits()).Prepare();
             var before = new bool[16];
             for (var w = 40; w <= 640; w += 40)
             {
@@ -140,7 +140,7 @@ public class EqualUnitsTests
     public void ATiedPanelWithoutEqualUnitsDoesNotRefuseALargerPage()
     {
         // The vertical labels of the second panel set the left margin of both.
-        var figure = Figure.Grid(1, 2, Route(0.6).WithEqualUnits(), Route(1.2)).WithSharedX(AxisSharing.Row).Prepare(Token);
+        var figure = Figure.Grid(1, 2, Route(0.6).WithEqualUnits(), Route(1.2)).WithSharedX(AxisSharing.Row).Prepare();
         var drawn = Enumerable.Range(10, 60).Select(step => FigureLayout.Create(figure, new(328, 10 * step), _text, out _, Token) is not null).ToArray();
         Assert.Contains(true, drawn);
         Assert.DoesNotContain(false, drawn.SkipWhile(fits => !fits));
@@ -230,7 +230,7 @@ public class EqualUnitsTests
         // From a height of about 265, the first choice of ticks for y leaves too little width for the long label of x.
         var x = Axis.Linear(new Range<int>(0, 3)).WithTicks([0.15, 3], ["the start of the river", "z"]);
         var y = Axis.Linear(new Range<int>(-20, -17)).WithTitle("Distance across the river from the west bank");
-        var figure = Figure.Single(Plots.Line([0, 3], [-20, -17]).WithX(x).WithY(y).WithEqualUnits()).Prepare(Token);
+        var figure = Figure.Single(Plots.Line([0, 3], [-20, -17]).WithX(x).WithY(y).WithEqualUnits()).Prepare();
         var text = new FixedTextMeasurer(12, 40, 10);
         var drawn = Enumerable.Range(200, 200).Select(height => FigureLayout.Create(figure, new(480, height), text, out _, Token) is not null).ToArray();
 
@@ -258,7 +258,7 @@ public class EqualUnitsTests
         Check(up, "y");
 
         // Without the setting, the same panels have nothing to report.
-        Figure.Grid(1, 2, across, up).Prepare(Token);
+        Figure.Grid(1, 2, across, up).Prepare();
 
         void Check(Panel panel, string channel)
         {
@@ -377,13 +377,13 @@ public class EqualUnitsTests
     [Fact]
     public void AnAxisThatBecomesTooShortIsReportedWithTheCause()
     {
-        Assert.Null(FigureLayout.Create(Figure.Single(Box(1000, 1)).Prepare(Token), new(640, 480), _text, out var faults, Token));
+        Assert.Null(FigureLayout.Create(Figure.Single(Box(1000, 1)).Prepare(), new(640, 480), _text, out var faults, Token));
         var fault = Assert.Single(faults);
         Assert.Equal((PlotDiagnosticCode.NotEnoughSpace, "y"), (fault.Code, fault.Channel));
         Assert.EndsWith("Equal units shorten this axis to match the other one.", fault.Message, StringComparison.Ordinal);
 
         // A page that is too small for the labels in any case does not blame the setting.
-        Assert.Null(FigureLayout.Create(Figure.Single(Box(10, 10)).Prepare(Token), new(40, 300), _text, out faults, Token));
+        Assert.Null(FigureLayout.Create(Figure.Single(Box(10, 10)).Prepare(), new(40, 300), _text, out faults, Token));
         Assert.DoesNotContain("Equal units", Assert.Single(faults).Message, StringComparison.Ordinal);
     }
 
@@ -470,7 +470,7 @@ public class EqualUnitsTests
         var y = Axis.Linear(new Range<int>(0, 2)).WithTicks([0.12], ["bottom"]);
         var page = new SizeD(640, 480);
         var figure = Figure.Single(Plots.Line([0, 10], [0, 2]).WithX(x).WithY(y).WithEqualUnits());
-        var layout = FigureLayout.Create(figure.Prepare(Token), page, new FixedTextMeasurer(12, 40, 10), out var faults, Token);
+        var layout = FigureLayout.Create(figure.Prepare(), page, new FixedTextMeasurer(12, 40, 10), out var faults, Token);
         Assert.Empty(faults);
         CheckLabels(layout!, page, "A low label");
     }
@@ -532,11 +532,11 @@ public class EqualUnitsTests
         // A search of every pair of automatic steps found ticks that fit these pages. The usual choice of ticks does not.
         var text = new FixedTextMeasurer(9, 9, 3);
         var single = Figure.Single(At(1, 4, 0, "", ""));
-        CheckUnits(Assert.Single(FigureLayout.Create(single.Prepare(Token), new(247, 171), text, out _, Token)!.Panels));
+        CheckUnits(Assert.Single(FigureLayout.Create(single.Prepare(), new(247, 171), text, out _, Token)!.Panels));
 
         // The panels share the vertical axis, so they must also agree on its ticks.
         var shared = Figure.Grid(1, 3, At(4, 4, -20, "", "y"), At(12, 4, -20, "x", ""), At(2, 1, -20, "x", "")).WithSharedY();
-        var layout = FigureLayout.Create(shared.Prepare(Token), new(853, 120), text, out _, Token);
+        var layout = FigureLayout.Create(shared.Prepare(), new(853, 120), text, out _, Token);
         Assert.NotNull(layout);
         Assert.All(layout.Panels, panel =>
         {
@@ -546,7 +546,7 @@ public class EqualUnitsTests
 
         // The horizontal axis needs other ticks too. These panels share only the vertical one.
         var tall = Figure.Grid(3, 1, At(2, 4, 1000, "x", ""), At(1, 1, 1000, "", ""), At(4, 1, 1000, "x", "")).WithSharedY();
-        layout = FigureLayout.Create(tall.Prepare(Token), new(320, 2251), new FixedTextMeasurer(12, 40, 10), out _, Token);
+        layout = FigureLayout.Create(tall.Prepare(), new(320, 2251), new FixedTextMeasurer(12, 40, 10), out _, Token);
         Assert.NotNull(layout);
         Assert.All(layout.Panels, CheckUnits);
 

@@ -89,7 +89,7 @@ internal sealed record TutoringExample(
         var figure = Figure.Single(Plots.Points([0, 1], [p0, p1])
             .WithX(Axis.Linear().WithTitle("Tutoring"))
             .WithY(Axis.Linear(new Range<double>(0, 1)).WithTitle("Standardized probability of passing")));
-        var prepared = figure.Prepare(cancellationToken);
+        var prepared = figure.Prepare();
         var layout = prepared.Layout(
             new SizeD(640, 480), new TextStyle(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture, cancellationToken);
         using var svg = new MemoryStream();

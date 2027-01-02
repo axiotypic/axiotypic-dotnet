@@ -415,7 +415,7 @@ public class ViolinTests
     [InlineData(PlotTheme.Dark)]
     public void ABitmapShowsTheFillTheBarAndTheDot(PlotTheme theme)
     {
-        var layout = FixedTextLayout.Create(Figure.Single(Plots.Violin(_values)).WithTheme(theme).Prepare(TestContext.Current.CancellationToken));
+        var layout = FixedTextLayout.Create(Figure.Single(Plots.Violin(_values)).WithTheme(theme).Prepare());
         using var bitmap = Rasterizer.Render(layout.Picture, cancellationToken: TestContext.Current.CancellationToken);
         var (area, y) = (layout.Panels[0].PlotArea, layout.Panels[0].Y!);
         var center = area.X + (area.Width / 2);
