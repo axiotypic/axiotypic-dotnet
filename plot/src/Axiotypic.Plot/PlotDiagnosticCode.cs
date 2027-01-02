@@ -29,4 +29,7 @@ public enum PlotDiagnosticCode
 
     /// <summary>The fixed limits of the vertical axis cut a surface, because they leave out at least one of its values.</summary>
     OutsideLimits,
+
+    /// <summary>A label of a text layer overlaps another one or the label of a tick. Both are drawn where they are.</summary>
+    OverlappingLabels,
 }
