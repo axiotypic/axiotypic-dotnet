@@ -189,6 +189,83 @@ public sealed class DataContentTests
         Assert.Contains("  c500  ", TextContentWriter.Render(frame, new() { MaxColumns = null }), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("text")]
+    [InlineData("markdown")]
+    [InlineData("html")]
+    public void AReportWithoutLimitsHasEveryRowColumnAndDigitThatAPreviewLeavesOut(string format)
+    {
+        var frame = Large();
+        var options = new ContentOptions
+        {
+            FormatProvider = CultureInfo.GetCultureInfo("de-DE"),
+            Formatters = ContentFormatters.Empty.With<bool>((value, _) => RichContent.Create(new ParagraphBlock(value ? "yes" : "no"))),
+        };
+
+        // Of 25 rows and 103 columns, a preview shows the first and last 10 rows and the first and last 50 columns. The last 3
+        // columns have no such cells.
+        var preview = Render(options);
+        Assert.Equal(20 * 97, Count(preview, "cell-"));
+        Assert.Contains("cell-9-0z", preview, StringComparison.Ordinal);
+        Assert.DoesNotContain("cell-10-0z", preview, StringComparison.Ordinal);
+        Assert.DoesNotContain("cell-0-50z", preview, StringComparison.Ordinal);
+        Assert.Contains("0,123457", preview, StringComparison.Ordinal);
+        Assert.Contains("1234568", preview, StringComparison.Ordinal);
+        Assert.Contains("(5 rows not shown)", preview, StringComparison.Ordinal);
+        Assert.Contains("3 of 103 columns are not shown.", preview, StringComparison.Ordinal);
+        Assert.Contains("Some numbers are rounded", preview, StringComparison.Ordinal);
+
+        var complete = Render(options.WithoutLimits());
+        for (var row = 0; row < 25; row++)
+        {
+            for (var column = 0; column < 100; column++)
+            {
+                Assert.Equal(1, Count(complete, $"cell-{row}-{column}z"));
+            }
+        }
+
+        Assert.Equal(25, Count(complete, "0,123456789"));
+        Assert.Equal(25, Count(complete, "1234567,891"));
+        Assert.Equal(25, Count(complete, "yes")); // The formatter for bool still applies.
+        Assert.DoesNotContain("not shown", complete, StringComparison.Ordinal);
+        Assert.DoesNotContain("Some numbers are rounded", complete, StringComparison.Ordinal);
+
+        string Render(ContentOptions chosen) => format switch
+        {
+            "text" => TextContentWriter.Render(frame, chosen),
+            "markdown" => MarkdownContentWriter.Render(frame, chosen),
+            _ => HtmlContentWriter.Render(frame, chosen),
+        };
+
+        static int Count(string text, string part) => text.Split(part).Length - 1;
+    }
+
+    [Fact]
+    public void OptionsWithoutLimitsCannotBringBackWhatTheContentLacks()
+    {
+        var content = ContentOptions.Default.GetContent(Large());
+
+        var text = TextContentWriter.Render(content, ContentOptions.Default.WithoutLimits());
+
+        Assert.Contains("(5 rows not shown)", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("0.123456789", text, StringComparison.Ordinal);
+        // The writer, and not the content, leaves out columns.
+        Assert.Contains("cell-0-50z", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANarrowTerminalStillLeavesOutColumnsWithoutLimits()
+    {
+        using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+        using (var page = new ConsoleContentWriter(output, ContentOptions.Default.WithoutLimits()) { Terminal = new() { Width = 80 } })
+        {
+            page.Write(Large());
+        }
+
+        Assert.Contains("of 103 columns do not fit and are not shown.", output.ToString().ReplaceLineEndings(" "), StringComparison.Ordinal);
+        Assert.Contains("cell-12-0z", output.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void EmptyDataSaysWhatItIs()
     {
@@ -298,6 +375,17 @@ public sealed class DataContentTests
         Series.Create<NaInt<DateTime64>>([new DateTime64(s_day), new DateTime64(s_day.AddHours(1.5)), NaInt<DateTime64>.Na], "time"),
         Series.Create([1.10m, 2.123456789m, 3m], "fee"),
     };
+
+    /// <summary>A frame of 25 rows and 103 columns, more than a preview shows. The text in each cell of 100 columns differs.</summary>
+    private static DataFrame Large() => DataFrame.Create(
+        [
+            .. Enumerable.Range(0, 100).Select(column =>
+                (Series)Series.Create([.. Enumerable.Range(0, 25).Select(row => $"cell-{row}-{column}z")], $"c{column}")),
+            Series.Create([.. Enumerable.Repeat(0.123456789, 25)], "small"),
+            Series.Create([.. Enumerable.Repeat(1234567.891, 25)], "large"),
+            Series.Create([.. Enumerable.Repeat(true, 25)], "flag"),
+        ],
+        name: null);
 
     private static TableBlock Table(IContentSource source, ContentOptions? options = null) =>
         Assert.IsType<TableBlock>(Assert.Single(source.ToContent(options ?? ContentOptions.Default).Blocks));

@@ -186,6 +186,34 @@ public sealed class ContentOptionsTests
         Assert.Null(new ContentOptions { MaxColumns = null }.MaxColumns);
     }
 
+    [Fact]
+    public void TheCopyWithoutLimitsKeepsTheRestAndLeavesTheOriginalAlone()
+    {
+        var provider = CultureInfo.GetCultureInfo("de-DE");
+        var formatters = ContentFormatters.Empty.With<bool>((value, _) => RichContent.Create(new ParagraphBlock(value ? "yes" : "no")));
+        var options = new ContentOptions { FormatProvider = provider, Formatters = formatters, MaxRows = 3, MaxColumns = 4, MaxDigits = 5 };
+
+        var complete = options.WithoutLimits();
+
+        Assert.Equal((null, null, null), (complete.MaxRows, complete.MaxColumns, complete.MaxDigits));
+        Assert.Same(provider, complete.FormatProvider);
+        Assert.Same(formatters, complete.Formatters);
+        Assert.Equal((3, 4, 5), (options.MaxRows, options.MaxColumns, options.MaxDigits));
+        Assert.Equal(complete, complete.WithoutLimits());
+
+        _ = ContentOptions.Default.WithoutLimits();
+        Assert.Equal((20, 100, 6), (ContentOptions.Default.MaxRows, ContentOptions.Default.MaxColumns, ContentOptions.Default.MaxDigits));
+    }
+
+    [Fact]
+    public void TheFormatOfAColumnStillDecidesItsDigitsWithoutLimits()
+    {
+        var table = TableBlock.Create(
+            ContentOptions.Default.WithoutLimits(), [0.123456789], new("format", value => value) { Format = "F2" }, new("none", value => value));
+
+        Assert.Equal(["0.12", "0.123456789"], table.Rows[0].Select(cell => cell.ToString()));
+    }
+
     // The package check compiles such a program and expects the build to fail. This finds a lost message sooner.
     [Fact]
     public void ANumberInABlockIsAnErrorThatNamesOptionsText()

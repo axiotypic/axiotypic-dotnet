@@ -247,7 +247,7 @@ public sealed class PublicReport : IContentSource
     }
 
     /// <summary>Writes the whole report as text, in the invariant culture. Nothing in it is left out or rounded again.</summary>
-    public override string ToString() => TextContentWriter.Render(this, new ContentOptions { MaxRows = null, MaxDigits = null });
+    public override string ToString() => TextContentWriter.Render(this, ContentOptions.Default.WithoutLimits());
 
     /// <summary>Writes the report as readable JSON in UTF-8, and leaves the stream open.</summary>
     /// <remarks>The same report gives the same bytes from any language, in any culture and on any system.</remarks>

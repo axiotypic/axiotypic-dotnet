@@ -170,6 +170,27 @@ public sealed class GuideTests
         Assert.EndsWith("</html>", page.TrimEnd(), StringComparison.Ordinal);
     });
 
+    [Fact]
+    public void TheCompleteReportHasEveryRowAndDigit() => InNewDirectory(() =>
+    {
+        GuideExamples.SaveACompleteReport([Series.Create([.. Enumerable.Range(0, 25).Select(row => row + 0.123456789)], name: "Dose")]);
+
+        var page = File.ReadAllText("trial.html");
+        Assert.All(Enumerable.Range(0, 25), row => Assert.Contains($">{row},123456789<", page, StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void BothFormsInTheGuideRemoveTheSameLimits()
+    {
+        var options = new ContentOptions
+        {
+            FormatProvider = CultureInfo.GetCultureInfo("de-DE"),
+            Formatters = ContentFormatters.Empty.With<bool>((value, _) => RichContent.Create(new ParagraphBlock(value ? "yes" : "no"))),
+        };
+
+        Assert.Equal(GuideExamples.RemoveEachLimit(options), options.WithoutLimits());
+    }
+
     /// <summary>
     /// Types the F# Interactive examples of the guide into <c>dotnet fsi</c>. Only the lines that name packages differ, because a
     /// test cannot need the network.

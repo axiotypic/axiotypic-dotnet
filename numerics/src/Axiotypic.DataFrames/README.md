@@ -355,6 +355,9 @@ use page = new ConsoleContentWriter(Console.Out, ContentOptions(MaxRows = 50, Ma
 page.Write trial
 ```
 
+To save every row, column and digit, give the writer `ContentOptions.Default.WithoutLimits()`. The guide
+[compares a preview with a complete report](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/Guide.md#save-every-row-column-and-digit).
+
 At a terminal that is too narrow, the writer leaves out more columns from the middle and says how many.
 
 ### Bind columns by name and type

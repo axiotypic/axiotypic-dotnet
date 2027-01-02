@@ -8,6 +8,7 @@ open System.Collections.Immutable
 open System.Globalization
 open System.IO
 open Axiotypic.Content
+open Axiotypic.DataFrames
 open Xunit
 
 /// The example in the design. It must compile as it is there.
@@ -207,6 +208,46 @@ let ``A table speaks of rounding only for a column that it shows`` () =
     Assert.Contains("1 of 3 columns is not shown.", render 2 1)
     Assert.Contains(note, render 2 0)
     Assert.Contains(note, render 3 1)
+
+[<Theory>]
+[<InlineData "text">]
+[<InlineData "markdown">]
+[<InlineData "html">]
+let ``A report without limits has every row, column and digit that a preview leaves out`` format =
+    let text =
+        [|
+            for column in 0..99 ->
+                Series.Create([| for row in 0..24 -> $"cell-{row}-{column}z" |], name = $"c{column}") :> Series
+        |]
+
+    let numbers = Series.Create(Array.replicate 25 0.123456789, name = "number") :> Series
+    let frame = DataFrame.Create(Array.append text [| numbers |])
+
+    let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE")
+
+    let render (options: ContentOptions) =
+        match format with
+        | "text" -> TextContentWriter.Render(frame, options)
+        | "markdown" -> MarkdownContentWriter.Render(frame, options)
+        | _ -> HtmlContentWriter.Render(frame, options)
+
+    let preview = render options
+    Assert.Contains("(5 rows not shown)", preview)
+    Assert.Contains("1 of 101 columns is not shown.", preview)
+    Assert.Contains("0,123457", preview)
+    Assert.DoesNotContain("cell-10-0z", preview)
+    Assert.DoesNotContain("cell-0-50z", preview)
+
+    let complete = render (options.WithoutLimits())
+
+    for row in 0..24 do
+        for column in 0..99 do
+            Assert.Contains($"cell-{row}-{column}z", complete)
+
+    Assert.Equal(25, complete.Split("0,123456789").Length - 1)
+    Assert.DoesNotContain("not shown", complete)
+    Assert.DoesNotContain("rounded", complete)
+    Assert.Equal(Nullable 20, options.MaxRows)
 
 [<Fact>]
 let ``A formatter can add to the usual content of its value`` () =

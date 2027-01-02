@@ -127,8 +127,8 @@ uses the program name.
 
 Pass the options to `GetContent` so that a value such as a data frame can use the command's culture and limits.
 At a terminal, text fits the available width where possible. A frame shows up to 20 rows and rounds numbers to
-six significant digits by default. If you pipe the result or save it to a file, the writer sets `MaxRows`, `MaxColumns`
-and `MaxDigits` to `null` so the frame keeps all rows, columns and digits.
+six significant digits by default. If you pipe the result or save it to a file, the writer uses
+`ContentOptions.WithoutLimits()` so the frame keeps all rows, columns and digits.
 
 HTML embeds figures. Markdown and redirected text give their descriptions. At a terminal the text writer also
 [saves each figure](#choose-whether-to-save-figures) as a temporary HTML page and prints its path.

@@ -225,7 +225,7 @@ public sealed class ResultWriter<T>
         var options = new ContentOptions { FormatProvider = Culture };
         if (!terminal.IsTerminal)
         {
-            options = options with { MaxRows = null, MaxColumns = null, MaxDigits = null };
+            options = options.WithoutLimits();
         }
 
         var content = Content!(result, options);

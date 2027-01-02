@@ -418,8 +418,8 @@ var results = new ResultWriter<FileCount[]>
 These rules of the library stay:
 
 - The whole result is ready before any of it is written.
-- Redirected output is not wrapped or shortened. So `ResultWriter` sets `MaxRows`, `MaxColumns` and `MaxDigits` to
-  `null` when the output is redirected, and a frame then writes every row, column and digit.
+- Redirected output is not wrapped or shortened. So `ResultWriter` uses `ContentOptions.WithoutLimits()` when the
+  output is redirected, and a frame then writes every row, column and digit.
 - A command writes to `InvocationConfiguration.Output`. `ConsoleContentWriter` uses terminal features only when that
   writer is `Console.Out` and is not redirected, so a test sees plain text. `ResultWriter` keeps the result in memory
   until it is ready, so the content writer never gets `Console.Out` itself. `ResultWriter` must check the real output,

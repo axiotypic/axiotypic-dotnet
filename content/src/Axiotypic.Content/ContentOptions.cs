@@ -103,6 +103,20 @@ public sealed record ContentOptions
         }
     } = 6;
 
+    /// <summary>
+    /// Copies these options without a limit on rows, columns or digits, for a complete report in place of a preview. The copy has
+    /// the same <see cref="FormatProvider"/> and <see cref="Formatters"/>, and these options do not change.
+    /// </summary>
+    /// <returns>
+    /// Options whose <see cref="MaxRows"/>, <see cref="MaxColumns"/> and <see cref="MaxDigits"/> are <see langword="null"/>.
+    /// </returns>
+    /// <remarks>
+    /// Give the options to the writer together with the original value, such as a data frame. They cannot bring back rows or digits
+    /// that a <see cref="RichContent"/> already lacks. The format of a column still decides its digits, and
+    /// <see cref="ConsoleContentWriter"/> still fits a table to the width of a terminal.
+    /// </remarks>
+    public ContentOptions WithoutLimits() => this with { MaxRows = null, MaxColumns = null, MaxDigits = null };
+
 #pragma warning disable CA1822 // A caller reads the culture of these options, so the calls belong to an instance.
     /// <summary>Makes plain text.</summary>
     /// <param name="text">The text.</param>

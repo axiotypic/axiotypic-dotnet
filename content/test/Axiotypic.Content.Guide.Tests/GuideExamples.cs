@@ -287,6 +287,18 @@ internal sealed class GuideExamples(TextWriter output)
             HtmlContentWriter.Render(result, new ContentOptions { MaxRows = 2 });
     }
 
+    public static void SaveACompleteReport(DataFrame trial)
+    {
+        var options = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE") };
+        HtmlContentWriter.Save("trial.html", new HtmlPage("Trial"), page => page.Write(trial), options.WithoutLimits());
+    }
+
+    public static ContentOptions RemoveEachLimit(ContentOptions options)
+    {
+        var complete = options with { MaxRows = null, MaxColumns = null, MaxDigits = null };
+        return complete;
+    }
+
     public void DescribeAgain(DataFrame trial)
     {
         var german = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE"), MaxRows = 2 };
