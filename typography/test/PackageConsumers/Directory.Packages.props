@@ -8,10 +8,11 @@
     <PackageVersion Include="Axiotypic.Typography" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.Typography.Fonts.DejaVuSans" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.Typography.Fonts.NotoSansMath" Version="$(AxiotypicVersion)" />
+    <!-- Record the versions that a consumer resolves from SharpAstro.Fonts.Shaping without transitive pinning. -->
     <PackageVersion Include="SharpAstro.Codecs.Abstractions" Version="4.7.2921" />
     <PackageVersion Include="SharpAstro.Color.Icc" Version="4.0.2641" />
-    <PackageVersion Include="SharpAstro.Fonts" Version="3.2.1951" />
-    <PackageVersion Include="SharpAstro.Fonts.Shaping" Version="3.2.1951" />
+    <PackageVersion Include="SharpAstro.Fonts" Version="3.13.2641" />
+    <PackageVersion Include="SharpAstro.Fonts.Shaping" Version="3.13.2641" />
     <PackageVersion Include="SharpAstro.Png" Version="4.0.2641" />
     <PackageVersion Include="SharpAstro.Raster" Version="4.7.2921" />
     <PackageVersion Include="SharpAstro.Svg" Version="4.0.2641" />

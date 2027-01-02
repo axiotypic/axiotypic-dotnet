@@ -380,8 +380,9 @@ Each result says how its endpoints were chosen:
 `QuantileMethod` is null for a shortest interval, and missing (`NA`) in a data frame. All three are null in an
 `ElementSummary` or a `CredibleInterval` that you create yourself, unless you set them. Printed tables, the ranking of
 SHAP contributions and the description of a forest plot name the level, the kind and any quantile method in words. An
-`EffectRow` holds the kind of a causal interval but not its level or quantile method, so keep the printed note with it
-or export the summary of the draws. The record of a planned study holds the level of its interval only.
+`EffectRow` holds the level of a causal interval and says that it is credible, but not that it is central or which
+quantile method it used. Keep the printed note with it or export the summary of the draws. The record of a planned study
+holds the level of its interval only.
 
 ## Name the elements in a summary
 

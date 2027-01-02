@@ -1,4 +1,6 @@
 #nullable enable
+Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess.Average() -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess.StraightLine(double at = 0) -> (Axiotypic.Statistics.Bayesian.Expr! Level, Axiotypic.Statistics.Bayesian.Expr! Slope)
 Axiotypic.Statistics.Bayesian.CompiledModel.SampleWithRepairs(Axiotypic.Statistics.Bayesian.NutsOptions! options, Axiotypic.Statistics.Bayesian.RepairPolicy? policy = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.RepairedFit!
 Axiotypic.Statistics.Bayesian.CompiledModel.SampleWithRepairs(Axiotypic.Statistics.Bayesian.NutsOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, Axiotypic.Statistics.Bayesian.RepairPolicy? policy = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.RepairedFit!
 Axiotypic.Statistics.Bayesian.Model.SampleWithRepairs(Axiotypic.Statistics.Bayesian.NutsOptions! options, Axiotypic.Statistics.Bayesian.RepairPolicy? policy = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.RepairedFit!

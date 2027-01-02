@@ -79,17 +79,19 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
         var scales = new double[p];
         var normalized = new double[p * p];
         var step = new double[p];
+        double[] delta = [];
+        double scale = 0, shortest = 0;
         for (var iteration = 0; iteration < Limit; iteration++)
         {
             var loss = Evaluate(beta, derivatives: true);
             if (!double.IsFinite(loss))
                 return new NotConverged(iteration);
 
+            var regular = true;
             for (var i = 0; i < p; i++)
             {
                 scales[i] = Math.Sqrt(_information[i * p + i]);
-                if (!(scales[i] > 0 && double.IsFinite(scales[i])))
-                    return iteration == 0 ? new RankDeficient() : new NotConverged(iteration);
+                regular &= scales[i] > 0 && double.IsFinite(scales[i]);
                 step[i] = _score[i] / scales[i];
                 for (var j = 0; j <= i; j++)
                 {
@@ -98,11 +100,23 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
                     normalized[i * p + j] = normalized[j * p + i] = entry / scales[i] / scales[j];
                 }
             }
-            var matrix = new ReadOnlyTensorSpan<double>(normalized, [p, p]);
-            if (!CholeskyFactorization.TryCreate(matrix, out var factor) || factor.EstimateReciprocalConditionNumber() < 1e-14)
-                return iteration == 0 ? new RankDeficient() : new NotConverged(iteration);
+            CholeskyFactorization? factor = null;
+            if (!regular || !CholeskyFactorization.TryCreate(new ReadOnlyTensorSpan<double>(normalized, [p, p]), out factor)
+                || factor.EstimateReciprocalConditionNumber() < 1e-14)
+            {
+                if (iteration == 0)
+                    return new RankDeficient();
+                // The last step can go so far that the fitted probabilities round to zero or one and lose the curvature.
+                // Shorten it. The loss is convex, so a part of an accepted step is also acceptable.
+                scale *= 0.25;
+                if (scale < shortest)
+                    return new NotConverged(iteration);
+                for (var i = 0; i < p; i++)
+                    beta[i] = trial[i] + scale * delta[i];
+                continue;
+            }
 
-            var delta = factor.Solve(step);
+            delta = factor.Solve(step);
             for (var i = 0; i < p; i++)
                 delta[i] /= scales[i];
 
@@ -127,7 +141,10 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
 
             var decrease = PinnedPrimitives.Dot(_score, delta);
             var accepted = false;
-            for (var scale = 1.0; scale >= 1e-12; scale *= 0.5)
+            // Where the curvature almost vanishes, a step can change a logit by far more than 10¹². Limit how small
+            // that change can get, not only the part of the step.
+            shortest = 1e-12 / Math.Max(1, change);
+            for (scale = 1.0; scale >= shortest; scale *= 0.5)
             {
                 for (var i = 0; i < p; i++)
                     trial[i] = beta[i] + scale * delta[i];
@@ -214,9 +231,11 @@ internal sealed class CategorySolver(CategoryDesign model, CancellationToken tok
                 {
                     // Include the linear term per cell. It sums to zero in a profile
                     // and gives accurate deviances arbitrarily close to saturation.
+                    // Subtracting a rounded logarithm would leave an error in proportion to
+                    // the count, which can hide the last gains when counts are large.
                     var d = (mean - y) / y;
-                    loss += Math.Abs(d) < 1e-4
-                        ? y * d * d * (0.5 - d / 3 + d * d / 4)
+                    loss += Math.Abs(d) <= 0.5
+                        ? y * GammaFunctions.Deviance(d, mean / y)
                         : mean - y + y * (Math.Log((double)y / n) - logP);
                 }
             }
