@@ -70,7 +70,7 @@ public sealed class ChangeFeedBatchProcessorTests
     public async Task QuarantinesAPermanentFailureAndContinuesWithTheBatch()
     {
         _ = _itemProcessor
-            .ThenThrows(ChangeFeedItemException.Permanent("Unknown type 'order.teleported'."))
+            .ThenThrows(ChangeFeedItemException.CreatePermanent("Unknown type 'order.teleported'."))
             .ThenSucceeds();
 
         await RunAsync(TestDocuments.Order("poison", type: "order.teleported"), TestDocuments.Order("healthy"));
@@ -94,7 +94,7 @@ public sealed class ChangeFeedBatchProcessorTests
     {
         var prefix = new string('a', prefixLength);
         var expected = prefix + (keepsCharacter ? "😀" : string.Empty);
-        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent(prefix + "😀tail"));
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.CreatePermanent(prefix + "😀tail"));
 
         await RunAsync(TestDocuments.Order("poison"));
 
@@ -110,7 +110,7 @@ public sealed class ChangeFeedBatchProcessorTests
     [Fact]
     public async Task RecordsTheDocumentVersionThatWasRefused()
     {
-        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unsupported version 7."));
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.CreatePermanent("Unsupported version 7."));
 
         await RunAsync(TestDocuments.Order("order-1", version: 7));
 
@@ -140,8 +140,8 @@ public sealed class ChangeFeedBatchProcessorTests
     {
         _itemProcessor.Fallback = item => item.Provenance switch
         {
-            { DocumentType: null } => ChangeFeedItemException.Permanent("No usable _t."),
-            { Timestamp: null } => ChangeFeedItemException.Permanent("No usable _ts."),
+            { DocumentType: null } => ChangeFeedItemException.CreatePermanent("No usable _t."),
+            { Timestamp: null } => ChangeFeedItemException.CreatePermanent("No usable _ts."),
             _ => null,
         };
 
@@ -283,7 +283,7 @@ public sealed class ChangeFeedBatchProcessorTests
     [Fact]
     public async Task RetriesAMixedAggregateInEitherOrder()
     {
-        var permanent = ChangeFeedItemException.Permanent("Invalid order.");
+        var permanent = ChangeFeedItemException.CreatePermanent("Invalid order.");
         var timeout = new TimeoutException();
         _ = _itemProcessor
             .ThenThrows(new AggregateException(permanent, timeout))
@@ -301,8 +301,8 @@ public sealed class ChangeFeedBatchProcessorTests
     public async Task QuarantinesAnAggregateOfPermanentFailuresWithoutRetrying()
     {
         _ = _itemProcessor.ThenThrows(new AggregateException(
-            ChangeFeedItemException.Permanent("Unknown type."),
-            ChangeFeedItemException.Permanent("Unsupported version.")));
+            ChangeFeedItemException.CreatePermanent("Unknown type."),
+            ChangeFeedItemException.CreatePermanent("Unsupported version.")));
 
         await RunAsync(TestDocuments.Order("order-1"));
 
@@ -341,7 +341,7 @@ public sealed class ChangeFeedBatchProcessorTests
     public async Task FailsTheBatchWhenTheRecordCannotBeStored()
     {
         _quarantine.Throws = new InvalidOperationException("The quarantine container is unreachable.");
-        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.CreatePermanent("Unknown type."));
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
             () => RunAsync(TestDocuments.Order("order-1")));
@@ -374,7 +374,7 @@ public sealed class ChangeFeedBatchProcessorTests
         _ = _itemProcessor
             .ThenThrows(new TimeoutException("Busy."))
             .ThenThrows(new TimeoutException("Busy."))
-            .ThenThrows(ChangeFeedItemException.Permanent("The payload cannot be mapped."));
+            .ThenThrows(ChangeFeedItemException.CreatePermanent("The payload cannot be mapped."));
 
         await RunAsync(TestDocuments.Order("order-1"));
 
@@ -395,7 +395,7 @@ public sealed class ChangeFeedBatchProcessorTests
     [Fact]
     public async Task KeepsTheSourceDocument()
     {
-        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.CreatePermanent("Unknown type."));
 
         await RunAsync(TestDocuments.Order("order-1", partition: "customer-9"));
 
@@ -409,7 +409,7 @@ public sealed class ChangeFeedBatchProcessorTests
     public async Task LeavesOutADocumentLargerThanTheLimit()
     {
         _options.MaxQuarantinedDocumentBytes = 16;
-        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.CreatePermanent("Unknown type."));
 
         await RunAsync(TestDocuments.Order("order-1"));
 
@@ -428,7 +428,7 @@ public sealed class ChangeFeedBatchProcessorTests
     public async Task LeavesOutADocumentThatWouldMakeTheRecordTooLarge(int length, bool kept)
     {
         _options.MaxQuarantinedDocumentBytes = int.MaxValue;
-        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.CreatePermanent("Unknown type."));
 
         await RunAsync(JsonElement.Parse($$"""{ "id": "large", "partition": "p", "note": "{{new string('n', length)}}" }"""));
 
@@ -444,7 +444,7 @@ public sealed class ChangeFeedBatchProcessorTests
     [InlineData(128, "array", false)]
     public async Task LeavesOutADocumentTooDeepToFitInARecord(int levels, string kind, bool kept)
     {
-        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.CreatePermanent("Unknown type."));
         var document = TestDocuments.Nested("deep", levels, arrays: kind is "array");
 
         await RunAsync(document);
@@ -458,7 +458,7 @@ public sealed class ChangeFeedBatchProcessorTests
     [Fact]
     public async Task KeepsTheRecordForeverUnlessATimeToLiveIsSet()
     {
-        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.CreatePermanent("Unknown type."));
 
         await RunAsync(TestDocuments.Order("order-1"));
 
@@ -473,7 +473,7 @@ public sealed class ChangeFeedBatchProcessorTests
     public async Task RoundsTheTimeToLiveUpToWholeSeconds()
     {
         _options.QuarantineTimeToLive = TimeSpan.FromDays(30) + TimeSpan.FromMilliseconds(1);
-        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.CreatePermanent("Unknown type."));
 
         await RunAsync(TestDocuments.Order("order-1"));
 
@@ -552,7 +552,7 @@ public sealed class ChangeFeedBatchProcessorTests
     public async Task AbandonsTheBatchWhenTheQuarantineStoreReturnsAfterCancellation(string json)
     {
         using var cancellation = new CancellationTokenSource();
-        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.CreatePermanent("Unknown type."));
         _quarantine.Storing = cancellation.Cancel;
 
         _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(
@@ -571,7 +571,7 @@ public sealed class ChangeFeedBatchProcessorTests
         _itemProcessor.Fallback = _ =>
         {
             cancellation.Cancel();
-            return ChangeFeedItemException.Permanent("The response is empty.");
+            return ChangeFeedItemException.CreatePermanent("The response is empty.");
         };
 
         _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(
@@ -586,7 +586,7 @@ public sealed class ChangeFeedBatchProcessorTests
     public async Task DoesNotCountABatchAsFailedWhenCancellationStopsTheQuarantineStore()
     {
         using var cancellation = new CancellationTokenSource();
-        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.CreatePermanent("Unknown type."));
         _quarantine.Throws = new IOException("Operation cancelled by user.");
         _quarantine.Storing = cancellation.Cancel;
 
@@ -623,9 +623,9 @@ public sealed class ChangeFeedBatchProcessorTests
     public async Task PrefersTheProcessorsOwnClassificationToTheClassifiers()
     {
         _ = _itemProcessor
-            .ThenThrows(ChangeFeedItemException.Transient("Busy."))
+            .ThenThrows(ChangeFeedItemException.CreateTransient("Busy."))
             .ThenSucceeds()
-            .ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+            .ThenThrows(ChangeFeedItemException.CreatePermanent("Unknown type."));
 
         var classifier = new Contrary();
         await CreateBatchProcessor(classifier).ProcessBatchAsync(
@@ -646,7 +646,7 @@ public sealed class ChangeFeedBatchProcessorTests
             .ThenSucceeds()
             .ThenThrows(new TimeoutException())
             .ThenSucceeds()
-            .ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+            .ThenThrows(ChangeFeedItemException.CreatePermanent("Unknown type."));
 
         await CreateBatchProcessor(metrics: new FailingMetrics()).ProcessBatchAsync(
             _itemProcessor,
@@ -681,7 +681,7 @@ public sealed class ChangeFeedBatchProcessorTests
     [InlineData(1025, 1024)]
     public async Task ShortensALongDocumentTypeInTheRecordOnly(int length, int expected)
     {
-        _ = _itemProcessor.ThenSucceeds().ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        _ = _itemProcessor.ThenSucceeds().ThenThrows(ChangeFeedItemException.CreatePermanent("Unknown type."));
         var type = new string('t', length);
 
         await RunAsync(
@@ -761,7 +761,7 @@ public sealed class ChangeFeedBatchProcessorTests
         property.SetValue(_options, original);
         var processor = CreateBatchProcessor();
         property.SetValue(_options, changedValue);
-        _itemProcessor.Fallback = _ => ChangeFeedItemException.Permanent("Unknown type.");
+        _itemProcessor.Fallback = _ => ChangeFeedItemException.CreatePermanent("Unknown type.");
 
         var changed = await Assert.ThrowsAsync<InvalidOperationException>(() => processor.ProcessBatchAsync(
             _itemProcessor, LeaseToken, [TestDocuments.Order("order-1")], TestContext.Current.CancellationToken));
@@ -781,7 +781,7 @@ public sealed class ChangeFeedBatchProcessorTests
     public async Task RoundsTheTimeToLiveUpToAWholeSecond(long ticks, int expected)
     {
         _options.QuarantineTimeToLive = TimeSpan.FromTicks(ticks);
-        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+        _ = _itemProcessor.ThenThrows(ChangeFeedItemException.CreatePermanent("Unknown type."));
 
         await RunAsync(TestDocuments.Order("order-1"));
 
@@ -853,7 +853,7 @@ public sealed class ChangeFeedBatchProcessorTests
         var batch = new ChangeFeedBatchProcessor(ProcessorName, _options, _quarantine);
         _itemProcessor.Fallback = item => item.Provenance.Id switch
         {
-            "permanent" => ChangeFeedItemException.Permanent("The order has no total."),
+            "permanent" => ChangeFeedItemException.CreatePermanent("The order has no total."),
             "transient" => new TimeoutException("The service is busy."),
             _ => null,
         };
@@ -1010,7 +1010,7 @@ public sealed class ChangeFeedBatchProcessorTests
                 _ = itemProcessor.ThenThrows(new TimeoutException());
                 break;
             case "permanent":
-                _ = itemProcessor.ThenThrows(ChangeFeedItemException.Permanent("Unknown type."));
+                _ = itemProcessor.ThenThrows(ChangeFeedItemException.CreatePermanent("Unknown type."));
                 break;
             case "bad request":
                 _ = itemProcessor.ThenThrows(

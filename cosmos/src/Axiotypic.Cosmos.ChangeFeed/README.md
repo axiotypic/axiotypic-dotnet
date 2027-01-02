@@ -101,18 +101,26 @@ the .NET default, which `HostOptions.BackgroundServiceExceptionBehavior` changes
 | A document without a usable `id` | It is stored in the quarantine container without an attempt to process it. |
 | The quarantine record cannot be stored | The feed delivers the whole batch again. |
 
-Throw `ChangeFeedItemException.Permanent` or `ChangeFeedItemException.Transient` to say which kind a failure is.
-Each takes the reason and, if there is one, the exception that caused the failure:
+To say which kind a failure is, throw `ChangeFeedItemException.CreatePermanent` or
+`ChangeFeedItemException.CreateTransient`. Each takes the reason and, if there is one, the exception that caused the
+failure:
 
 ```csharp
-throw ChangeFeedItemException.Permanent("The order has no total.");
-throw ChangeFeedItemException.Transient("The price service is busy.", exception);
+throw ChangeFeedItemException.CreatePermanent("The order has no total.");
+throw ChangeFeedItemException.CreateTransient("The price service is busy.", exception);
 ```
 
 ```fsharp
-raise (ChangeFeedItemException.Permanent "The order has no total.")
-raise (ChangeFeedItemException.Transient("The price service is busy.", ex))
+raise (ChangeFeedItemException.CreatePermanent "The order has no total.")
+raise (ChangeFeedItemException.CreateTransient("The price service is busy.", ex))
 ```
+
+Up to version 0.28.0, these methods had other names. Change the name in each call, keep the arguments and rebuild:
+
+| Up to 0.28.0 | Now |
+| --- | --- |
+| `ChangeFeedItemException.Permanent(reason, innerException)` | `ChangeFeedItemException.CreatePermanent(reason, innerException)` |
+| `ChangeFeedItemException.Transient(reason, innerException)` | `ChangeFeedItemException.CreateTransient(reason, innerException)` |
 
 `ChangeFeedItem.Deserialize` throws a permanent failure for a document that does not fit the type: one that causes
 a `JsonException`, or that has no type discriminator where the type needs one. Anything else that a constructor or
@@ -415,7 +423,7 @@ public sealed class OrderProcessor : IChangeFeedItemProcessor
     {
         if (!item.Document.TryGetProperty("total", out var total))
         {
-            throw ChangeFeedItemException.Permanent("The order has no total.");
+            throw ChangeFeedItemException.CreatePermanent("The order has no total.");
         }
 
         // A negative total stands in for a service that cannot be reached.

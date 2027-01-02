@@ -215,7 +215,7 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
         var message = new string('\u0001', 5000);
         var processor = new ScriptedItemProcessor
         {
-            Fallback = _ => ChangeFeedItemException.Permanent(message),
+            Fallback = _ => ChangeFeedItemException.CreatePermanent(message),
         };
 
         for (var attempt = 1; attempt < 100; attempt++)
@@ -424,7 +424,7 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
             "orders-search",
             new ChangeFeedHostOptions { DatabaseName = "shop", SourceContainerName = "orders" },
             new CosmosChangeFeedQuarantineStore(client.GetContainer("shop", "quarantine")));
-        var processor = new ScriptedItemProcessor { Fallback = _ => ChangeFeedItemException.Permanent("Unknown.") };
+        var processor = new ScriptedItemProcessor { Fallback = _ => ChangeFeedItemException.CreatePermanent("Unknown.") };
 
         for (var delivery = 0; delivery < 2; delivery++)
         {
@@ -664,7 +664,7 @@ public sealed class CosmosChangeFeedQuarantineStoreTests : IDisposable
         ChangeFeedHostOptions options,
         ScriptedItemProcessor? processor = null)
     {
-        processor ??= new ScriptedItemProcessor { Fallback = _ => ChangeFeedItemException.Permanent("Unknown type.") };
+        processor ??= new ScriptedItemProcessor { Fallback = _ => ChangeFeedItemException.CreatePermanent("Unknown type.") };
 
         var batches = new ChangeFeedBatchProcessor(
             "orders-search",

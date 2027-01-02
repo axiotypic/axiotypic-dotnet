@@ -231,7 +231,7 @@ public sealed partial class ChangeFeedItemTests
         public OrderPlaced(decimal total)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(total);
-            Total = total is not 0 ? total : throw ChangeFeedItemException.Transient("The price is not known yet.");
+            Total = total is not 0 ? total : throw ChangeFeedItemException.CreateTransient("The price is not known yet.");
         }
 
         public decimal Total { get; }

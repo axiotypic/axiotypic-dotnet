@@ -1,1 +1,5 @@
 #nullable enable
+*REMOVED*static Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemException.Permanent(string! reason, System.Exception? innerException = null) -> Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemException!
+*REMOVED*static Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemException.Transient(string! reason, System.Exception? innerException = null) -> Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemException!
+static Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemException.CreatePermanent(string! reason, System.Exception? innerException = null) -> Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemException!
+static Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemException.CreateTransient(string! reason, System.Exception? innerException = null) -> Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemException!
