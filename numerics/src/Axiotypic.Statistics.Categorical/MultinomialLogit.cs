@@ -24,8 +24,8 @@ public static class MultinomialLogit
     /// the design values exactly as stored. For example, 0.1 + 0.2 and 0.3 are different doubles, so they do not tie.
     /// </para>
     /// <para>
-    /// The result is <see cref="NotConverged"/> if the search finds that a maximum exists, or reaches its limit on the work.
-    /// Large problems can reach it, mainly those with many coefficients on continuous predictors.
+    /// The result is <see cref="NotConverged"/> if the search finds that a maximum exists, or reaches its limit on work
+    /// or memory. Large problems can reach it, mainly those with many coefficients on continuous predictors.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">A class or column selection is invalid or the dense workspace exceeds 256 MiB.</exception>
