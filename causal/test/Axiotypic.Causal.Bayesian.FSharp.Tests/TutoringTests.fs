@@ -53,7 +53,7 @@ let ``A canceled token stops the fit whether or not the call names it`` () =
     let comparison = comparisonForTutoring ()
     let options = NutsOptions(8128UL)
     let token = CancellationToken true
-    let calls: (unit -> LogisticResult) list =
+    let calls: (unit -> LogisticSamplingResult) list =
         [
             fun () -> comparison.SampleLogistic(normal, options, token)
             fun () -> comparison.SampleLogistic(normal, options, cancellationToken = token)

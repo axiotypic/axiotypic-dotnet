@@ -5,6 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Causal.Bayesian/Axiotypic.Causal.Bayesian.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Causal.Regression/Axiotypic.Causal.Regression.csproj" />
+    <Compile Include="../../samples/TutoringStudy.cs" Link="TutoringStudy.cs" />
     <None Update="ReferenceValues/tutoring.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

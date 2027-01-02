@@ -45,8 +45,8 @@ let ``Tutoring changes the standardized probability by fifteen percentage points
     Assert.Equal(plan.Target, result.Summary[2].Target)
     Assert.Contains("Probability difference", sprintf "%O" result, StringComparison.Ordinal)
 
-    // F# can leave out the token, and the original entry point gives the same estimates.
-    Assert.Equal(sprintf "%O" (comparison.FitGlm()), sprintf "%O" (comparison.FitLogistic()))
+    // F# can leave out the token.
+    Assert.Equal(sprintf "%O" result, sprintf "%O" (comparison.FitLogistic()))
     let canceled = CancellationToken(canceled = true)
 
     let error = Assert.Throws<OperationCanceledException>(fun () -> comparison.FitLogistic canceled |> ignore)

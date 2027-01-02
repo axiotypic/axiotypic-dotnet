@@ -8,8 +8,8 @@ using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Causal.Regression;
 
-/// <summary>Estimates probability differences for checked outcome comparisons.</summary>
-public static class GlmEstimation
+/// <summary>Estimates a probability difference by fitting a logistic regression to a checked outcome comparison.</summary>
+public static class LogisticFitEstimation
 {
     /// <summary>
     /// Fits a logistic regression to an outcome with two values, such as pass or fail, and estimates how much the
@@ -24,7 +24,7 @@ public static class GlmEstimation
     /// </para>
     /// <para>
     /// The 95% normal confidence interval assumes independent observations and fixed target weights. If the model has no
-    /// finite fit, the result holds the reason in <see cref="GlmResult.Fit"/> and no estimates.
+    /// finite fit, the result holds the reason in <see cref="LogisticFitResult.Fit"/> and no estimates.
     /// </para>
     /// <para>
     /// The response must be Bernoulli, with one yes-or-no outcome in each row. For a Gaussian response, use
@@ -41,19 +41,10 @@ public static class GlmEstimation
     /// <exception cref="OperationCanceledException">
     /// The caller requested cancellation. The exception holds the caller's token, and the call returns no partial result.
     /// </exception>
-    public static GlmResult FitLogistic(this OutcomeComparison comparison, CancellationToken cancellationToken = default) =>
+    public static LogisticFitResult FitLogistic(this OutcomeComparison comparison, CancellationToken cancellationToken = default) =>
         FitLogisticCore(comparison, new(cancellationToken));
 
-    /// <summary>
-    /// Fits a logistic regression to a Bernoulli outcome and estimates the probability difference. This is the same calculation
-    /// as <see cref="FitLogistic"/>, which also accepts a cancellation token. It fits no other family.
-    /// </summary>
-    /// <exception cref="ArgumentNullException">The comparison is null.</exception>
-    /// <exception cref="ArgumentException">The comparison does not have a Bernoulli response.</exception>
-    /// <exception cref="OverflowException">A linear predictor or the interval overflowed.</exception>
-    public static GlmResult FitGlm(this OutcomeComparison comparison) => FitLogisticCore(comparison, default);
-
-    internal static GlmResult FitLogisticCore(OutcomeComparison comparison, PredictionCancellation cancellation)
+    internal static LogisticFitResult FitLogisticCore(OutcomeComparison comparison, PredictionCancellation cancellation)
     {
         ArgumentNullException.ThrowIfNull(comparison);
         if (comparison.Plan.Specification.Response is not BinomialResponse)

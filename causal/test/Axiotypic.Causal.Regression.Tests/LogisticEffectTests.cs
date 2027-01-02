@@ -9,14 +9,16 @@ using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Causal.Regression;
 
-public sealed class GlmTests
+public sealed class LogisticEffectTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void SeparationReturnsTheOriginalDiagnosticAndKeepsTheComparison()
     {
         var comparison = Compare([0, 0, 1, 1], [0, 0, 1, 1]);
         var report = comparison.Plan.Report;
-        var result = comparison.FitGlm();
+        var result = comparison.FitLogistic(Token);
 
         var separated = Assert.IsType<Separated>(result.Fit.Value);
         Assert.Equal(GeneralizedLinearModel.FitBinomial(comparison.Plan.Specification).Value, separated);
@@ -41,7 +43,7 @@ public sealed class GlmTests
     public void RankDeficiencyDoesNotFallBackToADifferentModel()
     {
         var comparison = Compare([0, 0, 1, 1], [0, 1, 1, 0], [1, 1, 1, 1]);
-        var result = comparison.FitGlm();
+        var result = comparison.FitLogistic(Token);
 
         Assert.IsType<RankDeficient>(result.Fit.Value);
         Assert.Empty(result.Summary);
@@ -57,7 +59,7 @@ public sealed class GlmTests
         var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
         DataFrame data = [Series.Create([0, 0, 1, 1], name: "t"), Series.Create([0, 1, 1, 0], name: "y")];
         var formula = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<int>("t"));
-        var result = question.BindOutcome(formula, data, VariableMap.Create().Map(t, "t")).RequirePlan().Compare(1, 0).FitGlm();
+        var result = question.BindOutcome(formula, data, VariableMap.Create().Map(t, "t")).RequirePlan().Compare(1, 0).FitLogistic(Token);
 
         Assert.Contains(@"x|y\n\u202Ez = 0", result.ToString(), StringComparison.Ordinal);
         Assert.Contains(@"x\|y\\n\\u202Ez = 1", MarkdownContentWriter.Render(result), StringComparison.Ordinal);
@@ -79,7 +81,7 @@ public sealed class GlmTests
         ];
         var treatment = Formula.Continuous<int>("t", Center.Mean, Scale.By(2));
         var recipe = Formula.Bernoulli("y").On(Formula.Intercept + treatment * Formula.Continuous<int>("s"));
-        var result = question.BindOutcome(recipe, data).RequirePlan().Compare(5, 2).FitGlm();
+        var result = question.BindOutcome(recipe, data).RequirePlan().Compare(5, 2).FitLogistic(Token);
 
         // In the first stratum the rates are 1/4 and 1/2, in the second both are 1/2.
         // Weight the independent cell variances by squared target shares (2/3 and 1/3).
@@ -110,8 +112,8 @@ public sealed class GlmTests
         // Differentiate in beta at p = 3/4. The omitted terms are of order h squared.
         double gradient = (next - 1) * (3d / 16) * (1 - Math.Log(3) / 2);
         double expected = gradient / Math.Sqrt(1.5);
-        Assert.Equal(expected, plan.Compare(next, 1d).FitGlm().StandardError!.Value, 1e-27);
-        Assert.Equal(expected, plan.Compare(1d, next).FitGlm().StandardError!.Value, 1e-27);
+        Assert.Equal(expected, plan.Compare(next, 1d).FitLogistic(Token).StandardError!.Value, 1e-27);
+        Assert.Equal(expected, plan.Compare(1d, next).FitLogistic(Token).StandardError!.Value, 1e-27);
     }
 
     [Theory]
@@ -138,11 +140,11 @@ public sealed class GlmTests
         void Check(int[] outcome, double low, double raised)
         {
             var plan = Plan([0, 0, 0, 0, high, high, high, high], outcome);
-            Row(plan.Compare(high, 0d).FitGlm(), low, raised);
-            Row(plan.Compare(0d, high).FitGlm(), raised, low);
+            Row(plan.Compare(high, 0d).FitLogistic(Token), low, raised);
+            Row(plan.Compare(0d, high).FitLogistic(Token), raised, low);
         }
 
-        void Row(GlmResult result, double control, double treated)
+        void Row(LogisticFitResult result, double control, double treated)
         {
             Assert.Equal(control, result.Summary[0].Value, 1e-9);
             Assert.Equal(treated, result.Summary[1].Value, 1e-9);
@@ -162,7 +164,7 @@ public sealed class GlmTests
         double expected = Math.Sqrt(0.25 * 0.75 / 4 + 0.25 / 4);
         foreach (var comparison in new[] { plan.Compare(double.MaxValue, -double.MaxValue), plan.Compare(-double.MaxValue, double.MaxValue) })
         {
-            var result = comparison.FitGlm();
+            var result = comparison.FitLogistic(Token);
             Assert.Equal(0.25, Math.Abs(result.Summary[2].Value), 1e-9);
             Assert.Equal(expected, result.StandardError!.Value, 1e-9);
         }
@@ -183,7 +185,7 @@ public sealed class GlmTests
         var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
         DataFrame data = [Series.Create(treatment, name: "t"), Series.Create(stratum, name: "s"), Series.Create(outcome, name: "y")];
         var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<double>("t") * Formula.Continuous<int>("s"));
-        var result = question.BindOutcome(recipe, data).RequirePlan().Compare(1e308, 0d).FitGlm();
+        var result = question.BindOutcome(recipe, data).RequirePlan().Compare(1e308, 0d).FitLogistic(Token);
 
         // The model fits each of the four rates. Weight the binomial variances by the squared shares of the strata.
         double variance = (16 * 16 * (2 * 0.25 / 8) + 80 * 80 * (2 * (1d / 40) * (39d / 40) / 40)) / (96 * 96);
@@ -201,7 +203,7 @@ public sealed class GlmTests
             [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1],
             [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
             [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
-        var result = comparison.FitGlm();
+        var result = comparison.FitLogistic(Token);
 
         Assert.Equal(0, result.Summary[2].Value, 1e-12);
         Assert.Equal(Math.Sqrt(0.25 / 3.2), result.StandardError!.Value, 1e-12);

@@ -333,7 +333,7 @@ Each operation has its own default level. Only the two marked as fixed have no s
 | `StudyPrecision.Plan` | 95%, from `tail: 0.025` | Central | `Linear` |
 | [`PosteriorShapResult`][shap] `SummarizeBaseValue`, `SummarizePrediction` and `SummarizeContribution` | 95% | Central | `InvertedCdf`, with or without weights |
 | The ranking that `PosteriorShapResult` prints | 95%, fixed | Central | `InvertedCdf`, with or without weights |
-| The difference in [`LogisticResult.Summary`][causal] | 95%, fixed | Central | `Linear` |
+| The difference in [`LogisticSamplingResult.Summary`][causal] | 95%, fixed | Central | `Linear` |
 
 Weighted draws are those that carry weights, such as the result of `Reweight`, even if all the weights are equal.
 
@@ -342,7 +342,7 @@ standard error each way.
 
 To report one level throughout, pass it to each operation. For the causal difference, summarize the draws of
 `difference` instead of reading `Summary`. In this example, `explanation` is a `PosteriorShapResult` and `effect` is a
-`LogisticResult` that has a posterior.
+`LogisticSamplingResult`.
 
 ```csharp
 const double level = 0.9;

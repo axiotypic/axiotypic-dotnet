@@ -36,7 +36,7 @@ open Axiotypic.Typography.Fonts
 
 let comparison = TutoringStudy.compareTutoring ()
 let normal = Normal(DistributionInput.FromDouble 0., DistributionInput.FromDouble 2.)
-let fit = comparison.FitGlm()
+let fit = comparison.FitLogistic()
 let draws = comparison.SampleLogistic(normal, NutsOptions(8128UL))
 let effects = CausalPlot.Effects(fit.Summary, draws.Summary)
 if effects.ToString() <> Axiotypic.Content.TextContentWriter.Render(effects) then

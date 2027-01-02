@@ -36,8 +36,8 @@ public sealed class NamespaceTests
         var comparison = question.AdjustFor([s]).BindOutcome(recipe, people).RequirePlan()
             .Compare(treated: SeriesValue.FromInt32(1), control: SeriesValue.FromInt32(0));
 
-        // GlmResult and FitGlm are the Causal names. Glm, GlmSpec and ExtendedGlmResult are the Statistics names.
-        GlmResult effect = comparison.FitGlm();
+        // LogisticFitResult and FitLogistic are the Causal names. Glm, GlmSpec and ExtendedGlmResult are the Statistics names.
+        LogisticFitResult effect = comparison.FitLogistic(TestContext.Current.CancellationToken);
         var expected = effect.Fit.GetFitOrThrow();
         var design = new DesignMatrixBuilder().Intercept().Continuous<int>("t", treated).Continuous<int>("s", strata).Build();
         ExtendedGlmResult result = Glm.Fit(GlmSpec.Create(design, Response.Bernoulli(outcome), MeanLink.Logit,

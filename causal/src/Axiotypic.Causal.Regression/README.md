@@ -109,8 +109,9 @@ paired differences of these derivatives. For close treatment levels, the two slo
 `FitLogistic` uses the paired probability change to retain their difference. Using the average derivative difference in
 `Contrast.Linear` accounts for covariance between predictions. The probability difference is the center of the interval.
 
-`FitLogistic` needs a Bernoulli response, with one yes-or-no outcome in each row. `FitGlm` is the earlier name of the same
-calculation. It gives the same result and accepts no cancellation token.
+`FitLogistic` needs a Bernoulli response, with one yes-or-no outcome in each row. It returns a `LogisticFitResult`. To
+sample the same comparison with a prior, use `SampleLogistic` in [`Axiotypic.Causal.Bayesian`][bayesian], which returns
+a `LogisticSamplingResult`.
 
 ## Cancel a fit
 
@@ -206,6 +207,39 @@ If there are no residual degrees of freedom, `result.Fit.GetFitOrThrow().HasResi
 point estimates have no standard error or interval. A failed fit, such as a rank-deficient design, gives an
 empty summary. Inspect `result.Fit.Value` for the diagnostic and `result.Comparison.Plan.Report` for the graph check.
 
+## Upgrade from 0.27.0 or earlier
+
+`FitGlm` fitted only a logistic regression, so its names now say so. The estimates, intervals, standard errors and
+diagnostics did not change.
+
+| Old name | New name |
+| --- | --- |
+| `comparison.FitGlm()` | `comparison.FitLogistic()` |
+| `GlmResult` | `LogisticFitResult` |
+| `GlmEstimation` | `LogisticFitEstimation` |
+
+Update every Axiotypic package to the same version, rename as above, then recompile every project that calls `FitGlm`. This
+includes a project that stores the result with `var` or `let`. A program compiled against 0.27.0 throws
+`TypeLoadException` when it reaches the call. If you also use `Axiotypic.Causal.Bayesian`, make
+[its changes][bayesian-upgrade] at the same time.
+
+`FitLogistic` has an optional cancellation token. C# does not leave it out when you pass the method itself, so use a
+lambda there. F# leaves it out, so there you only change the names.
+
+| Use | Old code | New code |
+| --- | --- | --- |
+| C#, inferred type | `var fit = comparison.FitGlm();` | `var fit = comparison.FitLogistic();` |
+| C#, explicit type | `GlmResult fit = comparison.FitGlm();` | `LogisticFitResult fit = comparison.FitLogistic();` |
+| C#, static call | `GlmEstimation.FitGlm(comparison)` | `LogisticFitEstimation.FitLogistic(comparison)` |
+| C#, method as a delegate | `Func<GlmResult> fit = comparison.FitGlm;` | `Func<LogisticFitResult> fit = () => comparison.FitLogistic();` |
+| C#, method as an argument | `comparisons.Select(GlmEstimation.FitGlm)` | `comparisons.Select(c => c.FitLogistic())` |
+| F#, inferred type | `let fit = comparison.FitGlm()` | `let fit = comparison.FitLogistic()` |
+| F#, explicit type | `let fit: GlmResult = comparison.FitGlm()` | `let fit: LogisticFitResult = comparison.FitLogistic()` |
+| F#, static call | `GlmEstimation.FitGlm comparison` | `LogisticFitEstimation.FitLogistic comparison` |
+| F#, method as a function | `List.map GlmEstimation.FitGlm comparisons` | `List.map LogisticFitEstimation.FitLogistic comparisons` |
+
+[bayesian]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Bayesian/README.md
+[bayesian-upgrade]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Bayesian/README.md#upgrade-from-0270-or-earlier
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 [modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Modeling/README.md
 [reference]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/test/Axiotypic.Causal.Regression.Tests/ReferenceValues/README.md

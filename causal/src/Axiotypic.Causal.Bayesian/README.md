@@ -176,13 +176,21 @@ code `UnverifiedInput`. It samples nothing and takes no token. The comparison ke
 
 ## Upgrade from 0.27.0 or earlier
 
+`SampleLogistic` now returns a `LogisticSamplingResult`. The type was called `LogisticResult`, which did not tell it apart
+from the result of a [logistic fit][regression-upgrade]. Its members did not change name. `SampleLogistic` and the class
+that holds it, `LogisticEstimation`, keep their names.
+
 `SampleLogistic` no longer has an `additionalPredictor` parameter. Any non-null value for it used to stop sampling and
-return an unverified report, even with a canceled token. Without one, or with `null`, the call sampled. Recompile every
-project that calls `SampleLogistic`. A program compiled against 0.27.0 throws `MissingMethodException`, even if it never
-passed a predictor.
+return an unverified report, even with a canceled token. Without one, or with `null`, the call sampled.
+
+Update every Axiotypic package to the same version, then recompile every project that calls `SampleLogistic`. This includes
+a project that stores the result with `var` or `let`, or that never passed a predictor. A program compiled against 0.27.0
+throws `TypeLoadException` when it reaches the call.
 
 | Old code | Change |
 | --- | --- |
+| `LogisticResult result = comparison.SampleLogistic(prior, options);` in C# | `LogisticSamplingResult result = comparison.SampleLogistic(prior, options);` |
+| `let result: LogisticResult = comparison.SampleLogistic(prior, options)` in F# | `let result: LogisticSamplingResult = comparison.SampleLogistic(prior, options)` |
 | `SampleLogistic(prior, options)`, with or without `cancellationToken: token` | Recompile it. |
 | `SampleLogistic(prior, options, null)` or `SampleLogistic(prior, options, null, token)` | Remove `null`. The call samples as before. |
 | `SampleLogistic(prior, options, additionalPredictor: x)`, to use `x` in the fit | It never did. [Add the predictor](#add-a-predictor) to the formula. |
@@ -198,4 +206,5 @@ comparison, prior or options are null, and `ArgumentException` if the outcome is
 [intervals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md#compare-intervals-from-different-operations
 [modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Modeling/README.md
 [reference]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/test/Axiotypic.Causal.Bayesian.Tests/ReferenceValues/README.md
+[regression-upgrade]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Regression/README.md#upgrade-from-0270-or-earlier
 [sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/BayesianTutoring/README.md

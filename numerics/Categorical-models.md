@@ -112,7 +112,7 @@ into `LogLinearSpec.Compile` in Modeling would invert a dependency.
 | `Term.Of` and `Generators.Maximal` | `Axiotypic.Statistics.Modeling.Term` identifies a term in one schema. | `Generator.Of` and `GeneratorSet.Maximal` over table axes. Treat duplicates and order canonically. |
 | `FitOptions.Irls` | `Axiotypic.MachineLearning.FitOptions` exists. Regression has `CountFitOptions`. | `LogLinearOptions` with a `Counts` property of type `CountFitOptions`. Select the regular solver by entry point. |
 | `ModelComparison.Nested` | `Axiotypic.Statistics.Bayesian.ModelComparison` already has different semantics. | `TableComparison.Nested` over two fitted models. Make any refit explicit. |
-| `GlmResult` | `Axiotypic.Causal.Regression.GlmResult` exists. | `ExtendedGlmResult` in Regression, with explicitly available inference and dispersion. |
+| `GlmResult` | `Axiotypic.Causal.Regression.GlmResult` existed up to version 0.27.0. It is now `LogisticFitResult`. | `ExtendedGlmResult` in Regression, with explicitly available inference and dispersion. |
 | `LinearHypothesis`, `Contrast` | Modeling already expresses linear functions and nonzero targets. | Reuse them when bound to the actual basis. Translate table effects through a checked map. |
 | `Beta[]` | Bayesian `Beta` takes expression inputs. Numerics has `BetaDistribution`. | For fixed elicitation accept numeric shape pairs or `BetaDistribution`. Construct expressions inside the Bayesian adapter. |
 

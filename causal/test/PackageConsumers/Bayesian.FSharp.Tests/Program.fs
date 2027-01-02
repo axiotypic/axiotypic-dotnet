@@ -22,7 +22,7 @@ let messages (report: ModelCheck) = String.Join(" ", report.Diagnostics |> Seq.m
 let comparison = TutoringStudy.compareTutoring ()
 let prior = Normal(DistributionInput.FromDouble 0., DistributionInput.FromDouble 2.)
 let options = NutsOptions(8128UL, Chains = 4, Warmup = 500, Draws = 1000)
-let result = comparison.SampleLogistic(prior, options)
+let result: LogisticSamplingResult = comparison.SampleLogistic(prior, options)
 Console.WriteLine("Seed " + options.Seed.ToString())
 
 let posterior = result.Posterior

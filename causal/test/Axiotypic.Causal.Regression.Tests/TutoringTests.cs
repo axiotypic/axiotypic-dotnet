@@ -23,7 +23,7 @@ public sealed class TutoringTests
         var example = file.RootElement.GetProperty("cases")[0];
         var plan = Bind(example.GetProperty("data"));
         var comparison = plan.Compare(treated: 1, control: 0);
-        var result = comparison.FitGlm();
+        var result = comparison.FitLogistic(TestContext.Current.CancellationToken);
 
         Assert.Same(comparison, result.Comparison);
         var fit = Assert.IsType<BinomialFit>(result.Fit.Value);
@@ -65,7 +65,7 @@ public sealed class TutoringTests
         Assert.Contains("95% confidence interval", result.ToString(), StringComparison.Ordinal);
         static string Text(RichText text) => string.Concat(text.Runs.Select(run => run.Text));
 
-        var reverse = plan.Compare(treated: 0, control: 1).FitGlm();
+        var reverse = plan.Compare(treated: 0, control: 1).FitLogistic(TestContext.Current.CancellationToken);
         Assert.Equal(rows[0].Value, reverse.Summary[1].Value, Tolerance);
         Assert.Equal(rows[1].Value, reverse.Summary[0].Value, Tolerance);
         Assert.Equal(-rows[2].Value, reverse.Summary[2].Value, Tolerance);

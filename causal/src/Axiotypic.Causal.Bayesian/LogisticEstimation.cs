@@ -46,11 +46,11 @@ public static class LogisticEstimation
     /// The caller canceled sampling or the posterior summary. The call returns no partial result. A token that is already
     /// canceled gives this exception even if the settings are invalid or the prior does not fit the design.
     /// </exception>
-    public static LogisticResult SampleLogistic(this OutcomeComparison comparison, RealDistribution prior,
+    public static LogisticSamplingResult SampleLogistic(this OutcomeComparison comparison, RealDistribution prior,
         NutsOptions options, CancellationToken cancellationToken = default) =>
         SampleLogisticCore(comparison, prior, options, null, cancellationToken);
 
-    internal static LogisticResult SampleLogisticCore(OutcomeComparison comparison, RealDistribution prior,
+    internal static LogisticSamplingResult SampleLogisticCore(OutcomeComparison comparison, RealDistribution prior,
         NutsOptions options, Action<LogisticStep>? observe, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(comparison);
