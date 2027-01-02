@@ -56,6 +56,28 @@ public class CausalInputsTests
         Assert.Equal([ExamVersion], other.Adjusted);
     }
 
+    // If the outcome were a choice for an open cause, it would move there and leave the outcome open.
+    [Fact]
+    public void Choices_LeaveOutTheOtherEndOfAnOpenQuestion()
+    {
+        var measured = Unmeasured.Graph.Variables.Where(variable => variable.IsMeasured).Select(variable => variable.Id).ToList();
+        var (noCause, noOutcome) = (Unmeasured with { Cause = null }, Unmeasured with { Outcome = null });
+
+        Assert.Equal(measured.Where(id => id != Score), noCause.CauseChoices.Select(variable => variable.Id));
+        Assert.Equal(measured, noCause.OutcomeChoices.Select(variable => variable.Id));
+        Assert.Equal(measured.Where(id => id != Tutoring), noOutcome.OutcomeChoices.Select(variable => variable.Id));
+        Assert.Equal(measured, noOutcome.CauseChoices.Select(variable => variable.Id));
+
+        // With both ends, a person can still turn the question around.
+        Assert.Equal(measured, Unmeasured.CauseChoices.Select(variable => variable.Id));
+        Assert.Equal(measured, Unmeasured.OutcomeChoices.Select(variable => variable.Id));
+
+        // A cause that nobody measures any more stays in its own list.
+        var unmeasured = Unmeasured.WithGraph(Unmeasured.Graph.SetMeasured(Tutoring, false));
+        Assert.Contains(unmeasured.CauseChoices, variable => variable.Id == Tutoring);
+        Assert.DoesNotContain(unmeasured.OutcomeChoices, variable => variable.Id == Tutoring);
+    }
+
     [Fact]
     public void Adjusted_CannotHaveTheQuestionOrAnUnmeasuredVariable()
     {

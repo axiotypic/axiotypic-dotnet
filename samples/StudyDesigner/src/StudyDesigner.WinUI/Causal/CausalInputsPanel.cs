@@ -16,12 +16,13 @@ internal sealed class CausalInputsPanel : Component<CausalInputsPanelProps>
     {
         var (inputs, page, edit) = (Props.Inputs, Props.Page, Props.Edit);
         var problems = inputs.GetProblems().ToDictionary(problem => problem.Field, problem => problem.Message);
-        var variables = inputs.Graph.Variables;
         return VStack(Parts.Gap, Question(), Adjustment(), Size());
 
         Element Question() => Parts.Section("Question",
-            Choice("What is the effect of", nameof(CausalInputs.Cause), inputs.Cause, static (old, id) => old.WithCause(id)),
-            Choice("on", nameof(CausalInputs.Outcome), inputs.Outcome, static (old, id) => old.WithOutcome(id)));
+            Choice("What is the effect of", nameof(CausalInputs.Cause), inputs.Cause, [.. inputs.CauseChoices],
+                static (old, id) => old.WithCause(id)),
+            Choice("on", nameof(CausalInputs.Outcome), inputs.Outcome, [.. inputs.OutcomeChoices],
+                static (old, id) => old.WithOutcome(id)));
 
         Element Adjustment() => Parts.Section("Adjust for",
         [
@@ -44,11 +45,8 @@ internal sealed class CausalInputsPanel : Component<CausalInputsPanelProps>
                 static (old, value) => old with { TargetPercent = value }),
             Parts.Note("A one-sided test in the direction of the effect, at level 0.025."));
 
-        Element Choice(string label, string field, int? selected, Func<CausalInputs, int, CausalInputs> change)
-        {
-            // The study can only ask about what it measures. A variable that is no longer measured stays until somebody chooses.
-            var choices = variables.Where(variable => variable.IsMeasured || variable.Id == selected).ToList();
-            return VStack(4,
+        Element Choice(string label, string field, int? selected, List<GraphVariable> choices,
+            Func<CausalInputs, int, CausalInputs> change) => VStack(4,
                 ComboBox([.. choices.Select(variable => variable.Name)], choices.FindIndex(variable => variable.Id == selected),
                         i =>
                         {
@@ -59,7 +57,6 @@ internal sealed class CausalInputsPanel : Component<CausalInputsPanelProps>
                         })
                     .Header(label).PlaceholderText("Choose a variable").HAlign(HorizontalAlignment.Stretch),
                 Problem(field));
-        }
 
         Element Number(string label, string unit, string field, double value, double step,
             Func<CausalInputs, double, CausalInputs> change) => VStack(4,

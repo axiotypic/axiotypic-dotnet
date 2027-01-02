@@ -156,7 +156,15 @@ public class GraphFileTests
     [InlineData("dag { X [exposure] W [exposure] Y [outcome] Z [outcome] X -> Y W -> Z }",
         null, null, "It does not give their joint effect. The file has the outcomes Y and Z. Choose one of them, because the page asks " +
         "about one outcome at a time.")]
-    [InlineData("dag { X [exposure,outcome] W [exposure] W -> X }", null, "X", "It does not give their joint effect.")]
+    [InlineData("dag { X [exposure,outcome] W [exposure] W -> X }",
+        "W", "X", "until you change it. The file has X as a cause and as an outcome. The page takes it as the outcome.")]
+    [InlineData("dag { X [exposure,outcome] Y [outcome] X -> Y }",
+        "X", "Y", "until you change it. The file has X as a cause and as an outcome. The page takes it as the cause.")]
+    [InlineData("dag { X [exposure,outcome] W [exposure] V [exposure] W -> X V -> X }",
+        null, "X", "The page takes it as the outcome. The file has the causes W and V. Choose one of them, because the page asks about " +
+        "one cause at a time. It does not give their joint effect.")]
+    [InlineData("dag { X [exposure,outcome] W [exposure,outcome] X -> W }",
+        null, null, "The file has the outcomes X and W. Choose one of them, because the page asks about one outcome at a time.")]
     [InlineData("dag { X [exposure] Y [outcome] X -> Y }", "X", "Y", "until you change it.")]
     public void Dagitty_WithSeveralCausesOrOutcomes_LeavesTheChoice(string text, string? cause, string? outcome, string end)
     {
