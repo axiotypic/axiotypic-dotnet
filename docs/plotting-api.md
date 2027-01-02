@@ -82,7 +82,7 @@ let line = Plots.line x y |> Figure.single
 line.WriteSvg(output)
 ```
 
-Only the overloads without a style and `Figure.DefaultTextStyle` touch the two default faces. An application that
+Only the overloads without a style and `Figure.CreateDefaultTextStyle` touch the two default faces. An application that
 passes its own style everywhere can trim the embedded fonts away.
 
 ### SVG, PNG and in-memory bitmaps

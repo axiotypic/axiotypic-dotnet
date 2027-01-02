@@ -22,7 +22,7 @@ public class LabelTests
         var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
         culture.NumberFormat.NegativeSign = "";
         var panel = Plots.Line([start, end], [0, 1]).WithoutMargins();
-        var layout = Figure.Single(panel).Layout(new(640, 480), Figure.DefaultTextStyle(), culture);
+        var layout = Figure.Single(panel).Layout(new(640, 480), Figure.CreateDefaultTextStyle(), culture);
         var ticks = layout.Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text).ToArray();
         Assert.StartsWith("-", ticks[0], StringComparison.Ordinal);
         Assert.Distinct(ticks);
@@ -35,7 +35,7 @@ public class LabelTests
         var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
         culture.NumberFormat.NegativeSign = "1";
         var panel = Plots.Line([-2, 12], [0, 1]).WithoutMargins();
-        var layout = Figure.Single(panel).Layout(new(1600, 480), Figure.DefaultTextStyle(), culture);
+        var layout = Figure.Single(panel).Layout(new(1600, 480), Figure.CreateDefaultTextStyle(), culture);
         var ticks = layout.Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text).ToArray();
         Assert.Contains("-2", ticks);
         Assert.Contains("12", ticks);
@@ -49,7 +49,7 @@ public class LabelTests
         var figure = Figure.Single(Plots.Points([0, 1], [0, 1]).WithX(Axis.Linear().WithTitle("𝑥 ∼ 𝒩(μ, σ²)")));
 
         Assert.Empty(figure.Layout(TestContext.Current.CancellationToken).Diagnostics);
-        Assert.Empty(figure.Layout(new(320, 240), Figure.DefaultTextStyle(9), CultureInfo.InvariantCulture).Diagnostics);
+        Assert.Empty(figure.Layout(new(320, 240), Figure.CreateDefaultTextStyle(9), CultureInfo.InvariantCulture).Diagnostics);
         var error = Assert.Throws<PlotException>(
             () => figure.Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture));
         Assert.All(error.Diagnostics, problem => Assert.Equal(PlotDiagnosticCode.UnsupportedLabel, problem.Code));
@@ -58,13 +58,25 @@ public class LabelTests
     [Fact]
     public void TheDefaultStyleTriesDejaVuSansFirst()
     {
-        var style = Figure.DefaultTextStyle();
+        var style = Figure.CreateDefaultTextStyle();
 
         Assert.Equal(12, style.Size);
         Assert.Same(DejaVuSans.Regular, style.Face);
         Assert.Equal([NotoSansMath.Regular], style.FallbackFaces);
-        Assert.Equal(9.5, Figure.DefaultTextStyle(9.5).Size);
-        Assert.Throws<ArgumentOutOfRangeException>("size", () => Figure.DefaultTextStyle(0));
+        Assert.Equal(9.5, Figure.CreateDefaultTextStyle(9.5).Size);
+        Assert.Throws<ArgumentOutOfRangeException>("size", () => Figure.CreateDefaultTextStyle(0));
+    }
+
+    [Fact]
+    public void TheDefaultStyleHasTheSameFontsAtEachSize()
+    {
+        var first = Figure.CreateDefaultTextStyle();
+        var second = Figure.CreateDefaultTextStyle(size: 14);
+
+        Assert.Equal(12, first.Size);
+        Assert.Equal(14, second.Size);
+        Assert.Same(first.Face, second.Face);
+        Assert.Equal(first.FallbackFaces, second.FallbackFaces);
     }
 
     [Fact]
@@ -202,7 +214,7 @@ public class LabelTests
         // Only the labels of the second step have a decimal separator. This one needs the taller fallback font.
         var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
         culture.NumberFormat.NumberDecimalSeparator = "𝒩";
-        var style = Figure.DefaultTextStyle();
+        var style = Figure.CreateDefaultTextStyle();
         var panel = Plots.Points([0, 10], [0, 10]).WithoutMargins();
         var layout = Figure.Single(panel).Prepare(Token).Layout(new(265, 220), style, culture, Token);
 

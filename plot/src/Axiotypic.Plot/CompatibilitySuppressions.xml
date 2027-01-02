@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<!-- Figure.DefaultTextStyle is now Figure.CreateDefaultTextStyle, because it is a method that makes a style. The README
+     of the package shows the old and new calls. Delete this file when the package baseline moves past 0.28.0. -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Plot.Figure.DefaultTextStyle(System.Double)</Target>
+    <Left>lib/net11.0/Axiotypic.Plot.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Plot.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

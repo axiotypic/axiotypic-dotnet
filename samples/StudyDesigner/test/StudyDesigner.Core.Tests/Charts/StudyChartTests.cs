@@ -15,7 +15,7 @@ namespace StudyDesigner.Core.Charts;
 
 public class StudyChartTests
 {
-    private static readonly TextStyle s_text = Figure.DefaultTextStyle(12);
+    private static readonly TextStyle s_text = Figure.CreateDefaultTextStyle(12);
 
     [Fact]
     public void Plan_HasFourCharts_AndThreeIfTheGainIsCertain()

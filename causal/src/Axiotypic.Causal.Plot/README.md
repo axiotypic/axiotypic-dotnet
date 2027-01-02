@@ -42,7 +42,7 @@ if (!graph.IsDSeparated(study, result, [], out var trail))
     diagram = diagram.Highlight(trail);
 }
 
-var view = diagram.Layout(new SizeD(320, 180), Figure.DefaultTextStyle(14));
+var view = diagram.Layout(new SizeD(320, 180), Figure.CreateDefaultTextStyle(14));
 Console.Write(view.Summary);
 using var file = File.Create("interest.svg");
 SvgWriter.Write(view.Picture, file);
@@ -73,7 +73,7 @@ let highlighted =
     else
         diagram.Highlight(nonNull trail)
 
-let view = highlighted.Layout(SizeD(320., 180.), Figure.DefaultTextStyle 14.)
+let view = highlighted.Layout(SizeD(320., 180.), Figure.CreateDefaultTextStyle 14.)
 printf "%s" view.Summary
 
 let save () =
@@ -201,7 +201,7 @@ var across = original
     .WithLabel(tutoring, "Weekly\ntutoring")
     .WithLabel(prior, "Prior attainment in mathematics")
     .WithMaximumLabelWidth(110)
-    .Layout(Figure.DefaultTextStyle(14));
+    .Layout(Figure.CreateDefaultTextStyle(14));
 ```
 
 ### Choose them in F\#
@@ -213,7 +213,7 @@ let across =
         .WithLabel(tutoring, "Weekly\ntutoring")
         .WithLabel(prior, "Prior attainment in mathematics")
         .WithMaximumLabelWidth(110.)
-        .Layout(Figure.DefaultTextStyle 14.)
+        .Layout(Figure.CreateDefaultTextStyle 14.)
 ```
 
 - The chosen page has whole dimensions and includes the pinned nodes. The layout limits how many ways it tries to

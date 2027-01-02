@@ -60,7 +60,7 @@ public partial class FigureContentTests
         var content = s_counts.ToContent(ContentOptions.Default, figure =>
         {
             layouts++;
-            return figure.Layout(new(640, 480), Figure.DefaultTextStyle(), CultureInfo.InvariantCulture);
+            return figure.Layout(new(640, 480), Figure.CreateDefaultTextStyle(), CultureInfo.InvariantCulture);
         });
 
         _ = TextContentWriter.Render(content);
@@ -186,7 +186,7 @@ public partial class FigureContentTests
     public void ALayoutKeepsItsSizeAndHasNoTables()
     {
         var layout = Figure.Single(Panel.Create(Mark.Counts(Column.Copy(["a", "b", "a"])))).WithTitle("Letters")
-            .Layout(new(300, 200), Figure.DefaultTextStyle(), CultureInfo.InvariantCulture);
+            .Layout(new(300, 200), Figure.CreateDefaultTextStyle(), CultureInfo.InvariantCulture);
         var image = Image(layout);
         Assert.Equal("Letters", image.Title);
         Assert.Empty(image.Data.Blocks);

@@ -91,7 +91,7 @@ let PlotsHaveTheSameLabelsAndValuesAsInCSharp () =
     let retitled =
         ContentFormatters.Empty.With<ShapChart>(fun chart inner ->
             let size = chart.Layout().Picture.Size
-            inner.GetContent(chart.Figure.WithTitle("Figure 1").Layout(size, Figure.DefaultTextStyle 14.)))
+            inner.GetContent(chart.Figure.WithTitle("Figure 1").Layout(size, Figure.CreateDefaultTextStyle 14.)))
 
     Assert.Contains("<figcaption>Figure 1</figcaption>", write retitled)
 

@@ -26,7 +26,7 @@ if (!draws.Posterior.CheckSampling().Passed)
 
 var effects = CausalPlot.Effects(fit.Summary, draws.Summary);
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/causal");
-var style = Figure.DefaultTextStyle(14);
+var style = Figure.CreateDefaultTextStyle(14);
 var size = new SizeD(840, 400);
 using (var file = File.Create(Path.Combine(directory.FullName, "estimates.svg")))
 {

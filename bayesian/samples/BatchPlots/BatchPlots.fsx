@@ -82,7 +82,7 @@ let draw assignment column =
     let save suffix (figure: Figure) =
         use stream = File.Create(path + suffix + ".svg")
         let titled = figure.WithTitle($"Separate minus varying with {assignment} labels")
-        let layout = titled.Layout(SizeD(864., 510.), Figure.DefaultTextStyle(14.), CultureInfo.InvariantCulture)
+        let layout = titled.Layout(SizeD(864., 510.), Figure.CreateDefaultTextStyle(14.), CultureInfo.InvariantCulture)
         layout.WriteSvg stream
 
     let processes = comparison.ByUnit<string> labels

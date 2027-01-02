@@ -500,7 +500,7 @@ let viewSteps () =
 
     let figure = Panel.create [ samples; readings ] |> Figure.single
     let view = figure |> Figure.prepare |> View.create
-    let layout = view.VisibleFigure.Layout(SizeD(640., 480.), Figure.DefaultTextStyle())
+    let layout = view.VisibleFigure.Layout(SizeD(640., 480.), Figure.CreateDefaultTextStyle())
 
     let at (x: float) (y: float) =
         match layout.Panels[0].X, layout.Panels[0].Y with

@@ -180,7 +180,7 @@ public class UtcTickTests
         foreach (var right in new[] { y, same })
         {
             var grid = Figure.Grid(1, 2, first, second.WithY(right)).WithSharedY();
-            var layout = grid.Layout(_page, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture);
+            var layout = grid.Layout(_page, Figure.CreateDefaultTextStyle(12), CultureInfo.InvariantCulture);
             Assert.Equal(["start", "end", "start", "end"],
                 layout.Labels.Where(label => label.Role == LabelRole.YTick).Select(label => label.Text));
         }
@@ -207,7 +207,7 @@ public class UtcTickTests
         var x = Axis.Utc().WithUtcTicks([_january, _february], ["start", new string('W', 100)]);
         var panel = Plots.Points([_january, _february], [0, 1]);
         var grid = Figure.Grid(1, 2, panel.WithX(x), panel.WithX(Axis.Utc())).WithSharedX();
-        Assert.False(grid.Prepare(Token).TryLayout(_page, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture,
+        Assert.False(grid.Prepare(Token).TryLayout(_page, Figure.CreateDefaultTextStyle(12), CultureInfo.InvariantCulture,
             TestContext.Current.CancellationToken, out _, out var faults));
         Assert.Contains(faults, fault => fault.Code == PlotDiagnosticCode.NotEnoughSpace && fault.Panel == "panel-1" && fault.Channel == "x");
     }
@@ -218,7 +218,7 @@ public class UtcTickTests
         var end = DateTimeOffset.MaxValue;
         var x = Axis.Utc(DateTimeOffset.MinValue, end).WithUtcTicks([end.AddTicks(-1), end]);
         var prepared = Figure.Single(Panel.Create().WithX(x)).Prepare(Token);
-        Assert.False(prepared.TryLayout(_page, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture,
+        Assert.False(prepared.TryLayout(_page, Figure.CreateDefaultTextStyle(12), CultureInfo.InvariantCulture,
             TestContext.Current.CancellationToken, out _, out var faults));
         var fault = Assert.Single(faults);
         Assert.Equal(PlotDiagnosticCode.PrecisionLoss, fault.Code);
@@ -242,6 +242,6 @@ public class UtcTickTests
         [.. layout.Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text)];
 
     private static PlotLayout Draw(Panel panel, CultureInfo? culture = null) =>
-        Figure.Single(panel).Prepare().Layout(_page, Figure.DefaultTextStyle(12), culture ?? CultureInfo.InvariantCulture,
+        Figure.Single(panel).Prepare().Layout(_page, Figure.CreateDefaultTextStyle(12), culture ?? CultureInfo.InvariantCulture,
             TestContext.Current.CancellationToken);
 }

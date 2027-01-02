@@ -78,7 +78,7 @@ public abstract class ShapChart : IContentSource
     public PlotLayout Layout()
     {
         // Measuring here keeps the default fonts out of a trimmed program that only prints the chart.
-        var style = Figure.DefaultTextStyle(14);
+        var style = Figure.CreateDefaultTextStyle(14);
         // Plot centers the title over the data area. Leave the full label margin to its left.
         var margin = _labels.Max(Measure) + 100;
         var dataWidth = Math.Max(480, Math.Max(Measure(_title), Measure(_axis)));

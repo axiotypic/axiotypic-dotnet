@@ -677,7 +677,7 @@ var figure = Figure.Single(Plots.Ecdf([3.0, 1.0, 2.0]));
 
 if (figure.TryPrepare(source.Token, out var prepared, out var diagnostics))
 {
-    var layout = prepared.Layout(new(640, 480), Figure.DefaultTextStyle(), CultureInfo.InvariantCulture, source.Token);
+    var layout = prepared.Layout(new(640, 480), Figure.CreateDefaultTextStyle(), CultureInfo.InvariantCulture, source.Token);
 }
 ```
 
@@ -824,11 +824,22 @@ For another size or font, use `figure.Layout(size, style).WriteSvg(stream)`. Pas
 localize numeric and UTC tick labels.
 
 The default text is in DejaVu Sans. Noto Sans Math supplies mathematical symbols that DejaVu Sans lacks, such as the
-letters in `𝑥 ∼ 𝒩(μ, σ²)`. `Figure.DefaultTextStyle(size)` gives the same fonts at another size. A style that you make
-with `new TextStyle(face, size)` has only the font that you name, unless you set its `FallbackFaces`.
+letters in `𝑥 ∼ 𝒩(μ, σ²)`. `Figure.CreateDefaultTextStyle(size)` makes a style with the same fonts at another size. A
+style that you make with `new TextStyle(face, size)` has only the font that you name, unless you set its
+`FallbackFaces`.
 
 If you used `PlotSvg.Write`, remove the `Axiotypic.Plot.Svg` import and call `WriteSvg` on the figure or layout.
 For a panel, use `Figure.Single(panel).WriteSvg(stream)`.
+
+After version 0.28.0, `Figure.DefaultTextStyle` is `Figure.CreateDefaultTextStyle`, because it is a method that makes a
+style and not a property. The argument, its default and the result are the same. Update every Axiotypic package that you
+use to the same version, rename each call and rebuild your code. Code that was compiled with the old name fails with the
+new package.
+
+| Language | Up to 0.28.0 | Now |
+| --- | --- | --- |
+| C# | `Figure.DefaultTextStyle(size: 14)` | `Figure.CreateDefaultTextStyle(size: 14)` |
+| F# | `Figure.DefaultTextStyle 14.` | `Figure.CreateDefaultTextStyle 14.` |
 
 `figure.Layout()` prepares and draws the default page once. Reuse the layout to write several formats with the same
 ticks and margins. To draw at several page sizes, call `figure.Prepare()` once and lay out the result at each size.
@@ -842,7 +853,7 @@ using Axiotypic.Plot;
 
 var panel = Plots.Points([0, 1, 10], [10.0, -7.0, 22.0]).WithX(Axis.Linear(new Range<int>(0, 10)).WithTitle("Dose"));
 var prepared = Figure.Single(panel).Prepare();
-var style = Figure.DefaultTextStyle(12);
+var style = Figure.CreateDefaultTextStyle(12);
 
 if (prepared.TryLayout(new SizeD(640, 480), style, out var layout, out var diagnostics))
 {
@@ -875,7 +886,7 @@ let prepared =
     |> Figure.single
     |> Figure.prepare
 
-let style = Figure.DefaultTextStyle 12.
+let style = Figure.CreateDefaultTextStyle 12.
 
 match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 | Ok layout ->
@@ -1138,7 +1149,7 @@ var left = ViewState.Create(prepared);
 var right = ViewState.Create(prepared);
 
 // A turn of the wheel over the left view.
-var layout = left.VisibleFigure.Layout(new SizeD(640, 480), Figure.DefaultTextStyle());
+var layout = left.VisibleFigure.Layout(new SizeD(640, 480), Figure.CreateDefaultTextStyle());
 left = left.Zoom(layout, layout.Panels[0].PlotArea.Center, 2);
 
 // A key in the right view.
@@ -1160,7 +1171,7 @@ let prepared =
 let start = View.create prepared
 
 // A turn of the wheel over the left view.
-let layout = start.VisibleFigure.Layout(SizeD(640., 480.), Figure.DefaultTextStyle())
+let layout = start.VisibleFigure.Layout(SizeD(640., 480.), Figure.CreateDefaultTextStyle())
 let left = start |> View.zoom layout layout.Panels[0].PlotArea.Center 2.
 
 // A key in the right view.
@@ -1279,7 +1290,7 @@ var bars = Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density).Wit
 var figure = Figure.Single(Panel.Create(bars)).WithTitle("Heights");
 var prepared = figure.Prepare();
 var counts = prepared.GetTable("heights").Values<int>("count");
-var layout = prepared.Layout(new SizeD(640, 480), Figure.DefaultTextStyle());
+var layout = prepared.Layout(new SizeD(640, 480), Figure.CreateDefaultTextStyle());
 using var output = File.Create("heights.svg");
 layout.WriteSvg(output);
 ```
@@ -1300,7 +1311,7 @@ let figure =
 
 let prepared = Figure.prepare figure
 let counts = prepared.GetTable("heights").Values<int>("count")
-let layout = prepared.Layout(SizeD(640., 480.), Figure.DefaultTextStyle())
+let layout = prepared.Layout(SizeD(640., 480.), Figure.CreateDefaultTextStyle())
 
 let writeHistogram () =
     use output = System.IO.File.Create "heights.svg"

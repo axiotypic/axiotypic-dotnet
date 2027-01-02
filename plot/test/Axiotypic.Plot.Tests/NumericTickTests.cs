@@ -29,7 +29,7 @@ public class NumericTickTests
 
         foreach (var direction in new[] { chosen, chosen.Reverse() })
         {
-            var layout = Figure.Single(panel.WithY(direction)).Layout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture);
+            var layout = Figure.Single(panel.WithY(direction)).Layout(_size, Figure.CreateDefaultTextStyle(12), CultureInfo.InvariantCulture);
             var labels = layout.Labels.Where(label => label.Role == LabelRole.YTick).ToArray();
             Assert.Equal(["-10", "0", "10"], labels.Select(label => label.Text));
             foreach (var label in labels)
@@ -114,7 +114,7 @@ public class NumericTickTests
         Assert.Equal(["-0.2", "0.1"], Write(axis.WithTicks([-0.2, 0.1], ["-0.2", "0.1"])));
 
         string[] Write(Axis x) =>
-            [.. Figure.Single(Plots.Line([0, 1], [0, 1]).WithX(x)).Layout(_size, Figure.DefaultTextStyle(12), culture)
+            [.. Figure.Single(Plots.Line([0, 1], [0, 1]).WithX(x)).Layout(_size, Figure.CreateDefaultTextStyle(12), culture)
                 .Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text)];
     }
 
@@ -141,7 +141,7 @@ public class NumericTickTests
         Assert.Equal(["1+-23E+.20", "1+-23E-.20"], Write(axis.WithTicks(values)));
 
         string[] Write(Axis x) =>
-            [.. Figure.Single(Panel.Create().WithX(x)).Layout(_size, Figure.DefaultTextStyle(12), culture)
+            [.. Figure.Single(Panel.Create().WithX(x)).Layout(_size, Figure.CreateDefaultTextStyle(12), culture)
                 .Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text)];
     }
 
@@ -211,7 +211,7 @@ public class NumericTickTests
         var right = Plots.Points([2, 3], [2, 3]);
         var x = Axis.Linear().WithTicks([0, 3], ["low", "high"]);
         var grid = Figure.Grid(1, 2, left, right.WithX(x)).WithSharedX();
-        var layout = grid.Layout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture);
+        var layout = grid.Layout(_size, Figure.CreateDefaultTextStyle(12), CultureInfo.InvariantCulture);
         Assert.Equal(["low", "high", "low", "high"], layout.Labels.Where(l => l.Role == LabelRole.XTick).Select(l => l.Text));
         Assert.True(Figure.Grid(1, 2, left.WithX(x), right.WithX(Axis.Linear().WithTicks([0m, 3m], ["low", "high"])))
             .WithSharedX().TryPrepare(out _, out _));
@@ -268,7 +268,7 @@ public class NumericTickTests
             var grid = Figure.Grid(1, 2, points, panel).WithSharedX().WithSharedY();
             foreach (var figure in new[] { Figure.Single(panel), grid })
             {
-                Assert.False(figure.Prepare(Token).TryLayout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture,
+                Assert.False(figure.Prepare(Token).TryLayout(_size, Figure.CreateDefaultTextStyle(12), CultureInfo.InvariantCulture,
                     TestContext.Current.CancellationToken, out _, out var faults));
                 Assert.Contains(faults, fault => fault.Code == PlotDiagnosticCode.NotEnoughSpace
                     && fault.Panel == "panel-1" && fault.Channel == channel);
@@ -294,7 +294,7 @@ public class NumericTickTests
             Assert.Equal(["panel-1", "panel-2"], faults.Select(fault => fault.Panel));
             Assert.All(faults, fault => Assert.Equal((PlotDiagnosticCode.NotEnoughSpace, "x"), (fault.Code, fault.Channel)));
 
-            var wider = Figure.Single(panel).Layout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture);
+            var wider = Figure.Single(panel).Layout(_size, Figure.CreateDefaultTextStyle(12), CultureInfo.InvariantCulture);
             var tick = Assert.Single(wider.Labels, item => item.Role == LabelRole.XTick);
             Assert.True(tick.Box.Right <= _size.Width);
         }
@@ -341,7 +341,7 @@ public class NumericTickTests
     {
         var x = Axis.Linear(new Range<double>(0, double.MaxValue)).WithTicks([0, double.Epsilon]);
         var panel = Plots.Points([0, 1], [0, 1]).WithX(x);
-        Assert.False(Figure.Single(panel).Prepare(Token).TryLayout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture,
+        Assert.False(Figure.Single(panel).Prepare(Token).TryLayout(_size, Figure.CreateDefaultTextStyle(12), CultureInfo.InvariantCulture,
             TestContext.Current.CancellationToken, out _, out var faults));
         Assert.Equal(PlotDiagnosticCode.PrecisionLoss, Assert.Single(faults).Code);
     }
@@ -361,7 +361,7 @@ public class NumericTickTests
 
     private static ImmutableArray<PlotDiagnostic> LayoutFaults(Figure figure, SizeD? size = null)
     {
-        Assert.False(figure.Prepare().TryLayout(size ?? new(180, 200), Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture,
+        Assert.False(figure.Prepare().TryLayout(size ?? new(180, 200), Figure.CreateDefaultTextStyle(12), CultureInfo.InvariantCulture,
             TestContext.Current.CancellationToken, out _, out var faults));
         return faults;
     }

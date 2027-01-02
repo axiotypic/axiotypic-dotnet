@@ -259,7 +259,7 @@ public class PreparationCancellationTests
     private static string Describe(PreparedFigure figure)
     {
         using var stream = new MemoryStream();
-        figure.Layout(new(1600, 800), Figure.DefaultTextStyle(), CultureInfo.InvariantCulture).WriteSvg(stream);
+        figure.Layout(new(1600, 800), Figure.CreateDefaultTextStyle(), CultureInfo.InvariantCulture).WriteSvg(stream);
         var lines = new List<string> { figure.Summary, Convert.ToBase64String(stream.ToArray()) };
         var tables = figure.Surface is { } surface
             ? [surface.Table]

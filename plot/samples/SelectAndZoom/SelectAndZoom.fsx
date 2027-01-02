@@ -40,7 +40,7 @@ type Window = { Number: int; View: ViewState; Layout: PlotLayout; Size: SizeD }
 
 /// Draws a view and returns it with its layout, or returns None if it does not fit the page.
 let show number (size: SizeD) (view: ViewState) =
-    match view.VisibleFigure |> Figure.tryLayout size (Figure.DefaultTextStyle()) with
+    match view.VisibleFigure |> Figure.tryLayout size (Figure.CreateDefaultTextStyle()) with
     | Error diagnostics ->
         printfn "%s" diagnostics[0].Message
         None

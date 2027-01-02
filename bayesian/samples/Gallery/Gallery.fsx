@@ -34,7 +34,7 @@ Directory.CreateDirectory(directory) |> ignore
 let save name height (figure: Figure) =
     let path = Path.Combine(directory, name + ".svg")
     use stream = File.Create path
-    let style = Figure.DefaultTextStyle(14.)
+    let style = Figure.CreateDefaultTextStyle(14.)
     let layout = figure.Layout(SizeD(864., height), style, CultureInfo.InvariantCulture)
     layout.WriteSvg(stream)
     printfn "%s" path

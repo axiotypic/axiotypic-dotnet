@@ -168,7 +168,7 @@ public class UtcTickFormatTests
         var axis = Axis.Utc(At(1, 1, 23, 59).AddSeconds(59), At(1, 2, 12)).WithTickFormat(TickFormat.Date);
         var figure = Figure.Single(vertical ? Panel.Create().WithY(axis) : Panel.Create().WithX(axis));
         Assert.False(figure.Prepare(Token).TryLayout(
-            _size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out _, out var faults));
+            _size, Figure.CreateDefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out _, out var faults));
         var problem = Assert.Single(faults);
         Assert.Equal((PlotDiagnosticCode.InvalidData, vertical ? "y" : "x"), (problem.Code, problem.Channel));
         Assert.Contains("Two ticks would both read '2 Jan 2024'", problem.Message, StringComparison.Ordinal);
@@ -183,7 +183,7 @@ public class UtcTickFormatTests
             foreach (var minutes in new[] { 1, 59, 720, 1439, 1440, 1441, 1500, 2159, 2160, 2161, 2880, 8000, 40_320, 99_999 })
             {
                 var figure = Figure.Single(Panel.Create().WithX(Axis.Utc(start, start.AddMinutes(minutes)).WithTickFormat(TickFormat.Time)));
-                if (figure.Prepare(Token).TryLayout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out var layout, out var faults))
+                if (figure.Prepare(Token).TryLayout(_size, Figure.CreateDefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out var layout, out var faults))
                 {
                     var labels = Labels(layout);
                     Assert.Equal(labels.Distinct(StringComparer.Ordinal), labels);
@@ -348,12 +348,12 @@ public class UtcTickFormatTests
         Layout(Figure.Single(Panel.Create().WithX(axis)), culture, size);
 
     private static PlotLayout Layout(Figure figure, CultureInfo? culture = null, SizeD? size = null) =>
-        figure.Layout(size ?? _size, Figure.DefaultTextStyle(12), culture ?? CultureInfo.InvariantCulture);
+        figure.Layout(size ?? _size, Figure.CreateDefaultTextStyle(12), culture ?? CultureInfo.InvariantCulture);
 
     private static ImmutableArray<PlotDiagnostic> Faults(Axis axis, CultureInfo? culture = null, SizeD? size = null)
     {
         Assert.False(Figure.Single(Panel.Create().WithX(axis)).Prepare().TryLayout(
-            size ?? _size, Figure.DefaultTextStyle(12), culture ?? CultureInfo.InvariantCulture, Token, out _, out var faults));
+            size ?? _size, Figure.CreateDefaultTextStyle(12), culture ?? CultureInfo.InvariantCulture, Token, out _, out var faults));
         return faults;
     }
 

@@ -194,7 +194,7 @@ public class TickFormatTests
 
         // The ticks are still exact on a page that is too small for them, so the format is not at fault.
         Assert.False(figure.Prepare(Token).TryLayout(
-            new SizeD(44, 480), Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out _, out var faults));
+            new SizeD(44, 480), Figure.CreateDefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out _, out var faults));
         Assert.Equal((PlotDiagnosticCode.NotEnoughSpace, "x"), (Assert.Single(faults).Code, faults[0].Channel));
     }
 
@@ -215,7 +215,7 @@ public class TickFormatTests
             for (var width = 30; width <= 640; width += 10)
             {
                 var result = figure.TryLayout(
-                    new SizeD(width, 480), Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out _, out var faults);
+                    new SizeD(width, 480), Figure.CreateDefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out _, out var faults);
                 Assert.True(result || !fits, $"The axis fits a narrower page than {width}.");
                 Assert.All(faults, fault => Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, fault.Code));
                 fits = result;
@@ -468,12 +468,12 @@ public class TickFormatTests
         Figure.Single(vertical ? Panel.Create().WithY(axis) : Panel.Create().WithX(axis));
 
     private static PlotLayout Layout(Figure figure, CultureInfo culture, SizeD? size = null) =>
-        figure.Layout(size ?? _size, Figure.DefaultTextStyle(12), culture);
+        figure.Layout(size ?? _size, Figure.CreateDefaultTextStyle(12), culture);
 
     private static ImmutableArray<PlotDiagnostic> Faults(Axis axis, bool vertical, SizeD? size = null)
     {
         Assert.False(Draw(axis, vertical).Prepare().TryLayout(
-            size ?? _size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out _, out var faults));
+            size ?? _size, Figure.CreateDefaultTextStyle(12), CultureInfo.InvariantCulture, Token, out _, out var faults));
         return faults;
     }
 

@@ -125,7 +125,7 @@ public sealed class ShapPlotTests
         var charts = figures.With<ShapChart>((chart, _) => Png(Image(chart.ToContent(ContentOptions.Default).Blocks), chart.Layout));
         var copies = ContentFormatters.Empty.With<Figure>((figure, inner) => inner.GetContent(figure.WithTitle("Figure 1")));
         var sized = copies.With<ShapChart>((chart, inner) => inner.GetContent(
-            chart.Figure.WithTitle("Figure 1").Layout(chart.Layout().Picture.Size, Figure.DefaultTextStyle(14), CultureInfo.InvariantCulture)));
+            chart.Figure.WithTitle("Figure 1").Layout(chart.Layout().Picture.Size, Figure.CreateDefaultTextStyle(14), CultureInfo.InvariantCulture)));
         foreach (var chart in LongCharts())
         {
             Assert.Throws<PlotException>(() => Write(figures));

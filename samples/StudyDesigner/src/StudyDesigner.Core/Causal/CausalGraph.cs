@@ -253,7 +253,7 @@ public sealed class CausalGraph
         var graph = ToDag();
         var diagram = CausalPlot.Diagram(graph).WithLayout(DagLayout.Layered(graph).WithDirection(DiagramDirection.TopToBottom));
         var places = graph.Variables.Aggregate(diagram, (labeled, variable) => labeled.WithLabel(variable, "X"))
-            .Layout(Figure.DefaultTextStyle(14)).Positions;
+            .Layout(Figure.CreateDefaultTextStyle(14)).Positions;
 
         // The diagram keeps the variables close together. Here they get the whole space, which leaves room for the effects. A row that
         // is too long for the space becomes several lines. No arrow joins two variables of one row, so causes stay above effects.

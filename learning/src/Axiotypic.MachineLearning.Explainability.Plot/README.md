@@ -299,7 +299,7 @@ To change the figure itself, lay out the copy at the size of the chart. The imag
 var retitled = ContentFormatters.Empty.With<ShapChart>((chart, inner) =>
 {
     var size = chart.Layout().Picture.Size;
-    return inner.GetContent(chart.Figure.WithTitle("Figure 1").Layout(size, Figure.DefaultTextStyle(14)));
+    return inner.GetContent(chart.Figure.WithTitle("Figure 1").Layout(size, Figure.CreateDefaultTextStyle(14)));
 });
 ```
 
@@ -307,7 +307,7 @@ var retitled = ContentFormatters.Empty.With<ShapChart>((chart, inner) =>
 let retitled =
     ContentFormatters.Empty.With<ShapChart>(fun chart inner ->
         let size = chart.Layout().Picture.Size
-        inner.GetContent(chart.Figure.WithTitle("Figure 1").Layout(size, Figure.DefaultTextStyle 14.)))
+        inner.GetContent(chart.Figure.WithTitle("Figure 1").Layout(size, Figure.CreateDefaultTextStyle 14.)))
 ```
 
 ### Choose the comparison and units

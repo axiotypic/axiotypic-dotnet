@@ -40,6 +40,6 @@ page.Write(trace.Check);
 
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");
 using var output = File.Create(Path.Combine(directory.FullName, "ChainPredictions.svg"));
-var style = Figure.DefaultTextStyle(14);
+var style = Figure.CreateDefaultTextStyle(14);
 var layout = BayesPlots.Trace(trace).Layout(new SizeD(800, 560), style, CultureInfo.InvariantCulture);
 layout.WriteSvg(output);

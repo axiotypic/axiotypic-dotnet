@@ -16,7 +16,7 @@ open Axiotypic.Statistics.Bayesian.Plot
 
 let write width height (figure: Figure) =
     use output = new MemoryStream()
-    let style = Figure.DefaultTextStyle(14.)
+    let style = Figure.CreateDefaultTextStyle(14.)
     figure.Layout(SizeD(width, height), style, CultureInfo.InvariantCulture).WriteSvg(output)
     output.ToArray()
 
