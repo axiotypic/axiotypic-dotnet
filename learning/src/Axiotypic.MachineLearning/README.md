@@ -294,10 +294,12 @@ The rows must also vary in that many independent directions. `Rank` reports how 
 direction. Neither does a column that is a multiple of another. A component with a small variance can still matter for
 the target, so compare [held-out predictions](#validate-a-plan) with and without the reduction.
 
-**Signs and ties.** An axis and its opposite are equally good. The fit makes the largest entry of each axis positive.
-If two components have equal variances, any pair of axes in their plane is equally good, and the order of the training
-rows can change the choice. If both fits keep every component with that variance, compare their reconstructions, not
-their axes. If `count` keeps only some of them, the reconstructions can differ too. So keep all of the tied components
+**Signs and ties.** An axis and its opposite are equally good. The fit finds the first entry whose magnitude is at least
+(1 − 10⁻⁸) times the largest magnitude. It chooses the sign that makes this entry positive.
+
+If two components have equal variances, any pair of axes at right angles in their plane is equally good. The order of
+the training rows can change the choice. If both fits keep every component with that variance, compare their
+reconstructions. If `count` keeps only some of them, the reconstructions can differ too. Keep all of the tied components
 or none. To check, fit one more component. If its variance equals the last one you keep, up to rounding, `count` splits
 a tie.
 
@@ -871,7 +873,10 @@ var fitted = logisticPlan.Fit(years, results);
 var children = Tensor.Create(new double[] { 6, 11 }, [2, 1]);
 double[] chances = fitted.PredictProbabilities(children); // 0.225 and 0.775
 double slope = fitted.Model.Slopes[0]; // 1.131
-double held = Validation.CrossValidate(logisticPlan, years, results, Splits.KFold(8)).PooledScore; // 0.421
+
+var measures = new ValidationScores(ValidationScore.RootMeanSquaredError);
+var heldOut = Validation.CrossValidate(measures, logisticPlan, years, results, Splits.KFold(8));
+double held = heldOut.PooledScore; // 0.421
 ```
 
 ```fsharp
@@ -886,7 +891,10 @@ let logisticPlan =
 let fitted = logisticPlan.Fit(years, results)
 let chances = fitted.PredictProbabilities(column [| 6.; 11. |]) // 0.225 and 0.775
 let slope = fitted.Model.Slopes[0] // 1.131
-let held = Validation.CrossValidate(logisticPlan, years, results, Splits.KFold(8)).PooledScore // 0.421
+
+let measures = ValidationScores(ValidationScore.RootMeanSquaredError)
+let heldOut = Validation.CrossValidate(measures, logisticPlan, years, results, Splits.KFold(8))
+let held = heldOut.PooledScore // 0.421
 ```
 
 **Read a slope.** Holding the other features fixed, increasing a feature by one adds its slope to the log odds. After
@@ -1088,7 +1096,9 @@ double wordSlope = filter.Slopes[0]; // 3.257
 
 var scaledFilter = SparsePipeline.Start(Transforms.ScaleSparse())
                                  .Then(Classifiers.Logistic(penalty: 1.0));
-double scaledError = Validation.CrossValidate(scaledFilter, words, spam, Splits.KFold(6)).PooledScore; // 0.437
+var measures = new ValidationScores(ValidationScore.RootMeanSquaredError);
+var scaledReport = Validation.CrossValidate(measures, scaledFilter, words, spam, Splits.KFold(6));
+double scaledError = scaledReport.PooledScore; // 0.437
 ```
 
 ```fsharp
@@ -1114,7 +1124,9 @@ let scaledFilter =
     SparsePipeline.Start(Transforms.ScaleSparse())
         .Then(Classifiers.Logistic(penalty = 1.0))
 
-let scaledError = Validation.CrossValidate(scaledFilter, words, spam, Splits.KFold(6)).PooledScore // 0.437
+let measures = ValidationScores(ValidationScore.RootMeanSquaredError)
+let scaledReport = Validation.CrossValidate(measures, scaledFilter, words, spam, Splits.KFold(6))
+let scaledError = scaledReport.PooledScore // 0.437
 ```
 
 **Same model as for dense features.** Put the same data in a dense tensor, and the probabilities are the same up to the
@@ -1677,22 +1689,20 @@ on two observations.
 
 ```csharp
 var options = new FitOptions { Seed = 42, MaxDegreeOfParallelism = 2 };
-var report = Validation.CrossValidate(plan, x, y, Splits.KFold(3),
-    Metrics.RootMeanSquaredError, options);
+var measures = new ValidationScores(ValidationScore.RootMeanSquaredError);
+var report = Validation.CrossValidate(measures, plan, x, y, Splits.KFold(3), options);
 double rmse = report.PooledScore;
 ```
 
-In F#, `RegressionMetric` turns a two-argument function into the delegate that `CrossValidate` expects.
-The lambda selects the overload without row weights. For this default metric you can also omit the delegate
-and call `Validation.CrossValidate(plan, x, y, Splits.KFold(3), options)`.
-
 ```fsharp
 let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 2)
-let rootMeanSquaredError =
-    RegressionMetric(fun targets predictions -> Metrics.RootMeanSquaredError(targets, predictions))
-let report = Validation.CrossValidate(plan, x, y, Splits.KFold(3), rootMeanSquaredError, options)
+let measures = ValidationScores(ValidationScore.RootMeanSquaredError)
+let report = Validation.CrossValidate(measures, plan, x, y, Splits.KFold(3), options)
 let rmse = report.PooledScore
 ```
+
+`ValidationScores` names one or more measures, and can also [keep each fold's model](#keep-each-folds-model). There are
+[other ways to ask for a score](#ways-to-ask-for-a-score).
 
 Validation fits the entire plan on each training partition. The default is serial execution with shuffled rows. Multiple
 workers run independent folds, each fit using one worker. Outside validation, `MaxDegreeOfParallelism` lets a ridge fit
@@ -1723,10 +1733,49 @@ error more influence.
 R² is undefined (`NaN`) for constant targets, including each one-row fold here. The pooled R² can still be defined
 because the targets vary across the three rows.
 
+### Ways to ask for a score
+
+With the same seed, the calls to `CrossValidate` below use the same folds and predictions. They differ in what they score
+and in the name that the report shows.
+
+| What you pass | What is scored | Heading in the report |
+| --- | --- | --- |
+| `ValidationScores` | Each measure in the list | The name of each measure |
+| No measure | Root mean squared error | `RootMeanSquaredError` |
+| A function of targets and predictions, after the split | That function | `Score` |
+
+The library does not guess a name for a function, so `report.Metrics` is then empty. To name your own function, wrap it
+in a [`ValidationScore`](#score-the-same-predictions-several-ways).
+
+Classifiers of documents and classifiers for several classes always need `ValidationScores`.
+
+**Where the scores go.** The position of `ValidationScores` depends on the call to `Validation`.
+
+| Call | Position of `ValidationScores` |
+| --- | --- |
+| `CrossValidate` | First, before the plan |
+| `CrossValidateRepeated` | After the split. Without them it uses root mean squared error. |
+| Either call with a [classifier of documents](#classify-documents) for two labels | Second, after the classifier |
+
+If you write the names of the arguments, as in `scores: measures`, the order does not matter.
+
+To pass a function in F#, turn it into a `RegressionMetric`. The lambda selects the overload without row weights.
+
+```csharp
+var unnamed = Validation.CrossValidate(plan, x, y, Splits.KFold(3), Metrics.RootMeanSquaredError, options);
+```
+
+```fsharp
+let rootMeanSquaredError =
+    RegressionMetric(fun targets predictions -> Metrics.RootMeanSquaredError(targets, predictions))
+
+let unnamed = Validation.CrossValidate(plan, x, y, Splits.KFold(3), rootMeanSquaredError, options)
+```
+
 ### Print validation scores
 
-Print `report` for a table with one row per fold. Each named measure has its own column. A single unnamed
-metric appears under `Score`. The `Mean` row weights folds equally. The `Pooled` row scores all held-out
+Print `report` for a table with one row per fold. Each named measure has its own column. A score from a function without
+a name appears under `Score`. The `Mean` row weights folds equally. The `Pooled` row scores all held-out
 predictions together. The two can differ even when the folds are the same size.
 
 ```csharp
@@ -1760,25 +1809,37 @@ also lists which plan won in each outer split. The final row averages all repeti
 
 ### Keep each fold's model
 
-Use `CrossValidateWithModels` with the same arguments to keep the models that made the predictions. For example, find
-the model that predicted the last row and read its ridge slope. The other two rows have standardized features −1 and 1
-and targets 1 and 4. With a penalty of 3, the slope is (4 − 1) / (2 + 3) = 0.6.
+Set `KeepModels` to keep the models that made the predictions. With the same seed, the folds, predictions and scores stay
+the same. For a row that was held out, its entry in `FoldAssignments` is the position of its model in `FoldModels`. For
+example, find the model that predicted the last row and read its ridge slope. The other two rows have standardized
+features −1 and 1 and targets 1 and 4. With a penalty of 3, the slope is (4 − 1) / (2 + 3) = 0.6.
 
 ```csharp
-var kept = Validation.CrossValidateWithModels(plan, x, y, Splits.KFold(3), options);
+var keep = new ValidationScores(ValidationScore.RootMeanSquaredError) { KeepModels = true };
+var kept = Validation.CrossValidate(keep, plan, x, y, Splits.KFold(3), options);
 var foldModel = kept.FoldModels[kept.FoldAssignments[2]];
 double slope = foldModel.Model.Slopes[0]; // 0.6
 ```
 
 ```fsharp
-let kept = Validation.CrossValidateWithModels(plan, x, y, Splits.KFold(3), options)
+let keep = ValidationScores(ValidationScore.RootMeanSquaredError, KeepModels = true)
+let kept = Validation.CrossValidate(keep, plan, x, y, Splits.KFold(3), options)
 let foldModel = kept.FoldModels[kept.FoldAssignments[2]]
 let slope = foldModel.Model.Slopes[0] // 0.6
 ```
 
 `FoldModels` follows the order of `FoldScores`. Each entry holds the whole fitted plan, including any transforms. A
 holdout has one model. Check for an assignment of -1 before indexing the list if a split can leave rows for training
-only. Keeping many large models can use a lot of memory. The usual `CrossValidate` result keeps none of them.
+only. Keeping many large models can use a lot of memory, so `FoldModels` is empty unless you ask for them.
+
+`KeepModels` works for every kind of plan that takes `ValidationScores`. Some regressors also have
+`CrossValidateWithModels`, which always keeps the models. It does not take `ValidationScores`.
+
+| Plan | `CrossValidateWithModels` |
+| --- | --- |
+| Regressor with dense or sparse features | In `Validation`. Pass a function, or no measure. |
+| Ridge regression on a data frame | [In `FrameValidation`][frame-ridge]. Pass a function. |
+| Regressor for documents, or any classifier | None. Set `KeepModels`. |
 
 ### Accept missing features in your own regressor
 
@@ -1847,13 +1908,16 @@ matrix. This tests one penalty on the counts and scores of the
 [example with three documents](#fit-features-that-are-mostly-zero).
 
 ```csharp
-var sparseReport = Validation.CrossValidate(Regressors.SparseRidge(penalty: 1.0), counts, scores, Splits.KFold(3));
+var measures = new ValidationScores(ValidationScore.RootMeanSquaredError);
+var sparsePlan = Regressors.SparseRidge(penalty: 1.0);
+var sparseReport = Validation.CrossValidate(measures, sparsePlan, counts, scores, Splits.KFold(3));
 double sparseError = sparseReport.PooledScore; // 2.193
 ```
 
 ```fsharp
-let sparseReport =
-    Validation.CrossValidate(Regressors.SparseRidge(penalty = 1.0), counts, [| 3.; 1.; 5. |], Splits.KFold(3))
+let measures = ValidationScores(ValidationScore.RootMeanSquaredError)
+let sparsePlan = Regressors.SparseRidge(penalty = 1.0)
+let sparseReport = Validation.CrossValidate(measures, sparsePlan, counts, [| 3.; 1.; 5. |], Splits.KFold(3))
 
 let sparseError = sparseReport.PooledScore // 2.193
 ```
@@ -1878,14 +1942,17 @@ less than one part in a million.
 its own training documents. This holds out the first and fourth documents together.
 
 ```csharp
-var textReport = Validation.CrossValidate(textPlan, orders, prices,
+var measures = new ValidationScores(ValidationScore.RootMeanSquaredError);
+var textReport = Validation.CrossValidate(measures, textPlan, orders, prices,
     Splits.FromAssignments([0, -1, -1, 0, -1, -1]));
 Console.WriteLine($"{textReport.Predictions[0]:F3} {textReport.Predictions[3]:F3}"); // 3.375 3.375
 ```
 
 ```fsharp
+let measures = ValidationScores(ValidationScore.RootMeanSquaredError)
+
 let textReport =
-    Validation.CrossValidate(textPlan, orders, prices, Splits.FromAssignments [| 0; -1; -1; 0; -1; -1 |])
+    Validation.CrossValidate(measures, textPlan, orders, prices, Splits.FromAssignments [| 0; -1; -1; 0; -1; -1 |])
 
 printfn $"{textReport.Predictions[0]:F3} {textReport.Predictions[3]:F3}" // 3.375 3.375
 ```
@@ -1908,22 +1975,28 @@ other five hold two or three positive rows.
 
 ```csharp
 double[] outcomes = [1, 0, 0, 1, 0, 1];
-var byRow = Validation.CrossValidate(Classifiers.PositiveShare(), visits, outcomes, Splits.KFold(6), options);
+var brier = new ValidationScores(ValidationScore.BrierScore);
+var byRow = Validation.CrossValidate(brier, Classifiers.PositiveShare(), visits, outcomes, Splits.KFold(6), options);
 double heldOut = byRow.Predictions[0]; // 0.4, which is 2 of 5
-double probabilityError = byRow.PooledScore; // 0.6
+double squaredError = byRow.PooledScore; // 0.36
 ```
 
 ```fsharp
 let outcomes = [| 1.; 0.; 0.; 1.; 0.; 1. |]
-let byRow = Validation.CrossValidate(Classifiers.PositiveShare(), visits, outcomes, Splits.KFold(6), options)
+let brier = ValidationScores(ValidationScore.BrierScore)
+let byRow = Validation.CrossValidate(brier, Classifiers.PositiveShare(), visits, outcomes, Splits.KFold(6), options)
 let heldOut = byRow.Predictions[0] // 0.4, which is 2 of 5
-let probabilityError = byRow.PooledScore // 0.6
+let squaredError = byRow.PooledScore // 0.36
 ```
 
 **Score.** A metric gets the probabilities as its predictions. As its targets it gets 1 for the positive label and 0 for
-the negative label, whatever the two labels are. Without a metric, the score is the root mean square of the differences.
-A constant probability of 0.5 scores 0.5, and a perfect classifier scores 0. The square of this score is known as the
-Brier score.
+the negative label, whatever the two labels are. Here every probability is 0.6 away from its target, so each squared
+difference is 0.36. The Brier score is their mean. A constant probability of 0.5 scores 0.25, and a perfect classifier
+scores 0.
+
+**Without a measure** the score is the root mean squared error of the probabilities, and the report calls it
+`RootMeanSquaredError`. It is the square root of the Brier score, so it would be 0.6 here. Do not compare one with the
+other.
 
 In a metric, call `Metrics.BrierScore` and not `Metrics.BrierScoreFromLabels`, which would encode the labels a second
 time. If the original labels are 0 and 1 and 0 is the positive label, that swaps them and gives a wrong score without
@@ -3318,6 +3391,7 @@ It is a separate package and fits into the same pipelines.
 [sparse-matrices]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Sparse-matrices.md
 [saved-files]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md
 [saved-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/test/Axiotypic.MachineLearning.Tests/SavedPipelineTests.cs
+[frame-ridge]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Modeling/README.md#hold-out-the-fifth-visit-to-check-the-prediction
 [group-class]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#keep-groups-together-while-balancing-classes
 [repeated]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#repeat-validation-or-choose-both-sides-of-a-split
 [threshold]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#choose-and-test-a-decision-threshold

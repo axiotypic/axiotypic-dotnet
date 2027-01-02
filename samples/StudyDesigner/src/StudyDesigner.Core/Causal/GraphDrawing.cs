@@ -34,6 +34,7 @@ public sealed record GraphDrawing
     // From one line of boxes to the next. An arrow between them then has space for its effect beside it.
     private const double LineStep = BoxHeight + LabelHeight + 4;
     private const double Reach = 7;
+    private const double ShortestArrow = 5;
 
     // The places for an effect along its arrow. The middle is best.
     private static readonly double[] s_labelPlaces = [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74];
@@ -60,13 +61,13 @@ public sealed record GraphDrawing
     /// <summary>What the colors stand for.</summary>
     public required ImmutableArray<(ArrowKind Kind, string Text)> Legend { get; init; }
 
-    /// <summary>The height that a graph needs. It does not change while a person moves a variable.</summary>
+    /// <summary>The height that a graph needs. It does not change while a person moves a variable or removes an arrow.</summary>
     /// <param name="graph">The graph.</param>
     public static double GetHeight(CausalGraph graph)
     {
         ArgumentNullException.ThrowIfNull(graph);
         return double.Max(372 + (72 * int.Max(0, int.Min(graph.Variables.Length, 10) - 7)),
-            BoxHeight + (2 * Margin) + (LineStep * (graph.MostLines - 1)));
+            BoxHeight + (2 * Margin) + (LineStep * (graph.Lines - 1)));
     }
 
     /// <summary>Places the graph.</summary>
@@ -198,7 +199,8 @@ public sealed record GraphDrawing
         _ => "",
     };
 
-    // The line runs between the middles of two boxes and stops at their edges. There is no arrow between boxes that touch.
+    // The line runs between the middles of two boxes and stops at their edges. In a narrow gap it has a smaller head. There is no
+    // arrow between boxes that touch.
     private static (PointD Start, PointD End, ImmutableArray<PointD> Head, double Width)? DrawArrow(
         PointD from, PointD to, ArrowKind kind)
     {
@@ -206,9 +208,15 @@ public sealed record GraphDrawing
         var length = double.Hypot(dx, dy);
         var cut = double.Min(((BoxWidth / 2) + Gap) / double.Abs(dx), ((BoxHeight / 2) + Gap) / double.Abs(dy));
         var (width, headLength, headWidth) = kind == ArrowKind.Other ? (1.5, 10.0, 4.5) : (3.0, 13.0, 6.5);
-        if (!(length * (1 - (2 * cut)) > headLength))
+        var space = length * (1 - (2 * cut));
+        if (!(space > ShortestArrow))
         {
             return null;
+        }
+
+        if (space <= headLength)
+        {
+            (headLength, headWidth) = (0.75 * space, 0.75 * space * headWidth / headLength);
         }
 
         var (ux, uy) = (dx / length, dy / length);
@@ -248,12 +256,21 @@ public sealed record GraphDrawing
         DrawnArrow arrow, string text, IReadOnlyCollection<PointD> boxes, IReadOnlyCollection<RectD> labels)
     {
         var width = 14 + (7 * text.Length);
-        var (dx, dy) = (arrow.End.X - arrow.Start.X, arrow.End.Y - arrow.Start.Y);
+
+        // The line stops inside the head. The whole arrow goes on to the tip, and its middle is the middle of the gap.
+        var (dx, dy) = (arrow.Head[0].X - arrow.Start.X, arrow.Head[0].Y - arrow.Start.Y);
         var length = double.Hypot(dx, dy);
         var (acrossX, acrossY) = (-dy / length, dx / length);
         var beside = (double.Abs(acrossX) * width / 2) + (double.Abs(acrossY) * LabelHeight / 2) + arrow.Width;
         var hidden = double.Min(width / double.Abs(dx), LabelHeight / double.Abs(dy));
-        double[] offsets = hidden > MostHidden ? [beside, -beside] : [0, beside, -beside];
+        List<double> offsets = hidden > MostHidden ? [beside, -beside] : [0, beside, -beside];
+        if (length < width && double.Abs(dy) < double.Abs(dx))
+        {
+            // The gap between two boxes side by side is too narrow for the effect, so it can also go above or below them.
+            var outside = ((BoxHeight + LabelHeight) / 2) + 3 + (double.Abs(dy / dx) * BoxWidth / 2);
+            offsets.AddRange([-outside, outside]);
+        }
+
         var candidates = offsets.SelectMany(offset => s_labelPlaces.Select(share => new RectD(
             arrow.Start.X + (share * dx) + (offset * acrossX) - (width / 2.0),
             arrow.Start.Y + (share * dy) + (offset * acrossY) - (LabelHeight / 2), width, LabelHeight))).ToList();

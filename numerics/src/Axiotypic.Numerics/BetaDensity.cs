@@ -198,11 +198,11 @@ internal static class BetaDensity
     private static double LogitExcess(double logit, double alpha, double beta)
     {
         // The two products cancel near the logit ln(α / β). There, measure the distance from it. The excess is
-        // α (1 - x) (exp(distance) - 1), and exp(d) - 1 is 2 sinh(d / 2) exp(d / 2).
+        // α (1 - x) (exp(distance) - 1).
         var distance = logit - LogRatio(beta, alpha - beta, alpha);
         if (Math.Abs(distance) <= 1.0)
         {
-            return ScaledProbability(alpha, -logit) * (2.0 * Math.Sinh(0.5 * distance) * Math.Exp(0.5 * distance));
+            return ScaledProbability(alpha, -logit) * GammaFunctions.ExpMinusOne(distance);
         }
 
         return Math.Abs(logit) > -SmallestLogit

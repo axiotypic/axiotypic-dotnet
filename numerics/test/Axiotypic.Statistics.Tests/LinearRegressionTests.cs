@@ -580,6 +580,30 @@ public sealed class LinearRegressionTests
     }
 
     [Theory]
+    [InlineData(-300)]
+    [InlineData(-322)]
+    [InlineData(-330)]
+    [InlineData(-390)]
+    public void Decimals_BelowTheRangeOfADouble_KeepTheirInterceptBesideATypeThatIsNotExact(int exponent)
+    {
+        int[] x = [1003, 1001, 1008, 1006];
+        int[] y = [6, 9, 7, 12];
+        var expected = LinearRegression.Fit(x, y);
+
+        Check(Array.ConvertAll(y, v => (NFloat)v));
+        Check(Array.ConvertAll(y, v => new OneWayNumber<double, double>(v)));
+
+        void Check<T>(T[] response)
+            where T : struct, INumberBase<T>
+        {
+            var fit = LinearRegression.Fit(Array.ConvertAll(x, v => ParseDecimal<Decimal64>(v, exponent)), response);
+            Assert.Equal(expected.Intercept, fit.Intercept, 1e-12);
+            Assert.Equal(expected.InterceptStandardError, fit.InterceptStandardError, 1e-10);
+            Assert.Equal(expected.Statistic, fit.Statistic, 1e-14);
+        }
+    }
+
+    [Theory]
     [InlineData(53)]
     [InlineData(300)]
     public void AResponseLostWhenCenteringCanDetermineTheSlope(int exponent)

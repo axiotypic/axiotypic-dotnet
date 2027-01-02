@@ -130,6 +130,30 @@ public sealed class ValueRangeTests
     }
 
     [Fact]
+    public void FiniteIntervalsFarFromTheMeanKeepBothNormalSlopes()
+    {
+        // Bound both scores by the endpoint values. In the last interval Z² overflows but Z² / scale fits.
+        foreach (var (a, b, s) in new[] { (1e9, 1e9 + 1, 1d), (1e7, 1e7 + 1e-8, 1d), (1.5e155, 1.6e155, 10d) })
+        {
+            foreach (var sign in new[] { -1, 1 })
+            {
+                var model = new Model();
+                var mean = model.FreeParameter("mean");
+                var scale = model.FreeParameter("scale");
+                var range = sign > 0 ? new ValueRange(a, b) : new ValueRange(-b, -a);
+                model.Observe("y", new Normal(mean, scale), [range]);
+                var actual = Density.Evaluate(model, 0, s);
+                Assert.True(double.IsFinite(actual[0]));
+                var left = a / s;
+                var right = b / s;
+                Assert.InRange(sign * actual[1], left / s * (1 - 2e-12), right / s * (1 + 2e-12));
+                Assert.InRange(actual[2], ((left / s * left) - (1 / s)) * (1 - 2e-12),
+                    ((right / s * right) - (1 / s)) * (1 + 2e-12));
+            }
+        }
+    }
+
+    [Fact]
     public void TheSmallestPositiveIntervalKeepsItsLogProbability()
     {
         var model = new Model();

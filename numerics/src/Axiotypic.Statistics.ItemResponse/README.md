@@ -741,8 +741,8 @@ The same bank and seed give the same people on any number of threads. Person *i*
 | Value | Limits |
 | --- | --- |
 | Discrimination, in log odds | 0.001 to 100 |
-| Difficulty in the bank, and the mean of a prior | −1,000 to 1,000 |
-| Standard deviation of a prior | 0.01 to 10 |
+| Difficulty in the bank, and the mean of each normal curve in a prior | −1,000 to 1,000 |
+| Standard deviation of each normal curve in a prior | 0.01 to 10 |
 
 Look closely at a very large discrimination. In the [trial in the
 plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/item-response-plan.md#what-a-dedicated-fit-can-do),
@@ -752,9 +752,10 @@ moved a score from −0.02 to 2.81.
 A fit to 7,633 people and 680 items took 2.9 seconds on four threads of a cloud machine for the two-parameter model, and
 1.4 seconds for the Rasch model. A
 [benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/ItemFit/README.md) gives the
-details. A fit works with a square table that has two rows for each item, so its memory grows with the square of the
-number of items. A two-parameter fit can hold 23,170 items and a Rasch fit 46,339. Pass a `CancellationToken` to stop a
-long fit.
+details. A fit uses a square matrix with two rows per item in a two-parameter fit, or one per item and one for the
+shared discrimination in a Rasch fit. With one normal curve, the array can hold at most 23,170 items in a two-parameter
+fit and 46,339 in a Rasch fit. Each additional group or an estimated shape takes two more rows. Pass a
+`CancellationToken` to stop a long fit.
 
 `CheckPairs` took about 30 seconds for the 230,860 pairs of those 680 items on four threads, and about 95 seconds on
 one. A [benchmark](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/benchmarks/ItemPairs/README.md)

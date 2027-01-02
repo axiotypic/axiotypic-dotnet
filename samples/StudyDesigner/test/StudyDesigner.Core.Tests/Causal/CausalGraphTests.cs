@@ -196,8 +196,7 @@ public class CausalGraphTests
     [InlineData(CausalGraph.MostVariables, 1092)]
     public void Arrange_LeavesSpaceForEachArrowOfALongPath(int count, double height)
     {
-        var graph = CausalGraph.Create(Enumerable.Range(0, count).Select(id => new GraphVariable(id, "V" + id, true, 0, 0)),
-            Enumerable.Range(1, count - 1).Select(id => new GraphArrow(id - 1, id, 0.1))).Arrange();
+        var graph = GetChain(count).Arrange();
 
         Assert.Equal(height, GraphDrawing.Create(new() { Graph = graph }, null, 756).Height);
         CheckSpace(graph, 756);
@@ -219,6 +218,62 @@ public class CausalGraphTests
         }
     }
 
+    // The graph that is left has shorter paths. A lower drawing would push the other boxes together, and their arrows would go.
+    [Theory]
+    [InlineData(6)]
+    [InlineData(10)]
+    [InlineData(CausalGraph.MostVariables)]
+    public void Arrows_StayWhenAPartOfALongPathGoes(int count)
+    {
+        var graph = GetChain(count).Arrange();
+        var middle = count / 2;
+        var height = GraphDrawing.GetHeight(graph);
+
+        foreach (var less in new[]
+        {
+            graph.Remove(middle, middle + 1), graph.Remove(middle), graph.RemoveCauses(middle),
+            graph.Remove(middle).Rename(0, "Start").SetEffect(0, 1, 0.5).SetMeasured(0, false).Move(0, 0.4, 0).AddVariable().Graph,
+        })
+        {
+            Assert.Equal(height, GraphDrawing.GetHeight(less));
+            CheckSpace(less, 756);
+        }
+
+        // Only a new arrangement needs less.
+        Assert.True(GraphDrawing.GetHeight(graph.Remove(middle, middle + 1).Arrange()) < height);
+    }
+
+    // The effects of a path go in the gaps between its boxes, which are little higher than an effect.
+    [Theory]
+    [InlineData(6)]
+    [InlineData(CausalGraph.MostVariables)]
+    public void EffectsOfALongPath_CoverNoBox(int count)
+    {
+        var drawing = GraphDrawing.Create(new() { Graph = GetChain(count).Arrange() }, null, 756);
+
+        Assert.Equal(count - 1, drawing.Labeled.Count());
+        Assert.All(drawing.Labeled, arrow => Assert.DoesNotContain(drawing.Variables, drawn => Overlap(arrow.LabelBounds, drawn)));
+    }
+
+    // The two variables in the middle are as close as Arrange puts them. A person can add an arrow between them without another Arrange.
+    [Fact]
+    public void NewArrowBetweenCloseBoxes_IsDrawn()
+    {
+        var graph = CausalGraph.Create(Enumerable.Range(0, 9).Select(id => new GraphVariable(id, "V" + id, true, 0, 0)),
+            from cause in Enumerable.Range(0, 6) from effect in Enumerable.Range(6, 3) select new GraphArrow(cause, effect, 0.1))
+            .Arrange().Move(6, 0, 1).Move(7, GraphDrawing.SmallestStep, 1).Move(8, 1, 1).Add(6, 7, -0.2);
+        var drawing = GraphDrawing.Create(new() { Graph = graph }, null, GraphDrawing.SmallestWidth);
+        var arrow = drawing.Arrows.Single(arrow => (arrow.From, arrow.To) == (6, 7));
+        var label = arrow.LabelBounds;
+
+        Assert.Null(drawing.Find(arrow.Start.X, arrow.Start.Y));
+        Assert.Null(drawing.Find(arrow.Head[0].X, arrow.Head[0].Y));
+        Assert.True(arrow.Start.X < arrow.End.X && arrow.End.X < arrow.Head[0].X);
+        Assert.DoesNotContain(drawing.Variables, drawn => Overlap(label, drawn));
+        Assert.Equal(new(GripKind.Arrow, 6, 7),
+            drawing.GetGrip(label.X + (label.Width / 2), label.Y + (label.Height / 2), GraphSelection.None));
+    }
+
     [Fact]
     public void Create_RefusesPartsThatDoNotFit()
     {
@@ -231,6 +286,14 @@ public class CausalGraphTests
         Assert.Throws<ArgumentException>("arrows", () => CausalGraph.Create(pair, [new(0, 2, 0.1)]));
         Assert.Throws<ArgumentException>("to", () => CausalGraph.Create(pair, [new(0, 1, 0.1), new(1, 0, 0.1)]));
     }
+
+    private static CausalGraph GetChain(int count) => CausalGraph.Create(
+        Enumerable.Range(0, count).Select(id => new GraphVariable(id, "V" + id, true, 0, 0)),
+        Enumerable.Range(1, count - 1).Select(id => new GraphArrow(id - 1, id, 0.1)));
+
+    private static bool Overlap(RectD label, DrawnVariable drawn) =>
+        label.X < drawn.X + (GraphDrawing.BoxWidth / 2) && label.Right > drawn.X - (GraphDrawing.BoxWidth / 2)
+        && label.Y < drawn.Y + (GraphDrawing.BoxHeight / 2) && label.Bottom > drawn.Y - (GraphDrawing.BoxHeight / 2);
 
     // Every arrow is there, its effect does not hide it, and no box covers another one.
     private static void CheckSpace(CausalGraph graph, double width)

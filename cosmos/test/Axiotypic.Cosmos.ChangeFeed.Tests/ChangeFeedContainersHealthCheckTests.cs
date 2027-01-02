@@ -2,8 +2,10 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Net;
+using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace Axiotypic.Cosmos.ChangeFeed.Tests;
@@ -190,6 +192,190 @@ public sealed class ChangeFeedContainersHealthCheckTests : IDisposable
     }
 
     [Fact]
+    public async Task ChecksTheContainersOfARunningProcessorAfterTheOptionsDisableIt()
+    {
+        AddContainers();
+        var enabled = true;
+
+        using var client = _gateway.CreateClient();
+        using var host = CreateWithHealthCheck(client, options => options.Enabled = enabled);
+        var recorder = host.Services.GetRequiredService<ItemRecorder>();
+
+        _gateway.Write("orders", """{ "id": "before", "partition": "p" }""");
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        await TestHost.WaitUntilAsync(() => recorder.Items.Count == 1);
+
+        enabled = false;
+        RefreshOptions(host);
+        var entry = await CheckAsync(host);
+
+        // The worker is still running.
+        _gateway.Write("orders", """{ "id": "after", "partition": "p" }""");
+        await TestHost.WaitUntilAsync(() => recorder.Items.Count == 2);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HealthStatus.Healthy, entry.Status);
+        Assert.Null(entry.Description);
+        Assert.Equal(["before", "after"], recorder.Ids);
+    }
+
+    // There are no containers, so the check would fail if it used the new options.
+    [Fact]
+    public async Task IsHealthyWhenTheOptionsEnableAProcessorThatStartedDisabled()
+    {
+        var enabled = false;
+
+        using var client = _gateway.CreateClient();
+        using var host = CreateWithHealthCheck(client, options => options.Enabled = enabled);
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        enabled = true;
+        RefreshOptions(host);
+        var entry = await CheckAsync(host);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HealthStatus.Healthy, entry.Status);
+        Assert.Contains("disabled", entry.Description, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(nameof(ChangeFeedHostOptions.CosmosClientKey))]
+    [InlineData(nameof(ChangeFeedHostOptions.DatabaseName))]
+    [InlineData(nameof(ChangeFeedHostOptions.SourceContainerName))]
+    [InlineData(nameof(ChangeFeedHostOptions.LeaseContainerName))]
+    [InlineData(nameof(ChangeFeedHostOptions.QuarantineContainerName))]
+    public async Task ChecksTheClientAndContainersThatTheProcessorStartedWith(string changed)
+    {
+        AddContainers();
+        var refreshed = false;
+
+        // This account has no containers.
+        using var otherGateway = new InMemoryCosmosGateway();
+        using var otherClient = otherGateway.CreateClient();
+        using var client = _gateway.CreateClient();
+        using var host = CreateWithHealthCheck(
+            client,
+            options =>
+            {
+                if (!refreshed)
+                {
+                    return;
+                }
+
+                switch (changed)
+                {
+                    case nameof(ChangeFeedHostOptions.CosmosClientKey):
+                        options.CosmosClientKey = "other";
+                        break;
+                    case nameof(ChangeFeedHostOptions.DatabaseName):
+                        options.DatabaseName = "other";
+                        break;
+                    case nameof(ChangeFeedHostOptions.SourceContainerName):
+                        options.SourceContainerName = "other";
+                        break;
+                    case nameof(ChangeFeedHostOptions.LeaseContainerName):
+                        options.LeaseContainerName = "other";
+                        break;
+                    default:
+                        options.QuarantineContainerName = "other";
+                        break;
+                }
+            },
+            services => services.AddKeyedSingleton("other", otherClient));
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        refreshed = true;
+        RefreshOptions(host);
+        var entry = await CheckAsync(host);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HealthStatus.Healthy, entry.Status);
+        Assert.DoesNotContain(otherGateway.Requests, request => request.Contains("/dbs/", StringComparison.Ordinal));
+        Assert.DoesNotContain(_gateway.Requests, request => request.Contains("/other", StringComparison.Ordinal));
+    }
+
+    // The running processor still uses the container that is missing.
+    [Fact]
+    public async Task IsUnhealthyWhenOnlyTheNewOptionsNameAContainerThatExists()
+    {
+        AddContainers();
+        var quarantine = "missing";
+
+        using var client = _gateway.CreateClient();
+        using var host = CreateWithHealthCheck(client, options => options.QuarantineContainerName = quarantine);
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        quarantine = "quarantine";
+        RefreshOptions(host);
+        var entry = await CheckAsync(host);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HealthStatus.Unhealthy, entry.Status);
+        Assert.Contains("Container 'missing' is unreachable", entry.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UsesTheCurrentOptionsUntilTheHostStarts()
+    {
+        AddContainers();
+        var source = "missing";
+
+        using var client = _gateway.CreateClient();
+        using var host = CreateWithHealthCheck(client, options => options.SourceContainerName = source);
+        var before = await CheckAsync(host);
+
+        source = "orders";
+        RefreshOptions(host);
+        var after = await CheckAsync(host);
+
+        Assert.Equal(HealthStatus.Unhealthy, before.Status);
+        Assert.Equal(HealthStatus.Healthy, after.Status);
+    }
+
+    [Fact]
+    public async Task ARunningProcessorWithAStoreOfItsOwnNeedsNoQuarantineContainer()
+    {
+        AddContainers(except: "quarantine");
+
+        using var client = _gateway.CreateClient();
+        using var host = CreateWithHealthCheck(
+            client,
+            options => options.QuarantineContainerName = string.Empty,
+            services => services.AddKeyedSingleton<IChangeFeedQuarantineStore, FakeQuarantineStore>(
+                TestHost.ProcessorName));
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        var entry = await CheckAsync(host);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HealthStatus.Healthy, entry.Status);
+    }
+
+    // The lifetime of the startup options is the host's, not that of the registrations.
+    [Fact]
+    public async Task AnotherProviderOfTheSameServicesDoesNotShareTheStartupOptions()
+    {
+        AddContainers();
+        var source = "orders";
+
+        using var client = _gateway.CreateClient();
+        IServiceCollection? registrations = null;
+        using var host = CreateWithHealthCheck(
+            client,
+            options => options.SourceContainerName = source,
+            services => registrations = services);
+        using var other = registrations!.BuildServiceProvider();
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        source = "missing";
+        var report = await other.GetRequiredService<HealthCheckService>()
+            .CheckHealthAsync(TestContext.Current.CancellationToken);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HealthStatus.Unhealthy, report.Status);
+    }
+
+    [Fact]
     public void RegistersTheNameAndTags()
     {
         var services = new ServiceCollection();
@@ -260,10 +446,8 @@ public sealed class ChangeFeedContainersHealthCheckTests : IDisposable
         ChangeFeedHostOptions? unvalidated = null)
     {
         using var client = _gateway.CreateClient();
-        using var host = TestHost.Create(client, configure, services =>
+        using var host = CreateWithHealthCheck(client, configure, services =>
         {
-            _ = services.AddHealthChecks().AddCosmosChangeFeedContainers("orders-feed", TestHost.ProcessorName);
-
             if (unvalidated is not null)
             {
                 _ = services.AddSingleton<IOptionsMonitor<ChangeFeedHostOptions>>(new FixedOptions(unvalidated));
@@ -271,10 +455,34 @@ public sealed class ChangeFeedContainersHealthCheckTests : IDisposable
         });
 
         // The host is not started, so only the health check sends requests.
+        return await CheckAsync(host).ConfigureAwait(false);
+    }
+
+    private static async Task<HealthReportEntry> CheckAsync(IHost host)
+    {
         var report = await host.Services.GetRequiredService<HealthCheckService>()
             .CheckHealthAsync(TestContext.Current.CancellationToken)
             .ConfigureAwait(false);
 
         return report.Entries["orders-feed"];
+    }
+
+    private static IHost CreateWithHealthCheck(
+        CosmosClient client,
+        Action<ChangeFeedHostOptions>? configure,
+        Action<IServiceCollection>? configureServices = null)
+    {
+        return TestHost.Create(client, configure, services =>
+        {
+            _ = services.AddHealthChecks().AddCosmosChangeFeedContainers("orders-feed", TestHost.ProcessorName);
+            configureServices?.Invoke(services);
+        });
+    }
+
+    // Does what a configuration reload does: the next read of the options runs the callbacks again.
+    private static void RefreshOptions(IHost host)
+    {
+        Assert.True(host.Services.GetRequiredService<IOptionsMonitorCache<ChangeFeedHostOptions>>()
+            .TryRemove(TestHost.ProcessorName));
     }
 }

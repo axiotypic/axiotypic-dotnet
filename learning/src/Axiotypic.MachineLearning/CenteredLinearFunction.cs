@@ -21,21 +21,8 @@ internal sealed class CenteredLinearFunction
         _centers = centers;
         _slopes = slopes;
 
-        // This adds up the products in storage of a fixed size. ExactProductSum.AddProduct would allocate for each one.
-        var sum = ExactDotProduct.Compute(centers, slopes);
-        sum.Multiply(-1);
-        sum.AddProduct(centerValue, 1);
-        sum.AddProduct(centerRemainder, 1);
-        ExactIntercept = sum;
-        Intercept = sum.GetSum();
-
-        // An exact sum takes finite numbers only. Infinity would shift its integer by about 2³¹ bits. The caller refuses an
-        // infinite intercept.
-        if (double.IsFinite(Intercept))
-        {
-            sum.AddProduct(Intercept, -1);
-            InterceptRemainder = sum.GetSum();
-        }
+        (Intercept, InterceptRemainder, ExactIntercept) = CenteredSums.Intercept(centers, slopes, centerValue,
+            centerRemainder);
     }
 
     internal double CenterValue { get; }

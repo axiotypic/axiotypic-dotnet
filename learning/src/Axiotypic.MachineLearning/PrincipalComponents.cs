@@ -152,9 +152,8 @@ public sealed class PrincipalComponents
             : throw new OverflowException("The total variance is outside the range of a double. Use smaller units.");
     }
 
-    // Both signs of a singular vector are correct. Make the largest entry positive, so that fits to similar rows give
-    // similar axes. If several entries have the largest size, rounding decides which is ahead, and that can differ
-    // between processors. So take the first one that is about as large.
+    // Both signs of a singular vector are correct. Treat nearly equal magnitudes as tied so that rounding on
+    // different processors is less likely to reverse the axis.
     private static void ChooseSign(Span<double> axis)
     {
         var threshold = Math.Abs(axis[TensorPrimitives.IndexOfMaxMagnitude<double>(axis)]) * (1 - 1e-8);

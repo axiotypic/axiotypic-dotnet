@@ -483,6 +483,7 @@ words:
   - linearization
   - linearizations
   - LINPACK
+  - linkinv
   - linq
   - linregress
   - lmer
@@ -589,6 +590,7 @@ words:
   - ndtri
   - nedev
   - Nelder
+  - Neoverse
   - Nesterov
   - netcore
   - netmc

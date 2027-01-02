@@ -7,11 +7,11 @@ using System.Text.Json.Nodes;
 
 namespace Axiotypic.Statistics.Bayesian.PyMCComparison;
 
-/// <summary>Runs one part of the comparison for one model at a time. Without Python, it times Axiotypic alone.</summary>
-internal sealed class Study(string directory, string dataFile, string part, bool python, Action<JsonObject> output)
+/// <summary>Runs one part of the comparison for one model at a time. Stan and Python are optional.</summary>
+internal sealed class Study(string directory, string dataFile, string part, bool python, StanEngine? stan, Action<JsonObject> output)
 {
     internal static readonly string[] Parts = ["check", "gradients", "matched", "defaults", "launch"];
-    internal static readonly string[] Engines = ["axiotypic", "nutpie", "pymc"];
+    internal static readonly string[] Engines = ["axiotypic", "nutpie", "pymc", "stan"];
 
     /// <summary>What an engine runs in one part.</summary>
     internal static Settings SettingsFor(string part, string engine)
@@ -32,12 +32,13 @@ internal sealed class Study(string directory, string dataFile, string part, bool
     }
 
     /// <summary>For each part that samples: warmup, draws and target acceptance, once if every engine has the same.</summary>
-    internal static string DescribeSettings() => string.Join("; ", Parts[2..].Select(part =>
+    internal static string DescribeSettings(bool stan) => string.Join("; ", Parts[2..].Select(part =>
     {
-        var settings = Engines.Select(engine => SettingsFor(part, engine)).ToArray();
+        var engines = stan ? Engines : Engines[..^1];
+        var settings = engines.Select(engine => SettingsFor(part, engine)).ToArray();
         var text = settings.Select(s => FormattableString.Invariant($"{s.Warmup}/{s.Draws}/{s.Target}")).ToArray();
         return $"{part} " + (settings.Distinct().Count() == 1 ? text[0]
-            : string.Join(", ", Engines.Zip(text, (engine, t) => $"{engine} {t}")));
+            : string.Join(", ", engines.Zip(text, (engine, t) => $"{engine} {t}")));
     }));
 
     private readonly JsonElement _data = JsonElement.Parse(File.ReadAllText(dataFile));
@@ -54,8 +55,7 @@ internal sealed class Study(string directory, string dataFile, string part, bool
                 break;
             case "matched":
             case "defaults":
-                Fit(model, repeats);
-                break;
+                return Fit(model, repeats);
             default:
                 // A launch varies less than a fit, because most of it is the same work each time.
                 Launch(model, Math.Min(repeats, 3));
@@ -70,26 +70,25 @@ internal sealed class Study(string directory, string dataFile, string part, bool
     {
         var ours = Ours(model);
         using var theirs = Python(model, "pymc", ours);
-        var points = ours.Points(5, posterior: false);
-        points.AddRange(ours.Points(5, posterior: true));
+        var points = ours.CheckPoints();
         var left = points.ConvertAll(ours.Evaluate);
         var right = theirs.Evaluate(points);
         var value = left.Zip(right, (a, b) => Math.Abs(a.Value - b.Value) / Math.Max(1, Math.Abs(a.Value))).Max();
         var slope = left.Zip(right, (a, b) => a.GradientGap(b)).Max();
-        var agree = value < 1e-8 && slope < 1e-8;
+        var agree = value < Density.Tolerance && slope < Density.Tolerance;
         Write(new { kind = "density", model, coordinates = ours.Parameters.Sum(p => p.Length), value, slope, agree });
         return agree;
     }
 
     /// <summary>Times fits in processes that have already compiled and fitted the model once.</summary>
-    private void Fit(string model, int repeats)
+    private bool Fit(string model, int repeats)
     {
         var ours = Ours(model);
         var names = ours.Parameters.SelectMany(p => Enumerable.Range(0, p.Length)
             .Select(i => p.Length == 1 ? p.Name : $"{p.Name}[{i}]")).ToArray();
         using var nutpie = python ? Python(model, "nutpie", ours) : null;
         using var pymc = python ? Python(model, "pymc", ours) : null;
-        IEngine[] engines = [ours, .. Others(nutpie, pymc)];
+        IEngine[] engines = [ours, .. Others(nutpie, pymc, stan)];
         foreach (var engine in engines)
         {
             // The JIT keeps optimizing over the first few fits. numba compiles before the first one.
@@ -117,7 +116,7 @@ internal sealed class Study(string directory, string dataFile, string part, bool
                 var engine = engines[(repeat + k) % engines.Length];
                 var used = SettingsFor(part, engine.Name);
                 var run = engine.Fit(1001 + repeat, used);
-                var score = Score.Measure(run.Draws);
+                var score = Score.Measure(run.Draws, stan is not null && (engine == ours || engine == stan));
                 scores[engine.Name].Add(score);
                 Write(new
                 {
@@ -140,10 +139,12 @@ internal sealed class Study(string directory, string dataFile, string part, bool
             }
         }
 
-        foreach (var other in engines[1..])
+        foreach (var other in Others(nutpie, pymc))
         {
             Compare(model, other.Name, names, scores["axiotypic"], scores[other.Name]);
         }
+
+        return stan is null || CompareStan(model, names, scores["axiotypic"], scores[stan.Name]);
     }
 
     /// <summary>Times one gradient on one thread at draws from the posterior.</summary>
@@ -153,7 +154,7 @@ internal sealed class Study(string directory, string dataFile, string part, bool
         var points = ours.Points(8, posterior: true);
         using var nutpie = python ? Python(model, "nutpie", ours) : null;
         using var pymc = python ? Python(model, "pymc", ours) : null;
-        IEngine[] engines = [ours, .. Others(nutpie, pymc)];
+        IEngine[] engines = [ours, .. Others(nutpie, pymc, stan)];
         var timer = GradientTimer.Of(engines, points);
         timer.WarmUp();
         for (var repeat = 0; repeat < 3; repeat++)
@@ -169,12 +170,19 @@ internal sealed class Study(string directory, string dataFile, string part, bool
     private void Launch(string model, int repeats)
     {
         var settings = SettingsFor(part, "");
-        var engines = python ? Engines : Engines[..1];
+        var engines = Engines.Where(e => e == "axiotypic" || (e == "stan" ? stan is not null : python)).ToArray();
         for (var repeat = 0; repeat < repeats; repeat++)
         {
             for (var k = 0; k < engines.Length; k++)
             {
                 var engine = engines[(repeat + k) % engines.Length];
+                if (engine == "stan")
+                {
+                    var fit = stan!.Fit(2000 + repeat, settings);
+                    Write(new { kind = "launch", model, engine, repeat, seconds = fit.Sampling + fit.Conversion });
+                    continue;
+                }
+
                 string[] rest = [dataFile, $"{2000 + repeat}", $"{settings.Warmup}", $"{settings.Draws}",
                     FormattableString.Invariant($"{settings.Target}")];
                 var info = engine == "axiotypic"
@@ -202,7 +210,7 @@ internal sealed class Study(string directory, string dataFile, string part, bool
         var left = Score.Pool(ours.ConvertAll(s => s.Means));
         var right = Score.Pool(theirs.ConvertAll(s => s.Means));
         var gaps = left.Zip(right, (a, b) => Math.Abs(a.Mean - b.Mean)).ToArray();
-        var scale = Enumerable.Range(0, names.Length).Select(j => ours.Average(s => s.Deviations[j])).ToArray();
+        var scale = Enumerable.Range(0, names.Length).Select(j => ours.Average(s => s.Deviations[j].Mean)).ToArray();
         Write(new
         {
             kind = "agreement",
@@ -214,6 +222,35 @@ internal sealed class Study(string directory, string dataFile, string part, bool
                 Score.Pool(theirs.ConvertAll(s => s.Squares))),
             largestGapInDeviations = gaps.Zip(scale, (gap, sd) => gap / sd).Max(),
         });
+    }
+
+    private bool CompareStan(string model, string[] names, List<Score> ours, List<Score> theirs)
+    {
+        var means = Score.WorstDifference(ours, theirs, s => s.Means);
+        var deviations = Score.WorstDifference(ours, theirs, s => s.Deviations);
+        // Two summaries of 1,720 coordinates under two settings. See the multiple-comparison rule in the README.
+        const double Limit = 5;
+        var agree = Math.Max(means.Gap, deviations.Gap) < Limit;
+        Write(new
+        {
+            kind = "agreement",
+            model,
+            engine = "stan",
+            comparisons = 2 * names.Length,
+            means = means.Gap,
+            worstMean = names[means.Index],
+            deviations = deviations.Gap,
+            worstDeviation = names[deviations.Index],
+            limit = Limit,
+            agree,
+        });
+        if (!agree)
+        {
+            Console.Error.WriteLine(FormattableString.Invariant(
+                $"{model} ({part}) differs from Stan. Mean gap {means.Gap:F2} for {names[means.Index]}, SD gap {deviations.Gap:F2} for {names[deviations.Index]} in standard errors."));
+        }
+
+        return agree;
     }
 
     private AxiotypicEngine Ours(string model) => new(model, _data.GetProperty(model));

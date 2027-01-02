@@ -22,18 +22,17 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
     private readonly string _optionsName;
     private readonly IServiceProvider _serviceProvider;
     private readonly IOptionsMonitor<ChangeFeedHostOptions> _optionsMonitor;
+    private readonly ChangeFeedStartupOptions _startupOptions;
     private readonly GuardedChangeFeedMetrics _metrics;
     private readonly IHostEnvironment _hostEnvironment;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<ChangeFeedProcessorHost> _logger;
 
-    // Copied when the host starts.
-    private ChangeFeedHostOptions? _options;
-
     public ChangeFeedProcessorHost(
         string optionsName,
         IServiceProvider serviceProvider,
         IOptionsMonitor<ChangeFeedHostOptions> optionsMonitor,
+        ChangeFeedStartupOptions startupOptions,
         IChangeFeedMetrics metrics,
         IHostEnvironment hostEnvironment,
         TimeProvider timeProvider,
@@ -42,6 +41,7 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
         _optionsName = optionsName;
         _serviceProvider = serviceProvider;
         _optionsMonitor = optionsMonitor;
+        _startupOptions = startupOptions;
         _metrics = new GuardedChangeFeedMetrics(metrics, logger);
         _hostEnvironment = hostEnvironment;
         _timeProvider = timeProvider;
@@ -66,13 +66,14 @@ internal sealed class ChangeFeedProcessorHost : BackgroundService
                 [ChangeFeedHostOptionsValidation.DescribeRename(_optionsName, options.ProcessorName)]);
         }
 
-        _options = options;
+        // The health check reads these too, so that a later change to the options does not make it check something else.
+        _startupOptions.Value = options;
         return base.StartAsync(cancellationToken);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var options = _options!;
+        var options = _startupOptions.Value!;
 
         if (!options.Enabled)
         {

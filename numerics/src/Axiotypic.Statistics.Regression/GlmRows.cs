@@ -77,7 +77,7 @@ internal sealed class GlmRows
         }
 
         // A mean of a built-in link can round to a limit. That of a custom link can also lie beyond it.
-        var mean = spec.Link.Evaluate(predictor).Mean;
+        var mean = spec.Link.EvaluateMean(predictor);
         return mean >= spec.Variance.LowestMean && mean <= spec.Variance.HighestMean ? mean : double.NaN;
     }
 

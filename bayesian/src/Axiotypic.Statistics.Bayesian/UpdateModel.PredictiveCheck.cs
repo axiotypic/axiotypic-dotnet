@@ -12,7 +12,9 @@ public sealed partial class UpdateModel
     /// <remarks>
     /// Use draws that include this batch's evidence. Supply a pooled statistic or a group map and a statistic
     /// per group, or both. Only the statistics are retained. Callbacks must be pure functions of their input.
+    /// The batch checks for all required simulation inputs before calling a statistic.
     /// </remarks>
+    /// <exception cref="ArgumentException">The source, statistics or groups are incompatible with this batch.</exception>
     public ReducedPredictions CheckStatistics(ParameterDraws source, string name, ulong seed,
         DataStatistic? statistic = null, PredictionGroups? groups = null, DataStatistic? byGroup = null,
         CancellationToken cancellationToken = default)

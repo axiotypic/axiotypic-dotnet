@@ -311,6 +311,37 @@ public sealed class HypothesisTestTests
         }
     }
 
+    [Theory]
+    [InlineData("1e-300")]
+    [InlineData("1e-318")]
+    [InlineData("1e-324")]
+    [InlineData("1e-325")]
+    [InlineData("1e-397")]
+    public void DecimalsTooSmallForADouble_KeepTheirStatistics(string scale)
+    {
+        var unit = Decimal64.Parse(scale, CultureInfo.InvariantCulture);
+        Decimal64[] x = [0 * unit, 6 * unit];
+        Decimal64[] y = [17 * unit, 23 * unit];
+
+        // The means are 3 and 20 and each variance is 18, so t is -17 / √18. With two degrees of freedom the p-value is
+        // 1 - |t| / √(t² + 2).
+        foreach (var equal in new[] { false, true })
+        {
+            var test = TTest.TwoSample<Decimal64, Decimal64>(x, y, equalVariances: equal);
+            Assert.Equal(-17.0 / Math.Sqrt(18.0), test.Statistic, 1e-14);
+            Assert.Equal(2.0, test.DegreesOfFreedom, 1e-14);
+            Assert.Equal(1.0 - (17.0 / Math.Sqrt(325.0)), test.PValue, 1e-14);
+        }
+
+        // The mean is 5 and the variance 13.
+        Assert.Equal(5.0 / Math.Sqrt(13.0 / 3.0), TTest.OneSample([1 * unit, 6 * unit, 8 * unit], 0.0).Statistic, 1e-14);
+
+        // The differences are 1, 4 and 7, with a variance of 9.
+        Decimal64[] before = [0 * unit, 2 * unit, 1 * unit];
+        Assert.Equal(
+            4.0 / Math.Sqrt(3.0), TTest.Paired([1 * unit, 6 * unit, 8 * unit], before).Statistic, 1e-14);
+    }
+
     [Fact]
     public void TwoSample_OfADifferenceThatADecimalTypeRounds_KeepsItsDigits()
     {

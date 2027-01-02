@@ -11,9 +11,7 @@ namespace Axiotypic.Statistics.Regression;
 
 public sealed partial class GaussianFit
 {
-    // The predictors are the usual cause. The last sentences are for a fit in which they are not.
-    internal const string LostGaussianDigits = LostDigits + " If neither is the case, subtract an origin from the response. " +
-        "If the response is not far from zero either, the model fits it almost exactly.";
+    internal const string LostGaussianDigits = GaussianErrors.LostDigits;
 
     // An overall test with a smaller p-value than this rejects at any level in use.
     private const double NegligiblePValue = 1e-10;
@@ -22,10 +20,10 @@ public sealed partial class GaussianFit
     /// <remarks>It is small, because the standard error of a bootstrap can be far smaller than that of one refit.</remarks>
     internal const double SmallError = LargestMovement / 100;
 
-    internal double Movement => _rounding.Value.Movement;
+    internal double Movement => Rounding.Movement;
 
     /// <summary>Gets how rounding could change the fit.</summary>
-    internal RegressionRounding Rounding => _rounding.Value;
+    internal RegressionRounding Rounding => _errors.Rounding;
 
     /// <summary>Whether the solver keeps a second number for each weight, because one lost too many digits.</summary>
     internal bool IsCorrected => State.Slopes is { } slopes && RegressionRounding.IsCorrected(slopes.Predictor.Estimates);
@@ -80,79 +78,11 @@ public sealed partial class GaussianFit
     private static double GetLength(ReadOnlySpan<double> values, Scaled unit) => ScaledNorm.Measure(values).Ratio(unit);
 
     /// <summary>Gets numbers that those of <see cref="Rounding"/> cannot exceed, in far less time.</summary>
-    internal RegressionRounding RoundingLimit => _roundingLimit.Value;
-
-    private RegressionRounding LimitRounding()
-    {
-        if (IsExact || State.Slopes is not { } slopes)
-        {
-            return Rounding;
-        }
-
-        // The solver divides each predictor by a power of two that leaves no value of two or more.
-        var lengths = new Scaled[Rank];
-        Array.Fill(lengths, new Scaled(2 * Math.Sqrt(ObservationCount), 0));
-        return Measure(slopes, lengths);
-    }
-
-    private RegressionRounding MeasureRounding()
-    {
-        if (IsExact)
-        {
-            // The rounded coefficients give every response exactly, so they are the least-squares solution.
-            return default;
-        }
-
-        if (State.Slopes is not { } slopes)
-        {
-            // The design is a column of ones.
-            var movement = Math.Abs(new Scaled(Coefficients[0], 0).Ratio(Sigma)) * Math.Sqrt(ObservationCount) * UnitRoundoff;
-            return new(movement, 0);
-        }
-
-        return MeasureColumns(slopes) is { } lengths ? Measure(slopes, lengths)
-            : new(double.PositiveInfinity, double.PositiveInfinity);
-    }
+    internal RegressionRounding RoundingLimit => _errors.RoundingLimit;
 
     /// <summary>Gets the factor of <see cref="Rounding"/> from the design alone.</summary>
     /// <remarks>An exact fit has no rounding, but fits of the same design to other responses can have it.</remarks>
-    internal double GetDesignFactor()
-    {
-        return State.Slopes is not { } slopes ? UnitRoundoff
-            : MeasureColumns(slopes) is { } lengths ? RegressionRounding.GetFactorChange(lengths, slopes.Factor.Span)
-            : double.PositiveInfinity;
-    }
-
-    // Gets the length of each column of the design that the solver used, or null if the covariance factor is singular.
-    private Scaled[]? MeasureColumns(GaussianSlopes slopes)
-    {
-        // The covariance factor is P R⁻¹ for the QR factorization A P = Q R of the design that the solver used. Its inverse is
-        // R Pᵀ, whose columns have the lengths of those of A. A loaded fit has no rows, and this gives it the same result.
-        var p = Rank;
-        var factor = LuFactorization.Create(new ReadOnlyTensorSpan<double>(slopes.Factor.Span, [p, p]));
-        if (factor.HasZeroPivot)
-        {
-            return null;
-        }
-
-        var inverse = factor.GetInverse();
-        var lengths = new Scaled[p];
-        for (var j = 0; j < p; j++)
-        {
-            var norm = new ScaledNorm();
-            for (var i = 0; i < p; i++)
-            {
-                norm.Add(new Scaled(inverse[i, j], 0).Normalize());
-            }
-
-            lengths[j] = norm.Length;
-        }
-
-        return lengths;
-    }
-
-    private RegressionRounding Measure(GaussianSlopes slopes, Scaled[] lengths) => RegressionRounding.Measure(
-        slopes.Predictor.Estimates, lengths, slopes.Factor.Span, State.ResidualNorm, DegreesOfFreedom);
+    internal double GetDesignFactor() => _errors.GetDesignFactor();
 
     /// <summary>Gets whether rounding leaves the p-value of the overall test nearly right, or negligible.</summary>
     private bool IsReliable(FTestResult test, RegressionRounding rounding)
@@ -464,29 +394,13 @@ public sealed partial class GaussianFit
 
     internal override double EstimateRow(ReadOnlySpan<double> weights, Span<double> factor)
     {
-        ApplyFactor(weights, factor);
+        _errors.ApplyFactor(weights, factor);
         var estimate = State.Slopes?.Predictor is { } model ? Evaluate(model, weights) : weights[0] * Coefficients[0];
         return double.IsFinite(estimate) ? estimate : throw new OverflowException("Contrast estimate overflowed.");
     }
 
     private static double Evaluate(MultipleLinearRegressionPredictor model, ReadOnlySpan<double> weights, double subtracted = 0) =>
         model.HasIntercept ? model.Evaluate(weights[1..], weights[0], subtracted) : model.Evaluate(weights, 0, subtracted);
-
-    private void ApplyFactor(ReadOnlySpan<double> weights, Span<double> factor)
-    {
-        if (State.Slopes is { } slopes)
-        {
-            var model = slopes.Predictor;
-            MultipleLinearRegressionResult.ApplyCovarianceFactor(weights, factor, slopes.Factor.Span, model.Origins,
-                model.Exponents, Sigma, model.HasIntercept);
-        }
-        else
-        {
-            var weight = new Scaled(weights[0], 0).Normalize();
-            var error = State.InterceptStandardError;
-            factor[0] = Math.ScaleB(weight.Value * error.Value, weight.Exponent + error.Exponent);
-        }
-    }
 
     // With a residual standard deviation of one, the scaled design A and covariance factor F give Q = A F.
     private void GetRowOfQ(int index, Span<double> row, GaussianSlopes slopes)
@@ -597,8 +511,7 @@ public sealed partial class GaussianFit
     }
 
     // The residual standard deviation, with its power of two kept apart until the predictor's scale is known.
-    internal Scaled Sigma =>
-        new(State.ResidualNorm.Value / Math.Sqrt(DegreesOfFreedom), State.ResidualNorm.Exponent);
+    internal Scaled Sigma => _errors.Sigma;
 
     // Repeats the solver's own formula for its covariance. ApplyFactor rounds each term before it adds them, so its
     // intercept can differ from the covariance when predictors nearly coincide.
@@ -868,7 +781,7 @@ public sealed partial class GaussianFit
                 continue;
             }
 
-            ApplyFactor(rows.RowSpan(i), factor);
+            _errors.ApplyFactor(rows.RowSpan(i), factor);
             var error = observation ? ResidualStandardDeviation : 0;
             foreach (var component in factor)
             {
@@ -914,12 +827,7 @@ public sealed partial class GaussianFit
     private protected override void RequireInference()
     {
         RequireDegreesOfFreedom();
-        if (!(RoundingLimit.Factor <= LargestMovement) && !(Rounding.Factor <= LargestMovement))
-        {
-            throw new InvalidOperationException(RegressionRounding.DependentColumns);
-        }
-
-        RequireDigits();
+        _errors.RequireDigits();
     }
 
     /// <summary>Refuses a test that rounding could change.</summary>
