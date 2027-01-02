@@ -20,11 +20,11 @@ public sealed class SetArgumentTests
     [
         set => new ValueSet<string>(new CustomValueSet(set)),
         set => new ReadOnlyValueSet<string>(new CustomReadOnlyValueSet(set)),
-        set => new WrappedSet<string>(set),
-        set => new WrappedSet<string>((ISet<string>)new WrappedSet<string>(set)),
-        set => new WrappedSet<string>((ISet<string>)new SortedSet<string>(set, StringComparer.Ordinal)),
-        set => new ReadOnlyWrappedSet<string>(set),
-        set => new WrappedSet<string>(set).AsReadOnly(),
+        set => WrappedSet.Wrap(set),
+        set => WrappedSet.Wrap(WrappedSet.Wrap(set)),
+        set => WrappedSet.Wrap(new SortedSet<string>(set, StringComparer.Ordinal)),
+        set => ReadOnlyWrappedSet.Wrap(set),
+        set => WrappedSet.Wrap(set).AsReadOnly(),
         set => new CustomValueSet(set),
         set => new CustomReadOnlyValueSet(set),
     ];
@@ -76,7 +76,7 @@ public sealed class SetArgumentTests
                     var expected = new HashSet<string>(left, left.Comparer);
                     change(expected, wrapRight(right).ToArray());
 
-                    var set = new WrappedSet<string>((ISet<string>)new HashSet<string>(left, left.Comparer));
+                    var set = WrappedSet.Wrap(new HashSet<string>(left, left.Comparer));
                     change(set, wrapRight(right));
                     Assert.Equal(expected.Order(StringComparer.Ordinal), set.Order(StringComparer.Ordinal));
 
@@ -95,10 +95,10 @@ public sealed class SetArgumentTests
         foreach (var wrap in s_wrappers)
         {
             var wrapped = wrap(source);
-            var set = new WrappedSet<string>(wrapped);
+            var set = WrappedSet.CreateRange(wrapped);
             Assert.True(set.Add("A"));
             Assert.Equal(["a", "A"], set);
-            Assert.Equal(["a"], new ReadOnlyWrappedSet<string>(wrapped));
+            Assert.Equal(["a"], ReadOnlyWrappedSet.CreateRange(wrapped));
             Assert.Equal(["a"], source);
         }
 
@@ -125,8 +125,8 @@ public sealed class SetArgumentTests
     {
         ISet<string>[] sets =
         [
-            new WrappedSet<string>(), new WrappedSet<string>(new SortedSet<string>()), new ValueSet<string>(), new ReadOnlyValueSet<string>(),
-            new WrappedSet<string>(DispatchProxy.Create<ISet<string>, RecordingProxy>()),
+            new WrappedSet<string>(), WrappedSet.Wrap(new SortedSet<string>()), new ValueSet<string>(), new ReadOnlyValueSet<string>(),
+            WrappedSet.Wrap(DispatchProxy.Create<ISet<string>, RecordingProxy>()),
         ];
 
         foreach (var set in sets)
@@ -151,7 +151,7 @@ public sealed class SetArgumentTests
     [Fact]
     public void ReadOnlyWrapper_RejectsNullEvenWhenTheInnerSetAcceptsIt()
     {
-        var set = new ReadOnlyWrappedSet<string>(DispatchProxy.Create<IReadOnlySet<string>, RecordingProxy>());
+        var set = ReadOnlyWrappedSet.Wrap(DispatchProxy.Create<IReadOnlySet<string>, RecordingProxy>());
 
         Assert.Throws<ArgumentNullException>("other", () => set.IsProperSubsetOf(null!));
         Assert.Throws<ArgumentNullException>("other", () => set.IsProperSupersetOf(null!));
@@ -171,12 +171,12 @@ public sealed class SetArgumentTests
         {
             foreach (var target in targets)
             {
-                var set = new WrappedSet<string>(target);
-                Assert.True(set.SetEquals(new WrappedSet<string>(wrapped)));
-                Assert.True(set.IsSubsetOf(new WrappedSet<string>(wrapped).AsReadOnly()));
+                var set = WrappedSet.Wrap(target);
+                Assert.True(set.SetEquals(WrappedSet.Wrap(wrapped)));
+                Assert.True(set.IsSubsetOf(WrappedSet.Wrap(wrapped).AsReadOnly()));
             }
 
-            Assert.Equal(["visible"], new WrappedSet<string>((IEnumerable<string>)new WrappedSet<string>(wrapped)));
+            Assert.Equal(["visible"], WrappedSet.CreateRange(WrappedSet.Wrap(wrapped)));
         }
     }
 
@@ -186,7 +186,7 @@ public sealed class SetArgumentTests
     public void Queries_UseTheItemsThatAFrameworkSetSubclassEnumerates(bool sorted)
     {
         IEnumerable<string> other = sorted ? new ProjectedSortedSet { "hidden" } : new ProjectedHashSet { "hidden" };
-        var set = new WrappedSet<string>(sorted ? new SortedSet<string> { "visible" } : new HashSet<string> { "visible" });
+        var set = WrappedSet.Wrap<string>(sorted ? new SortedSet<string> { "visible" } : new HashSet<string> { "visible" });
         string[] items = ["visible"];
         var expected = Answers((ISet<string>)set, items);
 
@@ -202,7 +202,7 @@ public sealed class SetArgumentTests
     public void Changes_UseTheItemsThatAFrameworkSetSubclassEnumerates(bool sorted)
     {
         IEnumerable<string> other = sorted ? new ProjectedSortedSet { "hidden" } : new ProjectedHashSet { "hidden" };
-        ISet<string>[] sets = [new WrappedSet<string>(sorted ? new SortedSet<string>() : new HashSet<string>()), new ValueSet<string>()];
+        ISet<string>[] sets = [WrappedSet.Wrap<string>(sorted ? new SortedSet<string>() : new HashSet<string>()), new ValueSet<string>()];
         foreach (var set in sets)
         {
             set.UnionWith(other);
@@ -219,13 +219,13 @@ public sealed class SetArgumentTests
     {
         var readOnly = new ProjectedReadOnlyValueSet();
 
-        Assert.Equal(["visible"], new WrappedSet<string>((ISet<string>)readOnly));
+        Assert.Equal(["visible"], WrappedSet.CreateRange(readOnly));
         Assert.Equal(["visible"], new ReadOnlyValueSet<string>(readOnly));
         Assert.Equal(["visible"], new ValueSet<string>(new ProjectedValueSet { "hidden" }));
 
         IEnumerable<string> source = new ProjectedHashSet { "hidden" };
-        Assert.Equal(["visible"], new WrappedSet<string>(source));
-        Assert.Equal(["visible"], new ReadOnlyWrappedSet<string>(source));
+        Assert.Equal(["visible"], WrappedSet.CreateRange(source));
+        Assert.Equal(["visible"], ReadOnlyWrappedSet.CreateRange(source));
         Assert.Equal(["visible"], new ValueSet<string>(source));
         Assert.Equal(["visible"], new ReadOnlyValueSet<string>(source));
 
@@ -239,7 +239,7 @@ public sealed class SetArgumentTests
     public void ExceptWith_RemovesTheItemsThatASubclassEnumerates(bool sorted)
     {
         string[] items = ["hidden", "visible"];
-        var set = new WrappedSet<string>(sorted ? new SortedSet<string>(items) : new HashSet<string>(items));
+        var set = WrappedSet.Wrap<string>(sorted ? new SortedSet<string>(items) : new HashSet<string>(items));
 
         set.ExceptWith(new ProjectedSet { "hidden" });
 
@@ -253,10 +253,10 @@ public sealed class SetArgumentTests
         [
             items => new SortedSet<int>(items),
             items => new SortedSet<int>(items).GetViewBetween(0, 3),
-            items => new WrappedSet<int>(new SortedSet<int>(items)),
-            items => new WrappedSet<int>(new SortedSet<int>(items).GetViewBetween(0, 3)),
-            items => new WrappedSet<int>(new SortedSet<int>(items)).AsReadOnly(),
-            items => new WrappedSet<int>(new HashSet<int>(items)),
+            items => WrappedSet.Wrap(new SortedSet<int>(items)),
+            items => WrappedSet.Wrap(new SortedSet<int>(items).GetViewBetween(0, 3)),
+            items => WrappedSet.Wrap(new SortedSet<int>(items)).AsReadOnly(),
+            items => WrappedSet.Wrap(new HashSet<int>(items)),
             items => new ReadOnlyValueSet<int>(items),
         ];
 
@@ -264,12 +264,12 @@ public sealed class SetArgumentTests
         {
             var range = source.GetViewBetween(low, high);
             var expected = new HashSet<int>(range);
-            var set = new WrappedSet<int>(range);
+            var set = WrappedSet.Wrap(range);
             var readOnlySet = set.AsReadOnly();
 
             foreach (var items in Subsets())
             {
-                var other = new WrappedSet<int>(new SortedSet<int>(items));
+                var other = WrappedSet.Wrap(new SortedSet<int>(items));
                 var reverse = Answers((ISet<int>)new HashSet<int>(items), expected);
                 Assert.Equal(reverse, Answers((ISet<int>)other, range));
                 Assert.Equal(reverse, Answers((IReadOnlySet<int>)other.AsReadOnly(), range));
@@ -290,8 +290,8 @@ public sealed class SetArgumentTests
         Func<SortedSet<int>, IEnumerable<int>>[] views =
         [
             items => items,
-            items => new WrappedSet<int>(items),
-            items => new WrappedSet<int>(items).AsReadOnly(),
+            items => WrappedSet.Wrap(items),
+            items => WrappedSet.Wrap(items).AsReadOnly(),
             items => new ReadOnlySet<int>(items),
             items => items.Where(item => item != 1),
         ];
@@ -327,7 +327,7 @@ public sealed class SetArgumentTests
                 Action<ISet<int>, IEnumerable<int>> remove)
             {
                 var storage = new SortedSet<int>(source);
-                var set = new WrappedSet<int>(receiver(storage));
+                var set = WrappedSet.Wrap(receiver(storage));
                 var expected = new HashSet<int>(set);
                 remove(expected, argument(storage).ToArray());
 
@@ -343,13 +343,13 @@ public sealed class SetArgumentTests
         IEnumerable<int>[] arguments =
         [
             new ReadOnlyValueSet<int>([7]),
-            new WrappedSet<int>(new ReadOnlyValueSet<int>([7]).AsEnumerable()).AsReadOnly(),
+            WrappedSet.CreateRange(new ReadOnlyValueSet<int>([7])).AsReadOnly(),
         ];
 
         foreach (var argument in arguments)
         {
             var set = DispatchProxy.Create<ISet<int>, RecordingProxy>();
-            var wrapper = new WrappedSet<int>(set);
+            var wrapper = WrappedSet.Wrap(set);
             _ = Answers((ISet<int>)wrapper, argument);
             wrapper.IntersectWith(argument);
             wrapper.UnionWith(argument);
@@ -364,14 +364,14 @@ public sealed class SetArgumentTests
             Assert.All(recorded, other => Assert.IsType<List<int>>(other));
 
             var readOnlySet = DispatchProxy.Create<IReadOnlySet<int>, RecordingProxy>();
-            _ = Answers((IReadOnlySet<int>)new ReadOnlyWrappedSet<int>(readOnlySet), argument);
+            _ = Answers((IReadOnlySet<int>)ReadOnlyWrappedSet.Wrap(readOnlySet), argument);
             recorded = ((RecordingProxy)readOnlySet).Arguments;
             Assert.Equal(6, recorded.Count);
             Assert.All(recorded, other => Assert.Same(argument, other));
 
             var subclass = new RecordingHashSet();
-            _ = new WrappedSet<int>((ISet<int>)subclass).SetEquals(argument);
-            new WrappedSet<int>((ISet<int>)subclass).ExceptWith(argument);
+            _ = WrappedSet.Wrap(subclass).SetEquals(argument);
+            WrappedSet.Wrap(subclass).ExceptWith(argument);
             Assert.Equal(2, subclass.Arguments.Count);
             Assert.All(subclass.Arguments, other => Assert.Same(argument, other));
         }

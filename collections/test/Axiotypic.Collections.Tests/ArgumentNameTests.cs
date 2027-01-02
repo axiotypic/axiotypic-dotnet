@@ -83,12 +83,12 @@ public sealed class ArgumentNameTests
     }
 
     [Fact]
-    public void SetConstructors_NameTheirOwnParameter()
+    public void SetConstructorsAndFactories_NameTheirOwnParameter()
     {
-        _ = Assert.Throws<ArgumentNullException>("set", () => new WrappedSet<int>((IEnumerable<int>)null!));
-        _ = Assert.Throws<ArgumentNullException>("set", () => new WrappedSet<int>((ISet<int>)null!));
-        _ = Assert.Throws<ArgumentNullException>("set", () => new ReadOnlyWrappedSet<int>((IEnumerable<int>)null!));
-        _ = Assert.Throws<ArgumentNullException>("set", () => new ReadOnlyWrappedSet<int>((IReadOnlySet<int>)null!));
+        _ = Assert.Throws<ArgumentNullException>("items", () => WrappedSet.CreateRange<int>(null!));
+        _ = Assert.Throws<ArgumentNullException>("set", () => WrappedSet.Wrap<int>(null!));
+        _ = Assert.Throws<ArgumentNullException>("items", () => ReadOnlyWrappedSet.CreateRange<int>(null!));
+        _ = Assert.Throws<ArgumentNullException>("set", () => ReadOnlyWrappedSet.Wrap<int>(null!));
         _ = Assert.Throws<ArgumentNullException>("set", () => new ValueSet<int>((IEnumerable<int>)null!));
         _ = Assert.Throws<ArgumentNullException>("set", () => new ReadOnlyValueSet<int>((IEnumerable<int>)null!));
     }

@@ -216,9 +216,53 @@ source access to the new collection's storage. An array, a plain `List<T>` or `H
 own lists is copied once. Any other source, including a query or a subclass, is copied through a temporary array.
 `ReadOnlyListCollection.CreateRange` shares the storage of another `ReadOnlyListCollection<T>` instead.
 
-The argument's declared type selects the constructor. `WrappedSet<T>` wraps an `ISet<T>` and `ReadOnlyWrappedSet<T>`
-wraps an `IReadOnlySet<T>`. The `IEnumerable<T>` overloads copy items with the default comparer. The `ISet<T>` overload
-copies a `ReadOnlyValueSet<T>` and keeps its comparer.
+### Wrap or copy a set
+
+For `WrappedSet<T>` and `ReadOnlyWrappedSet<T>`, the method that you call says whether the new set shares the items or
+copies them. The declared type of the argument makes no difference.
+
+| Call | Items | Lookups use |
+| --- | --- | --- |
+| `WrappedSet.Wrap(set)` or `ReadOnlyWrappedSet.Wrap(set)` | Shared. Later changes to `set` show in the new set. | The rules of `set` |
+| `WrappedSet.CreateRange(items, comparer)` or `ReadOnlyWrappedSet.CreateRange(items, comparer)` | Copied. Later changes to `items` do not show. | `comparer`, or the default comparer if you leave it out |
+
+```csharp
+using Axiotypic.Collections.Generic;
+
+var source = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "a" };
+var shared = WrappedSet.Wrap(source);
+var copied = WrappedSet.CreateRange(source);
+var sameRules = WrappedSet.CreateRange(source, source.Comparer);
+source.Add("b");
+Console.WriteLine((shared.Contains("A"), shared.Count));       // (True, 2)
+Console.WriteLine((copied.Contains("A"), copied.Count));       // (False, 1)
+Console.WriteLine((sameRules.Contains("A"), sameRules.Count)); // (True, 1)
+```
+
+```fsharp
+open System
+open System.Collections.Generic
+open Axiotypic.Collections.Generic
+
+let source = HashSet<string>([ "a" ], StringComparer.OrdinalIgnoreCase)
+let shared = WrappedSet.Wrap source
+let copied = WrappedSet.CreateRange source
+let sameRules = WrappedSet.CreateRange(source, source.Comparer)
+source.Add "b" |> ignore
+printfn "%b %d" (shared.Contains "A") shared.Count // true 2
+printfn "%b %d" (copied.Contains "A") copied.Count // false 1
+printfn "%b %d" (sameRules.Contains "A") sameRules.Count // true 1
+```
+
+- **Read-only sources.** `Wrap` does not copy these either. A `WrappedSet<T>` around a `ReadOnlyValueSet<T>` has
+  `IsReadOnly` set to `true`, and its `Add` and other changes throw `NotSupportedException`. To get a set that you can
+  edit, call `CreateRange`.
+- **Methods that take an `IReadOnlySet<T>`.** You can pass a `WrappedSet<T>` or a `ValueSet<T>` to one, as you can a
+  `HashSet<T>`.
+- **Derived classes.** The constructors that take a set or a sequence are only for classes that derive from
+  `WrappedSet<T>` or `ReadOnlyWrappedSet<T>`. There the declared type of the argument still decides: a set is shared and
+  any other sequence is copied. To copy a set, pass `new HashSet<T>(set, comparer)`. Unlike `WrappedSet.Wrap`, the
+  constructor of `WrappedSet<T>` copies a `ReadOnlyValueSet<T>` and keeps its comparer.
 
 ## Give a keyed collection its keys
 
@@ -408,6 +452,42 @@ The members, equality and JSON are the same, so JSON that you have saved still r
   from this package, write `WrappedSet<int>`.
 - **Compiled programs.** A program built against an earlier version throws `TypeLoadException` when it uses an old name.
   Rebuild it.
+
+### Call `Wrap` or `CreateRange` for a set
+
+In 0.28.0, `WrappedSet<T>` and `ReadOnlyWrappedSet<T>` had public constructors that took a set or a sequence, and `Create`
+methods that took a set. They shared or copied the items according to the declared type of the argument. The constructors
+are now only for derived classes, and those `Create` methods are gone. Choose the replacement by what the old call did.
+In 0.27.0, `WrappedSet` was called `Set`, and the same table applies.
+
+| Old call in C# | The argument was declared as | It did this | New call |
+| --- | --- | --- | --- |
+| `new WrappedSet<T>(x)` | A set with `ISet<T>` | Shared | `WrappedSet.Wrap(x)` |
+| `new WrappedSet<T>(x)` | `ReadOnlyValueSet<T>`, or an `ISet<T>` that holds one | Copied, and kept the comparer | `WrappedSet.CreateRange(x, comparer)` |
+| `new WrappedSet<T>(x)` | Any other sequence | Copied | `WrappedSet.CreateRange(x)` |
+| `WrappedSet.Create(x)` | As in the first two rows | As in the first two rows | As in the first two rows |
+| `new ReadOnlyWrappedSet<T>(x)` | A set with `IReadOnlySet<T>` | Shared | `ReadOnlyWrappedSet.Wrap(x)` |
+| `new ReadOnlyWrappedSet<T>(x)` | `WrappedSet<T>`, `ValueSet<T>` or any other sequence | Copied | `ReadOnlyWrappedSet.CreateRange(x)` |
+| `ReadOnlyWrappedSet.Create(x)` | A set with `IReadOnlySet<T>` | Shared | `ReadOnlyWrappedSet.Wrap(x)` |
+
+For a `ReadOnlyValueSet<T>`, leave out `comparer` unless a derived class gave the set its own. In F#, leave out `new`.
+The new calls are the same. Collection expressions, `new()` and the `Create` methods that take a span have not changed.
+
+The compiler reports each of these calls. `WrappedSet<T>` and `ValueSet<T>` also gained the `IReadOnlySet<T>` interface,
+which has effects that the compiler does not always report:
+
+- **Classes that derive from `ReadOnlyWrappedSet<T>`.** If yours passes a `WrappedSet<T>` or a `ValueSet<T>` to the base
+  constructor, it used to copy the set and now shares it. To copy it, write `base(new HashSet<T>(x))` in C#, or
+  `inherit ReadOnlyWrappedSet<T>(HashSet<T>(x))` in F#.
+- **`ReadOnlyCategorySet<T>` in Axiotypic.DataFrames.** `new ReadOnlyCategorySet<T>(x)` no longer compiles, so it cannot
+  change from a copy to a shared set. Call `ReadOnlyCategorySet.Create(x)` to share the set. To copy it, write
+  `new ReadOnlyCategorySet<T>(x, ordered: false)` in C#, or `ReadOnlyCategorySet<T>(x, ordered = false)` in F#.
+- **Overloads for both interfaces.** If a method has one overload for `ISet<T>` and one for `IReadOnlySet<T>`, such as
+  `Assert.Contains` in xUnit, a call with one of these sets is now ambiguous and the compiler reports it. Cast the set:
+  `Assert.Contains(1, (IReadOnlySet<int>)x)`, or `x :> IReadOnlySet<int>` in F#.
+- **Type checks.** `x is IReadOnlySet<T>` is now true for these sets.
+- **Compiled programs.** A program built against an earlier version throws `MethodAccessException` or
+  `MissingMethodException` at an old call. Rebuild it.
 
 ### Replace casts to a read-only value collection
 

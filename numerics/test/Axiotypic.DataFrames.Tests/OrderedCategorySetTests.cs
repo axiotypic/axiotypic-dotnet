@@ -453,7 +453,7 @@ public sealed class OrderedCategorySetTests
         var set = CategorySet.CreateOrdered(50, 10, 90);
         var view = set.AsReadOnly();
         var created = ReadOnlyCategorySet.Create<int>(set);
-        var viewOfView = new ReadOnlyCategorySet<int>(view);
+        var viewOfView = ReadOnlyCategorySet.Create(view, EqualityComparer<int>.Default);
 
         Assert.True(view.IsOrdered);
         Assert.True(created.IsOrdered);
@@ -578,11 +578,10 @@ public sealed class OrderedCategorySetTests
     public void AReadOnlyViewOfAnotherOrderedImplementation_KeepsItsOrder()
     {
         IReadOnlySet<int> source = new OrderedListedCategories<int>([50, 10, 90]);
-        var view = new ReadOnlyCategorySet<int>(source);
-        var created = ReadOnlyCategorySet.Create(source);
-        var viewOfView = new ReadOnlyCategorySet<int>(view);
+        var view = ReadOnlyCategorySet.Create(source);
+        var viewOfView = ReadOnlyCategorySet.Create(view, EqualityComparer<int>.Default);
 
-        foreach (var set in new[] { view, created, viewOfView })
+        foreach (var set in new[] { view, viewOfView })
         {
             Assert.True(set.IsOrdered);
             Assert.Equal([50, 10, 90], set);
@@ -610,7 +609,7 @@ public sealed class OrderedCategorySetTests
     [Fact]
     public void AReadOnlyViewOfAnotherUnorderedImplementation_HasNoOrder()
     {
-        var view = new ReadOnlyCategorySet<int>((IReadOnlySet<int>)new ListedCategories<int>([50, 10, 90]));
+        var view = ReadOnlyCategorySet.Create(new ListedCategories<int>([50, 10, 90]));
 
         Assert.False(view.IsOrdered);
         _ = Assert.Throws<InvalidOperationException>(() => view.IndexOf(50));
@@ -678,8 +677,8 @@ public sealed class OrderedCategorySetTests
     {
         ReadOnlyCategorySet<string>[] sets =
         [
-            new(new OrderedListedCategories<string>(["low", "high", "low"])),
-            new(new OrderedListedCategories<string>(["low", null!])),
+            ReadOnlyCategorySet.Create(new OrderedListedCategories<string>(["low", "high", "low"])),
+            ReadOnlyCategorySet.Create(new OrderedListedCategories<string>(["low", null!])),
         ];
 
         foreach (var set in sets)

@@ -27,13 +27,26 @@ public class CoverageDataReadOnlyCategorySetTests
     {
         var source = new List<int> { 1, 2, 2 };
 
-        var set = new ReadOnlyCategorySet<int>(source);
+        var set = new ReadOnlyCategorySet<int>(source, ordered: false);
         source.Add(3);
 
         Assert.Equal(2, set.Count);
         Assert.Contains(1, set);
         Assert.Contains(2, set);
         Assert.DoesNotContain(3, set);
+    }
+
+    [Fact]
+    public void CreateSharesAValueSetAndTheConstructorCopiesIt()
+    {
+        Axiotypic.Collections.Generic.ValueSet<int> source = [1];
+
+        var view = ReadOnlyCategorySet.Create(source);
+        var copy = new ReadOnlyCategorySet<int>(source, ordered: false);
+        _ = source.Add(2);
+
+        Assert.Equal(2, view.Count);
+        Assert.Equal([1], copy);
     }
 
     [Theory]

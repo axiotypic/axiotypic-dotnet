@@ -1,1 +1,3 @@
 #nullable enable
+*REMOVED*Axiotypic.DataFrames.ReadOnlyCategorySet<T>.ReadOnlyCategorySet(System.Collections.Generic.IEnumerable<T>! set) -> void
+*REMOVED*Axiotypic.DataFrames.ReadOnlyCategorySet<T>.ReadOnlyCategorySet(System.Collections.Generic.IReadOnlySet<T>! set) -> void

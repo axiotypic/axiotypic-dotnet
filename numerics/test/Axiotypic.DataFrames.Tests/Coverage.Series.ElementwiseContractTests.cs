@@ -439,7 +439,7 @@ public sealed class SeriesElementwiseContractCoverageTests
         var readOnly = new ReadOnlySeries<T>(
             readOnlyStorage,
             SourceName,
-            new ReadOnlyCategorySet<T>(input.Distinct()),
+            new ReadOnlyCategorySet<T>(input.Distinct(), ordered: false),
             new ReadOnlyValueLabelCollection<T>([new ValueLabel<T>(input[0], "first")]));
         Assert.True(readOnly.IsCategorical);
         Assert.True(readOnly.HasValueLabels);

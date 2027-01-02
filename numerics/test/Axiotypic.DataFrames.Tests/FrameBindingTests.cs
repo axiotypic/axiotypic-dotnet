@@ -564,8 +564,8 @@ public sealed class FrameBindingTests
         Assert.Equal($"Column 0 {shown} is outside the schema.", issue.ToString());
 
         var bound = frame.Bind(FrameSchema.Create(number));
-        var levels = new ReadOnlyCategorySet<double>([1.0, 2.0]);
-        var integers = new ReadOnlyCategorySet<int>([1]);
+        var levels = new ReadOnlyCategorySet<double>([1.0, 2.0], ordered: false);
+        var integers = new ReadOnlyCategorySet<int>([1], ordered: false);
         Action[] failures =
         [
             () => FrameSchema.Create(number, number),

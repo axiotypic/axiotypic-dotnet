@@ -9,10 +9,14 @@ namespace Axiotypic.Collections.Generic;
 /// <summary>
 /// A set that keeps its items in the set that it wraps, or in a <see cref="HashSet{T}"/> of its own.
 /// </summary>
-/// <remarks>Equality is by reference. Use <see cref="ValueSet{T}"/> for a set that compares its contents.</remarks>
+/// <remarks>
+/// Call <see cref="WrappedSet.Wrap{T}(ISet{T})"/> to share the items of a set, or
+/// <see cref="WrappedSet.CreateRange{T}(IEnumerable{T}, IEqualityComparer{T})"/> to copy them.
+/// Equality is by reference. Use <see cref="ValueSet{T}"/> for a set that compares its contents.
+/// </remarks>
 /// <typeparam name="T">The type of element stored in the set.</typeparam>
 [CollectionBuilder(typeof(WrappedSet), nameof(WrappedSet.Create))]
-public class WrappedSet<T> : ISet<T>
+public class WrappedSet<T> : ISet<T>, IReadOnlySet<T>
 {
     private readonly ISet<T> _inner;
 
@@ -25,31 +29,38 @@ public class WrappedSet<T> : ISet<T>
     }
 
     /// <summary>
-    /// Initializes a new <see cref="WrappedSet{T}"/> containing the distinct elements of <paramref name="set"/>.
+    /// Initializes a derived set with a copy of the distinct elements of <paramref name="set"/>.
     /// </summary>
     /// <remarks>
     /// The new set uses the default comparer. An argument whose declared type implements <see cref="ISet{T}"/> selects
-    /// the overload that wraps the set or copies a <see cref="ReadOnlyValueSet{T}"/> with its comparer.
+    /// the overload that wraps the set. To copy a set, or to choose the comparer, pass that overload a new
+    /// <see cref="HashSet{T}"/>.
     /// </remarks>
-    public WrappedSet(IEnumerable<T> set)
+    /// <exception cref="ArgumentNullException"><paramref name="set"/> is null.</exception>
+    protected WrappedSet(IEnumerable<T> set)
     {
         ArgumentNullException.ThrowIfNull(set);
         _inner = new HashSet<T>(BackingSet.Unwrap(set));
     }
 
     /// <summary>
-    /// Initializes a new <see cref="WrappedSet{T}"/> wrapping the specified set as its backing store.
+    /// Initializes a derived set that keeps its items in <paramref name="set"/>. A change to either shows in both.
     /// </summary>
     /// <remarks>
-    /// Copies a <see cref="ReadOnlyValueSet{T}"/> instead, and keeps its comparer, so that changes to the new set
-    /// cannot reach it.
+    /// Copies a <see cref="ReadOnlyValueSet{T}"/> instead, and keeps its comparer, so that the derived set can change.
+    /// <see cref="WrappedSet.Wrap{T}(ISet{T})"/> does not make this exception.
     /// </remarks>
-    public WrappedSet(ISet<T> set)
+    /// <exception cref="ArgumentNullException"><paramref name="set"/> is null.</exception>
+    protected WrappedSet(ISet<T> set) : this(set, copyReadOnlyValueSet: true)
+    {
+    }
+
+    internal WrappedSet(ISet<T> set, bool copyReadOnlyValueSet)
     {
         ArgumentNullException.ThrowIfNull(set);
-
-        // A mutable set needs its own storage when the source is a read-only value set.
-        _inner = set is ReadOnlyValueSet<T> values ? new HashSet<T>(BackingSet.Unwrap(set), values.InnerSet.Comparer) : set;
+        _inner = copyReadOnlyValueSet && set is ReadOnlyValueSet<T> values
+            ? new HashSet<T>(BackingSet.Unwrap(set), values.InnerSet.Comparer)
+            : set;
     }
 
     internal ISet<T> InnerSet => _inner;
@@ -70,7 +81,9 @@ public class WrappedSet<T> : ISet<T>
     /// </summary>
     public ReadOnlyWrappedSet<T> AsReadOnly()
     {
-        return new ReadOnlyWrappedSet<T>(_inner as IReadOnlySet<T> ?? new System.Collections.ObjectModel.ReadOnlySet<T>(_inner));
+        // A view of the inner set could find other items, because a subclass can replace the members of ISet<T> and
+        // inherit those of IReadOnlySet<T>. This set sends the members of both to ISet<T>.
+        return ReadOnlyWrappedSet.Wrap(this);
     }
 
     /// <inheritdoc/>
@@ -157,6 +170,12 @@ public class WrappedSet<T> : ISet<T>
     /// </summary>
     private IEnumerable<T> PrepareForRemoval(IEnumerable<T> other)
     {
+        // The inner set rejects the change, so do not read items that can have side effects or never end.
+        if (_inner.IsReadOnly)
+        {
+            return other;
+        }
+
         // HashSet<T> allows a removal while something enumerates it.
         if (_inner is HashSet<T>)
         {

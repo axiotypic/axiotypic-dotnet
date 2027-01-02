@@ -7,12 +7,11 @@ using Axiotypic.Collections.Generic;
 namespace Axiotypic.DataFrames;
 
 /// <summary>
-/// A read-only set of allowed values for a categorical
-/// <see cref="ReadOnlySeries{T}"/>. The underlying storage is shared with the
-/// supplied <see cref="IReadOnlySet{T}"/>, so callers must ensure that source
-/// is not mutated while the read-only view is in use.
+/// A read-only set of allowed values for a categorical <see cref="ReadOnlySeries{T}"/>.
 /// </summary>
 /// <remarks>
+/// <see cref="ReadOnlyCategorySet.Create{T}(IReadOnlySet{T})"/> makes a view that shares the storage of a set. Do not
+/// change that set while the view is in use. The constructor that takes a sequence copies the categories.
 /// A view over an ordered category set is ordered too. See <see cref="CategorySet{T}"/> for what an
 /// order gives.
 /// </remarks>
@@ -22,7 +21,7 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     where T : IEquatable<T>
 {
     /// <summary>The shared empty read-only category set.</summary>
-    public static new readonly ReadOnlyCategorySet<T> Empty = new(new HashSet<T>());
+    public static new readonly ReadOnlyCategorySet<T> Empty = new();
 
     // The set that gives the positions: this set's own ordered storage, or an ordered set that it wraps.
     private readonly IReadOnlyCategorySet<T>? _positions;
@@ -35,19 +34,6 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     {
     }
 
-    /// <summary>Creates an unordered read-only category set seeded from <paramref name="set"/>.</summary>
-    public ReadOnlyCategorySet(IEnumerable<T> set) : base(set)
-    {
-    }
-
-    /// <summary>
-    /// Creates a read-only view over <paramref name="set"/>. If <paramref name="set"/> is an ordered
-    /// category set, of this library or another, the view is ordered too.
-    /// </summary>
-    public ReadOnlyCategorySet(IReadOnlySet<T> set) : this(set, CategorySet.GetComparers(set))
-    {
-    }
-
     internal ReadOnlyCategorySet(IReadOnlySet<T> set, CategoryComparers<T> comparers) : base(set)
     {
         Comparers = comparers;
@@ -55,10 +41,14 @@ public sealed class ReadOnlyCategorySet<T> : ReadOnlyWrappedSet<T>, IReadOnlyCat
     }
 
     /// <summary>
-    /// Creates a read-only category set from <paramref name="categories"/>. If <paramref name="ordered"/>
+    /// Creates a read-only category set with a copy of <paramref name="categories"/>. If <paramref name="ordered"/>
     /// is <see langword="true"/>, the categories are listed from the lowest to the highest and the set
     /// keeps that order.
     /// </summary>
+    /// <remarks>
+    /// The copy uses the default comparer and does not take an order from <paramref name="categories"/>. To share a set
+    /// and keep both, call <see cref="ReadOnlyCategorySet.Create{T}(IReadOnlySet{T})"/>.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="categories"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The set is ordered, and a category is listed twice or is
     /// null or a missing value.</exception>

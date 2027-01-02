@@ -49,6 +49,32 @@ derives from it to add an order to any `ISet<T>`.
 `ReadOnlyWrappedSet<T>` and takes an `IReadOnlySet<T>`. Some of its sources, such as another `ReadOnlyCategorySet<T>`,
 do not implement `ISet<T>`. The sets of .NET implement both, so for them `ReadOnlySet<T>` is enough.
 
+### Wrapping and copying a set
+
+**Decision for [#1881](https://github.com/axiotypic/axiotypic-dotnet/issues/1881):** `WrappedSet` and
+`ReadOnlyWrappedSet` have a `Wrap` method that always shares the items and a `CreateRange` method that always copies
+them. The constructors that did either are open only to derived classes, and the `Create` methods that took a set are
+removed.
+
+- **Why the overlapping calls are retired.** The declared type of the argument chose between sharing and copying, and so
+  also chose the comparer. When `ValueSet<T>` gained `IReadOnlySet<T>`, `new ReadOnlyWrappedSet<T>(values)` would have
+  changed from a copy to a live view with no message. Now it does not compile.
+- **Why `Wrap` does not copy a `ReadOnlyValueSet<T>`.** An exception would depend on the run-time type of an argument
+  declared as `ISet<T>`, which the caller may not know. The wrapper is read-only instead, as it already was for
+  `ReadOnlySet<T>` in .NET.
+- **Why `CreateRange` ignores the comparer of its source.** A source declared as `IEnumerable<T>` can hide one, so the
+  result would depend on what the caller cannot see. The caller passes the comparer instead.
+- **Why derived classes keep the constructors.** `CategorySet<T>` shares a set or copies a sequence through them. It
+  relies on the copy of a `ReadOnlyValueSet<T>` to stay editable.
+- **Why `ReadOnlyCategorySet<T>` lost two constructors.** They chose in the same way, so
+  `new ReadOnlyCategorySet<T>(values)` would have changed from a copy of a `ValueSet<T>` to a live view. A series could
+  then hold a value that its categories no longer list. `ReadOnlyCategorySet.Create(set)` shares, and the constructor
+  that also takes `ordered` copies.
+- **What still changes silently.** The declared type still chooses in a derived class. Because `WrappedSet<T>` and
+  `ValueSet<T>` now implement `IReadOnlySet<T>`, a class that passes one of these sets to the base constructor of
+  `ReadOnlyWrappedSet<T>` now shares it, where it used to copy it. The
+  [README](../collections/src/Axiotypic.Collections/README.md#call-wrap-or-createrange-for-a-set) says how to copy it.
+
 ### Lists compared by reference
 
 - **Spans.** `AsSpan()` reads the storage without a copy. `List<T>` needs `CollectionsMarshal` for that, and
@@ -89,8 +115,6 @@ Callers must rebuild. JSON does not contain the names, so saved data still reads
 
 ## Left to other issues
 
-These changes add no new factories. Named set factories belong to
-[#1881](https://github.com/axiotypic/axiotypic-dotnet/issues/1881), comparers to
-[#1869](https://github.com/axiotypic/axiotypic-dotnet/issues/1869), snapshots and views to
+Comparers belong to [#1869](https://github.com/axiotypic/axiotypic-dotnet/issues/1869), snapshots and views to
 [#1878](https://github.com/axiotypic/axiotypic-dotnet/issues/1878), and conversions, slices and filters that keep value
 equality to [#1884](https://github.com/axiotypic/axiotypic-dotnet/issues/1884).

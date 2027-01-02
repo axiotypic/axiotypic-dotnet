@@ -120,7 +120,8 @@ public sealed class CopiedSourceTests
     public void SetsDoNotPassAnArrayToTheirSource()
     {
         Check(items => new ReadOnlyValueSet<string>(items));
-        Check(items => new ReadOnlyWrappedSet<string>(items));
+        Check(items => WrappedSet.CreateRange(items));
+        Check(items => ReadOnlyWrappedSet.CreateRange(items));
 
         static void Check(Func<IEnumerable<string>, IEnumerable<string>> copy)
         {

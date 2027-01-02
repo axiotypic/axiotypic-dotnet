@@ -124,7 +124,7 @@ public sealed class CategorySet<T> : WrappedSet<T>, ICategorySet<T>
     /// <summary>Returns a read-only view that shares this category set's storage.</summary>
     public new ReadOnlyCategorySet<T> AsReadOnly()
     {
-        return new ReadOnlyCategorySet<T>(this);
+        return new ReadOnlyCategorySet<T>(this, Comparers);
     }
 
     /// <summary>Creates a copy with its own storage, which is ordered if this set is.</summary>
@@ -135,5 +135,45 @@ public sealed class CategorySet<T> : WrappedSet<T>, ICategorySet<T>
     public CategorySet<T> Copy()
     {
         return new CategorySet<T>(CategorySet.CopyStorage(this), Comparers.ForCopy());
+    }
+
+    // The base class already has these members, and they do the same. But if a trimmed program never makes a category set,
+    // the trimmer can keep the interface here and remove the members from the base class. The type then fails to load.
+    // The trimmer keeps members that are declared here.
+    int IReadOnlyCollection<T>.Count => Count;
+
+    bool IReadOnlySet<T>.Contains(T item)
+    {
+        return Contains(item);
+    }
+
+    bool IReadOnlySet<T>.IsProperSubsetOf(IEnumerable<T> other)
+    {
+        return IsProperSubsetOf(other);
+    }
+
+    bool IReadOnlySet<T>.IsProperSupersetOf(IEnumerable<T> other)
+    {
+        return IsProperSupersetOf(other);
+    }
+
+    bool IReadOnlySet<T>.IsSubsetOf(IEnumerable<T> other)
+    {
+        return IsSubsetOf(other);
+    }
+
+    bool IReadOnlySet<T>.IsSupersetOf(IEnumerable<T> other)
+    {
+        return IsSupersetOf(other);
+    }
+
+    bool IReadOnlySet<T>.Overlaps(IEnumerable<T> other)
+    {
+        return Overlaps(other);
+    }
+
+    bool IReadOnlySet<T>.SetEquals(IEnumerable<T> other)
+    {
+        return SetEquals(other);
     }
 }

@@ -48,7 +48,7 @@ public class ConversionErrorTests
     [Fact]
     public void DoesNotWriteAPartialFileWhenColumnsDoNotFit()
     {
-        var categories = new ReadOnlyCategorySet<string>(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "yes" });
+        var categories = ReadOnlyCategorySet.Create(new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "yes" });
         ReadOnlyDataFrame frame = [
             new ReadOnlySeries<Int128>([1, 2], "signed"),
             new ReadOnlySeries<UInt128>([1, 2], "unsigned"),

@@ -1,1 +1,7 @@
 #nullable enable
+*REMOVED*static Axiotypic.Collections.Generic.ReadOnlyWrappedSet.Create<T>(System.Collections.Generic.IReadOnlySet<T>! set) -> Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>!
+*REMOVED*static Axiotypic.Collections.Generic.WrappedSet.Create<T>(System.Collections.Generic.ISet<T>! set) -> Axiotypic.Collections.Generic.WrappedSet<T>!
+static Axiotypic.Collections.Generic.ReadOnlyWrappedSet.CreateRange<T>(System.Collections.Generic.IEnumerable<T>! items, System.Collections.Generic.IEqualityComparer<T>? comparer = null) -> Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>!
+static Axiotypic.Collections.Generic.ReadOnlyWrappedSet.Wrap<T>(System.Collections.Generic.IReadOnlySet<T>! set) -> Axiotypic.Collections.Generic.ReadOnlyWrappedSet<T>!
+static Axiotypic.Collections.Generic.WrappedSet.CreateRange<T>(System.Collections.Generic.IEnumerable<T>! items, System.Collections.Generic.IEqualityComparer<T>? comparer = null) -> Axiotypic.Collections.Generic.WrappedSet<T>!
+static Axiotypic.Collections.Generic.WrappedSet.Wrap<T>(System.Collections.Generic.ISet<T>! set) -> Axiotypic.Collections.Generic.WrappedSet<T>!

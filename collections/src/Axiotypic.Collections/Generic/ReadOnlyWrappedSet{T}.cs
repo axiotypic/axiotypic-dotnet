@@ -9,6 +9,10 @@ namespace Axiotypic.Collections.Generic;
 /// <summary>
 /// A read-only wrapper around an <see cref="IReadOnlySet{T}"/>.
 /// </summary>
+/// <remarks>
+/// Call <see cref="ReadOnlyWrappedSet.Wrap{T}(IReadOnlySet{T})"/> for a view of a set, or
+/// <see cref="ReadOnlyWrappedSet.CreateRange{T}(IEnumerable{T}, IEqualityComparer{T})"/> to copy items.
+/// </remarks>
 /// <typeparam name="T">The type of element stored in the set.</typeparam>
 [CollectionBuilder(typeof(ReadOnlyWrappedSet), nameof(ReadOnlyWrappedSet.Create))]
 public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
@@ -31,13 +35,15 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
     }
 
     /// <summary>
-    /// Initializes a new <see cref="ReadOnlyWrappedSet{T}"/> containing the distinct elements of <paramref name="set"/>.
+    /// Initializes a derived set with a copy of the distinct elements of <paramref name="set"/>.
     /// </summary>
     /// <remarks>
     /// The new set uses the default comparer. An argument whose declared type implements <see cref="IReadOnlySet{T}"/>
-    /// selects the constructor that wraps it instead.
+    /// selects the overload that wraps the set. To copy a set, or to choose the comparer, pass that overload a new
+    /// <see cref="HashSet{T}"/>.
     /// </remarks>
-    public ReadOnlyWrappedSet(IEnumerable<T> set)
+    /// <exception cref="ArgumentNullException"><paramref name="set"/> is null.</exception>
+    protected ReadOnlyWrappedSet(IEnumerable<T> set)
     {
         ArgumentNullException.ThrowIfNull(set);
         var items = BackingSet.Unwrap(set);
@@ -45,10 +51,10 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
     }
 
     /// <summary>
-    /// Initializes a new <see cref="ReadOnlyWrappedSet{T}"/> wrapping the specified read-only set.
+    /// Initializes a derived set that is a view of <paramref name="set"/>, and shows later changes to it.
     /// </summary>
-    /// <remarks>The new set shows later changes to <paramref name="set"/>.</remarks>
-    public ReadOnlyWrappedSet(IReadOnlySet<T> set)
+    /// <exception cref="ArgumentNullException"><paramref name="set"/> is null.</exception>
+    protected internal ReadOnlyWrappedSet(IReadOnlySet<T> set)
     {
         ArgumentNullException.ThrowIfNull(set);
         _inner = set;

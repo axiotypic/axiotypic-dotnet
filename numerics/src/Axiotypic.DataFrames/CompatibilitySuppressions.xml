@@ -9,4 +9,19 @@
     <Right>lib/net11.0/Axiotypic.DataFrames.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
   </Suppression>
+  <!-- These constructors shared or copied a set according to its declared type. ReadOnlyCategorySet.Create shares it, and the constructor that takes "ordered" copies it. -->
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.DataFrames.ReadOnlyCategorySet`1.#ctor(System.Collections.Generic.IEnumerable{`0})</Target>
+    <Left>lib/net11.0/Axiotypic.DataFrames.dll</Left>
+    <Right>lib/net11.0/Axiotypic.DataFrames.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.DataFrames.ReadOnlyCategorySet`1.#ctor(System.Collections.Generic.IReadOnlySet{`0})</Target>
+    <Left>lib/net11.0/Axiotypic.DataFrames.dll</Left>
+    <Right>lib/net11.0/Axiotypic.DataFrames.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
 </Suppressions>

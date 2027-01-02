@@ -13,4 +13,4 @@ let private largest (items: Set<int>) = Set.maxElement items
 let ``F# sets keep their name when the namespace is open`` () =
     let items: Set<int> = Set.ofList [ 1; 2; 1 ]
     Assert.Equal(2, largest items)
-    Assert.Equal(2, WrappedSet<int>(items).Count)
+    Assert.Equal(2, WrappedSet.CreateRange(items).Count)

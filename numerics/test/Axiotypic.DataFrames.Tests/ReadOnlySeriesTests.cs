@@ -15,7 +15,7 @@ public sealed class ReadOnlySeriesTests
         const string seriesName = "Test Series";
 
         var original = ReadOnlySeries.Create([1, 2, 3], seriesName,
-            new ReadOnlyCategorySet<int>([1, 2, 3]),
+            new ReadOnlyCategorySet<int>([1, 2, 3], ordered: false),
             new ReadOnlyValueLabelCollection<int>([
                 new ValueLabel<int>(1, "One"),
                 new ValueLabel<int>(2, "Two"),
@@ -105,7 +105,7 @@ public sealed class ReadOnlySeriesTests
     {
         // Arrange
         var series = ReadOnlySeries.Create([1, 2, 3], "Test Series",
-            new ReadOnlyCategorySet<int>([1, 2, 3]),
+            new ReadOnlyCategorySet<int>([1, 2, 3], ordered: false),
             new ReadOnlyValueLabelCollection<int>([
                 new ValueLabel<int>(1, "One"),
                 new ValueLabel<int>(2, "Two"),

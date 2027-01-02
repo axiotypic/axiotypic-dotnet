@@ -17,7 +17,7 @@ namespace Axiotypic.Collections.Generic;
 /// deeply for the stack.
 /// </remarks>
 [CollectionBuilder(typeof(ValueSet), nameof(ValueSet.Create))]
-public class ValueSet<T> : ISet<T>, IEquatable<ValueSet<T>>
+public class ValueSet<T> : ISet<T>, IReadOnlySet<T>, IEquatable<ValueSet<T>>
 {
     private readonly HashSet<T> _set;
 
