@@ -39,7 +39,7 @@ public class LongNameTests
         Assert.Equal((21, 32), (_names.Min(name => name.Length), _names.Max(name => name.Length)));
         var names = _names[..count];
         int[] heights = [5, 3, 6, 2, 7, 4, 1, 8];
-        var prepared = Figure.Single(Plots.Bars(names, heights[..count])).Prepare();
+        var prepared = Figure.Single(Plots.Bars(names, heights[..count])).Prepare(Token);
         var layout = prepared.Layout(_page, _style, CultureInfo.InvariantCulture, Token);
 
         CheckLabels(layout, _page);
@@ -58,7 +58,7 @@ public class LongNameTests
         var layers = Enumerable.Range(1, 24)
             .Select(i => Mark.Line(Column.Copy([0, 1, 2]), Column.Copy([i, i + 2, i + 1])).WithTitle($"School {i}")).ToArray();
         var figure = Figure.Single(Panel.Create(layers)).WithLegendPlacement(placement);
-        var layout = figure.Prepare().Layout(_page, _style, CultureInfo.InvariantCulture, Token);
+        var layout = figure.Prepare(Token).Layout(_page, _style, CultureInfo.InvariantCulture, Token);
 
         CheckLabels(layout, _page);
         var area = layout.Panels[0].PlotArea;
@@ -78,7 +78,7 @@ public class LongNameTests
         ArgumentNullException.ThrowIfNull(expected);
 
         // The names take 48, 12 and 30 units. One line needs (48 + 12) / 2 + 5 = 35 units for each category, so an axis of 105 units.
-        var prepared = Figure.Single(Plots.Bars(["aaaa bbb", "cc", "ddd e"], [1, 2, 3])).Prepare();
+        var prepared = Figure.Single(Plots.Bars(["aaaa bbb", "cc", "ddd e"], [1, 2, 3])).Prepare(Token);
         var layout = Create(prepared, new(width, 200));
         var labels = Labels(layout, LabelRole.XTick);
 
@@ -94,7 +94,7 @@ public class LongNameTests
     [Fact]
     public void ATurnedNameReadsUpwardAndEndsAtItsTick()
     {
-        var layout = Create(Figure.Single(Plots.Bars(["aaaaaaaaaa", "bbbbb"], [1, 2])).Prepare(), new(80, 200));
+        var layout = Create(Figure.Single(Plots.Bars(["aaaaaaaaaa", "bbbbb"], [1, 2])).Prepare(Token), new(80, 200));
         var labels = Labels(layout, LabelRole.XTick);
         var (panel, top) = (layout.Panels[0], layout.Panels[0].PlotArea.Bottom + 9);
 
@@ -115,8 +115,8 @@ public class LongNameTests
     public void ReversedNamesStayUnderTheirOwnBars()
     {
         var panel = Plots.Bars(["aaaa bbb", "cccc ddd", "eeee fff"], [1, 2, 3]);
-        var forward = Create(Figure.Single(panel).Prepare(), new(130, 200));
-        var reversed = Create(Figure.Single(panel.WithX(Axis.Category().Reverse())).Prepare(), new(130, 200));
+        var forward = Create(Figure.Single(panel).Prepare(Token), new(130, 200));
+        var reversed = Create(Figure.Single(panel.WithX(Axis.Category().Reverse())).Prepare(Token), new(130, 200));
 
         Assert.Equal(["aaaa bbb", "cccc ddd", "eeee fff"], NamesByPlace(forward));
         Assert.Equal(["eeee fff", "cccc ddd", "aaaa bbb"], NamesByPlace(reversed));
@@ -165,7 +165,7 @@ public class LongNameTests
         // Each column has a sample of 24, a gap of 4 and its widest entry, with 16 between columns. So three columns take
         // 28 + 30 + 16 + 28 + 18 + 16 + 28 + 12 = 176 units, which the page of 192 leaves, and four columns take more.
         var figure = Titled("aaaaa", "b", "cc", "dd", "eee", "f");
-        var layout = Create(figure.Prepare(), new(192, 200));
+        var layout = Create(figure.Prepare(Token), new(192, 200));
         var legend = Labels(layout, LabelRole.Legend);
 
         Assert.Equal(["aaaaa", "b", "cc", "dd", "eee", "f"], legend.Select(label => label.Text));
@@ -173,7 +173,7 @@ public class LongNameTests
         Assert.Equal([168, 168, 168, 182, 182, 182], legend.Select(label => label.Box.Y));
 
         // One unit less leaves room for two columns.
-        var narrower = Labels(Create(figure.Prepare(), new(191, 200)), LabelRole.Legend);
+        var narrower = Labels(Create(figure.Prepare(Token), new(191, 200)), LabelRole.Legend);
         Assert.Equal([36, 110, 36, 110, 36, 110], narrower.Select(label => label.Box.X));
     }
 
@@ -181,7 +181,7 @@ public class LongNameTests
     public void TheLegendOnTheRightStartsBesideThePlotAndUsesASecondColumnWhenItMust()
     {
         var figure = Titled("aaaaa", "b", "cc", "dd", "eee", "f").WithLegendPlacement(LegendPlacement.Right);
-        var layout = Create(figure.Prepare(), new(300, 200));
+        var layout = Create(figure.Prepare(Token), new(300, 200));
         var legend = Labels(layout, LabelRole.Legend);
         var area = layout.Panels[0].PlotArea;
 
@@ -190,7 +190,7 @@ public class LongNameTests
         Assert.True(area.Right + 12 <= 300 - 8 - 58 + Tolerance);
 
         // Six rows take 80 units and three rows take 38. The page leaves 64.
-        var low = Labels(Create(figure.Prepare(), new(300, 80)), LabelRole.Legend);
+        var low = Labels(Create(figure.Prepare(Token), new(300, 80)), LabelRole.Legend);
         Assert.Equal(2, low.Select(label => label.Box.X).Distinct().Count());
     }
 
@@ -198,7 +198,7 @@ public class LongNameTests
     public void ALongLegendEntryBreaksAtSpaces()
     {
         // The page leaves 200 - 16 - 28 = 156 units, or 26 characters, for an entry.
-        var layout = Create(Titled("Pupils who started in the first term", "Others").Prepare(), new(200, 200));
+        var layout = Create(Titled("Pupils who started in the first term", "Others").Prepare(Token), new(200, 200));
         Assert.Equal(["Pupils who started", "in the first term", "Others"], Labels(layout, LabelRole.Legend).Select(label => label.Text));
         CheckLabels(layout, new(200, 200));
     }
@@ -208,7 +208,7 @@ public class LongNameTests
     {
         // Each entry fits the page on one line, but 24 rows would leave no room for the plot.
         var titles = Enumerable.Range(10, 24).Select(i => $"Pupils of the school with the number {i} in the region of the north").ToArray();
-        var layout = Titled(titles).Prepare().Layout(_page, _style, CultureInfo.InvariantCulture, Token);
+        var layout = Titled(titles).Prepare(Token).Layout(_page, _style, CultureInfo.InvariantCulture, Token);
         Assert.True(layout.Panels[0].PlotArea.Height > 50);
         Assert.True(Labels(layout, LabelRole.Legend).Length > 24);
         CheckLabels(layout, _page);
@@ -222,7 +222,7 @@ public class LongNameTests
         foreach (var height in new[] { 116, 300 })
         {
             var page = new SizeD(200, height);
-            var layout = Titled(titles).Prepare().Layout(page, _style, CultureInfo.InvariantCulture, Token);
+            var layout = Titled(titles).Prepare(Token).Layout(page, _style, CultureInfo.InvariantCulture, Token);
             Assert.Equal(["Average income", "before taxes", "Average monthly income"], Labels(layout, LabelRole.Legend).Select(label => label.Text));
             CheckLabels(layout, page);
         }
@@ -232,7 +232,7 @@ public class LongNameTests
     public void ALegendOnTheRightCanLeaveOutTheSpacesAroundATitle()
     {
         var title = "School" + new string(' ', 20);
-        var prepared = Titled(title).WithLegendPlacement(LegendPlacement.Right).Prepare();
+        var prepared = Titled(title).WithLegendPlacement(LegendPlacement.Right).Prepare(Token);
 
         // The title takes 156 units with its spaces, which is all that the page of 200 leaves for it.
         Assert.Equal("School", Assert.Single(Labels(Create(prepared, new(199, 200)), LabelRole.Legend)).Text);
@@ -248,7 +248,7 @@ public class LongNameTests
         var points = Mark.Points(Column.Copy([0, 1, 2]), Column.Copy([3, 1, 2])).WithColorValues(Column.Copy([0, 50, 100])).WithTitle("Schools");
         var panel = Panel.Create(points);
         var figure = shared ? Figure.Grid(1, 2, panel, panel).WithSharedColorScale().WithSharedLegend() : Figure.Single(panel);
-        var layout = figure.WithLegendPlacement(LegendPlacement.Right).Prepare().Layout(_page, _style, CultureInfo.InvariantCulture, Token);
+        var layout = figure.WithLegendPlacement(LegendPlacement.Right).Prepare(Token).Layout(_page, _style, CultureInfo.InvariantCulture, Token);
 
         CheckLabels(layout, _page);
         var bar = Labels(layout, LabelRole.ColorTick);
@@ -267,7 +267,7 @@ public class LongNameTests
         var line = Mark.Line(Column.Copy([0, 1]), Column.Copy([0, 1])).WithTitle("Schools");
         var label = Mark.Text(Column.Copy([1]), Column.Copy([1]), Column.Copy([new string('w', 20)])).WithTextPlacement(TextPlacement.Right);
         var figure = Figure.Single(Panel.Create(line, label)).WithLegendPlacement(LegendPlacement.Right);
-        Assert.Null(FigureLayout.Create(figure.Prepare(), _page, _text, out var faults, Token));
+        Assert.Null(FigureLayout.Create(figure.Prepare(Token), _page, _text, out var faults, Token));
         Assert.Contains("past the right edge of the space beside the legend", Assert.Single(faults).Message, StringComparison.Ordinal);
     }
 
@@ -276,11 +276,11 @@ public class LongNameTests
     {
         // Two columns need 3 rows and 252 units. Three columns are narrower, because the two long titles share one.
         var figure = Titled("ABCDEFGHIJKLMNO", "a", "b", "abcdefghijklmno", "c", "d").WithLegendPlacement(LegendPlacement.Right);
-        var legend = Labels(Create(figure.Prepare(), new(640, 80)), LabelRole.Legend);
+        var legend = Labels(Create(figure.Prepare(Token), new(640, 80)), LabelRole.Legend);
         Assert.Equal(2, legend.Select(label => label.Box.X).Distinct().Count());
 
         // On a narrow page the plot needs the width.
-        legend = Labels(Create(figure.Prepare(), new(300, 80)), LabelRole.Legend);
+        legend = Labels(Create(figure.Prepare(Token), new(300, 80)), LabelRole.Legend);
         Assert.Equal(3, legend.Select(label => label.Box.X).Distinct().Count());
     }
 
@@ -291,7 +291,7 @@ public class LongNameTests
     {
         // A turned letter is lower than a line of text, so it leaves more height for the vertical axis.
         var panel = Plots.Bars(["A", "B"], [1, 2]);
-        var prepared = (grid ? Figure.Grid(1, 2, panel, panel).WithSharedX() : Figure.Single(panel)).Prepare();
+        var prepared = (grid ? Figure.Grid(1, 2, panel, panel).WithSharedX() : Figure.Single(panel)).Prepare(Token);
         foreach (var page in new SizeD[] { new(narrow, 58), new(wide, 58), new(4 * wide, 58) })
         {
             var layout = prepared.Layout(page, _style, CultureInfo.InvariantCulture, Token);
@@ -321,7 +321,7 @@ public class LongNameTests
     public void NamesThatDifferOnlyInTheirSpacesDoNotBreak(string first, string second)
     {
         // A break would hide the difference, even if only one of the names has a break.
-        var prepared = Figure.Single(Plots.Bars([first, second], [1, 2])).Prepare();
+        var prepared = Figure.Single(Plots.Bars([first, second], [1, 2])).Prepare(Token);
         var turned = 0;
         for (var width = 100; width <= 260; width++)
         {
@@ -348,7 +348,7 @@ public class LongNameTests
             var heights = names.Select((_, item) => item + 1).ToArray();
             var layers = Enumerable.Range(0, random.NextInt32(6)).Select(item =>
                 Mark.Bars(Column.Copy(names), Column.Copy(heights)).WithTitle($"{item}{Words()}{new string(' ', random.NextInt32(3) * random.NextInt32(12))}")).Prepend(Mark.Bars(Column.Copy(names), Column.Copy(heights)));
-            var prepared = Figure.Single(Panel.Create([.. layers])).WithLegendPlacement(placement).Prepare();
+            var prepared = Figure.Single(Panel.Create([.. layers])).WithLegendPlacement(placement).Prepare(Token);
             var before = new bool[30];
             for (var width = 50; width <= 400; width += 10)
             {
@@ -389,7 +389,7 @@ public class LongNameTests
         var turned = Plots.Bars(names, Enumerable.Range(1, 10).ToArray());
         var numeric = Panel.Create(Mark.Line(Column.Copy([0, 1]), Column.Copy([2, 9])).WithTitle("Expected score in each of the years"));
         var brief = Plots.Bars(["A", "B"], [3, 4]);
-        var layout = Figure.Grid(1, 3, turned, numeric, brief).WithSharedY().WithLegendPlacement(placement).Prepare()
+        var layout = Figure.Grid(1, 3, turned, numeric, brief).WithSharedY().WithLegendPlacement(placement).Prepare(Token)
             .Layout(_page, _style, CultureInfo.InvariantCulture, Token);
 
         CheckLabels(layout, _page);
@@ -399,7 +399,7 @@ public class LongNameTests
 
         // Two panels with the same names in one column keep the same width, although only one has a legend.
         var titled = Panel.Create(Mark.Bars(Column.Copy(names), Column.Copy([.. Enumerable.Range(1, 10)])).WithTitle("First year"));
-        var column = Figure.Grid(2, 1, titled, turned).WithSharedX().WithLegendPlacement(placement).Prepare()
+        var column = Figure.Grid(2, 1, titled, turned).WithSharedX().WithLegendPlacement(placement).Prepare(Token)
             .Layout(new(400, 480), _style, CultureInfo.InvariantCulture, Token);
         CheckLabels(column, new(400, 480));
         Assert.Equal(20, column.Labels.Count(label => label.Role == LabelRole.XTick && label.IsTurned));
@@ -451,7 +451,7 @@ public class LongNameTests
     {
         var panels = Enumerable.Range(0, 4).Select(panel => Panel.Create([.. Enumerable.Range(1, 6).Select(i =>
             Mark.Line(Column.Copy([0, 1]), Column.Copy([i, panel])).WithTitle($"Schools in region {(panel * 6) + i}"))])).ToArray();
-        var layout = Figure.Grid(2, 2, panels).WithSharedLegend().WithLegendPlacement(placement).WithTitle("Scores").Prepare()
+        var layout = Figure.Grid(2, 2, panels).WithSharedLegend().WithLegendPlacement(placement).WithTitle("Scores").Prepare(Token)
             .Layout(_page, _style, CultureInfo.InvariantCulture, Token);
 
         CheckLabels(layout, _page);
@@ -471,13 +471,13 @@ public class LongNameTests
         Assert.Equal(figure, figure.WithLegendPlacement(LegendPlacement.Below));
         Assert.NotEqual(figure, right);
         Assert.Equal(figure, right.WithLegendPlacement(LegendPlacement.Below));
-        Assert.Equal(figure.Prepare().Summary, right.Prepare().Summary);
+        Assert.Equal(figure.Prepare(Token).Summary, right.Prepare(Token).Summary);
         Assert.Throws<ArgumentOutOfRangeException>(() => figure.WithLegendPlacement((LegendPlacement)42));
 
         // Without a legend the placement changes nothing on the page.
         Assert.Equal(
-            Write(figure.WithLegend(false).Prepare().Layout(_page, _style, CultureInfo.InvariantCulture, Token)),
-            Write(right.WithLegend(false).Prepare().Layout(_page, _style, CultureInfo.InvariantCulture, Token)));
+            Write(figure.WithLegend(false).Prepare(Token).Layout(_page, _style, CultureInfo.InvariantCulture, Token)),
+            Write(right.WithLegend(false).Prepare(Token).Layout(_page, _style, CultureInfo.InvariantCulture, Token)));
     }
 
     [Theory]
@@ -492,7 +492,7 @@ public class LongNameTests
         var fsharp = FSharp.Figure.withLegendPlacement(placement, FSharp.Figure.single(FSharp.Panel.create([layer])));
 
         Assert.Equal(csharp, fsharp);
-        var (first, second) = (csharp.Prepare(), fsharp.Prepare());
+        var (first, second) = (csharp.Prepare(Token), fsharp.Prepare(Token));
         Assert.Equal(first.Summary, second.Summary);
         Assert.Equal(TableEmitter.Write(first), TableEmitter.Write(second));
         Assert.Equal(

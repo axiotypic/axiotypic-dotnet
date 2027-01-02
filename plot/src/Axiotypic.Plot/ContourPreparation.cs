@@ -14,7 +14,7 @@ internal sealed partial class PanelPreparation
         var x = _x.BindContinuous(layer.Key!, grid.X, [new(0, grid.X.Values.Length)], static _ => null);
         var y = _y.BindContinuous(layer.Key!, grid.Y, [new(0, grid.Y.Values.Length)], static _ => null);
         var levels = data.Levels?.Values ?? ContourLevels.Choose(grid);
-        var lines = ContourLines.Trace(grid, levels);
+        var lines = ContourLines.Trace(grid, levels, cancellation);
         return new(
             layer.Key!,
             MarkKind.Line,
@@ -22,7 +22,7 @@ internal sealed partial class PanelPreparation
             [Place("x", lines.X, lines.ExactX), Place("y", lines.Y, lines.ExactY)],
             [.. lines.Lines.Select(line => line.Points)],
             new ContourSource(grid, levels, lines.Lines, [x, y]),
-            lines.CreateTable(grid));
+            lines.CreateTable(grid, cancellation));
 
         static PreparedColumn Place(string name, ImmutableArray<double> rounded, ImmutableArray<ExactNumber>? exact) =>
             exact is { } values ? new FractionColumn(name, values) : new PreparedColumn<double>(name, Column.Share(rounded));

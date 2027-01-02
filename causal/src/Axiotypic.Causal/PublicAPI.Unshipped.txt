@@ -1,39 +1,8 @@
 #nullable enable
-Axiotypic.Causal.AdjustmentCheck.HasFormula.get -> bool
-Axiotypic.Causal.AdjustmentDiagnostic.Arrows.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagArrow!>!
-Axiotypic.Causal.Dag.Arrows.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagArrow!>!
-Axiotypic.Causal.Dag.GetVariable(string! id) -> Axiotypic.Causal.DagVariable!
-Axiotypic.Causal.Dag.IsDSeparated(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second) -> bool
-Axiotypic.Causal.Dag.SimplePaths(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, int limit, System.Threading.CancellationToken cancellationToken) -> System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!>!
-Axiotypic.Causal.Dag.TryFindOpenTrail(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, System.Collections.Generic.IEnumerable<Axiotypic.Causal.DagVariable!>! given, out Axiotypic.Causal.OpenTrail? trail) -> bool
-Axiotypic.Causal.Dag.TryGetVariable(string! id, out Axiotypic.Causal.DagVariable? variable) -> bool
-Axiotypic.Causal.DagArrow
-Axiotypic.Causal.DagArrow.<Clone>$() -> Axiotypic.Causal.DagArrow!
-Axiotypic.Causal.DagArrow.Deconstruct(out Axiotypic.Causal.DagVariable! from, out Axiotypic.Causal.DagVariable! to) -> void
-Axiotypic.Causal.DagArrow.Equals(Axiotypic.Causal.DagArrow? other) -> bool
-Axiotypic.Causal.DagArrow.From.get -> Axiotypic.Causal.DagVariable!
-Axiotypic.Causal.DagArrow.To.get -> Axiotypic.Causal.DagVariable!
 Axiotypic.Causal.DagBuilder.AddArrow(Axiotypic.Causal.DagVariable! from, Axiotypic.Causal.DagVariable! to) -> void
 Axiotypic.Causal.DagBuilder.AddLatentVariable(string! id, int? time = null) -> Axiotypic.Causal.DagVariable!
 Axiotypic.Causal.DagBuilder.AddObservedVariable(string! id, int? time = null) -> Axiotypic.Causal.DagVariable!
-Axiotypic.Causal.DagittyFault
-Axiotypic.Causal.DagittyFault.Column.get -> int
-Axiotypic.Causal.DagittyFault.Line.get -> int
-Axiotypic.Causal.DagittyFault.Reason.get -> string!
-Axiotypic.Causal.FrontDoorCheck.HasFormula.get -> bool
-Axiotypic.Causal.FrontDoorDiagnostic.Arrows.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagArrow!>!
-Axiotypic.Causal.TotalEffectQuestion.HasCausalPath.get -> bool
-override Axiotypic.Causal.DagArrow.Equals(object? obj) -> bool
-override Axiotypic.Causal.DagArrow.GetHashCode() -> int
-override Axiotypic.Causal.DagArrow.ToString() -> string!
 override Axiotypic.Causal.DagFault.ToString() -> string!
-static Axiotypic.Causal.DagArrow.operator !=(Axiotypic.Causal.DagArrow? left, Axiotypic.Causal.DagArrow? right) -> bool
-static Axiotypic.Causal.DagArrow.operator ==(Axiotypic.Causal.DagArrow? left, Axiotypic.Causal.DagArrow? right) -> bool
-static Axiotypic.Causal.Dagitty.Parse(string! text) -> Axiotypic.Causal.Dagitty!
-static Axiotypic.Causal.Dagitty.TryParse(string? text, out Axiotypic.Causal.Dagitty? document) -> bool
-static Axiotypic.Causal.Dagitty.TryParseWithFault(string? text, out Axiotypic.Causal.Dagitty? document, out Axiotypic.Causal.DagittyFault? fault) -> bool
-*REMOVED*Axiotypic.Causal.AdjustmentDiagnostic.Arrows.get -> System.Collections.Generic.IReadOnlyList<(Axiotypic.Causal.DagVariable! From, Axiotypic.Causal.DagVariable! To)>!
 *REMOVED*Axiotypic.Causal.DagBuilder.Arrow(Axiotypic.Causal.DagVariable! from, Axiotypic.Causal.DagVariable! to) -> Axiotypic.Causal.DagBuilder!
 *REMOVED*Axiotypic.Causal.DagBuilder.Latent(string! id, int? time = null) -> Axiotypic.Causal.DagVariable!
 *REMOVED*Axiotypic.Causal.DagBuilder.Observed(string! id, int? time = null) -> Axiotypic.Causal.DagVariable!
-*REMOVED*Axiotypic.Causal.FrontDoorDiagnostic.Arrows.get -> System.Collections.Generic.IReadOnlyList<(Axiotypic.Causal.DagVariable! From, Axiotypic.Causal.DagVariable! To)>!

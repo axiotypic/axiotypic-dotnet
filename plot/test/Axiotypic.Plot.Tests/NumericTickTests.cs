@@ -11,6 +11,8 @@ namespace Axiotypic.Plot.Tests;
 
 public class NumericTickTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private static readonly SizeD _size = new(640, 480);
 
     [Fact]
@@ -18,9 +20,9 @@ public class NumericTickTests
     {
         var axis = Axis.Linear(new Range<int>(-12, 12)).WithTitle("Residual");
         var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]);
-        var original = Figure.Single(panel.WithY(axis)).Prepare();
+        var original = Figure.Single(panel.WithY(axis)).Prepare(Token);
         var chosen = axis.WithTicks([-20, -10, 0, 10, 20]);
-        var prepared = Figure.Single(panel.WithY(chosen)).Prepare();
+        var prepared = Figure.Single(panel.WithY(chosen)).Prepare(Token);
         Assert.Equal(original.Summary, prepared.Summary);
         Assert.Equal<double>(original.GetTable("residuals").Values<double>("residual"), prepared.GetTable("residuals").Values<double>("residual"));
         Assert.Equal(original.Panels[0].Y.Domain, prepared.Panels[0].Y.Domain);
@@ -67,7 +69,7 @@ public class NumericTickTests
         Assert.Equal(Labels(axis), Labels(axis.WithTicks<int>([]).WithAutomaticTicks()));
 
         var empty = Figure.Single(Plots.Points(Array.Empty<int>(), Array.Empty<int>()).WithX(Axis.Linear().WithTicks([1, 2])));
-        Assert.Null(empty.Prepare().Panels[0].X.Domain);
+        Assert.Null(empty.Prepare(Token).Panels[0].X.Domain);
         Assert.DoesNotContain(empty.Layout(TestContext.Current.CancellationToken).Labels, label => label.Role == LabelRole.XTick);
     }
 
@@ -231,7 +233,7 @@ public class NumericTickTests
         var request = Panel.Create().WithX(Axis.Log10().WithMargin(0).WithTicks([1, 10, 100], ["a", "b", "c"]));
         var first = Plots.Line([1, 10], [0, 1]).WithX(Axis.Log10());
         var second = Plots.Line([10, 100], [0, 1]).WithX(Axis.Log10());
-        var panels = Figure.Grid(2, 2, request, first, request, second).WithSharedX(AxisSharing.Row).Prepare().Panels;
+        var panels = Figure.Grid(2, 2, request, first, request, second).WithSharedX(AxisSharing.Row).Prepare(Token).Panels;
 
         CheckRow(0, ["a", "b"]);
         CheckRow(2, ["b", "c"]);
@@ -266,7 +268,7 @@ public class NumericTickTests
             var grid = Figure.Grid(1, 2, points, panel).WithSharedX().WithSharedY();
             foreach (var figure in new[] { Figure.Single(panel), grid })
             {
-                Assert.False(figure.Prepare().TryLayout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture,
+                Assert.False(figure.Prepare(Token).TryLayout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture,
                     TestContext.Current.CancellationToken, out _, out var faults));
                 Assert.Contains(faults, fault => fault.Code == PlotDiagnosticCode.NotEnoughSpace
                     && fault.Panel == "panel-1" && fault.Channel == channel);
@@ -304,7 +306,7 @@ public class NumericTickTests
         var x = Axis.SquareRoot(new Range<int>(1, 9))
             .WithTicks([4.0000000000000013m, 4.0000000000000014m], ["A", "B"]);
         var figure = Figure.Single(Panel.Create().WithX(x));
-        var ticks = figure.Prepare().Panels[0].X.RequestedTicks!.Value;
+        var ticks = figure.Prepare(Token).Panels[0].X.RequestedTicks!.Value;
         Assert.Equal(Math.BitIncrement(0.5), ticks[0].Fraction);
         Assert.Equal(Math.BitIncrement(ticks[0].Fraction), ticks[1].Fraction);
         var fault = Assert.Single(LayoutFaults(figure, _size));
@@ -339,7 +341,7 @@ public class NumericTickTests
     {
         var x = Axis.Linear(new Range<double>(0, double.MaxValue)).WithTicks([0, double.Epsilon]);
         var panel = Plots.Points([0, 1], [0, 1]).WithX(x);
-        Assert.False(Figure.Single(panel).Prepare().TryLayout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture,
+        Assert.False(Figure.Single(panel).Prepare(Token).TryLayout(_size, Figure.DefaultTextStyle(12), CultureInfo.InvariantCulture,
             TestContext.Current.CancellationToken, out _, out var faults));
         Assert.Equal(PlotDiagnosticCode.PrecisionLoss, Assert.Single(faults).Code);
     }
