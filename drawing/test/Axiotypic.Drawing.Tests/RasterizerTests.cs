@@ -1,8 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics;
 using System.Buffers;
+using System.Numerics;
 using Axiotypic.Drawing.Raster;
 
 namespace Axiotypic.Drawing.Tests;
@@ -385,14 +385,21 @@ public class RasterizerTests
     [Fact]
     public async Task CompetingDisposalsReturnTheOwnerOnlyOnce()
     {
-        var owner = new BlockingOwner();
-        var bitmap = new RasterBitmap(new(1, 1), owner);
-        var first = Task.Run(bitmap.Dispose);
+        using var owner = new BlockingOwner();
+        using var bitmap = new RasterBitmap(new(1, 1), owner);
+        var first = Task.Run(bitmap.Dispose, Token);
         await owner.FirstDisposalStarted.Task.WaitAsync(Token);
-        var second = Task.Run(bitmap.Dispose);
+        var second = Task.Run(bitmap.Dispose, Token);
 
-        await second.WaitAsync(Token);
-        owner.ReleaseFirstDisposal.TrySetResult();
+        try
+        {
+            await second.WaitAsync(Token);
+        }
+        finally
+        {
+            owner.ReleaseFirstDisposal.TrySetResult();
+        }
+
         await first.WaitAsync(Token);
 
         Assert.Equal(1, owner.Disposals);
