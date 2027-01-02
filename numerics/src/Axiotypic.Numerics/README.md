@@ -522,9 +522,10 @@ let x = -1.0 + 2.0 * point[0]
 let y = 2.0 + 3.0 * point[1]
 ```
 
-Choose 1 to 64 dimensions. Each `Fill` takes a whole number of rows and continues where the previous call stopped.
-To resume later, pass the saved `NextIndex` as `startIndex` to a new sequence of the same dimension. After index
-`long.MaxValue`, `NextIndex` is null. A batch that would pass the end fails before writing any points.
+Choose 1 to `HaltonSequence.MaxDimension` dimensions. Each `Fill` takes a whole number of rows and continues where the
+previous call stopped. To resume later, pass the saved non-null `NextIndex` as `startIndex` to a new sequence of the
+same dimension. After index `long.MaxValue`, `NextIndex` is null. A batch that would pass the end fails before writing
+any points.
 
 Coordinates round to the nearest `double` in [0, 1). Large indices can give the same rounded value. Scaling to a box
 can round a result up to the upper bound. In higher dimensions pairs of coordinates can form stripes. For example,
@@ -533,9 +534,9 @@ to your calculation. The points are dependent, so the usual standard error for i
 
 ### Sobol points for integration and simulation
 
-Use `SobolSequence` to spread points over a unit cube of 1 to 64 dimensions. For example, estimate the integral of
-`x * y` over the unit square by averaging its values at 1,024 points. The estimate is about 0.249516. The exact integral
-is 1/4.
+Use `SobolSequence` to spread points over a unit cube of 1 to `SobolSequence.MaxDimension` dimensions. For example,
+estimate the integral of `x * y` over the unit square by averaging its values at 1,024 points. The estimate is about
+0.249516. The exact integral is 1/4.
 
 ```csharp
 using Axiotypic.Numerics.RandomNumbers;
@@ -568,7 +569,7 @@ let estimate =
 
 Each row is one point. Row `i`, coordinate `j` is at `i * Dimension + j`, counting both from zero. `Fill` accepts any
 number of complete rows, including one point at a time. Both calls continue at `NextIndex`. To resume elsewhere, pass
-that index as `startIndex` to a new sequence of the same dimension.
+that non-null index as `startIndex` to a new sequence of the same dimension.
 
 `FillBlock` requires a power of two rows and a starting index divisible by that row count. For example, blocks of
 1,024 points can start at 0, 1,024 or 2,048. In each coordinate, exactly one point falls in each of the 1,024 equal
@@ -578,7 +579,7 @@ for independent draws does not apply.
 
 The sequence starts at the origin in Gray code order and uses 53 bits per coordinate. All values are exact multiples
 of 2⁻⁵³ below one. Indices run from 0 through 2⁵³ − 1. A request past the end throws `InvalidOperationException` before
-writing any points. At exhaustion, `NextIndex` equals `SobolSequence.PointCount`.
+writing any points. At exhaustion, `NextIndex` is null.
 
 The coordinates match the first 64 dimensions of unscrambled
 [SciPy Sobol](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.qmc.Sobol.html) with `bits=53`.

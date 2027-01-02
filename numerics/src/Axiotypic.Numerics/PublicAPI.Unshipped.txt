@@ -34,10 +34,9 @@ Axiotypic.Numerics.RandomNumbers.SobolSequence
 Axiotypic.Numerics.RandomNumbers.SobolSequence.Dimension.get -> int
 Axiotypic.Numerics.RandomNumbers.SobolSequence.Fill(System.Span<double> destination) -> void
 Axiotypic.Numerics.RandomNumbers.SobolSequence.FillBlock(System.Span<double> destination) -> void
-Axiotypic.Numerics.RandomNumbers.SobolSequence.NextIndex.get -> long
+Axiotypic.Numerics.RandomNumbers.SobolSequence.NextIndex.get -> long?
 Axiotypic.Numerics.RandomNumbers.SobolSequence.SobolSequence(int dimension, long startIndex = 0) -> void
 Axiotypic.Numerics.SpecialFunctions
-const Axiotypic.Numerics.RandomNumbers.SobolSequence.MaxDimension = 64 -> int
 const Axiotypic.Numerics.RandomNumbers.SobolSequence.PointCount = 9007199254740992 -> long
 static Axiotypic.Numerics.LinearAlgebra.Matrix.Copy<T>(System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<T>!>! rows) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>
 static Axiotypic.Numerics.LinearAlgebra.Matrix.Copy<T>(System.ReadOnlySpan<T> values, int rows, int columns) -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<T>
@@ -58,5 +57,6 @@ static Axiotypic.Numerics.Optimization.LevenbergMarquardt.MinimizeBounded(Axioty
 static Axiotypic.Numerics.Optimization.Losses.IsSupported<T>() -> bool
 static Axiotypic.Numerics.Optimization.StochasticOptimizer.IsSupported<T>() -> bool
 static Axiotypic.Numerics.RandomNumbers.HaltonSequence.MaxDimension.get -> int
+static Axiotypic.Numerics.RandomNumbers.SobolSequence.MaxDimension.get -> int
 static Axiotypic.Numerics.SpecialFunctions.Digamma(double z) -> double
 static Axiotypic.Numerics.SpecialFunctions.LogGamma(double z) -> double
