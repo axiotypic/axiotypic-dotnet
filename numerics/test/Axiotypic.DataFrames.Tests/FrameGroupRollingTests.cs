@@ -285,6 +285,17 @@ public sealed class FrameGroupRollingTests
         Assert.Equal([double.MaxValue, double.MaxValue, double.MaxValue / 2], extreme.RollingMean(s_score, 2, 1).ToArray());
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void AShortWindowOfALargeGroupAllocatesLittleMoreThanItsResult(int window)
+    {
+        const int Rows = 100_000;
+        var groups = One([.. Enumerable.Range(0, Rows).Select(i => i % 10 == 0 ? Gap : i)]);
+        Assert.InRange(AllocationCounter.Allocated(() => groups.RollingSum(s_score, window, 1)), Rows * 8, (Rows * 8) + 4096);
+        Assert.InRange(AllocationCounter.Allocated(() => groups.RollingMean(s_score, window, 1)), Rows * 8, (Rows * 8) + 4096);
+    }
+
     [Fact]
     public void OnlyAWindowWithEnoughValuesCanOverflow()
     {
@@ -297,8 +308,15 @@ public sealed class FrameGroupRollingTests
         Assert.Equal<NaInt<long>>([NaInt<long>.Na], One(ulong.MaxValue).RollingSum(Col.Named<ulong>("score"), 2, 2).ToArray());
         Assert.Throws<OverflowException>(() => One(ulong.MaxValue).RollingSum(Col.Named<ulong>("score"), 2, 1));
 
+        // The second addition does not fit, although the whole window would.
+        Assert.Throws<OverflowException>(() => One(long.MaxValue - 1, 2, -2).RollingSum(wide, 3, 3));
+        Assert.Equal<NaInt<long>>([NaInt<long>.Na, NaInt<long>.Na, long.MaxValue - 1],
+            One(-2, 2, long.MaxValue - 1).RollingSum(wide, 3, 3).ToArray());
+
         var fee = Col.Named<decimal>("score");
         Assert.Throws<OverflowException>(() => One(decimal.MaxValue, 1m).RollingSum(fee, 2, 1));
+        Assert.Throws<OverflowException>(() => One(decimal.MaxValue, 1m, -1m).RollingSum(fee, 3, 3));
+        Assert.Throws<OverflowException>(() => One(decimal.MaxValue, decimal.MaxValue).RollingMean(fee, 2, 1));
         Assert.Equal<NaValue<decimal>>([decimal.MaxValue, 1m], One(decimal.MaxValue, 1m).RollingSum(fee, 1, 1).ToArray());
     }
 

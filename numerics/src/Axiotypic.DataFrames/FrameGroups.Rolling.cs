@@ -81,8 +81,8 @@ public sealed partial class FrameGroups
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="window"/> is less than one, or
     /// <paramref name="minimumPresent"/> is less than one or greater than <paramref name="window"/>.</exception>
     /// <exception cref="InvalidOperationException">The column is categorical.</exception>
-    /// <exception cref="OverflowException">A value or sum is outside the range of a signed 64-bit integer, or equals
-    /// <see cref="long.MaxValue"/>, which represents NA.</exception>
+    /// <exception cref="OverflowException">A value, or the sum at any step of a window, is outside the range of a signed
+    /// 64-bit integer or equals <see cref="long.MaxValue"/>, which represents NA.</exception>
     public ReadOnlySeries<NaInt<long>> RollingSum<T>(ColumnRef<T> column, int window, int minimumPresent)
         where T : struct, IBinaryInteger<T> =>
         CalculateWindows(column, window, minimumPresent, "_rolling_sum", static value => value,
@@ -133,7 +133,7 @@ public sealed partial class FrameGroups
     /// <summary>Sums the present decimals in each row and the ones just before it in the same group.</summary>
     /// <remarks><inheritdoc cref="RollingSum{T}(ColumnRef{T}, int, int)" path="/remarks/node()"/></remarks>
     /// <exception cref="ArgumentException">The column does not match.</exception>
-    /// <exception cref="OverflowException">A sum is outside the range of a decimal.</exception>
+    /// <exception cref="OverflowException">The sum at any step of a window is outside the range of a decimal.</exception>
     /// <inheritdoc cref="RollingSum(ColumnRef{double}, int, int)"/>
     public ReadOnlySeries<NaValue<decimal>> RollingSum(ColumnRef<decimal> column, int window, int minimumPresent) =>
         CalculateWindows(column, window, minimumPresent, "_rolling_sum", static value => value,
@@ -179,7 +179,8 @@ public sealed partial class FrameGroups
         AverageWindows(column, window, minimumPresent);
 
     /// <inheritdoc cref="RollingMean{T}(ColumnRef{T}, int, int)"/>
-    /// <exception cref="OverflowException">A mean is outside the range of a decimal.</exception>
+    /// <exception cref="OverflowException">The sum at any step of a window is outside the range of a decimal, even if the
+    /// mean would fit.</exception>
     public ReadOnlySeries<NaValue<decimal>> RollingMean(ColumnRef<decimal> column, int window, int minimumPresent) =>
         CalculateWindows(column, window, minimumPresent, "_rolling_mean", static value => value,
             static values => (NaValue<decimal>)Reduction.Mean<decimal, decimal>(values));
@@ -213,9 +214,11 @@ public sealed partial class FrameGroups
         var values = FrameColumnExtensions.Measurements(Source, column, nameof(column));
         var absent = Series.Missing<TResult>();
         var result = new TResult[values.Length];
-        // The present values of a group stay together in input order, so each window is a slice and is never copied.
-        var present = new TValue[MaxSize];
-        var members = new int[MaxSize];
+        // The present values of a window stay together in input order, so each window is a slice. Twice the window leaves
+        // room to move the current values to the front only after as many others have left.
+        int capacity = (int)Math.Min(MaxSize, 2L * window);
+        var present = new TValue[capacity];
+        var members = new int[capacity];
         for (int group = 0; group < Count; group++)
         {
             var positions = Positions(group);
@@ -223,18 +226,26 @@ public sealed partial class FrameGroups
             int end = 0;
             for (int i = 0; i < positions.Length; i++)
             {
+                // One row leaves at each step, so at most one value does.
+                if (start < end && members[start] == i - window)
+                {
+                    start++;
+                }
+
                 int row = positions[i];
                 var value = values[row];
                 if (!CategorySet.IsMissing(value))
                 {
+                    if (end == capacity)
+                    {
+                        present.AsSpan(start, end - start).CopyTo(present);
+                        members.AsSpan(start, end - start).CopyTo(members);
+                        end -= start;
+                        start = 0;
+                    }
+
                     present[end] = unwrap(value);
                     members[end++] = i;
-                }
-
-                if (start < end && members[start] <= i - window)
-                {
-                    // One row leaves at each step, so at most one value does.
-                    start++;
                 }
 
                 result[row] = end - start < minimumPresent ? absent : calculate(present.AsSpan(start, end - start));

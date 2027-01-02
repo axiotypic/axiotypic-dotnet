@@ -1320,8 +1320,11 @@ A's first reading of 2 has left the window by the time A records 8, so that sum 
 - **Result types.** They are those of the [grouped sum and mean](#summarize-a-column-by-group), with the same checks.
   Integers give a `NaInt<long>` sum and a `double` mean, and decimals give `NaValue<decimal>` for both. Categorical
   columns are rejected.
-- **Overflow.** An integer or decimal result that does not fit throws `OverflowException`. A window with too few values
-  is not calculated, so it cannot throw. A floating-point sum becomes infinite instead.
+- **Overflow.** Integer and decimal sums check each addition, in input order, and throw `OverflowException` if one does
+  not fit. For integers, `long.MaxValue` does not fit either, because it represents NA. A window of `long.MaxValue - 1`,
+  2 and -2 therefore throws at the second value, although its total would fit. A decimal mean adds its values first,
+  with the same check. A window with too few values is not calculated, so it cannot throw. A floating-point sum becomes
+  infinite instead.
 - **Large values.** Each window is calculated afresh, so a very large or infinite value has no effect after it leaves.
   The time therefore grows with the window, up to the size of the group. To total every visit so far, use
   [`RunningTotal`](#total-the-readings-so-far).
