@@ -52,6 +52,44 @@ let ``Read a slope and handle a missing statistic through the public API`` () =
         Assert.Null table
 
 [<Fact>]
+let ``List the tables of a grid and read a column only if its type matches`` () =
+    let heights =
+        [| 0.; 1.; 1.; 2.; 4. |]
+        |> Mark.histogram (Bins.edges [| 0.; 1.; 4. |]) HistogramScale.Density
+        |> Mark.withKey "sample"
+        |> Panel.single
+
+    let shapes = Mark.violin [| 1.; 2.; 3.; 4.; 5. |] |> Mark.withKey "sample" |> Panel.single
+    let prepared = Figure.grid 1 3 [ Some heights; None; Some shapes ] |> Figure.prepare
+
+    let found =
+        [
+            for entry in prepared.Tables ->
+                string entry.PanelKey, entry.Key, entry.Table.RowCount, entry.Table.GetColumnType "density"
+        ]
+
+    Assert.Equal<(string * string * int * Type) list>(
+        [ "panel-1", "sample", 2, typeof<float>; "panel-3", "sample", 1, typeof<DensityCurve> ],
+        found
+    )
+
+    let densities =
+        [
+            for entry in prepared.Tables do
+                match entry.Table.TryGetValues<float> "density" with
+                | true, values -> yield! values
+                | _ -> ()
+        ]
+
+    Assert.Equal<float list>([ 1. / 5.; 4. / 15. ], densities)
+
+    let table = prepared.Tables[0].Table
+    let present, absent = table.TryGetValues<float> "absent"
+    Assert.False present
+    Assert.False absent.IsDefault
+    Assert.Empty absent
+
+[<Fact>]
 let ``Both faults of a figure come back as values`` () =
     let figure =
         [

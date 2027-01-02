@@ -1,11 +1,13 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using StudyDesigner.Core.Kinds;
+
 namespace StudyDesigner.Core.Simulation;
 
 public class SimulationRunTests
 {
-    private static readonly StudyInputs s_small = Examples.Simulation with { Studies = 20, Sizes = "10, 12" };
+    private static readonly MeansInputs s_small = (Examples.Simulation with { Studies = 20, Sizes = "10, 12" }).ToMeans();
 
     [Fact]
     public async Task Run_ReportsEachSize()
@@ -43,11 +45,11 @@ public class SimulationRunTests
     [Fact]
     public void Results_HoldForInputsThatASimulationDoesNotUse()
     {
-        var state = new SimulationState(Examples.Simulation);
+        var state = new SimulationState(Examples.Simulation.ToMeans());
 
-        Assert.True(state.IsFor(Examples.Simulation with { TargetPercent = 90, Size = 3, Level = 0.1 }));
-        Assert.False(state.IsFor(Examples.Simulation with { Gain = 4 }));
-        Assert.False(state.IsFor(Examples.Simulation with { NarrowWidth = 6 }));
-        Assert.False(state.IsFor(Examples.Simulation with { GainStandardDeviation = 2 }));
+        Assert.True(state.IsFor((Examples.Simulation with { TargetPercent = 90, Size = 3, Level = 0.1 }).ToInputs()));
+        Assert.False(state.IsFor((Examples.Simulation with { Gain = 4 }).ToInputs()));
+        Assert.False(state.IsFor((Examples.Simulation with { NarrowWidth = 6 }).ToInputs()));
+        Assert.False(state.IsFor((Examples.Simulation with { GainStandardDeviation = 2 }).ToInputs()));
     }
 }

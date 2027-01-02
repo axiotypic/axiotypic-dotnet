@@ -59,7 +59,7 @@ public sealed class CategoryFit
     /// <summary>Gets the number of free coefficients.</summary>
     public int Rank => _model.Rank;
 
-    /// <summary>Gets the number of accepted Newton steps.</summary>
+    /// <summary>Gets the number of Newton steps. A step that had to be shortened after it was taken counts again.</summary>
     public int Iterations { get; }
 
     /// <summary>Gets the number of nonempty rows times (classes minus one), less the rank.</summary>

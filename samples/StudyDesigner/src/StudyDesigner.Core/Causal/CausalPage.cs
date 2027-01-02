@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using StudyDesigner.Core.Kinds;
 using static StudyDesigner.Core.Causal.GraphText;
 using static StudyDesigner.Core.StudyText;
 
@@ -145,11 +146,13 @@ public sealed record CausalPage
     /// <summary>
     /// The same study for the power and assurance page. A gain there is in points, for one standard deviation more of the cause.
     /// </summary>
-    /// <param name="inputs">The inputs of that page. They say how many points one standard deviation of the outcome is.</param>
+    /// <param name="expected">
+    /// What a person entered on that page. It says how many points one standard deviation of the outcome is.
+    /// </param>
     /// <returns>The inputs, or null if the analysis does not answer the question or has nothing to find.</returns>
-    public StudyInputs? CreateStudy(StudyInputs inputs)
+    public RegressionInputs? CreateStudy(ExpectedGain expected)
     {
-        ArgumentNullException.ThrowIfNull(inputs);
+        ArgumentNullException.ThrowIfNull(expected);
         if (Analysis is not { Current: { IsValid: true, Spread: > 0 } choice } || !HasEffect(Analysis))
         {
             return null;
@@ -157,24 +160,22 @@ public sealed record CausalPage
 
         // If the gain would be too small or too large for that page, the study gets the usual points. Every effect fits those.
         var effect = double.Abs(Analysis.Effect);
-        var points = inputs.StandardDeviation is >= StudyInputs.SmallestAmount and <= StudyInputs.LargestAmount
-            && effect * inputs.StandardDeviation is >= StudyInputs.SmallestRegressionAmount and <= StudyInputs.LargestAmount
-            ? inputs.StandardDeviation
-            : new StudyInputs().StandardDeviation;
+        var points = Amounts.IsPositive(expected.StandardDeviation)
+            && Amounts.IsPositive(effect * expected.StandardDeviation, RegressionInputs.SmallestGain)
+            ? expected.StandardDeviation
+            : new ExpectedGain().StandardDeviation;
         var gain = Round(effect * points);
-        return inputs with
+        return new(new(Inputs.Graph[Inputs.Cause!.Value].Name, Inputs.Graph[Inputs.Outcome!.Value].Name,
+            [.. choice.Adjusted.Select(id => Inputs.Graph[id].Name)], choice.Spread, LowersOutcome: Analysis.Effect < 0))
         {
-            Design = StudyDesign.Regression,
-            Regression = new(Inputs.Graph[Inputs.Cause!.Value].Name, Inputs.Graph[Inputs.Outcome!.Value].Name,
-                [.. choice.Adjusted.Select(id => Inputs.Graph[id].Name)], choice.Spread, LowersOutcome: Analysis.Effect < 0),
-            Gain = gain,
-            StandardDeviation = points,
-            GainStandardDeviation = double.Max(StudyInputs.SmallestRegressionAmount, Round(gain / 2)),
-            Analysis = AnalysisKind.PValue,
-            Claim = StudyClaim.GainOnly,
-            Level = CausalInputs.Level,
-            Size = Inputs.People,
-            TargetPercent = Inputs.TargetPercent,
+            Expected = expected with
+            {
+                Gain = gain,
+                StandardDeviation = points,
+                GainStandardDeviation = double.Max(RegressionInputs.SmallestGain, Round(gain / 2)),
+            },
+            TTest = new() { Claim = StudyClaim.GainOnly, Level = CausalInputs.Level, Size = Inputs.People },
+            Target = new() { TargetPercent = Inputs.TargetPercent },
         };
 
         // Six decimals, or six digits if the amount is small.

@@ -62,6 +62,31 @@ public class TextLayoutCancellationTests
         AssertCanceled(() => TextLayout.SingleLine(text, style, token), token);
     }
 
+    // An out argument is the variable of the caller, which can hold the last line that was set.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AStopLeavesTheResultsOfAnEarlierCall(bool isCanceledFirst)
+    {
+        using var source = new CancellationTokenSource();
+        Assert.True(TextLayout.TrySingleLine("A\uE000", new(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace },
+            out var line, out var diagnostics));
+        var (earlier, reasons) = (line, diagnostics);
+        Assert.Single(reasons);
+
+        // The second case stops partway, when layout first reads the font.
+        var style = new TextStyle(ObservedFont.Load(source.Cancel), 12);
+        if (isCanceledFirst)
+        {
+            source.Cancel();
+        }
+
+        AssertCanceled(() => TextLayout.TrySingleLine(Text, style, source.Token, out line, out diagnostics), source.Token);
+
+        Assert.Same(earlier, line);
+        Assert.Equal(reasons, diagnostics);
+    }
+
     [Fact]
     public void AMissingArgumentIsReportedBeforeCancellation()
     {

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Unicode;
@@ -48,35 +49,61 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
     private long _pen;
     private Ink? _ink;
 
-    /// <summary>Makes the line.</summary>
-    /// <exception cref="TypographyException">The library cannot set the text in this style.</exception>
-    public TextLine Build()
+    /// <summary>Makes the line, or says why the text or the style does not allow one.</summary>
+    /// <param name="line">The line, or <see langword="null"/> if the method returns <see langword="false"/>.</param>
+    /// <param name="diagnostics">The reasons that there is no line, or the diagnostics of the line.</param>
+    /// <returns><see langword="true"/> if there is a line.</returns>
+    /// <exception cref="TypographyException">
+    /// The font is damaged, lacks a feature that the style turns on or needs an unsupported rule, or the line goes past a limit.
+    /// </exception>
+    public bool TryBuild([NotNullWhen(true)] out TextLine? line, out ImmutableArray<TextDiagnostic> diagnostics)
     {
+        line = null;
         cancellationToken.ThrowIfCancellationRequested();
         if (ShapePlanner.FindProblem(primary) is { } problem)
         {
-            throw new TypographyException(new TextDiagnostic(problem.Code, problem.Message, new SourceRange(0, text.Length)));
+            diagnostics = [new(problem.Code, problem.Message, new SourceRange(0, text.Length))];
+            return false;
         }
 
         CheckMetrics();
-        CheckLineBreaks();
+
+        // A line break stops layout even with replacement.
+        AddLineBreaks();
+        if (_isRejected)
+        {
+            diagnostics = _problems.DrainToImmutable();
+            return false;
+        }
+
         _buffer.ShareLimits(text.Length);
-        var source = Read();
+        if (Read() is not { } source)
+        {
+            diagnostics = _problems.DrainToImmutable();
+            return false;
+        }
+
         foreach (var run in source.SplitRuns())
         {
             cancellationToken.ThrowIfCancellationRequested();
             AddRuns(source, run);
         }
 
-        ThrowIfRejected();
-        return new(
+        diagnostics = _problems.DrainToImmutable();
+        if (_isRejected)
+        {
+            return false;
+        }
+
+        line = new(
             text,
             CheckRange(_offset + Scale(_pen)),
             _ascent,
             _descent,
             _ink is { } ink ? new(ink.Left, -ink.Top, ink.Right, -ink.Bottom) : null,
             _runs.DrainToImmutable(),
-            _problems.DrainToImmutable());
+            diagnostics);
+        return true;
     }
 
     // Include the primary face even on an empty line, then each fallback used.
@@ -93,7 +120,7 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
         _descent = Math.Max(_descent, Scale(Math.Abs(Current.Face.Descender)));
     }
 
-    private void CheckLineBreaks()
+    private void AddLineBreaks()
     {
         // The characters that always end a line in UAX #14, https://www.unicode.org/reports/tr14/.
         const string Breaks = "\n\v\f\r\u0085\u2028\u2029";
@@ -106,12 +133,11 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
                 i += length - 1;
             }
         }
-
-        ThrowIfRejected();
     }
 
     // Reads the text. With replacement, each half of a missing pair becomes U+FFFD, so that every position stays the same.
-    private SourceText Read()
+    // Without it, lists each half and gives null.
+    private SourceText? Read()
     {
         if (SourceText.TryCreate(text, out var source, out var invalid))
         {
@@ -131,7 +157,11 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
             i = next < 0 ? characters.Length : i + 1 + next;
         }
 
-        ThrowIfRejected();
+        if (_isRejected)
+        {
+            return null;
+        }
+
         return SourceText.TryCreate(new(characters), out source, out _)
             ? source
             : throw new InvalidOperationException("The repaired text is not valid.");
@@ -486,14 +516,6 @@ internal sealed partial class LineBuilder(string text, TextStyle primary, Cancel
     {
         _problems.Add(problem);
         _isRejected |= problem.Severity == TextDiagnosticSeverity.Error;
-    }
-
-    private void ThrowIfRejected()
-    {
-        if (_isRejected)
-        {
-            throw new TypographyException(_problems.ToImmutable());
-        }
     }
 
     private double Scale(double units)
