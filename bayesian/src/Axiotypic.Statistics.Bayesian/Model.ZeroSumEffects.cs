@@ -334,7 +334,12 @@ public sealed partial class Model
         CheckAvailable(sampled);
         var check = RefuseUnlessPositive(ref spread);
         var prior = standard ? new Normal(0, 1) : new Normal(0, spread);
-        var contrasts = map(Parameter(sampled, prior, new Dimension("contrast", count)));
+        var choices = _choices.Count;
+        var coordinate = Parameter(sampled, prior, new Dimension("contrast", count));
+        // The choice belongs to the effects, and not to the contrasts that the sampler moves.
+        _choices.RemoveRange(choices, _choices.Count - choices);
+        AddChoice(name, CoordinateKind.ZeroSum, standard, coordinate, 0, spread);
+        var contrasts = map(coordinate);
 
         // The effects carry the check in both forms, so they are undefined where the scale is not positive.
         var effects = new Expr(standard ? Operation.Multiply : Operation.Add, contrasts.Length,

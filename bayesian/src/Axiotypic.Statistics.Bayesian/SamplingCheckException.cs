@@ -16,4 +16,9 @@ public sealed class SamplingCheckException : InvalidOperationException
         : base(check.ToString().TrimEnd('\n'))
     {
     }
+
+    internal SamplingCheckException(RepairedFit repaired)
+        : base(repaired.ToString().TrimEnd('\n'))
+    {
+    }
 }

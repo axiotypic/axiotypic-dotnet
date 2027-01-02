@@ -32,6 +32,7 @@ The `bayes { ... }` block is an F# computation expression. It describes steps to
 | `do! observeSuccesses "water" hits counts` | Adds the observed count to the likelihood. |
 | `build` | Runs the declarations in a fresh model. |
 | `model.Sample(options)` | Generates approximate draws from the posterior. |
+| `model.SampleWithRepairs(options)` | Does the same, and [fits again with another form or setting][core-repairs] if the draws fail their checks. |
 
 ```fsharp
 open System
@@ -957,6 +958,7 @@ let predict (rebuild: unit -> Model) (loaded: Posterior) =
 [core-target]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md#choose-a-target-acceptance
 [core-update]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Updates.md
 [core-convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md
+[core-repairs]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#let-the-library-try-the-changes
 [globe]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.FSharp.Tests/GlobeTests.fs
 [quickstart]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/QuickStart.fsx

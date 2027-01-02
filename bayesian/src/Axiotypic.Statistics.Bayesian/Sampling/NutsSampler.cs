@@ -126,6 +126,11 @@ public static class NutsSampler
             cancellationToken, drawMissing: true);
     }
 
+    // NaN in a position stands for a coordinate that the caller did not set. The positions are in the model's form.
+    internal static NutsSample SampleChanged(SamplerCoordinates target, NutsOptions options, IReadOnlyList<double[]>? starts,
+        CancellationToken cancellationToken) =>
+        SampleCore(target, options, starts, null, MassAdaptationMode.Position, cancellationToken, drawMissing: true);
+
     private static void BeginMonitor(SamplingProgress progress, NutsOptions options)
     {
         if (progress.Monitor.ChainCount != options.Chains)
@@ -212,14 +217,13 @@ public static class NutsSampler
             CancellationToken = cancellationToken,
         };
         cancellationToken.ThrowIfCancellationRequested();
-        if (target is CompiledModel compiled)
-        {
-            compiled.CheckFreeVectors();
-        }
+        var changed = target as SamplerCoordinates;
+        var compiled = changed?.Model ?? target as CompiledModel;
+        compiled?.CheckFreeVectors();
 
         var limit = options.MaxDegreeOfParallelism == -1 ? Environment.ProcessorCount : options.MaxDegreeOfParallelism;
-        var spare = limit > 1 && target is CompiledModel { RepaysWorkers: true } model
-            ? new SpareWorkerTarget(model, limit) : null;
+        var spare = limit > 1 && target is ISharedLogDensity { RepaysWorkers: true } shared
+            ? new SpareWorkerTarget(shared, limit) : null;
         var integrator = new LeapfrogIntegrator(spare ?? target);
         var coordinates = integrator.CoordinateCount;
         if ((long)options.Draws * coordinates > Array.MaxLength)
@@ -239,7 +243,7 @@ public static class NutsSampler
             streams[i] = InferenceStreams.Create(options.Seed, InferenceOperation.Fit, 0, i);
             starts[i] = supplied.IsEmpty || HasMissing(supplied[i])
                 ? DrawStart(target, integrator, streams[i], supplied.IsEmpty ? [] : supplied[i], i, capture, cancellationToken)
-                : StartAt(integrator, supplied[i], i, capture, drawMissing ? "startingValues" : nameof(initialPositions));
+                : StartAt(target, integrator, supplied[i], i, capture, drawMissing ? "startingValues" : nameof(initialPositions));
         }
 
         spare?.Start(options.Chains);
@@ -267,7 +271,7 @@ public static class NutsSampler
             }
         });
 
-        return new NutsSample(options, coordinates, chains, target as CompiledModel);
+        return new NutsSample(options, coordinates, chains, compiled);
 
         NutsChain SampleChain(int i, CancellationToken token)
         {
@@ -290,8 +294,11 @@ public static class NutsSampler
             {
                 var next = warm.Trajectory.Transition(state, rng, workspace, token);
                 state = next.State;
-                state.Position.CopyTo(values.AsSpan(draw * coordinates));
-                diagnostics[draw] = new(state.LogDensity, state.Hamiltonian, next.Termination, next.Depth,
+                var position = values.AsSpan(draw * coordinates, coordinates);
+                state.Position.CopyTo(position);
+                // Keep each draw and its log density in the form that the model declares.
+                var logDensity = changed is null ? state.LogDensity : state.LogDensity - changed.ToModel(position);
+                diagnostics[draw] = new(logDensity, state.Hamiltonian, next.Termination, next.Depth,
                     next.LeapfrogSteps, next.MeanAcceptance, next.MaximumEnergyIncrease);
                 writer?.Retain(state.Position, next.Termination, draw == options.Draws - 1);
             }
@@ -320,11 +327,13 @@ public static class NutsSampler
         return supplied.MoveToImmutable();
     }
 
-    private static LeapfrogState StartAt(LeapfrogIntegrator integrator, ImmutableArray<double> position, int chain,
-        SamplingCapture? capture, string parameterName)
+    private static LeapfrogState StartAt(ILogDensity target, LeapfrogIntegrator integrator, ImmutableArray<double> position,
+        int chain, SamplingCapture? capture, string parameterName)
     {
         var state = new LeapfrogState(integrator);
-        var accepted = integrator.TryStart(state, position.AsSpan(), new double[position.Length], out var rejection);
+        double[] start = [.. position];
+        (target as SamplerCoordinates)?.PlaceStart(start, position.AsSpan());
+        var accepted = integrator.TryStart(state, start, new double[start.Length], out var rejection);
         capture?.Attempt(chain, position, accepted, rejection);
         return accepted ? state : throw new ArgumentException($"Chain {chain} cannot start at the supplied position. " +
             (rejection.Process?.FailureMessage ?? "The log density and its gradient must be finite there."), parameterName);
@@ -358,6 +367,11 @@ public static class NutsSampler
             for (var j = 0; j < position.Length; j++)
             {
                 position[j] = StartCoordinate(rng, supplied, j);
+            }
+
+            if (!supplied.IsEmpty)
+            {
+                (target as SamplerCoordinates)?.PlaceStart(position, supplied.AsSpan());
             }
 
             var accepted = integrator.TryStart(state, position, momentum, out var rejection);

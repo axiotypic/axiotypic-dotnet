@@ -13,6 +13,7 @@
 #:include Hierarchies.cs
 #:include Slopes.cs
 #:include Selection.cs
+#:include Loop.cs
 #:include Tables.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
@@ -43,7 +44,7 @@ if (args is [_, _, _, var path])
 
 if (args is not [var name, var from, var datasets, ..])
 {
-    throw new ArgumentException("Give an experiment (known, unseen, published, pilot, depth, chains, golf, starts, forms, refits, repairs, faults, library, rule, slopes, slope-repairs or selection), the first dataset and how many. "
+    throw new ArgumentException("Give an experiment (known, unseen, published, pilot, depth, chains, golf, starts, forms, refits, repairs, faults, library, rule, slopes, slope-repairs, selection, loop, loop-forms, loop-crossed or loop-peaks), the first dataset and how many. "
         + "Or give calibration alone, or tables and a folder.");
 }
 
@@ -67,6 +68,10 @@ var (header, lines) = name switch
     "slopes" => (Slopes.Header, Slopes.Rule(first, count)),
     "slope-repairs" => (Slopes.RepairsHeader, Slopes.Repairs(first, count)),
     "selection" => (Selection.Header, Selection.Search(first, count)),
+    "loop" => (Loop.Header, Loop.Faults(first, count)),
+    "loop-forms" => (Loop.Header, Loop.Forms(first, count)),
+    "loop-crossed" => (Loop.Header, Loop.Mixed(["crossed", "crossed-effects"], first, count)),
+    "loop-peaks" => (Loop.Header, Loop.Mixed(["groups-and-mixture", "groups-and-sign", "groups-and-near-peaks"], first, count)),
     _ => throw new ArgumentException($"There is no experiment '{name}'."),
 };
 Console.WriteLine(header);

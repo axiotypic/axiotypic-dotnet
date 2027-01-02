@@ -273,7 +273,8 @@ Chain 3: step size 0.72, 3 divergences in warm-up
   `CheckSampling` counts only the divergences after warm-up.
 - **A scale is close to a standard deviation.** `InverseMass` holds its square, the variance that the chain
   [estimated in its last window](#adapt-the-diagonal-mass-and-run-independent-chains). It applies to the coordinate that
-  the sampler moves. For a positive parameter, that is the logarithm.
+  the sampler moves. For a positive parameter, that is the logarithm. After
+  [`SampleWithRepairs`](Convergence.md#let-the-library-try-the-changes), it can be the other form of a declaration.
 - **Every scale is 1 if warm-up did not learn them.** This happens with fewer than 20 warm-up steps or with
   `AdaptMass = false`. If `AdaptMass` is true and there are fewer than 20 steps,
   [`CheckSampling` does not pass](Convergence.md#give-warm-up-enough-steps).

@@ -116,6 +116,8 @@ public sealed partial class Model
             omega = CorrelationMatrix($"{name}.correlation", q, correlation);
         }
 
+        // The group means have a location and a scale of their own, so each declares a choice. One choice covers them all.
+        var choices = _choices.Count;
         // u_g = diag(scale) L z_g. Each vector below spans groups, including unused keys. For the group means, column i of
         // that equation gives θ_i a normal prior, conditional on the columns before it.
         for (var i = 0; i < q; i++)
@@ -137,7 +139,57 @@ public sealed partial class Model
             _outputs[^1] = _outputs[^1] with { EffectColumn = design.Schema.Columns[i] };
         }
 
-        return new GroupEffect(block, design, block.Groups, Array.AsReadOnly(effects), standard, scales, omega?.Cholesky);
+        var result = new GroupEffect(block, design, block.Groups, Array.AsReadOnly(effects), standard, scales, omega?.Cholesky);
+        CoordinatePart[] means = [.. _choices.Skip(choices).SelectMany(choice => choice.Parts)];
+        _choices.RemoveRange(choices, _choices.Count - choices);
+        _choices.Add(new CoordinateChoice(name, CoordinateKind.Group, standardized: population is null)
+        {
+            Parts = means,
+            Effects = population is null ? result : null,
+        });
+        return result;
+    }
+
+    // Standard normal values do not say which coefficients the group means lie around. A regression that uses both does. Any
+    // answer gives the same posterior, so the first one that fits is enough.
+    private void FindPopulation(GroupEffect[] effects, CoefficientExpr population)
+    {
+        foreach (var effect in effects)
+        {
+            if (_choices.Find(choice => choice.Parts.Length == 0 && choice.Effects == effect) is { } choice)
+            {
+                choice.Parts = LinkGroupMeans(effect, population);
+            }
+        }
+    }
+
+    private static CoordinatePart[] LinkGroupMeans(GroupEffect effect, CoefficientExpr population)
+    {
+        Expr?[] centers = [.. effect.Design.Schema.Columns.Select(column => PopulationValue(population, column))];
+        if (Array.TrueForAll(centers, center => center is null))
+        {
+            return [];
+        }
+
+        // Column i of θ_g = β + diag(scale) L z_g, as in DeclareGroupMeans.
+        var standard = effect.Standard;
+        var parts = new CoordinatePart[centers.Length];
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var location = centers[i];
+            for (var j = 0; j < i; j++)
+            {
+                if (effect.Factor(i, j) is { } factor)
+                {
+                    var shift = factor * standard[j];
+                    location = location is null ? shift : location + shift;
+                }
+            }
+
+            parts[i] = new(standard[i], location ?? Expr.Constant(0), effect.Factor(i, i)!);
+        }
+
+        return parts;
     }
 
     private Expr DeclareGroupMeans(string name, Expr? center, int i, Expr[] standard, Expr[] scales, CholeskyExpr? factor,

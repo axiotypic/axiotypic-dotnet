@@ -1,1 +1,49 @@
 #nullable enable
+Axiotypic.Statistics.Bayesian.CompiledModel.SampleWithRepairs(Axiotypic.Statistics.Bayesian.NutsOptions! options, Axiotypic.Statistics.Bayesian.RepairPolicy? policy = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.RepairedFit!
+Axiotypic.Statistics.Bayesian.CompiledModel.SampleWithRepairs(Axiotypic.Statistics.Bayesian.NutsOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, Axiotypic.Statistics.Bayesian.RepairPolicy? policy = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.RepairedFit!
+Axiotypic.Statistics.Bayesian.Model.SampleWithRepairs(Axiotypic.Statistics.Bayesian.NutsOptions! options, Axiotypic.Statistics.Bayesian.RepairPolicy? policy = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.RepairedFit!
+Axiotypic.Statistics.Bayesian.Model.SampleWithRepairs(Axiotypic.Statistics.Bayesian.NutsOptions! options, System.ReadOnlySpan<System.Collections.Generic.IReadOnlyDictionary<string!, double[]!>!> startingValues, Axiotypic.Statistics.Bayesian.RepairPolicy? policy = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.RepairedFit!
+Axiotypic.Statistics.Bayesian.RepairAttempt
+Axiotypic.Statistics.Bayesian.RepairAttempt.Change.get -> Axiotypic.Statistics.Bayesian.RepairChange
+Axiotypic.Statistics.Bayesian.RepairAttempt.Coordinates.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Axiotypic.Statistics.Bayesian.ParameterCoordinates>!
+Axiotypic.Statistics.Bayesian.RepairAttempt.Failure.get -> System.Exception?
+Axiotypic.Statistics.Bayesian.RepairAttempt.LeapfrogSteps.get -> long
+Axiotypic.Statistics.Bayesian.RepairAttempt.LowestEffectiveSampleSize.get -> double
+Axiotypic.Statistics.Bayesian.RepairAttempt.Options.get -> Axiotypic.Statistics.Bayesian.NutsOptions!
+Axiotypic.Statistics.Bayesian.RepairAttempt.Parent.get -> int?
+Axiotypic.Statistics.Bayesian.RepairAttempt.Passed.get -> bool
+Axiotypic.Statistics.Bayesian.RepairAttempt.Warnings.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.SamplingDiagnostic>!
+Axiotypic.Statistics.Bayesian.RepairChange
+Axiotypic.Statistics.Bayesian.RepairChange.Coordinates = 1 -> Axiotypic.Statistics.Bayesian.RepairChange
+Axiotypic.Statistics.Bayesian.RepairChange.Length = 5 -> Axiotypic.Statistics.Bayesian.RepairChange
+Axiotypic.Statistics.Bayesian.RepairChange.MaxDepth = 4 -> Axiotypic.Statistics.Bayesian.RepairChange
+Axiotypic.Statistics.Bayesian.RepairChange.None = 0 -> Axiotypic.Statistics.Bayesian.RepairChange
+Axiotypic.Statistics.Bayesian.RepairChange.TargetAcceptance = 3 -> Axiotypic.Statistics.Bayesian.RepairChange
+Axiotypic.Statistics.Bayesian.RepairChange.Warmup = 2 -> Axiotypic.Statistics.Bayesian.RepairChange
+Axiotypic.Statistics.Bayesian.RepairOutcome
+Axiotypic.Statistics.Bayesian.RepairOutcome.LimitReached = 2 -> Axiotypic.Statistics.Bayesian.RepairOutcome
+Axiotypic.Statistics.Bayesian.RepairOutcome.NoChangeLeft = 1 -> Axiotypic.Statistics.Bayesian.RepairOutcome
+Axiotypic.Statistics.Bayesian.RepairOutcome.Passed = 0 -> Axiotypic.Statistics.Bayesian.RepairOutcome
+Axiotypic.Statistics.Bayesian.RepairOutcome.RegionMissed = 3 -> Axiotypic.Statistics.Bayesian.RepairOutcome
+Axiotypic.Statistics.Bayesian.RepairPolicy
+Axiotypic.Statistics.Bayesian.RepairPolicy.AllowCoordinates.get -> bool
+Axiotypic.Statistics.Bayesian.RepairPolicy.AllowCoordinates.init -> void
+Axiotypic.Statistics.Bayesian.RepairPolicy.AllowSettings.get -> bool
+Axiotypic.Statistics.Bayesian.RepairPolicy.AllowSettings.init -> void
+Axiotypic.Statistics.Bayesian.RepairPolicy.Checks.get -> Axiotypic.Statistics.Bayesian.SamplingCheckOptions!
+Axiotypic.Statistics.Bayesian.RepairPolicy.Checks.init -> void
+Axiotypic.Statistics.Bayesian.RepairPolicy.MaxAttempts.get -> int
+Axiotypic.Statistics.Bayesian.RepairPolicy.MaxAttempts.init -> void
+Axiotypic.Statistics.Bayesian.RepairPolicy.MaxRelativeWork.get -> double
+Axiotypic.Statistics.Bayesian.RepairPolicy.MaxRelativeWork.init -> void
+Axiotypic.Statistics.Bayesian.RepairPolicy.RepairPolicy() -> void
+Axiotypic.Statistics.Bayesian.RepairedFit
+Axiotypic.Statistics.Bayesian.RepairedFit.Attempts.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Statistics.Bayesian.RepairAttempt!>!
+Axiotypic.Statistics.Bayesian.RepairedFit.Check.get -> Axiotypic.Statistics.Bayesian.SamplingCheck!
+Axiotypic.Statistics.Bayesian.RepairedFit.Fit.get -> Axiotypic.Statistics.Bayesian.Posterior!
+Axiotypic.Statistics.Bayesian.RepairedFit.Kept.get -> Axiotypic.Statistics.Bayesian.RepairAttempt!
+Axiotypic.Statistics.Bayesian.RepairedFit.Outcome.get -> Axiotypic.Statistics.Bayesian.RepairOutcome
+Axiotypic.Statistics.Bayesian.RepairedFit.Passed.get -> bool
+Axiotypic.Statistics.Bayesian.RepairedFit.ThrowIfFailed() -> void
+Axiotypic.Statistics.Bayesian.RepairedFit.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.Statistics.Bayesian.RepairedFit.ToString() -> string!

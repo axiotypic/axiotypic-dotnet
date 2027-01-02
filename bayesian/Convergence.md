@@ -239,6 +239,125 @@ after centering.
 **Merging parameters changes the model.** If the data fix only the sum of two parameters, use one parameter for the sum.
 If two predictors are nearly equal, keep one. Decide this from what the parameters mean, and not from the warning alone.
 
+## Let the library try the changes
+
+`SampleWithRepairs` fits a model and checks the fit. While a fit fails, it fits again with one change that suits the
+warnings. It changes only the sampler's settings and the form in which the sampler moves values. **It never changes the
+model.** A change of a prior, a likelihood or the data would give another posterior, so that decision stays with you.
+
+Here eight sites each report an effect and its standard error. The errors are large, and the model declares the form that
+suits such weak data badly:
+
+```csharp
+double[] effects = [12, 7, -2, 5, 1, 3, 9, 6];
+double[] errors = [9, 7, 10, 8, 6, 8, 7, 11];
+
+var model = new Model();
+var mean = model.Parameter("mean", new Normal(0, 5));
+var spread = model.Parameter("spread", new HalfNormal(5));
+var site = model.Parameter("site", new Normal(mean, spread), new Dimension("site", 8));
+model.Observe("effect", new Normal(site, Expr.Constant(errors)), effects);
+
+var repaired = model.SampleWithRepairs(new NutsOptions(1));
+Console.WriteLine(repaired);
+```
+
+```fsharp
+let effects = [| 12.; 7.; -2.; 5.; 1.; 3.; 9.; 6. |]
+let errors = [| 9.; 7.; 10.; 8.; 6.; 8.; 7.; 11. |]
+
+let model =
+    bayes {
+        let! mean = parameter "mean" (normal 0. 5.)
+        let! spread = parameter "spread" (halfNormal 5.)
+        let! site = parameterOn "site" (Dimension("site", 8)) (normal mean spread)
+        do! observeValues "effect" (normal site (Expr.Constant errors)) effects
+    }
+    |> build
+
+let repaired = model.SampleWithRepairs(NutsOptions 1UL)
+printfn "%O" repaired
+```
+
+```text
+Fit 2 passed every check.
+
+Fit  Change                             Warnings                                             Lowest ESS  Leapfrog steps
+---  ---------------------------------  ---------------------------------------------------  ----------  --------------
+  1  none                               divergences, rank R-hat, bulk ESS, tail ESS, E-BFMI          68         200,320
+  2  site as Standardized (from fit 1)  none                                                       1647          71,342
+
+To start from this fit next time, declare site with ParameterCoordinates.Standardized.
+```
+
+`repaired.Fit` is the fit that passed. Its draws have the names and values of the model that you declared, whatever form
+the sampler used. `repaired.Attempts` records every fit, and `ThrowIfFailed()` stops a program that needs a pass.
+
+**Read `Passed` before you use the fit.** `Outcome` says how the series ended:
+
+| `Outcome` | Meaning | `Passed` |
+| --- | --- | --- |
+| `Passed` | A fit passed every check | Yes |
+| `NoChangeLeft` | No allowed change is left that suits the warnings | No |
+| `LimitReached` | The series reached a limit on fits or work | No |
+| `RegionMissed` | A fit passed, but a chain of an earlier fit found a region that it never reached | No |
+
+The last three are normal results. They mean that the model needs your attention, so start with [the changes
+above](#choose-what-to-change-after-a-warning). `Fit` is then the one that came closest, or the one that missed the
+region. It can help you to find the cause. Do not report it.
+
+**The warnings decide the order of the changes:**
+
+1. If warm-up had too few steps, use 500.
+2. Use the other form. If the model has several such declarations, change those whose form does not suit how closely the
+   data fix the values. If it has one, and standardized values caused divergences, step 3 comes first unless the data fix
+   the values closely.
+3. For divergences or a low E-BFMI, raise the target acceptance to 0.99.
+4. For depth limit hits alone, raise `MaxDepth` to 12.
+5. For a high R-hat or a low ESS alone, run four times longer. If the chains stay in separate places, this step is left
+   out, because more draws could hide that.
+6. Use the other form for one declaration at a time.
+
+Two repairs can need each other. So a change that helps stays, even if the fit still fails. It helps if it clears a
+warning and adds none, or if the warnings show no clear gain and the ESS per leapfrog step rises. Every fit has the same
+seed, so no fit passes because of another seed alone.
+
+**Set the limits before you see a result.** `RepairPolicy` says which changes are allowed, how many fits may run and how
+much work they may do. By default, there are at most six fits. The later ones together may use ten times as many leapfrog
+steps as the first. If the first fit is shorter than the default, its work is scaled up to the default length:
+
+```csharp
+var policy = new RepairPolicy { AllowSettings = false, MaxAttempts = 3, MaxRelativeWork = 4 };
+var repaired = model.SampleWithRepairs(new NutsOptions(1), policy);
+```
+
+```fsharp
+let policy = RepairPolicy(AllowSettings = false, MaxAttempts = 3, MaxRelativeWork = 4.)
+let repaired = model.SampleWithRepairs(NutsOptions 1UL, policy)
+```
+
+We [tested this][repair-test] on 800 simulated hierarchies and regressions with many slopes. Half of them started in each
+form. The first fit failed for 268, and 263 of those ended in a pass. The later fits usually took less work than the
+first. Eight other kinds of fault need a change of the model. They ended without a pass in 75 of 77 series.
+
+**A series of repairs can still mislead you:**
+
+- **All the chains can miss a region.** The checks compare chains with each other, so they pass if every chain misses the
+  same region. An ordinary fit has this limit too. Take two equal peaks where each chain finds one of them at random. Four
+  chains all find the same one in 1 of 8 fits, and eight chains in 1 of 128. Use more chains if you expect separate
+  regions.
+- **`RegionMissed` can be a false alarm.** A chain that stuck far out in a tail looks like one that found a region. Compare
+  the chains before you decide.
+- **Several tries raise the chance of a pass.** Report the series with the result. `ToString()` gives a table that you
+  can keep.
+- **A form that you wrote yourself stays as it is.** The library cannot see that `mean + scale * z` has another form. Use
+  [`GroupEffects`](Groups.md#choose-what-the-sampler-moves) or
+  [`ParameterCoordinates`](Groups.md#make-the-same-choice-for-any-normal-or-student-t-prior) instead.
+- **A pass says nothing about the model.** A wrong model can sample well. [Compare its predictions with the
+  data](Predictions.md#check-a-statistic-within-and-across-groups).
+
+If you fit the model again, declare it as the report says. The first fit can then pass at once.
+
 ## How often good chains raise a warning
 
 Rank R-hat compares variation between half chains with variation within them. It checks the ranks of both the draws
@@ -532,6 +651,7 @@ energies. `Sampler` is null for draws that began with the prior. A [saved file](
 [rule-test]: ../docs/bayesian-diagnosis/README.md#do-the-ranges-hold-for-other-data
 [slope-test]: ../docs/bayesian-diagnosis/README.md#do-the-ranges-hold-for-the-slopes-of-a-regression
 [repairs]: ../docs/bayesian-diagnosis/README.md#which-change-repairs-a-hierarchy
+[repair-test]: ../docs/bayesian-diagnosis/README.md#can-the-library-repair-a-fit-by-itself
 [compare-chains]: Sampling.md#find-out-why-chains-disagree
 [learned]: Sampling.md#see-what-warm-up-learned
 [rhat-study]: ../docs/bayesian-rhat/README.md
