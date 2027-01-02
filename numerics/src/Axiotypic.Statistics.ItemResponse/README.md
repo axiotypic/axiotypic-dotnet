@@ -599,7 +599,8 @@ to read the item and decide. The library removes nothing and changes no score.
 
 Sometimes the answers cannot tell whether an item works in the same way in both groups. Its row in the table is then
 blank, or has no difference in difficulty. `BlankReason` says why, and so do the text of the check and a note under the
-table. It is null if the item has both numbers.
+table. It is null if the item has both numbers. `ToDataFrame()` has the name of the reason in the column `blankReason`,
+which is empty for such an item.
 
 Suppose that nobody asked the children in the south about "jump":
 

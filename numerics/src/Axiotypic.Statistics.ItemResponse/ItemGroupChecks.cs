@@ -91,7 +91,8 @@ public sealed class ItemGroupChecks : IReadOnlyList<ItemGroupCheck>, IContentSou
     /// <returns>
     /// A frame with the columns <c>item</c>, <c>firstAnswers</c>, <c>secondAnswers</c>, <c>difficultyDifference</c>,
     /// <c>difficultyDifferenceError</c>, <c>discriminationDifference</c>, <c>discriminationDifferenceError</c>,
-    /// <c>chanceDifference</c> and <c>pValue</c>.
+    /// <c>chanceDifference</c>, <c>pValue</c> and <c>blankReason</c>. The last one holds the name of the
+    /// <see cref="ItemGroupBlankReason"/>, and is empty if the item has none.
     /// </returns>
     public ReadOnlyDataFrame ToDataFrame() => ReadOnlyDataFrame.Create(
     [
@@ -105,6 +106,7 @@ public sealed class ItemGroupChecks : IReadOnlyList<ItemGroupCheck>, IContentSou
             name: "discriminationDifferenceError"),
         ReadOnlySeries.Create(_checks.Select(check => check.ChanceDifference).ToArray(), name: "chanceDifference"),
         ReadOnlySeries.Create(_checks.Select(check => check.PValue).ToArray(), name: "pValue"),
+        ReadOnlySeries.Create(_checks.Select(check => check.BlankReason?.ToString() ?? "").ToArray(), name: "blankReason"),
     ]);
 
     /// <summary>Shows a table of the items, with the smallest p-values first.</summary>

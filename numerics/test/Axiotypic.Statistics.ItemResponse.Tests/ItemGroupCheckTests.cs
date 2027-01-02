@@ -234,6 +234,9 @@ public sealed class ItemGroupCheckTests
         Assert.All(checks, check => Assert.Equal(
             check.Name == "word 4" ? ItemGroupBlankReason.OnlyLink : ItemGroupBlankReason.TooFewAnswers, check.BlankReason));
         Assert.Equal("word 4: no p-value, because the groups share no other item", checks["word 4"].ToString());
+        var frame = checks.ToDataFrame();
+        Assert.Equal(frame.Column<string>("item").Select(item => item == "word 4" ? "OnlyLink" : "TooFewAnswers"),
+            frame.Column<string>("blankReason"));
 
         // A note names five of the seven other items, and the limit on the rows does not change it.
         Assert.Contains("The p-value is blank for word 0, word 1, word 2, word 3, word 5 and 2 more, because a group gave ",
@@ -370,9 +373,10 @@ public sealed class ItemGroupCheckTests
         var frame = both.ToDataFrame();
         Assert.Equal(
             ["item", "firstAnswers", "secondAnswers", "difficultyDifference", "difficultyDifferenceError", "discriminationDifference",
-                "discriminationDifferenceError", "chanceDifference", "pValue"],
+                "discriminationDifferenceError", "chanceDifference", "pValue", "blankReason"],
             frame.Select(column => column.Name));
         Assert.Equal(both.Select(check => check.PValue), frame.Column<double>("pValue"));
+        Assert.All(frame.Column<string>("blankReason"), reason => Assert.Equal("", reason));
         Assert.Equal(both.Select(check => check.DifficultyDifferenceError), frame.Column<double>("difficultyDifferenceError"));
     }
 
