@@ -424,12 +424,39 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
         Assert.Empty(CompilationHelper.GetDiagnosticsWithDocumentation(result.NewCompilation));
     }
 
+    [Fact]
+    public void A_constructor_can_call_the_generated_constructor()
+    {
+        var converter = Generate("""
+            [EfCoreValueConverter<Level, int>]
+            public sealed partial class Converter
+            {
+                public Converter(int id) : this() { }
+            }
+            """, "Stored.Storage.Converter");
+
+        Assert.NotNull(converter.GetConstructor([typeof(int)]));
+    }
+
     [Theory]
     [InlineData("[EfCoreValueConverter<Level, int>] public sealed class Converter;", "the class must be partial")]
     [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial record Converter;", "must be a class, not a record")]
     [InlineData("public static class Holder { [EfCoreValueConverter<Level, int>] public sealed partial class Converter; }", "containing type 'Holder' must be partial")]
     [InlineData("[EfCoreValueConverter<Level, int>] public abstract partial class Converter;", "must not be static, abstract or generic")]
     [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class Converter<T>;", "must not be static, abstract or generic")]
+    [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class @Default;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class ToStore;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class FromStore;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class EnsureReadable;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class GetUnderlying;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class FromUnderlying;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Level, short>] public sealed partial class GetUnderlying;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Slug, string>] public sealed partial class FormatInvariant;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Slug, string>] public sealed partial class ParseInvariant;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Flag, bool>] public sealed partial class @EnsureReadable;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class Converter();", "constructor")]
+    [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class Converter(int id);", "constructor")]
+    [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class Converter { public Converter() { } }", "constructor")]
     [InlineData("[EfCoreValueConverter<Level, int>] file sealed partial class Converter;", "'Converter' must not be file-local")]
     [InlineData("file static partial class Holder { [EfCoreValueConverter<Level, int>] public sealed partial class Converter; }", "'Holder' must not be file-local")]
     [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class Converter : System.Exception;", "derives from 'System.Exception'")]
@@ -444,6 +471,16 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Contains(reason, diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
         Assert.True(diagnostic.Location.IsInSource);
+    }
+
+    [Theory]
+    [InlineData("Level, int", "FormatInvariant")]
+    [InlineData("Slug, string", "GetUnderlying")]
+    [InlineData("Flag, bool", "FromUnderlying")]
+    public void A_converter_can_use_the_name_of_a_helper_it_does_not_need(string mapping, string name)
+    {
+        var converter = Generate($"[EfCoreValueConverter<{mapping}>] public sealed partial class {name};");
+        AssertExpressionsCallTheStaticMethods(converter);
     }
 
     [Fact]

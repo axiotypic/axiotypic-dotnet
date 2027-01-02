@@ -11,7 +11,7 @@ internal readonly struct CompleteRows(ImmutableArray<RowRun> runs, int length)
 {
     private int Count { get; } = runs.Sum(run => run.Length);
 
-    public PreparedColumn<T> Keep<T>(string name, Column<T> column, PreparationCancellation cancellation = default)
+    public PreparedColumn<T> Keep<T>(string name, Column<T> column, PreparationCancellation cancellation)
         where T : notnull
     {
         cancellation.Check();
@@ -20,7 +20,7 @@ internal readonly struct CompleteRows(ImmutableArray<RowRun> runs, int length)
         return new(name, Count == length ? column : column.WithValues(Keep(column.Values, cancellation), Present(column, cancellation)));
     }
 
-    public ImmutableArray<T> Keep<T>(ImmutableArray<T> values, PreparationCancellation cancellation = default)
+    public ImmutableArray<T> Keep<T>(ImmutableArray<T> values, PreparationCancellation cancellation)
     {
         if (Count == length)
         {
@@ -64,7 +64,7 @@ internal readonly struct CompleteRows(ImmutableArray<RowRun> runs, int length)
         return present;
     }
 
-    public ImmutableArray<int> Omitted(PreparationCancellation cancellation = default)
+    public ImmutableArray<int> Omitted(PreparationCancellation cancellation)
     {
         if (Count == length)
         {

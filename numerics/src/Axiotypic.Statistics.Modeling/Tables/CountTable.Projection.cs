@@ -25,13 +25,28 @@ public sealed partial class CountTable
     public long[] Margin(params TableAxis[] kept)
     {
         ArgumentNullException.ThrowIfNull(kept);
-        if (kept.Length == 0)
-            return [Total];
+        return MarginWithPositions(kept, out _);
+    }
 
-        var positions = _layout.Varying(_layout.Resolve(kept, nameof(kept)));
+    // Some callers need the cell mapping without the cost of computing the totals.
+    internal (int[] Positions, int Length) MarginShape(IReadOnlyList<TableAxis> kept, string parameter)
+    {
+        if (kept.Count == 0)
+            return ([], 1);
+
+        var positions = _layout.Varying(_layout.Resolve(kept, parameter));
         var length = 1;
         foreach (var position in positions)
             length = checked(length * Axes[position].LevelCount);
+        return (positions, length);
+    }
+
+    internal long[] MarginWithPositions(IReadOnlyList<TableAxis> kept, out int[] positions)
+    {
+        (positions, var length) = MarginShape(kept, nameof(kept));
+        if (length == 1)
+            return [Total];
+
         var counts = new long[length];
         for (var i = 0; i < _counts.Length; i++)
         {

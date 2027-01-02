@@ -172,9 +172,10 @@ advisory leaves adjustment checks available.
 
 ### Test for a formula
 
-`Variables` can be empty for three reasons. The empty set passed, it was rejected, or there was no set to check. Only the
-first has a formula. Without a causal path, `OptimalAdjustmentSet()` returns the report on the endpoints. That report
-passes, so use `HasFormula` and not `Report.Passed` to decide. `FrontDoorCheck` has the same property.
+An empty `Variables` list can mean that the empty set passed, that it failed or that there was no set to check.
+Only the first case gives a formula. With observed endpoints and no causal path, `OptimalAdjustmentSet()` returns a
+passing report with a `NoCausalPath` advisory and no formula. Use `HasFormula` on either `AdjustmentCheck` or
+`FrontDoorCheck` to decide whether you can use the formula.
 
 ```csharp
 var optimal = question.OptimalAdjustmentSet();
@@ -351,8 +352,8 @@ identifies the pairs that are independent without conditioning. For other pairs,
 quadratic time in the number of variables and arrows.
 
 The library does not test the statements. If your test rejects one, that is evidence against the graph, the measurements
-or the assumptions of the test. It is not proof, because a valid test can also reject a true statement by chance. The
-more statements you test, the more likely it is that this happens at least once. If the data agree, the arrows can still
+or the assumptions of the test. A valid test can also reject a true statement by chance. Testing more statements can
+increase the chance of at least one false rejection. If the data agree, the arrows can still
 point the wrong way. For example, `A -> B -> C` and `A <- B -> C` imply the same statement.
 
 ## Show a graph or a report

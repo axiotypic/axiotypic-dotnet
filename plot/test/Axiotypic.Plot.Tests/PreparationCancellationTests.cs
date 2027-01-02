@@ -30,6 +30,10 @@ public class PreparationCancellationTests
         ["panels with shared ticks"] = (7, n => Figure.Grid(1, 2, WithTicks(n), WithTicks(n)).WithSharedX(AxisSharing.Grid)),
         ["panels with shared minor ticks"] = (10, n => Figure.Grid(
             1, 2, WithTicks(n), WithTicks(n).WithX(Axis.Linear().WithMinorTicks(Between(n)))).WithSharedX(AxisSharing.Grid)),
+        ["points with color values"] = (6, n => Figure.Single(WithColors(n))),
+        ["points with color values and a gap"] = (9, n => Single(
+            Mark.Points(Column.Copy([double.NaN, .. Rising(n)]), Column.Copy(Mixed(n + 1))).WithColorValues(Rising(n + 1)))),
+        ["panels with a shared color scale"] = (12, n => Figure.Grid(1, 2, WithColors(n), WithColors(n)).WithSharedColorScale()),
         ["steps with gaps"] = (5, n => Single(Mark.Step(Column.Copy(Rising(n)), WithGaps(n), StepPosition.Start))),
         ["area"] = (3, n => Single(Mark.Area(Rising(n), Mixed(n), 0))),
         ["ranges"] = (4, n => Single(Mark.RangeY(Rising(n), Rising(n), Rising(n), caps: true))),
@@ -267,6 +271,8 @@ public class PreparationCancellationTests
     }
 
     private static Panel WithBars(int count) => Panel.Create(Mark.Bars(Keys(count), Mixed(count)));
+
+    private static Panel WithColors(int count) => Panel.Create(Mark.Points(Rising(count), Mixed(count)).WithColorValues(Mixed(count)));
 
     private static Panel WithTicks(int count) =>
         Panel.Create(Mark.Points(Rising(count), Mixed(count))).WithX(Axis.Linear().WithTicks(Rising(count)));

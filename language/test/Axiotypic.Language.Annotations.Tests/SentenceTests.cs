@@ -382,6 +382,15 @@ public class SentenceTests
     }
 
     [Fact]
+    public void ToStringRefusesAnUninitializedLanguage()
+    {
+        var sentence = Sentence.FromConllu(Row("1", "a")) with { Language = default(LanguageTag) };
+
+        Assert.Throws<FormatException>(() => sentence.ToString());
+        Assert.Throws<FormatException>(() => sentence.TryFormat([], out _, default, null));
+    }
+
+    [Fact]
     public void OnlyValidLanguageCommentsSetOrRepeatTheLanguage()
     {
         var sentence = Sentence.FromConllu(Lines(

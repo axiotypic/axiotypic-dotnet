@@ -136,19 +136,19 @@ public sealed class BetaElicitation
     /// <summary>Gives the shapes, then each fitted value beside the stated one.</summary>
     public override string ToString() => FormattableString.Invariant(
         $"Beta({Distribution.Alpha:G6}, {Distribution.Beta:G6}): ") + string.Join(", ", _quantiles.Select(quantile =>
-            FormattableString.Invariant($"{quantile.FittedValue:G4} for {quantile.Value:G4} at level {Level(quantile.Level)}")));
+            $"{Show(quantile.FittedValue)} for {Show(quantile.Value)} at level {Show(quantile.Level)}"));
 
-    // Four significant digits, or as many more as it takes to keep a level from reading as 1. Seventeen always do, because
-    // every level is below 1. Significant digits never turn a level above 0 into 0.
-    private static string Level(double level)
+    // Four significant digits, or as many more as it takes to keep a number below 1 from reading as 1. Seventeen always do.
+    // Significant digits never turn a number above 0 into 0. A fitted value can itself round to 1, and then reads as 1.
+    private static string Show(double value)
     {
         string text;
         var digits = 4;
         do
         {
-            text = level.ToString(string.Create(CultureInfo.InvariantCulture, $"G{digits++}"), CultureInfo.InvariantCulture);
+            text = value.ToString(string.Create(CultureInfo.InvariantCulture, $"G{digits++}"), CultureInfo.InvariantCulture);
         }
-        while (text == "1");
+        while (text == "1" && value < 1);
         return text;
     }
 

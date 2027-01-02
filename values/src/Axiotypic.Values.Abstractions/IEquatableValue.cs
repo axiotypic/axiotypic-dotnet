@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics;
-
 namespace Axiotypic.Values;
 
 /// <summary>
@@ -20,7 +18,6 @@ public interface IEquatableValue<TSelf, T>
     : IValue<TSelf, T>
     where T
     : IEquatable<T>,
-      IEqualityOperators<T, T, bool>,
       ISpanFormattable,
       ISpanParsable<T>
     where TSelf : struct, IEquatableValue<TSelf, T>;

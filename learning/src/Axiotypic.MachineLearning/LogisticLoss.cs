@@ -9,16 +9,16 @@ internal static class LogisticLoss
 {
     private const int Chunk = 256;
 
-    // Above this, the exponential of a move could overflow, and the difference of two losses keeps enough digits.
-    private const double LargeMove = 100;
+    // For large steps, the exponential of the move can overflow. Use the two tails instead.
+    internal const double LargeMove = 100;
 
     /// <summary>
     /// Returns how much the sum of <c>log(1 + exp(x))</c> changes when each x moves away from a starting value.
     /// </summary>
     /// <remarks>
-    /// Subtracting two sums would leave only their rounding error once the moves are small. Here every term comes from the
-    /// move itself, so a term keeps its digits however small it is. The result is not finite if a value becomes too large
-    /// for a double.
+    /// Subtracting two rounded losses can hide a change. For small moves the formula uses the starting probability
+    /// and the move. A probability that rounds to zero can still hide a change. For large moves the calculation
+    /// separates the linear part of the loss from the logarithmic correction.
     /// </remarks>
     /// <param name="starts">The finite starting value for each term.</param>
     /// <param name="moves">What to add to each starting value.</param>
@@ -51,7 +51,7 @@ internal static class LogisticLoss
             var part = 0.0;
             for (var i = 0; i < length; i++)
             {
-                var change = Math.Abs(moves[i]) > LargeMove ? LogOnePlusExp(starts[i] + moves[i]) - LogOnePlusExp(starts[i])
+                var change = Math.Abs(moves[i]) > LargeMove ? LargeChange(starts[i], moves[i])
                     : starts[i] > 0 ? terms[i] + moves[i]
                     : terms[i];
                 part += weights.IsEmpty ? change : weights[i] * change;
@@ -69,7 +69,17 @@ internal static class LogisticLoss
         return sum.GetSum();
     }
 
-    private static double LogOnePlusExp(double x) => Math.Max(x, 0) + Math.Log(1 + Math.Exp(-Math.Abs(x)));
+    // log(1 + exp(x)) = max(x, 0) + log(1 + exp(−|x|)). Keep the move itself when both
+    // scores are positive. Adding it to a large starting score can lose it altogether.
+    private static double LargeChange(double start, double move)
+    {
+        var end = start + move;
+        var linear = start > 0 && end is > 0 and < double.PositiveInfinity
+            ? move : Math.Max(end, 0) - Math.Max(start, 0);
+        return linear + (Tail(end) - Tail(start));
+
+        static double Tail(double x) => GammaFunctions.LogOnePlus(Math.Exp(-Math.Abs(x)));
+    }
 
     // Double.ExpM1 in .NET 11 subtracts 1 from the exponential, and so loses the digits of a small result. This puts them
     // back. The rounded exponential u is the exact one of log(u), so (u − 1) / log(u) is accurate, and it hardly differs

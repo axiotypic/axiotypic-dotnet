@@ -15,14 +15,10 @@ issue and a plan disagree on design, the plan wins. If they disagree on order, b
 
 ## Why this order
 
-1. **Make results easy to read.** The [content stream](https://github.com/axiotypic/axiotypic-dotnet/issues/897) comes
-   first among the open streams. Samples and tools format their output by hand today, and that code hides what a sample
-   is there to show. It starts with text at a terminal, then the types that hold results, then the samples.
-2. **Gather evidence throughout.** The validation work and the site can fill any gap in the schedule.
-3. **Forecast after that.** Two of its tasks depend on nothing else and can start sooner.
-
-Two tasks in the foundations hold up the most later work outside text and plots. Every stream that ships a package needs
-to test it from a separate consumer, and four libraries plan a saved file format. Settle each once.
+Settle shared decisions before the work that depends on them. Each published package needs a
+[separate consumer](../eng/packages/README.md) to check what users install. Libraries that
+[save fitted models](#rules-for-saved-files) share a design schema. The [Content library](../content/Guide.md)
+lets samples and tools show results without formatting each one by hand.
 
 Releases do not wait for a stream. Every package shares [one version](versioning.md#one-version), and an unfinished
 library stays out with `IsPackable` set to `false`.

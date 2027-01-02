@@ -26,6 +26,9 @@ internal abstract record MarkData
     /// <summary>Gets whether the heights are numbers of observations.</summary>
     public virtual bool IsCount => false;
 
+    /// <summary>Gets the number of rows that can each have a color, or null if the mark has one color.</summary>
+    public virtual int? ColorRows => null;
+
     /// <summary>Checks the data for a panel, and works out what to draw.</summary>
     public abstract PreparedLayer Prepare(Layer layer, PanelPreparation panel);
 }
@@ -58,6 +61,8 @@ internal sealed record PairData<TX, TY>(MarkKind Kind, Column<TX> X, Column<TY> 
     public override bool SupportsMarker => Kind == MarkKind.Points;
 
     public override bool SupportsPattern => Kind == MarkKind.Bars;
+
+    public override int? ColorRows => Kind == MarkKind.Points ? X.Values.Length : null;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel)
     {

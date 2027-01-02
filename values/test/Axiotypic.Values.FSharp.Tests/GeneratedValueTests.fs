@@ -105,3 +105,14 @@ let ``a zero that its type rejects is not written as a value or a key`` () =
 
     Assert.Throws<InvalidOperationException>(fun () -> JsonSerializer.Serialize unset |> ignore) |> ignore
     Assert.Throws<InvalidOperationException>(fun () -> JsonSerializer.Serialize counts |> ignore) |> ignore
+
+[<Fact>]
+let ``a date has the same text in every culture unless a format is given`` () =
+    let thai = CultureInfo.GetCultureInfo "th-TH"
+    let date = ShipDate.FromValue(DateOnly(2026, 12, 31))
+
+    Assert.Equal("2026-12-31", date.ToString())
+    Assert.Equal("2026-12-31", date.ToString(null, thai))
+    Assert.Equal("31/12/2569", date.ToString("dd/MM/yyyy", thai))
+    Assert.Equal(date, ShipDate.Parse("2026-12-31", thai))
+    Assert.Equal("\"2026-12-31\"", JsonSerializer.Serialize date)
