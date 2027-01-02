@@ -17,7 +17,8 @@ internal sealed class StanBuild(string directory, string cmdstan) : IDisposable
 
     internal static string Compiler(string cmdstan)
     {
-        var options = Machine.Output("make", "--no-print-directory", "-s", "-C", cmdstan, "print-CXX",
+        // ResultFile compares this string on resume. Print the fields in order even with parallel MAKEFLAGS.
+        var options = Machine.Output("make", "--no-print-directory", "-s", "-j1", "-C", cmdstan, "print-CXX",
             "print-CXX_MAJOR", "print-CXX_MINOR", "print-CXXFLAGS", "print-CXXFLAGS_PROGRAM", "print-CPPFLAGS",
             "print-STANCFLAGS") ?? throw new InvalidOperationException("Could not read the CmdStan compiler options.");
         return string.Join("; ", options.Split('\n').Select(line => string.Join(' ', line.Split(' ', StringSplitOptions.RemoveEmptyEntries)).Trim()));
@@ -27,26 +28,35 @@ internal sealed class StanBuild(string directory, string cmdstan) : IDisposable
     {
         var source = Path.Combine(directory, "stan");
         var main = Path.Combine(_work.FullName, "gradient.cpp");
+        var entryPoint = $"CMDSTAN_MAIN={_work.Name}/gradient.cpp";
         if (!File.Exists(main))
         {
             File.Copy(Path.Combine(source, "gradient.cpp"), main);
+            // CmdStan appends a suffix for options such as STAN_THREADS. Time the object its link rule uses.
+            var driver = Machine.Output("make", "--no-print-directory", "-s", "-C", cmdstan, entryPoint, "print-CMDSTAN_MAIN_O");
+            if (driver?.Split('=', 2, StringSplitOptions.TrimEntries) is not ["CMDSTAN_MAIN_O", var target]
+                || !target.StartsWith(_work.Name + "/", StringComparison.Ordinal) || !target.EndsWith(".o", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"Could not determine the CmdStan entry point object from '{driver}'.");
+            }
+
             var started = Stopwatch.GetTimestamp();
-            Make("gradient.o");
+            Make(target);
             DriverSeconds = Stopwatch.GetElapsedTime(started).TotalSeconds;
         }
 
         // Time only the C++ object build. Translation, linking and the common main are separate Make targets.
         File.Copy(Path.Combine(source, model + ".stan"), Path.Combine(_work.FullName, model + ".stan"));
-        Make(model + ".hpp");
+        var stem = $"{_work.Name}/{model}";
+        Make(stem + ".hpp");
         var clock = Stopwatch.GetTimestamp();
-        Make(model + ".o");
+        Make(stem + ".o");
         var compile = Stopwatch.GetElapsedTime(clock).TotalSeconds;
         var program = OperatingSystem.IsWindows() ? model + ".exe" : model;
-        Make(program);
+        Make($"{_work.Name}/{program}");
         return new(_work.FullName, program, model, data, compile);
 
-        void Make(string target) => StanCheck.Execute(cmdstan, "make", $"CMDSTAN_MAIN={_work.Name}/gradient.cpp",
-            $"{_work.Name}/{target}");
+        void Make(string target) => StanCheck.Execute(cmdstan, "make", entryPoint, target);
     }
 
     public void Dispose() => _work.Delete(recursive: true);
@@ -170,10 +180,9 @@ internal sealed class StanEngine(string folder, string program, string model, Js
             divergences += int.Parse(line[fields[5]], CultureInfo.InvariantCulture);
             for (var j = 0; j < names.Length; j++)
             {
-                var value = double.Parse(line[fields[7 + j]], CultureInfo.InvariantCulture);
-                if (!double.IsFinite(value))
+                if (!StanCsv.TryReadFinite(line[fields[7 + j]], out var value))
                 {
-                    throw new InvalidDataException($"Nonfinite CmdStan draw in {path}.");
+                    throw new InvalidDataException($"Invalid or nonfinite {names[j]} at draw {i + 1} in {path}.");
                 }
 
                 values[index++] = value;

@@ -23,13 +23,6 @@ internal static class Report
         Machines(results, output);
         foreach (var result in results)
         {
-            // Machines takes the columns from the first file, which may predate the Stan comparison.
-            if (!results[0].Machine.TryGetProperty("cmdStan", out _) && result.Machine.TryGetProperty("cmdStan", out var version))
-            {
-                output.WriteLine($"{result.Name} used CmdStan {version} with `{TextOf(result.Machine, "compiler")}`.");
-                output.WriteLine();
-            }
-
             foreach (var row in result.Rows.Where(row => TextOf(row, "kind") == "driver"))
             {
                 output.WriteLine($"{result.Name} took {Digits(NumberOf(row, "seconds"))} seconds to compile the shared CmdStan entry point.");

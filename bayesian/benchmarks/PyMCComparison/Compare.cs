@@ -106,7 +106,7 @@ static int Run(string directory, string file, Selection selection, int repeats, 
 
     var data = JsonSerializer.Serialize(Datasets.Create(directory));
     var stanInputs = cmdstan is null ? "" : Machine.Hash(directory, "", [.. Models.Names.Select(m => $"stan/{m}.stan")]);
-    var stanCode = cmdstan is null ? "" : Machine.Hash(directory, "", "StanCheck.cs", "StanEngine.cs", "stan/gradient.cpp");
+    var stanCode = cmdstan is null ? "" : Machine.Hash(directory, "", "StanCheck.cs", "StanCsv.cs", "StanEngine.cs", "stan/gradient.cpp");
     var machine = Machine.Read(directory, about, Machine.Hash(directory, data + stanInputs, "Models.cs", "models.py"),
         Study.DescribeSettings(cmdstan is not null),
         Machine.Hash(directory, stanCode, "Study.cs", "Engines.cs", "Scoring.cs", "fit.py", "../../../eng/benchmarks/TurnTimer.cs",
