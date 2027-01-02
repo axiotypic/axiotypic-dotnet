@@ -51,6 +51,24 @@ internal sealed class GraphEditor : Component<GraphEditorProps>
             }
         }, shown, selection, Props.Inputs);
 
+        // An arrow key can move a variable out of view. The canvas must not scroll under a pointer, so a drag does not do this.
+        var moved = UseRef<int?>(null);
+        UseEffect(() =>
+        {
+            if (moved.Current is { } id && buttons.Current.TryGetValue((id, null), out var button) && button.Current is { } box)
+            {
+                box.UpdateLayout();
+                box.StartBringIntoView(new()
+                {
+                    AnimationDesired = false,
+                    TargetRect = new(-HandleSize, -HandleSize, GraphDrawing.BoxWidth + (2 * HandleSize),
+                        GraphDrawing.BoxHeight + (2 * HandleSize)),
+                });
+            }
+
+            moved.Current = null;
+        }, Props.Inputs);
+
         var placed = GraphDrawing.Create(Props.Inputs, Props.Analysis, Props.Width);
         var inputs = shown?.Preview(placed, Props.Inputs) ?? Props.Inputs;
         var pulled = shown?.GetArrow(placed);
@@ -345,6 +363,7 @@ internal sealed class GraphEditor : Component<GraphEditorProps>
             };
             if (right != 0 || down != 0)
             {
+                moved.Current = id;
                 Props.Edit(old => old.WithGraph(old.Graph.Move(id, old.Graph[id].X + right, old.Graph[id].Y + down)), $"move {id}");
                 return true;
             }

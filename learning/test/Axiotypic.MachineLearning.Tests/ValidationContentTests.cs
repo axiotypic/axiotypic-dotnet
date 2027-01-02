@@ -101,6 +101,7 @@ public sealed class ValidationContentTests
         var table = Table(result, new ContentOptions { MaxDigits = null });
 
         Assert.Equal(["Fold", "Plan", "Threshold", "Score"], table.Columns.Select(c => c.Text.ToString()));
+        Assert.Empty(result.Outer.Metrics);
         Assert.Equal(
             [.. result.Selections.Select(s => s.LabelRule!.Threshold.ToString(CultureInfo.InvariantCulture)), "", ""],
             table.Rows.Select(row => row[2].ToString()));

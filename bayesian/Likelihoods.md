@@ -679,10 +679,10 @@ settle whether the new rota helps. In a `bayes` program, declare the thresholds 
   leaves the share of often as it was, the model cannot describe that.
 - **Leave out the intercept.** Adding the same number to the predictor and to every threshold changes no probability.
   The thresholds already do the work of an intercept.
-- **Priors.** `first` is the prior of the first threshold and `gaps` is the prior of each distance to the next one. The
-  gaps need a prior without negative values. The thresholds then always increase. A gap is the width of one middle
-  answer, so a wide gap makes that answer more likely. Draw from the prior with `SamplePrior` and look at the
-  probabilities of the answers before you fit.
+- **Priors.** `first` is the prior of the first threshold and `gaps` is the prior of each distance to the next one.
+  Each gap must be positive. Use [`Truncated.ByRow`](#fit-censored-and-truncated-values) for different limits.
+  A wide gap makes the corresponding middle answer more likely. Draw from the prior with `SamplePrior` and look
+  at the probabilities of the answers before you fit.
 - **Names in the results.** The draws hold `cuts`, with the names `never|sometimes` and `sometimes|often`, and the
   parameters `cuts.first` and `cuts.gaps`.
 - **Labels.** List every possible answer from the lowest to the highest, even one that nobody gave. An answer that is
@@ -799,9 +799,9 @@ truncation limits in the same order. If any measurement in a cross-validation un
 `ValidationUnit.ValueRanges` gives all its reports. Checks that need a single measured value cannot use censored reports.
 To check times until an event, [compare survival curves](Predictions.md#compare-survival-curves).
 
-[Saved draws](Saved-draws.md) now use posterior file version 4. It records one-sided prior bounds, separate bounds for
-each parameter element and the censored score type. The reader also accepts versions 1 through 3. The file omits the
-observations, so keep the reporting and selection limits with your data when you rebuild the model for prediction.
+Version 5 of the [posterior format](Saved-draws.md) records one-sided prior bounds, separate bounds for each parameter
+element and the censored score type. The file omits the observations, so keep the reporting and selection limits with
+your data when you rebuild the model for prediction.
 The [ArviZ exporter](arviz-export/README.md#leave-one-out-and-compare-fits) keeps the score type with the log likelihoods.
 
 These calculations assume that once you account for the predictors and limits, the reporting process tells you

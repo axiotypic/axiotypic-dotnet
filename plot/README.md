@@ -10,8 +10,10 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 | --- | --- |
 | Fit and count | [Fitted line](samples/FittedLine/), [Residuals](samples/Residuals/), [Histogram](samples/Histogram/), [Ordered counts](samples/OrderedCounts/) |
 | Distributions | [Empirical cumulative distribution](samples/Ecdf/), [Box plots](samples/BoxPlots/), [Q–Q plot](samples/QqPlot/), [Function curve](samples/FunctionCurve/) |
+| Fitted models | [Residual quantiles](samples/ResidualQuantiles/), [Dose curves](samples/DoseCurves/) |
 | Two inputs | [Lines of equal value](samples/Contours/), [surface](samples/Surface/) |
-| Axes | [UTC dates](samples/UtcAxis/), [Nonlinear axes](samples/NonlinearAxes/), [Measured limits](samples/MeasuredLimits/), [Equal units](samples/EqualUnits/), [Decimal seconds and large integers](samples/DecimalSecondsAndLargeIntegers/) |
+| Colors | [Colored points](samples/ColoredPoints/), [Shared color bar](samples/SharedColors/) |
+| Axes | [UTC dates](samples/UtcAxis/), [Nonlinear axes](samples/NonlinearAxes/), [Minor ticks](samples/MinorTicks/), [Measured limits](samples/MeasuredLimits/), [Equal units](samples/EqualUnits/), [Decimal seconds and large integers](samples/DecimalSecondsAndLargeIntegers/) |
 | Intervals | [Rules and rectangles](samples/RulesAndRectangles/), [Estimates and ranges](samples/EstimatesAndRanges/), [Band with a missing bound](samples/BandWithAMissingBound/), [Uncertainty band](samples/UncertaintyBand/), [Filled area](samples/FilledArea/) |
 | Missing values | [Mask and option](samples/MaskAndOption/), [Complete pairs from records](samples/RecordSelectorsKeepOnlyCompletePairs/), [No complete rows](samples/NoCompleteRows/) |
 | Data sources | [Frame and tensor](samples/FrameAndTensor/) |
@@ -27,6 +29,8 @@ ignore the margin setting. The [residual plot](samples/Residuals/) shows how to
 It also has a [grid line](src/Axiotypic.Plot/README.md#draw-grid-lines) at each of those ticks.
 The [cumulative distribution](samples/Ecdf/) shows how to
 [write tick labels as percentages](src/Axiotypic.Plot/README.md#format-tick-labels).
+The [minor ticks](samples/MinorTicks/) show how to
+[mark values between the labels](src/Axiotypic.Plot/README.md#add-minor-ticks), with or without grid lines.
 
 An axis has [ticks at whole numbers only](src/Axiotypic.Plot/README.md#read-counts-from-the-axis) when every layer on it
 is a count or a histogram on the count scale. A thin line separates neighboring bins of a histogram. It is
@@ -61,6 +65,7 @@ They check the SVG page size, title and description and compare the file byte fo
 | `QqPlot` | `quantiles` | Tied scores against standard normal quantiles, with original row indices | [Text](test/Axiotypic.Plot.Tests/ExpectedText/quantiles.txt) |
 | `UtcAxis` | `utc` | A labeled tick at each forecast date in UTC, with the original offsets in the table | [Text](test/Axiotypic.Plot.Tests/ExpectedText/utc.txt) |
 | `NonlinearAxes` | `nonlinear` | A logarithmic dose axis and a square-root count axis in the original units, with grid lines on both | [Text](test/Axiotypic.Plot.Tests/ExpectedText/nonlinear.txt) |
+| `MinorTicks` | `minorTicks` | Shorter marks between the labels of both axes, with a grid line at each minor tick of the dose axis only | [Text](test/Axiotypic.Plot.Tests/ExpectedText/minor-ticks.txt) |
 | `EqualUnits` | `equalUnits` | Two legs of a route, where the second is twice as long on the page in another direction | [Text](test/Axiotypic.Plot.Tests/ExpectedText/equal-units.txt) |
 | `RulesAndRectangles` | `intervals` | Intervals and two solid reference lines in the color of the axes | [Text](test/Axiotypic.Plot.Tests/ExpectedText/intervals.txt) |
 | `EstimatesAndRanges` | `ranges` | Horizontal error bars and estimates on ordered categories | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ranges.txt) |
@@ -69,6 +74,8 @@ They check the SVG page size, title and description and compare the file byte fo
 | `FilledArea` | `area` | A curve that crosses the baseline twice | [Text](test/Axiotypic.Plot.Tests/ExpectedText/area.txt) |
 | `IndependentPanels` | `grid` | Different units, a blank cell and repeated layer keys | [Text](test/Axiotypic.Plot.Tests/ExpectedText/grid.txt) |
 | `SharedPanels` | `sharedGrid` | Common axes and one legend for two sensors | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared-grid.txt) |
+| `ColoredPoints` | `coloredPoints` | Points colored by a number, with one missing and one above the limits | [Text](test/Axiotypic.Plot.Tests/ExpectedText/colored-points.txt) |
+| `SharedColors` | `sharedColors` | One color bar for two panels, where equal numbers have equal colors | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared-colors.txt) |
 | `DecimalSecondsAndLargeIntegers` | `precise`, `readPositions` | Map page positions back to neighbors at 2⁵³ on a reversed axis and to a decimal midpoint | [Text](test/Axiotypic.Plot.Tests/ExpectedText/precise.txt) |
 | `MaskAndOption` | `gap` | A missing row leaves two points with no line between them | [Text](test/Axiotypic.Plot.Tests/ExpectedText/gap.txt) |
 | `RecordSelectorsKeepOnlyCompletePairs` | `records` | Missing coordinates in different rows leave only rows 0 and 3 | [Text](test/Axiotypic.Plot.Tests/ExpectedText/records.txt) |
@@ -80,6 +87,12 @@ They check the SVG page size, title and description and compare the file byte fo
 | `MarkersAndDashes` | `marked` | A plan and its measurements, told apart without color | [Text](test/Axiotypic.Plot.Tests/ExpectedText/marked.txt) |
 | `LabeledPoints` | `labeledPoints` | Twelve chemical elements, each with its symbol above its point | [Text](test/Axiotypic.Plot.Tests/ExpectedText/labeled-points.txt) |
 | `SharedLegend` | `shared` | A dark page with bars and points that share a legend | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared.txt) |
+
+Two more samples fit their models with the categorical and regression libraries. The
+[model figure tests](test/Axiotypic.Plot.Tests/ModelFigureTests.cs) check the numbers that they draw within a tolerance,
+and compare the C# and [F# figures](test/Axiotypic.Plot.FSharp.Tests/ModelGallery.fs) byte for byte. The
+[references](../numerics/test/Axiotypic.Statistics.Categorical.Tests/README.md#figures-of-residuals-and-dose-curves) come
+from the margins of each table and from a separate solution of the score equations.
 
 The gallery also checks where each language refuses an input. Unequal column lengths fail at construction.
 For text on a linear axis, an infinite value and a page too small for both axes, the tests compare the diagnostic
@@ -100,9 +113,14 @@ line of sight. [Panel tests](test/Axiotypic.Plot.Tests/SurfacePanelTests.cs) che
 [Layout tests](test/Axiotypic.Plot.Tests/SurfaceLayoutTests.cs) check that no labels touch at any whole turn.
 
 [Count axis tests](test/Axiotypic.Plot.Tests/CountAxisTests.cs) check which axes have whole-number ticks.
-[Equal unit tests](test/Axiotypic.Plot.Tests/EqualUnitsTests.cs) compare the length of one unit on both axes, in single
-panels and on shared axes.
-[Separator tests](test/Axiotypic.Plot.Tests/HistogramSeparatorTests.cs) read the pixels at the edges of the bins.
+[Minor tick tests](test/Axiotypic.Plot.Tests/MinorTickTests.cs) check the spacing, conflicts with major ticks and each
+choice of grid lines. [Equal unit tests](test/Axiotypic.Plot.Tests/EqualUnitsTests.cs) compare the length of one unit on
+both axes, in single panels and on shared axes. [Separator tests](test/Axiotypic.Plot.Tests/HistogramSeparatorTests.cs)
+read the pixels at the edges of the bins.
+
+[Color scale tests](test/Axiotypic.Plot.Tests/ColorScaleTests.cs) check the numbers, the limits and what panels must
+agree on. [Color bar tests](test/Axiotypic.Plot.Tests/ColorBarTests.cs) read the colors of points and of the bar from
+the pixels.
 
 [Label tests](test/Axiotypic.Plot.Tests/LabelTests.cs) check the SVG bytes against a fixed digest, exercise a declined
 script and check the source range of each replacement. [Interval tests](test/Axiotypic.Plot.Tests/IntervalTests.cs)

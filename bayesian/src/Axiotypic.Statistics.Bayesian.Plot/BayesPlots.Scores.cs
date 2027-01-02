@@ -186,12 +186,11 @@ public static partial class BayesPlots
         }
 
         // One status can lack a category that another has, so each series declares the categories of all the rows, in order of
-        // first appearance. A series that holds every row already has them. The set is not an ordered one, because that would
-        // make the scale ordinal, and the figure could then share no axis with a plain column of the same names.
+        // first appearance. A series that holds every row already has them.
         var categories = CategorySet.Create<string>([.. rows.Select(row => row.Predictor).Distinct(StringComparer.Ordinal)]);
         return Differences(rows, values => values.Length == rows.Count
             ? Column.Copy(values)
-            : Column.FromSeries(new Series<string>(values).WithCategories(categories)),
+            : Categories(values, categories),
             Axis.Category(), predictor, unit, reference, candidate, summary);
     }
 

@@ -53,6 +53,11 @@ let ReorderedRawColumnsGiveTheSameBitsAfterLoading () =
     Assert.Equal<int64>(bits (original.Predict(query)), bits buffer)
     let categories = Assert.IsType<FittedTreatmentFeature>(loaded.Encoder.Features[1])
     Assert.Equal("other", categories.UnknownLevel)
+    Assert.Equal("A", categories.ReferenceLevel)
+    Assert.Equal<string>(
+        [ "hours"; "site[B]"; "site[other]" ],
+        [ for column in loaded.Encoder.Columns -> column.DisplayName ]
+    )
     Assert.Equal(1., loaded.Encoder.Transform(query)[2, 2])
 
 [<Fact>]

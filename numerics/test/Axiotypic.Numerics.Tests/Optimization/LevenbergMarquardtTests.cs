@@ -5,10 +5,12 @@ namespace Axiotypic.Numerics.Optimization;
 
 public sealed class LevenbergMarquardtTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void ExactInitialFitAvoidsNumericalJacobian()
     {
-        var result = LevenbergMarquardt.Minimize((x, r) => r[0] = x[0] - 2, [2], 1);
+        var result = LevenbergMarquardt.Minimize((x, r) => r[0] = x[0] - 2, [2], 1, null, Token);
         Assert.True(result.Converged);
         Assert.Equal(0, result.Iterations);
         Assert.Equal(1, result.Evaluations);
@@ -26,7 +28,7 @@ public sealed class LevenbergMarquardtTests
         static void Check(double step, double slope)
         {
             var options = new LevenbergMarquardtOptions { DifferenceStep = step };
-            var fit = LevenbergMarquardt.Minimize((x, r) => r[0] = slope * x[0] - 1, [0], 1, options);
+            var fit = LevenbergMarquardt.Minimize((x, r) => r[0] = slope * x[0] - 1, [0], 1, options, Token);
             Assert.True(fit.Converged);
             Assert.Equal(1 / slope, fit.Point.Span[0]);
             Assert.Equal(0, fit.ResidualNorm);
@@ -44,7 +46,7 @@ public sealed class LevenbergMarquardtTests
             Assert.True(double.IsFinite(x[0]));
             calls++;
             r[0] = 1;
-        }, [start], 1, new() { MaxEvaluations = 2 });
+        }, [start], 1, new() { MaxEvaluations = 2 }, Token);
 
         Assert.True(fit.Converged);
         Assert.Equal(2, calls);
@@ -58,7 +60,7 @@ public sealed class LevenbergMarquardtTests
     {
         // The displacement 2 * |x| overflows, but the probe on the opposite side of zero is exactly -x.
         var options = new LevenbergMarquardtOptions { DifferenceStep = 2 };
-        var fit = LevenbergMarquardt.Minimize((x, r) => r[0] = x[0] / start - 0.5, [start], 1, options);
+        var fit = LevenbergMarquardt.Minimize((x, r) => r[0] = x[0] / start - 0.5, [start], 1, options, Token);
 
         Assert.True(fit.Converged);
         Assert.Equal(0.5, fit.Point.Span[0] / start, 1e-14);
@@ -72,7 +74,7 @@ public sealed class LevenbergMarquardtTests
             r[0] = x[0] - 1;
             r[1] = x[0] + 1;
             j.Fill(1);
-        }, [0], 2);
+        }, [0], 2, null, Token);
         Assert.True(result.Converged);
         Assert.Equal(1, result.Evaluations);
         Assert.Equal(0, result.Iterations);
@@ -84,10 +86,10 @@ public sealed class LevenbergMarquardtTests
     public void ReturnsAnIndependentSnapshotOfPointAndResiduals()
     {
         double[] initial = [0];
-        var first = LevenbergMarquardt.Minimize(Quadratic, initial, 1);
+        var first = LevenbergMarquardt.Minimize(Quadratic, initial, 1, null, Token);
         Assert.Equal(0, initial[0]);
         initial[0] = 4;
-        var second = LevenbergMarquardt.Minimize(Quadratic, initial, 1);
+        var second = LevenbergMarquardt.Minimize(Quadratic, initial, 1, null, Token);
         initial[0] = 12;
         Assert.True(first.Converged);
         Assert.Equal(0, first.Point.Span[0]);
@@ -111,7 +113,7 @@ public sealed class LevenbergMarquardtTests
                 j[3 * i + 1] = i + 1;
                 j[3 * i + 2] = 0;
             }
-        }, [0, 0, 7], rows);
+        }, [0, 0, 7], rows, null, Token);
 
         Assert.True(fit.Converged);
         Assert.Equal(0, fit.ResidualNorm, 1e-10);
@@ -129,7 +131,7 @@ public sealed class LevenbergMarquardtTests
         {
             r.Fill((x[0] - 0.25) * factor);
             j.Fill(factor);
-        }, [0.5], 2);
+        }, [0.5], 2, null, Token);
 
         Assert.True(fit.Converged);
         Assert.Equal(0.25, fit.Point.Span[0], 1e-12);
@@ -147,8 +149,8 @@ public sealed class LevenbergMarquardtTests
             jacobian[0] = 3 * point[0] * point[0];
         }
 
-        var alone = LevenbergMarquardt.Minimize(Cubic, [3], 1, options);
-        var fit = LevenbergMarquardt.Minimize(Cubic, [3, 7], 1, options);
+        var alone = LevenbergMarquardt.Minimize(Cubic, [3], 1, options, Token);
+        var fit = LevenbergMarquardt.Minimize(Cubic, [3, 7], 1, options, Token);
 
         Assert.Equal(3 * Math.Pow(2.0 / 3, 40), alone.Point.Span[0], 1e-15);
         Assert.Equal(alone.Point.Span[0], fit.Point.Span[0], 1e-6 * alone.Point.Span[0]);
@@ -167,7 +169,7 @@ public sealed class LevenbergMarquardtTests
             j.Clear();
             j[0] = 1;
             j[4] = factor;
-        }, [1, 1, 7], 2);
+        }, [1, 1, 7], 2, null, Token);
 
         Assert.True(fit.Converged);
         Assert.Equal(3, fit.Point.Span[0], 1e-12);
@@ -183,8 +185,8 @@ public sealed class LevenbergMarquardtTests
     public void AnUnusedParameterDoesNotStopTheFitWhenResidualsAreSmall(double unit, double unused)
     {
         // The unused value is far larger than the residuals, so it must not count toward the size of the point.
-        var alone = LevenbergMarquardt.Minimize(Decay(unit), [1.8 * unit, 0.9], 12);
-        var fit = LevenbergMarquardt.Minimize(Decay(unit), [1.8 * unit, 0.9, unused], 12);
+        var alone = LevenbergMarquardt.Minimize(Decay(unit), [1.8 * unit, 0.9], 12, null, Token);
+        var fit = LevenbergMarquardt.Minimize(Decay(unit), [1.8 * unit, 0.9, unused], 12, null, Token);
 
         Assert.True(fit.Converged);
         Assert.Equal(5, fit.Point.Span[0] / unit, 1e-10);
@@ -201,7 +203,7 @@ public sealed class LevenbergMarquardtTests
     public void AParameterWithNoDerivativeAtTheStartIsStillFitted(double unit)
     {
         // The rate has no effect while the amplitude is zero.
-        var fit = LevenbergMarquardt.Minimize(Decay(unit), [0, 0.9], 12);
+        var fit = LevenbergMarquardt.Minimize(Decay(unit), [0, 0.9], 12, null, Token);
 
         Assert.True(fit.Converged);
         Assert.Equal(5, fit.Point.Span[0] / unit, 1e-10);
@@ -222,7 +224,7 @@ public sealed class LevenbergMarquardtTests
             r[0] = start ? 10 : 1 + factor * x[0];
             j[0] = start ? 1 : factor;
             j[1] = 0;
-        }, [1, 7], 1);
+        }, [1, 7], 1, null, Token);
 
         Assert.Equal(SolverStatus.Converged, fit.Status);
         Assert.Equal(1, fit.Iterations);
@@ -274,7 +276,7 @@ public sealed class LevenbergMarquardtTests
             r[0] = value - unit;
             j[0] = j[1] = value;
             j[2] = 0;
-        }, [1, 1, 100], 1);
+        }, [1, 1, 100], 1, null, Token);
 
         Assert.Equal(SolverStatus.Converged, fit.Status);
         Assert.Equal(0, fit.Point.Span[0] + fit.Point.Span[1], 1e-6);
@@ -300,12 +302,12 @@ public sealed class LevenbergMarquardtTests
     {
         var options = new LevenbergMarquardtOptions { GradientTolerance = 0 };
         var fit = numerical
-            ? LevenbergMarquardt.Minimize((_, r) => r.Fill(2), [5, 0], 3, options)
+            ? LevenbergMarquardt.Minimize((_, r) => r.Fill(2), [5, 0], 3, options, Token)
             : LevenbergMarquardt.Minimize((_, r, j) =>
             {
                 r.Fill(2);
                 j.Clear();
-            }, [5, 0], 3, options);
+            }, [5, 0], 3, options, Token);
 
         Assert.Equal(SolverStatus.Converged, fit.Status);
         Assert.Equal(0, fit.Iterations);
@@ -317,8 +319,8 @@ public sealed class LevenbergMarquardtTests
     private static LevenbergMarquardtResult FitDecay(double unit, double[] start, bool numerical = false)
     {
         return numerical
-            ? LevenbergMarquardt.Minimize((x, r) => Decay(x, r, new double[r.Length * x.Length]), start, 4)
-            : LevenbergMarquardt.Minimize(Decay, start, 4);
+            ? LevenbergMarquardt.Minimize((x, r) => Decay(x, r, new double[r.Length * x.Length]), start, 4, null, Token)
+            : LevenbergMarquardt.Minimize(Decay, start, 4, null, Token);
 
         void Decay(ReadOnlySpan<double> x, Span<double> residuals, Span<double> jacobian)
         {
@@ -347,7 +349,7 @@ public sealed class LevenbergMarquardtTests
             }
 
             r[0] = x[0] - 2;
-        }, [0], 1);
+        }, [0], 1, null, Token);
         Assert.True(fit.Converged);
         Assert.Equal(2, fit.Point.Span[0], 1e-12);
         Assert.Equal(1, invalid);
@@ -356,7 +358,7 @@ public sealed class LevenbergMarquardtTests
     [Fact]
     public void NumericalJacobianRetriesWhenRelativeProbesLoseAllPrecision()
     {
-        var fit = LevenbergMarquardt.Minimize((x, r) => r[0] = x[0] - 1, [1e-15], 1);
+        var fit = LevenbergMarquardt.Minimize((x, r) => r[0] = x[0] - 1, [1e-15], 1, null, Token);
         Assert.True(fit.Converged);
         Assert.Equal(1, fit.Point.Span[0], 1e-12);
         Assert.Equal(0, fit.ResidualNorm, 1e-12);
@@ -377,7 +379,7 @@ public sealed class LevenbergMarquardtTests
             {
                 r[i] = (x[0] / unit - solution) * (i + 1);
             }
-        }, [start * unit], 8);
+        }, [start * unit], 8, null, Token);
 
         Assert.True(fit.Converged);
         Assert.Equal(solution, fit.Point.Span[0] / unit, 1e-12);
@@ -396,7 +398,7 @@ public sealed class LevenbergMarquardtTests
         {
             r[0] = offset + x[0] - (offset - 13);
             r[1] = x[0];
-        }, [1], 2, new() { DifferenceStep = step });
+        }, [1], 2, new() { DifferenceStep = step }, Token);
 
         Assert.True(fit.Converged);
         Assert.Equal(-6.5, fit.Point.Span[0], 1e-4);
@@ -405,7 +407,7 @@ public sealed class LevenbergMarquardtTests
     [Fact]
     public void NumericalJacobianSeesAChangeBesideALargeConstantAfterAStepToNearZero()
     {
-        var fit = LevenbergMarquardt.Minimize((x, r) => r[0] = 1e6 + x[0] - 999987, [1], 1);
+        var fit = LevenbergMarquardt.Minimize((x, r) => r[0] = 1e6 + x[0] - 999987, [1], 1, null, Token);
 
         Assert.True(fit.Converged);
         Assert.Equal(-13, fit.Point.Span[0], 1e-9);
@@ -426,7 +428,7 @@ public sealed class LevenbergMarquardtTests
                 var amount = 0.4 * (i + 1);
                 r[i] = amount / (x[0] / constant + amount) - amount / (1 + amount);
             }
-        }, [1.7], 9, new() { DifferenceStep = step });
+        }, [1.7], 9, new() { DifferenceStep = step }, Token);
 
         Assert.True(fit.Converged);
         Assert.Equal(1, fit.Point.Span[0] / constant, 1e-6);
@@ -436,7 +438,7 @@ public sealed class LevenbergMarquardtTests
     public void NumericalRetryKeepsTheOriginalEstimateIfBothWiderProbesAreInvalid()
     {
         var fit = LevenbergMarquardt.Minimize((x, r) =>
-            r[0] = Math.Abs(x[0]) < 1e-12 ? 1 : double.NaN, [1e-15], 1);
+            r[0] = Math.Abs(x[0]) < 1e-12 ? 1 : double.NaN, [1e-15], 1, null, Token);
         Assert.True(fit.Converged);
         Assert.Equal(5, fit.Evaluations);
         Assert.Equal(1, fit.ResidualNorm);
@@ -452,7 +454,7 @@ public sealed class LevenbergMarquardtTests
         {
             calls++;
             r[0] = x[0] - 1;
-        }, [1e-15], 1, new() { MaxEvaluations = limit });
+        }, [1e-15], 1, new() { MaxEvaluations = limit }, Token);
         Assert.Equal(SolverStatus.EvaluationLimit, fit.Status);
         Assert.Equal(limit, fit.Evaluations);
         Assert.Equal(limit, calls);
@@ -473,7 +475,7 @@ public sealed class LevenbergMarquardtTests
 
             r[0] = Math.Log(x[0]);
             j[0] = 1 / x[0];
-        }, [10], 1);
+        }, [10], 1, null, Token);
 
         Assert.True(fit.Converged);
         Assert.True(invalid > 0);
@@ -488,7 +490,7 @@ public sealed class LevenbergMarquardtTests
         {
             r[0] = x[0] == 0 ? 1 : double.NaN;
             j[0] = 1;
-        }, [0], 1);
+        }, [0], 1, null, Token);
         Assert.Equal(SolverStatus.NonFiniteValue, result.Status);
         Assert.False(result.Converged);
         Assert.Equal(0, result.Iterations);
@@ -499,7 +501,8 @@ public sealed class LevenbergMarquardtTests
     [Fact]
     public void NumericalJacobianFailsWhenNeitherSideIsFinite()
     {
-        var fit = LevenbergMarquardt.Minimize((x, r) => r[0] = x[0] == 2 ? 1 : double.PositiveInfinity, [2], 1);
+        var fit = LevenbergMarquardt.Minimize((x, r) => r[0] = x[0] == 2 ? 1 : double.PositiveInfinity,
+            [2], 1, null, Token);
         Assert.Equal(SolverStatus.NonFiniteValue, fit.Status);
         Assert.Equal(3, fit.Evaluations);
         Assert.Equal(1, fit.Residuals.Span[0]);
@@ -512,9 +515,9 @@ public sealed class LevenbergMarquardtTests
         {
             r.Fill(1);
             j[0] = 2;
-        }, [0, 0], 1);
-        var invalid = LevenbergMarquardt.Minimize((_, r) => r[0] = double.NegativeInfinity, [0], 1);
-        var partial = LevenbergMarquardt.Minimize((_, r) => r[0] = 1, [0], 2);
+        }, [0, 0], 1, null, Token);
+        var invalid = LevenbergMarquardt.Minimize((_, r) => r[0] = double.NegativeInfinity, [0], 1, null, Token);
+        var partial = LevenbergMarquardt.Minimize((_, r) => r[0] = 1, [0], 2, null, Token);
         foreach (var result in new[] { missing, invalid, partial })
         {
             Assert.Equal(SolverStatus.NonFiniteValue, result.Status);
@@ -526,7 +529,7 @@ public sealed class LevenbergMarquardtTests
     [Fact]
     public void CountsAcceptedStepsAndPreservesLatestIterateOnLimit()
     {
-        var fit = LevenbergMarquardt.Minimize(Quadratic, [4], 1, new() { MaxIterations = 1 });
+        var fit = LevenbergMarquardt.Minimize(Quadratic, [4], 1, new() { MaxIterations = 1 }, Token);
         Assert.Equal(SolverStatus.IterationLimit, fit.Status);
         Assert.Equal(1, fit.Iterations);
         var x = fit.Point.Span[0];
@@ -546,7 +549,7 @@ public sealed class LevenbergMarquardtTests
         {
             calls++;
             r[0] = x[0] * x[0] - 4;
-        }, [4], 1, new() { MaxEvaluations = limit });
+        }, [4], 1, new() { MaxEvaluations = limit }, Token);
 
         Assert.Equal(SolverStatus.EvaluationLimit, result.Status);
         Assert.Equal(limit, result.Evaluations);
@@ -562,7 +565,7 @@ public sealed class LevenbergMarquardtTests
         {
             r[0] = x[0] == 0 ? 1 : 3;
             j[0] = 1;
-        }, [0], 1, new() { MaxEvaluations = 2 });
+        }, [0], 1, new() { MaxEvaluations = 2 }, Token);
         Assert.Equal(SolverStatus.EvaluationLimit, result.Status);
         Assert.Equal(2, result.Evaluations);
         Assert.Equal(0, result.Iterations);
@@ -574,7 +577,7 @@ public sealed class LevenbergMarquardtTests
     {
         var exception = new ArithmeticException();
         var thrown = Assert.Throws<ArithmeticException>(() =>
-            LevenbergMarquardt.Minimize((_, _, _) => throw exception, [1], 1));
+            LevenbergMarquardt.Minimize((_, _, _) => throw exception, [1], 1, null, Token));
         Assert.Same(exception, thrown);
     }
 
@@ -584,13 +587,17 @@ public sealed class LevenbergMarquardtTests
         static void Never(ReadOnlySpan<double> _, Span<double> __, Span<double> ___) =>
             throw new InvalidOperationException();
 
-        Assert.Throws<ArgumentNullException>(() => LevenbergMarquardt.Minimize((ResidualFunction)null!, [1], 1));
-        Assert.Throws<ArgumentNullException>(() => LevenbergMarquardt.Minimize((ResidualJacobian)null!, [1], 1));
-        Assert.Throws<ArgumentException>(() => LevenbergMarquardt.Minimize(Never, [], 1));
-        Assert.Throws<ArgumentException>(() => LevenbergMarquardt.Minimize(Never, [double.NaN], 1));
-        Assert.Throws<ArgumentException>(() => LevenbergMarquardt.Minimize(Never, [double.PositiveInfinity], 1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => LevenbergMarquardt.Minimize(Never, [1], 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => LevenbergMarquardt.Minimize(Never, [1, 2], int.MaxValue));
+        Assert.Throws<ArgumentNullException>(() =>
+            LevenbergMarquardt.Minimize((ResidualFunction)null!, [1], 1, null, Token));
+        Assert.Throws<ArgumentNullException>(() =>
+            LevenbergMarquardt.Minimize((ResidualJacobian)null!, [1], 1, null, Token));
+        Assert.Throws<ArgumentException>(() => LevenbergMarquardt.Minimize(Never, [], 1, null, Token));
+        Assert.Throws<ArgumentException>(() => LevenbergMarquardt.Minimize(Never, [double.NaN], 1, null, Token));
+        Assert.Throws<ArgumentException>(() =>
+            LevenbergMarquardt.Minimize(Never, [double.PositiveInfinity], 1, null, Token));
+        Assert.Throws<ArgumentOutOfRangeException>(() => LevenbergMarquardt.Minimize(Never, [1], 0, null, Token));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            LevenbergMarquardt.Minimize(Never, [1, 2], int.MaxValue, null, Token));
 
         LevenbergMarquardtOptions[] invalid =
         [
@@ -605,7 +612,8 @@ public sealed class LevenbergMarquardtTests
         ];
         foreach (var options in invalid)
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => LevenbergMarquardt.Minimize(Never, [1], 1, options));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                LevenbergMarquardt.Minimize(Never, [1], 1, options, Token));
         }
     }
 

@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Statistics.Modeling;
 
@@ -35,15 +34,13 @@ public sealed partial class GaussianFit : RegressionFit
 {
     private readonly LeastSquaresResult? _solution;
     private readonly double[]? _restored;
-    private readonly Lazy<RegressionRounding> _rounding;
-    private readonly Lazy<RegressionRounding> _roundingLimit;
+    private readonly GaussianErrors _errors;
 
     internal GaussianFit(RegressionSpec spec, LeastSquaresResult solution) : base(spec, 0)
     {
         _solution = solution;
         State = GaussianState.From(solution);
-        _rounding = new(MeasureRounding);
-        _roundingLimit = new(LimitRounding);
+        _errors = State.CreateErrors();
         Coefficients = Schema.BindCoefficients(solution.Coefficients);
         if (spec.Offset is { } offset)
         {
@@ -58,8 +55,7 @@ public sealed partial class GaussianFit : RegressionFit
     internal GaussianFit(FitSummary summary, GaussianState state) : base(summary)
     {
         State = state;
-        _rounding = new(MeasureRounding);
-        _roundingLimit = new(LimitRounding);
+        _errors = State.CreateErrors();
         Coefficients = Schema.BindCoefficients(state.Coefficients.Span);
     }
 
@@ -136,7 +132,7 @@ public sealed partial class GaussianFit : RegressionFit
             }
 
             var test = FTest(slopes.FStatistic, slopes.Predictor.Slopes.Length);
-            return IsReliable(test, _roundingLimit.Value) || IsReliable(test, _rounding.Value) ? test
+            return IsReliable(test, RoundingLimit) || IsReliable(test, Rounding) ? test
                 : throw new InvalidOperationException(LostGaussianDigits);
         }
     }

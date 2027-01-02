@@ -119,4 +119,137 @@ public sealed class SamplingTraceTests
         Assert.Throws<ArgumentOutOfRangeException>("draw", () => trace[0, -1]);
         Assert.Throws<ArgumentOutOfRangeException>("draw", () => trace[0, 20]);
     }
+
+    // One check needs several buffers of this size, so a smaller count means that no quantity was checked.
+    private const int OneQuantity = 2 * 1000 * sizeof(double);
+
+    [Fact]
+    public void ReadingTheRowsOfATraceChecksNoQuantity()
+    {
+        var (model, source) = FourEffects(713);
+        var bytes = AllocationCounter.Allocated(() => Unchecked(model, source), static item =>
+        {
+            var sum = 0d;
+            foreach (var quantity in new[] { item.Fit.Quantities[1], item.Response })
+            {
+                sum += item.Fit.Trace(quantity).Rows.Sum(row => row.Value);
+            }
+
+            return sum;
+        });
+        Assert.InRange(bytes, 0, OneQuantity);
+        Assert.True(AllocationCounter.Allocated(() => Unchecked(model, source), static item => item.Fit.Trace(item.Response).Check) > OneQuantity);
+    }
+
+    [Fact]
+    public void ALaterCheckReusesTheRankDiagnosticsOfTheFit()
+    {
+        var (_, fit) = FourEffects(713);
+        var trace = fit.Trace(fit.Quantities[0]);
+        var check = trace.Check;
+        Assert.Same(check, trace.Check);
+        var bytes = AllocationCounter.Allocated(() => fit, static fit =>
+            (fit.Trace(fit.Quantities[1]).Check, fit.Trace(fit.Quantities[2], s_strict).Check, fit.CheckSampling(s_strict)));
+        Assert.InRange(bytes, 0, OneQuantity);
+    }
+
+    [Fact]
+    public void ReadingACheckAgainAllocatesNothing()
+    {
+        var (_, fit) = FourEffects(713);
+        var trace = fit.Trace(fit.Quantities[0]);
+        var check = trace.Check;
+        var same = true;
+        var before = AllocationCounter.Start();
+        for (var i = 0; i < 1000; i++)
+        {
+            same &= ReferenceEquals(check, trace.Check);
+        }
+
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.True(same);
+    }
+
+    [Fact]
+    public void TheFirstCheckOfAPredictionSharesItsBuffersWithTheFit()
+    {
+        var (model, source) = FourEffects(713);
+        var fitOnly = AllocationCounter.Allocated(() => Unchecked(model, source), static item => item.Fit.CheckSampling());
+        var both = AllocationCounter.Allocated(() => Unchecked(model, source), static item => item.Fit.Trace(item.Response).Check);
+        Assert.InRange(both - fitOnly, 0, OneQuantity);
+    }
+
+    [Fact]
+    public void ChecksKeepTheResultsOfEachFitAndSettingApart()
+    {
+        var (model, first) = FourEffects(713);
+        var (otherModel, second) = FourEffects(714);
+        var loose = new SamplingCheckOptions(maxRHat: 100, minEssPerChain: 0, minEbfmi: 0, maxDivergencesPerChain: 1000, maxDepthHitsPerChain: 1000);
+        var items = new[] { Unchecked(model, first), Unchecked(otherModel, second) };
+
+        // Alternate the fits and the limits, so that a result kept for one would show in the next.
+        for (var pass = 0; pass < 2; pass++)
+        {
+            foreach (var (fit, response) in items)
+            {
+                foreach (var quantity in fit.Quantities.Append(response))
+                {
+                    Assert.Empty(fit.Trace(quantity, loose).Check.Findings);
+                    var expected = fit.Quantities.Concat(quantity == response ? [response] : []).SelectMany(Ranks);
+                    var found = fit.Trace(quantity, s_strict).Check.Findings.Where(finding => finding.Quantity is not null);
+                    Assert.Equal(expected, found.Select(finding => (finding.Quantity, finding.Diagnostic, finding.Value)));
+                }
+
+                Assert.Equal(fit.Quantities.SelectMany(Ranks), fit.CheckSampling(s_strict, Token).Findings.Where(finding => finding.Quantity is not null)
+                    .Select(finding => (finding.Quantity, finding.Diagnostic, finding.Value)));
+            }
+        }
+
+        Assert.NotEqual(items[0].Fit.Quantities.SelectMany(Ranks).Select(item => item.Value),
+            items[1].Fit.Quantities.SelectMany(Ranks).Select(item => item.Value));
+
+        // The summary computes the same diagnostics from the draws and keeps nothing.
+        static IEnumerable<(ElementDraws? Quantity, SamplingDiagnostic Diagnostic, double Value)> Ranks(ElementDraws quantity)
+        {
+            var summary = quantity.Variable.Summary(quantity.Element, 0.9, Token);
+            if (summary.RankNormalizedRHat > s_strict.MaxRHat)
+            {
+                yield return (quantity, SamplingDiagnostic.RankNormalizedRHat, summary.RankNormalizedRHat);
+            }
+
+            yield return (quantity, SamplingDiagnostic.BulkEffectiveSampleSize, summary.BulkEffectiveSampleSize);
+            yield return (quantity, SamplingDiagnostic.TailEffectiveSampleSize, summary.TailEffectiveSampleSize);
+        }
+    }
+
+    [Fact]
+    public void ParallelReadersOfATraceGetOneCheck()
+    {
+        var (model, source) = FourEffects(713);
+        var (fit, response) = Unchecked(model, source);
+        var trace = fit.Trace(response, s_strict);
+        var checks = new SamplingCheck[16];
+        Parallel.For(0, checks.Length, new ParallelOptions { CancellationToken = Token }, i => checks[i] = trace.Check);
+        Assert.All(checks, check => Assert.Same(trace.Check, check));
+        Assert.Contains(trace.Check.Findings, finding => finding.Quantity == response);
+    }
+
+    // No run here can reach this effective sample size, so a check has findings for every quantity.
+    private static readonly SamplingCheckOptions s_strict = new(maxRHat: 1, minEssPerChain: 1_000_000);
+
+    private static (Model Model, Posterior Fit) FourEffects(ulong seed)
+    {
+        var model = new Model();
+        var effects = model.Parameter("effects", new Normal(0, 1), new Dimension("site", 4));
+        model.Observe("y", new Normal(2 * effects + 1, 1), [0d, 1, 2, 3]);
+        return (model, model.Sample(new NutsOptions(seed) { Chains = 2, Warmup = 200, Draws = 1000 }, cancellationToken: Token));
+    }
+
+    // A new set with the same draws and transitions, for which nothing has been checked yet.
+    private static (Posterior Fit, ElementDraws Response) Unchecked(Model model, Posterior source)
+    {
+        var fit = source.Keep("effects");
+        Assert.Equal(4, fit.Quantities.Count);
+        return (fit, model.PredictExpectedResponse(fit, Token).Quantities[3]);
+    }
 }

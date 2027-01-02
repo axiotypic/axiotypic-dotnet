@@ -188,6 +188,17 @@ public class TextOverlapTests
     }
 
     [Fact]
+    public void AGridWhoseColorBarFailsListsOnlyThatError()
+    {
+        // Every panel fits, but the title of the shared bar is one word that is longer than the page is high.
+        var crowded = Panel.Create(Stack(5)).WithX(_axis).WithY(_axis);
+        var colored = Panel.Create(Mark.Points(Column.Copy([5]), Column.Copy([5])).WithColorValues([1])).WithX(_axis).WithY(_axis);
+        var figure = Figure.Grid(1, 2, crowded, colored.WithColorScale(ColorScale.LowToHigh().WithTitle(new string('w', 200)))).WithSharedColorScale();
+        Assert.Null(FigureLayout.Create(figure.Prepare(), _page, _text, out var faults, Token));
+        Assert.Equal((PlotDiagnosticCode.NotEnoughSpace, "color"), (Assert.Single(faults).Code, faults[0].Channel));
+    }
+
+    [Fact]
     public void BoxesThatTouchOrHaveNoSizeDoNotOverlap()
     {
         var box = new RectD(10, 10, 20, 10);

@@ -143,7 +143,7 @@ public sealed class QuickStartTests
     {
         var lines = await SampleProgram.OutputAsync(CSharp);
         Assert.Contains("90% shortest interval", lines);
-        Assert.Equal("-", new SampleTable(lines, "name")["allOrNone", "rhat"]);
+        Assert.Equal("-", new SampleTable(lines, "name")["allOrNone", "rank R-hat"]);
         Assert.Equal(lines, await SampleProgram.OutputAsync(FSharp));
     }
 

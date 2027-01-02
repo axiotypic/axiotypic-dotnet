@@ -132,7 +132,7 @@ public sealed class Dagitty
     public static string Write(Dag graph, bool omitTimes = false)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        if (graph.Variables.Count > MaxVariables || graph.Variables.Sum(v => (long)graph.Children(v).Count) > MaxArrows)
+        if (graph.Variables.Count > MaxVariables || graph.Arrows.Count > MaxArrows)
         {
             throw new ArgumentException("The graph exceeds the limit of 10,000 variables or 100,000 arrows.", nameof(graph));
         }
@@ -227,35 +227,42 @@ public sealed class Dagitty
 
     private static void WriteProperties(StringBuilder text, bool latent, DagittyVariable? variable)
     {
-        List<string> properties = [];
+        var hasProperties = false;
         if (latent)
         {
-            properties.Add("latent");
+            Append("latent");
         }
 
         if (variable?.Exposure == true)
         {
-            properties.Add("exposure");
+            Append("exposure");
         }
 
         if (variable?.Outcome == true)
         {
-            properties.Add("outcome");
+            Append("outcome");
         }
 
         if (variable?.Adjusted == true)
         {
-            properties.Add("adjusted");
+            Append("adjusted");
         }
 
         if (variable?.PositionText is { } position)
         {
-            properties.Add($"pos=\"{position}\"");
+            Append("pos=\"");
+            text.Append(position).Append('"');
         }
 
-        if (properties.Count > 0)
+        if (hasProperties)
         {
-            text.Append(" [").AppendJoin(',', properties).Append(']');
+            text.Append(']');
+        }
+
+        void Append(string property)
+        {
+            text.Append(hasProperties ? "," : " [").Append(property);
+            hasProperties = true;
         }
     }
 }

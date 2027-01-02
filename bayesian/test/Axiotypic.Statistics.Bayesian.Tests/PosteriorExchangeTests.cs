@@ -192,13 +192,15 @@ public sealed class PosteriorExchangeTests
         return [.. Bits(model.PredictExpectedResponse(draws, Token)), .. Bits(model.Simulate(draws, 71, Token)), .. Bits(batch.PredictExpectedResponse(draws, Token))];
     }
 
-    // The average for each row, then its value in every draw.
+    // The average for each row, then its value in every draw, then the limits of an 80% interval.
     private static byte[] Means(RegressionPredictor predictor)
     {
         ReadOnlyDataFrame rows =
             [ReadOnlySeries.Create([2, -1, 0.5], name: "age"), ReadOnlySeries.Create(["B", "C", "B"], name: "school")];
         var draws = predictor.PredictDraws(rows);
-        double[] values = [.. predictor.Predict(rows), .. draws.Row(0), .. draws.Row(1), .. draws.Row(2)];
+        var intervals = predictor.PredictIntervals(rows, level: 0.8);
+        double[] values =
+            [.. predictor.Predict(rows), .. draws.Row(0), .. draws.Row(1), .. draws.Row(2), .. intervals.Lower, .. intervals.Upper];
         return [.. values.SelectMany(BitConverter.GetBytes)];
     }
 

@@ -1287,6 +1287,7 @@ WRONG_SAMPLERS = {
     "target of 1": set_sampler("targetAcceptance", 1),
     "target as text": set_sampler("targetAcceptance", "0.8"),
     "step size of 0": set_sampler("initialStepSize", 0),
+    "half the step size rounds to zero": set_sampler("initialStepSize", 5e-324),
     "step size as true": set_sampler("initialStepSize", True),
     "step size above float64": set_sampler("initialStepSize", 10**350),
     "maximum increase of 0": set_sampler("maxEnergyIncrease", 0),
@@ -1302,6 +1303,41 @@ def test_values_out_of_range_are_refused(path, case):
     assert_refused(file.write(path), "InvalidValue")
 
 
+@pytest.mark.parametrize(
+    "reason, depth, steps, valid",
+    [
+        ("turning", 0, 1, False),
+        ("turning", 1, 1, True),
+        ("turning", 2, 2, False),
+        ("turning", 2, 3, True),
+        ("turning", 2, 4, False),
+        ("turning", 2, 5, True),
+        ("turning", 2, 7, True),
+        ("turning", 2, 9, False),
+        ("divergence", 0, 1, True),
+        ("divergence", 2, 3, False),
+        ("divergence", 2, 4, True),
+        ("divergence", 2, 7, True),
+        ("divergence", 10, 1024, False),
+        ("maximumDepth", 2, 3, False),
+        ("maximumDepth", 10, 1, False),
+        ("maximumDepth", 10, 1023, True),
+    ],
+)
+def test_steps_agree_with_the_depth_and_reason_for_stopping(path, reason, depth, steps, valid):
+    file = SavedFile("scored")
+    code = file.content["sampler"]["terminations"].index(reason)
+    set_value("sampler.termination", code, "u1")(file)
+    set_value("sampler.depth", depth, "<i4")(file)
+    set_value("sampler.leapfrogSteps", steps, "<i4")(file)
+    if reason == "divergence":
+        set_value("sampler.maximumEnergyIncrease", np.inf, "<f8")(file)
+    if valid:
+        assert read_draws(file.write(path))["sample_stats/n_steps"][0, 0] == steps
+    else:
+        assert_refused(file.write(path), "InvalidValue")
+
+
 @pytest.mark.parametrize("name", list(SavedFile("scored").content["sampler"]))
 def test_every_sampler_field_is_required(path, name):
     file = SavedFile("scored")
@@ -1315,13 +1351,14 @@ def test_values_at_the_ends_of_their_ranges_are_read(path):
     lowest = -file.values("sampler.logDensity")[0]
     for change in (
         set_value("sampler.meanAcceptance", 1, "<f8"),
-        set_value("sampler.depth", 10, "<i4"),
-        set_value("sampler.leapfrogSteps", 1, "<i4"),
+        set_sampler("maxDepth", 30),
+        set_value("sampler.depth", 30, "<i4"),
+        set_value("sampler.leapfrogSteps", 2**30 - 1, "<i4"),
         set_value("sampler.energy", lowest, "<f8"),
         set_value("sampler.maximumEnergyIncrease", 1000, "<f8"),
         set_value("values.2", 1, "<f8"),
         set_sampler("warmup", 2**31 - 1),
-        set_sampler("initialStepSize", 5e-324),
+        set_sampler("initialStepSize", 1e-323),
     ):
         change(file)
     assert not read_draws(file.write(path))["sample_stats/diverging"][0, 0]

@@ -401,7 +401,7 @@ public sealed class TreeShapInteractionTests
     {
         // Two predictions read two and three nodes. The mixed walk reads all five.
         const int Visits = 10;
-        var bytes = sizeof(double) * (1 + 4 + 1 + 2) + sizeof(int) * 2 + TreeShapWalk.WorkspaceBytes(2, 2)
+        var bytes = sizeof(double) * (1 + 4 + 1 + 2) + sizeof(int) * 2 + TreeShapWalk.WorkspaceBytes(new FittedTrees(Both))
             + PairTotals.WorkspaceBytes(2, 2, 2);
         var limits = new TreeShapLimits { MaxEvaluations = 2, MaxNodeVisits = Visits, MaxBytes = bytes };
         TreeShapInteractions Run(TreeShapLimits budget) =>
@@ -481,9 +481,6 @@ public sealed class TreeShapInteractionTests
         Assert.Throws<ArgumentException>("reference", () => TreeShap.Interactions(Both, Matrix(2), row, cancellationToken: Token));
         var line = Regressors.OrdinaryLeastSquares().Fit(Column(1, 2, 3), [2, 4, 6], cancellationToken: Token);
         Assert.Throws<NotSupportedException>(() => TreeShap.Interactions(line, Column(1), Column(2), cancellationToken: Token));
-        var categories = TreeRegressors.RegressionTree(categories: new CategoryColumns([0], minRows: 1))
-            .Fit(Column(0, 1, 2), [2, 4, 6], cancellationToken: Token);
-        Assert.Throws<NotSupportedException>(() => TreeShap.Interactions(categories, Column(1), Column(2), cancellationToken: Token));
         using var source = new CancellationTokenSource();
         source.Cancel();
         Assert.Throws<OperationCanceledException>(() => TreeShap.Interactions(Both, row, row, cancellationToken: source.Token));
@@ -559,7 +556,7 @@ public sealed class TreeShapInteractionTests
     }
 
     // Lists every subset, as the definition does. The predictions come from the model and share no code with TreeShap.
-    private static double CheckEveryCell(IRegressionModel model, Tensor<double> reference, Tensor<double> rows)
+    internal static double CheckEveryCell(IRegressionModel model, Tensor<double> reference, Tensor<double> rows)
     {
         var result = TreeShap.Interactions(model, reference, rows, cancellationToken: Token);
         var width = model.FeatureCount;

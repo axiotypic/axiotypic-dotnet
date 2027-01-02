@@ -45,6 +45,9 @@ public sealed partial class PreparedFigure
 
     internal GridShape Shape { get; }
 
+    /// <summary>Gets the color bar that the whole grid shares, or null without one.</summary>
+    internal PreparedColorBar? SharedColorBar { get; init; }
+
     /// <summary>Gets the axis limits or categories and the number of prepared rows per layer, before clipping.</summary>
     /// <remarks>
     /// <para>Includes the layer key for an untitled layer. Counts and histograms describe the groups they draw.</para>
@@ -79,6 +82,11 @@ public sealed partial class PreparedFigure
             if (Shape.Sharing.Legend && !Style.HidesLegend)
             {
                 size += " Shared legend.";
+            }
+
+            if (SharedColorBar is not null)
+            {
+                size += " Colors shared across the grid.";
             }
 
             return $"{size} {string.Join(" ", Panels.Select((panel, index) => DescribeCell(panel, Shape.Cells[index])))}";
@@ -242,6 +250,32 @@ public sealed partial class PreparedFigure
             + $"{Count(table.SourceRows.Sum(rows => rows.Length), "observation")}, {Count(table.OmittedRows.Length, "omitted", "omitted")}";
     }
 
+    private static string DescribeBar(PreparedColorBar bar)
+    {
+        if (bar.LimitsText is not { } limits)
+        {
+            return "Colors have no limits.";
+        }
+
+        var title = string.IsNullOrWhiteSpace(bar.Ticks.Title) ? "values" : bar.Ticks.Title;
+        var order = bar.MiddleText is { } middle ? $"with the middle color at {middle}" : "in order from low to high";
+        return $"Colors show {title} from {limits}, {order}.";
+    }
+
+    private static string DescribeColored(string name, int count, PointColors colors)
+    {
+        var text = $"{name} (points colored by value), {Count(count, "row")}";
+        Add(colors.Missing, "without a color value");
+        Add(colors.Below, "below the color limits");
+        Add(colors.Above, "above the color limits");
+        return text + ".";
+
+        void Add(int rows, string place)
+        {
+            text += rows > 0 ? string.Create(CultureInfo.InvariantCulture, $", {rows} {place}") : "";
+        }
+    }
+
     private static string DescribePanel(PreparedPanel panel)
     {
         var layers = panel.Layers.Select(layer =>
@@ -351,12 +385,17 @@ public sealed partial class PreparedFigure
                 return $"{name} ({kind}), {Count(count, "interval")}.";
             }
 
+            if (layer.Colors is { } colors)
+            {
+                return DescribeColored(name, count, colors);
+            }
+
             return $"{name} ({layer.Kind}), {Count(count, "row")}.";
         });
 
         // A grid can have values and no line.
         var empty = panel.Layers.All(layer => layer.Runs.IsEmpty && layer.Source is not ContourSource { Grid.Lowest: not null });
-        return $"{(empty ? "No usable rows. " : "")}{DescribeAxis(panel.X, "X")} {DescribeAxis(panel.Y, "Y")} {(panel.EqualUnits ? "One unit has the same length on both axes. " : "")}{string.Join(" ", layers)}".TrimEnd();
+        return $"{(empty ? "No usable rows. " : "")}{DescribeAxis(panel.X, "X")} {DescribeAxis(panel.Y, "Y")} {(panel.ColorBar is { } bar ? DescribeBar(bar) + " " : "")}{(panel.EqualUnits ? "One unit has the same length on both axes. " : "")}{string.Join(" ", layers)}".TrimEnd();
 
         static string Coordinate(PreparedColumn column) =>
             column.ReadShort(0).Double?.ToString("R", CultureInfo.InvariantCulture) ?? column.ReadExact(0).ToString();
@@ -490,8 +529,8 @@ public sealed partial class PreparedFigure
     /// <summary>Chooses the ticks and margins for a page, and draws the figure on it.</summary>
     /// <remarks>
     /// <para>
-    /// Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits gets two to eleven ticks. An axis of
-    /// counts has ticks only at whole numbers, so it gets fewer than two when its limits hold fewer than two whole numbers.
+    /// Automatic ticks on a linear axis are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits gets two to
+    /// eleven automatic ticks. An axis of counts gets fewer when its limits hold fewer than two whole numbers.
     /// Logarithmic axes favor powers of ten and square-root axes favor evenly spaced roots. Labels use the original units.
     /// A category axis gets one tick per level. An axis with no limits gets none.
     /// </para>

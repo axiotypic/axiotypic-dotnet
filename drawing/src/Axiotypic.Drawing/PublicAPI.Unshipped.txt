@@ -14,6 +14,7 @@ Axiotypic.Drawing.Affine2D.TransformVector(Axiotypic.Drawing.VectorD vector) -> 
 Axiotypic.Drawing.Path2D.EnumerateSegments() -> Axiotypic.Drawing.PathSegmentEnumerator
 Axiotypic.Drawing.PathBuilder.AddCircle(Axiotypic.Drawing.PointD center, double radius) -> void
 Axiotypic.Drawing.PathBuilder.AddRectangle(Axiotypic.Drawing.RectD rectangle) -> void
+Axiotypic.Drawing.PathBuilder.PathBuilder() -> void
 Axiotypic.Drawing.PathSegment
 Axiotypic.Drawing.PathSegment.Command.get -> Axiotypic.Drawing.PathCommand
 Axiotypic.Drawing.PathSegment.Equals(Axiotypic.Drawing.PathSegment other) -> bool

@@ -19,8 +19,9 @@ For mini-batches, compute a gradient and pass it to an SGD or Adam step.
 ## Batch losses
 
 Each call returns a `double` loss and writes the derivative with respect to each **score**. Use `float` or `double` for
-scores and gradients. By default `LossReduction.Mean` divides both by the number of observations, including for a short
-final batch. Use `LossReduction.Sum` for a summed objective such as a negative log likelihood.
+scores and gradients. [Generic code can check the type first](#choose-a-precision-in-generic-code). By default
+`LossReduction.Mean` divides both by the number of observations, including for a short final batch. Use
+`LossReduction.Sum` for a summed objective such as a negative log likelihood.
 
 | Method | Per-observation loss | Derivative before reduction |
 | --- | --- | --- |
@@ -149,6 +150,67 @@ the parameters to their declared precision.
 The [reference tests](test/Axiotypic.Numerics.Tests/Optimization/StochasticOptimizerReferenceTests.cs) compare every
 step with NumPy using explicit bias correction. SciPy checks Gaussian and logistic gradients by finite differences. See
 the [step benchmarks](benchmarks/Stochastic-optimizers-performance.md) for timing and memory use.
+
+## Choose a precision in generic code
+
+The losses and `Start` accept any type that meets their generic constraint, but they calculate only with `float` and
+`double`. For another type, such as `Half`, they throw `NotSupportedException`. Generic code can ask first. Neither
+question needs data, an optimizer or a state.
+
+| Question | What it covers |
+| --- | --- |
+| `Losses.IsSupported<T>()` | The three [batch losses](#batch-losses) |
+| `StochasticOptimizer.IsSupported<T>()` | `Start`, for both SGD and Adam |
+
+Each answer covers only the operations in its row. Ask about each kind that you use, because other parts of Numerics
+support other types.
+
+This step moves each estimate from zero halfway to its target. It chooses the precision before it allocates a gradient.
+`Half` is not supported, so the calculation uses `double`.
+
+```csharp
+using System.Numerics;
+using Axiotypic.Numerics.Optimization;
+
+double[] estimates = Step<Half>([1, -3]); // [0.5, -1.5]
+
+static double[] Step<T>(double[] targets) where T : struct, IFloatingPointIeee754<T>
+{
+    if (!Losses.IsSupported<T>() || !StochasticOptimizer.IsSupported<T>())
+    {
+        return Step<double>(targets);
+    }
+
+    var values = Array.ConvertAll(targets, T.CreateChecked);
+    var gradient = new T[values.Length];
+    var state = Optimizers.Sgd(0.5).Start<T>(new T[values.Length]);
+    Losses.HalfSquaredError(state.Parameters, values, gradient, LossReduction.Sum);
+    state.Step(gradient);
+    return Array.ConvertAll(state.Parameters.ToArray(), double.CreateChecked);
+}
+```
+
+```fsharp
+open System
+open System.Numerics
+open Axiotypic.Numerics.Optimization
+
+let rec step<'T when 'T: struct and 'T: (new: unit -> 'T) and 'T :> ValueType and 'T :> IFloatingPointIeee754<'T>>
+    (targets: double array)
+    : double array =
+    if not (Losses.IsSupported<'T>() && StochasticOptimizer.IsSupported<'T>()) then
+        step<double> targets
+    else
+        let values = targets |> Array.map (fun target -> 'T.CreateChecked target)
+        let gradient = Array.zeroCreate<'T> values.Length
+        let state = Optimizers.Sgd(0.5).Start(ReadOnlySpan<'T>(Array.zeroCreate<'T> values.Length))
+        Losses.HalfSquaredError(state.Parameters, ReadOnlySpan<'T>(values), gradient.AsSpan(), LossReduction.Sum)
+        |> ignore
+        state.Step(ReadOnlySpan<'T>(gradient)) |> ignore
+        state.Parameters.ToArray() |> Array.map (fun value -> Double.CreateChecked value)
+
+let estimates = step<Half> [| 1.0; -3.0 |] // [| 0.5; -1.5 |]
+```
 
 ## L-BFGS
 
@@ -418,6 +480,29 @@ void Residuals(ReadOnlySpan<double> point, Span<double> residuals)
 
 var numerical = LevenbergMarquardt.Minimize(Residuals, [6, 0.5], observed.Length);
 ```
+
+To let a caller stop a long fit, pass options (or `null` for the defaults) and a `CancellationToken` as the last two
+arguments. Both forms of `Minimize` accept them. The example asks the fit to stop after ten seconds.
+
+```csharp
+using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+var limited = LevenbergMarquardt.Minimize(Decay, [6, 0.5], observed.Length, null, timeout.Token);
+```
+
+```fsharp
+open System
+open System.Threading
+open Axiotypic.Numerics.Optimization
+
+let fitWithin (limit: TimeSpan) (model: ResidualFunction) (start: float array) count =
+    use timeout = new CancellationTokenSource(limit)
+    LevenbergMarquardt.Minimize(model, ReadOnlySpan<float>(start), count, null, timeout.Token)
+```
+
+The solver checks the token before and after each callback, including difference probes, and between trial steps. It
+cannot interrupt a callback that is running, but a slow callback can check the same token. A canceled fit throws
+`OperationCanceledException` with the caller's token and returns no partial result. It never reports cancellation as a
+`SolverStatus`. To keep the last accepted point after a limit, set `MaxEvaluations` or `MaxIterations` instead.
 
 The trust region uses Jacobian column norms to scale each parameter. A parameter counts toward the step tolerance
 only once a residual has depended on it. If its derivatives stay zero, it keeps its starting value. Each linearization

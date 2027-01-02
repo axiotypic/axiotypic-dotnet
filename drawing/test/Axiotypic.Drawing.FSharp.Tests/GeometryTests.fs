@@ -77,6 +77,21 @@ let ``Bounds convert to an option`` () =
     builder.QuadraticTo(PointD(50., 100.), PointD(100., 0.))
     Assert.Equal(Some(RectD(0., 0., 100., 50.)), Option.ofNullable (builder.Build().Bounds))
 
+let private make<'T when 'T: (new: unit -> 'T)> () = new 'T()
+
+[<Fact>]
+let ``A path builder can be made with or without a fill rule`` () =
+    let fillRule (builder: PathBuilder) = builder.Build().FillRule
+
+    Assert.Equal(FillRule.NonZero, fillRule (PathBuilder()))
+    Assert.Equal(FillRule.NonZero, fillRule (make<PathBuilder>()))
+    Assert.Equal(FillRule.NonZero, None |> Option.defaultWith PathBuilder |> fillRule)
+    Assert.Equal(FillRule.EvenOdd, fillRule (PathBuilder FillRule.EvenOdd))
+    Assert.Equal(FillRule.EvenOdd, fillRule (PathBuilder(fillRule = FillRule.EvenOdd)))
+
+    let rules = [ FillRule.NonZero; FillRule.EvenOdd ]
+    Assert.Equal<FillRule list>(rules, rules |> List.map (PathBuilder >> fillRule))
+
 [<Fact>]
 let ``Corners can come in any order`` () =
     let first, second = PointD(3., 7.), PointD(-1., 2.)

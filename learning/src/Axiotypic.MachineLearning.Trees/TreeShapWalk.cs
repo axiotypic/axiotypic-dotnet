@@ -16,6 +16,8 @@ internal ref struct TreeShapWalk
     private readonly ReadOnlySpan<BoostedNode> _forest;
     private readonly ReadOnlySpan<int> _roots;
     private readonly double _start;
+    private readonly ReadOnlySpan<CategoryBins> _sets;
+    private readonly TrainingCategories?[] _categories;
     private readonly ReadOnlyTensorSpan<double> _reference;
     private readonly ReadOnlyTensorSpan<double> _rows;
     private readonly int _limit;
@@ -25,33 +27,37 @@ internal ref struct TreeShapWalk
     private readonly CompensatedTotal[] _totals;
     private readonly PairTotals? _pairs;
 
-    internal TreeShapWalk(IRegressionModel model, ReadOnlyTensorSpan<double> reference, ReadOnlyTensorSpan<double> rows,
-        int depth, int limit, CancellationToken token, PairTotals? pairs = null)
+    internal TreeShapWalk(in FittedTrees trees, ReadOnlyTensorSpan<double> reference, ReadOnlyTensorSpan<double> rows,
+        int limit, CancellationToken token, PairTotals? pairs = null)
     {
-        if (model is RegressionTreeModel tree)
+        _tree = trees.Tree;
+        _forest = trees.Forest;
+        _roots = trees.Roots;
+        _start = trees.Start;
+        _sets = trees.Sets;
+        // Index by column, so that a split on categories finds its codes without a search.
+        _categories = _sets.IsEmpty ? [] : new TrainingCategories?[trees.Width];
+        if (!_sets.IsEmpty)
         {
-            _tree = tree.Nodes;
-        }
-        else
-        {
-            var forest = (BoostedTreesRegressionModel)model;
-            _forest = forest.Nodes;
-            _roots = forest.Roots;
-            _start = forest.StartingValue;
+            foreach (var column in trees.Categories)
+            {
+                _categories[column.Column] = column;
+            }
         }
 
         _reference = reference;
         _rows = rows;
         _limit = limit;
         _token = token;
-        _stack = new Frame[depth];
-        _source = new sbyte[model.FeatureCount];
-        _totals = new CompensatedTotal[model.FeatureCount];
+        _stack = new Frame[trees.Depth];
+        _source = new sbyte[trees.Width];
+        _totals = new CompensatedTotal[trees.Width];
         _pairs = pairs;
     }
 
-    internal static long WorkspaceBytes(int width, int depth) =>
-        (sizeof(sbyte) + Unsafe.SizeOf<CompensatedTotal>()) * (long)width + Unsafe.SizeOf<Frame>() * (long)depth;
+    internal static long WorkspaceBytes(in FittedTrees trees) =>
+        (sizeof(sbyte) + Unsafe.SizeOf<CompensatedTotal>() + (trees.Sets.IsEmpty ? 0 : IntPtr.Size)) * (long)trees.Width
+        + Unsafe.SizeOf<Frame>() * (long)trees.Depth;
 
     internal int Visits { get; private set; }
 
@@ -228,11 +234,16 @@ internal ref struct TreeShapWalk
         }
 
         ref readonly var node = ref _tree[index];
-        return new BoostedNode(node.Left == 0 ? node.Value : node.Threshold, node.Left, node.Column, node.MissingLeft);
+        return new BoostedNode(node.Left == 0 ? node.Value : node.Threshold, node.Left, node.Column, node.MissingLeft, node.Set);
     }
 
-    private static int Child(BoostedNode node, double value) =>
-        (double.IsNaN(value) ? node.MissingLeft : value <= node.Number) ? node.Left : node.Left + 1;
+    // Follows the same rule as prediction. A set of categories also holds the direction for missing, pooled and new ones.
+    private readonly int Child(BoostedNode node, double value)
+    {
+        var left = node.Set == 0 ? (double.IsNaN(value) ? node.MissingLeft : value <= node.Number)
+            : _sets[node.Set - 1].Contains(_categories[node.Column]!.Encode(value));
+        return left ? node.Left : node.Left + 1;
+    }
 
     // Retain the rounding error when a branch mean lies between adjacent representable levels.
     // Centering the whole tree on a single leaf could erase differences on a distant branch.

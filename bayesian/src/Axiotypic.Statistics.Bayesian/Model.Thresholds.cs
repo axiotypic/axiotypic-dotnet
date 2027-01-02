@@ -16,8 +16,9 @@ public sealed partial class Model
     /// <param name="first">The prior of the first threshold, which separates the lowest answer from the others.</param>
     /// <param name="gaps">
     /// The prior of the distance from each threshold to the next. It must allow only positive values, as
-    /// <see cref="HalfNormal"/> does. Each input is one value for all gaps or one for each. Two answers have a single
-    /// threshold and no gaps, so you can then omit it.
+    /// <see cref="HalfNormal"/> does. Each input is one value for all gaps or one for each. With
+    /// <see cref="Truncated.ByRow"/>, every gap must have a nonnegative lower bound. Two answers have a single
+    /// threshold and no gaps, so you can then omit this prior.
     /// </param>
     /// <param name="groups">
     /// Omit it to share one set of thresholds between all rows. Supply it to give each group its own set, such as one for
@@ -67,7 +68,7 @@ public sealed partial class Model
         var sets = groups is null ? null : Dimension.ForGroups(groups);
         first.Validate(_owner, sets?.Length ?? 1, nameof(first), sets);
         Dimension? gapDimension = null;
-        if (gaps is not null && !gaps.Support.IsPositive)
+        if (gaps is not null && !HasPositiveGaps(gaps))
         {
             throw new ArgumentException("The gaps need a prior that allows only positive values, such as HalfNormal.", nameof(gaps));
         }
@@ -105,6 +106,11 @@ public sealed partial class Model
         static string Mark(string label) =>
             label.Replace(@"\", @"\\", StringComparison.Ordinal).Replace("|", @"\|", StringComparison.Ordinal);
     }
+
+    private static bool HasPositiveGaps(RealDistribution prior) =>
+        prior is Truncated { ElementSupports: { } supports }
+            ? Array.TrueForAll(supports, support => support.IsPositive)
+            : prior.Support.IsPositive;
 
     // Names every element after its group and its answers. Two groups can have the same text. Their positions then have to do.
     private static Dimension ThresholdNames(string name, string[] names, Dimension? sets)

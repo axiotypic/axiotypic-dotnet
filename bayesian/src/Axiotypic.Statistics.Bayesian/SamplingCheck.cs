@@ -281,33 +281,51 @@ public sealed class SamplingCheck : IContentSource
             return;
         }
 
-        var minimum = (double)options.MinEssPerChain * fit.Chains;
+        // The workspace allocates each buffer when it is first used, so it costs little if the fit already has its ranks.
         var workspace = new RankWorkspace(fit.Chains, fit.Draws);
-        var values = new TensorSpan<double>(workspace.Values, [fit.Chains, fit.Draws]);
-        var quantities = prediction is null ? fit.Quantities : fit.Quantities.Append(prediction);
-        foreach (var quantity in quantities)
+        foreach (var (quantity, ranks) in fit.Quantities.Zip(fit.QuantityRanks(workspace, cancellation)))
         {
-            cancellation.Start(SummaryPhase.Quantity);
-            quantity.Variable.CopyDrawsTo(quantity.Element, values);
-            var ranks = ChainDiagnostics.EvaluateRanks(values, workspace, cancellation);
-            // Test for success so that undefined estimates also raise a warning.
-            if (!(ranks.RankNormalizedRHat <= options.MaxRHat))
-            {
-                _findings.Add(new(RankNormalizedRHat, ranks.RankNormalizedRHat, options.MaxRHat, quantity, null));
-            }
+            CheckRanks(quantity, ranks, options);
+        }
 
-            if (fit.Draws >= 6)
-            {
-                if (!(ranks.BulkEffectiveSampleSize >= minimum))
-                {
-                    _findings.Add(new(BulkEffectiveSampleSize, ranks.BulkEffectiveSampleSize, minimum, quantity, null));
-                }
+        if (prediction is not null)
+        {
+            CheckRanks(prediction, EvaluateRanks(prediction, workspace, cancellation), options);
+        }
+    }
 
-                if (!(ranks.TailEffectiveSampleSize >= minimum))
-                {
-                    _findings.Add(new(TailEffectiveSampleSize, ranks.TailEffectiveSampleSize, minimum, quantity, null));
-                }
-            }
+    // The workspace must have the shape of the quantity.
+    internal static RankDiagnostics EvaluateRanks(ElementDraws quantity, RankWorkspace workspace, SummaryCancellation cancellation)
+    {
+        cancellation.Start(SummaryPhase.Quantity);
+        var variable = quantity.Variable;
+        var values = new TensorSpan<double>(workspace.Values, [variable.Chains, variable.DrawsPerChain]);
+        variable.CopyDrawsTo(quantity.Element, values);
+        return ChainDiagnostics.EvaluateRanks(values, workspace, cancellation);
+    }
+
+    private void CheckRanks(ElementDraws quantity, RankDiagnostics ranks, SamplingCheckOptions options)
+    {
+        // Test for success so that undefined estimates also raise a warning.
+        if (!(ranks.RankNormalizedRHat <= options.MaxRHat))
+        {
+            _findings.Add(new(RankNormalizedRHat, ranks.RankNormalizedRHat, options.MaxRHat, quantity, null));
+        }
+
+        if (quantity.Variable.DrawsPerChain < 6)
+        {
+            return;
+        }
+
+        var minimum = (double)options.MinEssPerChain * quantity.Variable.Chains;
+        if (!(ranks.BulkEffectiveSampleSize >= minimum))
+        {
+            _findings.Add(new(BulkEffectiveSampleSize, ranks.BulkEffectiveSampleSize, minimum, quantity, null));
+        }
+
+        if (!(ranks.TailEffectiveSampleSize >= minimum))
+        {
+            _findings.Add(new(TailEffectiveSampleSize, ranks.TailEffectiveSampleSize, minimum, quantity, null));
         }
     }
 
