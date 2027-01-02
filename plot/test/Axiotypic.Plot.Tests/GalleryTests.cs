@@ -110,7 +110,7 @@ public class GalleryTests
             new DateTimeOffset(2024, 3, 31, 20, 0, 0, TimeSpan.FromHours(-4)),
         };
         var layer = Mark.RangeY(dates, [1, 2, 3], [3, 4, 5], caps: false).WithKey("forecast");
-        var x = Axis.Utc().WithTitle("Date").WithUtcTicks(dates, ["1 Feb 2024", "1 Mar 2024", "1 Apr 2024"]);
+        var x = Axis.Utc().WithTitle("Date").WithUtcTicks(dates).WithTickFormat(TickFormat.Date);
         var panel = Panel.Create(layer).WithX(x);
         var figure = Figure.Single(panel);
 

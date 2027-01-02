@@ -364,3 +364,54 @@ The result keeps both left keys. A right position of -1 means the visit has no r
 Joins keep column types. A full join can leave gaps in non-key columns on either side. `AllowMissing()` keeps
 categories, order and labels. It converts text to `NaValue<string>`, Booleans to `NaValue<bool>` and integers
 to `NaInt<_>`. It rejects the maximum integer of its type, which represents NA.
+
+### Join each visit to the latest earlier reading
+
+`Frame.joinAsOf` matches each visit to the most recent reading that existed at the time of the visit. This example
+accepts a reading at the same instant and ignores one more than three minutes old. Its last number is the row limit.
+
+```fsharp
+open System
+open Axiotypic
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+
+let participant = Col.Named<string>("participant")
+let visited = Col.Named<DateTimeOffset>("visited")
+let at minute = DateTimeOffset(2024, 2, 29, 9, minute, 0, TimeSpan.Zero)
+
+let clinic =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "A"; "B"; "A"; "C" |], "participant"),
+        ReadOnlySeries.Create([| at 4; at 5; at 6; at 6 |], "visited")
+    )
+let readings =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "A"; "B"; "A"; "A" |], "participant"),
+        ReadOnlySeries.Create([| at 1; at 4; at 6; at 6 |], "measured"),
+        ReadOnlySeries.Create([| 98.; 85.; 97.; 96. |], "pressure")
+    )
+    |> Frame.withColumn (Col.Named<DateTimeOffset>("measured").AllowMissing())
+let measured = Col.Named<NaValue<DateTimeOffset>>("measured")
+
+let latest =
+    clinic
+    |> Frame.joinAsOf
+        ExactTimes.Include
+        (TimeSpan.FromMinutes 3.)
+        4
+        visited
+        measured
+        [ (participant, participant) ]
+        readings
+let pressure = latest.Frame.Column<float>("pressure") // 98, 85, 96, nan
+let rows = latest.RightRows // 0, 1, 3, -1
+```
+
+Every visit stays once, in its original order. C has no reading, so its right position is -1. `AllowMissing()` lets the
+reading time hold that gap. A has two readings at minute 6, and the last one in input order matches.
+
+Sort each participant's rows by time in both frames first. The join raises `ArgumentException` if times go back.
+Participants can alternate. An empty key list puts all rows on one timeline, and `TimeSpan.MaxValue` sets no age limit.
+The [C# guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#join-each-visit-to-the-latest-earlier-reading)
+lists the other rules.

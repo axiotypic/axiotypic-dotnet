@@ -345,30 +345,10 @@ public sealed class ItemBank : IContentSource
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(answers);
         CheckMethod(method);
-        if (answers.Count != items.Count)
-        {
-            throw new ArgumentException($"There are {items.Count} items and {answers.Count} answers.", nameof(answers));
-        }
-
-        var seen = new HashSet<BankItem>();
         var likelihood = new AbilityLikelihood(Math.Min(items.Count, _items.Length));
-        for (var i = 0; i < items.Count; i++)
+        foreach (var (item, answer) in ReadAnswers(items, answers))
         {
-            var item = Find(items[i], nameof(items));
-            if (!seen.Add(item))
-            {
-                throw new ArgumentException($"The item {MessageText.Describe(item.Name)} appears twice.", nameof(items));
-            }
-
-            var answer = answers[i];
-            if (answer is not (0 or 1))
-            {
-                throw new ArgumentException(
-                    $"The answer to {MessageText.Describe(item.Name)} is {answer}. Use 1 for a yes and 0 for a no.",
-                    nameof(answers));
-            }
-
-            likelihood.Add(item, answer == 1);
+            likelihood.Add(item, answer);
         }
 
         return Score(likelihood, method, CancellationToken.None);
@@ -450,11 +430,46 @@ public sealed class ItemBank : IContentSource
     /// <summary>Writes the items as plain text in the invariant culture with the default display limits.</summary>
     public override string ToString() => TextContentWriter.Render(this);
 
+    /// <summary>Checks the answers of one person, and finds each item in the bank.</summary>
+    /// <exception cref="ArgumentException">
+    /// The lists differ in length, an item is not in the bank or appears twice, or an answer is not 0 or 1.
+    /// </exception>
+    internal List<(BankItem Item, bool Answer)> ReadAnswers(IReadOnlyList<string> items, IReadOnlyList<int> answers)
+    {
+        if (answers.Count != items.Count)
+        {
+            throw new ArgumentException($"There are {items.Count} items and {answers.Count} answers.", nameof(answers));
+        }
+
+        var seen = new HashSet<BankItem>();
+        var result = new List<(BankItem Item, bool Answer)>(Math.Min(items.Count, _items.Length));
+        for (var i = 0; i < items.Count; i++)
+        {
+            var item = Find(items[i], nameof(items));
+            if (!seen.Add(item))
+            {
+                throw new ArgumentException($"The item {MessageText.Describe(item.Name)} appears twice.", nameof(items));
+            }
+
+            var answer = answers[i];
+            if (answer is not (0 or 1))
+            {
+                throw new ArgumentException(
+                    $"The answer to {MessageText.Describe(item.Name)} is {answer}. Use 1 for a yes and 0 for a no.",
+                    nameof(answers));
+            }
+
+            result.Add((item, answer == 1));
+        }
+
+        return result;
+    }
+
     /// <summary>Finds each item of the answers in the bank.</summary>
-    private BankItem[] FindItems(ItemResponses responses) =>
+    internal BankItem[] FindItems(ItemResponses responses) =>
         [.. responses.Items.Select(item => Find(item, nameof(responses)))];
 
-    private static void AddAnswers(AbilityLikelihood likelihood, BankItem[] items, ItemResponses responses, int person)
+    internal static void AddAnswers(AbilityLikelihood likelihood, BankItem[] items, ItemResponses responses, int person)
     {
         var (places, answers) = responses.GetAnswers(person);
         for (var i = 0; i < places.Length; i++)
@@ -463,7 +478,7 @@ public sealed class ItemBank : IContentSource
         }
     }
 
-    private AbilityScore Score(AbilityLikelihood likelihood, ScoreMethod method, CancellationToken cancellationToken)
+    internal AbilityScore Score(AbilityLikelihood likelihood, ScoreMethod method, CancellationToken cancellationToken)
     {
         var (value, error) = AbilityEstimator.Estimate(likelihood, Prior, method, cancellationToken);
         return new AbilityScore(value, error, method, likelihood.Count);
@@ -501,7 +516,7 @@ public sealed class ItemBank : IContentSource
                 throw new ArgumentException($"The name of the item at place {i} is missing or empty.", parameter);
             }
 
-            items[i] = new BankItem(names[i], discrimination[i], difficulty[i]);
+            items[i] = new BankItem(names[i], discrimination[i], difficulty[i], i);
             if (!byName.TryAdd(names[i], items[i]))
             {
                 throw new ArgumentException($"Two items are called {MessageText.Describe(names[i])}.", parameter);
@@ -562,7 +577,7 @@ public sealed class ItemBank : IContentSource
         }
     }
 
-    private BankItem Find(string? name, string parameter)
+    internal BankItem Find(string? name, string parameter)
     {
         return name is not null && _byName.TryGetValue(name, out var item)
             ? item

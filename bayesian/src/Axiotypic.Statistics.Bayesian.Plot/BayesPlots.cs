@@ -170,8 +170,8 @@ public static partial class BayesPlots
         }
 
         var panel = Panel.Create(
-            chains.Line("chains").WithColor(Teal).WithOpacity(0.72).WithTitle("Chains"),
-            limits.Line("limits").WithColor(Accent).WithLineWidth(2).WithTitle("Band limits"));
+            chains.Line("chains").WithColor(Teal).WithOpacity(0.72).WithDashes(LineDashes.Solid).WithTitle("Chains"),
+            limits.Line("limits").WithColor(Accent).WithLineWidth(2).WithDashes(LineDashes.Dashed).WithTitle("Band limits"));
         var names = string.Join(", ", items.Select(item => item.Name));
         return UnitSquare(panel, "Pooled rank fraction", "Fraction of chain")
             .WithTitle("Chain ranks")
