@@ -29,7 +29,9 @@ public sealed partial class PointwiseLogLikelihood
     /// <exception cref="InvalidOperationException">
     /// The likelihood lacks a single measured value per unit or has fewer than two draws.
     /// </exception>
-    /// <exception cref="ArgumentException">The shape is wrong, a prediction is nonfinite or the uniforms are invalid.</exception>
+    /// <exception cref="ArgumentException">
+    /// The shape is wrong, a prediction is nonfinite, a prediction for a row without trials is not 0 or the uniforms are invalid.
+    /// </exception>
     public IReadOnlyList<LooPitValue> LooPit(ReadOnlyTensorSpan<double> predictions, ReadOnlySpan<double> uniforms = default,
         CancellationToken cancellationToken = default)
     {
@@ -69,6 +71,7 @@ public sealed partial class PointwiseLogLikelihood
                 throw new ArgumentOutOfRangeException(nameof(uniforms), $"Expected a value in [0, 1] at row {i}.");
             }
 
+            var hasNoTrials = withoutTrials is not null && withoutTrials[i];
             PrepareColumn(i, column, scratch);
             var efficiency = RelativeEfficiency(scratch);
             var lower = observations[i];
@@ -84,13 +87,23 @@ public sealed partial class PointwiseLogLikelihood
                         throw new ArgumentException($"Invalid prediction at chain {c}, draw {d}, row {i}.", nameof(predictions));
                     }
 
+                    if (hasNoTrials && prediction != 0)
+                    {
+                        throw new ArgumentException($"Expected a prediction of 0 at chain {c}, draw {d}, row {i}, " +
+                            "because the row has no trials. Check the order of the observations.", nameof(predictions));
+                    }
+
                     scratch[index++] = prediction < lower ? 1 : prediction <= upper ? tie : 0;
                 }
             }
 
             var (value, k) = WeightedFraction(column, scratch, efficiency);
-            var hasNoTrials = withoutTrials is not null && withoutTrials[i];
-            result[i] = new LooPitValue(Units[i], value, k, !hasNoTrials && k >= threshold) { HasNoTrials = hasNoTrials };
+
+            // Every prediction ties when there are no trials. Return the uniform itself, without the rounding of the average.
+            result[i] = new LooPitValue(Units[i], hasNoTrials ? tie : value, k, !hasNoTrials && k >= threshold)
+            {
+                HasNoTrials = hasNoTrials,
+            };
         }
 
         return Array.AsReadOnly(result);

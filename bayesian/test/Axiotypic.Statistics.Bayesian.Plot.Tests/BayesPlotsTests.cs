@@ -378,11 +378,10 @@ public sealed class BayesPlotsTests
         Assert.Contains("of 2 PIT values", FigureText.Description(figure), StringComparison.Ordinal);
         Assert.Contains("leaves out 2 observations without trials.", FigureText.Description(figure), StringComparison.Ordinal);
 
-        LooPitValue[] rows = [new(5, 0.9, 0, false) { HasNoTrials = true }, new(2, 0.2, 0, false), new(4, 0.6, 0, false)];
+        LooPitValue[] rows = [new(5, 0.9, 0, false) { HasNoTrials = true }, new(2, 0.01, 0, false), new(4, 0.6, 0, false)];
         double[] uniforms = [0.9, 0.3, 0.5];
         figure = BayesPlots.Pit(rows, 40, uniforms);
-        CheckPit(figure, [0.2, 0.6], rows.CheckCalibration(40, uniforms).LeadingObservations
-            .Select(item => rows.Single(row => row.Unit == item.Position).Value).ToArray());
+        CheckPit(figure, [0.01, 0.6], [0.01]);
         Assert.Contains("leaves out 1 observation without trials.", FigureText.Description(figure), StringComparison.Ordinal);
         Assert.Throws<ArgumentException>("values", () => BayesPlots.Pit(rows[..1], 40, 97));
     }

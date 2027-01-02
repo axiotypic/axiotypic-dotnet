@@ -239,6 +239,10 @@ Its percentile is then the random number that `Pit` draws for the row. Many of t
 fit, so the report leaves them out. `OmittedPositions` lists them, and the printed report says how many there are. `Pit`
 still returns a value for each of them. If no row has trials, `CheckCalibration` throws an exception.
 
+Each of these rows still uses one random number from the seed. If you put one before other rows, the later rows get
+different random numbers, even with the same seed. That changes the p-value and can change the verdict, above all with few
+observations. Rows at the end have no such effect.
+
 When the test rejects, `Direction` describes a pattern only if both outer quarters of the PIT values support it.
 
 | PIT values below 0.25 | PIT values above 0.75 | Predictions look |

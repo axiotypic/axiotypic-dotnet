@@ -52,6 +52,9 @@ the model is. Such values spread evenly and would hide a poor fit. `CheckCalibra
 contributions and the direction, and $n$ below does not count them. `OmittedPositions` lists them. For a table of category
 counts, this applies to every cell of a row whose counts add up to 0.
 
+With a seed, a row without trials still uses one $v_i$. A row like this before the others changes their $v_i$, and so the
+p-value and sometimes the verdict.
+
 ### Correction for the number of draws
 
 A share $p$ of $S$ simulated values can be exactly 0 or 1 by chance. For a continuous response and independent draws with
@@ -127,7 +130,7 @@ too few on the other suggest a shift. This rule is our own and needs no source. 
 | P-value from ArviZ Stats 1.4.0 | $10^{-12}$ |
 | Rejection of 10,000 samples with an even spread, for 20, 100 and 1,000 values | 2.5% to 7.5% |
 | Rejection of 100 values from predictions with half or twice the true spread | Every sample |
-| The same results with and without rows that have no trials | Equal |
+| Results with and without rows that have no trials, when the other rows keep their predictions, weights and uniform draws | Equal |
 | Weighted share for a continuous LOO-PIT value | The sum of the weights of ArviZ Stats |
 
 : Tests of calibration {tbl-colwidths="[65,35]"}

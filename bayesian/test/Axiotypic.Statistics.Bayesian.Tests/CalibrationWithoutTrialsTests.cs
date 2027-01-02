@@ -67,7 +67,7 @@ public sealed class CalibrationWithoutTrialsTests
             string[] keys = [.. Enumerable.Range(0, rows).Select(i => $"row {i}")];
             var target = new ObservationTarget("hits", keys, "successes", "known trial counts");
             ReadOnlySpan<nint> shape = [1, Draws, rows];
-            var likelihood = PointwiseLogLikelihood.FromValues(Fit(), target, new ReadOnlyTensorSpan<double>(terms, shape),
+            var likelihood = PointwiseLogLikelihood.FromValues(Fit(Draws), target, new ReadOnlyTensorSpan<double>(terms, shape),
                 Response.Binomial(hits, trials), []);
             var pit = likelihood.LooPit(new ReadOnlyTensorSpan<double>(predictions, shape), uniforms, Token);
 
@@ -76,10 +76,48 @@ public sealed class CalibrationWithoutTrialsTests
             Assert.Equal(trials.Select(count => count == 0), pit.Select(row => row.HasNoTrials));
             Assert.All(pit.Where(row => row.HasNoTrials), row =>
             {
-                Assert.Equal(uniforms[row.Unit], row.Value, 1e-12);
+                Assert.Equal(uniforms[row.Unit], row.Value);
                 Assert.False(row.HasWarning);
             });
             return pit.CheckCalibration(Draws, uniforms);
+        }
+    }
+
+    [Fact]
+    public void ARowWithoutTrialsNeedsPredictionsOfZeroAndReturnsItsUniform()
+    {
+        // A weighted average of three equal values of 0.1 can round to another number.
+        Assert.Equal(0.1, LooPit([0, 0, 0], 0.1).Value);
+        var error = Assert.Throws<ArgumentException>("predictions", () => LooPit([0, 1, 0], 0.3));
+        Assert.Contains("chain 0, draw 1, row 0", error.Message, StringComparison.Ordinal);
+
+        static LooPitValue LooPit(double[] predictions, double uniform)
+        {
+            ReadOnlySpan<nint> shape = [1, 3, 1];
+            var target = new ObservationTarget("hits", ["row 0"], "successes", "known trial counts");
+            return Assert.Single(PointwiseLogLikelihood.FromValues(Fit(3), target, new ReadOnlyTensorSpan<double>([0.0, 0, 0], shape),
+                Response.Binomial([0], [0]), []).LooPit(new ReadOnlyTensorSpan<double>(predictions, shape), [uniform], Token));
+        }
+    }
+
+    [Fact]
+    public void WithASeedAnEmptyRowShiftsTheRandomNumbersOfLaterRows()
+    {
+        // The simulated counts of the row with a trial are the same each time. Only its random number differs.
+        var alone = Check([1]);
+        Assert.Equal(alone.PValue, Check([1, 0]).PValue);
+
+        // The documentation warns that this can change the verdict.
+        Assert.True(alone.RejectsUniformity);
+        Assert.False(Check([0, 1]).RejectsUniformity);
+
+        static CalibrationReport Check(int[] trials)
+        {
+            var model = new Model();
+            model.Parameter("x", new Normal(0, 1));
+            model.Observe("hits", new Binomial(0.5), Response.Binomial(new int[trials.Length], trials));
+            var check = model.CheckPredictions(model.SamplePrior(Draws, 3, Token), "hits", 4, cancellationToken: Token);
+            return check.CheckCalibration(0, cancellationToken: Token);
         }
     }
 
@@ -139,10 +177,10 @@ public sealed class CalibrationWithoutTrialsTests
         Assert.Empty(report.ParetoWarnings);
     }
 
-    private static Posterior Fit()
+    private static Posterior Fit(int draws)
     {
         var model = new Model();
         model.Parameter("x", new Normal(0, 1));
-        return model.Sample(new NutsOptions(1) { Chains = 1, Warmup = 10, Draws = Draws }, cancellationToken: Token);
+        return model.Sample(new NutsOptions(1) { Chains = 1, Warmup = 10, Draws = draws }, cancellationToken: Token);
     }
 }
