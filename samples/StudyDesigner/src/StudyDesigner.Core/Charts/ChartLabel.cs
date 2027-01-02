@@ -31,8 +31,12 @@ internal sealed record ChartLabel(string Text, Func<PanelLayout, PointD> Anchor,
     public static Func<PanelLayout, PointD> AtTop(double x) => panel => new(panel.X!.ToPosition(x), panel.PlotArea.Y);
 
     /// <summary>Names a horizontal line, just above its left end. The label hides the grid lines behind it.</summary>
-    public static ChartLabel ForLine(string text, double y) =>
-        new(text, panel => new(panel.PlotArea.X, panel.Y!.ToPosition(y)), [LabelPlace.AboveRight, LabelPlace.BelowRight], 3)
+    /// <param name="text">The text.</param>
+    /// <param name="y">The height of the line.</param>
+    /// <param name="isBelow">Whether the label goes below the line if it can, because another line is close above.</param>
+    public static ChartLabel ForLine(string text, double y, bool isBelow = false) =>
+        new(text, panel => new(panel.PlotArea.X, panel.Y!.ToPosition(y)),
+            isBelow ? [LabelPlace.BelowRight, LabelPlace.AboveRight] : [LabelPlace.AboveRight, LabelPlace.BelowRight], 3)
         {
             IsOpaque = true,
         };

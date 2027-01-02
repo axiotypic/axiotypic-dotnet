@@ -18,7 +18,7 @@ public sealed class StudyPlanner
     /// <summary>The largest size that the search for a size tries.</summary>
     internal const int LargestSize = 1_000_000;
 
-    private (TTestStudy Study, PlannedSize Power, PlannedSize? Success)? _sizes;
+    private (TTestStudy Study, PlannedSize Power, PlannedSize? Success, PlannedSize? Narrow)? _sizes;
     private (TTestStudy Study, int LargestSize, ImmutableArray<SizePoint> Points)? _curve;
 
     /// <summary>Plans the study.</summary>
@@ -32,10 +32,11 @@ public sealed class StudyPlanner
         var successTest = CreateSuccessTest(study);
         var beliefs = study.Expected.Beliefs;
         var planned = test.GetResult(size, study.Expected.Gain);
-        var (sizeForPower, sizeForSuccess) = FindSizes(study, test, successTest, beliefs);
+        var matters = study.Goals.GainThatMatters;
+        var (sizeForPower, sizeForSuccess, sizeForNarrow) = FindSizes(study, test, successTest, beliefs);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var bySize = GetCurve(study, LargestShownSize(size, sizeForPower, sizeForSuccess), test, successTest, beliefs,
+        var bySize = GetCurve(study, LargestShownSize(size, sizeForPower, sizeForSuccess, sizeForNarrow), test, successTest, beliefs,
             cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -50,16 +51,18 @@ public sealed class StudyPlanner
                 planned.StandardError * new StudentTDistribution(planned.DegreesOfFreedom).UpperQuantile(GainLevel(study)),
             SmallestGain = test.FindEffect(size, study.Target.Target),
             SizeForPower = sizeForPower,
-            ProbabilityOfSuccess = beliefs is null ? null : successTest.GetProbabilityOfSuccess(size, beliefs),
+            ProbabilityOfSuccess = beliefs is null ? null : successTest.GetProbabilityOfSuccess(size, beliefs, matters),
             SizeForSuccess = sizeForSuccess,
-            ShareBelowZero = beliefs?.CumulativeProbability(0) ?? 0,
+            ShareTooSmall = beliefs?.CumulativeProbability(matters) ?? 0,
+            ProbabilityOfNarrowInterval = study.TTest.HasWidth ? test.GetProbabilityOfWidth(size, study.Goals.NarrowWidth) : null,
+            SizeForNarrowInterval = sizeForNarrow,
             BySize = bySize,
             SmallerSpread = smaller,
             LargerSpread = larger,
             PowerWithLargerSpread = noisier.GetPower(size, study.Expected.Gain),
             ByGain = [.. Grid.Between(0, largestGain, 61).Select(gain => new GainPoint(
                 gain, steadier.GetPower(size, gain), test.GetPower(size, gain), noisier.GetPower(size, gain)))],
-            PlausibleGains = beliefs is null ? [] : GetPlausibleGains(size, successTest, beliefs),
+            PlausibleGains = beliefs is null ? [] : GetPlausibleGains(size, successTest, beliefs, matters),
         };
     }
 
@@ -72,7 +75,7 @@ public sealed class StudyPlanner
     private static StudyTest CreateSuccessTest(TTestStudy study) =>
         study.Design.CreateTest(study.Expected.StandardDeviation, AlternativeHypothesis.Greater, GainLevel(study));
 
-    private (PlannedSize Power, PlannedSize? Success) FindSizes(
+    private (PlannedSize Power, PlannedSize? Success, PlannedSize? Narrow) FindSizes(
         TTestStudy study, StudyTest test, StudyTest successTest, NormalDistribution? beliefs)
     {
         // The needed sizes do not depend on the planned size.
@@ -80,11 +83,12 @@ public sealed class StudyPlanner
         if (_sizes is not { } known || known.Study != key)
         {
             known = (key, test.FindSize(study.Target.Target, study.Expected.Gain, LargestSize),
-                beliefs is null ? null : successTest.FindSize(study.Target.Target, beliefs, LargestSize));
+                beliefs is null ? null : successTest.FindSize(study.Target.Target, beliefs, LargestSize, study.Goals.GainThatMatters),
+                study.TTest.HasWidth ? test.FindSizeForWidth(study.Target.Target, study.Goals.NarrowWidth, LargestSize) : null);
             _sizes = known;
         }
 
-        return (known.Power, known.Success);
+        return (known.Power, known.Success, known.Narrow);
     }
 
     private ImmutableArray<SizePoint> GetCurve(TTestStudy study, int largestSize, StudyTest test, StudyTest successTest,
@@ -98,7 +102,8 @@ public sealed class StudyPlanner
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 points.Add(new(size, test.GetPower(size, study.Expected.Gain),
-                    beliefs is null ? null : successTest.GetProbabilityOfSuccess(size, beliefs)));
+                    beliefs is null ? null : successTest.GetProbabilityOfSuccess(size, beliefs, study.Goals.GainThatMatters),
+                    study.TTest.HasWidth ? test.GetProbabilityOfWidth(size, study.Goals.NarrowWidth) : null));
             }
 
             known = (key, largestSize, points.ToImmutable());
@@ -109,12 +114,12 @@ public sealed class StudyPlanner
     }
 
     // Show the planned size and the needed sizes. Leave out one that is so large that the others would crowd at the left.
-    private static int LargestShownSize(int planned, PlannedSize power, PlannedSize? success)
+    private static int LargestShownSize(int planned, params ReadOnlySpan<PlannedSize?> found)
     {
         var largest = planned;
-        foreach (var needed in new[] { power.Size, success?.Size })
+        foreach (var needed in found)
         {
-            if (needed is { } size && size <= 10L * largest)
+            if (needed?.Size is { } size && size <= 10L * largest)
             {
                 largest = int.Max(largest, size);
             }
@@ -123,21 +128,29 @@ public sealed class StudyPlanner
         return (int)NiceNumber.AtLeast(double.Max(10, 1.35 * largest));
     }
 
-    private static ImmutableArray<PlausibleGain> GetPlausibleGains(int size, StudyTest test, NormalDistribution beliefs)
+    private static ImmutableArray<PlausibleGain> GetPlausibleGains(
+        int size, StudyTest test, NormalDistribution beliefs, double matters)
     {
         var reach = 3.4 * beliefs.StandardDeviation;
         var gains = Grid.Between(beliefs.Mean - reach, beliefs.Mean + reach, 121).ToList();
 
-        // The part that is found starts exactly at zero, so the curve needs a point there.
-        if (gains[0] < 0 && !gains.Contains(0))
+        // The part that is found starts exactly at the smallest gain that matters, so the curve needs a point there. Above zero it
+        // starts with a step, which needs a second point just after the first.
+        if (gains[0] < matters && matters < gains[^1])
         {
-            gains.Insert(gains.FindIndex(gain => gain > 0), 0);
+            gains.Add(matters);
+            if (matters > 0)
+            {
+                gains.Add(matters + (1e-6 * reach));
+            }
+
+            gains = [.. gains.Distinct().Order()];
         }
 
         return [.. gains.Select(gain =>
         {
             var density = beliefs.Density(gain);
-            return new PlausibleGain(gain, density, gain <= 0 ? 0 : density * test.GetPower(size, gain));
+            return new PlausibleGain(gain, density, gain <= matters ? 0 : density * test.GetPower(size, gain));
         })];
     }
 }

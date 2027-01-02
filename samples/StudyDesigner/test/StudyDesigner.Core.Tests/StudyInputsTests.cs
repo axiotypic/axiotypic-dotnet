@@ -31,7 +31,10 @@ public class StudyInputsTests
         Check(Examples.Simulation with { PriorMean = double.NaN }, nameof(BayesianInputs.PriorMean));
         Check(Examples.Simulation with { PriorStandardDeviation = -1 }, nameof(BayesianInputs.PriorStandardDeviation));
         Check(Examples.Simulation with { ClaimAbove = 1 }, nameof(BayesianInputs.ClaimAbove));
-        Check(Examples.Simulation with { NarrowWidth = 0 }, nameof(BayesianInputs.NarrowWidth));
+        Check(Examples.Simulation with { NarrowWidth = 0 }, nameof(StudyGoals.NarrowWidth));
+        Check(Examples.Plan with { Claim = StudyClaim.GainOrLoss, NarrowWidth = 0 }, nameof(StudyGoals.NarrowWidth));
+        Check(Examples.Plan with { GainThatMatters = -1 }, nameof(StudyGoals.GainThatMatters));
+        Check(Examples.Regression with { GainThatMatters = double.NaN }, nameof(StudyGoals.GainThatMatters));
         Check(Examples.Simulation with { Sizes = "50, many" }, nameof(BayesianInputs.Sizes));
         Check(Examples.Simulation with { Studies = 1 }, nameof(BayesianInputs.Studies));
         Check(Examples.Simulation with { Seed = 1.5 }, nameof(BayesianInputs.Seed));
@@ -58,7 +61,10 @@ public class StudyInputsTests
         // A person cannot correct a field that they do not see.
         Assert.Empty((Examples.Plan with { PriorStandardDeviation = 0, Sizes = "", Seed = -1 }).ToInputs().GetProblems());
         Assert.Empty((Examples.Simulation with { Level = 0, Size = 0 }).ToInputs().GetProblems());
-        Assert.Empty((Examples.Plan with { GainIsUncertain = false, GainStandardDeviation = 0 }).ToInputs().GetProblems());
+        Assert.Empty((Examples.Plan with { GainIsUncertain = false, GainStandardDeviation = 0, GainThatMatters = -1 })
+            .ToInputs().GetProblems());
+        Assert.Empty((Examples.Plan with { NarrowWidth = 0 }).ToInputs().GetProblems());
+        Assert.Empty((Examples.Simulation with { GainThatMatters = -1 }).ToInputs().GetProblems());
     }
 
     [Theory]

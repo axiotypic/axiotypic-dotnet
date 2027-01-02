@@ -20,6 +20,9 @@ public sealed record TTestStudy
     /// <summary>The chance of success that is wanted.</summary>
     public required TargetChance Target { get; init; }
 
+    /// <summary>The gain that matters and the width of a narrow interval.</summary>
+    public required StudyGoals Goals { get; init; }
+
     /// <summary>The words for the size.</summary>
     public required SizeWords Words { get; init; }
 

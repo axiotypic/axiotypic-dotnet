@@ -23,6 +23,9 @@ public sealed record TTestInputs
 
     internal int PlannedSize => (int)Size;
 
+    /// <summary>Whether the test has an interval with two ends. That of a one-sided test has only one, so it has no width.</summary>
+    internal bool HasWidth => Claim == StudyClaim.GainOrLoss;
+
     /// <summary>Finds what is wrong with these inputs.</summary>
     /// <param name="problems">Receives the problems.</param>
     /// <param name="smallestSize">The smallest study that has a t test.</param>
@@ -44,12 +47,14 @@ public sealed record TTestInputs
         fields.Number(nameof(Level), "Significance level", Level, static (old, value) => old with { Level = value }),
     ];
 
-    /// <summary>The section for the size and the target.</summary>
-    internal FormSection GetSizeSection(FieldFactory<TTestInputs> fields, SizeWords words, NumberField target) => new("Size and target",
+    /// <summary>The section for the size, the target and the goals.</summary>
+    internal FormSection GetSizeSection(
+        FieldFactory<TTestInputs> fields, SizeWords words, NumberField target, IEnumerable<FormItem> goals) => new("Size and target",
     [
         fields.Number(nameof(Size), words.Name, Size, static (old, value) => old with { Size = value })
             with { IsWhole = true, Slider = (2, 200) },
         target,
+        .. goals,
     ]);
 
     /// <summary>The rows of the report for these inputs.</summary>

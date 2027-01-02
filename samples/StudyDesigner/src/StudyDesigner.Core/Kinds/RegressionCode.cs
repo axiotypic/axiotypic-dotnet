@@ -21,17 +21,33 @@ internal static class RegressionCode
         var (gain, direction, share) = regression.LowersOutcome
             ? (Write(-inputs.Expected.Gain), "Less", "CumulativeProbability")
             : (Write(inputs.Expected.Gain), "Greater", "UpperProbability");
+        var matters = inputs.Goals.GainThatMatters;
+        var least = (regression.LowersOutcome && matters > 0 ? "-" : "") + Write(matters);
+        var (relevant, counted) = matters > 0
+            ? ($", relevant: {least}", " Only those from the relevant one on count as a success.")
+            : ("", "");
         var alternative = twoSided ? "TwoSided" : direction;
         var meaning = regression.LowersOutcome ? "\n// A gain is a lower outcome, so the effect of the cause is negative." : "";
         var success = inputs.Expected.GainIsUncertain
             ? $$"""
 
-                // The effects that are plausible before the study. A two-sided test claims a gain when the one-sided test at half its level does.
+                // The effects that are plausible before the study.{{counted}} A two-sided test claims a gain when the one-sided test at half its level does.
                 // A test of one mean with this standard deviation and size has the standard error and the degrees of freedom of the regression.
                 var effects = new NormalDistribution(mean: {{gain}}, standardDeviation: {{Write(inputs.Expected.GainStandardDeviation)}});
-                double Succeed(int people) => Average(people, error => PlannedTTest.OneSample(error * Math.Sqrt(people - others - 1), AlternativeHypothesis.{{direction}}, {{Write(twoSided ? inputs.TTest.Level / 2 : inputs.TTest.Level)}}).GetProbabilityOfSuccess(people - others - 1, effects));
+                double Succeed(int people) => Average(people, error => PlannedTTest.OneSample(error * Math.Sqrt(people - others - 1), AlternativeHypothesis.{{direction}}, {{Write(twoSided ? inputs.TTest.Level / 2 : inputs.TTest.Level)}}).GetProbabilityOfSuccess(people - others - 1, effects{{relevant}}));
                 Console.WriteLine($"Probability of success: {Succeed({{size}}):P1}");
-                Console.WriteLine($"Size for the target success: {FindSize(Succeed, highest: effects.{{share}}(0))}");
+                Console.WriteLine($"Size for the target success: {FindSize(Succeed, highest: effects.{{share}}({{least}}))}");
+
+                """
+            : "";
+        var precision = twoSided
+            ? $$"""
+                Console.WriteLine($"Claims in the wrong direction: {Average({{size}}, error => GetResult({{size}}, error) is var result ? result.Power * result.WrongSignRate : 0) / power:P1}");
+
+                // A test of one mean with this standard deviation and size has the same interval as the regression.
+                double BeNarrow(int people) => Average(people, error => PlannedTTest.OneSample(error * Math.Sqrt(people - others - 1), level: {{level}}).GetProbabilityOfWidth(people - others - 1, width: {{Write(inputs.Goals.NarrowWidth)}}));
+                Console.WriteLine($"Chance of a narrow interval: {BeNarrow({{size}}):P1}");
+                Console.WriteLine($"Size for a narrow interval: {FindSize(BeNarrow, highest: 1)}");
 
                 """
             : "";
@@ -51,7 +67,7 @@ internal static class RegressionCode
             Console.WriteLine($"Power: {power:P1}");
             Console.WriteLine($"Exaggeration: {Average({{size}}, error => GetResult({{size}}, error) is var result ? result.Power * result.Exaggeration : 0) / power:F2}");
             Console.WriteLine($"Size for the target power: {FindSize(GetPower, highest: 1)}");
-            {{success}}
+            {{precision}}{{success}}
             static double GetPower(int people) => Average(people, error => GetResult(people, error).Power);
 
             // What to expect from the studies with the same standard error.

@@ -27,6 +27,14 @@ public sealed record MeansInputs(MeansStudy Study) : StudyInputs
     /// <summary>The chance of success that is wanted.</summary>
     public TargetChance Target { get; init; } = new();
 
+    /// <summary>The gain that matters and the width of a narrow interval.</summary>
+    public StudyGoals Goals { get; init; } = new();
+
+    // The simulation counts every gain as a success, so only the t test asks for the gain that matters.
+    internal bool UsesGainThatMatters => Analysis == AnalysisKind.PValue && Expected.GainIsUncertain;
+
+    internal bool UsesNarrowWidth => Analysis == AnalysisKind.PosteriorProbability || TTest.HasWidth;
+
     /// <inheritdoc/>
     public override ImmutableArray<InputProblem> GetProblems()
     {
@@ -41,6 +49,8 @@ public sealed record MeansInputs(MeansStudy Study) : StudyInputs
             Bayesian.Check(problems, Target);
         }
 
+        Goals.Check(problems, UsesGainThatMatters, UsesNarrowWidth);
+
         return problems.ToImmutable();
     }
 
@@ -48,7 +58,7 @@ public sealed record MeansInputs(MeansStudy Study) : StudyInputs
     public override SharedParts Share(SharedParts parts)
     {
         ArgumentNullException.ThrowIfNull(parts);
-        return parts.With(Expected).With(Analysis).With(TTest).With(Bayesian).With(Target);
+        return parts.With(Expected).With(Analysis).With(TTest).With(Bayesian).With(Target).With(Goals);
     }
 
     /// <inheritdoc/>
@@ -62,12 +72,13 @@ public sealed record MeansInputs(MeansStudy Study) : StudyInputs
             TTest = parts.Get(TTest),
             Bayesian = parts.Get(Bayesian),
             Target = parts.Get(Target),
+            Goals = parts.Get(Goals),
         };
     }
 
     /// <summary>The study as the planner of t tests needs it.</summary>
     /// <exception cref="InvalidOperationException">The inputs are not complete, or they are for the other analysis.</exception>
     public TTestStudy ToTTest() => Analysis == AnalysisKind.PValue && GetProblems() is []
-        ? new(Study.Design) { Expected = Expected, TTest = TTest, Target = Target, Words = Study.Words }
+        ? new(Study.Design) { Expected = Expected, TTest = TTest, Target = Target, Goals = Goals, Words = Study.Words }
         : throw new InvalidOperationException("The inputs are not complete, or they are not for a p-value.");
 }

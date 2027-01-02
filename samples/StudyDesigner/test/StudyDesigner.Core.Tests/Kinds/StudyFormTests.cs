@@ -16,7 +16,7 @@ public class StudyFormTests
                 "# What is true", "[Gain (points) | SD of the scores]", "The gain is uncertain", "SD of plausible gains (points)",
                 "(About 95% of plausible gains are from \u22120.9 to 10.9 points.)",
                 "# How the study will be analyzed", "Analysis", "Claim", "Significance level",
-                "# Size and target", "People per group", "Target chance of success (%)",
+                "# Size and target", "People per group", "Target chance of success (%)", "Smallest gain that matters (points)",
             ],
             Describe(Examples.Plan));
         Assert.Equal(
@@ -26,6 +26,9 @@ public class StudyFormTests
                 "# Size and target", "People", "Target chance of success (%)",
             ],
             Describe(Examples.Plan with { Design = StudyDesign.Paired, GainIsUncertain = false }));
+        Assert.Equal(
+            ["Target chance of success (%)", "Smallest gain that matters (points)", "A narrow interval is at most (points)"],
+            Describe(Examples.Plan with { Claim = StudyClaim.GainOrLoss }).TakeLast(3));
     }
 
     [Fact]
@@ -49,9 +52,11 @@ public class StudyFormTests
                 "[Gain (points) | SD of the scores]", "The gain is uncertain", "SD of plausible gains (points)",
                 "(About 95% of plausible gains are from 0.04 to 3.96 points.)",
                 "# How the study will be analyzed", "Analysis", "Claim", "Significance level",
-                "# Size and target", "People", "Target chance of success (%)",
+                "# Size and target", "People", "Target chance of success (%)", "Smallest gain that matters (points)",
             ],
             Describe(Examples.Regression));
+        Assert.Equal("A narrow interval is at most (points)",
+            Describe(Examples.Regression with { Claim = StudyClaim.GainOrLoss }).Last());
 
         var inputs = Examples.Regression.ToInputs();
         var analysis = Assert.Single(GetFields(inputs).OfType<ChoiceField>(), field => field.ShowsAllOptions);
@@ -93,13 +98,15 @@ public class StudyFormTests
             PriorMean = double.NaN,
             PriorStandardDeviation = 0,
             ClaimAbove = 1,
+            GainThatMatters = -1,
             NarrowWidth = 0,
             Sizes = "",
             Studies = 1,
             Seed = -1,
         };
-        Check(wrong, 6);
-        Check(wrong with { Design = StudyDesign.Regression }, 6);
+        Check(wrong, 7);
+        Check(wrong with { Claim = StudyClaim.GainOrLoss }, 8);
+        Check(wrong with { Design = StudyDesign.Regression, Claim = StudyClaim.GainOrLoss }, 8);
         Check(wrong with { Analysis = AnalysisKind.PosteriorProbability }, 11);
 
         // An empty gain is where everybody starts.
@@ -122,7 +129,7 @@ public class StudyFormTests
     [InlineData(StudyDesign.Regression, AnalysisKind.PValue)]
     public void EachField_ChangesItsOwnValue(StudyDesign design, AnalysisKind analysis)
     {
-        var inputs = (Examples.Regression with { Design = design, Analysis = analysis }).ToInputs();
+        var inputs = (Examples.Regression with { Design = design, Analysis = analysis, Claim = StudyClaim.GainOrLoss }).ToInputs();
         var fields = GetFields(inputs).Where(field => field.IsEnabled).ToList();
 
         Assert.Equal(fields.Count, fields.Select(field => field.Id).Distinct().Count());

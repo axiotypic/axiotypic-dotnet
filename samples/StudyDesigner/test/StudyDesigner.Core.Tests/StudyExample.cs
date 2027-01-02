@@ -41,7 +41,9 @@ internal sealed record StudyExample
 
     public double ClaimAbove { get; init; } = s_usual.Bayesian.ClaimAbove;
 
-    public double NarrowWidth { get; init; } = s_usual.Bayesian.NarrowWidth;
+    public double GainThatMatters { get; init; } = s_usual.Goals.GainThatMatters;
+
+    public double NarrowWidth { get; init; } = s_usual.Goals.NarrowWidth;
 
     public string Sizes { get; init; } = s_usual.Bayesian.Sizes;
 
@@ -61,9 +63,11 @@ internal sealed record StudyExample
 
     private TargetChance Target => new() { TargetPercent = TargetPercent };
 
+    private StudyGoals Goals => new() { GainThatMatters = GainThatMatters, NarrowWidth = NarrowWidth };
+
     /// <summary>The inputs as the module of this kind has them.</summary>
     public StudyInputs ToInputs() => Design == StudyDesign.Regression
-        ? new RegressionInputs(Regression!) { Expected = Expected, TTest = TTest, Target = Target }
+        ? new RegressionInputs(Regression!) { Expected = Expected, TTest = TTest, Target = Target, Goals = Goals }
         : ToMeans();
 
     public MeansInputs ToMeans() => new(Design switch
@@ -78,12 +82,12 @@ internal sealed record StudyExample
         Analysis = Analysis,
         TTest = TTest,
         Target = Target,
+        Goals = Goals,
         Bayesian = new()
         {
             PriorMean = PriorMean,
             PriorStandardDeviation = PriorStandardDeviation,
             ClaimAbove = ClaimAbove,
-            NarrowWidth = NarrowWidth,
             Sizes = Sizes,
             Studies = Studies,
             Seed = Seed,

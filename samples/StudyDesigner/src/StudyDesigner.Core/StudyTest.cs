@@ -105,17 +105,40 @@ internal sealed class StudyTest
         return unit * RootFinding.Brent(errors => GetPower(test, errors * unit) - target, 0, upper).X;
     }
 
-    /// <summary>The chance that there is an effect above zero and that the test finds it.</summary>
+    /// <summary>The chance that the confidence interval is no wider than this. The test is two-sided.</summary>
     /// <param name="size">The size.</param>
-    /// <param name="effects">The plausible effects.</param>
-    public double GetProbabilityOfSuccess(int size, ContinuousDistribution effects)
+    /// <param name="width">The distance from one end of the interval to the other.</param>
+    public double GetProbabilityOfWidth(int size, double width)
     {
         if (_means is not null)
         {
-            return _means.GetProbabilityOfSuccess(size, effects);
+            return _means.GetProbabilityOfWidth(size, width);
         }
 
-        var ceiling = effects.UpperProbability(0);
+        // The squared width depends on two independent mean squares: what the regression leaves of the outcome, divided by what the
+        // other variables leave of the cause. Their ratio has an F distribution.
+        var (statistic, limit) = At(size);
+        var ofCause = statistic.DegreesOfFreedom + 1;
+        var ratio = width / (2 * limit * _regression.Spread);
+        return new FDistribution(statistic.DegreesOfFreedom, ofCause).CumulativeProbability(ofCause * ratio * ratio);
+    }
+
+    /// <summary>Finds the smallest size that gives an interval no wider than this with the target chance.</summary>
+    public PlannedSize FindSizeForWidth(double target, double width, int largestSize) =>
+        Search(target, 1, largestSize, size => GetProbabilityOfWidth(size, width));
+
+    /// <summary>The chance that there is an effect that matters and that the test finds it.</summary>
+    /// <param name="size">The size.</param>
+    /// <param name="effects">The plausible effects.</param>
+    /// <param name="relevant">The smallest effect that matters. It is not negative.</param>
+    public double GetProbabilityOfSuccess(int size, ContinuousDistribution effects, double relevant)
+    {
+        if (_means is not null)
+        {
+            return _means.GetProbabilityOfSuccess(size, effects, relevant);
+        }
+
+        var ceiling = effects.UpperProbability(relevant);
         if (ceiling == 0)
         {
             return 0;
@@ -145,16 +168,16 @@ internal sealed class StudyTest
         return Search(target, isReachable ? 1 : _level, largestSize, size => GetPower(size, effect)) with { Effect = effect };
     }
 
-    public PlannedSize FindSize(double target, ContinuousDistribution effects, int largestSize)
+    public PlannedSize FindSize(double target, ContinuousDistribution effects, int largestSize, double relevant)
     {
         if (_means is not null)
         {
-            return _means.FindSize(target, effects, largestSize);
+            return _means.FindSize(target, effects, largestSize, relevant);
         }
 
         var found = Search(
-            target, effects.UpperProbability(0), largestSize, size => GetProbabilityOfSuccess(size, effects));
-        return found with { Effects = effects };
+            target, effects.UpperProbability(relevant), largestSize, size => GetProbabilityOfSuccess(size, effects, relevant));
+        return found with { Effects = effects, Relevant = relevant };
     }
 
     // The regression test for one size, and the smallest statistic that is significant.
@@ -201,7 +224,7 @@ internal sealed class StudyTest
 
         return new()
         {
-            Test = CoefficientTest,
+            Test = _means?.ToString() ?? CoefficientTest,
             Target = target,
             Status = isFound ? PlannedSizeStatus.Found
                 : target < ceiling ? PlannedSizeStatus.LargestSizeTooSmall

@@ -25,7 +25,7 @@ public class StudyDraftTests
     [Fact]
     public void AnotherKind_StartsWithTheSharedParts()
     {
-        var entered = Examples.Simulation with { Gain = 6, Claim = StudyClaim.GainOrLoss, PriorMean = 2, TargetPercent = 90 };
+        var entered = Examples.Simulation with { Gain = 6, Claim = StudyClaim.GainOrLoss, PriorMean = 2, TargetPercent = 90, NarrowWidth = 6 };
         var draft = s_new.Change(_ => entered.ToInputs());
 
         Assert.Equal((entered with { Design = StudyDesign.Paired }).ToInputs(), draft.Choose(MeansStudy.Paired).Inputs);

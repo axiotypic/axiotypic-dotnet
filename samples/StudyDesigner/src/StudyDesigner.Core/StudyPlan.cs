@@ -33,8 +33,18 @@ public sealed record StudyPlan
     /// <summary>The size that gives the target probability of success, or null if the gain is not uncertain.</summary>
     public PlannedSize? SizeForSuccess { get; init; }
 
-    /// <summary>The share of the plausible gains that are not gains. It is zero if the gain is not uncertain.</summary>
-    public double ShareBelowZero { get; init; }
+    /// <summary>
+    /// The share of the plausible gains that are smaller than the smallest one that matters. It is zero if the gain is not uncertain.
+    /// </summary>
+    public double ShareTooSmall { get; init; }
+
+    /// <summary>
+    /// The chance that the planned study gives a narrow interval, or null if the interval has only one end. The gain does not matter.
+    /// </summary>
+    public double? ProbabilityOfNarrowInterval { get; init; }
+
+    /// <summary>The size that gives a narrow interval with the target chance, or null if the interval has only one end.</summary>
+    public PlannedSize? SizeForNarrowInterval { get; init; }
 
     /// <summary>The chances by size.</summary>
     public required ImmutableArray<SizePoint> BySize { get; init; }

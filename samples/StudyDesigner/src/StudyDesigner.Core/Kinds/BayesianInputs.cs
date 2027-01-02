@@ -26,9 +26,6 @@ public sealed record BayesianInputs
     /// <summary>The analysis claims a gain if its probability is above this.</summary>
     public double ClaimAbove { get; init; } = 0.975;
 
-    /// <summary>A 95% interval for the gain that is no wider than this is narrow.</summary>
-    public double NarrowWidth { get; init; } = 7;
-
     /// <summary>The sizes to simulate, separated by commas.</summary>
     public string Sizes { get; init; } = "50, 70, 90";
 
@@ -63,7 +60,6 @@ public sealed record BayesianInputs
         problems.Require(nameof(PriorMean), double.Abs(PriorMean) <= Amounts.Largest, "Enter a number up to 100,000.");
         problems.Require(nameof(PriorStandardDeviation), Amounts.IsPositive(PriorStandardDeviation), Amounts.Message);
         problems.Require(nameof(ClaimAbove), ClaimAbove is >= 0.5 and <= 0.999, "Enter a probability from 0.5 to 0.999.");
-        problems.Require(nameof(NarrowWidth), Amounts.IsPositive(NarrowWidth), Amounts.Message);
         problems.Require(nameof(Sizes), !GetSizes().IsEmpty,
             $"Enter up to {MostSizes} whole numbers from 2 to {Count(LargestSize)}, separated by commas.");
         problems.Require(nameof(Studies), Amounts.IsWhole(Studies, 20, 10_000), "Enter a whole number from 20 to 10,000.");
@@ -83,8 +79,6 @@ public sealed record BayesianInputs
         ]),
         fields.Number(nameof(ClaimAbove), "Claim a gain if its probability is above", ClaimAbove,
             static (old, value) => old with { ClaimAbove = value }),
-        fields.Number(nameof(NarrowWidth), "A narrow interval is at most (points)", NarrowWidth,
-            static (old, value) => old with { NarrowWidth = value }),
     ];
 
     /// <summary>The section for the simulation and the target.</summary>
@@ -103,12 +97,13 @@ public sealed record BayesianInputs
         ]);
 
     /// <summary>The rows of the report for these inputs.</summary>
-    internal IEnumerable<Assumption> GetAssumptions() =>
+    /// <param name="goals">The rows for the goals of the study.</param>
+    internal IEnumerable<Assumption> GetAssumptions(IEnumerable<Assumption> goals) =>
     [
         new("Analysis", "Bayesian model"),
         new("Prior for the gain", $"Normal, mean {Entered(PriorMean)}, SD {Entered(PriorStandardDeviation)}"),
         new("Claims a gain if", $"its probability is above {Entered(ClaimAbove)}"),
-        new("A narrow interval is", $"at most {Points(NarrowWidth)}"),
+        .. goals,
         new("Simulated studies", $"{Count((int)Studies)} for each size and truth, with seed {Seed.ToString("F0", Culture)}"),
     ];
 }

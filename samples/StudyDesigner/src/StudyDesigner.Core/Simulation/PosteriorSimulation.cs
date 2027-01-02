@@ -49,12 +49,12 @@ public static class PosteriorSimulation
         var beliefs = new NormalDistribution(inputs.Expected.Gain, inputs.Expected.GainIsUncertain ? inputs.Expected.GainStandardDeviation : 1);
         var uncertain = inputs.Expected.GainIsUncertain ? Simulate(beliefs.Sample) : null;
         StudySimulationReport<StudyAnswer>[] all = uncertain is null ? [nothing, expected] : [nothing, expected, uncertain];
-        var found = CountGoals(expected, inputs.Bayesian.ClaimAbove, inputs.Bayesian.NarrowWidth);
-        var uncertainFound = uncertain is null ? null : CountGoals(uncertain, inputs.Bayesian.ClaimAbove, inputs.Bayesian.NarrowWidth);
+        var found = CountGoals(expected, inputs.Bayesian.ClaimAbove, inputs.Goals.NarrowWidth);
+        var uncertainFound = uncertain is null ? null : CountGoals(uncertain, inputs.Bayesian.ClaimAbove, inputs.Goals.NarrowWidth);
         return new()
         {
             Size = size,
-            FalseClaims = CountGoals(nothing, inputs.Bayesian.ClaimAbove, inputs.Bayesian.NarrowWidth).Claims,
+            FalseClaims = CountGoals(nothing, inputs.Bayesian.ClaimAbove, inputs.Goals.NarrowWidth).Claims,
             Claims = found.Claims,
             NarrowClaims = found.NarrowClaims,
             Narrow = found.Narrow,
