@@ -29,7 +29,7 @@ public sealed partial class ScoreRanking
 
     // The weights at each threshold, times 2^-_exponent so that no sum of them can overflow. Null for unit weights.
     private readonly Load[]? _loads;
-    private readonly Lazy<ExactRanking>? _signedTies;
+    private readonly Lazy<ExactRanking>? _exactCuts;
     private readonly int _exponent;
     private readonly double _total;
     private readonly double _positiveTotal;
@@ -91,11 +91,11 @@ public sealed partial class ScoreRanking
         }
 
         _loads = new Load[_thresholds.Length];
-        // Opposite scores can cancel. A weight lost when adding a tie can then decide the mean or move
-        // a fractional cut. Keep the original weights, but only build exact totals if a cut needs them.
-        if (_thresholds.Length < scaled.Length && _thresholds[0].Score > 0 && _thresholds[^1].Score < 0)
+        // When opposite scores cancel, rounding a tie or the weight of a fractional cut can decide the mean.
+        // Keep the original weights, but only build exact totals if a cut needs them.
+        if (_thresholds[0].Score > 0 && _thresholds[^1].Score < 0)
         {
-            _signedTies = new Lazy<ExactRanking>(() => new ExactRanking(_thresholds, ordered));
+            _exactCuts = new Lazy<ExactRanking>(() => new ExactRanking(_thresholds, ordered));
         }
 
         var total = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
@@ -257,7 +257,13 @@ public sealed partial class ScoreRanking
         }
 
         var result = Describe(0, end, _hasWeights);
-        return Refine(result)?.TopWeight(weight) ?? result;
+        if (Refine(result) is not { } exact)
+        {
+            return result;
+        }
+
+        // The exact total can round differently. The published total still selects every row.
+        return weight == TotalWeight ? exact.TopShare(1) : exact.TopWeight(weight);
     }
 
     /// <summary>Describes a share of the rows, those with the highest scores.</summary>
@@ -535,7 +541,7 @@ public sealed partial class ScoreRanking
         var mean = scores.GetSum() / total / scale;
         // As in TrainingMean, retry when cancellation can cost half the significant bits. Scaling the scores
         // together can erase a small term that survives the cancellation of two much larger ones.
-        if (_signedTies is null && NeedsExactMean(lowest, highest, mean))
+        if (_exactCuts is null && NeedsExactMean(lowest, highest, mean))
         {
             var exact = new ExactProductSum();
             for (var i = first; i <= last; i++)
@@ -568,8 +574,8 @@ public sealed partial class ScoreRanking
     }
 
     private ExactRanking? Refine(in RankedRows rows) =>
-        _signedTies is not null && NeedsExactMean(rows.LowestScore, rows.HighestScore, rows.MeanScore)
-            ? _signedTies.Value : null;
+        _exactCuts is not null && NeedsExactMean(rows.LowestScore, rows.HighestScore, rows.MeanScore)
+            ? _exactCuts.Value : null;
 
     private static bool NeedsExactMean(double lowest, double highest, double mean) =>
         lowest < 0 && highest > 0 && Math.Abs(mean) <= Math.ScaleB(Math.Max(-lowest, highest), -26);

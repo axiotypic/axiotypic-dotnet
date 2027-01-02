@@ -687,6 +687,36 @@ public sealed class WeightedMetricsTests
     }
 
     [Fact]
+    public void TheReportedTotalSelectsEveryRowEvenWhenTheExactTotalRoundsUp()
+    {
+        var light = Math.ScaleB(1, -53);
+        var large = 1 / light;
+        var ranking = Metrics.Rank([1, 1, 0, 0], [large, large, -large, -2 * large], [1, light, 1, 2 * light]);
+
+        // Adding the first tie can round away the light row. Recomputing the mean must keep the last row.
+        var all = ranking.Top(4);
+        Assert.Equal(4, all.Count);
+        Assert.Equal(-1.5, all.MeanScore, 1e-15);
+        Assert.Equal(all, ranking.TopShare(1));
+        Assert.Equal(all, ranking.TopWeight(ranking.TotalWeight));
+    }
+
+    [Theory]
+    [InlineData(-2)]
+    [InlineData(-3)]
+    public void ATieBelowTheCutDoesNotChangeTheMeanOfTheFirstHalf(int last)
+    {
+        var large = Math.ScaleB(1, 100);
+        var light = 0.5 / large;
+        var ranking = Metrics.Rank([1, 0, 0, 0], [large, -large, -2 * large, last * large], [0.5, 1.5, light, light]);
+
+        // Half the weight is 1 + light. The extra part of the second row contributes -0.5.
+        Assert.Equal(-0.5, ranking.TopShare(0.5).MeanScore);
+        Assert.Equal(-0.5, ranking.Divide(2)[0].MeanScore);
+        Assert.Equal(0, ranking.TopWeight(1).MeanScore);
+    }
+
+    [Fact]
     public void TheMeanOfTinyScoresKeepsLightRows()
     {
         // The two rows have equal weights, so the mean is (1e-250 + 1e-270) / 2.

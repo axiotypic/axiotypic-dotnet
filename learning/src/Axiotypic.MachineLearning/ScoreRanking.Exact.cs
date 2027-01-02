@@ -8,7 +8,7 @@ namespace Axiotypic.MachineLearning;
 
 public sealed partial class ScoreRanking
 {
-    // Only used when scaling every weight by the same factor can lose a class or a product.
+    // Used when scaling can lose a class or a product, or a rounded cut can change a nearly canceled mean.
     // Every finite double is a whole number of units of double.Epsilon. Keep cumulative sums in
     // those units so a light row between two heavy ones still has its full weight.
     private sealed class ExactRanking
