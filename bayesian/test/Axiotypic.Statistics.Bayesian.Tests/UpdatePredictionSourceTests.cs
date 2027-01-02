@@ -211,6 +211,25 @@ public sealed class UpdatePredictionSourceTests
         AssertRejected(batch, prior);
     }
 
+    [Fact]
+    public void MissingInputsAreDetectedBeforeCallingAStatisticOrAllocatingPredictions()
+    {
+        var prior = Prior();
+        var batch = Observe(prior);
+        batch.Deterministic("twice", 2 * batch.Fitted("mu"));
+        var incomplete = batch.Update(cancellationToken: Token).Keep("twice");
+
+        var calls = 0;
+        Assert.Throws<ArgumentException>("source", () => batch.CheckStatistics(incomplete, "y", 42,
+            statistic: _ => ++calls, cancellationToken: Token));
+        Assert.Equal(0, calls);
+
+        // Allocating this outcome before checking for mu would overflow the number of elements.
+        batch.Outcome("large", new Normal(0, 1), int.MaxValue / prior.Draws + 1);
+        Assert.Throws<ArgumentException>("source", () => batch.Simulate(incomplete, 42, Token));
+        Assert.Throws<ArgumentException>("source", () => batch.PredictExpectedResponse(incomplete, Token));
+    }
+
     private static PriorDraws Prior(int draws = 256)
     {
         var model = new Model();

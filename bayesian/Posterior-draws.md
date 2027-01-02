@@ -540,7 +540,8 @@ kind and the quantile method in each row, so the limits keep their meaning in a 
 method are columns of `NaValue<string>`. The method is missing here, because none applies to a shortest interval.
 
 Each `ElementDraws` has its `Variable`, its position in `Element`, its `Name` and its `Source`, which is the set that you
-took it from. Prior draws, posteriors, updated draws and predictions all have the list.
+took it from. Keeping even one quantity keeps its whole source in memory. You can keep the summary table alone to let
+the runtime reclaim the draws.
 
 `ChainValues(chain)` borrows the draws of one chain and never copies them. `ToArray()` copies those of every chain.
 `Mean()` [uses the weights](#get-a-mean-standard-deviation-or-median). To estimate something else after an update,

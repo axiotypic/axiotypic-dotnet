@@ -58,7 +58,7 @@ public sealed partial class CompiledModel
         EvaluateTerms(source, inputs, [(heldOut.Name, heldOut.Terms)],
             (index, _, terms) => joint[index] = PredictiveScore.Total(terms), token);
         token.ThrowIfCancellationRequested();
-        var value = LogSumKernels.LogSumExp(joint) - Math.Log(joint.Length);
+        var value = PointwiseLogLikelihood.LogMeanExp(joint, joint);
         if (!double.IsFinite(value))
         {
             throw new ArithmeticException("The refit gave an invalid held-out log score.");
