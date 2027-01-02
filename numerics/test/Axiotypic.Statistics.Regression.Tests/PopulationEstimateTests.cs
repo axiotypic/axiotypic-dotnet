@@ -175,6 +175,28 @@ public sealed class PopulationEstimateTests
         static PopulationCell Cell(double t, int count) => new(Profile.Empty.With("t", t).With("z", -160d), count);
     }
 
+    [Theory]
+    [InlineData(2_000_000_000)]
+    [InlineData(1_000_000_000, 1_000_000_000)]
+    public void ATermKeepsItsDigitsWhenAnIntermediateProductIsSubnormal(params int[] split)
+    {
+        // Every cell has a rate of 0.5, and the slope of t has a variance of 0.4 / 1e-600. Half of an odd multiple of
+        // the smallest double loses a bit, which is a relative error of 1e-7 here. The trials of the single cell
+        // then make its term normal again, so the term alone does not show the loss.
+        const double t = 10_000_001 * double.Epsilon;
+        DataFrame frame =
+        [
+            Series.Create(["a", "b"], name: "cell"),
+            Series.Create([1e-300, 0d], name: "t"),
+            Series.Create([0d, 1d], name: "z"),
+            Series.Create([5, 8], name: "successes"),
+            Series.Create([10, 10], name: "trials"),
+        ];
+        var result = Estimate(Formula.Continuous<double>("t") + Formula.Continuous<double>("z"), frame, ["t", "z"],
+            [.. split.Select(count => new PopulationCell(Profile.Empty.With("t", t).With("z", 0d), count))]);
+        Assert.Equal(1, result.StandardError / (t / 1e-300 * 500_000_000 * Math.Sqrt(0.4)), 1e-9);
+    }
+
     [Fact]
     public void TheRoundingErrorsOfManyDistantCellsDoNotAddUp()
     {
