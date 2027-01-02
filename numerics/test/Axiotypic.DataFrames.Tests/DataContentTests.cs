@@ -316,6 +316,29 @@ public sealed class DataContentTests
     }
 
     [Fact]
+    public void AFormatterThatCountsItsCallsCountsEveryColumnOnlyInTheContent()
+    {
+        var frame = DataFrame.Create(Series.Create([0], "a"), Series.Create([0], "b"), Series.Create([0], "c"));
+
+        // The whole content numbers the columns from 1 to 3, and the writer then leaves out the second.
+        Assert.StartsWith("a  ...  c\n-  ---  -\n1  ...  2\n", TextContentWriter.Render(frame, Counting()), StringComparison.Ordinal);
+        var options = Counting();
+        Assert.StartsWith(
+            "a  ...  c\n-  ---  -\n1  ...  3\n", TextContentWriter.Render(frame.ToContent(options), options), StringComparison.Ordinal);
+
+        static ContentOptions Counting()
+        {
+            var calls = 0;
+            return new()
+            {
+                MaxColumns = 2,
+                Formatters = ContentFormatters.Empty.With<int>(
+                    (_, _) => RichContent.Create(new ParagraphBlock((++calls).ToString(CultureInfo.InvariantCulture)))),
+            };
+        }
+    }
+
+    [Fact]
     public void TenThousandColumnsCostWhatAThousandDo()
     {
         var small = Columns(1_000);
