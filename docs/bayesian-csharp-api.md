@@ -81,7 +81,8 @@ you can write the number itself.
 | `new Normal(mean, 1)`, where `mean` is a number | The constructor throws `ArgumentOutOfRangeException` naming `mean`. |
 
 None of these adds anything to a model. In the first row, the conversion runs before `Clip`, so the error cannot say that
-`upper` was wrong. A literal is always finite and needs no check. Check a number that you calculate under its own name:
+`upper` was wrong. A finite literal needs no check. C# refuses to compile a literal that is too large, such as `1e999`,
+but F# reads it as infinity. Check a number that you calculate under its own name:
 
 ```csharp
 static Expr Limit(Expr x, double[] limits)
@@ -104,7 +105,7 @@ exception. We considered four other designs.
 
 - **Remove it.** Arithmetic would still work, because each operator also takes a `double` on either side. Every number
   passed to an `Expr` argument would need an explicit call, as in `Functions.Clip(x, Expr.Constant(0), Expr.Constant(1))`.
-  A trial found at least 578 such places in this repository. Of those, 539 pass a literal, which cannot fail. The
+  A trial found at least 578 such places in this repository. Of those, 539 pass a finite literal, which cannot fail. The
   explicit call throws the same exception and also names `value`.
 - **Accept any number and check it later.** One check where the graph is built could keep NaN out of a model, but it could
   not name the argument either. For that, every method that takes an `Expr` would need its own check.

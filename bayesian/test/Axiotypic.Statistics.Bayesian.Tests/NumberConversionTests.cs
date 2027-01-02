@@ -9,12 +9,16 @@ public sealed class NumberConversionTests
 
     [Theory]
     [MemberData(nameof(NotFinite))]
-    public void TheConversionSaysThatItCannotNameTheArgument(double bad)
+    public void TheConversionSaysThatValueIsTheNumberBeingConverted(double bad)
     {
         var x = new Model().Parameter("x", new Normal(0, 1));
         Action[] calls =
         [
             () => _ = (Expr)bad,
+            () =>
+            {
+                Expr start = bad;
+            },
             () => Functions.Clip(x, bad, 1),
             () => Functions.Clip(x, 0, bad),
             () => Functions.Max(x, bad),
@@ -26,7 +30,7 @@ public sealed class NumberConversionTests
             // Clip has a valid argument called value, so the message must not seem to blame it.
             var error = Assert.Throws<ArgumentOutOfRangeException>("value", call);
             Assert.Equal(bad, error.ActualValue);
-            Assert.Contains("cannot name the argument", error.Message, StringComparison.Ordinal);
+            Assert.Contains("'value' is that number, and not an argument", error.Message, StringComparison.Ordinal);
         }
     }
 
