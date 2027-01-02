@@ -2,3 +2,5 @@
 Axiotypic.Statistics.Bayesian.Model.ObserveCounts(string! name, Axiotypic.Statistics.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<int> counts) -> void
 Axiotypic.Statistics.Bayesian.ModelScope.ObserveCounts(string! name, Axiotypic.Statistics.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<int> counts) -> void
 Axiotypic.Statistics.Bayesian.UpdateModel.ObserveCounts(string! name, Axiotypic.Statistics.Bayesian.CountDistribution! distribution, System.ReadOnlySpan<int> counts) -> void
+Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess.Average() -> Axiotypic.Statistics.Bayesian.Expr!
+Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess.StraightLine(double at = 0) -> (Axiotypic.Statistics.Bayesian.Expr! Level, Axiotypic.Statistics.Bayesian.Expr! Slope)

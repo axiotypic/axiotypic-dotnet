@@ -5,6 +5,7 @@ using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Distributions;
+using StudyDesigner.Core.Kinds;
 
 namespace StudyDesigner.Core.Simulation;
 
@@ -16,10 +17,10 @@ public static class PosteriorSimulation
 {
     /// <summary>The number of studies that one size needs.</summary>
     /// <param name="inputs">Inputs for a posterior probability without problems.</param>
-    public static int StudiesPerSize(StudyInputs inputs)
+    public static int StudiesPerSize(MeansInputs inputs)
     {
         ArgumentNullException.ThrowIfNull(inputs);
-        return (inputs.GainIsUncertain ? 3 : 2) * (int)inputs.Studies;
+        return (inputs.Expected.GainIsUncertain ? 3 : 2) * (int)inputs.Bayesian.Studies;
     }
 
     /// <summary>
@@ -32,7 +33,7 @@ public static class PosteriorSimulation
     /// <param name="workers">How many studies to analyze at once.</param>
     /// <param name="cancellationToken">Stops the simulation.</param>
     /// <exception cref="OperationCanceledException">The simulation was stopped. A part of a size is not a result.</exception>
-    public static SimulatedSize Run(StudyInputs inputs, int size, SimulationProgress progress, int workers,
+    public static SimulatedSize Run(MeansInputs inputs, int size, SimulationProgress progress, int workers,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(inputs);
@@ -44,16 +45,16 @@ public static class PosteriorSimulation
         }
 
         var nothing = Simulate(_ => 0);
-        var expected = Simulate(_ => inputs.Gain);
-        var beliefs = new NormalDistribution(inputs.Gain, inputs.GainIsUncertain ? inputs.GainStandardDeviation : 1);
-        var uncertain = inputs.GainIsUncertain ? Simulate(beliefs.Sample) : null;
+        var expected = Simulate(_ => inputs.Expected.Gain);
+        var beliefs = new NormalDistribution(inputs.Expected.Gain, inputs.Expected.GainIsUncertain ? inputs.Expected.GainStandardDeviation : 1);
+        var uncertain = inputs.Expected.GainIsUncertain ? Simulate(beliefs.Sample) : null;
         StudySimulationReport<StudyAnswer>[] all = uncertain is null ? [nothing, expected] : [nothing, expected, uncertain];
-        var found = CountGoals(expected, inputs.ClaimAbove, inputs.NarrowWidth);
-        var uncertainFound = uncertain is null ? null : CountGoals(uncertain, inputs.ClaimAbove, inputs.NarrowWidth);
+        var found = CountGoals(expected, inputs.Bayesian.ClaimAbove, inputs.Bayesian.NarrowWidth);
+        var uncertainFound = uncertain is null ? null : CountGoals(uncertain, inputs.Bayesian.ClaimAbove, inputs.Bayesian.NarrowWidth);
         return new()
         {
             Size = size,
-            FalseClaims = CountGoals(nothing, inputs.ClaimAbove, inputs.NarrowWidth).Claims,
+            FalseClaims = CountGoals(nothing, inputs.Bayesian.ClaimAbove, inputs.Bayesian.NarrowWidth).Claims,
             Claims = found.Claims,
             NarrowClaims = found.NarrowClaims,
             Narrow = found.Narrow,
@@ -65,7 +66,7 @@ public static class PosteriorSimulation
 
         StudySimulationReport<StudyAnswer> Simulate(Func<IRandomSource, double> drawGain)
         {
-            var report = StudySimulation.Run([size], (int)inputs.Studies, (ulong)inputs.Seed,
+            var report = StudySimulation.Run([size], (int)inputs.Bayesian.Studies, (ulong)inputs.Bayesian.Seed,
                 (people, random) =>
                 {
                     var gain = drawGain(random);
@@ -112,7 +113,7 @@ public static class PosteriorSimulation
         }
     }
 
-    private static StudyAnswer Analyze(StudyInputs inputs, StudyData data, ulong seed, CancellationToken cancellationToken)
+    private static StudyAnswer Analyze(MeansInputs inputs, StudyData data, ulong seed, CancellationToken cancellationToken)
     {
         // The simulation already runs several studies at once, so each fit gets one worker.
         var options = new NutsOptions(seed) { Warmup = 500, Draws = 1000, MaxDegreeOfParallelism = 1 };
@@ -131,11 +132,11 @@ public static class PosteriorSimulation
     /// <summary>Declares the model that analyzes one study.</summary>
     /// <param name="inputs">The inputs, which give the priors.</param>
     /// <param name="data">The scores of the study.</param>
-    internal static Model CreateModel(StudyInputs inputs, StudyData data)
+    internal static Model CreateModel(MeansInputs inputs, StudyData data)
     {
         var model = new Model();
-        var gain = model.Parameter("gain", new Normal(inputs.PriorMean, inputs.PriorStandardDeviation));
-        var noise = model.Parameter("noise", new HalfNormal(2 * inputs.StandardDeviation));
+        var gain = model.Parameter("gain", new Normal(inputs.Bayesian.PriorMean, inputs.Bayesian.PriorStandardDeviation));
+        var noise = model.Parameter("noise", new HalfNormal(2 * inputs.Expected.StandardDeviation));
         if (data.Usual is not { } usual)
         {
             model.Observe("change", new Normal(gain, noise), data.Changed);
@@ -143,7 +144,7 @@ public static class PosteriorSimulation
         }
 
         // The center is halfway between the two groups. The sampler moves more easily than with the mean of one group.
-        var center = model.Parameter("center", new Normal(0, 2 * inputs.StandardDeviation));
+        var center = model.Parameter("center", new Normal(0, 2 * inputs.Expected.StandardDeviation));
         model.Observe("usual", new Normal(center - (gain / 2), noise), usual);
         model.Observe("changed", new Normal(center + (gain / 2), noise), data.Changed);
         return model;

@@ -313,9 +313,9 @@ public class CausalPageTests
         var study = page.CreateStudy(new() { StandardDeviation = 15 })!;
 
         Assert.Empty(study.GetProblems());
-        Assert.Equal((3, 15, 1.5, 150), (study.Gain, study.StandardDeviation, study.GainStandardDeviation, study.Size));
-        Assert.Equal("score ~ tutoring + prior grade + exam version", study.Regression!.ToFormula());
-        var plan = new StudyPlanner().Plan(study, TestContext.Current.CancellationToken);
+        Assert.Equal((3, 15, 1.5, 150), (study.Expected.Gain, study.Expected.StandardDeviation, study.Expected.GainStandardDeviation, study.TTest.Size));
+        Assert.Equal("score ~ tutoring + prior grade + exam version", study.Regression.ToFormula());
+        var plan = new StudyPlanner().Plan(study.ToTTest(), TestContext.Current.CancellationToken);
         Assert.Equal(page.Analysis!.Current.Power, plan.Planned.Power, 1e-12);
         Assert.Equal(page.Analysis.Current.PeopleNeeded, plan.SizeForPower.Size);
     }
@@ -330,10 +330,10 @@ public class CausalPageTests
 
         // A lower score is the improvement there, so the gain is positive. An empty box gets its usual value.
         var study = GetPage(Tutored.WithGraph(Tutored.Graph.SetEffect(Tutoring, Score, -0.5))).CreateStudy(new() { StandardDeviation = double.NaN })!;
-        Assert.Equal((4.2, 10), (study.Gain, study.StandardDeviation));
+        Assert.Equal((4.2, 10), (study.Expected.Gain, study.Expected.StandardDeviation));
         Assert.Equal("The gain is how far one SD more tutoring lowers score among people with the same prior grade and exam version.",
-            InputLabels.Regression(study));
-        Assert.False(GetPage(Tutored).CreateStudy(new())!.Regression!.LowersOutcome);
+            study.Regression.DescribeGain());
+        Assert.False(GetPage(Tutored).CreateStudy(new())!.Regression.LowersOutcome);
     }
 
     // One SD more of T adds 1.2 SD, which is more points than the other page accepts.
@@ -345,8 +345,8 @@ public class CausalPageTests
 
         var study = page.CreateStudy(new() { StandardDeviation = 90_000 })!;
         Assert.Empty(study.GetProblems());
-        Assert.Equal((12, 10), (study.Gain, study.StandardDeviation));
-        Assert.Equal(96_000, page.CreateStudy(new() { StandardDeviation = 80_000 })!.Gain);
+        Assert.Equal((12, 10), (study.Expected.Gain, study.Expected.StandardDeviation));
+        Assert.Equal(96_000, page.CreateStudy(new() { StandardDeviation = 80_000 })!.Expected.Gain);
     }
 
     // The other page has to accept each study that this one offers, however small the points or the effect are.
@@ -363,10 +363,10 @@ public class CausalPageTests
         var study = page.CreateStudy(new() { StandardDeviation = deviation })!;
 
         Assert.Empty(study.GetProblems());
-        Assert.Equal((gain, points, gain / 2), (study.Gain, study.StandardDeviation, study.GainStandardDeviation));
-        var plan = new StudyPlanner().Plan(study, TestContext.Current.CancellationToken);
+        Assert.Equal((gain, points, gain / 2), (study.Expected.Gain, study.Expected.StandardDeviation, study.Expected.GainStandardDeviation));
+        var plan = new StudyPlanner().Plan(study.ToTTest(), TestContext.Current.CancellationToken);
         Assert.Equal(page.Analysis!.Current.Power, plan.Planned.Power, 1e-9);
-        Assert.NotEmpty(PlanPage.Create(plan).Charts);
+        Assert.NotEmpty(PlanPage.Create(study, plan).Charts);
         if (page.Analysis.Current.PeopleNeeded is { } people)
         {
             Assert.Equal(people, plan.SizeForPower.Size);

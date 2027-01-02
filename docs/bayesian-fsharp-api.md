@@ -426,6 +426,10 @@ observeWith               : string -> RegressionSpec -> CoefficientExpr -> Obser
   Each input has one value for all elements or one for each.
 - An operator takes a float or an array of floats on either side of an expression, as in `1. - rate` or `b * dose`. A
   function such as `observeGaussian` needs an expression, so pass `Expr.FromDouble 1.`.
+- A method that takes an expression also accepts a finite float, as in `Functions.Clip(x, 0., 1.)`. Bind a calculated float
+  first, as in `let upper = 2. * limit`, because `Functions.Clip(x, 0., 2. * limit)` does not compile. For a value, write
+  `let start = Expr.FromDouble 0.`, because `let start: Expr = 0.` gives warning FS3391. NaN and the infinities throw, and
+  [the error cannot name the argument](bayesian-csharp-api.md#pass-a-number-as-an-expression).
 - `a[groups]` is the same as `byRow groups a`. `a[2]` gives one element and `a[codes]` gives those at an array of
   positions, both counted from zero. `Array.sum`, `List.sum` and `Array.sumBy` add up expressions.
 - Each argument of a distribution function is a float or an expression, in any mix. It can be a calculation, as in

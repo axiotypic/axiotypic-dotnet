@@ -7,7 +7,7 @@ namespace StudyDesigner.Core.Pages;
 
 public class SimulationPageTests
 {
-    private static readonly SimulationState s_new = new(Examples.Simulation);
+    private static readonly SimulationState s_new = new(Examples.Simulation.ToMeans());
 
     [Fact]
     public void NewSimulation_WaitsForThePerson()

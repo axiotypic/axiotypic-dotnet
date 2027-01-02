@@ -58,14 +58,14 @@ public sealed class BayesianTutoringSampleTests
             var output = await SamplePictures.CompareOutputAsync(root, "Effects");
             var summary = Assert.Single(output.Split('\n'), line => line.StartsWith("All 200 training rows", StringComparison.Ordinal));
             Assert.Contains("Frequentist probabilities are 0.45 under tutoring = 0 and 0.6 under tutoring = 1. " +
-                "The probability difference is 0.15. Confidence interval from 0.00588932 to 0.294111.", summary, StringComparison.Ordinal);
+                "The probability difference is 0.15. 95% confidence interval from 0.00588932 to 0.294111.", summary, StringComparison.Ordinal);
 
             // The other sample shows the same Bayesian estimates with fewer digits.
             var lines = await SampleProgram.OutputAsync("BayesianTutoring.cs");
             var difference = Row(lines, "difference");
             string[] shown = [Row(lines, "control")[1], Row(lines, "treated")[1], difference[1], difference[3], difference[4]];
             var bayesian = Regex.Match(summary, @"Bayesian probabilities are (\S+) under tutoring = 0 and (\S+) under tutoring = 1\. " +
-                @"The probability difference is (\S+)\. Credible interval from (\S+) to (\S+)\.$");
+                @"The probability difference is (\S+)\. 95% credible interval from (\S+) to (\S+)\.$");
             Assert.True(bayesian.Success, summary);
             Assert.All(shown, (text, index) =>
                 Assert.Equal(Parse(text), Parse(bayesian.Groups[index + 1].Value), Rounding(text) + 1e-6));
@@ -90,8 +90,8 @@ public sealed class BayesianTutoringSampleTests
                 Assert.Equal(viewBox, (string?)picture.Attribute("viewBox"));
                 Assert.Contains(summary, picture.Element(svg + "desc")!.Value, StringComparison.Ordinal);
                 var labels = picture.Descendants(svg + "title").Select(node => node.Value).ToArray();
-                Assert.Contains("Confidence interval", labels);
-                Assert.Contains("Credible interval", labels);
+                Assert.Contains("95% confidence interval", labels);
+                Assert.Contains("95% credible interval", labels);
 
                 // SVG y increases down the page. Only the credible interval crosses the zero line.
                 var paths = picture.Descendants(svg + "path");

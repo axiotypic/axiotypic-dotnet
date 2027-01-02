@@ -25,4 +25,10 @@ public enum UnresolvedReason
     /// A yes was not more likely from people with more ability. Check first whether the answers were coded the wrong way round.
     /// </summary>
     NoPositiveDiscrimination = 3,
+
+    /// <summary>
+    /// Only one of the two groups answered the item, so it cannot say how far apart they are. Only
+    /// <see cref="ItemGroupChecks.UnresolvedLinks"/> gives this reason.
+    /// </summary>
+    OneGroup = 4,
 }

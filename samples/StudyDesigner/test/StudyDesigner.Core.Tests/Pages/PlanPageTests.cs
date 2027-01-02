@@ -80,13 +80,12 @@ public class PlanPageTests
     public void InputsWithProblems_SayWhatIsMissing()
     {
         Assert.Equal(new(false, "Start with the gain", "Enter the gain you expect. The results appear here."),
-            StudyPage.ForProblems(new()).Notice);
+            StudyPage.ForProblems(new StudyExample().ToInputs()).Notice);
         Assert.Equal(new(true, "One input needs a change", "Enter a number from 0.001 to 100,000."),
-            StudyPage.ForProblems(Examples.Plan with { StandardDeviation = 0 }).Notice);
+            StudyPage.ForProblems((Examples.Plan with { StandardDeviation = 0 }).ToInputs()).Notice);
         Assert.Equal("Some inputs need a change",
-            StudyPage.ForProblems(Examples.Plan with { StandardDeviation = 0, Size = 0 }).Notice?.Title);
+            StudyPage.ForProblems((Examples.Plan with { StandardDeviation = 0, Size = 0 }).ToInputs()).Notice?.Title);
     }
 
-    private static StudyPage Create(StudyInputs inputs) =>
-        PlanPage.Create(new StudyPlanner().Plan(inputs, TestContext.Current.CancellationToken));
+    private static StudyPage Create(StudyExample inputs) => inputs.ToPage();
 }
