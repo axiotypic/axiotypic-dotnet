@@ -404,6 +404,35 @@ public sealed class BenchmarkComparisonTests
     }
 
     [Fact]
+    public void TheReportComparesStanToolchainsEvenWhenTheFirstFilePredatesStan()
+    {
+        var older = new Results("older", JsonElement.Parse("""{"kind":"machine"}"""), []);
+        var first = new Results("first", JsonElement.Parse("""{"cmdStan":"2.40.0","compiler":"-O3"}"""), []);
+        var second = new Results("second", JsonElement.Parse("""{"cmdStan":"2.39.0","compiler":"-O0"}"""), []);
+        using var output = new StringWriter();
+
+        ReportTables.Machines([older, first, second], output);
+
+        var text = output.ToString();
+        Assert.Contains("| cmdStan |  | 2.40.0 | 2.39.0 |", text, StringComparison.Ordinal);
+        Assert.Contains("| compiler |  | -O3 | -O0 |", text, StringComparison.Ordinal);
+        Assert.Contains("The files also differ in: cmdStan, compiler.", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheReportIgnoresMissingAndEmptyCompilerSettings()
+    {
+        var older = new Results("older", JsonElement.Parse("{}"), []);
+        var empty = new Results("empty", JsonElement.Parse("""{"cmdStan":"","compiler":""}"""), []);
+        var stan = new Results("stan", JsonElement.Parse("""{"cmdStan":"2.40.0","compiler":"-O3"}"""), []);
+        using var output = new StringWriter();
+
+        ReportTables.Machines([older, empty, stan], output);
+
+        Assert.DoesNotContain("differ", output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheReportDividesTheOtherTimeByOursAndMarksAnUnclearOrder()
     {
         var file = Path.GetTempFileName();
