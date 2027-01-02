@@ -14,6 +14,8 @@ namespace Axiotypic.Plot.Tests;
 /// <summary>Checks the numbers that figures of fitted models draw, without using the fits for the expected values.</summary>
 public class ModelFigureTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private static readonly double[] _doses = [0.5, 1, 2, 4, 8];
     private static readonly int[] _responses = [1, 4, 9, 15, 19];
 
@@ -29,12 +31,12 @@ public class ModelFigureTests
 
         // Equal counts with equal margins have equal residuals, but the fit can round them apart. Put the ties back.
         var tied = Array.ConvertAll(residuals, residual => Math.Round(residual, 9));
-        var ranks = Figure.Single(Plots.QqPlot(tied, NormalDistribution.Standard)).Prepare().GetTable("layer-1");
+        var ranks = Figure.Single(Plots.QqPlot(tied, NormalDistribution.Standard)).Prepare(Token).GetTable("layer-1");
         var probabilities = ranks.Values<double>("probability");
         var theoretical = ranks.Values<double>("theoretical");
         var observed = ranks.Values<double>("observed");
 
-        var unrounded = Figure.Single(Plots.QqPlot(residuals, NormalDistribution.Standard)).Prepare().GetTable("layer-1").SourceRows;
+        var unrounded = Figure.Single(Plots.QqPlot(residuals, NormalDistribution.Standard)).Prepare(Token).GetTable("layer-1").SourceRows;
 
         // Independence within each level of O gives every residual from the margins. Order equal values by cell.
         var direct = MarginResiduals(table);
@@ -93,7 +95,7 @@ public class ModelFigureTests
         Assert.Equal(problems.Select(Place), fsharp.ErrorValue.Select(Place));
 
         var panel = Plots.QqPlot(Column.Copy(residuals), NormalDistribution.Standard, MissingValues.Omit);
-        var ranks = Figure.Single(panel).Prepare().GetTable("layer-1");
+        var ranks = Figure.Single(panel).Prepare(Token).GetTable("layer-1");
         Assert.Equal([2, 5], ranks.OmittedRows);
         Assert.Equal(["0.125", "0.375", "0.625", "0.875"], ranks.ExactValues("probability"));
         // The other four cells form a two by two table. 3 × 9 exceeds 4 × 6, so cells 0 and 4 are above their fitted values.
@@ -117,7 +119,7 @@ public class ModelFigureTests
         var residuals = TableDiagnostics.From(fit, TestContext.Current.CancellationToken).Series
             .Select(cell => cell.AdjustedResidual).ToArray();
         var cells = Mark.QqPlot(residuals, NormalDistribution.Standard).WithKey("cells");
-        var ranks = Figure.Single(Panel.Create(cells)).Prepare().GetTable("cells");
+        var ranks = Figure.Single(Panel.Create(cells)).Prepare(Token).GetTable("cells");
 
         // Work out each residual from the margins, then name the cells in order of size.
         var rows = Enumerable.Range(0, 4).Select(i => counts.Skip(5 * i).Take(5).Sum()).ToArray();
@@ -157,7 +159,7 @@ public class ModelFigureTests
         double[] probitShares = [0.046543733174831577, 0.18970358480290981, 0.46865677395062839, 0.7647591438259749, 0.93600019618315557];
 
         var figure = DoseCurves();
-        var prepared = figure.Prepare();
+        var prepared = figure.Prepare(Token);
         Assert.Equal([("logit", "Logit"), ("probit", "Probit"), ("observed", "Observed")],
             figure.Panels[0]!.Layers.Select(layer => (layer.Key!, layer.Title!)));
         Check("logit", logits, logitShares, predictor => 1 / (1 + Math.Exp(-predictor)));
@@ -190,7 +192,7 @@ public class ModelFigureTests
     {
         // The worked check gives this intercept and slope. Its doses are not in the repository.
         var panel = Plots.Function(dose => MeanLink.Logit.GetMean(3.8746668850 + (2.7122145620 * Math.Log(dose))), new(0.125, 0.5), 97);
-        var curve = Figure.Single(panel).Prepare().GetTable("layer-1");
+        var curve = Figure.Single(panel).Prepare(Token).GetTable("layer-1");
         var x = curve.Values<double>("x");
         var y = curve.Values<double>("y");
         Assert.Equal(Enumerable.Range(0, 97).Select(i => 0.125 + (i / 256.0)), x);
@@ -211,7 +213,7 @@ public class ModelFigureTests
     {
         var line = ModelGallery.fitCurve(_responses, MeanLink.Logit);
         double Share(double dose) => MeanLink.Logit.GetMean(line[0] + (line[1] * Math.Log(dose)));
-        var curve = Figure.Single(Plots.Function(Share, new(-0.75, 1.25), 5)).Prepare().GetTable("layer-1");
+        var curve = Figure.Single(Plots.Function(Share, new(-0.75, 1.25), 5)).Prepare(Token).GetTable("layer-1");
         Assert.Equal([-0.75, -0.25, 0.25, 0.75, 1.25], curve.Values<double>("x"));
         Assert.Equal([0, 1], curve.OmittedRows);
 

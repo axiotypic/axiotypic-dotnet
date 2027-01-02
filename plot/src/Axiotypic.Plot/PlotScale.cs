@@ -149,6 +149,9 @@ public sealed class PlotScale
         }
     }
 
+    /// <summary>Returns the share of the axis at a position, which is below zero or above one outside the limits.</summary>
+    internal double ShareAt(double position) => PageShare(position).ToDouble();
+
     private ExactNumber PageShare(double position)
     {
         if (!double.IsFinite(position))
@@ -339,6 +342,25 @@ public sealed class PlotScale
             -1 => _start,
             1 => _end,
             _ => ToPosition(value),
+        };
+    }
+
+    /// <summary>Says whether the part of an interval that is inside the limits is long enough to draw.</summary>
+    /// <remarks>
+    /// The answer does not depend on the page, so the painter and a search without a layout agree. An interval of a billionth of the
+    /// axis is far too small to see, and still has two different ends on a page of any usual size. An interval that a limit cuts needs
+    /// more. It can end at the float 0.6, which is about 0.60000002, and so reach past a limit of 0.6 that it only touches.
+    /// </remarks>
+    internal bool HasVisibleLength(ExactNumber from, ExactNumber to)
+    {
+        var isCut = SideOf(from) != 0 || SideOf(to) != 0;
+        return Math.Abs(ClampedShare(to) - ClampedShare(from)) > (isCut ? 1e-5 : 1e-9);
+
+        double ClampedShare(ExactNumber value) => SideOf(value) switch
+        {
+            -1 => 0,
+            1 => 1,
+            _ => _nonlinear?.Share(value) ?? value.ToShare(_domain.Start, _width),
         };
     }
 

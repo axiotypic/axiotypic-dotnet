@@ -6,7 +6,7 @@ using System.Globalization;
 
 namespace Axiotypic.Plot;
 
-/// <summary>Finds the range of the numbers that give the points of a panel their colors.</summary>
+/// <summary>Finds the range of the numbers that give the points and cells of a panel their colors.</summary>
 /// <param name="panel">The key of the panel.</param>
 /// <param name="title">The caller's title for the color bar, or null to use the name of the columns.</param>
 /// <param name="fixedLimits">The limits that the caller fixed, or null to find them from the numbers.</param>
@@ -14,23 +14,25 @@ namespace Axiotypic.Plot;
 /// <param name="faults">Receives each problem with the values or the limits.</param>
 /// <param name="missingLabel">The caller's label for missing values, or null for the default.</param>
 /// <param name="isSet">Whether the caller gave the panel a scale. A panel without one can take its middle from another panel.</param>
+/// <param name="cancellation">Stops the work.</param>
 internal sealed class ColorPreparation(
     string panel, string? title, Domain? fixedLimits, ColorMiddle? middle, ImmutableArray<PlotDiagnostic>.Builder faults,
-    string? missingLabel = null, bool isSet = true)
+    string? missingLabel = null, bool isSet = true, PreparationCancellation cancellation = default)
 {
     /// <summary>The name of the channel in a diagnostic and of the column in a table.</summary>
     public const string Channel = "color";
 
     // The limits, their type checks and their ticks follow a linear axis.
-    private readonly ScalePreparation _scale = new(Channel, Axis.ForColors(title, fixedLimits), panel, faults);
+    private readonly ScalePreparation _scale = new(Channel, Axis.ForColors(title, fixedLimits), panel, faults, cancellation);
 
     private ColorMiddle? _middle = middle;
     private string? _missingLabel = missingLabel;
     private bool _hasNumbers;
 
     /// <summary>Prepares the scale that the caller gave the panel, or the default one.</summary>
-    public ColorPreparation(string panel, ColorScale? scale, ImmutableArray<PlotDiagnostic>.Builder faults)
-        : this(panel, scale?.Title, scale?.Domain, scale?.Middle, faults, scale?.MissingLabel, scale is not null)
+    public ColorPreparation(
+        string panel, ColorScale? scale, ImmutableArray<PlotDiagnostic>.Builder faults, PreparationCancellation cancellation)
+        : this(panel, scale?.Title, scale?.Domain, scale?.Middle, faults, scale?.MissingLabel, scale is not null, cancellation)
     {
     }
 
@@ -85,7 +87,7 @@ internal sealed class ColorPreparation(
     /// <param name="runs">The rows with a position. The others are not drawn, so they do not count for the range.</param>
     public PreparedColumn Bind(string layer, RowValues values, ImmutableArray<RowRun> runs)
     {
-        var column = values.Bind(layer, runs, _scale, out var any);
+        var column = values.Bind(layer, runs, _scale, cancellation, out var any);
         _hasNumbers |= any;
         IncludeMiddle();
         return column;
@@ -183,7 +185,7 @@ internal readonly record struct ColorMiddle(ExactNumber Value, bool FromDouble)
     }
 }
 
-/// <summary>Gives each number the level of its color. The points and the color bar both use this.</summary>
+/// <summary>Gives each number the level of its color. The points, the cells and the color bar all use this.</summary>
 internal sealed class PreparedColorScale
 {
     private readonly PlotScale _limits;

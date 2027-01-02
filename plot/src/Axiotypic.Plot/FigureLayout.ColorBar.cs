@@ -11,8 +11,9 @@ namespace Axiotypic.Plot;
 /// <remarks>
 /// <para>
 /// <b>The color bar.</b> It takes a strip on the right of a panel or of the whole grid. Everything else is then laid out as on a page
-/// without the strip, except that a title above and a legend below keep the full width. From left to right, the strip has a gap, the
-/// bar, its tick labels and its title. A key for missing values is below the bar.
+/// without the strip, except that a title above and a legend below keep the full width. A legend on the right has its own strip
+/// outside that of the bar. From left to right, the strip has a gap, the bar, its tick labels and its title. A key for missing
+/// values is below the bar.
 /// </para>
 /// <para>
 /// The strip has room for the widest labels that the bar can have at any height. Its width therefore never depends on the height
@@ -37,6 +38,7 @@ internal sealed partial class FigureLayout
         private readonly double _lineHeight;
         private readonly TitleLines _title;
         private readonly double _titleRoom;
+        private readonly double _markerWidth;
         private readonly double _sampleWidth;
         private readonly double _keyHeight;
         private readonly ImmutableArray<ImmutableArray<Tick>> _choices = [];
@@ -57,7 +59,7 @@ internal sealed partial class FigureLayout
                 labelWidth = _choices.Max(WidthOf);
             }
 
-            var keyWidth = bar.Missing is null ? 0 : text.Measure(bar.MissingLabel);
+            var keyWidth = bar.HasMissing ? text.Measure(bar.MissingLabel) : 0;
             if (bar.Scale is not null && !string.IsNullOrWhiteSpace(bar.Ticks.Title))
             {
                 text.Measure(bar.Ticks.Title);
@@ -68,13 +70,21 @@ internal sealed partial class FigureLayout
             if (bar.Missing is { } missing)
             {
                 var marker = Marker.MaxHeight(PanelPainter.MarkerSize(missing));
-                _sampleWidth = Math.Max(BarWidth, marker);
-                _keyHeight = Math.Max(_lineHeight, marker);
+                _markerWidth = Math.Max(BarWidth, marker);
+                _keyHeight = marker;
+            }
+
+            if (bar.HasMissing)
+            {
+                // A point and a cell without a number look different, so the key can need both samples.
+                var cell = bar.HasMissingCells ? PanelPainter.MissingCellSize : default;
+                _sampleWidth = _markerWidth + (_markerWidth > 0 && cell.Width > 0 ? Gap : 0) + cell.Width;
+                _keyHeight = Math.Max(_lineHeight, Math.Max(_keyHeight, cell.Height));
                 keyWidth += _sampleWidth + Gap;
             }
 
             // The title and the key can both reach into the middle of the strip, so the title ends above the key.
-            _titleRoom = Math.Max(0, height - (bar.Missing is null ? 0 : _keyHeight + Gap));
+            _titleRoom = Math.Max(0, height - (bar.HasMissing ? _keyHeight + Gap : 0));
             _title = TitleLines.Break(bar.Scale is null ? null : bar.Ticks.Title, _titleRoom, text);
 
             var barWidth = bar.Scale is null ? 0
@@ -110,7 +120,7 @@ internal sealed partial class FigureLayout
                     yield return tick.Label;
                 }
 
-                if (_bar.Missing is not null)
+                if (_bar.HasMissing)
                 {
                     yield return _bar.MissingLabel;
                 }
@@ -139,7 +149,7 @@ internal sealed partial class FigureLayout
                 }
 
                 var lowest = last;
-                if (_bar.Missing is not null)
+                if (_bar.HasMissing)
                 {
                     end = key - Padding;
                     lowest = key - Gap;
@@ -148,7 +158,7 @@ internal sealed partial class FigureLayout
                 start += _bar.HasAbove ? TipLength : 0;
                 end -= _bar.HasBelow ? TipLength : 0;
                 var axis = Choose(first, start, end, Math.Max(lowest, end));
-                return new(axis, left, key, first, last, _bar.Missing is null ? last : key - Gap, axis.Fits);
+                return new(axis, left, key, first, last, _bar.HasMissing ? key - Gap : last, axis.Fits);
             }
         }
 
@@ -216,7 +226,7 @@ internal sealed partial class FigureLayout
                 boxes.Add(new(placement.Left, start, BarWidth + TickLength, end - start));
             }
 
-            if (_bar.Missing is not null)
+            if (_bar.HasMissing)
             {
                 boxes.Add(new(placement.Left, placement.KeyTop, _sampleWidth, _keyHeight));
             }
@@ -237,7 +247,16 @@ internal sealed partial class FigureLayout
             if (_bar.Missing is { } missing)
             {
                 PanelPainter.PaintMissing(
-                    builder, missing, new(placement.Left + (_sampleWidth / 2), placement.KeyTop + (_keyHeight / 2)), style.Theme);
+                    builder, missing, new(placement.Left + (_markerWidth / 2), placement.KeyTop + (_keyHeight / 2)), style.Theme);
+            }
+
+            if (_bar.HasMissingCells)
+            {
+                var cell = PanelPainter.MissingCellSize;
+                PanelPainter.PaintMissingCell(
+                    builder,
+                    new(placement.Left + _sampleWidth - cell.Width, placement.KeyTop + ((_keyHeight - cell.Height) / 2), cell.Width, cell.Height),
+                    style);
             }
 
             var labels = PlaceLabels(placement);
@@ -272,7 +291,7 @@ internal sealed partial class FigureLayout
                 }
             }
 
-            if (_bar.Missing is not null)
+            if (_bar.HasMissing)
             {
                 Add(
                     LabelRole.ColorMissing, _bar.MissingLabel, placement.Left + _sampleWidth + Gap,

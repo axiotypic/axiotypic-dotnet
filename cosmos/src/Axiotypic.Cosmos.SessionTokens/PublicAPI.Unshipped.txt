@@ -1,16 +1,1 @@
 #nullable enable
-Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress
-Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.Advance(Microsoft.Azure.Cosmos.Headers! responseHeaders) -> Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress
-Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.CosmosSessionProgress() -> void
-Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.CosmosSessionProgress(string? token, string? ownerId) -> void
-Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.Equals(Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress other) -> bool
-Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.OwnerId.get -> string?
-Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.Token.get -> string?
-override Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.GetHashCode() -> int
-override Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.ToString() -> string!
-static Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.FromHeaders(Microsoft.Azure.Cosmos.Headers! responseHeaders) -> Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress
-static Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.operator !=(Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress left, Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress right) -> bool
-static Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.operator ==(Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress left, Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress right) -> bool
-static Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenExtensions.SetSessionProgress(this Microsoft.Azure.Cosmos.ItemRequestOptions! options, Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress progress) -> void
-static Axiotypic.Cosmos.SessionTokens.CosmosSessionTokenExtensions.SetSessionProgress(this Microsoft.Azure.Cosmos.QueryRequestOptions! options, Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress progress) -> void
-~override Axiotypic.Cosmos.SessionTokens.CosmosSessionProgress.Equals(object obj) -> bool

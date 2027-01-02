@@ -18,6 +18,8 @@ internal sealed partial class PanelPreparation
         var sources = ImmutableArray.CreateBuilder<ImmutableArray<int>>(n);
         for (var i = 0; i < n; i++)
         {
+            cancellation.Check();
+
             // Compute the smaller tail directly. Subtracting the rounded probability from one loses digits.
             var quantile = i < (n + 1L) / 2
                 ? data.Distribution.Quantile((i + 0.5) / n)
