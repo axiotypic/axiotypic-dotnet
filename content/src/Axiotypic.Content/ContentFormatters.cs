@@ -10,6 +10,19 @@ namespace Axiotypic.Content;
 /// Functions that describe values of types that you do not own, or whose content you want to change. This cannot be changed, so
 /// each writer can have its own.
 /// </summary>
+/// <remarks>
+/// <para>
+/// <b>What goes to a formatter.</b> A formatter gets a value that you give to <see cref="ContentWriter.WriteValue"/>, to a
+/// <c>Render</c> method or to <see cref="ContentOptions.GetContent"/>, and one inside an interpolated string or in the cell of a
+/// table. It does not get text that you write as it is, with an overload of <c>Write</c> or <c>WriteLine</c> for a string, a
+/// <see cref="RichText"/>, a character, an array of characters or a span. It does not get a block from
+/// <see cref="ContentWriter.WriteBlock"/> either.
+/// </para>
+/// <para>
+/// <b>Secrets.</b> Do not rely on a formatter to hide a secret, because the same value can also reach the writer as text, inside
+/// other content or with a format of its own. Remove the secret before you give the value to a writer.
+/// </para>
+/// </remarks>
 public sealed class ContentFormatters
 {
     private readonly ImmutableArray<Formatter> _formatters;

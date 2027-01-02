@@ -32,6 +32,13 @@ namespace Axiotypic.Content;
 /// read from a file, gives the same result as the whole text in one call, even if a piece ends between <c>\r</c> and <c>\n</c>.
 /// </para>
 /// <para>
+/// <b>Text or a value.</b> The type of the argument at compile time chooses the overload of <c>Write</c>. A string, a
+/// <see cref="RichText"/>, a character, an array of characters or a span is text, which the writer adds as it is. Any other type is
+/// a value, which goes to the <see cref="ContentOptions.Formatters"/> first. So a generic method in C# that calls <c>Write</c>
+/// writes a string as a value. To write a value of any type with the formatters, call <see cref="WriteValue"/>. In an interpolated
+/// string, your own part is text and the rest are values.
+/// </para>
+/// <para>
 /// <b>The end.</b> <see cref="Dispose()"/> ends the document. It leaves the output open unless <see cref="CloseOutput"/> is
 /// <see langword="true"/>. It cannot tell whether an error cut the document short. To write a file, call <c>Save</c> on the
 /// class for the format, which keeps the old file after an error.
@@ -92,6 +99,10 @@ public abstract class ContentWriter : IDisposable
 
     /// <summary>Adds text to the line. Each line break in it ends a line.</summary>
     /// <param name="text">The text. A <see langword="null"/> writes nothing.</param>
+    /// <remarks>
+    /// This does not ask the <see cref="ContentOptions.Formatters"/>, also if one is for a string. To ask them, call
+    /// <see cref="WriteValue"/>.
+    /// </remarks>
     public void Write(string? text)
     {
         ThrowIfDisposed();
@@ -101,8 +112,8 @@ public abstract class ContentWriter : IDisposable
     /// <summary>Adds a character to the line, as a string that holds it would. A line feed ends the line.</summary>
     /// <param name="character">The character.</param>
     /// <remarks>
-    /// This does not ask the <see cref="ContentOptions.Formatters"/>. To write the character as a value, cast it to
-    /// <see cref="object"/>.
+    /// This does not ask the <see cref="ContentOptions.Formatters"/>. To write the character as a value, call
+    /// <see cref="WriteValue"/>.
     /// </remarks>
     public void Write(char character) => Write(character.ToString());
 
@@ -116,8 +127,8 @@ public abstract class ContentWriter : IDisposable
     /// <summary>Adds text to the line, as a string with the same characters would. Each line break in it ends a line.</summary>
     /// <param name="text">The text, which the writer copies during the call. A <see langword="null"/> writes nothing.</param>
     /// <remarks>
-    /// This does not ask the <see cref="ContentOptions.Formatters"/>. An array of characters that you cast to
-    /// <see cref="object"/> is a value, and without a formatter it gives the name of its type.
+    /// This does not ask the <see cref="ContentOptions.Formatters"/>. An array of characters that you give to
+    /// <see cref="WriteValue"/> is a value, and without a formatter it gives the name of its type.
     /// </remarks>
     // Without the priority, C# cannot choose between this and the string for a null.
     [OverloadResolutionPriority(-1)]
@@ -125,6 +136,10 @@ public abstract class ContentWriter : IDisposable
 
     /// <summary>Adds text with styles or links to the line.</summary>
     /// <param name="text">The text.</param>
+    /// <remarks>
+    /// This does not ask the <see cref="ContentOptions.Formatters"/>, also if one is for a <see cref="RichText"/>. To ask them, call
+    /// <see cref="WriteValue"/>.
+    /// </remarks>
     public void Write(RichText text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -134,10 +149,15 @@ public abstract class ContentWriter : IDisposable
 
     /// <summary>
     /// Writes any value. Text, a number or a date joins the line. A value that describes itself, or that has a formatter, starts
-    /// on its own, with its headings below the last one from <c>WriteHeading</c>.
+    /// on its own, with its headings below the last one from <c>WriteHeading</c> or <see cref="WriteBlock"/>.
     /// </summary>
     /// <param name="value">The value. A <see langword="null"/> writes nothing.</param>
     /// <remarks>
+    /// <para>
+    /// This does the same as <see cref="WriteValue"/>. The compiler chooses it only if the type of the argument has no overload of
+    /// its own. So a string or a <see cref="RichText"/> gets here if you cast it to <see cref="object"/>, or from a generic method
+    /// in C#.
+    /// </para>
     /// <para>
     /// Nothing is written if the value cannot give its content. If the text comes from <see cref="object.ToString"/>, a line break
     /// at its end is left out. So a line feed that you cast to <see cref="object"/> writes nothing.
@@ -152,7 +172,52 @@ public abstract class ContentWriter : IDisposable
     /// <exception cref="FormatException">The value is a <see cref="FormattableString"/> with an invalid format.</exception>
     // Without a priority below that of the span, C# cannot choose between the two for an ArraySegment<char>.
     [OverloadResolutionPriority(-2)]
-    public void Write(object? value) => _ = WriteValue(value);
+    public void Write(object? value) => WriteValue(value);
+
+    /// <summary>
+    /// Writes any value, and asks the <see cref="ContentOptions.Formatters"/> about it first. The type of the argument at compile
+    /// time makes no difference, so a string and a <see cref="RichText"/> go to the formatters too.
+    /// </summary>
+    /// <param name="value">The value. A <see langword="null"/> writes nothing, and no formatter gets it.</param>
+    /// <remarks>
+    /// <para>
+    /// <b>Where the value goes.</b> If no formatter fits, text, a number or a date joins the line. The content from a formatter, and
+    /// that of a value that describes itself, starts on its own, after the open line and paragraph. To end a line that the value
+    /// joined, call <see cref="WriteLine()"/> afterwards. To keep the value inside a line, put it in an interpolated string.
+    /// </para>
+    /// <para>
+    /// <b>Headings.</b> The headings of the content go below the last one from <c>WriteHeading</c> or <see cref="WriteBlock"/>. That
+    /// also applies to a <see cref="HeadingBlock"/> that is itself the value. To keep its level, use <see cref="WriteBlock"/>,
+    /// which asks no formatter.
+    /// </para>
+    /// <para>
+    /// <b>Interpolated strings.</b> One that you pass here becomes a plain string first, as in
+    /// <see cref="TextContentWriter.Render"/>. Its styles and links are then gone, and the formatters get the whole string. Use
+    /// <see cref="Write(ContentWriterHandler)"/> in C# or <see cref="WriteFormat"/> in F#, which ask about each value in it. A
+    /// <see cref="FormattableString"/> that no formatter describes keeps its styles and links.
+    /// </para>
+    /// <para>
+    /// Nothing is written if the value cannot give its content. If the text comes from <see cref="object.ToString"/>, a line break
+    /// at its end is left out.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// This writes a string with the formatter for strings, in C# and then in F#. With <c>Write</c>, the string would stay as it is.
+    /// <code>
+    /// string file = "trial.csv";
+    /// page.WriteValue(file);
+    /// </code>
+    /// <code>
+    /// let file = "trial.csv"
+    /// page.WriteValue file
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentException">
+    /// The value is a <see cref="FormattableString"/>, and the content of a value in it does not fit on one line of a paragraph.
+    /// </exception>
+    /// <exception cref="FormatException">The value is a <see cref="FormattableString"/> with an invalid format.</exception>
+    /// <exception cref="ObjectDisposedException">The document has ended.</exception>
+    public void WriteValue(object? value) => _ = WriteValueCore(value);
 
     /// <summary>Adds an interpolated string to the line, with its values in the culture of the <see cref="Options"/>.</summary>
     /// <param name="text">The interpolated string. A <see cref="RichText"/> in it keeps its style.</param>
@@ -203,7 +268,10 @@ public abstract class ContentWriter : IDisposable
     }
 
     /// <inheritdoc cref="Write(string?)"/>
-    /// <remarks>This then ends the line.</remarks>
+    /// <remarks>
+    /// This then ends the line. It does not ask the <see cref="ContentOptions.Formatters"/>. To ask them, call
+    /// <see cref="WriteValue"/> and then <see cref="WriteLine()"/>.
+    /// </remarks>
     public void WriteLine(string? text)
     {
         Write(text);
@@ -237,7 +305,10 @@ public abstract class ContentWriter : IDisposable
     }
 
     /// <inheritdoc cref="Write(RichText)"/>
-    /// <remarks>This then ends the line.</remarks>
+    /// <remarks>
+    /// This then ends the line. It does not ask the <see cref="ContentOptions.Formatters"/>. To ask them, call
+    /// <see cref="WriteValue"/> and then <see cref="WriteLine()"/>.
+    /// </remarks>
     public void WriteLine(RichText text)
     {
         Write(text);
@@ -252,7 +323,7 @@ public abstract class ContentWriter : IDisposable
     [OverloadResolutionPriority(-2)]
     public void WriteLine(object? value)
     {
-        if (WriteValue(value))
+        if (WriteValueCore(value))
         {
             EndLine();
         }
@@ -311,9 +382,13 @@ public abstract class ContentWriter : IDisposable
 
     /// <summary>
     /// Writes a block as it is. A heading keeps its level, as one from <c>WriteHeading</c> does. To nest the headings of a value
-    /// below your own, use <see cref="Write(object?)"/>.
+    /// below your own, use <see cref="Write(object?)"/> or <see cref="WriteValue"/>.
     /// </summary>
     /// <param name="block">The block.</param>
+    /// <remarks>
+    /// This does not ask the <see cref="ContentOptions.Formatters"/>. The headings of each value that follows a
+    /// <see cref="HeadingBlock"/> go below it. One that you give to <see cref="WriteValue"/> does not change where later ones go.
+    /// </remarks>
     public void WriteBlock(Block block)
     {
         ArgumentNullException.ThrowIfNull(block);
@@ -498,7 +573,7 @@ public abstract class ContentWriter : IDisposable
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_isDisposed, this);
 
     /// <summary>Writes a value, and says whether it joined the line.</summary>
-    private bool WriteValue(object? value)
+    private bool WriteValueCore(object? value)
     {
         ThrowIfDisposed();
         if (value is null)

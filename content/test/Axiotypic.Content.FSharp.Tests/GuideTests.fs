@@ -76,6 +76,7 @@ let ``The guide shows what each F# example writes`` () =
 
         assertShown "markdown" (written writeACallout)
         assertShown "markdown" (written keepStyles)
+        assertShown "markdown" (written writeTextOrAValue)
         assertShown "html" (written writeMarkup)
         assertShown "html" (written (fun console -> console.Out.Write(display trial)))
 

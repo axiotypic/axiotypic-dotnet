@@ -139,6 +139,81 @@ let ``A formatter gets a character or an array only if the caller boxes it`` () 
 
     Assert.Equal("abc\n\none\n\nmany\n", output.ToString())
 
+/// Without box, this does not compile, because F# then gives the value the type of another overload.
+let private writeAny (page: ContentWriter) (value: 'T) = page.Write(box value)
+
+let private writeAnyValue (page: ContentWriter) (value: 'T) = page.WriteValue value
+
+[<Theory>]
+[<InlineData("none", "a x\n", "a x\n")>]
+[<InlineData("one", "a \n\nformatted\n", "a formatted\n")>]
+[<InlineData("several", "a \n\nh\n=\n\np\n", null)>]
+let ``WriteValue sends a string and a RichText to a formatter, and Write does not``
+    kind
+    expected
+    (inLine: string | null)
+    =
+    let content =
+        match kind with
+        | "one" -> RichContent.Create(ParagraphBlock "formatted")
+        | _ -> RichContent.Create(HeadingBlock(1, "h"), ParagraphBlock "p")
+
+    let formatters =
+        if kind = "none" then
+            ContentFormatters.Empty
+        else
+            ContentFormatters.Empty.With<string>(fun _ _ -> content).With<RichText>(fun _ _ -> content)
+
+    let options = ContentOptions(Formatters = formatters)
+    let text, rich = "x", options.Text "x"
+
+    let afterA (action: ContentWriter -> unit) =
+        use output = new StringWriter(NewLine = "\n")
+
+        do
+            use page = new TextContentWriter(output, options)
+            page.Write "a "
+            action page
+
+        output.ToString()
+
+    for action in
+        [
+            (fun (page: ContentWriter) -> page.Write text)
+            (fun page -> page.Write rich)
+            (fun page -> page.WriteLine text)
+            (fun page -> page.WriteLine rich)
+        ] do
+        Assert.Equal("a x\n", afterA action)
+
+    for action in
+        [
+            (fun (page: ContentWriter) -> page.WriteValue text)
+            (fun page -> page.WriteValue rich)
+            (fun page -> page.Write(box text))
+            (fun page -> page.Write(box rich))
+            (fun page -> writeAny page text)
+            (fun page -> writeAny page rich)
+            (fun page -> writeAnyValue page text)
+            (fun page -> writeAnyValue page rich)
+        ] do
+        Assert.Equal(expected, afterA action)
+
+    for action in
+        [ (fun (page: ContentWriter) -> page.WriteFormat $"{text}"); (fun page -> page.WriteFormat $"{rich}") ] do
+        match inLine with
+        | null -> Assert.Throws<ArgumentException>(fun () -> afterA action |> ignore) |> ignore
+        | line -> Assert.Equal(line, afterA action)
+
+    let alone = expected.Substring(2).TrimStart '\n'
+    Assert.Equal(alone, TextContentWriter.Render(text, options))
+    Assert.Equal(alone, TextContentWriter.Render(rich, options))
+
+    let missing: string | null = null
+    Assert.Equal("a \n", afterA (fun page -> page.WriteValue missing))
+    Assert.Equal("a \n", afterA (fun page -> page.WriteValue null))
+    Assert.Equal("", TextContentWriter.Render(missing, options))
+
 [<Fact>]
 let ``An equation with a number and a name is the same in F# as in C#, on a machine set to German`` () =
     inGerman (fun () ->

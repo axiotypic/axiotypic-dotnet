@@ -16,6 +16,7 @@ Axiotypic.Content.ContentWriter.Write(System.ReadOnlySpan<char> text) -> void
 Axiotypic.Content.ContentWriter.WriteLine(char character) -> void
 Axiotypic.Content.ContentWriter.WriteLine(char[]? text) -> void
 Axiotypic.Content.ContentWriter.WriteLine(System.ReadOnlySpan<char> text) -> void
+Axiotypic.Content.ContentWriter.WriteValue(object? value) -> void
 Axiotypic.Content.Equation
 Axiotypic.Content.Equation.Tex.get -> string!
 Axiotypic.Content.EquationBlock
