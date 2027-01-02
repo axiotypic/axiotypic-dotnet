@@ -44,6 +44,10 @@ public sealed record ContentOptions
     /// number or a date, that has a format of its own in an interpolated string or from <see cref="ContentColumn{TRow}.Format"/>, or
     /// for a value whose format an <see cref="ICustomFormatter"/> uses.
     /// </summary>
+    /// <remarks>
+    /// They are not asked for text that you give to <see cref="ContentWriter.Write(string)"/> or to
+    /// <see cref="ContentWriter.Write(RichText)"/>. To ask them for a value of any type, call <see cref="ContentWriter.WriteValue"/>.
+    /// </remarks>
     public ContentFormatters Formatters
     {
         get;
@@ -345,6 +349,6 @@ public sealed record ContentOptions
         [] => RichText.Empty,
         [ParagraphBlock { Lines: [var line] }] => line,
         _ => throw new ArgumentException(
-            $"The content of {value.GetType()} does not fit in a line of text. Call Write with the value instead.", name),
+            $"The content of {value.GetType()} does not fit in a line of text. Call WriteValue with the value instead.", name),
     };
 }

@@ -179,6 +179,7 @@ public abstract class ContentWriter : IDisposable
     public void Write(char[]? text);
     public void Write(RichText text);
     public void Write(object? value);
+    public void WriteValue(object? value);
     public void Write([InterpolatedStringHandlerArgument("")] ContentWriterHandler text);
     public void WriteFormat(FormattableString text);
 
@@ -202,8 +203,13 @@ public abstract class ContentWriter : IDisposable
   paragraph. A line break in a table cell, or in a value inside `$"..."`, does not start a new line. A terminal shows it
   as `\n`, as CommandLine does today.
 - **A character, an array and a span are text, as a string is.** Without their overloads, C# and F# choose the one for
-  `object`. A line feed then wrote nothing, and an array wrote `System.Char[]`. A character that the caller casts to
-  `object` is still a value, so a formatter can describe it.
+  `object`. A line feed then wrote nothing, and an array wrote `System.Char[]`. A character that the caller gives to
+  `WriteValue` is still a value, so a formatter can describe it.
+- **`WriteValue` asks the formatters whatever the type of the argument.** `Write` with a string or a `RichText` adds the
+  text as it is, and `Write` with the same string as an `object` asks the formatters. A named method lets a caller choose
+  without a cast, and shows the choice in a generic method. Sending the string overloads to the formatters instead would
+  change the words and the paragraphs of existing output. There is no `WriteLineValue`, because `WriteLine()` after
+  `WriteValue` ends the line.
 - **The overloads have priorities, so that C# calls still compile.** The string comes first, because a `null` fits an array
   too. The array and the span come next. The array needs its own overload because `Action<char[]> write = page.Write` does
   not compile with the span alone. The `object` comes last, because an `ArraySegment<char>` fits it as well as the span.
@@ -237,8 +243,8 @@ public abstract class ContentWriter : IDisposable
 - **The protected member is not called `Render`.** Each writer has a static `Render` that takes any value. Inside that
   class, C# would choose the static method for `Render(block)`, and the block would not be written.
 - **A line holds only inline content.** `$"The data: {frame}"` cannot put a table inside a sentence. In the trial it
-  wrote the name of the type. Throw an exception that says to call `Write(frame)` instead. A value whose content is a
-  single paragraph can go in a line.
+  wrote the name of the type. Throw an exception that says to call `WriteValue(frame)` instead. A value whose content is
+  a single paragraph can go in a line.
 - **Headings nest.** A type numbers its headings from 1. The writer adds the level of the last heading that the caller
   wrote. It stops at level 6, because Markdown and HTML have no deeper one.
 - **`Dispose` ends the document.** It closes the open paragraph and, for a complete page, the page. It then flushes the

@@ -44,11 +44,17 @@ public sealed class TextContentWriter : ContentWriter
     /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
     /// <returns>The text. Each line ends with <c>\n</c> on every system.</returns>
     /// <remarks>
+    /// <para>
+    /// This asks the <see cref="ContentOptions.Formatters"/> about the value first, as <see cref="ContentWriter.WriteValue"/> does.
+    /// That includes a string and a <see cref="RichText"/>.
+    /// </para>
+    /// <para>
     /// An interpolated string becomes a plain one before this method gets it. Its styles and links are then gone, and its numbers
     /// have the culture of the machine in C# or the invariant culture in F#. To keep them, give the same options to both calls:
     /// <c>Render(options.Text($"..."), options)</c> in C#, or <c>Render(options.Format $"...", options)</c> in F#. See
     /// <see cref="ContentOptions.Text(OptionsTextHandler)"/> and <see cref="ContentOptions.Format"/>.
     /// A variable of the type <see cref="FormattableString"/> still has its values, so it needs no such call.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The value is a <see cref="FormattableString"/>, and the content of a value in it does not fit on one line of a paragraph.

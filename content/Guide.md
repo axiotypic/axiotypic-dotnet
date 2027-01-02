@@ -180,9 +180,9 @@ To change the format, change the class:
   value:
   - **Inside `$"..."`, it stays on the line,** and a line feed shows as `\n`. Use `Write` or `WriteLine` in C#, and
     `WriteFormat` or `WriteLineFormat` in F#. With `Write $"..."`, F# makes a string first, so a line feed ends the line.
-  - **Cast to `object`, or passed to `box` in F#,** it joins the line if it has no formatter. Content from a formatter
-    starts on its own, as a new paragraph or block.
-- **A table cannot go inside a line.** `$"The data: {trial}"` throws an exception that says to call `Write`.
+  - **With `WriteValue`,** it joins the line if it has no formatter. Content from a formatter starts on its own, as a new
+    paragraph or block. [Write text as it is or as a value](#write-text-as-it-is-or-as-a-value) compares the calls.
+- **A table cannot go inside a line.** `$"The data: {trial}"` throws an exception that says to call `WriteValue`.
 - **To get a string,** call `Render` with one value, such as `MarkdownContentWriter.Render(trial)`. Every writer has it
   except `ConsoleContentWriter`, because a string has no terminal. For a `$"..."`, see the next section.
 
@@ -1120,6 +1120,66 @@ Source: the 2026 trial.
   the last one that you added wins.
 - **Headings.** If you put a heading above the usual content, call `Nest()` on that content to lower its own headings.
 
+### Write text as it is or as a value
+
+A string can be text that you wrote, or a value that a formatter can describe. The call decides which. This formatter
+shows each string value as code:
+
+```csharp
+var formatters = ContentFormatters.Empty.With<string>((text, _) =>
+    RichContent.Create(new ParagraphBlock(RichText.Code(text))));
+var file = "trial.csv";
+
+using var page = new MarkdownContentWriter(Console.Out, new ContentOptions { Formatters = formatters });
+page.WriteLine(file);
+page.WriteLine($"The rows come from {file}.");
+page.WriteValue(file);
+```
+
+```fsharp
+let formatters =
+    ContentFormatters.Empty.With<string>(fun text _ -> RichContent.Create(ParagraphBlock(RichText.Code text)))
+
+let file = "trial.csv"
+
+do
+    use page = new MarkdownContentWriter(Console.Out, ContentOptions(Formatters = formatters))
+    page.WriteLine file
+    page.WriteLineFormat $"The rows come from {file}."
+    page.WriteValue file
+```
+
+```markdown
+trial.csv\
+The rows come from `trial.csv`.
+
+`trial.csv`
+```
+
+| To write | Use | Asks the formatters | Where it goes |
+| --- | --- | --- | --- |
+| Text as it is | `Write(text)` with a string, a `RichText`, a character, an array of characters or a span | No | On the line |
+| A value inside a line | `Write($"{value}")`, or `WriteFormat $"{value}"` in F# | Yes | On the line, so its content must be one paragraph of one line |
+| A value of any type except a span | `WriteValue(value)` | Yes | On the line if it is only text, such as a number with no formatter. Otherwise on its own |
+| A block as it is | `WriteBlock(block)` | No | On its own |
+
+- **To end the line after a value,** call `WriteLine()` after `WriteValue`. `WriteLine(text)` asks no formatter about a
+  string or a `RichText`, as `Write(text)` does.
+- **`Write` does the same as `WriteValue` if the compiler chooses its overload for `object`.** It does so for a number,
+  a data frame, or a string that you cast to `object` or pass to `box` in F#. It does not for an `ArraySegment<char>`,
+  which becomes a span, so `Write` adds its characters as text and `WriteValue` asks the formatters.
+- **`WriteValue` cannot take a span,** because a span cannot become an `object`. Make a string or an array from it first.
+- **`Render` takes one value and also asks the formatters,** so `Write(text)` and `Render(text)` can differ.
+- **In a generic method, use `WriteValue` to make the choice clear.** In C# and F#, `Write` there takes the value as an
+  `object`, so it asks the formatters even about a string. F# with `LangVersion` set to `preview` does not compile that
+  call in SDK 11.0.101, because it chooses another overload.
+- **`WriteBlock` keeps the level of a heading, and `WriteValue` nests it.** After a heading of level 1,
+  `WriteBlock(new HeadingBlock(2, "Doses"))` writes level 2, and the headings of later values go below it. `WriteValue`
+  or `Write` with the same block writes level 3, and later values still go below level 1. Use `WriteBlock` for the
+  outline of your own document, and `WriteValue` for a result with headings of its own.
+- **Do not rely on a formatter to hide a secret.** The same value can also reach the writer as text, inside other content
+  or with a format of its own, and no formatter then sees it. Remove the secret before you give the value to the writer.
+
 ### Combine a format, a formatter and a culture
 
 Three things can change the text of a number or a date: a format such as `N2`, a formatter, and the `FormatProvider` in
@@ -1171,8 +1231,8 @@ The writer uses the first of these that applies to the value:
    that is an `IFormattable`, such as a number, a date or an `enum`, or [a format of your own](#add-a-format-of-your-own).
    Any other value ignores the format and goes to the next step. An empty format counts as none, and so does a width
    alone, as in `{value,8}`.
-2. **A formatter for its type,** the last one added first. `Write(object?)`, `GetContent` and a column without a `Format`
-   start here, because they have no format.
+2. **A formatter for its type,** the last one added first. `WriteValue`, `Write(object?)`, `GetContent` and a column
+   without a `Format` start here, because they have no format.
 3. **The content that the value gives itself.**
 4. **Its text.** A number or a date has the form that the `FormatProvider` gives.
 
@@ -1187,7 +1247,8 @@ The rules in more detail:
   same formatter again.
 - **A string or a `RichText` that you pass to `Write` or `WriteLine` does not go to a formatter.** Each has its own
   overload, which adds the text as it is. This matters only for a formatter that fits them, such as one for `object` or
-  `string`. To use it, cast the value to `object`, or use `box` in F#. Inside `$"..."` and in a table, they do go to it.
+  `string`. To use it, [call `WriteValue`](#write-text-as-it-is-or-as-a-value). Inside `$"..."` and in a table, they do
+  go to it.
 - **A formatter for `double` replaces the rounding in a table.** The cell shows what the formatter returns, and
   `inner.GetContent(number)` has all the digits. The note below the table about rounding does not count these cells, or
   those of a column with a `Format`.

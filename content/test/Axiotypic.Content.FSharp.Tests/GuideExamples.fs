@@ -248,6 +248,18 @@ let addToAType (Console: GuideConsole) =
         use page = new ConsoleContentWriter(Console.Out, ContentOptions(Formatters = formatters))
         page.Write trial
 
+let writeTextOrAValue (Console: GuideConsole) =
+    let formatters =
+        ContentFormatters.Empty.With<string>(fun text _ -> RichContent.Create(ParagraphBlock(RichText.Code text)))
+
+    let file = "trial.csv"
+
+    do
+        use page = new MarkdownContentWriter(Console.Out, ContentOptions(Formatters = formatters))
+        page.WriteLine file
+        page.WriteLineFormat $"The rows come from {file}."
+        page.WriteValue file
+
 let combineAFormatterAndACulture (Console: GuideConsole) =
     let german =
         ContentOptions(

@@ -258,6 +258,18 @@ internal sealed class GuideExamples(TextWriter output)
         page.Write(trial);
     }
 
+    public void WriteTextOrAValue()
+    {
+        var formatters = ContentFormatters.Empty.With<string>((text, _) =>
+            RichContent.Create(new ParagraphBlock(RichText.Code(text))));
+        var file = "trial.csv";
+
+        using var page = new MarkdownContentWriter(Console.Out, new ContentOptions { Formatters = formatters });
+        page.WriteLine(file);
+        page.WriteLine($"The rows come from {file}.");
+        page.WriteValue(file);
+    }
+
     public void CombineAFormatterAndACulture()
     {
         var german = new ContentOptions

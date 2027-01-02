@@ -337,7 +337,7 @@ public sealed class ContentWriterTests
     }
 
     [Fact]
-    public void ATableInsideALineThrowsAndSaysToCallWrite()
+    public void ATableInsideALineThrowsAndSaysToCallWriteValue()
     {
         var sources = new object[] { s_table, RichContent.Create(s_table), new DoseSummary("a", 1, 2, 3), new CodeBlock("a") };
         foreach (var source in sources)
@@ -354,7 +354,7 @@ public sealed class ContentWriterTests
                 using var output = new StringWriter();
                 using var page = new TextContentWriter(output);
 
-                Assert.Contains("Call Write", Assert.Throws<ArgumentException>(() => call(page)).Message, StringComparison.Ordinal);
+                Assert.Contains("Call WriteValue with the value instead.", Assert.Throws<ArgumentException>(() => call(page)).Message, StringComparison.Ordinal);
                 page.Dispose();
                 Assert.Equal("", output.ToString());
             }

@@ -1,1 +1,2 @@
 #nullable enable
+Axiotypic.Content.ContentWriter.WriteValue(object? value) -> void
