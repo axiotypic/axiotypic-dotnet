@@ -1,3 +1,8 @@
 #nullable enable
+Axiotypic.Statistics.Bayesian.DrawSet.TryGetQuantity(string! name, int element, out Axiotypic.Statistics.Bayesian.ElementDraws? quantity) -> bool
+Axiotypic.Statistics.Bayesian.DrawSet.TryGetQuantity(string! name, out Axiotypic.Statistics.Bayesian.ElementDraws? quantity) -> bool
+Axiotypic.Statistics.Bayesian.DrawSet.TryGetQuantity(string! name, string! label, out Axiotypic.Statistics.Bayesian.ElementDraws? quantity) -> bool
+Axiotypic.Statistics.Bayesian.DrawSet.TryGetVariable(string! name, out Axiotypic.Statistics.Bayesian.VariableDraws? variable) -> bool
+Axiotypic.Statistics.Bayesian.Posterior.TryGetLogLikelihood(string! name, out Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood? logLikelihood) -> bool
 Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess.Average() -> Axiotypic.Statistics.Bayesian.Expr!
 Axiotypic.Statistics.Bayesian.ApproximateGaussianProcess.StraightLine(double at = 0) -> (Axiotypic.Statistics.Bayesian.Expr! Level, Axiotypic.Statistics.Bayesian.Expr! Slope)

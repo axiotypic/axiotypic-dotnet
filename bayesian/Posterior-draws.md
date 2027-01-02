@@ -222,6 +222,8 @@ The last row also applies to `ToArray`, `ToChainArrays`, `Draws`, `ByChain`, `Qu
 and the methods whose names end in `Precision`. Pass the position as in `fit["rate"].Summary(element: 1)`. To give
 `ShortestInterval` only the position, name it, as in `ShortestInterval(element: 1)`. A number on its own is the level.
 
+If a variable or an element may be missing, [use `TryGetQuantity`](#look-up-a-value-that-may-be-missing).
+
 In 0.27.0, omitting the index in `Draws`, `ByChain` or `Summary` selected element 0. A summary of `beta` could describe
 only the intercept. If you want element 0, write `Summary(element: 0)`. If you want the whole variable, write
 `Summaries()`. A program that was compiled against an earlier version still gets element 0 until you compile it again.
@@ -232,6 +234,54 @@ scalar. Call the method from a function of your own:
 - In F#, replace `let read = fit["mu"].Draws` with `let read () = fit["mu"].ToArray()`.
 - In C#, replace `probabilities.Select(rate.Quantile)` with `probabilities.Select((p, i) => rate.Quantile(p, i))`. Both
   use the index of each probability as the element. For a scalar, write `probabilities.Select(p => mu.Quantile(p))`.
+
+## Look up a value that may be missing
+
+A report on several fits may meet one without some variable, because `Keep` left it out or the model never had it. The
+methods that start with `TryGet` return false in that case and do not throw. Here `fits` is a list of `Posterior`
+objects, and `y` is the name of a response.
+
+```csharp
+foreach (var item in fits)
+{
+    var mean = item.TryGetVariable("mu", out var mu) ? $"{mu.Mean():F2}" : "not kept";
+    var south = item.TryGetQuantity("rate", "South", out var rate) ? $"{rate.Mean():F2}" : "no estimate";
+    var elpd = item.TryGetLogLikelihood("y", out var score) ? $"{score.Loo().Elpd:F1}" : "not saved";
+    Console.WriteLine($"{mean}, {south}, {elpd}");
+}
+```
+
+```fsharp
+for item in fits do
+    match item.TryGetVariable "mu" with
+    | true, NonNull mu -> printfn $"{mu.Mean():F2}"
+    | _ -> printfn "not kept"
+
+    match item.TryGetQuantity("rate", "South") with
+    | true, NonNull rate -> printfn $"{rate.Mean():F2}"
+    | _ -> printfn "no estimate"
+
+    match item.TryGetLogLikelihood "y" with
+    | true, NonNull score -> printfn $"{score.Loo().Elpd:F1}"
+    | _ -> printfn "not saved"
+```
+
+In F#, `NonNull` tells the compiler that the value is not null. Names and labels must match exactly, including case.
+`TryGetVariable` and `TryGetQuantity` work on any set of draws, including predictions. `TryGetLogLikelihood` is on
+`Posterior`. It finds only what [`WithLogLikelihoods` added](Saved-draws.md#save-log-likelihoods-for-loo-and-waic) and
+never computes a log likelihood.
+
+| Request | Result |
+| --- | --- |
+| No variable has the name | `false` |
+| The variable has no element with the label, or too few for the position | `false` |
+| No log likelihood with the name was added | `false` |
+| The name or the label is null, or the name of a log likelihood is blank | `ArgumentException` |
+| The position is negative | `ArgumentOutOfRangeException` |
+| The variable is there, but the request does not choose one element | `ArgumentException` |
+
+The last row covers a vector without a position or a label, elements that have no labels, and a label that two elements
+share. An `ArgumentNullException` is an `ArgumentException`, so the fourth row covers both.
 
 ## Get a mean, standard deviation or median
 

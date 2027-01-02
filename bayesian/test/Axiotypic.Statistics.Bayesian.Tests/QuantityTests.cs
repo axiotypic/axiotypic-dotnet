@@ -459,6 +459,89 @@ public sealed class QuantityTests
         Assert.Throws<ArgumentException>("label", () => draws.GetQuantity("mu", "mu"));
     }
 
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void OptionalLookupFindsTheSameObjectsAsTheOtherLookups(string kind)
+    {
+        var draws = s_kinds[kind]();
+        foreach (var variable in draws.Variables)
+        {
+            Assert.True(draws.TryGetVariable(variable.Name, out var found));
+            Assert.Same(variable, found);
+        }
+
+        foreach (var quantity in draws.Quantities)
+        {
+            var (variable, element) = (quantity.Variable, quantity.Element);
+            Assert.True(draws.TryGetQuantity(variable.Name, element, out var found));
+            Assert.Same(quantity, found);
+            Assert.False(draws.TryGetQuantity(variable.Name, variable.ElementCount, out var beyond));
+            Assert.Null(beyond);
+            if (variable.ElementCount == 1)
+            {
+                Assert.True(draws.TryGetQuantity(variable.Name, out var scalar));
+                Assert.Same(quantity, scalar);
+            }
+        }
+    }
+
+    // No call here uses the null-forgiving operator, so the build fails if the compiler loses track of null.
+    [Fact]
+    public void AMissingVariableOrElementIsFalseAndNull()
+    {
+        var fit = Fit();
+        var kept = fit.Keep("theta");
+        foreach (var draws in new[] { kept, Reload(kept) })
+        {
+            Assert.Equal(draws["theta"].Mean(1), draws.TryGetVariable("theta", out var theta) ? theta.Mean(1) : double.NaN);
+            Assert.Equal(draws["theta"].Mean(1), draws.TryGetQuantity("theta", "B", out var b) ? b.Mean() : double.NaN);
+
+            // Keep dropped mu. The others were never there, and a blank name is like any other.
+            foreach (var name in new[] { "mu", "nu", "Theta", "theta ", "theta[B]", "", " " })
+            {
+                Assert.False(draws.TryGetVariable(name, out var variable));
+                Assert.Null(variable);
+                Assert.False(draws.TryGetQuantity(name, out var scalar));
+                Assert.Null(scalar);
+                Assert.False(draws.TryGetQuantity(name, 0, out var byPosition));
+                Assert.Null(byPosition);
+                Assert.False(draws.TryGetQuantity(name, "B", out var byLabel));
+                Assert.Null(byLabel);
+            }
+
+            foreach (var label in new[] { "b", " B", "1", "theta[B]", "" })
+            {
+                Assert.False(draws.TryGetQuantity("theta", label, out var missing));
+                Assert.Null(missing);
+            }
+        }
+
+        Assert.True(fit.TryGetQuantity("mu", out var mu));
+        Assert.Same(fit.GetQuantity("mu"), mu);
+    }
+
+    [Fact]
+    public void OptionalLookupStillRefusesAnInvalidOrUnclearRequest()
+    {
+        var draws = Declare().SamplePrior(5, 1, Token);
+        Assert.Throws<ArgumentNullException>("name", () => draws.TryGetVariable(null!, out _));
+        Assert.Throws<ArgumentNullException>("name", () => draws.TryGetQuantity(null!, out _));
+        Assert.Throws<ArgumentNullException>("name", () => draws.TryGetQuantity(null!, 0, out _));
+        Assert.Throws<ArgumentNullException>("name", () => draws.TryGetQuantity(null!, "A", out _));
+
+        // These can never be right, so the answer does not depend on whether the draws have the variable.
+        foreach (var name in new[] { "theta", "nu" })
+        {
+            Assert.Throws<ArgumentNullException>("label", () => draws.TryGetQuantity(name, null!, out _));
+            Assert.Throws<ArgumentOutOfRangeException>("element", () => draws.TryGetQuantity(name, -1, out _));
+        }
+
+        // The variable is there, but the request does not say which element.
+        Assert.Throws<ArgumentException>("name", () => draws.TryGetQuantity("theta", out _));
+        Assert.Throws<ArgumentException>("label", () => draws.TryGetQuantity("shift", "0", out _));
+        Assert.Throws<ArgumentException>("label", () => draws.TryGetQuantity("mu", "mu", out _));
+    }
+
     [Fact]
     public void AGroupKeyIsALabelAndNotAPosition()
     {
@@ -488,6 +571,7 @@ public sealed class QuantityTests
         Assert.Equal(1, draws.GetQuantity("beta", "dose").Element);
         var error = Assert.Throws<ArgumentException>("label", () => draws.GetQuantity("beta", "Intercept"));
         Assert.Contains("Elements 0 and 2", error.Message, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>("label", () => draws.TryGetQuantity("beta", "Intercept", out _));
     }
 
     [Fact]

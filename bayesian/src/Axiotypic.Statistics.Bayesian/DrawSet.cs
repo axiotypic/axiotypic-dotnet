@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics.Tensors;
 
 namespace Axiotypic.Statistics.Bayesian;
@@ -78,20 +79,52 @@ public closed class DrawSet
     /// </remarks>
     public IReadOnlyList<ElementDraws> Quantities => LazyInitializer.EnsureInitialized(ref _quantities, ListQuantities);
     /// <summary>Gets a named variable using ordinal matching.</summary>
+    /// <remarks>If the draws may not have the variable, use <see cref="TryGetVariable"/>.</remarks>
+    /// <exception cref="ArgumentNullException">The name is null.</exception>
+    /// <exception cref="KeyNotFoundException">There is no variable with this name.</exception>
     public VariableDraws this[string name] => _lookup[name];
+
+    /// <summary>Finds a variable by name, and returns whether these draws have it.</summary>
+    /// <param name="name">The exact name. Matching is ordinal, as for the indexer, so case matters.</param>
+    /// <param name="variable">The same object as the indexer returns, or null if there is no such variable.</param>
+    /// <remarks>
+    /// Use it when a variable can be missing, for example after <see cref="Posterior.Keep"/> or in a file from someone else.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The name is null.</exception>
+    /// <example>
+    /// <code language="csharp">
+    /// using Axiotypic.Statistics.Bayesian;
+    ///
+    /// var model = new Model();
+    /// model.Parameter("rate", new Beta(2, 2));
+    /// var draws = model.SamplePrior(1_000, 42);
+    /// Console.WriteLine(draws.TryGetVariable("rate", out var rate) ? $"{rate.Mean()}" : "no rate");
+    /// Console.WriteLine(draws.TryGetVariable("Rate", out _)); // False, because case matters
+    /// </code>
+    /// <code language="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    ///
+    /// let model = Model()
+    /// model.Parameter("rate", Beta(2., 2.)) |&gt; ignore
+    /// let draws = model.SamplePrior(1_000, 42UL)
+    ///
+    /// match draws.TryGetVariable "rate" with
+    /// | true, NonNull rate -&gt; printfn "%f" (rate.Mean())
+    /// | _ -&gt; printfn "no rate"
+    /// </code>
+    /// </example>
+    public bool TryGetVariable(string name, [NotNullWhen(true)] out VariableDraws? variable)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return _lookup.TryGetValue(name, out variable);
+    }
 
     /// <summary>Gets the quantity for a scalar variable, such as a mean or a standard deviation.</summary>
     /// <remarks>It is the same object as in <see cref="Quantities"/>, as for the other overloads.</remarks>
     /// <exception cref="ArgumentNullException">The name is null.</exception>
     /// <exception cref="KeyNotFoundException">There is no variable with this name.</exception>
     /// <exception cref="ArgumentException">The variable has more than one element.</exception>
-    public ElementDraws GetQuantity(string name)
-    {
-        var variable = this[name];
-        return variable.Length == 1 ? QuantityAt(variable, 0)
-            : throw new ArgumentException($"'{name}' has {variable.Length} elements. Give the position or the label of one.",
-                nameof(name));
-    }
+    public ElementDraws GetQuantity(string name) => ScalarQuantity(this[name], nameof(name));
 
     /// <summary>Gets one element of a variable by its position, which starts at zero.</summary>
     /// <exception cref="ArgumentNullException">The name is null.</exception>
@@ -144,8 +177,65 @@ public closed class DrawSet
     {
         var variable = this[name];
         ArgumentNullException.ThrowIfNull(label);
-        return QuantityAt(variable, variable.FindLabel(label, nameof(label)));
+        var element = variable.FindLabel(label, nameof(label));
+        return element >= 0 ? QuantityAt(variable, element)
+            : throw new KeyNotFoundException($"'{name}' has no element with the label '{label}'.");
     }
+
+    /// <summary>Finds the quantity for a scalar variable, and returns whether these draws have the variable.</summary>
+    /// <param name="name">The exact name of the variable. Case matters.</param>
+    /// <param name="quantity">
+    /// The same object as <see cref="GetQuantity(string)"/> returns, or null if there is no such variable.
+    /// </param>
+    /// <exception cref="ArgumentNullException">The name is null.</exception>
+    /// <exception cref="ArgumentException">The variable has more than one element, so the name does not choose one.</exception>
+    public bool TryGetQuantity(string name, [NotNullWhen(true)] out ElementDraws? quantity)
+    {
+        quantity = TryGetVariable(name, out var variable) ? ScalarQuantity(variable, nameof(name)) : null;
+        return quantity is not null;
+    }
+
+    /// <summary>Finds one element of a variable by its position, and returns whether these draws have it.</summary>
+    /// <param name="name">The exact name of the variable. Case matters.</param>
+    /// <param name="element">The position, which starts at zero.</param>
+    /// <param name="quantity">
+    /// The same object as <see cref="GetQuantity(string, int)"/> returns, or null if there is no such variable or the
+    /// variable has too few elements.
+    /// </param>
+    /// <exception cref="ArgumentNullException">The name is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The position is negative.</exception>
+    public bool TryGetQuantity(string name, int element, [NotNullWhen(true)] out ElementDraws? quantity)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentOutOfRangeException.ThrowIfNegative(element);
+        quantity = TryGetVariable(name, out var variable) && element < variable.Length ? QuantityAt(variable, element) : null;
+        return quantity is not null;
+    }
+
+    /// <summary>Finds one element of a variable by its declared label, and returns whether these draws have it.</summary>
+    /// <param name="name">The exact name of the variable. Case matters.</param>
+    /// <param name="label">The exact label, as for <see cref="GetQuantity(string, string)"/>. Case matters.</param>
+    /// <param name="quantity">
+    /// The same object as <see cref="GetQuantity(string, string)"/> returns, or null if there is no such variable or no
+    /// element with this label.
+    /// </param>
+    /// <exception cref="ArgumentNullException">The name or the label is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The variable exists, but its elements have no labels or more than one has this label. Choose by position instead.
+    /// </exception>
+    public bool TryGetQuantity(string name, string label, [NotNullWhen(true)] out ElementDraws? quantity)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(label);
+        quantity = TryGetVariable(name, out var variable) && variable.FindLabel(label, nameof(label)) is >= 0 and var element
+            ? QuantityAt(variable, element) : null;
+        return quantity is not null;
+    }
+
+    private ElementDraws ScalarQuantity(VariableDraws variable, string parameter) =>
+        variable.Length == 1 ? QuantityAt(variable, 0)
+        : throw new ArgumentException(
+            $"'{variable.Name}' has {variable.Length} elements. Give the position or the label of one.", parameter);
 
     // Callers compare quantities by reference, so return the one in the list and never make another.
     private ElementDraws QuantityAt(VariableDraws variable, int element)

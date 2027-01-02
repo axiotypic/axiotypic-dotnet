@@ -416,6 +416,9 @@ The scores are the same as before the save. Add one log likelihood for each resp
 after a reload. The draws need no other change, so you can leave variables out with `Keep` first. `Keep` leaves the log
 likelihoods out too, so call it before `WithLogLikelihoods`. Updates also leave them out.
 
+`LogLikelihood("y")` throws `InvalidOperationException` if the file has no log likelihood for `y`. If that is expected,
+call [`TryGetLogLikelihood`](Posterior-draws.md#look-up-a-value-that-may-be-missing), which returns false.
+
 For a [censored response](Likelihoods.md#fit-censored-and-truncated-values), the saved score keeps
 `LikelihoodKind.Censored`. Each exact measurement contributes a log density. Each wider range contributes a log
 probability. Compare fits only when they used the same reports and entry limits in the same row order.

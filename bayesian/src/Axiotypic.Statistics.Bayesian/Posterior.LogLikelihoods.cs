@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 public sealed partial class Posterior
@@ -41,12 +43,41 @@ public sealed partial class Posterior
     }
 
     /// <summary>Gets a log likelihood that <see cref="WithLogLikelihoods"/> added, also after a reload.</summary>
+    /// <remarks>If the draws may not have it, use <see cref="TryGetLogLikelihood"/>.</remarks>
+    /// <exception cref="ArgumentException">The name is null, empty or white space.</exception>
     /// <exception cref="InvalidOperationException">These draws have no log likelihood with this name.</exception>
-    public PointwiseLogLikelihood LogLikelihood(string name)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        return Array.Find(_logLikelihoods, item => item.Name == name) ?? throw new InvalidOperationException(
+    public PointwiseLogLikelihood LogLikelihood(string name) =>
+        TryGetLogLikelihood(name, out var logLikelihood) ? logLikelihood : throw new InvalidOperationException(
             (IsReloaded ? "TrainingDataRequired. " : "") + $"These draws have no log likelihood named '{name}'. " +
             "Evaluate it with the fitted model, and add it with WithLogLikelihoods before you save the draws.");
+
+    /// <summary>
+    /// Finds a log likelihood that <see cref="WithLogLikelihoods"/> added, also after a reload, and returns whether these
+    /// draws have it.
+    /// </summary>
+    /// <param name="name">The exact name of the response. Case matters.</param>
+    /// <param name="logLikelihood">
+    /// The same object as <see cref="LogLikelihood"/> returns, or null if none with this name was added.
+    /// </param>
+    /// <remarks>
+    /// This only looks up stored values and never computes them. To compute them, call
+    /// <see cref="Model.LogLikelihood(Posterior, string, CancellationToken)"/> with the fitted model.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The name is null, empty or white space.</exception>
+    public bool TryGetLogLikelihood(string name, [NotNullWhen(true)] out PointwiseLogLikelihood? logLikelihood)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        // A predicate that captures the name would allocate on every call.
+        foreach (var item in _logLikelihoods)
+        {
+            if (item.Name == name)
+            {
+                logLikelihood = item;
+                return true;
+            }
+        }
+
+        logLikelihood = null;
+        return false;
     }
 }
