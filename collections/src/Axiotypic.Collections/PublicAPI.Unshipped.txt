@@ -1,1 +1,4 @@
 #nullable enable
+static Axiotypic.Collections.Generic.ReadOnlyValueList.ToReadOnlyValueList<T>(this System.Collections.Generic.IEnumerable<T>! items) -> Axiotypic.Collections.Generic.ReadOnlyValueList<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueSet.ToReadOnlyValueSet<T>(this System.Collections.Generic.IEnumerable<T>! items) -> Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!
+static Axiotypic.Collections.Generic.ReadOnlyValueSet.ToReadOnlyValueSet<T>(this System.Collections.Generic.IEnumerable<T>! items, System.Collections.Generic.IEqualityComparer<T>? comparer) -> Axiotypic.Collections.Generic.ReadOnlyValueSet<T>!

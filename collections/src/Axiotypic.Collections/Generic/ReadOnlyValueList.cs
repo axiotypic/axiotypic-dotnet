@@ -52,6 +52,23 @@ public static class ReadOnlyValueList
     }
 
     /// <summary>
+    /// Copies the items into an independent list that compares its contents.
+    /// </summary>
+    /// <remarks>
+    /// Keeps the order and any duplicates. Items of reference types are shared.
+    /// Use this after a slice or a filter of a <see cref="ValueList{T}"/>, because <see cref="ListCollection{T}.Slice"/>
+    /// and <see cref="ListCollection{T}.FindAll"/> return a list that compares by reference.
+    /// </remarks>
+    /// <typeparam name="T">The type of element stored in the collection.</typeparam>
+    /// <param name="items">The items to copy.</param>
+    /// <returns>A <see cref="ReadOnlyValueList{T}"/> that later changes to the source do not affect.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="items"/> is null.</exception>
+    public static ReadOnlyValueList<T> ToReadOnlyValueList<T>(this IEnumerable<T> items)
+    {
+        return CreateRange(items);
+    }
+
+    /// <summary>
     /// Takes ownership of the list without copying it. Give up all other references to the list.
     /// </summary>
 #pragma warning disable CA1002 // The point of this member is to take over a list without a copy.
