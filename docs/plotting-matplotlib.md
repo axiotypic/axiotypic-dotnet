@@ -147,7 +147,7 @@ They do not establish identical defaults, statistical estimates or behavior on e
 | Show a third variable | Color points by a number, with a [color bar][color-values] for a panel or a grid. Split the observations across layers for a few groups. No numeric scale for size. | Map numbers to color using a [normalization rule][norms], show the scale with a [color bar][colorbars] and vary the area of each point. |
 | Change the coordinate system | Cartesian panels. `PlotScale` maps numeric values and instants to and from page positions. | [Transforms][transforms] can mix data and page coordinates. [Projections][projections] include polar and several geographic views. |
 | Explain a figure in text | `Prepare` supplies a summary. SVG includes a title and description. The caller can override the description. [Content][content] can embed the figure in a report. | The [SVG writer][svg] accepts a title and description as metadata. The author supplies the explanation. |
-| Export for print or screen | SVG with outlined labels. [Plot.Raster][raster] adds pixels and PNG from the same layout, subject to size and work limits. | [File writers][backends] include PNG, SVG, PDF and PostScript. A dense layer can be [rasterized][mixed] inside a vector file so text stays sharp. |
+| Export for print or screen | SVG with outlined labels. [Plot.Raster][raster] adds pixels and PNG from the same layout, subject to size and work limits. It can also draw chosen layers as images inside SVG. | [File writers][backends] include PNG, SVG, PDF and PostScript. A dense layer can be [rasterized][mixed] inside a vector file so text stays sharp. |
 | Explore a figure | A host application can use the scales and replace layers. Plot supplies no navigation window, mouse events or animation loop. | [Interactive windows][interactive] support pan, zoom and input events. [Widgets][widgets] and [animation][animation] support changing the view or the data. |
 
 One concrete test used the [fitted line example][fit]. We passed the three residuals, 9, −10 and 1, to Matplotlib
@@ -182,10 +182,10 @@ these two examples would test improvements that apply to many plots. We have no 
 2. **Count in two-dimensional bins.** [Heat maps][heat-maps] and a [shared color bar][color-values] already compare two
    matrices on one scale. Bins need edges at measured positions and a count for each cell.
 
-If authors need to compare a large main panel with small diagnostics, unequal panels and a shared color bar matter
-next. For dense printed figures, try a bitmap layer inside SVG and test the need for PDF. If users mostly explore
-live data, test pan, zoom and selection in a host application first. A request for those features changes the order
-more than another count of chart types would.
+If authors need to compare a large main panel with small diagnostics, unequal panels and a shared color bar matter next.
+For dense printed figures, try a [bitmap layer inside SVG][bitmap-layers] and test the need for PDF. If users mostly
+explore live data, test pan, zoom and selection in a host application first. A request for those features changes the
+order more than another count of chart types would.
 
 [api]: ../plot/src/Axiotypic.Plot/PublicAPI.Shipped.txt
 [changes]: ../plot/src/Axiotypic.Plot/PublicAPI.Unshipped.txt
@@ -193,6 +193,7 @@ more than another count of chart types would.
 [fsharp]: ../plot/src/Axiotypic.Plot.FSharp/README.md
 [units]: ../plot/src/Axiotypic.Plot.FSharp/README.md#check-the-units-of-the-limits
 [raster]: ../plot/src/Axiotypic.Plot.Raster/README.md
+[bitmap-layers]: ../plot/samples/BitmapLayers/README.md
 [scale]: ../plot/src/Axiotypic.Plot/PlotScale.cs
 [interval]: ../plot/src/Axiotypic.Plot/README.md#label-an-uncertainty-band
 [content]: ../plot/src/Axiotypic.Plot/README.md#put-a-figure-in-a-page
