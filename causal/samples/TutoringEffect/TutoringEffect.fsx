@@ -15,7 +15,7 @@ open System
 open Axiotypic.Causal.Regression
 open Axiotypic.Content
 
-let result = (TutoringStudy.compareTutoring ()).FitGlm()
+let result = (TutoringStudy.compareTutoring ()).FitLogistic()
 
 do
     use page = new ConsoleContentWriter(Console.Out)

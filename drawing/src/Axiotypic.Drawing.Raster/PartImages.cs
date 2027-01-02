@@ -85,10 +85,11 @@ internal sealed class PartImages
 
     private static void CheckDepth(int depth)
     {
-        // The rasterizer has the same limit. Without one, deep nesting could use up the stack.
-        if (depth > 256)
+        // Finding the parts also goes down level by level, so it needs the same limit as the rasterizer.
+        if (depth > RenderPlan.MaximumDepth)
         {
-            throw new InvalidOperationException("A named part is inside more than 256 nested pictures.");
+            throw new RasterizationException(
+                RasterizationFailureReason.NestingTooDeep, RenderPlan.MaximumDepth, "A named part is inside more than 256 nested pictures.");
         }
     }
 
@@ -192,7 +193,7 @@ internal sealed class PartImages
             foreach (var nested in Children(picture))
             {
                 if (_reach.TryGetValue(nested.Picture, out var inside)
-                    && (nested.Clip is { } clip ? Ink.Intersect(inside, clip) : inside) is { } shown)
+                    && (nested.Clip is { } clip ? RectD.Intersect(inside, clip) : inside) is { } shown)
                 {
                     reach = Ink.Union(reach, Ink.Transform(shown, nested.Transform));
                 }
@@ -243,8 +244,8 @@ internal sealed class PartImages
     private RectD? Visible(RectD window, RectD? clip, Picture picture)
     {
         return _reach.TryGetValue(picture, out var reach)
-            && Ink.Intersect(window, reach) is { } area
-            ? clip is { } edges ? Ink.Intersect(area, edges) : area
+            && RectD.Intersect(window, reach) is { } area
+            ? clip is { } edges ? RectD.Intersect(area, edges) : area
             : null;
     }
 
@@ -329,7 +330,7 @@ internal sealed class PartImages
         var (across, down) = (0.0, 0.0);
         foreach (var place in places)
         {
-            if (Ink.Intersect(ink, place.Window) is { } visible)
+            if (RectD.Intersect(ink, place.Window) is { } visible)
             {
                 shown = Ink.Union(shown, visible);
                 across = Math.Max(across, place.Across);
@@ -446,7 +447,7 @@ internal sealed class PartImages
         private static Place Combine(Place a, Place b)
         {
             return new(
-                Ink.Union(a.Window, b.Window)!.Value,
+                RectD.Union(a.Window, b.Window),
                 b.Across * b.Down > a.Across * a.Down ? b.Transform : a.Transform,
                 Math.Max(a.Across, b.Across),
                 Math.Max(a.Down, b.Down),

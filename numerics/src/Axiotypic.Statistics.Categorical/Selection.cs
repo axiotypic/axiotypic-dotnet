@@ -122,21 +122,53 @@ public static partial class Selection
             : $"{message} The support search needs {support.Requested}, exceeding {limit} of {support.Limit} ({support.Error}).";
     }
 
-    // Once the chi-square tail underflows, rank by its logarithm. For a = df/2 and z = x/2,
-    // the upper incomplete gamma fraction gives survival / density = x times the fraction.
-    private static double LogProbability(ChiSquaredTestResult test)
+    // Compare the probabilities first. Even adjacent subnormal values can have the same logarithm.
+    // When both round to one, the smaller lower tail wins. Use logs to separate tails that round alike.
+    private static (double Probability, double Tail, double LogTail) ProbabilityRank(double p, ChiSquaredTestResult? test = null)
     {
-        if (!double.IsFinite(test.Statistic) || (test.PValue != 0 && !double.IsSubnormal(test.PValue)))
-            return Math.Log(test.PValue);
-        var x = test.Statistic;
-        var distribution = new ChiSquaredDistribution(test.DegreesOfFreedom);
-        return distribution.LogDensity(x) + Math.Log(x * GammaFunctions.Fraction(test.DegreesOfFreedom / 2.0, x / 2));
+        if (p == 1)
+        {
+            if (test is not { Statistic: > 0 } nearOne)
+                return (1, 0, double.PositiveInfinity);
+
+            var distribution = new ChiSquaredDistribution(nearOne.DegreesOfFreedom);
+            var lower = distribution.CumulativeProbability(nearOne.Statistic);
+            return (1, -lower, double.IsNormal(lower) ? 0 : -LogLowerTail(distribution, nearOne.Statistic));
+        }
+
+        if (double.IsNormal(p))
+            return (p, 0, 0);
+
+        // For a = df/2 and z = x/2, survival / density = x times the upper incomplete gamma fraction.
+        if (test is not { } tiny || !double.IsFinite(tiny.Statistic))
+            return (p, 0, Math.Log(p));
+        var x = tiny.Statistic;
+        var logDensity = new ChiSquaredDistribution(tiny.DegreesOfFreedom).LogDensity(x);
+        return (p, 0, logDensity + Math.Log(x * GammaFunctions.Fraction(tiny.DegreesOfFreedom / 2.0, x / 2)));
+    }
+
+    private static double LogLowerTail(ChiSquaredDistribution distribution, double x)
+    {
+        // The lower incomplete gamma series gives CDF / density = (x/a) (1 + (x/2)/(a+1) + ...).
+        // Keep x and the density separate because their product can round to zero.
+        var a = distribution.DegreesOfFreedom / 2;
+        var sum = 1.0;
+        var term = 1.0;
+        for (var n = 1; term > sum * GammaFunctions.Negligible; n++)
+        {
+            term *= (x / 2) / (a + n);
+            sum += term;
+        }
+
+        return distribution.LogDensity(x) + Math.Log(x) + Math.Log(sum / a);
     }
 
     /// <summary>Starts at a specified hierarchy, by default the required terms for additions or the largest model for removal.</summary>
     /// <remarks>Ranks eligible moves by probability or criterion improvement. Exact ties keep the earlier term
-    /// in table order within interaction order. Alternation checks both directions before stopping.</remarks>
+    /// in table order within interaction order. Alternation checks both directions before stopping.
+    /// The trace keeps the inputs needed to repeat the search, including the initial hierarchy if its fit fails.</remarks>
     /// <exception cref="ArgumentException">The start is outside the family or a control is invalid.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the search. No partial trace is returned.</exception>
     public static SearchTrace Stepwise(CandidateSet candidates, SearchDirection direction, SelectionOptions? options = null,
         LogLinearSpec? start = null, CancellationToken cancellationToken = default)
     {
@@ -152,34 +184,34 @@ public static partial class Selection
         bool? decomposable, CancellationToken token)
     {
         options.Validate();
-        var search = new ModelSearch(candidates, options, token);
-        search.Charge();
-        var current = search.Start = search.Fit(mask, out var reason);
+        var search = new ModelSearch(candidates, options, token) { StepwiseDirection = decomposable.HasValue ? null : direction };
+        var current = search.Begin(mask);
         if (current is null)
-        {
-            search.Stop = reason;
             return search.Finish([]);
-        }
 
         double dispersion = 1;
         if (options.Rule == SelectionRule.Cp)
         {
             if (mask != candidates.Full && !search.Charge())
                 return search.Finish([current]);
-            var largest = search.Fit(candidates.Full, out reason);
+            var largest = search.Fit(candidates.Full, out var reason);
             if (largest is not null)
                 dispersion = ModelCriteria.From(largest, largest, largest, options.Dispersion).Dispersion;
-            if (largest is null || !double.IsFinite(dispersion))
+            if (largest is null || !double.IsFinite(dispersion) || dispersion <= 0)
             {
                 search.Stop = largest is null ? reason : "Cₚ needs a reference with a positive residual scale.";
                 return search.Finish([current]);
             }
+
+            search.Dispersion = dispersion;
         }
 
+        var byTest = options.Rule == SelectionRule.Significance;
         var add = direction != SearchDirection.Backward;
         var missed = false;
         var parent = -1;
         var seen = new HashSet<(BigInteger, bool)>();
+        var leaders = new List<int>();
         while (search.Stop is null)
         {
             if (!seen.Add((mask, add)))
@@ -188,8 +220,10 @@ public static partial class Selection
                 break;
             }
 
-            var best = double.PositiveInfinity;
-            var choice = -1;
+            leaders.Clear();
+            var best = (double.PositiveInfinity, 0.0, 0.0);
+            var cutoff = byTest ? (add ? options.Entry : options.Removal) : 0;
+            var threshold = byTest ? ProbabilityRank(cutoff) : default;
             var next = mask;
             var winner = current;
             for (var i = 1; i < candidates.Largest.Terms.Count; i++)
@@ -221,7 +255,7 @@ public static partial class Selection
                     continue;
                 }
 
-                var fit = search.Fit(neighbor, out reason);
+                var fit = search.Fit(neighbor, out var reason);
                 var test = fit is null ? null : search.Compare(add ? current : fit, add ? fit : current, out reason);
                 if (fit is null || test is null)
                 {
@@ -231,41 +265,58 @@ public static partial class Selection
                     continue;
                 }
 
-                var delta = (fit.Deviance - current.Deviance) / dispersion + 2.0 * (fit.Rank - current.Rank);
-                var byTest = options.Rule == SelectionRule.Significance;
-                var logProbability = byTest ? LogProbability(test.Value) : 0;
-                var score = byTest ? (add ? logProbability : -logProbability) : delta;
-                var eligible = byTest ? (add ? logProbability <= Math.Log(options.Entry) : logProbability > Math.Log(options.Removal))
-                    : delta < 0;
+                (double Value, double Tail, double LogTail) score;
+                bool eligible;
+                if (byTest)
+                {
+                    var rank = ProbabilityRank(test.Value.PValue, test);
+                    eligible = add ? rank.CompareTo(threshold) <= 0 : rank.CompareTo(threshold) > 0;
+                    score = add ? rank : (-rank.Probability, -rank.Tail, -rank.LogTail);
+                }
+                else
+                {
+                    var delta = (fit.Deviance - current.Deviance) / dispersion + 2.0 * (fit.Rank - current.Rank);
+                    eligible = delta < 0;
+                    score = (delta, 0, 0);
+                }
+
                 move = move with
                 {
                     Test = test,
-                    Criterion = byTest ? null : delta,
-                    Cutoff = byTest ? (add ? options.Entry : options.Removal) : 0,
+                    Criterion = byTest ? null : score.Value,
+                    Cutoff = cutoff,
                     Reason = eligible ? "Another move ranked higher." : "Did not pass the cutoff."
                 };
-                if (eligible && score < best)
+                if (eligible && score.CompareTo(best) < 0)
                 {
-                    choice = search.Moves.Count;
+                    leaders.Clear();
                     best = score;
                     winner = fit;
                     next = neighbor;
                 }
-                else if (eligible && score == best)
-                    move = move with { Reason = "An earlier term won the tie." };
+                if (eligible && score == best)
+                    leaders.Add(search.Moves.Count);
                 search.Moves.Add(move);
             }
 
             if (search.Stop is not null)
             {
-                if (choice >= 0)
-                    search.Moves[choice] = search.Moves[choice] with { Reason = "The candidate pass was incomplete." };
+                foreach (var index in leaders)
+                    search.Moves[index] = search.Moves[index] with { Reason = "The candidate pass was incomplete." };
                 break;
             }
 
-            if (choice >= 0)
+            if (leaders.Count > 0)
             {
-                search.Moves[choice] = search.Moves[choice] with { Accepted = true, Reason = "Best eligible move." };
+                // A later candidate may have outranked an earlier tie. Only the final leaders took part in the tie break.
+                var choice = leaders[0];
+                foreach (var index in leaders)
+                {
+                    var reason = index != choice ? "An earlier term won the tie."
+                        : leaders.Count > 1 ? "First in term order among tied moves." : "Best eligible move.";
+                    search.Moves[index] = search.Moves[index] with { Accepted = index == choice, Reason = reason };
+                }
+
                 parent = choice;
                 current = winner;
                 mask = next;

@@ -11,6 +11,13 @@ public sealed class FitResultTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    private sealed class DeclinesEveryValue : IFormatProvider, ICustomFormatter
+    {
+        public object? GetFormat(Type? formatType) => formatType == typeof(ICustomFormatter) ? this : null;
+
+        public string Format(string? format, object? arg, IFormatProvider? formatProvider) => null!;
+    }
+
     private sealed class Unprintable
     {
         public override string ToString() => throw new InvalidOperationException("private message");
@@ -55,6 +62,16 @@ public sealed class FitResultTests
             Assert.Contains(expected, result.ToString(), StringComparison.Ordinal);
             Assert.Equal(TextContentWriter.Render(result), result.ToString());
         }
+    }
+
+    /// <summary>A custom formatter that gives null leaves a number as it is. <c>string.Create</c> would leave it out.</summary>
+    [Fact]
+    public void AFailureKeepsItsNumberWithACustomFormatterInTheProvider()
+    {
+        var options = new ContentOptions { FormatProvider = new DeclinesEveryValue() };
+        FitResult<GaussianFit>[] failures = [new MissingData([new("x", 2), new("y", 3)]), new Separated(3), new NotConverged(1234)];
+
+        Assert.All(failures, failure => Assert.Equal(TextContentWriter.Render(failure), TextContentWriter.Render(failure, options)));
     }
 
     [Fact]

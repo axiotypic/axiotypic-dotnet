@@ -9,6 +9,8 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
     // Less than a tenth of the distance between coverage samples.
     internal const double Tolerance = 0.01;
 
+    private const int MaximumSubdivision = 16;
+
     internal FillRule Rule => rule;
 
     internal List<Edge> Edges { get; } = [];
@@ -118,9 +120,10 @@ internal sealed class Shape(Affine2D transform, FillRule rule, WorkLimit limit)
                 return;
             }
 
-            if (depth == 16)
+            if (depth == MaximumSubdivision)
             {
-                throw new InvalidOperationException("A curve needs more than 16 levels of subdivision.");
+                throw new RasterizationException(
+                    RasterizationFailureReason.CurveTooLarge, MaximumSubdivision, "A curve needs more than 16 levels of subdivision.");
             }
 
             var p = a + (ab * 0.5);

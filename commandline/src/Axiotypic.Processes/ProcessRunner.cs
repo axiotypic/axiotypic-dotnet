@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics;
+
 namespace Axiotypic.Processes;
 
 /// <summary>Finds, runs and stops other programs.</summary>
@@ -30,6 +32,16 @@ public sealed class ProcessRunner : IProcessRunner
     {
         ArgumentNullException.ThrowIfNull(command);
         return RunAsync(command, new LineCapture(command), cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    public Task<ProcessResult> RunForEachLineAsync(
+        ProcessCommand command, Func<ProcessOutputLine, CancellationToken, ValueTask> onLine, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(onLine);
+        command.RequireNoOnLine();
+        return RunAsync(command, new LineStream(command, onLine, cancellationToken), cancellationToken);
     }
 
     /// <inheritdoc/>
@@ -76,8 +88,20 @@ public sealed class ProcessRunner : IProcessRunner
         // The caller can also cancel while the program is being stopped for running too long.
         var isCanceled = cancellationToken.IsCancellationRequested;
         // The program can end between the limit and the lines above. What it started must be stopped all the same.
-        var (isStopped, hadLeftOther, wasAsked) = isEnded && !limit.IsCancellationRequested ? (true, false, false)
+        var mustStop = !isEnded || limit.IsCancellationRequested;
+        if (mustStop)
+        {
+            capture.BeginStop(command.GracePeriod);
+        }
+
+        var (isStopped, hadLeftOther, wasAsked) = !mustStop ? (true, false, false)
             : await StopAsync(program, reading, readingEnd, command.GracePeriod, command.StopTimeout, TimeProvider.System).ConfigureAwait(false);
+        // If the program ended early, the function may hear only now that it must give up, or have heard it a moment ago. The
+        // caller can close what the function uses once the run is over, so the function gets the same time to end.
+        if (mustStop && !readingEnd.IsCompleted && capture.EndStop() is { } sinceTold && sinceTold < command.StopTimeout)
+        {
+            await readingEnd.WaitAsync(command.StopTimeout - sinceTold, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
 
         // The reading is canceled only below, so an exception is from a stream, the encoding or the caller's function.
         var isFailed = reading.IsFaulted || reading.IsCanceled;
@@ -85,7 +109,12 @@ public sealed class ProcessRunner : IProcessRunner
         // What a successful program left behind could have written more. For any other exit code, an exception says that the
         // run was stopped.
         var isOutputIncomplete = !reading.IsCompletedSuccessfully || (exitCode is 0 && !isRead && hadLeftOther);
-        capture.Close();
+        // Without a stop, everything has been read, and what the caller started with the token of its function can go on.
+        if (mustStop)
+        {
+            capture.Close();
+        }
+
         // Nothing waits for the writing. Windows may not be able to cancel it, and something that the program left running
         // can hold the input open without reading it.
         await finished.CancelAsync().ConfigureAwait(false);
@@ -96,6 +125,10 @@ public sealed class ProcessRunner : IProcessRunner
             {
                 await reading.ConfigureAwait(false);
             }
+            catch (Exception exception) when (capture.IsGivenUp(exception))
+            {
+                // The timeout or the cancellation below is the reason.
+            }
             catch (Exception exception) when (!isStopped)
             {
                 throw new ProcessStopException(result, exception);
@@ -104,7 +137,7 @@ public sealed class ProcessRunner : IProcessRunner
 
         // One that had already succeeded did its own work, so its caller must hear of that. A killed one never ends with 0, but
         // one that was asked to end can, whether or not it had done its work.
-        return isEnded || (exitCode is 0 && !wasAsked) ? result
+        return isEnded || (exitCode is 0 && !wasAsked && !(isOutputIncomplete && capture.MustBeComplete)) ? result
             : isCanceled ? throw new ProcessCanceledException(result, cancellationToken)
             : throw new ProcessTimeoutException(result, command.Timeout);
     }

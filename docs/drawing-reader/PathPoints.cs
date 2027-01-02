@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Drawing;
 
-/// <summary>Stands in for the internal helper that <c>SvgTrack</c> calls. Issue 1978 proposes a public way to do this.</summary>
+/// <summary>Stands in for the internal helper that <c>SvgTrack</c> calls. <see cref="Path2D.EnumerateSegments"/> is public.</summary>
 internal static class PathPoints
 {
     internal static int PointCount(this PathCommand command) => command switch

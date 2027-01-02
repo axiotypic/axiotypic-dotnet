@@ -43,3 +43,20 @@ let AgeAndGroupHaveTheSameContributionsAsInCSharp () =
     let explain () = FormulaShap.Exact(fit, reference, missing, PredictionScale.Probability) |> ignore
     let error = Assert.Throws<ArgumentException>("rows", explain)
     Assert.Contains("Missing 'age' at row 1.", error.Message, StringComparison.Ordinal)
+
+[<Fact>]
+let OppositeContributionsOfTwoHaveAMeanMagnitudeOfTwo () =
+    let training = DataFrame()
+    training.Add(Series.Create([| 0.; 2.; 4. |], name = "x"))
+    training.Add(Series.Create([| 1.; 3.; 5. |], name = "y"))
+    let x = Formula.Continuous<float>("x")
+    let spec = Formula.Gaussian("y").On(Formula.Intercept + x).Bind(training)
+    let fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow()
+    let queries = DataFrame()
+    queries.Add(Series.Create([| 0.; 4. |], name = "x"))
+    let result = FormulaShap.Exact(fit, training, queries, PredictionScale.Mean)
+    Assert.Equal(-2., result.GetValues(0)[0], 1e-12)
+    Assert.Equal(2., result.GetValues(1)[0], 1e-12)
+    Assert.Equal(2., result.GetMeanAbsoluteContribution 0, 1e-12)
+    let outside () = result.GetMeanAbsoluteContribution 1 |> ignore
+    Assert.Throws<ArgumentOutOfRangeException>("input", outside) |> ignore

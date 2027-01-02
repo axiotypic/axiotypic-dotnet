@@ -7,7 +7,7 @@ Use `Axiotypic.MachineLearning.Explainability.Plot` to draw two views of the sam
 how the contributions add up for one prediction. A **distribution plot** compares each input's contributions across
 all the rows you asked to explain (the queries). Both charts use a completed result and make no further model calls.
 
-Install the package in a C# or F# project. Version 0.26.0 and earlier do not include it.
+Install the package in a C# or F# project. Version 0.27.0 and earlier do not include it.
 
 ```shell
 dotnet add package Axiotypic.MachineLearning.Explainability.Plot
@@ -73,8 +73,8 @@ The ranking depends on the queries. Repeating a query gives it more weight here,
 
 For sampled explanations, each dot is an estimate. Call `result.GetStandardErrors(row)` on the original
 `ShapResult` to see how much the estimates might vary across repeated samples of input orders. With only one
-pair of orders, the span is empty. Otherwise, use the series' `Input` index to read its standard error. Multiply
-probability standard errors by 100 to compare them with the plotted changes.
+pair of orders, the span is empty. Otherwise, use the series' `Input` index to read its standard error. It uses the
+same scale as the series' `Values`. For probabilities, multiply both by 100 to compare them with the axis.
 
 [waterfall]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/ShapPlots/images/waterfall.png?raw=true
 [distribution]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/ShapPlots/images/distribution.png?raw=true
@@ -172,26 +172,27 @@ save "distribution.svg" distribution
 
 ### Inspect the charts and include them in a report
 
-Continue the example in your language. Indices start at zero. The steps and series keep the values before the
-labels are rounded. The chart sorts the inputs but keeps the original query order. Use the series' `Input`
-index to look up the same point in the explanation. Here the second query is age 8 in group A.
+Continue the example in your language. Indices start at zero. The steps and series keep the values of the
+explanation, without conversion or rounding. Only the drawing shows percentages, so a level of 0.65 in the steps is
+a probability. Multiply by 100 where you print it. The chart sorts the inputs but keeps the original query order. Use
+the series' `Input` index to look up the same point in the explanation. Here the second query is age 8 in group A.
 
 ```csharp
-var level = waterfall.Steps[0].End; // About 64.95 percent
+var level = waterfall.Steps[0].End; // About 0.6495, drawn as 64.95%
 var top = distribution.Inputs[0]; // Age has the largest mean absolute contribution.
-var other = top.Values[1]; // About -13.22 percentage points
-var source = result.GetValues(1)[top.Input]; // About -0.1322 on the probability scale
-Console.WriteLine($"{top.Name} changes the probability by {100 * source:F2} percentage points.");
+var other = top.Values[1]; // About -0.1322, drawn as -13.22 percentage points
+var source = result.GetValues(1)[top.Input]; // The same number
+Console.WriteLine($"{top.Name} changes the probability by {100 * other:F2} percentage points.");
 Console.Write(waterfall);
 var html = Axiotypic.Content.HtmlContentWriter.Render(distribution);
 ```
 
 ```fsharp
-let level = waterfall.Steps[0].End // About 64.95 percent
+let level = waterfall.Steps[0].End // About 0.6495, drawn as 64.95%
 let top = distribution.Inputs[0] // Age has the largest mean absolute contribution.
-let other = top.Values[1] // About -13.22 percentage points
-let source = result.GetValues(1)[top.Input] // About -0.1322 on the probability scale
-printfn "%s changes the probability by %.2f percentage points." top.Name (100. * source)
+let other = top.Values[1] // About -0.1322, drawn as -13.22 percentage points
+let source = result.GetValues(1)[top.Input] // The same number
+printfn "%s changes the probability by %.2f percentage points." top.Name (100. * other)
 System.Console.Write(waterfall)
 let html = Axiotypic.Content.HtmlContentWriter.Render(distribution)
 ```
@@ -199,7 +200,8 @@ let html = Axiotypic.Content.HtmlContentWriter.Render(distribution)
 Plain text gives the title and description without drawing the figure. The HTML writer embeds the SVG produced
 by `Layout()`. The chart measures its labels in the default Plot fonts and sizes the page for them. The SVG
 contains the glyph outlines. Use the chart's `Figure` for a custom page size or text style. Setting
-`ContentOptions.MaxRows` limits each table in a report. The chart still includes every point.
+`ContentOptions.MaxRows` limits each table in a report. The chart still includes every point. The positions in
+`Figure` and the tables in a report match the drawn axis, so they hold percentages for probabilities.
 
 ### Choose the comparison and units
 
@@ -207,9 +209,12 @@ contains the glyph outlines. Use the chart's `Figure` for a custom page size or 
   explanation with those reference rows.
 - A [formula explanation][formula] uses each query's trial count, exposure or offset where applicable, even for
   the reference rows. Rates use one unit of exposure.
-- For probabilities, both chart types multiply the result's values by 100. Leave `units` unset. For other outputs
-  it labels the axis without converting the numbers. For example, adding `ln(2)` to the log odds doubles the odds.
-  The corresponding probability change depends on the starting odds.
+- For probabilities, both drawings show levels as percentages and changes in percentage points. `BaseValue`,
+  `Prediction`, the steps and the series keep the result's own values, which are 100 times smaller. Leave `units` unset.
+  Earlier source builds returned these properties already multiplied by 100. If your code divides them by 100, remove
+  the division. It still compiles, but turns 0.55 into 0.0055.
+- For other outputs, the drawing shows the same numbers as the result, and `units` only labels the axis. For example,
+  adding `ln(2)` to the log odds doubles the odds. The corresponding probability change depends on the starting odds.
 - For a formula with only an intercept, the waterfall has a starting value and a prediction with no steps.
   `Distribution()` throws `InvalidOperationException` because there are no inputs to rank.
 

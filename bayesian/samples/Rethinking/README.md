@@ -44,7 +44,8 @@ must exist before you use it. So the priors come first and the data come last.
 | `height ~ dnorm(mu, sigma)` | `model.Observe("height", new Normal(mu, sigma), height);` | `do! observeValues "height" (Normal(mu, sigma)) height` |
 | `admit ~ dbinom(n, p)` | `model.Observe("admit", new Binomial(p), Response.Binomial(admit, n));` | `do! observeSuccesses "admit" (Binomial p) (Response.Binomial(admit, n))` |
 | `precis(fit)` | `fit.Summary(0.89)` | `fit.Summary 0.89` |
-| `extract.samples(fit)$a` | `fit["a"].Draws()` | `fit["a"].Draws()` |
+| `extract.samples(fit)$sigma` | `fit["sigma"].ToArray()` | `fit["sigma"].ToArray()` |
+| `extract.samples(fit)$a[, 1]` | `fit["a"].ToArray(0)` | `fit["a"].ToArray 0` |
 | `link(fit)` | `model.PredictExpectedResponse(fit)` | `model.PredictExpectedResponse fit` |
 | `sim(fit)` | `model.Simulate(fit, seed)` | `model.Simulate(fit, seed)` |
 | `PSIS(fit)` | `model.LogLikelihood(fit, "admit").Loo()` | `model.LogLikelihood(fit, "admit").Loo()` |
@@ -80,6 +81,8 @@ bl        0.86     1.98   -2.293   4.089   0.051      1539      1694  1.001
 br        1.27    1.977   -1.912   4.408    0.05      1546      1713  1.001
 sigma    0.625  0.04509   0.5579  0.6998   0.001      1875      1843  1.001
 bl + br  2.126  0.06771    2.018   2.233  0.0015      2142      2096  1.001
+
+Limits interpolate between sorted draws (Linear).
 
 Every sampling check ran and found no problem. This does not prove that the sampler reached every region.
 ```

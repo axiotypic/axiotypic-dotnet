@@ -109,7 +109,9 @@ public sealed partial class Model
     /// The name is blank or in use, or an input of the prior does not fit. It can belong to another model, have the wrong
     /// length or another group dimension, or have the same element names in another order.
     /// </exception>
+#pragma warning disable RS0027 // The overload with coordinates requires all four arguments, so no existing call can select it.
     public Expr Parameter(string name, RealDistribution prior, Dimension? dimension = null) =>
+#pragma warning restore RS0027
         DeclarePrior(name, prior, dimension, null);
 
     /// <summary>Declares one value per group, independent of the others given the prior inputs.</summary>
@@ -672,7 +674,7 @@ public sealed partial class Model
             _hasCustomDensity ? null : [.. _priors], [.. _outcomes], [.. _observations], _densityId, freeVectors)
         {
             DeclaredPriors = [.. _priors],
-            ScaleChecks = [.. _scaleChecks],
+            InputChecks = [.. _inputChecks],
             Owner = _owner,
         };
     }
@@ -717,6 +719,9 @@ internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dime
 {
     /// <summary>Gets the local design column that a group effect multiplies, or null for any other output.</summary>
     internal DesignColumn? EffectColumn { get; init; }
+
+    /// <summary>Gets the design whose columns these coefficients multiply, in order, or null for any other output.</summary>
+    internal DesignSchema? Schema { get; init; }
 
     /// <summary>Gets whether this is a latent curve, or the coefficients of an approximate one. A calculation can share
     /// the dimension of a curve and is neither.</summary>

@@ -12,6 +12,9 @@ internal sealed class GridShape(int rows, int columns, ImmutableArray<int> cells
 {
     public static GridShape Single { get; } = new(1, 1, [0]);
 
+    /// <summary>Gets the shape of a figure that holds a surface, which is not in any cell.</summary>
+    public static GridShape Empty { get; } = new(1, 1, []);
+
     public int Rows { get; } = rows;
 
     public int Columns { get; } = columns;

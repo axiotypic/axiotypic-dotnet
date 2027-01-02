@@ -28,13 +28,13 @@ foreach (var lower in new[] { 2.5, 3.5 })
         new("Linear SE", row => row.Average.Evidence["linear"].LogEvidenceStandardError) { Format = "F6" },
         new("Capped SE", row => row.Average.Evidence["capped"].LogEvidenceStandardError) { Format = "F6" },
         new("Capped paths", row => row.Paths.Models.Count(id => id == "capped")),
-        new("Mean week 5", row => row.Paths["height"].Draws().Average()) { Format = "F5" },
+        new("Mean week 5", row => row.Paths["height"].Draws(0).Average()) { Format = "F5" },
         new("Mean week 6", row => row.Paths["height"].Draws(1).Average()) { Format = "F5" });
 
     // One path takes both heights from the same model and the same draw of its parameters.
     page.WriteTable(averages,
         new("Batches", row => row.Batches),
         new("First path", row => row.Paths.Models[0]),
-        new("Week 5", row => row.Paths["height"].Draws()[0]) { Format = "F5" },
+        new("Week 5", row => row.Paths["height"].Draws(0)[0]) { Format = "F5" },
         new("Week 6", row => row.Paths["height"].Draws(1)[0]) { Format = "F5" });
 }

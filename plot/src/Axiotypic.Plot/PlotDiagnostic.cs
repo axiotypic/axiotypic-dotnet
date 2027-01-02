@@ -25,22 +25,25 @@ public sealed class PlotDiagnostic
     /// <summary>Gets a description for a person. It shortens a long key or title. The wording can change between versions.</summary>
     public string Message { get; }
 
-    /// <summary>Gets the panel key. Cell numbers start at one and count blank cells too. Page problems have no key.</summary>
+    /// <summary>Gets the panel key. Cell numbers start at one and count blank cells too. Page problems and surfaces have no key.</summary>
     public string? Panel { get; }
 
-    /// <summary>Gets the key of the layer. It is null for a problem with an axis or with the page.</summary>
+    /// <summary>Gets the key of the layer. It is null for a problem with an axis, with the page or with a surface.</summary>
     public string? Layer { get; }
 
     /// <summary>Gets the channel, which is <c>x</c> for horizontal positions, <c>y</c> for vertical ones, <c>legend</c> for a
-    /// legend entry and <c>label</c> for a label of a text layer.</summary>
-    /// <remarks>It is null for a problem with the title of the figure.</remarks>
+    /// legend entry and <c>label</c> for a label of a text layer or a contour.</summary>
+    /// <remarks>
+    /// On a surface, <c>x</c> and <c>y</c> are the two inputs and <c>z</c> is the value. It is null for a problem with the title of
+    /// the figure.
+    /// </remarks>
     public string? Channel { get; }
 
     /// <summary>Gets the row in the source, counted from zero.</summary>
     /// <remarks>
     /// For a step of an empirical distribution it is the first row with that value. A Q–Q plot reports the row before sorting.
     /// A calculated value such as a count, quartile or fitted endpoint has no source row. Neither does a rule, a contour or a sampled
-    /// function.
+    /// function. For a value of a surface it is the row of the surface's table.
     /// </remarks>
     public int? Row { get; }
 

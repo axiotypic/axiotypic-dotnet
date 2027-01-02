@@ -34,7 +34,7 @@ public static class JsonTypeInfoResolverExtensions
     /// fail to read without it, and JSON written without it can fail to read with it.
     /// </para>
     /// <para>
-    /// It covers <see cref="ReadOnlyValueCollection{T}"/>, <see cref="ReadOnlyValueSet{T}"/>,
+    /// It covers <see cref="ReadOnlyValueList{T}"/>, <see cref="ReadOnlyValueSet{T}"/>,
     /// <see cref="ReadOnlyValueDictionary{TKey, TValue}"/>, <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> and
     /// any type that uses <see cref="JsonKeyedValueCollectionConverter{TCollection, TKey, TValue}"/>. A collection for
     /// which <paramref name="resolver"/> chose another converter keeps that converter.

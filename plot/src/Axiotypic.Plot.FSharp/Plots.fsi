@@ -5,6 +5,7 @@ namespace Axiotypic.Plot.FSharp
 
 open System
 open System.Numerics
+open System.Numerics.Tensors
 open Axiotypic.DataFrames
 open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot
@@ -34,6 +35,20 @@ module Plots =
 
     /// Samples f once at each grid position including the endpoints. Nonfinite results leave gaps.
     val functionCurve: domain: Axiotypic.Range<float> -> sampleCount: int -> f: (float -> float) -> Panel
+
+    /// Copies a grid of values and draws them as a surface in a box. The tensor has a row for each y and a column for each
+    /// x. Positions are finite and increase. Nonfinite values are missing and leave holes.
+    val surface: x: float array -> y: float array -> values: inref<ReadOnlyTensorSpan<float>> -> SurfacePanel
+
+    /// Samples f once at each position of a grid that includes both ends of each range, for each x at the first y, then at
+    /// the second y and so on. Draws the results as a surface in a box. Nonfinite results leave holes.
+    val surfaceFunction:
+        x: Axiotypic.Range<float> ->
+        y: Axiotypic.Range<float> ->
+        xCount: int ->
+        yCount: int ->
+        f: (float -> float -> float) ->
+            SurfacePanel
 
     /// Compares ordered observations with distribution quantiles at midpoint probabilities.
     val qqPlot: distribution: ContinuousDistribution -> values: 'T array -> Panel when 'T: not null
@@ -77,8 +92,25 @@ module Plots =
     val lineSeries:
         x: IReadOnlySeries<'X> -> y: IReadOnlySeries<'Y> -> Panel when 'X :> IEquatable<'X> and 'Y :> IEquatable<'Y>
 
+    /// A line through the records, in order, with a function to select each position. Reads the records once. Raises
+    /// ArgumentNullException for a null sequence or selector. Exceptions from the sequence or selectors propagate.
+    val lineBy: x: ('T -> 'X) -> y: ('T -> 'Y) -> rows: 'T seq -> Panel when 'X: not null and 'Y: not null
+
     /// Copies a series and counts each category.
     val counts: values: IReadOnlySeries<'T> -> Panel when 'T :> IEquatable<'T>
+
+    /// Copies an array and counts each distinct value, in order of first appearance. Missing values fail preparation.
+    val countsArray: values: 'T array -> Panel when 'T: not null
+
+    /// Counts the levels of a column, including unused categories, with an explicit missing value policy.
+    val countsColumn: missing: MissingValues -> values: Column<'T> -> Panel when 'T: not null
+
+    /// Groups observations by the supplied edges. Missing rows fail preparation.
+    val histogram: bins: Bins -> scale: HistogramScale -> values: 'T array -> Panel when 'T: not null
+
+    /// Groups a column by exact edges, optionally omitting missing rows.
+    val histogramColumn:
+        bins: Bins -> scale: HistogramScale -> missing: MissingValues -> values: Column<'T> -> Panel when 'T: not null
 
     /// Copies a numeric sample for a vertical box plot with linear quartiles.
     val boxPlot: values: 'T array -> Panel when 'T: not null
@@ -121,3 +153,6 @@ module Plots =
 
     /// Draws a bar from zero for each complete row. A category with two heights fails preparation.
     val bars: categories: 'T array -> heights: 'Y array -> Panel when 'T: not null and 'Y: not null
+
+    /// Draws a bar for each complete category and height pair, retaining declared levels across gaps.
+    val barsColumns: categories: Column<'T> -> heights: Column<'Y> -> Panel when 'T: not null and 'Y: not null

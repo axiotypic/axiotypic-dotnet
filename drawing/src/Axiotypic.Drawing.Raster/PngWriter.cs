@@ -18,7 +18,7 @@ public static class PngWriter
     /// The stream is not writable, for example because it is read-only or closed. Nothing is written.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The scale or scaled dimensions are invalid.</exception>
-    /// <exception cref="InvalidOperationException">The picture exceeds a geometry or replay limit.</exception>
+    /// <exception cref="RasterizationException">The picture needs too much geometry or work, or cannot be drawn.</exception>
     /// <exception cref="OverflowException">A calculation on the geometry overflows.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
     /// <exception cref="IOException">
@@ -33,7 +33,7 @@ public static class PngWriter
     {
         var size = RasterSize.Measure(picture, scale);
         Validate(stream);
-        Write(picture, stream, size, Affine2D.Scaling(scale), background, cancellationToken);
+        Write(picture, stream, size, Affine2D.CreateScale(scale), background, cancellationToken);
     }
 
     /// <summary>Writes the part of a picture that a transform puts inside an image of the given size.</summary>

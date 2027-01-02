@@ -96,6 +96,7 @@ words:
   - backtests
   - Bakirov
   - Balakrishnan
+  - Barndorff
   - barycenters
   - Bateman
   - Bateson
@@ -150,6 +151,7 @@ words:
   - cdist
   - Chandrupatla
   - chebyfit
+  - Chernoff
   - chisquare
   - chordality
   - chordless
@@ -286,12 +288,15 @@ words:
   - flatnonzero
   - fontconfig
   - Forney
+  - Forsythe
   - Fournier
   - fprod
+  - Freireich
   - frequentist
   - Fritsch
   - Frobenius
   - frombuffer
+  - fromjson
   - Fstat
   - ftol
   - fukaya
@@ -328,6 +333,7 @@ words:
   - gonnet
   - Gosset
   - gough
+  - gpgsign
   - gpos
   - größe
   - gsub
@@ -420,6 +426,7 @@ words:
   - kahan
   - Kallioinen
   - Kampen
+  - Kaplan
   - KaTeX
   - keepdims
   - kendalltau
@@ -463,6 +470,7 @@ words:
   - lemire
   - Lentz
   - levenberg
+  - Levene
   - Lewandowski
   - Lewandowsky
   - lfilter
@@ -490,6 +498,7 @@ words:
   - logp
   - logpdf
   - logpmf
+  - logrank
   - longley
   - lotka
   - LSMR
@@ -539,6 +548,8 @@ words:
   - mgcv
   - Michaelis
   - michelso
+  - microliter
+  - microliters
   - Milnes
   - minibatch
   - minibatches
@@ -550,6 +561,7 @@ words:
   - mlemodel
   - mnorm
   - Modrák
+  - Moeschberger
   - Molenaar
   - Moler
   - momiq
@@ -579,8 +591,10 @@ words:
   - Nesterov
   - netcore
   - netmc
+  - netsdk
   - netstandard
   - neumaier
+  - Neoverse
   - newbyteorder
   - nextafter
   - Neyman
@@ -678,6 +692,7 @@ words:
   - pointwise
   - pois
   - polychoric
+  - polyfit
   - polyroots
   - polyval
   - Polzer
@@ -837,6 +852,7 @@ words:
   - slogdet
   - Smirnov
   - smyth
+  - Snijders
   - snupkg
   - Sobol
   - spearmanr
@@ -882,8 +898,10 @@ words:
   - toarray
   - tobytes
   - tocsr
+  - todate
   - toeplitz
   - tofile
+  - tonumber
   - treebank
   - treedepth
   - triang

@@ -72,7 +72,7 @@ public sealed class SavedCategorySplitTests
         AssertSameBits(model.Predict(x), loaded.Predict(x));
         AssertSameCounts(model.CountNewCategories(query), loaded.CountNewCategories(query));
         AssertSameCounts(model.CountNewCategories(x), loaded.CountNewCategories(x));
-        AssertSameCategories(model, loaded);
+        AssertSameCategories(model.Categories, loaded.Categories);
         AssertSameBits(model.TotalGains.ToArray(), loaded.TotalGains.ToArray());
         Assert.Equal(model.SplitCounts.ToArray(), loaded.SplitCounts.ToArray());
         Assert.Equal((model.TreeCount, model.StartingValue), (loaded.TreeCount, loaded.StartingValue));
@@ -182,7 +182,7 @@ public sealed class SavedCategorySplitTests
         {
             var loaded = Load(Save(model));
             Assert.Empty(loaded.Categories[0].Codes);
-            AssertSameCategories(model, loaded);
+            AssertSameCategories(model.Categories, loaded.Categories);
             AssertSameBits(model.Predict(query), loaded.Predict(query));
             AssertSameCounts(model.CountNewCategories(query), loaded.CountNewCategories(query));
             Assert.Equal([1, 1, 0], loaded.CountNewCategories(query).ByColumn);
@@ -205,7 +205,8 @@ public sealed class SavedCategorySplitTests
 
     public static TheoryData<string, string, string> InvalidFields => new()
     {
-        { "\"version\": 2", "\"version\": 3", "UnknownVersion" },
+        { "\"version\": 2", "\"version\": 4", "UnknownVersion" },
+        { "\"version\": 2", "\"version\": 3", "UnsupportedContent" }, // Version 3 holds a classifier.
         { "\"version\": 2", "\"version\": 1", "UnknownField" }, // Version 1 has no categories.
         { "\"categories\": [", "\"others\": [", "UnknownField" },
         { "\"column\": 0", "\"column\": -1", "InvalidValue" },
@@ -438,7 +439,7 @@ public sealed class SavedCategorySplitTests
 
     // The first column has some 330 categories far apart, more than a model can tell apart. The third has 6, and the second has
     // numbers. One value in 10 is missing.
-    private static (Tensor<double> X, double[] Y) MakeCategories(int rows)
+    internal static (Tensor<double> X, double[] Y) MakeCategories(int rows)
     {
         var random = new Philox(452);
         var x = new double[rows * 3];
@@ -484,17 +485,17 @@ public sealed class SavedCategorySplitTests
         Vector("keysLeft", [.. Enumerable.Range(0, 254).Select(bin => bin == 0)]),
     ];
 
-    private static void AssertSameCategories(BoostedTreesRegressionModel expected, BoostedTreesRegressionModel actual)
+    internal static void AssertSameCategories(IReadOnlyList<TrainingCategories> expected, IReadOnlyList<TrainingCategories> actual)
     {
-        Assert.Equal(expected.Categories.Select(column => column.Column), actual.Categories.Select(column => column.Column));
-        for (var i = 0; i < expected.Categories.Count; i++)
+        Assert.Equal(expected.Select(column => column.Column), actual.Select(column => column.Column));
+        for (var i = 0; i < expected.Count; i++)
         {
-            Assert.Equal(expected.Categories[i].Codes, actual.Categories[i].Codes);
-            Assert.Equal(expected.Categories[i].PooledCodes, actual.Categories[i].PooledCodes);
+            Assert.Equal(expected[i].Codes, actual[i].Codes);
+            Assert.Equal(expected[i].PooledCodes, actual[i].PooledCodes);
         }
     }
 
-    private static void AssertSameCounts(NewCategoryCounts expected, NewCategoryCounts actual)
+    internal static void AssertSameCounts(NewCategoryCounts expected, NewCategoryCounts actual)
     {
         Assert.Equal(expected.RowCount, actual.RowCount);
         Assert.Equal(expected.ByColumn, actual.ByColumn);

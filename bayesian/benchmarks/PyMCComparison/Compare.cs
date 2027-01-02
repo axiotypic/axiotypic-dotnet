@@ -30,10 +30,10 @@ const string Usage = """
         Models: schools radon logistic items visits growth curve volatility
     Compare.cs report <file> [file ...]
         Writes tables from one file, or compares the machines of several.
-    Compare.cs versions <commit> [part ...] [model ...] [--pairs <n>] [--limit <ratio>]
+    Compare.cs versions <commit> [part ...] [model ...] [--pairs <n>] [--limit <ratio>] [--results <file>]
         Times the library of that commit against the one in this checkout, edits included. It exits with 1 when
         a model is slower beyond the limit. The default is every part and model, 9 pairs, and a limit of 1.1,
-        which is a tenth slower.
+        which is a tenth slower. With --results it also writes the ratio of each pair to a new file.
         Parts:  gradients fits
     """;
 
@@ -55,7 +55,7 @@ switch (args)
         Report.Write(args[1..], Console.Out);
         return 0;
     case ["versions", var commit, .. var rest]
-        when Selection.Parse(rest, Versions.Parts, Models.Names, ["--pairs", "--limit"], []) is { } chosen
+        when Selection.Parse(rest, Versions.Parts, Models.Names, ["--pairs", "--limit", "--results"], []) is { } chosen
             && chosen.Count("--pairs", 9) is { } pairs and >= Judgment.FewestPairs
             && chosen.Ratio("--limit", 1.1) is { } limit and >= 1:
         return Versions.Compare(directory, commit, chosen, pairs, limit, Console.Out);
@@ -78,7 +78,7 @@ static void Once(string name, string path, int seed, Settings settings)
 {
     var model = Models.Build(name, JsonElement.Parse(File.ReadAllText(path)).GetProperty(name)).Compile();
     var fit = model.Sample(AxiotypicEngine.Options(seed, settings));
-    Console.WriteLine(fit[model.Parameters[0].Name].Summary().Mean);
+    Console.WriteLine(fit[model.Parameters[0].Name].Summary(0).Mean);
 }
 
 static int Run(string directory, string file, Selection selection, int repeats, bool python)

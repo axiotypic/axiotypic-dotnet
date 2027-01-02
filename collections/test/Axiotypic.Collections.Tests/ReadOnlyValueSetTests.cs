@@ -33,7 +33,7 @@ public class ReadOnlyValueSetTests
     public void EnumerableCtor_FromAnotherReadOnlyValueSet_CopiesBackingSet()
     {
         var backing = new HashSet<int> { 1, 2, 3 };
-        var source = new BackedSet(backing, noCopy: true);
+        var source = new BackedSet(backing, CollectionOwnership.Transfer);
         var copy = new ReadOnlyValueSet<int>(source);
 
         _ = backing.Add(4);
@@ -188,16 +188,42 @@ public class ReadOnlyValueSetTests
     }
 
     private sealed class StringValueSet(IEnumerable<string> values, IEqualityComparer<string> comparer)
-        : ReadOnlyValueSet<string>(new HashSet<string>(values, comparer), noCopy: true);
+        : ReadOnlyValueSet<string>(new HashSet<string>(values, comparer), CollectionOwnership.Transfer);
 
     [Fact]
-    public void BackingStoreCtor_RequiresAStoreAndNoCopy()
+    public void BackingStoreCtor_TakesOverTheSetOrCopiesItWithItsComparer()
     {
-        _ = Assert.Throws<ArgumentNullException>("set", () => new BackedSet(null!, noCopy: true));
-        _ = Assert.Throws<ArgumentException>("noCopy", () => new BackedSet([], noCopy: false));
+        var items = new HashSet<string>(["a"], StringComparer.OrdinalIgnoreCase);
+        var owner = new BackedStringSet(items, CollectionOwnership.Transfer);
+        var copy = new BackedStringSet(items, CollectionOwnership.Copy);
+        Assert.True(owner.Equals(copy));
+
+        _ = items.Add("b");
+
+        Assert.True(owner.SetEquals(["A", "B"]));
+        Assert.True(copy.SetEquals(["A"]));
     }
 
-    private sealed class BackedSet(HashSet<int> set, bool noCopy) : ReadOnlyValueSet<int>(set, noCopy);
+    [Theory]
+    [InlineData(CollectionOwnership.Copy)]
+    [InlineData(CollectionOwnership.Transfer)]
+    public void BackingStoreCtor_RequiresAStore(CollectionOwnership ownership)
+    {
+        _ = Assert.Throws<ArgumentNullException>("set", () => new BackedStringSet(null!, ownership));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(2)]
+    public void BackingStoreCtor_RefusesAnUndefinedOwnership(int value)
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>("ownership", () => new BackedStringSet([], (CollectionOwnership)value));
+    }
+
+    private sealed class BackedStringSet(HashSet<string> set, CollectionOwnership ownership)
+        : ReadOnlyValueSet<string>(set, ownership);
+
+    private sealed class BackedSet(HashSet<int> set, CollectionOwnership ownership) : ReadOnlyValueSet<int>(set, ownership);
 
     [Fact]
     public void Equality_DifferentContent_AreNotEqual()
@@ -229,63 +255,39 @@ public class ReadOnlyValueSetTests
     }
 
     [Fact]
-    public void ExplicitConversion_FromArray_BuildsSet()
+    public void Constructor_CopiesTheDistinctItemsOfTheSource()
     {
-        var arr = new[] { 1, 2, 3, 1 };
-        var set = (ReadOnlyValueSet<int>)arr;
-        Assert.Equal(3, set.Count);
-    }
-
-    [Fact]
-    public void ExplicitConversion_FromHashSet_BuildsSet()
-    {
+        int[] array = [1, 2, 3, 1];
+        List<int> list = [1, 2, 3, 1];
         var hash = new HashSet<int> { 1, 2, 3 };
-        var set = (ReadOnlyValueSet<int>)hash;
-        Assert.Equal(3, set.Count);
+        var fromArray = new ReadOnlyValueSet<int>(array);
+        var fromList = new ReadOnlyValueSet<int>(list);
+        var fromHash = new ReadOnlyValueSet<int>(hash);
+        array[1] = 9;
+        list[1] = 9;
+        Assert.True(hash.Add(9));
+
+        ReadOnlyValueSet<int> expected = [1, 2, 3];
+        Assert.Equal(expected, fromArray);
+        Assert.Equal(expected, fromList);
+        Assert.Equal(expected, fromHash);
+        Assert.Equal(expected, new ReadOnlyValueSet<int>(new ListCollection<int>([1, 2, 3, 1])));
+        Assert.Equal(expected, new ReadOnlyValueSet<int>(new ReadOnlyListCollection<int>([1, 2, 3, 1])));
+        Assert.Equal(expected, new ReadOnlyValueSet<int>(new System.Collections.ObjectModel.ReadOnlyCollection<int>([1, 2, 3, 1])));
+        Assert.Equal(expected, new ReadOnlyValueSet<int>(new System.Collections.ObjectModel.Collection<int> { 1, 2, 3, 1 }));
     }
 
     [Fact]
-    public void ExplicitConversion_FromSystemReadOnlyCollection_BuildsSet()
+    public void Spread_CopiesTheSourceAndReturnsEmptyForNoItems()
     {
-        var roc = new System.Collections.ObjectModel.ReadOnlyCollection<int>([1, 2, 3]);
-        var set = (ReadOnlyValueSet<int>)roc;
-        Assert.Equal(3, set.Count);
-    }
+        int[] array = [1, 2, 1];
+        ReadOnlyValueSet<int> copy = [.. array];
+        array[1] = 9;
 
-    [Fact]
-    public void ExplicitConversion_FromSystemCollection_BuildsSet()
-    {
-        var coll = new System.Collections.ObjectModel.Collection<int> { 1, 2, 3 };
-        var set = (ReadOnlyValueSet<int>)coll;
-        Assert.Equal(3, set.Count);
-    }
-
-    [Fact]
-    public void ExplicitConversion_FromListCollection_BuildsSet()
-    {
-        var coll = new ListCollection<int>([1, 2, 3]);
-        var set = (ReadOnlyValueSet<int>)coll;
-        Assert.Equal(3, set.Count);
-    }
-
-    [Fact]
-    public void ExplicitConversion_FromReadOnlyListCollection_BuildsSet()
-    {
-        var ro = new ReadOnlyListCollection<int>([1, 2, 3]);
-        var set = (ReadOnlyValueSet<int>)ro;
-        Assert.Equal(3, set.Count);
-    }
-
-    [Fact]
-    public void ExplicitConversion_CopiesTheSourceOrReturnsEmpty()
-    {
-        var source = new HashSet<int> { 1, 2 };
-        var set = (ReadOnlyValueSet<int>)source;
-        Assert.True(source.Add(3));
-        Assert.Equal(2, set.Count);
-
-        Assert.Same(ReadOnlyValueSet<int>.Empty, (ReadOnlyValueSet<int>)Array.Empty<int>());
-        _ = Assert.Throws<ArgumentNullException>(() => (ReadOnlyValueSet<int>)(HashSet<int>)null!);
+        Assert.Equal(new ReadOnlyValueSet<int>([1, 2]), copy);
+        array = [];
+        copy = [.. array];
+        Assert.Same(ReadOnlyValueSet<int>.Empty, copy);
     }
 
     [Fact]
@@ -294,7 +296,6 @@ public class ReadOnlyValueSetTests
         var source = new HashSet<string>(["value"], StringComparer.OrdinalIgnoreCase);
 
         Assert.False(new ReadOnlyValueSet<string>(source).SetEquals(["VALUE"]));
-        Assert.False(((ReadOnlyValueSet<string>)source).SetEquals(["VALUE"]));
         Assert.True(new ReadOnlyValueSet<string>(new StringValueSet(source, source.Comparer)).SetEquals(["VALUE"]));
     }
 

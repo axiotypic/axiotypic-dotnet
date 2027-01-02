@@ -31,6 +31,30 @@ for (var i = 0; i < args.Length; i++)
         case "error-bytes":
             error.Write(Convert.FromHexString(value));
             break;
+        // This many lines of 100 characters to each stream. Each starts with its number.
+        case "lines":
+            using (var bufferedOutput = new BufferedStream(output, 1 << 16))
+            using (var bufferedError = new BufferedStream(error, 1 << 16))
+            {
+                for (var line = 0; line < int.Parse(value, System.Globalization.CultureInfo.InvariantCulture); line++)
+                {
+                    var text = $"{line} ".PadRight(100, 'x');
+                    WriteLine(bufferedOutput, text);
+                    WriteLine(bufferedError, text);
+                }
+            }
+
+            return 3;
+        // This many bytes without the end of a line.
+        case "no-line-end":
+            var block = new byte[1 << 16];
+            Array.Fill(block, (byte)'x');
+            for (var left = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture); left > 0; left -= block.Length)
+            {
+                output.Write(block.AsSpan(0, Math.Min(left, block.Length)));
+            }
+
+            break;
         case "id":
             WriteLine(output, $"id {Environment.ProcessId}");
             break;

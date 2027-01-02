@@ -64,6 +64,7 @@ public sealed class FrameThresholdTests
             options with { MaxDegreeOfParallelism = 1 }, Person, Token);
         Assert.Equal(serial.Outer.Predictions, result.Outer.Predictions);
         Assert.Equal(serial.Decisions, result.Decisions);
+        Assert.Equal((positive, negative), (result.Outer.PositiveLabel, result.Outer.NegativeLabel));
 
         var folds = Splits.Repeat(outer, 1).Draw(data.RowCount, options.Seed!.Value);
         var probabilities = new double[data.RowCount];
@@ -372,6 +373,7 @@ public sealed class FrameThresholdTests
         ReadOnlyDataFrame next = [ReadOnlySeries.Create([3d, double.NaN], "hours")];
         Assert.Equal([0.5, 0.5], selected.ProbabilityModel.PredictProbabilities(next));
         Assert.Equal([0, 0], selected.ProbabilityModel.PredictLabels(next));
+        Assert.Equal([0.5, 0.5], selected.PredictProbabilities(next));
         Assert.Equal([1, 1], selected.PredictLabels(next));
 
         using var file = new MemoryStream();
@@ -379,12 +381,51 @@ public sealed class FrameThresholdTests
         file.Position = 0;
         var loaded = FittedFrameLogistic.Load(file);
         Assert.Equal(selected.LabelRule, loaded.LabelRule);
+        Assert.Equal([0.5, 0.5], loaded.PredictProbabilities(next));
         Assert.Equal([1, 1], loaded.PredictLabels(next));
 
         using var modelFile = new MemoryStream();
         selected.ProbabilityModel.Save(modelFile);
         modelFile.Position = 0;
         Assert.Equal(original, FittedFrameLogistic.Load(modelFile).LabelRule);
+    }
+
+    [Fact]
+    public void ASelectionWithOtherLabelsGivesProbabilitiesAndLabelsBeforeAndAfterSaving()
+    {
+        // Short visits have label 2 and long ones have label 7. Visits of two hours have both, so their probability is one
+        // half. The plan and the chosen rule share that threshold and differ only in what happens at a tie.
+        ReadOnlyDataFrame data =
+        [
+            ReadOnlySeries.Create([1d, 3, 2, 2, 1, 3, 2, 2], "hours"),
+            ReadOnlySeries.Create([2d, 7, 2, 7, 2, 7, 2, 7], "missed"),
+        ];
+        var original = new LabelRule(7, 2, threshold: 0.5, tieIsPositive: false);
+        var plan = Features.Combine(Hours.ImputeMean().Standardize()).Then(Classifiers.Logistic(0.3, original));
+        var selected = FrameValidation.SelectThreshold([plan], data, Outcome,
+            Splits.FromAssignments([0, 0, 0, 0, 1, 1, 1, 1]), Cost(new LabelRule(7, 2)), s_options, cancellationToken: Token);
+        Assert.Equal(new LabelRule(7, 2, threshold: 0.5, tieIsPositive: true), selected.LabelRule);
+
+        // A missing duration becomes the mean of two hours.
+        ReadOnlyDataFrame next = [ReadOnlySeries.Create([2d, 3, 1, double.NaN], "hours")];
+        var fit = plan.Fit(data, Outcome, cancellationToken: Token);
+        var probabilities = selected.PredictProbabilities(next);
+        Assert.Equal(fit.PredictProbabilities(next), probabilities);
+        Assert.Equal((0.5, 0.5), (probabilities[0], probabilities[3]));
+        Assert.Equal([7, 7, 2, 7], selected.PredictLabels(next));
+        Assert.Equal([2, 7, 2, 2], selected.ProbabilityModel.PredictLabels(next));
+
+        using var file = new MemoryStream();
+        selected.Save(file);
+        file.Position = 0;
+        var loaded = FittedFrameLogistic.Load(file);
+        Assert.Equal(probabilities, loaded.PredictProbabilities(next));
+        Assert.Equal([7, 7, 2, 7], loaded.PredictLabels(next));
+
+        using var modelFile = new MemoryStream();
+        selected.ProbabilityModel.Save(modelFile);
+        modelFile.Position = 0;
+        Assert.Equal([2, 7, 2, 2], FittedFrameLogistic.Load(modelFile).PredictLabels(next));
     }
 
     [Fact]
@@ -566,7 +607,7 @@ public sealed class FrameThresholdTests
     }
 
     [Fact]
-    public void PredictingLabelsChecksItsArguments()
+    public void PredictingFromASelectionChecksItsArguments()
     {
         var data = Frame(s_hours, s_sites, s_labels);
         var selected = FrameValidation.SelectThreshold([Plan(1)], data, Outcome,
@@ -576,5 +617,10 @@ public sealed class FrameThresholdTests
         Assert.Throws<ArgumentNullException>("data", () => selected.PredictLabels((IReadOnlyDataFrame)null!));
         Assert.Throws<ArgumentException>("data", () => selected.PredictLabels(data.SelectColumns(Hours)));
         Assert.Empty(selected.PredictLabels(data.SliceRows(0, 0)));
+        Assert.Throws<ArgumentNullException>("selection", () =>
+            ((ThresholdSelection<FittedFrameLogistic>)null!).PredictProbabilities(data));
+        Assert.Throws<ArgumentNullException>("data", () => selected.PredictProbabilities((IReadOnlyDataFrame)null!));
+        Assert.Throws<ArgumentException>("data", () => selected.PredictProbabilities(data.SelectColumns(Hours)));
+        Assert.Empty(selected.PredictProbabilities(data.SliceRows(0, 0)));
     }
 }

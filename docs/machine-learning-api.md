@@ -1149,12 +1149,16 @@ periods or prediction interval coverage.
 ### Score yes-or-no predictions
 
 [The metrics](../learning/src/Axiotypic.MachineLearning/README.md#score-yes-or-no-predictions) take spans of numbers and
-can score the output of any program. For probability and ranking metrics, use `model.LabelRule.EncodeTargets(targets)`
-once and reuse the result. Give `CrossValidate` and [decision tables](#score-a-fixed-decision-rule) the original labels.
+can score the output of any program. `BrierScore`, `LogLoss`, `AreaUnderRocCurve`, `AveragePrecision` and `Rank` expect
+1 where the event happened and 0 where it did not. Each has a form for the original labels, such as
+`Metrics.BrierScoreFromLabels(targets, probabilities, model.LabelRule)`. Give `CrossValidate` and
+[decision tables](#score-a-fixed-decision-rule) the original labels too. `CrossValidate` encodes them, so a metric that
+you pass to it gets 1 and 0 and must not encode them again.
 
 | Choice | Rule | Reason |
 | --- | --- | --- |
 | Labels | Doubles, 0 or 1. Any other value is an error that names the row. | The metrics that return one number then fit `RegressionMetric`, so `CrossValidate` can use them. |
+| Original labels | Separate names that end in `FromLabels`, with the rule third and any weights last. | If 0 is the event, the original labels pass the check for 0 or 1 and give a wrong score. An overload with a rule would differ from the weighted one only in the type of its third argument. |
 | Sorting | `Metrics.Rank` sorts once and returns a `ScoreRanking`. The areas, curves, first rows and groups all come from it. | A report needs several of these for the same scores, and sorting takes most of the time. |
 | Equal scores | They form one threshold. A cut among them counts each place as the positive share of the tied rows, and reports how many rows are tied. | The order of the rows cannot change a result. A rule that favors one order would make a model with few different scores look better or worse than it is. |
 | Area under the ROC curve | Count pairs of rows with integers, and divide once. | No rounding builds up, however many rows there are. |
@@ -1204,9 +1208,9 @@ as `NaN` and cannot win. The search fails if a plan has no defined score. A scor
 rows even if it is undefined in one fold. Use `search.WithWeights(weights, WeightUse.ScoreOnly)` to weight the
 decisions without changing any fit. `FitOnly` and `FitAndScore` also weight the refit.
 
-For example, given dense features `x` and labels `y` of 0 and 1, use an outer split to estimate the cost on new
-rows. Each outer fold chooses its plan and threshold using only its training rows. Then it refits that plan on
-those rows and applies the chosen rule to the outer test rows.
+For example, given dense features `x` and labels `y` of 0 and 1, use an outer split to estimate the cost on new rows.
+Each outer fold chooses its plan and threshold using only its training rows. Then it refits that plan on those rows and
+applies the chosen rule to the outer test rows. The features in `next` are for new rows, which have no labels yet.
 
 In C#,
 
@@ -1215,6 +1219,8 @@ var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(), 1, 4
 var plan = Classifiers.Logistic(0.3);
 var report = Validation.EvaluateThreshold(plan, x, y, Splits.KFold(5), _ => Splits.KFold(3), search);
 var selected = Validation.SelectThreshold(plan, x, y, Splits.KFold(3), search);
+double[] probabilities = selected.PredictProbabilities(next);
+double[] decisions = selected.PredictLabels(next);
 ```
 
 In F#,
@@ -1228,23 +1234,34 @@ let inner _ = Splits.KFold(3, shuffle = false) :> ValidationSplit
 let outer = Splits.KFold(5, shuffle = false)
 let report = Validation.EvaluateThreshold(plan, x, y, outer, inner, search)
 let selected = Validation.SelectThreshold(plan, x, y, Splits.KFold(3, shuffle = false), search)
+let next = column [| 1.5; 3.5 |]
+let probabilities = selected.PredictProbabilities next // about 0.151 and 0.296
+let decisions = selected.PredictLabels next // 0 and 1
 ```
 
 `report.Outer.Predictions` gives the probabilities and `report.Decisions` the labels in source order. Both give
 `NaN` for rows used only for training. `report.Selections[i].LabelRule` gives the rule for outer fold `i`.
 `report.Outer.PooledScore` scores all the outer decisions together, even when folds chose different thresholds.
+In the F# example it is 6, which estimates the cost on ten new rows. The labels that `selected` gives for `x` cost only
+4, because the same rows trained the classifier and chose its threshold.
+
+`report.Outer.PositiveLabel` and `report.Outer.NegativeLabel` identify the event. The outer report has these two labels
+instead of a `LabelRule`, because a rule would also give a threshold that the folds may not share. The refitted
+selection has one chosen rule, so read its labels from `selected.LabelRule.PositiveLabel` and
+`selected.LabelRule.NegativeLabel`. After `SelectBestRepeated`, both labels are on `Best`.
 
 The separate call to `SelectThreshold` refits the winner on all development rows. Inspect each plan's cutoffs
-and scores in `selected.Scores[i].Thresholds.Points`. Use `selected.ProbabilityModel` for probabilities. Call
-`selected.PredictLabels` and [`selected.Save`](saved-files.md#the-fields-of-a-classifier) on the selection to
-use the chosen rule. The probability model itself keeps the plan's original rule.
+and scores in `selected.Scores[i].Thresholds.Points`. Call `selected.PredictProbabilities`, `selected.PredictLabels`
+and [`selected.Save`](saved-files.md#the-fields-of-a-classifier) on the selection. The labels and the saved file use the
+chosen rule. Use `selected.ProbabilityModel` to inspect the fitted model. It gives the same probabilities but keeps the
+plan's original rule.
 
 `SelectThreshold` and `EvaluateThreshold` also take
 [original documents](../learning/src/Axiotypic.MachineLearning/README.md#choose-a-text-classifier-and-its-threshold)
 with one `TextClassificationPipeline<TModel>` or a list of them. Every inner fit and outer refit learns its words and
-scales from its own training documents. Call `PredictLabels` with documents and
-[`Save`](saved-files.md#the-fields-of-a-text-classifier) on the selection to use the chosen rule. A file from the
-probability model's own `Save` holds the plan's original rule.
+scales from its own training documents. Call `PredictProbabilities` and `PredictLabels` with documents, and
+[`Save`](saved-files.md#the-fields-of-a-text-classifier), on the selection. The labels and the saved file use the chosen
+rule. A file from the probability model's own `Save` holds the plan's original rule.
 
 For documents, the outer report keeps no fitted models. To see the words behind outer fold `i`, repeat its search with
 `SelectThreshold`. Let `train` hold the source indices of its training rows, in source order. Pass the documents and

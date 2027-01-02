@@ -54,4 +54,17 @@ if (right.LeftRows is not [0, -1, 2] || right.RightRows is not [0, 1, 2]
     throw new InvalidOperationException("The right join must keep the incomplete date key in the middle.");
 }
 
+var opened = new DateTime(2024, 5, 1, 9, 0, 0, DateTimeKind.Local);
+var arrived = new DateTimeOffset(2024, 5, 1, 0, 30, 0, TimeSpan.FromHours(1));
+NaValue<DateTimeOffset>[] departures = [arrived, default];
+DataFrame times = [Series.Create([opened, opened], "opened"), Series.Create(departures, "departed")];
+var timesView = times.AsReadOnly();
+if (times.Rows[0].GetValue<DateTime>(0) is not { Kind: DateTimeKind.Local } local || local.Ticks != opened.Ticks
+    || !times.Rows[0].GetValue<NaValue<DateTimeOffset>>(1).Value.EqualsExact(arrived)
+    || !timesView.Rows[0].GetValue<NaValue<DateTimeOffset>>(1).Value.EqualsExact(arrived)
+    || !timesView.Rows[1].GetValue<NaValue<DateTimeOffset>>(1).IsNa)
+{
+    throw new InvalidOperationException("A typed cell must keep the kind, the offset and NA.");
+}
+
 Console.WriteLine(json);

@@ -67,6 +67,57 @@ public static partial class Stats
     }
 
     /// <summary>
+    /// Writes cut points at equally spaced probabilities to <paramref name="destination"/>. A buffer of length three
+    /// receives the quartiles at 0.25, 0.5 and 0.75.
+    /// </summary>
+    /// <inheritdoc cref="WriteCutPoints{T, TResult}(ReadOnlySpan{T}, Span{TResult}, QuantileMethod)"/>
+    [OverloadResolutionPriority(1)] // The form with a result type fits the same arguments.
+    public static void WriteCutPoints<T>(
+        this ReadOnlySpan<T> span,
+        Span<T> destination,
+        QuantileMethod method = QuantileMethod.Linear)
+        where T : struct, IFloatingPointIeee754<T>
+    {
+        Quantiles<T, T>(span, destination, method);
+    }
+
+    /// <summary>
+    /// Writes cut points of type <typeparamref name="TResult"/> at equally spaced probabilities to
+    /// <paramref name="destination"/>. A buffer of length three receives the quartiles at 0.25, 0.5 and 0.75.
+    /// </summary>
+    /// <remarks>
+    /// The destination sets the number of cut points. To ask for the quantiles at your own probabilities, call
+    /// <see cref="Quantiles{T, TResult}(ReadOnlySpan{T}, ReadOnlySpan{double}, Span{TResult}, QuantileMethod)"/>.
+    /// The probabilities divide the range from 0 to 1 into equal steps. Repeated values can give identical cut points,
+    /// so the resulting groups can have different counts.
+    /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>.
+    /// The destination may overlap the input. If a value is missing, every cut point is NaN.
+    /// A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or <see cref="Decimal32"/> result is computed
+    /// in <see cref="double"/> and converted.
+    /// </remarks>
+    /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
+    /// <exception cref="ArgumentException">The destination is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The method is not a named method.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics;
+    ///
+    /// double[] values = [0, 10, 20, 30];
+    /// var cuts = new double[2];
+    /// values.WriteCutPoints(cuts); // 10 and 20, at probabilities 1/3 and 2/3
+    /// </code>
+    /// </example>
+    public static void WriteCutPoints<T, TResult>(
+        this ReadOnlySpan<T> span,
+        Span<TResult> destination,
+        QuantileMethod method = QuantileMethod.Linear)
+        where T : struct, INumberBase<T>
+        where TResult : struct, IFloatingPointIeee754<TResult>
+    {
+        Quantiles<T, TResult>(span, destination, method);
+    }
+
+    /// <summary>
     /// Writes quantiles at equally spaced probabilities to <paramref name="destination"/>. A buffer of length three
     /// receives the quartiles at 0.25, 0.5 and 0.75.
     /// </summary>
@@ -86,6 +137,9 @@ public static partial class Stats
     /// <paramref name="destination"/>. A buffer of length three receives the quartiles at 0.25, 0.5 and 0.75.
     /// </summary>
     /// <remarks>
+    /// This form overwrites its second argument, even if that holds probabilities. Prefer
+    /// <see cref="WriteCutPoints{T, TResult}(ReadOnlySpan{T}, Span{TResult}, QuantileMethod)"/>, which does the same and
+    /// says so in its name.
     /// The probabilities divide the range from 0 to 1 into equal steps. Repeated values can give identical cut points,
     /// so the resulting groups can have different counts.
     /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>.

@@ -351,6 +351,6 @@ public static partial class Validation
         CheckFolds(rule, actual, assignments, split, scoring.FitWeights);
         scoring.Scores?.Progress?.Begin(split.Folds);
         return (CrossValidationResult<TModel>)RunFolds(assignments, split.Folds, actual, scoring, run, fit,
-            scoring.KeepModels, planIndex: null, cancellationToken);
+            rule, scoring.KeepModels, planIndex: null, cancellationToken);
     }
 }

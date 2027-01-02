@@ -537,6 +537,24 @@ public sealed class SavedPipelineTests
     }
 
     [Fact]
+    public void APipelineSaysBeforeASaveWhatItsFileKeeps()
+    {
+        var x = Matrix(1, 1, 2, 4);
+        double[] y = [1, 2, 4];
+        var start = Pipeline.Start(Transforms.Standardize());
+        var ridge = start.Then(Regressors.Ridge(1)).Fit(x, y, cancellationToken: Token);
+        AssertForeseesTrainingData(SavedTrainingData.Derived, ridge.TryGetSavedTrainingData, ridge.Save);
+        var leastSquares = start.Then(Regressors.OrdinaryLeastSquares()).Fit(x, y, cancellationToken: Token);
+        AssertForeseesTrainingData(SavedTrainingData.None, leastSquares.TryGetSavedTrainingData, leastSquares.Save);
+        var mean = start.Then(Regressors.Mean()).Fit(x, y, cancellationToken: Token);
+        AssertForeseesTrainingData(SavedTrainingData.None, mean.TryGetSavedTrainingData, mean.Save);
+
+        // The answer depends on the fit and not only on the type of the model. This ridge fit keeps only the mean.
+        var constant = start.Then(Regressors.Ridge(1)).Fit(Matrix(1, 5, 5, 5), y, cancellationToken: Token);
+        AssertForeseesTrainingData(SavedTrainingData.None, constant.TryGetSavedTrainingData, constant.Save);
+    }
+
+    [Fact]
     public void AnUnknownModelFailsBeforeTheFirstByte()
     {
         var x = Matrix(1, 1, 2, 4);
@@ -545,12 +563,18 @@ public sealed class SavedPipelineTests
         var own = start.Then(new OwnRegressor()).Fit(x, y, cancellationToken: Token);
         AssertNotSaved("UnknownStep. The model 'OwnModel'", own);
         Assert.Throws<NotSupportedException>(() => own.TrainingData);
+        AssertHasNoSavedForm(own.TryGetSavedTrainingData);
 
         var nested = start.Then(start.Then(Regressors.Mean())).Fit(x, y, cancellationToken: Token);
         AssertNotSaved("UnknownStep. ", nested);
+        AssertHasNoSavedForm(nested.TryGetSavedTrainingData);
 
         var wrongWidth = new FittedPipeline<MeanRegressionModel>(own.Standardizer, new MeanRegressionModel(2, 1));
         AssertNotSaved("DimensionMismatch. ", wrongWidth);
+
+        // The model has a saved form, so this is true although the save fails.
+        Assert.True(wrongWidth.TryGetSavedTrainingData(out var value));
+        Assert.Equal(SavedTrainingData.None, value);
 
         static void AssertNotSaved<T>(string start, FittedPipeline<T> pipeline) where T : IRegressionModel
         {

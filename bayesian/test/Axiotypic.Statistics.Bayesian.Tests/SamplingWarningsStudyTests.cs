@@ -272,10 +272,19 @@ public sealed class SamplingWarningsStudyTests
         var model = Comparison.Target.Gaussian(true).Model;
         var posterior = model.Sample(new NutsOptions((ulong)trial.Seed) { Chains = 2, Warmup = 50, Draws = 32 },
             cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal(posterior.CheckSampling().Passed, !fit.Warning);
+        Assert.Equal(posterior.CheckSampling(null, TestContext.Current.CancellationToken).Passed, !fit.Warning);
         Assert.Equal(posterior.Quantities.Select(q => q.Name), fit.Values.Select(q => q.Name));
         Assert.Equal(posterior.Quantities.Select(q => q.Draws().Average()), fit.Values.Select(q => q.Mean.Value));
         var cold = NutsStudy.Run(trial with { Warmup = 0 }, null);
         Assert.Equal(fit.Nuts!.Work[0].Start, cold.Nuts!.Work[0].Start);
+    }
+
+    // The study ran before the check looked at the number of warm-up steps. Its fits with 10 steps must still be able to pass.
+    [Fact]
+    public void AShortWarmupIsNotAWarningInTheStudy()
+    {
+        // The first seed passes here. The others are for a processor that rounds differently.
+        Assert.Contains(Enumerable.Range(71000503, 20), seed =>
+            !NutsStudy.Run(new Trial("short", "independent", seed, 4, 1000, Design.Width("independent"), Warmup: 10), null).Warning);
     }
 }
