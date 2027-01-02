@@ -5,21 +5,24 @@ namespace Axiotypic.Numerics.LinearAlgebra;
 
 // The design entries that are too small for the scale of their column. The factors do not need them, because they are smaller
 // than the rounding of the factorization by hundreds of powers of two. But one of them can still be all that a row says about a
-// response that is just as small. So the solver adds their part to the weights, and the rows use them exactly.
+// response that is just as small. So the solver uses them exactly, in the weights and in the rows.
 public sealed partial class LeastSquares
 {
-    // 2⁻⁷⁰⁰, for OutweighsUnscaled.
-    private const double Outweighs = 1.90109156629516e-211;
+    // 2⁻⁸⁰, for OutweighsUnscaled.
+    private const double Outweighs = 8.271806125530277E-25;
+
+    // The first fit that needs these calculates them, and the others use them again.
+    private ExactProductSum[]? _products;
 
     /// <summary>An entry without the scale of its column. The scaled design has a zero in its place.</summary>
     private readonly record struct UnscaledEntry(int Row, int Column, double Value);
 
-    // Scales an entry, or keeps it aside and returns zero if the scaled one would have fewer digits or none.
+    // Scales an entry, or keeps it aside and returns zero if the scaled one would be subnormal or zero. It could then lose digits,
+    // and so could its products.
     private static double ScaleEntry(double value, int exponent, int row, int column, ref List<UnscaledEntry>? unscaled)
     {
         var scaled = Math.ScaleB(value, -exponent);
-        // Scaling up is always exact, even for a subnormal number.
-        if (Math.Abs(scaled) >= DoubleConstants.SmallestNormal || exponent <= 0 || value == 0)
+        if (Math.Abs(scaled) >= DoubleConstants.SmallestNormal || value == 0)
         {
             return scaled;
         }
@@ -29,8 +32,9 @@ public sealed partial class LeastSquares
     }
 
     // Whether a weight, or a sum for a row, is so large that the unscaled entries cannot change a digit of it. This is for a
-    // response with one scale, which is then at most two in size. The entries are below 2⁻¹⁰²². The condition number is below about
-    // 2⁵², and its square can multiply their part. That leaves more than 2¹⁰⁰ for the number of rows and columns.
+    // response with one scale, which is then at most two in size. The entries are below 2⁻¹⁰²², and the square of the condition
+    // number, which can multiply their part, is below about 2¹⁰⁴. So a far lower limit would be enough for exact arithmetic. But a
+    // weight that should be almost zero can be 2⁻¹⁰⁶ or so from rounding, and that would hide what the entries do to it.
     private static bool OutweighsUnscaled(double value) => Math.Abs(value) >= Outweighs;
 
     // Gets the entries of one row. They are in the order of the rows, and start is where the last row ended.
@@ -45,129 +49,210 @@ public sealed partial class LeastSquares
         return _unscaled.AsSpan(first, start - first);
     }
 
-    // Finds the second set of weights for the whole design A + E, where E has the unscaled entries and A has zeros in their place.
-    // For the response b, the weights x + y and the residuals r = b - (A + E) (x + y), the least-squares condition is
-    // (A + E)ᵀ r = 0. The first set x already has Aᵀ (b₁ - A x) = 0 for the large part b₁ of the response. So y is the solution
-    // for the small part less E (x + y), plus (Aᵀ A)⁻¹ Eᵀ r. Each pass puts the last y in the right side. That makes the error
-    // at least 2⁹⁰⁰ times smaller, because E is below 2⁻¹⁰²² and the square of the condition number is below about 2¹⁰⁴. A double
-    // spans fewer than 2²¹⁰⁰, so the fourth pass can change nothing.
+    // Solves for the whole design M, with the unscaled entries in their places. The result has the exact sum of the steps for each
+    // weight, which two doubles may not hold. It is null if the steps do not get shorter. The columns then nearly repeat each
+    // other, and rounding in the factors matters more than these entries.
     //
-    // The first set of weights and the large responses are divided by 2^exponent, and the second set and the small responses by
-    // 2^unit.
-    private double[] SolveUnscaled(ReadOnlySpan<double> response, double[]? small, double[] weights, double[]? rest,
-        int exponent, int unit, Span<double> step)
+    // The normal equations Mᵀ M x = Mᵀ b are exact here, so forming them loses nothing, and a residual that is far smaller than the
+    // response still counts in full. The factors R only find each step d, from Rᵀ R d = Mᵀ (b - M x). This multiplies the error by
+    // about the rounding error times the condition number. See Björck (1987), Stability analysis of the method of seminormal
+    // equations for linear least squares problems, https://doi.org/10.1016/0024-3795(87)90101-7.
+    private ExactProductSum[]? SolveUnscaled(ReadOnlySpan<double> response, double[]? small, int exponent)
     {
-        const int Passes = 4;
+        // Two doubles hold this many digits of a weight.
+        const int Digits = 110;
+        // No coefficient, fitted value or residual in the range of a double depends on a smaller step.
+        const int Smallest = -2200;
+        var p = ColumnCount;
+        var rest = MultiplyResponse(response, small, exponent);
+        var weights = new ExactProductSum[p];
+        var step = new double[p];
         var permutation = _qr.ColumnPermutation;
-        var target = new double[RowCount];
-        var gradient = new ExactProductSum[ColumnCount];
-        for (var pass = 0; ; pass++)
+        for (var previous = new Scaled(double.PositiveInfinity, 0); ;)
         {
-            small?.CopyTo(target, 0);
-            Array.Clear(gradient);
-            for (var start = 0; start < _unscaled.Length;)
+            var largest = int.MinValue;
+            foreach (var item in rest)
             {
-                var i = _unscaled[start].Row;
-                var entries = NextUnscaled(ref start, i);
-                var row = _design.AsSpan(i * ColumnCount, ColumnCount);
-                var large = new Cancellation();
-                large.Add(response[i], 1, exponent);
-                for (var j = 0; j < row.Length; j++)
-                {
-                    large.Add(-row[j], weights[j], exponent);
-                }
-
-                var remainder = new Cancellation();
-                remainder.Add(small?[i] ?? 0, 1, unit);
-                foreach (var (_, j, value) in entries)
-                {
-                    remainder.Add(-value, weights[j], exponent - _exponents[j]);
-                    remainder.Add(-value, rest?[j] ?? 0, unit - _exponents[j]);
-                }
-
-                target[i] = remainder.GetSum(-unit);
-                for (var j = 0; j < row.Length; j++)
-                {
-                    remainder.Add(-row[j], rest?[j] ?? 0, unit);
-                }
-
-                foreach (var (_, j, value) in entries)
-                {
-                    large.AddTo(ref gradient[j], value, -_exponents[j] - unit);
-                    remainder.AddTo(ref gradient[j], value, -_exponents[j] - unit);
-                }
+                largest = Math.Max(largest, item.MagnitudeExponent);
             }
 
-            var next = SolveAndRefine(target, step);
-            for (var j = 0; j < ColumnCount; j++)
+            if (largest < Smallest)
             {
-                step[j] = gradient[permutation[j]].GetSum();
+                // A sum of zero has the smallest exponent.
+                return weights;
+            }
+
+            // A response of zeros does not need these.
+            var products = _products ??= MultiplyColumns();
+            for (var k = 0; k < p; k++)
+            {
+                step[k] = Round(rest[permutation[k]], -largest);
             }
 
             _qr.SolveR(step, transpose: true);
+            var length = new Scaled(PinnedPrimitives.Norm<double>(step), largest);
+            if (!double.IsPositiveInfinity(previous.Value) && !(length.Ratio(previous) <= 0.5))
+            {
+                return null;
+            }
+
+            previous = length;
             _qr.SolveR(step);
-            for (var j = 0; j < ColumnCount; j++)
+            var isComplete = true;
+            for (var k = 0; k < p; k++)
             {
-                next[permutation[j]] += step[j];
+                var j = permutation[k];
+                if (step[k] == 0)
+                {
+                    continue;
+                }
+
+                weights[j].AddProduct(step[k], 1, largest);
+                isComplete &= IsSmall(Math.ILogB(step[k]) + largest, weights[j]);
+                for (var i = 0; i < p; i++)
+                {
+                    var product = products[Math.Max(i, j) * p + Math.Min(i, j)];
+                    product.Multiply(-step[k], largest);
+                    rest[i].Add(product);
+                }
             }
 
-            if (pass == Passes - 1 || (rest is not null && next.AsSpan().SequenceEqual(rest)))
+            // The scale of the other columns can hide a part of a step. What is left of each equation shows that.
+            for (var j = 0; j < p; j++)
             {
-                return next;
+                isComplete &= rest[j].Sign == 0 || IsSmall(rest[j].MagnitudeExponent, weights[j]);
             }
 
-            rest = next;
+            if (isComplete)
+            {
+                return weights;
+            }
         }
+
+        static bool IsSmall(int magnitude, in ExactProductSum weight) =>
+            magnitude < Smallest || (weight.Sign != 0 && magnitude < weight.MagnitudeExponent - Digits);
     }
 
-    // Adds a second set of weights to the first. The result is false if a sum is too small to keep its digits.
-    private static bool TryAddWeights(Span<double> weights, int exponent, ReadOnlySpan<double> second, int unit)
+    // The lower triangle of Mᵀ M.
+    private ExactProductSum[] MultiplyColumns()
+    {
+        var p = ColumnCount;
+        var products = new ExactProductSum[checked(p * p)];
+        var start = 0;
+        for (var i = 0; i < RowCount; i++)
+        {
+            var row = _design.AsSpan(i * p, p);
+            for (var j = 0; j < p; j++)
+            {
+                for (var k = 0; k <= j; k++)
+                {
+                    products[j * p + k].AddProduct(row[j], row[k]);
+                }
+            }
+
+            // The scaled design has zeros for these entries, so the loop above left them out.
+            var entries = NextUnscaled(ref start, i);
+            for (var e = 0; e < entries.Length; e++)
+            {
+                var (_, j, value) = entries[e];
+                for (var k = 0; k < p; k++)
+                {
+                    products[Math.Max(j, k) * p + Math.Min(j, k)].AddProduct(value, row[k], -_exponents[j]);
+                }
+
+                for (var f = 0; f <= e; f++)
+                {
+                    var (_, k, other) = entries[f];
+                    products[j * p + k].AddProduct(value, other, -_exponents[j] - _exponents[k]);
+                }
+            }
+        }
+
+        return products;
+    }
+
+    // Mᵀ b for both parts of the response.
+    private ExactProductSum[] MultiplyResponse(ReadOnlySpan<double> response, double[]? small, int exponent)
+    {
+        var result = new ExactProductSum[ColumnCount];
+        var start = 0;
+        for (var i = 0; i < RowCount; i++)
+        {
+            var row = _design.AsSpan(i * ColumnCount, ColumnCount);
+            var tiny = small?[i] ?? 0;
+            for (var j = 0; j < row.Length; j++)
+            {
+                result[j].AddProduct(row[j], response[i], exponent);
+                result[j].AddProduct(row[j], tiny, -Scaled.SplitExponent);
+            }
+
+            foreach (var (_, j, value) in NextUnscaled(ref start, i))
+            {
+                result[j].AddProduct(value, response[i], exponent - _exponents[j]);
+                result[j].AddProduct(value, tiny, -Scaled.SplitExponent - _exponents[j]);
+            }
+        }
+
+        return result;
+    }
+
+    // Rounds exact weights to one set in the units of the response, or to two sets if rest is not null. The result is false if a
+    // weight needs the second set but there is none.
+    private static bool TryRoundWeights(ExactProductSum[] exact, int exponent, double[] weights, double[]? rest)
     {
         var keepsDigits = true;
-        for (var j = 0; j < weights.Length; j++)
+        for (var j = 0; j < exact.Length; j++)
         {
-            if (second[j] != 0)
+            weights[j] = Round(exact[j], -exponent);
+            if (rest is null)
             {
-                weights[j] = new Scaled(weights[j], exponent).Subtract(new Scaled(-second[j], unit)).Restore(-exponent);
-                keepsDigits &= double.IsNormal(weights[j]);
+                keepsDigits &= exact[j].Sign == 0 || double.IsNormal(weights[j]);
+                continue;
+            }
+
+            var remainder = exact[j];
+            remainder.AddProduct(-weights[j], 1, exponent);
+            rest[j] = Round(remainder, Scaled.SplitExponent);
+            if (!double.IsFinite(rest[j]))
+            {
+                // The rounding of such a large weight is far above the small part of the response.
+                rest[j] = 0;
             }
         }
 
         return keepsDigits;
     }
 
-    // An exact residual and the size of its terms.
-    private struct Cancellation
+    // The same as RestoreCoefficients, but from exact weights. The two sets may not hold a weight for a column of tiny entries.
+    private double[] RestoreCoefficients(ExactProductSum[] exact, double origin, int exponent)
     {
-        private ExactProductSum _sum;
-        private ExactProductSum _magnitude;
-
-        public void Add(double x, double y, int exponent)
+        var coefficients = new double[exact.Length];
+        var intercept = new ExactProductSum();
+        intercept.AddProduct(origin, 1, exponent);
+        for (var j = 0; j < exact.Length; j++)
         {
-            var term = new ExactProductSum();
-            term.AddProduct(x, y, exponent);
-            _sum.Add(term);
-            _magnitude.AddMagnitude(term);
-        }
-
-        // Gets the sum times 2^exponent.
-        public readonly double GetSum(int exponent)
-        {
-            var (value, power) = _sum.GetNormalizedSum();
-            return Math.ScaleB(value, power + exponent);
-        }
-
-        // Adds the residual × value × 2^exponent to a sum. The weights are rounded, so a residual that is far smaller than its
-        // terms is only rounding. It should be zero, and can be far larger than the residuals that matter here.
-        public readonly void AddTo(ref ExactProductSum gradient, double value, int exponent)
-        {
-            const int Digits = 40;
-            if (_sum.Sign != 0 && _magnitude.MagnitudeExponent - _sum.MagnitudeExponent < Digits)
+            coefficients[j] = DenseMatrix.CheckResult(Round(exact[j], -_exponents[j]));
+            if (_intercept)
             {
-                var (residual, power) = _sum.GetNormalizedSum();
-                gradient.AddProduct(value, residual, power + exponent);
+                var shift = exact[j];
+                shift.Multiply(j == 0 ? 1 : -_origins[j]);
+                intercept.Add(shift);
             }
         }
+
+        if (_intercept)
+        {
+            coefficients[0] = DenseMatrix.CheckResult(intercept.GetSum());
+        }
+
+        return coefficients;
+    }
+
+    // Gets the sum times 2^shift, with one rounding.
+    private static double Round(ExactProductSum sum, int shift)
+    {
+        sum.Multiply(1, shift);
+        return sum.GetSum();
     }
 
     // The same as Evaluate for both parts of the response together, for a row with unscaled entries. The terms can differ in size

@@ -654,7 +654,7 @@ public sealed partial class LeastSquares
         Scaled ResidualNorm, Scaled ModelNorm, Scaled TotalNorm, Scaled[]? ExceptionalResiduals, bool IsComplete = false);
 
     private (Estimates Estimates, double[] Response, double[]? SmallResponse, double Mean) SolveCoefficients<T>(
-        ReadOnlySpan<T> response, ReadOnlySpan<double> removed = default, bool forceSplit = false)
+        ReadOnlySpan<T> response, ReadOnlySpan<double> removed = default, ExactProductSum[]? exact = null)
         where T : struct, INumberBase<T>
     {
         CheckResponseLength(response.Length, _observations, nameof(response));
@@ -673,7 +673,8 @@ public sealed partial class LeastSquares
         var scale = new SampleCenter<double, double>(fitted.AsSpan(0, _observations), aboutZero: !_intercept);
         // If one scale could erase an observation, use linearity in the response.
         // Keep the two solutions separate through prediction and residual evaluation.
-        var split = scale.Origin == 0 && (forceSplit || scale.Exponent - Math.ILogB(smallest) > 900);
+        // Exact weights come from an earlier call, which found that one scale could not hold them.
+        var split = exact is not null || (scale.Origin == 0 && scale.Exponent - Math.ILogB(smallest) > 900);
         var exponent = split ? Scaled.SplitExponent : scale.Exponent;
         var origin = Math.ScaleB(scale.Origin, -exponent);
         var small = split ? new double[RowCount] : null;
@@ -681,15 +682,20 @@ public sealed partial class LeastSquares
         var restore = scale.Origin != 0 && !removed.IsEmpty;
         for (var i = 0; i < _observations; i++)
         {
-            if (small is not null && Math.Abs(fitted[i]) < 1)
+            var value = fitted[i] - scale.Origin;
+            if (restore)
             {
-                small[i] = Math.ScaleB(fitted[i], Scaled.SplitExponent);
+                value += removed[i];
+            }
+
+            if (small is not null && Math.Abs(value) < 1)
+            {
+                small[i] = Math.ScaleB(value, Scaled.SplitExponent);
                 fitted[i] = 0;
             }
             else
             {
-                var value = fitted[i] - scale.Origin;
-                fitted[i] = Math.ScaleB(restore ? value + removed[i] : value, -exponent);
+                fitted[i] = Math.ScaleB(value, -exponent);
             }
         }
 
@@ -698,24 +704,13 @@ public sealed partial class LeastSquares
         var step = new double[ColumnCount];
         var weights = SolveAndRefine(fitted, step);
         var rest = small is null ? null : SolveAndRefine(small, step);
-        // After an origin is subtracted, the rounding of the responses is larger than what these entries do to the weights.
-        if (_unscaled.Length != 0 && scale.Origin == 0)
+        if (_unscaled.Length != 0 && (small is not null || !weights.All(OutweighsUnscaled)))
         {
-            if (small is not null)
+            exact ??= SolveUnscaled(fitted, small, exponent);
+            // A second set of weights cannot hold smaller numbers than the first if the response is this small.
+            if (exact is not null && !TryRoundWeights(exact, exponent, weights, rest) && exponent > -Scaled.SplitExponent)
             {
-                rest = SolveUnscaled(fitted, small, weights, rest, exponent, -Scaled.SplitExponent, step);
-            }
-            else if (!weights.All(OutweighsUnscaled))
-            {
-                // Far below the scale of the response, but with room for the weights. One set of weights can hold the sum unless the
-                // entries are all that a weight depends on. The second set of a split response can then hold smaller numbers, if the
-                // response is not small itself.
-                var unit = exponent - 1000;
-                var second = SolveUnscaled(fitted, null, weights, null, exponent, unit, step);
-                if (!TryAddWeights(weights, exponent, second, unit) && exponent > -Scaled.SplitExponent)
-                {
-                    return SolveCoefficients(response, removed, forceSplit: true);
-                }
+                return SolveCoefficients(response, removed, exact);
             }
         }
 
@@ -727,9 +722,12 @@ public sealed partial class LeastSquares
             PinnedPrimitives.ScaleB(removed, -exponent, small);
             PinnedPrimitives.Add(weights, SolveAndRefine(small, step), weights);
             PinnedPrimitives.ScaleB(removed, Scaled.SplitExponent, small);
+            exact = null;
         }
 
-        return (new Estimates(RestoreCoefficients(weights, rest, origin, exponent), weights, rest, origin, exponent), fitted,
+        var coefficients = exact is null ? RestoreCoefficients(weights, rest, origin, exponent)
+            : RestoreCoefficients(exact, origin, exponent);
+        return (new Estimates(coefficients, weights, rest, origin, exponent), fitted,
             small, mean);
     }
 
@@ -809,7 +807,8 @@ public sealed partial class LeastSquares
                 var residual = new Scaled(main.Residual, exponent).AddSmall(extra.Residual);
                 var model = new Scaled(main.Model, exponent).AddSmall(extra.Model);
                 var entries = NextUnscaled(ref start, i);
-                if (!entries.IsEmpty && (small is not null || !OutweighsUnscaled(main.Fitted) ||
+                // A split response has weights of any size. Then other small entries can also have products that round to zero.
+                if (small is not null ? _unscaled.Length != 0 : !entries.IsEmpty && (!OutweighsUnscaled(main.Fitted) ||
                     !OutweighsUnscaled(main.Residual) || !OutweighsUnscaled(main.Model)))
                 {
                     (value, residual, model) = EvaluateUnscaled(i, entries, weights, rest, exponent, fitted[i], small?[i] ?? 0,
