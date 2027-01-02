@@ -79,7 +79,9 @@ public class ListCollectionTests
     public void AsReadOnly_ReturnsAnIndependentSnapshot()
     {
         ListCollection<int> collection = [1, 2, 3];
+#pragma warning disable CS0618 // The obsolete method must still copy for callers that have not moved.
         var snapshot = collection.AsReadOnly();
+#pragma warning restore CS0618
 
         collection[0] = 5;
         collection.Clear();

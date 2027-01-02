@@ -64,7 +64,9 @@ public class ValueDictionaryTests
     public void AsReadOnly_ReturnsAnIndependentSnapshot()
     {
         var dictionary = new ValueDictionary<string, int> { ["a"] = 1 };
+#pragma warning disable CS0618 // The obsolete method must still copy for callers that have not moved.
         var snapshot = dictionary.AsReadOnly();
+#pragma warning restore CS0618
 
         dictionary["a"] = 2;
         dictionary["b"] = 3;

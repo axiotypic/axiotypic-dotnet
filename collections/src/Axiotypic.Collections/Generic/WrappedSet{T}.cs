@@ -66,8 +66,9 @@ public class WrappedSet<T> : ISet<T>
     public bool IsReadOnly => _inner.IsReadOnly;
 
     /// <summary>
-    /// Returns a <see cref="ReadOnlyWrappedSet{T}"/> view over this set.
+    /// Returns a live, read-only view of this set. Later changes to the set show in the view.
     /// </summary>
+    /// <remarks>To copy the current items instead, pass the set to a constructor of <see cref="ReadOnlyValueSet{T}"/>.</remarks>
     public ReadOnlyWrappedSet<T> AsReadOnly()
     {
         return new ReadOnlyWrappedSet<T>(_inner as IReadOnlySet<T> ?? new System.Collections.ObjectModel.ReadOnlySet<T>(_inner));

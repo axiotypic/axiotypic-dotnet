@@ -24,7 +24,7 @@ public class ReadOnlyDataFrameCollectionJsonConverter : JsonConverter<ReadOnlyDa
     {
         var (name, frames) = DataFrameJsonReader.Read(
             ref reader, options, DataFramePropertyNames.Frames, ReadOnlyDataFrameJsonConverter.Default);
-        return new ReadOnlyDataFrameCollection(frames.AsReadOnly(), name);
+        return new ReadOnlyDataFrameCollection(frames.CreateSnapshot(), name);
     }
 
     /// <inheritdoc />

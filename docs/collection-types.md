@@ -77,6 +77,23 @@ expression tree makes, so those still compile and then throw at run time. The
 [README](../collections/src/Axiotypic.Collections/README.md#replace-casts-to-a-read-only-value-collection) says what to
 write instead.
 
+## Snapshots and views
+
+**Decision for [#1878](https://github.com/axiotypic/axiotypic-dotnet/issues/1878):** mark `AsReadOnly()` on
+`ListCollection<T>` and `ValueDictionary<TKey, TValue>` as obsolete, and keep what it does. `CreateSnapshot()` is the name
+for a copy. A new method called `AsReadOnly` must return a live view.
+
+- **Why not remove them.** Both types implement an interface that .NET extends with its own `AsReadOnly()`. Without our
+  method, the same call compiles without a warning and returns a live view. Code that relied on a copy would then
+  change its results.
+- **Why not change what they return.** That has the same effect on callers, and a compiled program would fail with
+  `MissingMethodException`.
+- **Why no `AsReadOnlyView()`.** `ReadOnlyCollection<T>` and `ReadOnlyDictionary<TKey, TValue>` already are live views,
+  and their constructors take these types. The compiler's warning names them.
+
+The [README](../collections/src/Axiotypic.Collections/README.md#views-and-copies) shows how to get a view and a copy of
+each type.
+
 ## What the changes break
 
 | Package | Effect |
@@ -91,6 +108,5 @@ Callers must rebuild. JSON does not contain the names, so saved data still reads
 
 These changes add no new factories. Named set factories belong to
 [#1881](https://github.com/axiotypic/axiotypic-dotnet/issues/1881), comparers to
-[#1869](https://github.com/axiotypic/axiotypic-dotnet/issues/1869), snapshots and views to
-[#1878](https://github.com/axiotypic/axiotypic-dotnet/issues/1878), and conversions, slices and filters that keep value
+[#1869](https://github.com/axiotypic/axiotypic-dotnet/issues/1869), and conversions, slices and filters that keep value
 equality to [#1884](https://github.com/axiotypic/axiotypic-dotnet/issues/1884).

@@ -41,6 +41,7 @@ an index.
 | The same, but you edit it | `ValueList<T>`, `ValueSet<T>` or `ValueDictionary<TKey, TValue>` | `List<T>`, `HashSet<T>` and `Dictionary<TKey, TValue>` compare references |
 | To give a data frame its columns | `ListCollection<T>` or `ReadOnlyListCollection<T>` | The constructors in Axiotypic.DataFrames take these types |
 | A public list type that callers can read as a span | `ListCollection<T>` or `ReadOnlyListCollection<T>` | `List<T>` needs `CollectionsMarshal`, and `ReadOnlyCollection<T>` has no span |
+| A read-only view that follows a dictionary | `ReadOnlyDictionary<TKey, TValue>` | |
 | A read-only view that follows an `ISet<T>` | `ReadOnlySet<T>` | |
 | A read-only view that follows a set with only `IReadOnlySet<T>` | `ReadOnlyWrappedSet<T>` | `ReadOnlySet<T>` takes only an `ISet<T>` |
 | A base class that adds members to any `ISet<T>` | `WrappedSet<T>` | .NET has none |
@@ -200,12 +201,76 @@ compiled against an earlier version fails to load.
 
 ## Views and copies
 
-`WrappedSet<T>.AsReadOnly()` and `new ReadOnlyKeyedCollection<TKey, TItem>(source)` give live views.
-Use the keyed view's `SyncRoot` only for locking. It can be the underlying list, and editing it bypasses the key index.
+A live view is read-only but reads the source, so a later change to the source shows in the view. A snapshot is a copy of
+the entries at one moment. Adding, removing or replacing an entry in the source leaves the snapshot intact.
 
-Use `ListCollection<T>.CreateSnapshot()` or `ValueDictionary<TKey, TValue>.CreateSnapshot()` for a shallow copy.
-The existing `AsReadOnly()` methods on these two types do the same thing. Adding, removing or replacing an entry in
-the source leaves the snapshot intact. If an item is a reference, both collections still refer to the same object.
+| Source | Live view | Copy |
+| --- | --- | --- |
+| `ListCollection<T>` or `ValueList<T>` | `new ReadOnlyCollection<T>(list)` | `list.CreateSnapshot()` |
+| `ValueDictionary<TKey, TValue>` | `new ReadOnlyDictionary<TKey, TValue>(dictionary)` | `dictionary.CreateSnapshot()` |
+| `WrappedSet<T>` or `ValueSet<T>` | `set.AsReadOnly()` | `new ReadOnlyValueSet<T>(set)` |
+| `KeyedCollection<TKey, TItem>` | `new ReadOnlyKeyedCollection<TKey, TItem>(source)` | |
+
+```csharp
+using System.Collections.ObjectModel;
+using Axiotypic.Collections.Generic;
+
+ListCollection<int> items = [1, 2];
+var listView = new ReadOnlyCollection<int>(items);
+var listCopy = items.CreateSnapshot();
+items.Add(3);
+Console.WriteLine((listView.Count, listCopy.Count)); // (3, 2)
+
+var counts = new ValueDictionary<string, int> { ["a"] = 1 };
+var countsView = new ReadOnlyDictionary<string, int>(counts);
+var countsCopy = counts.CreateSnapshot();
+counts["a"] = 2;
+Console.WriteLine((countsView["a"], countsCopy["a"])); // (2, 1)
+
+WrappedSet<int> ids = [1];
+var idsView = ids.AsReadOnly();
+var idsCopy = new ReadOnlyValueSet<int>(ids);
+ids.Add(2);
+Console.WriteLine((idsView.Count, idsCopy.Count)); // (2, 1)
+```
+
+```fsharp
+open System.Collections.ObjectModel
+open Axiotypic.Collections.Generic
+
+let items = ListCollection<int>([ 1; 2 ])
+let listView = ReadOnlyCollection<int>(items)
+let listCopy = items.CreateSnapshot()
+items.Add 3
+printfn "%d %d" listView.Count listCopy.Count // 3 2
+
+let counts = ValueDictionary<string, int>()
+counts["a"] <- 1
+let countsView = ReadOnlyDictionary<string, int>(counts)
+let countsCopy = counts.CreateSnapshot()
+counts["a"] <- 2
+printfn "%d %d" countsView["a"] countsCopy["a"] // 2 1
+
+let ids = WrappedSet<int>([ 1 ])
+let idsView = ids.AsReadOnly()
+let idsCopy = ReadOnlyValueSet<int>(ids)
+ids.Add 2 |> ignore
+printfn "%d %d" idsView.Count idsCopy.Count // 2 1
+```
+
+- **Items are shared.** If an item is a reference, the source, the view and the copy all refer to the same object. A
+  change inside that object shows in all three.
+- **Writes are rejected.** The interfaces of a view or copy either have no way to write or throw
+  `NotSupportedException`.
+- **A cast can reach the source of a view.** The `SyncRoot` of `ReadOnlyCollection<T>` is the list itself. The `SyncRoot`
+  of the `Keys` and `Values` of `ReadOnlyDictionary<TKey, TValue>` is the storage of the dictionary. Give a copy to code
+  that must not change the source. Use the `SyncRoot` of a keyed view only for locking. It can be the underlying list,
+  and editing it bypasses the key index.
+- **`ValueSet<T>` borrows its `AsReadOnly()`.** It is the extension method of .NET, so open `System.Collections.Generic`.
+- **Comparers.** `new ReadOnlyValueSet<T>(set)` uses the default comparer, whatever comparer the set has.
+
+On a list or a dictionary from this package, `AsReadOnly()` is obsolete. See
+[how to replace it](#replace-asreadonly-on-a-list-or-dictionary).
 
 `ListCollection<T>.InsertRange` and `AddRange` can read from the list they change. They use pooled storage to
 finish queries such as `list.Where(x => x > 0)` before changing the list. Inserting a view can also rent a buffer.
@@ -388,6 +453,25 @@ let saved = numbers.CreateSnapshot()
 For a live set view, keep the original `WrappedSet<T>` and edit it. For a fixed set of items, pass the completed
 sequence to the `ReadOnlyValueSet<T>` constructor. Likewise, pass a completed sequence to a read-only value list, sorted
 dictionary or keyed collection.
+
+### Replace `AsReadOnly` on a list or dictionary
+
+`AsReadOnly()` on `ListCollection<T>`, `ValueList<T>` and `ValueDictionary<TKey, TValue>` makes a copy. The methods of the
+same name in .NET, and the one on `WrappedSet<T>`, give a live view. The ones that copy are therefore obsolete. Say which
+of the two you need:
+
+| Old call | The same copy | A live view instead |
+| --- | --- | --- |
+| `list.AsReadOnly()` | `list.CreateSnapshot()` | `new ReadOnlyCollection<T>(list)` |
+| `dictionary.AsReadOnly()` | `dictionary.CreateSnapshot()` | `new ReadOnlyDictionary<TKey, TValue>(dictionary)` |
+
+In F#, the calls are the same without `new`.
+
+- **Compiled programs.** They run as before, and the call still makes a copy.
+- **Recompiled programs.** The call still makes a copy, and the compiler warns (CS0618 in C#, FS0044 in F#). If your
+  build treats warnings as errors, it fails until you replace the call.
+- **Variables of an interface type.** If the variable is an `IList<T>` or an `IDictionary<TKey, TValue>`, `AsReadOnly()`
+  is the extension method of .NET. It gives a live view, as before, without a warning.
 
 ### Use the new names of lists and sets
 
