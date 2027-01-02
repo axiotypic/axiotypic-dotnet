@@ -28,6 +28,7 @@ public sealed class PlotLayout : IContentSource
         Panels = panels;
         Labels = labels;
         Diagnostics = diagnostics;
+        Figure = figure;
         _title = figure.Title;
         _description = figure.Description ?? figure.Summary;
     }
@@ -40,8 +41,8 @@ public sealed class PlotLayout : IContentSource
     /// layer has a part inside that of its panel, even if it shows nothing.
     /// </para>
     /// <para>
-    /// Points, bars, bins and rectangles have item numbers. The number is the zero-based row in the caller's data. A category
-    /// that Plot counted, or a bin, has its place in the layer's table instead. A row that shows nothing, such as a bar of no
+    /// Points, bars, bins, rectangles and cells have item numbers. The number is the zero-based row in the caller's data. A category
+    /// that Plot counted, a bin or a cell of a heat map has its place in the layer's table instead. A row that shows nothing, such as a bar of no
     /// height, has no shape, and the other rows keep their numbers. The pattern on a bar has the number of the bar.
     /// Other marks have no numbers.
     /// </para>
@@ -55,8 +56,45 @@ public sealed class PlotLayout : IContentSource
     /// <summary>Gets the problems that did not stop the layout.</summary>
     public ImmutableArray<PlotDiagnostic> Diagnostics { get; }
 
+    /// <summary>Gets what the layout draws.</summary>
+    internal PreparedFigure Figure { get; }
+
     /// <summary>Gets the room that the layout keeps for each text.</summary>
     internal ImmutableArray<PlacedLabel> Labels { get; }
+
+    /// <summary>Finds the points and the bins of histograms at a position on the page. Other marks have no items.</summary>
+    /// <remarks>
+    /// <para>
+    /// Only the panel whose <see cref="PanelLayout.Bounds"/> contain the position counts. A point counts when its center is at most
+    /// 8 units away, or at most the radius of the circle around a larger marker. A bin counts when its bar contains the position.
+    /// Something that is not drawn never counts, such as a point outside the limits, an empty bin or a layer with no opacity. A bar is
+    /// not drawn if it is at most a billionth of either axis, or if a limit cuts it and leaves at most a hundred thousandth.
+    /// </para>
+    /// <para>
+    /// The best match is first. Points come before bins, and a nearer point before one farther away. Of two points at the same
+    /// distance, the one on top is first: that of the later layer, or else of the later row. Bins have the order of their layers from
+    /// the top. At an edge that two bins share, the bin that contains the edge value is first, as in the counts.
+    /// </para>
+    /// </remarks>
+    /// <param name="position">The position, in the units of the page size.</param>
+    /// <returns>The items, or an empty array if there are none.</returns>
+    public ImmutableArray<PlotItem> FindItems(PointD position)
+    {
+        var index = PlacedItems.FindPanel(this, position);
+        return index < 0 ? [] : PlacedItems.Find(Figure, index, Panels[index], position);
+    }
+
+    /// <summary>Gets the rectangle that an item fills, so that an app can draw a highlight around it.</summary>
+    /// <param name="item">A point or a bin of the same prepared figure, or of a view of it.</param>
+    /// <returns>The rectangle around the marker, or the visible part of the bar. It is null if this layout does not draw the item.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="item"/> is null.</exception>
+    /// <exception cref="ArgumentException">The item belongs to another figure.</exception>
+    public RectD? GetBounds(PlotItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        item.Require(Figure, nameof(item));
+        return PlacedItems.GetBounds(Figure, Panels[item.PanelIndex], item);
+    }
 
     /// <summary>Writes the drawing as SVG with outlined labels and leaves the stream open.</summary>
     /// <remarks>
@@ -136,8 +174,11 @@ internal enum LabelRole
     /// <summary>The title of a color bar, which reads upward.</summary>
     ColorTitle,
 
-    /// <summary>The text beside the sample of a point whose color value is missing.</summary>
+    /// <summary>The text beside the sample of a point or a cell whose number is missing.</summary>
     ColorMissing,
+
+    /// <summary>The number in a cell of a heat map.</summary>
+    Cell,
 }
 
 /// <summary>The room for one text.</summary>

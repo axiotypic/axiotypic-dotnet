@@ -86,6 +86,10 @@ public sealed class Axis
     }
 
     /// <summary>Returns the axis with its direction reversed. Applying this twice restores the original direction.</summary>
+    /// <remarks>
+    /// The vertical axis of a heat map has its first category at the top, and reversing it moves that category to the bottom. The same
+    /// is true of every panel that shares the axis. Any other axis starts at the left or the bottom.
+    /// </remarks>
     public Axis Reverse() => new(this) { Reversed = !Reversed };
 
     internal TickRequest? Ticks { get; private init; }

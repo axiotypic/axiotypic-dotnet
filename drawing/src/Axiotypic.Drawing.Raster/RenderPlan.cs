@@ -37,6 +37,7 @@ internal sealed class RenderPlan
     internal void Render(Span<byte> destination, int stride, Action<ReadOnlySpan<byte>>? writeRow = null)
     {
         var scanner = new Scanlines(_width, _limit, _cancellationToken);
+        SampleMask? mask = null;
         var buffer = ArrayPool<Vector4>.Shared.Rent(_width * _rows);
         try
         {
@@ -49,7 +50,15 @@ internal sealed class RenderPlan
                 foreach (var mark in _marks)
                 {
                     _limit.Step();
-                    scanner.Paint(band, top, mark.Shape, mark.Offset, mark.Clip, mark.Color);
+                    if (mark.Shape.Parts is { } parts)
+                    {
+                        mask ??= new(_width, _rows, _limit, _cancellationToken);
+                        mask.Paint(band, top, parts, mark.Clip, mark.Color);
+                    }
+                    else
+                    {
+                        scanner.Paint(band, top, mark.Shape, mark.Offset, mark.Clip, mark.Color);
+                    }
                 }
 
                 for (var row = 0; row < count; row++)
@@ -110,7 +119,7 @@ internal sealed class RenderPlan
                     Add(Shape.Create(fill.Path, transform, null, _limit), fill.Color, default, clip);
                     break;
                 case PictureCommand.Stroke stroke:
-                    Add(Shape.Create(stroke.Path, transform, stroke.Pen, _limit), stroke.Pen.Color, default, clip);
+                    Add(Shape.Create(stroke.Path, transform, stroke.Pen, _limit, StrokeParts.MinimumPoints), stroke.Pen.Color, default, clip);
                     break;
                 case PictureCommand.Symbols symbols:
                     var linear = new Affine2D(transform.M11, transform.M12, transform.M21, transform.M22, 0, 0);

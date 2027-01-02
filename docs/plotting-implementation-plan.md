@@ -272,7 +272,7 @@ code. The types were approved on the same day, with
 | Bars that touch | A browser smooths the edges of each shape separately, so a faint line can show where two bars meet partway across a pixel. In Chromium, two black rectangles that met at x = 20.5 left a gray level of 63 there. As one path they left 0. | Add an operation that fills many rectangles as one path. A histogram uses it for bars of one color. |
 | `Rgba32` or the framework's type | `System.Numerics.Colors.Rgba<byte>` in .NET 11 holds the same four bytes in the same order. It has no `==` operator and does not say which color space it uses. | Keep `Rgba32`, defined as sRGB with straight alpha. |
 | Named colors | The [Drawing example](drawing.md#a-standalone-drawing) uses `Colors.White` and `Colors.Gray`, which no page defines. | A short `Colors` class with the CSS values, which SVG also uses. |
-| Heat maps and images | The [feature table](plotting-plan.md#feature-priorities) puts heat maps in the next increments. The [Drawing page](drawing.md#delivery-and-verification) leaves placing a bitmap until later. | This can wait until that increment is planned. Small heat maps can use rectangles. Large ones probably need an image. |
+| Heat maps and images | The [Drawing page](drawing.md#delivery-and-verification) leaves placing a bitmap until later. | [`Mark.HeatMap`](plotting-api.md#heat-maps) draws cells as paths, and neighbors of one color share a path. It allows 1,048,576 cells. An image would make the file of a large one smaller. |
 
 The rows on displacements, bounds with no ink, corners, unset transforms and circles shape the types that D1 adds.
 

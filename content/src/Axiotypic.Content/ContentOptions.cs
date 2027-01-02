@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 
@@ -146,7 +147,7 @@ public sealed record ContentOptions
     public RichText Format(FormattableString text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        return RichText.Join(CompositeText.Parse(text, this).SelectMany(part => part.Text.Runs));
+        return ToText(text, nameof(text));
     }
 
     /// <summary>
@@ -157,6 +158,14 @@ public sealed record ContentOptions
     /// </summary>
     /// <param name="value">The value. A <see langword="null"/> has no content.</param>
     /// <returns>The content.</returns>
+    /// <remarks>
+    /// The text of a <see cref="FormattableString"/> keeps the styles and links in it, as in <see cref="Format"/>. A line break in
+    /// its own part starts a line of the paragraph. One inside a value does not.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// The value is a <see cref="FormattableString"/>, and the content of a value in it does not fit on one line of a paragraph.
+    /// </exception>
+    /// <exception cref="FormatException">The value is a <see cref="FormattableString"/> with an invalid format.</exception>
     public RichContent GetContent(object? value) =>
         value is { } && TryDescribe(value, out var content) ? content : GetText(value);
 
@@ -188,7 +197,13 @@ public sealed record ContentOptions
             return RichContent.Create(new ParagraphBlock(styled));
         }
 
-        var line = ValueText.Custom(value, null, FormatProvider) ?? ValueText.Usual(value, null, FormatProvider);
+        var custom = ValueText.Custom(value, null, FormatProvider);
+        if (custom is null && value is FormattableString composite)
+        {
+            return RichContent.Create(new ParagraphBlock(Lines(CompositeText.Parse(composite, this, nameof(value)))));
+        }
+
+        var line = custom ?? ValueText.Usual(value, null, FormatProvider);
         var text = line.ToString();
         if (value is string)
         {
@@ -276,7 +291,7 @@ public sealed record ContentOptions
             var custom = ValueText.Custom(value, format, FormatProvider);
             if (custom is not null || value is IFormattable)
             {
-                return custom ?? ValueText.Usual(value, format, FormatProvider);
+                return custom ?? Usual(value, format, name);
             }
         }
 
@@ -284,7 +299,45 @@ public sealed record ContentOptions
             : value as RichText
                 // It is asked once for each value.
                 ?? (hasFormat ? null : ValueText.Custom(value, null, FormatProvider))
-                ?? ValueText.Usual(value, format, FormatProvider);
+                ?? Usual(value, format, name);
+    }
+
+    /// <summary>The text of a value in a line, which .NET would give without the styles of a <see cref="FormattableString"/>.</summary>
+    private RichText Usual(object value, string? format, string name) =>
+        value is FormattableString text ? ToText(text, name) : ValueText.Usual(value, format, FormatProvider);
+
+    private RichText ToText(FormattableString text, string name) =>
+        RichText.Join(CompositeText.Parse(text, this, name).SelectMany(part => part.Text.Runs));
+
+    /// <summary>The lines of a text. Only a line break in the caller's own part starts one.</summary>
+    private static ImmutableArray<RichText> Lines(List<LinePart> parts)
+    {
+        var lines = ImmutableArray.CreateBuilder<RichText>();
+        var line = new List<TextRun>();
+        foreach (var part in parts)
+        {
+            if (!part.IsLiteral)
+            {
+                line.AddRange(part.Text.Runs);
+                continue;
+            }
+
+            var isFirst = true;
+            foreach (var text in LineBreaks.Split(part.Text.ToString()))
+            {
+                if (!isFirst)
+                {
+                    lines.Add(RichText.Join(line));
+                    line.Clear();
+                }
+
+                line.Add(new TextRun(text));
+                isFirst = false;
+            }
+        }
+
+        lines.Add(RichText.Join(line));
+        return lines.ToImmutable();
     }
 
     private static RichText Line(object value, RichContent content, string name) => content.Blocks switch

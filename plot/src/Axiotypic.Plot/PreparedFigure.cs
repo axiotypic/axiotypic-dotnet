@@ -11,7 +11,7 @@ using Axiotypic.Typography;
 
 namespace Axiotypic.Plot;
 
-/// <summary>A checked figure, with its limits and tables worked out. Make one with <see cref="Figure.Prepare"/>.</summary>
+/// <summary>A checked figure, with its limits and tables worked out. Make one with <see cref="Figure.Prepare()"/>.</summary>
 /// <remarks>
 /// Original numeric values retain their types. Category positions use zero-based indices. Page sizes and positions
 /// are chosen at layout. Threads can share a prepared figure.
@@ -27,6 +27,7 @@ public sealed partial class PreparedFigure
         Shape = shape;
         Description = description;
         Style = style;
+        Ranges = ImmutableArray.CreateRange(panels, static _ => PanelRange.Whole);
     }
 
     /// <summary>Gets whether the figure has no data to draw.</summary>
@@ -47,6 +48,29 @@ public sealed partial class PreparedFigure
 
     /// <summary>Gets the color bar that the whole grid shares, or null without one.</summary>
     internal PreparedColorBar? SharedColorBar { get; init; }
+
+    /// <summary>Gets the figure that the limits of a view come from. It is this figure, unless a view made this one.</summary>
+    internal PreparedFigure Whole { get => field ?? this; private init; }
+
+    /// <summary>Gets which part of <see cref="Whole"/> each panel shows.</summary>
+    internal ImmutableArray<PanelRange> Ranges { get; private init; }
+
+    /// <summary>Returns the whole figure with other limits. The layers and the tables are the same objects.</summary>
+    internal PreparedFigure Show(ImmutableArray<PanelRange> ranges)
+    {
+        var whole = Whole;
+        return ranges.All(static range => range == PanelRange.Whole)
+            ? whole
+            : new(Title, [.. whole.Panels.Zip(ranges, Limit)], Shape, Description, Style)
+            {
+                Whole = whole,
+                Ranges = ranges,
+                SharedColorBar = whole.SharedColorBar,
+            };
+
+        static PreparedPanel Limit(PreparedPanel panel, PanelRange range) =>
+            panel with { X = AxisReach.Show(panel.X, range.X), Y = AxisReach.Show(panel.Y, range.Y) };
+    }
 
     /// <summary>Gets the axis limits or categories and the number of prepared rows per layer, before clipping.</summary>
     /// <remarks>
@@ -264,17 +288,25 @@ public sealed partial class PreparedFigure
 
     private static string DescribeColored(string name, int count, PointColors colors)
     {
-        var text = $"{name} (points colored by value), {Count(count, "row")}";
-        Add(colors.Missing, "without a color value");
-        Add(colors.Below, "below the color limits");
-        Add(colors.Above, "above the color limits");
-        return text + ".";
-
-        void Add(int rows, string place)
-        {
-            text += rows > 0 ? string.Create(CultureInfo.InvariantCulture, $", {rows} {place}") : "";
-        }
+        return $"{name} (points colored by value), {Count(count, "row")}{CountAny(colors.Missing, "without a color value")}{CountOutside(colors)}.";
     }
+
+    private static string DescribeHeatMap(string name, HeatMapSource source, PointColors? colors, PreparedTable table)
+    {
+        var text = $"{name} (heat map), {Count(source.Rows, "row")} and {Count(source.Columns, "column")} of cells";
+        if (colors is not null)
+        {
+            text += CountAny(colors.Missing, "without a value") + CountOutside(colors);
+        }
+
+        return $"{text}{CountAny(table.OmittedRows.Length, "omitted")}.";
+    }
+
+    private static string CountOutside(PointColors colors) =>
+        CountAny(colors.Below, "below the color limits") + CountAny(colors.Above, "above the color limits");
+
+    private static string CountAny(int count, string what) =>
+        count > 0 ? string.Create(CultureInfo.InvariantCulture, $", {count} {what}") : "";
 
     private static string DescribePanel(PreparedPanel panel)
     {
@@ -383,6 +415,11 @@ public sealed partial class PreparedFigure
                     _ => layer.Caps ? "vertical error bars" : "vertical ranges",
                 };
                 return $"{name} ({kind}), {Count(count, "interval")}.";
+            }
+
+            if (layer.Source is HeatMapSource cells)
+            {
+                return DescribeHeatMap(name, cells, layer.Colors, layer.Table!);
             }
 
             if (layer.Colors is { } colors)
