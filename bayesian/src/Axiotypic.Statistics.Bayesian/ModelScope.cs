@@ -75,6 +75,13 @@ public sealed partial class ModelScope
     public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior) =>
         _model.Coefficients(Qualify(name), schema, prior);
 
+    /// <summary>Declares one coefficient for each column of a design in this scope, and chooses what the sampler moves.</summary>
+    /// <inheritdoc cref="Model.Coefficients(string, DesignSchema, RealDistribution, ParameterCoordinates)"
+    ///   path="/param|/returns|/remarks|/exception"/>
+    public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior,
+        ParameterCoordinates coordinates) =>
+        _model.Coefficients(Qualify(name), schema, prior, coordinates);
+
     /// <summary>Declares the coefficients of a design in this scope from priors for the probabilities at a few profiles.</summary>
     /// <inheritdoc cref="Model.Coefficients(string, InducedPrior)" path="/param|/returns|/remarks|/exception"/>
     public CoefficientExpr Coefficients(string name, InducedPrior prior) => _model.Coefficients(Qualify(name), prior);

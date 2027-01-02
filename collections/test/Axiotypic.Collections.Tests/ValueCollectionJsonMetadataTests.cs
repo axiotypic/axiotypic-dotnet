@@ -47,13 +47,13 @@ public sealed class ValueCollectionJsonMetadataTests
     // Each value collection beside the framework type that has the same JSON.
     public static TheoryData<Type, Type> SameJson => new()
     {
-        { typeof(ReadOnlyValueCollection<Line>), typeof(Line[]) },
+        { typeof(ReadOnlyValueList<Line>), typeof(Line[]) },
         { typeof(ReadOnlyValueSet<Line>), typeof(HashSet<Line>) },
         { typeof(ReadOnlyValueDictionary<string, Line>), typeof(Dictionary<string, Line>) },
         { typeof(ReadOnlySortedValueDictionary<string, Line>), typeof(SortedDictionary<string, Line>) },
         { typeof(Lines), typeof(List<Line>) },
-        { typeof(ReadOnlyValueCollection<int>), typeof(int[]) },
-        { typeof(ReadOnlyValueDictionary<int, ReadOnlyValueCollection<string>>), typeof(Dictionary<int, string[]>) },
+        { typeof(ReadOnlyValueList<int>), typeof(int[]) },
+        { typeof(ReadOnlyValueDictionary<int, ReadOnlyValueList<string>>), typeof(Dictionary<int, string[]>) },
     };
 
     [Theory]
@@ -337,14 +337,14 @@ public sealed class ValueCollectionJsonMetadataTests
             var root = JsonSerializer.Deserialize<Branch>(Json, options)!;
 
             Assert.Equal(Json, JsonSerializer.Serialize(root, options));
-            Assert.Equal("[]", JsonSerializer.Serialize(ReadOnlyValueCollection<Branch>.Empty, options));
+            Assert.Equal("[]", JsonSerializer.Serialize(ReadOnlyValueList<Branch>.Empty, options));
         }
     }
 
     [Fact]
     public void ACallersOwnConverterStillWins()
     {
-        Assert.Equal("2", JsonSerializer.Serialize<ReadOnlyValueCollection<int>>([4, 5], s_counts));
+        Assert.Equal("2", JsonSerializer.Serialize<ReadOnlyValueList<int>>([4, 5], s_counts));
     }
 
     [Fact]
@@ -356,7 +356,7 @@ public sealed class ValueCollectionJsonMetadataTests
             TypeInfoResolver = new DefaultJsonTypeInfoResolver().WithValueCollections().WithAddedModifier(info => seen.Add(info.ElementType))
         };
 
-        _ = options.GetTypeInfo<ReadOnlyValueCollection<int>>();
+        _ = options.GetTypeInfo<ReadOnlyValueList<int>>();
 
         Assert.Contains(typeof(int), seen);
     }
@@ -368,7 +368,7 @@ public sealed class ValueCollectionJsonMetadataTests
         options.TypeInfoResolverChain.Insert(0, OrderJsonContext.Default);
         options.TypeInfoResolver = options.TypeInfoResolver.WithValueCollections();
 
-        Assert.Equal(typeof(Line), options.GetTypeInfo<ReadOnlyValueCollection<Line>>().ElementType);
+        Assert.Equal(typeof(Line), options.GetTypeInfo<ReadOnlyValueList<Line>>().ElementType);
         Assert.Equal(typeof(int), options.GetTypeInfo<ReadOnlyValueSet<int>>().ElementType);
     }
 
@@ -376,7 +376,7 @@ public sealed class ValueCollectionJsonMetadataTests
     public void ATypeThatHoldsACollectionKeepsItsGeneratedWriter()
     {
         // System.Text.Json uses the writer only if the collection names a compatible resolver too.
-        Assert.Same(OrderJsonContext.Default, s_generated.GetTypeInfo<ReadOnlyValueCollection<Line>>().OriginatingResolver);
+        Assert.Same(OrderJsonContext.Default, s_generated.GetTypeInfo<ReadOnlyValueList<Line>>().OriginatingResolver);
     }
 
     [Fact]
@@ -396,12 +396,12 @@ public sealed class ValueCollectionJsonMetadataTests
         Assert.Equal("resolver", Assert.Throws<ArgumentNullException>(() => ((IJsonTypeInfoResolver)null!).WithValueCollections()).ParamName);
     }
 
-    private sealed class CountConverter : JsonConverter<ReadOnlyValueCollection<int>>
+    private sealed class CountConverter : JsonConverter<ReadOnlyValueList<int>>
     {
-        public override ReadOnlyValueCollection<int> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        public override ReadOnlyValueList<int> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
             => throw new NotSupportedException();
 
-        public override void Write(Utf8JsonWriter writer, ReadOnlyValueCollection<int> value, JsonSerializerOptions options)
+        public override void Write(Utf8JsonWriter writer, ReadOnlyValueList<int> value, JsonSerializerOptions options)
             => writer.WriteNumberValue(value.Count);
     }
 
@@ -459,23 +459,23 @@ public sealed class ValueCollectionJsonMetadataTests
     }
 
     private sealed record Readings(
-        [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)] ReadOnlyValueCollection<int> Items);
+        [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString | JsonNumberHandling.WriteAsString)] ReadOnlyValueList<int> Items);
 
-    private sealed record Pair(Line First, ReadOnlyValueCollection<Line> Rest);
+    private sealed record Pair(Line First, ReadOnlyValueList<Line> Rest);
 }
 
 internal sealed record Line(int Id);
 
-internal sealed record Branch(ReadOnlyValueCollection<Branch> Children);
+internal sealed record Branch(ReadOnlyValueList<Branch> Children);
 
 [JsonNumberHandling(JsonNumberHandling.WriteAsString)]
-internal sealed record TextTotals(ReadOnlyValueCollection<int> Items, ReadOnlyValueDictionary<string, int> Map, int[] Array);
+internal sealed record TextTotals(ReadOnlyValueList<int> Items, ReadOnlyValueDictionary<string, int> Map, int[] Array);
 
 [JsonNumberHandling(JsonNumberHandling.Strict)]
-internal sealed record StrictTotals(ReadOnlyValueCollection<int>? Items, int[]? Array);
+internal sealed record StrictTotals(ReadOnlyValueList<int>? Items, int[]? Array);
 
 internal sealed record Order(
-    ReadOnlyValueCollection<Line>? List,
+    ReadOnlyValueList<Line>? List,
     ReadOnlyValueSet<Line>? Set,
     ReadOnlyValueDictionary<string, Line?>? Dictionary,
     ReadOnlySortedValueDictionary<string, Line?>? Sorted,
@@ -496,9 +496,9 @@ internal sealed class Lines : ReadOnlyKeyedValueCollection<int, Line>
 [JsonSerializable(typeof(List<Line>))]
 [JsonSerializable(typeof(Dictionary<string, Line>))]
 [JsonSerializable(typeof(SortedDictionary<string, Line>))]
-[JsonSerializable(typeof(ReadOnlyValueCollection<int>))]
+[JsonSerializable(typeof(ReadOnlyValueList<int>))]
 [JsonSerializable(typeof(int[]))]
-[JsonSerializable(typeof(ReadOnlyValueDictionary<int, ReadOnlyValueCollection<string>>))]
-[JsonSerializable(typeof(ReadOnlyValueCollection<string>))]
+[JsonSerializable(typeof(ReadOnlyValueDictionary<int, ReadOnlyValueList<string>>))]
+[JsonSerializable(typeof(ReadOnlyValueList<string>))]
 [JsonSerializable(typeof(Dictionary<int, string[]>))]
 internal sealed partial class OrderJsonContext : JsonSerializerContext;

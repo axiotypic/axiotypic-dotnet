@@ -19,7 +19,7 @@ namespace Axiotypic.Language.Annotations;
 /// </remarks>
 public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
 {
-    private ReadOnlyValueCollection<Word>? _words;
+    private ReadOnlyValueList<Word>? _words;
 
     /// <summary>
     /// The 1-based index of the sentence within its document. CoNLL-U does not hold it, so the reader leaves it at 1.
@@ -58,13 +58,13 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
     /// with <c>sentence with { Tokens = [...] }</c>.
     /// </summary>
     [JsonPropertyName("tokens")]
-    public required ReadOnlyValueCollection<Token> Tokens
+    public required ReadOnlyValueList<Token> Tokens
     {
         get;
         init
         {
             // An edit would leave Words out of date.
-            field = FixedValueCollection<Token>.From(NonNullItems.OrEmpty(value));
+            field = FixedValueList<Token>.From(NonNullItems.OrEmpty(value));
             // A record copy can inherit a populated cache from its source.
             _words = null;
         }
@@ -74,7 +74,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
     /// The words of all tokens in order, including each word of a multiword token.
     /// </summary>
     [JsonIgnore]
-    public ReadOnlyValueCollection<Word> Words
+    public ReadOnlyValueList<Word> Words
     {
         get
         {
@@ -84,7 +84,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
                 return words;
             }
 
-            words = new FixedValueCollection<Word>([.. Tokens.SelectMany(t => t.Words)]);
+            words = new FixedValueList<Word>([.. Tokens.SelectMany(t => t.Words)]);
             return Interlocked.CompareExchange(ref _words, words, null) ?? words;
         }
     }
@@ -99,7 +99,7 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
     /// and incomplete surrogate pairs in a derived collection with a <see cref="FormatException"/>.
     /// </remarks>
     [JsonPropertyName("comments")]
-    public required ReadOnlyValueCollection<string> Comments
+    public required ReadOnlyValueList<string> Comments
     {
         get;
         init
@@ -131,8 +131,8 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
             && string.Equals(DocumentId, other.DocumentId, StringComparison.Ordinal)
             && Nullable.Equals(Language, other.Language)
             && string.Equals(Text, other.Text, StringComparison.Ordinal)
-            && EqualityComparer<ReadOnlyValueCollection<Token>>.Default.Equals(Tokens, other.Tokens)
-            && EqualityComparer<ReadOnlyValueCollection<string>>.Default.Equals(Comments, other.Comments);
+            && EqualityComparer<ReadOnlyValueList<Token>>.Default.Equals(Tokens, other.Tokens)
+            && EqualityComparer<ReadOnlyValueList<string>>.Default.Equals(Comments, other.Comments);
     }
 
     /// <inheritdoc/>
@@ -453,8 +453,8 @@ public record Sentence : ISpanFormattable, IRepeatableHash64, IJsonOnSerializing
             Id = id,
             Language = language,
             Text = text ?? JoinTokens(tokens),
-            Tokens = new FixedValueCollection<Token>(tokens),
-            Comments = comments.Count == 0 ? [] : ReadOnlyValueCollection.CreateUnsafe(comments)
+            Tokens = new FixedValueList<Token>(tokens),
+            Comments = comments.Count == 0 ? [] : ReadOnlyValueList.CreateUnsafe(comments)
         };
     }
 

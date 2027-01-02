@@ -68,7 +68,7 @@ the last explicit mapping wins.
 - **Collections.** Arrays describe their elements in `items`. Dictionaries describe their values in
   `additionalProperties`. For a collection with its own converter, the adapter assumes an array if the converter
   takes both a known item type and its JSON converter as type arguments.
-- **Value collections.** To describe what `ReadOnlyValueCollection<T>` and the other read-only collections in
+- **Value collections.** To describe what `ReadOnlyValueList<T>` and the other read-only collections in
   `Axiotypic.Collections` hold, add
   [`WithValueCollections()`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/collections/src/Axiotypic.Collections/README.md#describe-the-contents-to-systemtextjson)
   to the application's JSON type information resolver.

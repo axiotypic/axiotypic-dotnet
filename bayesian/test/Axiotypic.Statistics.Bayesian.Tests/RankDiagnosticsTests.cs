@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Distributions;
 
@@ -25,6 +26,13 @@ public sealed class RankDiagnosticsTests
         }
 
         var view = new ReadOnlyTensorSpan<double>(values, [4, 65], [2, 8]);
+        Assert.Equal(ChainDiagnostics.SplitRHat(view), ChainDiagnostics.ClassicSplitRHat(chains: view));
+        Assert.Equal(ChainDiagnostics.EffectiveSampleSize(view), ChainDiagnostics.MeanEffectiveSampleSize(chains: view));
+        var weights = chains.Select(chain => chain.Select(value => value + 1).ToArray()).ToArray();
+        var weightView = new ReadOnlyTensorSpan<double>(weights.SelectMany(chain => chain).ToArray(), [4, 65]);
+        var weighted = ChainDiagnostics.EffectiveSampleSize(chains, weights);
+        Assert.Equal(weighted, ChainDiagnostics.MeanEffectiveSampleSize(chains: chains, weights: weights));
+        Assert.Equal(weighted, ChainDiagnostics.MeanEffectiveSampleSize(chains: view, weights: weightView));
         var result = ChainDiagnostics.EvaluateRanks(view);
         reference.AssertMatches(result);
         Assert.Equal(ChainDiagnostics.EvaluateRanks(chains), result);
@@ -45,7 +53,29 @@ public sealed class RankDiagnosticsTests
         // Each half has 40 draws in opposite pairs. All means are zero, so classic split R-hat is
         // sqrt(39/40), about 0.99. Ranking distances from the median exposes the unequal spreads (about 1.87).
         Assert.Equal(Math.Sqrt(39.0 / 40), ChainDiagnostics.SplitRHat(chains), 12);
+        Assert.Equal(Math.Sqrt(39.0 / 40), ChainDiagnostics.ClassicSplitRHat(chains: chains), 12);
         reference.AssertMatches(result);
+        var variable = new VariableDraws(4, 80, "x", 1, null, null, derived: false);
+        for (var chain = 0; chain < chains.Length; chain++)
+        {
+            for (var draw = 0; draw < chains[chain].Length; draw++)
+            {
+                variable.Store(chain, draw, [chains[chain][draw]], ParameterTransform.Identity);
+            }
+        }
+
+        var table = variable.Summaries(TestContext.Current.CancellationToken);
+        var row = Assert.Single(table);
+        Assert.Equal(Math.Sqrt(39.0 / 40), row.ClassicSplitRHat, 12);
+        Assert.Equal(result.RankNormalizedRHat, row.RankNormalizedRHat);
+        Assert.Equal(ChainDiagnostics.MeanEffectiveSampleSize(chains), row.MeanEffectiveSampleSize);
+        Assert.Equal(row.ClassicSplitRHat, row.RHat);
+        Assert.Equal(row.MeanEffectiveSampleSize, row.EffectiveSampleSize);
+        var frame = table.ToDataFrame();
+        Assert.Equal(row.ClassicSplitRHat, ((Series<double>)frame["rHat"]!)[0]);
+        Assert.Equal(row.RankNormalizedRHat, ((Series<double>)frame["rankNormalizedRHat"]!)[0]);
+        Assert.Equal(row.MeanEffectiveSampleSize, ((Series<double>)frame["effectiveSampleSize"]!)[0]);
+        Assert.Contains("1.871", table.ToString(), StringComparison.Ordinal);
         foreach (var exponent in new[] { -1060, 1016 })
         {
             var scaled = chains.Select(c => c.Select(v => Math.ScaleB(v, exponent)).ToArray()).ToArray();
@@ -61,6 +91,7 @@ public sealed class RankDiagnosticsTests
         var chains = Enumerable.Range(0, 4).Select(j => Enumerable.Range(0, 500)
             .Select(i => (double)((i / 4 + 2 * j) % 13 + (3 * i + j) % 4 + 6 * j)).ToArray()).ToArray();
         Assert.Equal(5.79589287383857008, ChainDiagnostics.EffectiveSampleSize(chains), 10);
+        Assert.Equal(5.79589287383857008, ChainDiagnostics.MeanEffectiveSampleSize(chains), 10);
         Assert.Equal(6.19749908448186663, ChainDiagnostics.BulkEffectiveSampleSize(chains), 10);
         Assert.Equal(213.083111776564462, ChainDiagnostics.TailEffectiveSampleSize(chains), 10);
     }

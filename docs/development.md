@@ -72,8 +72,9 @@ This page covers the layout of the repository, the checks that CI runs and the t
   left out, it shows here, up to a day later.
 - **Prose.** CI skips the five builds for changes confined to Markdown, `.qmd` files, `site/references.bib` and
   `cspell.config.yaml`, except for Markdown that the compiler or tests read. The engineering tests check links in package
-  READMEs. Other tests run for a README only if a project links it as test data. Lint still runs and compiles the
-  examples on the plotting pages. The site build runs once the pull request is ready for review.
+  READMEs. Other tests run for a README only if a project links it as test data. Lint still compiles the plotting
+  examples and compares the example in the root README with its sample. The site build runs once the pull request is
+  ready for review.
 - **Proofs.** If a pull request changes `proofs/`, the [proofs workflow](../.github/workflows/proofs.yml) checks the
   [Lean proofs](../proofs/README.md). The .NET build does not need Lean.
 - **Benchmarks.** The [benchmark workflow](../.github/workflows/benchmarks.yml) times the Bayesian models and the SciPy

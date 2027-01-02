@@ -12,7 +12,7 @@ type private Names(names: HashSet<string>, ownership: CollectionOwnership) =
     inherit ReadOnlyValueSet<string>(names, ownership)
 
 type private Scores(scores: List<int>, ownership: CollectionOwnership) =
-    inherit ReadOnlyValueCollection<int>(scores, ownership)
+    inherit ReadOnlyValueList<int>(scores, ownership)
 
 type private Tags(tags: HashSet<int>, ownership: CollectionOwnership) =
     inherit ValueSet<int>(tags, ownership)

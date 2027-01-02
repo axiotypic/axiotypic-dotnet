@@ -56,6 +56,8 @@ public static class TableComparison
             NestedStatistic.Pearson => Pearson(reduced, full),
             _ => Score(reduced, full)
         };
+        if (value > 0 && AddsUniformMainEffect(reduced, full))
+            value = 0;
 
         return new ChiSquaredTestResult
         {
@@ -64,6 +66,32 @@ public static class TableComparison
             PValue = new ChiSquaredDistribution(df).UpperProbability(value),
             SmallestExpectedCount = TensorPrimitives.Min(reduced.Poisson.FittedValues)
         };
+    }
+
+    // Without offsets or exclusions, a missing axis has equal fitted totals at every level.
+    // If the observed totals agree, the reduced fit already satisfies the added margin exactly.
+    // Check the integer totals because two numerical fits can differ even when the gain is zero.
+    private static bool AddsUniformMainEffect(TableFit reduced, TableFit full)
+    {
+        var small = reduced.Spec;
+        var large = full.Spec;
+        if (large.Terms.Count != small.Terms.Count + 1 || large.Offset is not null
+            || large.Sample.ActiveCells.Length != large.Table.Counts.Length
+            || reduced.Restriction is not null || full.Restriction is not null
+            || reduced.Basis.HasScores || full.Basis.HasScores
+            || reduced.Rank != small.CandidateColumnCount || full.Rank != large.CandidateColumnCount)
+            return false;
+
+        // The nested hierarchies list main effects first, in table order after the intercept.
+        for (var i = 1; i < large.Terms.Count && large.Terms[i].Axes is [var axis]; i++)
+        {
+            if (i < small.Terms.Count && small.Terms[i].Axes is [var other] && other == axis)
+                continue;
+            var totals = large.Table.Margin(axis);
+            return !totals.AsSpan().ContainsAnyExcept(totals[0]);
+        }
+
+        return false;
     }
 
     /// <summary>Refuses two fits of different experiments.</summary>

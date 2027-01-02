@@ -2,24 +2,45 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.Statistics.Modeling.Tables;
 
 namespace Axiotypic.Statistics.Categorical;
 
 /// <summary>A reproducible search path or branching search. Inference after selection is exploratory.</summary>
 public sealed class SearchTrace
 {
-    internal SearchTrace(TableFit? start, IEnumerable<TableFit> models, List<SearchMove> moves, string reason, bool complete,
+    internal SearchTrace(ModelSearch search, IEnumerable<TableFit> models, string reason, bool complete,
         int visits, int fits, long bytes)
     {
-        Start = start;
+        Candidates = search.Candidates;
+        Options = search.Options;
+        StepwiseDirection = search.StepwiseDirection;
+        StartSpec = search.StartSpec;
+        Start = search.Start;
+        Dispersion = search.Dispersion;
         Models = models.ToImmutableArray();
-        Moves = moves.ToImmutableArray();
+        Moves = search.Moves.ToImmutableArray();
         StoppingReason = reason;
         Complete = complete;
         Visits = visits;
         Fits = fits;
         CacheBytes = bytes;
     }
+
+    /// <summary>Gets the immutable family, including the experiment, required terms and term order.</summary>
+    public CandidateSet Candidates { get; }
+
+    /// <summary>Gets the immutable controls used for the search, including defaults and budgets.</summary>
+    public SelectionOptions Options { get; }
+
+    /// <summary>Gets the direction for <see cref="Selection.Stepwise"/>, or null for an edge or branching search.</summary>
+    public SearchDirection? StepwiseDirection { get; }
+
+    /// <summary>Gets the initial hierarchy, even if its fit failed or exceeded the cache limit.</summary>
+    public LogLinearSpec StartSpec { get; }
+
+    /// <summary>Gets the estimated dispersion of the largest model used to compare Cₚ, or null if none was used.</summary>
+    public double? Dispersion { get; }
 
     /// <summary>Gets the initial fit, or null if it was ineligible.</summary>
     public TableFit? Start { get; }

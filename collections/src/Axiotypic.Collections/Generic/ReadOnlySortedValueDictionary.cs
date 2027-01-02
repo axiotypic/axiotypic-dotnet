@@ -282,47 +282,4 @@ public class ReadOnlySortedValueDictionary<TKey, TValue>
     {
         throw ReadOnlyGuard.Error();
     }
-
-    private static ReadOnlySortedValueDictionary<TKey, TValue> Copy(IEnumerable<KeyValuePair<TKey, TValue>> value)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        return new(value);
-    }
-
-#pragma warning disable CA2225 // Languages without these operators can use the constructors, which copy too.
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> containing the entries of the specified array.
-    /// </summary>
-    public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(KeyValuePair<TKey, TValue>[] value)
-    {
-        return Copy(value);
-    }
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> containing the entries of the specified collection.
-    /// </summary>
-    public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(ListCollection<KeyValuePair<TKey, TValue>> value)
-    {
-        return Copy(value);
-    }
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> containing the entries of the specified collection.
-    /// </summary>
-    public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(System.Collections.ObjectModel.Collection<KeyValuePair<TKey, TValue>> value)
-    {
-        return Copy(value);
-    }
-
-    /// <summary>
-    /// Creates a <see cref="ReadOnlySortedValueDictionary{TKey, TValue}"/> containing the entries of the specified dictionary,
-    /// sorted by the default comparer.
-    /// </summary>
-    public static explicit operator ReadOnlySortedValueDictionary<TKey, TValue>(Dictionary<TKey, TValue> value)
-    {
-        return Copy(value);
-    }
-
-#pragma warning restore CA2225
 }

@@ -1,0 +1,98 @@
+data,slopes,rows,seed,findings,divergences,again,target095,target099
+independent,5,4,403,Divergences,1,1,1,1
+independent,5,256,401,Divergences,1,0,1,1
+independent,5,256,402,Divergences+RankNormalizedRHat,4,0,1,1
+independent,5,256,406,Divergences+BulkEffectiveSampleSize,1,1,1,0
+independent,5,1024,401,Divergences,1,0,0,0
+independent,5,1024,402,Divergences+TailEffectiveSampleSize,1,0,0,1
+independent,5,1024,403,RankNormalizedRHat+BulkEffectiveSampleSize,0,0,0,0
+independent,5,1024,404,RankNormalizedRHat+BulkEffectiveSampleSize,0,0,0,0
+independent,5,1024,405,RankNormalizedRHat,0,0,0,0
+independent,5,1024,406,BulkEffectiveSampleSize,0,0,1,0
+independent,5,1024,407,BulkEffectiveSampleSize,0,0,0,0
+independent,5,1024,408,RankNormalizedRHat+BulkEffectiveSampleSize,0,0,0,0
+independent,12,4,401,Divergences,4,1,1,1
+independent,12,4,403,Divergences+TailEffectiveSampleSize,7,1,0,1
+independent,12,4,404,Divergences,2,0,1,1
+independent,12,4,406,Divergences,1,1,1,1
+independent,12,4,407,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,18,1,0,1
+independent,12,4,408,Divergences,3,1,1,1
+independent,12,256,402,RankNormalizedRHat,0,1,1,1
+independent,12,256,408,RankNormalizedRHat,0,1,1,1
+independent,12,1024,401,RankNormalizedRHat+BulkEffectiveSampleSize,0,0,1,0
+independent,12,1024,404,RankNormalizedRHat+BulkEffectiveSampleSize,0,0,0,0
+independent,50,4,401,Divergences,1,1,1,1
+independent,50,4,402,Divergences+TailEffectiveSampleSize,6,1,0,1
+independent,50,4,403,Divergences,5,0,1,1
+independent,50,4,404,Divergences,3,1,0,1
+independent,50,4,405,Divergences,1,0,0,1
+independent,50,4,406,Divergences,10,0,0,1
+independent,50,4,407,Divergences,2,0,0,1
+independent,50,4,408,Divergences+RankNormalizedRHat+TailEffectiveSampleSize,9,0,0,1
+independent,50,16,404,RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,0,1,1,1
+independent,50,1024,401,RankNormalizedRHat,0,1,1,0
+independent,50,1024,408,BulkEffectiveSampleSize,0,0,0,0
+correlated,5,16,401,RankNormalizedRHat,0,1,1,1
+correlated,5,16,402,Divergences,2,0,1,1
+correlated,5,16,404,Divergences,1,0,1,1
+correlated,5,16,405,Divergences,1,1,1,1
+correlated,5,16,408,Divergences,2,0,0,1
+correlated,5,64,401,Divergences+RankNormalizedRHat,1,0,1,1
+correlated,5,64,402,Divergences,4,1,0,1
+correlated,5,64,403,Divergences,1,1,1,1
+correlated,5,64,405,Divergences,1,0,1,1
+correlated,5,64,406,Divergences,18,0,0,1
+correlated,5,64,408,Divergences,1,0,1,1
+correlated,5,256,401,RankNormalizedRHat,0,1,1,1
+correlated,5,256,402,RankNormalizedRHat,0,1,1,1
+correlated,5,256,404,Divergences+TailEffectiveSampleSize,12,0,0,0
+correlated,5,256,407,Divergences+RankNormalizedRHat+TailEffectiveSampleSize,8,0,0,1
+correlated,5,1024,401,RankNormalizedRHat,0,0,0,0
+correlated,5,1024,402,RankNormalizedRHat,0,0,1,1
+correlated,5,1024,403,RankNormalizedRHat,0,0,1,0
+correlated,5,1024,404,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,32,1,0,0
+correlated,5,1024,406,Divergences+RankNormalizedRHat+BulkEffectiveSampleSize+TailEffectiveSampleSize,149,0,1,1
+correlated,5,1024,408,Divergences+RankNormalizedRHat+TailEffectiveSampleSize,3,0,0,1
+correlated,12,4,401,Divergences,1,1,1,1
+correlated,12,4,402,Divergences,1,0,1,1
+correlated,12,4,403,Divergences,1,0,0,1
+correlated,12,4,405,Divergences,2,0,1,1
+correlated,12,4,407,Divergences,2,0,1,1
+correlated,12,4,408,Divergences,1,1,0,1
+correlated,12,16,402,Divergences,10,0,0,1
+correlated,12,16,403,Divergences,1,0,1,1
+correlated,12,16,404,Divergences,15,0,0,1
+correlated,12,16,405,Divergences,6,1,0,1
+correlated,12,16,406,Divergences,14,1,1,1
+correlated,12,16,407,Divergences,2,0,1,1
+correlated,12,16,408,Divergences,1,0,1,1
+correlated,12,64,401,Divergences,5,0,0,1
+correlated,12,256,405,TailEffectiveSampleSize,0,0,1,1
+correlated,12,256,407,Divergences,1,1,1,1
+correlated,12,1024,402,RankNormalizedRHat,0,1,1,0
+correlated,12,1024,403,RankNormalizedRHat,0,1,0,0
+correlated,12,1024,405,RankNormalizedRHat,0,0,1,1
+correlated,50,4,401,Divergences,36,0,0,1
+correlated,50,4,402,Divergences+TailEffectiveSampleSize,71,0,0,1
+correlated,50,4,403,Divergences,7,0,1,1
+correlated,50,4,404,Divergences,20,0,0,1
+correlated,50,4,405,Divergences,12,0,0,1
+correlated,50,4,406,Divergences,21,0,1,1
+correlated,50,4,407,Divergences,12,0,1,1
+correlated,50,4,408,Divergences,7,0,0,0
+correlated,50,16,402,Divergences,19,0,0,0
+correlated,50,16,405,Divergences,2,0,1,1
+correlated,50,16,406,Divergences,2,0,0,1
+correlated,50,16,408,Divergences,1,0,1,1
+correlated,50,64,403,Divergences,1,0,1,1
+correlated,50,64,408,Divergences,1,1,1,1
+correlated,50,256,406,Divergences,1,1,1,1
+yes or no,5,1024,401,BulkEffectiveSampleSize,0,0,0,1
+yes or no,5,1024,403,RankNormalizedRHat+BulkEffectiveSampleSize,0,0,1,1
+yes or no,5,1024,404,BulkEffectiveSampleSize,0,0,1,0
+yes or no,5,1024,406,RankNormalizedRHat,0,1,1,1
+yes or no,5,1024,408,BulkEffectiveSampleSize,0,0,1,1
+yes or no,12,1024,402,RankNormalizedRHat,0,1,1,1
+yes or no,12,1024,405,RankNormalizedRHat,0,1,0,0
+yes or no,12,1024,407,RankNormalizedRHat,0,1,1,1
+yes or no,50,64,406,RankNormalizedRHat+BulkEffectiveSampleSize,0,0,0,0

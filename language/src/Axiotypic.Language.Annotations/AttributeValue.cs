@@ -34,7 +34,7 @@ public sealed record AttributeValue
     // Each of these characters ends an item, a field or a row.
     private const string Terminators = "|\t\r\n";
 
-    private readonly ReadOnlyValueCollection<CharSequence> _values;
+    private readonly ReadOnlyValueList<CharSequence> _values;
 
     /// <summary>
     /// Initializes a new <see cref="AttributeValue"/> with the specified name and a snapshot of the values.
@@ -47,15 +47,15 @@ public sealed record AttributeValue
     /// <exception cref="ArgumentException">The name or a value is not valid or contains half of a surrogate pair, or
     /// the attribute is a flag named <c>_</c>, which CoNLL-U reads as an empty column.</exception>
     public AttributeValue(CharSequence name, IEnumerable<CharSequence> values)
-        : this(name, FixedValueCollection<CharSequence>.CopyOf(values))
+        : this(name, FixedValueList<CharSequence>.CopyOf(values))
     {
     }
 
     /// <inheritdoc cref="AttributeValue(CharSequence, IEnumerable{CharSequence})"/>
-    public AttributeValue(CharSequence name, ReadOnlyValueCollection<CharSequence> values)
+    public AttributeValue(CharSequence name, ReadOnlyValueList<CharSequence> values)
     {
         ArgumentNullException.ThrowIfNull(values);
-        values = FixedValueCollection<CharSequence>.From(values);
+        values = FixedValueList<CharSequence>.From(values);
 
         if (name.IsEmpty || char.IsWhiteSpace(name[0]) || name.Contains('=') || name.Span.ContainsAny(Terminators))
         {
@@ -98,7 +98,7 @@ public sealed record AttributeValue
     /// <summary>
     /// Gets the values of the attribute. A flag has none.
     /// </summary>
-    public ReadOnlyValueCollection<CharSequence> Values => _values;
+    public ReadOnlyValueList<CharSequence> Values => _values;
 
     internal int GetCharCount()
     {
@@ -203,7 +203,7 @@ public sealed record AttributeValue
             values.Add(valuesText[range]);
         }
 
-        result = new(text[..i], new FixedValueCollection<CharSequence>(values));
+        result = new(text[..i], new FixedValueList<CharSequence>(values));
         return true;
     }
 

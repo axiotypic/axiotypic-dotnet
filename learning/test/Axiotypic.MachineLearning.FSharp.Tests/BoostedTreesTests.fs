@@ -14,12 +14,16 @@ open Axiotypic.MachineLearning
 open Axiotypic.MachineLearning.Explainability
 open Axiotypic.MachineLearning.Trees
 open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Numerics.Serialization
 open Xunit
 
 [<Literal>]
 let private FolderVariable = "AXIOTYPIC_TREES_EXCHANGE"
 
 let private names = [ "squared"; "huber"; "absolute"; "categories" ]
+let private classifiers = [ "classifier"; "classifier-categories" ]
+
+let private hasCategories (name: string) = name.EndsWith("categories", StringComparison.Ordinal)
 
 let private matrix columns (values: double[]) =
     Tensor.Create(values, ReadOnlySpan [| nativeint (values.Length / columns); nativeint columns |])
@@ -130,7 +134,7 @@ let private newRows name =
                     if i % 7 = 0 then nan else value
             |]
 
-    if name = "categories" then withCategories 8. x else x
+    if hasCategories name then withCategories 8. x else x
 
 let private bits (values: double[]) = values |> Array.collect (fun value -> BitConverter.GetBytes value)
 
@@ -140,6 +144,40 @@ let private data rows =
     let step row = if x[3 * row + 1] > 0.4 then 2. else 0.
     let y = Array.init rows (fun row -> 3. * x[3 * row] + step row + 0.3 * random.NextDouble())
     matrix 3 x, y
+
+/// Everything that the other language must reproduce, in one list.
+let private results (model: BoostedTreesClassificationModel) x =
+    Array.concat
+        [
+            [| float model.TreeCount; model.StartingLogOdds |]
+            model.PredictLogOdds x
+            model.PredictProbabilities x
+            model.PredictLabels x
+            [| float (model.CountNewCategories x).RowCount |]
+        ]
+
+let private saveClassifiers folder x y =
+    let mean = Array.average y
+    let labels = y |> Array.map (fun value -> if value > mean then 2. else 7.)
+
+    for name in classifiers do
+        // An empty list marks no column.
+        let categories = CategoryColumns((if hasCategories name then [| 0 |] else [||]), minRows = 5)
+        let tree = TreeRegressors.RegressionTree(maxLeaves = 8, minRowsPerLeaf = 5, categories = categories)
+
+        let fit threshold =
+            let rule = LabelRule(positiveLabel = 2., negativeLabel = 7., threshold = threshold, tieIsPositive = false)
+
+            TreeClassifiers
+                .BoostedTrees(200, 0.07, labelRule = rule, tree = tree)
+                .StopEarly(Splits.Holdout 0.25, patience = 20)
+                .Fit((if hasCategories name then withCategories 6. x else x), labels, FitOptions(Seed = 1465UL))
+
+        // The rule does not change the trees, so a second fit with the same seed ties with the first at the threshold.
+        let model = fit ((fit 0.5).PredictProbabilities(newRows name)[0])
+        Assert.InRange(model.TreeCount, 2, 179) // Early stopping dropped trees.
+        using (File.Create(Path.Combine(folder, name + ".trees"))) model.Save
+        File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits (results model (newRows name)))
 
 let private saveAll folder =
     let x, y = data 200
@@ -163,6 +201,8 @@ let private saveAll folder =
         using (File.Create(Path.Combine(folder, name + ".trees"))) model.Save
         File.WriteAllBytes(Path.Combine(folder, name + ".bits"), bits (model.Predict(newRows name)))
 
+    saveClassifiers folder x y
+
 let private sharedFolder () = Option.ofObj (Environment.GetEnvironmentVariable FolderVariable)
 
 let private inTemporaryFolder test =
@@ -182,7 +222,7 @@ let private inFolder test =
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(8, Directory.GetFiles(folder).Length))
+        Assert.Equal(12, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -196,7 +236,21 @@ let Load () =
             Assert.Equal<byte>(
                 File.ReadAllBytes(Path.Combine(folder, name + ".bits")),
                 bits (model.Predict(newRows name))
-            ))
+            )
+
+        for name in classifiers do
+            use file = File.OpenRead(Path.Combine(folder, name + ".trees"))
+            let model = BoostedTreesClassificationModel.Load file
+            let rows = newRows name
+            Assert.True(model.TreeCount > 1)
+            Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, name + ".bits")), bits (results model rows))
+            Assert.Equal(hasCategories name, (model.CountNewCategories rows).RowCount > 0)
+            // The writer chose the probability of the first row as the threshold. A tie gives the negative label, which is 7.
+            let rule = model.LabelRule
+            Assert.Equal(LabelRule(2., 7., rule.Threshold, false), rule)
+            Assert.Equal(rule.Threshold, (model.PredictProbabilities rows)[0])
+            Assert.Equal(7., (model.PredictLabels rows)[0])
+            Assert.Contains(2., model.PredictLabels rows))
 
 /// Runs one test above, or its C# twin, in a new process.
 let private run (project: string) (tests: string) (folder: string) =
@@ -348,6 +402,28 @@ let ``one tree of two leaves gives a raw score, a probability and a label`` () =
     Assert.Equal(1, model.TreeCount)
     Assert.Equal(4., model.TotalGains[0])
     Assert.Equal(1, model.SplitCounts[0])
+
+[<Fact>]
+let ``a saved classifier keeps its labels`` () =
+    let x = matrix 1 [| 1.; 2.; 3.; 4. |]
+    let tree = TreeRegressors.RegressionTree(maxLeaves = 2)
+    let rule = LabelRule(positiveLabel = 2., negativeLabel = 7.)
+    let plan = TreeClassifiers.BoostedTrees(trees = 1, learningRate = 1., labelRule = rule, tree = tree)
+    let model = plan.Fit(x, [| 7.; 7.; 2.; 2. |])
+    use file = new MemoryStream()
+    model.Save file
+    file.Position <- 0L
+    let loaded = BoostedTreesClassificationModel.Load file
+    Assert.Equal(rule, loaded.LabelRule)
+    Assert.Equal<float>([| -2.; -2.; 2.; 2. |], loaded.PredictLogOdds x)
+    Assert.Equal<float>([| 7.; 7.; 2.; 2. |], loaded.PredictLabels x)
+
+    // The other kind of model needs the other method.
+    file.Position <- 0L
+    let error = Assert.Throws<FormatException>(fun () -> BoostedTreesRegressionModel.Load file |> ignore)
+    Assert.Contains("BoostedTreesClassificationModel.Load", error.Message)
+    Assert.Throws<NotSupportedException>(fun () -> model.Save(new MemoryStream(), SavedFileLimits(MaxFileBytes = 64L)))
+    |> ignore
 
 [<Theory>]
 [<InlineData(false)>]

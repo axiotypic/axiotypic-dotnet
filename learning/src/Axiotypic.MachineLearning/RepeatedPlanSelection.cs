@@ -32,7 +32,8 @@ public sealed class RepeatedPlanSelection<TModel> : IContentSource
     public IReadOnlyList<RepeatedPlanScores> Scores { get; }
 
     /// <summary>Shows mean pooled scores across repetitions, marking the winning plan even when rows are limited.</summary>
-    public RichContent ToContent(ContentOptions options) => SelectionContent.RepeatedPlans(options, BestIndex, Scores);
+    public RichContent ToContent(ContentOptions options) =>
+        SelectionContent.RepeatedPlans(options, BestIndex, Scores, Best.Labels);
 
     /// <summary>Writes the scores as plain text with the invariant culture and default display limits.</summary>
     public override string ToString() => TextContentWriter.Render(this);
