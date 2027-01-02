@@ -261,24 +261,29 @@ public sealed record GraphDrawing
         var (acrossX, acrossY) = (-dy / length, dx / length);
         var beside = (double.Abs(acrossX) * width / 2) + (double.Abs(acrossY) * LabelHeight / 2) + arrow.Width;
         var hidden = double.Min(width / double.Abs(dx), LabelHeight / double.Abs(dy));
-        List<double> offsets = hidden > MostHidden ? [beside, -beside] : [0, beside, -beside];
+        double[] offsets = hidden > MostHidden ? [beside, -beside] : [0, beside, -beside];
+        var candidates = offsets.SelectMany(offset => s_labelPlaces.Select(share => At(share, offset, 0))).ToList();
         if (length < width && double.Abs(dy) < double.Abs(dx))
         {
-            // The gap between two boxes side by side is too narrow for the effect, so it can also go above or below them.
+            // The gap between two boxes side by side is too narrow for the effect, so it can also go above or below them. If a
+            // third box is there, it can go a little to one side.
             var outside = ((BoxHeight + LabelHeight) / 2) + 3 + (double.Abs(dy / dx) * BoxWidth / 2);
-            offsets.AddRange([-outside, outside]);
+            double[] sides = [0, -width / 2.0, width / 2.0, -width, width];
+            candidates.AddRange(sides.SelectMany(aside => new[] { At(0.5, -outside, aside), At(0.5, outside, aside) }));
         }
 
-        var candidates = offsets.SelectMany(offset => s_labelPlaces.Select(share => new RectD(
-            arrow.Start.X + (share * dx) + (offset * acrossX) - (width / 2.0),
-            arrow.Start.Y + (share * dy) + (offset * acrossY) - (LabelHeight / 2), width, LabelHeight))).ToList();
         return candidates.MinBy(label => GetOverlap(label, canvas, boxes, labels));
+
+        RectD At(double share, double offset, double aside) => new(
+            arrow.Start.X + (share * dx) + (offset * acrossX) + aside - (width / 2.0),
+            arrow.Start.Y + (share * dy) + (offset * acrossY) - (LabelHeight / 2), width, LabelHeight);
     }
 
-    // The area of an effect that covers something or is outside the drawing.
+    // The area of an effect that covers something or is outside the drawing. Outside counts half, because a person can still select
+    // the effect there. Over a box, the press can go to the box.
     private static double GetOverlap(
         RectD label, RectD canvas, IReadOnlyCollection<PointD> boxes, IReadOnlyCollection<RectD> labels) =>
-        GetOutside(label, canvas)
+        (GetOutside(label, canvas) / 2)
         + boxes.Select(box => new RectD(box.X - (BoxWidth / 2), box.Y - (BoxHeight / 2), BoxWidth, BoxHeight)).Concat(labels)
             .Sum(other => GetOverlap(label, other));
 

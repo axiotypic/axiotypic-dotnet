@@ -309,6 +309,57 @@ public class CausalGraphTests
         Assert.True(label.Y >= 0 && label.Bottom <= drawing.Height);
     }
 
+    // A third box can take the space below the first two. The effect then has free space a little to the left.
+    [Theory]
+    [InlineData(0, 0.23)]
+    [InlineData(0, 0.2)]
+    [InlineData(1, 0.77)]
+    [InlineData(1, 0.8)]
+    public void EffectBetweenCloseBoxes_AvoidsAThirdBox(double y, double third)
+    {
+        var drawing = DrawCloseBoxes(1, y, 0.45, third);
+        var label = Assert.Single(drawing.Arrows).LabelBounds;
+
+        Assert.DoesNotContain(drawing.Variables, drawn => Overlap(label, drawn));
+        Assert.True(label.Y >= 0 && label.Bottom <= drawing.Height);
+        Assert.Equal(GripKind.Arrow, GetGripOfEffect(drawing));
+    }
+
+    // Some places of the third box leave no free space. A person can still select the effect there.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.05)]
+    [InlineData(1.15)]
+    public void EffectBetweenCloseBoxes_CanBeSelected(double gap)
+    {
+        foreach (var y in new[] { 0, 1 })
+        {
+            for (var row = 9; row <= 20; row++)
+            {
+                for (var column = 0; column <= 20; column++)
+                {
+                    var (thirdX, distance) = (column / 20.0, row / 50.0);
+                    var drawing = DrawCloseBoxes(gap, y, thirdX, double.Abs(y - distance));
+                    Assert.True(GetGripOfEffect(drawing) == GripKind.Arrow, $"y {y}, third box at {thirdX}, {distance} away");
+                }
+            }
+        }
+    }
+
+    private static GraphDrawing DrawCloseBoxes(double gap, double y, double thirdX, double thirdY) => GraphDrawing.Create(
+        new()
+        {
+            Graph = CausalGraph.Create(
+                [new(0, "A", true, 0, y), new(1, "B", true, gap * GraphDrawing.SmallestStep, y), new(2, "C", true, thirdX, thirdY)],
+                [new(0, 1, 0.3)]),
+        }, null, GraphDrawing.SmallestWidth);
+
+    private static GripKind? GetGripOfEffect(GraphDrawing drawing)
+    {
+        var label = drawing.Arrows.Single().LabelBounds;
+        return drawing.GetGrip(label.X + (label.Width / 2), label.Y + (label.Height / 2), GraphSelection.None)?.Kind;
+    }
+
     [Fact]
     public void Create_RefusesPartsThatDoNotFit()
     {
