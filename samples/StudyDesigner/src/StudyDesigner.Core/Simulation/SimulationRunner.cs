@@ -7,7 +7,7 @@ namespace StudyDesigner.Core.Simulation;
 public sealed class SimulationRunner : IDisposable
 {
     private readonly Lock _lock = new();
-    private readonly Action<SimulationState> _report;
+    private readonly Action<PageSimulation> _report;
     private readonly Action<Exception> _failed;
     private readonly int _workers;
     private CancellationTokenSource? _current;
@@ -16,7 +16,7 @@ public sealed class SimulationRunner : IDisposable
     /// <param name="report">Receives each state, on a worker thread.</param>
     /// <param name="failed">Receives an exception from the simulation, on a worker thread.</param>
     /// <param name="workers">How many studies to analyze at once.</param>
-    public SimulationRunner(Action<SimulationState> report, Action<Exception> failed, int workers)
+    public SimulationRunner(Action<PageSimulation> report, Action<Exception> failed, int workers)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(failed);
@@ -25,10 +25,10 @@ public sealed class SimulationRunner : IDisposable
     }
 
     /// <summary>Starts a simulation. It replaces one that still runs.</summary>
-    /// <param name="inputs">Inputs for a posterior probability without problems.</param>
-    public void Start(StudyInputs inputs)
+    /// <param name="simulation">A simulation that has not started.</param>
+    public void Start(PageSimulation simulation)
     {
-        ArgumentNullException.ThrowIfNull(inputs);
+        ArgumentNullException.ThrowIfNull(simulation);
         Discard();
         var source = new CancellationTokenSource();
         lock (_lock)
@@ -36,7 +36,7 @@ public sealed class SimulationRunner : IDisposable
             _current = source;
         }
 
-        _ = RunAsync(inputs, source).ContinueWith(task => _failed(task.Exception!.InnerException!), CancellationToken.None,
+        _ = RunAsync(simulation, source).ContinueWith(task => _failed(task.Exception!.InnerException!), CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
     }
 
@@ -63,11 +63,11 @@ public sealed class SimulationRunner : IDisposable
     /// <inheritdoc/>
     public void Dispose() => Discard();
 
-    private async Task RunAsync(StudyInputs inputs, CancellationTokenSource source)
+    private async Task RunAsync(PageSimulation simulation, CancellationTokenSource source)
     {
         try
         {
-            Report(await SimulationRun.RunAsync(inputs, Report, _workers, source.Token).ConfigureAwait(false));
+            Report(await simulation.RunAsync(Report, _workers, source.Token).ConfigureAwait(false));
         }
         finally
         {
@@ -82,7 +82,7 @@ public sealed class SimulationRunner : IDisposable
             }
         }
 
-        void Report(SimulationState state)
+        void Report(PageSimulation state)
         {
             bool isCurrent;
             lock (_lock)

@@ -21,6 +21,8 @@ namespace Axiotypic.Plot.Tests;
 /// </remarks>
 public class HeatMapTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private const int PixelsPerUnit = 2;
 
     private static readonly FixedTextMeasurer _text = new();
@@ -317,7 +319,7 @@ public class HeatMapTests
     public void ANumberOutsideTheLimitsHasTheColorOfTheLimit()
     {
         var scale = ColorScale.Around(0.0, new Range<double>(-0.25, 0.25));
-        var prepared = Figure.Single(Panel.Create(Change()).WithColorScale(scale)).Prepare();
+        var prepared = Figure.Single(Panel.Create(Change()).WithColorScale(scale)).Prepare(Token);
         var layout = Layout(Figure.Single(Panel.Create(Change()).WithColorScale(scale)));
         using var page = Render(layout);
         var cells = CellCenters(layout.Panels[0], 3, 3);
@@ -445,7 +447,7 @@ public class HeatMapTests
 
         var culture = (CultureInfo)CultureInfo.GetCultureInfo("de-DE").Clone();
         culture.NumberFormat.NegativeSign = "\u2212";
-        var layout = Figure.Single(Panel.Create(Row(-1.25e-32, 2e-32).WithCellLabels())).Prepare().Layout(
+        var layout = Figure.Single(Panel.Create(Row(-1.25e-32, 2e-32).WithCellLabels())).Prepare(Token).Layout(
             new(600, 400), new TextStyle(DejaVuSans.Regular, 12), culture, TestContext.Current.CancellationToken);
         Assert.Equal(
             ["\u22121,25e\u221232", "2e\u221232"],
@@ -462,7 +464,7 @@ public class HeatMapTests
     [Fact]
     public void LabelsUseTheCultureOfTheLayout()
     {
-        var layout = Figure.Single(Panel.Create(Row(0.5, 1.5).WithCellLabels())).Prepare().Layout(
+        var layout = Figure.Single(Panel.Create(Row(0.5, 1.5).WithCellLabels())).Prepare(Token).Layout(
             new(600, 400), new TextStyle(DejaVuSans.Regular, 12), CultureInfo.GetCultureInfo("de-DE"), TestContext.Current.CancellationToken);
 
         Assert.Equal(["0,5", "1,5"], layout.Labels.Where(label => label.Role == LabelRole.Cell).Select(label => label.Text));
@@ -476,7 +478,7 @@ public class HeatMapTests
         var numbers = Enumerable.Repeat(1, 12).ToArray();
         (numbers[3], numbers[4]) = (1000000, 2000000);
         var layer = Mark.HeatMap(labels, ["a"], new ReadOnlyTensorSpan<int>(numbers, [1, 12])).WithCellLabels();
-        var layout = FigureLayout.Create(Figure.Single(Panel.Create(layer)).Prepare(), new(460, 300), _text, out var problems,
+        var layout = FigureLayout.Create(Figure.Single(Panel.Create(layer)).Prepare(Token), new(460, 300), _text, out var problems,
             TestContext.Current.CancellationToken);
 
         Assert.NotNull(layout);

@@ -79,14 +79,6 @@ let private weight =
         10.
     |]
 
-/// The straight line that fits the curve best at the rows: its value at zero and its slope.
-let private lineThrough (x: float array) (curve: Expr) =
-    let center = Array.average x
-    let spread = x |> Array.sumBy (fun value -> (value - center) ** 2.)
-    let weights = x |> Array.map (fun value -> (value - center) / spread)
-    let slope = Functions.Sum(curve * weights)
-    Functions.Sum curve / float x.Length - center * slope, slope
-
 [<Fact>]
 [<Trait("Tier", "Slow")>]
 let ``The form that samples the whole curve gives the answers of the other form`` () =
@@ -119,7 +111,7 @@ let ``The form that samples the whole curve gives the answers of the other form`
         build (
             bayes {
                 let! trend = curve
-                let lineLevel, lineSlope = lineThrough month trend.Values
+                let struct (lineLevel, lineSlope) = trend.StraightLine()
                 let levelMean, slopeMean = 3.5 + lineLevel, 0.5 + lineSlope
                 let! wholeLevel = parameter "whole level" (Normal(levelMean, 1.))
                 let! wholeSlope = parameter "whole slope" (Normal(slopeMean, 0.3))

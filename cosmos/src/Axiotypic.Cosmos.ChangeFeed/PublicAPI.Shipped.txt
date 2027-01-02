@@ -4,6 +4,7 @@ Axiotypic.Cosmos.ChangeFeed.ChangeFeedBatchFailedException.ChangeFeedBatchFailed
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedBatchFailedException.ChangeFeedBatchFailedException(string? message) -> void
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedBatchFailedException.ChangeFeedBatchFailedException(string? message, System.Exception? innerException) -> void
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedBatchProcessor
+Axiotypic.Cosmos.ChangeFeed.ChangeFeedBatchProcessor.ChangeFeedBatchProcessor(string! processorName, Axiotypic.Cosmos.ChangeFeed.ChangeFeedHostOptions! options, Axiotypic.Cosmos.ChangeFeed.IChangeFeedQuarantineStore! quarantineStore) -> void
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedBatchProcessor.ChangeFeedBatchProcessor(string! processorName, Axiotypic.Cosmos.ChangeFeed.ChangeFeedHostOptions! options, Axiotypic.Cosmos.ChangeFeed.IChangeFeedQuarantineStore! quarantineStore, Axiotypic.Cosmos.ChangeFeed.IChangeFeedFailureClassifier! classifier, Axiotypic.Cosmos.ChangeFeed.IChangeFeedMetrics! metrics, System.TimeProvider! timeProvider, Microsoft.Extensions.Logging.ILogger! logger) -> void
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedBatchProcessor.ProcessBatchAsync(Axiotypic.Cosmos.ChangeFeed.IChangeFeedItemProcessor! itemProcessor, string! leaseToken, System.Collections.Generic.IReadOnlyCollection<System.Text.Json.JsonElement>! changes, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedFailureClassifier
@@ -57,6 +58,7 @@ Axiotypic.Cosmos.ChangeFeed.ChangeFeedHostOptions.StartTime.get -> System.DateTi
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedHostOptions.StartTime.set -> void
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItem
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItem.ChangeFeedItem(System.Text.Json.JsonElement document, Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance! provenance) -> void
+Axiotypic.Cosmos.ChangeFeed.ChangeFeedItem.Deserialize<T>() -> T
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItem.Deserialize<T>(System.Text.Json.JsonSerializerOptions? options) -> T
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItem.Deserialize<T>(System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! jsonTypeInfo) -> T
 Axiotypic.Cosmos.ChangeFeed.ChangeFeedItem.Document.get -> System.Text.Json.JsonElement
@@ -159,6 +161,7 @@ Axiotypic.Cosmos.ChangeFeed.QuarantinedChangeFeedItem.Source.init -> void
 Axiotypic.Cosmos.ChangeFeed.QuarantinedChangeFeedItem.TimeToLive.get -> int?
 Axiotypic.Cosmos.ChangeFeed.QuarantinedChangeFeedItem.TimeToLive.init -> void
 Axiotypic.Cosmos.ChangeFeed.QuarantinedChangeFeedItem.Type.get -> string!
+Axiotypic.Cosmos.ChangeFeed.QuarantinedChangeFeedItem.WithoutDocument() -> Axiotypic.Cosmos.ChangeFeed.QuarantinedChangeFeedItem!
 const Axiotypic.Cosmos.ChangeFeed.ChangeFeedHostOptions.DefaultMaxAttempts = 5 -> int
 const Axiotypic.Cosmos.ChangeFeed.ChangeFeedHostOptions.DefaultMaxQuarantinedDocumentBytes = 65536 -> int
 const Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.UnknownPartition = "_unknown" -> string!
@@ -176,6 +179,7 @@ static Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.operator ==(Axiotypi
 static Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.TryRead(System.Text.Json.JsonElement document, string! databaseName, string! containerName, string! partitionKeyPath, string? leaseToken) -> Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance?
 static Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance.TryRead(System.Text.Json.JsonElement document, string! databaseName, string! containerName, string! partitionKeyPath, string? leaseToken, out Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance? provenance) -> bool
 static Axiotypic.Cosmos.ChangeFeed.ChangeFeedServiceCollectionExtensions.AddCosmosChangeFeedProcessor<TProcessor>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! processorName, System.Action<Axiotypic.Cosmos.ChangeFeed.ChangeFeedHostOptions!>! configure) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Axiotypic.Cosmos.ChangeFeed.QuarantinedChangeFeedItem.ComputeDocumentHash(System.Text.Json.JsonElement document) -> string!
 static Axiotypic.Cosmos.ChangeFeed.QuarantinedChangeFeedItem.CreateId(string! processorName, Axiotypic.Cosmos.ChangeFeed.ChangeFeedItemProvenance! provenance) -> string!
 static readonly Axiotypic.Cosmos.ChangeFeed.ChangeFeedFailureClassifier.Default -> Axiotypic.Cosmos.ChangeFeed.ChangeFeedFailureClassifier!
 static readonly Axiotypic.Cosmos.ChangeFeed.ChangeFeedHostOptions.DefaultMaxRetryDelay -> System.TimeSpan

@@ -42,7 +42,7 @@ public sealed class EffectFitTests
         var plot = CausalPlot.Effects(fit.Summary, draws.Summary);
 
         Assert.Equal(fit.Summary.Concat(draws.Summary), plot.Rows);
-        var intervals = plot.Figure.Prepare().GetTable("intervals");
+        var intervals = plot.Figure.Prepare(TestContext.Current.CancellationToken).GetTable("intervals");
         Assert.Equal([fit.Summary[2].Lower!.Value, draws.Summary[2].Lower!.Value], intervals.Values<double>("lower"));
         Assert.Equal([fit.Summary[2].Upper!.Value, draws.Summary[2].Upper!.Value], intervals.Values<double>("upper"));
 
@@ -85,8 +85,8 @@ public sealed class EffectFitTests
         var description = root.Element(svg + "desc")!.Value;
         Assert.Contains("All 200 training rows, equally weighted", description, StringComparison.Ordinal);
         Assert.Contains("tutoring = 1 minus tutoring = 0", description, StringComparison.Ordinal);
-        Assert.Contains("Confidence interval", description, StringComparison.Ordinal);
-        Assert.Contains("Credible interval", description, StringComparison.Ordinal);
+        Assert.Contains("95% confidence interval", description, StringComparison.Ordinal);
+        Assert.Contains("95% credible interval", description, StringComparison.Ordinal);
         Assert.Contains("0.45", description, StringComparison.Ordinal);
         Assert.Contains("0.6", description, StringComparison.Ordinal);
         Assert.NotEmpty(root.Descendants(svg + "path"));

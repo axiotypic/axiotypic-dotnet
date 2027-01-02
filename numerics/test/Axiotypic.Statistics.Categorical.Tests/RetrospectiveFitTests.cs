@@ -120,6 +120,36 @@ public sealed class RetrospectiveFitTests
     }
 
     [Fact]
+    public void C18ThreeKnownSamplingFractionsCalibrateOnlyTheIntercepts()
+    {
+        // Two profiles and two coefficients per class reproduce the observed odds. Dividing each count by the sampling
+        // fraction of its class gives the population counts below.
+        var spec = Example([[2, 6, 2], [8, 4, 5]], [3, 4]);
+        double[] fractions = [1.0 / 16, 1.0 / 12, 1.0 / 20];
+        var fit = RetrospectiveLogit.Fit(spec, fractions, Token).GetFitOrThrow();
+        var plain = RetrospectiveLogit.Fit(spec, cancellationToken: Token).GetFitOrThrow();
+        double[] population = [32, 72, 40, 128, 48, 100];
+        Assert.Equal(0, fit.PopulationIntercept(0));
+        for (var c = 1; c < 3; c++)
+        {
+            var first = Math.Log(population[c] / population[0]);
+            var second = Math.Log(population[3 + c] / population[3]);
+            // Extend the line through the log odds at x = 3 and 4 back to zero.
+            Near(4 * first - 3 * second, fit.PopulationIntercept(c));
+            Near(second - first, fit.Partial.Coefficients[2 * c - 1]);
+            var ratios = fit.PopulationContrast(spec.Design, c, 0);
+            AllNear(plain.PopulationContrast(spec.Design, c, 0).Values, ratios.Values);
+        }
+        AllNear(plain.Partial.Coefficients, fit.Partial.Coefficients);
+        AllNear(plain.Allocate(spec.Design, [1, 2, 3]), fit.Allocate(spec.Design, [1, 2, 3]));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => fit.PopulationIntercept(3));
+        Assert.Throws<ArgumentException>(() => RetrospectiveLogit.Fit(spec, [0.5, 0.5], Token));
+        foreach (var invalid in new[] { 0, 1.5, double.NaN })
+            Assert.Throws<ArgumentOutOfRangeException>(() => RetrospectiveLogit.Fit(spec, [0.5, 0.5, invalid], Token));
+    }
+
+    [Fact]
     public void C18PriorsBreakTiesEvenAtExtremeLogits()
     {
         var spec = Example([[2, 1, 1], [1, 4, 4]], [0, 1]);

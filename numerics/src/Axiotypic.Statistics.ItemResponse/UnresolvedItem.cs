@@ -35,6 +35,7 @@ public sealed class UnresolvedItem
         UnresolvedReason.TooFewAnswers => FormattableString.Invariant($"{YesCount} of {AnswerCount} people said yes"),
         UnresolvedReason.UnlimitedDiscrimination => "the discrimination has no limit",
         UnresolvedReason.FlatLikelihood => "different values fit equally well",
+        UnresolvedReason.OneGroup => "only one group answered it",
         _ => "a yes is not more likely from people with more ability",
     };
 }

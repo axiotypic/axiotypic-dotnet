@@ -57,7 +57,7 @@ internal sealed partial class PanelPreparation
                     new PreparedColumn<T>(HeatMapSource.Value, values),
                 ],
                 () => [.. Enumerable.Range(0, count).Select(cell => FindRows(source, cell))],
-                data.IsMatrix ? [] : new CompleteRows(runs, data.X.Values.Length).Omitted()))
+                data.IsMatrix ? [] : new CompleteRows(runs, data.X.Values.Length).Omitted(cancellation)))
         {
             Colors = new(new PreparedColumn<T>(ColorPreparation.Channel, values)),
         };
@@ -76,6 +76,7 @@ internal sealed partial class PanelPreparation
             var repeated = new TLabel[count];
             for (var cell = 0; cell < count; cell++)
             {
+                cancellation.Check();
                 repeated[cell] = keys[place(cell)];
             }
 
@@ -91,6 +92,7 @@ internal sealed partial class PanelPreparation
             {
                 for (var row = run.Start; row < run.Start + run.Length; row++)
                 {
+                    cancellation.Check();
                     ref var first = ref source[(rowOf[row] * columns.Length) + columnOf[row]];
                     if (first >= 0)
                     {
@@ -115,6 +117,7 @@ internal sealed partial class PanelPreparation
             var present = new bool[count];
             for (var cell = 0; cell < count; cell++)
             {
+                cancellation.Check();
                 if (source[cell] is >= 0 and var row)
                 {
                     arranged[cell] = data.Values.Values[row];

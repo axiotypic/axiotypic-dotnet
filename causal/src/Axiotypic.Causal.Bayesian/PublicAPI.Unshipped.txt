@@ -1,7 +1,1 @@
 #nullable enable
-*REMOVED*Axiotypic.Causal.Bayesian.LogisticResult.Posterior.get -> Axiotypic.Statistics.Bayesian.Posterior?
-Axiotypic.Causal.Bayesian.LogisticResult.Posterior.get -> Axiotypic.Statistics.Bayesian.Posterior!
-*REMOVED*Axiotypic.Causal.Bayesian.LogisticResult.SamplerDiagnostics.get -> Axiotypic.Statistics.Bayesian.SamplerDiagnostics?
-Axiotypic.Causal.Bayesian.LogisticResult.SamplerDiagnostics.get -> Axiotypic.Statistics.Bayesian.SamplerDiagnostics!
-*REMOVED*static Axiotypic.Causal.Bayesian.LogisticEstimation.SampleLogistic(this Axiotypic.Causal.Modeling.OutcomeComparison! comparison, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Bayesian.NutsOptions! options, Axiotypic.Statistics.Bayesian.Expr? additionalPredictor = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Causal.Bayesian.LogisticResult!
-static Axiotypic.Causal.Bayesian.LogisticEstimation.SampleLogistic(this Axiotypic.Causal.Modeling.OutcomeComparison! comparison, Axiotypic.Statistics.Bayesian.RealDistribution! prior, Axiotypic.Statistics.Bayesian.NutsOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Causal.Bayesian.LogisticResult!

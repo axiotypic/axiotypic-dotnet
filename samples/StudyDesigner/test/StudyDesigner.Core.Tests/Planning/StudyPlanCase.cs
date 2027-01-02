@@ -57,7 +57,7 @@ internal sealed class StudyPlanCase
 
     public string Name { get; }
 
-    public StudyInputs Inputs { get; }
+    public StudyExample Inputs { get; }
 
     /// <summary>The expected reasons for a size or for none.</summary>
     public IEnumerable<PlannedSizeStatus> Statuses =>

@@ -21,6 +21,8 @@ internal sealed partial class PanelPreparation
         var boxes = new List<Box>();
         for (var i = 0; i < groups.Length; i++)
         {
+            cancellation.Check();
+
             // An unused declared level still has a tick, but has no quartiles.
             if (!groups[i].IsEmpty)
             {
@@ -55,6 +57,7 @@ internal sealed partial class PanelPreparation
         var y = ImmutableArray.CreateBuilder<ExactNumber>();
         foreach (var box in boxes)
         {
+            cancellation.Check();
             var length = PreparedLayer.BoxSummaryLength + box.Outliers.Length;
             runs.Add(new(y.Count, length));
             x.AddRange(Enumerable.Repeat(box.Category, length));
@@ -65,6 +68,7 @@ internal sealed partial class PanelPreparation
             y.Add(box.UpperWhisker);
             foreach (var row in box.Outliers)
             {
+                cancellation.Check();
                 y.Add(reader.ToExact(data.Values.Values[row]));
             }
         }
@@ -82,7 +86,7 @@ internal sealed partial class PanelPreparation
         int Category, ImmutableArray<int> Rows, ExactNumber LowerWhisker, ExactNumber LowerQuartile, ExactNumber Median,
         ExactNumber UpperQuartile, ExactNumber UpperWhisker, ImmutableArray<int> Outliers);
 
-    private static Box Summarize<T>(int category, ImmutableArray<int> rows, ImmutableArray<T> values, NumberReader<T> reader)
+    private Box Summarize<T>(int category, ImmutableArray<int> rows, ImmutableArray<T> values, NumberReader<T> reader)
         where T : notnull
     {
         // Only the summary, outliers and their neighbors need fractions.
@@ -96,17 +100,24 @@ internal sealed partial class PanelPreparation
         var last = order.Length - 1;
         while (At(first).CompareTo(lowFence) < 0)
         {
+            cancellation.Check();
             first++;
         }
 
         while (At(last).CompareTo(highFence) > 0)
         {
+            cancellation.Check();
             last--;
         }
 
         // Restore source order, keeping every occurrence of an outlier.
-        ImmutableArray<int> outliers = [.. order.AsSpan(0, first), .. order.AsSpan(last + 1)];
-        return new(category, rows, At(first), lower, Quartile(order, 2, values, reader), upper, At(last), outliers.Sort());
+        int[] outliers = [.. order.AsSpan(0, first), .. order.AsSpan(last + 1)];
+        PreparationCancellation.Sort(outliers, (a, b) =>
+        {
+            cancellation.Check();
+            return a.CompareTo(b);
+        });
+        return new(category, rows, At(first), lower, Quartile(order, 2, values, reader), upper, At(last), [.. outliers]);
 
         ExactNumber At(int index) => reader.ToExact(values[order[index]]);
     }

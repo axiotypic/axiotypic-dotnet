@@ -16,6 +16,8 @@ namespace Axiotypic.Causal.Plot;
 
 public sealed class EffectPlotTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private const string Control = "tutoring = 0";
     private const string Treated = "tutoring = 1";
     private const string Target = "All 200 training rows, equally weighted";
@@ -79,7 +81,7 @@ public sealed class EffectPlotTests
         Array.Clear(second);
 
         Assert.Equal(expected, plot.Rows);
-        var prepared = plot.Figure.Prepare();
+        var prepared = plot.Figure.Prepare(Token);
         var methods = Column.Copy(["Frequentist", "Bayesian"]);
         Assert.Equal(Mark.Points(methods, Column.Copy([0.45, 0.47])).WithKey("control").WithTitle(Control).WithMarker(MarkerShape.Disc),
             plot.Figure.Panels[0].Layers[0]);
@@ -120,6 +122,42 @@ public sealed class EffectPlotTests
         Assert.Contains("probability", plot.Summary, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("zero", plot.Summary, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(Target, plot.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EachIntervalShowsItsOwnLevelAndAMissingOneIsNotGuessed()
+    {
+        // A repeated kind of interval takes the number of its estimate.
+        var plot = CausalPlot.Effects(
+            WithInterval(UncertaintyInterval.Confidence(level: 0.95, lower: 0.01, upper: 0.29)),
+            WithInterval(UncertaintyInterval.Credible(level: 0.9, lower: 0.02, upper: 0.28)),
+            WithInterval(UncertaintyInterval.WithUnknownLevel(EffectInterval.Credible, lower: 0.03, upper: 0.27)));
+        Assert.Contains("is 0.15. 95% confidence interval from 0.01 to 0.29. Bayesian 2", plot.Summary, StringComparison.Ordinal);
+        Assert.Contains("is 0.15. 90% credible interval from 0.02 to 0.28. Bayesian 3", plot.Summary, StringComparison.Ordinal);
+        Assert.EndsWith("is 0.15. Credible interval from 0.03 to 0.27. Its level is unknown.", plot.Summary, StringComparison.Ordinal);
+
+        var prepared = plot.Figure.Prepare(Token);
+        string[] labels = ["95% confidence interval", "90% credible interval 2", "Credible interval 3"];
+        Assert.Equal(labels, prepared.GetTable("intervals").Values<string>("position"));
+        var layout = prepared.Layout(Size, Style, CultureInfo.InvariantCulture, Token);
+        Assert.Empty(layout.Diagnostics);
+        using var stream = new MemoryStream();
+        layout.WriteSvg(stream);
+        var svg = XDocument.Parse(Encoding.UTF8.GetString(stream.ToArray()));
+        // With three estimates the labels break over several lines, and the writer lists each line.
+        var drawn = string.Join(' ', svg.Root!.Element(svg.Root.Name.Namespace + "desc")!.Value.Split('\n').Skip(1));
+        Assert.All(labels, label => Assert.Contains(label, drawn, StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(0.07, "7%")]
+    [InlineData(0.975, "97.5%")]
+    [InlineData(0.999999, "99.9999%")]
+    [InlineData(0.99999999999999989, "99.99999999999999%")]
+    public void ALevelIsNotRoundedToAnother(double level, string text)
+    {
+        var plot = CausalPlot.Effects(WithInterval(UncertaintyInterval.Confidence(level, lower: 0.01, upper: 0.29)));
+        Assert.Contains($" {text} confidence interval from", plot.Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -166,7 +204,7 @@ public sealed class EffectPlotTests
     {
         var rows = Estimate(0.55, 0.15, -0.40);
         var plot = CausalPlot.Effects(rows);
-        var prepared = plot.Figure.Prepare();
+        var prepared = plot.Figure.Prepare(Token);
         Assert.False(prepared.TryGetTable("intervals", out _));
         Assert.DoesNotContain("interval", plot.Summary, StringComparison.OrdinalIgnoreCase);
         var panel = prepared.Layout(Size, Style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken).Panels[1];
@@ -190,7 +228,7 @@ public sealed class EffectPlotTests
     {
         // The means span 50. The differences span 60, because the limits include zero.
         var plot = CausalPlot.Effects(Means(-20, 30, EffectInterval.Confidence, 40, 60));
-        var summary = plot.Figure.Prepare().Summary;
+        var summary = plot.Figure.Prepare(Token).Summary;
         Assert.Contains("Mean (outcome units) from -22.5 to 32.5.", summary, StringComparison.Ordinal);
         Assert.Contains("Mean difference from -3 to 63.", summary, StringComparison.Ordinal);
         AxisClearance.Check(Svg(plot), (1, 0));
@@ -204,7 +242,7 @@ public sealed class EffectPlotTests
     public void EqualMeansShowAtLeastOneUnitAtEachSide(double mean, string limits)
     {
         var plot = CausalPlot.Effects(Means(mean, mean));
-        var summary = plot.Figure.Prepare().Summary;
+        var summary = plot.Figure.Prepare(Token).Summary;
         Assert.Contains("Mean (outcome units) " + limits, summary, StringComparison.Ordinal);
         Assert.Contains("Mean difference from -1 to 1.", summary, StringComparison.Ordinal);
         AxisClearance.Check(Svg(plot), (1, 0));
@@ -241,7 +279,7 @@ public sealed class EffectPlotTests
     public void TwoZeroDifferencesHaveSeparatePositionsAndAVisibleReference()
     {
         var plot = CausalPlot.Effects(Estimate(0.4, 0.4, 0), Estimate(0.6, 0.6, 0));
-        var prepared = plot.Figure.Prepare();
+        var prepared = plot.Figure.Prepare(Token);
         Assert.Contains("Estimate 1, Estimate 2", prepared.Summary, StringComparison.Ordinal);
         Assert.Contains("Point estimate 1, Point estimate 2", prepared.Summary, StringComparison.Ordinal);
         var layout = prepared.Layout(Size, Style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
@@ -256,7 +294,7 @@ public sealed class EffectPlotTests
         var point = Estimate(0.4, 0.6, 0.2);
         var confidence = Estimate(0.45, 0.6, 0.15, EffectInterval.Confidence, 0.01, 0.29);
         var plot = CausalPlot.Effects(point, confidence);
-        var prepared = plot.Figure.Prepare();
+        var prepared = plot.Figure.Prepare(Token);
         Assert.Contains("Estimate, Frequentist", prepared.Summary, StringComparison.Ordinal);
         Assert.Contains("Point estimate, Confidence interval", prepared.Summary, StringComparison.Ordinal);
         Assert.Equal(["Confidence interval"], prepared.GetTable("intervals").Values<string>("position"));
@@ -311,6 +349,16 @@ public sealed class EffectPlotTests
         using var stream = new MemoryStream();
         plot.Figure.WriteSvg(stream);
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static EffectRow[] WithInterval(UncertaintyInterval interval)
+    {
+        var labels = new EffectLabels { Treated = Treated, Control = Control, Target = Target };
+        return [
+            new(EffectMeasure.ControlProbability, 0.45, labels),
+            new(EffectMeasure.TreatedProbability, 0.6, labels),
+            new(EffectMeasure.ProbabilityDifference, 0.15, labels, interval)
+        ];
     }
 
     private static EffectRow[] Means(double control, double treated,

@@ -12,7 +12,8 @@ internal sealed partial class PanelPreparation
         var x = _x.BindContinuous(layer.Key!, data.Fitted, runs);
         var y = _y.BindContinuous(layer.Key!, data.Residuals, runs);
         var rows = new CompleteRows(runs, data.Fitted.Values.Length);
-        var table = new PreparedTable([rows.Keep("fitted", data.Fitted), rows.Keep("residual", data.Residuals)], rows);
+        var table = new PreparedTable(
+            [rows.Keep("fitted", data.Fitted, cancellation), rows.Keep("residual", data.Residuals, cancellation)], rows, cancellation);
         return new(layer.Key!, MarkKind.Points, layer.Title, [x, y], runs, new ResidualSource(), table);
     }
 }

@@ -16,13 +16,14 @@ internal sealed class Categories<T>
     private readonly Dictionary<T, int> _seen = new(SeededEqualityComparer<T>.Instance);
     private readonly Column<T> _column;
 
-    public Categories(Column<T> column)
+    public Categories(Column<T> column, PreparationCancellation cancellation)
     {
         _column = column;
         if (column.Categories is { } categories)
         {
             foreach (var value in ((IEnumerable)categories).Cast<T>())
             {
+                cancellation.Check();
                 if (!CategorySet.IsMissing(value))
                 {
                     Keys.Add(value);
@@ -51,7 +52,15 @@ internal sealed class Categories<T>
     }
 
     /// <summary>Gives the text of each key.</summary>
-    public CategoryLabels Label() => new([.. Keys.Select(_column.DescribeLabel)]);
+    /// <param name="cancellation">Stops the work before each key, because the caller's own code can write the text.</param>
+    public CategoryLabels Label(PreparationCancellation cancellation)
+    {
+        return new([.. Keys.Select(key =>
+        {
+            cancellation.Check();
+            return _column.DescribeLabel(key);
+        })]);
+    }
 }
 
 internal sealed partial class ScalePreparation
@@ -95,7 +104,7 @@ internal sealed partial class ScalePreparation
             ReportType(layer, typeof(T), true);
         }
 
-        var levels = new Categories<T>(column);
+        var levels = new Categories<T>(column, cancellation);
         var indices = new int[column.Values.Length];
         var seen = new HashSet<int>();
         var reportedInfinity = false;
@@ -103,6 +112,7 @@ internal sealed partial class ScalePreparation
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
             {
+                cancellation.Check();
                 var value = column.Values[row];
                 if (Column<T>.IsInfinite(value))
                 {
@@ -133,6 +143,7 @@ internal sealed partial class ScalePreparation
             }
         }
 
+        cancellation.Check();
         var keys = levels.Keys.ToImmutableArray();
         // The table of counts or of cells exposes even unused levels as exact keys. Prefer a row diagnostic when one is available.
         if (use is CategoryUse.Counts or CategoryUse.Cells or CategoryUse.Labels
@@ -154,7 +165,7 @@ internal sealed partial class ScalePreparation
             return (indices, keys);
         }
 
-        var labels = levels.Label();
+        var labels = levels.Label(cancellation);
         // Check every layer. When a layer declares its categories, the axis shows that layer's own labels.
         if (!_reportedLabels && !labels.AreDistinct)
         {
@@ -171,7 +182,7 @@ internal sealed partial class ScalePreparation
             _labels = labels;
             _categoryKeys = new PreparedColumn<T>(name, Column.Share(keys));
         }
-        else if (_matchesKeys!(keys) && _kind == kind && _labels!.Merge(labels) is { } merged)
+        else if (_matchesKeys!(keys) && _kind == kind && _labels!.Merge(labels, cancellation) is { } merged)
         {
             _labels = merged;
         }

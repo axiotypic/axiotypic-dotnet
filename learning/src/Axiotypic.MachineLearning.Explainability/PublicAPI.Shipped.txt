@@ -29,6 +29,7 @@ Axiotypic.MachineLearning.Explainability.ShapResult.BaseValue.get -> double
 Axiotypic.MachineLearning.Explainability.ShapResult.BatchCount.get -> long
 Axiotypic.MachineLearning.Explainability.ShapResult.EvaluationCount.get -> long
 Axiotypic.MachineLearning.Explainability.ShapResult.GetColumns(int input) -> System.ReadOnlySpan<int>
+Axiotypic.MachineLearning.Explainability.ShapResult.GetMeanAbsoluteContribution(int input) -> double
 Axiotypic.MachineLearning.Explainability.ShapResult.GetStandardErrors(int row) -> System.ReadOnlySpan<double>
 Axiotypic.MachineLearning.Explainability.ShapResult.GetValues(int row) -> System.ReadOnlySpan<double>
 Axiotypic.MachineLearning.Explainability.ShapResult.InputCount.get -> int

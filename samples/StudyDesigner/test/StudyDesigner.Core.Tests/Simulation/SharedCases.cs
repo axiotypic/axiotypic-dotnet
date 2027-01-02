@@ -5,6 +5,8 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using StudyDesigner.Core.Kinds;
+
 namespace StudyDesigner.Core.Simulation;
 
 /// <summary>
@@ -103,7 +105,7 @@ internal sealed record SharedCases(
         double ClaimAbove,
         double NarrowWidth)
     {
-        public StudyInputs ToStudyInputs(int studies, ulong seed) => new()
+        public MeansInputs ToStudyInputs(int studies, ulong seed) => new StudyExample
         {
             Analysis = AnalysisKind.PosteriorProbability,
             Design = Design,
@@ -117,7 +119,7 @@ internal sealed record SharedCases(
             ClaimAbove = ClaimAbove,
             NarrowWidth = NarrowWidth,
             Studies = studies,
-        };
+        }.ToMeans();
     }
 
     internal sealed record Rates(

@@ -11,7 +11,7 @@ using Axiotypic.Typography;
 
 namespace Axiotypic.Plot;
 
-/// <summary>A checked figure, with its limits and tables worked out. Make one with <see cref="Figure.Prepare"/>.</summary>
+/// <summary>A checked figure, with its limits and tables worked out. Make one with <see cref="Figure.Prepare()"/>.</summary>
 /// <remarks>
 /// Original numeric values retain their types. Category positions use zero-based indices. Page sizes and positions
 /// are chosen at layout. Threads can share a prepared figure.
@@ -465,6 +465,36 @@ public sealed partial class PreparedFigure
     }
 
     internal ImmutableArray<PreparedPanel> Panels { get; }
+
+    /// <summary>Gets each table with the keys that find it, in panel order and then in paint order.</summary>
+    /// <remarks>
+    /// Blank cells and layers without a table have no entry. Layers of different panels can have the same key, and each has its own
+    /// entry. A surface has one entry, without a panel key. Every read returns the same array.
+    /// </remarks>
+    public ImmutableArray<PreparedTableEntry> Tables
+    {
+        get
+        {
+            // A view makes many figures and seldom reads their tables.
+            if (field.IsDefault)
+            {
+                ImmutableInterlocked.InterlockedInitialize(ref field, ListTables());
+            }
+
+            return field;
+        }
+    }
+
+    private ImmutableArray<PreparedTableEntry> ListTables()
+    {
+        return Surface is { } surface
+            ? [new(null, SurfacePanel.TableKey, () => surface.Table)]
+            : [.. from panel in Panels
+                  from layer in panel.Layers
+                  let table = layer.Table
+                  where table is not null
+                  select new PreparedTableEntry(panel.Key, layer.Key, () => table)];
+    }
 
     /// <summary>Returns the table of the layer that has a key. The table of a surface has the key <c>surface</c>.</summary>
     /// <param name="key">The key of a layer that provides a table.</param>

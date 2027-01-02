@@ -92,6 +92,7 @@ let ``The comparison keeps the two probabilities paired at each draw`` () =
     Assert.Same(comparison.Plan.Report, result.Report)
     Assert.Equal(ModelResult.Pass, result.Report.Result)
     Assert.Equal(EffectInterval.Credible, result.Summary[2].Interval)
+    Assert.Equal(Nullable 0.95, (nonNull result.Summary[2].Uncertainty).Level)
     Assert.Equal(comparison.Plan.Target, result.Summary[2].Target)
     Assert.Equal(comparison.TreatedLabel, result.Summary[2].Treated)
     Assert.Equal(comparison.ControlLabel, result.Summary[2].Control)
