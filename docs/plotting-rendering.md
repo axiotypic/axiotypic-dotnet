@@ -404,6 +404,23 @@ once. Assign styles in panel and layer order and combine the marks of each serie
 noncolor cues. A hidden legend takes no space and its titles need no glyphs. Keep the styles, the check that a series has
 one style and the warning about series that look alike, because the caller's own legend depends on them.
 
+**Color bar.** Keep the number, its validity and its source row together with the position. Find the limits from the
+rows that have a position, before any axis limit hides one. Use the same function from number to color for the points
+and for the bar. Draw a missing number as an outline without a fill, so that it cannot be taken for a number. Paint
+points in row order, whatever their colors.
+
+Take a strip for the bar from the right of the panel, or of the whole grid if it is shared. Lay out the axes in the rest
+of the width. Measure the labels of every set of ticks that the bar could have and reserve the widest. The width of the
+strip then does not depend on the height of the plot area, which depends on the width. Put the bar beside the plot area.
+If that is too low for its labels, use the full height of the strip. End the title above the key for missing values.
+Panels that share a horizontal axis reserve the widest strip among them. A title of the figure and a legend keep the
+full width. When [equal units](plotting-api.md#equal-units) shorten the horizontal axis, move the bar next to the plot
+area. Leave it in its strip if it would touch a tick label or the title of that axis, because either can be wider than
+the plot area. Take no strip when there is neither a bar nor a key.
+
+Draw each color from its start to the top of the bar and cover it with the next. Colors that only touch would let the
+page show between them in some viewers.
+
 **Equal units.** Choose the margins as usual, then shorten one axis so that [one unit](plotting-api.md#equal-units) has
 the same length on both. Put the shorter axis in the middle of its space, and move its title with it. Choose the ticks
 again for the new length. Their labels can change the room for the other axis, so repeat until the lengths settle, and
