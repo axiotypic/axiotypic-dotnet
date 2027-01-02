@@ -114,7 +114,7 @@ The types differ in what they do with a format and a provider:
 `UnitOfLength`, `UnitOfMass` and `UnitOfVolume` are classes, and their `Parse` and `TryParse` take no provider, because
 a unit has the same abbreviation in every culture. They throw the same exceptions.
 
-### Update parsing calls written for version 0.27.0
+### Update parsing calls written for version 0.28.0
 
 - `Length`, `Mass`, `Volume` and `UnitCode` now use the parameter names `s`, `provider` and `result`. Change a call that
   names `value`, `text`, `formatProvider`, `length`, `mass`, `volume` or `code`.
