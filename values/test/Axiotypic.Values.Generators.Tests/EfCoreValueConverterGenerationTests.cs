@@ -447,6 +447,13 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
     [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class @Default;", "name matches a generated member")]
     [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class ToStore;", "name matches a generated member")]
     [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class FromStore;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class EnsureReadable;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class GetUnderlying;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class FromUnderlying;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Level, short>] public sealed partial class GetUnderlying;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Slug, string>] public sealed partial class FormatInvariant;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Slug, string>] public sealed partial class ParseInvariant;", "name matches a generated member")]
+    [InlineData("[EfCoreValueConverter<Flag, bool>] public sealed partial class @EnsureReadable;", "name matches a generated member")]
     [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class Converter();", "constructor")]
     [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class Converter(int id);", "constructor")]
     [InlineData("[EfCoreValueConverter<Level, int>] public sealed partial class Converter { public Converter() { } }", "constructor")]
@@ -464,6 +471,16 @@ public sealed class EfCoreValueConverterGenerationTests : ValueTypeGenerationTes
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Contains(reason, diagnostic.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
         Assert.True(diagnostic.Location.IsInSource);
+    }
+
+    [Theory]
+    [InlineData("Level, int", "FormatInvariant")]
+    [InlineData("Slug, string", "GetUnderlying")]
+    [InlineData("Flag, bool", "FromUnderlying")]
+    public void A_converter_can_use_the_name_of_a_helper_it_does_not_need(string mapping, string name)
+    {
+        var converter = Generate($"[EfCoreValueConverter<{mapping}>] public sealed partial class {name};");
+        AssertExpressionsCallTheStaticMethods(converter);
     }
 
     [Fact]
