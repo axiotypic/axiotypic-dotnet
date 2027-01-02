@@ -15,11 +15,11 @@ public class PreparationCancellationTests
     private const int FewRows = 24;
     private const int ManyRows = 240;
 
-    // The number counts the scans that read every row, without a sort. It follows from the statistic: points need a search for gaps
-    // and the limits of two axes, which makes three. Ticks that the caller sets
-    // add one, even for two panels that share them. Contours read the corner of each cell, the two sides of each position twice and
-    // the missing values. A surface reads its values, and looks for a cell with four of them. The values that a statistic sorts are
-    // in _sorted.
+    // The number counts the scans that read every row, without a sort. It follows from the statistic: points need a search for
+    // gaps and the limits of two axes, which makes three. Ticks that the caller sets add one, even for two panels that share
+    // them. Shared categories add one for each panel, to compare the labels. Contours read the corner of each cell, the two sides
+    // of each position twice and the missing values. A surface reads its values, and looks for a cell with four of them. The
+    // values that a statistic sorts are in _sorted.
     private static readonly Dictionary<string, (int Scans, Func<int, Figure> Create)> _marks = new()
     {
         ["points"] = (3, n => Single(Mark.Points(Rising(n), Mixed(n)))),
@@ -36,6 +36,7 @@ public class PreparationCancellationTests
         ["function"] = (4, n => Single(Mark.Function(Math.Sin, new(0, 10), n))),
         ["bars"] = (4, n => Single(Mark.Bars(Keys(n), Mixed(n)))),
         ["stacked bars"] = (6, n => Figure.Single(Panel.Create(Mark.Bars(Keys(n), Mixed(n))).WithBarLayout(BarLayout.Stacked))),
+        ["panels with shared categories"] = (10, n => Figure.Grid(1, 2, WithBars(n), WithBars(n)).WithSharedX(AxisSharing.Grid)),
         ["counts"] = (8, n => Single(Mark.Counts(Keys(n)))),
         ["counts of declared categories"] = (9, n => Single(Mark.Counts(
             new ReadOnlySeries<string>(Keys(n), categories: ReadOnlyCategorySet.Create(Keys(n).ToHashSet()))))),
@@ -258,6 +259,8 @@ public class PreparationCancellationTests
 
         return string.Join('\n', lines);
     }
+
+    private static Panel WithBars(int count) => Panel.Create(Mark.Bars(Keys(count), Mixed(count)));
 
     private static Panel WithTicks(int count) =>
         Panel.Create(Mark.Points(Rising(count), Mixed(count))).WithX(Axis.Linear().WithTicks(Rising(count)));
