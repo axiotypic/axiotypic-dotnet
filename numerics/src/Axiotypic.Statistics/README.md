@@ -2070,8 +2070,10 @@ direction. If the difference is zero too, both the statistic and p-value are NaN
 
 `Paired` and `TwoSample` keep the small differences between large integers and decimals, also if the two samples have
 different types. Their values can even be too large for a `double`, such as those of a `BigInteger`. The differences
-between them must fit in one. If only one sample has a number type of your own, convert it to the type of the other
-first, unless it is an integer type that converts to `BigInteger`.
+between them must not be too large for one. Differences between `Decimal64` or `Decimal128` values can be too small for
+one. Then the statistic and the p-value are still right, but the estimate and the standard error can round to zero. If
+only one sample has a number type of your own, convert it to the type of the other first, unless it is an integer type
+that converts to `BigInteger`.
 
 The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` tests whether every category is equally
 likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless
