@@ -115,7 +115,7 @@ public sealed class SobolSequenceTests
         const long Count = 1L << 53;
         var sequence = new SobolSequence(64, Count - 1);
         var point = new double[64];
-        sequence.FillBlock(point);
+        sequence.Fill(point);
         for (var i = 0; i < columns.Length; i++)
         {
             Assert.Equal(numerators[i] / (double)Count, point[columns[i]]);
