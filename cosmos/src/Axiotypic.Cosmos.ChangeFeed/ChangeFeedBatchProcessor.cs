@@ -183,7 +183,7 @@ public sealed class ChangeFeedBatchProcessor
         string leaseToken,
         CancellationToken cancellationToken)
     {
-        var provenance = ChangeFeedItemProvenance.TryRead(
+        var provenance = ChangeFeedItemProvenance.ReadOrDefault(
             document,
             _options.DatabaseName,
             _options.SourceContainerName,

@@ -266,19 +266,46 @@ public sealed class ChangeFeedItemProvenanceTests
 
         Assert.Throws<ArgumentNullException>(
             expectedParameter,
-            () => ChangeFeedItemProvenance.TryRead(document, database!, container!, path!, "0"));
+            () => ChangeFeedItemProvenance.ReadOrDefault(document, database!, container!, path!, "0"));
         Assert.Throws<ArgumentNullException>(
             expectedParameter,
             () => ChangeFeedItemProvenance.TryRead(document, database!, container!, path!, "0", out _));
     }
 
+    [Theory]
+    [InlineData("""{ "id": "order-1", "partition": "p", "_etag": "e", "_ts": 1700000000, "_t": "order", "v": 2 }""")]
+    [InlineData("""{ "id": "order-1", "partition": 42, "_ts": "1700000000" }""")]
+    [InlineData("""{ "partition": "p" }""")]
+    [InlineData("[]")]
+    public void TheObsoleteTryReadReturnsTheSameAsReadOrDefault(string json)
+    {
+        // Named arguments, because callers can use them and the two methods must accept the same ones.
+#pragma warning disable CS0618 // The test is of the obsolete method.
+        var obsolete = ChangeFeedItemProvenance.TryRead(
+            document: JsonElement.Parse(json),
+            databaseName: "shop",
+            containerName: "orders",
+            partitionKeyPath: "/partition",
+            leaseToken: "0");
+#pragma warning restore CS0618
+
+        var current = ChangeFeedItemProvenance.ReadOrDefault(
+            document: JsonElement.Parse(json),
+            databaseName: "shop",
+            containerName: "orders",
+            partitionKeyPath: "/partition",
+            leaseToken: "0");
+
+        Assert.Equal(current, obsolete);
+    }
+
     private static ChangeFeedItemProvenance? Read(string json, string partitionKeyPath = "/partition")
     {
         var document = JsonElement.Parse(json);
-        var returned = ChangeFeedItemProvenance.TryRead(document, "shop", "orders", partitionKeyPath, "0");
+        var returned = ChangeFeedItemProvenance.ReadOrDefault(document, "shop", "orders", partitionKeyPath, "0");
         var found = ChangeFeedItemProvenance.TryRead(document, "shop", "orders", partitionKeyPath, "0", out var provenance);
 
-        // Every test in this class that reads a document also checks that the two overloads agree.
+        // Every test in this class that reads a document also checks that the two methods agree.
         Assert.Equal(returned is not null, found);
         Assert.Equal(returned, provenance);
 
