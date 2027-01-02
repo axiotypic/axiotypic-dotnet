@@ -160,12 +160,16 @@ initializer can change some options.
 ### Text bridge
 
 [`Axiotypic.Drawing.Text`](../drawing/src/Axiotypic.Drawing.Text/README.md) supplies `DrawText` for a positioned line.
-Use the start of its baseline as the anchor. `ToRectD` translates the line's [`TextBounds`](typography.md#public-values)
-to that anchor. A space advances the pen without painting. The [glyph placement contract](typography.md#coordinates-and-metrics)
-describes the change in direction of the y axis.
+With four arguments, it uses the start of the baseline as the anchor. Pass `TextAlignment` (`Left`, `Center` or `Right`)
+to align the line's `Advance` (including trailing spaces) to the anchor, and `rotationDegrees` to turn it clockwise
+about that anchor after alignment, in the same direction as `Affine2D`. `GetCenteredInkBaseline` finds the baseline that
+centers `InkBounds` (with bearings, overhangs and descenders) on a point, or returns `null` when the line has no ink.
+`ToRectD` translates the line's [`TextBounds`](typography.md#public-values) to a baseline. A space advances the pen
+without painting. The [glyph placement contract](typography.md#coordinates-and-metrics) describes the change in
+direction of the y axis.
 
-The bridge caches a path per font face and glyph ID. The picture holds the paths, positions, color and original
-text. Once recorded, it needs no font stream or parser. The SVG writer emits outlines. Respect the face's allowed uses.
+The bridge caches a path per font face and glyph ID. The picture holds the paths, positions, color and original text.
+Once recorded, it needs no font stream or parser. The SVG writer emits outlines. Respect the face's allowed uses.
 
 ## Output choices
 

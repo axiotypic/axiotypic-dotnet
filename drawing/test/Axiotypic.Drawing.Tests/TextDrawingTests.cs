@@ -919,6 +919,351 @@ public class TextDrawingTests
         }
     }
 
+    [Theory]
+    [InlineData(TextAlignment.Left, 0)]
+    [InlineData(TextAlignment.Center, 0)]
+    [InlineData(TextAlignment.Right, 0)]
+    [InlineData(TextAlignment.Left, 90)]
+    [InlineData(TextAlignment.Center, 90)]
+    [InlineData(TextAlignment.Right, 90)]
+    [InlineData(TextAlignment.Left, -90)]
+    [InlineData(TextAlignment.Center, -90)]
+    [InlineData(TextAlignment.Right, -90)]
+    [InlineData(TextAlignment.Left, 37.5)]
+    [InlineData(TextAlignment.Center, 37.5)]
+    [InlineData(TextAlignment.Right, 37.5)]
+    public void AlignedAndRotatedTextMatchesExplicitPlacement(TextAlignment alignment, double rotationDegrees)
+    {
+        // "ƒgy" combines left and right italic overhangs with descenders.
+        var line = Line("ƒgy", DejaVuSans.Regular, 16);
+        var page = new SizeD(120, 120);
+        var anchor = new PointD(60, 60);
+        var shift = alignment switch
+        {
+            TextAlignment.Left => 0,
+            TextAlignment.Center => line.Advance / 2,
+            TextAlignment.Right => line.Advance,
+            _ => throw new InvalidOperationException(),
+        };
+
+        var direct = Build(page, builder => builder.DrawText(line, anchor, Colors.Black, alignment, rotationDegrees));
+        var explicitPlace = Build(page, builder =>
+        {
+            if (rotationDegrees == 0)
+            {
+                builder.DrawText(line, new(anchor.X - shift, anchor.Y), Colors.Black);
+                return;
+            }
+
+            var label = new PictureBuilder(default);
+            label.DrawText(line, new(-shift, 0), Colors.Black);
+            builder.DrawPicture(
+                label.Build(),
+                Affine2D.CreateRotationDegrees(rotationDegrees).Then(Affine2D.CreateTranslation(anchor.X, anchor.Y)));
+        });
+
+        AssertBox(explicitPlace.InkBounds!.Value, direct.InkBounds!.Value, 1e-12);
+        AssertBoxes(
+            PageMark.Replay(explicitPlace).Select(mark => new Path2D(mark.Commands, mark.Points, mark.Rule).Bounds!.Value),
+            PageMark.Replay(direct));
+
+        var directSvg = Write(direct);
+        var explicitSvg = Write(explicitPlace);
+        if (rotationDegrees == 0 || shift == 0)
+        {
+            Assert.Equal(explicitSvg, directSvg);
+        }
+
+        var directRoot = Parse(directSvg);
+        var explicitRoot = Parse(explicitSvg);
+        AssertBoxes(
+            SvgReader.Read(explicitRoot).Select(mark => new Path2D(mark.Commands, mark.Points, mark.Rule).Bounds!.Value),
+            SvgReader.Read(directRoot));
+        Assert.Equal([line.Text], Titles(directRoot));
+        Assert.Equal(line.Text, directRoot.Element(Svg("desc"))!.Value);
+
+        using var directBitmap = Rasterizer.Render(direct, scale: 2, cancellationToken: TestContext.Current.CancellationToken);
+        using var explicitBitmap = Rasterizer.Render(explicitPlace, scale: 2, cancellationToken: TestContext.Current.CancellationToken);
+        AssertSameBitmap(explicitBitmap, directBitmap);
+    }
+
+    [Fact]
+    public void AlignmentUsesAdvanceIncludingLeadingAndTrailingSpaces()
+    {
+        var line = Line("  A   ", DejaVuSans.Regular, 16);
+        var ink = line.InkBounds!.Value;
+        Assert.True(ink.Left > 0);
+        Assert.True(ink.Right < line.Advance);
+
+        var anchor = new PointD(150, 30);
+        var left = Build(builder => builder.DrawText(line, anchor, Colors.Black, TextAlignment.Left));
+        var center = Build(builder => builder.DrawText(line, anchor, Colors.Black, TextAlignment.Center));
+        var right = Build(builder => builder.DrawText(line, anchor, Colors.Black, TextAlignment.Right));
+
+        AssertBox(ink.ToRectD(anchor), left.InkBounds!.Value, 1e-12);
+        AssertBox(ink.ToRectD(new(anchor.X - (line.Advance / 2), anchor.Y)), center.InkBounds!.Value, 1e-12);
+        AssertBox(ink.ToRectD(new(anchor.X - line.Advance, anchor.Y)), right.InkBounds!.Value, 1e-12);
+
+        // Trailing spaces keep the visible right edge strictly to the left of the anchor.
+        Assert.True(right.InkBounds.Value.Right < anchor.X - 10);
+        Assert.Equal(Write(Build(builder => builder.DrawText(line, anchor, Colors.Black))), Write(left));
+    }
+
+    [Fact]
+    public void ItalicOverhangsAndDescendersRotateAboutTheAnchor()
+    {
+        // In DejaVu Sans, ƒ overhangs both before the first pen position and beyond its advance, and has a descender.
+        var line = Line("ƒ", DejaVuSans.Regular, 16);
+        var ink = line.InkBounds!.Value;
+        Assert.True(ink.Left < 0);
+        Assert.True(ink.Right > line.Advance);
+        Assert.True(ink.Top < 0);
+        Assert.True(ink.Bottom > 0);
+
+        var anchor = new PointD(80, 80);
+        var page = new SizeD(160, 160);
+
+        // At -90 degrees, (x, y) goes to (anchor.X + y, anchor.Y - x): ascenders go left, descenders go right.
+        var up = Build(page, builder => builder.DrawText(line, anchor, Colors.Black, rotationDegrees: -90));
+        var expectedUp = RectD.FromCorners(
+            new(anchor.X + ink.Top, anchor.Y - ink.Right),
+            new(anchor.X + ink.Bottom, anchor.Y - ink.Left));
+        AssertBox(expectedUp, up.InkBounds!.Value, 1e-12);
+        Assert.True(up.InkBounds.Value.Right > anchor.X);
+        Assert.True(up.InkBounds.Value.Bottom > anchor.Y);
+
+        // At +90 degrees, (x, y) goes to (anchor.X - y, anchor.Y + x): descenders go left, ascenders go right.
+        var down = Build(page, builder => builder.DrawText(line, anchor, Colors.Black, rotationDegrees: 90));
+        var expectedDown = RectD.FromCorners(
+            new(anchor.X - ink.Bottom, anchor.Y + ink.Left),
+            new(anchor.X - ink.Top, anchor.Y + ink.Right));
+        AssertBox(expectedDown, down.InkBounds!.Value, 1e-12);
+        Assert.True(down.InkBounds.Value.Left < anchor.X);
+        Assert.True(down.InkBounds.Value.Top < anchor.Y);
+    }
+
+    [Theory]
+    [InlineData("ƒ")]
+    [InlineData("  A   ")]
+    [InlineData("gy")]
+    [InlineData("Température")]
+    public void GetCenteredInkBaselineCentersVisibleInkIncludingOverhangsAndDescenders(string text)
+    {
+        var line = Line(text, DejaVuSans.Regular, 16);
+        var center = new PointD(120, 40);
+
+        var baseline = line.GetCenteredInkBaseline(center);
+
+        Assert.NotNull(baseline);
+        var drawn = Build(new(240, 80), builder => builder.DrawText(line, baseline.Value, Colors.Black));
+        var ink = drawn.InkBounds!.Value;
+        Assert.Equal(center.X, ink.Center.X, 1e-12);
+        Assert.Equal(center.Y, ink.Center.Y, 1e-12);
+        AssertBox(ink, line.InkBounds!.Value.ToRectD(baseline.Value), 1e-12);
+    }
+
+    [Fact]
+    public void CenteredInkDiffersFromAdvanceCenterWhenSpacesOrOverhangsAreAsymmetric()
+    {
+        var center = new PointD(120, 40);
+        foreach (var text in new[] { "ƒ", "  A   " })
+        {
+            var line = Line(text, DejaVuSans.Regular, 16);
+            var advanceCentered = Build(new(240, 80), builder =>
+                builder.DrawText(line, center, Colors.Black, TextAlignment.Center));
+            var inkCentered = Build(new(240, 80), builder =>
+                builder.DrawText(line, line.GetCenteredInkBaseline(center)!.Value, Colors.Black));
+
+            Assert.NotEqual(center.X, advanceCentered.InkBounds!.Value.Center.X, 1e-3);
+            Assert.Equal(center.X, inkCentered.InkBounds!.Value.Center.X, 1e-12);
+            Assert.Equal(center.Y, inkCentered.InkBounds!.Value.Center.Y, 1e-12);
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("   ")]
+    [InlineData("\u00ad")]
+    [InlineData("\u200b\u200c\u200d")]
+    public void GetCenteredInkBaselineReturnsNullWhenALineHasNoInk(string text)
+    {
+        var line = Line(text, DejaVuSans.Regular, 16);
+
+        Assert.Null(line.GetCenteredInkBaseline(new(50, 20)));
+    }
+
+    [Fact]
+    public void ASoftHyphenKeepsItsTitleWhenAlignedAndRotated()
+    {
+        var line = Line("A\u00adV", s_noto, 20);
+        var anchor = new PointD(80, 60);
+        var page = new SizeD(160, 120);
+
+        var direct = Build(page, builder => builder.DrawText(line, anchor, Colors.Black, TextAlignment.Center, -45));
+        var explicitPlace = Build(page, builder =>
+        {
+            var label = new PictureBuilder(default);
+            label.DrawText(line, default, Colors.Black);
+            builder.DrawPicture(
+                label.Build(),
+                Affine2D.CreateTranslation(-line.Advance / 2, 0)
+                    .Then(Affine2D.CreateRotationDegrees(-45))
+                    .Then(Affine2D.CreateTranslation(anchor.X, anchor.Y)));
+        });
+
+        var root = Parse(Write(direct));
+        Assert.Equal(Write(explicitPlace), Write(direct));
+        Assert.Equal(2, SvgReader.Read(root).Count);
+        Assert.Equal(["A\u00adV"], Titles(root));
+        Assert.Equal("A\u00adV", root.Element(Svg("desc"))!.Value);
+    }
+
+    [Fact]
+    public void InvisibleAlignedOrRotatedTextRecordsNothingAndAllocatesNothing()
+    {
+        var builder = new PictureBuilder(s_page);
+        var spaces = Line("   ", DejaVuSans.Regular, 16);
+        var label = Line("Report", DejaVuSans.Regular, 16);
+        builder.DrawText(spaces, new(50, 20), Colors.Black, TextAlignment.Center, -90);
+        builder.DrawText(label, new(50, 20), Colors.Transparent, TextAlignment.Right, 45);
+
+        var before = AllocationCounter.Start();
+        builder.DrawText(spaces, new(50, 20), Colors.Black, TextAlignment.Center, -90);
+        builder.DrawText(label, new(50, 20), Colors.Transparent, TextAlignment.Right, 45);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.Empty(builder.Build().Commands);
+    }
+
+    [Fact]
+    public void FullTurnsUseDirectBaselinePlacement()
+    {
+        var line = Line("Température", DejaVuSans.Regular, 16);
+        var anchor = new PointD(150, 30);
+        var expected = Write(Build(builder => builder.DrawText(line, anchor, Colors.Black, TextAlignment.Center)));
+
+        Assert.Equal(expected, Write(Build(builder => builder.DrawText(line, anchor, Colors.Black, TextAlignment.Center, -0.0))));
+        Assert.Equal(expected, Write(Build(builder => builder.DrawText(line, anchor, Colors.Black, TextAlignment.Center, 360))));
+        Assert.Equal(expected, Write(Build(builder => builder.DrawText(line, anchor, Colors.Black, TextAlignment.Center, -360))));
+    }
+
+    [Fact]
+    public void AGlyphIsDefinedOnceAcrossAlignmentsAndRotations()
+    {
+        var line = Line("noon", DejaVuSans.Regular, 16);
+        var root = Parse(Write(Build(new(200, 200), builder =>
+        {
+            builder.DrawText(line, new(100, 40), Colors.Black, TextAlignment.Left);
+            builder.DrawText(line, new(100, 80), Colors.Black, TextAlignment.Center);
+            builder.DrawText(line, new(100, 120), Colors.Black, TextAlignment.Right);
+            builder.DrawText(line, new(40, 100), Colors.Black, rotationDegrees: -90);
+            builder.DrawText(line, new(160, 100), Colors.Black, TextAlignment.Center, 35);
+        })));
+
+        Assert.Equal(2, Definitions(root).Length);
+        Assert.Equal(20, SvgReader.Read(root).Count);
+        Assert.Equal(["noon", "noon", "noon", "noon", "noon"], Titles(root));
+        Assert.Equal("noon", root.Element(Svg("desc"))!.Value);
+    }
+
+    [Fact]
+    public void ClippedRotatedTextRetainsItsTitleInAVisiblePicture()
+    {
+        var child = Build(new(100, 100), builder =>
+        {
+            builder.FillRectangle(new(0, 0, 5, 5), Colors.Red);
+            builder.DrawText(Line("hidden", DejaVuSans.Regular, 10), new(80, 80), Colors.Black, TextAlignment.Center, -90);
+        });
+
+        var half = Parse(Write(Build(builder => builder.DrawPicture(child, Affine2D.Identity, new(0, 0, 10, 10)))));
+        var none = Parse(Write(Build(builder => builder.DrawPicture(child, Affine2D.Identity, new(0, -20, 10, 10)))));
+
+        Assert.Equal(["hidden"], Titles(half));
+        Assert.Equal("hidden", half.Element(Svg("desc"))!.Value);
+        Assert.Empty(Titles(none));
+        Assert.Null(none.Element(Svg("desc")));
+    }
+
+    [Fact]
+    public void PictureSinkReceivesTransformAndTextForRotatedText()
+    {
+        var line = Line("A", DejaVuSans.Regular, 20.48);
+        var anchor = new PointD(60, 50);
+        var picture = Build(new(120, 120), builder => builder.DrawText(line, anchor, Colors.Black, TextAlignment.Center, -90));
+        var sink = new TextTrackingSink();
+
+        picture.Replay(sink);
+
+        Assert.Equal(["A"], sink.Texts);
+        AssertBoxes(
+            PageMark.Replay(picture).Select(mark => new Path2D(mark.Commands, mark.Points, mark.Rule).Bounds!.Value),
+            sink.Marks);
+    }
+
+    [Fact]
+    public void InvalidAlignmentRotationAndOverflowsAreRejectedWithoutChangingThePicture()
+    {
+        var line = Line("A", DejaVuSans.Regular, 16);
+        var spaces = Line("   ", DejaVuSans.Regular, 16);
+        var builder = new PictureBuilder(s_page);
+        builder.FillRectangle(new(0, 0, 5, 5), Colors.Red);
+
+        _ = Assert.Throws<ArgumentNullException>("picture", () =>
+            TextDrawing.DrawText(null!, line, default, Colors.Black, TextAlignment.Center, -90));
+        _ = Assert.Throws<ArgumentNullException>("line", () =>
+            builder.DrawText(null!, default, Colors.Black, TextAlignment.Center, -90));
+        _ = Assert.Throws<ArgumentNullException>("line", () =>
+            TextDrawing.GetCenteredInkBaseline(null!, default));
+
+        foreach (var bad in new[] { (TextAlignment)(-1), (TextAlignment)3 })
+        {
+            _ = Assert.Throws<ArgumentOutOfRangeException>("alignment", () =>
+                builder.DrawText(line, default, Colors.Black, bad));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("alignment", () =>
+                builder.DrawText(line, default, Colors.Transparent, bad));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("alignment", () =>
+                builder.DrawText(spaces, default, Colors.Black, bad));
+        }
+
+        foreach (var badAngle in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+        {
+            _ = Assert.Throws<ArgumentOutOfRangeException>("rotationDegrees", () =>
+                builder.DrawText(line, default, Colors.Black, rotationDegrees: badAngle));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("rotationDegrees", () =>
+                builder.DrawText(line, default, Colors.Transparent, rotationDegrees: badAngle));
+            _ = Assert.Throws<ArgumentOutOfRangeException>("rotationDegrees", () =>
+                builder.DrawText(spaces, default, Colors.Black, rotationDegrees: badAngle));
+        }
+
+        var huge = Line("A", DejaVuSans.Regular, 1e150);
+        builder.FillRectangle(new(-1.7e308, 0, 1e300, 1), Colors.Black);
+        _ = Assert.Throws<OverflowException>(() =>
+            builder.DrawText(huge, new(1.7e308, 0), Colors.Black, TextAlignment.Right));
+        _ = Assert.Throws<OverflowException>(() =>
+            builder.DrawText(huge, new(1.7e308, 0), Colors.Black, TextAlignment.Center, 45));
+
+        var giant = Line("A", DejaVuSans.Regular, 1e308);
+        _ = Assert.Throws<OverflowException>(() =>
+            giant.GetCenteredInkBaseline(new(-1.7e308, 0)));
+
+        Assert.Equal(2, builder.Build().Commands.Length);
+    }
+
+    [Fact]
+    public void ExistingBaselineCallFormsStillCompileAndProduceUnchangedOutput()
+    {
+        var line = Line("−−", DejaVuSans.Regular, 16);
+        var positional = Write(Build(builder => builder.DrawText(line, new(12, 26), Colors.Black)));
+        var named = Write(Build(builder => builder.DrawText(line, baseline: new(12, 26), color: Colors.Black)));
+        Action<PictureBuilder, TextLine, PointD, Rgba32> viaDelegate = TextDrawing.DrawText;
+        var delegated = Write(Build(builder => viaDelegate(builder, line, new(12, 26), Colors.Black)));
+
+        Assert.Equal(positional, named);
+        Assert.Equal(positional, delegated);
+    }
+
     /// <summary>The label in docs/drawing.md.</summary>
     private static Picture ReportLabel(TextStyle style)
     {
@@ -1008,9 +1353,39 @@ public class TextDrawingTests
 
     private static Picture Build(Action<PictureBuilder> draw)
     {
-        var builder = new PictureBuilder(s_page);
+        return Build(s_page, draw);
+    }
+
+    private static Picture Build(SizeD page, Action<PictureBuilder> draw)
+    {
+        var builder = new PictureBuilder(page);
         draw(builder);
         return builder.Build();
+    }
+
+    private static void AssertSameBitmap(RasterBitmap expected, RasterBitmap actual)
+    {
+        Assert.Equal((expected.Width, expected.Height), (actual.Width, actual.Height));
+        var painted = 0;
+        for (var y = 0; y < expected.Height; y++)
+        {
+            var expectedRow = expected.GetRowSpan(y);
+            var actualRow = actual.GetRowSpan(y);
+            for (var x = 0; x < expectedRow.Length; x += 4)
+            {
+                if (expectedRow[x + 3] > 0)
+                {
+                    painted++;
+                }
+
+                for (var channel = 0; channel < 4; channel++)
+                {
+                    Assert.InRange(Math.Abs(expectedRow[x + channel] - actualRow[x + channel]), 0, 1);
+                }
+            }
+        }
+
+        Assert.True(painted > 50, $"Only {painted} painted pixels.");
     }
 
     private static byte[] Write(Picture picture, SvgOptions? options = null)
@@ -1066,6 +1441,64 @@ public class TextDrawingTests
         internal RectD At(double x, double y, double scale)
         {
             return new(x + (scale * (X + Left)), y - (scale * (Y + Top)), scale * Width, scale * Height);
+        }
+    }
+
+    private sealed class TextTrackingSink : PictureSink
+    {
+        private readonly Stack<Affine2D> _transforms = new([Affine2D.Identity]);
+
+        public List<string> Texts { get; } = [];
+
+        public List<PageMark> Marks { get; } = [];
+
+        public override void FillPath(Path2D path, Rgba32 color)
+        {
+            Add(path, _transforms.Peek(), color, null);
+        }
+
+        public override void DrawPath(Path2D path, Pen pen)
+        {
+            Add(path, _transforms.Peek(), null, pen);
+        }
+
+        public override void DrawSymbols(Path2D symbol, ReadOnlySpan<PointD> positions, Rgba32? fill, Pen? outline)
+        {
+            var current = _transforms.Peek();
+            foreach (var position in positions)
+            {
+                Add(symbol, Affine2D.CreateTranslation(position.X, position.Y).Then(current), fill, outline);
+            }
+        }
+
+        public override bool BeginPicture(Picture picture, Affine2D transform, RectD? clip)
+        {
+            _transforms.Push(transform.Then(_transforms.Peek()));
+            return true;
+        }
+
+        public override void EndPicture()
+        {
+            _ = _transforms.Pop();
+        }
+
+        public override bool BeginText(string text, Picture outlines, PointD baseline)
+        {
+            Texts.Add(text);
+            return base.BeginText(text, outlines, baseline);
+        }
+
+        private void Add(Path2D path, Affine2D transform, Rgba32? fill, Pen? outline)
+        {
+            Marks.Add(new(
+                path.Commands.ToArray(),
+                Array.ConvertAll(path.Points.ToArray(), transform.Transform),
+                path.FillRule,
+                fill,
+                outline,
+                [],
+                [],
+                SvgNumber.Stretch(transform)));
         }
     }
 }

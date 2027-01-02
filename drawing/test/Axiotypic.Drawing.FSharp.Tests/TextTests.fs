@@ -70,3 +70,46 @@ let ``A line of spaces draws nothing`` () =
     )
 
     Assert.Equal(Nullable(), builder.Build().InkBounds)
+
+[<Fact>]
+let ``A line can be aligned and turned directly`` () =
+    let style = TextStyle(DejaVuSans.Regular, size = 16.)
+    let label = TextLayout.SingleLine("Température", style)
+    let anchor = PointD(150., 40.)
+
+    let aligned alignment =
+        let page = PictureBuilder(SizeD(300., 80.))
+        page.DrawText(label, anchor, Colors.Black, alignment)
+        page.Build().InkBounds.Value
+
+    let ink = label.InkBounds.Value
+    Assert.Equal(ink.ToRectD(anchor), aligned TextAlignment.Left)
+    Assert.Equal(ink.ToRectD(PointD(anchor.X - label.Advance / 2., anchor.Y)), aligned TextAlignment.Center)
+    Assert.Equal(ink.ToRectD(PointD(anchor.X - label.Advance, anchor.Y)), aligned TextAlignment.Right)
+
+    let rotated = PictureBuilder(SizeD(300., 220.))
+    rotated.DrawText(label, PointD(30., 200.), Colors.Black, rotationDegrees = -90.)
+    rotated.DrawText(label, PointD(150., 110.), Colors.Black, TextAlignment.Center, -90.)
+    let root = write (rotated.Build())
+
+    let titles = root.Descendants(svg "title") |> Seq.map _.Value
+    Assert.Equal<string>([ "Température"; "Température" ], titles)
+    Assert.Equal("Température", (nonNull (root.Element(svg "desc"))).Value)
+
+[<Fact>]
+let ``Centered ink puts the visible box on the target point`` () =
+    let style = TextStyle(DejaVuSans.Regular, size = 16.)
+    let line = TextLayout.SingleLine("ƒ", style)
+    let center = PointD(120., 40.)
+
+    match Option.ofNullable (line.GetCenteredInkBaseline center) with
+    | Some baseline ->
+        let page = PictureBuilder(SizeD(240., 80.))
+        page.DrawText(line, baseline, Colors.Black)
+        let ink = page.Build().InkBounds.Value
+        Assert.Equal(center.X, ink.Center.X, 1e-12)
+        Assert.Equal(center.Y, ink.Center.Y, 1e-12)
+    | None -> failwith "The line has ink."
+
+    let spaces = TextLayout.SingleLine("   ", style)
+    Assert.Equal(None, Option.ofNullable (spaces.GetCenteredInkBaseline center))
