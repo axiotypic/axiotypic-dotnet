@@ -1,5 +1,5 @@
 {
-  "baseline": "v0.27.0",
+  "baseline": "v0.28.0",
   "releaseOrder": ["Axiotypic.Typography", "Axiotypic.Typography.Fonts.DejaVuSans", "Axiotypic.Typography.Fonts.NotoSansMath"],
   "packages": {
     "Axiotypic.Typography": ["Meziantou.Framework.Unicode"],
