@@ -37,4 +37,4 @@ jobs:
       - name: Measure
         run: |
           program=$(ls "$PWD"/commandline/test/Axiotypic.Processes.TestProgram/bin/Release/net11.0/Axiotypic.Processes.TestProgram.exe)
-          dotnet run --file eng/measure/ReadSpeed.cs -c Release -- "$(cygpath -w "$program")" 2
+          dotnet run --file eng/measure/ReadSpeed.cs -c Release -- "$(cygpath -w "$program")" 10
