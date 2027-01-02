@@ -1,0 +1,211 @@
+model,form,target_acceptance,seed,sampling_seconds,drawing_seconds,weakest_setting,bulk_ess,smallest_tail_ess,bulk_ess_per_second,steps_per_draw,divergences,check_sampling,searches,failed_searches
+normal-20,Embedded,0.9,11,0.823,0.103,sd,1492,1565,1612.31,7.7,0,passed,47963,0
+normal-20,StandardNormal,0.9,11,2.982,0.000,length,1069,1672,358.60,59.8,3,Divergences 2,0,0
+normal-20,Waves,0.9,11,1.166,0.000,sd,1366,2053,1172.12,59.7,7,Divergences 2,0,0
+normal-20,Exact,0.9,11,0.374,0.000,sd,1781,1840,4767.30,8.0,0,passed,0,0
+normal-20,Embedded,0.9,12,0.822,0.074,sd,2029,2145,2264.78,7.4,0,passed,46401,4
+normal-20,StandardNormal,0.9,12,3.023,0.000,length,787,1476,260.36,57.2,2,Divergences 1,0,0
+normal-20,Waves,0.9,12,1.164,0.000,sd,1078,735,926.43,61.8,8,Divergences 4,0,0
+normal-20,Exact,0.9,12,0.337,0.000,sd,1947,1722,5772.40,6.9,0,passed,0,0
+normal-20,Embedded,0.9,13,0.710,0.062,sd,1865,1747,2416.93,7.1,0,passed,45415,2
+normal-20,StandardNormal,0.9,13,3.310,0.000,length,1110,1783,335.21,62.6,1,Divergences 1,0,0
+normal-20,Waves,0.9,13,1.200,0.000,sd,1482,2146,1235.57,62.7,9,Divergences 2,0,0
+normal-20,Exact,0.9,13,0.323,0.000,length,1911,1832,5918.67,7.2,0,passed,0,0
+normal-20,Embedded,0.9,14,0.898,0.051,length,1706,1665,1798.65,8.2,0,passed,49955,4
+normal-20,StandardNormal,0.9,14,3.082,0.000,length,1093,2017,354.57,60.8,0,passed,0,0
+normal-20,Waves,0.9,14,1.180,0.000,sd,1439,1279,1219.95,59.7,10,Divergences 3,0,0
+normal-20,Exact,0.9,14,0.440,0.000,length,1924,1674,4376.42,8.2,0,passed,0,0
+normal-20,Embedded,0.9,15,0.687,0.043,length,1981,1574,2713.89,7.1,0,passed,45217,2
+normal-20,StandardNormal,0.9,15,3.198,0.000,length,956,1636,299.03,63.2,1,Divergences 1,0,0
+normal-20,Waves,0.9,15,0.992,0.000,sd,1404,2238,1415.01,61.7,1,Divergences 1,0,0
+normal-20,Exact,0.9,15,0.369,0.000,sd,1859,1693,5030.62,7.6,0,passed,0,0
+normal-20,Waves,0.99,11,1.329,0.000,sd,1527,2042,1149.59,116.3,0,passed,0,0
+normal-20,Waves,0.99,12,1.722,0.000,sd,1455,1436,844.98,124.2,0,passed,0,0
+normal-20,Waves,0.99,13,1.995,0.000,sd,1742,1706,873.29,110.4,0,passed,0,0
+normal-20,Waves,0.99,14,3.029,0.000,sd,1391,2159,459.23,150.6,0,passed,0,0
+normal-20,Waves,0.99,15,1.948,0.000,sd,1764,1958,905.45,120.9,0,passed,0,0
+poisson-20,Embedded,0.9,11,1.213,0.154,sd,1399,1012,1022.63,6.8,0,passed,43354,6
+poisson-20,StandardNormal,0.9,11,1.396,0.000,sd,1252,1430,896.96,29.6,2,Divergences 1,0,0
+poisson-20,Waves,0.9,11,0.570,0.000,sd,1547,2101,2713.62,42.8,1,Divergences 1,0,0
+poisson-20,Embedded,0.9,12,1.181,0.112,sd,971,502,750.69,6.4,0,passed,41348,5
+poisson-20,StandardNormal,0.9,12,1.415,0.000,sd,1117,1101,789.44,27.6,4,Divergences 3,0,0
+poisson-20,Waves,0.9,12,0.586,0.000,sd,1257,1422,2147.01,30.6,2,Divergences 2,0,0
+poisson-20,Embedded,0.9,13,0.843,0.093,sd,1286,1079,1372.63,6.4,0,passed,40256,10
+poisson-20,StandardNormal,0.9,13,1.552,0.000,length,1302,1202,838.81,29.9,7,Divergences 1,0,0
+poisson-20,Waves,0.9,13,0.541,0.000,sd,1822,1319,3368.75,30.0,2,Divergences 1,0,0
+poisson-20,Embedded,0.9,14,0.797,0.083,sd,1381,1029,1570.15,6.2,0,passed,40789,4
+poisson-20,StandardNormal,0.9,14,1.424,0.000,sd,1212,1528,851.57,26.9,9,Divergences 3,0,0
+poisson-20,Waves,0.9,14,0.772,0.000,sd,1036,1068,1341.32,38.7,2,Divergences 2,0,0
+poisson-20,Embedded,0.9,15,0.758,0.099,sd,1619,1240,1889.65,6.5,0,passed,41178,2
+poisson-20,StandardNormal,0.9,15,1.200,0.000,sd,1112,1566,926.09,29.6,2,Divergences 1,0,0
+poisson-20,Waves,0.9,15,0.574,0.000,sd,1027,1155,1788.22,30.6,1,Divergences 1,0,0
+poisson-20,Waves,0.99,11,1.173,0.000,sd,1585,1307,1350.90,59.8,0,passed,0,0
+poisson-20,Waves,0.99,12,1.144,0.000,sd,1361,1811,1190.15,60.9,1,Divergences 1,0,0
+poisson-20,Waves,0.99,13,0.853,0.000,sd,1310,1435,1535.71,63.0,0,passed,0,0
+poisson-20,Waves,0.99,14,1.232,0.000,sd,1458,1082,1183.58,71.3,0,passed,0,0
+poisson-20,Waves,0.99,15,1.424,0.000,sd,1389,1360,975.49,63.1,0,passed,0,0
+poisson-100,Embedded,0.9,11,18.955,1.328,sd,1776,1840,87.54,6.6,0,passed,42085,2
+poisson-100,StandardNormal,0.9,11,78.779,0.000,length,1018,1608,12.92,85.2,0,passed,0,0
+poisson-100,Waves,0.9,11,1.096,0.000,sd,1680,2335,1532.24,70.7,2,Divergences 2,0,0
+poisson-100,Embedded,0.9,12,18.322,1.482,sd,1547,1603,78.10,6.8,0,passed,43630,10
+poisson-100,StandardNormal,0.9,12,122.722,0.000,length,1092,1885,8.90,97.8,0,passed,0,0
+poisson-100,Waves,0.9,12,2.404,0.000,sd,1896,2423,788.85,92.7,0,passed,0,0
+poisson-100,Embedded,0.9,13,20.516,1.648,sd,1884,1652,85.00,6.9,0,passed,43653,12
+poisson-100,StandardNormal,0.9,13,105.668,0.000,length,1215,1282,11.49,98.9,3,Divergences 1,0,0
+poisson-100,Waves,0.9,13,2.342,0.000,sd,1742,2588,743.89,89.0,1,Divergences 1,0,0
+poisson-100,Embedded,0.9,14,17.682,1.535,sd,1626,1873,84.62,7.1,0,passed,44538,9
+poisson-100,StandardNormal,0.9,14,112.937,0.000,length,1611,2450,14.26,115.3,1,Divergences 1,0,0
+poisson-100,Waves,0.9,14,2.087,0.000,sd,901,397,431.65,76.8,12,Divergences 2 + TailEffectiveSampleSize 1,0,0
+poisson-100,Embedded,0.9,15,15.271,1.358,sd,1557,1272,93.65,6.8,0,passed,43663,4
+poisson-100,StandardNormal,0.9,15,109.098,0.000,length,1140,1654,10.45,94.0,5,Divergences 3,0,0
+poisson-100,Waves,0.9,15,2.212,0.000,sd,1705,1760,770.90,78.4,4,Divergences 2,0,0
+poisson-100,Waves,0.99,11,3.564,0.000,sd,1932,2526,542.10,184.1,0,passed,0,0
+poisson-100,Waves,0.99,12,3.613,0.000,sd,2131,2210,589.94,157.4,0,passed,0,0
+poisson-100,Waves,0.99,13,3.822,0.000,sd,1992,2180,521.23,186.7,0,passed,0,0
+poisson-100,Waves,0.99,14,2.691,0.000,sd,1791,2330,665.66,137.8,0,passed,0,0
+poisson-100,Waves,0.99,15,2.868,0.000,length,1937,2567,675.57,134.5,0,passed,0,0
+poisson-300,Embedded,0.9,11,214.194,15.233,sd,1178,1642,5.13,7.9,0,passed,49695,1
+poisson-300,Waves,0.9,11,4.354,0.000,length,1607,2071,369.17,130.4,3,Divergences 2,0,0
+poisson-300,Embedded,0.9,12,190.804,13.738,sd,1509,1010,7.38,7.6,0,passed,47755,10
+poisson-300,Waves,0.9,12,4.331,0.000,length,1563,2243,360.87,156.9,0,passed,0,0
+poisson-300,Embedded,0.9,13,187.528,13.879,sd,1108,1795,5.50,7.8,0,passed,48751,14
+poisson-300,Waves,0.9,13,3.623,0.000,sd,1933,2234,533.59,122.7,2,Divergences 1,0,0
+poisson-300,Embedded,0.9,14,212.881,16.770,length,1278,1494,5.57,7.8,0,passed,49821,7
+poisson-300,Waves,0.9,14,4.420,0.000,sd,1499,2238,339.26,132.5,3,Divergences 1,0,0
+poisson-300,Embedded,0.9,15,238.869,14.404,sd,1249,1530,4.93,8.2,0,passed,50191,4
+poisson-300,Waves,0.9,15,4.141,0.000,length,1470,2048,354.87,139.4,1,Divergences 1,0,0
+poisson-300,Waves,0.99,11,9.994,0.000,sd,1670,2218,167.07,260.8,0,passed,0,0
+poisson-300,Waves,0.99,12,8.395,0.000,sd,1890,2667,225.08,243.2,0,passed,0,0
+poisson-300,Waves,0.99,13,6.873,0.000,sd,1332,2174,193.80,247.8,0,passed,0,0
+poisson-300,Waves,0.99,14,8.796,0.000,sd,1881,2241,213.87,252.6,0,passed,0,0
+poisson-300,Waves,0.99,15,12.970,0.000,sd,1701,2565,131.18,364.2,0,passed,0,0
+negative-binomial-100,Embedded,0.9,11,16.674,1.352,beta,2283,2088,126.65,6.8,0,passed,43539,2
+negative-binomial-100,StandardNormal,0.9,11,63.931,0.000,length,1458,2279,22.81,60.1,0,passed,0,0
+negative-binomial-100,Waves,0.9,11,1.663,0.000,sd,1605,2298,965.67,49.2,0,passed,0,0
+negative-binomial-100,Embedded,0.9,12,17.071,1.397,beta,2247,1722,121.68,6.9,0,passed,43372,7
+negative-binomial-100,StandardNormal,0.9,12,62.860,0.000,length,1445,1773,22.98,52.6,1,Divergences 1,0,0
+negative-binomial-100,Waves,0.9,12,1.952,0.000,sd,331,80,169.49,47.6,49,Divergences 2 + TailEffectiveSampleSize 79 + BulkEffectiveSampleSize 2,0,0
+negative-binomial-100,Embedded,0.9,13,14.978,1.216,sd,1950,1731,120.43,7.1,0,passed,43675,7
+negative-binomial-100,StandardNormal,0.9,13,66.516,0.000,length,1523,2093,22.89,62.3,0,passed,0,0
+negative-binomial-100,Waves,0.9,13,1.750,0.000,sd,1596,2017,912.42,47.3,0,passed,0,0
+negative-binomial-100,Embedded,0.9,14,17.100,1.245,sd,2033,2050,110.82,8.1,0,passed,48114,2
+negative-binomial-100,StandardNormal,0.9,14,54.318,0.000,length,1123,1577,20.68,37.9,1,Divergences 1,0,0
+negative-binomial-100,Waves,0.9,14,1.678,0.000,sd,1729,2092,1030.26,50.8,1,Divergences 1,0,0
+negative-binomial-100,Embedded,0.9,15,17.372,1.326,beta,1929,1708,103.17,7.3,0,passed,44829,2
+negative-binomial-100,StandardNormal,0.9,15,47.722,0.000,length,1391,2009,29.14,55.8,0,passed,0,0
+negative-binomial-100,Waves,0.9,15,1.549,0.000,sd,1426,1878,920.81,40.9,1,Divergences 1,0,0
+negative-binomial-100,Waves,0.99,11,3.213,0.000,sd,1734,1810,539.88,85.8,0,passed,0,0
+negative-binomial-100,Waves,0.99,12,2.983,0.000,sd,2098,2299,703.23,100.0,0,passed,0,0
+negative-binomial-100,Waves,0.99,13,3.512,0.000,sd,1877,2213,534.39,91.0,0,passed,0,0
+negative-binomial-100,Waves,0.99,14,2.893,0.000,sd,1537,2173,531.14,83.0,0,passed,0,0
+negative-binomial-100,Waves,0.99,15,3.931,0.000,sd,1713,2145,435.81,112.8,0,passed,0,0
+groups-2,Embedded,0.9,11,0.258,0.096,sd,1952,2026,5505.38,4.7,0,passed,28947,0
+groups-2,StandardNormal,0.9,11,0.590,0.000,sd,1253,2159,2123.83,15.2,0,passed,0,0
+groups-2,GroupMeans,0.9,11,0.932,0.000,sd,266,324,285.00,17.7,0,BulkEffectiveSampleSize 1 + TailEffectiveSampleSize 1,0,0
+groups-2,Embedded,0.9,12,0.428,0.112,sd,2023,1404,3741.77,4.8,0,passed,29459,0
+groups-2,StandardNormal,0.9,12,0.551,0.000,sd,1164,2156,2113.96,15.0,0,passed,0,0
+groups-2,GroupMeans,0.9,12,0.938,0.000,sd,180,490,191.77,18.3,0,Ebfmi 4 + RankNormalizedRHat 1 + BulkEffectiveSampleSize 1,0,0
+groups-2,Embedded,0.9,13,0.394,0.091,sd,2329,1915,4799.37,5.0,0,passed,29868,0
+groups-2,StandardNormal,0.9,13,0.520,0.000,sd,993,1341,1910.05,15.3,0,passed,0,0
+groups-2,GroupMeans,0.9,13,0.827,0.000,sd,233,465,282.01,20.3,0,Ebfmi 3 + RankNormalizedRHat 1 + BulkEffectiveSampleSize 1,0,0
+groups-2,Embedded,0.9,14,0.385,0.080,sd,2024,1547,4352.21,4.8,0,passed,29902,1
+groups-2,StandardNormal,0.9,14,0.569,0.000,sd,1369,2178,2406.22,15.2,0,passed,0,0
+groups-2,GroupMeans,0.9,14,0.909,0.000,sd,276,340,303.86,19.7,0,Ebfmi 4 + RankNormalizedRHat 1 + BulkEffectiveSampleSize 1 + TailEffectiveSampleSize 1,0,0
+groups-2,Embedded,0.9,15,0.321,0.079,beta,2253,1955,5627.44,4.5,0,passed,27712,2
+groups-2,StandardNormal,0.9,15,0.536,0.000,sd,826,1670,1541.85,15.2,0,passed,0,0
+groups-2,GroupMeans,0.9,15,0.892,0.000,sd,289,654,323.72,17.5,0,Ebfmi 3 + RankNormalizedRHat 1 + BulkEffectiveSampleSize 1,0,0
+groups-5,Embedded,0.9,11,0.485,0.106,beta,2430,1865,4117.91,4.7,0,passed,28490,5
+groups-5,StandardNormal,0.9,11,0.653,0.000,beta,981,2044,1501.01,15.0,0,passed,0,0
+groups-5,GroupMeans,0.9,11,0.794,0.000,sd,658,1700,828.10,15.1,0,passed,0,0
+groups-5,Embedded,0.9,12,0.452,0.096,beta,2304,2016,4202.54,4.8,0,passed,28646,4
+groups-5,StandardNormal,0.9,12,0.567,0.000,beta,1085,1916,1914.85,15.0,0,passed,0,0
+groups-5,GroupMeans,0.9,12,0.806,0.000,sd,872,1771,1082.56,16.0,0,passed,0,0
+groups-5,Embedded,0.9,13,0.448,0.094,beta,2201,2036,4056.16,4.4,0,passed,27575,7
+groups-5,StandardNormal,0.9,13,0.440,0.000,beta,884,1800,2010.35,15.0,0,passed,0,0
+groups-5,GroupMeans,0.9,13,0.761,0.000,sd,848,1700,1114.40,17.3,0,passed,0,0
+groups-5,Embedded,0.9,14,0.458,0.100,sd,2442,2517,4372.76,4.6,0,passed,27976,7
+groups-5,StandardNormal,0.9,14,0.491,0.000,beta,869,1710,1770.25,15.0,0,passed,0,0
+groups-5,GroupMeans,0.9,14,0.774,0.000,sd,876,1614,1131.85,15.0,0,passed,0,0
+groups-5,Embedded,0.9,15,0.395,0.063,beta,2709,2283,5910.74,4.5,0,passed,27763,2
+groups-5,StandardNormal,0.9,15,0.434,0.000,beta,1048,1769,2414.65,15.1,0,passed,0,0
+groups-5,GroupMeans,0.9,15,0.770,0.000,sd,996,1901,1294.18,15.0,0,passed,0,0
+groups-10,Embedded,0.9,11,0.516,0.115,beta,2399,2157,3804.01,5.1,0,passed,30258,7
+groups-10,StandardNormal,0.9,11,0.516,0.000,beta,594,1104,1152.04,15.2,0,passed,0,0
+groups-10,GroupMeans,0.9,11,0.686,0.000,sd,2043,2474,2980.18,15.0,0,passed,0,0
+groups-10,Embedded,0.9,12,0.480,0.096,sd,2643,2229,4586.06,4.5,0,passed,28244,7
+groups-10,StandardNormal,0.9,12,0.612,0.000,beta,457,1309,746.12,15.2,0,passed,0,0
+groups-10,GroupMeans,0.9,12,0.738,0.000,sd,1596,2270,2163.37,15.0,0,passed,0,0
+groups-10,Embedded,0.9,13,0.459,0.109,beta,3027,2600,5327.67,4.3,0,passed,26584,8
+groups-10,StandardNormal,0.9,13,0.476,0.000,beta,671,1287,1410.60,15.0,0,passed,0,0
+groups-10,GroupMeans,0.9,13,0.700,0.000,sd,1700,2755,2427.16,15.0,0,passed,0,0
+groups-10,Embedded,0.9,14,0.455,0.104,beta,2763,2479,4943.71,4.2,0,passed,26601,5
+groups-10,StandardNormal,0.9,14,0.499,0.000,beta,716,1346,1434.80,15.3,0,passed,0,0
+groups-10,GroupMeans,0.9,14,0.699,0.000,sd,1637,2726,2342.60,15.0,0,passed,0,0
+groups-10,Embedded,0.9,15,0.576,0.092,sd,2877,2322,4301.75,4.8,0,passed,28698,3
+groups-10,StandardNormal,0.9,15,0.447,0.000,beta,742,1355,1660.75,15.0,0,passed,0,0
+groups-10,GroupMeans,0.9,15,0.737,0.000,sd,2151,2318,2918.92,15.0,0,passed,0,0
+groups-30,Embedded,0.9,11,0.544,0.139,beta,2688,1976,3935.46,4.3,0,passed,27110,6
+groups-30,StandardNormal,0.9,11,0.513,0.000,beta,234,495,456.64,15.8,0,RankNormalizedRHat 1 + BulkEffectiveSampleSize 1,0,0
+groups-30,GroupMeans,0.9,11,0.641,0.000,sd,3409,3160,5320.48,15.0,0,passed,0,0
+groups-30,Embedded,0.9,12,0.522,0.113,sd,2616,2318,4116.37,4.7,0,passed,28657,12
+groups-30,StandardNormal,0.9,12,0.663,0.000,beta,306,903,461.03,21.2,0,RankNormalizedRHat 1 + BulkEffectiveSampleSize 1,0,0
+groups-30,GroupMeans,0.9,12,0.643,0.000,sd,3645,2988,5671.36,15.0,0,passed,0,0
+groups-30,Embedded,0.9,13,0.596,0.108,sd,2450,2417,3479.41,4.3,0,passed,26847,11
+groups-30,StandardNormal,0.9,13,0.600,0.000,beta,239,497,397.60,15.6,0,RankNormalizedRHat 1 + BulkEffectiveSampleSize 1,0,0
+groups-30,GroupMeans,0.9,13,0.612,0.000,sd,3769,2996,6159.47,15.0,0,passed,0,0
+groups-30,Embedded,0.9,14,0.584,0.108,beta,2463,2304,3555.56,4.7,0,passed,28717,9
+groups-30,StandardNormal,0.9,14,0.660,0.000,beta,420,571,636.47,23.6,0,passed,0,0
+groups-30,GroupMeans,0.9,14,0.607,0.000,sd,4224,3032,6956.04,15.0,0,passed,0,0
+groups-30,Embedded,0.9,15,0.658,0.113,beta,2538,2045,3295.14,4.7,0,passed,28920,5
+groups-30,StandardNormal,0.9,15,0.794,0.000,beta,332,639,418.29,22.4,0,RankNormalizedRHat 1 + BulkEffectiveSampleSize 1,0,0
+groups-30,GroupMeans,0.9,15,0.653,0.000,sd,3914,3113,5990.57,15.0,0,passed,0,0
+coal,Embedded,0.9,11,31.441,2.971,beta,2100,1812,61.02,6.7,0,passed,41229,4
+coal,StandardNormal,0.9,11,71.838,0.000,length,780,1697,10.86,63.0,0,passed,0,0
+coal,Waves,0.9,11,1.667,0.000,length,1465,1928,878.77,60.1,7,Divergences 4,0,0
+coal,Embedded,0.9,12,24.752,2.558,sd,2152,1901,78.82,6.0,0,passed,38915,5
+coal,StandardNormal,0.9,12,64.936,0.000,length,1035,1916,15.94,59.9,2,Divergences 2,0,0
+coal,Waves,0.9,12,1.591,0.000,length,1474,1687,926.45,60.3,1,Divergences 1,0,0
+coal,Embedded,0.9,13,25.277,1.967,length,1913,1958,70.20,6.7,0,passed,40493,7
+coal,StandardNormal,0.9,13,57.306,0.000,length,831,1740,14.50,63.0,1,Divergences 1,0,0
+coal,Waves,0.9,13,1.338,0.000,length,1700,1896,1270.73,71.5,3,Divergences 1,0,0
+coal,Embedded,0.9,14,21.075,2.254,beta,1961,1712,84.08,5.8,0,passed,37531,5
+coal,StandardNormal,0.9,14,53.831,0.000,length,965,1744,17.93,61.9,0,passed,0,0
+coal,Waves,0.9,14,1.011,0.000,length,1291,2296,1277.19,63.0,0,passed,0,0
+coal,Embedded,0.9,15,22.469,2.374,sd,1922,1717,77.38,6.1,0,passed,38643,3
+coal,StandardNormal,0.9,15,78.018,0.000,length,802,1316,10.28,63.0,0,passed,0,0
+coal,Waves,0.9,15,1.669,0.000,length,1419,2195,850.01,62.2,0,passed,0,0
+coal,Waves,0.99,11,3.543,0.000,length,1268,2143,358.04,125.6,0,passed,0,0
+coal,Waves,0.99,12,2.830,0.000,length,1283,1772,453.44,121.6,0,passed,0,0
+coal,Waves,0.99,13,3.482,0.000,length,1627,2446,467.32,115.3,0,passed,0,0
+coal,Waves,0.99,14,2.889,0.000,length,1521,2734,526.30,125.6,0,passed,0,0
+coal,Waves,0.99,15,2.882,0.000,length,1420,1954,492.65,120.3,0,passed,0,0
+factory,Embedded,0.9,11,1.627,0.265,sd,884,678,467.11,9.5,0,passed,59653,0
+factory,StandardNormal,0.9,11,1.531,0.000,sd,540,439,352.46,19.5,0,passed,0,0
+factory,GroupMeans,0.9,11,2.081,0.000,sd,111,212,53.34,31.4,0,Ebfmi 4 + RankNormalizedRHat 4 + BulkEffectiveSampleSize 3 + TailEffectiveSampleSize 1,0,0
+factory,Embedded,0.9,12,1.740,0.252,sd,976,532,489.68,9.9,0,passed,60659,6
+factory,StandardNormal,0.9,12,1.572,0.000,sd,702,512,446.71,22.0,0,passed,0,0
+factory,GroupMeans,0.9,12,1.880,0.000,sd,53,36,27.97,28.4,52,Divergences 2 + Ebfmi 4 + BulkEffectiveSampleSize 42 + TailEffectiveSampleSize 3 + RankNormalizedRHat 32,0,0
+factory,Embedded,0.9,13,1.561,0.234,slope,893,708,497.16,9.1,0,passed,57613,8
+factory,StandardNormal,0.9,13,1.462,0.000,sd,668,766,456.62,23.4,0,passed,0,0
+factory,GroupMeans,0.9,13,2.292,0.000,sd,53,44,23.01,31.8,0,Ebfmi 4 + RankNormalizedRHat 38 + BulkEffectiveSampleSize 43 + TailEffectiveSampleSize 3,0,0
+factory,Embedded,0.9,14,1.582,0.278,sd,863,514,463.60,7.9,0,passed,53610,6
+factory,StandardNormal,0.9,14,1.278,0.000,sd,468,716,366.64,18.6,0,passed,0,0
+factory,GroupMeans,0.9,14,2.606,0.000,sd,131,133,50.28,31.4,0,Ebfmi 4 + RankNormalizedRHat 9 + BulkEffectiveSampleSize 3 + TailEffectiveSampleSize 2,0,0
+factory,Embedded,0.9,15,1.678,0.249,sd,824,486,427.54,9.0,0,passed,56211,3
+factory,StandardNormal,0.9,15,1.287,0.000,sd,503,399,390.59,18.8,0,TailEffectiveSampleSize 1,0,0
+factory,GroupMeans,0.9,15,2.000,0.000,sd,92,82,46.15,30.7,0,Ebfmi 4 + RankNormalizedRHat 8 + BulkEffectiveSampleSize 13 + TailEffectiveSampleSize 1,0,0
+faces,Embedded,0.9,11,0.274,0.054,slope,2456,2470,7478.98,5.7,0,passed,36482,7
+faces,StandardNormal,0.9,11,0.407,0.000,beta,787,1163,1932.98,23.3,0,passed,0,0
+faces,GroupMeans,0.9,11,0.268,0.000,slope,1203,2011,4484.64,14.2,0,passed,0,0
+faces,Embedded,0.9,12,0.316,0.061,slope,2707,2713,7171.49,5.8,0,passed,36278,15
+faces,StandardNormal,0.9,12,0.329,0.000,beta,684,1358,2076.90,20.0,0,passed,0,0
+faces,GroupMeans,0.9,12,0.241,0.000,slope,1737,2445,7201.93,14.3,0,passed,0,0
+faces,Embedded,0.9,13,0.342,0.061,beta,2110,2346,5241.16,6.2,0,passed,38490,14
+faces,StandardNormal,0.9,13,0.350,0.000,sd,527,1448,1505.25,21.1,0,RankNormalizedRHat 3,0,0
+faces,GroupMeans,0.9,13,0.238,0.000,slope,1139,1611,4784.59,14.8,0,passed,0,0
+faces,Embedded,0.9,14,0.280,0.049,beta,2458,2416,7470.18,5.6,0,passed,35688,9
+faces,StandardNormal,0.9,14,0.366,0.000,beta,648,1002,1770.91,18.5,0,passed,0,0
+faces,GroupMeans,0.9,14,0.157,0.000,slope,1136,1825,7218.94,14.6,0,passed,0,0
+faces,Embedded,0.9,15,0.263,0.046,beta,2436,2014,7880.47,6.6,0,passed,40637,3
+faces,StandardNormal,0.9,15,0.414,0.000,sd,753,1450,1820.91,23.6,0,passed,0,0
+faces,GroupMeans,0.9,15,0.235,0.000,slope,1516,2149,6437.64,14.0,0,passed,0,0
