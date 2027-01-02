@@ -19,8 +19,7 @@ public sealed class TextDiagnostic
     internal TextDiagnostic(TextDiagnosticCode code, string message, SourceRange source)
         : this(code, message)
     {
-        Start = source.Start;
-        Length = source.Length;
+        Range = new TextRange(source.Start, source.Length);
     }
 
     /// <summary>Makes a diagnostic for a run of the text.</summary>
@@ -37,12 +36,25 @@ public sealed class TextDiagnostic
     public string Message { get; }
 
     /// <summary>
-    /// The start of the problem in the original text, counted in UTF-16 units. Zero for a problem with the font itself.
+    /// The part of the original text that the problem applies to, counted in zero-based UTF-16 units, or
+    /// <see langword="null"/> when the problem has no source location, such as a problem with the font itself.
     /// </summary>
-    public int Start { get; }
+    /// <remarks>
+    /// A problem that applies to an empty text has a value with zero start and length, rather than
+    /// <see langword="null"/>.
+    /// </remarks>
+    public TextRange? Range { get; }
 
-    /// <summary>The length of the problem, counted in UTF-16 units. Zero for a problem with the font itself.</summary>
-    public int Length { get; }
+    /// <summary>
+    /// The start of the problem in the original text, counted in UTF-16 units. Zero when <see cref="Range"/> is
+    /// <see langword="null"/>.
+    /// </summary>
+    public int Start => Range.GetValueOrDefault().Start;
+
+    /// <summary>
+    /// The length of the problem, counted in UTF-16 units. Zero when <see cref="Range"/> is <see langword="null"/>.
+    /// </summary>
+    public int Length => Range.GetValueOrDefault().Length;
 
     /// <summary>
     /// The ISO 15924 code of the script, such as <c>Hebr</c>, where one applies. It is <see langword="null"/> for a

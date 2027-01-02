@@ -839,7 +839,8 @@ public class TextLayoutTests
         var style = new TextStyle(file.Load(), 1000);
 
         Assert.Equal(500, TextLayout.SingleLine("B", style, TestContext.Current.CancellationToken).Advance);
-        _ = AssertFails(TextDiagnosticCode.UnsupportedFont, 0, 0, "BA", style);
+        var damaged = Assert.Single(AssertFails(TextDiagnosticCode.UnsupportedFont, 0, 0, "BA", style));
+        Assert.Null(damaged.Range);
     }
 
     [Theory]
@@ -942,7 +943,13 @@ public class TextLayoutTests
                 var isLine = TextLayout.TrySingleLine(text, new(face, 1000), out var line, out var problems);
                 Assert.Equal(!isLine, line is null);
                 Assert.Equal(!isLine, problems.Any(problem => problem.Code != TextDiagnosticCode.UnsupportedPresentation));
-                Assert.All(problems, problem => Assert.InRange(problem.Length, 1, text.Length - problem.Start));
+                Assert.All(problems, problem =>
+                {
+                    Assert.NotNull(problem.Range);
+                    Assert.Equal(new TextRange(problem.Start, problem.Length), problem.Range.Value);
+                    Assert.Equal(problem.Start + problem.Length, problem.Range.Value.End);
+                    Assert.InRange(problem.Length, 1, text.Length - problem.Start);
+                });
 
                 var replacing = new TextStyle(face, 1000) { UnsupportedText = UnsupportedText.Replace };
                 Assert.Equal(!hasBreak, TextLayout.TrySingleLine(text, replacing, out var replaced, out _));

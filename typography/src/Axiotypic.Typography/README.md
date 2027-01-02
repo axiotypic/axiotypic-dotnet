@@ -20,7 +20,7 @@ foreach (var run in line.Runs)
 {
     foreach (var (glyph, range) in run.Glyphs.Zip(run.TextRanges))
     {
-        Console.WriteLine($"Glyph {glyph.GlyphId} at {glyph.OriginX:F3} shows '{line.Text.Substring(range.Start, range.Length)}'");
+        Console.WriteLine($"Glyph {glyph.GlyphId} at {glyph.OriginX:F3} shows '{line.Text[range.Start..range.End]}'");
     }
 }
 ```
@@ -42,8 +42,8 @@ for run in line.Runs do
         printfn $"Glyph {glyph.GlyphId} at %.3f{glyph.OriginX} shows '{line.Text.Substring(range.Start, range.Length)}'"
 ```
 
-The font joins the letters `ffi` into one glyph, and its range has all three. Lengths have the unit of the size. They
-count from the start of the baseline, with y pointing down.
+The font joins the letters `ffi` into one glyph, and its `TextRange` covers all three in zero-based UTF-16 units with an
+exclusive `End`. Lengths have the unit of the size. They count from the start of the baseline, with y pointing down.
 
 - **`Advance`** is the distance to the next pen position, with any spaces at the end.
 - **`Ascent` and `Descent`** take the largest distance above and below the baseline, respectively, across the primary
@@ -68,7 +68,37 @@ let captionLine = TextLayout.SingleLine("AV office", caption)
 ### Text that it cannot set
 
 `SingleLine` throws a `TypographyException`, and `TrySingleLine` returns `false`. Both give a list of diagnostics, each
-with a code and a range of the text. The library never leaves out a character that it cannot set.
+with a code and an optional UTF-16 `Range`. A problem with the font itself has a null `Range`, while a problem on an
+empty string has `new TextRange(0, 0)`. `Start` and `Length` remain for compatibility and are zero when `Range` is null.
+The library never leaves out a character that it cannot set.
+
+```csharp
+if (!TextLayout.TrySingleLine(text, style, out var line, out var diagnostics))
+{
+    foreach (var diagnostic in diagnostics)
+    {
+        if (diagnostic.Range is { } range)
+        {
+            Console.WriteLine($"{diagnostic.Code} at {range.Start}..{range.End}: '{text[range.Start..range.End]}'");
+        }
+        else
+        {
+            Console.WriteLine($"{diagnostic.Code}: {diagnostic.Message}");
+        }
+    }
+}
+```
+
+```fsharp
+match TextLayout.TrySingleLine(text, style) with
+| true, NonNull line, _ -> printfn $"%.3f{line.Advance} wide"
+| _, _, diagnostics ->
+    for diagnostic in diagnostics do
+        match Option.ofNullable diagnostic.Range with
+        | Some range ->
+            printfn $"{diagnostic.Code} at {range.Start}..{range.End}: '{text.Substring(range.Start, range.Length)}'"
+        | None -> printfn $"{diagnostic.Code}: {diagnostic.Message}"
+```
 
 A font rule can remove a glyph, for example to join two letters. A neighboring glyph can then take in the removed text.
 If only hidden slots remain for a letter, layout reports `MissingGlyph`.

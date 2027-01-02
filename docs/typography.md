@@ -94,10 +94,10 @@ Bold and oblique faces can follow as further resources in the DejaVu Sans packag
 | `TextLine` | Original text, ink bounds, advance, ascent, descent, visual runs and diagnostics |
 | `TextBounds` | Left, top, right and bottom, measured from the start of the baseline with y pointing down. Typography has its own type because `RectD` belongs to Drawing. |
 | `GlyphRun` | One face and em size, the glyphs from left to right, and the `TextRange` of the original text that each one shows. Each script has a run of its own. |
-| `TextRange` | A start and a length in UTF-16 units |
+| `TextRange` | A zero-based start, length and exclusive end in UTF-16 units |
 | `PositionedGlyph` | Face-local glyph ID, origin relative to the baseline, offset and advance |
 | `GlyphOutline` | Ordered contours in unscaled font units with move, line, quadratic, cubic and close operations. No color or drawing types. |
-| `TextDiagnostic` | A code, a message, a UTF-16 range and, where they apply, a script and the faces tried. Callers test the code and never the message. |
+| `TextDiagnostic` | A code, a message, an optional UTF-16 `Range` (with legacy `Start` and `Length`) and, where they apply, a script and the faces tried. Callers test the code and never the message. |
 | `TextBlock`, later | Lines, baselines, paragraph level, height, width constraints and a logical-to-visual position map |
 
 The [contract signatures](plotting-contracts/README.md) hold the types that Drawing and Plot use as C# that compiles.
@@ -116,7 +116,14 @@ else
 {
     foreach (var diagnostic in diagnostics)
     {
-        Console.WriteLine($"{diagnostic.Code} at {diagnostic.Start}, length {diagnostic.Length}");
+        if (diagnostic.Range is { } range)
+        {
+            Console.WriteLine($"{diagnostic.Code} at {range.Start}..{range.End}: '{label[range.Start..range.End]}'");
+        }
+        else
+        {
+            Console.WriteLine($"{diagnostic.Code}: {diagnostic.Message}");
+        }
     }
 }
 ```
@@ -126,7 +133,10 @@ match TextLayout.TrySingleLine(label, style) with
 | true, NonNull line, _ -> printfn "%g" line.Advance
 | _, _, diagnostics ->
     for diagnostic in diagnostics do
-        printfn "%A at %d, length %d" diagnostic.Code diagnostic.Start diagnostic.Length
+        match Option.ofNullable diagnostic.Range with
+        | Some range ->
+            printfn "%A at %d..%d: '%s'" diagnostic.Code range.Start range.End (label.Substring(range.Start, range.Length))
+        | None -> printfn "%A: %s" diagnostic.Code diagnostic.Message
 ```
 
 To let the caller stop the work, pass a cancellation token after the style. Both methods then throw an
