@@ -29,4 +29,12 @@ do
     figure.WriteSvg(output)
 
 printfn "%O" figure
+
+let table = (Figure.prepare figure).GetTable("symbols")
+let x, y, label = table.Values<int>("x"), table.Values<decimal>("y"), table.Values<string>("label")
+printfn $"%2s{table.Names[0]} %5s{table.Names[1]} {table.Names[2]}"
+
+for i in 0 .. label.Length - 1 do
+    printfn $"%2d{x[i]} %5M{y[i]} {label[i]}"
+
 printfn "%s" path

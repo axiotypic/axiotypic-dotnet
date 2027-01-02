@@ -3,6 +3,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.Plot;
 
 int[] number = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
@@ -20,4 +21,13 @@ var path = Path.Combine(directory.FullName, "LabeledPoints.svg");
 using var output = File.Create(path);
 figure.WriteSvg(output);
 Console.WriteLine(figure);
+
+var table = figure.Prepare().GetTable("symbols");
+var (x, y, label) = (table.Values<int>("x"), table.Values<decimal>("y"), table.Values<string>("label"));
+Console.WriteLine($"{table.Names[0],2} {table.Names[1],5} {table.Names[2]}");
+for (var i = 0; i < label.Length; i++)
+{
+    Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{x[i],2} {y[i],5} {label[i]}"));
+}
+
 Console.WriteLine(path);

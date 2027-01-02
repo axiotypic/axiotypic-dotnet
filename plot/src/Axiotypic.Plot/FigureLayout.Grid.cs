@@ -107,6 +107,12 @@ internal sealed partial class FigureLayout
             RectD Move(RectD rect) => new(rect.X + left, rect.Y + down, rect.Width, rect.Height);
         }
 
+        if (!valid)
+        {
+            // There is no figure with overlaps, and the overlaps of one panel could hide the error of another.
+            problems.RemoveAll(problem => problem.Code == PlotDiagnosticCode.OverlappingLabels);
+        }
+
         diagnostics = problems.DrainToImmutable();
         return valid ? new(page.Build(), panels.MoveToImmutable(), labels.DrainToImmutable(), diagnostics, figure) : null;
     }

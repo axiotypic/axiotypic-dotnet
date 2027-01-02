@@ -170,6 +170,23 @@ public class TextOverlapTests
         Assert.All(problems, problem => Assert.Equal(PlotDiagnosticCode.OverlappingLabels, problem.Code));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AGridThatFailsListsOnlyItsErrors(bool crowdedFirst)
+    {
+        // Five labels in one place have ten overlaps, which would fill the message of the exception.
+        var crowded = Panel.Create(Stack(5)).WithX(_axis).WithY(_axis);
+        var failing = Panel.Create(Mark.Text([5], [5], [new string('w', 200)]).WithKey("wide")).WithX(_axis).WithY(_axis);
+        var figure = crowdedFirst ? Figure.Grid(1, 2, crowded, failing) : Figure.Grid(1, 2, failing, crowded);
+        var style = new TextStyle(DejaVuSans.Regular, 12);
+
+        var error = Assert.Throws<PlotException>(() => figure.Prepare().Layout(_page, style, CultureInfo.InvariantCulture, Token));
+        var problem = Assert.Single(error.Diagnostics);
+        Assert.Equal((PlotDiagnosticCode.NotEnoughSpace, "wide"), (problem.Code, problem.Layer));
+        Assert.Equal(problem.Message, error.Message);
+    }
+
     [Fact]
     public void BoxesThatTouchOrHaveNoSizeDoNotOverlap()
     {
