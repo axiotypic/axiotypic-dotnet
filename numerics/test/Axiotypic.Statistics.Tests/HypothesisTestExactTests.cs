@@ -1523,6 +1523,25 @@ public sealed class HypothesisTestExactTests
     }
 
     [Fact]
+    public void PairRounding_OfRangesThatOnlyTouch_DoesNotExplainTheSpread()
+    {
+        // The double 2⁵³ + 2 stands for the numbers between 2⁵³ + 1 and 2⁵³ + 3, but not for those two. The double 3 is exact.
+        const long Large = 1L << 53;
+        const double Rounded = Large + 2.0;
+
+        // The first difference is 2. The second is between 2 and 4, then between 0 and 2, then between 1 and 3.
+        Assert.False(PairRounding.CanExplainSpread<long, double>([5, Large + 5], [3, Rounded]));
+        Assert.False(PairRounding.CanExplainSpread<long, double>([Large + 5, 5], [Rounded, 3]));
+        Assert.False(PairRounding.CanExplainSpread<long, double>([5, Large + 3], [3, Rounded]));
+        Assert.False(PairRounding.CanExplainSpread<long, double>([Large + 3, 5], [Rounded, 3]));
+        Assert.True(PairRounding.CanExplainSpread<long, double>([5, Large + 4], [3, Rounded]));
+
+        // One difference is between 0 and 2, and the other between 2 and 4. The next double is 2⁵³ + 4.
+        Assert.False(PairRounding.CanExplainSpread<long, double>([Large + 3, Large + 7], [Rounded, Large + 4.0]));
+        Assert.True(PairRounding.CanExplainSpread<long, double>([Large + 3, Large + 6], [Rounded, Large + 4.0]));
+    }
+
+    [Fact]
     public void Paired_WithWholeNumbers_CountsThemAsExact()
     {
         // The differences are one, two and three units from the value tested, as in the test against one sample.

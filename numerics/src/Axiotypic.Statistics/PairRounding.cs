@@ -28,32 +28,24 @@ internal static class PairRounding
             return false;
         }
 
+        // The middle between two values rounds to one of them, so a range leaves out its ends. An exact pair has only one
+        // difference, and that counts.
         var (low, high) = GetDifferences(x[0], y[0]);
+        var excludesLow = ExactUnits.Compare(low, high) != 0;
+        var excludesHigh = excludesLow;
 
         for (var i = 1; i < x.Length; i++)
         {
             var (nextLow, nextHigh) = GetDifferences(x[i], y[i]);
-            low = ExactUnits.Compare(nextLow, low) > 0 ? nextLow : low;
-            high = ExactUnits.Compare(nextHigh, high) < 0 ? nextHigh : high;
+            var isRange = ExactUnits.Compare(nextLow, nextHigh) != 0;
+            var lowOrder = ExactUnits.Compare(nextLow, low);
+            var highOrder = ExactUnits.Compare(nextHigh, high);
+            (low, excludesLow) = lowOrder > 0 ? (nextLow, isRange) : (low, excludesLow || (lowOrder == 0 && isRange));
+            (high, excludesHigh) = highOrder < 0 ? (nextHigh, isRange) : (high, excludesHigh || (highOrder == 0 && isRange));
 
-            if (ExactUnits.Compare(low, high) > 0)
-            {
-                return false;
-            }
-        }
+            var order = ExactUnits.Compare(low, high);
 
-        if (ExactUnits.Compare(low, high) < 0)
-        {
-            return true;
-        }
-
-        // Only one number is left. The middle between two values rounds to one of them, so a range does not include its ends.
-        for (var i = 0; i < x.Length; i++)
-        {
-            var (first, last) = GetDifferences(x[i], y[i]);
-
-            if (ExactUnits.Compare(first, last) != 0
-                && (ExactUnits.Compare(first, low) == 0 || ExactUnits.Compare(last, low) == 0))
+            if (order > 0 || (order == 0 && (excludesLow || excludesHigh)))
             {
                 return false;
             }
