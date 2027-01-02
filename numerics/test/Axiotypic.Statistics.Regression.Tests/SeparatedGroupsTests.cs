@@ -79,16 +79,8 @@ public sealed class SeparatedGroupsTests
             from factorization in new[] { MixedModelFactorization.Dense, MixedModelFactorization.Sparse }
             select (method, factorization))
         {
-            var result = GeneralizedLinearMixedModel.Fit(Specify(line, y, line), method, factorization: factorization);
-            if (distance > 1e10 && result.Value is NotConverged)
-            {
-                // The response can have too few digits left. This is so for about 2% of simulated data like these.
-                continue;
-            }
-
-            // The search stops when a relative change of the large factor has little effect, and rounding decides where. About 1% of
-            // such fits are off by more than 1%.
-            Assert.Equal(1, Math.Sqrt(result.GetFitOrThrow().Dispersion / Variance), 0.02);
+            var fit = Fit(Specify(line, y, line), method, factorization);
+            Assert.Equal(1, Math.Sqrt(fit.Dispersion / Variance), 0.01);
         }
     }
 

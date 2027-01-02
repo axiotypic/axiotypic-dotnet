@@ -92,6 +92,15 @@ public sealed class LikelihoodPeaksTests
                 [0, 3, -5, 1, 5, -3, -2, -1, -2, -1, 1, 2, -1, -7, -2]],
             new Term([0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2],
                 [12312.5431, 2.54318644, 0.59360583, 260.684899, -1.22750584, 8.28765951, -753.844441, 5.8562716, -28.9495109, 107.097335])),
+        // Another peak is only 0.076 lower. There, the coefficient of the first predictor is -0.015, not 0.341. If the search remembers
+        // 20 steps from the start, some orders of the rows end there.
+        ["correlated intercept and three slopes, two close peaks, ML"] = new(Maximum,
+            [-23, -9, -25, -23, -18, -11, -71, -65, -74, -75, -71, -65, -74, -79, -71, -74, -79, -81],
+            [[-9, -9, -7, -4, -5, -4, -59, -59, -53, -54, -57, -57, -46, -49, -47, -42, -48, -45],
+                [0, 0, 5, 5, -4, 6, -5, 4, -3, -3, -6, -6, 2, 1, -3, -1, 5, 3],
+                [2, -1, -4, -4, -6, -2, 5, 0, -5, -2, -3, 1, 3, 3, -3, 3, -2, -1]],
+            new Term(s_threeSixes, [94.0599151, 1.96022473, 0.0408514188, -0.649539216, -0.0135365084, 0.00448545156, 0.74108479,
+                0.0154443339, -0.00511762777, 0.00583890242])),
         // Both effects matter at the peak, but their sizes differ. With equal sizes, or with one effect alone, the likelihood does
         // not lead there.
         ["independent line, different sizes, ML"] = new(Maximum, [3, 4, 1, 1, 0, 1, 7, 10, 8], [[-2, -2, 0, -2, -7, -7, 1, 4, 2]],
@@ -162,7 +171,7 @@ public sealed class LikelihoodPeaksTests
     [MemberData(nameof(Examples))]
     public void TheFitIsAtTheHighestPeak(string name)
     {
-        // At the lower peak, the log likelihood is at least 0.2 smaller.
+        // At the lower peak, the log likelihood is at least 0.07 smaller.
         var example = s_examples[name];
         var fit = GeneralizedLinearMixedModel.Fit(example.Specify(), example.Method).GetFitOrThrow();
         var (expected, variance) = example.Evaluate();
@@ -319,11 +328,12 @@ public sealed class LikelihoodPeaksTests
     [InlineData("correlated intercept and two slopes, ML", true)]
     [InlineData("correlated intercept and three slopes, ML", false)]
     [InlineData("correlated intercept and three slopes, many iterations, REML", false)]
+    [InlineData("correlated intercept and three slopes, two close peaks, ML", false)]
     public void TheHighestPeakDoesNotDependOnTheOrderOfTheRows(string name, bool useSeveralStarts)
     {
         // The order of the rows decides the signs of the orthonormal columns. So it also decides which starting point leads to the
-        // highest peak. Swap each two rows. At the lower peaks of the first two models, the log likelihoods are 1.07 and 0.77 smaller.
-        // The order also changes the rounding, and so the number of iterations. Every order of the last model must finish in time.
+        // highest peak. Swap each two rows. At the lower peaks, the log likelihoods are 1.07, 0.77 and 0.076 smaller. The order also
+        // changes the rounding, and so the number of iterations. Every order of the model with many iterations must finish in time.
         AssertTheSamePeakForEachSwap(s_examples[name], useSeveralStarts);
     }
 
@@ -459,7 +469,7 @@ public sealed class LikelihoodPeaksTests
             {
                 var fit = GeneralizedLinearMixedModel.Fit(example.Swap(i, j).Specify(), options,
                     TestContext.Current.CancellationToken).GetFitOrThrow();
-                Assert.InRange(fit.LogLikelihood, expected - 1e-6, expected + 0.01);
+                Assert.InRange(fit.LogLikelihood, expected - 1e-6, expected + 1e-3);
             }
         }
     }

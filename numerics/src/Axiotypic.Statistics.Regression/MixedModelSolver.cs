@@ -51,9 +51,12 @@ internal sealed partial class MixedModelSolver
     // leave the bracket.
     private const double BracketTolerance = 1e-6;
 
-    // The search learns the curvature of the likelihood from its last steps. Four correlated columns have 10 parameters and five have
-    // 15, so the default of 10 steps is too few. With 20, simulated fits need fewer iterations. Fits with 40 or 80 need about as many.
-    private const int RememberedSteps = 20;
+    // The search learns the curvature of the likelihood from its last steps. Most searches need only 10 of them. But four correlated
+    // columns have 10 parameters and five have 15, and a few of their searches are then slow. So remember 20 steps after this many
+    // iterations. With 20 from the start, other searches took another way, and some then ended at a lower peak.
+    private const int LongSearch = 300;
+    private const int FewSteps = 10;
+    private const int ManySteps = 20;
 
     private readonly RegressionSpec _spec;
     private readonly FitCancellation _cancellation;
@@ -190,25 +193,25 @@ internal sealed partial class MixedModelSolver
         var gradient = new double[size];
         LbfgsBResult Search(ObjectiveGradient objective, Bracket? bracket = null)
         {
-            _cancellation.Check();
             // A search without bounds follows the one in a bracket, so leave an iteration for it.
-            var options = bracket is null
-                ? new LbfgsOptions
+            var limit = bracket is null ? maxIterations : maxIterations - 1;
+            var result = iterations < LongSearch ? Advance(Math.Min(limit, LongSearch), FewSteps) : Advance(limit, ManySteps);
+            return result.Status == SolverStatus.IterationLimit && iterations < limit ? Advance(limit, ManySteps) : result;
+
+            LbfgsBResult Advance(int end, int steps)
+            {
+                _cancellation.Check();
+                var options = new LbfgsOptions
                 {
-                    MaxIterations = maxIterations - iterations,
-                    GradientTolerance = tolerance,
-                    HistorySize = RememberedSteps,
-                }
-                : new LbfgsOptions
-                {
-                    MaxIterations = maxIterations - iterations - 1,
-                    HistorySize = RememberedSteps,
-                    GradientTolerance = Math.Min(tolerance, BracketTolerance),
+                    MaxIterations = end - iterations,
+                    GradientTolerance = bracket is null ? tolerance : Math.Min(tolerance, BracketTolerance),
+                    HistorySize = steps,
                 };
-            var result = LbfgsB.Minimize(objective, point, bracket?.Lower ?? lower, bracket?.Upper ?? upper, options);
-            iterations += result.Iterations;
-            result.Point.Span.CopyTo(point);
-            return result;
+                var part = LbfgsB.Minimize(objective, point, bracket?.Lower ?? lower, bracket?.Upper ?? upper, options);
+                iterations += part.Iterations;
+                part.Point.Span.CopyTo(point);
+                return part;
+            }
         }
 
         var origin = point.ToArray();
