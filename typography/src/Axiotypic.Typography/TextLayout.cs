@@ -35,7 +35,9 @@ public static class TextLayout
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(style);
-        return new LineBuilder(text, style, cancellationToken).Build();
+        return new LineBuilder(text, style, cancellationToken).TryBuild(out var line, out var diagnostics)
+            ? line
+            : throw new TypographyException(diagnostics);
     }
 
     /// <summary>Sets a text on one line, or says why it cannot.</summary>
@@ -97,12 +99,11 @@ public static class TextLayout
         ArgumentNullException.ThrowIfNull(style);
         try
         {
-            line = SingleLine(text, style, cancellationToken);
-            diagnostics = line.Diagnostics;
-            return true;
+            return new LineBuilder(text, style, cancellationToken).TryBuild(out line, out diagnostics);
         }
         catch (TypographyException exception)
         {
+            // Only a limit, or something that the font lacks or has wrong, still arrives this way.
             line = null;
             diagnostics = exception.Diagnostics;
             return false;
