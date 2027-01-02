@@ -33,16 +33,19 @@ public sealed class UnitOfLength : UnitOfMeasure<double>, IRepeatableHash64
     /// <summary>
     /// Parses the abbreviation of a unit of length (for example, "mm", "cm", "m" or "km").
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognized abbreviation.</exception>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    /// <exception cref="FormatException">The value is not a recognized abbreviation.</exception>
     public static UnitOfLength Parse(string abbreviation)
     {
+        ArgumentNullException.ThrowIfNull(abbreviation);
+
         return Parse(abbreviation.AsSpan());
     }
 
     /// <summary>
     /// Parses the abbreviation of a unit of length (for example, "mm", "cm", "m" or "km").
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognized abbreviation.</exception>
+    /// <exception cref="FormatException">The value is not a recognized abbreviation.</exception>
     public static UnitOfLength Parse(ReadOnlySpan<char> abbreviation)
     {
         if (TryParse(abbreviation, out var unitOfLength))
@@ -50,7 +53,7 @@ public sealed class UnitOfLength : UnitOfMeasure<double>, IRepeatableHash64
             return unitOfLength;
         }
 
-        throw new ArgumentOutOfRangeException(nameof(abbreviation));
+        throw new FormatException("Invalid unit of length.");
     }
 
     /// <summary>

@@ -81,8 +81,15 @@ public class UnitOfMassTests
     {
         Assert.False(UnitOfMass.TryParse(value, out var unit));
         Assert.Null(unit);
-        _ = Assert.Throws<ArgumentOutOfRangeException>("abbreviation", () => UnitOfMass.Parse(value!));
-        _ = Assert.Throws<ArgumentOutOfRangeException>("abbreviation", () => UnitOfMass.Parse(value.AsSpan()));
+        _ = Assert.Throws<FormatException>(() => UnitOfMass.Parse(value.AsSpan()));
+        if (value is null)
+        {
+            _ = Assert.Throws<ArgumentNullException>("abbreviation", () => UnitOfMass.Parse(value!));
+        }
+        else
+        {
+            _ = Assert.Throws<FormatException>(() => UnitOfMass.Parse(value));
+        }
     }
 
     [Fact]

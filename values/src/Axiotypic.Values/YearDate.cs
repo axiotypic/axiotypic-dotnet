@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Values.Text.Json.Serialization;
@@ -160,6 +161,15 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
     }
 
     /// <summary>
+    /// Formats the value as <see cref="ToString(string?, IFormatProvider?)"/> does, using the current culture.
+    /// </summary>
+    /// <exception cref="FormatException">The value is a full date and the format is unsupported.</exception>
+    public string ToString(string? format)
+    {
+        return ToString(format, null);
+    }
+
+    /// <summary>
     /// Returns a <see cref="DateOnly"/> for any value, with the first day of the year for a year alone and 0001-01-01
     /// for <see cref="Empty"/>.
     /// </summary>
@@ -207,6 +217,15 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
                 : _date.Year.ToString("0000", formatProvider);
     }
 
+    /// <summary>
+    /// Tries to format the value into the provided buffer as <c>yyyy-MM-dd</c> or <c>yyyy</c>. An empty value writes
+    /// nothing and fits in any buffer.
+    /// </summary>
+    public bool TryFormat(Span<char> destination, out int charsWritten)
+    {
+        return TryFormat(destination, out charsWritten, default, null);
+    }
+
     /// <inheritdoc/>
     /// <remarks>
     /// For a full date, use an empty format or <c>G</c> for <c>yyyy-MM-dd</c> in the Gregorian calendar, whatever the
@@ -251,6 +270,12 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
         return Parse(s.AsSpan(), provider);
     }
 
+    /// <inheritdoc cref="Parse(ReadOnlySpan{char}, IFormatProvider?)"/>
+    public static YearDate Parse(ReadOnlySpan<char> s)
+    {
+        return Parse(s, null);
+    }
+
     /// <inheritdoc/>
     public static YearDate Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
@@ -264,13 +289,13 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
     }
 
     /// <inheritdoc cref="TryParse(string?, IFormatProvider?, out YearDate)"/>
-    public static bool TryParse(string? s, out YearDate result)
+    public static bool TryParse([NotNullWhen(true)] string? s, out YearDate result)
     {
         return TryParse(s, null, out result);
     }
 
     /// <inheritdoc/>
-    public static bool TryParse(string? s, IFormatProvider? provider, out YearDate result)
+    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out YearDate result)
     {
         if (s is null)
         {
@@ -279,6 +304,12 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
         }
 
         return TryParse(s.AsSpan(), provider, out result);
+    }
+
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out YearDate)"/>
+    public static bool TryParse(ReadOnlySpan<char> s, out YearDate result)
+    {
+        return TryParse(s, null, out result);
     }
 
     /// <inheritdoc/>

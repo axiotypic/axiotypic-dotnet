@@ -53,6 +53,79 @@ public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out
     => ValueParser.TryParseUnderlying<ProductName, CharSequence>(s.Trim(), provider, out result);
 ```
 
+### Choose an overload
+
+Each type that can be parsed has the overloads of `DateOnly`. `Parse` and `TryParse` take a string or a span of
+characters, with or without a provider. `TryFormat` writes to a span, with or without a format and provider.
+
+```csharp
+using System.Globalization;
+using Axiotypic.Values.Units;
+
+var invariant = CultureInfo.InvariantCulture;
+var line = "2.5 L, 40 mm";
+var comma = line.IndexOf(',');
+
+var volume = Volume.Parse(line.AsSpan(0, comma), invariant);
+var hasLength = Length.TryParse(line.AsSpan(comma + 1), invariant, out var length);
+
+Span<char> buffer = stackalloc char[32];
+if (hasLength && length.TryFormat(buffer, out var written, "F1", invariant))
+{
+    Console.WriteLine(buffer[..written].ToString()); // 40.0 mm
+}
+```
+
+```fsharp
+open System
+open System.Globalization
+open Axiotypic.Values.Units
+
+let invariant = CultureInfo.InvariantCulture
+let line = "2.5 L, 40 mm"
+let comma = line.IndexOf ','
+
+let volume = Volume.Parse(line.AsSpan(0, comma), invariant)
+
+match Length.TryParse(line.AsSpan(comma + 1), invariant) with
+| true, length -> printfn "%s" (length.ToString("F1", invariant)) // 40.0 mm
+| false, _ -> printfn "not a length"
+```
+
+`Parse` throws `ArgumentNullException` for a null string and `FormatException` for text that it cannot read. `TryParse`
+returns `false` for both. If a span is too short, `TryFormat` returns `false` and sets `charsWritten` to zero.
+
+An F# function needs the type of its parameter to choose between a string and a span. Write
+`let parse (text: string) = Length.Parse text`.
+
+The types differ in what they do with a format and a provider:
+
+| Type | Format | Provider |
+| --- | --- | --- |
+| `Length`, `Mass`, `Volume` | A number format, for the amount | Used to read and write the amount. Without one, the current culture is used |
+| `DateMonthOnly`, `YearDate` | A date format. The default is ISO 8601, and a year alone ignores it | Used with a date format, and to read a date that is not in ISO 8601 |
+| `AgeInMonths` | Ignored | Only its negative sign is used |
+| `Tag`, `Identifier`, `AlphaCode`, `AlphaNumericCode`, `Etag`, `UriSlug`, `UriAsciiPath` | `G` for no change, `L` for lowercase or `U` for uppercase. Others throw `FormatException` | Ignored |
+| `Label`, `Code`, `EmailAddress`, `ContainsPattern`, `LikePattern`, `UnitCode` | Ignored | Ignored |
+
+`Length`, `Mass` and `Volume` also have `ToString(format)` and `ToString(provider)`. `DateMonthOnly` and `YearDate` have
+`ToString(format)`, and `AgeInMonths` has `ToString(provider)`. Use `ToString(format, provider)` with the others.
+
+`UnitOfLength`, `UnitOfMass` and `UnitOfVolume` are classes, and their `Parse` and `TryParse` take no provider, because
+a unit has the same abbreviation in every culture. They throw the same exceptions.
+
+### Update parsing calls written for version 0.28.0
+
+- `Length`, `Mass`, `Volume` and `UnitCode` now use the parameter names `s`, `provider` and `result`. Change a call that
+  names `value`, `text`, `formatProvider`, `length`, `mass`, `volume` or `code`.
+- `Mass.Parse` and `Volume.Parse` throw `ArgumentNullException` for null. They threw `FormatException`.
+- `Parse` on `UnitOfLength`, `UnitOfMass` and `UnitOfVolume` throws `FormatException` for an unknown unit. It threw
+  `ArgumentOutOfRangeException`. For null, `UnitOfLength` and `UnitOfMass` now throw `ArgumentNullException`. For an
+  empty string, `UnitOfVolume` now throws `FormatException`.
+- An F# function such as `let parse text = Tag.Parse text` no longer compiles. Annotate the parameter, as above.
+- If your project enables the analyzer rule CA1305, it now reports calls such as `length.ToString()` and
+  `UnitCode.Parse(text)`. Pass a culture.
+
 ### Update calls written for version 0.27.0
 
 Up to version 0.27.0, `ValueParser.TryParse` and `TryParseString` took two type arguments and ignored the type's own

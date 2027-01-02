@@ -71,7 +71,7 @@ public class QuantityFactoryTests
 
             Assert.Equal(grams, mass.Amount);
             Assert.Equal(mass, Mass.From(2, unit));
-            Assert.Equal(mass, Mass.Parse($"2 {unit.Abbreviation}"));
+            Assert.Equal(mass, Mass.Parse($"2 {unit.Abbreviation}", CultureInfo.InvariantCulture));
             Assert.Equal(2, mass.GetValueIn(unit));
             Assert.Equal(2, mass.ConvertValueTo(unit));
             Assert.Equal(grams, mass.GetValueIn(UnitOfMass.Gram));
@@ -264,8 +264,8 @@ public class QuantityFactoryTests
         Assert.Same(cup, volume.Units);
         Assert.Equal(500, volume.GetValueIn(UnitOfVolume.Milliliter));
         Assert.Equal(Volume.FromMilliliters(500), volume);
-        Assert.Equal("2 cup", volume.ToString());
-        Assert.False(Volume.TryParse(volume.ToString(), out _));
+        Assert.Equal("2 cup", volume.ToString(CultureInfo.InvariantCulture));
+        Assert.False(Volume.TryParse(volume.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, out _));
         _ = Assert.Throws<ArgumentOutOfRangeException>("amount", () => Volume.From(Large, cup));
 
         AssertJson("500000 μL", volume);
@@ -288,7 +288,7 @@ public class QuantityFactoryTests
     {
         var volume = Volume.From(2, new UnitOfVolume(4_546_090, "gallon", "L"));
 
-        Assert.True(Volume.TryParse(volume.ToString(), out var read));
+        Assert.True(Volume.TryParse(volume.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture, out var read));
         Assert.Equal(Volume.FromLiters(2), read);
         Assert.NotEqual(volume, read);
     }

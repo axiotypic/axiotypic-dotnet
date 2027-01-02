@@ -49,8 +49,7 @@ public class LengthTests
     public void ToString_default()
     {
         var length = Length.FromCentimeters(100.256);
-        var output = length.ToString();
-        Assert.Equal($"{1002.56} mm", output);
+        Assert.Equal("1002.56 mm", length.ToString(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -110,7 +109,7 @@ public class LengthTests
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
             var expected = Length.FromMillimeters(1.5);
 
-            var formatted = expected.ToString();
+            var formatted = expected.ToString(CultureInfo.CurrentCulture);
             Assert.Equal("1,5 mm", formatted);
             Assert.True(Length.TryParse(formatted, out var parsed));
             Assert.Equal(expected, parsed);

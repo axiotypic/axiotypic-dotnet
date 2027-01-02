@@ -614,6 +614,182 @@ public sealed class UserDefinedMemberGenerationTests : ValueTypeGenerationTests
         return Generate(declaration).NewCompilation.SyntaxTrees.Last().ToString();
     }
 
+    public static TheoryData<string, string> ShortOverloads => new()
+    {
+        { "Parse(string)", "public static Self Parse(Text s) => FromValue(99);" },
+        { "Parse(ReadOnlySpan<char>)", "public static Self Parse(CharSpan s) => FromValue(99);" },
+        { "TryParse(string, out)", "public static bool TryParse(Text? s, out Self result) { result = FromValue(99); return true; }" },
+        { "TryParse(ReadOnlySpan<char>, out)", "public static bool TryParse(CharSpan s, out Self result) { result = FromValue(99); return true; }" },
+        { "TryFormat(Span<char>, out)", "public bool TryFormat(Span<char> destination, out int charsWritten) { charsWritten = -1; return true; }" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ShortOverloads))]
+    public void A_short_overload_that_the_struct_declares_is_kept_and_the_others_are_generated(string signature, string member)
+    {
+        var type = GenerateAndLoad(GetShortOverloadSource(member));
+        var result = type.MakeByRefType();
+        var written = typeof(int).MakeByRefType();
+
+        Assert.Equal(signature == "Parse(string)" ? 99 : 7, ParseString("Parse"));
+        Assert.Equal(signature == "Parse(ReadOnlySpan<char>)" ? 99 : 7, ParseSpan("Parse"));
+        Assert.Equal(signature == "TryParse(string, out)" ? 99 : 7, TryParseString("TryParse"));
+        Assert.Equal(signature == "TryParse(ReadOnlySpan<char>, out)" ? 99 : 7, ParseSpan("TryParse"));
+
+        // The overloads that take a provider never call the short ones.
+        Assert.Equal(7, Number(Invoke(type, "Parse", [typeof(string), typeof(IFormatProvider)], null, "7", null)!));
+        Assert.Equal(7, ParseString("ParseInvariant"));
+        Assert.Equal(7, TryParseString("TryParseInvariant"));
+        Assert.Equal(7, ParseSpan("ParseInvariant"));
+        Assert.Equal(7, ParseSpan("TryParseInvariant"));
+        Assert.NotNull(type.GetMethod("TryFormat", [typeof(Span<char>), written]));
+        Assert.Equal("7", Create(type, 7).ToString());
+
+        int ParseString(string name) => Number(Invoke(type, name, [typeof(string)], null, "7")!);
+
+        int TryParseString(string name)
+        {
+            object?[] arguments = ["7", null];
+            Assert.Equal(true, type.GetMethod(name, [typeof(string), result])!.Invoke(null, arguments));
+            return Number(arguments[1]!);
+        }
+
+        // Reflection cannot pass a span, so the sample has a method for each call.
+        int ParseSpan(string name) => (int)Invoke(type, "Call" + name, [typeof(string)], null, "7")!;
+
+        static int Number(object value) => (int)value.GetType().GetMethod("ToValue", Type.EmptyTypes)!.Invoke(value, null)!;
+    }
+
+    // C# does not allow two members that differ only in these ways, so the generated overload would not compile.
+    [Theory]
+    [InlineData("private static Self Parse(CharSpan s) => FromValue(99);")]
+    [InlineData("private Self Parse(CharSpan s) => this;")]
+    [InlineData("private static int Parse(CharSpan characters) => 99;")]
+    [InlineData("private static int Parse(Text text) => 99;")]
+    [InlineData("private static bool TryParse(CharSpan s, ref Self result) => false;")]
+    [InlineData("private bool TryParse(Text? s, out Self result) { result = this; return true; }")]
+    [InlineData("private static bool TryFormat(Span<char> destination, ref int charsWritten) => false;")]
+    public void A_member_that_occupies_a_short_signature_prevents_a_duplicate(string member)
+    {
+        var type = GenerateAndLoad(
+            $$"""
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IEquatableValue<Sample, int>
+            {
+                public static bool IsValidValue(int value) => true;
+                {{member}}
+            }
+            """);
+
+        Assert.Equal("7", Create(type, 7).ToString());
+    }
+
+    // These leave room for every generated overload.
+    [Theory]
+    [InlineData("public static Self Parse(CharSpan s, int radix) => FromValue(99);")]
+    [InlineData("public static Self Parse<TText>(CharSpan s) => FromValue(99);")]
+    [InlineData("public static Self Parse(ReadOnlySpan<byte> s, bool strict = true) => FromValue(99);")]
+    [InlineData("public static Self Parse(ReadOnlySpan<byte> s) => FromValue(99);")]
+    [InlineData("public static bool TryParse(CharSpan s, out int result) { result = 99; return true; }")]
+    [InlineData("public static bool TryParse(Text? s, int result) => false;")]
+    [InlineData("public bool TryFormat(Span<char> destination, out long charsWritten) { charsWritten = 99; return true; }")]
+    public void A_member_with_another_signature_leaves_the_short_overloads_in_place(string member)
+    {
+        var type = GenerateAndLoad(GetShortOverloadSource(member));
+
+        Assert.Equal(7, Invoke(type, "CallParse", [typeof(string)], null, "7"));
+        Assert.Equal(7, Invoke(type, "CallTryParse", [typeof(string)], null, "7"));
+        Assert.NotNull(type.GetMethod("Parse", [typeof(string)]));
+        Assert.NotNull(type.GetMethod("TryParse", [typeof(string), type.MakeByRefType()]));
+        Assert.NotNull(type.GetMethod("TryFormat", [typeof(Span<char>), typeof(int).MakeByRefType()]));
+    }
+
+    // An overload without a provider would have to choose between the member that the struct declares and its own.
+    [Theory]
+    [InlineData("static Self ISpanParsable<Self>.Parse(CharSpan s, Provider? provider) => FromValue(99);", typeof(ReadOnlySpan<char>), typeof(string))]
+    [InlineData("public static Self Parse(CharSpan s, Provider? provider) => FromValue(99);", typeof(ReadOnlySpan<char>), typeof(string))]
+    [InlineData("static Self IParsable<Self>.Parse(Text s, Provider? provider) => FromValue(99);", typeof(string), typeof(ReadOnlySpan<char>))]
+    [InlineData("public static Self Parse(Text s, Provider? provider) => FromValue(99);", typeof(string), typeof(ReadOnlySpan<char>))]
+    public void Declaring_the_overload_with_a_provider_leaves_the_short_one_to_the_struct(string member, Type declared, Type other)
+    {
+        var type = GenerateAndLoad(
+            $$"""
+            [EquatableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Sample : IEquatableValue<Sample, int>
+            {
+                public static bool IsValidValue(int value) => true;
+                {{member}}
+            }
+            """);
+
+        Assert.Null(type.GetMethod("Parse", [declared]));
+        Assert.Null(type.GetMethod("ParseInvariant", [declared]));
+        Assert.NotNull(type.GetMethod("Parse", [other]));
+        Assert.NotNull(type.GetMethod("ParseInvariant", [other]));
+    }
+
+    [Fact]
+    public void A_short_overload_in_another_part_of_the_struct_is_kept()
+    {
+        var type = GenerateAndLoad(
+            GetShortOverloadSource("")
+            + "public readonly partial struct Sample { public static Self Parse(CharSpan s) => FromValue(99); }");
+
+        Assert.Equal(99, Invoke(type, "CallParse", [typeof(string)], null, "7"));
+    }
+
+    // Callers could already use these with one argument, so a generated overload would take those calls over.
+    [Theory]
+    [InlineData("public static Self Parse(CharSpan s, bool strict = true) => FromValue(strict ? 99 : 0);")]
+    [InlineData("public static Self Parse(CharSpan s, System.Globalization.CultureInfo? culture = null, int radix = 10) => FromValue(99);")]
+    [InlineData("public static Self Parse(CharSpan s, params int[] widths) => FromValue(99);")]
+    [InlineData("public static Self Parse(in CharSpan s) => FromValue(99);")]
+    [InlineData("public static Self Parse<T>(ReadOnlySpan<T> s) => FromValue(99);")]
+    [InlineData("public static Self Parse<T>(ReadOnlySpan<T> s, bool strict = true) => FromValue(99);")]
+    public void A_span_parser_that_can_be_called_with_one_argument_still_receives_those_calls(string member)
+    {
+        var type = GenerateAndLoad(GetShortOverloadSource(member));
+
+        Assert.Equal(99, Invoke(type, "CallParse", [typeof(string)], null, "7"));
+        Assert.NotNull(type.GetMethod("Parse", [typeof(ReadOnlySpan<char>), typeof(IFormatProvider)]));
+    }
+
+    [Theory]
+    [InlineData("TryParse")]
+    [InlineData("TryParseInvariant")]
+    public void A_parser_for_a_more_specific_provider_cannot_make_the_generated_ones_accept_null(string name)
+    {
+        var type = GenerateAndLoad(GetShortOverloadSource(
+            """
+            public static bool TryParse(Text? s, System.Globalization.CultureInfo? culture, out Self result)
+            {
+                result = FromValue(99);
+                return true;
+            }
+            """));
+        var method = type.GetMethod(name, [typeof(string), type.MakeByRefType()])!;
+
+        Assert.Equal(false, method.Invoke(null, [null, null]));
+        object?[] arguments = ["7", null];
+        Assert.Equal(true, method.Invoke(null, arguments));
+        Assert.Equal(Create(type, 7), arguments[1]);
+    }
+
+    private static string GetShortOverloadSource(string member) =>
+        $$"""
+        [EquatableValue(MaxSerializedCharLength = 11)]
+        public readonly partial struct Sample : IEquatableValue<Sample, int>
+        {
+            public static bool IsValidValue(int value) => true;
+            public int ToValue() => (int)this;
+            public static int CallParse(string text) => Parse(text.AsSpan()).ToValue();
+            public static int CallParseInvariant(string text) => ParseInvariant(text.AsSpan()).ToValue();
+            public static int CallTryParse(string text) => TryParse(text.AsSpan(), out Sample value) ? value.ToValue() : -1;
+            public static int CallTryParseInvariant(string text) => TryParseInvariant(text.AsSpan(), out var value) ? value.ToValue() : -1;
+            {{member}}
+        }
+        """;
+
     private Type GenerateAndLoad(string declaration)
     {
         return CompilationHelper.EmitAndLoad(Generate(declaration).NewCompilation).GetType("Members.Sample", throwOnError: true)!;

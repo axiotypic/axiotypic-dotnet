@@ -290,7 +290,7 @@ public partial class ValueTypesGenerator
                 writer.WriteBlock(
                     $"""
                      /// <inheritdoc/>
-                     public override bool Equals(object? obj) => obj is {spec.ValueTypeName} other && Equals(other);
+                     public override bool Equals([{GlobalTypes.NotNullWhen}(true)] object? obj) => obj is {spec.ValueTypeName} other && Equals(other);
                      """);
             }
 
@@ -382,15 +382,18 @@ public partial class ValueTypesGenerator
                                   """);
             }
 
-            writer.WriteBlock($"""
-                              /// <summary>
-                              /// Attempts to format the value into the provided span using default format and provider.
-                              /// </summary>
-                              public bool TryFormat(
-                                  {GlobalTypes.Span}<char> destination,
-                                  out int charsWritten)
-                                  => {tryFormat}(destination, out charsWritten, default, default);
-                              """);
+            if (!spec.DeclaredShortOverloads.HasFlag(ShortOverloads.TryFormat))
+            {
+                writer.WriteBlock($"""
+                                  /// <summary>
+                                  /// Attempts to format the value into the provided span using default format and provider.
+                                  /// </summary>
+                                  public bool TryFormat(
+                                      {GlobalTypes.Span}<char> destination,
+                                      out int charsWritten)
+                                      => {tryFormat}(destination, out charsWritten, default, default);
+                                  """);
+            }
 
             writer.WriteBlock($"""
                               /// <summary>
@@ -579,6 +582,18 @@ public partial class ValueTypesGenerator
                                        => {Namespaces.Values}.ValueParser.Parse<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(s, provider);
                                    """);
 
+                // The cast keeps an overload that the struct declares with another second parameter from matching.
+                if (!spec.DeclaredShortOverloads.HasFlag(ShortOverloads.ParseSpan))
+                {
+                    writer.WriteBlock($"""
+                                       /// <summary>
+                                       /// Parses a span of characters into a <see cref="{spec.ValueTypeName}"/> using the default format provider.
+                                       /// </summary>
+                                       public static {spec.ValueTypeName} Parse({GlobalTypes.ReadOnlySpan}<char> s)
+                                           => Parse(s, ({GlobalTypes.IFormatProvider}?)null);
+                                       """);
+                }
+
                 writer.WriteBlock($"""
                                    /// <summary>
                                    /// Parses a span of characters into a <see cref="{spec.ValueTypeName}"/> using the invariant culture.
@@ -625,15 +640,18 @@ public partial class ValueTypesGenerator
                                        """);
                 }
 
-                writer.WriteBlock($"""
-                                   /// <summary>
-                                   /// Attempts to parse a span of characters into a <see cref="{spec.ValueTypeName}"/> using the default format provider.
-                                   /// </summary>
-                                   public static bool TryParse(
-                                       {GlobalTypes.ReadOnlySpan}<char> s,
-                                       out {spec.ValueTypeName} result)
-                                       => TryParse(s, default, out result);
-                                   """);
+                if (!spec.DeclaredShortOverloads.HasFlag(ShortOverloads.TryParseSpan))
+                {
+                    writer.WriteBlock($"""
+                                       /// <summary>
+                                       /// Attempts to parse a span of characters into a <see cref="{spec.ValueTypeName}"/> using the default format provider.
+                                       /// </summary>
+                                       public static bool TryParse(
+                                           {GlobalTypes.ReadOnlySpan}<char> s,
+                                           out {spec.ValueTypeName} result)
+                                           => TryParse(s, default, out result);
+                                       """);
+                }
 
                 writer.WriteBlock($"""
                                    /// <summary>
@@ -660,13 +678,16 @@ public partial class ValueTypesGenerator
                                        => {Namespaces.Values}.ValueParser.Parse<{spec.ValueTypeName}, {spec.ContainedValueTypeName}>(s, provider);
                                    """);
 
-                writer.WriteBlock($"""
-                                   /// <summary>
-                                   /// Parses a string into a <see cref="{spec.ValueTypeName}"/> using the default format provider.
-                                   /// </summary>
-                                   public static {spec.ValueTypeName} Parse(string s)
-                                       => Parse(s, default);
-                                   """);
+                if (!spec.DeclaredShortOverloads.HasFlag(ShortOverloads.ParseString))
+                {
+                    writer.WriteBlock($"""
+                                       /// <summary>
+                                       /// Parses a string into a <see cref="{spec.ValueTypeName}"/> using the default format provider.
+                                       /// </summary>
+                                       public static {spec.ValueTypeName} Parse(string s)
+                                           => Parse(s, default);
+                                       """);
+                }
 
                 writer.WriteBlock($"""
                                    /// <summary>
@@ -682,7 +703,7 @@ public partial class ValueTypesGenerator
                 writer.WriteLine($$"""
                                     /// <inheritdoc/>
                                     public static bool TryParse(
-                                        string? s,
+                                        [{{GlobalTypes.NotNullWhen}}(true)] string? s,
                                         {{GlobalTypes.IFormatProvider}}? provider,
                                         out {{spec.ValueTypeName}} result)
                                     {
@@ -714,24 +735,28 @@ public partial class ValueTypesGenerator
                 }
                 writer.WriteBlock("}");
 
-                writer.WriteBlock($"""
-                                   /// <summary>
-                                   /// Attempts to parse a string into a <see cref="{spec.ValueTypeName}"/> using the default format provider.
-                                   /// </summary>
-                                   public static bool TryParse(
-                                       string? s,
-                                       out {spec.ValueTypeName} result)
-                                       => TryParse(s, default, out result);
-                                   """);
+                // The casts choose the overload above, which refuses null, over one that the struct declares for a CultureInfo.
+                if (!spec.DeclaredShortOverloads.HasFlag(ShortOverloads.TryParseString))
+                {
+                    writer.WriteBlock($"""
+                                       /// <summary>
+                                       /// Attempts to parse a string into a <see cref="{spec.ValueTypeName}"/> using the default format provider.
+                                       /// </summary>
+                                       public static bool TryParse(
+                                           [{GlobalTypes.NotNullWhen}(true)] string? s,
+                                           out {spec.ValueTypeName} result)
+                                           => TryParse(s, ({GlobalTypes.IFormatProvider}?)null, out result);
+                                       """);
+                }
 
                 writer.WriteBlock($"""
                                    /// <summary>
                                    /// Attempts to parse a string into a <see cref="{spec.ValueTypeName}"/> using the invariant culture.
                                    /// </summary>
                                    public static bool TryParseInvariant(
-                                       string? s,
+                                       [{GlobalTypes.NotNullWhen}(true)] string? s,
                                        out {spec.ValueTypeName} result)
-                                       => TryParse(s, {GlobalTypes.CultureInfoInvariantCulture}, out result);
+                                       => TryParse(s, ({GlobalTypes.IFormatProvider}){GlobalTypes.CultureInfoInvariantCulture}, out result);
                                    """);
             }
 

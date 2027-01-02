@@ -20,7 +20,12 @@ namespace Axiotypic.Values.Units;
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
 [JsonConverter(typeof(JsonStringVolumeConverter))]
-public readonly record struct Volume : IQuantity<double, UnitOfVolume>, IComparable<Volume>, IRepeatableHash64
+public readonly record struct Volume
+    : IQuantity<double, UnitOfVolume>,
+      IComparable<Volume>,
+      ISpanFormattable,
+      ISpanParsable<Volume>,
+      IRepeatableHash64
 {
     private Volume(double amount, UnitOfVolume measure)
     {
@@ -145,33 +150,95 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     }
 
     /// <summary>
-    /// Parses a string of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "2.5 L") into a
-    /// <see cref="Volume"/> in that unit, using <paramref name="formatProvider"/>, or else the current culture, for the
+    /// Parses text of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "2.5 L")
+    /// into a <see cref="Volume"/> in that unit, using the current culture.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="s"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a volume, or the volume is too large.</exception>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Volume)" path="/remarks"/>
+    public static Volume Parse(string s)
+    {
+        return Parse(s, null);
+    }
+
+    /// <summary>
+    /// Parses text of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "2.5 L")
+    /// into a <see cref="Volume"/> in that unit, using <paramref name="provider"/>, or else the current culture, for the
     /// amount.
     /// </summary>
-    /// <exception cref="FormatException">The value could not be parsed.</exception>
-    /// <inheritdoc cref="TryParse(string?, IFormatProvider?, out Volume)" path="/remarks"/>
-    public static Volume Parse(string? value, IFormatProvider? formatProvider)
+    /// <exception cref="ArgumentNullException"><paramref name="s"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a volume, or the volume is too large.</exception>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Volume)" path="/remarks"/>
+    public static Volume Parse(string s, IFormatProvider? provider)
     {
-        return TryParse(value, formatProvider, out var volume)
-            ? volume
+        ArgumentNullException.ThrowIfNull(s);
+
+        return Parse(s.AsSpan(), provider);
+    }
+
+    /// <summary>
+    /// Parses text of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "2.5 L")
+    /// into a <see cref="Volume"/> in that unit, using the current culture.
+    /// </summary>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a volume, or the volume is too large.</exception>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Volume)" path="/remarks"/>
+    public static Volume Parse(ReadOnlySpan<char> s)
+    {
+        return Parse(s, null);
+    }
+
+    /// <summary>
+    /// Parses text of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "2.5 L")
+    /// into a <see cref="Volume"/> in that unit, using <paramref name="provider"/>, or else the current culture, for the
+    /// amount.
+    /// </summary>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a volume, or the volume is too large.</exception>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Volume)" path="/remarks"/>
+    public static Volume Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
+    {
+        return TryParse(s, provider, out var result)
+            ? result
             : throw new FormatException("Invalid volume value.");
     }
 
     /// <summary>
-    /// Attempts to parse a string of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "2.5 L")
+    /// Attempts to parse text of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "2.5 L")
     /// into a <see cref="Volume"/> in that unit, using the current culture.
     /// </summary>
     /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
-    /// <inheritdoc cref="TryParse(string?, IFormatProvider?, out Volume)" path="/remarks"/>
-    public static bool TryParse([NotNullWhen(true)] string? value, out Volume volume)
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Volume)" path="/remarks"/>
+    public static bool TryParse([NotNullWhen(true)] string? s, out Volume result)
     {
-        return TryParse(value, null, out volume);
+        return TryParse(s, null, out result);
     }
 
     /// <summary>
-    /// Attempts to parse a string of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "2.5 L")
-    /// into a <see cref="Volume"/> in that unit, using <paramref name="formatProvider"/> for the amount.
+    /// Attempts to parse text of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "2.5 L")
+    /// into a <see cref="Volume"/> in that unit, using <paramref name="provider"/>, or else the current culture, for the
+    /// amount.
+    /// </summary>
+    /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Volume)" path="/remarks"/>
+    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out Volume result)
+    {
+        return TryParse(s.AsSpan(), provider, out result);
+    }
+
+    /// <summary>
+    /// Attempts to parse text of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "2.5 L")
+    /// into a <see cref="Volume"/> in that unit, using the current culture.
+    /// </summary>
+    /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Volume)" path="/remarks"/>
+    public static bool TryParse(ReadOnlySpan<char> s, out Volume result)
+    {
+        return TryParse(s, null, out result);
+    }
+
+    /// <summary>
+    /// Attempts to parse text of the form "&lt;amount&gt; &lt;unit-abbreviation&gt;" (for example, "2.5 L")
+    /// into a <see cref="Volume"/> in that unit, using <paramref name="provider"/>, or else the current culture, for the
+    /// amount.
     /// </summary>
     /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
     /// <remarks>
@@ -179,26 +246,26 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     /// because it probably has a decimal comma. "2,500 L" is read as 2500, even if the writer meant 2.5, so give the
     /// culture of the person who wrote the text.
     /// </remarks>
-    public static bool TryParse([NotNullWhen(true)] string? value, IFormatProvider? formatProvider, out Volume volume)
+    public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out Volume result)
     {
-        return TryParse(value, QuantityText.DisplayStyle, formatProvider, out volume);
+        return TryParse(s, QuantityText.DisplayStyle, provider, out result);
     }
 
     internal static bool TryParse(
-        [NotNullWhen(true)] string? value,
+        ReadOnlySpan<char> s,
         NumberStyles style,
-        IFormatProvider? formatProvider,
-        out Volume volume)
+        IFormatProvider? provider,
+        out Volume result)
     {
-        if (QuantityText.TryParse(value, style, formatProvider, out var amount, out var unit)
+        if (QuantityText.TryParse(s, style, provider, out var amount, out var unit)
             && UnitOfVolume.TryParse(unit, out var unitOfVolume)
             && double.IsFinite(amount * unitOfVolume.BaseUnits))
         {
-            volume = new Volume(amount, unitOfVolume);
+            result = new Volume(amount, unitOfVolume);
             return true;
         }
 
-        volume = default;
+        result = default;
         return false;
     }
 
@@ -314,6 +381,25 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     }
 
     /// <summary>
+    /// Formats the volume in its current <see cref="Units"/> using the given number format and the current culture, or
+    /// returns an empty string if this is the default value.
+    /// </summary>
+    /// <exception cref="FormatException"><paramref name="format"/> is not a valid number format.</exception>
+    public string ToString(string? format)
+    {
+        return ToString(format, null);
+    }
+
+    /// <summary>
+    /// Formats the volume in its current <see cref="Units"/> using the default number format and the given format
+    /// provider, or returns an empty string if this is the default value.
+    /// </summary>
+    public string ToString(IFormatProvider? provider)
+    {
+        return ToString(null, provider);
+    }
+
+    /// <summary>
     /// Formats the volume in its current <see cref="Units"/> using the given format and format provider,
     /// or returns an empty string if this is the default value.
     /// </summary>
@@ -332,6 +418,38 @@ public readonly record struct Volume : IQuantity<double, UnitOfVolume>, ICompara
     {
         ArgumentNullException.ThrowIfNull(unitOfVolume);
         return GetValueIn(unitOfVolume).ToString(format, formatProvider) + " " + unitOfVolume.Abbreviation;
+    }
+
+    /// <summary>
+    /// Tries to write the text that <see cref="ToString()"/> returns into <paramref name="destination"/>. The
+    /// default value writes nothing and fits in any span.
+    /// </summary>
+    /// <returns><see langword="true"/> if the text fits; otherwise, <see langword="false"/>.</returns>
+    public bool TryFormat(Span<char> destination, out int charsWritten)
+    {
+        return TryFormat(destination, out charsWritten, default, null);
+    }
+
+    /// <summary>
+    /// Tries to write the text that <see cref="ToString(string?, IFormatProvider?)"/> returns into
+    /// <paramref name="destination"/>. The default value writes nothing and fits in any span.
+    /// </summary>
+    /// <returns><see langword="true"/> if the text fits; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="FormatException"><paramref name="format"/> is not a valid number format.</exception>
+    public bool TryFormat(
+        Span<char> destination,
+        out int charsWritten,
+        ReadOnlySpan<char> format,
+        IFormatProvider? provider)
+    {
+        if (Units is { } units)
+        {
+            return QuantityText.TryFormat(
+                Amount, " ", units.Abbreviation, destination, out charsWritten, format, provider);
+        }
+
+        charsWritten = 0;
+        return true;
     }
 
     // The caller has checked that this volume has units.

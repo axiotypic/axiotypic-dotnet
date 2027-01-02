@@ -1,1 +1,6 @@
 #nullable enable
+static Axiotypic.Globalization.CountryCode.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Globalization.CountryCode
+static Axiotypic.Globalization.CountryCode3.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Globalization.CountryCode3
+static Axiotypic.Globalization.CurrencyCode.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Globalization.CurrencyCode
+static Axiotypic.Globalization.LanguageCode2.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Globalization.LanguageCode2
+static Axiotypic.Globalization.LanguageTag.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Globalization.LanguageTag

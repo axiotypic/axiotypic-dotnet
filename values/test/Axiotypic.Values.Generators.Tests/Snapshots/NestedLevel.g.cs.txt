@@ -99,7 +99,7 @@ partial class Outer
         public bool Equals(NestedLevel other) => global::System.Collections.Generic.EqualityComparer<int>.Default.Equals(_value, other._value);
 
         /// <inheritdoc/>
-        public override bool Equals(object? obj) => obj is NestedLevel other && Equals(other);
+        public override bool Equals([global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => obj is NestedLevel other && Equals(other);
 
         /// <inheritdoc/>
         public override int GetHashCode()
@@ -208,6 +208,12 @@ partial class Outer
             => global::Axiotypic.Values.ValueParser.Parse<NestedLevel, int>(s, provider);
 
         /// <summary>
+        /// Parses a span of characters into a <see cref="NestedLevel"/> using the default format provider.
+        /// </summary>
+        public static NestedLevel Parse(global::System.ReadOnlySpan<char> s)
+            => Parse(s, (global::System.IFormatProvider?)null);
+
+        /// <summary>
         /// Parses a span of characters into a <see cref="NestedLevel"/> using the invariant culture.
         /// </summary>
         public static NestedLevel ParseInvariant(global::System.ReadOnlySpan<char> s)
@@ -256,7 +262,7 @@ partial class Outer
 
         /// <inheritdoc/>
         public static bool TryParse(
-            string? s,
+            [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
             global::System.IFormatProvider? provider,
             out NestedLevel result)
         {
@@ -273,17 +279,17 @@ partial class Outer
         /// Attempts to parse a string into a <see cref="NestedLevel"/> using the default format provider.
         /// </summary>
         public static bool TryParse(
-            string? s,
+            [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
             out NestedLevel result)
-            => TryParse(s, default, out result);
+            => TryParse(s, (global::System.IFormatProvider?)null, out result);
 
         /// <summary>
         /// Attempts to parse a string into a <see cref="NestedLevel"/> using the invariant culture.
         /// </summary>
         public static bool TryParseInvariant(
-            string? s,
+            [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
             out NestedLevel result)
-            => TryParse(s, global::System.Globalization.CultureInfo.InvariantCulture, out result);
+            => TryParse(s, (global::System.IFormatProvider)global::System.Globalization.CultureInfo.InvariantCulture, out result);
 
         /// <inheritdoc/>
         public int CompareTo(NestedLevel other)

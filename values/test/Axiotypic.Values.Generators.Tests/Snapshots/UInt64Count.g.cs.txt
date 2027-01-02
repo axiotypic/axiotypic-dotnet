@@ -92,7 +92,7 @@ public readonly partial struct UInt64Count
     public bool Equals(UInt64Count other) => global::System.Collections.Generic.EqualityComparer<ulong>.Default.Equals(_value, other._value);
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is UInt64Count other && Equals(other);
+    public override bool Equals([global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => obj is UInt64Count other && Equals(other);
 
     /// <inheritdoc/>
     public override int GetHashCode()
@@ -201,6 +201,12 @@ public readonly partial struct UInt64Count
         => global::Axiotypic.Values.ValueParser.Parse<UInt64Count, ulong>(s, provider);
 
     /// <summary>
+    /// Parses a span of characters into a <see cref="UInt64Count"/> using the default format provider.
+    /// </summary>
+    public static UInt64Count Parse(global::System.ReadOnlySpan<char> s)
+        => Parse(s, (global::System.IFormatProvider?)null);
+
+    /// <summary>
     /// Parses a span of characters into a <see cref="UInt64Count"/> using the invariant culture.
     /// </summary>
     public static UInt64Count ParseInvariant(global::System.ReadOnlySpan<char> s)
@@ -249,7 +255,7 @@ public readonly partial struct UInt64Count
 
     /// <inheritdoc/>
     public static bool TryParse(
-        string? s,
+        [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         global::System.IFormatProvider? provider,
         out UInt64Count result)
     {
@@ -266,17 +272,17 @@ public readonly partial struct UInt64Count
     /// Attempts to parse a string into a <see cref="UInt64Count"/> using the default format provider.
     /// </summary>
     public static bool TryParse(
-        string? s,
+        [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         out UInt64Count result)
-        => TryParse(s, default, out result);
+        => TryParse(s, (global::System.IFormatProvider?)null, out result);
 
     /// <summary>
     /// Attempts to parse a string into a <see cref="UInt64Count"/> using the invariant culture.
     /// </summary>
     public static bool TryParseInvariant(
-        string? s,
+        [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         out UInt64Count result)
-        => TryParse(s, global::System.Globalization.CultureInfo.InvariantCulture, out result);
+        => TryParse(s, (global::System.IFormatProvider)global::System.Globalization.CultureInfo.InvariantCulture, out result);
 
     // IUtf8SpanFormattable
 

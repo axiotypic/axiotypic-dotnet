@@ -9,7 +9,7 @@ public sealed record UnitDefinition
     internal UnitDefinition(QuantityKind kind, string code, int factor, ConversionKind conversionKind, string? symbol = null)
     {
         Kind = kind;
-        Code = UnitCode.Parse(code);
+        Code = UnitCode.Parse(code, CultureInfo.InvariantCulture);
         Symbol = symbol ?? code;
         Factor = factor;
         ConversionKind = conversionKind;

@@ -96,6 +96,15 @@ public readonly partial struct AlphaNumericCode
         return value is { IsEmpty: false, Length: <= MaxLength } && value.AsSpan().ContainsOnlyAsciiLettersOrDigits();
     }
 
+    /// <summary>
+    /// Parses a span of characters into an <see cref="AlphaNumericCode"/> using the default format provider.
+    /// </summary>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a valid <see cref="AlphaNumericCode"/>.</exception>
+    public static AlphaNumericCode Parse(ReadOnlySpan<char> s)
+    {
+        return Parse(s, null);
+    }
+
     /// <inheritdoc/>
     public static AlphaNumericCode Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
