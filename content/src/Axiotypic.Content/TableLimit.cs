@@ -15,11 +15,11 @@ internal static class TableLimit
     /// <returns>The table to show, and every note that belongs below it.</returns>
     public static (TableBlock Table, ImmutableArray<RichText> Notes) Apply(TableBlock table, ContentOptions options)
     {
-        var total = table.Columns.Length;
+        var total = table.Columns.Length + table.MissingColumns;
         var showsColumns = table.Rows.Length > 0 || table.Omitted is { } || table.EmptyText is null;
         if (!table.CanDropColumns || !showsColumns || options.MaxColumns is not { } most || total <= most)
         {
-            return (table, Notes(total, 0));
+            return (table, Notes(table.Columns.Length, 0));
         }
 
         var last = most / 2;

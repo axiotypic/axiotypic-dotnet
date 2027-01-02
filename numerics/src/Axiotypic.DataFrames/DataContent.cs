@@ -17,8 +17,17 @@ internal static class DataContent
     /// <summary>A floating-point number for a table, or its name if it is not a number. No culture changes that name.</summary>
     public static object Number<T>(T value) where T : struct, IFloatingPointIeee754<T> => T.IsNaN(value) ? NaN : value;
 
-    /// <summary>Describes a frame. It reads only the rows that it shows.</summary>
-    public static RichContent Describe(IReadOnlyDataFrame frame, int rowCount, ContentOptions options)
+    /// <summary>Describes a frame with all its columns. It reads only the rows that it shows.</summary>
+    public static RichContent Describe(IReadOnlyDataFrame frame, int rowCount, ContentOptions options) =>
+        Describe(frame, rowCount, options, mostColumns: null);
+
+    /// <summary>
+    /// Describes a frame for one writer with these options. It reads only the rows and columns that the writer can show.
+    /// </summary>
+    public static RichContent Preview(IReadOnlyDataFrame frame, int rowCount, ContentOptions options) =>
+        Describe(frame, rowCount, options, options.MaxColumns);
+
+    private static RichContent Describe(IReadOnlyDataFrame frame, int rowCount, ContentOptions options, int? mostColumns)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (frame.Count is 0)
@@ -30,11 +39,13 @@ internal static class DataContent
 
         var count = options.Text(
             $"{rowCount:N0} {(rowCount is 1 ? "row" : "rows")} and {frame.Count:N0} {(frame.Count is 1 ? "column" : "columns")}.");
-        return RichContent.Create(new TableBlock(Table(frame.GetReadOnlySeriesEnumerable(), rowCount, options))
+        var (columns, _, missing) = Ends(frame.Count, mostColumns);
+        return RichContent.Create(new TableBlock(Table(columns.Select(column => frame[column]), rowCount, options))
         {
             Title = frame.Name is { } title ? RichText.FromString(title) : null,
             Notes = [count],
             CanDropColumns = true,
+            MissingColumns = missing,
         });
     }
 
@@ -48,13 +59,20 @@ internal static class DataContent
 
     private static TableBlock Table(IEnumerable<IReadOnlySeries> columns, int rowCount, ContentOptions options)
     {
-        var shown = Math.Min(rowCount, options.MaxRows ?? rowCount);
+        var (rows, first, missing) = Ends(rowCount, options.MaxRows);
+        var table = TableBlock.Create(options, rows, [.. columns.Select(Column)]);
+        return missing is 0 ? table : new TableBlock(table) { Omitted = new OmittedRows(first, missing) };
+    }
+
+    /// <summary>
+    /// The first and last indexes under a limit, how many of them are first and how many are missing after those. An odd one is at
+    /// the start, as where a writer leaves out columns.
+    /// </summary>
+    private static (IEnumerable<int> Indexes, int First, int Missing) Ends(int count, int? most)
+    {
+        var shown = Math.Min(count, most ?? count);
         var first = (shown + 1) / 2;
-        var table = TableBlock.Create(
-            options,
-            Enumerable.Range(0, shown).Select(row => row < first ? row : row + rowCount - shown),
-            [.. columns.Select(Column)]);
-        return shown == rowCount ? table : new TableBlock(table) { Omitted = new OmittedRows(first, rowCount - shown) };
+        return (Enumerable.Range(0, shown).Select(index => index < first ? index : index + count - shown), first, count - shown);
     }
 
     private static ContentColumn<int> Column(IReadOnlySeries series) =>

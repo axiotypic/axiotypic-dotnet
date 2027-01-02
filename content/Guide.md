@@ -1489,6 +1489,9 @@ So to change the culture or the rows, write the original value again. The option
   `FormatProvider` and `MaxColumns`.
 - **`MaxColumns` waits for the writer.** The content holds every column, so a writer with a larger limit shows more of
   them. The limit is only for a table with `CanDropColumns`, such as that of a data frame.
+- **A wide data frame is cheaper to write than its content.** When you give the frame itself to a writer from this
+  library, it reads and formats only the columns that `MaxColumns` allows. A formatter for a value in any other column
+  does not run. The content of the frame, a formatter for the frame and a `ContentReport` get every column.
 - **`ToString` on a `RichContent` or a `Block`** gives what a `TextContentWriter` with the default options writes. Its
   documentation says "invariant culture", but that is only for the counts that the writer adds. German numbers in the
   content stay German. The limit is 100 columns, whatever the limit in the options that made the content.

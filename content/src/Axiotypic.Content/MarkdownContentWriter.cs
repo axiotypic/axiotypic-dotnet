@@ -183,6 +183,8 @@ public sealed class MarkdownContentWriter : ContentWriter
         return output.ToString();
     }
 
+    private protected override bool WritesPreviews => true;
+
     /// <inheritdoc/>
     protected override void WriteCore(Block block)
     {

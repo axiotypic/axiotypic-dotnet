@@ -47,7 +47,8 @@ public sealed class TableBlock : Block
         ArgumentNullException.ThrowIfNull(table);
         (Columns, Rows) = (table.Columns, table.Rows);
         (Title, EmptyText, Notes) = (table.Title, table.EmptyText, table.Notes);
-        (RoundedDigits, Omitted, CanDropColumns) = (table.RoundedDigits, table.Omitted, table.CanDropColumns);
+        (RoundedDigits, Omitted) = (table.RoundedDigits, table.Omitted);
+        (CanDropColumns, MissingColumns) = (table.CanDropColumns, table.MissingColumns);
 
         // This comes last, because RoundedDigits clears it.
         RoundedColumns = table.RoundedColumns;
@@ -119,6 +120,12 @@ public sealed class TableBlock : Block
     /// or because a terminal is too narrow. It then says how many. The default is <see langword="false"/>.
     /// </summary>
     public bool CanDropColumns { get; init; }
+
+    /// <summary>
+    /// How many columns an <see cref="IPreviewSource"/> left out of this table. The table then has as many columns as
+    /// <see cref="ContentOptions.MaxColumns"/>, and the others belong in the middle. An odd column is before them.
+    /// </summary>
+    internal int MissingColumns { get; init; }
 
     /// <summary>Whether the note about rounding belongs below a table that keeps this many columns from each end.</summary>
     internal bool SaysRounded(int first, int last) =>

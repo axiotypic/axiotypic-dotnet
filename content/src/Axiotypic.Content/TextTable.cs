@@ -35,6 +35,9 @@ internal sealed record TextTable
     /// </summary>
     public Func<int, int, bool, StyledText>? DroppedColumns { get; init; }
 
+    /// <summary>How many columns were left out of the middle before the table came here.</summary>
+    public int MissingColumns { get; init; }
+
     /// <summary>The most columns to show, if the table can leave out any.</summary>
     public int MostColumns { get; init; } = int.MaxValue;
 }
