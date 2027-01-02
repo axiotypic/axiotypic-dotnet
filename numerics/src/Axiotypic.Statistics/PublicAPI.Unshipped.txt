@@ -204,6 +204,20 @@ Axiotypic.Statistics.WelchTestResult.PValue.init -> void
 Axiotypic.Statistics.WelchTestResult.Statistic.get -> double
 Axiotypic.Statistics.WelchTestResult.Statistic.init -> void
 Axiotypic.Statistics.WelchTestResult.WelchTestResult() -> void
+Axiotypic.Statistics.WilcoxonSignedRankTest
+Axiotypic.Statistics.WilcoxonSignedRankTestResult
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.Alternative.get -> Axiotypic.Statistics.AlternativeHypothesis
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.Alternative.init -> void
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.Equals(Axiotypic.Statistics.WilcoxonSignedRankTestResult other) -> bool
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.Method.get -> Axiotypic.Statistics.RankTestMethod
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.Method.init -> void
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.NegativeRankSum.get -> double
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.NegativeRankSum.init -> void
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.PositiveRankSum.get -> double
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.PositiveRankSum.init -> void
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.PValue.get -> double
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.PValue.init -> void
+Axiotypic.Statistics.WilcoxonSignedRankTestResult.WilcoxonSignedRankTestResult() -> void
 override Axiotypic.Statistics.BinomialTestResult.GetHashCode() -> int
 override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Mean.get -> double
 override Axiotypic.Statistics.Distributions.NegativeBinomialDistribution.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int
@@ -227,6 +241,7 @@ override Axiotypic.Statistics.SimulatedMean.GetHashCode() -> int
 override Axiotypic.Statistics.SimulatedRate.ToString() -> string!
 override Axiotypic.Statistics.TukeyComparison.GetHashCode() -> int
 override Axiotypic.Statistics.WelchTestResult.GetHashCode() -> int
+override Axiotypic.Statistics.WilcoxonSignedRankTestResult.GetHashCode() -> int
 static Axiotypic.Statistics.BinomialTest.Exact(int successes, int trials, double nullProbability, Axiotypic.Statistics.ExactTail tail) -> Axiotypic.Statistics.BinomialTestResult
 static Axiotypic.Statistics.BinomialTestResult.operator !=(Axiotypic.Statistics.BinomialTestResult left, Axiotypic.Statistics.BinomialTestResult right) -> bool
 static Axiotypic.Statistics.BinomialTestResult.operator ==(Axiotypic.Statistics.BinomialTestResult left, Axiotypic.Statistics.BinomialTestResult right) -> bool
@@ -298,6 +313,14 @@ static Axiotypic.Statistics.WelchTest.IndependentSamples<T>(System.Collections.G
 static Axiotypic.Statistics.WelchTest.IndependentSamples<T>(System.Collections.Generic.IReadOnlyList<T[]!>! samples) -> Axiotypic.Statistics.WelchTestResult
 static Axiotypic.Statistics.WelchTestResult.operator !=(Axiotypic.Statistics.WelchTestResult left, Axiotypic.Statistics.WelchTestResult right) -> bool
 static Axiotypic.Statistics.WelchTestResult.operator ==(Axiotypic.Statistics.WelchTestResult left, Axiotypic.Statistics.WelchTestResult right) -> bool
+static Axiotypic.Statistics.WilcoxonSignedRankTest.OneSample<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! differences, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.RankTestMethod method = Axiotypic.Statistics.RankTestMethod.Automatic) -> Axiotypic.Statistics.WilcoxonSignedRankTestResult
+static Axiotypic.Statistics.WilcoxonSignedRankTest.OneSample<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> differences, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.RankTestMethod method = Axiotypic.Statistics.RankTestMethod.Automatic) -> Axiotypic.Statistics.WilcoxonSignedRankTestResult
+static Axiotypic.Statistics.WilcoxonSignedRankTest.OneSample<T>(System.ReadOnlySpan<T> differences, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.RankTestMethod method = Axiotypic.Statistics.RankTestMethod.Automatic) -> Axiotypic.Statistics.WilcoxonSignedRankTestResult
+static Axiotypic.Statistics.WilcoxonSignedRankTest.Paired<T>(Axiotypic.DataFrames.IReadOnlySeries<T>! x, Axiotypic.DataFrames.IReadOnlySeries<T>! y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.RankTestMethod method = Axiotypic.Statistics.RankTestMethod.Automatic) -> Axiotypic.Statistics.WilcoxonSignedRankTestResult
+static Axiotypic.Statistics.WilcoxonSignedRankTest.Paired<T>(System.Numerics.Tensors.ReadOnlyTensorSpan<T> x, System.Numerics.Tensors.ReadOnlyTensorSpan<T> y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.RankTestMethod method = Axiotypic.Statistics.RankTestMethod.Automatic) -> Axiotypic.Statistics.WilcoxonSignedRankTestResult
+static Axiotypic.Statistics.WilcoxonSignedRankTest.Paired<T>(System.ReadOnlySpan<T> x, System.ReadOnlySpan<T> y, Axiotypic.Statistics.AlternativeHypothesis alternative = Axiotypic.Statistics.AlternativeHypothesis.TwoSided, Axiotypic.Statistics.RankTestMethod method = Axiotypic.Statistics.RankTestMethod.Automatic) -> Axiotypic.Statistics.WilcoxonSignedRankTestResult
+static Axiotypic.Statistics.WilcoxonSignedRankTestResult.operator !=(Axiotypic.Statistics.WilcoxonSignedRankTestResult left, Axiotypic.Statistics.WilcoxonSignedRankTestResult right) -> bool
+static Axiotypic.Statistics.WilcoxonSignedRankTestResult.operator ==(Axiotypic.Statistics.WilcoxonSignedRankTestResult left, Axiotypic.Statistics.WilcoxonSignedRankTestResult right) -> bool
 ~override Axiotypic.Statistics.BinomialTestResult.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.BinomialTestResult.ToString() -> string
 ~override Axiotypic.Statistics.GrowthRateResult.Equals(object obj) -> bool
@@ -316,3 +339,5 @@ static Axiotypic.Statistics.WelchTestResult.operator ==(Axiotypic.Statistics.Wel
 ~override Axiotypic.Statistics.TukeyComparison.ToString() -> string
 ~override Axiotypic.Statistics.WelchTestResult.Equals(object obj) -> bool
 ~override Axiotypic.Statistics.WelchTestResult.ToString() -> string
+~override Axiotypic.Statistics.WilcoxonSignedRankTestResult.Equals(object obj) -> bool
+~override Axiotypic.Statistics.WilcoxonSignedRankTestResult.ToString() -> string

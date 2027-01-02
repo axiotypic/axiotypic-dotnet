@@ -2024,8 +2024,9 @@ rules for `Dispersion` and the lower limit, it gives the results of R's `glm` wi
 
 ## Hypothesis tests
 
-`TTest`, `ChiSquaredTest` and `MannWhitneyTest` accept spans, tensor spans and series of numbers and report results as
-`double`. `Independence` takes a `NumericMatrix<T>`, `ReadOnlyNumericMatrix<T>` or rank-two tensor span.
+`TTest`, `ChiSquaredTest`, `MannWhitneyTest` and `WilcoxonSignedRankTest` accept spans, tensor spans and series of
+numbers and report results as `double`. `Independence` takes a `NumericMatrix<T>`, `ReadOnlyNumericMatrix<T>` or
+rank-two tensor span.
 
 | Method | SciPy name | Question |
 | --- | --- | --- |
@@ -2035,6 +2036,8 @@ rules for `Dispersion` and the lower limit, it gives the results of R's `glm` wi
 | `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
 | [`WelchTest.IndependentSamples(samples)`](#compare-the-means-of-several-samples) | `f_oneway` with `equal_var=False` | Do two or more populations have the same mean? |
 | [`MannWhitneyTest.TwoSample(x, y)`](#compare-two-samples-by-rank) | `mannwhitneyu` | Do two samples come from the same distribution? |
+| [`WilcoxonSignedRankTest.Paired(x, y)`](#compare-pairs-by-signed-rank) | `wilcoxon` | Are the differences between pairs symmetric about zero? |
+| [`WilcoxonSignedRankTest.OneSample(differences)`](#compare-pairs-by-signed-rank) | `wilcoxon` | The same, for differences that you have already calculated |
 | [`TukeyTest.PairwiseMeans(groups)`](#compare-every-pair-of-groups) | `tukey_hsd` | Which of several groups have different means? |
 | [`KruskalWallisTest.IndependentSamples(samples)`](#compare-several-samples-by-rank) | `kruskal` | Do two or more samples come from the same distribution? |
 | [`LogRankTest.IndependentSamples(times, hadEvent, groups)`](#compare-survival-between-groups) | `logrank` | Do groups go equally long without an event, if some people left before it? |
@@ -2375,6 +2378,114 @@ the counts.
 A missing value gives NaN for both U and the p-value. An infinite value counts as the largest or the smallest. If all the
 values are equal, only one U is possible and the p-value is 1, where SciPy's approximation can give NaN. Values tie only
 if they are exactly equal, so round calculated values first if tiny differences should not count.
+
+### Compare pairs by signed rank
+
+`WilcoxonSignedRankTest` compares two measurements of each subject, such as one before and one after a change. It
+subtracts the second value of each pair from the first and leaves out the differences that are zero. It then ranks the
+sizes of the others, without their signs, from 1 for the smallest. Equal sizes share the average of their ranks. The
+results are the sum of the ranks of the positive differences, the sum for the negative ones and a p-value. An outlier
+only counts as the largest or the smallest difference.
+
+```csharp
+using Axiotypic.Statistics;
+
+int[] before = [125, 130, 118, 140, 136, 128, 122, 133];
+int[] after = [118, 127, 120, 131, 136, 123, 118, 122];
+
+var change = WilcoxonSignedRankTest.Paired<int>(before, after);
+var falls = change.PositiveRankSum; // 27, from 7, 3, 9, 5, 4 and 11
+var rises = change.NegativeRankSum; // 1, from -2
+var either = change.PValue;         // 1/32
+var calculation = change.Method;    // Exact
+
+var lower = WilcoxonSignedRankTest.Paired<int>(before, after, AlternativeHypothesis.Greater).PValue; // 1/64
+
+// If you already have the differences, pass them instead.
+int[] differences = [7, 3, -2, 9, 0, 5, 4, 11];
+var same = WilcoxonSignedRankTest.OneSample<int>(differences);
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let before = [| 125; 130; 118; 140; 136; 128; 122; 133 |]
+let after = [| 118; 127; 120; 131; 136; 123; 118; 122 |]
+
+let change = WilcoxonSignedRankTest.Paired(ReadOnlySpan before, ReadOnlySpan after)
+let falls = change.PositiveRankSum // 27, from 7, 3, 9, 5, 4 and 11
+let rises = change.NegativeRankSum // 1, from -2
+let either = change.PValue         // 1/32
+let calculation = change.Method    // Exact
+
+let lower =
+    WilcoxonSignedRankTest.Paired(ReadOnlySpan before, ReadOnlySpan after, AlternativeHypothesis.Greater).PValue // 1/64
+
+// If you already have the differences, pass them instead.
+let differences = [| 7; 3; -2; 9; 0; 5; 4; 11 |]
+let same = WilcoxonSignedRankTest.OneSample(ReadOnlySpan differences)
+```
+
+If the differences are symmetric about zero, each of the seven that are not zero is equally likely to be positive or
+negative. There are 128 ways to choose the seven signs, and two of them give a positive sum of 27 or more. The one-sided
+p-value is therefore 2/128. A two-sided test doubles the smaller one-sided p-value, up to 1. `Greater` looks for larger
+values in the first sample, and `Less` for smaller ones. If you exchange the samples, the two rank sums change places,
+and so do the p-values for `Greater` and `Less`.
+
+**What a small p-value means.** It is evidence that the differences are not symmetric about zero. If you can assume that
+they are symmetric about some value, that value is not zero, and it is both the median and the mean. Without that
+assumption, this is not a test of the median. Here the median change is zero, but the gains are larger than the losses:
+
+```csharp
+double[] changes = [.. Enumerable.Repeat(-1.0, 12), 0, .. Enumerable.Repeat(5.0, 12)];
+var skewed = WilcoxonSignedRankTest.OneSample<double>(changes); // The median is 0, but p is 0.034.
+```
+
+**Rounding can change which differences tie.** Few decimal fractions have an exact `double`, so differences that should
+be equal can come out slightly apart. They then get separate ranks in place of an average. Here three of the differences
+should have a size of 0.1, but all three sizes differ as `double` values:
+
+```csharp
+double[] x = [0.3, 0.3, 0.1, 0.7, 0.7];
+double[] y = [0.2, 0.1, 0.2, 0.3, 0.8];
+var separated = WilcoxonSignedRankTest.Paired<double>(x, y).PValue; // 0.625
+
+// Round each difference to the precision of the measurements.
+double[] rounded = [.. x.Zip(y, (first, second) => Math.Round(first - second, 1))];
+var tied = WilcoxonSignedRankTest.OneSample<double>(rounded).PValue; // 0.5
+```
+
+Measurements read as `decimal` need no rounding, because a `decimal` holds 0.3 exactly. Converting a `double` to
+`decimal` keeps the error of the `double`, so round after you convert. Differences between integers are always exact,
+also for unsigned types and for values far apart.
+
+**How the p-value is calculated.** Pass a `RankTestMethod` to choose. `Method` on the result gives the one that was used.
+
+| `RankTestMethod` | P-value |
+| --- | --- |
+| `Automatic`, the default | `Exact` for up to 500 differences that are not zero. Otherwise `NormalWithContinuityCorrection`. |
+| `Exact` | One-sided: the share of all sign assignments with a positive rank sum at least as far in that direction. Two-sided: twice the smaller of those two shares, up to 1. With more than 500 differences that are not zero, it throws a `NumericsArgumentException`. |
+| `NormalWithContinuityCorrection` | From a normal distribution, with the tail starting half a unit earlier. That is half a step of the rank sum if no sizes tie. |
+| `NormalWithoutContinuityCorrection` | From a normal distribution, with the tail starting at the rank sum |
+
+The exact calculation keeps equal sizes as separate observations, so ties need no approximation. Both normal
+approximations reduce the variance to allow for ties. With the correction and no ties, the two-sided p-value is within
+0.0004 of the exact one for 500 differences, 0.004 for 50 and 0.02 for 10. It is worse for very small p-values. For 50
+differences, 0.000001 becomes 0.000005.
+
+The approximation can be poor for a large sample if nearly all the sizes are equal. For 531 differences of 1 and 469 of
+-1, the default gives 0.0499, but the exact p-value is 0.0537. With only one size, the test only counts the positive
+differences, and [`BinomialTest.Exact`](#exact-test-of-one-proportion) with `ExactTail.Doubled` gives the exact p-value.
+
+SciPy's `wilcoxon` also drops zeros by default. It gives the smaller rank sum as the statistic of a two-sided test, and
+the positive one otherwise. By default it is exact for up to 50 values without ties or zeros, or up to 13 with them.
+Otherwise it uses the approximation, without the correction. Its p-values can therefore differ from these. The normal
+approximations match SciPy's with `correction` set to `True` or `False`.
+
+A missing value gives NaN for both rank sums and the p-value. So does a pair of equal infinities, because their
+difference is not a number. Any other infinite difference counts as the largest. If every difference is zero, both rank
+sums are zero and the p-value is 1. Samples of different lengths throw a `NumericsArgumentException`.
 
 ### Compare several samples by rank
 
