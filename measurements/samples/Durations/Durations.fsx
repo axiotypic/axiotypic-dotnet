@@ -33,7 +33,7 @@ let batch =
     )
 
 // Leave out the missing row. The indices still lead back to the batch.
-let result = MeasuredColumn.Project(batch, "duration", MissingPolicy.Omit)
+let result = MeasuredColumn.Project(batch, "duration", MissingRowHandling.Omit)
 let minutes = result.Values.Mean<decimal>()
 let context = batch[result.SourceIndices[0]].Context
 let reason = batch[result.Exclusions[0].SourceIndex].Reason

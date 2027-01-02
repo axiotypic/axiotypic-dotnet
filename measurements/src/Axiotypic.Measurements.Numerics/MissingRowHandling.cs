@@ -4,7 +4,7 @@
 namespace Axiotypic.Measurements.Numerics;
 
 /// <summary>How a selected row without a stored value affects a projection.</summary>
-public enum MissingPolicy
+public enum MissingRowHandling
 {
     /// <summary>Fail at the first missing row.</summary>
     Reject,

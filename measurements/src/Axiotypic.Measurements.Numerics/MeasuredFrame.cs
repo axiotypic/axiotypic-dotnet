@@ -26,7 +26,7 @@ public sealed class MeasuredFrame
     /// <remarks>
     /// Match cases and attempts before projecting. Equal source lengths cannot establish identity.
     /// A row excluded or missing in any input is unselected in every output. The new projections use
-    /// <see cref="MissingPolicy.Reject"/> and retain original source indices. Complete series can share storage.
+    /// <see cref="MissingRowHandling.Reject"/> and retain original source indices. Complete series can share storage.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The array is null.</exception>
     /// <exception cref="ArgumentException">A column is null, a name repeats or the source lengths differ.</exception>
@@ -67,7 +67,7 @@ public sealed class MeasuredFrame
             if (!selected[i]) excluded.Add(new(i, ExclusionReason.NotSelected));
         }
 
-        var rows = new ProjectionRows(count, excluded, null, MissingPolicy.Reject, 0);
+        var rows = new ProjectionRows(count, excluded, null, MissingRowHandling.Reject, 0);
         for (int i = 0; i < snapshot.Length; i++)
         {
             snapshot[i] = snapshot[i].SelectCompleteCases(selected, rows);

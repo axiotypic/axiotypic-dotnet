@@ -20,8 +20,8 @@ if (keys.Distinct().Count() != keys.Length || !keys.SequenceEqual(response.Selec
 }
 
 // Keep the rows with a value in both columns.
-var x = MeasuredColumn.Project(predictor, "x", MissingPolicy.Omit);
-var y = MeasuredColumn.Project(response, "y", MissingPolicy.Omit);
+var x = MeasuredColumn.Project(predictor, "x", MissingRowHandling.Omit);
+var y = MeasuredColumn.Project(response, "y", MissingRowHandling.Omit);
 var frame = MeasuredFrame.CreateCompleteCases(x, y);
 var indices = frame.Columns[0].SourceIndices;
 

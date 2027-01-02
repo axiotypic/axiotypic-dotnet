@@ -53,12 +53,12 @@ public static class MeasuredColumn
     /// <exception cref="NotSupportedException">Numerics has no series of this type, the type can hold NA, or a category
     /// code is NaN.</exception>
     public static ColumnProjection<T> Project<T>(VariableDefinition<T> definition, T[] values, bool[] present,
-        string name, MissingPolicy policy) where T : notnull, IEquatable<T> =>
+        string name, MissingRowHandling policy) where T : notnull, IEquatable<T> =>
         Project(FromArrays(definition, values, present), name, policy);
 
     /// <summary>Projects an indexed source such as an observation batch, retaining original row indices.</summary>
     /// <remarks>
-    /// Only selected rows are read. With <see cref="MissingPolicy.Omit"/>, the same selection can give different
+    /// Only selected rows are read. With <see cref="MissingRowHandling.Omit"/>, the same selection can give different
     /// output rows in different columns. Use <see cref="MeasuredFrame.CreateCompleteCases"/> to keep rows paired.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The source or name is null.</exception>
@@ -69,8 +69,10 @@ public static class MeasuredColumn
     /// a missing row.</exception>
     /// <exception cref="NotSupportedException">Numerics has no series of this type, the type can hold NA, or a category
     /// code is NaN.</exception>
-    public static ColumnProjection<T> Project<T>(IMeasuredValues<T> source, string name, MissingPolicy policy,
+#pragma warning disable RS0027 // The longer overload requires five arguments, and this one takes at most four.
+    public static ColumnProjection<T> Project<T>(IMeasuredValues<T> source, string name, MissingRowHandling policy,
         bool[]? selection = null) where T : notnull, IEquatable<T>
+#pragma warning restore RS0027
     {
         var definition = CheckSource(source, name);
         var (values, rows) = Read(source, definition, policy, selection, static value => value);
@@ -85,7 +87,7 @@ public static class MeasuredColumn
     /// a missing row.</exception>
     /// <exception cref="NotSupportedException">The domain is not numeric.</exception>
     public static ColumnProjection<double> ProjectDouble(VariableDefinition<decimal> definition, decimal[] values,
-        bool[] present, string name, MissingPolicy policy) =>
+        bool[] present, string name, MissingRowHandling policy) =>
         ProjectDouble(FromArrays(definition, values, present), name, policy);
 
     /// <summary>Converts selected decimal measurements to double. Retain the source for exact calculations.</summary>
@@ -97,8 +99,10 @@ public static class MeasuredColumn
     /// <exception cref="ProjectionException">A selected value is outside the domain or the policy cannot accept
     /// a missing row.</exception>
     /// <exception cref="NotSupportedException">The domain is not numeric.</exception>
+#pragma warning disable RS0027 // The longer overload requires five arguments, and this one takes at most four.
     public static ColumnProjection<double> ProjectDouble(IMeasuredValues<decimal> source, string name,
-        MissingPolicy policy, bool[]? selection = null)
+        MissingRowHandling policy, bool[]? selection = null)
+#pragma warning restore RS0027
     {
         var definition = CheckSource(source, name);
         if (definition.DomainKind != DomainKind.Numeric)
@@ -145,7 +149,7 @@ public static class MeasuredColumn
     }
 
     private static (ReadOnlyMemory<TResult> Values, ProjectionRows Rows) Read<T, TResult>(
-        IMeasuredValues<T> source, VariableDefinition<T> definition, MissingPolicy policy, bool[]? selection,
+        IMeasuredValues<T> source, VariableDefinition<T> definition, MissingRowHandling policy, bool[]? selection,
         Func<T, TResult> convert) where T : notnull
     {
         if (!Enum.IsDefined(policy)) throw new ArgumentOutOfRangeException(nameof(policy));
@@ -162,7 +166,7 @@ public static class MeasuredColumn
 
         var values = new TResult[count];
         var excluded = new List<ProjectionExclusion>();
-        bool[]? present = policy == MissingPolicy.Preserve ? new bool[count] : null;
+        bool[]? present = policy == MissingRowHandling.Preserve ? new bool[count] : null;
         // The array overloads supply values and presence separately. Report the caller's parameter.
         bool fromArrays = source is ArraySource<T>;
         string valueParameter = fromArrays ? "values" : nameof(source);
@@ -186,12 +190,12 @@ public static class MeasuredColumn
             else
             {
                 missing++;
-                if (policy == MissingPolicy.Reject)
+                if (policy == MissingRowHandling.Reject)
                 {
                     throw new ProjectionException(index, "A stored value is required.", missingParameter);
                 }
 
-                if (policy == MissingPolicy.Omit)
+                if (policy == MissingRowHandling.Omit)
                 {
                     excluded.Add(new(index, ExclusionReason.Missing));
                     continue;

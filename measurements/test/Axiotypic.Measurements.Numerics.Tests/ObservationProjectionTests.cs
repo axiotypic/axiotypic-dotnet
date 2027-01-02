@@ -30,7 +30,7 @@ public class ObservationProjectionTests
         using var input = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "observations-v1.json"));
         var dataset = ObservationJson.ReadDataset(input, new ObservationDatasetLimits(16384, 12, 2, 3, 2, 4));
         var ratings = Assert.IsType<ObservationBatch<byte>>(dataset.Batches[1]);
-        var projected = MeasuredColumn.Project(ratings, "rating", MissingPolicy.Reject);
+        var projected = MeasuredColumn.Project(ratings, "rating", MissingRowHandling.Reject);
         byte[] values = [50, 50];
         var plain = MeasuredColumn.Bind(ratings.Definition, values, "rating");
         Assert.Equal(plain.Series, projected.Values);
@@ -43,17 +43,17 @@ public class ObservationProjectionTests
         var all = ObservationBatch.Create(ratings.Definition, ratings[0], other, ratings[1]);
         Assert.Equal(2, all.Select(row => row.Context.TargetKey).Distinct(StringComparer.Ordinal).Count());
         var mask = all.Select(row => row.Context.TargetKey == "word-8").ToArray();
-        var target = MeasuredColumn.Project(all, "target", MissingPolicy.Reject, mask);
+        var target = MeasuredColumn.Project(all, "target", MissingRowHandling.Reject, mask);
         Assert.Equal<int>([0, 2], target.SourceIndices);
         Assert.Equal(new ProjectionExclusion(1, ExclusionReason.NotSelected), Assert.Single(target.Exclusions));
 
         var durations = Assert.IsType<ObservationBatch<decimal>>(dataset.Batches[0]);
-        var observed = MeasuredColumn.Project(durations, "duration", MissingPolicy.Omit);
+        var observed = MeasuredColumn.Project(durations, "duration", MissingRowHandling.Omit);
         Assert.Equal(1.5m, Assert.Single(observed.Values));
         Assert.Same(KnownUnits.Minute, observed.SourceDefinition.StorageUnit);
         Assert.Equal(MissingReason.NotCollected, durations[observed.Exclusions[0].SourceIndex].Reason);
         Assert.Equal(1, Assert.Throws<ProjectionException>(() =>
-            MeasuredColumn.ProjectDouble(durations, "duration", MissingPolicy.Reject)).SourceIndex);
+            MeasuredColumn.ProjectDouble(durations, "duration", MissingRowHandling.Reject)).SourceIndex);
     }
 
     [Fact]
@@ -61,16 +61,16 @@ public class ObservationProjectionTests
     {
         var successes = Answers("successes", 1, null, 4, 9);
         var trials = Answers("trials", 2, 5, null, 10);
-        var first = MeasuredColumn.Project(successes, "successes", MissingPolicy.Omit);
-        var second = MeasuredColumn.Project(trials, "trials", MissingPolicy.Omit);
+        var first = MeasuredColumn.Project(successes, "successes", MissingRowHandling.Omit);
+        var second = MeasuredColumn.Project(trials, "trials", MissingRowHandling.Omit);
         Assert.Equal(first.Values.Length, second.Values.Length);
         Assert.Throws<ArgumentException>(() => MeasuredFrame.Create(first, second));
-        Assert.Throws<ArgumentException>(() => MeasuredColumn.Project(trials, "trials", MissingPolicy.Omit, [true]));
+        Assert.Throws<ArgumentException>(() => MeasuredColumn.Project(trials, "trials", MissingRowHandling.Omit, [true]));
 
         Assert.Equal(successes.Select(row => row.Context.CaseKey), trials.Select(row => row.Context.CaseKey));
         var include = successes.Zip(trials, (s, t) => s.HasValue && t.HasValue).ToArray();
-        var x = MeasuredColumn.Project(successes, "successes", MissingPolicy.Reject, include);
-        var n = MeasuredColumn.Project(trials, "trials", MissingPolicy.Reject, include);
+        var x = MeasuredColumn.Project(successes, "successes", MissingRowHandling.Reject, include);
+        var n = MeasuredColumn.Project(trials, "trials", MissingRowHandling.Reject, include);
         include[0] = false;
         var frame = MeasuredFrame.Create(x, n);
         Assert.Equal<int>([0, 3], frame.Columns[0].SourceIndices);
@@ -93,14 +93,14 @@ public class ObservationProjectionTests
     {
         // After the initial selection the missing answer at source row 3 is at output position 2.
         var counts = Answers("count", 0, 1, 2, null, 4, 5);
-        var x = MeasuredColumn.Project(counts, "x", MissingPolicy.Preserve, [true, false, true, true, true, true]);
+        var x = MeasuredColumn.Project(counts, "x", MissingRowHandling.Preserve, [true, false, true, true, true, true]);
         var y = MeasuredColumn.ProjectDouble(
             Variable.Numeric(new DefinitionId("y", 1), MeasurementScale.Interval, new NumericDomain<decimal>(0, 10)),
-            [1m, 2m, 3m, 4m, 5m, 6m], [true, true, false, true, true, true], "y", MissingPolicy.Omit);
+            [1m, 2m, 3m, 4m, 5m, 6m], [true, true, false, true, true, true], "y", MissingRowHandling.Omit);
         var group = Variable.Categorical(new DefinitionId("group", 1), MeasurementScale.Ordinal,
             new Category<int>("first", 5, "First"), new Category<int>("last", 0, "Last"));
         var z = MeasuredColumn.Project(group, [5, 5, 5, 5, 5, 0], [true, true, true, true, false, true],
-            "z", MissingPolicy.Preserve);
+            "z", MissingRowHandling.Preserve);
 
         var frame = MeasuredFrame.CreateCompleteCases(columns: [x, y, z]);
         Assert.Equal(3, frame.Data.Count);
@@ -110,7 +110,7 @@ public class ObservationProjectionTests
             Assert.Equal<int>([0, 5], column.SourceIndices);
             Assert.Null(column.Present);
             Assert.Equal(0, column.MissingCount);
-            Assert.Equal(MissingPolicy.Reject, column.MissingPolicy);
+            Assert.Equal(MissingRowHandling.Reject, column.MissingRowHandling);
             Assert.All(column.Exclusions, exclusion => Assert.Equal(ExclusionReason.NotSelected, exclusion.Reason));
         });
         Assert.Equal<int>([0, 5], Assert.IsType<ReadOnlySeries<int>>(frame.Data[0]));
@@ -129,8 +129,8 @@ public class ObservationProjectionTests
     [Fact]
     public void CompleteCasesShareOneRowMapAndKeepTheirOwnColumnArray()
     {
-        var x = MeasuredColumn.Project(Answers("x", 0, null, 2, 3), "x", MissingPolicy.Omit);
-        var y = MeasuredColumn.Project(Answers("y", 4, 5, null, 7), "y", MissingPolicy.Preserve);
+        var x = MeasuredColumn.Project(Answers("x", 0, null, 2, 3), "x", MissingRowHandling.Omit);
+        var y = MeasuredColumn.Project(Answers("y", 4, 5, null, 7), "y", MissingRowHandling.Preserve);
         ColumnProjection<int>[] inputs = [x, y];
 
         var frame = MeasuredFrame.CreateCompleteCases(inputs);
@@ -158,7 +158,7 @@ public class ObservationProjectionTests
         var present = new bool[RowCount];
         Array.Fill(present, true);
         var x = MeasuredColumn.Bind(Count("x"), values, "x");
-        var y = MeasuredColumn.Project(Count("y"), values, present, "y", MissingPolicy.Preserve);
+        var y = MeasuredColumn.Project(Count("y"), values, present, "y", MissingRowHandling.Preserve);
         ColumnProjection[] inputs = [x, y];
 
         var frame = MeasuredFrame.CreateCompleteCases(inputs);
@@ -169,7 +169,7 @@ public class ObservationProjectionTests
         Assert.All(frame.Columns, column =>
         {
             Assert.Null(column.Present);
-            Assert.Equal(MissingPolicy.Reject, column.MissingPolicy);
+            Assert.Equal(MissingRowHandling.Reject, column.MissingRowHandling);
             Assert.Empty(column.Exclusions);
             Assert.Equal(RowCount - 1, column.SourceIndices[^1]);
         });
@@ -182,8 +182,8 @@ public class ObservationProjectionTests
     [Fact]
     public void CompleteCasesCanBeEmptyAndRequireEqualSourceLengths()
     {
-        var x = MeasuredColumn.Project(Answers("x", null, 1), "x", MissingPolicy.Preserve);
-        var y = MeasuredColumn.Project(Answers("y", 2, null), "y", MissingPolicy.Omit);
+        var x = MeasuredColumn.Project(Answers("x", null, 1), "x", MissingRowHandling.Preserve);
+        var y = MeasuredColumn.Project(Answers("y", 2, null), "y", MissingRowHandling.Omit);
         var frame = MeasuredFrame.CreateCompleteCases(x, y);
         Assert.All(frame.Columns, column =>
         {
@@ -209,13 +209,13 @@ public class ObservationProjectionTests
         var a2 = Row("a", "second", 2);
         var b1 = Row("b", "first", 3);
         var source = ObservationBatch.Create(definition, a1, a2, b1);
-        var x = MeasuredColumn.Project(source, "x", MissingPolicy.Reject);
+        var x = MeasuredColumn.Project(source, "x", MissingRowHandling.Reject);
 
         var swappedCases = ObservationBatch.Create(definition, b1, a2, a1);
         var swappedAttempts = ObservationBatch.Create(definition, a2, a1, b1);
         foreach (var other in new[] { swappedCases, swappedAttempts })
         {
-            var y = MeasuredColumn.Project(other, "y", MissingPolicy.Reject);
+            var y = MeasuredColumn.Project(other, "y", MissingRowHandling.Reject);
             Assert.Equal(x.SourceIndices, y.SourceIndices);
             Assert.False(source.Select(Key).SequenceEqual(other.Select(Key)));
         }
@@ -229,11 +229,11 @@ public class ObservationProjectionTests
         var count = Count("answer");
         Assert.Throws<ProjectionException>("values", () => MeasuredColumn.Bind(count, [-1], "x"));
         Assert.Throws<ProjectionException>("values", () =>
-            MeasuredColumn.Project(count, [-1], [true], "x", MissingPolicy.Omit));
+            MeasuredColumn.Project(count, [-1], [true], "x", MissingRowHandling.Omit));
         Assert.Throws<ProjectionException>("present", () =>
-            MeasuredColumn.Project(count, [1], [false], "x", MissingPolicy.Reject));
+            MeasuredColumn.Project(count, [1], [false], "x", MissingRowHandling.Reject));
         Assert.Throws<ProjectionException>("source", () =>
-            MeasuredColumn.Project(Answers("answer", 1, null), "x", MissingPolicy.Reject));
+            MeasuredColumn.Project(Answers("answer", 1, null), "x", MissingRowHandling.Reject));
     }
 
     [Fact]
@@ -249,10 +249,10 @@ public class ObservationProjectionTests
     public void FrameChecksSourceLengthsAndValidityColumnNames()
     {
         var shortColumn = MeasuredColumn.Bind(Count("first"), [1, 2], "amount");
-        var longer = MeasuredColumn.Project(Count("second"), [1, 2, 3], [true, true, false], "other", MissingPolicy.Omit);
+        var longer = MeasuredColumn.Project(Count("second"), [1, 2, 3], [true, true, false], "other", MissingRowHandling.Omit);
         Assert.Throws<ArgumentException>(() => MeasuredFrame.Create(shortColumn, longer));
         Assert.Throws<ArgumentException>(() => MeasuredFrame.Create(shortColumn, shortColumn));
-        var masked = MeasuredColumn.Project(Answers("a", null, 2), "amount", MissingPolicy.Preserve);
+        var masked = MeasuredColumn.Project(Answers("a", null, 2), "amount", MissingRowHandling.Preserve);
         var collision = MeasuredColumn.Bind(Count("b"), [1, 2], "amount.present");
         Assert.Throws<ArgumentException>(() => MeasuredFrame.Create(masked, collision));
         Assert.Throws<ArgumentException>(() => MeasuredFrame.Create(shortColumn, null!));
@@ -284,8 +284,8 @@ public class ObservationProjectionTests
     [Fact]
     public void ZeroExposureIsDistinctFromZeroEventsAndMissingExposure()
     {
-        var events = MeasuredColumn.Project(Answers("events", 0, 0, 0), "events", MissingPolicy.Reject);
-        var exposure = MeasuredColumn.Project(Answers("exposure", 5, 0, null), "exposure", MissingPolicy.Preserve);
+        var events = MeasuredColumn.Project(Answers("events", 0, 0, 0), "events", MissingRowHandling.Reject);
+        var exposure = MeasuredColumn.Project(Answers("exposure", 5, 0, null), "exposure", MissingRowHandling.Preserve);
         var frame = MeasuredFrame.Create(events, exposure);
         decimal? Rate(int index) => exposure.Present![index] && exposure.Values[index] > 0
             ? (decimal)events.Values[index] / exposure.Values[index] : null;
@@ -307,7 +307,7 @@ public class ObservationProjectionTests
         var source = ObservationBatch.Create(definition,
             Observation.RecordQuantity(definition, context, new DecimalQuantity(90m, KnownUnits.Second)),
             Observation.RecordQuantity(definition, context, new DecimalQuantity(1.5m, KnownUnits.Minute)));
-        var predictor = MeasuredColumn.ProjectDouble(source, "practice", MissingPolicy.Reject);
+        var predictor = MeasuredColumn.ProjectDouble(source, "practice", MissingRowHandling.Reject);
         Assert.Same(KnownUnits.Minute, predictor.SourceDefinition.StorageUnit);
         Assert.Equal(ProjectionPrecision.Approximate, predictor.Precision);
         const double trainingMeanMinutes = 1.25;
@@ -329,7 +329,7 @@ public class ObservationProjectionTests
         decimal? Total(params Observation<decimal>[] sessions)
         {
             var batch = ObservationBatch.Create(definition, sessions);
-            var projected = MeasuredColumn.Project(batch, "elapsed", MissingPolicy.Omit);
+            var projected = MeasuredColumn.Project(batch, "elapsed", MissingRowHandling.Omit);
             if (projected.MissingCount != 0) return null;
             DateTimeOffset? previousEnd = null;
             foreach (var i in projected.SourceIndices)

@@ -30,8 +30,8 @@ var duration = Variable.Quantity(new DefinitionId("duration", 1), MeasurementSca
     KnownUnits.Minute, new NumericDomain<decimal>(0m, 240m));
 decimal[] values = [0m, 0m, 1.234567890123456789m];
 bool[] present = [true, false, true];
-var dense = MeasuredColumn.Project(duration, values, present, "elapsed", MissingPolicy.Omit);
-var masked = MeasuredColumn.Project(duration, values, present, "elapsed", MissingPolicy.Preserve);
+var dense = MeasuredColumn.Project(duration, values, present, "elapsed", MissingRowHandling.Omit);
+var masked = MeasuredColumn.Project(duration, values, present, "elapsed", MissingRowHandling.Preserve);
 var frame = MeasuredFrame.Create(masked);
 if (dense.Precision != ProjectionPrecision.Exact || dense.SourceDefinition.StorageUnit != KnownUnits.Minute ||
     !dense.SourceIndices.SequenceEqual([0, 2]) || dense.Values[0] != 0m || dense.Values[1] != values[2] ||

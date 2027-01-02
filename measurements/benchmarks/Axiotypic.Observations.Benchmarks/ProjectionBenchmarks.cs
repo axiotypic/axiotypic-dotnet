@@ -39,13 +39,13 @@ public class ProjectionBenchmarks
     public MeasuredColumn<decimal> Bind() => MeasuredColumn.Bind(duration, values, "time");
 
     [Benchmark]
-    public ColumnProjection<decimal> Omit() => MeasuredColumn.Project(batch, "time", MissingPolicy.Omit);
+    public ColumnProjection<decimal> Omit() => MeasuredColumn.Project(batch, "time", MissingRowHandling.Omit);
 
     [Benchmark]
-    public ColumnProjection<decimal> Preserve() => MeasuredColumn.Project(batch, "time", MissingPolicy.Preserve);
+    public ColumnProjection<decimal> Preserve() => MeasuredColumn.Project(batch, "time", MissingRowHandling.Preserve);
 
     [Benchmark]
-    public ColumnProjection<double> Approximate() => MeasuredColumn.ProjectDouble(batch, "estimate", MissingPolicy.Omit);
+    public ColumnProjection<double> Approximate() => MeasuredColumn.ProjectDouble(batch, "estimate", MissingRowHandling.Omit);
 
     [Benchmark]
     public MeasuredFrame CompleteCases() => MeasuredFrame.CreateCompleteCases(columns);

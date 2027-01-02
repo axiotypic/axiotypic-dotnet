@@ -94,12 +94,12 @@ public class MeasuredColumnTests
         Assert.Equal(1, Assert.Throws<ProjectionException>(() =>
             MeasuredColumn.Bind<byte>(definition, [40, 55], "rating")).SourceIndex);
         Assert.Equal(2, Assert.Throws<ProjectionException>(() =>
-            MeasuredColumn.Project(Counts, [999, 0, -1], [false, true, true], "count", MissingPolicy.Omit)).SourceIndex);
+            MeasuredColumn.Project(Counts, [999, 0, -1], [false, true, true], "count", MissingRowHandling.Omit)).SourceIndex);
         Assert.Equal(0, Assert.Throws<ProjectionException>(() =>
-            MeasuredColumn.Project(Counts, [999, -1], [false, true], "count", MissingPolicy.Reject)).SourceIndex);
+            MeasuredColumn.Project(Counts, [999, -1], [false, true], "count", MissingRowHandling.Reject)).SourceIndex);
         Assert.Throws<ArgumentException>(() => MeasuredColumn.Bind(Counts, [1], " "));
-        Assert.Throws<ArgumentException>(() => MeasuredColumn.Project(Counts, [1], [], "x", MissingPolicy.Omit));
-        Assert.Throws<ArgumentOutOfRangeException>(() => MeasuredColumn.Project(Counts, [], [], "x", (MissingPolicy)255));
+        Assert.Throws<ArgumentException>(() => MeasuredColumn.Project(Counts, [1], [], "x", MissingRowHandling.Omit));
+        Assert.Throws<ArgumentOutOfRangeException>(() => MeasuredColumn.Project(Counts, [], [], "x", (MissingRowHandling)255));
         var unsupported = Variable.Numeric(Id, MeasurementScale.Absolute, new NumericDomain<BigInteger>(0, 100));
         Assert.Throws<NotSupportedException>(() => MeasuredColumn.Bind(unsupported, [], "counts"));
     }
@@ -110,8 +110,8 @@ public class MeasuredColumnTests
         foreach (var count in new[] { -1, int.MaxValue })
         {
             var source = new InvalidSource(count);
-            Assert.Throws<ArgumentException>("source", () => MeasuredColumn.Project(source, "x", MissingPolicy.Omit));
-            Assert.Throws<ArgumentException>("source", () => MeasuredColumn.ProjectDouble(source, "x", MissingPolicy.Omit));
+            Assert.Throws<ArgumentException>("source", () => MeasuredColumn.Project(source, "x", MissingRowHandling.Omit));
+            Assert.Throws<ArgumentException>("source", () => MeasuredColumn.ProjectDouble(source, "x", MissingRowHandling.Omit));
         }
     }
 
@@ -119,8 +119,8 @@ public class MeasuredColumnTests
     public void AMissingDefinitionNamesTheSourceBeforeReadingRows()
     {
         var source = new InvalidSource(1) { Definition = null! };
-        Assert.Throws<ArgumentException>("source", () => MeasuredColumn.Project(source, "x", MissingPolicy.Omit));
-        Assert.Throws<ArgumentException>("source", () => MeasuredColumn.ProjectDouble(source, "x", MissingPolicy.Omit));
+        Assert.Throws<ArgumentException>("source", () => MeasuredColumn.Project(source, "x", MissingRowHandling.Omit));
+        Assert.Throws<ArgumentException>("source", () => MeasuredColumn.ProjectDouble(source, "x", MissingRowHandling.Omit));
     }
 
     private sealed class InvalidSource(int count) : IMeasuredValues<decimal>
@@ -142,10 +142,10 @@ public class MeasuredColumnTests
         Array.Fill(present, true);
         var bound = AllocationCounter.Allocated(() => MeasuredColumn.Bind(Counts, values, "bound"));
         var complete = AllocationCounter.Allocated(
-            () => MeasuredColumn.Project(Counts, values, present, "complete", MissingPolicy.Omit));
+            () => MeasuredColumn.Project(Counts, values, present, "complete", MissingRowHandling.Omit));
         present[1] = false;
         var masked = AllocationCounter.Allocated(
-            () => MeasuredColumn.Project(Counts, values, present, "masked", MissingPolicy.Preserve));
+            () => MeasuredColumn.Project(Counts, values, present, "masked", MissingRowHandling.Preserve));
 
         // Allow the value snapshot, any validity mask and fixed costs, but no extra integer per row.
         const int Budget = (Count * sizeof(int)) + 1_024;
@@ -161,8 +161,8 @@ public class MeasuredColumnTests
         int[] values = [1, 2, 3, 4];
         bool[] present = [true, true, false, true];
         var bound = MeasuredColumn.Bind(Counts, values, "bound");
-        var masked = MeasuredColumn.Project(Counts, values, present, "masked", MissingPolicy.Preserve);
-        var omitted = MeasuredColumn.Project(Counts, values, present, "omitted", MissingPolicy.Omit);
+        var masked = MeasuredColumn.Project(Counts, values, present, "masked", MissingRowHandling.Preserve);
+        var omitted = MeasuredColumn.Project(Counts, values, present, "omitted", MissingRowHandling.Omit);
 
         foreach (var column in MeasuredFrame.Create(bound, masked).Columns)
         {
@@ -185,7 +185,7 @@ public class MeasuredColumnTests
         for (int bits = 0; bits < 1 << values.Length; bits++)
         {
             bool[] present = Array.ConvertAll(values, i => (bits & (1 << i)) != 0);
-            var column = MeasuredColumn.Project(Counts, values, present, "x", MissingPolicy.Omit);
+            var column = MeasuredColumn.Project(Counts, values, present, "x", MissingRowHandling.Omit);
             int[] expected = Array.FindAll(values, i => present[i]);
             Assert.Equal(expected, column.SourceIndices);
             Assert.Equal<int>(expected, column.Values);
@@ -208,7 +208,7 @@ public class MeasuredColumnTests
         const int Count = 1_024;
         var categories = Enumerable.Range(0, Count).Select(i => new Category<int>($"k{i}", Count - i - 1, "Label"));
         var definition = Variable.Categorical(Id, MeasurementScale.Nominal, categories.ToArray());
-        var column = MeasuredColumn.Project(definition, [0, 0, 1], [false, true, true], "x", MissingPolicy.Preserve);
+        var column = MeasuredColumn.Project(definition, [0, 0, 1], [false, true, true], "x", MissingRowHandling.Preserve);
         var counts = column.CategoryCounts();
         Assert.Equal(2, counts.Sum());
         Assert.Equal(1, counts[^1]);
@@ -221,8 +221,8 @@ public class MeasuredColumnTests
     [Fact]
     public void PresentValuesExcludePlaceholdersButKeepObservedZeros()
     {
-        var missing = MeasuredColumn.Project(Counts, [10, 0], [true, false], "x", MissingPolicy.Preserve);
-        var zero = MeasuredColumn.Project(Counts, [10, 0], [true, true], "x", MissingPolicy.Preserve);
+        var missing = MeasuredColumn.Project(Counts, [10, 0], [true, false], "x", MissingRowHandling.Preserve);
+        var zero = MeasuredColumn.Project(Counts, [10, 0], [true, true], "x", MissingRowHandling.Preserve);
 
         Assert.Equal(10, missing.PresentValues().Mean());
         Assert.Equal(5, zero.PresentValues().Mean());
@@ -231,9 +231,9 @@ public class MeasuredColumnTests
     }
 
     [Theory]
-    [InlineData(MissingPolicy.Omit)]
-    [InlineData(MissingPolicy.Preserve)]
-    public void NoPresentValuesGiveAnEmptySeries(MissingPolicy policy)
+    [InlineData(MissingRowHandling.Omit)]
+    [InlineData(MissingRowHandling.Preserve)]
+    public void NoPresentValuesGiveAnEmptySeries(MissingRowHandling policy)
     {
         var empty = MeasuredColumn.Project(Counts, [], [], "empty", policy);
         var missing = MeasuredColumn.Project(Counts, [10, 0], [false, false], "missing", policy);
@@ -255,7 +255,7 @@ public class MeasuredColumnTests
         var definition = Frequency(0, 10, 70);
         byte[] values = [0, 255, 70, 255];
         bool[] present = [true, false, true, false];
-        var result = MeasuredColumn.Project(definition, values, present, "rating", MissingPolicy.Preserve);
+        var result = MeasuredColumn.Project(definition, values, present, "rating", MissingRowHandling.Preserve);
         values[0] = 70;
         present[1] = true;
         Assert.Equal<byte>([0, 0, 70, 0], result.Values);
@@ -281,10 +281,10 @@ public class MeasuredColumnTests
     {
         var definition = Frequency(40, 10, 70);
         Assert.Equal(1, Assert.Throws<ProjectionException>(() =>
-            MeasuredColumn.Project<byte>(definition, [40, 0], [true, false], "x", MissingPolicy.Preserve)).SourceIndex);
-        var valid = MeasuredColumn.Project<byte>(definition, [40], [true], "x", MissingPolicy.Preserve);
+            MeasuredColumn.Project<byte>(definition, [40, 0], [true, false], "x", MissingRowHandling.Preserve)).SourceIndex);
+        var valid = MeasuredColumn.Project<byte>(definition, [40], [true], "x", MissingRowHandling.Preserve);
         Assert.True(Assert.Single(valid.Present!));
-        var omitted = MeasuredColumn.Project<byte>(definition, [0], [false], "x", MissingPolicy.Omit);
+        var omitted = MeasuredColumn.Project<byte>(definition, [0], [false], "x", MissingRowHandling.Omit);
         Assert.Empty(omitted.Values);
         Assert.Null(omitted.Present);
         Assert.Equal<int>([0, 0, 0], omitted.CategoryCounts());
@@ -298,8 +298,8 @@ public class MeasuredColumnTests
         var definition = Variable.Quantity(Id, MeasurementScale.Ratio, KnownUnits.Minute, new NumericDomain<decimal>(0, 2));
         decimal[] data = [1m, 1.0000000000000001m];
         bool[] present = [true, true];
-        var exact = MeasuredColumn.Project(definition, data, present, "duration", MissingPolicy.Reject);
-        var rounded = MeasuredColumn.ProjectDouble(definition, data, present, "estimate", MissingPolicy.Reject);
+        var exact = MeasuredColumn.Project(definition, data, present, "duration", MissingRowHandling.Reject);
+        var rounded = MeasuredColumn.ProjectDouble(definition, data, present, "estimate", MissingRowHandling.Reject);
         Assert.Equal(2.0000000000000001m, exact.Values.SumChecked());
         Assert.Equal(1.00000000000000005m, exact.Values.Mean());
         Assert.Equal(ProjectionPrecision.Exact, exact.Precision);
@@ -312,7 +312,7 @@ public class MeasuredColumnTests
         Assert.Equal(1.0000000000000001m, data[1]);
         var categories = Variable.Categorical(Id, MeasurementScale.Ordinal,
             new Category<decimal>("a", data[0], "First"), new Category<decimal>("b", data[1], "Second"));
-        Assert.Throws<NotSupportedException>(() => MeasuredColumn.ProjectDouble(categories, data, present, "x", MissingPolicy.Reject));
+        Assert.Throws<NotSupportedException>(() => MeasuredColumn.ProjectDouble(categories, data, present, "x", MissingRowHandling.Reject));
     }
 
     [Fact]
@@ -321,10 +321,10 @@ public class MeasuredColumnTests
         var definition = Variable.Numeric(Id, MeasurementScale.Ratio, new NumericDomain<decimal>(0, 1));
         decimal[] data = [0.25m, 1.0000000000000001m, 0.5m, 1m];
         bool[] present = [true, false, true, true];
-        var dense = MeasuredColumn.ProjectDouble(definition, data, present, "x", MissingPolicy.Omit);
+        var dense = MeasuredColumn.ProjectDouble(definition, data, present, "x", MissingRowHandling.Omit);
         Assert.Equal<double>([0.25, 0.5, 1.0], dense.Values);
         Assert.Equal<int>([0, 2, 3], dense.SourceIndices);
-        var masked = MeasuredColumn.ProjectDouble(definition, data, present, "x", MissingPolicy.Preserve);
+        var masked = MeasuredColumn.ProjectDouble(definition, data, present, "x", MissingRowHandling.Preserve);
         Assert.Equal<double>([0.25, 0, 0.5, 1.0], masked.Values);
         Assert.Equal(present, masked.Present);
         Assert.Equal<double>(dense.Values, masked.PresentValues());
@@ -332,9 +332,9 @@ public class MeasuredColumnTests
 
         present[1] = true;
         Assert.Equal(1, Assert.Throws<ProjectionException>(() =>
-            MeasuredColumn.ProjectDouble(definition, data, present, "x", MissingPolicy.Omit)).SourceIndex);
+            MeasuredColumn.ProjectDouble(definition, data, present, "x", MissingRowHandling.Omit)).SourceIndex);
         Assert.False(masked.Present![1]);
-        var sparse = MeasuredColumn.ProjectDouble(definition, data, [false, false, true, false], "x", MissingPolicy.Omit);
+        var sparse = MeasuredColumn.ProjectDouble(definition, data, [false, false, true, false], "x", MissingRowHandling.Omit);
         Assert.Equal(0.5, Assert.Single(sparse.Values));
         Assert.Equal(2, Assert.Single(sparse.SourceIndices));
     }

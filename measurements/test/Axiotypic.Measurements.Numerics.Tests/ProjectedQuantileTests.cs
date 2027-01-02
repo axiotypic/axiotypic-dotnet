@@ -24,7 +24,7 @@ public class ProjectedQuantileTests
     public void ObservedAndLinearMediansDifferForTwoNumbers()
     {
         var definition = Variable.Numeric(Id, MeasurementScale.Interval, new NumericDomain<double>(0, 2));
-        var column = MeasuredColumn.Project(definition, [1.0, 2.0, 0.0], [true, true, false], "x", MissingPolicy.Omit);
+        var column = MeasuredColumn.Project(definition, [1.0, 2.0, 0.0], [true, true, false], "x", MissingRowHandling.Omit);
         Assert.True(column.TryObservedQuantile(probability: 0.5, out var observed));
         Assert.Equal(1.0, observed);
         Assert.True(column.TryQuantile(0.5, out var original));

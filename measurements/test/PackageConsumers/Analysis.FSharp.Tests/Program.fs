@@ -31,7 +31,7 @@ let batch =
         |]
     )
 
-let projection = MeasuredColumn.Project(batch, "practice", MissingPolicy.Omit)
+let projection = MeasuredColumn.Project(batch, "practice", MissingRowHandling.Omit)
 let unit = nonNull projection.SourceDefinition.StorageUnit
 let seconds =
     projection.Values

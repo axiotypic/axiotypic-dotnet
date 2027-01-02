@@ -18,7 +18,7 @@ public abstract class ColumnProjection
         SourceDefinition = definition;
         Output = output;
         Precision = precision;
-        MissingPolicy = rows.Policy;
+        MissingRowHandling = rows.Policy;
         MissingCount = rows.MissingCount;
         indices = rows.Indices;
         Exclusions = rows.Exclusions;
@@ -50,7 +50,7 @@ public abstract class ColumnProjection
     public int MissingCount { get; }
 
     /// <summary>The requested treatment of missing results.</summary>
-    public MissingPolicy MissingPolicy { get; }
+    public MissingRowHandling MissingRowHandling { get; }
 
     /// <summary>The requested numeric representation.</summary>
     public ProjectionPrecision Precision { get; }
@@ -62,7 +62,7 @@ public abstract class ColumnProjection
 
 // Complete cases share one source map across all columns. Take ownership of the exclusions after selection.
 internal readonly struct ProjectionRows(int sourceCount, List<ProjectionExclusion> exclusions, bool[]? present,
-    MissingPolicy policy, int missingCount)
+    MissingRowHandling policy, int missingCount)
 {
     public RowIndices Indices { get; } = new(sourceCount - exclusions.Count, exclusions);
 
@@ -70,7 +70,7 @@ internal readonly struct ProjectionRows(int sourceCount, List<ProjectionExclusio
 
     public bool[]? Present { get; } = present;
 
-    public MissingPolicy Policy { get; } = policy;
+    public MissingRowHandling Policy { get; } = policy;
 
     public int MissingCount { get; } = missingCount;
 
