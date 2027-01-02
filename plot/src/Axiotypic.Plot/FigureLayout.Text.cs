@@ -79,7 +79,8 @@ internal sealed partial class FigureLayout
                     problems.Add(new(
                         PlotDiagnosticCode.OmittedConnector,
                         $"The connector for label '{MessageText.Describe(label)}' in row {row} of layer '{MessageText.Describe(layer.Key)}' is omitted because {reason}.",
-                        _panel.Key, layer.Key, TextSource.Channel, row) { Label = label });
+                        _panel.Key, layer.Key, TextSource.Channel, row)
+                    { Label = label });
                 }
 
                 labels.Add(placedLabel);

@@ -75,35 +75,35 @@ public class TextTests
     public void AConnectorStartsAtTheNearestEdgeAndEndsAtTheProjectedPosition(TextConnector kind)
     {
         foreach (var page in new[] { _page, new SizeD(480, 640) })
-        foreach (var reversed in new[] { false, true })
-        {
-            var axis = Axis.Linear(new Range<int>(0, 10));
-            axis = reversed ? axis.Reverse() : axis;
-            var text = Mark.Text([2], [5], ["North"]).WithTextPlacement(TextPlacement.Right, 14).WithTextConnector(kind);
-            var layout = Layout(Panel.Create(text).WithX(axis).WithY(axis), page);
-            var panel = layout.Panels[0];
-            var position = new PointD(panel.X!.ToPosition(2), panel.Y!.ToPosition(5));
-            var label = Assert.Single(Texts(layout));
-            var connector = label.Connector;
-            Assert.NotNull(connector);
-            var line = connector!;
-
-            Assert.Equal(Math.Clamp(position.X, label.Box.X, label.Box.Right), line.Start.X, 1e-9);
-            Assert.Equal(Math.Clamp(position.Y, label.Box.Y, label.Box.Bottom), line.Start.Y, 1e-9);
-            Assert.Equal(position.X, line.Tip.X, 1e-9);
-            Assert.Equal(position.Y, line.Tip.Y, 1e-9);
-
-            if (kind == TextConnector.Arrow)
+            foreach (var reversed in new[] { false, true })
             {
-                var head = FigureLayout.TextArrowHead(line)!.Value;
-                Assert.Equal(6, double.Hypot(head.Base.X - position.X, head.Base.Y - position.Y), 1e-9);
-                Assert.Equal(4, double.Hypot(head.Left.X - head.Right.X, head.Left.Y - head.Right.Y), 1e-9);
+                var axis = Axis.Linear(new Range<int>(0, 10));
+                axis = reversed ? axis.Reverse() : axis;
+                var text = Mark.Text([2], [5], ["North"]).WithTextPlacement(TextPlacement.Right, 14).WithTextConnector(kind);
+                var layout = Layout(Panel.Create(text).WithX(axis).WithY(axis), page);
+                var panel = layout.Panels[0];
+                var position = new PointD(panel.X!.ToPosition(2), panel.Y!.ToPosition(5));
+                var label = Assert.Single(Texts(layout));
+                var connector = label.Connector;
+                Assert.NotNull(connector);
+                var line = connector!;
+
+                Assert.Equal(Math.Clamp(position.X, label.Box.X, label.Box.Right), line.Start.X, 1e-9);
+                Assert.Equal(Math.Clamp(position.Y, label.Box.Y, label.Box.Bottom), line.Start.Y, 1e-9);
+                Assert.Equal(position.X, line.Tip.X, 1e-9);
+                Assert.Equal(position.Y, line.Tip.Y, 1e-9);
+
+                if (kind == TextConnector.Arrow)
+                {
+                    var head = FigureLayout.TextArrowHead(line)!.Value;
+                    Assert.Equal(6, double.Hypot(head.Base.X - position.X, head.Base.Y - position.Y), 1e-9);
+                    Assert.Equal(4, double.Hypot(head.Left.X - head.Right.X, head.Left.Y - head.Right.Y), 1e-9);
+                }
+                else
+                {
+                    Assert.Null(FigureLayout.TextArrowHead(line));
+                }
             }
-            else
-            {
-                Assert.Null(FigureLayout.TextArrowHead(line));
-            }
-        }
     }
 
     [Theory]

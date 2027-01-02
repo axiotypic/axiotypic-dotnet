@@ -531,8 +531,8 @@ public class GalleryTests
         Assert.Empty(figure.Layout(TestContext.Current.CancellationToken).Diagnostics);
         using var csharp = new MemoryStream();
         using var fsharp = new MemoryStream();
-        layout.WritePng(csharp, 0.5);
-        fsharpLayout.WritePng(fsharp, 0.5);
+        layout.WritePng(csharp, 0.5, cancellationToken: TestContext.Current.CancellationToken);
+        fsharpLayout.WritePng(fsharp, 0.5, cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(csharp.ToArray(), fsharp.ToArray());
     }
 
