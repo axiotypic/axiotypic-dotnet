@@ -77,7 +77,7 @@ internal sealed class ModelSearch(CandidateSet candidates, SelectionOptions opti
         }
 
         _unresolved = true;
-        reason = result is TableFitResult.Failure failure ? Selection.FailureMessage(failure)
+        reason = result is TableFitResult.Failure failure ? failure.Reason
             : "A boundary fit has no regular comparison.";
         return null;
     }

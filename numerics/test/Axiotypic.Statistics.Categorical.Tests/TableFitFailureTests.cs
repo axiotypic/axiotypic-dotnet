@@ -12,6 +12,141 @@ public sealed class TableFitFailureTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     [Fact]
+    public void ARegularResultReturnsItsOwnFit()
+    {
+        var result = LogLinear.Fit(TableBasisTests.StructuralTable(), new LogLinearOptions(), Token);
+        Assert.Same(Assert.IsType<TableFitResult.Regular>(result).Fit, result.GetRegularFitOrThrow());
+    }
+
+    [Fact]
+    public void ARequestThatNeverReachesTheSolverThrowsItsReason()
+    {
+        // The workspace limit applies to the estimate of the request, which a fit within the limit also reports.
+        var full = Pairs([46, 9, 34, 29, 32, 19, 28, 37]);
+        var bytes = LogLinear.Fit(full, new LogLinearOptions(), Token).GetRegularFitOrThrow().EstimatedWorkspaceBytes;
+        var failure = Throws(full, new LogLinearOptions { MaxWorkspaceBytes = bytes - 1 }, TableFitError.WorkspaceLimit,
+            FormattableString.Invariant($"It needs about {bytes} bytes. MaxWorkspaceBytes is {bytes - 1}."));
+        Assert.Equal(bytes, failure.EstimatedWorkspaceBytes);
+
+        // A design of 46,342 rows and 46,342 columns has more than 2,147,483,591 numbers, the longest array.
+        var wide = TableAxis.Create<int>("wide", Enumerable.Range(0, 46_342).ToArray());
+        var large = LogLinearSpec.Create(CountTable.Create([wide], new long[46_342]), GeneratorSet.Maximal(Generator.Of(wide)),
+            SamplingPlan.Poisson, maxColumns: 50_000);
+        failure = Throws(large, new LogLinearOptions(), TableFitError.WorkspaceLimit,
+            "It needs more than an array can hold. MaxWorkspaceBytes is 268435456.");
+        Assert.Null(failure.EstimatedWorkspaceBytes);
+
+        var axis = TableAxis.Create<int>("empty", [0, 1]);
+        var empty = CountTable.Create([axis], [0, 0]);
+        Throws(LogLinearSpec.Create(empty, GeneratorSet.Maximal(), SamplingPlan.FixedBy(axis)), new LogLinearOptions(),
+            TableFitError.EmptySupport, "The table has no active cell.");
+        Throws(LogLinearSpec.Create(empty, GeneratorSet.Maximal(Generator.Of(axis)), SamplingPlan.Poisson),
+            new LogLinearOptions { Boundary = BoundaryPolicy.Extend }, TableFitError.EmptySupport,
+            "Every active cell is a forced zero.");
+        Throws(Pairs([1, 2, 3, 4, 5, 6, 7, (long)int.MaxValue + 1]), new LogLinearOptions(), TableFitError.CountOverflow,
+            "The count in cell 7 is larger than 2147483647.");
+
+        // The product of two scores is near 1e-300, but the product of the two differences is near 1e-330.
+        var row = TableAxis.Create<int>("row", [0, 1]);
+        var column = TableAxis.Create<int>("column", [0, 1]);
+        double[] close = [1e-150, 1e-150 + 1e-165];
+        var square = LogLinearSpec.Create(CountTable.Create([row, column], [4, 7, 9, 5]),
+            GeneratorSet.Maximal(Generator.Of(row), Generator.Of(column)), SamplingPlan.Poisson);
+        Assert.Equal("The model was not fitted (RankDeficient). A product of two differences between scores rounds to zero.",
+            Message(LogLinear.FitScored(square, [ScoreTerms.LinearByLinear(row, close, column, close, center: false)],
+                new LogLinearOptions(), Token)));
+    }
+
+    [Fact]
+    public void ARejectedSolutionThrowsItsReason()
+    {
+        var full = Pairs([46, 9, 34, 29, 32, 19, 28, 37]);
+        var failure = Throws(full, new LogLinearOptions { Counts = new CountFitOptions { MaxIterations = 1 } },
+            TableFitError.NotConverged, "The solver did not converge. Iterations: 1.");
+        Assert.IsType<NotConverged>(failure.Rejection!.Value.Value);
+        var corners = Pairs([0, 1, 1, 1, 1, 1, 1, 0]);
+        failure = Assert.IsType<TableFitResult.Failure>(LogLinear.Fit(corners, new LogLinearOptions(), Token));
+        var iterations = Assert.IsType<Separated>(failure.Rejection!.Value.Value).Iterations;
+        Throws(corners, new LogLinearOptions(), TableFitError.Separated,
+            FormattableString.Invariant($"The likelihood has no finite maximum. Iterations: {iterations}."));
+
+        failure = Throws(full, new LogLinearOptions { Counts = new CountFitOptions { RankTolerance = 0.9 } },
+            TableFitError.InvalidSolution, null);
+        Assert.Contains(FormattableString.Invariant($"margin is {failure.MaximumScaledMarginError:G3}."), Message(failure),
+            StringComparison.Ordinal);
+
+        // The fitted count of the first cell is near 1e-318. Dividing it by the total of a million rounds to zero.
+        var table = CountTable.Create([TableAxis.Create<int>("a", [0, 1])], [0, 1_000_000]);
+        var stage = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson, Offset.Fixed(new[] { -746.0, 0 }));
+        Assert.Equal("The model was not fitted (InvalidSolution). The fit failed a numerical check at cell 0.",
+            Message(StageFit.Combine(RecursiveSpec.Create(stage), cancellationToken: Token).Rejection!));
+    }
+
+    [Fact]
+    public void AStoppedSearchForForcedZerosThrowsItsLimit()
+    {
+        var corners = Pairs([0, 1, 1, 1, 1, 1, 1, 0]);
+        foreach (var (limits, reason) in new[]
+        {
+            (new SupportOptions { MaxCells = 7 }, "It needs at least 8. MaxCells is 7."),
+            (new SupportOptions { MaxConstraints = 1 }, "It needs at least 2. MaxConstraints is 1."),
+            (new SupportOptions { MaxPivots = 1 }, "It needs at least 2. MaxPivots is 1."),
+        })
+        {
+            var failure = Throws(corners, new LogLinearOptions { Boundary = BoundaryPolicy.Extend, Support = limits },
+                TableFitError.SupportIndeterminate, "The search for forced zeros did not finish. " + reason);
+            Assert.NotNull(failure.SupportFailure);
+        }
+    }
+
+    [Fact]
+    public void AStoppedSearchNamesTheWorkspaceSettingToRaise()
+    {
+        var axis = TableAxis.Create<int>("a", [0, 1]);
+        var spec = LogLinearSpec.Create(CountTable.Create([axis], [1, 0]), GeneratorSet.Maximal(Generator.Of(axis)),
+            SamplingPlan.Poisson);
+        var bytes = Assert.IsType<SupportResult.Indeterminate>(
+            SupportAnalysis.Find(spec, new SupportOptions { MaxWorkspaceBytes = 1 }, Token)).Requested!.Value;
+        var extend = new LogLinearOptions { Boundary = BoundaryPolicy.Extend };
+        var limit = bytes - 1;
+        const string whole = "LogLinearOptions.MaxWorkspaceBytes", search = "LogLinearOptions.Support.MaxWorkspaceBytes";
+        foreach (var (options, settings) in new[]
+        {
+            (extend with { MaxWorkspaceBytes = limit }, $"{whole} is"),
+            (extend with { Support = new SupportOptions { MaxWorkspaceBytes = limit } }, $"{search} is"),
+            (extend with { MaxWorkspaceBytes = limit, Support = new SupportOptions { MaxWorkspaceBytes = limit } },
+                $"{whole} and {search} are both"),
+        })
+        {
+            Throws(spec, options, TableFitError.SupportIndeterminate, FormattableString.Invariant(
+                $"The search for forced zeros did not finish. It needs about {bytes} bytes. {settings} {limit}."));
+        }
+    }
+
+    [Fact]
+    public void ARankThatContradictsTheProofNamesTheCell()
+    {
+        var options = new LogLinearOptions
+        {
+            Boundary = BoundaryPolicy.Extend,
+            Counts = new CountFitOptions { RankTolerance = 0.1 }
+        };
+        var failure = Throws(Pairs([0, 9, 14, 6, 11, 8, 5, 0]), options, TableFitError.RankDeficient,
+            "The log mean of cell 2 contradicts the proof of the forced zeros. The rank tolerance can be too large.");
+        Assert.Equal(2, failure.Cell);
+        Assert.IsType<SupportResult.Found>(failure.Support);
+    }
+
+    [Fact]
+    public void ABoundaryFitIsNotARegularFit()
+    {
+        var result = LogLinear.Fit(Pairs([0, 1, 1, 1, 1, 1, 1, 0]), new LogLinearOptions { Boundary = BoundaryPolicy.Extend }, Token);
+        Assert.Equal([0, 7], Assert.IsType<TableFitResult.Extended>(result).Fit.Support.ForcedZeros.ToArray());
+        Assert.Equal("The model has only a boundary fit, which the usual tests do not accept. Forced zeros: 2. " +
+            "Match TableFitResult.Extended to use it.", Message(result));
+    }
+
+    [Fact]
     public void OppositeZerosReportSeparationEvenWithPositivePairMargins()
     {
         var spec = Pairs([0, 1, 1, 1, 1, 1, 1, 0]);
@@ -99,6 +234,9 @@ public sealed class TableFitFailureTests
             Assert.Same(recorded.Record, failure.Record);
             Assert.Same(recorded.Result.Value, failure.Rejection!.Value.Value);
             Assert.Same(basis, failure.Basis);
+            Assert.Equal(missing ? "The model was not fitted (MissingData). An input value for cell 4 is missing."
+                : "The model was not fitted (RankDeficient). Too few independent columns are left, or not the right ones. " +
+                    "The rank tolerance can be too large.", Message(failure));
             if (missing)
             {
                 Assert.Equal(TableFitError.MissingData, failure.Error);
@@ -223,6 +361,26 @@ public sealed class TableFitFailureTests
         public override bool Equals(object? obj) => Equals(obj as Level);
 
         public override int GetHashCode() => Value;
+    }
+
+    private static string Message(TableFitResult result) =>
+        Assert.Throws<InvalidOperationException>(() => result.GetRegularFitOrThrow()).Message;
+
+    // Checks the whole message unless the reason is null. The result must still have the request and its error.
+    private static TableFitResult.Failure Throws(LogLinearSpec spec, LogLinearOptions options, TableFitError error, string? reason)
+    {
+        var result = LogLinear.Fit(spec, options, Token);
+        var message = Message(result);
+        var start = $"The model was not fitted ({error}). ";
+        if (reason is null)
+            Assert.StartsWith(start, message, StringComparison.Ordinal);
+        else
+            Assert.Equal(start + reason, message);
+        var failure = Assert.IsType<TableFitResult.Failure>(result);
+        Assert.Equal(error, failure.Error);
+        Assert.Same(spec, failure.Spec);
+        Assert.Same(options, failure.Options);
+        return failure;
     }
 
     private static LogLinearSpec Pairs(long[] cells)

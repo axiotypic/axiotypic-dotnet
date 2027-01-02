@@ -1,15 +1,34 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.Statistics.Modeling.Tables;
 using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Statistics.Categorical;
 
 /// <summary>A table estimate or a structured failure. Cancellation throws before a result is returned.</summary>
+/// <remarks>Match the three cases to use a boundary fit or to handle a failure, or call <see cref="GetRegularFitOrThrow"/> if
+/// anything but a regular fit is unexpected.</remarks>
 public closed class TableFitResult
 {
     private TableFitResult() { }
+
+    /// <summary>Returns the fit of a <see cref="Regular"/> result, or throws an exception that gives the reason why there is none.
+    /// </summary>
+    /// <remarks>
+    /// An <see cref="Extended"/> result also throws, because the usual tests do not accept a boundary fit. The message only
+    /// summarizes a failure. To read its details, keep the result and match <see cref="Failure"/>.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The result is <see cref="Extended"/> or <see cref="Failure"/>.</exception>
+    public TableFit GetRegularFitOrThrow() => this switch
+    {
+        Regular regular => regular.Fit,
+        Extended extended => throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+            $"The model has only a boundary fit, which the usual tests do not accept. Forced zeros: " +
+            $"{extended.Fit.Support.ForcedZeros.Length}. Match {nameof(TableFitResult)}.{nameof(Extended)} to use it.")),
+        Failure failure => throw new InvalidOperationException(failure.Reason)
+    };
 
 #pragma warning disable CA1034 // Keep the three closed cases scoped to TableFitResult for C# and F# pattern matching.
     /// <summary>A finite fit on the declared active cells.</summary>
@@ -97,6 +116,69 @@ public closed class TableFitResult
 
         /// <summary>Gets the search that stopped at a limit, or null if there was none or it finished.</summary>
         public SupportResult.Indeterminate? SupportFailure => Support as SupportResult.Indeterminate;
+
+        internal string Reason => $"The model was not fitted ({Error}). " + Error switch
+        {
+            TableFitError.WorkspaceLimit => string.Create(CultureInfo.InvariantCulture, $"It needs " +
+                $"{(EstimatedWorkspaceBytes is long bytes ? $"about {bytes} bytes" : "more than an array can hold")}. " +
+                $"{nameof(LogLinearOptions.MaxWorkspaceBytes)} is {Options.MaxWorkspaceBytes}."),
+            TableFitError.EmptySupport => Support is SupportResult.Found { ForcedZeros.IsEmpty: false }
+                ? "Every active cell is a forced zero." : "The table has no active cell.",
+            TableFitError.CountOverflow => string.Create(CultureInfo.InvariantCulture,
+                $"The count in cell {Cell} is larger than {int.MaxValue}."),
+            TableFitError.MissingData => Cell is int cell
+                ? string.Create(CultureInfo.InvariantCulture, $"An input value for cell {cell} is missing.")
+                : "An input value is missing.",
+            // Only the comparison with the proof names a cell. Only the check of the scores fails before there is a basis.
+            TableFitError.RankDeficient => Cell is int cell ? string.Create(CultureInfo.InvariantCulture,
+                    $"The log mean of cell {cell} contradicts the proof of the forced zeros. The rank tolerance can be too large.")
+                : Basis is null ? "A product of two differences between scores rounds to zero."
+                : "Too few independent columns are left, or not the right ones. The rank tolerance can be too large.",
+            TableFitError.Separated => string.Create(CultureInfo.InvariantCulture,
+                $"The likelihood has no finite maximum. Iterations: {Record?.Iterations}."),
+            TableFitError.NotConverged => string.Create(CultureInfo.InvariantCulture,
+                $"The solver did not converge. Iterations: {Record?.Iterations}."),
+            TableFitError.InvalidSolution => Cell is int cell
+                ? string.Create(CultureInfo.InvariantCulture, $"The fit failed a numerical check at cell {cell}.")
+                : string.Create(CultureInfo.InvariantCulture, $"The fitted counts failed the numerical checks. " +
+                    $"The largest scaled difference from an observed margin is {MaximumScaledMarginError:G3}."),
+            _ => SupportReason
+        };
+
+        private string SupportReason
+        {
+            get
+            {
+                const string stopped = "The search for forced zeros did not finish. It needs";
+                var (limit, requested) = (SupportFailure?.Limit, SupportFailure?.Requested);
+                return SupportFailure?.Error switch
+                {
+                    SupportError.CellLimit => Exceeded(nameof(SupportOptions.MaxCells)),
+                    SupportError.ConstraintLimit => Exceeded(nameof(SupportOptions.MaxConstraints)),
+                    SupportError.PivotLimit => Exceeded(nameof(SupportOptions.MaxPivots)),
+                    SupportError.WorkspaceLimit => string.Create(CultureInfo.InvariantCulture,
+                        $"{stopped} about {requested} bytes. {WorkspaceSettings()} {limit}."),
+                    _ => "The proof of the forced zeros failed its check."
+                };
+
+                string Exceeded(string name) =>
+                    string.Create(CultureInfo.InvariantCulture, $"{stopped} at least {requested}. {name} is {limit}.");
+            }
+        }
+
+        // The smaller of two budgets limits the search. If they are equal, raising only one does not help.
+        private string WorkspaceSettings()
+        {
+            const string whole = $"{nameof(LogLinearOptions)}.{nameof(LogLinearOptions.MaxWorkspaceBytes)}";
+            const string search = $"{nameof(LogLinearOptions)}.{nameof(LogLinearOptions.Support)}." +
+                nameof(SupportOptions.MaxWorkspaceBytes);
+            return Options.MaxWorkspaceBytes.CompareTo(Options.Support.MaxWorkspaceBytes) switch
+            {
+                < 0 => $"{whole} is",
+                > 0 => $"{search} is",
+                _ => $"{whole} and {search} are both"
+            };
+        }
     }
 #pragma warning restore CA1034
 }
