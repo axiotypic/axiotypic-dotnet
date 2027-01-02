@@ -130,54 +130,47 @@ public class BitmapLayerTests
     }
 
     [Fact]
-    public void AKeyChoosesEveryPanelAndAPartChoosesOne()
+    public void AKeyChoosesEveryPanelAndAPairChoosesOne()
     {
         var layout = SharedGrid().Layout(Token);
 
-        Assert.Equal([1, 1], ImagesPerPanel("morning"));
-        Assert.Equal([0, 1], ImagesPerPanel("panel-2/morning"));
-        Assert.Equal([1, 2], ImagesPerPanel("panel-2/morning", "evening"));
-        Assert.Equal([1, 1], ImagesPerPanel("morning", "panel-1/morning", "morning"));
+        Assert.Equal([1, 1], ImagesPerPanel(layout, "morning"));
+        Assert.Equal([1, 1], ImagesPerPanel(layout, "morning", "morning"));
+        Assert.Equal([0, 1], ImagesPerPanel(layout, ("panel-2", "morning")));
+        Assert.Equal([1, 2], ImagesPerPanel(layout, ("panel-2", "morning"), ("panel-1", "evening"), ("panel-2", "evening")));
 
         // With nothing left between them, the layers of a panel share an image.
-        Assert.Equal([1, 1], ImagesPerPanel("morning", "limit", "evening"));
-
-        int[] ImagesPerPanel(params string[] names) =>
-            [.. Clipped(Mixed(layout, names, 0.25)).Select(panel => panel.Marks.Count(IsImage))];
+        Assert.Equal([1, 1], ImagesPerPanel(layout, "morning", "limit", "evening"));
     }
 
     [Fact]
-    public void EachLayerCanBeChosenAloneEvenIfAKeyLooksLikeAPart()
+    public void EachLayerCanBeChosenAloneWhateverItsKey()
     {
-        // The first layer of the first panel has a key that is also the name of the layer in the second panel.
+        // The first layer has a key that is also the name of the second panel's layer in the drawing.
         var first = Panel.Create(
             Mark.Points([1, 2], [1, 2]).WithKey("panel-2/points"), Mark.RuleY(1.5), Mark.Points([1, 2], [2, 1]).WithKey("points"));
         var second = Panel.Create(Mark.Points([1, 2], [1, 2]).WithKey("points"));
         var layout = Figure.Grid(1, 2, first, second).Layout(Token);
 
-        Assert.Equal([1, 1], ImagesPerPanel("points"));
-        Assert.Equal([0, 1], ImagesPerPanel("panel-2/points"));
-        Assert.Equal([1, 0], ImagesPerPanel("panel-1/points"));
-        Assert.Equal([1, 0], ImagesPerPanel("panel-1/panel-2/points"));
-        Assert.Equal([2, 1], ImagesPerPanel("points", "panel-1/panel-2/points"));
-
-        // The layer has its key to itself when the figure has no such part.
-        Assert.Single(Mixed(Figure.Single(first).Layout(Token), ["panel-2/points"], 1).Descendants(_svg + "image"));
-
-        int[] ImagesPerPanel(params string[] names) =>
-            [.. Clipped(Mixed(layout, names, 1)).Select(panel => panel.Marks.Count(IsImage))];
+        Assert.Equal([1, 1], ImagesPerPanel(layout, "points"));
+        Assert.Equal([1, 0], ImagesPerPanel(layout, "panel-2/points"));
+        Assert.Equal([2, 1], ImagesPerPanel(layout, "points", "panel-2/points"));
+        Assert.Equal([0, 1], ImagesPerPanel(layout, ("panel-2", "points")));
+        Assert.Equal([1, 0], ImagesPerPanel(layout, ("panel-1", "points")));
+        Assert.Equal([1, 0], ImagesPerPanel(layout, ("panel-1", "panel-2/points")));
     }
 
     [Fact]
-    public void RepeatedNamesFindEachPartOnce()
+    public void RepeatedKeysAndPairsFindEachPartOnce()
     {
         var panel = Panel.Create(Mark.Points([1, 2], [1, 2]).WithKey("points"));
         var figure = Figure.Grid(2, 3, [.. Enumerable.Repeat(panel, 6)]);
-        var keys = figure.Panels.SelectMany(item => item.Layers).Select(layer => layer.Key!);
+        var layout = figure.Layout(Token);
+        var pairs = figure.PanelKeys.Select(key => (key, "points"));
+        var parts = figure.PanelKeys.Select(key => $"{key}/points").Order().ToArray();
 
-        var parts = figure.Layout(Token).FindParts([.. keys, "panel-4/points", "panel-4/points"], "names", Token);
-
-        Assert.Equal(figure.PanelKeys.Select(key => $"{key}/points").Order(), parts.Order());
+        Assert.Equal(parts, layout.FindParts(Enumerable.Repeat("points", 6), "keys", Token).Order());
+        Assert.Equal(parts, layout.FindParts([.. pairs, .. pairs], "layers", Token).Order());
     }
 
     [Fact]
@@ -201,6 +194,10 @@ public class BitmapLayerTests
 
         Assert.Equal(Write(file => layout.WriteSvg(file, _clouds, 0.5, "a-", Token)), direct);
         Assert.NotEqual(Write(file => layout.WriteSvg(file, _clouds, 0.5, cancellationToken: Token)), direct);
+
+        (string, string)[] pairs = [("panel-1", "evening"), ("panel-1", "morning")];
+        Assert.Equal(direct, Write(file => figure.WriteSvg(file, pairs, 0.5, "a-", Token)));
+        Assert.Equal(direct, Write(file => layout.WriteSvg(file, pairs, 0.5, "a-", Token)));
         Assert.All(
             XElement.Load(new MemoryStream(direct)).Descendants().Attributes("id"),
             id => Assert.StartsWith("a-", id.Value, StringComparison.Ordinal));
@@ -209,7 +206,7 @@ public class BitmapLayerTests
     [Theory]
     [InlineData("Morning")]
     [InlineData("panel-1")]
-    [InlineData("panel-2/morning")]
+    [InlineData("panel-1/morning")]
     [InlineData("")]
     public void AnUnknownLayerIsNamedAndNothingIsWritten(string name)
     {
@@ -220,6 +217,25 @@ public class BitmapLayerTests
             "bitmapLayers", () => layout.WriteSvg(file, ["morning", name], 2, cancellationToken: Token));
 
         Assert.Contains($"'{name}'", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, file.Length);
+    }
+
+    [Theory]
+    [InlineData("panel-1", "Morning")]
+    [InlineData("panel-2", "morning")]
+    [InlineData("", "morning")]
+    [InlineData("panel-1", "panel-1/morning")]
+    public void AnUnknownPairIsNamedAndNothingIsWritten(string panelKey, string key)
+    {
+        var layout = OnePanel().Layout(Token);
+        using var file = new MemoryStream();
+
+        var error = Assert.Throws<ArgumentException>(
+            "bitmapLayers",
+            () => layout.WriteSvg(file, [("panel-1", "morning"), (panelKey, key)], 2, cancellationToken: Token));
+
+        Assert.Contains($"'{panelKey}'", error.Message, StringComparison.Ordinal);
+        Assert.Contains($"'{key}'", error.Message, StringComparison.Ordinal);
         Assert.Equal(0, file.Length);
     }
 
@@ -253,6 +269,8 @@ public class BitmapLayerTests
         [
             (stream, layers, scale, prefix) => figure.WriteSvg(stream, layers, scale, prefix, Token),
             (stream, layers, scale, prefix) => layout.WriteSvg(stream, layers, scale, prefix, Token),
+            (stream, layers, scale, prefix) => figure.WriteSvg(stream, Pairs(layers), scale, prefix, Token),
+            (stream, layers, scale, prefix) => layout.WriteSvg(stream, Pairs(layers), scale, prefix, Token),
         ];
         Assert.All(writers, write =>
         {
@@ -268,6 +286,8 @@ public class BitmapLayerTests
         _ = Assert.Throws<ArgumentNullException>("figure", () => ((Figure)null!).WriteSvg(file, [], 1, cancellationToken: Token));
         _ = Assert.Throws<ArgumentNullException>("layout", () => ((PlotLayout)null!).WriteSvg(file, [], 1, cancellationToken: Token));
         Assert.Equal(0, file.Length);
+
+        static IEnumerable<(string, string)> Pairs(IEnumerable<string>? keys) => keys?.Select(key => ("panel-1", key))!;
     }
 
     [Fact]
@@ -370,6 +390,13 @@ public class BitmapLayerTests
 
     private static XElement Mixed(PlotLayout layout, string[] layers, double scale) =>
         XElement.Load(new MemoryStream(Write(file => layout.WriteSvg(file, layers, scale, cancellationToken: Token))));
+
+    private static int[] ImagesPerPanel(PlotLayout layout, params string[] keys) => ImagesPerPanel(Mixed(layout, keys, 0.25));
+
+    private static int[] ImagesPerPanel(PlotLayout layout, params (string, string)[] pairs) => ImagesPerPanel(
+        XElement.Load(new MemoryStream(Write(file => layout.WriteSvg(file, pairs, 0.25, cancellationToken: Token)))));
+
+    private static int[] ImagesPerPanel(XElement file) => [.. Clipped(file).Select(panel => panel.Marks.Count(IsImage))];
 
     private static bool IsImage(XElement element) => element.Name.LocalName == "image";
 

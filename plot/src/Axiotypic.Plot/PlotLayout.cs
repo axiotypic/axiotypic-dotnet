@@ -15,8 +15,8 @@ namespace Axiotypic.Plot;
 /// </remarks>
 public sealed class PlotLayout : IContentSource
 {
-    // The key of each layer and the name of its part in the drawing, in the order of the panels.
-    private readonly ImmutableArray<(string Key, string Part)> _layers;
+    // The key of the panel and of the layer, for each layer of the figure. Each name of a part comes from such a pair.
+    private readonly ImmutableArray<(string PanelKey, string Key)> _layers;
     private readonly string? _title;
     private readonly string _description;
 
@@ -31,11 +31,7 @@ public sealed class PlotLayout : IContentSource
         Panels = panels;
         Labels = labels;
         Diagnostics = diagnostics;
-        _layers =
-        [
-            .. figure.Panels.SelectMany(panel => panel.Layers.Select(
-                layer => (layer.Key, PanelPainter.NamePart(panel.Key, layer.Key)))),
-        ];
+        _layers = [.. figure.Panels.SelectMany(panel => panel.Layers.Select(layer => (panel.Key, layer.Key)))];
         _title = figure.Title;
         _description = figure.Description ?? figure.Summary;
     }
@@ -122,42 +118,60 @@ public sealed class PlotLayout : IContentSource
         IdPrefix = idPrefix,
     };
 
-    /// <summary>Finds the parts of the drawing that hold some layers, each part once.</summary>
-    /// <param name="names">
-    /// The names of parts and the keys of layers. A key means its layer in every panel that has one. Each part has a name of its
-    /// own, so the name of a part comes before a key with the same text. Otherwise that key would hide the part.
-    /// </param>
+    /// <summary>Finds the parts of the drawing that hold the layers with some keys, in every panel. Gives each part once.</summary>
+    /// <param name="keys">The keys of the layers.</param>
     /// <param name="parameterName">The caller's name for the list.</param>
     /// <param name="cancellationToken">Stops reading the list.</param>
-    /// <exception cref="ArgumentException">The layout has no layer with one of the names.</exception>
-    internal HashSet<string> FindParts(IEnumerable<string> names, string parameterName, CancellationToken cancellationToken)
+    /// <exception cref="ArgumentException">No panel has a layer with one of the keys.</exception>
+    internal HashSet<string> FindParts(IEnumerable<string> keys, string parameterName, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        var wanted = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var name in names)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            _ = wanted.Add(name);
-        }
-
-        var parts = _layers.Select(layer => layer.Part).Where(wanted.Contains).ToHashSet(StringComparer.Ordinal);
-        wanted.ExceptWith(parts);
-        var keys = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (key, part) in _layers)
-        {
-            if (wanted.Contains(key))
-            {
-                _ = keys.Add(key);
-                _ = parts.Add(part);
-            }
-        }
-
-        wanted.ExceptWith(keys);
+        var wanted = ReadOnce(keys, cancellationToken);
+        var found = _layers.Where(layer => wanted.Contains(layer.Key)).ToArray();
+        wanted.ExceptWith(found.Select(layer => layer.Key));
         return wanted.Count == 0
-            ? parts
+            ? NameParts(found)
             : throw new ArgumentException(
                 $"The figure has no layer with the key '{MessageText.Describe(wanted.First())}'.", parameterName);
     }
+
+    /// <summary>Finds the parts of the drawing that hold some layers of chosen panels. Gives each part once.</summary>
+    /// <param name="layers">The key of the panel and the key of the layer, for each layer.</param>
+    /// <param name="parameterName">The caller's name for the list.</param>
+    /// <param name="cancellationToken">Stops reading the list.</param>
+    /// <exception cref="ArgumentException">The figure has no such panel, or the panel has no such layer.</exception>
+    internal HashSet<string> FindParts(
+        IEnumerable<(string PanelKey, string Key)> layers, string parameterName, CancellationToken cancellationToken)
+    {
+        var wanted = ReadOnce(layers, cancellationToken);
+        var found = _layers.Where(wanted.Contains).ToArray();
+        wanted.ExceptWith(found);
+        if (wanted.Count == 0)
+        {
+            return NameParts(found);
+        }
+
+        var (panelKey, key) = wanted.First();
+        throw new ArgumentException(
+            $"No panel with the key '{MessageText.Describe(panelKey)}' has a layer with the key '{MessageText.Describe(key)}'.",
+            parameterName);
+    }
+
+    // The caller can build the list as it is read, so check for cancellation before the first item and after each one.
+    private static HashSet<T> ReadOnce<T>(IEnumerable<T> items, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var read = new HashSet<T>();
+        foreach (var item in items)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _ = read.Add(item);
+        }
+
+        return read;
+    }
+
+    private static HashSet<string> NameParts((string PanelKey, string Key)[] layers) =>
+        [.. layers.Select(layer => PanelPainter.NamePart(layer.PanelKey, layer.Key))];
 }
 
 /// <summary>What a text on the page is for.</summary>

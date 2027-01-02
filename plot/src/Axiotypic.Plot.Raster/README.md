@@ -81,9 +81,9 @@ The F# code also uses the `Axiotypic.Plot.FSharp` package.
 
 - **Scale.** A logical inch is 96 units, so this scale gives 300 pixels per inch at the size of the page. Zoom in further
   and the image shows its pixels.
-- **Layers.** A key selects the layer in every panel that has it. For one panel, put the key of the panel in front, as in
-  `panel-2/observations`. If a layer has such a text as its own key, the layer in the named panel comes first. A name that
-  matches no layer throws `ArgumentException`. Without names, the file is the same as from `WriteSvg(stream)`.
+- **Layers.** A key selects the layer in every panel that has it. To select it in one panel, give the
+  [keys of the panel and the layer](#choose-a-layer-in-one-panel). A key that matches no layer throws `ArgumentException`.
+  Without keys, the file is the same as from `WriteSvg(stream)`.
 - **Order.** Selected layers of a panel with nothing drawn between them share one image. A shape between them stays
   between two images.
 - **File size.** An image can make the file larger. In one [comparison][measurements] it did so at 1,000 points and saved
@@ -93,6 +93,30 @@ The F# code also uses the `Axiotypic.Plot.FSharp` package.
   their layer has a title.
 - **Limits.** The limits below apply to each image. If an image exceeds a limit, or you cancel, nothing is written. Some
   programs [reject very large images][large-images] in SVG.
+
+### Choose a layer in one panel
+
+Give a pair for each layer, with the key of its panel first. The panels of a grid have the keys `panel-1`, `panel-2` and
+so on. Here the points become an image in the second panel alone.
+
+```csharp
+using Axiotypic.Plot;
+using Axiotypic.Plot.Raster;
+
+static void WriteSecond(Figure figure, Stream output) =>
+    figure.WriteSvg(output, [("panel-2", "observations")], scale: 300.0 / 96);
+```
+
+```fsharp
+open System.IO
+open Axiotypic.Plot
+open Axiotypic.Plot.Raster
+
+let writeSecond (figure: Figure) (output: Stream) =
+    figure.WriteSvg(output, [ struct ("panel-2", "observations") ], scale = 300. / 96.)
+```
+
+Several pairs can choose different layers in different panels.
 
 ## Limits
 

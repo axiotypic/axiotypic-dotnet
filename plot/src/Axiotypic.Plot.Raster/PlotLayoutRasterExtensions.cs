@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using Axiotypic.Drawing;
 using Axiotypic.Drawing.Raster;
 
@@ -59,9 +60,8 @@ public static class PlotLayoutRasterExtensions
     /// <param name="layout">The layout.</param>
     /// <param name="stream">Where to write the SVG, in UTF-8.</param>
     /// <param name="bitmapLayers">
-    /// The layers to turn into images. The key of a layer, such as <c>observations</c>, chooses it in every panel that has one.
-    /// To choose it in a single panel, put the key of the panel and a slash in front, such as <c>panel-2/observations</c>.
-    /// This works for every layer. If another layer has that whole text as its own key, name its panel too.
+    /// The keys of the layers to turn into images, such as <c>observations</c>. A key chooses its layer in every panel that has
+    /// one. To choose a layer in one panel, give pairs of keys to the other overload.
     /// </param>
     /// <param name="scale">
     /// Pixels per logical unit. A logical inch is 96 units, so 3.125 gives 300 pixels per inch at the size of the page.
@@ -75,7 +75,7 @@ public static class PlotLayoutRasterExtensions
     /// </param>
     /// <exception cref="ArgumentNullException">The layout, stream, list of layers or prefix is null.</exception>
     /// <exception cref="ArgumentException">
-    /// The layout has no layer with one of the names, the stream is not writable, or the prefix has a character that it cannot
+    /// No panel has a layer with one of the keys, the stream is not writable, or the prefix has a character that it cannot
     /// have.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The scale is not positive and finite or an image is too large.</exception>
@@ -83,6 +83,7 @@ public static class PlotLayoutRasterExtensions
     /// <exception cref="OverflowException">A calculation on the geometry overflows.</exception>
     /// <exception cref="IOException">The stream failed to accept the data.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
+#pragma warning disable RS0026 // The type of the required list separates the overloads.
     public static void WriteSvg(
         this PlotLayout layout,
         Stream stream,
@@ -90,6 +91,47 @@ public static class PlotLayoutRasterExtensions
         double scale,
         string idPrefix = "",
         CancellationToken cancellationToken = default)
+#pragma warning restore RS0026
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(bitmapLayers);
+        ArgumentNullException.ThrowIfNull(idPrefix);
+        SvgText.CheckIdPrefix(idPrefix, nameof(idPrefix));
+        var parts = layout.FindParts(bitmapLayers, nameof(bitmapLayers), cancellationToken);
+        MixedSvgWriter.Write(layout.Picture, stream, parts, scale, layout.DescribeSvg(idPrefix), cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes the layout as SVG with the chosen layers of single panels as embedded PNG images. Leaves the stream open.
+    /// </summary>
+    /// <param name="layout">The layout.</param>
+    /// <param name="stream">Where to write the SVG, in UTF-8.</param>
+    /// <param name="bitmapLayers">
+    /// The layers to turn into images. Each pair has the key of a panel, such as <c>panel-2</c>, and the key of a layer in it.
+    /// </param>
+    /// <param name="scale">
+    /// Pixels per logical unit. A logical inch is 96 units, so 3.125 gives 300 pixels per inch at the size of the page.
+    /// </param>
+    /// <param name="idPrefix">The text that starts each identifier in the file. An empty prefix counts as none.</param>
+    /// <param name="cancellationToken">
+    /// Stops reading the list of layers and rendering the images. Writing the file is not interrupted.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The figure has no panel or no layer for one of the pairs, the stream is not writable, or the prefix has a character that
+    /// it cannot have.
+    /// </exception>
+    /// <inheritdoc cref="WriteSvg(PlotLayout, Stream, IEnumerable{string}, double, string, CancellationToken)"/>
+#pragma warning disable RS0026 // The type of the required list separates the overloads.
+    [OverloadResolutionPriority(-1)] // An empty list [] could be for either overload. Both then write the same file.
+    public static void WriteSvg(
+        this PlotLayout layout,
+        Stream stream,
+        IEnumerable<(string PanelKey, string Key)> bitmapLayers,
+        double scale,
+        string idPrefix = "",
+        CancellationToken cancellationToken = default)
+#pragma warning restore RS0026
     {
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(stream);

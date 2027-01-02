@@ -608,9 +608,10 @@ layout.WriteSvg(svg, [ "observations" ], scale = 300. / 96.)
   nothing drawn between them share an image. A line between two chosen layers stays between two images.
 * **Area.** An image covers the marks that show, rather than the whole plot area. A point at the edge can stick out over
   the axis, so an image that stopped at the plot area would cut it.
-* **Names.** A key chooses the layer in every panel. In a grid that repeats a layer, this is the usual wish. A name such
-  as `panel-2/observations` chooses one panel. Every layer has one such name, so it comes before a key with the same text.
-  An unknown name is an error, because a fully vector file in its place could go unnoticed.
+* **Keys.** A key chooses the layer in every panel. In a grid that repeats a layer, this is the usual wish. A pair such
+  as `("panel-2", "observations")` chooses the layer in one panel. The two keys stay apart because a layer can have any
+  text as its key, also one that looks like a panel and a layer. An unknown key is an error, because a fully vector file
+  in its place could go unnoticed.
 * **No provider.** Without Plot.Raster, a call with layers does not compile. Plot itself has no such request, so it has
   nothing to refuse while the program runs.
 

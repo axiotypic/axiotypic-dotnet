@@ -122,7 +122,17 @@ let ``A list of keys turns layers into images on a figure and on its layout`` ()
 
     Assert.Equal(2, images direct)
     Assert.Equal(direct, save (fun stream -> layout.WriteSvg(stream, both, scale = 2.)))
-    Assert.Equal(1, images (save (fun stream -> layout.WriteSvg(stream, [| "panel-1/evening" |], scale = 2.))))
+    Assert.Equal(1, images (save (fun stream -> layout.WriteSvg(stream, [| "evening" |], scale = 2.))))
+
+    // A pair of keys chooses a layer in one panel.
+    Assert.Equal(
+        1,
+        images (save (fun stream -> layout.WriteSvg(stream, [ struct ("panel-1", "evening") ], scale = 2.)))
+    )
+    Assert.Equal(
+        1,
+        images (save (fun stream -> figure.WriteSvg(stream, [ struct ("panel-1", "evening") ], scale = 2.)))
+    )
 
     // The methods that write only vectors keep their meaning beside the new ones.
     Assert.Equal(save (fun stream -> figure.WriteSvg(stream)), save (fun stream -> figure.WriteSvg(stream, [], 2.)))
