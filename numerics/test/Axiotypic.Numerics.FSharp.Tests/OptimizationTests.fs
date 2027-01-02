@@ -4,6 +4,7 @@
 module Axiotypic.Numerics.FSharp.Tests.OptimizationTests
 
 open System
+open System.Numerics
 open System.Numerics.Tensors
 open Axiotypic.Numerics.Optimization
 open Xunit
@@ -146,3 +147,26 @@ let ``cross entropy reduces over rows of single precision logits`` () =
     let loss = Losses.CrossEntropyFromLogits(&logits, ReadOnlySpan<int>([| 0; 1 |]), &gradient)
     Assert.Equal(log 2.0, loss)
     Assert.Equal<single>([| -0.25f; 0.25f; 0.25f; -0.25f |], output)
+
+// The guide to optimization has this function. If it changes here, change it there too.
+let rec private step<'T
+    when 'T: struct and 'T: (new: unit -> 'T) and 'T :> ValueType and 'T :> IFloatingPointIeee754<'T>>
+    (targets: double array)
+    : double array =
+    if not (Losses.IsSupported<'T>() && StochasticOptimizer.IsSupported<'T>()) then
+        step<double> targets
+    else
+        let values = targets |> Array.map (fun target -> 'T.CreateChecked target)
+        let gradient = Array.zeroCreate<'T> values.Length
+        let state = Optimizers.Sgd(0.5).Start(ReadOnlySpan<'T>(Array.zeroCreate<'T> values.Length))
+        Losses.HalfSquaredError(state.Parameters, ReadOnlySpan<'T>(values), gradient.AsSpan(), LossReduction.Sum)
+        |> ignore
+        state.Step(ReadOnlySpan<'T>(gradient)) |> ignore
+        state.Parameters.ToArray() |> Array.map (fun value -> Double.CreateChecked value)
+
+[<Fact>]
+let ``generic code chooses a supported precision before it allocates a gradient`` () =
+    Assert.Equal<double>([| 0.5; -1.5 |], step<Half> [| 1.0; -3.0 |])
+    Assert.Equal<double>([| 0.05 |], step<double> [| 0.1 |])
+    Assert.Equal<double>([| double 0.05f |], step<single> [| 0.1 |])
+    Assert.Equal<double>([| 0.05 |], step<Half> [| 0.1 |])

@@ -200,8 +200,8 @@ let encodedVisits = encoder.Transform visits
 let siteB = encodedVisits[1, siteColumn.Index] // 1., because the second visit is at site B
 ```
 
-Each numeric branch has its own single-column standardizer, so its scale is at index 0. A branch that only
-fills gaps has no standardizer.
+Only a branch fitted with `Standardize` exposes a `Standardizer`. It covers one column, so its scale is at index 0.
+Use `duration.Center` and `duration.Scale` with any scaling rule. Without scaling they are 0 and 1.
 
 - **Columns.** `encoder.Columns` lists the encoded columns in the order of a fitted model's slopes. Ridge and binary
   logistic regression have one slope for each column, at `fitted.Model.Slopes[column.Index]`. Multinomial logistic
@@ -253,6 +253,8 @@ let byRange = Features.Combine(hours.ImputeMedian().ScaleByRange()).Fit(skewed).
 ```
 
 Choose one way to fill gaps and at most one way to scale. Every scaling rule computes `(filled value − Center) / Scale`.
+The encoder can retain more precision than the reported `Center` and `Scale`, for example when the median lies between
+two adjacent doubles. Use `Transform` to apply the fitted rule.
 
 | Rule | `Center` | `Scale` | These five visits |
 | --- | --- | --- | --- |
@@ -825,6 +827,40 @@ One visit illustrates the calculation but gives little evidence about performanc
   of the folds, giving a small fold as much weight as a large one. Even equally sized folds can give
   different summaries. Consider two folds with one test row each and errors of 0 and 4. The mean fold
   score is `(0 + 4) / 2 = 2`. Pooling first gives `sqrt((0² + 4²) / 2) ≈ 2.83`.
+
+For this plan, `CrossValidate` and `CrossValidateWithModels` take a function, so the report calls the score `Score`. To
+name one or more measures, use `CrossValidateRepeated` with one repetition. It holds out the same rows here, because the
+split fixes them. For a split that shuffles, also pass the seed of the first run: `new FitOptions { Seed = report.Seed }`.
+
+```csharp
+var measures = new ValidationScores(ValidationScore.RootMeanSquaredError, ValidationScore.MeanAbsoluteError)
+{
+    KeepModels = true
+};
+var once = FrameValidation.CrossValidateRepeated(
+    plan, scored, Col.Named<double>("score"), Splits.Repeat(split, 1), measures);
+var run = once.Repetitions[0];
+var absoluteError = run.Metrics[1].PooledScore.Value; // 0.25
+var sameIntercept = run.FoldModels[0].Model.Intercept; // 6.25
+```
+
+```fsharp
+let measures =
+    ValidationScores(ValidationScore.RootMeanSquaredError, ValidationScore.MeanAbsoluteError, KeepModels = true)
+
+let once =
+    FrameValidation.CrossValidateRepeated(
+        plan,
+        scored,
+        Col.Named<float>("score"),
+        Splits.Repeat(split, 1),
+        measures
+    )
+
+let run = once.Repetitions[0]
+let absoluteError = run.Metrics[1].PooledScore.Value // 0.25
+let sameIntercept = run.FoldModels[0].Model.Intercept // 6.25
+```
 
 The target and optional `splitKey` must have distinct names and cannot be predictors. A split key only reserves
 a column. Use `Splits.GroupKFold` with participant labels to keep visits together. All target values must be finite,

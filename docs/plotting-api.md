@@ -207,6 +207,7 @@ numeric interface. A date and a decimal, a category and a count, and an integer 
 | Nullable samples | `Column.FromNullable(readings)` | `Column.ofValueOptions readings` |
 | Text with nulls | `Column.FromNullable(groups)` | `Column.FromNullable groups` |
 | Values with a flag for each | `Column.Copy(values, present)` | `Column.ofMasked present values` |
+| Keys with an explicit order | `Column.Categorical(stageNames, stageOrder)` | `Column.ofCategorical stageOrder stageNames` |
 | Existing numeric points | `Plots.Points(points)` | `Plots.ofPoints points` |
 | Application records | `Plots.Points(rows, r => r.Time, r => r.Value)` | `rows \|> Plots.pointsBy (fun r -> r.Time) (fun r -> r.Value)` |
 | Layer from records | `Mark.Line(rows, r => r.Time, r => r.Value)` | `rows \|> Mark.lineBy (fun r -> r.Time) (fun r -> r.Value)` |
@@ -268,6 +269,7 @@ let figure =
 
 `Counts` includes every declared category. The table's `SourceRows[2]` holds rows 0 and 2 for code 70, while
 `SourceRows[1]` is empty for code 10. Value labels such as Started, Practicing and Complete change only the display.
+For an array with no name or labels, `Column.Categorical(codes, [40, 10, 70])` declares the same order in one call.
 `Bars(categories, heights)` takes one height per category. Aggregate repeated categories before calling it.
 
 ### Grouped bars
@@ -511,10 +513,23 @@ the text during layout, because it depends on the culture and the visible ticks.
 
 ## Grid lines
 
-Use `Axis.WithGridLines()` or `Axis.withGridLines true` to continue each tick of an axis across the plot area.
+Use `Axis.WithGridLines()` or `Axis.withGridLines true` to continue each major tick of an axis across the plot area.
 Pass `false` to hide the lines, which is the default. The [example](../plot/src/Axiotypic.Plot/README.md#draw-grid-lines)
 shows both languages. The setting belongs to one panel. Panels that share a scale can choose different lines, so a
 difference is no conflict.
+
+## Minor ticks
+
+Use `Axis.WithMinorTicks(values)` or `Axis.withMinorTicks values` to add shorter marks without labels at positions in data
+units. An empty list removes them, and an axis has none by default. `Axis.WithMinorGridLines()` and
+`Axis.withMinorGridLines true` continue them across the plot area. That setting is separate from the one for major ticks,
+so an author can show either kind of line or both. The [example](../plot/src/Axiotypic.Plot/README.md#add-minor-ticks)
+shows both languages.
+
+Check the positions as for [numeric ticks](#numeric-ticks). During preparation, reject a position that the axis, or
+another panel of a shared group, also requests as a major tick. Compare all requested positions, including those outside
+the limits. Accept a minor tick that meets an automatic major tick, because the caller does not choose those. In F#,
+`MeasuredPlot.withXMinorTicks` and `MeasuredPlot.withYMinorTicks` check the units.
 
 ## Equal units
 
@@ -645,6 +660,7 @@ gives its position.
 
 * **Axes.** Use linear, logarithmic or square-root axes, in either direction. Report `AxisTypeMismatch` for the others.
   The grid sets the x and y limits with no margin. The z axis includes every value and adds the usual 5%.
+* **Minor ticks.** Report `AxisTypeMismatch`, because a surface does not draw them.
 * **Grid lines.** Always draw them at each tick, on the floor and the two far walls. `Axis.WithGridLines` has no effect
   on a surface. An axis does not record whether the caller asked for no lines or never set them.
 * **Fixed limits.** Preparation first rejects a value that the axis cannot place, such as 0 on a log axis, with

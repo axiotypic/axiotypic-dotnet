@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Serialization;
 
@@ -160,53 +159,17 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
         }
     }
 
-    // Subtracting the centers would fill in the zeros, so this starts from the intercept. If a column varies little around a
-    // large value, its product nearly cancels the intercept. The sum therefore also adds up what each step loses to
-    // rounding, as in algorithm Dot2 of Ogita, Rump and Oishi (https://doi.org/10.1137/030601818). That is not enough if
-    // two doubles cannot hold the digits of the intercept that are left, so such a row gets an exact sum.
     private void PredictChecked(SparseMatrix<double> features, Span<double> destination)
     {
         for (var row = 0; row < destination.Length; row++)
         {
             var columns = features.RowColumns(row);
-            var values = features.RowValues(row)[..columns.Length];
-            var (sum, lost, magnitude) = (Intercept, _logOdds.InterceptRemainder, Math.Abs(Intercept));
-            for (var k = 0; k < columns.Length; k++)
-            {
-                var slope = _slopes[columns[k]];
-                var product = values[k] * slope;
-                lost += Math.FusedMultiplyAdd(values[k], slope, -product);
-                var next = sum + product;
-                var back = next - sum;
-                lost += sum - (next - back) + (product - back);
-                sum = next;
-                magnitude += Math.Abs(product);
-            }
-
-            sum += lost;
-            destination[row] = CenteredLinearFunction.NeedsExactSum(sum, magnitude) ? PredictExactly(columns, values) : sum;
+            var values = features.RowValues(row);
+            var sum = CenteredSums.ComputeSparse(columns, values, _slopes, Intercept, _logOdds.InterceptRemainder,
+                out var magnitude);
+            destination[row] = CenteredLinearFunction.NeedsExactSum(sum, magnitude)
+                ? CenteredSums.ComputeSparseExactly(columns, values, _slopes, _logOdds.ExactIntercept).GetSum()
+                : sum;
         }
-    }
-
-    // Rounds once, at the end. This is far slower than an ordinary sum.
-    private double PredictExactly(ReadOnlySpan<int> columns, ReadOnlySpan<double> values)
-    {
-        // This adds up the products in storage of a fixed size. ExactProductSum.AddProduct would allocate for each one, and
-        // rows that tie at zero can be common, as in counts of words.
-        const int Size = 256;
-        Span<double> slopes = stackalloc double[Math.Min(Size, columns.Length)];
-        var sum = _logOdds.ExactIntercept;
-        for (var start = 0; start < columns.Length; start += Size)
-        {
-            var count = Math.Min(Size, columns.Length - start);
-            for (var k = 0; k < count; k++)
-            {
-                slopes[k] = _slopes[columns[start + k]];
-            }
-
-            sum.Add(ExactDotProduct.Compute(values.Slice(start, count), slopes[..count]));
-        }
-
-        return sum.GetSum();
     }
 }

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
 using Axiotypic.Numerics.LinearAlgebra;
@@ -162,6 +163,39 @@ public sealed class LossTests
         Assert.Throws<ArgumentOutOfRangeException>(() => Evaluate(output, [1, 1], output, (LossReduction)88));
         Assert.Throws<NotSupportedException>(() => Losses.HalfSquaredError<Half>([Half.One], [Half.Zero], new Half[1]));
         Assert.Equal([1, 2, 3, 4], output);
+    }
+
+    [Fact]
+    public void SupportAgreesWithEveryLossOnValidInputs()
+    {
+        Check<float>(supported: true);
+        Check<double>(supported: true);
+        Check<Half>(supported: false);
+
+        static void Check<T>(bool supported) where T : struct, IFloatingPointIeee754<T>
+        {
+            Assert.Equal(supported, Losses.IsSupported<T>());
+            T[] scores = [T.One, T.Zero];
+            CheckLoss(gradient => Losses.HalfSquaredError<T>(scores, [T.Zero, T.Zero], gradient));
+            CheckLoss(gradient => Losses.BinaryCrossEntropyFromLogits<T>(scores, [0, 1], gradient));
+            CheckLoss(gradient => Losses.CrossEntropyFromLogits(
+                new ReadOnlyTensorSpan<T>(scores, [1, 2]), [0], new TensorSpan<T>(gradient, [1, 2])));
+
+            void CheckLoss(Func<T[], double> evaluate)
+            {
+                T[] gradient = [T.NaN, T.NaN];
+                if (supported)
+                {
+                    Assert.InRange(evaluate(gradient), double.Epsilon, double.MaxValue);
+                    Assert.All(gradient, value => Assert.True(T.IsFinite(value)));
+                }
+                else
+                {
+                    Assert.Throws<NotSupportedException>(() => evaluate(gradient));
+                    Assert.All(gradient, value => Assert.True(T.IsNaN(value)));
+                }
+            }
+        }
     }
 
     [Fact]

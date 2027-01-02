@@ -132,6 +132,26 @@ let nonlinear () =
     |> Panel.withY (Axis.squareRootBetween (Range<int>(0, 9)) |> Axis.withTitle "Count" |> Axis.withGridLines true)
     |> Figure.single
 
+let minorTicks () =
+    let dose =
+        Axis.log10Between (Range<int>(1, 100))
+        |> Axis.withTitle "Dose (mg)"
+        |> Axis.withMinorTicks [| 2; 5; 20; 50 |]
+        |> Axis.withGridLines true
+        |> Axis.withMinorGridLines true
+
+    let response =
+        Axis.linearBetween (Range<int>(0, 50))
+        |> Axis.withTitle "Response (%)"
+        |> Axis.withMinorTicks [| 5; 15; 25; 35; 45 |]
+        |> Axis.withGridLines true
+
+    Plots.points [| 2; 20; 50 |] [| 12; 31; 46 |]
+    |> Panel.withX dose
+    |> Panel.withY response
+    |> Figure.single
+    |> Figure.withTitle "Response by dose"
+
 let fit () =
     let x = [| 0; 1; 10 |]
     let y = [| 10.; -7.; 22. |]
