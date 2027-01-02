@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Values.Generators.Model;
 using Microsoft.CodeAnalysis;
 
 namespace Axiotypic.Values.Generators.Extensions;
@@ -113,6 +114,39 @@ internal static class MethodSymbolExtensions
             && method.Parameters[1].Is(SpecialType.System_Int32, RefKind.Out)
             && method.Parameters[2].IsSpan("ReadOnlySpan", SpecialType.System_Char)
             && method.Parameters[3].IsFormatProvider();
+    }
+
+    /// <summary>
+    /// Determines which generated overload without a format or provider could not be declared beside this method.
+    /// </summary>
+    /// <remarks>
+    /// C# does not allow two methods that differ only in return type, in static or instance, or in ref or out.
+    /// </remarks>
+    public static ShortOverloads GetShortOverload(this IMethodSymbol method)
+    {
+        switch (method.Name)
+        {
+            case TargetNames.ParseMethodName when method.HasParameters(1):
+                return method.Parameters[0].IsString() ? ShortOverloads.ParseString
+                    : method.Parameters[0].IsSpan("ReadOnlySpan", SpecialType.System_Char) ? ShortOverloads.ParseSpan
+                    : ShortOverloads.None;
+
+            case TargetNames.TryParseMethodName when method.HasParameters(2)
+                && method.Parameters[1].RefKind != RefKind.None
+                && SymbolEqualityComparer.Default.Equals(method.Parameters[1].Type, method.ContainingType):
+                return method.Parameters[0].IsString() ? ShortOverloads.TryParseString
+                    : method.Parameters[0].IsSpan("ReadOnlySpan", SpecialType.System_Char) ? ShortOverloads.TryParseSpan
+                    : ShortOverloads.None;
+
+            case TargetNames.TryFormatMethodName when method.HasParameters(2)
+                && method.Parameters[0].IsSpan("Span", SpecialType.System_Char)
+                && method.Parameters[1].RefKind != RefKind.None
+                && method.Parameters[1].Type.SpecialType == SpecialType.System_Int32:
+                return ShortOverloads.TryFormat;
+
+            default:
+                return ShortOverloads.None;
+        }
     }
 
     private static bool HasParameters(this IMethodSymbol method, int count)

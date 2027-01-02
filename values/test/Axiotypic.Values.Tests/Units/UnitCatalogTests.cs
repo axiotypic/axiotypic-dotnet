@@ -19,14 +19,14 @@ public class UnitCatalogTests
     {
         Assert.False(UnitCode.TryParse(text, out var code));
         Assert.Equal(default, code);
-        Assert.Throws<FormatException>(() => UnitCode.Parse(text));
+        Assert.Throws<FormatException>(() => UnitCode.Parse(text, CultureInfo.InvariantCulture));
     }
 
     [Fact]
     public void NullAndUninitializedCodesAreInvalid()
     {
         Assert.False(UnitCode.TryParse(null, out var code));
-        Assert.Throws<ArgumentNullException>(() => UnitCode.Parse(null!));
+        Assert.Throws<ArgumentNullException>(() => UnitCode.Parse(null!, CultureInfo.InvariantCulture));
         Assert.Equal(string.Empty, code.Text);
         Assert.Throws<ArgumentException>(() => UnitCatalog.Default.TryResolve(QuantityKind.Count, code, out _, out _));
         Assert.Throws<ArgumentException>(() => UnitCatalog.Default.Resolve(QuantityKind.Mass, default));
@@ -62,7 +62,7 @@ public class UnitCatalogTests
 
         static void Check(QuantityKind kind, string text, UnitDefinition expected, ConversionKind conversion = ConversionKind.Linear)
         {
-            var code = UnitCode.Parse(text);
+            var code = UnitCode.Parse(text, CultureInfo.InvariantCulture);
             Assert.Equal(text, code.Text);
             Assert.Equal(expected.Code, code);
             Assert.Equal(kind, expected.Kind);
@@ -81,12 +81,12 @@ public class UnitCatalogTests
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
-            Assert.NotEqual(UnitCode.Parse("MIN"), KnownUnits.Minute.Code);
+            Assert.NotEqual(UnitCode.Parse("MIN", CultureInfo.InvariantCulture), KnownUnits.Minute.Code);
             Assert.Equal("min", KnownUnits.Minute.Code.ToString());
-            Assert.Same(KnownUnits.Minute, UnitCatalog.Default.Resolve(QuantityKind.Duration, UnitCode.Parse("min")));
+            Assert.Same(KnownUnits.Minute, UnitCatalog.Default.Resolve(QuantityKind.Duration, UnitCode.Parse("min", CultureInfo.InvariantCulture)));
             Assert.Equal("lb", UnitOfMass.Pound.Abbreviation);
             Assert.Throws<NotSupportedException>(() =>
-                UnitCatalog.Default.Resolve(QuantityKind.Mass, UnitCode.Parse(UnitOfMass.Pound.Abbreviation)));
+                UnitCatalog.Default.Resolve(QuantityKind.Mass, UnitCode.Parse(UnitOfMass.Pound.Abbreviation, CultureInfo.InvariantCulture)));
         }
         finally
         {
@@ -112,7 +112,7 @@ public class UnitCatalogTests
     [Fact]
     public void UnsupportedCodesAreNotCopiedIntoErrorMessages()
     {
-        var code = UnitCode.Parse("unexpected-input");
+        var code = UnitCode.Parse("unexpected-input", CultureInfo.InvariantCulture);
         var error = Assert.Throws<NotSupportedException>(() => UnitCatalog.Default.Resolve(QuantityKind.Length, code));
         Assert.DoesNotContain(code.Text, error.Message, StringComparison.Ordinal);
     }
@@ -122,7 +122,7 @@ public class UnitCatalogTests
     [InlineData("kg")]
     public void KnownCodeCannotBeUsedForAnotherKind(string text)
     {
-        var code = UnitCode.Parse(text);
+        var code = UnitCode.Parse(text, CultureInfo.InvariantCulture);
         Assert.False(UnitCatalog.Default.TryResolve(QuantityKind.Duration, code, out var unit, out var error));
         Assert.Null(unit);
         Assert.Equal(UnitResolutionError.WrongKind, error);

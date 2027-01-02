@@ -320,11 +320,14 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         var emitTryFormatMethod = true;
         var emitToStringOverrideMethod = true;
         var emitIFormattableToStringMethod = true;
+        var declaredShortOverloads = ShortOverloads.None;
 
         // GetMembers covers all partial declarations of the struct.
         foreach (var method in namedTypeSymbol.GetMembers().OfType<IMethodSymbol>())
         {
             ct.ThrowIfCancellationRequested();
+
+            declaredShortOverloads |= method.GetShortOverload();
 
             switch (method.GetMemberName())
             {
@@ -421,6 +424,8 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         spec.EqualsMethod = equalsMethod;
         spec.EmitEqualsObjectMethod = emitEqualsObjectMethod;
         spec.EmitGetHashCodeMethod = emitGetHashCodeMethod;
+
+        spec.DeclaredShortOverloads = declaredShortOverloads;
 
         // IFormattable
         spec.EmitToStringFormattableMethod = emitIFormattableToStringMethod;

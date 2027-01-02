@@ -102,7 +102,8 @@ public readonly record struct AgeInMonths : ISpanFormattable, ISpanParsable<AgeI
     }
 
     /// <summary>
-    /// Tries to format the value into the provided buffer as <c>years:months</c>.
+    /// Tries to format the value into the provided buffer as <c>years:months</c>, whatever the format. The provider
+    /// supplies only the negative sign.
     /// </summary>
     public bool TryFormat(
         Span<char> destination,
@@ -205,6 +206,12 @@ public readonly record struct AgeInMonths : ISpanFormattable, ISpanParsable<AgeI
         return false;
     }
 
+    /// <inheritdoc cref="TryParse(string?, IFormatProvider?, out AgeInMonths)"/>
+    public static bool TryParse([NotNullWhen(true)] string? s, out AgeInMonths result)
+    {
+        return TryParse(s, null, out result);
+    }
+
     /// <inheritdoc/>
     public static bool TryParse(
         [NotNullWhen(true)] string? s,
@@ -220,7 +227,17 @@ public readonly record struct AgeInMonths : ISpanFormattable, ISpanParsable<AgeI
         return ToString(default, default);
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Formats the value as <c>years:months</c>. The provider supplies only the negative sign.
+    /// </summary>
+    public string ToString(IFormatProvider? provider)
+    {
+        return ToString(null, provider);
+    }
+
+    /// <summary>
+    /// Formats the value as <c>years:months</c>, whatever the format. The provider supplies only the negative sign.
+    /// </summary>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
         Span<char> destination = stackalloc char[16];

@@ -212,13 +212,13 @@ public class UnitOfVolumeTests
     [Fact]
     public void Parse_empty_throws()
     {
-        _ = Assert.Throws<ArgumentException>(() => UnitOfVolume.Parse(""));
+        _ = Assert.Throws<FormatException>(() => UnitOfVolume.Parse(""));
     }
 
     [Fact]
     public void Parse_unknown_throws()
     {
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => UnitOfVolume.Parse("unknown"));
+        _ = Assert.Throws<FormatException>(() => UnitOfVolume.Parse("unknown"));
     }
 
     [Fact]
@@ -253,7 +253,7 @@ public class UnitOfVolumeTests
     [InlineData("UL")]
     public void Parse_symbol_in_wrong_case_throws(string input)
     {
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => UnitOfVolume.Parse(input));
+        _ = Assert.Throws<FormatException>(() => UnitOfVolume.Parse(input));
     }
 
     [Fact]

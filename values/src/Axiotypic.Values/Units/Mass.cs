@@ -18,7 +18,12 @@ namespace Axiotypic.Values.Units;
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
 [JsonConverter(typeof(JsonStringMassConverter))]
-public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<Mass>, IRepeatableHash64
+public readonly record struct Mass
+    : IQuantity<double, UnitOfMass>,
+      IComparable<Mass>,
+      ISpanFormattable,
+      ISpanParsable<Mass>,
+      IRepeatableHash64
 {
     private Mass(double valueInGrams)
     {
@@ -132,25 +137,91 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
     }
 
     /// <summary>
-    /// Parses a string of the form "&lt;amount&gt;&lt;unit-abbreviation&gt;" (for
-    /// example, "2.5kg" or "2.5 kg") into a <see cref="Mass"/> using the current culture.
+    /// Parses text of the form "&lt;amount&gt;&lt;unit-abbreviation&gt;" (for example, "2.5kg" or "2.5 kg")
+    /// into a <see cref="Mass"/>, using the current culture.
     /// </summary>
-    /// <exception cref="FormatException">The value could not be parsed.</exception>
-    /// <inheritdoc cref="TryParse(string?, out Mass)" path="/remarks"/>
-    public static Mass Parse(string? value)
+    /// <exception cref="ArgumentNullException"><paramref name="s"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a mass, or the mass is too large.</exception>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Mass)" path="/remarks"/>
+    public static Mass Parse(string s)
     {
-        if (TryParse(value, out var mass))
-        {
-            return mass;
-        }
-
-        throw new FormatException("Invalid mass value.");
+        return Parse(s, null);
     }
 
     /// <summary>
-    /// Attempts to parse a string of the form "&lt;amount&gt;&lt;unit-abbreviation&gt;"
-    /// into a <see cref="Mass"/> using <see cref="NumberStyles.Float"/> combined with
-    /// <see cref="NumberStyles.AllowThousands"/> and the current culture.
+    /// Parses text of the form "&lt;amount&gt;&lt;unit-abbreviation&gt;" (for example, "2.5kg" or "2.5 kg")
+    /// into a <see cref="Mass"/>, using <paramref name="provider"/>, or else the current culture, for the amount.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="s"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a mass, or the mass is too large.</exception>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Mass)" path="/remarks"/>
+    public static Mass Parse(string s, IFormatProvider? provider)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+
+        return Parse(s.AsSpan(), provider);
+    }
+
+    /// <summary>
+    /// Parses text of the form "&lt;amount&gt;&lt;unit-abbreviation&gt;" (for example, "2.5kg" or "2.5 kg")
+    /// into a <see cref="Mass"/>, using the current culture.
+    /// </summary>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a mass, or the mass is too large.</exception>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Mass)" path="/remarks"/>
+    public static Mass Parse(ReadOnlySpan<char> s)
+    {
+        return Parse(s, null);
+    }
+
+    /// <summary>
+    /// Parses text of the form "&lt;amount&gt;&lt;unit-abbreviation&gt;" (for example, "2.5kg" or "2.5 kg")
+    /// into a <see cref="Mass"/>, using <paramref name="provider"/>, or else the current culture, for the amount.
+    /// </summary>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a mass, or the mass is too large.</exception>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Mass)" path="/remarks"/>
+    public static Mass Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
+    {
+        return TryParse(s, provider, out var result)
+            ? result
+            : throw new FormatException("Invalid mass value.");
+    }
+
+    /// <summary>
+    /// Attempts to parse text of the form "&lt;amount&gt;&lt;unit-abbreviation&gt;" (for example, "2.5kg" or "2.5 kg")
+    /// into a <see cref="Mass"/>, using the current culture.
+    /// </summary>
+    /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Mass)" path="/remarks"/>
+    public static bool TryParse([NotNullWhen(true)] string? s, out Mass result)
+    {
+        return TryParse(s, null, out result);
+    }
+
+    /// <summary>
+    /// Attempts to parse text of the form "&lt;amount&gt;&lt;unit-abbreviation&gt;" (for example, "2.5kg" or "2.5 kg")
+    /// into a <see cref="Mass"/>, using <paramref name="provider"/>, or else the current culture, for the amount.
+    /// </summary>
+    /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Mass)" path="/remarks"/>
+    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out Mass result)
+    {
+        return TryParse(s.AsSpan(), provider, out result);
+    }
+
+    /// <summary>
+    /// Attempts to parse text of the form "&lt;amount&gt;&lt;unit-abbreviation&gt;" (for example, "2.5kg" or "2.5 kg")
+    /// into a <see cref="Mass"/>, using the current culture.
+    /// </summary>
+    /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
+    /// <inheritdoc cref="TryParse(ReadOnlySpan{char}, IFormatProvider?, out Mass)" path="/remarks"/>
+    public static bool TryParse(ReadOnlySpan<char> s, out Mass result)
+    {
+        return TryParse(s, null, out result);
+    }
+
+    /// <summary>
+    /// Attempts to parse text of the form "&lt;amount&gt;&lt;unit-abbreviation&gt;" (for example, "2.5kg" or "2.5 kg")
+    /// into a <see cref="Mass"/>, using <paramref name="provider"/>, or else the current culture, for the amount.
     /// </summary>
     /// <returns><see langword="true"/> if the value was parsed successfully; otherwise, <see langword="false"/>.</returns>
     /// <remarks>
@@ -158,9 +229,9 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
     /// because it probably has a decimal comma. "2,500 kg" is read as 2500, even if the writer meant 2.5, so give the
     /// culture of the person who wrote the text.
     /// </remarks>
-    public static bool TryParse([NotNullWhen(true)] string? value, out Mass mass)
+    public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out Mass result)
     {
-        return TryParse(value, QuantityText.DisplayStyle, null, out mass);
+        return TryParse(s, QuantityText.DisplayStyle, provider, out result);
     }
 
     /// <summary>
@@ -181,9 +252,19 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
     /// "1.250 kg" as 1.25. <see cref="NumberStyles.Float"/> with <see cref="NumberStyles.AllowThousands"/> reads 1250.
     /// </para>
     /// </remarks>
-    public static bool TryParse([NotNullWhen(true)] string? value, NumberStyles style, IFormatProvider? formatProvider, out Mass mass)
+    public static bool TryParse(
+        [NotNullWhen(true)] string? s,
+        NumberStyles style,
+        IFormatProvider? provider,
+        out Mass result)
     {
-        var trimmed = value.AsSpan().Trim();
+        return TryParse(s.AsSpan(), style, provider, out result);
+    }
+
+    /// <inheritdoc cref="TryParse(string?, NumberStyles, IFormatProvider?, out Mass)"/>
+    public static bool TryParse(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider? provider, out Mass result)
+    {
+        var trimmed = s.Trim();
         var unitStart = trimmed.Length;
 
         while (unitStart > 0 && char.IsAsciiLetter(trimmed[unitStart - 1]))
@@ -193,17 +274,17 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
 
         if (unitStart > 0 && unitStart < trimmed.Length
             && UnitOfMass.TryParse(trimmed[unitStart..], out var unitOfMass)
-            && QuantityText.TryParseAmount(trimmed[..unitStart], style, formatProvider, out var amount))
+            && QuantityText.TryParseAmount(trimmed[..unitStart], style, provider, out var amount))
         {
             var grams = amount * unitOfMass.BaseUnits;
             if (double.IsFinite(grams))
             {
-                mass = new Mass(grams);
+                result = new Mass(grams);
                 return true;
             }
         }
 
-        mass = default;
+        result = default;
         return false;
     }
 
@@ -213,6 +294,23 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
     public override string ToString()
     {
         return ToString(null, null, UnitOfMass.Gram);
+    }
+
+    /// <summary>
+    /// Formats the mass in grams using the given number format and the current culture.
+    /// </summary>
+    /// <exception cref="FormatException"><paramref name="format"/> is not a valid number format.</exception>
+    public string ToString(string? format)
+    {
+        return ToString(format, null);
+    }
+
+    /// <summary>
+    /// Formats the mass in grams using the default number format and the given format provider.
+    /// </summary>
+    public string ToString(IFormatProvider? provider)
+    {
+        return ToString(null, provider);
     }
 
     /// <summary>
@@ -233,6 +331,31 @@ public readonly record struct Mass : IQuantity<double, UnitOfMass>, IComparable<
         ArgumentNullException.ThrowIfNull(unitOfMass);
 
         return GetValueIn(unitOfMass).ToString(format, formatProvider) + unitOfMass.Abbreviation;
+    }
+
+    /// <summary>
+    /// Tries to write the text that <see cref="ToString()"/> returns into <paramref name="destination"/>.
+    /// </summary>
+    /// <returns><see langword="true"/> if the text fits; otherwise, <see langword="false"/>.</returns>
+    public bool TryFormat(Span<char> destination, out int charsWritten)
+    {
+        return TryFormat(destination, out charsWritten, default, null);
+    }
+
+    /// <summary>
+    /// Tries to write the text that <see cref="ToString(string?, IFormatProvider?)"/> returns into
+    /// <paramref name="destination"/>.
+    /// </summary>
+    /// <returns><see langword="true"/> if the text fits; otherwise, <see langword="false"/>.</returns>
+    /// <exception cref="FormatException"><paramref name="format"/> is not a valid number format.</exception>
+    public bool TryFormat(
+        Span<char> destination,
+        out int charsWritten,
+        ReadOnlySpan<char> format,
+        IFormatProvider? provider)
+    {
+        return QuantityText.TryFormat(
+            Amount, default, UnitOfMass.Gram.Abbreviation, destination, out charsWritten, format, provider);
     }
 
     /// <inheritdoc/>

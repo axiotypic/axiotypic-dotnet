@@ -86,6 +86,15 @@ public readonly partial struct Tag
         this = result;
     }
 
+    /// <summary>
+    /// Parses a span of characters into a <see cref="Tag"/> using the default format provider.
+    /// </summary>
+    /// <exception cref="FormatException"><paramref name="s"/> is not a valid <see cref="Tag"/>.</exception>
+    public static Tag Parse(ReadOnlySpan<char> s)
+    {
+        return Parse(s, null);
+    }
+
     /// <inheritdoc/>
     public static Tag Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {

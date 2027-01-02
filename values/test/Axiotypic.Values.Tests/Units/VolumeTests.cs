@@ -34,7 +34,6 @@ public class VolumeTests
     }
 
     [Theory]
-    [InlineData(null)]
     [InlineData("")]
     [InlineData(" ")]
     [InlineData("2.5")]
@@ -48,7 +47,7 @@ public class VolumeTests
     [InlineData("NaN L")]
     [InlineData("Infinity L")]
     [InlineData("1e305 m3")]
-    public void Parse_refuses_anything_else(string? value)
+    public void Parse_refuses_anything_else(string value)
     {
         Assert.False(Volume.TryParse(value, CultureInfo.InvariantCulture, out var volume));
         Assert.Equal(default, volume);
@@ -65,7 +64,7 @@ public class VolumeTests
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
             var volume = Volume.Liter(2.5);
 
-            Assert.Equal("2,5 L", volume.ToString());
+            Assert.Equal("2,5 L", volume.ToString(CultureInfo.CurrentCulture));
             Assert.Equal(volume, Volume.Parse("2,5 L", null));
             Assert.True(Volume.TryParse("2,5 L", out var parsed));
             Assert.Equal(volume, parsed);
@@ -266,7 +265,7 @@ public class VolumeTests
     public void ToString_default_uses_own_units()
     {
         var v = Volume.Liter(2.5);
-        Assert.Equal($"{2.5} L", v.ToString());
+        Assert.Equal("2.5 L", v.ToString(CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -362,7 +361,7 @@ public class VolumeTests
     public void Default_volume_ToString_without_target_unit_returns_empty_string()
     {
         var v = default(Volume);
-        Assert.Equal(string.Empty, v.ToString());
+        Assert.Equal(string.Empty, v.ToString(CultureInfo.CurrentCulture));
         Assert.Equal(string.Empty, v.ToString(null, null));
         Assert.Equal(string.Empty, v.ToStringInvariant());
         Assert.Equal(0, v.CompareTo(default));

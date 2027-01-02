@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Hashing;
@@ -286,13 +287,27 @@ public readonly record struct Code
         return ToString(null, null);
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Returns the characters of the code, whatever the format and provider.
+    /// </summary>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
         return _code ?? string.Empty;
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Tries to copy the characters of the code into <paramref name="destination"/>.
+    /// </summary>
+    /// <returns><see langword="true"/> if the characters fit; otherwise, <see langword="false"/>.</returns>
+    public bool TryFormat(Span<char> destination, out int charsWritten)
+    {
+        return TryFormat(destination, out charsWritten, default, null);
+    }
+
+    /// <summary>
+    /// Tries to copy the characters of the code into <paramref name="destination"/>, whatever the format and provider.
+    /// </summary>
+    /// <returns><see langword="true"/> if the characters fit; otherwise, <see langword="false"/>.</returns>
     public bool TryFormat(
         Span<char> destination,
         out int charsWritten,
@@ -310,6 +325,16 @@ public readonly record struct Code
         return false;
     }
 
+    /// <summary>
+    /// Parses a string into a <see cref="Code"/>, after trimming whitespace. Blank text gives <see cref="Empty"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="s"/> is <see langword="null"/>.</exception>
+    /// <exception cref="FormatException"><paramref name="s"/> exceeds <see cref="MaxLength"/> characters after trimming.</exception>
+    public static Code Parse(string s)
+    {
+        return Parse(s, null);
+    }
+
     /// <inheritdoc/>
     public static Code Parse(string s, IFormatProvider? provider)
     {
@@ -319,8 +344,17 @@ public readonly record struct Code
             : ThrowHelper.ThrowFormatException<Code>($"Could not parse {nameof(Code)}");
     }
 
+    /// <summary>
+    /// Attempts to parse a string into a <see cref="Code"/>, after trimming whitespace. Blank text gives
+    /// <see cref="Empty"/> and <see langword="null"/> is refused.
+    /// </summary>
+    public static bool TryParse([NotNullWhen(true)] string? s, out Code result)
+    {
+        return TryParse(s, null, out result);
+    }
+
     /// <inheritdoc/>
-    public static bool TryParse(string? s, IFormatProvider? provider, out Code result)
+    public static bool TryParse([NotNullWhen(true)] string? s, IFormatProvider? provider, out Code result)
     {
         if (s is null)
         {
@@ -331,12 +365,31 @@ public readonly record struct Code
         return TryParseTrimmed(s, s, out result);
     }
 
+    /// <summary>
+    /// Parses a span of characters into a <see cref="Code"/>, after trimming whitespace. Blank text gives
+    /// <see cref="Empty"/>.
+    /// </summary>
+    /// <exception cref="FormatException"><paramref name="s"/> exceeds <see cref="MaxLength"/> characters after trimming.</exception>
+    public static Code Parse(ReadOnlySpan<char> s)
+    {
+        return Parse(s, null);
+    }
+
     /// <inheritdoc/>
     public static Code Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
     {
         return TryParse(s, provider, out var result)
             ? result
             : ThrowHelper.ThrowFormatException<Code>($"Could not parse {nameof(Code)}");
+    }
+
+    /// <summary>
+    /// Attempts to parse a span of characters into a <see cref="Code"/>, after trimming whitespace. Blank text gives
+    /// <see cref="Empty"/>.
+    /// </summary>
+    public static bool TryParse(ReadOnlySpan<char> s, out Code result)
+    {
+        return TryParse(s, null, out result);
     }
 
     /// <inheritdoc/>

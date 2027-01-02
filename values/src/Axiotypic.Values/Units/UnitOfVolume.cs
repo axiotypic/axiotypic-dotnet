@@ -52,15 +52,23 @@ public sealed class UnitOfVolume : UnitOfMeasure<double>, IRepeatableHash64
     /// "m3". Names ignore case. Symbols are case-sensitive except that "L" can also be "l", including after a prefix.
     /// </summary>
     /// <exception cref="ArgumentNullException">The input is null.</exception>
-    /// <exception cref="ArgumentException">The input is empty.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not a recognized unit.</exception>
+    /// <exception cref="FormatException">The value is not a recognized unit.</exception>
     public static UnitOfVolume Parse(string nameOrAbbreviation)
     {
-        ArgumentException.ThrowIfNullOrEmpty(nameOrAbbreviation);
+        ArgumentNullException.ThrowIfNull(nameOrAbbreviation);
 
+        return Parse(nameOrAbbreviation.AsSpan());
+    }
+
+    /// <summary>
+    /// Parses the name or the symbol of a unit of volume, as <see cref="Parse(string)"/> does.
+    /// </summary>
+    /// <exception cref="FormatException">The value is not a recognized unit.</exception>
+    public static UnitOfVolume Parse(ReadOnlySpan<char> nameOrAbbreviation)
+    {
         return TryParse(nameOrAbbreviation, out var unitOfVolume)
             ? unitOfVolume
-            : throw new ArgumentOutOfRangeException(nameof(nameOrAbbreviation));
+            : throw new FormatException("Invalid unit of volume.");
     }
 
     /// <summary>

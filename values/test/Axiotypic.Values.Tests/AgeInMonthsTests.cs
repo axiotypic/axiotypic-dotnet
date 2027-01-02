@@ -34,7 +34,7 @@ public class AgeInMonthsTests
     {
         var age = new AgeInMonths(years, months);
         Assert.Equal(expected, age.ToString(null, CultureInfo.InvariantCulture));
-        Assert.Equal(age, AgeInMonths.Parse(age.ToString(), CultureInfo.CurrentCulture));
+        Assert.Equal(age, AgeInMonths.Parse(age.ToString(CultureInfo.CurrentCulture), CultureInfo.CurrentCulture));
     }
 
     [Theory]
@@ -56,7 +56,7 @@ public class AgeInMonthsTests
     {
         Assert.True(AgeInMonths.TryParse(value, CultureInfo.InvariantCulture, out var age));
         Assert.Equal(expectedTotalMonths, age.TotalMonths);
-        Assert.Equal(age, AgeInMonths.Parse(age.ToString(), null));
+        Assert.Equal(age, AgeInMonths.Parse(age.ToString(CultureInfo.CurrentCulture), null));
     }
 
     [Theory]

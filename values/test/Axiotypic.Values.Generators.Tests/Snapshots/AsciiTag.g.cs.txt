@@ -92,7 +92,7 @@ public readonly partial struct AsciiTag
     public bool Equals(AsciiTag other) => global::System.Collections.Generic.EqualityComparer<global::Axiotypic.AsciiString>.Default.Equals(_value, other._value);
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is AsciiTag other && Equals(other);
+    public override bool Equals([global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => obj is AsciiTag other && Equals(other);
 
     /// <inheritdoc/>
     public override int GetHashCode()
@@ -201,6 +201,12 @@ public readonly partial struct AsciiTag
         => global::Axiotypic.Values.ValueParser.Parse<AsciiTag, global::Axiotypic.AsciiString>(s, provider);
 
     /// <summary>
+    /// Parses a span of characters into a <see cref="AsciiTag"/> using the default format provider.
+    /// </summary>
+    public static AsciiTag Parse(global::System.ReadOnlySpan<char> s)
+        => Parse(s, (global::System.IFormatProvider?)null);
+
+    /// <summary>
     /// Parses a span of characters into a <see cref="AsciiTag"/> using the invariant culture.
     /// </summary>
     public static AsciiTag ParseInvariant(global::System.ReadOnlySpan<char> s)
@@ -249,7 +255,7 @@ public readonly partial struct AsciiTag
 
     /// <inheritdoc/>
     public static bool TryParse(
-        string? s,
+        [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         global::System.IFormatProvider? provider,
         out AsciiTag result)
     {
@@ -266,7 +272,7 @@ public readonly partial struct AsciiTag
     /// Attempts to parse a string into a <see cref="AsciiTag"/> using the default format provider.
     /// </summary>
     public static bool TryParse(
-        string? s,
+        [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         out AsciiTag result)
         => TryParse(s, default, out result);
 
@@ -274,7 +280,7 @@ public readonly partial struct AsciiTag
     /// Attempts to parse a string into a <see cref="AsciiTag"/> using the invariant culture.
     /// </summary>
     public static bool TryParseInvariant(
-        string? s,
+        [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         out AsciiTag result)
         => TryParse(s, global::System.Globalization.CultureInfo.InvariantCulture, out result);
 

@@ -21,9 +21,10 @@ on the marker attribute and the interfaces present:
 - `*`, `/`, `%` operators (Divisible kind).
 - `ISpanFormattable` / `IFormattable` members: `ToString()`, `ToString(string?, IFormatProvider?)`, `TryFormat(...)`.
   They write the text of the underlying type, except for a [date](#dates-and-times).
-- `IParsable<TSelf>` and `ISpanParsable<TSelf>` members: `Parse` / `TryParse` (string and `ReadOnlySpan<char>` overloads).
-  A value that wraps a `CharSequence` keeps the string that it parses, and copies the characters of a span. The generated
-  `Parse` for strings calls the string `TryParse`. If you declare only a span `TryParse`, strings go through it too.
+- `IParsable<TSelf>` and `ISpanParsable<TSelf>` members: `Parse` / `TryParse` (string and `ReadOnlySpan<char>`
+  overloads, each with and without a provider). A value that wraps a `CharSequence` keeps the string that it parses, and
+  copies the characters of a span. The generated `Parse` for strings calls the string `TryParse`. If you declare only a
+  span `TryParse`, strings go through it too.
 - UTF-8 formatting and parsing when the underlying type implements the matching UTF-8 interfaces and the value type
   implements `IUtf8SpanSerializable<TSelf>`. Supply `MaxSerializedByteLength` yourself.
 - `MaxSerializedCharLength` static property when supplied via the attribute.
@@ -404,6 +405,9 @@ such a value as empty text or zero. Before you rebuild a converter with a later 
 - Define `Equals(TSelf)`, `CompareTo(TSelf)`, `GetHashCode()`, `TryFormat`, `ToString`, `Parse` or `TryParse` on the
   struct to opt out of generating that member. The generator matches by signature, not just name, and an alias, a
   qualified name or a nullable annotation makes no difference. An `Equals(object)` override is kept too.
+- The generator also keeps a `Parse`, `TryParse` or `TryFormat` that you declare without a provider, such as
+  `Parse(ReadOnlySpan<char>)`. If you declare the overload that takes a provider, the generator leaves out the matching
+  one without a provider and the matching `Invariant` one. Declare those too if callers need them.
 - To add a rule such as trimming to your own `TryParse`, call `ValueParser.TryParseUnderlying<TSelf, T>` with the changed
   text. Do not call `ValueParser.TryParse<TSelf>`, which calls your method again. For a wrapper around `DateOnly`, call
   `DateOnly.TryParseExact` instead. See [Dates and times](#dates-and-times).

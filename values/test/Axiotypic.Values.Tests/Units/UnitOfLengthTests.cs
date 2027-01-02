@@ -56,8 +56,15 @@ public class UnitOfLengthTests
     {
         Assert.False(UnitOfLength.TryParse(value, out var unit));
         Assert.Null(unit);
-        _ = Assert.Throws<ArgumentOutOfRangeException>("abbreviation", () => UnitOfLength.Parse(value!));
-        _ = Assert.Throws<ArgumentOutOfRangeException>("abbreviation", () => UnitOfLength.Parse(value.AsSpan()));
+        _ = Assert.Throws<FormatException>(() => UnitOfLength.Parse(value.AsSpan()));
+        if (value is null)
+        {
+            _ = Assert.Throws<ArgumentNullException>("abbreviation", () => UnitOfLength.Parse(value!));
+        }
+        else
+        {
+            _ = Assert.Throws<FormatException>(() => UnitOfLength.Parse(value));
+        }
     }
 
     [Fact]

@@ -97,7 +97,7 @@ public readonly partial struct IsoDate
     public bool Equals(IsoDate other) => global::System.Collections.Generic.EqualityComparer<global::System.DateOnly>.Default.Equals(_value, other._value);
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is IsoDate other && Equals(other);
+    public override bool Equals([global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => obj is IsoDate other && Equals(other);
 
     /// <inheritdoc/>
     public override int GetHashCode()
@@ -206,6 +206,12 @@ public readonly partial struct IsoDate
         => global::Axiotypic.Values.ValueParser.Parse<IsoDate, global::System.DateOnly>(s, provider);
 
     /// <summary>
+    /// Parses a span of characters into a <see cref="IsoDate"/> using the default format provider.
+    /// </summary>
+    public static IsoDate Parse(global::System.ReadOnlySpan<char> s)
+        => Parse(s, (global::System.IFormatProvider?)null);
+
+    /// <summary>
     /// Parses a span of characters into a <see cref="IsoDate"/> using the invariant culture.
     /// </summary>
     public static IsoDate ParseInvariant(global::System.ReadOnlySpan<char> s)
@@ -265,7 +271,7 @@ public readonly partial struct IsoDate
 
     /// <inheritdoc/>
     public static bool TryParse(
-        string? s,
+        [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         global::System.IFormatProvider? provider,
         out IsoDate result)
     {
@@ -282,7 +288,7 @@ public readonly partial struct IsoDate
     /// Attempts to parse a string into a <see cref="IsoDate"/> using the default format provider.
     /// </summary>
     public static bool TryParse(
-        string? s,
+        [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         out IsoDate result)
         => TryParse(s, default, out result);
 
@@ -290,7 +296,7 @@ public readonly partial struct IsoDate
     /// Attempts to parse a string into a <see cref="IsoDate"/> using the invariant culture.
     /// </summary>
     public static bool TryParseInvariant(
-        string? s,
+        [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         out IsoDate result)
         => TryParse(s, global::System.Globalization.CultureInfo.InvariantCulture, out result);
 

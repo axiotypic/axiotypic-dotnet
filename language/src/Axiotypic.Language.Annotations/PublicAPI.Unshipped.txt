@@ -20,3 +20,9 @@ Axiotypic.Language.Annotations.WordFeature.Values.get -> Axiotypic.Collections.G
 Axiotypic.Language.Annotations.WordFeature.WordFeature(Axiotypic.Values.AlphaNumericCode name, Axiotypic.Collections.Generic.ReadOnlyValueList<Axiotypic.Values.AlphaNumericCode>! values) -> void
 Axiotypic.Language.Annotations.WordFeature.WordFeature(Axiotypic.Values.AlphaNumericCode name, Axiotypic.Values.AlphaNumericCode? layer, Axiotypic.Collections.Generic.ReadOnlyValueList<Axiotypic.Values.AlphaNumericCode>! values) -> void
 override Axiotypic.Language.Annotations.Serialization.JsonStringTokenIdentifierConverter.TryFormat(Axiotypic.Language.Annotations.TokenIndex value, System.Span<char> data, out int charsWritten) -> bool
+static Axiotypic.Language.Annotations.PosTag.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.PosTag
+static Axiotypic.Language.Annotations.TokenText.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.TokenText
+static Axiotypic.Language.Annotations.TreebankPosTag.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.TreebankPosTag
+static Axiotypic.Language.Annotations.UniversalFeatureName.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.UniversalFeatureName
+static Axiotypic.Language.Annotations.UniversalPosTag.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.UniversalPosTag
+static Axiotypic.Language.Annotations.UniversalRelationTag.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Language.Annotations.UniversalRelationTag

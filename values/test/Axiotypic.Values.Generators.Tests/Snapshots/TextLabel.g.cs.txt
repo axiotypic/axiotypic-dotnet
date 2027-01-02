@@ -97,7 +97,7 @@ public readonly partial struct TextLabel
     public bool Equals(TextLabel other) => global::System.Collections.Generic.EqualityComparer<global::Axiotypic.CharSequence>.Default.Equals(_value, other._value);
 
     /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is TextLabel other && Equals(other);
+    public override bool Equals([global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] object? obj) => obj is TextLabel other && Equals(other);
 
     /// <inheritdoc/>
     public override int GetHashCode()
@@ -206,6 +206,12 @@ public readonly partial struct TextLabel
         => global::Axiotypic.Values.ValueParser.Parse<TextLabel, global::Axiotypic.CharSequence>(s, provider);
 
     /// <summary>
+    /// Parses a span of characters into a <see cref="TextLabel"/> using the default format provider.
+    /// </summary>
+    public static TextLabel Parse(global::System.ReadOnlySpan<char> s)
+        => Parse(s, (global::System.IFormatProvider?)null);
+
+    /// <summary>
     /// Parses a span of characters into a <see cref="TextLabel"/> using the invariant culture.
     /// </summary>
     public static TextLabel ParseInvariant(global::System.ReadOnlySpan<char> s)
@@ -254,7 +260,7 @@ public readonly partial struct TextLabel
 
     /// <inheritdoc/>
     public static bool TryParse(
-        string? s,
+        [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         global::System.IFormatProvider? provider,
         out TextLabel result)
     {
@@ -271,7 +277,7 @@ public readonly partial struct TextLabel
     /// Attempts to parse a string into a <see cref="TextLabel"/> using the default format provider.
     /// </summary>
     public static bool TryParse(
-        string? s,
+        [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         out TextLabel result)
         => TryParse(s, default, out result);
 
@@ -279,7 +285,7 @@ public readonly partial struct TextLabel
     /// Attempts to parse a string into a <see cref="TextLabel"/> using the invariant culture.
     /// </summary>
     public static bool TryParseInvariant(
-        string? s,
+        [global::System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s,
         out TextLabel result)
         => TryParse(s, global::System.Globalization.CultureInfo.InvariantCulture, out result);
 

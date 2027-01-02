@@ -26,6 +26,9 @@ internal static class GlobalTypes
     public const string InvalidOperationException = "global::System.InvalidOperationException";
     public const string FormatException = "global::System.FormatException";
 
+    // System.Diagnostics.CodeAnalysis
+    public const string NotNullWhen = "global::System.Diagnostics.CodeAnalysis.NotNullWhen";
+
     // System.Collections.Generic
     public const string Comparer = "global::System.Collections.Generic.Comparer";
     public const string EqualityComparer = "global::System.Collections.Generic.EqualityComparer";

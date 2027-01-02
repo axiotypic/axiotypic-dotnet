@@ -136,7 +136,7 @@ public class QuantityJsonTests
         {
             Assert.True(Length.TryParse("2,5 m", out var length));
             Assert.Equal(2.5, length.Meters);
-            Assert.Equal(2.5, Mass.Parse("2,5 kg").Kilograms);
+            Assert.Equal(2.5, Mass.Parse("2,5 kg", CultureInfo.CurrentCulture).Kilograms);
             Assert.True(Volume.TryParse("2,5 L", out var volume));
             Assert.Equal(Volume.Liter(2.5), volume);
         });
@@ -149,7 +149,7 @@ public class QuantityJsonTests
         {
             Assert.True(Length.TryParse("1,250.5 m", out var length));
             Assert.Equal(1250.5, length.Meters);
-            Assert.Equal(1250.5, Mass.Parse("1,250.5 kg").Kilograms);
+            Assert.Equal(1250.5, Mass.Parse("1,250.5 kg", CultureInfo.CurrentCulture).Kilograms);
             Assert.True(Volume.TryParse("1,250.5 L", out var volume));
             Assert.Equal(Volume.Liter(1250.5), volume);
         });
