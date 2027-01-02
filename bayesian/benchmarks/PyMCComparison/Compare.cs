@@ -8,6 +8,7 @@
 #:include Models.cs
 #:include Scoring.cs
 #:include Engines.cs
+#:include StanCsv.cs
 #:include StanCheck.cs
 #:include Study.cs
 #:include Report.cs
