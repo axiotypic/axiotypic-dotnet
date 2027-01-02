@@ -78,7 +78,7 @@ public class CategoricalColumnTests
         // The second layer repeats a category and lists its rows in another order.
         var first = Mark.Points(Column.Categorical(["Completed", "Started"], _stages), Column.Copy([1, 2]));
         var second = Mark.Points(Column.Categorical(["Processing", "Completed", "Processing"], _stages), Column.Copy([3, 4, 5]));
-        var layout = FixedTextLayout.Create(Figure.Single(Panel.Create(first, second)).Prepare());
+        var layout = FixedTextLayout.Create(Figure.Single(Panel.Create(first, second)).Prepare(TestContext.Current.CancellationToken));
 
         AssertPlaces(layout, layout.Panels[0], [2, 0, 1, 2, 1]);
 
@@ -92,7 +92,7 @@ public class CategoricalColumnTests
     {
         var upper = Plots.Points(Column.Categorical(["Completed"], _stages), Column.Copy([1]));
         var lower = Plots.Points(Column.Categorical(["Processing", "Started"], _stages), Column.Copy([2, 3]));
-        var layout = FixedTextLayout.Create(Figure.Grid(2, 1, upper, lower).WithSharedX().Prepare());
+        var layout = FixedTextLayout.Create(Figure.Grid(2, 1, upper, lower).WithSharedX().Prepare(TestContext.Current.CancellationToken));
 
         Assert.Equal(layout.Panels[0].PlotArea.X, layout.Panels[1].PlotArea.X);
         Assert.Equal(layout.Panels[0].PlotArea.Width, layout.Panels[1].PlotArea.Width);

@@ -44,11 +44,11 @@ public sealed class PreparedTable
         Columns = columns;
     }
 
-    internal PreparedTable(ImmutableArray<PreparedColumn> columns, CompleteRows rows)
+    internal PreparedTable(ImmutableArray<PreparedColumn> columns, CompleteRows rows, PreparationCancellation cancellation)
         : this(columns)
     {
         _observations = new(rows.Sources);
-        OmittedRows = rows.Omitted();
+        OmittedRows = rows.Omitted(cancellation);
     }
 
     // Adding the bounds of a stack keeps either the deferred row numbers of bars or the groups of a count table.
