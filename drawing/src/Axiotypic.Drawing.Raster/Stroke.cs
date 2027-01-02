@@ -347,7 +347,8 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
             {
                 var previous = correction;
                 var next = Pen.AddDashDistance(done, left, ref correction);
-                if (next > distance)
+                // A rounded boundary can coincide with the phase while the exact one lies on either side.
+                if (next > distance || (next == distance && correction > 0))
                 {
                     if (backward)
                     {
@@ -363,9 +364,8 @@ internal sealed class Stroke(Shape shape, Pen pen, Affine2D transform, WorkLimit
                     return;
                 }
 
-                if (next == distance)
+                if (next == distance && correction == 0)
                 {
-                    correction = 0;
                     break;
                 }
 

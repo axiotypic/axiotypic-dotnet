@@ -221,6 +221,48 @@ public class RasterizerTests
         Assert.Equal(alpha, image.GetRowSpan(0)[3]);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void ARoundedBoundaryDoesNotStartTheNextDash(double phase)
+    {
+        // After the first gap the distance rounds up to 1. Only the following dash reaches it.
+        var step = Math.ScaleB(1, -54);
+        var pen = new Pen(Colors.Black, 2)
+        {
+            Dashes = [Math.BitDecrement(1), step, step, 1],
+            DashPhase = phase,
+            Cap = LineCap.Square,
+        };
+        var page = new PictureBuilder(new(2, 2));
+        page.DrawLine(new(1, 1), new(1.5, 1), pen);
+        using var image = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        Assert.Equal(0, image.GetRowSpan(0)[3]);
+    }
+
+    [Theory]
+    [InlineData(1, 1, 255)]
+    [InlineData(1, 3, 0)]
+    [InlineData(-1, 1, 0)]
+    [InlineData(-1, 3, 255)]
+    public void ADotCanFallOnEitherSideOfARoundedBoundary(double phase, int steps, int alpha)
+    {
+        // From either end the second boundary is 1 ± 2^-54. Both distances round to 1.
+        // The pattern starts with a dash and ends with a gap after the second pass.
+        var longer = Math.BitDecrement(1);
+        var shorter = Math.ScaleB(steps, -54);
+        var pen = new Pen(Colors.Black, 2)
+        {
+            Dashes = [longer, shorter, 1, shorter, longer],
+            DashPhase = phase,
+            Cap = LineCap.Square,
+        };
+        var page = new PictureBuilder(new(2, 2));
+        page.DrawLine(new(1, 1), new(1, 1), pen);
+        using var image = Rasterizer.Render(page.Build(), cancellationToken: Token);
+        Assert.Equal(alpha, image.GetRowSpan(0)[3]);
+    }
+
     [Fact]
     public void ANegativePhaseKeepsTheLastUnitOfALongGap()
     {
