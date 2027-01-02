@@ -56,7 +56,8 @@ public sealed class Path2D
     /// <summary>Gets the bounds of the shape along each axis, or no value for an empty path.</summary>
     /// <remarks>
     /// The bounds measure the curves themselves and exclude the stroke. A control point outside the shape does
-    /// not enlarge the bounds. A turn too small to represent at its distance from the origin rounds outward.
+    /// not enlarge the bounds. An edge that a double cannot hold exactly rounds outward, so the bounds never stop
+    /// short of a curve.
     /// </remarks>
     public RectD? Bounds { get; }
 

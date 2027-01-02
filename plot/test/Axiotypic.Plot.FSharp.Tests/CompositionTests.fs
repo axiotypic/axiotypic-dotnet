@@ -50,6 +50,8 @@ let ``UTC ticks compare by instant and can return to automatic spacing`` () =
     let axis = Axis.utc |> Axis.withUtcTicks [| DateTime64 start; DateTime64 finish |]
     Assert.Equal(Axis.Utc().WithUtcTicks [| start.UtcDateTime; finish.UtcDateTime |], axis)
     Assert.Equal(Axis.utc, axis |> Axis.withAutomaticTicks)
+    let named = Axis.utc |> Axis.withUtcTickLabels [| start; finish |] [| "start"; "end" |]
+    Assert.Equal(Axis.Utc().WithUtcTicks([| start; finish |], [| "start"; "end" |]), named)
 
 [<Fact>]
 let ``Grid lines can be shown and hidden`` () =
@@ -117,6 +119,9 @@ let ``A tick format can be set and cleared`` () =
     Assert.Equal(Axis.Linear().WithTickFormat(TickFormat.Percent 1), percent)
     Assert.NotEqual(Axis.linear |> Axis.withTickFormat (TickFormat.Fixed 1), percent)
     Assert.Equal(Axis.linear, percent |> Axis.withTickFormat TickFormat.Automatic)
+    let date = Axis.utc |> Axis.withTickFormat TickFormat.Date
+    Assert.Equal(Axis.Utc().WithTickFormat TickFormat.Date, date)
+    Assert.NotEqual(Axis.utc |> Axis.withTickFormat TickFormat.Time, date)
 
 [<Fact>]
 let ``A figure can sit on the page of an app and leave the legend to it`` () =
