@@ -6,7 +6,9 @@ run-name: >-
   for AI session links
 
 on:
-  pull_request:
+  # Check metadata even when a PR conflicts or its head commit skips CI.
+  # This runs in the base repository. Never check out or run code from the PR.
+  pull_request_target:
     types: [opened, edited, reopened, synchronize, ready_for_review]
   issues:
     types: [opened, edited, reopened]
@@ -74,7 +76,7 @@ jobs:
           fi
       # A fork may allow commits that the base repository rejects.
       - name: Check pull request commit messages
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request_target'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
