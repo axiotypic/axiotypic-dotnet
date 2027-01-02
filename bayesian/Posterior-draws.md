@@ -180,7 +180,9 @@ before you use it, compare it with `posterior["beta"].ElementCount`.
 
 Here `v` is a variable, such as `posterior["beta"]`, and `q` is one element of it, such as
 `posterior.GetQuantity("beta", 1)`. The view of a variable has the element axis even for a scalar. `updated` is the
-result of an [update](Updates.md) or of `Reweight`. An imported posterior has `RawLogWeights()` too.
+result of an [update](Updates.md) or of `Reweight`. An `ImportedPosterior` has `RawLogWeights()` too. If its
+`HasImportanceWeights` is false, the view is an empty tensor with no `[chain, draw]` axes, so check that before you index
+it.
 
 In this table, the name says who owns the values. `To...` returns new arrays, which you can change without changing the
 draws. `Copy...To` fills a tensor that you supply. The others borrow. To keep a copy of a borrowed view, call `FlattenTo`
@@ -195,8 +197,9 @@ or `CopyTo` on it.
 chain-major order. Draw `d` of chain `c` is at position `c * DrawsPerChain + d`. For example, take two chains of three
 draws. Draw 1 of chain 1 is at position 1 × 3 + 1 = 4, counting from zero.
 
-`CopyDrawsTo(destination)` can fill a flat array with every element. Without gaps between the cells, element `e` of that
-draw is at position `(c * DrawsPerChain + d) * ElementCount + e`. The last axis changes fastest.
+`CopyDrawsTo(destination)` can fill a flat array with every element. If you create the `TensorSpan` from the array and
+the lengths alone, as below, the last axis changes fastest. Element `e` of that draw is then at position
+`(c * DrawsPerChain + d) * ElementCount + e`. If you also give strides, they set the positions instead.
 
 ```csharp
 var beta = posterior["beta"];
