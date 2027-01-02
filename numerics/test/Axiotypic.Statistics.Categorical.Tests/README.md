@@ -686,6 +686,11 @@ and degrees of freedom exactly. For probabilities, logits, covariance, likelihoo
 - C15 uses the 15 models and 24 profiles from the margin checks above. Compare every fitted count, then
   change reference and compare the covariance of all Yes versus No contrasts. For C31 include separated
   classes and zero trials. C37 checks the two-class reduction against grouped logistic regression.
+- The sparse C31 fit has 12 profiles, nine of them with one trial, and a different continuous predictor in each free
+  class. A separate program maximizes the multinomial likelihood by Newton's method with 60 digits, starting at zero.
+  It stops when the step is below 10⁻⁵⁰. The reference includes the covariance and two rows outside the training data.
+- Counts (5, 2, 0) at x = 0 and (3, 4, 6) at x = 1 have no finite maximum, because the last class never occurs at
+  x = 0. Changing the zero to one gives a finite fit that equals the observed proportions.
 - For C37, counts (2, 3) and (3, 2) give independent logits with variance 1/2 + 1/3 each. At unit spacing
   their difference is the slope, so its variance stays 5/3 when both predictors increase by a million.
 - Without an intercept, two successes at x = −1 and 1 give zero score and information 1/2 at slope zero.
