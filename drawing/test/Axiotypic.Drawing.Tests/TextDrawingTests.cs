@@ -378,7 +378,7 @@ public class TextDrawingTests
     public void AReplacementBoxIsDrawn()
     {
         // A tab has no glyph. Glyph 0 is the box, 1229 units wide, and A is 1401.
-        var style = new TextStyle(DejaVuSans.Regular, 20.48) { UnsupportedText = UnsupportedText.Replace };
+        var style = new TextStyle(DejaVuSans.Regular, 20.48) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
         Glyph[] expected = [new(0, 0, 16, 1493, 1368, 1493), new(1401, 0, 102, 1444, 1024, 1806), new(2630, 0, 16, 1493, 1368, 1493)];
 
         var marks = Read(builder => builder.DrawText(TextLayout.SingleLine("A\tA", style, TestContext.Current.CancellationToken), new(5, 30), Colors.Black));
@@ -663,8 +663,8 @@ public class TextDrawingTests
     {
         var picture = Build(builder =>
         {
-            builder.DrawText(Line("a\u0001", DejaVuSans.Regular, 10, UnsupportedText.Replace), new(10, 20), Colors.Black);
-            builder.DrawText(Line("a\u0002", DejaVuSans.Regular, 10, UnsupportedText.Replace), new(10, 40), Colors.Black);
+            builder.DrawText(Line("a\u0001", DejaVuSans.Regular, 10, UnsupportedTextHandling.Replace), new(10, 20), Colors.Black);
+            builder.DrawText(Line("a\u0002", DejaVuSans.Regular, 10, UnsupportedTextHandling.Replace), new(10, 40), Colors.Black);
         });
 
         Assert.Equal("a\uFFFD", Parse(Write(picture)).Element(Svg("desc"))!.Value);
@@ -872,7 +872,7 @@ public class TextDrawingTests
         using var stream = File.OpenRead(FontPath("DejaVuSans.ttf"));
         var line = Line("−", FontFace.Load(stream), 16);
         var builder = new PictureBuilder(s_page);
-        builder.DrawText(Line("−", s_noto, 16, UnsupportedText.Replace), new(12, 26), Colors.Black);
+        builder.DrawText(Line("−", s_noto, 16, UnsupportedTextHandling.Replace), new(12, 26), Colors.Black);
 
         var before = AllocationCounter.Start();
         builder.DrawText(line, new(12, 26), Colors.Black);
@@ -977,7 +977,7 @@ public class TextDrawingTests
     /// <summary>Checks the title of a text and the description of its file.</summary>
     private static void AssertText(string text, string expected)
     {
-        var line = Line(text, DejaVuSans.Regular, 16, UnsupportedText.Replace);
+        var line = Line(text, DejaVuSans.Regular, 16, UnsupportedTextHandling.Replace);
         Assert.Equal(text, line.Text);
 
         var root = Parse(Write(Build(builder => builder.DrawText(line, new(12, 26), Colors.Black))));
@@ -990,9 +990,9 @@ public class TextDrawingTests
         string text,
         FontFace face,
         double size,
-        UnsupportedText unsupported = UnsupportedText.Reject)
+        UnsupportedTextHandling unsupported = UnsupportedTextHandling.Reject)
     {
-        return TextLayout.SingleLine(text, new TextStyle(face, size) { UnsupportedText = unsupported }, TestContext.Current.CancellationToken);
+        return TextLayout.SingleLine(text, new TextStyle(face, size) { UnsupportedTextHandling = unsupported }, TestContext.Current.CancellationToken);
     }
 
     private static FontFace LoadNoto()

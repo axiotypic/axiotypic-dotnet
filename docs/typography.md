@@ -322,8 +322,8 @@ The preview therefore closes 22 of the 23 recorded differences and declines the 
 
 **A declined run stops the line.** `TextLayout.SingleLine` fails with the source range, the script and the faces tried.
 It never returns a line with some glyphs missing or a string shaped by a default path that is wrong for the script. A
-caller can ask for a visible replacement glyph by setting `TextStyle.UnsupportedText` to `Replace`, and the line then
-lists the replaced ranges. A letter and its marks are replaced together.
+caller can ask for a visible replacement glyph by setting `TextStyle.UnsupportedTextHandling` to `Replace`, and the line
+then lists the replaced ranges. A letter and its marks are replaced together.
 
 Some problems stop the line with either choice. They are a line break, a size that is too large or too small, a language
 or a feature that is not supported, a damaged font, a layout rule of a kind that the library lacks, and a limit on the
@@ -333,11 +333,6 @@ Some characters count as unsupported although the font may have them. One is a c
 turn part of a line from right to left, even if it belongs to no script. Another is a control
 character such as a tab, which never has a glyph. Private-use characters have no known script. A mark
 that only other scripts use, such as a Hebrew point, makes the letter before it unsupported too.
-
-**The setting and its type share a name.** `UnsupportedText` names the text, and the value says what to do with it, as
-in `UnsupportedText.Replace`. `EmptyPeriods` and `MissingValues` in other families follow the same pattern. The longer
-`UnsupportedTextHandling` would offer the same choices but break every caller that sets the option. Configuration that
-binds by property name would ignore the old key without an error, and the style would go back to `Reject`.
 
 Font lookups see joiners before layout hides their ink and advance. Renderers skip slots marked `IsHidden`.
 For a requested variation, layout first looks for a face supporting the sequence. If only the base is available,

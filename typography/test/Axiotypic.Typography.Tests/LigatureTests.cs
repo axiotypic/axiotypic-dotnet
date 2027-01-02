@@ -77,7 +77,7 @@ public class LigatureTests
     public void ReusingTheBufferForAnotherRunClearsTheAssociations()
     {
         // The missing question mark splits shaping into two calls on the same buffer.
-        var style = new TextStyle(Face([JoinLetters(6, 1, 2, 3)]), 1000) { UnsupportedText = UnsupportedText.Replace };
+        var style = new TextStyle(Face([JoinLetters(6, 1, 2, 3)]), 1000) { UnsupportedTextHandling = UnsupportedTextHandling.Replace };
         var line = TextLayout.SingleLine("A\u0301BC?X\u0301X\u0301X\u0301", style, TestContext.Current.CancellationToken);
 
         Assert.Single(line.Diagnostics);

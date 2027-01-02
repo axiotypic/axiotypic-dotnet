@@ -4,7 +4,7 @@
 namespace Axiotypic.Typography;
 
 /// <summary>What to do with text that the library cannot set or the font lacks.</summary>
-public enum UnsupportedText
+public enum UnsupportedTextHandling
 {
     /// <summary>Report the text and set nothing.</summary>
     Reject,
