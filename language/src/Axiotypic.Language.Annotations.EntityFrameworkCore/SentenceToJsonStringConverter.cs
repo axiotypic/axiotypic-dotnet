@@ -67,7 +67,7 @@ public sealed class SentenceToJsonStringConverter : ValueConverter<Sentence, str
     public static Sentence Snapshot(Sentence value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        var comments = new ReadOnlyValueCollection<string>(value.Comments);
+        var comments = new ReadOnlyValueList<string>(value.Comments);
         if (CanShareTokens(value))
         {
             return value with { Comments = comments };

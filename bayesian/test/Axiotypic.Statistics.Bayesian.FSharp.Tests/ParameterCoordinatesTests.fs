@@ -66,6 +66,36 @@ let ``Both forms give the same estimates`` () =
         Assert.InRange(left.Mean - right.Mean, -5. * error, 5. * error)
 
 [<Fact>]
+let ``Coefficients have the model of the core in both forms`` () =
+    let x = [| -1.; 0.; 2. |]
+    let design = DesignMatrixBuilder().Intercept().Continuous<float>("x", x).Build()
+    let spec = RegressionSpec(design, Response.Gaussian([| 0.1; 0.9; 3.2 |]), Link.Identity)
+    let scales (spread: Expr) = Functions.Concat(Expr.Constant 5., spread)
+    let program coordinates =
+        bayes {
+            let! spread = parameter "spread" (halfNormal 1.)
+            let! beta = coefficientsWith "beta" design.Schema (normal 0. (scales spread)) coordinates
+            do! observeGaussian "y" spec beta (Expr.FromDouble 1.)
+        }
+        |> build
+    let reference coordinates =
+        let model = Model()
+        let spread = model.Parameter("spread", HalfNormal 1.)
+        let beta = model.Coefficients("beta", design.Schema, Normal(0., scales spread), coordinates)
+        model.Observe("y", spec, beta, Expr.FromDouble 1.)
+        model
+    let position = [| log 0.8; 0.6; -1.1 |]
+    for coordinates, sampled in [ ParameterCoordinates.Values, "beta"; ParameterCoordinates.Standardized, "beta.z" ] do
+        let model = program coordinates
+        Assert.Equal<float * float array>(evaluate (reference coordinates) position, evaluate model position)
+        Assert.Equal<string list>(
+            [ "spread"; sampled ],
+            [ for parameter in model.Compile().Parameters -> parameter.Name ]
+        )
+        let prior = model.SamplePrior(5, 1UL)
+        Assert.Same(design.Schema, prior["beta"].Schema)
+
+[<Fact>]
 let ``A prior without a standardized form is refused`` () =
     let program =
         bayes {

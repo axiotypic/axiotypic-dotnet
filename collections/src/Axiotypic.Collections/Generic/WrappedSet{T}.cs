@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Collections.Generic;
@@ -12,42 +11,40 @@ namespace Axiotypic.Collections.Generic;
 /// </summary>
 /// <remarks>Equality is by reference. Use <see cref="ValueSet{T}"/> for a set that compares its contents.</remarks>
 /// <typeparam name="T">The type of element stored in the set.</typeparam>
-[CollectionBuilder(typeof(Set), nameof(Set.Create))]
-[SuppressMessage("Naming", "CA1716:Identifiers should not match keywords",
-    Justification = "Only Visual Basic reserves this word, and its code can write [Set].")]
-public class Set<T> : ISet<T>
+[CollectionBuilder(typeof(WrappedSet), nameof(WrappedSet.Create))]
+public class WrappedSet<T> : ISet<T>
 {
     private readonly ISet<T> _inner;
 
     /// <summary>
-    /// Initializes a new, empty <see cref="Set{T}"/>.
+    /// Initializes a new, empty <see cref="WrappedSet{T}"/>.
     /// </summary>
-    public Set()
+    public WrappedSet()
     {
         _inner = new HashSet<T>();
     }
 
     /// <summary>
-    /// Initializes a new <see cref="Set{T}"/> containing the distinct elements of <paramref name="set"/>.
+    /// Initializes a new <see cref="WrappedSet{T}"/> containing the distinct elements of <paramref name="set"/>.
     /// </summary>
     /// <remarks>
     /// The new set uses the default comparer. An argument whose declared type implements <see cref="ISet{T}"/> selects
     /// the overload that wraps the set or copies a <see cref="ReadOnlyValueSet{T}"/> with its comparer.
     /// </remarks>
-    public Set(IEnumerable<T> set)
+    public WrappedSet(IEnumerable<T> set)
     {
         ArgumentNullException.ThrowIfNull(set);
         _inner = new HashSet<T>(BackingSet.Unwrap(set));
     }
 
     /// <summary>
-    /// Initializes a new <see cref="Set{T}"/> wrapping the specified set as its backing store.
+    /// Initializes a new <see cref="WrappedSet{T}"/> wrapping the specified set as its backing store.
     /// </summary>
     /// <remarks>
     /// Copies a <see cref="ReadOnlyValueSet{T}"/> instead, and keeps its comparer, so that changes to the new set
     /// cannot reach it.
     /// </remarks>
-    public Set(ISet<T> set)
+    public WrappedSet(ISet<T> set)
     {
         ArgumentNullException.ThrowIfNull(set);
 

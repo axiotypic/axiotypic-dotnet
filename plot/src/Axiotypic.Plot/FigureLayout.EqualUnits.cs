@@ -116,7 +116,7 @@ internal sealed partial class FigureLayout
     /// <summary>Lists the automatic ticks to try on a short axis, from many to few, or none if the ticks cannot change.</summary>
     private ImmutableArray<Tick>[] ListSteps(PreparedScale scale)
     {
-        return scale is { Domain: { } domain, RequestedTicks: null, Categories.IsEmpty: true } ? [.. Sparse(domain, scale).Reverse()] : [];
+        return scale is { Domain: { } domain, RequestedTicks: null, Categories.IsEmpty: true } ? [.. _ticks.ListSparse(domain, scale).Reverse()] : [];
     }
 
     private static (FigureLayout Layout, Margins Margins)[] AlignUnits(

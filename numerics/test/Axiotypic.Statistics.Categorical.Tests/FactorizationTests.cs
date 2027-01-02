@@ -56,6 +56,67 @@ public sealed class FactorizationTests
     }
 
     [Fact]
+    public void C20ALargeRowEffectCannotHideAnOddsRatioOfFour()
+    {
+        var a = Axis("A");
+        var b = Axis("B");
+        var table = CountTable.Create([a, b], [10, 10, 10, 10]);
+        var terms = GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b));
+        Decomposable Fit(double x, double y, double z) => Decomposable.Fit(LogLinearSpec.Create(table, terms,
+            SamplingPlan.FixedTotal, Offset.Fixed(new[] { x, x, y, z })), cancellationToken: Token);
+
+        // The row terms cancel in the cross product. The last cell changes the odds ratio from one to four.
+        var interaction = Fit(1e17, 0, Math.Log(4));
+        Assert.Contains("offset", interaction.Ineligibility, StringComparison.Ordinal);
+        Assert.True(interaction.FittedCounts.IsEmpty);
+
+        var rows = Fit(double.MaxValue, double.MinValue, double.MinValue);
+        Assert.Null(rows.Ineligibility);
+        Assert.All(rows.FittedCounts.ToArray(), count => Assert.Equal(10, count, 1e-10));
+    }
+
+    [Fact]
+    public void C20TheOffsetToleranceAppliesToTheFullSpreadAcrossRows()
+    {
+        var a = TableAxis.Create<int>("A", [0, 1, 2]);
+        var b = Axis("B");
+        var table = CountTable.Create([a, b], [10, 10, 10, 10, 10, 10]);
+        var terms = GeneratorSet.Maximal(Generator.Of(a), Generator.Of(b));
+        Decomposable Fit(double x, double y, double z) => Decomposable.Fit(LogLinearSpec.Create(table, terms,
+            SamplingPlan.FixedTotal, Offset.Fixed(new[] { 0, x, 0, y, 0, z })), cancellationToken: Token);
+
+        // Each extreme is close to zero, but the two differ by 1.8 times the tolerance.
+        Assert.Contains("offset", Fit(0, 9e-11, -9e-11).Ineligibility, StringComparison.Ordinal);
+        Assert.Contains("offset", Fit(9e-11, 0, -9e-11).Ineligibility, StringComparison.Ordinal);
+        Assert.Null(Fit(0, 5e-11, -5e-11).Ineligibility);
+    }
+
+    [Fact]
+    public void C20TheSeparatorDeterminesWhichLevelsArePossible()
+    {
+        var r = Axis("R");
+        var s = Axis("S");
+        var o = Axis("O");
+        var a = Axis("A");
+        // At O = 0 only A = 1 is possible. At O = 1 the RS totals are 10, 20, 30, 40 and A splits 35:65.
+        long[] counts = [0, 4, 3, 7, 0, 6, 9, 11, 0, 2, 10, 20, 0, 8, 13, 27];
+        var support = CellMask.Create(Array.ConvertAll(counts, count => count > 0));
+        var table = CountTable.Create([r, s, o, a], counts, support);
+        var terms = GeneratorSet.Maximal(Generator.Of(r, s, o), Generator.Of(o, a));
+        var offsets = Enumerable.Range(0, 16).Select(i => i % 4 == 0 ? double.MaxValue : i / 2 + (i % 2) * 0.25).ToArray();
+        Decomposable Fit() => Decomposable.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(o), Offset.Fixed(offsets)),
+            cancellationToken: Token);
+        var fit = Fit();
+        Assert.Null(fit.Ineligibility);
+        double[] expected = [0, 4, 3.5, 6.5, 0, 6, 7, 13, 0, 2, 10.5, 19.5, 0, 8, 14, 26];
+        for (var i = 0; i < expected.Length; i++)
+            Assert.Equal(expected[i], fit.FittedCounts[i], 1e-10);
+
+        offsets[15] += 1;
+        Assert.Contains("offset", Fit().Ineligibility, StringComparison.Ordinal);
+    }
+
+    [Fact]
     [Trait("Tier", "Slow")]
     public void C20AnActiveMeanCannotUnderflowToZero()
     {
@@ -69,6 +130,47 @@ public sealed class FactorizationTests
         var fit = Decomposable.Fit(LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal), cancellationToken: Token);
         Assert.NotNull(fit.Ineligibility);
         Assert.True(fit.FittedCounts.IsEmpty);
+    }
+
+    [Fact]
+    public void C21TheFirstSamplingPlanFixesProfileWeightsEvenWithALooseFitTolerance()
+    {
+        var site = Axis("site");
+        var a = Axis("A");
+        var b = Axis("B");
+        var table = CountTable.Create([site, a, b], [2, 1, 1, 6, 20, 9, 11, 50]);
+        var stage = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b)), SamplingPlan.FixedBy(site));
+        var options = new LogLinearOptions { Counts = new CountFitOptions { Tolerance = 0.1 } };
+        var fit = StageFit.Combine(RecursiveSpec.Create(stage), options, Token);
+        Assert.Null(fit.Rejection);
+        var probabilities = fit.JointProbabilities.ToArray();
+        Assert.Equal(0.1, probabilities.Take(4).Sum(), 1e-12);
+        Assert.Equal(0.9, probabilities.Skip(4).Sum(), 1e-12);
+        Assert.Equal(3, fit.DegreesOfFreedom);
+
+        // Both sites split evenly. Any error in the fitted site totals drops out after conditioning.
+        var balanced = CountTable.Create([site, a], [1_000_000, 1_000_000, 2_000_000, 2_000_000]);
+        var even = LogLinearSpec.Create(balanced, GeneratorSet.Maximal(), SamplingPlan.FixedBy(site));
+        var exact = StageFit.Combine(RecursiveSpec.Create(even), options, Token);
+        Assert.Null(exact.Rejection);
+        Assert.Equal(2, exact.DegreesOfFreedom);
+        Assert.Equal(0, exact.Deviance, 1e-12);
+
+        // If a preceding stage gives each site half the mass, only that stage contributes to deviance.
+        var equalSites = LogLinearSpec.Create(balanced.Project(site), GeneratorSet.Maximal(), SamplingPlan.FixedTotal);
+        var twoStages = StageFit.Combine(RecursiveSpec.Create(equalSites, even), options, Token);
+        Assert.Null(twoStages.Rejection);
+        var expectedDeviance = 2 * (2_000_000 * Math.Log(2.0 / 3) + 4_000_000 * Math.Log(4.0 / 3));
+        Assert.Equal(expectedDeviance, twoStages.Deviance, 1e-8);
+
+        // Without a loose tolerance, check the full joint block. Its four pooled counts are 22, 10, 12 and 56.
+        var first = LogLinearSpec.Create(table.Project(site), GeneratorSet.Maximal(Generator.Of(site)), SamplingPlan.FixedTotal);
+        var joint = StageFit.Combine(RecursiveSpec.Create(first, stage), cancellationToken: Token);
+        Assert.Null(joint.Rejection);
+        Assert.Equal(3, joint.DegreesOfFreedom);
+        double[] expected = [0.022, 0.010, 0.012, 0.056, 0.198, 0.090, 0.108, 0.504];
+        for (var i = 0; i < expected.Length; i++)
+            Assert.Equal(expected[i], joint.JointProbabilities[i], 1e-10);
     }
 
     [Fact]
@@ -104,10 +206,27 @@ public sealed class FactorizationTests
             SamplingPlan.FixedTotal);
         var second = LogLinearSpec.Create(table.Project(w, m, d), GeneratorSet.Maximal(Generator.Of(w, m)), SamplingPlan.FixedBy(m, d));
         var last = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(t, m, d)), SamplingPlan.FixedBy(w, m, d));
-        var joint = StageFit.Combine(RecursiveSpec.Create(first, second, last), cancellationToken: Token);
+        LogLinearSpec[] stages = [first, second, last];
+        Assert.True(RecursiveSpec.TryCreate(stages, out var spec, out var reason), reason);
+        stages[0] = last;
+        var joint = StageFit.Combine(spec, cancellationToken: Token);
         Assert.Null(joint.Rejection);
+        Assert.Equal([1, 2, 4], joint.Stages.Select(stage => stage.DegreesOfFreedom));
+        Assert.Equal(0.23854129615945, joint.Stages[0].Deviance, 1e-8);
+        Assert.Equal(2.44469565466284, joint.Stages[1].Deviance, 1e-8);
+        Assert.Equal(9.61078668121735, joint.Stages[2].Deviance, 1e-8);
         Assert.Equal(1 + 2 + 4, joint.DegreesOfFreedom);
         Assert.Equal(1, joint.JointProbabilities.ToArray().Sum(), 1e-12);
+
+        // T given M,D uses every available parameter. W now accounts for both conditional restrictions.
+        var tFirst = LogLinearSpec.Create(table.Project(m, d, t), GeneratorSet.Maximal(Generator.Of(t, m, d)),
+            SamplingPlan.FixedBy(m, d));
+        var wLast = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(w, m)), SamplingPlan.FixedBy(m, d, t));
+        var reordered = StageFit.Combine(RecursiveSpec.Create(first, tFirst, wLast), cancellationToken: Token);
+        Assert.Null(reordered.Rejection);
+        Assert.Equal([1, 0, 6], reordered.Stages.Select(stage => stage.DegreesOfFreedom));
+        Assert.Equal(joint.Deviance, reordered.Deviance, 1e-8);
+
         double deviance = 0;
         for (var i = 0; i < counts.Length; i++)
         {
@@ -115,6 +234,7 @@ public sealed class FactorizationTests
             // P(M) P(D) P(W|M) P(T|M,D), with P(M) canceled.
             var probability = (double)Sum(4) / Sum(0) * Sum(10) / Sum(0) * Sum(13) / Sum(12);
             Assert.Equal(probability, joint.JointProbabilities[i], 1e-10);
+            Assert.Equal(probability, reordered.JointProbabilities[i], 1e-10);
             deviance += 2 * counts[i] * Math.Log(counts[i] / (probability * table.Total));
         }
 
@@ -123,6 +243,103 @@ public sealed class FactorizationTests
         var changed = CountTable.Create([d, m], [2, 3, 5, 7]);
         var wrong = LogLinearSpec.Create(changed, GeneratorSet.Maximal(), SamplingPlan.FixedTotal);
         Assert.Throws<ArgumentException>(() => RecursiveSpec.Create(wrong, second, last));
+        Assert.False(RecursiveSpec.TryCreate([wrong, second, last], out var rejected, out reason));
+        Assert.Null(rejected);
+        Assert.Contains("denominator", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void C21AResponseCannotConditionOnItselfThroughAnotherStage()
+    {
+        var a = Axis("A");
+        var b = Axis("B");
+        var table = CountTable.Create([a, b], [2, 4, 6, 8]);
+        var terms = GeneratorSet.Maximal(Generator.Of(a, b));
+        var aGivenB = LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(b));
+        var bGivenA = LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(a));
+        Assert.False(RecursiveSpec.TryCreate([aGivenB, bGivenA], out var spec, out var reason));
+        Assert.Null(spec);
+        Assert.Contains("Stage 1", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void C21OnlyAnImpossibleProfileCanOmitTheDenominator()
+    {
+        var a = Axis("A");
+        var b = Axis("B");
+        var table = CountTable.Create([a, b], [0, 0, 6, 4], CellMask.Create([false, false, true, true]));
+        var terms = GeneratorSet.Maximal(Generator.Of(a, b));
+        var last = LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(a));
+        var first = LogLinearSpec.Create(table.Project(a), GeneratorSet.Maximal(Generator.Of(a)), SamplingPlan.Poisson);
+        var fit = StageFit.Combine(RecursiveSpec.Create(first, last), cancellationToken: Token);
+        Assert.Null(fit.Rejection);
+        Assert.Equal(0, fit.DegreesOfFreedom);
+        Assert.Equal(0, fit.JointProbabilities[0]);
+        Assert.Equal(0, fit.JointProbabilities[1]);
+        Assert.Equal(0.6, fit.JointProbabilities[2], 1e-10);
+        Assert.Equal(0.4, fit.JointProbabilities[3], 1e-10);
+
+        var empty = CountTable.Create([a, b], [0, 0, 6, 4]);
+        var possible = LogLinearSpec.Create(empty.Project(a), GeneratorSet.Maximal(Generator.Of(a)), SamplingPlan.Poisson);
+        Assert.False(RecursiveSpec.TryCreate([possible, last], out _, out var reason));
+        Assert.Contains("support", reason, StringComparison.Ordinal);
+        var undefined = LogLinearSpec.Create(empty, terms, SamplingPlan.FixedBy(a));
+        Assert.False(RecursiveSpec.TryCreate([possible, undefined], out _, out reason));
+        Assert.Contains("zero denominator", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void C21OnlyTheFinalWeightedProbabilityMayRoundToZero()
+    {
+        var site = Axis("site");
+        var a = Axis("A");
+        StageFit Fit(long[] counts, double offset)
+        {
+            var table = CountTable.Create([site, a], counts);
+            var stage = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.FixedBy(site),
+                Offset.Fixed(new[] { offset, 0, 0, 0 }));
+            return StageFit.Combine(RecursiveSpec.Create(stage), cancellationToken: Token);
+        }
+
+        // Both conditionals round to double.Epsilon. The weighted values are about 0.562 and 0.360 of it.
+        var positive = Fit([0, 400_000, 300_000, 300_000], -744.1);
+        Assert.Null(positive.Rejection);
+        Assert.Equal(double.Epsilon, positive.JointProbabilities[0]);
+        var zero = Fit([0, 600_000, 200_000, 200_000], -744.95);
+        var failure = Assert.IsType<TableFitResult.Failure>(zero.Rejection);
+        Assert.Equal(TableFitError.InvalidSolution, failure.Error);
+        Assert.Equal(0, failure.Cell);
+        Assert.True(zero.JointProbabilities.IsEmpty);
+    }
+
+    [Fact]
+    public void C21APositiveMeanCanBeTooSmallToRepresentAsAProbability()
+    {
+        // The first mean is about 10⁻³¹⁸. Dividing by a million would round it to zero.
+        var table = CountTable.Create([Axis("A")], [0, 1_000_000]);
+        var stage = LogLinearSpec.Create(table, GeneratorSet.Maximal(), SamplingPlan.Poisson, Offset.Fixed(new[] { -746.0, 0 }));
+        var fit = StageFit.Combine(RecursiveSpec.Create(stage), cancellationToken: Token);
+        var failure = Assert.IsType<TableFitResult.Failure>(fit.Rejection);
+        Assert.Equal(TableFitError.InvalidSolution, failure.Error);
+        Assert.Equal(0, failure.Cell);
+        Assert.True(fit.JointProbabilities.IsEmpty);
+    }
+
+    [Fact]
+    public void C21ABoundaryStageDoesNotSupplyOrdinaryJointStatistics()
+    {
+        var a = Axis("A");
+        var b = Axis("B");
+        var table = CountTable.Create([a, b], [0, 4, 6, 4]);
+        var first = LogLinearSpec.Create(table.Project(a), GeneratorSet.Maximal(Generator.Of(a)), SamplingPlan.FixedTotal);
+        var last = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(a, b)), SamplingPlan.FixedBy(a));
+        var spec = RecursiveSpec.Create(first, last);
+        var fit = StageFit.Combine(spec, new LogLinearOptions { Boundary = BoundaryPolicy.Extend }, Token);
+        Assert.Same(first, Assert.Single(fit.Stages).Spec);
+        Assert.IsType<TableFitResult.Extended>(fit.Rejection);
+        Assert.True(fit.JointProbabilities.IsEmpty);
+        Assert.Null(fit.DegreesOfFreedom);
+        Assert.True(double.IsNaN(fit.Deviance));
     }
 
     [Fact]

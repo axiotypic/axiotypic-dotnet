@@ -48,7 +48,7 @@ internal sealed partial class FigureLayout
                     {
                         // Only strokes that reach the plot area need room around labels.
                         widest = Math.Max(widest, layer.Style.LineWidth);
-                        names = Localize(ContourLevels.Write(source.Levels));
+                        names = _ticks.Localize(ContourLevels.Write(source.Levels));
                     }
 
                     // The tracer visits levels in order. Skip any without a visible line and

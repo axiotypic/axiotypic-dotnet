@@ -295,7 +295,7 @@ public sealed class GroupedProportionsTests
         var model = new Model();
         var p = model.ProportionsBy("p", new Dirichlet(1, 1, 1), groups);
         model.Observe("y", new Multinomial(p, groups), Response.Multinomial([[10, 0, 0], [2, 3, 5]]));
-        var best = model.FindBestFit(new BestFitOptions(1690), cancellationToken: Token).GetFitOrThrow();
+        var best = model.FitMaximumLikelihood(new BestFitOptions(1690), cancellationToken: Token).GetFitOrThrow();
         Assert.Equal(4, best.ParameterCount);
         Assert.Equal(6, best.Estimates.Count);
         double[] expected = [1, 0, 0, 0.2, 0.3, 0.5];

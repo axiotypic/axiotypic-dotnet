@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <!-- Set<T> in Axiotypic.Collections is now WrappedSet<T>. The old name hid F#'s own Set type. The inherited members are the same. -->
+  <Suppression>
+    <DiagnosticId>CP0007</DiagnosticId>
+    <Target>T:Axiotypic.DataFrames.CategorySet`1</Target>
+    <Left>lib/net11.0/Axiotypic.DataFrames.dll</Left>
+    <Right>lib/net11.0/Axiotypic.DataFrames.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

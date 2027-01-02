@@ -643,9 +643,9 @@ Poisson regression, use the [regression library][regression] instead. It also gi
 Suppose 60 people try to recall a fact on each of five days. These counts are invented. In the model, a share `start` of
 people recall it at once, and the share then falls at a constant `rate` per day.
 
-`FindBestFit` looks for the highest **log likelihood**, which is the logarithm of the probability of the data. It climbs
-from 32 starting points, which it draws from the priors. A prior also sets the range of its parameter, so `start` stays
-between 0 and 1. The priors have no other effect. To let them count, [find the peak of the
+`FitMaximumLikelihood` looks for the highest **log likelihood**, the logarithm of the probability of the data. It climbs
+from 32 starting points drawn from the priors. A prior also sets the range of its parameter, so `start` stays between
+0 and 1. The prior densities do not enter the likelihood. To let them count, [find the peak of the
 posterior](#find-the-peak-of-the-posterior) or sample the model.
 
 The C# examples also need `using static Axiotypic.Statistics.Bayesian.Functions;`. In F#, open the namespaces above and
@@ -660,7 +660,7 @@ var start = model.Parameter("start", new Uniform(0, 1));
 var rate = model.Parameter("rate", new Exponential(1));
 model.Observe("recalled", new Binomial(start * Exp(-rate * days)), Response.Binomial(recalled, 60));
 
-var fit = model.FindBestFit(new BestFitOptions(Seed: 1)).GetFitOrThrow();
+var fit = model.FitMaximumLikelihood(new BestFitOptions(Seed: 1)).GetFitOrThrow();
 foreach (var estimate in fit.Estimates)
 {
     Console.WriteLine($"{estimate.Name}: {estimate.Value:F3} ± {estimate.StandardError:F3}");
@@ -683,7 +683,7 @@ let model =
     }
     |> build
 
-let fit = model.FindBestFit(BestFitOptions 1UL).GetFitOrThrow()
+let fit = model.FitMaximumLikelihood(BestFitOptions 1UL).GetFitOrThrow()
 
 for estimate in fit.Estimates do
     printfn $"{estimate.Name}: {estimate.Value:F3} ± {estimate.StandardError:F3}"
@@ -708,7 +708,7 @@ Two kinds of model need something else from you:
 
 - **A parameter without a prior.** `FreeParameter` has none, so
   [name a value for the searches to start from](#choose-where-the-searches-start).
-- **A model that uses `AddLogDensity`.** `FindBestFit` refuses it, because the library cannot tell whether a term
+- **A model that uses `AddLogDensity`.** `FitMaximumLikelihood` refuses it, because the library cannot tell whether a term
   describes the data. Declare the data with `Observe` or [`ObserveLogLikelihoods`](#supply-log-likelihoods-directly) instead.
 
 ### Choose where the searches start
@@ -723,7 +723,7 @@ var share = free.Parameter("start", new Uniform(0, 1)) * Exp(-free.FreeParameter
 free.Observe("recalled", new Binomial(share), Response.Binomial(recalled, 60));
 
 var first = new Dictionary<string, double[]> { ["rate"] = [0.1] };
-var same = free.FindBestFit(new BestFitOptions(Seed: 1), [first]).GetFitOrThrow();
+var same = free.FitMaximumLikelihood(new BestFitOptions(Seed: 1), [first]).GetFitOrThrow();
 ```
 
 ```fsharp
@@ -732,7 +732,7 @@ let share = free.Parameter("start", Uniform(0., 1.)) * Exp(-free.FreeParameter("
 free.Observe("recalled", Binomial share, Response.Binomial(recalled, 60))
 
 let first = readOnlyDict [ "rate", [| 0.1 |] ]
-let same = free.FindBestFit(BestFitOptions 1UL, [| first |]).GetFitOrThrow()
+let same = free.FitMaximumLikelihood(BestFitOptions 1UL, [| first |]).GetFitOrThrow()
 ```
 
 The estimates are the same as before.
@@ -760,7 +760,7 @@ var spread = groups.Parameter("spread", new HalfNormal(1));
 var z = groups.Parameter("z", new Normal(0, 1), new Dimension("group", 3));
 groups.Observe("hits", new Binomial(Logistic(mean + (spread * z))), Response.Binomial(hits, 20));
 
-static string Describe(Model model) => model.FindBestFit(new BestFitOptions(Seed: 1)) switch
+static string Describe(Model model) => model.FitMaximumLikelihood(new BestFitOptions(Seed: 1)) switch
 {
     BestFit fit => string.Join(", ", fit.Estimates.Select(e => $"{e.Name} = {e.Value} ({e.Position})")),
     FlatLikelihood => "The data do not settle every parameter.",
@@ -791,7 +791,7 @@ let groups =
     |> build
 
 let describe (model: Model) =
-    match model.FindBestFit(BestFitOptions 1UL).Value with
+    match model.FitMaximumLikelihood(BestFitOptions 1UL).Value with
     | :? BestFit as fit ->
         fit.Estimates
         |> Seq.map (fun e -> $"{e.Name} = {e.Value} ({e.Position})")
@@ -844,8 +844,8 @@ The data do not settle every parameter.
 
 The **posterior** combines the prior with the data. It says how plausible each parameter value is once you have both.
 Stan's [`optimize`][stan-optimize], PyMC's [`find_MAP`][pymc-find-map] and R's [`quap`][quap] look for its peak, which is
-also called the posterior mode or the maximum a posteriori (MAP) estimate. `FindBestFit` looks for another peak, that of
-the probability of the data. The prior matters there only through the range that it allows.
+also called the posterior mode or the maximum a posteriori (MAP) estimate. `FitMaximumLikelihood` maximizes the
+probability of the data. The prior matters there only through the range that it allows.
 
 To find the peak of the posterior, climb the log density of a compiled model with
 [`Lbfgs`](../numerics/Optimization.md#l-bfgs). First choose a scale, because the peak of a density depends on it. Suppose
@@ -854,7 +854,7 @@ are then three answers:
 
 | Method | Estimate | What is highest there |
 | --- | --- | --- |
-| `FindBestFit` | 6/9 = 0.667 | The probability of the data |
+| `FitMaximumLikelihood` | 6/9 = 0.667 | The probability of the data |
 | `Lbfgs`, with the prior added by hand | 7/11 = 0.636 | The posterior density of the chance, as in Stan by default |
 | `Lbfgs`, with the prior in `Parameter` | 8/13 = 0.615 | The posterior density of the log odds, as in Stan with `jacobian = true` |
 
@@ -876,7 +876,7 @@ var share = Logistic(byHand.FreeParameter("logOdds"));
 byHand.AddLogDensity(Log(share) + Log(1 - share)); // Beta(2, 2), without its constant.
 byHand.Observe("successes", new Binomial(share), Response.Binomial([6], 9));
 
-var fit = model.FindBestFit(new BestFitOptions(Seed: 1)).GetFitOrThrow();
+var fit = model.FitMaximumLikelihood(new BestFitOptions(Seed: 1)).GetFitOrThrow();
 Console.WriteLine($"Best fit: {fit["chance"].Value:F3}");
 Console.WriteLine($"Peak for the chance: {Peak(byHand):F3}");
 Console.WriteLine($"Peak for the log odds: {Peak(model):F3}");
@@ -939,7 +939,7 @@ let peak (model: Model) =
 
     1. / (1. + exp -search.Point.Span[0])
 
-let fit = model.FindBestFit(BestFitOptions 1UL).GetFitOrThrow()
+let fit = model.FitMaximumLikelihood(BestFitOptions 1UL).GetFitOrThrow()
 let best = fit["chance"]
 printfn $"Best fit: {best.Value:F3}"
 printfn $"Peak for the chance: {peak byHand:F3}"
@@ -971,8 +971,9 @@ of each, which you need to convert the peak back.
 Before you use a peak:
 
 - **Check it yourself.** This recipe searches from one point and does not check the curvature. `Converged` says only that
-  the slope is close to zero. That is also true at a lower peak, and in a dip between two peaks. `FindBestFit` searches
-  from several points and checks that the log likelihood falls in every direction from the best one.
+  the slope is close to zero. That is also true at a lower peak, and in a dip between two peaks.
+  `FitMaximumLikelihood` searches from several points and checks that the log likelihood falls in every direction
+  from the best one.
 - **Do not sample `byHand`.** Without the Jacobian, its draws match a flat prior for the chance and not `Beta(2, 2)`.
 - **Use `Sample` for estimates and intervals.** A peak can be far from the typical values of the posterior, above all
   with many parameters. Take 100 independent values, each with a standard normal distribution. The peak is at zero for

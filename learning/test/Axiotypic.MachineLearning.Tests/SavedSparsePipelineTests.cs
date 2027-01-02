@@ -76,6 +76,7 @@ public sealed class SavedSparsePipelineTests
         var pipeline = new FittedSparsePipeline<SparseRidgeRegressionModel>(new([2, 0.5]), new(2.5, 0, [0.5, -1], 0, 3, 4, 1e-9));
         Assert.Equal(expected, Save(pipeline));
         Assert.Equal(SavedTrainingData.None, pipeline.TrainingData);
+        AssertForeseesTrainingData(SavedTrainingData.None, pipeline.TryGetSavedTrainingData, pipeline.Save);
 
         var loaded = LoadPipeline<SparseRidgeRegressionModel>(expected);
         Assert.Equal([2, 0.5], loaded.Scaler.Scales);
@@ -242,9 +243,11 @@ public sealed class SavedSparsePipelineTests
         var own = start.Then(new OwnRegressor()).Fit(x, y, cancellationToken: Token);
         AssertNotSaved("UnknownStep. The model 'OwnModel'", own);
         Assert.Throws<NotSupportedException>(() => own.TrainingData);
+        AssertHasNoSavedForm(own.TryGetSavedTrainingData);
 
         var nested = start.Then(start.Then(Regressors.SparseRidge(1))).Fit(x, y, cancellationToken: Token);
         AssertNotSaved("UnknownStep. ", nested);
+        AssertHasNoSavedForm(nested.TryGetSavedTrainingData);
 
         var wrongWidth = new FittedSparsePipeline<SparseRidgeRegressionModel>(own.Scaler, SmallPipeline().Model);
         AssertNotSaved("DimensionMismatch. ", wrongWidth);

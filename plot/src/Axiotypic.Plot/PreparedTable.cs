@@ -21,6 +21,8 @@ namespace Axiotypic.Plot;
 /// A sampled function has one row per grid position. A nonfinite result is stored as NaN.
 /// A contour layer has one row per point of a line, with its level, the number of its line, x and y. Lines are numbered from one
 /// across all levels, which follow each other in increasing order. A line that returns to its start repeats its first point.
+/// A surface has one row per grid position, with x, y and the value as z. All x positions for the first y come first. A missing
+/// value is stored as NaN.
 /// A box plot has one row per observed category. Its outliers column
 /// holds an immutable array of the original values for each box, in the order of <see cref="OutlierRows"/>.
 /// A violin plot has one row per observed category. The shape column says density or points. The width is the greatest
@@ -77,7 +79,7 @@ public sealed class PreparedTable
 
     /// <summary>Gets indices of omitted observations or grid positions without a finite value.</summary>
     /// <remarks>
-    /// A contour layer counts its positions along the first y, then the second and so on. With n positions in x, the index i is
+    /// A contour layer and a surface count their positions along the first y, then the second and so on. With n positions in x, the index i is
     /// at column i % n and row i / n of the grid.
     /// </remarks>
     public ImmutableArray<int> OmittedRows { get; internal init; } = [];

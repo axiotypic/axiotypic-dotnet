@@ -360,6 +360,11 @@ The [tests](../learning/test/Axiotypic.MachineLearning.MLNet.Tests) show these r
   `MapKeyToVector` first. A missing key then gives a row of zeros.
 * **Least squares and slots.** If every row has a kind, its slots add up to 1. `OrdinaryLeastSquares` has an intercept,
   so it refuses such columns. Ridge accepts them.
+* **Labels.** A view made from a matrix keeps Double labels, so a fit to it uses the original targets. The evaluator
+  needs Single, and `WithSingleLabel` adds a rounded copy for it. A label that Single cannot hold is an error.
+* **Names.** A model uses slots by position. A caller can bind it to the slot names of the training view. The adapter
+  then refuses a view with other names, another order or no names before it reads a row. Names must be distinct and
+  nonempty.
 * **Scores.** `Score` is Single, because the ML.NET regression evaluator needs that type. A score that Single cannot
   hold is an error. The view computes a score when a cursor asks for it, one row at a time, and keeps the other columns
   and the row ids. `Predict` reads batches and gives Double.
@@ -411,7 +416,7 @@ Decide again if someone asks for the adapter, or if ML.NET makes its model write
 another way to put a model into one ML.NET file. This trial did not test it.
 
 A published adapter would also need several cursors with stable row ids, binary classification with `PredictedLabel` and
-`Probability`, slot names that are checked against the training columns, and a measured cost for each row.
+`Probability`, and a measured cost for each row.
 
 ## ONNX
 

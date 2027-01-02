@@ -133,12 +133,13 @@ public sealed class QuarantinedChangeFeedItem
     public bool DocumentTruncated { get; init; }
 
     /// <summary>
-    /// Gets the SHA-256 hash of the raw source JSON in lowercase hexadecimal, which is present even when
-    /// <see cref="Document"/> is not.
+    /// Gets the hash of the source document as <see cref="ComputeDocumentHash"/> computes it, even when
+    /// <see cref="Document"/> leaves the document out.
     /// </summary>
     /// <remarks>
-    /// It shows whether a record with the same id holds the same source document. It leaves out <c>_lsn</c>, which
-    /// the change feed adds to the document.
+    /// It shows whether a record with the same id holds the same source document. The host always sets it. If you
+    /// create a record with a <see cref="Document"/>, you can leave it <see langword="null"/>, and
+    /// <see cref="CosmosChangeFeedQuarantineStore"/> computes it and stores it. A record without a document needs it.
     /// </remarks>
     [JsonPropertyName("document_sha256")]
     public string? DocumentHash { get; init; }
@@ -167,7 +168,8 @@ public sealed class QuarantinedChangeFeedItem
     /// name, source id and ETag. The hash alone identifies the record. A new version of a source
     /// document has a new ETag, and so a record of its own.
     /// </remarks>
-    /// <param name="processorName">The processor name.</param>
+    /// <param name="processorName">The processor name. If it has a percent sign before two hexadecimal digits, which a
+    /// host does not allow, <see cref="CosmosChangeFeedQuarantineStore"/> refuses the id.</param>
     /// <param name="provenance">The source document's provenance.</param>
     /// <returns>An id that Cosmos accepts.</returns>
     public static string CreateId(string processorName, ChangeFeedItemProvenance provenance)
@@ -187,9 +189,50 @@ public sealed class QuarantinedChangeFeedItem
     }
 
     /// <summary>
-    /// Hashes the text of <paramref name="document"/> as it would be without its <c>_lsn</c> property.
+    /// Copies the record without its <see cref="Document"/>, for example because the document is too large to store.
     /// </summary>
-    internal static string ComputeDocumentHash(JsonElement document)
+    /// <remarks>
+    /// The copy has the document's <see cref="DocumentHash"/>, and <see cref="DocumentTruncated"/> is
+    /// <see langword="true"/>. It also keeps a reference to the document, which is not stored.
+    /// <see cref="CosmosChangeFeedQuarantineStore"/> needs it to compare the copy with an earlier record that has the
+    /// document. Do not dispose the <see cref="JsonDocument"/> that holds it until the copy has been stored.
+    /// </remarks>
+    /// <returns>The copy, or this record if it already leaves out its document.</returns>
+    /// <exception cref="InvalidOperationException">The record has no document and does not say that it leaves it out,
+    /// or its <see cref="DocumentHash"/> is not that of its document.</exception>
+    public QuarantinedChangeFeedItem WithoutDocument()
+    {
+        if (Document is not { } document)
+        {
+            return DocumentTruncated
+                ? this
+                : throw new InvalidOperationException("The record has no document to leave out.");
+        }
+
+        var documentHash = ComputeDocumentHash(document);
+
+        if (!string.IsNullOrEmpty(DocumentHash) && !string.Equals(DocumentHash, documentHash, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("The record's DocumentHash is not the hash of its Document.");
+        }
+
+        return Copy(document: null, documentTruncated: true, documentHash, deliveredDocument: document);
+    }
+
+    /// <summary>
+    /// Computes the <see cref="DocumentHash"/> of a source document.
+    /// </summary>
+    /// <remarks>
+    /// It is the SHA-256 hash of the document's JSON text as UTF-8, without the <c>_lsn</c> property that the change
+    /// feed adds to the document. White space and escapes change it, so compute it from the document as it was
+    /// delivered and not from one that was written again. An undefined <see cref="JsonElement"/> has the hash of empty
+    /// text.
+    /// </remarks>
+    /// <param name="document">The source document as it was delivered.</param>
+    /// <returns>The hash, as 64 lowercase hexadecimal digits.</returns>
+    /// <exception cref="ObjectDisposedException">The <see cref="JsonDocument"/> that holds the document was
+    /// disposed.</exception>
+    public static string ComputeDocumentHash(JsonElement document)
     {
         var json = document.ValueKind == JsonValueKind.Undefined ? [] : JsonMarshal.GetRawUtf8Value(document);
 
@@ -245,13 +288,48 @@ public sealed class QuarantinedChangeFeedItem
     }
 
     /// <summary>
+    /// Copies the record with a <see cref="DocumentHash"/>.
+    /// </summary>
+    internal QuarantinedChangeFeedItem WithDocumentHash(string documentHash)
+    {
+        return Copy(Document, DocumentTruncated, documentHash, DeliveredDocument);
+    }
+
+    private QuarantinedChangeFeedItem Copy(
+        JsonElement? document,
+        bool documentTruncated,
+        string documentHash,
+        JsonElement? deliveredDocument)
+    {
+        return new QuarantinedChangeFeedItem
+        {
+            Id = Id,
+            Partition = Partition,
+            Processor = Processor,
+            ProcessorVersion = ProcessorVersion,
+            Source = Source,
+            Reason = Reason,
+            FirstFailure = FirstFailure,
+            LastFailure = LastFailure,
+            Quarantined = Quarantined,
+            Attempts = Attempts,
+            Document = document,
+            DocumentTruncated = documentTruncated,
+            DocumentHash = documentHash,
+            DeliveredDocument = deliveredDocument,
+            TimeToLive = TimeToLive,
+        };
+    }
+
+    /// <summary>
     /// Gets whether <paramref name="property"/> of a delivered document is <c>_lsn</c>, the sequence number that the
     /// change feed adds. It is not part of the source document, whose version the ETag identifies.
     /// </summary>
     internal static bool IsSequenceNumber(JsonProperty property)
     {
-        // Compared without decoding it, which can throw.
-        return JsonMarshal.GetRawUtf8PropertyName(property).SequenceEqual("_lsn"u8);
+        // Decoding a name that is not text throws.
+        return JsonElementExtensions.IsText(JsonMarshal.GetRawUtf8PropertyName(property))
+            && property.NameEquals("_lsn"u8);
     }
 
     // The lengths keep the hashed text unambiguous. Without them ("ab", "c") and ("a", "bc") would be equal.
