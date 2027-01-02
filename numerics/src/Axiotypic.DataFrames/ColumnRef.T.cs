@@ -15,6 +15,10 @@ public sealed class ColumnRef<T> : ColumnRef where T : IEquatable<T>
     /// <summary>Selects rows where the value is neither null, NA nor floating-point NaN. Infinities are present.</summary>
     public RowPredicate IsPresent() => Matches(static value => !CategorySet.IsMissing(value));
 
+    /// <summary>Selects rows where the value is null, NA or floating-point NaN, as <see cref="ColumnProfile.MissingCount"/>
+    /// counts them. Infinities are present.</summary>
+    public RowPredicate IsMissing() => Matches(static value => CategorySet.IsMissing(value));
+
     /// <summary>Tests each value once in row order, including missing values.</summary>
     /// <remarks>If the predicate throws, selection stops and propagates the exception.</remarks>
     public RowPredicate Matches(Func<T, bool> predicate)

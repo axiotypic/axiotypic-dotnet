@@ -95,3 +95,53 @@ let ``decimal and missing decimal are distinct even without rows`` () =
     Assert.True(fees[0].IsNa)
     Assert.Throws<ArgumentException>(fun () -> Col.Named<Guid>("key") |> ignore) |> ignore
     Assert.Throws<ArgumentException>(fun () -> Col.Named<string>(" ") |> ignore) |> ignore
+
+[<Fact>]
+let ``an optional column is None only when no column has the name`` () =
+    let hours = Col.Named<float>("hours")
+    let times = Series.Create([| nan; nan |], "hours")
+    let mutableFrame =
+        DataFrame.Create(
+            times,
+            Series.Create([| "A"; "B" |], "site"),
+            Series.Create([| 1; 2 |], "twice"),
+            Series.Create([| 1.; 2. |], "twice")
+        )
+    let frames: IReadOnlyDataFrame list = [ mutableFrame; mutableFrame.AsReadOnly() ]
+
+    for frame in frames do
+        // Every value is missing, but the column is there.
+        match frame |> Frame.tryColumn hours with
+        | Some column -> Assert.Same(frame[0], column)
+        | None -> failwith "The column is present."
+
+        Assert.True((frame |> Frame.tryColumn (Col.Named<float>("weight"))).IsNone)
+
+        for name in [ "site"; "twice" ] do
+            let optional = Col.Named<float>(name)
+            let required = Assert.Throws<ArgumentException>("frame", fun () -> frame |> Frame.column optional |> ignore)
+            let error = Assert.Throws<ArgumentException>("frame", fun () -> frame |> Frame.tryColumn optional |> ignore)
+            Assert.Equal(required.Message, error.Message)
+
+    // The C# methods return a pair in F#.
+    let found, column = mutableFrame.TryGetColumn hours
+    Assert.True found
+    Assert.Same(times, column)
+    let found, _ = mutableFrame.TryGetColumn<float> "weight"
+    Assert.False found
+
+[<Fact>]
+let ``missing storage and missing values are separate questions`` () =
+    let hours = Col.Named<float>("hours")
+    let times = Series.Create([| 0.; nan; infinity |], "hours")
+    let counts = ReadOnlySeries.Create([| 0; 1; 2 |], "count")
+    let frame = ReadOnlyDataFrame.Create(times.AsReadOnly(), counts)
+    Assert.True(times.CanStoreMissing())
+    Assert.False(counts.CanStoreMissing())
+    let allowed = frame |> Frame.withColumn (Col.Named<int>("count").AllowMissing())
+    Assert.True(allowed[1].CanStoreMissing())
+
+    let gaps = frame |> Frame.selectRows (hours.IsMissing())
+    Assert.Equal<int>([| 1 |], gaps.Indices)
+    let profile = frame |> Frame.profile
+    Assert.Equal(profile[0].MissingCount, gaps.Count)

@@ -11,9 +11,11 @@ internal sealed partial class FrameSeries<T>
         new JoinKey<T>((IReadOnlySeries<T>)left, (IReadOnlySeries<T>)right, pair);
 
     // The series type table supplies NaN and the numeric NA sentinels. NaValue<T>.Na is default.
+    internal override bool CanStoreMissing => MissingValue<T>.Is(missing);
+
     internal override void RequireMissing(string name, string parameterName)
     {
-        if (!MissingValue<T>.Is(missing))
+        if (!CanStoreMissing)
         {
             throw new ArgumentException(
                 $"Column '{MessageText.Describe(name)}' needs a type that can store NA or NaN. Use WithColumn with AllowMissing() first.",

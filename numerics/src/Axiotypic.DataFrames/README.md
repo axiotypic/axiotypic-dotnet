@@ -501,9 +501,10 @@ including missing values, and produces a column without categories or labels. Ch
 in the next calculation. If your calculation or predicate throws, the operation stops and propagates
 the exception. The frame operations leave the input alone. Keep callbacks free of side effects.
 
-Use `visits.FilterRows(hours.Matches(h => h > 0))` when only the frame needs filtering. Both `FilterRows`
-and `SelectRows` also accept a Boolean array with one entry per row. `IsPresent()` excludes null, NA and NaN.
-It keeps both infinities. Use `MatchesNullable` when the answer can be unknown.
+Use `visits.FilterRows(hours.Matches(h => h > 0))` when only the frame needs filtering. Both `FilterRows` and
+`SelectRows` also accept a Boolean array with one entry per row. `IsPresent()` excludes null, NA and NaN. It keeps both
+infinities. `IsMissing()` selects the rows that `IsPresent()` excludes. Use `MatchesNullable` when the answer can be
+unknown.
 
 `TakeRows([2, 0, 2])` copies rows in that order, including the repeat. To reuse the positions, call
 `var first = RowSelection.Create(3, [2, 0, 2])`. If `next` selects rows from that result, `first.Then(next)` gives
@@ -657,6 +658,98 @@ Pass sort keys in priority order. Each key needs a direction and a missing place
 declared category order and keeps tied rows in their input order. Text uses ordinal order by default.
 For [custom category sets](#custom-category-equality), supply the comparer so that grouping, sorting, profiles
 and recoding can match the same values.
+
+### Tell a missing value from a missing column
+
+A file can lack a column, have a column with gaps, or have a column whose type has no room for a gap. Each case has its
+own check. In these visits one duration was not recorded, and nobody was weighed.
+
+```csharp
+using Axiotypic.DataFrames;
+
+var site = Col.Named<string>("site");
+var hours = Col.Named<double>("hours");
+var fee = Col.Named<int>("fee");
+var weight = Col.Named<double>("weight");
+ReadOnlyDataFrame visits =
+[
+    ReadOnlySeries.Create(["A", "A", "B"], "site"),
+    ReadOnlySeries.Create([1, double.NaN, 2], "hours"),
+    ReadOnlySeries.Create([10, 20, 30], "fee")
+];
+
+// Is there such a column?
+var rows = visits.TryGetColumn(hours, out var times) ? times.Length : 0; // 3
+var weighed = visits.TryGetColumn(weight, out _);                         // false
+
+// Which values are missing, and how many?
+var gaps = visits.SelectRows(hours.IsMissing());  // row 1
+var missing = visits.Profile()[1].MissingCount;   // 1
+
+// Can a join leave a gap in the column?
+var hoursCan = visits[1].CanStoreMissing();       // true, as NaN
+var feeCan = visits[2].CanStoreMissing();         // false
+var ready = visits.WithColumn(fee.AllowMissing()); // ready[2].CanStoreMissing() is true
+
+// Should one gap hide the mean of its group?
+var means = visits.GroupByColumns(site).Summarize(
+    hours.Mean(Missing.Omit).As("known"),          // 1, 2
+    hours.Mean(Missing.Propagate).As("complete")); // NaN, 2
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+
+let site = Col.Named<string>("site")
+let hours = Col.Named<float>("hours")
+let fee = Col.Named<int>("fee")
+let weight = Col.Named<float>("weight")
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "A"; "A"; "B" |], "site"),
+        ReadOnlySeries.Create([| 1.; nan; 2. |], "hours"),
+        ReadOnlySeries.Create([| 10; 20; 30 |], "fee")
+    )
+
+let rows =
+    match visits |> Frame.tryColumn hours with
+    | Some times -> times.Length // 3
+    | None -> 0
+let weighed = (visits |> Frame.tryColumn weight).IsSome // false
+let gaps = visits |> Frame.selectRows (hours.IsMissing()) // row 1
+let profile = visits |> Frame.profile // profile[1].MissingCount is 1
+let feeCan = visits[2].CanStoreMissing() // false
+let ready = visits |> Frame.withColumn (fee.AllowMissing()) // ready[2].CanStoreMissing() is true
+let means =
+    visits
+    |> Frame.groupByColumns [ site ]
+    |> Frame.summarize [
+        hours.Mean(Missing.Omit).As("known") // 1, 2
+        hours.Mean(Missing.Propagate).As("complete") // nan, 2
+    ]
+```
+
+`TryGetColumn` returns false only when no column has the name. It finds a column whose values are all missing. A blank or
+repeated name, the wrong type and unequal column lengths throw the same exceptions as `Column`, because each points to a
+mistake in the request or the frame. `TryGetSeries` takes no type and returns the first match.
+
+`CanStoreMissing()` depends on the type alone. `IsNullable` is a narrower check. It is true only for the NA types, so it
+is false for `double`, although a join can fill a gap in that column with NaN. Plain text is the reverse case. Null text
+counts as missing, but a join never fills a gap with null, so `CanStoreMissing()` is false for a `string` column.
+
+If you know pandas or R, these are the matching calls for the `hours` column:
+
+| Question | pandas | R | This library |
+| --- | --- | --- | --- |
+| Which values are missing? | `df["hours"].isna()` | `is.na(df$hours)` | `frame.SelectRows(hours.IsMissing())` |
+| How many are missing? | `df["hours"].isna().sum()` | `sum(is.na(df$hours))` | `MissingCount` in `frame.Profile()` |
+| Is there a column? | `"hours" in df.columns` | `"hours" %in% names(df)` | `frame.TryGetColumn(hours, out var column)` |
+
+`SelectRows` gives the positions of the rows, where `isna` and `is.na` give a Boolean for each row. In R, `is.na(df$hours)`
+is empty if a data frame has no `hours` column, so its sum is 0. Here `SelectRows` throws in that case. The group mean in
+pandas omits missing values by default. The mean here propagates them, like `mean` in R. Pass `Missing.Omit` where you would
+write `na.rm = TRUE`.
 
 ### Put numbers in bins
 
@@ -901,10 +994,11 @@ The two columns in a pair must agree on type and comparison rules. Different pai
 All three methods check every pair before reading values. They test uniqueness on the whole key. A missing part
 prevents a match and excludes the row from the uniqueness check. A join keeps the left keys and omits the right keys.
 
-**Prepare for a missing match.** Joins keep the original column types. Left and full joins leave gaps in
-right non-key columns for unmatched left rows. Right and full joins leave gaps in left non-key columns for
-unmatched right rows. Plain text, whole numbers and Booleans work when the column has no gap. Use `WithColumn`
-with `AllowMissing()` on each column that needs it. Check `region[i].IsNa` before reading the text in `region[i].Value`.
+**Prepare for a missing match.** Joins keep the original column types. Left and full joins leave gaps in right non-key
+columns for unmatched left rows. Right and full joins leave gaps in left non-key columns for unmatched right rows. Plain
+text, whole numbers and Booleans work when the column has no gap. Use `WithColumn` with `AllowMissing()` on each column
+that needs it. `CanStoreMissing()` is false for those columns. Check `region[i].IsNa` before reading the text in
+`region[i].Value`.
 
 `AllowMissing()` copies values, levels, their order and comparison rules, and value labels. Integers and `DateTime64`
 become `NaInt<T>`. The conversion rejects the maximum value, reserved for NA, even in an unused level or label key.

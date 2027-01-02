@@ -38,6 +38,21 @@ let mean = visits |> Frame.column hours |> fun times -> times.Mean<float>() // 1
 matches and share the selected series. Use `Frame.columnAt<float> 0` for a repeated or unnamed column.
 Bind again after replacing a column. For all mismatches, inspect `report.Issues` before binding.
 
+Use `Frame.tryColumn` for a column that a file may leave out. It returns `None` only when no column has the name.
+
+```fsharp
+let weight = Col.Named<float>("weight")
+let weighed =
+    match visits |> Frame.tryColumn weight with
+    | Some weights -> weights.Length
+    | None -> 0 // no "weight" column
+```
+
+A repeated name or the wrong type still raises `ArgumentException`. A column whose values are all missing is present.
+To find the missing values in a column, use `visits |> Frame.selectRows (hours.IsMissing())`. The
+[C# guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#tell-a-missing-value-from-a-missing-column)
+compares these checks with those in pandas and R.
+
 ## Select rows and columns
 
 Use the visits above to keep positive durations and the corresponding weights.
@@ -371,7 +386,8 @@ Each pair must agree on type and comparison rules. `ManyToOne` checks that each 
 visit occurs at most once in the reports. A missing part prevents a match and does not count as a duplicate.
 The result keeps both left keys. A right position of -1 means the visit has no report.
 
-Joins keep column types. A full join can leave gaps in non-key columns on either side. `AllowMissing()` keeps
+Joins keep column types. A full join can leave gaps in non-key columns on either side. Call `CanStoreMissing()` on a
+column to check whether it can hold one. `AllowMissing()` keeps
 categories, order and labels. It converts text to `NaValue<string>`, Booleans to `NaValue<bool>` and integers
 to `NaInt<_>`. It rejects the maximum integer of its type, which represents NA.
 

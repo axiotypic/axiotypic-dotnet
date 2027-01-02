@@ -13,6 +13,11 @@ module Frame =
     /// Get the existing series with this unique, case-sensitive name and exact type.
     val column: reference: ColumnRef<'T> -> frame: IReadOnlyDataFrame -> IReadOnlySeries<'T> when 'T :> IEquatable<'T>
 
+    /// Get the existing series, or None only if no column has this name. A duplicate or mistyped column raises
+    /// ArgumentException. A column whose values are all missing is present.
+    val tryColumn:
+        reference: ColumnRef<'T> -> frame: IReadOnlyDataFrame -> IReadOnlySeries<'T> option when 'T :> IEquatable<'T>
+
     /// Get a series by name. A missing, duplicate or mistyped column raises ArgumentException.
     val columnNamed<'T when 'T :> IEquatable<'T>> : name: string -> frame: IReadOnlyDataFrame -> IReadOnlySeries<'T>
 

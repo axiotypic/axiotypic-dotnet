@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 
 namespace Axiotypic.DataFrames;
@@ -12,6 +13,31 @@ public static partial class DataFrameExtensions
     /// <exception cref="ArgumentException">The name is blank, missing or ambiguous, the type is wrong or unsupported, or the frame has unequal lengths.</exception>
     public static IReadOnlySeries<T> Column<T>(this IReadOnlyDataFrame frame, string name) where T : IEquatable<T>
     {
+        return frame.TryGetColumn<T>(name, out var column)
+            ? column
+            : throw new ArgumentException(new FrameIssue(FrameIssueCode.Missing, name, typeof(T)).ToString(), nameof(frame));
+    }
+
+    /// <summary>Finds a unique column with the required name and type. Shares the series and its storage.</summary>
+    /// <exception cref="ArgumentNullException">The frame or reference is null.</exception>
+    /// <exception cref="ArgumentException">The column is missing, ambiguous or mistyped, or the frame has unequal lengths.</exception>
+    public static IReadOnlySeries<T> Column<T>(this IReadOnlyDataFrame frame, ColumnRef<T> reference) where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        return frame.Column<T>(reference.Name);
+    }
+
+    /// <summary>Finds an optional column by ordinal comparison of its name. Returns false only if no column has the name.</summary>
+    /// <remarks>An error in the frame or the request still throws, as it does for <see cref="Column{T}(IReadOnlyDataFrame, string)"/>.
+    /// A column whose values are all missing is present.</remarks>
+    /// <param name="frame">The frame to search.</param>
+    /// <param name="name">The case-sensitive column name.</param>
+    /// <param name="column">The original series, or null if no column has the name.</param>
+    /// <exception cref="ArgumentNullException">The frame or name is null.</exception>
+    /// <exception cref="ArgumentException">The name is blank or ambiguous, the type is wrong or unsupported, or the frame has unequal lengths.</exception>
+    public static bool TryGetColumn<T>(this IReadOnlyDataFrame frame, string name,
+        [NotNullWhen(true)] out IReadOnlySeries<T>? column) where T : IEquatable<T>
+    {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Series.ThrowIfNotSupported<T>();
@@ -20,12 +46,14 @@ public static partial class DataFrameExtensions
         {
             if (!names.TryFind(name, out var found))
             {
-                throw MissingColumn();
+                column = null;
+                return false;
             }
 
-            return found.Second is int second
+            column = found.Second is int second
                 ? throw AmbiguousColumn(found.First, second)
                 : RequireColumn<T>(readOnly[found.First], found.First, nameof(frame));
+            return true;
         }
 
         // Names can change between calls. A later match is ambiguous even if only one has the requested type.
@@ -51,22 +79,25 @@ public static partial class DataFrameExtensions
             first = i;
         }
 
-        return match is null ? throw MissingColumn() : RequireColumn<T>(match, first, nameof(frame));
-
-        ArgumentException MissingColumn() =>
-            new(new FrameIssue(FrameIssueCode.Missing, name, typeof(T)).ToString(), nameof(frame));
+        column = match is null ? null : RequireColumn<T>(match, first, nameof(frame));
+        return column is not null;
 
         ArgumentException AmbiguousColumn(int a, int b) =>
             new(new FrameIssue(FrameIssueCode.Ambiguous, name, typeof(T), a, b).ToString(), nameof(frame));
     }
 
-    /// <summary>Finds a unique column with the required name and type. Shares the series and its storage.</summary>
+    /// <summary>Finds an optional column with the required name and type. Returns false only if no column has the name.</summary>
+    /// <remarks>Shares the series and its storage. A column whose values are all missing is present.</remarks>
+    /// <param name="frame">The frame to search.</param>
+    /// <param name="reference">The required name and type.</param>
+    /// <param name="column">The original series, or null if no column has the name.</param>
     /// <exception cref="ArgumentNullException">The frame or reference is null.</exception>
-    /// <exception cref="ArgumentException">The column is missing, ambiguous or mistyped, or the frame has unequal lengths.</exception>
-    public static IReadOnlySeries<T> Column<T>(this IReadOnlyDataFrame frame, ColumnRef<T> reference) where T : IEquatable<T>
+    /// <exception cref="ArgumentException">The column is ambiguous or mistyped, or the frame has unequal lengths.</exception>
+    public static bool TryGetColumn<T>(this IReadOnlyDataFrame frame, ColumnRef<T> reference,
+        [NotNullWhen(true)] out IReadOnlySeries<T>? column) where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(reference);
-        return frame.Column<T>(reference.Name);
+        return frame.TryGetColumn(reference.Name, out column);
     }
 
     /// <summary>Returns the original series at a zero-based position, even when the name is absent or repeated.</summary>
