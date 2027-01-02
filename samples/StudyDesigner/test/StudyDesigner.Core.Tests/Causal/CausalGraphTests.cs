@@ -243,6 +243,18 @@ public class CausalGraphTests
         Assert.True(GraphDrawing.GetHeight(graph.Remove(middle, middle + 1).Arrange()) < height);
     }
 
+    // More variables also make the drawing higher, whatever their arrows are. These two boxes are as close as an arrow allows.
+    [Fact]
+    public void Arrow_StaysWhenAnotherVariableGoes()
+    {
+        var graph = CausalGraph.Create(
+            Enumerable.Range(0, 8).Select(id => new GraphVariable(id, "V" + id, true, id < 2 ? 0 : 1, id == 1 ? 0.2 : 0)),
+            [new(0, 1, 0.3)]);
+
+        Assert.Single(GraphDrawing.Create(new() { Graph = graph }, null, 756).Arrows);
+        Assert.Single(GraphDrawing.Create(new() { Graph = graph.Remove(7) }, null, 756).Arrows);
+    }
+
     // The effects of a path go in the gaps between its boxes, which are little higher than an effect.
     [Theory]
     [InlineData(6)]
@@ -272,6 +284,29 @@ public class CausalGraphTests
         Assert.DoesNotContain(drawing.Variables, drawn => Overlap(label, drawn));
         Assert.Equal(new(GripKind.Arrow, 6, 7),
             drawing.GetGrip(label.X + (label.Width / 2), label.Y + (label.Height / 2), GraphSelection.None));
+
+        // Both ends are in reach of each other, so a person takes hold of the nearer one.
+        var selected = GraphSelection.Arrow(6, 7);
+        Assert.Equal(new(GripKind.ArrowStart, 6, 7), drawing.GetGrip(arrow.Start.X, arrow.Start.Y, selected));
+        Assert.Equal(new(GripKind.ArrowEnd, 6, 7), drawing.GetGrip(arrow.Head[0].X, arrow.Head[0].Y, selected));
+    }
+
+    // The effect has no space between the boxes. At the top or the bottom of the drawing, it has space on one side only.
+    [Theory]
+    [InlineData(0, 0, 1)]
+    [InlineData(0, 1, 0)]
+    [InlineData(1, 0, 1)]
+    [InlineData(1, 1, 0)]
+    public void EffectBetweenCloseBoxes_IsInsideTheDrawing(double y, int from, int to)
+    {
+        var graph = CausalGraph.Create(
+            [new(0, "A", true, 0, y), new(1, "B", true, GraphDrawing.SmallestStep, y)], [new(from, to, 0.3)]);
+        var drawing = GraphDrawing.Create(new() { Graph = graph }, null, GraphDrawing.SmallestWidth);
+        var label = Assert.Single(drawing.Arrows).LabelBounds;
+
+        Assert.DoesNotContain(drawing.Variables, drawn => Overlap(label, drawn));
+        Assert.True(label.X >= 0 && label.Right <= drawing.Width);
+        Assert.True(label.Y >= 0 && label.Bottom <= drawing.Height);
     }
 
     [Fact]
