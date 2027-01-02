@@ -74,9 +74,9 @@ Push your branch and open a draft pull request against `main`. The "Rules for ev
 [tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32) say how to write its title. The description
 starts from a template. Fill in every section.
 
-CI then runs [the checks for a draft](docs/development.md#what-ci-checks), which are lint and the Ubuntu x64 build. If
-you changed only prose, such as Markdown, it runs only lint. If your pull request comes from a fork, a maintainer may
-have to approve the run first. Fix each check that fails.
+CI then runs [the checks for a draft](docs/development.md#what-ci-checks), which are lint and the Ubuntu x64 build.
+For prose alone, CI runs only lint. Markdown files that the compiler or tests read count as code. If your pull request
+comes from a fork, a maintainer may have to approve the run first. Fix each check that fails.
 
 ## 8. Ask for review
 
@@ -215,10 +215,9 @@ and leaves the choice of where to wrap to you. It does not apply fixes.
 - **Package versions are central,** in `Directory.Packages.props`. The .NET tools' versions are in `dotnet-tools.json`.
 - **Coding standards.** [This page](docs/coding-standards.md) covers what the build and the linters cannot check, such as
   limits on input, tests that can fail and evidence for speed.
-- **`main` is protected.** Every change needs a pull request and passing checks: the five builds in
-  [`ci.yml`](.github/workflows/ci.yml), and [`lint.yml`](.github/workflows/lint.yml). The merge queue
-  runs these checks again and merges with a squash. No one can bypass this. A change to Markdown or `.qmd` files alone
-  [does not start the builds](docs/development.md#what-ci-checks).
+- **`main` is protected.** Every pull request needs [lint](.github/workflows/lint.yml) and the
+  [five builds](.github/workflows/ci.yml). [Prose alone](docs/development.md#what-ci-checks) skips the builds.
+  The merge queue repeats the checks and merges with a squash.
 
 ## License of your contribution
 

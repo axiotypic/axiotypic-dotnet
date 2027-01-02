@@ -20,6 +20,11 @@ type Joint = { Names: string array; Mean: float array; Covariance: float[,] }
 
 let private indexOf (names: string array) name = Array.IndexOf(names, name)
 
+let private parentIndex (names: string array) child parent =
+    let index = Array.IndexOf(names, parent, 0, child)
+    if index < 0 then invalidArg "equations" "Each equation must follow those of its parents."
+    index
+
 let private factor (matrix: float[,]) =
     let view = NumericMatrix(matrix).AsReadOnlyTensorSpan()
     CholeskyFactorization.Create &view
@@ -68,8 +73,9 @@ let joint equations =
     for i in 0 .. names.Length - 1 do
         effects[i, i] <- 1.
         for parent, slope in equations[i].Terms do
+            let k = parentIndex names i parent
             for source in 0 .. i - 1 do
-                effects[i, source] <- effects[i, source] + slope * effects[indexOf names parent, source]
+                effects[i, source] <- effects[i, source] + slope * effects[k, source]
 
     let sources = equations |> Array.indexed
 
@@ -91,9 +97,9 @@ let set name value equations =
     equations
     |> List.map (fun other -> if other.Name = name then { equation name value [] with Variance = 0. } else other)
 
-/// The distribution of the other variables after observing one without error. The precision matrix, the inverse of
-/// the covariance, holds the answer. Its block for the other variables is the inverse of their conditional covariance.
-let given name value joint =
+// The precision matrix is the inverse of the covariance. Its block for the other variables is the inverse of
+// their conditional covariance.
+let private givenByPrecision name value joint =
     let observed = indexOf joint.Names name
     let precision = (factor joint.Covariance).GetInverse()
     let rest = [| 0 .. joint.Names.Length - 1 |] |> Array.filter ((<>) observed)
@@ -127,6 +133,14 @@ let observe (observations: (string * float) list) joint =
 
     { Names = rest; Mean = result.Mean.ToArray(); Covariance = Matrix.Create(result.Covariance).ToArray() }
 
+/// The distribution of the other variables after observing one without error.
+let given name value joint =
+    // An intervention makes the full covariance singular. Only the observed block needs an inverse in observe.
+    if seq { 0 .. joint.Names.Length - 1 } |> Seq.exists (fun i -> joint.Covariance[i, i] = 0.) then
+        observe [ name, value ] joint
+    else
+        givenByPrecision name value joint
+
 /// Regresses each variable on all that precede it in the order, whether or not an arrow joins them. A single factor of
 /// the covariance holds every regression. Row i of its inverse, times its diagonal entry i, leaves the error of i.
 let regressions order joint =
@@ -157,8 +171,8 @@ let draw count (seed: int) equations =
     let steps =
         equations
         |> List.toArray
-        |> Array.map (fun equation ->
-            let terms = [| for parent, slope in equation.Terms -> draws[indexOf names parent], slope |]
+        |> Array.mapi (fun i equation ->
+            let terms = [| for parent, slope in equation.Terms -> draws[parentIndex names i parent], slope |]
             struct (equation.Intercept, sqrt equation.Variance, terms))
 
     for i in 0 .. count - 1 do
@@ -174,7 +188,12 @@ let draw count (seed: int) equations =
 /// The largest absolute error of the sample means, in standard deviations, and of the sample covariances, in products
 /// of two standard deviations.
 let largestErrors (draws: float array array) joint =
+    let invalid (values: float array) = values.Length < 2 || values.Length <> draws[0].Length
+    if draws.Length <> joint.Names.Length || Array.exists invalid draws then
+        invalidArg (nameof draws) "Supply the same number of draws for every variable, at least two."
+
     let scales = Array.init draws.Length (fun i -> sqrt joint.Covariance[i, i])
+    if Array.contains 0. scales then invalidOp "A fixed variable has no standardized error."
     let means = draws |> Array.map Array.average
 
     let covariance i j =

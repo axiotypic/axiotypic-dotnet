@@ -240,6 +240,37 @@ public class LongNameTests
         Assert.Equal(title, Assert.Single(Labels(Create(prepared, new(500, 200)), LabelRole.Legend)).Text);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALegendOnTheRightIsOutsideTheColorBar(bool shared)
+    {
+        var points = Mark.Points(Column.Copy([0, 1, 2]), Column.Copy([3, 1, 2])).WithColorValues(Column.Copy([0, 50, 100])).WithTitle("Schools");
+        var panel = Panel.Create(points);
+        var figure = shared ? Figure.Grid(1, 2, panel, panel).WithSharedColorScale().WithSharedLegend() : Figure.Single(panel);
+        var layout = figure.WithLegendPlacement(LegendPlacement.Right).Prepare().Layout(_page, _style, CultureInfo.InvariantCulture, Token);
+
+        CheckLabels(layout, _page);
+        var bar = Labels(layout, LabelRole.ColorTick);
+        var legend = Assert.Single(Labels(layout, LabelRole.Legend));
+        Assert.NotEmpty(bar);
+        Assert.All(bar, label => Assert.True(label.Box.X > layout.Panels[^1].PlotArea.Right));
+
+        // The sample is to the left of the text.
+        Assert.All(bar, label => Assert.True(label.Box.Right < legend.Box.X - 12));
+    }
+
+    [Fact]
+    public void ATextInThePlotCannotReachOverALegendOnTheRight()
+    {
+        // The text is 120 units long and starts near the right end of the plot area.
+        var line = Mark.Line(Column.Copy([0, 1]), Column.Copy([0, 1])).WithTitle("Schools");
+        var label = Mark.Text(Column.Copy([1]), Column.Copy([1]), Column.Copy([new string('w', 20)])).WithTextPlacement(TextPlacement.Right);
+        var figure = Figure.Single(Panel.Create(line, label)).WithLegendPlacement(LegendPlacement.Right);
+        Assert.Null(FigureLayout.Create(figure.Prepare(), _page, _text, out var faults, Token));
+        Assert.Contains("past the right edge of the space beside the legend", Assert.Single(faults).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ALegendOnTheRightUsesTheFewestColumnsThatFit()
     {

@@ -20,6 +20,9 @@ internal sealed record PreparedPanel(string Key, PreparedScale X, PreparedScale 
 {
     /// <summary>Gets whether one unit has the same length on both axes, which are then linear.</summary>
     public bool EqualUnits { get; init; }
+
+    /// <summary>Gets the color bar of the panel, or null if no layer has color values. A grid can draw one bar for all its panels instead.</summary>
+    public PreparedColorBar? ColorBar { get; init; }
 }
 
 /// <summary>How a scale turns a value into a position.</summary>
@@ -109,12 +112,16 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End)
 
         static string Write(ExactNumber limit, double rounded, bool fromDouble)
         {
-            // A calculated limit can be outside the range of a double. Infinity or zero would then be wrong.
-            return fromDouble && double.IsFinite(rounded) && (rounded != 0 || limit.IsZero)
-                ? rounded.ToString("R", CultureInfo.InvariantCulture)
-                : limit.ToString();
+            return fromDouble && CanShorten(limit, rounded) ? rounded.ToString("R", CultureInfo.InvariantCulture) : limit.ToString();
         }
     }
+
+    /// <summary>Returns the number that the text for a reader stands for. It differs from the exact one only for a double.</summary>
+    public static ExactNumber Shorten(ExactNumber number, bool fromDouble) =>
+        fromDouble && number.ToDouble() is var rounded && CanShorten(number, rounded) ? ExactNumber.FromShortestText(rounded) : number;
+
+    // A calculated limit can be outside the range of a double. Infinity or zero would then be wrong.
+    private static bool CanShorten(ExactNumber number, double rounded) => double.IsFinite(rounded) && (rounded != 0 || number.IsZero);
 }
 
 /// <summary>A layer with its values, and where they come from.</summary>
@@ -159,6 +166,9 @@ internal sealed record PreparedLayer(
     public int Look { get; init; }
 
     public LayerStyle Style { get; init; } = LayerStyle.Default;
+
+    /// <summary>Gets the numbers that give each point its color, or null if the whole layer has one color.</summary>
+    public PointColors? Colors { get; init; }
 
     public bool Caps { get; init; }
 

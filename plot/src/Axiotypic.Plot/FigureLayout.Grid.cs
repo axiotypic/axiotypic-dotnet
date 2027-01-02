@@ -72,7 +72,14 @@ internal sealed partial class FigureLayout
             valid &= DrawLegend(figure, size, top, text.ForPanel(), request, page, labels, problems, out right, out bottom);
         }
 
-        var width = Math.Max(0, (right - ((shape.Columns - 1) * CellGap)) / shape.Columns);
+        var bar = figure.SharedColorBar is { IsEmpty: false } shared
+            ? new ColorBarLayout(shared, "the grid", text.ForPanel(), Math.Max(0, bottom - top - (2 * Padding)))
+            : null;
+        var inner = bar is null ? right : right - bar.Width - BarGap;
+
+        // Written so that NaN, which huge text can give, leaves nothing.
+        inner = inner > 0 ? inner : 0;
+        var width = Math.Max(0, (inner - ((shape.Columns - 1) * CellGap)) / shape.Columns);
         var cellHeight = Math.Max(0, (bottom - top - ((shape.Rows - 1) * CellGap)) / shape.Rows);
         var clip = new RectD(0, 0, width, cellHeight);
         var aligned = shape.Sharing.X != AxisSharing.Independent || shape.Sharing.Y != AxisSharing.Independent;
@@ -88,7 +95,7 @@ internal sealed partial class FigureLayout
             var down = top + ((cell / shape.Columns) * (cellHeight + CellGap));
             var bounds = new RectD(left, down, width, cellHeight);
             var layout = CreatePanel("panel", null, figure.Panels[i], bounds, common ?? text.ForPanel(), figure.Style, request, cellColor,
-                out var faults, cancellationToken, shape.Sharing.Legend, placements?[i]);
+                out var faults, cancellationToken, shape.Sharing, placements?[i]);
             problems.AddRange(faults);
             if (layout is null)
             {
@@ -107,12 +114,29 @@ internal sealed partial class FigureLayout
             RectD Move(RectD rect) => new(rect.X + left, rect.Y + down, rect.Width, rect.Height);
         }
 
+        if (bar is not null)
+        {
+            // Even without every plot area, look for a bar that the page has no room for.
+            var (first, last) = (top + Padding, bottom - Padding);
+            var placement = panels.Count == figure.Panels.Length
+                ? bar.Place(inner - Padding + BarGap, first, last, panels.Min(panel => panel.PlotArea.Y), panels.Max(panel => panel.PlotArea.Bottom))
+                : bar.Place(inner - Padding + BarGap, first, last, first, last);
+            valid &= bar.Check(placement, null, problems);
+            var found = problems.Count;
+            bar.FindFaults(placement, null, "page", size, problems);
+            valid &= problems.Count == found;
+            if (valid)
+            {
+                labels.AddRange(bar.Draw(page, placement, figure.Style));
+            }
+        }
+
         diagnostics = problems.DrainToImmutable();
         return valid ? new(page.Build(), panels.MoveToImmutable(), labels.DrainToImmutable(), diagnostics, figure) : null;
     }
 
     private readonly record struct SharedSpace(
-        double Bottom, double Below, double YTitle, double Side, bool Narrow, NameShape Names, double? Left = null);
+        double Bottom, double Below, double YTitle, bool Narrow, NameShape Names, double? Left = null);
 
     /// <summary>Shares the room for markers only along the axes that must align.</summary>
     private static (double X, double Y)[] SharedEdges(PreparedFigure figure)
@@ -140,7 +164,7 @@ internal sealed partial class FigureLayout
         }
     }
 
-    /// <summary>Reserves the deepest bottom margin of each y group, then the widest left and right margins of each x group.</summary>
+    /// <summary>Reserves the deepest bottom margin of each y group, then the widest left margin of each x group.</summary>
     private static (FigureLayout Layout, Margins Margins)[] Align(
         PreparedFigure figure, SizeD size, TextMeasurer text, LegendRequest legend, (double X, double Y)[] edges,
         AxisRequest[]? requests, CancellationToken cancellationToken)
@@ -168,7 +192,19 @@ internal sealed partial class FigureLayout
         while (true)
         {
             var height = text.Ascent + text.Descent;
-            var layouts = figure.Panels.Select((panel, i) => new FigureLayout("panel", null, panel, size, text, legends[i], legend, edges[i])).ToArray();
+            var layouts = figure.Panels.Select((_, i) => Create(i, 0, 0)).ToArray();
+            foreach (var group in shape.Groups(shape.Sharing.X))
+            {
+                // Plot areas that share a horizontal axis end at the same place, so they all leave room for the widest color bar and
+                // the widest legend on the right.
+                var strip = group.Max(i => layouts[i]._colorStrip);
+                var side = group.Max(i => layouts[i]._legendSide);
+                foreach (var i in group.Where(i => layouts[i]._colorStrip < strip || layouts[i]._legendSide < side))
+                {
+                    layouts[i] = Create(i, strip, side);
+                }
+            }
+
             foreach (var group in shape.Groups(shape.Sharing.Y))
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -178,7 +214,7 @@ internal sealed partial class FigureLayout
                 var below = group.Max(i => layouts[i].BottomStrip(names[i]) + layouts[i].BelowAxis) - bottom;
                 foreach (var i in group)
                 {
-                    spaces[i] = new(bottom, below, layouts[i]._yTitleStrip, layouts[i]._legendSide, narrow, names[i]);
+                    spaces[i] = new(bottom, below, layouts[i]._yTitleStrip, narrow, names[i]);
                 }
 
                 LengthenUnits([.. group], layouts, spaces, requests, vertical: true);
@@ -189,10 +225,9 @@ internal sealed partial class FigureLayout
                 cancellationToken.ThrowIfCancellationRequested();
                 var title = group.Max(i => spaces[i].YTitle);
                 var left = group.Max(i => spaces[i].YTitle + layouts[i].YLabelWidth(layouts[i].ChooseMargins(spaces[i], requests?[i]).Y));
-                var side = group.Max(i => spaces[i].Side);
                 foreach (var i in group)
                 {
-                    spaces[i] = spaces[i] with { YTitle = title, Left = left, Side = side };
+                    spaces[i] = spaces[i] with { YTitle = title, Left = left };
                 }
 
                 LengthenUnits([.. group], layouts, spaces, requests, vertical: false);
@@ -253,6 +288,9 @@ internal sealed partial class FigureLayout
 
             return changed;
         }
+
+        FigureLayout Create(int i, double strip, double side) =>
+            new("panel", null, figure.Panels[i], size, text, legends[i], legend, edges[i], shape.Sharing.Colors, strip, side);
 
         void Measure(string? content)
         {

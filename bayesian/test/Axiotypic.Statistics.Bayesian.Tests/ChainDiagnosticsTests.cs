@@ -200,6 +200,18 @@ public sealed class ChainDiagnosticsTests
     }
 
     [Fact]
+    public void TooManyValuesAreRejectedEvenWhenEachChainIsShort()
+    {
+        Assert.SkipUnless(Environment.Is64BitProcess, "The total number of draws must fit in a native integer.");
+        // The zero stride repeats one two-draw chain, so only the total exceeds the limit.
+        double[] values = [1, 2];
+        ReadOnlyTensorSpan<double> Chains() => new(values, [1 << 30, 2], [0, 1]);
+        Assert.Throws<OverflowException>(() => ChainDiagnostics.SplitRHat(Chains()));
+        Assert.Throws<OverflowException>(() => ChainDiagnostics.EffectiveSampleSize(Chains()));
+        Assert.Throws<OverflowException>(() => ChainDiagnostics.EvaluateRanks(Chains()));
+    }
+
+    [Fact]
     public void AnErrorMessageSuitsBothChainsAndWeights()
     {
         IReadOnlyList<double[]>[] invalid = [[], [null!, [1, 2]], [[1, 2], null!], [[1, 2], [1, 2, 3]]];

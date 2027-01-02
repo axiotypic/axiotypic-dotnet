@@ -132,6 +132,24 @@ public sealed class Figure : IContentSource
     /// </remarks>
     public Figure WithSharedLegend(bool shared = true) => WithSharing(Shape.Sharing with { Legend = shared });
 
+    /// <summary>
+    /// Uses one color scale and one color bar for the whole grid, or restores one for each panel when <paramref name="shared"/> is
+    /// false.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The scale covers the numbers of all panels, so the same number has the same color in each of them. The bar is on the right of the
+    /// grid. Panels without color values can set the scale too.
+    /// </para>
+    /// <para>
+    /// Panels that set a <see cref="ColorScale"/> must agree on its middle value, and on any fixed limits, title or label for missing
+    /// values that they set. A scale from low to high does not agree with one around a middle value. A panel that sets no scale
+    /// uses that of the others.
+    /// </para>
+    /// </remarks>
+    /// <param name="shared">Whether the panels share the scale.</param>
+    public Figure WithSharedColorScale(bool shared = true) => WithSharing(Shape.Sharing with { Colors = shared });
+
     private Figure WithSharing(GridSharing sharing) =>
         Shape == GridShape.Single || Surface is not null || Shape.Sharing == sharing
             ? this
@@ -193,7 +211,8 @@ public sealed class Figure : IContentSource
     /// <remarks>
     /// <para>
     /// A figure has legends by default. Without them the plot areas take their room. The titles stay in the summary and the
-    /// tables, and the same layers form a series as before. Use this when the app draws a legend of its own.
+    /// tables, and the same layers form a series as before. Use this when the app draws a legend of its own. A color bar stays,
+    /// because it is the scale of its colors and not a legend.
     /// </para>
     /// <para>
     /// After <see cref="WithSharedLegend"/>, the layers of a series still have one style in every panel. The layout still reports

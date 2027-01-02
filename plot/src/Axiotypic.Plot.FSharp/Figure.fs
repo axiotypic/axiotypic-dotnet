@@ -30,6 +30,8 @@ module Figure =
 
     let withSharedLegend (shared: bool) (figure: Figure) : Figure = figure.WithSharedLegend shared
 
+    let withSharedColorScale (shared: bool) (figure: Figure) : Figure = figure.WithSharedColorScale shared
+
     let withTitle (title: string) (figure: Figure) : Figure = figure.WithTitle title
 
     let replaceLayer (key: string) (layer: Layer) (figure: Figure) : Figure = figure.ReplaceLayer(key, layer)

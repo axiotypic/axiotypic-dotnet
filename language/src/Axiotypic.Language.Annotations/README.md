@@ -97,8 +97,11 @@ units. The reader omits values with control or format characters, line or paragr
 Treat messages as input data when logging, especially if the text is private.
 
 The writer throws `FormatException` for empty fields, tabs or line breaks in fields, negative heads, tokens without
-words, gaps in word numbering or a single-word token whose text differs from its word form. Stored text must have
-complete surrogate pairs. A pair represents one character, such as an emoji, in two UTF-16 code units.
+words, gaps in word numbering or a single-word token whose text differs from its word form. It also rejects
+`default(LanguageTag)`, which would leave the `# lang` comment empty. Use `null` for an unknown language.
+
+Stored text must have complete surrogate pairs. A pair represents one character, such as an emoji, in two UTF-16 code
+units.
 
 `TokenIndex` adapts code from [CoNLL-U](https://github.com/ArthurDevNL/CoNLL-U).
 The package includes its MIT license in `THIRD-PARTY-NOTICES.txt`.

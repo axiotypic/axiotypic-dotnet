@@ -43,6 +43,30 @@ let ``class order and the risk set order need not agree`` () =
     Assert.Equal(2, CumulativeLogit.Separate(spec, token).Length)
 
 [<Fact>]
+let ``log odds with a continuous predictor match the observed odds and a missing cell gives no fit`` () =
+    let token = TestContext.Current.CancellationToken
+    let classes = TableAxis.Create("choice", [| "yes"; "no"; "undecided" |])
+    let design = DesignMatrixBuilder().Intercept().Continuous("x", ReadOnlySpan [| 0.0; 1.0 |]).Build()
+
+    let fit (first: int array) =
+        let counts = Response.Multinomial(ReadOnlySpan [| first; [| 5; 4; 6 |] |])
+        let spec = CategoricalResponseSpec.Create(classes, counts, design)
+        MultinomialLogit.Fit(spec, referenceClass = 2, cancellationToken = token)
+
+    // Two profiles and two coefficients per class reproduce the observed proportions.
+    let odds = (fit [| 2; 3; 5 |]).GetFitOrThrow().LogOdds(design, 0, 1)
+    let covariance i j = odds.Covariance[ReadOnlySpan [| nativeint i; nativeint j |]]
+    Array.iter2 near [| log (2.0 / 3.0); log (5.0 / 4.0) |] (odds.Values.ToArray())
+    near (1.0 / 2.0 + 1.0 / 3.0) (covariance 0 0)
+    near 0.0 (covariance 0 1)
+    near (1.0 / 5.0 + 1.0 / 4.0) (covariance 1 1)
+
+    match (fit [| 2; 0; 5 |]).Value with
+    | :? Separated
+    | :? NotConverged -> ()
+    | other -> failwith $"Expected no fit but found {other}"
+
+[<Fact>]
 let ``allocation uses external priors and an absent class gives no fit`` () =
     let token = TestContext.Current.CancellationToken
     let spec = example [| 2; 3; 5 |]

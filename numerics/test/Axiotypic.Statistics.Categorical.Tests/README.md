@@ -686,6 +686,11 @@ and degrees of freedom exactly. For probabilities, logits, covariance, likelihoo
 - C15 uses the 15 models and 24 profiles from the margin checks above. Compare every fitted count, then
   change reference and compare the covariance of all Yes versus No contrasts. For C31 include separated
   classes and zero trials. C37 checks the two-class reduction against grouped logistic regression.
+- The sparse C31 fit has 12 profiles, nine of them with one trial, and a different continuous predictor in each free
+  class. A separate program maximizes the multinomial likelihood by Newton's method with 60 digits, starting at zero.
+  It stops when the step is below 10⁻⁵⁰. The reference includes the covariance and two rows outside the training data.
+- Counts (5, 2, 0) at x = 0 and (3, 4, 6) at x = 1 have no finite maximum, because the last class never occurs at
+  x = 0. Changing the zero to one gives a finite fit that equals the observed proportions.
 - For C37, counts (2, 3) and (3, 2) give independent logits with variance 1/2 + 1/3 each. At unit spacing
   their difference is the slope, so its variance stays 5/3 when both predictors increase by a million.
 - Without an intercept, two successes at x = −1 and 1 give zero score and information 1/2 at slope zero.
@@ -719,6 +724,28 @@ and degrees of freedom exactly. For probabilities, logits, covariance, likelihoo
 - For C18 allocation, identical counts in two classes give identical profile distributions. Excluding the other
   class and setting prior weights of 1 and 3 gives probabilities 1/4 and 3/4 even at extreme predictor values.
 
+## Figures of residuals and dose curves
+
+[ModelFigureTests](../../../plot/test/Axiotypic.Plot.Tests/ModelFigureTests.cs) in Plot check the numbers behind a
+quantile plot of residuals (C25) and two dose curves (C19) before drawing them. Compare cell indices, grid positions
+and titles exactly. Allow 10⁻⁹ for residuals. The probability below each normal quantile must match its midpoint to
+10⁻¹⁴. For the curves allow 10⁻¹⁰ plus 10⁻⁸ times the reference.
+
+- **C25, residuals.** Use the constructed 72 cells above. Independence in a stratum of size n gives the adjusted
+  residual (k − m)/√(m(1 − r/n)(1 − c/n)) for a count k with margins r and c and mean m = rc/n. Order the cells by this
+  value, and equal values by cell index. The distinct values are at least 2 × 10⁻⁴ apart. Of the 72 cells, 24 equal
+  their means and take ranks 21 to 44.
+- **C25, rounding.** The fit separates tied residuals by up to about 10⁻¹⁴. Round them to nine decimals to restore the
+  order by cell index. No residual here is within 10⁻¹¹ of a boundary of that rounding. Without it each set of tied
+  cells keeps the same ranks in another order.
+- **C25, quantiles.** Put each quantile z into the series φ(z)(z + z³/3 + z⁵/(3 × 5) + …), which is the normal probability
+  between zero and z. Four quantiles are also compared with the inverse error function at 40 digits in mpmath.
+- **C19, both links.** Of 20 subjects at each of the doses 0.5, 1, 2, 4 and 8, the numbers that responded are 1, 4, 9, 15
+  and 19. mpmath solved the two score equations of each link at 40 digits. The coefficients of the log dose line are
+  −1.51838024 and 1.98023068 for logit, and −0.87898913 and 1.15464989 for probit. Compare all 121 positions of each curve.
+- **C19, published line.** Use the logit intercept and slope of the worked check on 97 positions from 0.125 to 0.5. The
+  published median dose lies in the one step where the curve passes a half.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -746,12 +773,14 @@ two independent readings by key and have another reviewer check the measurements
 - C18 needs the original predictors and class labels from Tables 4.11 to 4.13 and the binary sample
   of Exercise 4.8.13. The 21 synthetic profiles have different predictors.
 - C19 needs the 12 doses and response counts of Table 4.21, for the fit and its deviance. The Regression tests take the
-  estimates and variances from the worked check, and use invented counts for a fit.
+  estimates and variances from the worked check, and use invented counts for a fit. The worked check has no probit
+  estimates, so the published curves of both links also wait for these counts.
 - C20 needs a separate comparison with the original classifications and counts in Table 5.1 and sections 5.1 to 5.3.
 - C22 needs the original 2⁴ table of Table 6.2 and its reported estimates.
 - C23 needs the original opinion table of §6.3 and the order in which each selection path ranks its candidates.
 - C25 needs the 72 original counts of Example 6.7.1 to compare leverages, indicator tests and deletions. Check why
-  the book reports 0.222 and 1.77 for the highlighted cell. The stated margins give 0.22382302 and 1.77818093.
+  the book reports 0.222 and 1.77 for the highlighted cell. The stated margins give 0.22382302 and 1.77818093. The
+  order of the original residuals in a quantile plot needs the same counts.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
 - C30 still needs the religion table of Example 8.2.1 and the paired comparisons of Table 8.6 for exercises 8.4.2 to
   8.4.4. The synthetic tables check the degrees of freedom and model equivalence with different counts.
