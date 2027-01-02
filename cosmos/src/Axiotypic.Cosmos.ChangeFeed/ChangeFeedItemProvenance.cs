@@ -74,6 +74,36 @@ public sealed record ChangeFeedItemProvenance
     public string? LeaseToken { get; init; }
 
     /// <summary>
+    /// Reads the provenance of <paramref name="document"/> without throwing for a malformed document, and
+    /// returns <see langword="null"/> if the document has no usable <c>id</c>.
+    /// </summary>
+    /// <param name="document">The raw source document as the feed delivered it.</param>
+    /// <param name="databaseName">The source database name.</param>
+    /// <param name="containerName">The source container name.</param>
+    /// <param name="partitionKeyPath">The source container's partition key path, such as <c>/partition</c>.</param>
+    /// <param name="leaseToken">The lease that the item was delivered under.</param>
+    /// <returns>
+    /// The provenance, or <see langword="null"/> when the document has no usable <c>id</c>. A partition
+    /// that cannot be read becomes <see cref="UnknownPartition"/>, and an optional property that cannot
+    /// be read becomes <see langword="null"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="databaseName"/>, <paramref name="containerName"/> or <paramref name="partitionKeyPath"/>
+    /// is <see langword="null"/>.
+    /// </exception>
+    public static ChangeFeedItemProvenance? ReadOrDefault(
+        JsonElement document,
+        string databaseName,
+        string containerName,
+        string partitionKeyPath,
+        string? leaseToken)
+    {
+        return TryRead(document, databaseName, containerName, partitionKeyPath, leaseToken, out var provenance)
+            ? provenance
+            : null;
+    }
+
+    /// <summary>
     /// Reads the provenance of <paramref name="document"/> without throwing for a malformed document.
     /// </summary>
     /// <param name="document">The raw source document as the feed delivered it.</param>
@@ -90,6 +120,10 @@ public sealed record ChangeFeedItemProvenance
     /// <paramref name="databaseName"/>, <paramref name="containerName"/> or <paramref name="partitionKeyPath"/>
     /// is <see langword="null"/>.
     /// </exception>
+    /// <remarks>
+    /// This method calls <see cref="ReadOrDefault"/>, which takes the same arguments and returns the same result.
+    /// </remarks>
+    [Obsolete("Use ReadOrDefault with the same arguments, or add an out argument to get a Boolean result.")]
     public static ChangeFeedItemProvenance? TryRead(
         JsonElement document,
         string databaseName,
@@ -97,9 +131,7 @@ public sealed record ChangeFeedItemProvenance
         string partitionKeyPath,
         string? leaseToken)
     {
-        return TryRead(document, databaseName, containerName, partitionKeyPath, leaseToken, out var provenance)
-            ? provenance
-            : null;
+        return ReadOrDefault(document, databaseName, containerName, partitionKeyPath, leaseToken);
     }
 
     /// <summary>
@@ -125,8 +157,8 @@ public sealed record ChangeFeedItemProvenance
     /// is <see langword="null"/>.
     /// </exception>
     /// <remarks>
-    /// In F#, pass <paramref name="provenance"/> with <c>&amp;</c>. A call that leaves it out uses the overload
-    /// that returns the provenance or <see langword="null"/>.
+    /// In F#, pass <paramref name="provenance"/> with <c>&amp;</c>. A call that leaves it out uses the obsolete
+    /// overload. For the provenance or <see langword="null"/>, call <see cref="ReadOrDefault"/>.
     /// </remarks>
     public static bool TryRead(
         JsonElement document,

@@ -450,16 +450,17 @@ if (ChangeFeedItemProvenance.TryRead(document, "shop", "orders", "/partition", "
 }
 ```
 
-Without the last argument, `TryRead` returns the provenance or `null`. That form suits F#. With nullness checks on, its
-compiler makes you handle `null`, but it does not learn from the Boolean result that `source` is present.
+`ReadOrDefault` takes the same arguments without the last one, and returns the provenance or `null`. It suits F#. With
+nullness checks on, the F# compiler makes you handle `null`, but it does not learn from the Boolean result of `TryRead`
+that `source` is present.
 
 ```fsharp
-match ChangeFeedItemProvenance.TryRead(document, "shop", "orders", "/partition", "0") with
+match ChangeFeedItemProvenance.ReadOrDefault(document, "shop", "orders", "/partition", "0") with
 | null -> printfn "The document has no usable id."
 | source -> printfn $"Read {source.Id}."
 ```
 
-To use the Boolean form in F#, give the variable its type and pass it with `&`:
+To use `TryRead` in F#, give the variable its type and pass it with `&`:
 
 ```fsharp
 let mutable source = Unchecked.defaultof<ChangeFeedItemProvenance>
@@ -467,3 +468,11 @@ let mutable source = Unchecked.defaultof<ChangeFeedItemProvenance>
 if ChangeFeedItemProvenance.TryRead(document, "shop", "orders", "/partition", "0", &source) then
     printfn $"Read {source.Id}."
 ```
+
+Up to version 0.28.0, `ReadOrDefault` was an overload of `TryRead`. That overload still works but is obsolete. Change the
+name in those calls and keep the arguments:
+
+| Language | Before | After |
+| --- | --- | --- |
+| C# | `var source = ChangeFeedItemProvenance.TryRead(document, db, container, path, lease);` | `var source = ChangeFeedItemProvenance.ReadOrDefault(document, db, container, path, lease);` |
+| F# | `match ChangeFeedItemProvenance.TryRead(document, db, container, path, lease) with` | `match ChangeFeedItemProvenance.ReadOrDefault(document, db, container, path, lease) with` |
