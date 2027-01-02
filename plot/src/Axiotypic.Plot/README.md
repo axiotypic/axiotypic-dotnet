@@ -911,7 +911,7 @@ view. A value equal to a limit is inside, and reversing the axis changes nothing
 | --- | --- |
 | Missing or infinite | `false` |
 | Zero or negative on a logarithmic axis, or negative on a square-root axis | `false`, where `ToPosition` throws |
-| A zero-based index on a category axis | `true` from half a step before the first category to half a step after the last |
+| A zero-based index on a category axis, in declared or first appearance order | `true` from half a step before the first category to half a step after the last |
 | An instant on a UTC axis | Compared in UTC to the 100 ns tick |
 | A number on a UTC axis, a `DateTime` that is not UTC, or a type that the axis does not take | Throws `ArgumentException` |
 | A `DateTime` in UTC or a `DateTimeOffset` on any other axis | Throws `InvalidOperationException` |
@@ -921,7 +921,7 @@ value in the same row and the style. Part of a bar or a line can be visible when
 
 `Kind` gives the kind of the axis as an `AxisKind`. Use `FromPositionUtc` if it is `Utc`, and `FromPosition<T>`
 otherwise. `IsReversed` is true if larger values are further left or further down the page. The vertical axis of a heat
-map starts at the top, so there it is true unless you reverse the axis.
+map starts at the top, so there it is true unless you reverse the axis. That includes every panel that shares the axis.
 
 ### Place the legend
 

@@ -5,6 +5,7 @@ using System.Numerics;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Plot.Tests;
 
@@ -48,6 +49,29 @@ public class PlotScaleLimitTests
         AssertDrawnInside(Axis.Linear(wide), decimals, expected);
         AssertDrawnInside(Axis.Log10(wide), decimals, expected);
         AssertDrawnInside(Axis.SquareRoot(wide), decimals, expected);
+    }
+
+    [Fact]
+    public void TheSideOnANonlinearAxisNeedsNoExactArithmetic()
+    {
+        // No share of this square-root axis has a fast path, because it does not start at zero. The logarithm of a value this near
+        // to the start has none either. The side of each value is still one comparison with each limit.
+        var limits = new PreparedDomain(ExactNumber.FromInteger(1), ExactNumber.FromInteger(9));
+        AssertAllocatesNothing(new(limits, 0, 1, ScaleKind.SquareRoot), 4.0);
+        AssertAllocatesNothing(new(limits, 0, 1, ScaleKind.SquareRoot), 4.5m);
+        AssertAllocatesNothing(new(limits, 0, 1, ScaleKind.Log10), Math.BitIncrement(1.0));
+        AssertAllocatesNothing(new(limits, 0, 1, ScaleKind.Log10), 4.5m);
+
+        static void AssertAllocatesNothing<T>(PlotScale scale, T value)
+            where T : INumber<T>
+        {
+            // In a debug build the null check in Contains puts the number in an object, so measure the comparison alone.
+            var reader = NumberReader.Find<T>()!;
+            Assert.Equal(0, scale.SideOf(reader, value));
+            var before = AllocationCounter.Start();
+            _ = scale.SideOf(reader, value);
+            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
     }
 
     [Fact]
@@ -211,7 +235,7 @@ public class PlotScaleLimitTests
         Assert.Equal(AxisKind.Utc, KindOf(Plots.Points([instant], [1]).WithX(Axis.Utc())));
         Assert.Equal(AxisKind.Category, KindOf(Panel.Create(Mark.Bars(["a", "b"], [1, 2]))));
 
-        // Ordered categories make no difference.
+        // Ordered categories make no difference to the kind.
         var ordered = Column.FromSeries(new Series<int>([10, 40]).WithCategories(CategorySet.CreateOrdered(40, 10)));
         Assert.Equal(AxisKind.Category, KindOf(Panel.Create(Mark.Bars(ordered, Column.Copy([1, 2])))));
 

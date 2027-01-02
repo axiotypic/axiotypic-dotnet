@@ -68,7 +68,8 @@ public sealed class PlotScale
     /// <summary>Gets whether larger values are further left on the horizontal axis, or further down on the vertical one.</summary>
     /// <remarks>
     /// This is true after <see cref="Axis.Reverse"/>. The exception is the vertical axis of a heat map, which puts its first category
-    /// at the top, so there it is true until the axis is reversed.
+    /// at the top, so there it is true until the axis is reversed. The same holds in every panel that shares that axis, even one
+    /// without a heat map.
     /// </remarks>
     public bool IsReversed { get; }
 
@@ -146,8 +147,9 @@ public sealed class PlotScale
     /// </para>
     /// <para>
     /// A missing or infinite value is never inside. Nor is a value that the axis could not place, such as zero on a logarithmic
-    /// axis. On a category axis the value is a zero-based index in the declared order. Each category reaches half a step either side
-    /// of its index, so the limits of three categories are -0.5 and 2.5.
+    /// axis. On a category axis the value is a zero-based index in the declared order, or in the order of first appearance when the
+    /// data declare none. Each category reaches half a step either side of its index, so the limits of three categories are -0.5
+    /// and 2.5.
     /// </para>
     /// <para>
     /// The answer is about this axis alone. It does not say whether a mark is drawn. That can depend on the other axis, on a missing
@@ -167,8 +169,7 @@ public sealed class PlotScale
         }
 
         var reader = FindReader<T>(nameof(value));
-        return T.IsFinite(value)
-            && (TryToShare(reader.ToShort(value), out _, out var side) ? side : SideOf(reader.ToExact(value))) == 0;
+        return T.IsFinite(value) && SideOf(reader, value) == 0;
     }
 
     /// <summary>Says whether an instant is within the limits of a UTC axis, as <see cref="Contains{T}(T)"/> does for a number.</summary>
@@ -204,7 +205,7 @@ public sealed class PlotScale
     private bool ContainsInstant(long ticks)
     {
         RequireUtc();
-        return SideOf(ExactNumber.FromInteger(ticks)) == 0;
+        return SideOf(NumberReader.Find<long>()!, ticks) == 0;
     }
 
     private double PositionOfInstant(long ticks)
@@ -244,7 +245,7 @@ public sealed class PlotScale
     /// Conversion to the requested type rounds to nearest with ties to even. For a linear scale and a double
     /// on a page up to 10,000 units with an axis at least 100 units
     /// long, allow 1e-12 of the domain width plus one rounding of the result for a round trip within the limits.
-    /// Category centers have zero-based integer positions in the declared order.
+    /// Category centers have zero-based integer positions in the declared order, or in the order of first appearance.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The position is not finite or would require a negative square root.</exception>
     /// <exception cref="NotSupportedException">There is no conversion to the requested type.</exception>
@@ -437,6 +438,31 @@ public sealed class PlotScale
             1 => 1,
             _ => _nonlinear?.Share(value) ?? value.ToShare(_domain.Start, _width),
         };
+    }
+
+    /// <summary>Finds the side of a finite number with the comparisons of <see cref="TryToShare"/>, but without its share.</summary>
+    /// <remarks>
+    /// The share can need a logarithm, or exact arithmetic when it is hard to round. The side needs neither when the number and the
+    /// limits have a short form in common.
+    /// </remarks>
+    internal int SideOf<T>(NumberReader<T> reader, T value)
+        where T : notnull
+    {
+        var number = reader.ToShort(value);
+        if (number.Double is { } real)
+        {
+            if (_doubles is { } doubles)
+            {
+                return doubles.SideOf(real);
+            }
+
+            if (_near is { } near)
+            {
+                return near.SideOf(real);
+            }
+        }
+
+        return _counts is { } counts && number.Trillionths is { } count ? counts.SideOf(count) : SideOf(reader.ToExact(value));
     }
 
     private int SideOf(ExactNumber value)

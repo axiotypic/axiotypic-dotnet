@@ -18,6 +18,9 @@ public enum AxisKind
     /// <summary>Instants, where equal lengths of time are equally far apart.</summary>
     Utc,
 
-    /// <summary>Ordered or unordered categories, one step apart. A position is a zero-based index in the declared order.</summary>
+    /// <summary>
+    /// Ordered or unordered categories, one step apart. A position is a zero-based index in the declared order, or in the order of
+    /// first appearance when the data declare none.
+    /// </summary>
     Category,
 }
