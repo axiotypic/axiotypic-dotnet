@@ -46,7 +46,7 @@ internal sealed class GraphDetailsPanel : Component<GraphDetailsPanelProps>
                     (NumberBox(arrow.Effect, SetEffect) with { SmallChange = 0.05 })
                         .Range(-CausalGraph.LargestEffect, CausalGraph.LargestEffect).NumberFormatter(Parts.TwoDecimals)
                         .SpinButtons(Microsoft.UI.Xaml.Controls.NumberBoxSpinButtonPlacementMode.Compact)
-                        .AutomationName("Effect in SD").Width(110),
+                        .AutomationName("Effect in SD").Width(160),
                     TextBlock("SD").Foreground(Theme.SecondaryText).VAlign(VerticalAlignment.Center))),
             .. GraphDetails.Describe(graph, arrow).Select(sentence => Parts.Note(sentence)),
 

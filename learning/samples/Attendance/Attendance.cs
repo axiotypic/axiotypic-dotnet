@@ -1,5 +1,6 @@
 #!/usr/bin/env -S dotnet --
 #:project ../../src/Axiotypic.MachineLearning.Modeling/Axiotypic.MachineLearning.Modeling.csproj
+#:include ../AttendanceStudy.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
@@ -12,12 +13,7 @@ var hours = Col.Named<double>("hours");
 var site = Col.Named<string>("site");
 var score = Col.Named<double>("score");
 
-ReadOnlyDataFrame visits =
-[
-    ReadOnlySeries.Create([0d, 2, 0, 2, double.NaN], "hours"),
-    ReadOnlySeries.Create([" A ", " B ", "B", "A", "A"], "site"),
-    ReadOnlySeries.Create([5d, 8, 6, 7, 6], "score"),
-];
+var visits = AttendanceStudy.Visits;
 
 var features = Features.Combine(
     hours.ImputeMean().Standardize(),

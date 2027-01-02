@@ -104,6 +104,21 @@ public sealed class ThresholdsTests
     }
 
     [Fact]
+    public void EachGapCanHaveItsOwnPositiveRange()
+    {
+        var model = new Model();
+        var normal = new Normal(0, 1);
+        var invalid = Truncated.ByRow(normal, [0, -1], [1, 2]);
+        Assert.Throws<ArgumentException>("gaps", () => model.Thresholds("cut", s_labels, normal, invalid));
+
+        var valid = Truncated.ByRow(normal, [0, 1], [1, 2]);
+        model.Thresholds("cut", s_labels, normal, valid);
+        var gaps = model.SamplePrior(32, 13, Token)["cut.gaps"];
+        Assert.All(gaps.Draws(0), value => Assert.InRange(value, 0, 1));
+        Assert.All(gaps.Draws(1), value => Assert.InRange(value, 1, 2));
+    }
+
+    [Fact]
     public void TwoAnswersHaveOneThresholdAndNoGaps()
     {
         var model = new Model();

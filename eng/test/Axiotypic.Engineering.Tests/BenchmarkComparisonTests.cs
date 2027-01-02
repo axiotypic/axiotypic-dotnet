@@ -70,6 +70,24 @@ public sealed class BenchmarkComparisonTests
         Assert.Throws<ArgumentException>(() => Judgment.Of([.. s_steady[1..], ratio], 1.1));
 
     [Fact]
+    public void StanReadsTheLogDensityAndEachDerivative() =>
+        Assert.Equal(new[] { -1.5, 0.002, 3 }, StanCsv.ReadPoint("-1.5,2e-3,3", "schools", 5, 2));
+
+    [Theory]
+    [InlineData("-inf,1,2")]
+    [InlineData("inf,1,2")]
+    [InlineData("+inf,1,2")]
+    [InlineData("NaN,1,2")]
+    [InlineData("1,-inf,2")]
+    [InlineData("1,2,invalid")]
+    [InlineData("1,2")]
+    public void AnInvalidStanRowIdentifiesTheModelAndPoint(string row)
+    {
+        var error = Assert.Throws<InvalidDataException>(() => StanCsv.ReadPoint(row, "schools", 5, 2));
+        Assert.Contains("schools at point 5", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ASamplerThatNeverMovedIsAFailure()
     {
         var still = Score.Measure(new(Enumerable.Repeat(1.5, 4 * 500).ToArray(), 4, 500, 1));

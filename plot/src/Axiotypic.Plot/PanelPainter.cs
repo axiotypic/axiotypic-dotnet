@@ -112,6 +112,9 @@ internal static partial class PanelPainter
     private const double AxisWidth = 1;
     private const double SampleHeight = 10;
 
+    // A minor tick is then 3 units long. That fits in the gap beside the title of an axis whose major ticks are hidden.
+    private const double MinorTickShare = 0.6;
+
     // A sixth of the ink is visible on both backgrounds and stays fainter than any mark at its default opacity.
     private const byte GridAlpha = 42;
 
@@ -142,8 +145,8 @@ internal static partial class PanelPainter
         RectD area,
         PlotScale? x,
         PlotScale? y,
-        ImmutableArray<Tick> xTicks,
-        ImmutableArray<Tick> yTicks,
+        AxisMarks xMarks,
+        AxisMarks yMarks,
         double tickLength,
         FigureStyle style,
         Rgba32 page,
@@ -154,8 +157,8 @@ internal static partial class PanelPainter
         var theme = style.Theme;
         var builder = new PictureBuilder(size);
         builder.FillRectangle(new(0, 0, size.Width, size.Height), page);
-        PaintGrid(builder, size, area, x, y, panel.X.GridLines ? xTicks : [], panel.Y.GridLines ? yTicks : [], theme);
-        builder.DrawPath(MakeAxes(area, x, y, xTicks, yTicks, tickLength), AxisPen(theme));
+        PaintGrid(builder, size, area, xMarks.GridLines(panel.X), yMarks.GridLines(panel.Y), theme);
+        builder.DrawPath(MakeAxes(area, xMarks, yMarks, tickLength), AxisPen(theme));
 
         foreach (var layer in panel.Layers)
         {
@@ -251,7 +254,7 @@ internal static partial class PanelPainter
     /// <summary>Gets the pen for the axes and their ticks.</summary>
     internal static Pen AxisPen(PlotTheme theme) => new(Ink(theme), AxisWidth);
 
-    /// <summary>Gets the pen for the faint line at each tick.</summary>
+    /// <summary>Gets the pen for the faint line at each tick, major or minor.</summary>
     internal static Pen GridPen(PlotTheme theme) => new(Ink(theme) with { A = GridAlpha }, AxisWidth);
 
     /// <summary>Gets the color of a layer with its opacity. A layer with an alpha of zero is not drawn.</summary>
@@ -372,28 +375,25 @@ internal static partial class PanelPainter
 
     public static Marker Symbol(PreparedLayer layer) => Marker.Create(Shape(layer), MarkerSize(layer));
 
-    /// <summary>Draws a vertical line at each of <paramref name="xTicks"/> and a horizontal one at each of <paramref name="yTicks"/>.</summary>
+    /// <summary>Draws a vertical line at each position in <paramref name="columns"/> and a horizontal one at each in <paramref name="rows"/>.</summary>
     private static void PaintGrid(
-        PictureBuilder builder, SizeD size, RectD area, PlotScale? x, PlotScale? y, ImmutableArray<Tick> xTicks,
-        ImmutableArray<Tick> yTicks, PlotTheme theme)
+        PictureBuilder builder, SizeD size, RectD area, ImmutableArray<double> columns, ImmutableArray<double> rows, PlotTheme theme)
     {
-        if (xTicks.IsEmpty && yTicks.IsEmpty)
+        if (columns.IsEmpty && rows.IsEmpty)
         {
             return;
         }
 
         // One path keeps the lines equally faint where they cross.
         var path = new PathBuilder();
-        foreach (var tick in xTicks)
+        foreach (var position in columns)
         {
-            var position = x!.PositionAt(tick.Fraction);
             path.MoveTo(new(position, area.Y));
             path.LineTo(new(position, area.Bottom));
         }
 
-        foreach (var tick in yTicks)
+        foreach (var position in rows)
         {
-            var position = y!.PositionAt(tick.Fraction);
             path.MoveTo(new(area.X, position));
             path.LineTo(new(area.Right, position));
         }
@@ -404,28 +404,35 @@ internal static partial class PanelPainter
         builder.DrawPicture(lines.Build(), Affine2D.Identity, area);
     }
 
-    private static Path2D MakeAxes(
-        RectD area, PlotScale? x, PlotScale? y, ImmutableArray<Tick> xTicks, ImmutableArray<Tick> yTicks, double tickLength)
+    private static Path2D MakeAxes(RectD area, AxisMarks x, AxisMarks y, double tickLength)
     {
         var path = new PathBuilder();
         path.MoveTo(new(area.X, area.Y));
         path.LineTo(new(area.X, area.Bottom));
         path.LineTo(new(area.Right, area.Bottom));
-        foreach (var tick in xTicks)
-        {
-            var position = x!.PositionAt(tick.Fraction);
-            path.MoveTo(new(position, area.Bottom));
-            path.LineTo(new(position, area.Bottom + tickLength));
-        }
-
-        foreach (var tick in yTicks)
-        {
-            var position = y!.PositionAt(tick.Fraction);
-            path.MoveTo(new(area.X, position));
-            path.LineTo(new(area.X - tickLength, position));
-        }
-
+        AddColumns(x.Major, tickLength);
+        AddColumns(x.Minor, MinorTickShare * tickLength);
+        AddRows(y.Major, tickLength);
+        AddRows(y.Minor, MinorTickShare * tickLength);
         return path.Build();
+
+        void AddColumns(ImmutableArray<double> positions, double length)
+        {
+            foreach (var position in positions)
+            {
+                path.MoveTo(new(position, area.Bottom));
+                path.LineTo(new(position, area.Bottom + length));
+            }
+        }
+
+        void AddRows(ImmutableArray<double> positions, double length)
+        {
+            foreach (var position in positions)
+            {
+                path.MoveTo(new(area.X, position));
+                path.LineTo(new(area.X - length, position));
+            }
+        }
     }
 
     private static void Paint(

@@ -12,9 +12,9 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <remarks>Indexing and enumeration give the unrounded values. Only the table from <see cref="ToContent"/> rounds them.</remarks>
 public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
 {
-    private const string OneChainNote = "With one chain, rhat compares only its two halves.";
+    private const string OneChainNote = "With one chain, rank R-hat compares only its two halves.";
     private const string OneChainMark = "*";
-    private const string OneChainMarkNote = OneChainMark + " means one chain, so rhat compares only its two halves.";
+    private const string OneChainMarkNote = OneChainMark + " means one chain, so rank R-hat compares only its two halves.";
 
     private readonly ElementSummary[] _rows;
     private readonly Predicate<int>? _hasOneChain;
@@ -99,8 +99,9 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
     /// </returns>
     /// <remarks>
     /// The error is the Monte Carlo standard error of the mean. The effective sample sizes are for the bulk and
-    /// the tails. R-hat is rank normalized. With one chain it compares only the two halves, and a note says so.
-    /// If other rows have an R-hat from several chains, an asterisk marks each one from a single chain.
+    /// the tails. The last column is <see cref="ElementSummary.RankNormalizedRHat"/>, under the name that
+    /// <see cref="SamplingCheck"/> gives it, rank R-hat. With one chain it compares only the two halves, and a note says so.
+    /// If other rows have one from several chains, an asterisk marks each one from a single chain.
     /// The error sets the last digit of the mean, and the standard deviation can add digits to the limits of the
     /// interval. Each other column has its own number of digits, so <see cref="ContentOptions.MaxDigits"/> has no
     /// effect. Neither has <see cref="ContentOptions.MaxRows"/>. Use the rows or <see cref="ToDataFrame"/> for
@@ -112,7 +113,7 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
         var central = Options.Interval == SummaryInterval.Central;
         var tail = (1 - Options.Level) / 2;
         RichText[] statistics = ["mean", "sd", central ? Percent(tail, options) : "lower",
-            central ? Percent(1 - tail, options) : "upper", "mcse", "ess bulk", "ess tail", "rhat"];
+            central ? Percent(1 - tail, options) : "upper", "mcse", "ess bulk", "ess tail", "rank R-hat"];
 
         // A table can have rows from several fits. Only a defined R-hat compares anything.
         var hasHalves = _rows.Select((row, index) => !double.IsNaN(row.RankNormalizedRHat) && _hasOneChain?.Invoke(index) == true).ToArray();

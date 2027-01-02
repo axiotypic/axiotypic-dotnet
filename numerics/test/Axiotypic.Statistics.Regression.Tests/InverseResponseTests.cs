@@ -166,6 +166,30 @@ public sealed class InverseResponseTests
     }
 
     [Fact]
+    public void AZeroSlopeContrastHasNoObservedDoseRange()
+    {
+        var inference = FitGroups(Dispersion.Pearson);
+        var schema = inference.Fit.Schema;
+        var line = LinearEstimatePair.From(inference, Contrast.ForColumn(schema.Columns[0]), Contrast.Linear(schema, [0, 0, 0]));
+        Assert.Null(line.Observed);
+        Assert.Equal(0, line.Slope);
+        Assert.Equal(0, line.SlopeVariance);
+        Assert.False(InverseResponse.Estimate(line, 0, DoseTransform.Identity).IsIdentified);
+    }
+
+    [Theory]
+    [InlineData(1000, 300, 500)]
+    [InlineData(-1000, -200, -400)]
+    [InlineData(-900, 200, 500)]
+    public void TheStandardErrorCanFitWhenAnIntermediateProductDoesNot(int target, int slope, int error)
+    {
+        // With an exact zero intercept, the standard error is |target| times the slope error divided by the squared slope.
+        var line = new LinearEstimatePair(0, -Math.ScaleB(1, slope), 0, 0, Math.ScaleB(1, 2 * error));
+        var result = InverseResponse.Estimate(line, Math.ScaleB(1, target), DoseTransform.Identity);
+        Assert.Equal(Math.ScaleB(1, target + error - 2 * slope), result.TransformedStandardError);
+    }
+
+    [Fact]
     public void ASlopeOfZeroHasNoEstimate()
     {
         var flat = new LinearEstimatePair(3, 0, 1, 0, 1);

@@ -24,7 +24,13 @@ public sealed class PathBuilder
     private PointD? _pendingStart;
     private bool _isDrawing;
 
-    /// <summary>Creates an empty builder.</summary>
+    /// <summary>Creates an empty builder that uses <see cref="FillRule.NonZero"/>.</summary>
+    public PathBuilder()
+        : this(FillRule.NonZero)
+    {
+    }
+
+    /// <summary>Creates an empty builder that uses the given fill rule.</summary>
     /// <param name="fillRule">Decides which points are inside when contours overlap or nest.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="fillRule"/> is not a known rule.</exception>
     public PathBuilder(FillRule fillRule = FillRule.NonZero)

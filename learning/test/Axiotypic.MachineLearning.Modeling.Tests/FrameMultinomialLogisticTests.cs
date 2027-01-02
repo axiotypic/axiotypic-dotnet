@@ -38,6 +38,23 @@ public sealed class FrameMultinomialLogisticTests
     }
 
     [Fact]
+    public void AColumnIndexFindsTheSlopeOfEachClass()
+    {
+        var fit = FeaturesForVisits().Then(Classifiers.MultinomialLogistic(s_classes, penalty: 1))
+            .Fit(Training, Outcome, cancellationToken: Token);
+        var column = Assert.Single(fit.Encoder.Columns, column => column.DisplayName == "site[B]");
+        ReadOnlyDataFrame sites = [ReadOnlySeries.Create([1d, 1], "hours"), ReadOnlySeries.Create(["A", "B"], "site")];
+        var probabilities = fit.PredictProbabilities(sites);
+        for (var k = 1; k < s_classes.Count; k++)
+        {
+            // Moving from the reference to site B changes the log odds of class k against class 0 by this much.
+            var change = Math.Log(probabilities[1, k] / probabilities[1, 0]) - Math.Log(probabilities[0, k] / probabilities[0, 0]);
+            Assert.NotInRange(change, -0.01, 0.01);
+            Assert.Equal(fit.Model.Slopes[k, column.Index] - fit.Model.Slopes[0, column.Index], change, 1e-12);
+        }
+    }
+
+    [Fact]
     public void OutputsMatchASeparateEncodingAndFit()
     {
         var features = FeaturesForVisits();

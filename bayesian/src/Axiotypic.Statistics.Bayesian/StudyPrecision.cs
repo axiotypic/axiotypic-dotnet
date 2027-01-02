@@ -155,7 +155,7 @@ public sealed class StudyPrecision
         var positive = theta.ProbabilityPrecision(value => value > 0);
         var lower = theta.QuantilePrecision(plan.Tail);
         var upper = theta.QuantilePrecision(1 - plan.Tail);
-        return new(plan, SingleEstimator, theta.Summary().Mean,
+        return new(plan, SingleEstimator, theta.Mean(),
             new(double.IsFinite(positive.Estimate) ? positive.Estimate : theta.Probability(value => value > 0),
                 positive.MonteCarloStandardError, positive.Failure, ProbabilityUnit, plan.ProbabilityTolerance),
             Endpoint(lower, plan.Tail), Endpoint(upper, 1 - plan.Tail));

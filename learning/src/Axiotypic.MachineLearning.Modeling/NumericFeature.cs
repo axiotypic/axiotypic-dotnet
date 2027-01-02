@@ -161,8 +161,26 @@ public sealed class NumericFeature : Feature
                 }
             }
 
-            var (median, remainder) = Middle(filled);
-            return CreateScaler(median, remainder, range, multiplier);
+            var (lower, upper) = MiddlePair(filled);
+            if (lower == upper)
+            {
+                return CreateScaler(lower, 0, range, multiplier);
+            }
+
+            // Halve before adding to avoid overflow, unless halving loses a bit of a tiny value.
+            var low = lower * 0.5;
+            var high = upper * 0.5;
+            if (2 * low == lower && 2 * high == upper)
+            {
+                var (median, remainder) = Add(low, high);
+                return CreateScaler(median, remainder, range, multiplier);
+            }
+
+            // The sum fits because one value is tiny. Keep half units unless the range would overflow.
+            var (sum, error) = Add(lower, upper);
+            return range <= double.MaxValue * 0.5
+                ? CreateScaler(sum, error, 2 * range, 2 * multiplier)
+                : CreateScaler(sum * 0.5, error * 0.5, range, multiplier);
         }
 
         // A FittedStandardizer subtracts any center and divides by any scale. Its remainder and multiplier keep the
@@ -184,25 +202,22 @@ public sealed class NumericFeature : Feature
             new($"Cannot represent the training scale for '{column.Name}'.", error);
     }
 
-    /// <summary>Gets the median and the part of it that rounding loses.</summary>
-    private static (double Median, double Remainder) Middle(ReadOnlySpan<double> values)
+    private static (double Lower, double Upper) MiddlePair(ReadOnlySpan<double> values)
     {
         using var copy = new PooledBuffer<double>(values.Length);
         var sorted = copy.Values;
         values.CopyTo(sorted);
         var (first, second) = ((sorted.Length - 1) / 2, sorted.Length / 2);
         Selection.Place(sorted, first, second);
-        if (sorted[first] == sorted[second])
-        {
-            return (sorted[first], 0);
-        }
+        return (sorted[first], sorted[second]);
+    }
 
-        // Halve first so that the sum cannot overflow, then recover its rounding error exactly (Knuth's TwoSum).
-        var low = sorted[first] * 0.5;
-        var high = sorted[second] * 0.5;
-        var median = low + high;
-        var highPart = median - low;
-        return (median, (low - (median - highPart)) + (high - highPart));
+    // Recover the rounding error of the sum with Knuth's TwoSum.
+    private static (double Sum, double Error) Add(double low, double high)
+    {
+        var sum = low + high;
+        var highPart = sum - low;
+        return (sum, (low - (sum - highPart)) + (high - highPart));
     }
 
     internal static ReadOnlySpan<double> Read(FrameColumnIndex frame, ColumnRef<double> column, int[]? sourceRows,

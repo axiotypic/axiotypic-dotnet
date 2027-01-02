@@ -82,6 +82,12 @@ public static partial class SampleShape
 
         // Halve once to keep subnormal distances. If the sum overflows, the two halves can still fit.
         var combined = (upper - lower) + values[left];
+        if (matchNormal && combined < DoubleConstants.SmallestNormal && values[right] < DoubleConstants.SmallestNormal)
+        {
+            // The sum of two subnormals is exact. Scaling after halving could lose half a step.
+            return (combined + values[right]) * (0.5 * NormalScale);
+        }
+
         var deviation = double.IsFinite(combined)
             ? Reduction.WeightedMean(combined, values[right], 0.5)
             : Reduction.WeightedMean(-lower, upper, 0.5) + Reduction.WeightedMean(values[left], values[right], 0.5);
@@ -157,11 +163,43 @@ public static partial class SampleShape
     private static bool TryGetOffsets<T>(ReadOnlySpan<T> sample, Span<double> values)
         where T : struct, INumberBase<T>
     {
-        // Translation leaves both measures unchanged. Subtract a nearby origin before converting
-        // large integers or decimals, since adjacent values can round to the same double.
-        var origin = ExactOffsets.GetOrigin(sample);
-        return T.IsZero(origin)
-            ? Stats.TryConvert(sample, values, out _)
-            : ExactOffsets.TryRead(sample, origin, values);
+        if (!Stats.TryConvert(sample, values, out _))
+        {
+            return false;
+        }
+
+        if (NumericsNumberHelper.ConvertsExactlyToDouble<T>())
+        {
+            return true;
+        }
+
+        // An extreme value can be far from the middle even when the middle values all round to the same
+        // double. Find a sample value near the median, then subtract it before converting those close values.
+        var middle = values.Length / 2;
+        Selection.Place(values, middle, middle);
+        var origin = T.Zero;
+        foreach (var value in sample)
+        {
+            if (NumericsNumberHelper.ConvertInputChecked<T, double>(value) == values[middle])
+            {
+                origin = value;
+                break;
+            }
+        }
+
+        if (!T.IsZero(origin) && T.IsFinite(origin))
+        {
+            for (var i = 0; i < sample.Length; i++)
+            {
+                values[i] = Distances.Difference(sample[i], origin);
+                if (!double.IsFinite(values[i]) && T.IsFinite(sample[i]))
+                {
+                    // A difference of opposite signs can overflow even if both values fit.
+                    return Stats.TryConvert(sample, values, out _);
+                }
+            }
+        }
+
+        return true;
     }
 }

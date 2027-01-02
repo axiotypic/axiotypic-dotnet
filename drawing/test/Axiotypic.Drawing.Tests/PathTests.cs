@@ -313,6 +313,47 @@ public class PathTests
     }
 
     [Fact]
+    public void GenericCodeAndReflectionCanCreateABuilder()
+    {
+        var expected = Build(new PathBuilder(FillRule.NonZero));
+
+        AssertSame(new PathBuilder());
+        AssertSame(Make<PathBuilder>());
+        AssertSame(Assert.IsType<PathBuilder>(typeof(PathBuilder).GetConstructor(Type.EmptyTypes)?.Invoke(null)));
+
+        void AssertSame(PathBuilder builder)
+        {
+            var path = Build(builder);
+            Assert.Equal(FillRule.NonZero, path.FillRule);
+            Assert.Equal(expected.Commands.ToArray(), path.Commands.ToArray());
+            Assert.Equal(expected.Points.ToArray(), path.Points.ToArray());
+        }
+
+        static T Make<T>()
+            where T : new()
+        {
+            return new();
+        }
+
+        static Path2D Build(PathBuilder builder)
+        {
+            builder.AddCircle(new(1, 2), 3);
+            return builder.Build();
+        }
+    }
+
+    [Fact]
+    public void TheFillRuleStaysOptionalForCallersCompiledAgainstIt()
+    {
+        var parameter = Assert.Single(typeof(PathBuilder).GetConstructor([typeof(FillRule)])!.GetParameters());
+
+        Assert.Equal("fillRule", parameter.Name);
+        Assert.True(parameter.IsOptional);
+        Assert.Equal((int)FillRule.NonZero, Convert.ToInt32(parameter.RawDefaultValue, null));
+        Assert.Equal(FillRule.EvenOdd, new PathBuilder(fillRule: FillRule.EvenOdd).Build().FillRule);
+    }
+
+    [Fact]
     public void QuadraticBoundsReachTheTurn()
     {
         var bounds = Quadratic(new(0, 0), new(50, 100), new(100, 0)).Bounds;

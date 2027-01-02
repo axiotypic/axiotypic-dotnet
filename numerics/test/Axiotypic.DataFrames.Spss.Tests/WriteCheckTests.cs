@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.DataFrames.Spss.Tests;
@@ -119,9 +120,24 @@ public class WriteCheckTests
         Refuses(Column(new(2024, 1, 1), default(DateTime)), Problem);
     }
 
-    // The nearest double can be about one microsecond away.
     [Fact]
-    public void KeepsATimeToAboutAMicrosecond()
+    public void RefusesATimeThatRoundsPastTheLastDate()
+    {
+        // Around the end of year 9999 the doubles are 2^-15 seconds apart, just over 305 ticks.
+        // The last 152 ticks round to midnight in year 10000.
+        const string Problem = "Row 1, column 'n' has a time that rounds past 31 December 9999";
+        Refuses(Column(DateTime.UnixEpoch, DateTime.MaxValue), Problem);
+        Refuses(Column<NaValue<DateTime>>(NaValue<DateTime>.Na, DateTime.MaxValue.AddTicks(-151)), Problem);
+        Refuses(Described([DateTime.UnixEpoch], new("n") { Codes = [new(SeriesValue.FromDateTime(DateTime.MaxValue), "Later")] }),
+            "A code of 'n' is not a number or a date that SPSS can store.");
+
+        var last = Sav.Read(Sav.Write(Column(DateTime.MaxValue.AddTicks(-152))));
+        Assert.Equal(DateTime.MaxValue.AddTicks(-304), last.Frame.Column<NaValue<DateTime>>("n")[0].Value);
+    }
+
+    // The precision in seconds depends on the distance from October 1582.
+    [Fact]
+    public void KeepsATimeToThePrecisionOfADouble()
     {
         DateTime[] times = [new(2024, 2, 29, 23, 59, 59, 999, 999), new DateTime(9999, 12, 31).AddTicks(1234567), new(1582, 10, 15, 0, 0, 0, 1)];
         var actual = Sav.Read(Sav.Write(new([ReadOnlySeries.Create(times, "t")]))).Frame.Column(Col.Named<NaValue<DateTime>>("t"));
@@ -164,10 +180,60 @@ public class WriteCheckTests
     }
 
     [Fact]
+    public void RefusesAMissingRangeWithoutARepresentableCode()
+    {
+        const string Problem = "The range of missing codes of 'n'";
+        Refuses(Described([1.0], new("n") { MissingRange = new(double.PositiveInfinity, double.PositiveInfinity) }), Problem);
+        Refuses(Described([1.0], new("n") { MissingRange = new(double.NegativeInfinity, double.NegativeInfinity) }), Problem);
+        Refuses(Described([1.0], new("n") { MissingRange = new(double.NegativeInfinity, -double.MaxValue) }), Problem);
+    }
+
+    [Theory]
+    [InlineData("1e400")]
+    [InlineData("-1e400")]
+    [InlineData("-1.7976931348623157E+308")]
+    public void RefusesAReasonThatIsNotAStorableNumber(string reason)
+    {
+        var variable = new SpssVariable("n") { MissingRange = new(double.NegativeInfinity, double.PositiveInfinity), ReasonColumn = "why" };
+        Refuses(WithReasons(variable, double.NaN, reason), "Row 0, column 'n' has the reason");
+    }
+
+    [Fact]
+    public void KeepsTheExtremeCodesOfAnOpenRange()
+    {
+        var range = new SpssMissingRange(double.NegativeInfinity, double.PositiveInfinity);
+        var variable = new SpssVariable("n") { MissingRange = range, ReasonColumn = "why" };
+        foreach (double code in new[] { Math.BitIncrement(-double.MaxValue), double.MaxValue })
+        {
+            var bytes = Sav.Write(WithReasons(variable, double.NaN, code.ToString(CultureInfo.InvariantCulture)));
+            var kept = Sav.Read(bytes, new() { MissingCodes = SpssMissingCodes.Keep });
+            Assert.Equal(range, kept.Variable("n").MissingRange);
+            Assert.Equal(code, kept.Frame.Column<double>("n")[0]);
+        }
+    }
+
+    [Fact]
+    public void RefusesAReasonForTheSystemMissingValue()
+    {
+        var variable = new SpssVariable("n") { Codes = [new(double.NaN, "Lost", isMissing: true)], ReasonColumn = "why" };
+        Refuses(WithReasons(variable, double.NaN, "Lost"), "Row 0, column 'n' has the reason");
+    }
+
+    [Fact]
+    public void WritesAHalfPrecisionCodeWithItsLabel()
+    {
+        var code = new SpssCode(SeriesValue.FromFloat16((Half)1.5), "Some");
+        var data = Described([(Half)1.5], new("n") { Codes = [code] });
+        var saved = Sav.Read(Sav.Write(data));
+        Assert.Equal(new SpssCode(1.5, "Some"), Assert.Single(saved.Variable("n").Codes));
+    }
+
+    [Fact]
     public void RefusesACodeThatDoesNotFitItsColumn()
     {
         Refuses(Described([1.0], new("n") { Codes = [new("a", "A")] }), "A code of 'n' is not a number or a date that SPSS can store.");
         Refuses(Described([1.0], new("n") { Codes = [new(double.PositiveInfinity, "A")] }), "A code of 'n' is not a number or a date that SPSS can store.");
+        Refuses(Described([1.0], new("n") { Codes = [new(-double.MaxValue, "A")] }), "A code of 'n' is not a number or a date that SPSS can store.");
         Refuses(Described(["a"], new("n") { Codes = [new(1, "A")] }), "A code of 'n' is not a text, but the column has texts.");
         Refuses(Described([1.0], new("n") { Codes = [new(1, "A"), new(1.0, "B")] }), "The description of 'n' has the code '1' twice.");
     }

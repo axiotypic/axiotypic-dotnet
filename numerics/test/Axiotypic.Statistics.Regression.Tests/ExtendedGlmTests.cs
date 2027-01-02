@@ -426,6 +426,28 @@ public sealed class ExtendedGlmTests
     }
 
     [Fact]
+    public void AFiniteMeanDoesNotNeedAFiniteDerivative()
+    {
+        var predictor = -Math.ScaleB(1, -600);
+        var link = MeanLink.NegativeReciprocal;
+        Assert.Equal(Math.ScaleB(1, 600), link.GetMean(predictor));
+        Assert.Throws<ArgumentOutOfRangeException>("predictor", () => link.GetMeanDerivative(predictor));
+
+        var custom = MeanLink.Custom("identity", x => x, x => x, _ => throw new InvalidOperationException());
+        Assert.Equal(3, custom.GetMean(3));
+        Assert.Throws<InvalidOperationException>(() => custom.GetMeanDerivative(3));
+    }
+
+    [Fact]
+    public void TheCloglogDerivativeCanOutlastTheComplement()
+    {
+        // In units of the smallest positive double, 746 exp(1074 log(2) − 746) is about 156.77.
+        var predictor = Math.Log(746);
+        Assert.Equal(157 * double.Epsilon, MeanLink.Cloglog.GetMeanDerivative(predictor));
+        Assert.Equal(0, MeanLink.Cloglog.GetMeanDerivative(1000));
+    }
+
+    [Fact]
     public void ALinkRefusesNumbersOutsideItsRange()
     {
         foreach (var link in new[] { MeanLink.Logit, MeanLink.Probit, MeanLink.Cloglog })

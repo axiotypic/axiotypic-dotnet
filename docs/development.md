@@ -125,6 +125,40 @@ The deployment tests also need `sqlpackage` on the path. They create databases w
 `axiotypic-sql-test-` and drop each one. The import tests create only temporary tables. Each workflow shows how to start
 its server in a container.
 
+## Tests that need BridgeStan
+
+[One project](../bayesian/test/Axiotypic.Statistics.Bayesian.Stan.Tests/) runs our sampler on log densities that Stan
+calculates, and compares the draws with published ones. [BridgeStan](https://roualdes.us/bridgestan/latest/) compiles
+each Stan program into a library that the tests call. The [plan for validation](numerical-validation.md#what-the-check-on-stans-densities-does)
+says what the tests show. They are skipped unless the variable `AXIOTYPIC_BRIDGESTAN_TESTS_DIRECTORY` holds the full path
+of the directory of BridgeStan 2.9.0.
+
+You need Linux, `make`, `curl` and a C++ compiler. Download BridgeStan, which includes the source code of Stan:
+
+```shell
+curl --fail --location https://github.com/roualdes/bridgestan/releases/download/v2.9.0/bridgestan-2.9.0.tar.gz |
+  tar --extract --gzip --directory ~
+```
+
+Then run the tests:
+
+```shell
+export AXIOTYPIC_BRIDGESTAN_TESTS_DIRECTORY=~/bridgestan-2.9.0
+dotnet test --project bayesian/test/Axiotypic.Statistics.Bayesian.Stan.Tests -c Release --output Detailed --show-stdout All
+```
+
+- **The first run** downloads the Stan compiler, and the programs, data and results from posteriordb. It then compiles
+  the programs. This took 3 minutes 20 seconds on four processors. Up to four compilers run at once. The files stay in
+  `axiotypic-tests` in the directory of BridgeStan, so later runs skip this.
+- **Time.** The tests themselves take about 43 minutes on four processors.
+- **One posterior.** To run only some of them, add a filter such as `--filter-display-name "*garch*"`.
+- **The workflow.** [Stan](../.github/workflows/stan.yml) runs the tests each week, when you start it by hand, and for a
+  pull request that changes them. It uses one Linux Arm64 runner.
+
+To move to another version of BridgeStan, change it in `StanPrograms.cs`, in the workflow with the checksum of the archive,
+and above. The [gradients from Stan](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#gradients-from-stan)
+have a version of their own, in `pyproject.toml`.
+
 ## Write a script
 
 Write a new script in C#, and not in PowerShell. Choose between two places:

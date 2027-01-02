@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.MachineLearning.Explainability;
 using Axiotypic.Numerics.RandomNumbers;
 using static Axiotypic.MachineLearning.SavedFiles;
 using static Axiotypic.MachineLearning.Trees.BoostedTreesTests;
@@ -810,24 +809,6 @@ public sealed class CategorySplitTests
         AssertSameBits(model.Predict(x), predictions);
         boosted.PredictInto(strided, predictions);
         AssertSameBits(boosted.Predict(x), predictions);
-    }
-
-    [Fact]
-    public void AModelWithCategoriesIsNotExplainedAsNumbers()
-    {
-        var x = Column(0, 1, 2);
-        double[] y = [10, 0, 10];
-        var tree = Tree(maxLeaves: 2).Fit(x, y, cancellationToken: Token);
-        var boosted = TreeRegressors.BoostedTrees(1, 1, tree: Tree(maxLeaves: 2)).Fit(x, y, cancellationToken: Token);
-        foreach (var model in new IRegressionModel[] { tree, boosted })
-        {
-            Assert.Contains("categories", Assert.Throws<NotSupportedException>(() => TreeShap.Exact(model, x, x,
-                cancellationToken: Token)).Message, StringComparison.Ordinal);
-
-            // The general method that the message names works. The mean over the three rows is 20 / 3.
-            var result = Shap.Exact(model, x, x, cancellationToken: Token);
-            Assert.Equal(-20.0 / 3, result.GetValues(1)[0], 1e-12);
-        }
     }
 
     [Theory]

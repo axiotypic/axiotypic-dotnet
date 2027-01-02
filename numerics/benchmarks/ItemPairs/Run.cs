@@ -27,7 +27,7 @@ using var process = Process.GetCurrentProcess();
 GC.Collect();
 process.Refresh();
 var peakBefore = process.PeakWorkingSet64;
-Console.Out.WriteLine("model,threads,run,seconds,allocated_mb,peak_mb_before,peak_mb,pairs,tested");
+Console.Out.WriteLine("model,threads,run,seconds,allocated_mib,peak_mib_before,peak_mib,pairs,tested");
 for (var run = 0; run < Repeats; run++)
 {
     var before = GC.GetTotalAllocatedBytes(precise: true);

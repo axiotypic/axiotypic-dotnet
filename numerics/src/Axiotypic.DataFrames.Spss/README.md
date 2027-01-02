@@ -208,7 +208,7 @@ the new `Name`.
 
 **Columns without a description.** The writer keeps their names, values and the value labels of the frame. Dates get the
 format DATE11, dates with a time DATETIME20, and numbers F8.2 or a format without decimals for whole numbers. A column of
-categories becomes text. Its level is Ordinal if the categories have an order and Nominal if not, but the file does not
+categories keeps its values. Its level is Ordinal if the categories have an order and Nominal if not. The file does not
 hold the list of categories or their order.
 
 ### What a file cannot hold
@@ -219,7 +219,7 @@ The writer checks the whole dataset before the first byte. If the file would los
 | Part | Allowed |
 | --- | --- |
 | Name | Up to 64 bytes in UTF-8. Starts with a letter or `@`, then has letters, digits and `. _ @ # $`. Not a keyword such as `ALL` or `WITH`. Two names cannot differ only in capital letters. |
-| Number | Any that a `double` holds exactly. A `decimal` must have no more digits than its nearest `double` gives back. No infinity. |
+| Number | Integers must fit a `double` exactly. A `decimal` must equal the shortest decimal representation of its `double`. SPSS reserves `-double.MaxValue` for missing values. Neither infinity is allowed. |
 | Date | From 15 October 1582, the first day of the SPSS calendar |
 | Text | Up to 32,767 bytes, without a space at the end |
 | Label | Up to 64 bytes for the file, 256 for a question and 120 for a code |
@@ -228,7 +228,9 @@ The writer checks the whole dataset before the first byte. If the file would los
 
 - **Empty and missing texts.** SPSS stores both as spaces, so a column cannot have both. A column can have one of them,
   and the reader returns empty texts.
-- **Times.** SPSS counts seconds in a `double`, so a time can change by about a microsecond.
+- **Times.** SPSS stores the clock time without a time zone. It counts seconds in a `double`, so a time can round by
+  about a microsecond today and up to 16 microseconds in year 9999. The writer refuses the last 152 ticks of that year
+  because they round to year 10000, outside the range of `DateTime`.
 - **Two codes with one label.** A reason that fits both is an error. Read the file with `SpssMissingCodes.Keep` to keep
   the codes themselves.
 

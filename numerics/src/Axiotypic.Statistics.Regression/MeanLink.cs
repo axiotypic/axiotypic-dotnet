@@ -142,13 +142,33 @@ public sealed class MeanLink
     /// <param name="predictor">A linear predictor, including any offset. NaN gives NaN.</param>
     /// <returns>The mean, which can round to a limit such as 0 or 1.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The linear predictor has no finite mean.</exception>
-    public double GetMean(double predictor) => double.IsNaN(predictor) ? double.NaN : EvaluateFinite(predictor).Mean;
+    public double GetMean(double predictor)
+    {
+        if (double.IsNaN(predictor))
+        {
+            return double.NaN;
+        }
+
+        var mean = double.IsFinite(predictor) ? EvaluateMean(predictor) : double.NaN;
+        return double.IsFinite(mean) ? mean : throw new ArgumentOutOfRangeException(nameof(predictor), predictor,
+            $"The {this} link has no finite mean for this predictor.");
+    }
 
     /// <summary>Gets how fast the mean changes with the linear predictor.</summary>
     /// <param name="predictor">A linear predictor, including any offset. NaN gives NaN.</param>
     /// <exception cref="ArgumentOutOfRangeException">The linear predictor has no finite mean or derivative.</exception>
-    public double GetMeanDerivative(double predictor) =>
-        double.IsNaN(predictor) ? double.NaN : EvaluateFinite(predictor).Derivative;
+    public double GetMeanDerivative(double predictor)
+    {
+        if (double.IsNaN(predictor))
+        {
+            return double.NaN;
+        }
+
+        var point = double.IsFinite(predictor) ? Evaluate(predictor) : MeanPoint.None;
+        return double.IsFinite(point.Mean) && double.IsFinite(point.Derivative) ? point.Derivative
+            : throw new ArgumentOutOfRangeException(nameof(predictor), predictor,
+                $"The {this} link has no finite mean or derivative for this predictor.");
+    }
 
     /// <summary>Returns the name.</summary>
     public override string ToString() => Name;
@@ -178,13 +198,8 @@ public sealed class MeanLink
             highestMean < highest ? Transform(highestMean) : _kind == LinkKind.NegativeReciprocal ? 0 : double.PositiveInfinity);
     }
 
-    private MeanPoint EvaluateFinite(double predictor)
-    {
-        var point = double.IsFinite(predictor) ? Evaluate(predictor) : MeanPoint.None;
-        return double.IsFinite(point.Mean) && double.IsFinite(point.Derivative) ? point
-            : throw new ArgumentOutOfRangeException(nameof(predictor), predictor,
-                $"The {this} link has no finite mean for this predictor.");
-    }
+    /// <summary>Evaluates a mean without calling a custom derivative.</summary>
+    internal double EvaluateMean(double predictor) => IsCustom ? _mean!(predictor) : Evaluate(predictor).Mean;
 
     /// <summary>Gets the predictor of a mean inside <see cref="MeanRange"/>.</summary>
     internal double Transform(double mean) => _kind switch
@@ -252,14 +267,16 @@ public sealed class MeanLink
 
     private static MeanPoint EvaluateCloglog(double predictor)
     {
-        // With t expected events, no event has the probability exp(-t). It is zero from t = 746.
+        // The chance of no event, exp(-t), can round to zero before the derivative t exp(-t) does.
         var events = Math.Exp(predictor);
         var complement = Math.Exp(-events);
         var mean = events < 1 ? GammaFunctions.OneMinusExpNegative(events) : 1 - complement;
-        return new(mean, complement == 0 ? 0 : events * complement)
+        var derivative = double.IsNormal(complement) ? events * complement
+            : double.IsFinite(events) ? GammaFunctions.ScaledExp(-events, events, 1) : 0;
+        return new(mean, derivative)
         {
             // For a small t the mean is t - t²/2 + ..., so its rate is 1 - t/2 and its log is the predictor less t/2.
-            Rate = events < 1e-8 ? 1 - 0.5 * events : complement == 0 ? 0 : events / GammaFunctions.ExpMinusOne(events),
+            Rate = events < 1e-8 ? 1 - 0.5 * events : mean == 1 ? derivative : events / GammaFunctions.ExpMinusOne(events),
             Complement = complement,
             ComplementRate = events,
             Log = events < 1e-8 ? predictor - 0.5 * events

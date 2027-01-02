@@ -118,11 +118,25 @@ let ``A bad argument is rejected by the call that has it`` () =
 
     rejects (fun () -> MeasuredPlot.line times [| 1.0<m> |])
     rejects (fun () -> MeasuredPlot.points Unchecked.defaultof<float<s> array> distances)
-    rejects (fun () -> line |> MeasuredPlot.withYLimits 2.0<m> 1.0<m>)
-    rejects (fun () -> line |> MeasuredPlot.withXLimits 0.0<s> (infinity * 1.0<s>))
-    rejects (fun () -> line |> MeasuredPlot.withYLimits (nan * 1.0<m>) 1.0<m>)
     rejects (fun () -> line |> MeasuredPlot.withTitles Unchecked.defaultof<string> "Distance")
     rejects (fun () -> line |> MeasuredPlot.withTitles "Time" Unchecked.defaultof<string>)
+
+[<Fact>]
+let ``Invalid limits name the measured argument`` () =
+    let outOfRange (name: string) change =
+        Assert.Throws<ArgumentOutOfRangeException>(name, (fun () -> change line |> ignore)) |> ignore
+
+    let infinite (name: string) change =
+        Assert.Throws<ArgumentException>(name, (fun () -> change line |> ignore)) |> ignore
+
+    outOfRange "lower" (MeasuredPlot.withYLimits (nan * 1.0<m>) 1.0<m>)
+    outOfRange "upper" (MeasuredPlot.withXLimits 0.0<s> (nan * 1.0<s>))
+    outOfRange "lower" (MeasuredPlot.withYLimits 2.0<m> 1.0<m>)
+    outOfRange "lower" (MeasuredPlot.withXLimitsDecimal 2m<s> 1m<s>)
+    outOfRange "lower" (MeasuredPlot.withYLimitsDecimal 2m<m> 1m<m>)
+    outOfRange "lower" (MeasuredPlot.withYLimits (infinity * 1.0<m>) 1.0<m>)
+    infinite "lower" (MeasuredPlot.withYLimits (-infinity * 1.0<m>) 1.0<m>)
+    infinite "upper" (MeasuredPlot.withXLimits 0.0<s> (infinity * 1.0<s>))
 
 [<Fact>]
 let ``Ticks keep their units and labels whether the limits come first or last`` () =
@@ -157,6 +171,31 @@ let ``Ticks keep their units and labels whether the limits come first or last`` 
         ticks |> MeasuredPlot.withAutomaticXTicks |> MeasuredPlot.withAutomaticYTicks |> MeasuredPlot.toPanel
     )
 
+[<Fact>]
+let ``Minor ticks keep their units and can be removed`` () =
+    let plain = MeasuredPlot.toPanel line
+    let x = Axis.linearBetween (Range<float>(0., 12.)) |> Axis.withTicks [| 0.; 10. |] |> Axis.withMinorTicks [| 5. |]
+    let y = Axis.linear |> Axis.withMinorTicks [| 2.5m; 7.5m |]
+
+    let minor =
+        line
+        |> MeasuredPlot.withXMinorTicks [| 5.0<s> |]
+        |> MeasuredPlot.withXTicks [| 0.0<s>; 10.0<s> |]
+        |> MeasuredPlot.withXLimits 0.0<s> 12.0<s>
+        |> MeasuredPlot.withYMinorTicksDecimal [| 2.5m<m>; 7.5m<m> |]
+
+    Assert.Equal(plain |> Panel.withX x |> Panel.withY y, MeasuredPlot.toPanel minor)
+
+    // An empty array leaves an axis that nobody set, so that it can still take the scale of another panel.
+    let cleared =
+        line
+        |> MeasuredPlot.withXMinorTicksDecimal [| 5m<s> |]
+        |> MeasuredPlot.withYMinorTicks [| 5.0<m> |]
+        |> MeasuredPlot.withXMinorTicks [||]
+        |> MeasuredPlot.withYMinorTicks [||]
+
+    Assert.Equal(plain, MeasuredPlot.toPanel cleared)
+
 /// Runs a script that must not compile, with references to Plot and its F# library alone. Returns what the compiler says.
 let private reject (file: string) =
     task {
@@ -184,6 +223,7 @@ let private reject (file: string) =
 [<InlineData("SecondsAsDistanceLimit.fsx", 29, "<m>", "<s>")>]
 [<InlineData("DistanceAsTimeLimitDecimal.fsx", 36, "<s>", "<m>")>]
 [<InlineData("SecondsAsDistanceTicks.fsx", 31, "<m>", "<s>")>]
+[<InlineData("SecondsAsDistanceMinorTicks.fsx", 36, "<m>", "<s>")>]
 [<InlineData("EqualUnitsOfTimeAndDistance.fsx", 34, "<s,s>", "<s,m>")>]
 let ``The compiler rejects limits, ticks and equal units that mix the units of the two axes``
     (file: string, column: int, expected: string, given: string)

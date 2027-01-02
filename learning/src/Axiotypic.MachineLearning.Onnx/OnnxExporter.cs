@@ -26,11 +26,9 @@ public static class OnnxExporter
     /// pipeline's prediction array. Both graph matrices use the exported <see cref="OnnxPrecision"/>.</remarks>
     public const string Output = "predictions";
 
-    /// <summary>Builds a complete ONNX model in memory from the fitted pipeline.</summary>
-    /// <typeparam name="TModel">The declared predictor type. The final model instance must be a
-    /// <see cref="RidgeRegressionModel"/>, even when declared as <see cref="IRegressionModel"/>.</typeparam>
+    /// <summary>Builds a complete ONNX model in memory from a fitted ridge pipeline.</summary>
     /// <param name="pipeline">A fitted standardizer followed by ridge regression on the same number
-    /// of features. You can also export a pipeline loaded with <see cref="Pipeline.Load{TModel}"/>.</param>
+    /// of features. It can come from a fit or from <see cref="Pipeline.Load{TModel}"/>.</param>
     /// <param name="precision">The element type for the graph input, constants and output.
     /// The default is <see cref="OnnxPrecision.Double"/>. Export leaves the fitted pipeline unchanged.</param>
     /// <returns>A new byte array containing the graph, its learned constants and the shapes and types
@@ -82,26 +80,75 @@ public static class OnnxExporter
     /// </example>
     /// <exception cref="ArgumentNullException"><paramref name="pipeline"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="precision"/> is outside the enum.</exception>
-    /// <exception cref="NotSupportedException">The final step is not a ridge model, the feature counts differ,
-    /// a unit multiplier fails the reciprocal check, or a constant fails the checks for
-    /// <see cref="OnnxPrecision.Single"/>. The message names the step. Positions in a list of
-    /// constants start at zero. No partial file is returned.</exception>
-    public static byte[] Export<TModel>(FittedPipeline<TModel> pipeline, OnnxPrecision precision = OnnxPrecision.Double)
-        where TModel : IRegressionModel
+    /// <exception cref="NotSupportedException">The feature counts differ, a unit multiplier fails the
+    /// reciprocal check, or a constant fails the checks for <see cref="OnnxPrecision.Single"/>.
+    /// The message names the step. Positions in a list of constants start at zero. No partial file is
+    /// returned.</exception>
+    public static byte[] Export(FittedPipeline<RidgeRegressionModel> pipeline,
+        OnnxPrecision precision = OnnxPrecision.Double)
     {
         ArgumentNullException.ThrowIfNull(pipeline);
+        CheckPrecision(precision);
+        return Build(pipeline.Standardizer, pipeline.Model, precision);
+    }
+
+    /// <summary>Checks that the final model of a pipeline is a ridge regression, then builds the same ONNX
+    /// model as <see cref="Export(FittedPipeline{RidgeRegressionModel}, OnnxPrecision)"/>.</summary>
+    /// <param name="pipeline">A fitted pipeline that declares its final model only as
+    /// <see cref="IRegressionModel"/>, such as one that <see cref="Pipeline.Load{TModel}"/> read from a file
+    /// of any kind. The model itself must be a <see cref="RidgeRegressionModel"/>.</param>
+    /// <param name="precision">The element type for the graph input, constants and output.
+    /// The default is <see cref="OnnxPrecision.Double"/>.</param>
+    /// <returns>A new byte array with the same content as the other overload gives for the same pipeline.</returns>
+    /// <remarks>If you expect a ridge model, load the file as a pipeline of <see cref="RidgeRegressionModel"/>
+    /// instead. A file with another model then fails when you load it, and the compiler checks the call to
+    /// export.</remarks>
+    /// <example>
+    /// Load a saved pipeline without naming its model, then export it if the model is a ridge regression.
+    /// <code language="csharp">
+    /// using System;
+    /// using System.IO;
+    /// using Axiotypic.MachineLearning;
+    /// using Axiotypic.MachineLearning.Onnx;
+    ///
+    /// using var file = File.OpenRead("rentals.pipeline");
+    /// var loaded = Pipeline.Load&lt;IRegressionModel&gt;(file);
+    /// try
+    /// {
+    ///     File.WriteAllBytes("rentals.onnx", OnnxExporter.Export(loaded));
+    /// }
+    /// catch (NotSupportedException error)
+    /// {
+    ///     Console.WriteLine(error.Message); // Names the step that the graph cannot express.
+    /// }
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException"><paramref name="pipeline"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="precision"/> is outside the enum.</exception>
+    /// <exception cref="NotSupportedException">The final model is not a ridge regression, or the other overload
+    /// would refuse the pipeline. The message names the step. No partial file is returned.</exception>
+    public static byte[] Export(FittedPipeline<IRegressionModel> pipeline,
+        OnnxPrecision precision = OnnxPrecision.Double)
+    {
+        ArgumentNullException.ThrowIfNull(pipeline);
+        CheckPrecision(precision);
+        return pipeline.Model is RidgeRegressionModel ridge
+            ? Build(pipeline.Standardizer, ridge, precision)
+            : throw new NotSupportedException(
+                $"The graph cannot express the step '{pipeline.Model.GetType().Name}'. Nothing was exported.");
+    }
+
+    private static void CheckPrecision(OnnxPrecision precision)
+    {
         if (precision is not (OnnxPrecision.Double or OnnxPrecision.Single))
         {
             throw new ArgumentOutOfRangeException(nameof(precision), precision, "Choose double or single precision.");
         }
+    }
 
-        if (pipeline.Model is not RidgeRegressionModel ridge)
-        {
-            throw new NotSupportedException(
-                $"The graph cannot express the step '{pipeline.Model.GetType().Name}'. Nothing was exported.");
-        }
-
-        var features = pipeline.FeatureCount;
+    private static byte[] Build(FittedStandardizer standardizer, RidgeRegressionModel ridge, OnnxPrecision precision)
+    {
+        var features = standardizer.FeatureCount;
         if (ridge.FeatureCount != features)
         {
             // An application's regressor can return a model that it fitted to other columns.
@@ -110,7 +157,7 @@ public static class OnnxExporter
         }
 
         var model = new OnnxModel(precision);
-        var standardized = Standardize(model, pipeline.Standardizer, precision);
+        var standardized = Standardize(model, standardizer, precision);
         var slopes = ridge.Slopes.ToArray();
         double[] intercept = [ridge.Intercept];
         Check(slopes, nameof(RidgeRegressionModel), "slope", precision);
