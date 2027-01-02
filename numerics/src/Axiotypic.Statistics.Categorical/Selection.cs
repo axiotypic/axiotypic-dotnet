@@ -95,15 +95,17 @@ public static partial class Selection
     private static ChiSquaredTestResult Compare(LogLinearSpec small, LogLinearSpec large, LogLinearOptions options,
         NestedStatistic statistic, CancellationToken token)
     {
-        TableFit Fit(LogLinearSpec spec) => LogLinear.Fit(spec, options, token) switch
+        var reduced = FitRegular(small, options, token);
+        return TableComparison.Nested(reduced, FitRegular(large, options, token), statistic);
+    }
+
+    private static TableFit FitRegular(LogLinearSpec spec, LogLinearOptions options, CancellationToken token) =>
+        LogLinear.Fit(spec, options, token) switch
         {
             TableFitResult.Regular result => result.Fit,
             TableFitResult.Extended => throw new InvalidOperationException("A boundary fit has no ordinary test."),
             TableFitResult.Failure failure => throw new InvalidOperationException(FailureMessage(failure))
         };
-
-        return TableComparison.Nested(Fit(small), Fit(large), statistic);
-    }
 
     internal static string FailureMessage(TableFitResult.Failure failure)
     {
@@ -177,14 +179,15 @@ public static partial class Selection
             throw new ArgumentOutOfRangeException(nameof(direction));
         var mask = start is null ? direction == SearchDirection.Backward ? candidates.Full : candidates.Minimum
             : candidates.Mask(start, nameof(start));
-        return Path(candidates, mask, direction, options ?? new(), null, cancellationToken);
+        return Path(candidates, mask, direction, options ?? new(), SearchMethod.Stepwise, cancellationToken);
     }
 
     internal static SearchTrace Path(CandidateSet candidates, BigInteger mask, SearchDirection direction, SelectionOptions options,
-        bool? decomposable, CancellationToken token)
+        SearchMethod method, CancellationToken token)
     {
         options.Validate();
-        var search = new ModelSearch(candidates, options, token) { StepwiseDirection = decomposable.HasValue ? null : direction };
+        var byEdge = method != SearchMethod.Stepwise;
+        var search = new ModelSearch(candidates, options, method, token) { StepwiseDirection = byEdge ? null : direction };
         var current = search.Begin(mask);
         if (current is null)
             return search.Finish([]);
@@ -230,7 +233,7 @@ public static partial class Selection
             {
                 var term = candidates.Largest.Terms[i];
                 var bit = CandidateSet.Bit(i);
-                if ((mask & bit).IsZero != add || (decomposable.HasValue && term.Axes.Count != 2))
+                if ((mask & bit).IsZero != add || (byEdge && term.Axes.Count != 2))
                     continue;
                 if (!search.Charge())
                     break;
@@ -242,14 +245,14 @@ public static partial class Selection
                     continue;
                 }
 
-                if (!decomposable.HasValue && !candidates.CanChange(mask, i, add))
+                if (!byEdge && !candidates.CanChange(mask, i, add))
                 {
                     search.Moves.Add(move with { Reason = "Changing this term alone would violate hierarchy." });
                     continue;
                 }
 
-                var neighbor = decomposable.HasValue ? candidates.WithoutEdge(mask, term) : mask ^ bit;
-                if (decomposable == true && !ModelGraph.Analyze(candidates.Spec(neighbor)).IsDecomposable)
+                var neighbor = byEdge ? candidates.WithoutEdge(mask, term) : mask ^ bit;
+                if (method == SearchMethod.Wermuth && !ModelGraph.Analyze(candidates.Spec(neighbor)).IsDecomposable)
                 {
                     search.Moves.Add(move with { Reason = "Deleting this edge would break decomposability." });
                     continue;
