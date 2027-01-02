@@ -41,6 +41,7 @@
       "learning/test/Axiotypic.MachineLearning.FSharp.Tests/Axiotypic.MachineLearning.FSharp.Tests.fsproj",
       "learning/test/Axiotypic.MachineLearning.Explainability.FSharp.Tests/Axiotypic.MachineLearning.Explainability.FSharp.Tests.fsproj",
       "learning/test/Axiotypic.MachineLearning.Explainability.Plot.FSharp.Tests/Axiotypic.MachineLearning.Explainability.Plot.FSharp.Tests.fsproj",
+      "learning/test/Axiotypic.MachineLearning.Onnx.FSharp.Tests/Axiotypic.MachineLearning.Onnx.FSharp.Tests.fsproj",
       "learning/test/Axiotypic.MachineLearning.Modeling.FSharp.Tests/Axiotypic.MachineLearning.Modeling.FSharp.Tests.fsproj",
       "learning/test/Axiotypic.MachineLearning.Bayesian.FSharp.Tests/Axiotypic.MachineLearning.Bayesian.FSharp.Tests.fsproj",
       "learning/benchmarks/Axiotypic.MachineLearning.Benchmarks/Axiotypic.MachineLearning.Benchmarks.csproj"
