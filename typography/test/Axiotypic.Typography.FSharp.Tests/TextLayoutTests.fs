@@ -112,6 +112,38 @@ let ``A try with a token gives the same pattern`` () =
     | _ -> failwith "The line was not set."
 
 [<Fact>]
+let ``A warning can be told from the error that stops a line`` () =
+    let severities unsupported =
+        let style = TextStyle(noto, size = 12., UnsupportedText = unsupported)
+        let isSet, _, diagnostics = TextLayout.TrySingleLine("A\uFE0F\t", style)
+
+        isSet,
+        [
+            for diagnostic in diagnostics do
+                match diagnostic.Severity with
+                | TextDiagnosticSeverity.Warning -> $"warning {diagnostic.Code}"
+                | TextDiagnosticSeverity.Error -> $"error {diagnostic.Code}"
+                | other -> failwith $"Unknown severity {other}."
+        ]
+
+    Assert.Equal(
+        (false, [ "warning UnsupportedPresentation"; "error MissingGlyph" ]),
+        severities UnsupportedText.Reject
+    )
+    Assert.Equal(
+        (true, [ "warning UnsupportedPresentation"; "warning MissingGlyph" ]),
+        severities UnsupportedText.Replace
+    )
+
+    let error =
+        Assert.Throws<TypographyException>(fun () ->
+            TextLayout.SingleLine("A\uFE0F\t", TextStyle(noto, size = 12.)) |> ignore)
+
+    Assert.Equal(TextDiagnosticCode.MissingGlyph, error.PrimaryDiagnostic.Code)
+    Assert.Same(error.Diagnostics[1], error.PrimaryDiagnostic)
+    Assert.Equal(error.PrimaryDiagnostic.Message, error.Message)
+
+[<Fact>]
 let ``A line that cannot be set throws with its diagnostics`` () =
     let error =
         Assert.Throws<TypographyException>(fun () ->

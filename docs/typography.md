@@ -97,15 +97,16 @@ Bold and oblique faces can follow as further resources in the DejaVu Sans packag
 | `TextRange` | A start and a length in UTF-16 units |
 | `PositionedGlyph` | Face-local glyph ID, origin relative to the baseline, offset and advance |
 | `GlyphOutline` | Ordered contours in unscaled font units with move, line, quadratic, cubic and close operations. No color or drawing types. |
-| `TextDiagnostic` | A code, a message, a UTF-16 range and, where they apply, a script and the faces tried. Callers test the code and never the message. |
+| `TextDiagnostic` | A code, a severity, a message, a UTF-16 range and, where they apply, a script and the faces tried. Callers test the code and never the message. |
+| `TextDiagnosticSeverity` | `Warning` for a problem that layout works around and `Error` for one that prevents the result. The same code can have either. |
 | `TextBlock`, later | Lines, baselines, paragraph level, height, width constraints and a logical-to-visual position map |
 
 The [contract signatures](plotting-contracts/README.md) hold the types that Drawing and Plot use as C# that compiles.
 
-Expose `TextLayout.SingleLine` as the ordinary call. It throws a `TypographyException` that holds the
-diagnostics. `TextLayout.TrySingleLine` returns the same diagnostics as values, for a missing glyph,
-unsupported script, line break, invalid text or resource limit. F# reads its results by pattern. `FontFace.Load`
-throws the same exception for a font that the library does not support.
+Expose `TextLayout.SingleLine` as the ordinary call. It throws a `TypographyException` that holds the diagnostics. Its
+`PrimaryDiagnostic` is the first error, which supplies the message of the exception. `TextLayout.TrySingleLine` returns
+the same diagnostics as values, for a missing glyph, unsupported script, line break, invalid text or resource limit. F#
+reads its results by pattern. `FontFace.Load` throws the same exception for a font that the library does not support.
 
 ```csharp
 if (TextLayout.TrySingleLine(label, style, out var line, out var diagnostics))

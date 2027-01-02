@@ -896,6 +896,8 @@ public class FontFaceTests
         var error = Assert.Throws<TypographyException>(action);
         var diagnostic = Assert.Single(error.Diagnostics);
         Assert.Equal(code, diagnostic.Code);
+        Assert.Equal(TextDiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Same(diagnostic, error.PrimaryDiagnostic);
         Assert.Contains(message, diagnostic.Message, StringComparison.Ordinal);
         Assert.Equal(diagnostic.Message, error.Message);
         Assert.Equal((0, 0, null), (diagnostic.Start, diagnostic.Length, diagnostic.Script));

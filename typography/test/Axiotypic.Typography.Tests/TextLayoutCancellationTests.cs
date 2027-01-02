@@ -45,7 +45,7 @@ public class TextLayoutCancellationTests
             Assert.Equal(reasons.Select(Describe), diagnostics.Select(Describe));
         }
 
-        static object Describe(TextDiagnostic d) => (d.Code, d.Message, d.Start, d.Length, d.Script);
+        static object Describe(TextDiagnostic d) => (d.Code, d.Severity, d.Message, d.Start, d.Length, d.Script);
     }
 
     // The token comes first, even if the text could not be set.

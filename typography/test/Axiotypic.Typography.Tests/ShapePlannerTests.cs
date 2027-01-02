@@ -203,6 +203,8 @@ public class ShapePlannerTests
             exception.Diagnostics,
             first => Assert.Contains("'tnum'", first.Message, StringComparison.Ordinal),
             second => Assert.Contains("'zero'", second.Message, StringComparison.Ordinal));
+        Assert.All(exception.Diagnostics, diagnostic => Assert.Equal(TextDiagnosticSeverity.Error, diagnostic.Severity));
+        Assert.Same(exception.Diagnostics[0], exception.PrimaryDiagnostic);
     }
 
     [Fact]
