@@ -33,7 +33,7 @@ public sealed record WordFeature
     /// </summary>
     public static int MaxSerializedCharLength { get; } = (AlphaNumericCode.MaxSerializedCharLength * 3) + 3;
 
-    private readonly ReadOnlyValueCollection<AlphaNumericCode> _values;
+    private readonly ReadOnlyValueList<AlphaNumericCode> _values;
 
     /// <summary>
     /// Initializes a new <see cref="WordFeature"/> with the specified name and a snapshot of the values.
@@ -46,7 +46,7 @@ public sealed record WordFeature
     }
 
     /// <inheritdoc cref="WordFeature(AlphaNumericCode, IEnumerable{AlphaNumericCode})"/>
-    public WordFeature(AlphaNumericCode name, ReadOnlyValueCollection<AlphaNumericCode> values)
+    public WordFeature(AlphaNumericCode name, ReadOnlyValueList<AlphaNumericCode> values)
         : this(name, null, values)
     {
     }
@@ -60,7 +60,7 @@ public sealed record WordFeature
         AlphaNumericCode name,
         AlphaNumericCode? layer,
         IEnumerable<AlphaNumericCode> values)
-        : this(name, layer, FixedValueCollection<AlphaNumericCode>.CopyOf(values))
+        : this(name, layer, FixedValueList<AlphaNumericCode>.CopyOf(values))
     {
     }
 
@@ -68,10 +68,10 @@ public sealed record WordFeature
     public WordFeature(
         AlphaNumericCode name,
         AlphaNumericCode? layer,
-        ReadOnlyValueCollection<AlphaNumericCode> values)
+        ReadOnlyValueList<AlphaNumericCode> values)
     {
         ArgumentNullException.ThrowIfNull(values);
-        values = FixedValueCollection<AlphaNumericCode>.From(values);
+        values = FixedValueList<AlphaNumericCode>.From(values);
 
         // The default value of a code is empty.
         if (name.Length == 0)
@@ -116,7 +116,7 @@ public sealed record WordFeature
     /// <summary>
     /// Gets the values specified for the feature.
     /// </summary>
-    public ReadOnlyValueCollection<AlphaNumericCode> Values => _values;
+    public ReadOnlyValueList<AlphaNumericCode> Values => _values;
 
     internal int GetCharCount()
     {
@@ -226,7 +226,7 @@ public sealed record WordFeature
             return false;
         }
 
-        result = new(name, layer, new FixedValueCollection<AlphaNumericCode>(values));
+        result = new(name, layer, new FixedValueList<AlphaNumericCode>(values));
         return true;
     }
 

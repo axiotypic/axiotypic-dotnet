@@ -214,14 +214,14 @@ public static partial class Validation
         var run = FitOptions.Resolve(options);
         DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets, plan.AcceptsMissingFeatures);
         return Run(targets.Length, targets, split, scoring, run,
-            FoldFitOf(plan, features, cancellationToken), keepModels, cancellationToken);
+            FoldFitOf(plan, features, cancellationToken), rule: null, keepModels, cancellationToken);
     }
 
     // Tensor and frame fits use the same row assignments, worker limits and pooled scores.
     internal static CrossValidationResult RunRegression<TModel>(double[] targets, ValidationSplit split,
         RegressionMetric metric, FitOptions run, FoldFit<TModel> fit, bool keepModels, CancellationToken cancellationToken) =>
         Run(targets.Length, targets, split, Unnamed(metric), run,
-            fit, keepModels, cancellationToken);
+            fit, rule: null, keepModels, cancellationToken);
 
     private static FoldFit<TModel> FoldFitOf<TModel>(IRegressor<TModel> plan, Tensor<double> features,
         CancellationToken cancellationToken, double[]? fitWeights = null)
@@ -302,14 +302,15 @@ public static partial class Validation
 
     // Runs the folds on data that are already checked. Every kind of features follows the same rules here.
     private static CrossValidationResult Run<TModel>(int rows, double[] targets, ValidationSplit split, Scoring scoring,
-        FitOptions run, FoldFit<TModel> fitAndPredict, bool keepModels, CancellationToken cancellationToken,
+        FitOptions run, FoldFit<TModel> fitAndPredict, LabelRule? rule, bool keepModels,
+        CancellationToken cancellationToken,
         Action<int[]>? checkAssignments = null)
     {
         var seed = run.Seed!.Value;
         var assignments = AssignFolds(split, rows, seed);
         checkAssignments?.Invoke(assignments);
-        return RunFolds(assignments, split.Folds, targets, scoring, run, fitAndPredict, keepModels, null,
-            cancellationToken, typed: keepModels);
+        return RunFolds(assignments, split.Folds, targets, scoring, run, fitAndPredict, rule, keepModels,
+            planIndex: null, cancellationToken, typed: keepModels);
     }
 
     internal static int[] AssignFolds(ValidationSplit split, int rows, ulong seed,
@@ -330,11 +331,12 @@ public static partial class Validation
     }
 
     // Runs one plan on folds that are already drawn. A plan index is given if the run is one of several that are compared.
-    // A failure then names the plan and the fold, and a score of NaN is a failure. A call that promises no models gets the
-    // type without them.
+    // A failure then names the plan and the fold, and a score of NaN is a failure. The rule of a classifier for two labels
+    // goes into the result, which must identify the event even if it keeps no models. A call that promises no models gets
+    // the type without them.
     private static CrossValidationResult RunFolds<TModel>(int[] assignments, int folds, double[] targets, Scoring scoring,
-        FitOptions run, FoldFit<TModel> fitAndPredict, bool keepModels, int? planIndex, CancellationToken cancellationToken,
-        FoldSelection[]? selections = null, int? search = null, bool typed = true)
+        FitOptions run, FoldFit<TModel> fitAndPredict, LabelRule? rule, bool keepModels, int? planIndex,
+        CancellationToken cancellationToken, FoldSelection[]? selections = null, int? search = null, bool typed = true)
     {
         var progress = scoring.Scores?.Progress;
         // A threshold is common to all folds. Defer their scores until the pooled probabilities are available.
@@ -357,7 +359,7 @@ public static partial class Validation
         {
             return scoring.NameFailure(planIndex!.Value, "when choosing the threshold", () =>
                 ScoreThresholds(thresholdSearch, targets, predictions, scoring.ScoreWeights, assignments, heldOut,
-                    deferred!, run.Seed!.Value, cancellationToken), cancellationToken);
+                    deferred!, run.Seed!.Value, rule, cancellationToken), cancellationToken);
         }
 
         var pooled = scoring.Score(planIndex, "on the held-out rows of all folds together", () => heldOut.Length == rows
@@ -368,8 +370,10 @@ public static partial class Validation
         return models is null && (details is null || !typed)
             ? new CrossValidationResult(run.Seed!.Value, assignments, predictions, scores, pooled, details?.Results(),
                 details?.Timings)
+            { Labels = rule }
             : new CrossValidationResult<TModel>(run.Seed!.Value, assignments, predictions, scores, pooled, models ?? [],
-                details?.Results(), details?.Timings);
+                details?.Results(), details?.Timings)
+            { Labels = rule };
 
         double Measure(double[] actual, double[] estimates, int[] indices, int? fold, bool training = false)
         {

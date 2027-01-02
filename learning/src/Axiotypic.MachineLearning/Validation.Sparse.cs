@@ -193,7 +193,7 @@ public static partial class Validation
         var run = FitOptions.Resolve(options);
         SparseData.ValidateTraining(features, targets, plan.AcceptsMissingFeatures);
         return Run(features.RowCount, targets, split, scoring, run,
-            FoldFitOf(plan, features, cancellationToken), keepModels, cancellationToken);
+            FoldFitOf(plan, features, cancellationToken), rule: null, keepModels, cancellationToken);
     }
 
     private static FoldFit<TModel> FoldFitOf<TModel>(ISparseRegressor<TModel> plan, SparseMatrix<double> features,

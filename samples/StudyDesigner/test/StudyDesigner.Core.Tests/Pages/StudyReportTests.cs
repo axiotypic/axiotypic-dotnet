@@ -18,6 +18,19 @@ public class StudyReportTests
         Assert.Contains("| 64 | 80.1% | 66.7% |", report, StringComparison.Ordinal);
     }
 
+    // Two regressions can have the same names and the same inputs but another spread, and then they have another power.
+    [Fact]
+    public void Regression_HasTheSpreadThatItsPowerNeeds()
+    {
+        Assert.Contains("| Spread of the coefficient | 0.796944 times the standard deviation of scores.", GetReport(0.7969435661444589),
+            StringComparison.Ordinal);
+        Assert.Contains("| Spread of the coefficient | 0.9 times the standard deviation of scores.", GetReport(0.9), StringComparison.Ordinal);
+
+        static string GetReport(double spread) => StudyReport.ToMarkdown(PlanPage.Create(new StudyPlanner().Plan(
+            Examples.Regression with { Regression = Examples.Regression.Regression! with { Spread = spread } },
+            TestContext.Current.CancellationToken)));
+    }
+
     [Fact]
     public void Html_HasTheSimulation()
     {

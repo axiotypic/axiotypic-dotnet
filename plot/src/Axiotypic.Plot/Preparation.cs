@@ -14,6 +14,13 @@ internal static class Preparation
     public static PreparedFigure? Prepare(Figure figure, out ImmutableArray<PlotDiagnostic> faults)
     {
         var found = ImmutableArray.CreateBuilder<PlotDiagnostic>();
+        if (figure.Surface is { } panel)
+        {
+            var surface = SurfacePreparation.Prepare(panel, found);
+            faults = found.DrainToImmutable();
+            return surface is not null ? new(figure.Title, [], figure.Shape, figure.Description, figure.Style) { Surface = surface } : null;
+        }
+
         var panels = ImmutableArray.CreateBuilder<PreparedPanel>(figure.Panels.Length);
         var shape = figure.Shape;
         var shared = shape.Sharing.Legend ? new SeriesIndex(true, found) : null;
@@ -209,8 +216,12 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
 }
 
 /// <summary>Checks the values that the layers put on one axis, and finds its limits.</summary>
+/// <param name="name">The channel.</param>
+/// <param name="axis">The caller's axis, or null.</param>
+/// <param name="panel">The key of the panel, or null for a surface.</param>
+/// <param name="faults">Receives the problems.</param>
 internal sealed partial class ScalePreparation(
-    string name, Axis? axis, string panel, ImmutableArray<PlotDiagnostic>.Builder faults)
+    string name, Axis? axis, string? panel, ImmutableArray<PlotDiagnostic>.Builder faults)
 {
     private string AxisKind => _kind switch
     {
@@ -225,6 +236,8 @@ internal sealed partial class ScalePreparation(
     private bool IsColor => name == ColorPreparation.Channel;
 
     private string Place => IsColor ? "color scale" : $"{name} axis";
+
+    private string Subject => panel is null ? $"The {Place} of the surface" : $"The {Place} of panel '{panel}'";
 
     private string KindOfPlace => IsColor ? Place : $"{AxisKind} axis";
 
@@ -272,7 +285,7 @@ internal sealed partial class ScalePreparation(
             {
                 Report(
                     PlotDiagnosticCode.InvalidData,
-                    $"The {name} axis of panel '{panel}' has literal tick labels and a tick format. Keep only one of them.");
+                    $"{Subject} has literal tick labels and a tick format. Keep only one of them.");
             }
         }
 
@@ -285,13 +298,13 @@ internal sealed partial class ScalePreparation(
         {
             Report(
                 PlotDiagnosticCode.AxisTypeMismatch,
-                $"The {Place} of panel '{panel}' has {Describe(domain.ValueType)} limits. {NumbersOnly}");
+                $"{Subject} has {Describe(domain.ValueType)} limits. {NumbersOnly}");
         }
         else if (limits.Start == limits.End)
         {
             Report(
                 PlotDiagnosticCode.InvalidData,
-                $"The {Place} of panel '{panel}' starts and ends at {limits.Start}. Give it two different limits.");
+                $"{Subject} starts and ends at {limits.Start}. Give it two different limits.");
         }
         else
         {
@@ -332,7 +345,7 @@ internal sealed partial class ScalePreparation(
         {
             Report(
                 PlotDiagnosticCode.AxisTypeMismatch,
-                $"The {name} axis of panel '{panel}' is a {AxisKind} axis. Equal units need two linear axes.");
+                $"{Subject} is a {AxisKind} axis. Equal units need two linear axes.");
         }
     }
 
@@ -533,7 +546,7 @@ internal sealed partial class ScalePreparation(
             : NumbersOnly;
         Report(
             PlotDiagnosticCode.AxisTypeMismatch,
-            $"The {Place} of panel '{panel}' {kind}, but layer '{MessageText.Describe(layer)}' has " +
+            $"{Subject} {kind}, but layer '{MessageText.Describe(layer)}' has " +
             $"{(hasCategories ? "categories of type " : "")}{Describe(type)}{(hasCategories ? "" : " values")} " +
             $"in its {name} channel. {advice}",
             layer);

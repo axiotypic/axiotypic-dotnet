@@ -182,7 +182,7 @@ public sealed class CatchModelTests
 
         // Each correct comparison gets an equal part of the false alarm rate.
         var threshold = NormalDistribution.Standard.UpperQuantile(FalseAlarmRate / correct / 2);
-        var sampled = fit.CheckSampling().Passed;
+        var sampled = fit.CheckSampling(null, TestContext.Current.CancellationToken).Passed;
         List<double> differences = [];
         var report = new StringBuilder();
         report.AppendLine(CultureInfo.InvariantCulture, $"Seed {Seed}. Each difference should be at most {threshold:F2} standard errors.");

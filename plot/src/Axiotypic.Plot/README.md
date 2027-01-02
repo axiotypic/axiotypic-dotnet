@@ -475,11 +475,12 @@ match Figure.tryPrepare figure with
 
 Test the diagnostic code. The message can change. `Row` counts from zero in the input. It is null for a rule, a
 calculated count, a contour or a sampled function. For a Q–Q plot it identifies the original observation at that rank.
+For a [surface](#draw-a-surface) it is a row of the table, and the panel and the layer are null.
 
 | In the data | What `Prepare` does |
 | --- | --- |
 | A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. A mark that calculates a statistic, such as a histogram, a box plot or a violin plot, reports `InvalidData` unless you pass `MissingValues.Omit`. |
-| An infinite value | Reports `InvalidData` on a complete row. A box plot and a violin plot also reject infinity on an incomplete row. A sampled function treats a nonfinite result as a gap. Contours treat a nonfinite value as missing. |
+| An infinite value | Reports `InvalidData` on a complete row. A box plot and a violin plot also reject infinity on an incomplete row. A sampled function treats a nonfinite result as a gap. Contours and surfaces treat a nonfinite value as missing. |
 | Text, dates, `char`, `bool` or categories on a numeric axis | Reports `AxisTypeMismatch`. An axis that you do not set is linear, so dates need `Axis.Utc()`. A series with declared categories gets a category axis by default. |
 | No complete rows to draw | Keeps any declared categories and fixed limits. A numeric axis with no limits of its own then has none. |
 | One distinct value on a linear axis | Sets the limits one step to each side, with no margin. The step is 1 for zero and for integer types. Otherwise it is a tenth of the absolute value. |
@@ -762,9 +763,10 @@ HtmlContentWriter.Save(
   write `figure.Layout(size, style, culture)`.
 - **Problems.** `page.Write(figure)` prepares the figure first, so a figure with a problem throws a `PlotException` before
   the page gets any of it. Labels that do not fit throw too, but only from a writer that needs the image.
-- **Tables.** The image's `Data` includes tables for fits, statistics, step lines, sampled functions, contours, residuals,
-  ranges, bands, filled areas and grouped or stacked bars. It skips a histogram with no observations inside its edges. Plain
-  points, lines and overlay bars have no table. `MaxRows` limits each table, including the separate table of outliers.
+- **Tables.** The image's `Data` includes tables for fits, statistics, step lines, sampled functions, contours,
+  surfaces, residuals, ranges, bands, filled areas and grouped or stacked bars. It skips a histogram with no
+  observations inside its edges. Plain points, lines and overlay bars have no table. `MaxRows` limits each table,
+  including the separate table of outliers.
 
 `figure.ToString()` prepares the figure each time. It gives the title and description as text. If preparation reports
 problems, the text lists the first ten.
@@ -1215,6 +1217,73 @@ that falls between its positions.
   the second and so on.
 - **Summary.** It gives the lowest and the highest value on the grid and their positions. If several positions share the
   value, it gives the first. The true lowest or highest value can lie between two positions.
+
+## Draw a surface
+
+Use `Plots.Surface` to show the shape of a value over two inputs in one picture. The height of the surface is the value.
+This example takes the sum of x and y on a small grid. The tensor has a row for each y and a column for each x.
+
+**To read values, draw [lines of equal value](#draw-lines-of-equal-value) instead.** A surface hides part of itself,
+and a reader cannot measure a height well from the page.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Plot;
+
+double[] x = [0, 1, 2];
+double[] y = [0, 1, 2];
+var sums = new ReadOnlyTensorSpan<double>([0, 1, 2, 1, 2, 3, 2, 3, 4], [3, 3]);
+var surface = Plots.Surface(x, y, sums)
+    .WithZ(Axis.Linear().WithTitle("Sum"))
+    .WithView(turn: 60, elevation: 40);
+var prepared = Figure.Single(surface).Prepare();
+var heights = prepared.GetTable("surface").Values<double>("z"); // 0, 1, 2, 1, 2, 3, 2, 3, 4
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Plot.FSharp
+
+let heightTable () =
+    let x = [| 0.; 1.; 2. |]
+    let y = [| 0.; 1.; 2. |]
+    let sums =
+        ReadOnlyTensorSpan<float>([| 0.; 1.; 2.; 1.; 2.; 3.; 2.; 3.; 4. |], ReadOnlySpan [| 3n; 3n |])
+    let surface =
+        Plots.surface x y &sums
+        |> SurfacePanel.withZ (Axis.linear |> Axis.withTitle "Sum")
+        |> SurfacePanel.withView 60. 40.
+    let prepared = surface |> Figure.ofSurface |> Figure.prepare
+    prepared.GetTable("surface")
+```
+
+You can also give a function, a range for each input and the number of positions along each. The
+[error sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/samples/Surface/README.md) draws the error
+of a line for each slope and intercept in this way. In F#, use `Plots.surfaceFunction`.
+
+- **A panel of its own.** `Plots.Surface` returns a `SurfacePanel`, which holds one surface and three axes. It takes no
+  other layers, and a grid of panels cannot hold it. `Figure.Single` makes a figure from it, or `Figure.ofSurface` in
+  F#. `Figure.Surface` returns the surface, and `Figure.Panels` is empty.
+- **View.** `WithView` takes two angles in degrees. At a turn of 0, x runs to the right and y runs away from you. A
+  positive turn moves the box clockwise, seen from above. The elevation is the height of your eye above the floor, from
+  0 up to but not including 90. Both are 30 by default. Try another view if the surface hides the part that matters.
+- **Axes.** Use linear, logarithmic or square-root axes, in either direction. The grid sets the limits of x and y with
+  no margin. The z axis has the usual margin of 5%. The box always has a faint line at each tick.
+- **Fixed limits.** They cut the surface where it leaves the box. If fixed z limits leave out a value, the layout has
+  one `OutsideLimits` warning. Its message names the value farthest outside and counts the others.
+- **Labels.** Plot uses fewer ticks when labels would touch, but it keeps every tick from `Axis.WithTicks`. An axis that
+  points toward you has no room for its labels, and layout then reports `NotEnoughSpace` with the channel `x`, `y` or
+  `z`. Choose another view or a larger page.
+- **Missing values.** NaN and infinite values are missing. A cell with a missing corner is a hole.
+- **Table.** `GetTable("surface")` has a row for each grid position, with columns `x`, `y` and `z`. All x positions for
+  the first y come first. `OmittedRows` lists the rows with a missing value.
+- **Summary.** It gives both angles, and the lowest and highest values with their positions. It finds these even when
+  the surface hides them. The true lowest or highest value can lie between two positions.
+- **Color.** `WithColor` takes one opaque color. The lines on the surface are a darker shade of it.
+- **Large grids.** The surface is exact only at the grid positions, and a finer grid brings it closer to the function. A
+  grid of 201 by 201 positions draws as a PNG. From about 240 by 240, the PNG writer can throw
+  `InvalidOperationException`. Write an SVG or use fewer positions.
 
 ## Read an empirical cumulative distribution
 
@@ -1763,7 +1832,7 @@ let panel = Plots.lineColumns x y |> Panel.withX Axis.category
 
 In C#, `Plots.Points` and `Plots.Line` each take two arrays, two columns or two series. F# has a function for each,
 such as `Plots.line`, `Plots.lineColumns` and `Plots.lineSeries`. `Mark` makes a layer from the same arrays or columns,
-with the same names. For a series, pass `Column.FromSeries(series)`.
+with the same names. For a series, pass `Column.FromSeries(series)`. Both classes also [take records](#plot-records).
 
 `Share` is the only method that keeps the caller's storage. It takes an `ImmutableArray<T>`, which has no members that
 change it. To avoid copying a large array, wrap it with `ImmutableCollectionsMarshal.AsImmutableArray` and never write
@@ -1777,6 +1846,68 @@ A column keeps [missing values](#leave-out-missing-values) in place, so every va
 A series can have categories in a set that hides its comparer, such as a wrapper around a set that ignores case.
 `FromSeries` rejects the series if a copy would merge two categories or lose the category of a row. Pass the comparer to
 `ReadOnlyCategorySet.Create` with the set to avoid this.
+
+## Plot records
+
+To plot a list of records, give a function for each position. This draws the observations as points and adds the fitted
+values as a line.
+
+```csharp
+using Axiotypic.Plot;
+
+(double Time, double Observed, double Fitted)[] rows = [(0, 1.5, 1), (1, double.NaN, 3), (2, 4.5, 5)];
+
+var observed = Plots.Points(rows, r => r.Time, r => r.Observed);
+var fitted = Mark.Line(rows, r => r.Time, r => r.Fitted);
+var panel = observed.Add(fitted);
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let rows =
+    [ {| Time = 0.; Observed = 1.5; Fitted = 1. |}
+      {| Time = 1.; Observed = nan; Fitted = 3. |}
+      {| Time = 2.; Observed = 4.5; Fitted = 5. |} ]
+
+let observed = rows |> Plots.pointsBy (fun r -> r.Time) (fun r -> r.Observed)
+let fitted = rows |> Mark.lineBy (fun r -> r.Time) (fun r -> r.Fitted)
+let panel = observed |> Panel.add fitted
+```
+
+`Points` and `Line` on `Plots` and `Mark` take records, as do `pointsBy` and `lineBy` in F#. Each call reads the sequence
+once and calls both functions once for each record. Two calls read it twice, as above, so put the result of a slow query
+or a stream in a list first.
+
+Records stay in their original order, and a line joins them in that order. Plot does not sort them or combine records with
+the same position. If the sequence or a function throws, reading stops and your code gets the same exception.
+
+A NaN or another [missing value](#leave-out-missing-values) leaves out its record. Each function must return the
+underlying type, and not a nullable number or an F# option. For a floating-point number, return NaN when there is no
+value:
+
+```csharp
+using Axiotypic.Plot;
+
+(double Time, double? Observed)[] rows = [(0, 1.5), (1, null), (2, 4.5)];
+
+// The line has a gap at time 1.
+var panel = Plots.Line(rows, r => r.Time, r => r.Observed ?? double.NaN);
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let rows =
+    [ {| Time = 0.; Observed = Some 1.5 |}
+      {| Time = 1.; Observed = None |}
+      {| Time = 2.; Observed = Some 4.5 |} ]
+
+// The line has a gap at time 1.
+let panel = rows |> Plots.lineBy (fun r -> r.Time) (fun r -> r.Observed |> Option.defaultValue nan)
+```
+
+For other types, such as `int?` and `decimal?`, [make a column](#leave-out-missing-values) for each position.
 
 ## Leave out missing values
 

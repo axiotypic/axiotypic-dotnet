@@ -12,7 +12,7 @@ public class EqualityInheritanceTests
     {
         Type[] valueCollections =
         [
-            .. typeof(ReadOnlyValueCollection<>).Assembly.GetExportedTypes().Where(type => type.IsClass
+            .. typeof(ReadOnlyValueList<>).Assembly.GetExportedTypes().Where(type => type.IsClass
                 && type.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEquatable<>)
                     && i.GenericTypeArguments[0].Name == type.Name))
         ];
@@ -20,8 +20,8 @@ public class EqualityInheritanceTests
         // Without this the test could pass because it found no types.
         Assert.Equal(
             [
-                typeof(ReadOnlyKeyedValueCollection<,>), typeof(ReadOnlySortedValueDictionary<,>), typeof(ReadOnlyValueCollection<>),
-                typeof(ReadOnlyValueDictionary<,>), typeof(ReadOnlyValueSet<>), typeof(ValueCollection<>), typeof(ValueDictionary<,>),
+                typeof(ReadOnlyKeyedValueCollection<,>), typeof(ReadOnlySortedValueDictionary<,>), typeof(ReadOnlyValueDictionary<,>),
+                typeof(ReadOnlyValueList<>), typeof(ReadOnlyValueSet<>), typeof(ValueDictionary<,>), typeof(ValueList<>),
                 typeof(ValueSet<>)
             ],
             valueCollections.OrderBy(type => type.Name, StringComparer.Ordinal));
@@ -41,7 +41,7 @@ public class EqualityInheritanceTests
     [Fact]
     public void ListsCompareTheirItemsAcrossDerivedClasses()
     {
-        AssertEqualOnlyWithinGroups<ReadOnlyValueCollection<string>>(
+        AssertEqualOnlyWithinGroups<ReadOnlyValueList<string>>(
             [
                 [new(["a", "b"]), new FirstList(["a", "b"]), new SecondList(["a", "b"])],
                 [new(["b", "a"]), new FirstList(["b", "a"]), new SecondList(["b", "a"])],
@@ -232,9 +232,9 @@ public class EqualityInheritanceTests
                 .ThenBy(entry => entry.Value);
     }
 
-    private sealed class FirstList(IEnumerable<string> items) : ReadOnlyValueCollection<string>(items);
+    private sealed class FirstList(IEnumerable<string> items) : ReadOnlyValueList<string>(items);
 
-    private sealed class SecondList(List<string> items) : ReadOnlyValueCollection<string>(items, CollectionOwnership.Transfer);
+    private sealed class SecondList(List<string> items) : ReadOnlyValueList<string>(items, CollectionOwnership.Transfer);
 
     private sealed class FirstReadOnlySet(string[] items, IEqualityComparer<string>? comparer)
         : ReadOnlyValueSet<string>(new HashSet<string>(items, comparer), CollectionOwnership.Transfer);

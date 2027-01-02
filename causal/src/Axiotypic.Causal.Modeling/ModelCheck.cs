@@ -89,7 +89,7 @@ public sealed class ModelCheck : IContentSource
     /// <summary>
     /// Returns a new report for an observation that also uses an input outside the specification.
     /// It adds an unverified diagnostic and keeps the other findings, except for advice on precision, which needs to know
-    /// every input. The original check is unchanged.
+    /// every input. The original check is unchanged, and so is any comparison or fit made from it.
     /// </summary>
     /// <param name="sourceName">The name of the additional input whose sources cannot be checked.</param>
     /// <exception cref="ArgumentException">The name is null or blank.</exception>

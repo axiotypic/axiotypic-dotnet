@@ -5,6 +5,7 @@ namespace Axiotypic.Plot.FSharp
 
 open System
 open System.Numerics
+open System.Numerics.Tensors
 open Axiotypic.DataFrames
 open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot
@@ -34,6 +35,20 @@ module Plots =
 
     /// Samples f once at each grid position including the endpoints. Nonfinite results leave gaps.
     val functionCurve: domain: Axiotypic.Range<float> -> sampleCount: int -> f: (float -> float) -> Panel
+
+    /// Copies a grid of values and draws them as a surface in a box. The tensor has a row for each y and a column for each
+    /// x. Positions are finite and increase. Nonfinite values are missing and leave holes.
+    val surface: x: float array -> y: float array -> values: inref<ReadOnlyTensorSpan<float>> -> SurfacePanel
+
+    /// Samples f once at each position of a grid that includes both ends of each range, for each x at the first y, then at
+    /// the second y and so on. Draws the results as a surface in a box. Nonfinite results leave holes.
+    val surfaceFunction:
+        x: Axiotypic.Range<float> ->
+        y: Axiotypic.Range<float> ->
+        xCount: int ->
+        yCount: int ->
+        f: (float -> float -> float) ->
+            SurfacePanel
 
     /// Compares ordered observations with distribution quantiles at midpoint probabilities.
     val qqPlot: distribution: ContinuousDistribution -> values: 'T array -> Panel when 'T: not null
@@ -76,6 +91,10 @@ module Plots =
     /// A line through the pairs of values in two series, in order. Copies both, with their names and categories.
     val lineSeries:
         x: IReadOnlySeries<'X> -> y: IReadOnlySeries<'Y> -> Panel when 'X :> IEquatable<'X> and 'Y :> IEquatable<'Y>
+
+    /// A line through the records, in order, with a function to select each position. Reads the records once. Raises
+    /// ArgumentNullException for a null sequence or selector. Exceptions from the sequence or selectors propagate.
+    val lineBy: x: ('T -> 'X) -> y: ('T -> 'Y) -> rows: 'T seq -> Panel when 'X: not null and 'Y: not null
 
     /// Copies a series and counts each category.
     val counts: values: IReadOnlySeries<'T> -> Panel when 'T :> IEquatable<'T>

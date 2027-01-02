@@ -217,7 +217,7 @@ public sealed partial class VariableDraws
             return PrecisionFailure.InsufficientDraws;
         }
 
-        values = Draws(element);
+        values = ToArray(element);
         return Numerics.VectorKernels.AllFinite(values) ? null : PrecisionFailure.NumericalFailure;
     }
 

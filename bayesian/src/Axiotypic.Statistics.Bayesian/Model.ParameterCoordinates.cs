@@ -38,7 +38,7 @@ public sealed partial class Model
     /// </para>
     /// <para>
     /// A calculation can give a scale that is not positive or a location that is not finite. In both forms, the density then
-    /// rejects the position, <see cref="FindBestFit(BestFitOptions, IReadOnlyList{double[]}, CancellationToken)"/> does not
+    /// rejects the position, <see cref="FitMaximumLikelihood(BestFitOptions, IReadOnlyList{double[]}, CancellationToken)"/> does not
     /// return it, and a prior draw throws <see cref="ArithmeticException"/>. A best fit does not check these inputs for
     /// <see cref="Parameter(string, RealDistribution, Dimension?)"/>.
     /// </para>
@@ -87,17 +87,11 @@ public sealed partial class Model
 
         if (coordinates == ParameterCoordinates.Standardized)
         {
-            return DeclareStandardized(name, prior, dimension);
+            return DeclareStandardized(name, prior, dimension, dimension);
         }
 
         var values = Parameter(name, prior, dimension);
-        if (prior.Standardize() is var (_, location, scale))
-        {
-            // The density reads both inputs, so only a best fit needs these.
-            AddInputCheck(ZeroIfFinite(location));
-            AddInputCheck(scale.Operation == Operation.Constant ? null : ZeroIfPositive(scale));
-        }
-
+        CheckInBestFit(prior);
         return values;
     }
 
@@ -124,7 +118,116 @@ public sealed partial class Model
     public Expr ParameterBy(string name, RealDistribution prior, GroupIndex groups, ParameterCoordinates coordinates) =>
         Parameter(name, prior, Dimension.ForGroups(groups), coordinates);
 
-    private Expr DeclareStandardized(string name, RealDistribution prior, Dimension? dimension)
+    /// <summary>Declares one coefficient for each column of a design, and chooses what the sampler moves.</summary>
+    /// <param name="name">
+    /// The name of the coefficients. <see cref="ParameterCoordinates.Standardized"/> adds <c>.z</c> to it for the sampled
+    /// values.
+    /// </param>
+    /// <param name="schema">The design. The coefficients have the order of its columns.</param>
+    /// <param name="prior">
+    /// The distribution. Only <see cref="Normal"/> and <see cref="StudentT"/> have a standardized form. Each input is one
+    /// value for all coefficients or one for each. Inputs pair with the columns by position, even if they have names.
+    /// </param>
+    /// <param name="coordinates">The values that the sampler moves.</param>
+    /// <returns>The coefficients, on the scale of the prior.</returns>
+    /// <remarks>
+    /// <para>
+    /// The choice matters if the model estimates the scale of the coefficients, for example to pull many slopes toward
+    /// zero by an amount that the data decide. It does not change the model. With fixed numbers for the location and the
+    /// scale, z is only the coefficient in other units, and warm-up already adapts to the units.
+    /// </para>
+    /// <para>
+    /// <see cref="ParameterCoordinates.Values"/> samples the coefficients, as
+    /// <see cref="Coefficients(string, DesignSchema, RealDistribution)"/> does.
+    /// <see cref="ParameterCoordinates.Standardized"/> samples the distance of each coefficient from the location, divided
+    /// by the scale, and calculates the coefficients from it. They keep their name and their columns. Starting values then
+    /// belong to <c>name.z</c>. Both forms refuse an invalid location or scale, as
+    /// <see cref="Parameter(string, RealDistribution, Dimension?, ParameterCoordinates)"/> does.
+    /// </para>
+    /// <para>
+    /// A prior for slopes with an estimated scale rarely suits the intercept. Give the prior one scale for each column, and
+    /// let the one for the intercept be a fixed number. A model that reads saved draws must use the same form.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// Eight readings with three predictors say little about how far the slopes spread. With standardized values, 40 of 40
+    /// seeds passed <see cref="ParameterDraws.CheckSampling(SamplingCheckOptions?)"/>. With the coefficients themselves every
+    /// seed gave divergences.
+    /// <code language="csharp">
+    /// using Axiotypic.Statistics.Bayesian;
+    /// using Axiotypic.Statistics.Modeling;
+    /// var design = new DesignMatrixBuilder().Intercept()
+    ///     .Continuous&lt;double&gt;("sleep", [-1.2, 0.4, 0.9, -0.3, 1.5, -0.8, 0.1, -0.6])
+    ///     .Continuous&lt;double&gt;("practice", [0.3, -1.1, 1.4, 0.2, -0.5, 1.0, -1.6, 0.3])
+    ///     .Continuous&lt;double&gt;("noise", [0.7, 1.2, -0.4, -1.5, 0.1, 0.6, -0.9, 0.2]).Build();
+    /// var model = new Model();
+    /// var spread = model.Parameter("spread", new HalfNormal(1));
+    /// var prior = new Normal(0, Functions.Concat(5, spread, spread, spread)); // the intercept has a fixed scale
+    /// var beta = model.Coefficients("beta", design.Schema, prior, ParameterCoordinates.Standardized);
+    /// var scores = Response.Gaussian([-0.1, -0.4, 2.3, 0.9, 0.8, 1.1, -1.2, 0.2]);
+    /// model.Observe("score", new RegressionSpec(design, scores, Link.Identity), beta, standardDeviation: 1);
+    /// var fit = model.Sample(new NutsOptions(1));
+    /// System.Console.WriteLine(fit["beta"].Summary(1)); // the slope of sleep
+    /// </code>
+    /// <code language="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let design =
+    ///     DesignMatrixBuilder().Intercept()
+    ///         .Continuous&lt;float&gt;("sleep", [| -1.2; 0.4; 0.9; -0.3; 1.5; -0.8; 0.1; -0.6 |])
+    ///         .Continuous&lt;float&gt;("practice", [| 0.3; -1.1; 1.4; 0.2; -0.5; 1.0; -1.6; 0.3 |])
+    ///         .Continuous&lt;float&gt;("noise", [| 0.7; 1.2; -0.4; -1.5; 0.1; 0.6; -0.9; 0.2 |]).Build()
+    /// let model = Model()
+    /// let spread = model.Parameter("spread", HalfNormal 1.)
+    /// let prior = Normal(0., Functions.Concat(Expr.FromDouble 5., spread, spread, spread))
+    /// let beta = model.Coefficients("beta", design.Schema, prior, ParameterCoordinates.Standardized)
+    /// let scores = Response.Gaussian([| -0.1; -0.4; 2.3; 0.9; 0.8; 1.1; -1.2; 0.2 |])
+    /// model.Observe("score", RegressionSpec(design, scores, Link.Identity), beta, standardDeviation = Expr.FromDouble 1.)
+    /// let fit = model.Sample(NutsOptions 1UL)
+    /// printfn "%O" (fit["beta"].Summary 1)
+    /// </code>
+    /// </example>
+    /// <exception cref="ArgumentNullException">The design or the prior is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The name is blank or in use, an input of the prior does not fit, or the prior has no standardized form.
+    /// </exception>
+    /// <exception cref="ArgumentOutOfRangeException">The coordinates are not one of the defined values.</exception>
+    public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior,
+        ParameterCoordinates coordinates)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        ArgumentNullException.ThrowIfNull(prior);
+        if (!Enum.IsDefined(coordinates))
+        {
+            throw new ArgumentOutOfRangeException(nameof(coordinates), coordinates, "Choose one of the defined coordinates.");
+        }
+
+        if (coordinates == ParameterCoordinates.Values)
+        {
+            var coefficients = Coefficients(name, schema, prior);
+            CheckInBestFit(prior);
+            return coefficients;
+        }
+
+        var values = DeclareStandardized(name, prior, new Dimension("coefficient", schema.ColumnCount), NameColumns(schema));
+        _outputs[^1] = _outputs[^1] with { Schema = schema };
+
+        // Sampled coefficients have the design and no element names, so these do not keep the names of the sampled values.
+        return new CoefficientExpr(schema, values.WithoutDimension());
+    }
+
+    // The standardized values are not coefficients, so they take the names of the columns and not the design. A dimension
+    // refuses a repeated name, which two columns can have. Their positions then tell them apart.
+    private static Dimension NameColumns(DesignSchema schema)
+    {
+        string[] names = [.. schema.Columns.Select(column => column.DisplayName)];
+        return names.Distinct(StringComparer.Ordinal).Count() == names.Length && !Array.Exists(names, string.IsNullOrWhiteSpace)
+            ? new Dimension("coefficient", names) : new Dimension("coefficient", names.Length);
+    }
+
+    // The sampled values can have a dimension of their own, with the same length.
+    private Expr DeclareStandardized(string name, RealDistribution prior, Dimension? dimension, Dimension? sampledDimension)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (prior.Standardize() is not var (standard, location, scale))
@@ -148,13 +251,23 @@ public sealed partial class Model
         }
 
         // The values have the groups and names of their own dimension, as a sampled parameter does, and not those of the inputs.
-        var values = scale.WithoutDimension() * Parameter(sampled, standard, dimension);
+        var values = scale.WithoutDimension() * Parameter(sampled, standard, sampledDimension);
         if (location is not { Operation: Operation.Constant, Length: 1 } || location.Data![0] != 0)
         {
             values = location.WithoutDimension() + values;
         }
 
         return Deterministic(name, values, dimension);
+    }
+
+    // The density reads the location and the scale of sampled values. A best fit leaves the density of a prior out.
+    private void CheckInBestFit(RealDistribution prior)
+    {
+        if (prior.Standardize() is var (_, location, scale))
+        {
+            AddInputCheck(ZeroIfFinite(location));
+            AddInputCheck(scale.Operation == Operation.Constant ? null : ZeroIfPositive(scale));
+        }
     }
 
     private void AddInputCheck(Expr? check)

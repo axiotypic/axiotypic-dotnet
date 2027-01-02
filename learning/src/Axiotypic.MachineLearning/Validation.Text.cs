@@ -229,8 +229,8 @@ public static partial class Validation
 
         var run = FitOptions.Resolve(options);
         var all = CheckDocuments(documents, targets, cancellationToken);
-        return Run(all.Length, targets, split, scoring, run, FoldFitOf(plan, all, cancellationToken), keepModels: false,
-            cancellationToken);
+        return Run(all.Length, targets, split, scoring, run, FoldFitOf(plan, all, cancellationToken), rule: null,
+            keepModels: false, cancellationToken);
     }
 
     private static void RejectTextFitWeights(object _) =>

@@ -67,17 +67,38 @@ public closed partial class ParameterDraws : DrawSet
 
     /// <summary>Checks retained transitions and the rank diagnostics of every quantity. Null selects the default limits.</summary>
     /// <remarks>
+    /// Of warm-up it checks only the number of steps. With fewer than 20 the sampler cannot learn a scale for each parameter, so
+    /// the check does not pass unless <see cref="NutsOptions.AdaptMass"/> is false.
     /// Missing records appear in <see cref="SamplingCheck.Unavailable"/>. For weighted or importance-selected draws,
-    /// all checks are unavailable. Check the original fit before updating or resampling it, and before
+    /// every other check is unavailable. Check the original fit before updating or resampling it, and before
     /// <see cref="Posterior.Keep"/> drops a parameter. Without the draws of every parameter, the rank diagnostics are
     /// incomplete, and the check cannot pass.
     /// </remarks>
-    public SamplingCheck CheckSampling(SamplingCheckOptions? options = null) => new(this, options ?? new SamplingCheckOptions());
+#pragma warning disable RS0027 // Requiring both arguments on the token overload preserves existing calls.
+    public SamplingCheck CheckSampling(SamplingCheckOptions? options = null) => CheckSampling(options, CancellationToken.None);
+#pragma warning restore RS0027
+
+    /// <summary>Checks retained transitions and the rank diagnostics of every quantity, and can stop early.</summary>
+    /// <param name="options">The limits, or null for the default limits.</param>
+    /// <param name="cancellationToken">Stops the check before the next chain, quantity or step of the ranking.</param>
+    /// <returns>The same findings as <see cref="CheckSampling(SamplingCheckOptions?)"/>, whose remarks apply here too.</returns>
+    /// <remarks>
+    /// The check runs on the calling thread. It reads the token before any work, before it copies the draws of each
+    /// quantity, between the steps of the ranking and before it returns. A step that has started, such as the copy or the
+    /// sort of one quantity, finishes first. A canceled check returns no findings and leaves the draws as they were, so you
+    /// can check them again.
+    /// </remarks>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    public SamplingCheck CheckSampling(SamplingCheckOptions? options, CancellationToken cancellationToken) =>
+        CheckSamplingCore(options, new SummaryCancellation(cancellationToken));
+
+    internal SamplingCheck CheckSamplingCore(SamplingCheckOptions? options, SummaryCancellation cancellation) =>
+        new(this, options ?? new SamplingCheckOptions(), cancellation: cancellation);
 
     /// <summary>Pairs one scalar quantity with its retained transitions and checks sampling with the given or default limits.</summary>
     /// <remarks>
     /// Choose a quantity from this fit or from its named calculations and expected responses. The check includes
-    /// every quantity in the fit and the selected prediction. It leaves out <see cref="SamplerDiagnostics.Warmup"/>.
+    /// every quantity in the fit and the selected prediction. It does not read <see cref="SamplerDiagnostics.Warmup"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The quantity is null.</exception>
     /// <exception cref="ArgumentException">The quantity comes from another fit, has different indices or is a simulation.</exception>

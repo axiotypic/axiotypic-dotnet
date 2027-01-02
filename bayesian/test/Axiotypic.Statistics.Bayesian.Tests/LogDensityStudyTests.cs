@@ -98,12 +98,27 @@ public sealed class LogDensityStudyTests
         var model = new Model();
         model.Parameter("a", new Normal(0, 1));
         model.Parameter("b", new Normal(0, 1));
-        var fit = model.Sample(new NutsOptions(5) { Chains = chains, Draws = draws }, cancellationToken: TestContext.Current.CancellationToken);
+        var token = TestContext.Current.CancellationToken;
+        var fit = model.Sample(new NutsOptions(5) { Chains = chains, Draws = draws }, cancellationToken: token);
         var limits = new SamplingCheckOptions(maxRHat: 100, minEssPerChain: 0, minEbfmi: 0);
-        var check = (dropsParameter ? fit.Keep("a") : fit).CheckSampling(limits);
+        var check = (dropsParameter ? fit.Keep("a") : fit).CheckSampling(limits, token);
         Assert.Empty(check.Findings);
         Assert.Equal(passes, Fits.PassesBy027(check));
-        Assert.False(Fits.PassesBy027(fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 100_000))));
+        Assert.False(Fits.PassesBy027(fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 100_000), token)));
+    }
+
+    // One built case has 5 warm-up steps. Version 0.27 could pass it, and the plan counts on that.
+    [Fact]
+    public void ThePlanDoesNotFailAShortWarmup()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("a", new Normal(0, 1));
+        var fit = model.Sample(new NutsOptions(5) { Warmup = 5, Draws = 50 }, cancellationToken: token);
+        var check = fit.CheckSampling(new SamplingCheckOptions(100, 0, 0, 50, 50), token);
+        Assert.Equal(SamplingDiagnostic.WarmupSteps, Assert.Single(check.Findings).Diagnostic);
+        Assert.True(Fits.PassesBy027(check));
+        Assert.False(Fits.PassesBy027(fit.CheckSampling(new SamplingCheckOptions(minEssPerChain: 100_000), token)));
     }
 
     [Fact]

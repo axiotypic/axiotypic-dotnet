@@ -8,6 +8,9 @@ abstract Axiotypic.Drawing.PictureSink.DrawPath(Axiotypic.Drawing.Path2D! path, 
 abstract Axiotypic.Drawing.PictureSink.DrawSymbols(Axiotypic.Drawing.Path2D! symbol, System.ReadOnlySpan<Axiotypic.Drawing.PointD> positions, Axiotypic.Drawing.Rgba32? fill, Axiotypic.Drawing.Pen? outline) -> void
 abstract Axiotypic.Drawing.PictureSink.EndPicture() -> void
 abstract Axiotypic.Drawing.PictureSink.FillPath(Axiotypic.Drawing.Path2D! path, Axiotypic.Drawing.Rgba32 color) -> void
+Axiotypic.Drawing.Affine2D.IsIdentity.get -> bool
+Axiotypic.Drawing.Affine2D.TransformPoint(Axiotypic.Drawing.PointD point) -> Axiotypic.Drawing.PointD
+Axiotypic.Drawing.Affine2D.TransformVector(Axiotypic.Drawing.VectorD vector) -> Axiotypic.Drawing.VectorD
 Axiotypic.Drawing.Path2D.EnumerateSegments() -> Axiotypic.Drawing.PathSegmentEnumerator
 Axiotypic.Drawing.PathBuilder.AddCircle(Axiotypic.Drawing.PointD center, double radius) -> void
 Axiotypic.Drawing.PathBuilder.AddRectangle(Axiotypic.Drawing.RectD rectangle) -> void
@@ -50,8 +53,11 @@ Axiotypic.Drawing.RectD.Top.get -> double
 Axiotypic.Drawing.Rgba32.ToHexString() -> string!
 override Axiotypic.Drawing.PathSegment.GetHashCode() -> int
 static Axiotypic.Drawing.Affine2D.CreateRotationDegrees(double degrees) -> Axiotypic.Drawing.Affine2D
+static Axiotypic.Drawing.Affine2D.CreateRotationDegrees(double degrees, Axiotypic.Drawing.PointD center) -> Axiotypic.Drawing.Affine2D
 static Axiotypic.Drawing.Affine2D.CreateScale(double factor) -> Axiotypic.Drawing.Affine2D
+static Axiotypic.Drawing.Affine2D.CreateScale(double factor, Axiotypic.Drawing.PointD center) -> Axiotypic.Drawing.Affine2D
 static Axiotypic.Drawing.Affine2D.CreateScale(double x, double y) -> Axiotypic.Drawing.Affine2D
+static Axiotypic.Drawing.Affine2D.CreateScale(double x, double y, Axiotypic.Drawing.PointD center) -> Axiotypic.Drawing.Affine2D
 static Axiotypic.Drawing.Affine2D.CreateTranslation(double x, double y) -> Axiotypic.Drawing.Affine2D
 static Axiotypic.Drawing.PathSegment.operator !=(Axiotypic.Drawing.PathSegment left, Axiotypic.Drawing.PathSegment right) -> bool
 static Axiotypic.Drawing.PathSegment.operator ==(Axiotypic.Drawing.PathSegment left, Axiotypic.Drawing.PathSegment right) -> bool

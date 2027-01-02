@@ -78,7 +78,7 @@ public sealed class PublishedHunterTests
         var options = new NutsOptions((ulong)seed) { Chains = 4, Warmup = 1000, Draws = 10_000, TargetAcceptance = 0.95 };
         var model = centered ? CenteredRates(spec) : CatchModel.LogNormalRates(spec);
         var fit = model.Sample(options, cancellationToken: token);
-        var checks = fit.CheckSampling();
+        var checks = fit.CheckSampling(null, TestContext.Current.CancellationToken);
         Assert.True(checks.Passed, $"Seed {seed}. {checks}");
 
         Check(fit["betaInYears"].Summary(2, 0.95, token), -0.002747, 0.000676);
