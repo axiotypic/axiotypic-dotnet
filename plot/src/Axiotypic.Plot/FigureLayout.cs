@@ -392,7 +392,7 @@ internal sealed partial class FigureLayout
         var intervals = wanted >= MinIntervals ? (int)Math.Min(wanted, MaxIntervals) : MinIntervals;
         if (scale.Kind == ScaleKind.Utc)
         {
-            foreach (var ticks in UtcTicks.Choices(domain, intervals, _text.Culture))
+            foreach (var ticks in _ticks.ListUtc(domain, intervals, scale.TickFormat))
             {
                 var candidate = arrange(ticks);
                 if (candidate.Fits)
@@ -599,7 +599,7 @@ internal sealed partial class FigureLayout
             {
                 faults.Add(new(
                     PlotDiagnosticCode.InvalidData,
-                    $"{problem} on the {channel} axis of panel '{_panel.Key}'. Use a tick format with more decimal places, or choose other ticks.",
+                    $"{problem} on the {channel} axis of panel '{_panel.Key}'. {format.Remedy}",
                     _panel.Key, null, channel));
                 return;
             }

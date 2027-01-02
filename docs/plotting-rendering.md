@@ -286,6 +286,11 @@ are left from fine to coarse. If no step in powers or roots is left, try higher 
 Report `InvalidData` if none is left, or if two visible chosen ticks read alike. If some are left but none fits, report
 `NotEnoughSpace`.
 
+On a UTC axis leave out each automatic step with a tick that the format would cut short. For a time without a date, also
+leave out steps whose first and last ticks are a day or more apart. Their labels can differ and still look as if they
+belong to one day. Cut the labels of chosen ticks short, and never round an instant up to the next day, month or year.
+If the names in a culture make more labels alike than the format does, write the whole axis with the invariant culture.
+
 **Grid lines.** Draw a [grid](plotting-api.md#grid-lines) at the final tick positions, after layout has settled them. A
 grid therefore moves no tick, label or margin. Paint it after the background and before the axes and layers. Record the
 lines of both axes as one path, so that they stay equally faint where they cross. Clip them to the plot area. Use the
@@ -365,6 +370,10 @@ order so SVG and raster output composite the same drawing commands. See the [uni
 defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer). Make a sample wide enough to show the line beside a large
 marker, with at least one period of its dashes. Leave a clear strip in a fill for a line of the same color, and keep the
 plot area far enough from each edge of the page or cell to draw a point on a limit whole.
+
+A library that builds a figure for its callers sets the marker, dashes or pattern of each titled layer itself. Otherwise
+the style of a layer would change when the data have no rows for another one, or when a caller puts the panel in a grid
+with a shared legend.
 
 **Page color.** Paint the page once. An opaque page can go under each cell of a grid again, but a second coat of a
 translucent color would show. Paint nothing for a transparent page, so that every writer leaves it clear. An outline in

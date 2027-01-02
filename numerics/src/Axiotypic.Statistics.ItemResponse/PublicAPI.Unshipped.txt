@@ -45,6 +45,37 @@ Axiotypic.Statistics.ItemResponse.AbilityScores.ToDataFrame() -> Axiotypic.DataF
 Axiotypic.Statistics.ItemResponse.AbilityShape
 Axiotypic.Statistics.ItemResponse.AbilityShape.Estimated = 1 -> Axiotypic.Statistics.ItemResponse.AbilityShape
 Axiotypic.Statistics.ItemResponse.AbilityShape.Normal = 0 -> Axiotypic.Statistics.ItemResponse.AbilityShape
+Axiotypic.Statistics.ItemResponse.AdaptiveReplay
+Axiotypic.Statistics.ItemResponse.AdaptiveReplay.UsedAnswers.get -> Axiotypic.Statistics.ItemResponse.ItemResponses!
+Axiotypic.Statistics.ItemResponse.AdaptiveReplay.Correlation.get -> double
+Axiotypic.Statistics.ItemResponse.AdaptiveReplay.FullScores.get -> Axiotypic.Statistics.ItemResponse.AbilityScores!
+Axiotypic.Statistics.ItemResponse.AdaptiveReplay.MeanLength.get -> double
+Axiotypic.Statistics.ItemResponse.AdaptiveReplay.NeverUsed.get -> int
+Axiotypic.Statistics.ItemResponse.AdaptiveReplay.Scores.get -> Axiotypic.Statistics.ItemResponse.AbilityScores!
+Axiotypic.Statistics.ItemResponse.AdaptiveReplay.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.ItemResponse.AdaptiveReplay.TrueCorrelation.get -> double?
+Axiotypic.Statistics.ItemResponse.AdaptiveReplay.UnusedItems.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Statistics.ItemResponse.AdaptiveTest
+Axiotypic.Statistics.ItemResponse.AdaptiveTest.AdaptiveTest(Axiotypic.Statistics.ItemResponse.ItemBank! bank, Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions? options = null) -> void
+Axiotypic.Statistics.ItemResponse.AdaptiveTest.AnsweredItems.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Statistics.ItemResponse.AdaptiveTest.Answers.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Statistics.ItemResponse.AdaptiveTest.Next.get -> string?
+Axiotypic.Statistics.ItemResponse.AdaptiveTest.Record(string! item, bool answer) -> void
+Axiotypic.Statistics.ItemResponse.AdaptiveTest.Score.get -> Axiotypic.Statistics.ItemResponse.AbilityScore!
+Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions
+Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.<Clone>$() -> Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions!
+Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.AdaptiveTestOptions() -> void
+Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.Equals(Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions? other) -> bool
+Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.ExcludedItems.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.ExcludedItems.init -> void
+Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.MaximumItems.get -> int?
+Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.MaximumItems.init -> void
+Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.MinimumItems.get -> int
+Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.MinimumItems.init -> void
+Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.StandardError.get -> double?
+Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.StandardError.init -> void
+Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.StartAbility.get -> double?
+Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.StartAbility.init -> void
 Axiotypic.Statistics.ItemResponse.BankItem
 Axiotypic.Statistics.ItemResponse.BankItem.Difficulty.get -> double
 Axiotypic.Statistics.ItemResponse.BankItem.Discrimination.get -> double
@@ -190,6 +221,10 @@ override Axiotypic.Statistics.ItemResponse.AbilityGroup.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.AbilityPrior.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.AbilityScore.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.AbilityScores.ToString() -> string!
+override Axiotypic.Statistics.ItemResponse.AdaptiveReplay.ToString() -> string!
+override Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.Equals(object? obj) -> bool
+override Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.GetHashCode() -> int
+override Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.BankItem.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.FittedItem.ToString() -> string!
 override Axiotypic.Statistics.ItemResponse.ItemBank.ToString() -> string!
@@ -205,6 +240,10 @@ override Axiotypic.Statistics.ItemResponse.UnresolvedItem.ToString() -> string!
 static Axiotypic.Statistics.ItemResponse.AbilityPrior.Mixture(System.Collections.Generic.IEnumerable<double>! weights, System.Collections.Generic.IEnumerable<double>! means, System.Collections.Generic.IEnumerable<double>! standardDeviations) -> Axiotypic.Statistics.ItemResponse.AbilityPrior!
 static Axiotypic.Statistics.ItemResponse.AbilityPrior.Normal(double mean, double standardDeviation) -> Axiotypic.Statistics.ItemResponse.AbilityPrior!
 static Axiotypic.Statistics.ItemResponse.AbilityPrior.StandardNormal.get -> Axiotypic.Statistics.ItemResponse.AbilityPrior!
+static Axiotypic.Statistics.ItemResponse.AdaptiveTest.Replay(Axiotypic.Statistics.ItemResponse.ItemBank! bank, Axiotypic.Statistics.ItemResponse.ItemResponses! responses, Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions? options = null, int maxDegreeOfParallelism = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.ItemResponse.AdaptiveReplay!
+static Axiotypic.Statistics.ItemResponse.AdaptiveTest.Resume(Axiotypic.Statistics.ItemResponse.ItemBank! bank, System.Collections.Generic.IReadOnlyList<string!>! items, System.Collections.Generic.IReadOnlyList<int>! answers, Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions? options = null) -> Axiotypic.Statistics.ItemResponse.AdaptiveTest!
+static Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.operator !=(Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions? left, Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions? right) -> bool
+static Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions.operator ==(Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions? left, Axiotypic.Statistics.ItemResponse.AdaptiveTestOptions? right) -> bool
 static Axiotypic.Statistics.ItemResponse.ItemBank.FromDifficulty(System.Collections.Generic.IEnumerable<string!>! items, System.Collections.Generic.IEnumerable<double>! discrimination, System.Collections.Generic.IEnumerable<double>! difficulty) -> Axiotypic.Statistics.ItemResponse.ItemBank!
 static Axiotypic.Statistics.ItemResponse.ItemBank.FromIntercept(System.Collections.Generic.IEnumerable<string!>! items, System.Collections.Generic.IEnumerable<double>! slope, System.Collections.Generic.IEnumerable<double>! intercept) -> Axiotypic.Statistics.ItemResponse.ItemBank!
 static Axiotypic.Statistics.ItemResponse.ItemBank.FromNormalMetric(System.Collections.Generic.IEnumerable<string!>! items, System.Collections.Generic.IEnumerable<double>! discrimination, System.Collections.Generic.IEnumerable<double>! difficulty) -> Axiotypic.Statistics.ItemResponse.ItemBank!
